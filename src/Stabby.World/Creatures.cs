@@ -489,8 +489,16 @@ namespace Stabby.World
     public struct WorldWet : IWetCells, IHerdGround
     {
         public GeneratedWorld World;
+        public int Read;
 
-        public bool WetCell(int cell) => CreaturePlan.Wet(World, cell);
+        public bool WetCell(int cell)
+        {
+            Count(ref Read);
+            return CreaturePlan.Wet(World, cell);
+        }
+
+        [System.Diagnostics.Conditional("STABBY_COUNTERS")]
+        static void Count(ref int read) => read++;
 
         public bool Blocked(float x, float z) => HerdMind.OffMap(World.Config.Size, World.Config.CellMeters, x, z, out int c) || CreaturePlan.Wet(World, c);
 
@@ -582,6 +590,7 @@ namespace Stabby.World
             int n = w.Config.Size, across = SitesAcross(n);
             int sx = site % across * SiteCells, sz = site / across * SiteCells;
             float cm = w.Config.CellMeters;
+            int tries = 0;
             for (int b = 0; b < lib.Bodies.Count; b++)
             {
                 var def = lib.Bodies[b];
@@ -590,6 +599,7 @@ namespace Stabby.World
                 int cell = -1;
                 for (int t = 0; t < Tries && cell < 0; t++)
                 {
+                    tries++;
                     int x = sx + rng.Range(0, SiteCells), z = sz + rng.Range(0, SiteCells);
                     if (x < n && z < n && Habitable(w, cells, def, x, z)) cell = z * n + x;
                 }
@@ -599,6 +609,7 @@ namespace Stabby.World
                     var side = new Rng(Rng.Mix(root ^ (ulong)site * 0xD6E8FEB86659FD93UL ^ (ulong)(b + 1) * 0x9E3779B97F4A7C15UL));
                     for (int t = 0; t < Tries; t++)
                     {
+                        tries++;
                         int x = sx + side.Range(0, SiteCells), z = sz + side.Range(0, SiteCells);
                         if (x < n && z < n && Habitable(w, cells, def, x, z) && DrinkNear(w, def, z * n + x, drinks)) { cell = z * n + x; break; }
                     }
@@ -627,6 +638,7 @@ namespace Stabby.World
                 }
                 Young(cells, def, herdSeed, cx, cz, grade, list, first);
             }
+            Fallbacks.Add(Fallbacks.HomeTries, tries);
         }
 
         public const float YoungNearMin = 1.5f, YoungNearMax = 3f;
@@ -669,13 +681,14 @@ namespace Stabby.World
             var route = new HerdRoute { Speed = def.WalkSpeed * HerdRoute.GrazeRatio, Dwell = rng.Range(HerdRoute.DwellMin, HerdRoute.DwellMax), Phase = rng.NextFloat() };
             route.Set(0, cx, cz);
             var wet = new WorldWet { World = w };
-            int hx = cell % n, hz = cell / n;
+            int hx = cell % n, hz = cell / n, tries = 0;
             for (int k = 1; k < HerdRoute.Points; k++)
             {
                 float px = route.X(k - 1), pz = route.Z(k - 1);
                 route.Set(k, px, pz);
                 for (int t = 0; t < Tries; t++)
                 {
+                    tries++;
                     int x = hx + rng.Range(-HerdRoute.Cells, HerdRoute.Cells + 1), z = hz + rng.Range(-HerdRoute.Cells, HerdRoute.Cells + 1);
                     float wx = (x + 0.5f) * cm, wz = (z + 0.5f) * cm;
                     if (wx == px && wz == pz || !Habitable(w, cells, def, x, z)) continue;
@@ -691,6 +704,8 @@ namespace Stabby.World
                 bool back = !HerdMind.CrossesWet(ref wet, n, cm, route.X1, route.Z1, cx, cz);
                 for (int k = 1; k <= last; k++) route.Set(k, back ? route.X1 : cx, back ? route.Z1 : cz);
             }
+            Fallbacks.Add(Fallbacks.RouteTries, tries);
+            Fallbacks.Add(Fallbacks.RouteWetCells, wet.Read);
             return route;
         }
 
@@ -768,10 +783,12 @@ namespace Stabby.World
             var spots = new List<DrinkSpot>();
             var rng = new Rng(Rng.Mix(key ^ (ulong)(site + 1) * 0x9E3779B97F4A7C15UL));
             int sx = site % across * SiteCells, sz = site / across * SiteCells;
+            int visited = 0, edges = 0, samples = 0;
             for (int z = Math.Max(1, sz); z < Math.Min(n - 1, sz + SiteCells); z++)
                 for (int x = Math.Max(1, sx); x < Math.Min(n - 1, sx + SiteCells); x++)
                 {
                     int i = z * n + x;
+                    visited++;
                     if (Wet(w, i)) continue;
                     float px = (x + 0.5f) * cm, pz = (z + 0.5f) * cm;
                     for (int k = 0; k < 4; k++)
@@ -779,10 +796,12 @@ namespace Stabby.World
                         int ex = k == 0 ? 1 : k == 1 ? -1 : 0, ez = k == 2 ? 1 : k == 3 ? -1 : 0;
                         int j = i + ez * n + ex;
                         if (!Drinkable(w, j)) continue;
+                        edges++;
                         float side = rng.Range(-0.3f, 0.3f) * cm, bx = px - ez * side, bz = pz + ex * side;
                         float steep = float.MaxValue, qx = 0, qz = 0;
                         for (float t = cm * 0.5f - 1; t >= cm * 0.5f - EdgeM && t > 0.01f - cm * 0.5f; t -= 0.5f)
                         {
+                            samples++;
                             float tx = bx + ex * t, tz = bz + ez * t, slope = Footing.SlopeSq(cells, tx, tz);
                             if (slope < steep) { steep = slope; qx = tx; qz = tz; }
                         }
@@ -791,6 +810,9 @@ namespace Stabby.World
                         spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = ex, WaterZ = ez, Steep = steep, Cost = rise * 20 + (w.Water.Lake(j) >= 0 ? 0 : RiverCost) });
                     }
                 }
+            Fallbacks.Add(Fallbacks.DrinkCells, visited);
+            Fallbacks.Add(Fallbacks.BankEdges, edges);
+            Fallbacks.Add(Fallbacks.BankSamples, samples);
             return spots;
         }
 
@@ -873,7 +895,10 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var wet = new WorldWet { World = w };
-            return DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, (cell % n + 0.5f) * cm, (cell / n + 0.5f) * cm, Footing.Grade(def.MaxSlope), DrinkReach(cm)) >= 0;
+            bool near = DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, (cell % n + 0.5f) * cm, (cell / n + 0.5f) * cm, Footing.Grade(def.MaxSlope), DrinkReach(cm)) >= 0;
+            Fallbacks.Add(Fallbacks.DrinkLookups);
+            Fallbacks.Add(Fallbacks.DrinkWetCells, wet.Read);
+            return near;
         }
 
         public static HerdNeeds Needs<T>(GeneratedWorld w, T cells, CreatureDef def, int cell, DrinkSpotList drinks) where T : struct, INearCells
@@ -884,7 +909,7 @@ namespace Stabby.World
             var wet = new WorldWet { World = w };
             var needs = new HerdNeeds();
             float graze = float.MaxValue, bed = float.MaxValue;
-            int reachCells = CellsFor(NeedM, cm), bedCells = CellsFor(BedM, cm);
+            int reachCells = CellsFor(NeedM, cm), bedCells = CellsFor(BedM, cm), seen = 0, checks = 0;
             var surface = w.Materials?.Surface;
             var cover = new bool[w.BiomeIds?.Length ?? 0];
             for (int b = 0; b < cover.Length; b++) cover[b] = surface == null || surface.CoatOf(w.BiomeIds[b]) == 0;
@@ -895,6 +920,7 @@ namespace Stabby.World
                         int x = hx + dx, z = hz + dz;
                         if (x <= 0 || z <= 0 || x >= n - 1 || z >= n - 1) continue;
                         int i = z * n + x;
+                        seen++;
                         if (Wet(w, i)) continue;
                         float px = (x + 0.5f) * cm, pz = (z + 0.5f) * cm;
                         float far = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
@@ -906,13 +932,19 @@ namespace Stabby.World
                             float gx = cells.Height(i + 1) - cells.Height(i - 1), gz = cells.Height(i + n) - cells.Height(i - n);
                             bedScore = (gx * gx + gz * gz) / (cm * cm) * 1e6f + far;
                         }
-                        if ((grazeHere || bedScore < bed) && Habitable(w, cells, def, x, z) && !HerdMind.CrossesWet(ref wet, n, cm, cx, cz, px, pz))
-                        {
-                            if (grazeHere) { graze = far; needs.GrazeX = px; needs.GrazeZ = pz; needs.Has |= HerdNeeds.HasGraze; }
-                            if (bedScore < bed) { bed = bedScore; needs.BedX = px; needs.BedZ = pz; needs.Has |= HerdNeeds.HasBed; }
-                        }
+                        if (!grazeHere && !(bedScore < bed)) continue;
+                        checks++;
+                        if (!Habitable(w, cells, def, x, z) || HerdMind.CrossesWet(ref wet, n, cm, cx, cz, px, pz)) continue;
+                        if (grazeHere) { graze = far; needs.GrazeX = px; needs.GrazeZ = pz; needs.Has |= HerdNeeds.HasGraze; }
+                        if (bedScore < bed) { bed = bedScore; needs.BedX = px; needs.BedZ = pz; needs.Has |= HerdNeeds.HasBed; }
                     }
+            int lines = wet.Read;
             int found = DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, cx, cz, grade, DrinkReach(cm));
+            Fallbacks.Add(Fallbacks.NeedCells, seen);
+            Fallbacks.Add(Fallbacks.NeedChecks, checks);
+            Fallbacks.Add(Fallbacks.NeedWetCells, lines);
+            Fallbacks.Add(Fallbacks.DrinkLookups);
+            Fallbacks.Add(Fallbacks.DrinkWetCells, wet.Read - lines);
             if (found >= 0)
             {
                 var d = drinks.Spots[found];

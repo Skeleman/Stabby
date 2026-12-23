@@ -211,10 +211,13 @@ static class CreatureCost
             Say($"    needs run again: {needTime.Ms} ms; {Work(needWork)}");
             Say($"    drink lookups run again: {lookTime.Ms} ms for {herds.Count} lookups, {seen[0]} spots read, {seen[1]} crossings tested, {withDrink} found");
             Say($"    homes and members (rest): {siteTime.Ms - routeTime.Ms - needTime.Ms} ms; {drift} herds differ when run again");
+            Say($"    per herd: " + string.Join(", ", Enumerable.Range(Fallbacks.WorldKinds, Fallbacks.Kinds - Fallbacks.WorldKinds).Where(k => siteWork[k] != 0).Select(k => $"{Fallbacks.Names[k]} {F((double)siteWork[k] / Math.Max(1, herds.Count))}")));
             Say($"  wet cells: {wetTime.Ms} ms, {wet.Wet.Length} bytes");
             Say($"  whole plan: {drinkTime.Ms + siteTime.Ms} ms wall, {drinkTime.Cpu + siteTime.Cpu} ms cpu; second run {secondTime.Ms} ms wall, {secondTime.Cpu} ms cpu, {(same ? "identical" : "DIFFERENT")}");
             Say($"  herds {herds.Count}, bodies {list.Count}: " + string.Join(", ", lib.Bodies.Select((b, k) => $"{b.Id} {perBody[k * 3]}/{perBody[k * 3 + 1]} ({perBody[k * 3 + 2]} young)")));
             Say($"  plan bytes: spawns {spawnBytes} ({Unsafe.SizeOf<CreatureSpawn>()} each), drink spots {spotBytes}, site indexes {indexBytes}, wet cells {wet.Wet.Length}, in all {spawnBytes + spotBytes + indexBytes + wet.Wet.Length}");
+            int herdBytes = Unsafe.SizeOf<HerdRoute>() + Unsafe.SizeOf<HerdNeeds>() + sizeof(ulong), slim = (Unsafe.SizeOf<CreatureSpawn>() - herdBytes + sizeof(int) + 7) / 8 * 8;
+            Say($"  one record per herd: {F((double)list.Count / Math.Max(1, herds.Count))} bodies per herd, route {Unsafe.SizeOf<HerdRoute>()} + needs {Unsafe.SizeOf<HerdNeeds>()} + seed 8 bytes held once, spawns {slim} each: {(long)list.Count * slim + (long)herds.Count * herdBytes} bytes in place of {spawnBytes}");
             Say($"  near: {near} sites within {F(reach)} m of the start at ({F(px)}, {F(pz)}) hold {nearSpawns} bodies");
             Say($"  plan hash {spawnHash ^ Rng.Mix(filedHash):x16} (spawns {spawnHash:x16}, drink spots {spotHash:x16}, with site filing {filedHash:x16})");
             return same && drift == 0 ? 0 : 1;
@@ -230,6 +233,7 @@ static class CreatureCost
         var pools = Timed(out var poolTime, out _, () => CreaturePlan.Pools(field, g.Brooks));
         say($"map {Path.GetFileName(path)}: generator {WorldConfig.GeneratorVersion}, read in {loadTime.Ms} ms, terrain detail in {detailTime.Ms} ms");
         say($"  object field: {fieldTime.Ms} ms wall, {fieldTime.Cpu} ms cpu; liquid pools: {poolTime.Ms} ms wall, {poolTime.Cpu} ms cpu");
+        say("  liquid pools by kind (pools, nodes sampled, wet): " + string.Join(", ", field.LiquidPools().GroupBy(p => p.Kind).OrderBy(k => k.Key).Select(k => $"{k.Key}: {k.Count()}, {k.Sum(p => (long)p.Nx * p.Nz)}, {k.Count(p => p.WetCount > 0 && !p.Leaks)}")) + $"; {pools.Length / CreaturePlan.PoolStride} serve the plan");
         return detail.View.Run(new Cost { W = w, Lib = lib, Pools = pools, Say = say });
     }
 }
