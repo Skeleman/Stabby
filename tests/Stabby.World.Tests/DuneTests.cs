@@ -9,7 +9,7 @@ public class DuneTests
     [Fact]
     public void DesertGrowsDuneFieldsThatPassChecks()
     {
-        var box = Sandbox.Island("desert", rainMm: 100f, cellMeters: 30f);
+        var box = Sandbox.Island("desert", rainMm: 100f, spanM: 1440f, cellMeters: 30f, rimM: 120f);
         var w = box.W;
         var d = box.Detail;
         int n = box.Size;

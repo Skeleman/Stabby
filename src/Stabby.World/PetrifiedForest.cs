@@ -70,7 +70,7 @@ namespace Stabby.World
             if (x < PetrifiedRimM || z < PetrifiedRimM || x >= worldM - PetrifiedRimM || z >= worldM - PetrifiedRimM) return float.MinValue;
             int i = Cell(z) * n + Cell(x);
             if (w.Sea[i] || w.Water.Lake(i) >= 0) return float.MinValue;
-            if (!(Woods(x, z) <= PetrifiedWoods) || RiverGap(x, z) < PetrifiedRiverM) return float.MinValue;
+            if (!(Woods(x, z) <= PetrifiedWoods) || RiverGap(x, z, PetrifiedRiverM) < PetrifiedRiverM) return float.MinValue;
             var fit = siteFits[PetrifiedForest];
             float y = GroundAt(detail, cm, x, z), rim = 0;
             if (Relief(x, z, y, fit.ProbeM) > fit.ReliefM) return float.MinValue;

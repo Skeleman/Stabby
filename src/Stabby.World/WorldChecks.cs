@@ -528,7 +528,7 @@ namespace Stabby.World
                 for (int x = 0; x < n - 1; x++)
                 {
                     int i = y * n + x;
-                    bool wet = (w.Sea[i] || hy.Lake(i) >= 0) && d.Cells.PieceStart(i) == d.Cells.PieceStart(i + 1);
+                    bool wet = (w.Sea[i] || hy.Lake(i) >= 0) && !d.Cells.HasPiece(i);
                     if (wet && d.HeightAt(x, y) != w.Height[i]) { e.Add($"detail moves water cell {i}"); return; }
                     if (w.Height[i] > 0 && w.Height[i + 1] > 0 && w.Height[i + n] > 0 && w.Height[i + n + 1] > 0
                         && !mouth.Contains(i) && d.HeightAt(x + 0.5f, y + 0.5f) <= 0) { e.Add($"detail sinks land below the sea near cell {i}"); return; }
@@ -1820,7 +1820,7 @@ namespace Stabby.World
             if (clock.Start("sites")) CheckSiteGroup(w, detail, edits, grid, sites, field, e);
             if (clock.Start("roads"))
             {
-                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); } }
+                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); TallyFeatures(w, detail, edits, caves, roads, field, tally); } }
             }
             if (clock.Start("objects"))
             {
@@ -1853,7 +1853,7 @@ namespace Stabby.World
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
                 if (pooled != null) pooled.Spread = true;
-                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves))));
+                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves)), tally));
             }
             if (clock.Start("surface"))
             {
@@ -3086,7 +3086,7 @@ namespace Stabby.World
                 if (x < cm || z < cm || x > (n - 2) * cm || z > (n - 2) * cm) return false;
                 int cell = NearField.CellOf(x, z, cm, n);
                 if (w.Sea[cell] || (w.Water != null && w.Water.Lake(cell) >= 0)) return false;
-                if (detail.Cells.PieceStart(cell) != detail.Cells.PieceStart(cell + 1) || detail.OutcropAt(x, z) > ReliefRockMax) return false;
+                if (detail.Cells.HasPiece(cell) || detail.OutcropAt(x, z) > ReliefRockMax) return false;
                 if (BaseSlope(detail, x, z) > FootSlope + 0.1f) return false;
                 foreach (var f in edits)
                     if (x >= f.MinX - 2f && x <= f.MaxX + 2f && z >= f.MinZ - 2f && z <= f.MaxZ + 2f) return false;

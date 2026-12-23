@@ -7,6 +7,11 @@ namespace Stabby.World
     {
         public const int Add = 0, Carve = 1;
         public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Fall = 25, Shapes = 26;
+        public static readonly string[] ShapeNames =
+        {
+            "overhang", "arch", "cave", "cave room", "boulder", "tor", "hoodoo", "spring edit", "rim lip", "cave bridge", "speleothem", "crystal cell", "swallow hole",
+            "", "shaft", "vault", "mine", "butte", "cenote", "sea stack", "slot canyon", "", "pad", "trail", "slabs", "fall",
+        };
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
         public static bool IsCaveCarve(int shape) => shape == Cave || shape == CaveRoom || shape == CrystalCell || shape == Mine;

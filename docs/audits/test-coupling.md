@@ -43,7 +43,11 @@ Class: **A** sandbox or unit, **B** world invariant, **C** distribution
 CONFIRMED: about 75 Wants are declared; roughly 20 test groups assert presence
 on `TestWorlds.Default`, `Get(3)`, `Gen(14)` or seeds 1-4 with no Want at all.
 
-## 2. Wants weaker than their tests (proposals, not applied)
+## 2. Wants weaker than their tests (proposals of 12-19)
+
+Status 12-22: nothing left to tighten. All 13 Wants of 2.1 are gone with their
+pins, because their tests moved to small authored worlds; both splits of 2.2
+are in. See `test-minis.md`.
 
 ### 2.1 Tighten Has (CONFIRMED gap; each helper is extracted from the test so test and Want share one definition)
 
@@ -161,6 +165,10 @@ Missing, smallest useful set:
    a change rather than breaking a pin.
 
 ## 7. Migration plan (priority order, no rewrite)
+
+Status 12-22: steps 3, 5 and 7 are settled by `test-minis.md`. Of step 6, the
+daily sweep now names the features its seeds hold and warns of missing ones;
+the rates, the medians and the baseline file are still open.
 
 1. Done in this branch: FRAGILE warning for late or sole pins (pins.sh,
    check.sh), measured world memory in WorldBudget, rotating nightly seeds.

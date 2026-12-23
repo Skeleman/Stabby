@@ -50,6 +50,11 @@ public class DensityBudgetTests
         var lib1 = TestWorlds.Objects;
         var lib2 = ContentLoader.LoadObjects(Root, TestWorlds.Biomes.Select(b => b.Id).ToList()).ScaleDensity(2f);
         var f2 = new ObjectField(p.W, p.Detail, p.Edits, lib2, p.Sites);
+        var libHuge = ContentLoader.LoadObjects(Root, TestWorlds.Biomes.Select(b => b.Id).ToList());
+        libHuge.Objects[0].Placement.SizeMaxM = 500f;
+        var huge = new ObjectField(p.W, p.Detail, p.Edits, libHuge, p.Sites);
+        Assert.Equal(p.Field.EditBins.Items, huge.EditBins.Items);
+        Assert.Equal(p.Field.Rivers.Items, huge.Rivers.Items);
         var counted = new (long Scaled, long Fixed, long Sites, int Chunks)[2];
         Parallel.Invoke(() => counted[0] = Count(p.Field, lib1, 2), () => counted[1] = Count(f2, lib2, 2));
         var (a, b) = (counted[0], counted[1]);

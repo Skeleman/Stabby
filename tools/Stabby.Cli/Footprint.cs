@@ -226,6 +226,7 @@ static class Footprint
         var g = ground.Write();
         played = null; ground = null; bakeDetail = null;
         Disk(rep, bytes, g);
+        Sums(rep, g);
         sw.Restart();
         GeneratedWorld back = null!;
         GroundBake kept = null!;
@@ -248,6 +249,7 @@ static class Footprint
         foreach (var m in GenerationOnly.Members) rep.Totals.Add(($"load.genonly.{m}", ran.Count(r => r == m)));
         Edits(rep, edits);
         Near(rep, detail.Cells, back.Water);
+        Placement(rep, back.ReadyToPlace(objects, caves), detail, kept, objects);
         GC.KeepAlive(detail);
     }
 
@@ -256,7 +258,7 @@ static class Footprint
         total.StartsWith("work.", StringComparison.Ordinal) || total.StartsWith("load.genonly.", StringComparison.Ordinal) || total.StartsWith("edits.", StringComparison.Ordinal) ? "work" :
         total.EndsWith(".heap", StringComparison.Ordinal) ? "managed" :
         total.EndsWith(".peak.ws", StringComparison.Ordinal) ? "process" :
-        total.EndsWith(".ms", StringComparison.Ordinal) || total.Contains(".ps ") ? "time" : "other";
+        total.EndsWith(".ms", StringComparison.Ordinal) || total.EndsWith(".us", StringComparison.Ordinal) || total.EndsWith(".ns", StringComparison.Ordinal) || total.Contains(".ps ") ? "time" : "other";
 
     public static IEnumerable<string> Lines(Report rep) =>
         rep.Totals.Select(t => $"{Kind(t.Name)}\t{t.Name}\t{t.Value.ToString(CultureInfo.InvariantCulture)}")
@@ -271,8 +273,80 @@ static class Footprint
         if (hy != null) foreach (var l in hy.Lakes) lake.AddRange(l.Cells);
         rep.Totals.Add(("near.sample.ps all", Samples(c, all)));
         rep.Totals.Add(("near.sample.ps lakes", Samples(c, lake)));
+        var river = new List<int>();
+        for (int i = 0; i < n * n; i++) if (c.HasPiece(i)) river.Add(i);
+        rep.Totals.Add(("near.river.cells", river.Count));
+        rep.Totals.Add(("near.sample.ps rivers", Samples(c, river)));
         rep.Totals.Add(("near.lake.ps all", Lookups(c, all)));
         rep.Totals.Add(("near.lake.ps lakes", Lookups(c, lake)));
+    }
+
+    static readonly string[] ObjectIndex = { "blockStart", "blockItems", "EditBins.Start", "EditBins.Items", "Rivers.Start", "Rivers.Items" };
+
+    static long Best(int runs, Action act)
+    {
+        long best = long.MaxValue;
+        for (int r = 0; r < runs; r++)
+        {
+            var sw = Stopwatch.StartNew();
+            act();
+            best = Math.Min(best, sw.Elapsed.Ticks / 10);
+        }
+        return best;
+    }
+
+    static void Placement(Report rep, GeneratedWorld w, TerrainDetail detail, GroundBake kept, ObjectLibrary objects)
+    {
+        ObjectField Field() => new ObjectField(w, detail, kept.Edits, objects, kept.Discoveries);
+        ObjectField f = null!;
+        rep.Totals.Add(("objects.build.us", Best(4, () => f = Field())));
+        var index = new Walker("load", false);
+        foreach (var name in ObjectIndex)
+        {
+            object? held = f;
+            foreach (var part in name.Split('.')) held = held?.GetType().GetField(part, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(held);
+            if (held != null) index.Visit(held, "Objects." + name);
+        }
+        rep.Rows.AddRange(index.Rows);
+        rep.Totals.Add(("objects.index.bytes", index.Rows.Sum(r => r.Bytes)));
+        ObjectField Kept() => Field().Adopt(kept.Field == null ? null : new FieldCaches { BogPools = kept.Field.BogPools, QuicksandPools = kept.Field.QuicksandPools, Roads = kept.Field.Roads, Sites = kept.Field.Sites, SiteChunks = kept.Field.SiteChunks, Plans = kept.Field.Plans, Towns = kept.Field.Towns, HotX = kept.Field.HotX, HotZ = kept.Field.HotZ, HotR = kept.Field.HotR });
+        int across = f.ChunksAcross, step = Math.Max(1, across * across / 256), count = (across * across + step - 1) / step;
+        long Fresh(int runs, Func<ObjectField> make, Action<ObjectField> act)
+        {
+            long best = long.MaxValue;
+            var total = Stopwatch.StartNew();
+            for (int k = 0; k < runs && (k == 0 || total.ElapsedMilliseconds < 60_000); k++)
+            {
+                var field = make();
+                var sw = Stopwatch.StartNew();
+                act(field);
+                best = Math.Min(best, sw.Elapsed.Ticks / 10);
+            }
+            return best;
+        }
+        rep.Totals.Add(("objects.chunk.us", Fresh(5, Kept, o => { for (int c = 0; c < across * across; c += step) o.Chunk(c % across, c / across); }) / count));
+        rep.Totals.Add(("objects.cavechunk.us", Fresh(5, Kept, o => { for (int c = 0; c < across * across; c += step) o.CaveChunk(c % across, c / across); }) / count));
+        rep.Totals.Add(("objects.quicksand.us", Fresh(5, () => { var o = Field(); o.BogPools(); return o; }, o => o.QuicksandPools())));
+        rep.Totals.Add(("objects.discoveries.us", Fresh(3, () => new ObjectField(w, detail, kept.Edits, objects), o => o.Discoveries())));
+        rep.Totals.Add(("objects.roads.us", Fresh(5, Field, o => o.Roads())));
+        ulong sum = 14695981039346656037UL;
+        var placed = Field();
+        for (int c = 0; c < across * across; c++)
+            foreach (var o in placed.CaveChunk(c % across, c / across)) sum = (sum ^ WorldChunks.Checksum(MemoryMarshal.AsBytes(new[] { o }.AsSpan()).ToArray())) * 1099511628211UL;
+        rep.Notes.Add($"cave objects sum {sum:x16}");
+        const int Probes = 200_000;
+        var rng = new Random(7);
+        var at = new (float x, float z)[Probes];
+        for (int k = 0; k < Probes; k++) at[k] = ((float)(rng.NextDouble() * f.ChunksAcross * f.ChunkMeters * 0.999), (float)(rng.NextDouble() * f.ChunksAcross * f.ChunkMeters * 0.999));
+        float gap = 0;
+        rep.Totals.Add(("objects.rivergap.ns", Best(4, () => { foreach (var (x, z) in at) gap += f.RiverGap(x, z, 40f) < 40f ? 1 : 0; }) * 1000 / Probes));
+        rep.Totals.Add(("objects.rivergap.near40", (long)(gap / 4)));
+    }
+
+    static void Sums(Report rep, byte[] g)
+    {
+        int sections = BitConverter.ToInt32(g, 12);
+        rep.Notes.Add("ground section sums: " + string.Join(" ", Enumerable.Range(0, sections).Select(s => BitConverter.ToUInt64(g, 16 + 16 * s + 8).ToString("x16", CultureInfo.InvariantCulture))));
     }
 
     static long Samples(NearArrays c, List<int> cells)

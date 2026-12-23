@@ -44,12 +44,24 @@ public class WaterQueryTests
         return lake;
     }
 
+    static IEnumerable<(RiverLine Line, int K, float Top, WaterSample Sample)> RiverHits(TestWorlds.Placed s, WaterQuery q)
+    {
+        foreach (var l in NearField.Lines(s.W))
+            for (int k = WaterQuery.SlopeReach; k + WaterQuery.SlopeReach < l.X.Length; k += 5)
+            {
+                if (Array.Exists(l.Lip, a => Math.Abs(a - k) <= 1)) continue;
+                float top = l.S[k] + WaterQuery.RiverLift;
+                var r = q.Sample(l.X[k], l.Z[k], 0, top);
+                if (r.Kind == WaterQuery.River) yield return (l, k, top, r);
+            }
+    }
+
     [Fact]
     public void SamplesEachLiquidKind()
     {
-        var s = TestSeeds.Pin(TestSeeds.PoolAndBrook);
+        var s = Mini.Main.With("deep sea, an inner lake, a liquid pool and a river the query calls a river", p => DeepSea(p) >= 0 && InnerLake(p) >= 0 && p.Field.LiquidPools().Length > 0 && RiverHits(p, Query(p)).Any());
         var w = s.W;
-        var q = Query(s, CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs));
+        var q = Query(s);
         int n = w.Config.Size;
         float cm = w.Config.CellMeters;
 
@@ -68,21 +80,15 @@ public class WaterQueryTests
         Assert.Equal(level, b.Surface, 3);
         Assert.Equal(w.Water.Lakes[WaterQuery.LakeAt(w, lake % n, lake / n)].Liquid, b.Liquid);
 
-        var rivers = NearField.Lines(w);
         int hits = 0;
-        foreach (var l in rivers)
-            for (int k = WaterQuery.SlopeReach; k + WaterQuery.SlopeReach < l.X.Length; k += 5)
-            {
-                if (Array.Exists(l.Lip, a => Math.Abs(a - k) <= 1)) continue;
-                float top = l.S[k] + WaterQuery.RiverLift;
-                var r = q.Sample(l.X[k], l.Z[k], 0, top);
-                if (r.Kind != WaterQuery.River) continue;
-                hits++;
-                Assert.Equal(top, r.Surface, 3);
-                Assert.Equal(l.Liquid, r.Liquid);
-                float fx = l.X[k + 1] - l.X[k - 1], fz = l.Z[k + 1] - l.Z[k - 1];
-                Assert.True(r.FlowX * fx + r.FlowZ * fz > 0, $"river flow runs upstream at {l.X[k]},{l.Z[k]}");
-            }
+        foreach (var (l, k, top, r) in RiverHits(s, q))
+        {
+            hits++;
+            Assert.Equal(top, r.Surface, 3);
+            Assert.Equal(l.Liquid, r.Liquid);
+            float fx = l.X[k + 1] - l.X[k - 1], fz = l.Z[k + 1] - l.Z[k - 1];
+            Assert.True(r.FlowX * fx + r.FlowZ * fz > 0, $"river flow runs upstream at {l.X[k]},{l.Z[k]}");
+        }
         Assert.True(hits > 0, "no river sample");
 
         var pools = s.Field.LiquidPools();
@@ -94,11 +100,12 @@ public class WaterQueryTests
         Assert.Equal(p.Level, c2.Surface);
         Assert.Equal(p.Level - p.Ground[m], c2.Depth, 4);
 
-        var brooks = CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs);
-        Assert.NotEmpty(brooks);
+        static CaveBrook[] Brooks(TestWorlds.Placed p) => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs);
+        var cave = Mini.Halls.With("a drawn cave brook", p => Brooks(p).Any(x => WaterQuery.Drawn(x) >= 3));
+        var brooks = Brooks(cave);
         var brook = brooks.First(x => WaterQuery.Drawn(x) >= 3);
         int o = CaveBrook.Stride;
-        var d = q.Sample(brook.Points[o], brook.Points[o + 2], 0, brook.Points[o + 1]);
+        var d = Query(cave, brooks).Sample(brook.Points[o], brook.Points[o + 2], 0, brook.Points[o + 1]);
         Assert.Equal(WaterQuery.Brook, d.Kind);
         Assert.Equal(brook.Points[o + 1], d.Surface, 4);
         Assert.Equal(CaveBrooks.DepthM, d.Depth);
@@ -107,7 +114,7 @@ public class WaterQueryTests
     [Fact]
     public void SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Isle.Ground("a river mouth", g => WaterQuery.Mouths(g).Count > 0);
         var mouths = WaterQuery.Mouths(w);
         Assert.NotEmpty(mouths);
         var plume = WaterQuery.Plume(w, mouths);

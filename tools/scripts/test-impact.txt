@@ -4,7 +4,7 @@ src/Stabby.World/CaveObjects.cs src/Stabby.World/CaveLight.cs src/Stabby.World/C
 src/Stabby.World/Mines.cs -> Caves|Objects|Towns
 src/Stabby.World/MineKit.cs -> Caves|Objects
 src/Stabby.World/Walk.cs -> Caves|Roads|Towns
-src/Stabby.World/EditGrid.cs -> Rock|Mesh|Caves|Objects|Towns|Discoveries
+src/Stabby.World/EditGrid.cs src/Stabby.World/MetreBins.cs -> Rock|Mesh|Caves|Objects|Towns|Discoveries
 src/Stabby.World/RockSlabs.cs src/Stabby.World/SurfaceNets.cs src/Stabby.World/NearField.cs src/Stabby.World/RockWeathering.cs src/Stabby.World/Relief.cs src/Stabby.World/LodStitch.cs src/Stabby.World/Simplify.cs -> Mesh|Rock|Caves
 src/Stabby.World/Chunks.cs src/Stabby.World/ChunkCodes.cs src/Stabby.World/ChunkZip.cs src/Stabby.World/WorldFile.cs -> Mesh|Objects|Discoveries
 src/Stabby.World/WaterBlock.cs src/Stabby.World/WaterSwell.cs src/Stabby.World/WaterQuery.cs src/Stabby.World/WaterTint.cs -> Water|Mesh|OutputPinTests
@@ -31,6 +31,6 @@ unity/* -> LintTests|ChunkZipTests|RuntimeParityTests|PoolSizeTests
 tools/scripts/* -> TestImpactTests|Tools
 tools/perf/density-budgets.txt -> DensityBudgetTests
 tests/Stabby.World.Tests/BuildMemory.cs tests/Stabby.World.Tests/WorldBudget.cs tests/Stabby.World.Tests/Needs.cs tests/Stabby.World.Tests/needs.txt -> BuildMemoryTests|BuildLogTests
-tests/Stabby.World.Tests/Sandbox.cs tests/Stabby.World.Tests/SandboxTests.cs -> Tools|Creatures|Objects|Towns|Discoveries
+tests/Stabby.World.Tests/Sandbox.cs tests/Stabby.World.Tests/SandboxTests.cs tests/Stabby.World.Tests/Mini.cs -> Tools|Creatures|Objects|Towns|Discoveries|Caves|Materials|Mesh|Roads|Rock|Terrain|Water
 fallback -> ALL
 tests/Stabby.World.Tests/seed-pins.txt -> TestImpactTests

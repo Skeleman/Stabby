@@ -11,7 +11,7 @@ namespace Stabby.Cache;
 
 static class WorldCache
 {
-    const int Format = 2;
+    const int Format = 3;
     const int Extension = 7;
     const uint Magic = 0x43575453, End = 0x444E4553;
     const long CapBytes = 8L << 30;
@@ -323,18 +323,19 @@ static class WorldCache
         public void Ref(object? o)
         {
             if (o == null) { w.Write((byte)0); return; }
-            if (!indexing && externals.TryGetValue(o, out int ext))
+            bool empty = o is IList { Count: 0 };
+            if (!empty && !indexing && externals.TryGetValue(o, out int ext))
             {
                 if ((ext & Extension) < declared || (ext & Extension) == Extension || ext >> 3 == 0) { w.Write((byte)1); w.Write7BitEncodedInt(ext); return; }
                 if (o is not string) throw new UndeclaredContent($"cached stage output holds a {o.GetType().Name} from {Externals[ext & Extension].GetType().Name} content its stage does not declare in StageKeys");
             }
-            if (seen.TryGetValue(o, out int id)) { w.Write((byte)3); w.Write7BitEncodedInt(id); return; }
+            if (!empty && seen.TryGetValue(o, out int id)) { w.Write((byte)3); w.Write7BitEncodedInt(id); return; }
             var t = o.GetType();
             Allow(t);
-            w.Write((byte)4);
+            w.Write((byte)(empty ? 5 : 4));
             if (types.TryGetValue(t, out int ti)) w.Write7BitEncodedInt(ti);
             else { w.Write7BitEncodedInt(types.Count); w.Write(t.AssemblyQualifiedName!); types[t] = types.Count; }
-            if (!t.IsValueType)
+            if (!t.IsValueType && !empty)
             {
                 seen[o] = seen.Count;
                 if (indexing || extend) externals[o] = next++ << 3 | root;
@@ -425,12 +426,14 @@ static class WorldCache
 
         public object? Ref()
         {
+            bool empty = false;
             switch (r.ReadByte())
             {
                 case 0: return null;
                 case 1: { int x = r.Read7BitEncodedInt(); return externals[x & Extension][x >> 3]; }
                 case 3: return seen[r.Read7BitEncodedInt()];
                 case 4: break;
+                case 5: empty = true; break;
                 default: throw new InvalidDataException("bad tag");
             }
             int ti = r.Read7BitEncodedInt();
@@ -447,7 +450,7 @@ static class WorldCache
                     var n = new int[t.GetArrayRank()];
                     for (int d = 0; d < n.Length; d++) n[d] = r.Read7BitEncodedInt();
                     var g = Array.CreateInstance(e, n);
-                    seen.Add(g);
+                    if (!empty) seen.Add(g);
                     var at = new int[n.Length];
                     for (int k = 0; k < g.Length; k++)
                     {
@@ -457,7 +460,7 @@ static class WorldCache
                     return g;
                 }
                 var a = Array.CreateInstance(e, r.Read7BitEncodedInt());
-                seen.Add(a);
+                if (!empty) seen.Add(a);
                 var s = ShapeOf(t);
                 if (s.Bulk > 0) r.BaseStream.ReadExactly(Raw(a, s.Bulk));
                 else if (e.IsValueType) for (int i = 0; i < a.Length; i++) a.SetValue(Value(e), i);
@@ -490,7 +493,7 @@ static class WorldCache
                 return set;
             }
             var o = RuntimeHelpers.GetUninitializedObject(t);
-            seen.Add(o);
+            if (!empty) seen.Add(o);
             var sh = ShapeOf(t);
             for (int i = 0; i < sh.Fields.Length; i++) sh.Fields[i].SetValue(o, Value(sh.FieldTypes[i]));
             return o;

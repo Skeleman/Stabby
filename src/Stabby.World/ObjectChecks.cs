@@ -245,6 +245,64 @@ namespace Stabby.World
             }
         }
 
+        public const string FoundKey = "found ";
+        public const float HighPeakM = 600f, HallPoolM = 60f;
+
+        static void TallyFound(IDictionary<string, int> tally, string what, bool found)
+        {
+            tally.TryGetValue(FoundKey + what, out int seeds);
+            tally[FoundKey + what] = seeds + (found ? 1 : 0);
+        }
+
+        public static void TallyFeatures(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves, RoadSegment[] roads, ObjectField field, IDictionary<string, int> tally)
+        {
+            void Add(string what, bool found) => TallyFound(tally, what, found);
+            var finds = new HashSet<int>();
+            foreach (var o in field.Discoveries()) finds.Add(w.Objects.Objects[o.Def].Placement.Discovery);
+            foreach (var m in Landmarks.All) if (m.Id > 0 && w.Objects.Objects.Any(d => d.Placement.Discovery == m.Id)) Add(m.Name, finds.Contains(m.Id));
+            var shapes = new HashSet<int>();
+            foreach (var x in edits) shapes.Add(x.Shape);
+            for (int s = 0; s < FeatureEdit.Shapes; s++) if (FeatureEdit.ShapeNames[s] != "") Add(FeatureEdit.ShapeNames[s], shapes.Contains(s));
+
+            var classes = new HashSet<string>();
+            foreach (var g in caves) classes.Add(g.Class);
+            if (w.Caves != null) foreach (var c in w.Caves.Classes) Add(c.Id + " cave", classes.Contains(c.Id));
+            Add("ice cave", caves.Any(g => g.Ice));
+            Add("obsidian cave", caves.Any(g => g.Obsidian));
+            Add("road tunnel", roads != null && roads.Any(s => s.Kind == RoadSegment.Tunnel));
+            var brooks = CaveBrooks.Build(w, detail, edits, caves);
+            Add("cave fall", brooks.Any(b => b.End == CaveBrook.Plunge));
+            Add("cave sink", brooks.Any(b => b.End == CaveBrook.Sink));
+            var pools = field.CavePools();
+            Add("cave pool", pools.Any(p => !field.LavaPool(p)));
+            Add("cave lava pool", pools.Any(field.LavaPool));
+            Add("hall pool", pools.Any(p => caves.Any(g => g.Nodes.Exists(n => n.Hall && (n.X - p.X) * (n.X - p.X) + (n.Z - p.Z) * (n.Z - p.Z) < HallPoolM * HallPoolM))));
+            bool lit = false;
+            for (int i = 0; i < field.CaveLightCount && !lit; i++) lit = field.CaveLightAt(i, out _);
+            Add("cave light", lit);
+
+            var towns = field.TownPlans();
+            for (int k = 0; k < TownPlan.Resources.Length; k++) Add(TownPlan.Resources[k] + " town", towns.Any(p => p.Resource == k));
+            Add("harbour town", towns.Any(p => p.HarbourArc != 0));
+            Add("craft quarter", towns.Any(p => p.CraftArc != 0));
+            Add("town rows", towns.Any(p => p.Rows));
+            Add("windmill", towns.Any(p => p.Works.Exists(o => o.Def == field.TownWindmill)));
+            Add("animal gin", towns.Any(p => p.Works.Exists(o => o.Def == field.TownGin)));
+            Add("toll house", field.TollHouses().Length > 0);
+
+            Add("bog pool", field.BogPools().Length > 0);
+            Add("quicksand", field.QuicksandPools().Length > 0);
+            Add("oasis", field.OasisPools().Length > 0);
+            Add("river delta", w.Water.Deltas.Count > 0);
+            Add("split fall", w.Water.Rivers.Exists(r => r.Falls.Exists(f => Hydrology.LipRuns(f).Count >= 4)));
+            Add("moraine", w.Sketch.Moraines.Count > 0);
+            Add("fresh lava", w.Erupted != null && w.Erupted.Exists(x => x.Fresh));
+            Add("old lava", w.Erupted != null && w.Erupted.Exists(x => !x.Fresh));
+            float peak = 0;
+            for (int i = 0; i < w.Height.Length; i++) peak = Math.Max(peak, w.Height[i]);
+            Add("peak above 600 m", peak > HighPeakM);
+        }
+
         public static void TallyMines(GeneratedWorld w, ObjectField field, IDictionary<string, int> tally)
         {
             int n = w.Config.Size;

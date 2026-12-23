@@ -119,7 +119,7 @@ namespace Stabby.World
         {
             float woods = Woods(o.X, o.Z);
             if (woods < BurntWoodsMin || woods > BurntWoodsMax) return "is not in open or dry woods";
-            if (RiverGap(o.X, o.Z) < BurntRiverM) return "stands by a river";
+            if (RiverGap(o.X, o.Z, BurntRiverM) < BurntRiverM) return "stands by a river";
             return null;
         }
     }

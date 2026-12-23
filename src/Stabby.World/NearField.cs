@@ -54,15 +54,19 @@ namespace Stabby.World
         float Offset(int i);
         float Hard(int i);
         float Bare(int i);
-        int PieceStart(int cell);
+        int PieceSlot(int bin);
+        ulong PieceBits(int word);
+        int PieceBase(int word);
+        int PieceEnd(int k);
         int PieceAt(int k);
         RiverPiece Piece(int p);
         int Dune(int i);
         DuneSpec DuneRegion(int r);
         uint Relief(int i);
         int LakeBins { get; }
-        int LakeStart(int b);
-        byte LakeLocal(int k);
+        int LakeSlot(int bin);
+        ulong LakeBits(int word);
+        int LakeBase(int word);
         float LakeValue(int k);
     }
 
@@ -427,7 +431,19 @@ namespace Stabby.World
             return k * n + i;
         }
 
-        public static void Index(List<RiverPiece> pieces, int n, float cm, out int[] start, out int[] items)
+        public static void PieceRange<T>(in T c, int cell, out int s0, out int s1) where T : struct, INearCells
+        {
+            s0 = s1 = 0;
+            CellMap.Place(c.N, cell, out int b, out int l);
+            int s = c.PieceSlot(b);
+            if (s == 0) return;
+            int k = CellMap.Rank(c.PieceBits(s + (l >> 6)), c.PieceBase(s + (l >> 6)), l);
+            if (k < 0) return;
+            s0 = k == 0 ? 0 : c.PieceEnd(k - 1);
+            s1 = c.PieceEnd(k);
+        }
+
+        public static void Index(List<RiverPiece> pieces, int n, float cm, out CellMap map, out int[] items)
         {
             var counts = new int[n * n + 1];
             var cells = new List<int>[pieces.Count];
@@ -447,13 +463,19 @@ namespace Stabby.World
                     }
                 cells[p] = l;
             }
-            for (int i = 0; i < n * n; i++) counts[i + 1] += counts[i];
-            start = counts;
-            items = new int[counts[n * n]];
+            var held = new List<int>();
+            for (int i = 0; i < n * n; i++) if (counts[i + 1] > 0) held.Add(i);
+            map = CellMap.Build(n, held, held);
+            int end = 0;
+            for (int k = 0; k < map.Count; k++)
+            {
+                int cell = map.Value[k];
+                map.Value[k] = end += counts[cell + 1];
+                counts[cell + 1] = map.Value[k] - counts[cell + 1];
+            }
+            items = new int[end];
             for (int p = 0; p < pieces.Count; p++)
-                foreach (int c in cells[p]) items[start[c]++] = p;
-            for (int i = n * n; i > 0; i--) start[i] = start[i - 1];
-            start[0] = 0;
+                foreach (int c in cells[p]) items[counts[c + 1]++] = p;
         }
 
         static float StageGradient(RiverPiece q)
@@ -530,7 +552,8 @@ namespace Stabby.World
         {
             h = c.Height(cell); top = h + Dunes.Top(c, cell); amp = c.Amp(cell);
             wlo = float.MaxValue; whi = float.MinValue;
-            for (int q = c.PieceStart(cell), e = c.PieceStart(cell + 1); q < e; q++)
+            PieceRange(c, cell, out int s0, out int s1);
+            for (int q = s0; q < s1; q++)
             {
                 var p = c.Piece(c.PieceAt(q));
                 wlo = Math.Min(wlo, Math.Min(Math.Min(p.Sa - p.Da * Deepest - p.Pa, p.Sb - p.Db * Deepest - p.Pb), 0.5f * Math.Min(Math.Min(p.Sa, p.Sb), Erosion.MinLandHeight)));
@@ -582,7 +605,7 @@ namespace Stabby.World
             int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
             float a = Math.Min(Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz), SeaShare * Math.Max(0, b));
 
-            int cell = CellOf(x, z, cm, n), s0 = c.PieceStart(cell), s1 = c.PieceStart(cell + 1);
+            PieceRange(c, CellOf(x, z, cm, n), out int s0, out int s1);
             float fade = 1f, f = Fade(cm);
             bool near = false, falls = false, isles = false;
             PieceMask mask = new PieceMask(s1 - s0), hold = mask;
@@ -1149,15 +1172,11 @@ namespace Stabby.World
         public static float LakeLevel<T>(T c, int i) where T : struct, INearCells
         {
             if (c.LakeBins == 0) return NoLake;
-            int n = c.N, b = CellMap.BinOf(n, i), lo = c.LakeStart(b), hi = c.LakeStart(b + 1) - 1;
-            byte l = CellMap.LocalOf(n, i);
-            while (lo <= hi)
-            {
-                int mid = (lo + hi) >> 1, m = c.LakeLocal(mid);
-                if (m == l) return c.LakeValue(mid);
-                if (m < l) lo = mid + 1; else hi = mid - 1;
-            }
-            return NoLake;
+            CellMap.Place(c.N, i, out int b, out int l);
+            int s = c.LakeSlot(b);
+            if (s == 0) return NoLake;
+            int k = CellMap.Rank(c.LakeBits(s + (l >> 6)), c.LakeBase(s + (l >> 6)), l);
+            return k < 0 ? NoLake : c.LakeValue(k);
         }
 
         static float LakeNear<T>(T c, int i00, int i10, int i01, int i11, float tx, float tz, out float level) where T : struct, INearCells

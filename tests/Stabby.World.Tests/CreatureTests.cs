@@ -433,10 +433,10 @@ public class CreatureTests
     public void SharedPartSpeciesSpawnInTheirBiomesOnSomeSeed()
     {
         var missing = new HashSet<string>(SharedPartSpecies) { "fenwader" };
-        foreach (ulong seed in new ulong[] { 1, 2, 3, TestWorlds.DefaultSeed, TestSeeds.Trundler.Seed }.Distinct())
+        foreach (var mini in new[] { Mini.Main, Mini.Dry, Mini.Cold, Mini.Vents })
         {
-            var w = TestWorlds.World(seed);
-            foreach (var s in CreaturePlan.Build(w, new TerrainDetail(w).Cells, Lib, null))
+            var (w, detail, _, _) = mini.At(1);
+            foreach (var s in CreaturePlan.Build(w, detail.Cells, Lib, null))
             {
                 var def = Lib.Bodies[s.Body];
                 if (!missing.Contains(def.Id)) continue;

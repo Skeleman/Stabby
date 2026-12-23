@@ -9,25 +9,42 @@ namespace Stabby.World.Tests;
 public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
 {
     [Fact]
-    public void PinnedWorldHasCavesRiversTownInnDungeonAndMine()
+    public void MiniWorldsHoldCavesRiversTownsInnsDungeonsAndMines()
     {
-        var p = TestSeeds.Pin(TestSeeds.Settled);
-        Assert.True(Settled(p), $"seed {p.Seed} lost a cave, river, town, inn, dungeon, mine or dungeon link");
-    }
-
-    internal static bool Settled(TestWorlds.Placed p)
-    {
-        var w = p.W;
-        var f = p.Field;
         int inn = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "inn");
-        return p.Graphs.Any(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g)) && w.Water.Rivers.Count > 0 && f.TownPlans().Length > 0
-            && p.Sites.Any(o => ObjectField.IsDungeon(w.Objects, o)) && p.Graphs.Any(Mines.IsMine) && p.Graphs.Any(DungeonLinks.IsLink)
-            && Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).AsParallel().Any(c => f.Sites(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn) && f.Chunk(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn));
+        var tally = new Dictionary<string, int>();
+        foreach (var p in Mini.Main.All)
+        {
+            var (w, f) = (p.W, p.Field);
+            WorldChecks.TallyFeatures(w, p.Detail, p.Edits, p.Graphs, p.Roads, f, tally);
+            Assert.True(w.Water.Rivers.Count > 0, $"no river on mainland {p.Seed}");
+            Assert.True(f.TownPlans().Length > 0, $"no town on mainland {p.Seed}");
+            Assert.True(Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).AsParallel().Any(c => f.Sites(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn) && f.Chunk(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn)), $"no inn on mainland {p.Seed}");
+            Assert.True(p.Sites.Any(o => ObjectField.IsDungeon(w.Objects, o)), $"no dungeon on mainland {p.Seed}");
+        }
+        Assert.True(Mini.Main.All.Any(p => p.Graphs.Any(Mines.IsMine)), "no mine on any mainland");
+        Assert.True(Mini.Main.All.Any(p => p.Graphs.Any(DungeonLinks.IsLink)), "no dungeon link on any mainland");
+        foreach (var p in Mini.HotCaves.All)
+            Assert.True(p.Graphs.Any(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g)), $"no natural cave in the hot mounds {p.Seed}");
+        Assert.Equal(FeatureEdit.Shapes, FeatureEdit.ShapeNames.Length);
+        for (int s = 0; s < FeatureEdit.Shapes; s++)
+            if (FeatureEdit.ShapeNames[s] != "") Assert.Equal(Mini.Main.All.Count(p => p.Edits.Any(e => e.Shape == s)), tally[WorldChecks.FoundKey + FeatureEdit.ShapeNames[s]]);
+        Assert.Contains(0, tally.Values);
+        Assert.Contains(tally.Values, v => v > 0 && v < Mini.Main.All.Length);
     }
 
     [Fact]
     public void CachedWorldsMatchFresh()
     {
+        var (list, tail, grid) = (new List<float>(), new float[] { 1, 2 }, new float[0, 3]);
+        object[] early = [list, new List<int>()], late = [list, new List<float>(), new List<int>(), grid, grid, tail, tail];
+        var early2 = WorldCache.Deserialize(WorldCache.Serialize(early));
+        var stored = WorldCache.Serialize(late, early);
+        Assert.Equal(stored, WorldCache.Serialize(late, early2));
+        var late2 = WorldCache.Deserialize(stored, early2);
+        Assert.Equal(3, Assert.IsType<float[,]>(late2[4]).GetLength(1));
+        Assert.Equal(tail, Assert.IsType<float[]>(late2[5]));
+        Assert.Same(late2[5], late2[6]);
         var p = TestWorlds.Default;
         var (cached, w, rock) = FreshRock(p);
         var outputs = WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached);
