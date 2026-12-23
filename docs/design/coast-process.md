@@ -26,7 +26,9 @@ stay), and one row of bank wear.
    Done as: cliff shores also get a granite stock (own stream) so small
    islands keep firm waterline rock; low firm shores notch too.
 3. **Eroded seabed** (done, GV 447). Waves cut the near-shore floor to wave base by
-   hardness and the sand budget not kept on the beach settles on the shelf.
+   the rock's bulk hardness averaged with the neighbouring cells, since a wave
+   scours a wider patch than one block; wearing cell by cell left ripples. The
+   sand budget not kept on the beach settles on the shelf.
    Retires: Seabed profile noise, SmoothSeabed, DeepenNearShore,
    AddSeaRidges (drowned ranges come from the uplift field), OpenMouths
    (river incision to the cut base level).
@@ -40,3 +42,22 @@ stay), and one row of bank wear.
    CoastSeed and the near-coast stream. Part 2 (pending, b/coast-stacks):
    stacks and arches from the cells the heap clear leaves standing, placed
    with the world check's clearance; retires the sea-stack stamp.
+5. **Shore drift** (done, GV 484). `ShoreDrift` runs in the fine steps, after
+   uplift. Supply is a share of the sediment each river brings to the sea and of
+   the rock each sea block sheds. It collects in 90 m coast reaches, and waves
+   pass it between neighbouring reaches: exposed reaches lose a little, gravel
+   grinds toward sand. Shelter (land share around the reach at two scales) sets
+   how wide a beach a reach can hold, up to 240 m; the sand that arrives sets how
+   much of that is filled. Sand builds the shore out, forms a berm at 1.5% (sand)
+   to 5% (gravel) grade and an apron offshore, and drapes low ground within reach
+   of the swash. Exposed headlands hold none and stay rock. Before it, about
+   575 km3 of river load left the world at the coast on seed 11 at 512 and
+   nothing moved along the shore. Material, growth line and the client's shore
+   texture read the resting grade (`WaterQuery.Sand`) instead of height and
+   distance alone. Every plant that needs soil asks one growth rule
+   (`WaterQuery.Grows`): sand, gravel and bare rock near the sea stay clear up
+   to about 2 m, silt grows as before. The ground under them follows the same
+   answer (`WaterQuery.Wash`): sand where the deposit is sand, `shore.gravel`
+   elsewhere, so no turf is drawn at the water. Notches cut before the sand came stay in the cliff
+   behind the beach, seated from the beach instead of the water. Nothing new is
+   stored: the deposit is `Rest` and `Loose`.

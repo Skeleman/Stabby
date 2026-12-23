@@ -228,7 +228,7 @@
       "jointSpacingM": 2.2, "jointDepthM": 0.08,
       "parallax": 1, "roughness": 0.75
     },
-    "shore": { "material": "sand", "aboveWaterM": 4.2 },
+    "shore": { "material": "sand", "gravel": "gravel", "aboveWaterM": 4.2 },
     "litter": { "needle": "needle-litter", "leaf": "leaf-litter", "cue": 0.2 },
     "erupted": { "lava": "fresh-lava", "oldLava": "weathered-lava", "ash": "volcanic-ash", "scoria": "scoria", "oldSlope": [0.05, 0.4] },
     "coats": {

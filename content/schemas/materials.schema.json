@@ -219,10 +219,11 @@
         "coatPatchWavelengthM": { "$ref": "#/$defs/length" },
         "shore": {
           "type": "object",
-          "required": ["material", "aboveWaterM"],
+          "required": ["material", "gravel", "aboveWaterM"],
           "additionalProperties": false,
           "properties": {
             "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+            "gravel": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
             "aboveWaterM": { "type": "number", "minimum": 0, "maximum": 10 }
           }
         },

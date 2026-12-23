@@ -259,6 +259,17 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         e.Clear();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { away }, null, e);
         Assert.Contains(e, m => m.Contains("away from its source pool"));
+        var g = s.Graphs.Single();
+        var hole = s.Edits.Single(CaveBrooks.WallHole);
+        var raw = Array.FindAll(s.Edits, f => f.Shape != FeatureEdit.Sink && !CaveBrooks.Channel(f));
+        var n = g.Nodes[x.Nodes[0]];
+        float ux = hole.Bx - hole.Ax, uz = hole.Bz - hole.Az, ul = MathF.Sqrt(ux * ux + uz * uz);
+        var over = new CaveEdge { A = x.Nodes[0], B = x.Nodes[0], R = g.Edges[0].R, Points = new[] { n.X, n.Y, n.Z, hole.Ax + ux / ul, n.Y, hole.Az + uz / ul } };
+        var walked = new CaveGraph { Class = g.Class, Tile = g.Tile, Nodes = g.Nodes, Edges = g.Edges.Append(over).ToList() };
+        Assert.Null(Underground.Cramped(s.Detail, raw, walked, over));
+        Assert.NotNull(Underground.Cramped(s.Detail, raw.Append(hole).ToArray(), walked, over));
+        Assert.Contains(CaveBrooks.Heads(s.W, s.Detail, raw, s.Graphs), CaveBrooks.WallHole);
+        Assert.All(CaveBrooks.Heads(s.W, s.Detail, raw, new[] { walked }), h => Assert.Null(Underground.Cramped(s.Detail, raw.Append(h).ToArray(), walked, over)));
         if (x.Source == CaveBrook.Upwell) return;
         e.Clear();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, Array.FindAll(s.Edits, f => !CaveBrooks.WallHole(f) && !CaveBrooks.InflowHole(f)), new[] { x }, null, e);

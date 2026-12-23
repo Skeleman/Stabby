@@ -919,6 +919,7 @@ namespace Stabby.World
                 int start = pass == 0 ? 0 : n * n - 1, step = pass == 0 ? 1 : -1;
                 for (int i = start; i >= 0 && i < n * n; i += step)
                 {
+                    if (d[i] == 0) continue;
                     int x = i % n, y = i / n;
                     for (int k = 0; k < 8; k++)
                     {
