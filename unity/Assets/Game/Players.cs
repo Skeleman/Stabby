@@ -110,15 +110,28 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PredictedSimulationSystemGroup))]
     public partial struct PlayerMoveSystem : ISystem
     {
+        NativeReference<ReliefTiles> tiles;
+
         [BurstCompile]
-        public void OnCreate(ref SystemState state) => state.RequireForUpdate<Ground>();
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<Ground>();
+            tiles = new NativeReference<ReliefTiles>(Allocator.Persistent);
+        }
+
+        [BurstCompile]
+        public void OnDestroy(ref SystemState state)
+        {
+            state.CompleteDependency();
+            tiles.Dispose();
+        }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
             var ground = SystemAPI.GetSingleton<Ground>();
             var cols = SystemAPI.TryGetSingleton<ObjectColumns>(out var oc) ? oc : default;
-            state.Dependency = new MoveJob { Ground = ground, Cols = cols, Dt = SystemAPI.Time.DeltaTime }.Schedule(state.Dependency);
+            state.Dependency = new MoveJob { Ground = ground, Cols = cols, Tiles = tiles, Dt = SystemAPI.Time.DeltaTime }.Schedule(state.Dependency);
         }
 
         [BurstCompile]
@@ -127,6 +140,7 @@ namespace Stabby.Game
         {
             public Ground Ground;
             public ObjectColumns Cols;
+            public NativeReference<ReliefTiles> Tiles;
             public float Dt;
 
             void Execute(ref LocalTransform t, in PlayerInput input, ref PlayerMotion motion)
@@ -141,17 +155,19 @@ namespace Stabby.Game
                 d.y = math.clamp(pos.z + d.y, 0, top) - pos.z;
                 var edits = Ground.EditsNear(pos.x, pos.z, math.length(d) + Walk.Radius);
                 var m = motion;
+                var tiles = Tiles.Value;
                 if (!m.Airborne && input.Jump.IsSet) { m.Airborne = true; m.VelY = GameSettings.JumpSpeed; }
                 float fall = Walk.FallSpeed * dt, air = pos.y;
                 if (m.Airborne)
                 {
                     air = pos.y + (m.VelY - 0.5f * GameSettings.Gravity * dt) * dt;
                     m.VelY -= GameSettings.Gravity * dt;
-                    if (air >= pos.y && Walk.Solid(Ground, edits, s, pos.x, air + Walk.Height, pos.z) >= 0) { air = pos.y; m.VelY = math.min(m.VelY, 0); }
+                    if (air >= pos.y && Walk.Solid(Ground, edits, ref tiles, s, pos.x, air + Walk.Height, pos.z) >= 0) { air = pos.y; m.VelY = math.min(m.VelY, 0); }
                     if (air >= pos.y) { pos.y = air; fall = 0; }
                     else fall = pos.y - air;
                 }
-                Walk.Step(Ground, edits, Cols, s, ref pos.x, ref pos.y, ref pos.z, d.x, d.y, fall);
+                Walk.Step(Ground, edits, Cols, ref tiles, s, ref pos.x, ref pos.y, ref pos.z, d.x, d.y, fall);
+                Tiles.Value = tiles;
                 if (m.Airborne && m.VelY <= 0 && pos.y > air + 1e-4f) { m.Airborne = false; m.VelY = 0; }
                 motion = m;
                 t.Position = pos;
@@ -180,15 +196,20 @@ namespace Stabby.Game
             }
         }
 
-        public static float BoomClear(Ground ground, ObjectColumns cols, float3 pivot, float3 back)
+        static ReliefTiles tiles;
+
+        public static unsafe float BoomClear(Ground ground, ObjectColumns cols, float3 pivot, float3 back)
         {
-            BoomClearBurst(in ground, in cols, in pivot, in back, out float boom);
-            return boom;
+            fixed (ReliefTiles* kept = &tiles)
+            {
+                BoomClearBurst(in ground, in cols, in pivot, in back, kept, out float boom);
+                return boom;
+            }
         }
 
         [BurstCompile]
-        public static void BoomClearBurst(in Ground ground, in ObjectColumns cols, in float3 pivot, in float3 back, out float boom)
-            => boom = CameraBoom.Clear<Ground, Ground, GroundEdits, ObjectColumns>(ground, ground, cols, ground.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, BoomMin, BoomMargin, BoomSamples);
+        public static unsafe void BoomClearBurst(in Ground ground, in ObjectColumns cols, in float3 pivot, in float3 back, ReliefTiles* kept, out float boom)
+            => boom = CameraBoom.Clear<Ground, Ground, GroundEdits, ObjectColumns>(ground, ground, cols, ref *kept, ground.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, BoomMin, BoomMargin, BoomSamples);
 
         public static float EaseBoom(float want, float dt)
         {

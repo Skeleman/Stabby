@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -70,6 +71,8 @@ namespace Stabby.World
         public int Size, Side, BedsAt;
         public float CellM, TexelM, TileM, DirX, DirZ;
         public uint BodySeed, FaciesSeed;
+        public int Id;
+        static int made;
 
         public static ReliefWorld Of(WorldConfig c, GeologyLibrary lib, int side)
         {
@@ -77,7 +80,7 @@ namespace Stabby.World
             return new ReliefWorld
             {
                 Size = c.Size, Side = side, CellM = c.CellMeters, TexelM = side == 0 ? 0f : c.Size * c.CellMeters / side, TileM = c.CellMeters,
-                DirX = j.DirX, DirZ = j.DirZ, BodySeed = j.BodySeed, BedsAt = RockDescriptor.BedsAt(lib), FaciesSeed = Geology.FaciesSeed(c.Seed),
+                DirX = j.DirX, DirZ = j.DirZ, BodySeed = j.BodySeed, BedsAt = RockDescriptor.BedsAt(lib), FaciesSeed = Geology.FaciesSeed(c.Seed), Id = Interlocked.Increment(ref made),
             };
         }
     }
@@ -85,9 +88,26 @@ namespace Stabby.World
     public struct ReliefTile
     {
         public bool Read, Rock;
-        public int T, U;
+        public int World, T, U;
         public Lie Lie;
         public FeatureEdit Edit;
+    }
+
+    public struct ReliefTiles
+    {
+        const float SlotM = WorldConfig.GameCellMeters;
+        ReliefTile a, b, c, d;
+
+        public static ref ReliefTile At(ref ReliefTiles tiles, float x, float z)
+        {
+            if (((int)Math.Floor(z / SlotM) & 1) == 0)
+            {
+                if (((int)Math.Floor(x / SlotM) & 1) == 0) return ref tiles.a;
+                return ref tiles.b;
+            }
+            if (((int)Math.Floor(x / SlotM) & 1) == 0) return ref tiles.c;
+            return ref tiles.d;
+        }
     }
 
     public struct NearColumns<T> : IColumnField where T : struct, INearCells
@@ -265,7 +285,8 @@ namespace Stabby.World
             if (tile.Lie.L <= GateLo) return false;
             float tm = TileM(rw);
             int t = (int)Math.Floor(x / tm), u = (int)Math.Floor(z / tm);
-            if (tile.Read && tile.T == t && tile.U == u) return tile.Rock;
+            if (tile.Read && tile.World == rw.Id && tile.T == t && tile.U == u) return tile.Rock;
+            tile.World = rw.Id;
             tile.T = t;
             tile.U = u;
             tile.Read = true;

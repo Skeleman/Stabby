@@ -203,11 +203,13 @@ public class ReliefMeshTests
         for (int k = 0; k < 6; k++)
             for (int side = 0; side < 2; side++) rock[world.BedsAt + k * RockRelief.BedFloats + side] += 100f;
         world.CellM = world.TexelM = world.TileM = 11.25f;
+        var kept = new ReliefTiles();
         for (uint seed = 77u; seed < 81u; seed++)
         {
             world.BodySeed = seed;
+            world.Id = (int)seed;
             Closed(grade, s, world, rock);
-            if (s == 1f) WalksLikeItLooks(grade, world, rock);
+            if (s == 1f) WalksLikeItLooks(grade, world, rock, ref kept);
         }
     }
 
@@ -221,11 +223,14 @@ public class ReliefMeshTests
         public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, Body, new byte[32 * 32], new float[16], Rock, ref tile);
     }
 
-    static void WalksLikeItLooks(float grade, in ReliefWorld world, float[] rock)
+    static void WalksLikeItLooks(float grade, in ReliefWorld world, float[] rock, ref ReliefTiles kept)
     {
         var ground = new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Rock = rock };
+        var other = ground;
+        other.World.Id++;
+        other.World.BodySeed++;
         var b = Mesh(grade, 1f, 1, 1, world, rock);
-        int moved = 0, apart = 0;
+        int moved = 0, apart = 0, stale = 0;
         foreach (int corner in b.Tris.Distinct())
         {
             int v = 6 * corner;
@@ -234,10 +239,16 @@ public class ReliefMeshTests
             var tile = new ReliefTile();
             if (!ground.Relief(x, z, ref tile)) continue;
             for (int q = 0; q < 8; q++)
-                if (Walk.Solid(ground, default(NoEdits), Features.LatticeStepM, i + (q & 1), j + (q >> 1 & 1), k + (q >> 2)) >= 0f) solid++;
+            {
+                float d = Walk.Solid(ground, default(NoEdits), Features.LatticeStepM, i + (q & 1), j + (q >> 1 & 1), k + (q >> 2));
+                Walk.Solid(other, default(NoEdits), ref kept, Features.LatticeStepM, i + (q & 1), j + (q >> 1 & 1), k + (q >> 2));
+                if (d != Walk.Solid(ground, default(NoEdits), ref kept, Features.LatticeStepM, i + (q & 1), j + (q >> 1 & 1), k + (q >> 2))) stale++;
+                if (d >= 0f) solid++;
+            }
             if (solid == 0 || solid == 8) apart++;
             if (Math.Abs(y - ground.HeightAt(x, z)) > 2f * grade) moved++;
         }
+        Assert.True(stale == 0, $"{stale} corners differ with tiles kept from another place or world");
         Assert.True(moved > 20 && apart == 0, $"{apart} vertices are drawn where walking finds no surface, {moved} stand off the plain wall");
     }
 

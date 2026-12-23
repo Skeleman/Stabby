@@ -71,7 +71,13 @@ namespace Stabby.World
 
         public static float Solid<TG, TE>(TG g, TE e, float s, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList
         {
-            var tile = new ReliefTile();
+            var tiles = new ReliefTiles();
+            return Solid(g, e, ref tiles, s, x, y, z);
+        }
+
+        public static float Solid<TG, TE>(TG g, TE e, ref ReliefTiles tiles, float s, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList
+        {
+            ref var tile = ref ReliefTiles.At(ref tiles, x, z);
             var c = At(g, e, x, z, s, ref tile);
             if (!c.Edited && !c.Relieved) c.Slope = SlopeAt(g, x, z, s);
             return Density(e, tile, c, y);
@@ -123,9 +129,10 @@ namespace Stabby.World
             return bottom;
         }
 
-        static bool Try<TG, TE, TO>(TG g, TE e, TO o, ref ReliefTile tile, float s, float y, float nx, float nz, float ux, float uz, float fall, out float ny) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
+        static bool Try<TG, TE, TO>(TG g, TE e, TO o, ref ReliefTiles tiles, float s, float y, float nx, float nz, float ux, float uz, float fall, out float ny) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
         {
             ny = y;
+            ref var tile = ref ReliefTiles.At(ref tiles, nx, nz);
             var c = At(g, e, nx, nz, s, ref tile);
             float top = y + StepUp;
             if (Density(e, tile, c, top) >= 0) return false;
@@ -135,8 +142,10 @@ namespace Stabby.World
             if (rock > top) return false;
             if (rock > feet) feet = rock;
             if (Density(e, tile, c, feet + Height) >= 0 || Density(e, tile, c, feet + 0.5f * Height) >= 0) return false;
-            var r = At(g, e, nx + ux * Radius, nz + uz * Radius, s, ref tile);
-            if (Density(e, tile, r, top) >= 0 || Density(e, tile, r, feet + Height) >= 0) return false;
+            float rx = nx + ux * Radius, rz = nz + uz * Radius;
+            ref var ahead = ref ReliefTiles.At(ref tiles, rx, rz);
+            var r = At(g, e, rx, rz, s, ref ahead);
+            if (Density(e, ahead, r, top) >= 0 || Density(e, ahead, r, feet + Height) >= 0) return false;
             ny = feet;
             return true;
         }
@@ -146,15 +155,21 @@ namespace Stabby.World
 
         public static bool Step<TG, TE, TO>(TG g, TE e, TO o, float s, ref float x, ref float y, ref float z, float dx, float dz, float fall) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
         {
-            var tile = new ReliefTile();
+            var tiles = new ReliefTiles();
+            return Step(g, e, o, ref tiles, s, ref x, ref y, ref z, dx, dz, fall);
+        }
+
+        public static bool Step<TG, TE, TO>(TG g, TE e, TO o, ref ReliefTiles tiles, float s, ref float x, ref float y, ref float z, float dx, float dz, float fall) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
+        {
             float l = (float)Math.Sqrt(dx * dx + dz * dz);
             if (l > 1e-6f)
             {
                 float ux = dx / l, uz = dz / l;
-                if (Try(g, e, o, ref tile, s, y, x + dx, z + dz, ux, uz, fall, out float ny)) { x += dx; z += dz; y = ny; return true; }
-                if (dx != 0 && Try(g, e, o, ref tile, s, y, x + dx, z, Math.Sign(dx), 0, fall, out ny)) { x += dx; y = ny; return true; }
-                if (dz != 0 && Try(g, e, o, ref tile, s, y, x, z + dz, 0, Math.Sign(dz), fall, out ny)) { z += dz; y = ny; return true; }
+                if (Try(g, e, o, ref tiles, s, y, x + dx, z + dz, ux, uz, fall, out float ny)) { x += dx; z += dz; y = ny; return true; }
+                if (dx != 0 && Try(g, e, o, ref tiles, s, y, x + dx, z, Math.Sign(dx), 0, fall, out ny)) { x += dx; y = ny; return true; }
+                if (dz != 0 && Try(g, e, o, ref tiles, s, y, x, z + dz, 0, Math.Sign(dz), fall, out ny)) { z += dz; y = ny; return true; }
             }
+            ref var tile = ref ReliefTiles.At(ref tiles, x, z);
             var c = At(g, e, x, z, s, ref tile);
             float rest = Obstacles.Top(o, x, z, Radius, y - Reach, y + StepUp);
             float f = Math.Max(Floor(e, tile, c, y + StepUp, y - Reach), rest <= y + StepUp ? rest : float.NegativeInfinity);
