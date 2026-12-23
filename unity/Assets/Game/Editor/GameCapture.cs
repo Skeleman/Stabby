@@ -121,6 +121,7 @@ namespace Stabby.Game.Editor
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
             SessionState.SetBool(Key, true);
             EditorApplication.update += Poll;
+            FootprintBaseline();
             EditorApplication.EnterPlaymode();
         }
 
@@ -180,6 +181,7 @@ namespace Stabby.Game.Editor
                 return;
             }
             if (LoadBakeTick(Camera.main)) return;
+            if (FootprintTick(Camera.main)) return;
             bool ready = GameStatus.Synced.Contains(GameSettings.ViewClient) && GameStatus.TerrainBuilt && GameStatus.Capsules >= GameSettings.Clients.Length;
             if (!ready) return;
             if (settle == -1) { settle = 240; SystemCost.Cut("load"); GameStatus.Lines["~startup"] = $"playable {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }

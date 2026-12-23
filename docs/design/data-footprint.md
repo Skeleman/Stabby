@@ -17,7 +17,14 @@ The aim: a local feature must not cost memory or time across the whole world.
 - It also prints disk bytes per ground section, edit payload counts, stage times, and peak working set.
 - Heap totals are process-wide and include earlier stages. Use the walked totals instead.
 - Cost: about 2 min and a 4.3 GB peak at 2048, 13 min and a 7.6 GB peak for 2048 with 4096. Run it under `slot.sh`, 4096 only with 10 GB free.
-- Unity-side sizes are derived from texture formats and dimensions in code, not captured.
+
+What Unity holds: `tools/scripts/footprint-unity.sh [--seed 3] [--sizes 2048,4096] [--top 40] [--table-only]`.
+
+- It opens one batch editor per size (GameCapture mode `footprint`), holds the camera still, waits 10 s after everything around it has loaded, then walks our statics, systems and views.
+- Rows go to `out/footprint-unity-SEED-SIZE.tsv` in the format of the daily footprint history. Kinds: total, counter, objects, gpu, native, managed, beyond.
+  - beyond: what Unity reports for a mesh or texture above our size for it.
+- On demand, not in the daily: the daily opens no editor. About 5 min for both sizes, plus the 4096 bake when it is missing. It needs 10 GB free.
+- The code is in the editor assembly, so no play build holds it.
 
 ## Scaling
 
@@ -59,6 +66,54 @@ Seed 3, generator 484, MB = 10^6 bytes. Growth is per 4x map side, so x16 follow
 - Generation holds 460 and 1824 MB, the bake 541 and 2035 MB. Working set peaks: 4.3 and 7.6 GB.
 - Load takes 0.36 s at 2048 and 1.2 s at 4096 in the CLI.
 
+## What Unity holds, measured
+
+Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in one editor. MB = 10^6 bytes. Growth is from 2048 to 4096, so x4 follows the cells.
+
+| Total | 2048 | 4096 | 2048 over empty editor | 4096 over empty editor |
+|---|---|---|---|---|
+| Managed heap | 886 | 1067 | 149 | 422 |
+| Native | 2568 | 3430 | 2132 | 2992 |
+| Graphics driver | 1655 | 2048 | 1626 | 2018 |
+
+- Our listed GPU rows sum to 1625 and 2016 MB, which matches the driver total.
+- Listed managed rows sum to 211 and 396 MB. The heap over the empty editor moved between 144 and 226 MB in four 2048 runs, so trust the rows, not that total.
+- Listed native rows sum to 792 and 1366 MB. A further 768 and 1005 MB is a second copy that Unity reports for meshes and textures we already made GPU-only.
+  - This may be the editor alone. Only a player can tell, and none was built.
+- About 570 and 620 MB of native memory has no owner found.
+
+### Biggest rows
+
+| # | Row | Kind | 2048 | 4096 | Growth | Comes from | Copy? |
+|---|---|---|---|---|---|---|---|
+| 1 | Object meshes | GPU | 389 | 389 | x1 | object definitions, built in code | no |
+| 2 | Object meshes, readable copy | native | 389 | 389 | x1 | row 1 | yes. `MeshBatch` is made without `gpuOnly`, and no play code reads it |
+| 3 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Larger than the drawn terrain |
+| 4 | Drawn terrain meshes | GPU | 249 | 248 | x1 | Height, Offsets, edits | derived |
+| 5 | Ground colours (`TerrainLookData.Colors`, 12 B a cell) | native | 50 | 201 | x4 | biome zones and the Sea mask, by palette | derived |
+| 6 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
+| 7 | WaterLevel texture | GPU | 34 | 134 | x4 | lake and river levels, seaCells | copy |
+| 8 | Biomes texture | GPU | 34 | 134 | x4 | biome nodes, Offsets | copy |
+| 9 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived, with two more CPU copies of 17 and 67 each |
+| 10 | Tones and Plume textures (each) | GPU | 17 | 67 | x4 | biome zones and Sea mask; river mouths | derived |
+
+Next, at 17 and 67 each: Height, Amp, Offset, Relief and Beach (native), `roadStart`, seaCells and Forest (managed). River piece lists are 7 and 45. Fixed: unpacked objects 47 beside their packed form 20.
+
+- `roadStart` (managed, x4) is one int per cell for a list that only roads fill. The CLI does not load the object field's lazy parts, so it was missing from the CLI table.
+- `benchBins` (managed) is 16.6 MB of mostly null 16 m bins at 2048. It is built on demand, and the 4096 run had not built it.
+
+### The second EditGrid
+
+| Copy | Starts | Items at 2048 | Items at 4096 |
+|---|---|---|---|
+| `GroundData.EditStart`, `EditItems` (native) | 0.52 | 0.66 | 0.76 |
+| `ObjectField.EditBins` (managed) | 0.52 | 0.66 | 0.76 |
+
+- Both are built from the same edits with the same world size, so they are the same arrays.
+- They can share the build: `Ground.Fill` can hand its arrays to `ObjectField`. That saves one build at load.
+- Sharing the memory needs an adapter from the blob to the managed reader, for 1.2 MB. Not worth it by itself.
+- The edits cost more: `Edits` (blob and managed) is 7.4 MB twice, and ObjectField filters it into two more lists of 5.3 MB each.
+
 ## Totals at 2048 (512 in brackets)
 
 - Disk: world file 54.1 MB (25.7 MB). Projected 8192: about 500 MB.
@@ -70,28 +125,22 @@ Seed 3, generator 484, MB = 10^6 bytes. Growth is per 4x map side, so x16 follow
   - rivers, dunes and relief: 2.5 MB
 - Managed memory after load (CLI): 205 MB walked (about 13 MB at 512). Projected 8192: about 3.2 GB.
 - Unity native, GroundData blob: 16-24 bytes per cell, so 64-96 MB at 2048 and 1-1.5 GiB at 8192. It replaces the managed Detail arrays after `TerrainDetail.Release`, so it is not an extra copy at rest, only during load.
-- Unity GPU, N² textures, about 160 MB at 2048:
-  - Forest RGBA32 with mips: 21 MB
-  - Tones: 16 MB
-  - WaterLevel RGFloat: 32 MB
-  - Biomes RG16: 16 MB
-  - `_StabbyPlume` RGBA8: 16 MB
-  - Slopes and Bed RTs: about 21 MB each. They are capped at 2048 by FieldRes, so they stay flat at 8192.
+- Unity native, managed and GPU: see the measured table above.
 - Generation peak: working set 1.9 GB, heap 472 MB.
 - Bake peak: working set 3.6 GB.
 - Load: 352 ms in the CLI.
 
 ## Inventory, ranked by waste plus duplicates
 
-Sizes are in MB on seed 3. The 4096 column is measured by the CLI except where marked calc. (Unity-side sizes from formats). Waste = size x (1 - occupancy), plus any extra copies.
+Sizes are in MB on seed 3. The 4096 column is measured by the CLI except for Unity-side sizes, which `footprint-unity.sh` measures. Waste = size x (1 - occupancy), plus any extra copies.
 
 | # | Structure | Owner, where it lives | Life | Occ. | 512 | 2048 | 4096 | 8192 proj. | Waste 2048 | Why dense |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 64 x2 (calc.) | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
+| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 64 x2 | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
 | 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, Biomes RT G | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 64 x3 (1 measured) | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
-| 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 64+64+85 (calc.) | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
+| 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 64+64+85 | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
 | 4 | Lake level (CellMap of level bits) | `Detail.LakeLevels`, GroundData.LakeStart/LakeLocal/LakeLevel | built at load | 99% | 0.02 | 0.26 | 1.4 | 4.8 | 0 | sparse since fp-lake (was a 16 MB float N² at 1%) |
-| 5 | `_StabbyPlume` (RGBA8 N² RT) | TerrainLook.Field / WaterQuery.Plume | runtime GPU | <1% | 1 | 16 | 64 (calc.) | 256 | 16 | world-UV sample; only river-mouth boxes matter |
+| 5 | `_StabbyPlume` (RGBA8 N² RT) | TerrainLook.Field / WaterQuery.Plume | runtime GPU | <1% | 1 | 16 | 64 | 256 | 16 | world-UV sample; only river-mouth boxes matter |
 | 6 | seaCells, coast distance (float N²) | GeneratedWorld, filled by `Shed()` | runtime | 25% | 1 | 16 | 64 | 256 | 12.3 + duplicate of #1 | its only play-time reader is `WaterQuery.Grows` near the sea |
 | 7 | Relief (uint N²) | Detail.arrays, GroundData | saved | 23% | 1 | 16 | 64 | 256 | 12.6 | grid lookup |
 | 8 | Amp (float N²) | Detail.arrays, GroundData | saved | 24% | 1 | 16 | 64 | 256 | 12.5 | grid lookup |
@@ -99,7 +148,7 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except where m
 | 10 | RockBlocks (byte, kinds x tone blocks) | Detail.arrays | saved | 9.3% | 0.3 | 5 | 5 | 20 | 4.6 | coarse grid, O(perimeter) |
 | 11 | Bare, Rest (byte N²) | Detail.arrays, GeneratedWorld | saved | 13% | 0.25 each | 4 each | 16 each | 64 each | 3.6 each | grid lookup |
 | 12 | FeatureEdit slab/fall payload, 104 B of 192 B | Ground.Edits, GroundData.Edits | saved | 68% of edits use it (46% at 512) | 4.9 | 6.5 | 4.3 (all records) | about 13 | 2.1 | one struct for every shape |
-| 13 | Dunes (ushort N²) | Detail.arrays | saved | 0 on seed 3; dense N² once any dune exists | 0 | 0 or 8 | 0 or 32 (calc.) | 0 or 128 | up to 8 | per-cell pack |
+| 13 | Dunes (ushort N²) | Detail.arrays | saved | 0 on seed 3; dense N² once any dune exists | 0 | 0 or 8 | 0 or 32 | 0 or 128 | up to 8 | per-cell pack |
 | 14 | Ground, Sea (byte/bool N²) | GeneratedWorld | saved | 25% | 0.25 | 4 each | 16 each | 64 each | 3.1 each | grid lookup; small |
 | 15 | Height, Hard (N²) | GeneratedWorld/GroundData, Detail | saved | 100% | 1 / 0.25 | 16 / 4 | 64 / 16 | 256 / 64 | 0 | real everywhere; keep dense |
 
@@ -236,7 +285,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 - Growth classes per 4x side: features under x2.5, edges under x8, cells under x20, faster from x20.
 - A row that follows the cells must be on the `Dense` list with its reason. The occupancy comes from the walker, so a listed field under half held warns too.
 - Dunes grow in no ordinary world tried: 48 seeds at 256 and 16 at 512, and 40 more at a fifth of the rain. Only the desert sandbox in the tests holds them, so the daily cannot see the dune field.
-- Unity native and GPU bytes need a small counter that sums format x dimensions at texture and blob creation. This lives in TerrainLook and MapSync, compiled out of play builds.
+- Unity native and GPU bytes come from `footprint-unity.sh`, on demand.
 - Fix the cause; never raise the threshold.
 
 **Generation-only check:** see the next section.
