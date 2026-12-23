@@ -96,6 +96,6 @@ test TownTests.HillsideLanesWindAcrossTheSlope 10 builds up to 32 hillside hamle
 test TownTests.SlopingTownsLevelTheirFieldsAndGardens 45 builds the hillside hamlet boxes and checks their fields, gardens and crops
 test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds the households of a small authored world and decodes town chunks once for the consistency and name checks
 test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
-test StonePatternsTests.StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour 2 bakes each stone bed twice at 128 px and checks variety, gap darkening and the material colour
+test StonePatternsTests.StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour 2 writes the ground textures at a quarter size to a file and reads them back, bakes the stone beds twice at 128 px and checks variety, gap darkening and the material colour
 test CapCountTests.FullLandformTileCountsItsRefusal 1 fills one landform tile in memory and checks the cap counter
 daily footprint 90 runs stabby footprint on seed 2 at 256 and 512 and seed 24 at 256 (generate, bake, load) after the daily check and compares it with the last record
