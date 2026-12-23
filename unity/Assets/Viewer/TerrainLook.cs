@@ -54,9 +54,8 @@ namespace Stabby.Viewer
         public float TexelM, CellM;
         public NativeArray<ushort>[] Slopes;
         public NativeArray<float>[] Bed;
-        public NativeArray<float> Biome;
-        public NativeArray<byte> Plume, BareAtlas;
-        public NativeArray<float> BareTable;
+        public NativeArray<byte> Biome, Plume, BareAtlas;
+        public NativeArray<float> StrataOff, BareTable;
         public int BareTile, BareAcross, BarePer, BareSide;
         public Vector4[] Palette, GroundC, GroundP, GroundR, GroundF;
         public Vector4 CaveGround;
@@ -66,6 +65,7 @@ namespace Stabby.Viewer
             if (Slopes != null) foreach (var m in Slopes) if (m.IsCreated) m.Dispose();
             if (Bed != null) foreach (var m in Bed) if (m.IsCreated) m.Dispose();
             if (Biome.IsCreated) Biome.Dispose();
+            if (StrataOff.IsCreated) StrataOff.Dispose();
             if (Plume.IsCreated) Plume.Dispose();
             if (BareAtlas.IsCreated) BareAtlas.Dispose();
             if (BareTable.IsCreated) BareTable.Dispose();
@@ -393,7 +393,8 @@ namespace Stabby.Viewer
             var bed = new List<NativeArray<float>> { h };
             var mips = new List<NativeArray<ushort>>();
             var level = default(NativeArray<float2>);
-            var biome = default(NativeArray<float>);
+            var biome = default(NativeArray<byte>);
+            var strata = default(NativeArray<float>);
             var plume = default(NativeArray<byte>);
             try
             {
@@ -446,22 +447,18 @@ namespace Stabby.Viewer
                 level.Dispose();
                 var palette = Palette(lib, defs);
                 Ground(lib, out var gc, out var gpr, out var grr, out var gfr);
-                biome = Native<float>(n * n * 2);
+                biome = Native<byte>(n * n);
+                strata = new NativeArray<float>(offsets, Allocator.Persistent);
                 var bo = biome;
                 Parallel.For(0, n, y =>
                 {
                     var bs = bo.AsSpan();
-                    for (int q = y * n, end = q + n; q < end; q++)
-                    {
-                        int slot = PaletteSlot(w, q);
-                        bs[2 * q] = slot;
-                        bs[2 * q + 1] = offsets[q];
-                    }
+                    for (int q = y * n, end = q + n; q < end; q++) bs[q] = (byte)PaletteSlot(w, q);
                 });
                 Mips(bed, res);
                 plume = Native<byte>(n * n * 4);
                 plume.CopyFrom(WaterQuery.Plume(w, WaterQuery.Mouths(w)));
-                var look = new FieldLook { Plume = plume, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
+                var look = new FieldLook { Plume = plume, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, StrataOff = strata, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
                 look.BareTable = new NativeArray<float>(cover.Table, Allocator.Persistent);
                 look.BareAtlas = new NativeArray<byte>(cover.Atlas, Allocator.Persistent);
                 look.BareTile = cover.Tile;
@@ -473,7 +470,7 @@ namespace Stabby.Viewer
             catch
             {
                 if (level.IsCreated) level.Dispose();
-                new FieldLook { Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, Plume = plume }.Dispose();
+                new FieldLook { Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, StrataOff = strata, Plume = plume }.Dispose();
                 throw;
             }
         }
@@ -506,15 +503,18 @@ namespace Stabby.Viewer
             if (slopeField != null) UnityEngine.Object.Destroy(slopeField);
             if (bedField != null) UnityEngine.Object.Destroy(bedField);
             if (biomeField != null) UnityEngine.Object.Destroy(biomeField);
+            if (strataOffField != null) UnityEngine.Object.Destroy(strataOffField);
             if (plumeField != null) UnityEngine.Object.Destroy(plumeField);
             if (bareTable != null) UnityEngine.Object.Destroy(bareTable);
             if (bareAtlas != null) UnityEngine.Object.Destroy(bareAtlas);
             slopeField = Field("Slopes", f.Res, GraphicsFormat.R16G16_SFloat, f.Slopes.Length, FilterMode.Trilinear, 4);
             bedField = Field("Bed", f.Res, GraphicsFormat.R32_SFloat, f.Bed.Length, FilterMode.Trilinear, 1);
-            biomeField = Field("Biomes", f.N, GraphicsFormat.R32G32_SFloat, 1, FilterMode.Bilinear, 1);
+            biomeField = Field("Biomes", f.N, GraphicsFormat.R8_UNorm, 1, FilterMode.Point, 1);
+            strataOffField = Field("Strata offsets", f.N, GraphicsFormat.R32_SFloat, 1, FilterMode.Bilinear, 1);
             Shader.SetGlobalTexture("_StabbySlope", slopeField);
             Shader.SetGlobalTexture("_StabbyBed", bedField);
             Shader.SetGlobalTexture("_StabbyBiome", biomeField);
+            Shader.SetGlobalTexture("_StabbyStrataOff", strataOffField);
             plumeField = Field("Plume", f.N, GraphicsFormat.R8G8B8A8_UNorm, 1, FilterMode.Bilinear, 1);
             Shader.SetGlobalTexture("_StabbyPlume", plumeField);
             bareTable = Field("Bare tiles", f.BareAcross, GraphicsFormat.R32_SFloat, 1, FilterMode.Point, 1);
@@ -560,14 +560,15 @@ namespace Stabby.Viewer
                 }
                 if (part == 1 && mip == 0 && row == 0) FieldGlobals(f);
                 int spent = 0;
-                while (part <= 6)
+                while (part <= 7)
                 {
-                    int bytes = part == 1 ? Slice(f.Biome, 2, biomeField, 1)
+                    int bytes = part == 1 ? Slice(f.Biome, 1, biomeField, 1)
                         : part == 2 ? Slice(f.Slopes[mip], 2, slopeField, f.Slopes.Length)
                         : part == 3 ? Slice(f.Bed[mip], 1, bedField, f.Bed.Length)
                         : part == 4 ? Slice(f.Plume, 4, plumeField, 1)
                         : part == 5 ? Slice(f.BareTable, 1, bareTable, 1)
-                        : Slice(f.BareAtlas, 1, bareAtlas, 1);
+                        : part == 6 ? Slice(f.BareAtlas, 1, bareAtlas, 1)
+                        : Slice(f.StrataOff, 1, strataOffField, 1);
                     if ((spent += bytes) >= budget) return false;
                 }
                 Dispose();
@@ -601,7 +602,7 @@ namespace Stabby.Viewer
             }
         }
 
-        static RenderTexture slopeField, bedField, biomeField, plumeField, bareTable, bareAtlas;
+        static RenderTexture slopeField, bedField, biomeField, strataOffField, plumeField, bareTable, bareAtlas;
 
         static RenderTexture Field(string name, int res, GraphicsFormat format, int mips, FilterMode filter, int aniso)
         {

@@ -4,7 +4,8 @@
 #include "Assets/Viewer/Shaders/Organic.hlsl"
 
 TEXTURE2D(_StabbyBiome);
-SAMPLER(sampler_StabbyBiome);
+TEXTURE2D(_StabbyStrataOff);
+SAMPLER(sampler_StabbyStrataOff);
 TEXTURE2D(_StabbyForest);
 SAMPLER(sampler_StabbyForest);
 float4 _StabbyBiomeColors[32], _StabbyCoatUV;
@@ -38,6 +39,10 @@ float2 TmBorderUV(float2 xz, float scale, float offset)
 
 float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, fieldUV.w); }
 
+float TmStrataOff(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyStrataOff, sampler_StabbyStrataOff, uv, 0).r; }
+
+float TmBiomeSlot(int2 c) { return round(255 * LOAD_TEXTURE2D(_StabbyBiome, c).r); }
+
 float4 TmBorderWeights(float2 f, float4 k)
 {
     float4 w = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);
@@ -61,8 +66,7 @@ float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
     int2 hi, b = TmFieldCell(uv, f, hi);
     xs = clamp(int4(b.x, b.x + 1, b.x, b.x + 1), 0, hi.x);
     zs = clamp(int4(b.y, b.y, b.y + 1, b.y + 1), 0, hi.y);
-    return float4(LOAD_TEXTURE2D(_StabbyBiome, int2(xs.x, zs.x)).r, LOAD_TEXTURE2D(_StabbyBiome, int2(xs.y, zs.y)).r,
-        LOAD_TEXTURE2D(_StabbyBiome, int2(xs.z, zs.z)).r, LOAD_TEXTURE2D(_StabbyBiome, int2(xs.w, zs.w)).r);
+    return float4(TmBiomeSlot(int2(xs.x, zs.x)), TmBiomeSlot(int2(xs.y, zs.y)), TmBiomeSlot(int2(xs.z, zs.z)), TmBiomeSlot(int2(xs.w, zs.w)));
 }
 
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
