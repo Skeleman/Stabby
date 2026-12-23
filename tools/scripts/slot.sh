@@ -9,8 +9,8 @@ case " ${*,,} " in *capture*) kind=capture ;; *bake*) kind=bake ;; *" test "*--f
 detail() {
   local a was="" out="" name=""; set -f
   for a in $*; do
-    case "$was" in --filter|--size|-executeMethod) out+="+${a##*.Editor.}" ;; --seeds) out+="+$(tr ',' '\n' <<< "$a" | grep -c .)seeds" ;; --|*.dll|[Dd]otnet) case "$a" in -*|*.dll|run|test) ;; *) out+="+$a" ;; esac ;; esac
-    case "$a" in --filter=*|--size=*) out+="+${a#*=}" ;; *.sh|*.py) a=${a//\\//}; case "$name" in *.sh|*.py) ;; *) name=${a%/*}; name=${name##*/}/${a##*/} ;; esac ;; esac
+    case "$was" in --filter|--size|--sizes|-executeMethod) out+="+${a##*.Editor.}" ;; --seeds) out+="+$(tr ',' '\n' <<< "$a" | grep -c .)seeds" ;; --|*.dll|[Dd]otnet) case "$a" in -*|*.dll|run|test) ;; *) out+="+$a" ;; esac ;; esac
+    case "$a" in --filter=*|--size=*|--sizes=*) out+="+${a#*=}" ;; *.sh|*.py) a=${a//\\//}; case "$name" in *.sh|*.py) ;; *) name=${a%/*}; name=${name##*/}/${a##*/} ;; esac ;; esac
     [ -n "$name" ] || { name=${a##*[/\\]}; name=${name%.exe}; }
     was=$a
   done

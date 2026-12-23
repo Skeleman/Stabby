@@ -24,7 +24,8 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    (a --merge check goes first, and a later job passes only when that delays no older one; the wait names each holder's tree,
    mode, pid and age every 5 min), so start a job once and leave it: started again, it joins the end.
    A holder whose job died, whose heartbeat stops for 3 min or that shows no progress (CPU time, or test, sweep and Unity logs growing) for 15 min loses
-   its slot. A job that grows far past its own memory record is stopped as `runaway`; report it, don't restart it. Every run is logged with its wait in stabby-checks.csv, and slot takes, frees and cuts in
+   its slot. A job that grows far past its own memory record is stopped as `runaway`; report it, don't restart it (if it honestly grew, the supervisor
+  says so and docs/testing.md has the way through). Every run is logged with its wait in stabby-checks.csv, and slot takes, frees and cuts in
    stabby-slot.log, beside the git dir). WIP commits need no check. Optionally,
    before hand-back, `check.sh "" --full` on the merged-up branch records the tree,
    so merge.sh skips its rerun. It finds the user-profile .NET SDK itself (or set DOTNET_HOME).

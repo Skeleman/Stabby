@@ -26,10 +26,11 @@ scoped check unless the diff maps to generator code. `--plan` shows which ran.
 
 Heavy jobs hold a slot: `check.sh` takes its own; run anything else heavy as
 `bash tools/scripts/slot.sh dotnet test ...`. Never start `check.sh` inside a slot.
-How many run at once follows free memory and cores, from the last 5 runs of the
-same command in `.git/stabby-checks.csv` (column 9 is `kind:command detail`, 17
-the cores a run used on average): their highest peak, their longest run time and
-the mean of their cores. A command with no history is judged by its kind.
+How many run at once follows free memory and cores, from the last 5 good runs of
+the same command in `.git/stabby-checks.csv` (column 9 is `kind:command detail`,
+17 the cores a run used on average): their highest peak, their longest run time
+and the mean of their cores. A command with no good run is judged by its kind.
+A stopped or failed run counts for nothing.
 `python -I tools/scripts/slot-replay.py` replays recorded jobs through a rule.
 
 Waiting jobs start in the order they came. A later job goes first only if, by its
@@ -86,9 +87,14 @@ frees, is stopped with every process it started; shared build servers stay.
 
 The same guard stops a job as `runaway` once its memory is past 1.5 times its
 record and past that record plus a tenth of RAM. The record is the highest peak
-of its last 10 good runs and its last 5 runs. A job with no good run yet may use
-the free memory it was let in on. Its output and `.git/stabby-slot.log` give both
-numbers.
+of its last 10 good runs. A job with no good run yet may use the free memory it
+was let in on. Its output and `.git/stabby-slot.log` give both numbers.
+
+So a job may grow by half from one good run to the next. One that honestly grew
+further gets through on the supervisor's word, once, with `STABBY_JOB_GROWN=1` in
+front of its command: it waits for half again the most its stopped runs on that
+branch reached, may use the free memory it is let in on, and its good end is the
+new record.
 
 ## World cache and builds
 
