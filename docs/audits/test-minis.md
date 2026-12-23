@@ -265,7 +265,7 @@ Only the first is fixed.
 
 ## Open points
 
-- `CLAUDE.md` rule 14 still sends feature tests to `TestWorlds.Default`. Proposed: "Feature tests run on a small authored world (`Sandbox` or `Mini`) unless the fact is about what generation makes by itself, and say why." The tests skill already says so.
+- `CLAUDE.md` rule 14 now says the same (Zach approved the wording 12-23): feature tests run on a small authored world (`Sandbox` or `Mini`) unless the fact is about what generation makes by itself, and say why.
 - `Features.LatticeStepM` follows the game cell now. When the game moves to 4096 cells it becomes 5.6 m at every world size, and generated caves change with it.
 - No test uses the seed search of `TestSeeds` any more; `pins.sh` only renews the output pin.
 - `Cliffs.Place` has no caller.
