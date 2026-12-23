@@ -89,7 +89,7 @@ test CaveTests.WetWorldsGrowNoObsidianCaves 15 checks a wet sandbox cave mouth i
 test DiscoveryTests.LoadedWorldPlacesTheSameEditsAndDiscoveries 15 writes and reloads a small seeded world and reruns feature and discovery placement on it
 test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebuilds a small authored world's object field and filters every road chunk
 test WorldTests.AuthoredEditsAreHonoured 5 builds an island sandbox with an authored region and town and checks they survive
-test WorldTests.DryHillsGrowRimLipsOverhangsAndCaves 15 checks the rim lips, overhangs and caves of one authored dry hill world
+test WorldTests.DryHillsGrowRimLipsOverhangsAndCaves 15 checks the rim lips, overhangs and caves of the authored dry hill worlds
 test WaterQueryTests.SamplesEachLiquidKind 6 samples each liquid kind on small authored worlds
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test WaterQueryTests.SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon 3 builds the plume texture from the sea mouths of the authored cliff isle

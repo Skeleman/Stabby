@@ -69,6 +69,8 @@ sealed class Mini
 
     public GeneratedWorld Ground(string what, Func<GeneratedWorld, bool> has) => First(Ground, what, has);
 
+    public TestWorlds.Natured Natural(string what, Func<TestWorlds.Natured, bool> has) => First(Natural, what, has);
+
     public TestWorlds.Placed With(string what, Func<TestWorlds.Placed, bool> has) => First(At, what, has);
 
     public static (string Name, TestWorlds.Placed Place) Any(string what, Func<TestWorlds.Placed, bool> has, params Mini[] worlds)

@@ -20,9 +20,12 @@ public class WorldTests
     [Fact]
     public void DryHillsGrowRimLipsOverhangsAndCaves()
     {
-        var edits = Mini.DryHills.Natural(2).Edits;
-        Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
-        foreach (int shape in new[] { FeatureEdit.Lip, FeatureEdit.Overhang, FeatureEdit.Cave, FeatureEdit.CaveRoom }) Assert.Contains(edits, e => e.Shape == shape);
+        foreach (var (what, has) in new (string, Func<FeatureEdit, bool>)[]
+        {
+            ("added rock", e => e.Kind == FeatureEdit.Add), ("a rim lip", e => e.Shape == FeatureEdit.Lip), ("an overhang", e => e.Shape == FeatureEdit.Overhang),
+            ("a cave", e => e.Shape == FeatureEdit.Cave), ("a cave room", e => e.Shape == FeatureEdit.CaveRoom),
+        })
+            Mini.DryHills.Natural(what, p => p.Edits.Any(has));
     }
 
     static (int Windward, int Lee, double WindMm, double LeeMm) RainShadow(GeneratedWorld w)
