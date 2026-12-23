@@ -11,8 +11,6 @@ float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC;
 float4 _StabbyVariantA[16], _StabbyVariantB[16];
 float4 _StabbyRoadA[5], _StabbyRoadB[5], _StabbyRoadC[5], _StabbyRoadD[5], _StabbyRoadHalf;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
-TEXTURE2D(_StabbyWaterLevel);
-SAMPLER(sampler_StabbyWaterLevel);
 TEXTURE2D(_StabbyTone);
 SAMPLER(sampler_StabbyTone);
 TEXTURE2D(_StabbyRockTone);
@@ -969,7 +967,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
 float TmSwash(float2 p, float hw, float fp, inout float2 g)
 {
     float rel = tmShore.w * smoothstep(-0.35, 0.05, hw) * smoothstep(1.45, 0.65, hw), r = 0;
-    [branch] if (rel > 0.01) rel *= 1 - SAMPLE_TEXTURE2D_LOD(_StabbyPlume, sampler_StabbyWaterLevel, (p + orgO.xz) * _StabbyFieldUV.z + _StabbyFieldUV.w, 0).b;
+    [branch] if (rel > 0.01) rel *= 1 - SAMPLE_TEXTURE2D_LOD(_StabbyPlume, sampler_StabbyWaterAtlas, (p + orgO.xz) * _StabbyFieldUV.z + _StabbyFieldUV.w, 0).b;
     [branch] if (rel > 0.01)
     {
         float d = hw / tmShore.z, dp = max(d, 0);
@@ -1388,7 +1386,7 @@ float2 TmWetten(inout float3 albedo, float3 wp, float hw, float fp, float wr)
     return wd;
 }
 
-float TmWaterAbove(float2 wa, float y) { return y - SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, wa * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).r; }
+float TmWaterAbove(float2 wa, float y) { return y - TmWaterLevel(wa).r; }
 
 TmOut TmHostRock(float3 wp, float3 n, float fp, float off, float2 dux, float2 duy)
 {
@@ -1424,7 +1422,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     coatColor = lerp(coatColor, tk.rgb, tk.a);
     grassColor = lerp(grassColor, tk.rgb, tk.a);
     float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
-    float2 lv = SAMPLE_TEXTURE2D_LOD(_StabbyWaterLevel, sampler_StabbyWaterLevel, wa * _StabbyCoatUV.x + _StabbyCoatUV.y, 0).rg;
+    float2 lv = TmWaterLevel(wa);
     float hw = wp.y - lv.x;
     float4 fo = SAMPLE_TEXTURE2D_LOD(_StabbyForest, sampler_StabbyForest, TmCoatUV(wa), 0);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;

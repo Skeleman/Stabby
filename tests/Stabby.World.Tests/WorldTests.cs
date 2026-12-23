@@ -205,6 +205,7 @@ public class WorldTests
         Assert.True(w.Height.Max() > 300, $"peak {w.Height.Max()} m");
         MergedChecks.Step("LowShoresHoldSandAndCliffsDoNot", () => LowShoresHoldSandAndCliffsDoNot(w));
         MergedChecks.Step("TurfOnAWashedShoreIsCaught", () => TurfOnAWashedShoreIsCaught(w));
+        MergedChecks.Step("WaterTilesHoldEveryLevelAndBeach", () => WaterTilesHoldEveryLevelAndBeach(w));
         foreach (var (grade, grows) in new[] { (0f, false), (Sediment.GravelGrade, false), (Sediment.SandGrade, false), (1f, true) })
             MergedChecks.Step($"PlantsKeepOffWashedShoresAndGrowOnSilt at grade {grade}", () => PlantsKeepOffWashedShoresAndGrowOnSilt(grade, grows));
     }
@@ -220,6 +221,29 @@ public class WorldTests
             if (w.Height[i] >= 30) Assert.True(beach[i] <= 0.5f, $"cliff cell {i % n},{i / n} holds sand");
         }
         Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
+    }
+
+    static void WaterTilesHoldEveryLevelAndBeach(GeneratedWorld w)
+    {
+        int n = w.Config.Size;
+        float[] level = WaterQuery.LevelGrid(w), beach = WaterQuery.BeachGrid(w);
+        var tiles = new TileAtlas(n, w.Config.CellMeters, i => WaterQuery.ShoreTile(level[i], beach[i]));
+        var atlas = new (float Level, float Beach)[tiles.Side * tiles.Side];
+        tiles.Fill((at, i) => atlas[at] = (level[i], beach[i]));
+        int t = tiles.Tile, constant = 0;
+        for (int q = 0; q < tiles.Table.Length; q++)
+        {
+            float k = tiles.Table[q];
+            if (k < 0.5f) constant++;
+            for (int j = 0; j <= t; j++)
+                for (int i = 0; i <= t; i++)
+                {
+                    int cell = Math.Min(q / tiles.Across * t + j, n - 1) * n + Math.Min(q % tiles.Across * t + i, n - 1), s = (int)k - 1;
+                    var held = k < 0.5f ? (0, -k) : atlas[(s / tiles.Per * (t + 1) + j) * tiles.Side + s % tiles.Per * (t + 1) + i];
+                    Assert.True(held == (level[cell], beach[cell]), $"cell {cell % n},{cell / n} holds {held}, not {(level[cell], beach[cell])}");
+                }
+        }
+        Assert.True(constant > 0 && tiles.Held > 0, $"{constant} constant tiles, {tiles.Held} held");
     }
 
     static void TurfOnAWashedShoreIsCaught(GeneratedWorld w)
