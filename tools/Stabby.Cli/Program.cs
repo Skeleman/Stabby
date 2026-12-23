@@ -247,17 +247,29 @@ Checked Bake()
     violations.AddRange(WorldChecks.Run(played, ground.Edits, ground.Caves, ground.Discoveries, ground.Roads).Select(v => "baked: " + v));
     long checkMs = sw.ElapsedMilliseconds;
     sw.Restart();
-    var srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src", "Stabby.World");
-    var meshPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, MeshBake.FileName);
-    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(srcDir, "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
-    File.WriteAllBytes(meshPath, meshBytes);
+    string srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src"), outDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(Path.Combine(srcDir, "Stabby.World"), "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
+    File.WriteAllBytes(Path.Combine(outDir, MeshBake.FileName), meshBytes);
     long meshMs = sw.ElapsedMilliseconds;
+    sw.Restart();
+    var textures = SurfaceTextures.All(materials);
+    var pixels = textures.Select(SurfaceTextures.Compute).ToList();
+    long fillMs = sw.ElapsedMilliseconds;
+    var texturePath = Path.Combine(outDir, SurfaceTextures.FileName);
+    ulong textureCode = SurfaceTextures.CodeKey(f => File.ReadAllBytes(Path.Combine(srcDir, f))), textureContent = WorldFile.ContentHash(files[1]);
+    using (var s = File.Create(texturePath)) SurfaceTextures.Write(s, textureCode, textureContent, textures, i => () => pixels[i]);
+    var stored = textures.Select(t => new uint[t.Length]).ToList();
+    sw.Restart();
+    bool same;
+    using (var s = File.OpenRead(texturePath)) same = SurfaceTextures.Read(s, textureCode, textureContent, textures, i => () => stored[i]);
+    long textureMs = sw.ElapsedMilliseconds;
+    same &= pixels.Zip(stored).All(p => p.First.AsSpan().SequenceEqual(p.Second));
     sw.Restart();
     var back = WorldFile.Read(File.ReadAllBytes(path), biomes, materials);
     long readMs = sw.ElapsedMilliseconds;
-    bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
+    same &= back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
-    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
 }
 
 void Poi(GeneratedWorld w, string path, int scale)
