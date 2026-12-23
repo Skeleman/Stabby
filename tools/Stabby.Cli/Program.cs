@@ -115,12 +115,17 @@ int GeologyRun()
 {
     if (opts.TryGetValue("fall-bench", out var fallDir))
     {
-        ReliefBench.Falls(biomes, materials, objects, caves, fallDir, float.Parse(Opt("base", "60"), CultureInfo.InvariantCulture), float.Parse(Opt("high", "70"), CultureInfo.InvariantCulture), ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), float.Parse(Opt("step", "0.5"), CultureInfo.InvariantCulture), Opt("relief", "0") != "0", Console.WriteLine);
+        ReliefBench.Falls(biomes, ContentLoader.FindContentRoot(AppContext.BaseDirectory), objects, caves, fallDir, Opt("rock", "red-beds"), opts.TryGetValue("sets", out var trialSets) ? trialSets : null, float.Parse(Opt("sheet", "0"), CultureInfo.InvariantCulture), float.Parse(Opt("base", "60"), CultureInfo.InvariantCulture), float.Parse(Opt("high", "70"), CultureInfo.InvariantCulture), ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), float.Parse(Opt("step", "0.5"), CultureInfo.InvariantCulture), Opt("relief", "0") != "0", Opt("draw", "1") != "0", Console.WriteLine);
         return 0;
     }
     if (opts.TryGetValue("map", out var mapPath))
     {
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
+        if (opts.ContainsKey("fall-cost"))
+        {
+            ReliefBench.FallCost(File.ReadAllBytes(mapPath), biomes, ContentLoader.FindContentRoot(AppContext.BaseDirectory), Console.WriteLine);
+            return 0;
+        }
         if (opts.TryGetValue("wall", out var wallPose))
         {
             WallRelief.Print(back, wallPose, Console.WriteLine);

@@ -460,6 +460,8 @@ namespace Stabby.World
             return m;
         }
 
+        internal static int Layer(float u, ulong flat, float shut) => Cell(u, flat, 0, shut, out _, out _, out _, out _);
+
         static int Cell(float u, ulong key, int other, float shut, out int next, out float frac, out float near, out float wide)
         {
             int i = (int)Math.Floor(u);

@@ -27,7 +27,7 @@ namespace Stabby.World
         public List<MemberDef> Members = new List<MemberDef>();
         public int Cycles;
         public float CycleVary;
-        public float Layering;
+        public float Layering, SheetM;
         public List<FractureDef> Fractures = new List<FractureDef>();
         public float Weathering;
         public float Permeability;
