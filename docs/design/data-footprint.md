@@ -174,7 +174,7 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except for Uni
 - **Lake level**: confirmed. A 16 MB dense float at 1% occupancy, built at load from data that is already sparse.
 - **`_StabbyPlume`** (since stored as 180 m tiles, 0.2 MB at 2048): confirmed. 16 MB at 2048 and 256 MB at 8192, for a handful of mouth boxes.
 - **Dunes**: not seen on seed 3, which has no desert dunes. Any world with one dune pays a full ushort N² (8 MB at 2048).
-- **Beach and sea distance**: confirmed. The same fact is held four times (seaCells, Beach on disk and CPU, TerrainLookData beach, WaterLevel.G). `BeachGrid` recomputes the exact CoastDistance that `Shed` already computed.
+- **Beach and sea distance**: confirmed. The same fact is held four times (seaCells, Beach on disk and CPU, TerrainLookData beach, WaterLevel.G). `BeachGrid` recomputes the exact CoastDistance that `Shed` already computed. TerrainLookData now holds it as 180 m tiles, 0.8 MB at 2048.
 - **Strata offsets**: dense and real, but held three times.
 - **Object exclusion**: confirmed, and missed by the first audit. `ObjectField` kept a private index with one start per world cell and every box padded by the largest object kind: 47 MB at 2048 and 187 MB at 4096. It now queries the shared 64 m `EditGrid` and one 64 m `RiverGrid` with the asking object's own radius (table below).
 - **Slab/fall payload on every edit**: mostly refuted. 68% of edits at 2048 are slabs or falls and use it. The waste is 2.1 MB.

@@ -227,6 +227,13 @@ public class WorldTests
     {
         int n = w.Config.Size;
         float[] level = WaterQuery.LevelGrid(w), beach = WaterQuery.BeachGrid(w);
+        TilesHold(w, level, beach);
+        TilesHold(w, new float[level.Length], beach);
+    }
+
+    static void TilesHold(GeneratedWorld w, float[] level, float[] beach)
+    {
+        int n = w.Config.Size;
         var tiles = new TileAtlas(n, w.Config.CellMeters, i => WaterQuery.ShoreTile(level[i], beach[i]));
         var atlas = new (float Level, float Beach)[tiles.Side * tiles.Side];
         tiles.Fill((at, i) => atlas[at] = (level[i], beach[i]));

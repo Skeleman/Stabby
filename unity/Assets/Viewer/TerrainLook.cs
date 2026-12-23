@@ -18,8 +18,9 @@ namespace Stabby.Viewer
         public byte[] Forest, Canopy, Tone, RockTone, RockMass, Wall;
         public byte[][] ForestMips;
         public ushort[] NoiseG, NoiseV;
-        public float[] WaterLevel, Beach, WaterAtlas;
+        public float[] WaterLevel, WaterAtlas;
         public TileAtlas WaterTiles;
+        public BeachCover Beach;
         public BareCover Cover;
         public int N, RockToneN, WallN;
         public float CellM;
@@ -46,6 +47,27 @@ namespace Stabby.Viewer
             if (k < 0.5f) return k < -0.5f ? 0 : 1;
             int a = TerrainLook.CoverTexel(k, gx, gy, Tile, Per, Side, out float tx, out float ty);
             return TerrainLook.BareAt(Atlas[a], Atlas[a + 1], Atlas[a + Side], Atlas[a + Side + 1], tx, ty);
+        }
+    }
+
+    public sealed class BeachCover
+    {
+        public TileAtlas Tiles;
+        public float[] Atlas;
+
+        public BeachCover(GeneratedWorld w, float[] beach)
+        {
+            Tiles = new TileAtlas(w.Config.Size, w.Config.CellMeters, i => WaterQuery.ShoreTile(0, beach[i]));
+            Atlas = new float[Tiles.Side * Tiles.Side];
+            Tiles.Fill((at, i) => Atlas[at] = beach[i]);
+        }
+
+        public float At(float gx, float gy)
+        {
+            float k = Tiles.Table[TerrainLook.CoverTile(ref gx, ref gy, Tiles.N, Tiles.Tile, Tiles.Across)];
+            if (k < 0.5f) return -k;
+            int a = TerrainLook.CoverTexel(k, gx, gy, Tiles.Tile, Tiles.Per, Tiles.Side, out float tx, out float ty);
+            return TerrainLook.Bilinear(Atlas[a], Atlas[a + 1], Atlas[a + Tiles.Side], Atlas[a + Tiles.Side + 1], tx, ty);
         }
     }
 
@@ -695,7 +717,7 @@ namespace Stabby.Viewer
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
-                Forest = forest, Canopy = canopy, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, WaterTiles = tiles, WaterAtlas = levels, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Forest = forest, Canopy = canopy, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = new BeachCover(w, beach), WaterTiles = tiles, WaterAtlas = levels, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
