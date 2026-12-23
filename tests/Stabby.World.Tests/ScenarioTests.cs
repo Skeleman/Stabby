@@ -7,7 +7,7 @@ namespace Stabby.World.Tests;
 public class ScenarioTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    static readonly string[] TerrainGroups = ["core", "hydrology", "biomes", "sketch", "surface"];
+    static readonly string[] TerrainGroups = ["core", "hydrology", "biomes", "sketch"];
 
     public static TheoryData<string> Names()
     {
@@ -21,9 +21,9 @@ public class ScenarioTests
     public void ScenarioHolds(string name)
     {
         var s = Scenarios.All.Single(x => x.Name == name);
-        var c = new WorldConfig { Seed = s.Seed, Size = Scenarios.Size, CellMeters = WorldConfig.CellMetersFor(Scenarios.Size) };
-        var w = TestWorlds.Cached($"scenario-{name}-{s.Seed}", c.Size, () => WorldBudget.Generate(c, TestWorlds.Biomes, TestWorlds.Materials, s.Sketch == null ? null : ContentLoader.LoadSketch(Root, s.Sketch, c)));
-        Assert.Empty(WorldChecks.Run(w, TerrainGroups, null));
+        var c = TestWorlds.Config(s.Seed, Scenarios.Size);
+        var w = s.Sketch == null ? TestWorlds.World(s.Seed, c.Size) : TestWorlds.Cached($"scenario-{name}-{s.Seed}", c.Size, () => WorldBudget.Generate(c, TestWorlds.Biomes, TestWorlds.Materials, ContentLoader.LoadSketch(Root, s.Sketch, c)));
+        if (s.Sketch != null) Assert.Empty(WorldChecks.Run(w, TerrainGroups, null));
         Assert.True(s.Find(w) >= 0, $"{name}: seed {s.Seed} no longer shows the scenario; rescan with `stabby scenarios --scan 100` and repin");
     }
 

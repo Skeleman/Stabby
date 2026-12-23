@@ -25,7 +25,7 @@ public class TollHouseTests
             Assert.False(field.OnRoad(t.X, t.Z, front), $"{at}: stands on the road");
             Assert.True(field.RoadSide(t.X, t.Z, out _, out _) <= off + ObjectField.TollSlackM, $"{at}: too far from the road");
             int cx = Math.Min(field.ChunksAcross - 1, (int)(t.X / span)), cz = Math.Min(field.ChunksAcross - 1, (int)(t.Z / span));
-            var o = Assert.Single(field.Place(cx, cz), q => q.Def == d && q.X == t.X && q.Z == t.Z);
+            var o = Assert.Single(field.ChunkOf(cx, cz, d), q => q.X == t.X && q.Z == t.Z);
             Assert.True(field.OnPlot(o.X, o.Z, out _), $"{at}: has no pad");
             Assert.Null(field.ContactFault(o, contacts));
         }
@@ -41,7 +41,7 @@ public class TollHouseTests
             var widths = field.Roads().Where(s => s.Kind != RoadSegment.Tunnel && Volcanoes.SegmentGap(g.X, g.Z, s.X0, s.Z0, s.X1, s.Z1) < 0.5f).Select(s => s.HalfWidth).ToArray();
             Assert.True(widths.Any(hw => Math.Min(sa, sb) >= hw && Math.Max(sa, sb) <= hw + 1), $"{at}: posts are {sa:F2} and {sb:F2} m from the centreline, road half widths {string.Join(", ", widths.Select(hw => hw.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))}");
             int cx = Math.Min(field.ChunksAcross - 1, (int)(g.X / span)), cz = Math.Min(field.ChunksAcross - 1, (int)(g.Z / span));
-            var o = Assert.Single(field.Place(cx, cz), q => q.Def == b && q.X == g.X && q.Z == g.Z);
+            var o = Assert.Single(field.ChunkOf(cx, cz, b), q => q.X == g.X && q.Z == g.Z);
             Assert.Null(field.ContactFault(o, contacts));
         }
         foreach (var (id, shape) in new[] { ("toll-house", ObjectPart.TollHouse), ("barrier-pole", ObjectPart.BarrierPole) })

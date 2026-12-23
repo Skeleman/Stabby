@@ -21,11 +21,11 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public FieldCaches Caches(int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
+        public FieldCaches CachesWithoutChunks()
         {
             var roads = Roads();
             var hot = Hotspots;
-            var c = new FieldCaches
+            return new FieldCaches
             {
                 BogPools = BogPools(),
                 QuicksandPools = QuicksandPools(),
@@ -38,6 +38,11 @@ namespace Stabby.World
                 HotZ = hot.Z.ToArray(),
                 HotR = hot.R.ToArray(),
             };
+        }
+
+        public FieldCaches Caches(int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
+        {
+            var c = CachesWithoutChunks();
             int chunkCount = across * across, tiles = fineSubs * fineSubs;
             var fine = SpawnFineTiles(every, spawnX, spawnZ);
             int count = chunkCount + fine.Length;

@@ -397,7 +397,7 @@ namespace Stabby.Game
 
     struct TerrainSeam : ISeam
     {
-        public NativeArray<int> Ints;
+        public NativeArray<int> Ints, Seen;
         public NativeArray<float> Nodes;
         public CachedColumns Coarse;
         public NativeEdits Near;
@@ -417,7 +417,7 @@ namespace Stabby.Game
             {
                 var made = new StitchCell();
                 made.Cell = LodStitch.Cell(Coarse, Near, StepM, ci, cj, ck, out made.Point);
-                LodStitch.Nearest(Coarse, Near, StepM, ci, cj, ck, made.Cell, ref made.Point);
+                LodStitch.Nearest(Coarse, Near, Seen.AsSpan(), StepM, ci, cj, ck, made.Cell, ref made.Point);
                 id = Cells.Length;
                 Cells.Add(made);
                 Ids.Add(key, id);
@@ -1172,6 +1172,7 @@ namespace Stabby.Game
             var cells = new NativeList<StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
             var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
             var cellOf = new NativeList<int>(stitch ? kept : 1, Allocator.Temp);
+            var seen = new NativeArray<int>(stitch ? LodStitch.SeenInts : 1, Allocator.Temp);
             for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
@@ -1184,7 +1185,7 @@ namespace Stabby.Game
                     var made = new StitchCell();
                     if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
                     made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
-                    if (LodStitch.OnBorder(chunk, key.x, key.z)) LodStitch.Nearest(coarse, near, 2 * s, key.x, key.y, key.z, made.Cell, ref made.Point);
+                    if (LodStitch.OnBorder(chunk, key.x, key.z)) LodStitch.Nearest(coarse, near, seen.AsSpan(), 2 * s, key.x, key.y, key.z, made.Cell, ref made.Point);
                     id = cells.Length;
                     cells.Add(made);
                     cellIds.Add(key, id);
@@ -1199,7 +1200,7 @@ namespace Stabby.Game
                 Verts[v] = p;
             }
             int runs = Chunk.Fine && !Chunk.Tile ? NearField.FineTiles : 1, run = m / 2 / runs;
-            var seam = new TerrainSeam { Ints = Ints, Nodes = Nodes, Coarse = coarse, Near = near, Cells = cells, Ids = cellIds, CellOf = cellOf, Tris = Tris, Verts = Verts, StepM = 2 * s };
+            var seam = new TerrainSeam { Ints = Ints, Seen = seen, Nodes = Nodes, Coarse = coarse, Near = near, Cells = cells, Ids = cellIds, CellOf = cellOf, Tris = Tris, Verts = Verts, StepM = 2 * s };
             for (int q = 0; stitch && q < 4 * runs; q++)
             {
                 int side = q & 3, start = (q >> 2) * run;

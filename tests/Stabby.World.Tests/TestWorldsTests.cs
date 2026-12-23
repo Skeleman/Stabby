@@ -6,7 +6,7 @@ using Stabby.World;
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Tools")]
-public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
+public class TestWorldsTests
 {
     [Fact]
     public void MiniWorldsHoldCavesRiversTownsInnsDungeonsAndMines()
@@ -19,7 +19,7 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
             WorldChecks.TallyFeatures(w, p.Detail, p.Edits, p.Graphs, p.Roads, f, tally);
             Assert.True(w.Water.Rivers.Count > 0, $"no river on mainland {p.Seed}");
             Assert.True(f.TownPlans().Length > 0, $"no town on mainland {p.Seed}");
-            Assert.True(Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).AsParallel().Any(c => f.Sites(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn) && f.Chunk(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn)), $"no inn on mainland {p.Seed}");
+            Assert.True(Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).AsParallel().Any(c => f.Sites(c % f.ChunksAcross, c / f.ChunksAcross).Any(o => o.Def == inn) && f.ChunkOf(c % f.ChunksAcross, c / f.ChunksAcross, inn).Length > 0), $"no inn on mainland {p.Seed}");
             Assert.True(p.Sites.Any(o => ObjectField.IsDungeon(w.Objects, o)), $"no dungeon on mainland {p.Seed}");
         }
         Assert.True(Mini.Main.All.Any(p => p.Graphs.Any(Mines.IsMine)), "no mine on any mainland");
@@ -45,7 +45,7 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(3, Assert.IsType<float[,]>(late2[4]).GetLength(1));
         Assert.Equal(tail, Assert.IsType<float[]>(late2[5]));
         Assert.Same(late2[5], late2[6]);
-        var p = TestWorlds.Default;
+        var p = TestWorlds.Place(TestWorlds.DefaultSeed, 128);
         var (cached, w, rock) = FreshRock(p);
         var outputs = WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached);
         Assert.Equal(outputs, WorldCache.Serialize(WorldCache.Deserialize(outputs, rock), rock));
@@ -59,24 +59,13 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         Assert.Equal(bytes, WorldCache.Serialize(loaded, stage: CacheStage.Rock));
         var back = (GeneratedWorld)loaded[0];
         Assert.Equal(w.Fingerprint(), back.Fingerprint());
-        Assert.NotEqual(w.Fingerprint(), TestWorlds.World(4).Fingerprint());
+        Assert.NotEqual(w.Fingerprint(), Mini.Main.Ground(1).Fingerprint());
         ulong full = back.Fingerprint(), output = back.OutputFingerprint();
         back.Sketch.Regions.Add(new RegionSketch { Biome = "x", X = 1, Y = 1, Radius = 1 });
         Assert.NotEqual(full, back.Fingerprint());
         Assert.Equal(output, back.OutputFingerprint());
         back.BiomeIds[0] += "x";
         Assert.NotEqual(output, back.OutputFingerprint());
-    }
-
-    [Fact]
-    public async Task RockStageOnFreshWorldMatchesGroundCacheLoad()
-    {
-        var w = await Task.Run(() => TestWorlds.Fresh(TestWorlds.DefaultSeed, 128));
-        var sw = (GeneratedWorld)WorldCache.Deserialize(WorldCache.Serialize([w], stage: CacheStage.Ground))[0];
-        var (fd, sd) = (new TerrainDetail(w), new TerrainDetail(sw));
-        var fr = Features.Rock(w, fd);
-        Assert.NotEmpty(fr.Edits);
-        Assert.Equal(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock), WorldCache.Serialize([w, fd, fr], stage: CacheStage.Rock));
     }
 
     [Fact]
@@ -102,8 +91,12 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         var w = TestWorlds.Fresh(p.Seed, p.Size, sketch);
         Assert.Equal(p.W.Fingerprint(), w.Fingerprint());
         var sw = (GeneratedWorld)WorldCache.Deserialize(WorldCache.Serialize([w], stage: CacheStage.Ground))[0];
-        var sd = new TerrainDetail(sw);
-        var rock = WorldCache.Deserialize(WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock));
+        var (fd, sd) = (new TerrainDetail(w), new TerrainDetail(sw));
+        var fr = Features.Rock(w, fd);
+        Assert.NotEmpty(fr.Edits);
+        var bytes = WorldCache.Serialize([sw, sd, Features.Rock(sw, sd)], stage: CacheStage.Rock);
+        Assert.Equal(bytes, WorldCache.Serialize([w, fd, fr], stage: CacheStage.Rock));
+        var rock = WorldCache.Deserialize(bytes);
         ((GeneratedWorld)rock[0]).Sketch = p.W.Sketch;
         Assert.Equal(WorldCache.Serialize(cached, stage: CacheStage.Rock), WorldCache.Serialize(rock, stage: CacheStage.Rock));
         return (cached, w, rock);
