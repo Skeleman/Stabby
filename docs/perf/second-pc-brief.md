@@ -30,10 +30,16 @@ Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the en
 - `-stabby-render-scale 0.5` (STABBY_RENDER_SCALE): URP render scale 0.25 to 2, overriding the tier; below 1 it upscales with FSR.
 - `-stabby-shadows off` (STABBY_SHADOWS): no sun shadows and no terrain casters.
 - `-stabby-vsync 0` (STABBY_VSYNC): waits for no screen refresh (0) or for 1 to 4 of them. Without it frame times snap to steps of the refresh rate. The log's `Display` line shows the screen mode, refresh rate, vsync, quality and render scale in force.
-- `-stabby-off detail,relief,foliage,clouds,water,strata,grass` (STABBY_OFF): turns layers off. detail is terrain, object and grass surface detail; relief is terrain parallax and relief; strata is cliff wall strata.
+- `-stabby-off detail,relief,foliage,clouds,water,strata,grass` (STABBY_OFF): turns layers off, several at once when listed (`-stabby-off detail,foliage`). detail is terrain, object and grass surface detail; relief is terrain parallax and relief; strata is cliff wall strata.
 - `-stabby-report 10` (STABBY_REPORT): off by default, play builds only. After world ready it writes the status lines to the player log every 10 s. The line `shader programs created` gives the number made while loading and since world ready, and names every shader the loading screen missed. The second number should stay 0.
 - `-stabby-listen local` (STABBY_LISTEN): the host listens on this PC only, so a test run gives Windows no reason for a firewall question. Without it players on the local network can join. A development build also opens the Unity profiler's port, which this does not cover.
 - Record one PresentMon sample per switch at the same pose, so the difference from the default run is that layer's cost.
+
+## Frame budget in the editor
+`STABBY_CAPTURE_ONLY=framebudget` draws each pose with one layer on and off in turns and writes the differences to `out/unity/game/stats.txt`.
+- `STABBY_BUDGET_LAYERS=terrain,detail,foliage,detailfoliage`: only these layers. `detailfoliage` turns surface detail and foliage off together. With only foliage off, the ground behind it is shaded in full instead, so the two single savings add up to less than this one (spawn: 2.25 and 1.08 ms, together 4.90). `lookup` turns off only the search for the ground under a pixel.
+- `STABBY_BUDGET_LINES=1080`: picture height. `STABBY_BUDGET_POSES=<file>`: poses in the format of tools/perf/density-poses-seed3.txt.
+- `STABBY_TM_PROBE=<sum of bits>`: keeps parts of the ground shader off for the whole run. The bits are in docs/design/terrain-colour.md.
 
 ## 3. Traversal hitches
 - One 3 to 5 minute run across the map at sprint (towns, forest, cliffs, rivers). Record with PresentMon and list every frame over 33 ms with where it happened (rough position or landmark). Note whether hitches come when new terrain or towns stream in.
