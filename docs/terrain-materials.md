@@ -258,6 +258,12 @@ Frame ms at 2160p on the desktop, seed 3 at 2048. Main 63281959 and the branch
 drawn in turns in one run: medians of three pairs, the whole run done twice.
 Two copies of the same shader differ by at most 0.07 ms.
 
+Far is the pose of that name in `tools/perf/density-poses-seed3.txt`. Spawn
+(11528, 11520, heading 0), far, low (far's place and heading, level) and forest
+edge (that file's forest pose, whose stored height is 27 m under the ground in
+this world) stand at eye height on the ground. Mountain top is at 13027.5, 1839,
+8325, heading -25, 7 degrees down.
+
 | View | Main | Branch | Saved | by lookup | by shared parts | by sun shadow and gust |
 |---|---|---|---|---|---|---|
 | spawn | 9.93 / 10.22 | 9.56 / 9.77 | 0.41 | 0.41 | 0 | 0.04 |
