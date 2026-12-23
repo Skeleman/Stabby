@@ -464,6 +464,7 @@ namespace Stabby.World
                 var cause = Why(w, d, mass, bites, at, at.X + lx, at.Y + ly, at.Z + lz, at.X + hx, at.Y + hy, at.Z + hz);
                 if (cause == FallCause.None) continue;
                 if (!Emit(p.Copy(), FeatureEdit.Carve, 0f, float.MaxValue, out var scar)) continue;
+                if (Math.Max(scar.Bx - scar.Ax, Math.Max(scar.By - scar.Ay, scar.Bz - scar.Az)) > BlockLoose * (2f * size + BlockCapM)) continue;
                 fits++;
                 scar.Coarse = 2f * size;
                 best = new Bite { Poly = p, Scar = scar, Cause = cause, Out = o, At = at, Volume = volume, Fit = fit };

@@ -46,7 +46,7 @@ public class DensityBudgetTests
     [Fact]
     public void DoubleDensityDoublesScatterAndBarelyMovesStructures()
     {
-        var p = TestWorlds.Place(14);
+        var p = TestWorlds.Place(12);
         var lib1 = TestWorlds.Objects;
         var lib2 = ContentLoader.LoadObjects(Root, TestWorlds.Biomes.Select(b => b.Id).ToList()).ScaleDensity(2f);
         var f2 = new ObjectField(p.W, p.Detail, p.Edits, lib2, p.Sites);

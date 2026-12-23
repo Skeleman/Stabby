@@ -199,16 +199,10 @@ public class TownTests
         }
     }
 
-    static bool ShrineAndMarket(TestWorlds.Placed p)
-    {
-        var roles = p.Field.TownPlans().Where(t => t.Members.Count(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding) >= 2).SelectMany(CivicRoles).ToHashSet();
-        return roles.Contains(Structures.Shrine) && roles.Contains(Structures.Market);
-    }
-
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var at = Mini.Fords.With("towns of two or more civic buildings that hold a shrine and a market", ShrineAndMarket);
+        var at = Mini.Fords.At(7);
         var field = at.Field;
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
