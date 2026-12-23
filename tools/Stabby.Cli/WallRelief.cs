@@ -15,7 +15,7 @@ static class WallRelief
 
     internal const float HalfM = 60f, OutM = 80f, Coarse = 1f, Fine = 0.05f;
 
-    public static void Print(GeneratedWorld w, string pose, Action<string> say)
+    public static void Print(GeneratedWorld w, string pose, Action<string> say, string? png = null)
     {
         var p = pose.Replace(',', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         float qx = p[3], qy = p[4], qz = p[5], qw = p[6];
@@ -24,7 +24,8 @@ static class WallRelief
         float worldM = w.Config.Size * w.Config.CellMeters;
         var edits = w.Bake.Ground.Edits;
         var grid = new EditGrid(edits, worldM);
-        var full = new DetailGround { Detail = detail };
+        var full = new DetailGround { Detail = detail, Walls = true };
+        var bare = new DetailGround { Detail = detail };
         var smooth = new SmoothGround { Detail = detail };
         float step = Features.LatticeStepM;
         float hx = 0f, hy = 0f, hz = 0f;
@@ -47,13 +48,20 @@ static class WallRelief
             {
                 float u = i - HalfM, y = hy + j - HalfM, bx = hx + u * tx, bz = hz + u * tz;
                 dEdit[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(full, grid.Cell(x, z), step, x, yy, z));
-                dNear[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(full, new NoEdits(), step, x, yy, z));
+                dNear[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(bare, grid.Cell(x, z), step, x, yy, z));
                 dGrid[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(smooth, new NoEdits(), step, x, yy, z));
             }
         });
         Report("grid only", dGrid, n, say);
         Report("grid+near", dNear, n, say);
         Report("full", dEdit, n, say);
+        var dRel = new float[n * n];
+        var dNf = new float[n * n];
+        for (int k = 0; k < n * n; k++) { dRel[k] = dEdit[k] - dNear[k]; dNf[k] = dNear[k] - dGrid[k]; }
+        Pattern("grid", dGrid, n, say, png == null ? null : png + "-grid.png");
+        Pattern("near-grid", dNf, n, say, png == null ? null : png + "-near.png");
+        Pattern("edits", dRel, n, say, png == null ? null : png + "-edits.png");
+        Pattern("full", dEdit, n, say, png == null ? null : png + "-full.png");
         int touched = 0, valid = 0;
         for (int k = 0; k < n * n; k++)
         {
@@ -66,6 +74,88 @@ static class WallRelief
         float z0 = Math.Min(hz - HalfM, hz + nz * OutM) - HalfM, z1 = Math.Max(hz + HalfM, hz - nz * OutM) + HalfM;
         var near = edits.Where(e => e.MaxX >= x0 && e.MinX <= x1 && e.MaxZ >= z0 && e.MinZ <= z1 && Math.Max(e.Ay, e.By) + e.R >= hy - HalfM && Math.Min(e.Ay, e.By) - e.R <= hy + HalfM).ToList();
         say($"edits in window: {near.Count}; by kind/shape: " + string.Join(" ", near.GroupBy(e => (e.Kind, e.Shape)).OrderBy(g => g.Key.Shape).Select(g => $"{g.Key.Kind}/{g.Key.Shape}:{g.Count()}")));
+    }
+
+    static void Pattern(string name, float[] raw, int n, Action<string> say, string? png)
+    {
+        var box = Box(raw, n, 15);
+        var d = new float[n * n];
+        double sum = 0;
+        int c = 0;
+        for (int k = 0; k < n * n; k++) { d[k] = raw[k] - box[k]; if (!float.IsNaN(d[k])) { sum += d[k] * d[k]; c++; } }
+        float pv = (float)(sum / Math.Max(1, c));
+        if (c == 0 || pv < 1e-6f) { say($"  {name}: flat"); return; }
+        float best = 0f, bestT = 0f, med;
+        var all = new List<float>();
+        for (int t = 0; t < 180; t += 5)
+        {
+            float r = Straight(d, n, t, 30, pv);
+            all.Add(r);
+            if (r > best) { best = r; bestT = t; }
+        }
+        all.Sort();
+        med = all[all.Count / 2];
+        float r15 = Straight(d, n, (int)bestT, 15, pv), r60 = Straight(d, n, (int)bestT, 60, pv);
+        double a = (bestT + 90f) * Math.PI / 180.0;
+        say($"  {name}: rms {Math.Sqrt(pv):F2} m, straight at {bestT:F0} deg (0 level, 90 up): 15 m {r15:F2}, 30 m {best:F2}, 60 m {r60:F2}, median 30 m {med:F2}; repeat across it {Repeat(d, n, (float)Math.Cos(a), (float)Math.Sin(a))}, level {Repeat(d, n, 1f, 0f)}, up {Repeat(d, n, 0f, 1f)}");
+        if (png == null) return;
+        float sd = (float)Math.Sqrt(pv);
+        var rgb = new uint[n * n];
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                float v = d[j * n + i];
+                uint g = float.IsNaN(v) ? 0u : (uint)Math.Max(0, Math.Min(255, 128 + 50 * v / sd));
+                rgb[(n - 1 - j) * n + i] = float.IsNaN(v) ? 0x400000u : g << 16 | g << 8 | g;
+            }
+        Stabby.Cli.Png.Write(png, n, n, rgb);
+    }
+
+    static float Straight(float[] d, int n, int deg, int len, float pv)
+    {
+        double a = deg * Math.PI / 180.0, cx = Math.Cos(a), cy = Math.Sin(a), sum = 0;
+        int c = 0;
+        for (int j = 0; j < n; j += 2)
+            for (int i = 0; i < n; i += 2)
+            {
+                double m = 0;
+                bool ok = true;
+                for (int s = 0; s < len && ok; s++)
+                {
+                    int x = (int)Math.Round(i + (s - len / 2) * cx), y = (int)Math.Round(j + (s - len / 2) * cy);
+                    if (x < 0 || y < 0 || x >= n || y >= n || float.IsNaN(d[y * n + x])) ok = false; else m += d[y * n + x];
+                }
+                if (!ok) continue;
+                m /= len;
+                sum += m * m;
+                c++;
+            }
+        return c < 20 ? 0f : (float)(sum / c / pv);
+    }
+
+    static string Repeat(float[] d, int n, float cx, float cy)
+    {
+        var ac = new float[41];
+        for (int lag = 0; lag <= 40; lag++)
+        {
+            double s = 0, a = 0, b = 0;
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    int x = (int)Math.Round(i + lag * cx), y = (int)Math.Round(j + lag * cy);
+                    if (x < 0 || y < 0 || x >= n || y >= n) continue;
+                    float p = d[j * n + i], q = d[y * n + x];
+                    if (float.IsNaN(p) || float.IsNaN(q)) continue;
+                    s += p * q; a += p * p; b += q * q;
+                }
+            ac[lag] = a * b <= 0 ? 0f : (float)(s / Math.Sqrt(a * b));
+        }
+        int half = 1;
+        while (half < 40 && ac[half] > 0.5f) half++;
+        for (int lag = 2; lag < 40; lag++)
+            if (ac[lag] > ac[lag - 1] && ac[lag] >= ac[lag + 1] && ac[lag] > 0.15f && ac[lag - 1] < ac[lag] - 0.02f)
+                return $"half {half} m, peak {lag} m ({ac[lag]:F2})";
+        return $"half {half} m, no peak";
     }
 
     internal static float Depth(float bx, float y, float bz, float nx, float nz, Func<float, float, float, float> solid)

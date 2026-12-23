@@ -137,7 +137,7 @@ int GeologyRun()
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
         if (opts.TryGetValue("wall", out var wallPose))
         {
-            WallRelief.Print(back, wallPose, Console.WriteLine);
+            WallRelief.Print(back, wallPose, Console.WriteLine, opts.TryGetValue("png", out var wallPng) ? wallPng : null);
             return 0;
         }
         if (opts.TryGetValue("mesh-view", out var viewPose))

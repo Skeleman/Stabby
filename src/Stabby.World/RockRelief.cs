@@ -166,7 +166,7 @@ namespace Stabby.World
         public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, RecessShare = 0.5f, ContactM = 1f, ShelfM = 4f, UnevenLo = 0.35f, UnevenSpread = 1.2f;
         public const float Most = (1f + 2f * Tilt) * PanelHi + LedgeM;
-        public const float BendShare = 0.6f, BendAcross = 4f, BendAlong = 2f, HealAlong = 1f, HealLo = 0.5f, HealHi = 0.75f, HealShare = 0.4f, SwellShare = 0.4f, SwellAcross = 1.5f;
+        public const float BendShare = 0.3f, BendAcross = 1f, BendAlong = 1.5f, HealAlong = 1f, HealLo = 0.5f, HealHi = 0.75f, HealShare = 0.4f, DriftM = 240f, DriftShare = 0.3f, SegRun = 3f, FallShare = 0.3f, Rise = 0.4f, BodyShare = 0.6f, Undercut = 0.3f, OpenLo = 0.4f, WidthLo = 0.4f;
         const int BordersAt = 16, OwnersAt = 24;
         internal const ulong LedgeKey = 0x9E3779B97F4A7C15UL, AKey = 0xD1B54A32D192ED03UL, BKey = 0xABC98388FB8FAC03UL, CKey = 0x8CB92BA72F3D8DD7UL, BendKey = 0xD6E8FEB86659FD93UL, HealKey = 0xA0761D6478BD642FUL, TiltKey = 0xF1357AEA2E62A9C5UL;
 
@@ -176,8 +176,8 @@ namespace Stabby.World
         public static float Reach(in FeatureEdit e)
         {
             float least = Math.Min(Math.Min(e.T, e.S), e.Coarse);
-            float block = Math.Max(e.Above, Math.Min(PanelHi, PanelShare * (GroupMost + 2f * Jitter) * least)), swell = Math.Max(e.Above, Math.Min(PanelHi, PanelShare * least));
-            return (1f - SwellShare) * (1f + 2f * Tilt) * block + SwellShare * swell + (e.Bed > 0f ? LedgeM * (float)Math.Sqrt(e.Bed) * Steps(e) : 0f) + CrackM;
+            float block = Math.Max(e.Above, Math.Min(PanelHi, PanelShare * (GroupMost + 2f * Jitter) * least));
+            return BodyShare * (1f + 2f * Tilt) * block + (e.Bed > 0f ? LedgeM * (float)Math.Sqrt(e.Bed) * Steps(e) : 0f) + CrackM;
         }
 
         static uint Slot(in FeatureEdit e, int c) => (uint)((c < 2 ? e.TiltHi : c < 4 ? e.JointFar : e.Worn) >> 32 * (c & 1));
@@ -544,6 +544,8 @@ namespace Stabby.World
             }
             float level = 1f / (float)Math.Sqrt(1f + gx * gx + gz * gz), bedM = e.Coarse * level, ledge = 0f;
             float shutA = Lo(e.TiltLo), shutB = Hi(e.TiltLo), alongA = (-e.H * x + e.W * z + e.P * y) / e.T, alongB = (-e.F * x + e.D * z + e.N * y) / e.S, up = (r - Lo(e.BackLo) * x - Hi(e.BackLo) * z) / e.Coarse;
+            alongA += Drift(e.JointNear ^ AKey, x, y, z, e.T);
+            alongB += Drift(e.JointNear ^ BKey, x, y, z, e.S);
             shutA -= (float)Math.Floor(shutA);
             shutB -= (float)Math.Floor(shutB);
             Bend(e.JointNear, (shutA - ShutBase) / ShutSpread, (shutB - ShutBase) / ShutSpread, up, ref alongA, ref alongB);
@@ -561,14 +563,13 @@ namespace Stabby.World
             float least = Math.Min(Math.Min(e.T, e.S), bedM);
             var p = new Blocks { Key = k, A = alongA, B = alongB, Up = up, SizeA = e.T, SizeB = e.S, SizeC = bedM, ShutA = shutA, ShutB = shutB, ShutC = shutC, EdgeM = EdgeM * 255f / (level * Math.Max(1f, e.BackHi & 255UL)), Above = e.Above, Step = s,
                 Ma = ma, NearMa = nma, KeyB = keyB, Mb = mb, NearMb = nmb, Flat = flat, Ic = ic, Jc = jc, Fc = fc, Nc = nc, Wc = wc, Ia = ia, Ja = ja, Fa = fa, Na = na, Wa = wa, Ib = ib, Jb = jb, Fb = fb, Nb = nb, Wb = wb };
-            float body = p.Body();
+            float body = BodyShare * p.Body();
             float half = Math.Max(CrackHalfM, CrackSteps * s), open = Math.Min(CrackM, CrackGrade * half);
             int ea = fa < 0.5f ? ia : ja, eb = fb < 0.5f ? ib : jb, ec = fc < 0.5f ? ic : jc;
-            body += SwellShare * (Math.Max(e.Above, Math.Min(PanelHi, PanelShare * least)) * Wave(k ^ BendKey, (alongA + alongB) / SwellAcross, (up + alongA - alongB) / SwellAcross) - body);
             float endA = Master(ea) ? half : Math.Min(dc, nmb * e.S), endB = Master(eb) ? nma * e.T : Math.Min(dc, nma * e.T);
             float crack = 0f;
-            if (da < half) crack = Joined(k ^ AKey, ea, alongB + up) * Cut(-e.H, e.P, e.W, lie, half / s) * Open(k ^ AKey, ea, Master(ea) ? 0 : ic, da, half) * Math.Min(1f, endA / half);
-            if (db < half) crack = Math.Max(crack, Joined(keyB, eb, alongA + up) * Cut(-e.F, e.N, e.D, lie, half / s) * Open(keyB, eb, Master(eb) ? 0 : ic, db, half) * Math.Min(1f, endB / half));
+            if (da < half) crack = Joined(k ^ AKey, ea, alongB + up) * Cut(-e.H, e.P, e.W, lie, half / s) * Open(k ^ AKey, ea, Master(ea) ? Seg(k ^ AKey, ea, alongB + up) : ic, da, half) * Math.Min(1f, endA / half);
+            if (db < half) crack = Math.Max(crack, Joined(keyB, eb, alongA + up) * Cut(-e.F, e.N, e.D, lie, half / s) * Open(keyB, eb, Master(eb) ? Seg(keyB, eb, alongA + up) : ic, db, half) * Math.Min(1f, endB / half));
             if (dc < half)
             {
                 int run = Cell(alongA, k ^ AKey, ec, shutA, out _, out _, out float stop, out _);
@@ -663,7 +664,8 @@ namespace Stabby.World
             {
                 float block = Math.Max(Math.Min(Math.Min(SizeA, SizeB), SizeC), Math.Min(Math.Min(wa * SizeA, wb * SizeB), wc * SizeC));
                 float turn = Signed(Key ^ TiltKey, ia, ib, ic) * (2f * fa - 1f) + Signed(Key ^ TiltKey, ib, ic, ia) * (2f * fc - 1f);
-                return Math.Min(1f, HealShare * wc * SizeC / EdgeM) * FeatureEdit.Smooth(FadeLo * Step, FadeHi * Step, block) * Math.Max(Above, Math.Min(PanelHi, PanelShare * block)) * (Signed(Key, ia, ib, ic) + Tilt * turn);
+                bool fell = 0.5f + 0.5f * Signed(Key, ia, ib, ic) < FallShare || 0.5f + 0.5f * Signed(Key, ia, ib, ic - 1) < FallShare && 0.5f + 0.5f * Signed(Key ^ HealKey, ia, ib, ic) < Undercut;
+                return Math.Min(1f, HealShare * wc * SizeC / EdgeM) * FeatureEdit.Smooth(FadeLo * Step, FadeHi * Step, block) * Math.Max(Above, Math.Min(PanelHi, PanelShare * block)) * ((fell ? Rise - 1f : Rise) + Tilt * turn);
             }
         }
 
@@ -695,8 +697,8 @@ namespace Stabby.World
 
         static float Open(ulong key, int edge, int other, float distM, float half)
         {
-            float depth = Signed(key ^ LedgeKey, edge, other, 1);
-            return depth <= 0f ? 0f : depth * FeatureEdit.Smooth(0f, half, half - distM);
+            float depth = (Signed(key ^ LedgeKey, edge, other, 1) - OpenLo) / (1f - OpenLo), wide = half * (WidthLo + (1f - WidthLo) * (0.5f + 0.5f * Signed(key ^ LedgeKey, edge, other, 7)));
+            return depth <= 0f ? 0f : depth * FeatureEdit.Smooth(0f, wide, wide - distM);
         }
 
         static bool Master(int edge) => (edge & (GroupMost - 1)) == 0;
@@ -733,6 +735,10 @@ namespace Stabby.World
         }
 
         internal static float Edge(ulong key, int i, int other) => i + Jitter * Signed(key, i, Master(i) ? 0 : other, 0);
+
+        static int Seg(ulong key, int i, float run) => (int)Math.Floor(run / SegRun + 0.5f + 0.5f * Signed(key, i, 0, 6));
+
+        static float Drift(ulong key, float x, float y, float z, float spacingM) => DriftShare * DriftM / spacingM * Wave(key ^ BendKey, (x + y) / DriftM, (z - y) / DriftM);
 
         static bool Shut(ulong key, int i, int other, float share) => !Master(i) && 0.5f + 0.5f * Signed(key ^ TiltKey, i, other, 2) < share;
 
