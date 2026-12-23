@@ -61,9 +61,9 @@ static class WorldGuard
     public static ulong Hash(GeneratedWorld w)
     {
         var h = Mix(14695981039346656037UL, MemoryMarshal.AsBytes(w.Height.AsSpan()));
-        if (w.Rest is { } r) h = Mix(h, r);
+        if (w.Rest is { } r) h = Mix(h, r.Dense());
         if (w.Loose is { } lo) h = Mix(h, lo.Dense());
-        if (w.Ground is { } g) h = Mix(h, g);
+        if (w.Ground is { } g) h = Mix(h, g.Dense());
         return h;
     }
 

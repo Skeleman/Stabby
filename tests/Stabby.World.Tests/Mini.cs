@@ -25,7 +25,7 @@ sealed class Mini
     public static readonly Mini Hotspot = Box("hotspot", Sandbox.VentSpanM, s => Sandbox.Vents(s));
     public static readonly Mini Ridge = Box("ridge", Sandbox.RidgeSpanM, s => Sandbox.Ridge(s));
 
-    public static readonly Mini Steps = Box("steps", Sandbox.TownSpanM, s => Sandbox.Town(8f, seed: s, ridgeM: 3f));
+    public static readonly Mini Steps = Box("steps", Sandbox.SpanM, s => Sandbox.Stairs(s));
     public static readonly Mini Farm = Box("farm", Sandbox.TownSpanM, s => Sandbox.Town(seed: s));
     public static readonly Mini DryFarm = Box("dry-farm", Sandbox.TownSpanM, s => Sandbox.Town(biome: "steppe", seed: s));
 
@@ -104,7 +104,7 @@ sealed class Mini
         var n = Natural(seed);
         var (w, detail, clock) = (n.W, n.Detail, Stopwatch.StartNew());
         var edits = Features.Place(w, detail, n.Stage, out var graphs, out var sites, out var roads, out var pass);
-        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = Cells, pass = pass });
+        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, w.Objects, sites), Seed = seed, Size = Cells, pass = pass });
     }
 
     static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null)

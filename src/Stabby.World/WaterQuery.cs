@@ -405,11 +405,8 @@ namespace Stabby.World
 
         public static float[] BeachGrid(GeneratedWorld w)
         {
-            GenerationOnly.Ran("WaterQuery.BeachGrid");
-            float cm = w.Config.CellMeters;
-            var d = w.SeaCells();
-            var b = new float[d.Length];
-            for (int i = 0; i < b.Length; i++) b[i] = Beach(d[i] * cm) * Sand(w, i);
+            var b = new float[w.Sea.Length];
+            for (int i = 0; i < b.Length; i++) b[i] = Beach(w.ShoreM(i)) * Sand(w, i);
             return b;
         }
 
@@ -435,7 +432,7 @@ namespace Stabby.World
         public static float Wash(GeneratedWorld w, int x, int y, float height)
         {
             int i = y * w.Config.Size + x;
-            float wash = height < SandTopM ? Wash(height, w.SeaDistanceM(i), Grade(w, i)) : 0;
+            float wash = height < SandTopM ? Wash(height, w.ShoreM(i), Grade(w, i)) : 0;
             return wash > 0 && LakeHeight(w, x, y) <= SeaLevel ? wash : 0;
         }
 

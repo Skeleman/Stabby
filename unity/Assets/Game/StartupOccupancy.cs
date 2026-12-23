@@ -10,7 +10,7 @@ namespace Stabby.Game
 {
     public static class StartupOccupancy
     {
-        const int StepMs = 100, CapSeconds = 180, ScanSteps = 10;
+        const int StepMs = 100, CapSeconds = 180, TailSeconds = 30, ScanSteps = 10;
         const double ShownBusySeconds = 0.05;
         const uint SnapThread = 4, QueryLimited = 0x0800;
 
@@ -47,16 +47,16 @@ namespace Stabby.Game
         static readonly Dictionary<uint, Track> tracks = new Dictionary<uint, Track>();
         static readonly List<(double T, uint Tid, string Name)> marks = new List<(double, uint, string)>();
         static readonly List<double> stepEnds = new List<double>();
-        static Timer timer;
+        static Thread sampler;
         static long origin;
-        static double originS;
+        static double originS, endS;
         static ulong cycles0, cpu0;
         static uint mainTid, pid;
         static string folder;
-        static bool running, finishing, sampling;
+        static bool running;
         static double sampleSum, sampleMax;
 
-        public static bool Running => timer != null;
+        public static bool Running => sampler != null;
         public static string Written { get; private set; }
 
         public static void Begin(float realtimeSinceStartup)
@@ -72,22 +72,26 @@ namespace Stabby.Game
                     stepEnds.Clear();
                     sampleSum = sampleMax = 0;
                     Written = null;
-                    finishing = false;
                     pid = (uint)Process.GetCurrentProcess().Id;
                     mainTid = GetCurrentThreadId();
                     origin = Stopwatch.GetTimestamp();
                     originS = realtimeSinceStartup;
+                    endS = originS + CapSeconds;
                     string log = UnityEngine.Application.consoleLogPath;
                     folder = string.IsNullOrEmpty(log) ? UnityEngine.Application.persistentDataPath : Path.GetDirectoryName(log);
                     ProcessCost(out cycles0, out cpu0);
                     running = true;
                 }
                 Stabby.World.LoadTimes.Observer = Mark;
-                timer = new Timer(_ => Tick(), null, StepMs, StepMs);
+                UnityEngine.Application.quitting -= Quit;
+                UnityEngine.Application.quitting += Quit;
+                sampler = new Thread(Loop) { IsBackground = true, Name = "startup occupancy", Priority = ThreadPriority.AboveNormal };
+                sampler.Start();
             }
             catch (Exception e)
             {
                 running = false;
+                sampler = null;
                 UnityEngine.Debug.LogWarning("startup occupancy off: " + e.Message);
             }
         }
@@ -103,7 +107,21 @@ namespace Stabby.Game
         {
             if (!running) return;
             Mark(name);
-            finishing = true;
+            endS = Now() + TailSeconds;
+        }
+
+        static void Quit()
+        {
+            lock (gate) if (running) Stop();
+        }
+
+        static void Loop()
+        {
+            while (sampler == Thread.CurrentThread)
+            {
+                Thread.Sleep(StepMs);
+                Tick();
+            }
         }
 
         static void ProcessCost(out ulong cycles, out ulong cpu100ns)
@@ -120,8 +138,7 @@ namespace Stabby.Game
         {
             lock (gate)
             {
-                if (!running || sampling) return;
-                sampling = true;
+                if (!running) return;
                 try
                 {
                     long t0 = Stopwatch.GetTimestamp();
@@ -129,14 +146,13 @@ namespace Stabby.Game
                     double ms = (Stopwatch.GetTimestamp() - t0) * 1000.0 / Stopwatch.Frequency;
                     sampleSum += ms;
                     sampleMax = Math.Max(sampleMax, ms);
-                    if (finishing || Now() - originS > CapSeconds) Stop();
+                    if (Now() > endS) Stop();
                 }
                 catch (Exception e)
                 {
                     UnityEngine.Debug.LogWarning("startup occupancy stopped: " + e.Message);
                     Stop();
                 }
-                finally { sampling = false; }
             }
         }
 
@@ -203,8 +219,7 @@ namespace Stabby.Game
             try { Write(); }
             catch (Exception e) { UnityEngine.Debug.LogWarning("startup occupancy not written: " + e.Message); }
             Close();
-            timer?.Dispose();
-            timer = null;
+            sampler = null;
         }
 
         static void Close()

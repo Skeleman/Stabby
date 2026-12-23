@@ -741,7 +741,7 @@ namespace Stabby.World
             return cz * n + cx;
         }
 
-        public static bool NearSea(WorldConfig c, bool[] sea, float x, float z)
+        public static bool NearSea(WorldConfig c, CellBits sea, float x, float z)
         {
             int n = c.Size, i = CellAt(c, x, z), cx = i % n, cz = i / n;
             for (int dz = -FallCoastCells; dz <= FallCoastCells; dz++)

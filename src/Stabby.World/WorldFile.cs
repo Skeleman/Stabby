@@ -355,6 +355,8 @@ namespace Stabby.World
             int groundAt = o;
             var ground = groundLen > 0 ? Workers.Run("ground file", () => GroundBake.Read(data, groundAt, groundLen, groundTimes)) : null;
             if (ground != null) bake.Ground = ground.GetAwaiter().GetResult();
+            if (bake.Ground != null && bake.Ground.Shore.N != c.Size) throw new FormatException("ground bake shore cells belong to another world size");
+            w.Shore = bake.Ground?.Shore;
             times?.Add("ground", groundTimes);
             w.Bake = bake;
             return w;
@@ -366,12 +368,11 @@ namespace Stabby.World
             var hy = Hydrology.Dry(c.Size);
             var w = new GeneratedWorld
             {
-                Config = c, Sea = new bool[cells], Height = new float[cells], Water = hy,
+                Config = c, Sea = new CellBits(cells), Height = new float[cells], Water = hy,
                 Climate = ClimateNodes.Empty(c),
                 Biome = biomeIds == null ? null : new NodeGrid<int>(c.ZoneLayout), BiomeIds = biomeIds, Biomes = biomes, Materials = materials,
-                Variant = biomeIds == null ? null : new NodeGrid<byte>(c.ZoneLayout), Rest = new byte[cells], Loose = new SparseBytes(c.Size, c.CellMeters), Ground = biomeIds == null ? null : new byte[cells],
+                Variant = biomeIds == null ? null : new NodeGrid<byte>(c.ZoneLayout), Rest = new SparseBytes(c.Size, c.CellMeters), Loose = new SparseBytes(c.Size, c.CellMeters), Ground = biomeIds == null ? null : new SparseBytes(c.Size, c.CellMeters, SurfaceDetail.NoGround),
             };
-            if (w.Ground != null) Array.Fill(w.Ground, SurfaceDetail.NoGround);
             return w;
         }
 
