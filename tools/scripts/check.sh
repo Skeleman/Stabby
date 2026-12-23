@@ -136,7 +136,7 @@ rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
   rm -f out/check/mem.log out/check/tests.trx out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log out/check/needs.txt
-  STABBY_TEST_MEMLOG="$PWD/out/check/mem.log" STABBY_TEST_NEEDS="$PWD/out/check/needs.txt" STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" --logger "trx;LogFileName=tests.trx" --results-directory out/check > out/check/test.log 2>&1 || rc=1
+  STABBY_LINTED=1 STABBY_TEST_MEMLOG="$PWD/out/check/mem.log" STABBY_TEST_NEEDS="$PWD/out/check/needs.txt" STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" --logger "trx;LogFileName=tests.trx" --results-directory out/check > out/check/test.log 2>&1 || rc=1
   { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     [ -f out/check/builds.log ] && bash tools/scripts/build-summary.sh out/check/builds.log
     grep -E "^\s+Failed " out/check/test.log | head -5
