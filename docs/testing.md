@@ -73,6 +73,12 @@ cause. Do not raise a budget to hide slowness; a new test must fit, or the
 commit adds its line and says why. Building a shared world counts as a wait, not
 as the time of the test that happens to ask for it first.
 
+The time compared is the smaller of processor time (all threads a test or check
+group uses, and the programs it starts) and wall time without waits. A busy
+machine stretches only wall time, and work spread over several cores adds only
+processor time, so neither makes a line `SLOW` by itself. The line shows the
+wall time too.
+
 The only time-based failure is the hang guard: a check with no test, sweep or
 Unity log output for 15 minutes (`STABBY_HANG_SEC`) is stopped and fails as `hang`.
 A `slot.sh` job that prints nothing for that long, or whose slot another job
@@ -105,7 +111,7 @@ only for a world you mutate. `STABBY_WORLD_CACHE=0` turns the cache off and
 check.sh shows: hits/builds per stage, rebuilds, and needed-world evictions. In
 `out/check/`, `worlds.log` gives the build time of every world, small ones by
 name (`main-1`), and `wait.log` the time each test spent on the shared gate or on
-shared worlds.
+shared worlds (`WAIT`) and its processor time (`CPU`), both from half a second up.
 
 ## Needs manifest
 

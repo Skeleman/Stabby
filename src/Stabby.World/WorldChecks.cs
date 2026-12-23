@@ -38,11 +38,9 @@ namespace Stabby.World
         sealed class GroupClock
         {
             readonly ICollection<string> only;
-            readonly IDictionary<string, double> ms;
-            readonly Stopwatch watch = new Stopwatch();
-            string at;
+            readonly Action<string> enter;
 
-            public GroupClock(ICollection<string> only, IDictionary<string, double> ms) { this.only = only; this.ms = ms; }
+            public GroupClock(ICollection<string> only, Action<string> enter) { this.only = only; this.enter = enter; }
 
             public bool Has(string g) => only == null || only.Contains(g);
 
@@ -54,30 +52,20 @@ namespace Stabby.World
                 return true;
             }
 
-            public void Time(string g)
-            {
-                Stop();
-                at = g;
-                watch.Restart();
-            }
+            public void Time(string g) => enter?.Invoke(g);
 
-            public void Stop()
-            {
-                if (at == null) return;
-                if (ms != null) { ms.TryGetValue(at, out double t); ms[at] = t + watch.Elapsed.TotalMilliseconds; }
-                at = null;
-            }
+            public void Stop() => enter?.Invoke(null);
         }
 
         public static List<string> Run(GeneratedWorld w) => Run(w, null, null);
 
-        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms) => Run(w, groups, ms, null);
+        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, Action<string> enter) => Run(w, groups, enter, null);
 
-        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures) => Run(w, groups, ms, creatures, null);
+        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, Action<string> enter, CreatureLibrary creatures) => Run(w, groups, enter, creatures, null);
 
-        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally) => Run(w, groups, ms, creatures, tally, null, null, null, null, null, null);
+        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, Action<string> enter, CreatureLibrary creatures, IDictionary<string, int> tally) => Run(w, groups, enter, creatures, tally, null, null, null, null, null, null);
 
-        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally, TerrainDetail detail, Features.RockStage rock) => Run(w, groups, ms, creatures, tally, null, null, null, null, detail, rock);
+        public static List<string> Run(GeneratedWorld w, ICollection<string> groups, Action<string> enter, CreatureLibrary creatures, IDictionary<string, int> tally, TerrainDetail detail, Features.RockStage rock) => Run(w, groups, enter, creatures, tally, null, null, null, null, detail, rock);
 
         public static List<string> Run(GeneratedWorld w, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads) => Run(w, null, null, null, null, edits, caves, sites, roads, null, null);
 
@@ -85,10 +73,10 @@ namespace Stabby.World
 
         static bool Places(Func<string, bool> has, bool creatures) => has("surface") || has("meshing") || has("work") || has("caves") || has("sites") || has("roads") || has("objects") || (creatures && has("creatures"));
 
-        static List<string> Run(GeneratedWorld w, ICollection<string> groups, IDictionary<string, double> ms, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, TerrainDetail given, Features.RockStage rock)
+        static List<string> Run(GeneratedWorld w, ICollection<string> groups, Action<string> enter, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, TerrainDetail given, Features.RockStage rock)
         {
             var e = new List<string>();
-            var clock = new GroupClock(groups, ms);
+            var clock = new GroupClock(groups, enter);
             bool rivers = clock.Has("hydrology") || clock.Has("surface");
             TerrainDetail detail = null;
             List<RiverLine> lines = null;

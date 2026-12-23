@@ -107,6 +107,7 @@ at merge.
 
 Every test has a budget (CLAUDE.md rule 14): 10 s, or the ceiling its line in
 `tools/scripts/time-budget.txt` gives (`test Class.Method seconds reason`).
+Processor time counts, or wall time without waits where that is smaller.
 Sweep check groups have a per-seed median and max in ms there too
 (`sweep size group median max reason`). `check.sh` runs `budget.sh`: a SLOW
 line (name, time, budget) at 1.5x a budget (unlisted tests: over 10 s) is

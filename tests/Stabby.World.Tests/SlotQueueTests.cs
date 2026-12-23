@@ -78,6 +78,7 @@ public class SlotQueueTests
         p.StandardInput.Close();
         var text = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
+        CpuMeter.Current?.Add(p.ExitTime - p.StartTime);
         return text;
     }
 }
