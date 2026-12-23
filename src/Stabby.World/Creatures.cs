@@ -796,39 +796,67 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             int step = Step(cm), span = SiteCells(cm), across = SitesAcross(n, cm);
             var spots = new List<DrinkSpot>();
-            var rng = new Rng(Rng.Mix(key ^ (ulong)(site + 1) * 0x9E3779B97F4A7C15UL));
             int sx = site % across * span, sz = site / across * span;
-            int visited = 0, edges = 0, samples = 0;
-            for (int z = Math.Max(1, sz); z < Math.Min(n - 1, sz + span); z++)
-                for (int x = Math.Max(1, sx); x < Math.Min(n - 1, sx + span); x++)
-                {
-                    int i = z * n + x;
-                    visited++;
-                    if (Wet(w, i)) continue;
-                    float px = (x + 0.5f) * cm, pz = (z + 0.5f) * cm;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int ex = k == 0 ? 1 : k == 1 ? -1 : 0, ez = k == 2 ? 1 : k == 3 ? -1 : 0;
-                        int j = i + ez * n + ex;
-                        if ((ex != 0 ? z : x) % step != 0 || !Drinkable(w, j)) continue;
-                        edges++;
-                        float side = rng.Range(-0.3f, 0.3f) * cm, bx = px - ez * side, bz = pz + ex * side;
-                        float steep = float.MaxValue, qx = 0, qz = 0;
-                        for (float t = cm * 0.5f - 1; t >= cm * 0.5f - EdgeM && t > 0.01f - cm * 0.5f; t -= 0.5f)
-                        {
-                            samples++;
-                            float tx = bx + ex * t, tz = bz + ez * t, slope = Footing.SlopeSq(cells, tx, tz);
-                            if (slope < steep) { steep = slope; qx = tx; qz = tz; }
-                        }
-                        if (!(steep <= limit)) continue;
-                        float rise = Math.Max(0, NearField.Sample(cells, qx, qz) - w.Surface(j));
-                        spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = ex, WaterZ = ez, Steep = steep, Cost = rise * 20 + (w.Water.Lake(j) >= 0 ? 0 : RiverCost) });
-                    }
-                }
+            int visited = 0, found = 0, samples = 0;
+            List<long> edges = null;
+            BankEdges(w, w.Water.LakeCells, true, sx, sz, span, step, ref edges, ref visited);
+            BankEdges(w, w.Water.RiverCells, false, sx, sz, span, step, ref edges, ref visited);
             Fallbacks.Add(Fallbacks.DrinkCells, visited);
-            Fallbacks.Add(Fallbacks.BankEdges, edges);
+            if (edges == null) return spots;
+            edges.Sort();
+            var rng = new Rng(Rng.Mix(key ^ (ulong)(site + 1) * 0x9E3779B97F4A7C15UL));
+            for (int e = 0; e < edges.Count; e++)
+            {
+                if (e > 0 && edges[e] == edges[e - 1]) continue;
+                found++;
+                int i = (int)(edges[e] >> 2), k = (int)(edges[e] & 3), x = i % n, z = i / n;
+                int ex = k == 0 ? 1 : k == 1 ? -1 : 0, ez = k == 2 ? 1 : k == 3 ? -1 : 0;
+                int j = i + ez * n + ex;
+                float px = (x + 0.5f) * cm, pz = (z + 0.5f) * cm;
+                float side = rng.Range(-0.3f, 0.3f) * cm, bx = px - ez * side, bz = pz + ex * side;
+                float steep = float.MaxValue, qx = 0, qz = 0;
+                for (float t = cm * 0.5f - 1; t >= cm * 0.5f - EdgeM && t > 0.01f - cm * 0.5f; t -= 0.5f)
+                {
+                    samples++;
+                    float tx = bx + ex * t, tz = bz + ez * t, slope = Footing.SlopeSq(cells, tx, tz);
+                    if (slope < steep) { steep = slope; qx = tx; qz = tz; }
+                }
+                if (!(steep <= limit)) continue;
+                float rise = Math.Max(0, NearField.Sample(cells, qx, qz) - w.Surface(j));
+                spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = ex, WaterZ = ez, Steep = steep, Cost = rise * 20 + (w.Water.Lake(j) >= 0 ? 0 : RiverCost) });
+            }
+            Fallbacks.Add(Fallbacks.BankEdges, found);
             Fallbacks.Add(Fallbacks.BankSamples, samples);
             return spots;
+        }
+
+        static void BankEdges(GeneratedWorld w, CellMap map, bool lake, int sx, int sz, int span, int step, ref List<long> edges, ref int visited)
+        {
+            int n = w.Config.Size;
+            int x0 = Math.Max(0, sx - 1), z0 = Math.Max(0, sz - 1), x1 = Math.Min(n - 1, sx + span), z1 = Math.Min(n - 1, sz + span);
+            int lx = Math.Max(1, sx), lz = Math.Max(1, sz), hx = Math.Min(n - 1, sx + span), hz = Math.Min(n - 1, sz + span);
+            for (int bz = z0 >> CellMap.Shift; bz <= z1 >> CellMap.Shift; bz++)
+                for (int bx = x0 >> CellMap.Shift; bx <= x1 >> CellMap.Shift; bx++)
+                {
+                    int bin = bz * map.Across + bx;
+                    for (int e = map.Start[bin]; e < map.Start[bin + 1]; e++)
+                    {
+                        int jx = (bx << CellMap.Shift) + (map.Local[e] & CellMap.Mask), jz = (bz << CellMap.Shift) + (map.Local[e] >> CellMap.Shift);
+                        if (jx < x0 || jx > x1 || jz < z0 || jz > z1) continue;
+                        visited++;
+                        int j = jz * n + jx;
+                        if (w.Sea[j] || (lake && map.Value[e] < 0)) continue;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int ex = k == 0 ? 1 : k == 1 ? -1 : 0, ez = k == 2 ? 1 : k == 3 ? -1 : 0;
+                            int x = jx - ex, z = jz - ez;
+                            if (x < lx || x >= hx || z < lz || z >= hz || (ex != 0 ? z : x) % step != 0) continue;
+                            int i = z * n + x;
+                            if (Wet(w, i)) continue;
+                            (edges ??= new List<long>()).Add((long)i << 2 | (long)k);
+                        }
+                    }
+                }
         }
 
         static List<DrinkSpot> PoolSpots<T>(GeneratedWorld w, T cells, float[] pools, float limit, ulong key) where T : struct, INearCells
