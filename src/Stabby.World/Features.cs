@@ -847,9 +847,10 @@ namespace Stabby.World
         {
             float ex = Bx - Ax, ez = Bz - Az, l2 = ex * ex + ez * ez;
             float t = l2 > 1e-6f ? Math.Max(0f, Math.Min(1f, ((x - Ax) * ex + (z - Az) * ez) / l2)) : 0f;
-            float dx = x - Ax - t * ex, dz = z - Az - t * ez;
+            float dx = x - Ax - t * ex, dz = z - Az - t * ez, off = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (off >= W + TrailWobbleM) return 0f;
             uint seed = Seed ^ 0x7A11D0E5u;
-            float lat = (float)Math.Sqrt(dx * dx + dz * dz) + TrailWobbleM * (Value(seed, 0.4f * x, 0f, 0.4f * z) - 0.5f);
+            float lat = off + TrailWobbleM * (Value(seed, 0.4f * x, 0f, 0.4f * z) - 0.5f);
             if (lat >= W) return 0f;
             float depth = TrailDepthMin + (D - TrailDepthMin) * Value(seed ^ 0x3C6EF372u, 0.08f * x, 1f, 0.08f * z);
             return depth * (1f - Smooth(T, W, lat));
