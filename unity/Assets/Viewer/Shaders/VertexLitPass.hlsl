@@ -40,7 +40,7 @@ float TmBare(float2 xz)
 #include "FarShade.hlsl"
 
 struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float3 lane : TEXCOORD9; };
+struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float4 lane : TEXCOORD9; };
 
 float RoadStone(float2 l, float pat, float2 along, float4 basis, out float id)
 {
@@ -91,10 +91,10 @@ Varyings vert(Attributes i)
     float pf = frac(stitch.w) * 2;
     o.peat = float2(pf <= 1 ? pf : -saturate((pf - 1.02) / 0.978), ((uint)stitch.w & 8192u) != 0 ? 1 : 0);
     float dk = lerp(i.mix.z, i.mix.w, t);
-    float road = 0, rk = 0;
-    [branch] if (sw < -1) rk = TmRoadCode(sw, road);
+    float road = 0, rk = 0, onStep = 0;
+    [branch] if (sw < -1) rk = TmRoadCode(sw, road, onStep);
     o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 4.5 ? 1 : 0);
-    o.lane = float3(i.cover.zw, rk * road);
+    o.lane = float4(i.cover.zw, rk * road, onStep);
     o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
     return o;
 }
@@ -314,7 +314,7 @@ half4 frag(Varyings i) : SV_Target
         float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
         float frayed = (0.08 + 0.3 * rd.w) * wear.x + 0.1 * rd.w * fine.x;
         float cover = hw > 0 ? (1 - smoothstep(-0.45, 0.45, lat - hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
-        cover *= lerp(smoothstep(0.6, 0.75, 0.5 * (ng.y + tmFace.y)), 1, i.sky.w);
+        cover *= lerp(smoothstep(0.6, 0.75, 0.5 * (ng.y + tmFace.y)), 1, i.lane.w);
         float2 n2 = i.lane.xy / max(lat, 1e-4);
         n2 *= dot(n2, float2(0.83, 0.557)) < 0 ? -1 : 1;
         float2 along = float2(-n2.y, n2.x);

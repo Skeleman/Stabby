@@ -946,10 +946,19 @@ namespace Stabby.Game
 
         const float RoadFadeM = 0.8f, RoadUp = 0.6f, StairUp = 0.4f;
 
-        static float Road(NativeList<RoadSegment> roads, float3 p, float up, out bool stairs, out int cls, out float2 off)
+        static bool OnTread(NativeEdits treads, float3 p)
         {
-            stairs = false;
-            cls = 0;
+            for (int q = 0; q < treads.Count; q++)
+            {
+                ref var e = ref treads.Ref(q);
+                if (e.PadGap(p.x, p.z, out _) < e.T) return true;
+            }
+            return false;
+        }
+
+        static float Road(NativeList<RoadSegment> roads, NativeEdits treads, float3 p, float up, out int code, out float2 off)
+        {
+            code = 0;
             off = 0;
             if (roads.Length == 0 || up < StairUp) return 0;
             float road = 0, stair = 0, near = float.MaxValue, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
@@ -962,20 +971,22 @@ namespace Stabby.Game
                 else road = math.max(road, w);
                 if (d >= near) continue;
                 near = d;
-                cls = st ? StairsCode : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
+                code = st ? 1 : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
                 float2 a = new float2(s.X0, s.Z0), ab = new float2(s.X1, s.Z1) - a, v = p.xz - a;
                 float t = math.saturate(math.dot(v, ab) / math.max(math.dot(ab, ab), 1e-6f));
                 off = v - ab * t;
             }
             float len = math.length(off);
             if (len > 64f) off *= 64f / len;
-            road *= math.smoothstep(RoadUp, RoadUp + 0.15f, up);
+            bool step = road > 0 && OnTread(treads, p);
+            float least = step ? StairUp : RoadUp;
+            road *= math.smoothstep(least, least + 0.15f, up);
             stair *= math.smoothstep(StairUp, StairUp + 0.15f, up);
-            stairs = stair > road;
+            code = stair > road ? StairsCode : step ? code + TreadCode : code;
             return math.max(road, stair);
         }
 
-        const int TilledCode = 4, StairsCode = 5;
+        const int TilledCode = 4, StairsCode = 5, TreadCode = 8;
         const float TilledFadeM = 0.25f;
 
         static float Tilled(NativeList<FeatureEdit> beds, float3 p, out float2 off)
@@ -1067,6 +1078,9 @@ namespace Stabby.Game
                 ref var e = ref g.Edits[f];
                 if (e.Tilled && e.Kind == FeatureEdit.Carve && e.MaxX > x0m - s && e.MinX < x1m + s && e.MaxZ > z0m - s && e.MinZ < z1m + s) beds.Add(e);
             }
+            var treads = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
+            for (int f = 0; f < Edits.Length; f++)
+                if (Edits[f].Tread && Edits[f].Kind == FeatureEdit.Carve) treads.Items.Add(Edits[f]);
             var roads = new NativeList<RoadSegment>(Allocator.Temp);
             for (int f = 0; f < g.Roads.Length; f++)
             {
@@ -1207,18 +1221,16 @@ namespace Stabby.Game
                 float cover = Cover(edits, cached, s, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
                 stone *= 1 - math.max(rock, 0);
                 p.Color = new float4(col.xyz, 1 + stone);
-                bool stairs = false;
-                int cls = 0;
+                int code = 0;
                 float2 lane = 0;
-                float road = cover > 0.5f && !earth ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs, out cls, out lane);
+                float road = cover > 0.5f && !earth ? 0 : Road(roads, treads, p.Pos, p.Normal.y, out code, out lane);
                 if (road <= 0.01f && beds.Length != 0)
                 {
                     road = Tilled(beds, p.Pos, out lane);
-                    cls = TilledCode;
-                    stairs = false;
+                    code = TilledCode;
                 }
                 p.Lane = new half2(lane);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? StairsCode : cls == StairsCode ? 1 : cls) - road : Sinter(edits, crusts, p.Pos, cover));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
