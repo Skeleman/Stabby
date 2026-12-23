@@ -319,9 +319,9 @@ static class TestSeeds
         return found;
     }
 
-    public static HashSet<int> CaveKinds(TestWorlds.Placed p) => CaveObjects(p.Edits, p.Field).Select(o => p.W.Objects.Objects[o.Def].Placement.Cave).ToHashSet();
+    public static HashSet<int> CaveKinds(TestWorlds.Placed p) => p.CaveObjects.Select(o => p.W.Objects.Objects[o.Def].Placement.Cave).ToHashSet();
 
-    public static HashSet<int> IceKinds(TestWorlds.Placed p) => CaveObjects(p.Edits, p.Field).Select(o => p.W.Objects.Objects[o.Def].Placement).Where(pl => pl.CaveIce && (pl.Cave == ObjectField.CaveStalactite || pl.Cave == ObjectField.CaveStalagmite)).Select(pl => pl.Cave).ToHashSet();
+    public static HashSet<int> IceKinds(TestWorlds.Placed p) => p.CaveObjects.Select(o => p.W.Objects.Objects[o.Def].Placement).Where(pl => pl.CaveIce && (pl.Cave == ObjectField.CaveStalactite || pl.Cave == ObjectField.CaveStalagmite)).Select(pl => pl.Cave).ToHashSet();
 }
 
 public sealed class ScanFactAttribute : FactAttribute
