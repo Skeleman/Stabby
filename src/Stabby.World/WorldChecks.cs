@@ -10,7 +10,7 @@ namespace Stabby.World
         public const float SurfaceTolerance = 1e-3f;
         public const float CorridorFollowShare = 0.7f;
         public const float LowCoastShare = 0.5f;
-        public const float CliffMinRise = 30f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
+        public const float CliffMinRise = 30f, CliffBeachM = 90f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
         public const int ShoreToeMinPairs = 20;
 
         static int FirstUndrained(GeneratedWorld w)
@@ -3184,10 +3184,10 @@ namespace Stabby.World
             }
         }
 
-        static void CheckShores(GeneratedWorld w, int[] island, List<string> e)
+        public static void CheckShores(GeneratedWorld w, int[] island, List<string> e)
         {
             int n = w.Config.Size, need = Math.Max(3, n / 40);
-            float beachMax = Erosion.MinLandHeight + 2.5f + w.Config.BeachGrade * w.Config.CellMeters;
+            float beachMax = Erosion.MinLandHeight + 2.5f + w.Config.BeachGrade * w.Config.CellMeters, beachReach = CliffBeachM + w.Config.CellMeters;
             int beaches = 0, shores = 0;
             for (int k = 0; k < w.Sketch.Landmasses.Count; k++)
             {
@@ -3200,17 +3200,21 @@ namespace Stabby.World
                     {
                         int i = y * n + x;
                         if (island[i] != a) continue;
-                        bool coast = false, shallow = true;
+                        bool coast = false, shallow = true, foot = false;
                         for (int d = 0; d < 8; d++)
                         {
                             int j = (y + Grid.DY[d]) * n + x + Grid.DX[d];
-                            if (!w.Sea[j]) continue;
+                            if (!w.Sea[j])
+                            {
+                                foot |= w.Height[j] <= beachMax && w.SeaDistanceM(j) < beachReach;
+                                continue;
+                            }
                             coast = true;
                             if (w.Height[j] < -BeachMaxDepth) shallow = false;
                         }
+                        if ((coast || foot) && w.Height[i] >= CliffMinRise) cliff++;
                         if (!coast) continue;
                         shore++;
-                        if (w.Height[i] >= CliffMinRise) cliff++;
                         if (w.Height[i] <= beachMax && shallow) beach++;
                     }
                 if (cliff < need) e.Add($"landmass {k} has {cliff} cliff cells");

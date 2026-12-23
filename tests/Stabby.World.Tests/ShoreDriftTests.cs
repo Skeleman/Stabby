@@ -37,6 +37,35 @@ public class ShoreDriftTests
         Assert.Single(e);
     }
 
+    [Fact]
+    public void AWallBehindABeachIsASeaCliffAndASlopeIsNot()
+    {
+        const int n = 64, shore = 8;
+        List<string> Short(int beach, Func<int, int, float> behind)
+        {
+            var w = new GeneratedWorld { Config = new WorldConfig { Size = n, CellMeters = 11.25f }, Sketch = new WorldSketch(), Sea = new bool[n * n], Height = new float[n * n] };
+            w.Sketch.Landmasses.Add(new LandmassSketch { X = n / 2, Y = n / 2 });
+            var island = new int[n * n];
+            for (int i = 0; i < n * n; i++)
+            {
+                int x = i % n - shore;
+                w.Sea[i] = x < 0;
+                island[i] = x < 0 ? -1 : 0;
+                w.Height[i] = x < 0 ? -1 : x < beach ? 2 : behind(x - beach, i / n);
+            }
+            var e = new List<string>();
+            WorldChecks.CheckShores(w, island, e);
+            return e.FindAll(m => m.Contains("cliff cells"));
+        }
+        Func<int, int, float> Wall(int rows) => (x, y) => y >= 20 && y < 20 + rows ? 40 : 20;
+        Assert.Empty(Short(0, Wall(3)));
+        Assert.Empty(Short(8, Wall(3)));
+        Assert.Equal("landmass 0 has 2 cliff cells", Assert.Single(Short(8, Wall(2))));
+        Assert.Equal("landmass 0 has 0 cliff cells", Assert.Single(Short(9, Wall(n))));
+        Assert.Equal("landmass 0 has 0 cliff cells", Assert.Single(Short(4, (x, y) => 2 + 3.6f * (x + 1))));
+        Assert.Equal("landmass 0 has 0 cliff cells", Assert.Single(Short(4, (x, y) => 2)));
+    }
+
     [Theory]
     [InlineData(0f, false)]
     [InlineData(Sediment.GravelGrade, false)]
