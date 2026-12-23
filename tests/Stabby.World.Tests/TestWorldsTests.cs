@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using Stabby.Content;
 using Stabby.World;
 
@@ -103,6 +105,19 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
         Assert.DoesNotContain(reach[0].Methods, m => m.StartsWith("Stabby.World.Features::", StringComparison.Ordinal) && m.Contains(" Rock(", StringComparison.Ordinal));
         Assert.Contains(reach[3].Methods, m => m.Contains("::Stabby.World.TownPlan[] TownPlans(", StringComparison.Ordinal));
         Assert.Equal(4, Enum.GetValues<CacheStage>().Select(WorldCache.Key).Distinct().Count());
+    }
+
+    [Fact]
+    public void ContentHidesNoStateFromTheCacheKey()
+    {
+        const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        var types = Enumerable.Range(0, WorldCache.Declared(CacheStage.Placed)).SelectMany(WorldCache.ContentTypes).ToHashSet();
+        foreach (var t in types.ToArray())
+            for (var b = t.BaseType; b != null; b = b.BaseType) types.Add(b);
+        var fields = types.Where(t => t.Namespace?.StartsWith("Stabby", StringComparison.Ordinal) == true).SelectMany(t => t.GetFields(hidden))
+            .Where(f => !f.IsInitOnly && !f.IsDefined(typeof(NonSerializedAttribute)) && !f.IsDefined(typeof(CompilerGeneratedAttribute)))
+            .Select(f => $"{f.DeclaringType!.Name}.{f.Name}").Order(StringComparer.Ordinal).ToArray();
+        Assert.True(fields.Length == 0, $"filling these during a run changes the world cache key, mark them NonSerialized: {string.Join(", ", fields)}");
     }
 
     [Fact]
