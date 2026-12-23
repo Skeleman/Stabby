@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using Stabby.World;
 
 namespace Stabby.Cli;
@@ -16,14 +18,34 @@ static class PlayTimes
         public float Get(int i) => h[i];
     }
 
-    readonly struct Codes : IHeights
+    readonly struct RawFloats : IHeights
+    {
+        readonly float[] h;
+        public RawFloats(float[] h) { this.h = h; }
+        public float Get(int i) => Raw(h, i);
+    }
+
+    readonly struct RawCodes : IHeights
     {
         readonly ushort[] code;
         readonly int[] low;
         readonly double step;
-        public Codes(ushort[] code, int[] low, double step) { this.code = code; this.low = low; this.step = step; }
-        public float Get(int i) => (float)((low[i >> 6] + code[i]) * step);
+        readonly int shift;
+        public RawCodes(ushort[] code, int[] low, double step, int shift) { this.code = code; this.low = low; this.step = step; this.shift = shift; }
+        public float Get(int i) => (float)((Raw(low, i >> shift) + Raw(code, i)) * step);
     }
+
+    readonly struct RawQuotients : IHeights
+    {
+        readonly ushort[] code;
+        readonly int[] low;
+        readonly float per;
+        readonly int shift;
+        public RawQuotients(ushort[] code, int[] low, double step, int shift) { this.code = code; this.low = low; per = (float)(1 / step); this.shift = shift; }
+        public float Get(int i) => (Raw(low, i >> shift) + Raw(code, i)) / per;
+    }
+
+    static T Raw<T>(T[] a, int i) => Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(a), i);
 
     readonly struct Played<T> : ICountedCells where T : struct, IHeights
     {
@@ -131,16 +153,16 @@ static class PlayTimes
         return [.. Shares.Select(p => (long)(s[(int)(p * (s.Length - 1))] * 1e9 / Stopwatch.Frequency / per))];
     }
 
-    public static (int[] Low, ushort[] Code) Encode(float[] h, double step)
+    public static (int[] Low, ushort[] Code) Encode(float[] h, double step, int run)
     {
-        var low = new int[(h.Length + 63) / 64];
+        var low = new int[(h.Length + run - 1) / run];
         var code = new ushort[h.Length];
         for (int s = 0; s < low.Length; s++)
         {
-            int min = int.MaxValue, end = Math.Min(h.Length, s * 64 + 64);
-            for (int i = s * 64; i < end; i++) min = Math.Min(min, (int)Math.Round(h[i] / step));
+            int min = int.MaxValue, end = Math.Min(h.Length, s * run + run);
+            for (int i = s * run; i < end; i++) min = Math.Min(min, (int)Math.Round(h[i] / step));
             low[s] = min;
-            for (int i = s * 64; i < end; i++) code[i] = checked((ushort)((int)Math.Round(h[i] / step) - min));
+            for (int i = s * run; i < end; i++) code[i] = checked((ushort)((int)Math.Round(h[i] / step) - min));
         }
         return (low, code);
     }
@@ -151,15 +173,22 @@ static class PlayTimes
         var h = new float[n * n];
         for (int i = 0; i < h.Length; i++) h[i] = c.Height(i);
         double step = ChunkCodes.Step(scale);
-        var (low, code) = Encode(h, step);
-        var coded = new Codes(code, low, step);
-        long off = 0;
-        for (int i = 0; i < h.Length; i++) if (BitConverter.SingleToInt32Bits(coded.Get(i)) != BitConverter.SingleToInt32Bits(h[i])) off++;
-        rep.Totals.Add(("play.codes.differ", off));
+        const int Shift = 8;
+        var (low, code) = Encode(h, step, 1 << Shift);
+        void Same<T>(string name, T form) where T : struct, IHeights
+        {
+            long off = 0;
+            for (int i = 0; i < h.Length; i++) if (BitConverter.SingleToInt32Bits(form.Get(i)) != BitConverter.SingleToInt32Bits(h[i])) off++;
+            rep.Totals.Add(($"play.{name}.differ", off));
+        }
+        var codes = new RawCodes(code, low, step, Shift);
+        var quotients = new RawQuotients(code, low, step, Shift);
+        Same("codes", codes);
+        Same("quotients", quotients);
         float cm = c.CellMeters;
         var land = Enumerable.Range(0, n * n).Where(i => h[i] > 1f && i % n is > 8 && i % n < n - 12 && i / n > 8 && i / n < n - 12).ToArray();
         var at = Enumerable.Range(0, Probes).Select(k => land[(int)((k * 2654435761L) % land.Length)]).Select(i => (i % n * cm, i / n * cm)).ToArray();
-        var forms = new[] { ("floats", Jobs(c, new Floats(h), at)), ("codes", Jobs(c, coded, at)) };
+        var forms = new[] { ("checked", Jobs(c, new Floats(h), at)), ("floats", Jobs(c, new RawFloats(h), at)), ("codes", Jobs(c, codes, at)), ("quotients", Jobs(c, quotients, at)) };
         for (int j = 0; j < Names.Length; j++)
         {
             var t = forms.Select(_ => Enumerable.Repeat(long.MaxValue, Probes).ToArray()).ToArray();

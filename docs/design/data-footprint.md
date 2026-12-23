@@ -35,6 +35,10 @@ The map area is fixed: a cell is 45 m at 512, 11.25 m at 2048 and 2.8 m at 8192.
 - O(perimeter): rock blocks and river pieces grow about x4.
 - Superlinear: the river piece cell index (`Detail.arrays.Items`) grows x41 per 4x side from 2048 to 4096, because every piece is listed in every cell it touches.
 
+### Compact fields (b/compact-fields), seed 3 at 2048
+
+Kept after load, managed MB: 153.6 -> 128.8. Coast distance is stored only for land within 180 m of the sea (0.4, was 16.0); Sea is a bit per cell (0.5, was 4.0); Rest and Ground are SparseBytes tiles (1.15 each, was 4.0). Load 0.21 -> 0.14 s. Height stays float: the stored 16-bit codes decode bit-identically but cost a ground sample +6.6% median, +10% p99 and a near mesh +3.8% median, over the 3% / 5% limits. In play heights are already held once on the CPU (the ground blob; `TerrainDetail.Release` drops the managed copy).
+
 ### Measured at 2048 and 4096
 
 Seed 3, generator 484, MB = 10^6 bytes. Growth is per 4x map side, so x16 follows the cells and x1 the features. Held is the occupancy at 4096.
@@ -42,7 +46,7 @@ Seed 3, generator 484, MB = 10^6 bytes. Growth is per 4x map side, so x16 follow
 | Row | 2048 | 4096 | Growth | Held |
 |---|---|---|---|---|
 | **Kept in play, all** | 159.2 | 527.2 | x11.0 | |
-| seaCells | 16.8 | 67.1 | x16 | 25% |
+| seaCells (now shore cells, see below) | 16.8 | 67.1 | x16 | 25% |
 | Height | 16.8 | 67.1 | x16 | 100% |
 | Relief | 16.8 | 67.1 | x16 | 25% |
 | Offsets | 16.8 | 67.1 | x16 | 100% |
