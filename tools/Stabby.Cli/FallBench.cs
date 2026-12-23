@@ -61,23 +61,16 @@ static partial class ReliefBench
         return ContentLoader.ParseMaterials(File.ReadAllText(looks), looks, g);
     }
 
-    static MaterialLibrary Oblique(string root)
+    static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> rest, Action<string> say)
     {
-        string path = Path.Combine(root, "geology.json"), looks = Path.Combine(root, "materials.json");
-        var all = JsonNode.Parse(File.ReadAllText(path))!;
-        foreach (var f in all["formations"]!.AsArray())
-        {
-            bool bedded = ((int?)f!["cycles"] ?? 0) > 0;
-            var turned = bedded ? new[] { (0, 68), (60, 64) } : new[] { (10, 62), (75, 56), (130, 36) };
-            for (int k = 0; k < turned.Length; k++) (f["fractures"]![k]!["strikeDeg"], f["fractures"]![k]!["dipDeg"]) = (turned[k].Item1, turned[k].Item2);
-        }
-        var g = ContentLoader.ParseGeology(all.ToJsonString(), path);
-        return ContentLoader.ParseMaterials(File.ReadAllText(looks), looks, g);
+        var list = new List<FeatureEdit>(rest);
+        RockSlabs.Place(w, detail, RockMass.Of(w), list, say);
+        return list.Skip(rest.Count).ToArray();
     }
 
-    public static void FallCost(byte[] map, IReadOnlyList<BiomeDef> biomes, string root, Action<string> say)
+    public static void FallCost(byte[] map, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, Action<string> say)
     {
-        var w = WorldFile.Read(map, biomes, Oblique(root));
+        var w = WorldFile.Read(map, biomes, materials);
         var detail = new TerrainDetail(w);
         var ground = w.Bake.Ground;
         var was = ground.Edits;
@@ -85,43 +78,35 @@ static partial class ReliefBench
         long full = WorldFile.Write(w, 0, WorldBake.NotRaised, ground).LongLength;
         ground.Edits = rest.ToArray();
         long bare = WorldFile.Write(w, 0, WorldBake.NotRaised, ground).LongLength;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        RockSlabs.Place(w, detail, RockMass.Of(w), new List<FeatureEdit>(rest));
-        say($"old stage {clock.ElapsedMilliseconds} ms");
-        var falls = RockSlabs.FallsOf(w, detail, rest, say);
-        ground.Edits = rest.Concat(falls.SelectMany(g => g)).ToArray();
+        var falls = Placed(w, detail, rest, say);
+        ground.Edits = rest.Concat(falls).ToArray();
         long now = WorldFile.Write(w, 0, WorldBake.NotRaised, ground).LongLength;
-        say($"blocks {was.Length - rest.Count} | {falls.Sum(g => g.Count)}, bytes on disk {full - bare} | {now - bare}");
+        say($"blocks {was.Length - rest.Count} | {falls.Length}, bytes on disk {full - bare} | {now - bare}");
     }
 
     public static void Falls(IReadOnlyList<BiomeDef> biomes, string root, ObjectLibrary objects, CaveLibrary caves, string dir, string rock, string? sets, float sheetM, float baseM, float highM, ulong seed, float step, bool relief, bool draw, Action<string> say)
     {
         Directory.CreateDirectory(dir);
-        foreach (string what in new[] { "before", "after" })
+        var materials = Trial(root, rock, sets, sheetM, out string shown);
+        say($"{rock} sets {shown}");
+        var w = FallWorld(biomes, materials, objects, caves, baseM, highM, seed);
+        var ground = GroundBake.Run(w, default, false, out var detail);
+        w.Bake = new WorldBake { Ground = ground };
+        var rest = ground.Edits.Where(e => e.Shape != FeatureEdit.Block).ToList();
+        var blocks = Placed(w, detail, rest, say);
+        ground.Edits = rest.Concat(blocks).ToArray();
+        var falls = Measure(w, detail, blocks, rock, say);
+        if (!draw) return;
+        float mid = 0.5f * w.Config.Size * w.Config.CellMeters, g = detail.Sample(mid, mid - 70f);
+        View(w, Look(mid - 50f, g + 45f, mid - 150f, mid, g + 0.45f * highM, mid), Path.Combine(dir, "wide.png"), step, step, relief, true, 230f, 60f, 60f, _ => { });
+        View(w, Look(mid - 105f, g + 25f, mid - 60f, mid - 10f, g + 0.4f * highM, mid + 5f), Path.Combine(dir, "side.png"), step, step, relief, true, 160f, 60f, 60f, _ => { });
+        for (int k = 0; k < Math.Min(3, falls.Count); k++)
         {
-            bool now = what == "after";
-            var materials = Trial(root, rock, now ? sets : null, now ? sheetM : 0f, out string shown);
-            say($"{what}: {rock} sets {shown}{(now ? $" sheet {sheetM}" : "")}");
-            var w = FallWorld(biomes, materials, objects, caves, baseM, highM, seed);
-            var ground = GroundBake.Run(w, default, false, out var detail);
-            w.Bake = new WorldBake { Ground = ground };
-            var blocks = ground.Edits.Where(e => e.Shape == FeatureEdit.Block).ToArray();
-            var rest = ground.Edits.Where(e => e.Shape != FeatureEdit.Block).ToList();
-            if (now) blocks = RockSlabs.FallsOf(w, detail, rest, say).SelectMany(g => g).ToArray();
-            ground.Edits = rest.Concat(blocks).ToArray();
-            var falls = Measure(w, detail, blocks, what, say);
-            if (!draw) continue;
-            float mid = 0.5f * w.Config.Size * w.Config.CellMeters, g = detail.Sample(mid, mid - 70f);
-            View(w, Look(mid - 50f, g + 45f, mid - 150f, mid, g + 0.45f * highM, mid), Path.Combine(dir, $"wide-{what}.png"), step, step, relief, true, 230f, 60f, 60f, _ => { });
-            View(w, Look(mid - 105f, g + 25f, mid - 60f, mid - 10f, g + 0.4f * highM, mid + 5f), Path.Combine(dir, $"side-{what}.png"), step, step, relief, true, 160f, 60f, 60f, _ => { });
-            for (int k = 0; k < Math.Min(3, falls.Count); k++)
-            {
-                var f = falls[k];
-                float x = 0.5f * (f.X0 + f.X1), y = 0.5f * (f.Y0 + f.Y1), z = 0.5f * (f.Z0 + f.Z1), off = Math.Max(26f, 1.3f * Math.Max(f.Y1 - f.Y0, Math.Max(f.X1 - f.X0, f.Z1 - f.Z0)));
-                float gx = detail.Sample(x + 12, z) - detail.Sample(x - 12, z), gz = detail.Sample(x, z + 12) - detail.Sample(x, z - 12), gl = Math.Max(1e-3f, (float)Math.Sqrt(gx * gx + gz * gz)), hx = -gx / gl, hz = -gz / gl;
-                float cx = x + off * (hx - 0.45f * hz), cz = z + off * (hz + 0.45f * hx);
-                View(w, Look(cx, Math.Max(y + 0.1f * off, detail.Sample(cx, cz) + 9f), cz, x, y, z), Path.Combine(dir, $"fall{k}-{what}.png"), step, step, relief, true, 2.2f * off, 60f, 60f, _ => { });
-            }
+            var f = falls[k];
+            float x = 0.5f * (f.X0 + f.X1), y = 0.5f * (f.Y0 + f.Y1), z = 0.5f * (f.Z0 + f.Z1), off = Math.Max(26f, 1.3f * Math.Max(f.Y1 - f.Y0, Math.Max(f.X1 - f.X0, f.Z1 - f.Z0)));
+            float gx = detail.Sample(x + 12, z) - detail.Sample(x - 12, z), gz = detail.Sample(x, z + 12) - detail.Sample(x, z - 12), gl = Math.Max(1e-3f, (float)Math.Sqrt(gx * gx + gz * gz)), hx = -gx / gl, hz = -gz / gl;
+            float cx = x + off * (hx - 0.45f * hz), cz = z + off * (hz + 0.45f * hx);
+            View(w, Look(cx, Math.Max(y + 0.1f * off, detail.Sample(cx, cz) + 9f), cz, x, y, z), Path.Combine(dir, $"fall{k}.png"), step, step, relief, true, 2.2f * off, 60f, 60f, _ => { });
         }
     }
 

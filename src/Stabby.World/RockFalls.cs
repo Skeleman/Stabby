@@ -6,9 +6,9 @@ namespace Stabby.World
     public static partial class RockSlabs
     {
         public const float CrackTurnDeg = 5f, CrackTurnSpread = 14f, CrackCutLo = 0.3f, CrackCutHi = 0.7f, CellSliver = 3.5f, CellLeastM = 0.9f, CellRoughShare = 0.09f, CellRoughMost = 0.32f;
-        public const float FallAsked = 0.25f, FallDepthM = 0.03f, FallCellShare = 0.004f, FallTail = 0.8f, FallHighShare = 0.14f, FallPick = 6f, FallWetM = 5f, FallTiltDeg = 22f, FallSpotM = 1.5f, FallLineM = 3f, FallSkinM = 1.5f, FallSkinShare = 0.4f, FallLipM = 5f, FallCornerM = 8f, FallDropM = 4f, FallSoftShare = 0.85f, FallNamed = 0.3f, FallSliding = 0.08f, FallFinM = 3.5f, FallRoofM = 2f, FallRoughMost = 0.45f;
+        public const float FallAsked = 0.25f, FallDepthM = 0.03f, FallScoreMost = 3f, FallChain = 0.5f, FallPatchM = 9f, FallCellShare = 0.004f, FallTail = 0.8f, FallHighShare = 0.14f, FallPick = 6f, FallWetM = 5f, FallTiltDeg = 22f, FallSpotM = 1.5f, FallLineM = 3f, FallSkinM = 1.5f, FallSkinShare = 0.4f, FallLipM = 5f, FallCornerM = 8f, FallDropM = 4f, FallSoftShare = 0.85f, FallNamed = 0.3f, FallSliding = 0.08f, FallFinM = 3.5f, FallRoofM = 2f, FallRoughMost = 0.45f;
         public const float RockLeastM3 = 1.2f, RockTail = 0.9f, RockMostM3 = 45f, RunWide = 0.9f, RunOut = 1.5f, RunOutM = 3f, RunRiseM = 2f;
-        public const int CrackTries = 16, FallTries = 60, FallBlank = 24, FallFound = 4, FallMisses = 60, RockMost = 60, RunTries = 10;
+        public const int CrackTries = 16, FallTries = 60, FallBlank = 24, FallFound = 4, FallMisses = 4, RockMost = 60, RunTries = 10;
 
         [Flags]
         public enum FallCause { None = 0, Lip = 1, Corner = 2, Undercut = 4, Water = 8, Support = 16, Bulge = 32, Foot = 64 }
@@ -155,65 +155,111 @@ namespace Stabby.World
             public bool Holds(float x, float y, float z, float slack) => Scar.Curved ? Scar.BlockSdf(x, y, z) <= slack : Within(Poly, x - Poly.Cx, y - Poly.Cy, z - Poly.Cz, slack);
         }
 
-        public static List<List<FeatureEdit>> FallsOf(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> taken, Action<string> say)
+        struct FallSite
         {
-            var mass = RockMass.Of(w);
-            var sets = new Joints(w.Config.Seed);
-            ulong root = Rng.Stream(w.Config.Seed, "rock-blocks").NextU64();
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            var walls = Walls(w, detail, mass, taken);
-            long traced = clock.ElapsedMilliseconds;
-            var made = new List<List<FeatureEdit>>[walls.Count];
-            var said = new string[walls.Count];
-            var took = new long[walls.Count][];
-            System.Threading.Tasks.Parallel.For(0, walls.Count, k => made[k] = FallWall(w, detail, mass, sets, walls[k], WallFormation(w, detail, mass, walls[k]), Rng.Mix(root + (ulong)walls[k].Cell), took[k] = new long[4], out said[k]));
-            var all = new List<List<FeatureEdit>>();
-            foreach (var m in made) all.AddRange(m);
-            if (say == null) return all;
-            if (walls.Count <= 4) foreach (var t in said) if (t != null) say(t);
-            int scars = 0, rocks = 0;
-            var sum = new long[4];
-            foreach (var t in took) for (int k = 0; k < sum.Length; k++) sum[k] += t[k];
-            say(FormattableString.Invariant($"summed over walls: spots {sum[0]} ms, falls {sum[1]} ms, rubble {sum[2]} ms, {sum[3]} misses"));
-            foreach (var g in all) foreach (var e in g) if (e.Kind == FeatureEdit.Carve) scars++; else rocks++;
-            say(FormattableString.Invariant($"{walls.Count} walls, {all.Count} falls, {scars} scars, {rocks} rocks; trace {traced} ms, falls {clock.ElapsedMilliseconds - traced} ms on {Environment.ProcessorCount} cores"));
-            return all;
+            public int Cell;
+            public float Drop;
+            public Rng Rolls;
         }
 
-        static List<FallSpot> Spots(GeneratedWorld w, TerrainDetail detail, RockMass mass, Wall wall, out float area, out float high)
+        static List<FallSite> Sites(GeneratedWorld w, TerrainDetail detail, RockMass mass, BoxIndex taken, out int tested)
+        {
+            int n = w.Config.Size, reach = (int)Math.Ceiling(OutMaxM / w.Config.CellMeters), m = Features.EdgeCells + reach + 1, asked = 0;
+            float cm = w.Config.CellMeters;
+            var h = w.Height;
+            ulong root = Rng.Stream(w.Config.Seed, "rock-blocks").NextU64();
+            var rows = new List<FallSite>[n];
+            System.Threading.Tasks.Parallel.For(m, Math.Max(m, n - m), y =>
+            {
+                var row = rows[y] = new List<FallSite>();
+                int steep = 0;
+                for (int x = m; x < n - m; x++)
+                {
+                    int i = y * n + x;
+                    float gx = (h[i + 1] - h[i - 1]) / (2f * cm), gz = (h[i + n] - h[i - n]) / (2f * cm), g = (float)Math.Sqrt(gx * gx + gz * gz);
+                    if (g < KeepSlope || !Features.Dry(w, i)) continue;
+                    float hx = -gx / g, hz = -gz / g;
+                    int Cell(float down, float side) => (int)Math.Round(y + down * hz + side * hx) * n + (int)Math.Round(x + down * hx - side * hz);
+                    float foot = Math.Max(0f, h[Cell(reach, 0f)]), drop = h[Cell(-2f, 0f)] - foot;
+                    if (drop < WallDropM) continue;
+                    steep++;
+                    var formation = mass.FormationAt(i, h[i]);
+                    if (formation == null) continue;
+                    var r = new Rng(Rng.Mix(root + (ulong)i));
+                    float chance = cm * cm * g * FallDepthM * formation.Weathering / Mean(FallLeast(formation), FallMost(drop)), roll = r.NextFloat();
+                    if (roll >= chance * FallScoreMost) continue;
+                    float lip = h[Cell(-2f, 0f)] - h[Cell(-1f, 0f)] < BlockFlat * cm ? 1f : 0f, scale = FallCornerM / cm;
+                    float corner = Math.Max(0f, Math.Min(1f, scale * scale * (h[i] - 0.5f * (h[Cell(0f, 1f)] + h[Cell(0f, -1f)])) / FallDropM)), under = 0f, damp = 0f;
+                    for (float at = -0.5f * g * cm; at <= 0.5f * g * cm; at += 4f)
+                    {
+                        float hard = mass.Bulk(i, h[i] + at + 4f);
+                        if (hard > 0f) under = Math.Max(under, Math.Min(1f, 2f * (1f - mass.Bulk(i, h[i] + at - 4f) / hard)));
+                    }
+                    for (int k = 1; k <= reach; k++) if (w.Sea[Cell(k, 0f)] || w.Water.Lake(Cell(k, 0f)) >= 0 || w.Water.River(Cell(k, 0f))) { damp = 1f / k; break; }
+                    float score = (lip > FallNamed ? 0.6f * lip : 0f) + (corner > FallNamed ? 0.8f * corner : 0f) + (under > FallNamed ? 0.9f * under : 0f) + 0.6f * damp;
+                    if (formation.SheetM > 0f && h[i] - h[Cell(1f, 0f)] > FootSlope * cm && h[Cell(1f, 0f)] - h[Cell(2f, 0f)] < FootSlope * cm) score += 0.6f;
+                    if (roll >= chance * score || w.Sketch?.Landmark != null && w.Sketch.Landmark[i]) continue;
+                    if (taken.Hits(new FeatureEdit { Ax = x * cm - ClearM, Ay = foot - ClearM, Az = y * cm - ClearM, Bx = x * cm + ClearM, By = h[i] + ClearM, Bz = y * cm + ClearM })) continue;
+                    row.Add(new FallSite { Cell = i, Drop = drop, Rolls = r });
+                }
+                System.Threading.Interlocked.Add(ref asked, steep);
+            });
+            var sites = new List<FallSite>();
+            foreach (var row in rows) if (row != null) sites.AddRange(row);
+            tested = asked;
+            return sites;
+        }
+
+        static float FallLeast(FormationDef f)
+        {
+            float v = FallCellShare;
+            foreach (var j in f.Fractures) v *= j.SpacingM;
+            return v;
+        }
+
+        static float FallMost(float drop)
+        {
+            float tall = FallHighShare * drop;
+            return tall * tall * tall;
+        }
+
+        static float Mean(float least, float most) => most <= least ? most : least * (1f + FallTail / (1f - FallTail) * ((float)FMath.Pow(most / least, 1f - FallTail) - 1f));
+
+        static float High(TerrainDetail d, float x, float z)
+        {
+            float x0 = (float)Math.Floor(x), z0 = (float)Math.Floor(z), tx = x - x0, tz = z - z0;
+            return Lerp(Lerp(d.Sample(x0, z0), d.Sample(x0 + 1f, z0), tx), Lerp(d.Sample(x0, z0 + 1f), d.Sample(x0 + 1f, z0 + 1f), tx), tz);
+        }
+
+        static List<FallSpot> Spots(GeneratedWorld w, TerrainDetail detail, float mx, float mz, float half)
         {
             var spots = new List<FallSpot>();
-            area = high = 0f;
-            for (int q = 0; q < wall.X.Length - 1; q++)
+            float ml = Slope(detail, mx, mz, BlockTangentM, out float dx, out float dz);
+            if (ml < 0.5f) return spots;
+            for (float t = -FallLineM * (float)Math.Ceiling(half / FallLineM); t <= half; t += FallLineM)
             {
-                float ex = wall.X[q + 1] - wall.X[q], ez = wall.Z[q + 1] - wall.Z[q], el = (float)Math.Sqrt(ex * ex + ez * ez);
-                for (float t = 0f; t < el; t += FallLineM)
+                float x = mx - t * dz / ml, z = mz + t * dx / ml, sl = Slope(detail, x, z, BlockTangentM, out float gx, out float gz);
+                if (sl < 0.5f) continue;
+                float hx = -gx / sl, hz = -gz / sl;
+                Foot(detail, x, z, hx, hz, out float run, out float foot);
+                float wetFoot = foot, top = High(detail, x, z), back = 0f;
+                bool wet = Wet(w, x, z, hx, hz, run, ref wetFoot);
+                for (; back < BlockLipM; back += 1f)
                 {
-                    float x = wall.X[q] + t / el * ex, z = wall.Z[q] + t / el * ez, sl = Slope(detail, x, z, BlockTangentM, out float gx, out float gz);
-                    if (sl < 0.5f) continue;
-                    float hx = -gx / sl, hz = -gz / sl;
-                    Foot(detail, x, z, hx, hz, out float run, out float foot);
-                    float wetFoot = foot, top = detail.Sample(x, z), back = 0f;
-                    bool wet = Wet(w, x, z, hx, hz, run, ref wetFoot);
-                    for (; back < BlockLipM; back += 1f)
-                    {
-                        float h = detail.Sample(x - (back + 1f) * hx, z - (back + 1f) * hz);
-                        if (h - top < BlockFlat) break;
-                        top = h;
-                    }
-                    if (top - foot < ThinM) continue;
-                    area += FallLineM * (top - foot);
-                    high = Math.Max(high, top - foot);
-                    float was = top;
-                    for (float s = -back; s <= run; s += 1f)
-                    {
-                        float px = x + s * hx, pz = z + s * hz, y = detail.Sample(px, pz);
-                        if (was - y < FallSpotM && s > -back) continue;
-                        int parts = Math.Max(1, (int)((was - y) / FallSpotM));
-                        for (int k = 1; k <= parts; k++)
-                            spots.Add(new FallSpot { X = px - 0.5f * (1f - k / (float)parts) * hx, Y = was + (y - was) * k / parts, Z = pz - 0.5f * (1f - k / (float)parts) * hz, Hx = hx, Hz = hz, Top = top, Foot = foot, FootX = x + run * hx, FootZ = z + run * hz, Wet = wet ? wetFoot : float.MinValue });
-                        was = y;
-                    }
+                    float h = High(detail, x - (back + 1f) * hx, z - (back + 1f) * hz);
+                    if (h - top < BlockFlat) break;
+                    top = h;
+                }
+                if (top - foot < ThinM) continue;
+                float was = top;
+                for (float s = -back; s <= run; s += 1f)
+                {
+                    float px = x + s * hx, pz = z + s * hz, y = High(detail, px, pz);
+                    if (was - y < FallSpotM && s > -back) continue;
+                    int parts = Math.Max(1, (int)((was - y) / FallSpotM));
+                    for (int k = 1; k <= parts; k++)
+                        spots.Add(new FallSpot { X = px - 0.5f * (1f - k / (float)parts) * hx, Y = was + (y - was) * k / parts, Z = pz - 0.5f * (1f - k / (float)parts) * hz, Hx = hx, Hz = hz, Top = top, Foot = foot, FootX = x + run * hx, FootZ = z + run * hz, Wet = wet ? wetFoot : float.MinValue });
+                    was = y;
                 }
             }
             return spots;
@@ -223,7 +269,7 @@ namespace Stabby.World
         {
             if (Slope(d, p.X, p.Z, 2f, out _, out _) < 1f) return;
             float lip = Math.Max(0f, 1f - (p.Top - p.Y) / FallLipM), tx = -p.Hz * FallCornerM, tz = p.Hx * FallCornerM;
-            float ix = p.X - 0.5f * p.Hx, iz = p.Z - 0.5f * p.Hz, corner = Math.Max(0f, Math.Min(1f, (p.Y - 0.5f * (d.Sample(ix + tx, iz + tz) + d.Sample(ix - tx, iz - tz))) / (3f * FallDropM)));
+            float ix = p.X - 0.5f * p.Hx, iz = p.Z - 0.5f * p.Hz, corner = Math.Max(0f, Math.Min(1f, (p.Y - 0.5f * (High(d, ix + tx, iz + tz) + High(d, ix - tx, iz - tz))) / (3f * FallDropM)));
             int cell = CellAt(w, p.X, p.Z);
             float hard = cell < 0 ? 0f : mass.Bulk(cell, p.Y + 4f), under = hard <= 0f ? 0f : Math.Max(0f, Math.Min(1f, 2f * (1f - mass.Bulk(cell, p.Y - 4f) / hard)));
             float damp = Math.Max(0f, 1f - Math.Abs(p.Y - p.Wet) / FallWetM);
@@ -239,31 +285,34 @@ namespace Stabby.World
             p.Score += 0.8f * bulge + 0.6f * low;
         }
 
-        static List<List<FeatureEdit>> FallWall(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, Wall wall, FormationDef formation, ulong key, long[] took, out string said)
+        static List<FeatureEdit> FallAt(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, FallSite site, long[] took)
         {
-            said = null;
-            var made = new List<List<FeatureEdit>>();
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            int last = wall.X.Length - 1, mid = CellAt(w, wall.X[last / 2], wall.Z[last / 2]);
-            if (mid < 0 || formation == null) return made;
-            var net = new CrackSets(sets, mass.Blocks.Parent(mass.Block(mid)), formation, detail.Offsets == null ? 0f : detail.Offsets[mid]);
-            var spots = Spots(w, detail, mass, wall, out float area, out float high);
-            if (spots.Count == 0) return made;
-            var r = new Rng(key);
-            foreach (var p in spots) if (r.NextFloat() < FallAsked) Reason(w, detail, mass, p, formation.SheetM > 0f, ref r);
-            long found = clock.ElapsedMilliseconds;
-            float goal = area * FallDepthM * formation.Weathering, gone = 0f, tall = FallHighShare * high;
+            var group = new List<FeatureEdit>();
+            long begun = System.Diagnostics.Stopwatch.GetTimestamp();
+            int cell = site.Cell, n = w.Config.Size;
+            float cm = w.Config.CellMeters, x = cell % n * cm, z = cell / n * cm, least, most = FallMost(site.Drop);
+            var formation = mass.FormationAt(cell, w.Height[cell]);
+            var net = new CrackSets(sets, mass.Blocks.Parent(mass.Block(cell)), formation, detail.Offsets == null ? 0f : detail.Offsets[cell]);
+            var r = site.Rolls;
+            bool sheets = formation.SheetM > 0f;
+            least = FallLeast(formation);
+            float Want(ref Rng rr) => Math.Min(most, least * (float)FMath.Pow(Math.Max(1e-4f, rr.NextFloat()), -1f / FallTail));
+            float want = Want(ref r);
+            var spots = Spots(w, detail, x, z, Math.Max(FallPatchM, sheets ? SheetWideHi : 2f * (float)FMath.Pow(want, 1f / 3f)));
+            var picks = spots.FindAll(p => (p.X - x) * (p.X - x) + (p.Z - z) * (p.Z - z) < cm * cm);
+            foreach (var p in picks) if (r.NextFloat() < FallAsked) Reason(w, detail, mass, p, sheets, ref r);
+            long found = System.Diagnostics.Stopwatch.GetTimestamp();
             var bites = new List<Bite>();
-            var weight = new double[spots.Count];
+            var weight = new double[picks.Count];
             float pad = 1f + Math.Min(RockRelief.PanelHi, RockRelief.PanelShare * Math.Min(net.SpacingM[0], Math.Min(net.SpacingM[1], net.SpacingM[2])));
-            int missed = 0;
-            while (missed < FallMisses && gone < goal)
+            for (int missed = 0; missed < FallMisses;)
             {
+                bool Open(FallSpot p) => !p.Gone && !p.Tried && p.Cause != FallCause.None && (bites.Count == 0 || (p.Cause & FallCause.Support) != 0);
                 float top = float.MinValue;
-                foreach (var p in spots) if (!p.Gone && !p.Tried && p.Cause != FallCause.None) top = Math.Max(top, p.Score);
+                foreach (var p in picks) if (Open(p)) top = Math.Max(top, p.Score);
                 if (top == float.MinValue) break;
                 double sum = 0;
-                for (int k = 0; k < spots.Count; k++) sum += weight[k] = spots[k].Gone || spots[k].Tried || spots[k].Cause == FallCause.None ? 0 : FMath.Exp(FallPick * (spots[k].Score - top));
+                for (int k = 0; k < picks.Count; k++) sum += weight[k] = Open(picks[k]) ? FMath.Exp(FallPick * (picks[k].Score - top)) : 0;
                 double roll = r.NextFloat() * sum;
                 int at = 0;
                 for (int k = 0; k < weight.Length; k++)
@@ -272,14 +321,12 @@ namespace Stabby.World
                     at = k;
                     if ((roll -= weight[k]) <= 0) break;
                 }
-                float want = Math.Min(Math.Min(tall * tall * tall, 0.4f * goal), FallCellShare * net.SpacingM[0] * net.SpacingM[1] * net.SpacingM[2] * (float)FMath.Pow(Math.Max(1e-4f, r.NextFloat()), -1f / FallTail));
-                Bite bite = null;
-                if (formation.SheetM > 0f) bite = Sheeted(w, detail, mass, bites, spots, spots[at], formation, pad, SheetGoalShare * goal, net.Rough, ref r);
-                if (bite == null && (formation.SheetM <= 0f || (spots[at].Cause & (FallCause.Lip | FallCause.Corner)) != 0)) bite = Bitten(w, detail, mass, net, bites, spots, spots[at], want, formation, pad, ref r);
-                spots[at].Tried = true;
+                var bite = sheets ? Sheeted(w, detail, mass, bites, spots, picks[at], formation, pad, want, net.Rough, ref r) : Bitten(w, detail, mass, net, bites, spots, picks[at], want, formation, pad, ref r);
+                picks[at].Tried = true;
                 if (bite == null) { missed++; continue; }
-                gone += bite.Volume;
                 bites.Add(bite);
+                if (r.NextFloat() >= FallChain) break;
+                want = Math.Min(want, Want(ref r));
                 float size = (float)FMath.Pow(bite.Volume, 1f / 3f);
                 foreach (var p in spots)
                 {
@@ -287,36 +334,30 @@ namespace Stabby.World
                     else if (p.Y > bite.Poly.Cy && bite.Holds(p.X, p.Y, p.Z, 0.4f * size)) { p.Cause |= FallCause.Support; p.Score += 0.6f; }
                 }
             }
-            long fallen = clock.ElapsedMilliseconds;
-            took[0] = found;
-            took[1] = fallen - found;
-            took[3] = missed;
+            long fallen = System.Diagnostics.Stopwatch.GetTimestamp();
             var laid = new RockPile();
-            float wear = formation.Weathering / (1f + formation.Weathering);
-            var why = new int[7];
             var scars = new List<FeatureEdit>();
-            for (int k = 0; k < bites.Count; k++)
+            float wear = formation.Weathering / (1f + formation.Weathering), age = r.NextFloat(), node = NearField.NodeStep(0);
+            foreach (var b in bites)
             {
-                var group = new List<FeatureEdit>();
-                var b = bites[k];
-                float age = 1f - k / (float)bites.Count, node = NearField.NodeStep(0);
-                for (int c = 0; c < why.Length; c++) if (((int)b.Cause >> c & 1) != 0) why[c]++;
                 var scar = b.Scar;
                 scar.F = Math.Min(0.3f * scar.W, node * (0.5f + wear * age));
                 scar.R = node * (0.5f + wear * age);
-                scar.Coarse = scar.By - scar.Ay;
                 scar.Bed = Math.Min(FallRoughMost, CellRoughShare * scar.W);
                 scar.Above = net.Rough;
-                group.Add(scar);
                 scars.Add(scar);
-                Shed(w, detail, net, b, BlockWearShare * wear * (0.5f + 0.5f * age), ref r, laid, group);
-                made.Add(group);
             }
-            int shards = 0;
-            for (int k = 0; k < bites.Count; k++) shards += Unhung(w, detail, net, bites[k], scars, BlockWearShare * wear, ref r, laid, made[k]);
-            took[2] = clock.ElapsedMilliseconds - fallen;
-            said = FormattableString.Invariant($"wall {formation.Id} high {high:F0} m area {area:F0} m2: {bites.Count} falls (lip {why[0]}, corner {why[1]}, undercut {why[2]}, water {why[3]}, support {why[4]}, bulge {why[5]}, foot {why[6]}), {shards} shards, {gone:F0} m3 of {goal:F0} = {100f * gone / area:F1} cm off the face, {laid.Count} rocks; ms spots {found}, falls {fallen - found}, rubble {took[2]}");
-            return made;
+            for (int k = 0; k < bites.Count; k++)
+            {
+                group.Add(scars[k]);
+                Shed(w, detail, net, bites[k], BlockWearShare * wear * (0.5f + 0.5f * age), ref r, laid, group);
+            }
+            for (int k = bites.Count - 1; k >= 0; k--) Unhung(w, detail, net, bites[k], scars[k], scars, BlockWearShare * wear, ref r, laid, group);
+            long shed = System.Diagnostics.Stopwatch.GetTimestamp();
+            System.Threading.Interlocked.Add(ref took[0], found - begun);
+            System.Threading.Interlocked.Add(ref took[1], fallen - found);
+            System.Threading.Interlocked.Add(ref took[2], shed - fallen);
+            return group;
         }
 
         static bool Within(Poly p, float dx, float dy, float dz, float slack)
@@ -392,7 +433,7 @@ namespace Stabby.World
                 if (m < 4 || p.N < 4) continue;
                 bool shut = true;
                 for (int v = 0; v < m && shut; v++)
-                    if (o.X * vx[v] + o.Y * vy[v] + o.Z * vz[v] < -0.15f * size && d.Sample(at.X + vx[v], at.Z + vz[v]) < at.Y + vy[v] - 0.5f && at.Y + vy[v] < at.Top - 1f) shut = false;
+                    if (o.X * vx[v] + o.Y * vy[v] + o.Z * vz[v] < -0.15f * size && High(d, at.X + vx[v], at.Z + vz[v]) < at.Y + vy[v] - 0.5f && at.Y + vy[v] < at.Top - 1f) shut = false;
                 if (!shut) continue;
                 if (Fins(null, p, near)) continue;
                 if (Skims(p, o, near)) continue;
@@ -404,7 +445,7 @@ namespace Stabby.World
                 for (int a = 0; a < n1; a++)
                     for (int b = 0; b < n1; b++)
                     {
-                        float x = x0 + (a + 0.5f) / n1 * (x1 - x0), z = z0 + (b + 0.5f) / n1 * (z1 - z0), g = d.Sample(at.X + x, at.Z + z) - at.Y;
+                        float x = x0 + (a + 0.5f) / n1 * (x1 - x0), z = z0 + (b + 0.5f) / n1 * (z1 - z0), g = High(d, at.X + x, at.Z + z) - at.Y;
                         for (int c = 0; c < n1; c++)
                         {
                             float y = y0 + (c + 0.5f) / n1 * (y1 - y0);
@@ -418,11 +459,12 @@ namespace Stabby.World
                 if (volume < want / 3f) continue;
                 if (volume > 2.5f * want) continue;
                 float fit = 0.3f * real + 0.4f * r.NextFloat() - (float)Math.Abs(FMath.Log(volume / want));
-                if (best != null && fit <= best.Fit || at.Y + hy > at.Top - FallLipM && at.Y + hy < Math.Min(at.Top, d.Sample(at.X + hx, at.Z + hz)) - 1.5f) continue;
+                if (best != null && fit <= best.Fit || at.Y + hy > at.Top - FallLipM && at.Y + hy < Math.Min(at.Top, High(d, at.X + hx, at.Z + hz)) - 1.5f) continue;
                 var cause = Why(w, d, mass, bites, at, at.X + lx, at.Y + ly, at.Z + lz, at.X + hx, at.Y + hy, at.Z + hz);
                 if (cause == FallCause.None) continue;
                 if (!Emit(p.Copy(), FeatureEdit.Carve, 0f, float.MaxValue, out var scar)) continue;
                 fits++;
+                scar.Coarse = 2f * size;
                 best = new Bite { Poly = p, Scar = scar, Cause = cause, Out = o, At = at, Volume = volume, Fit = fit };
             }
             return best;
@@ -433,8 +475,8 @@ namespace Stabby.World
             var cause = FallCause.None;
             float tx = -at.Hz * FallCornerM, tz = at.Hx * FallCornerM;
             int cell = CellAt(w, lx, lz);
-            if (Math.Max(at.Top, d.Sample(hx - FallLipM * at.Hx, hz - FallLipM * at.Hz)) - hy < FallLipM) cause |= FallCause.Lip;
-            if (d.Sample(hx, hz) - 0.5f * (d.Sample(hx + tx, hz + tz) + d.Sample(hx - tx, hz - tz)) > FallDropM) cause |= FallCause.Corner;
+            if (Math.Max(at.Top, High(d, hx - FallLipM * at.Hx, hz - FallLipM * at.Hz)) - hy < FallLipM) cause |= FallCause.Lip;
+            if (High(d, hx, hz) - 0.5f * (High(d, hx + tx, hz + tz) + High(d, hx - tx, hz - tz)) > FallDropM) cause |= FallCause.Corner;
             if (cell >= 0 && mass.Bulk(cell, ly - 1f) < FallSoftShare * mass.Bulk(cell, ly + 8f)) cause |= FallCause.Undercut;
             if (Math.Abs(ly - at.Wet) < FallWetM) cause |= FallCause.Water;
             foreach (var b in bites) if (b.Holds(lx, ly - 1f, lz, 0f)) { cause |= FallCause.Support; break; }
@@ -460,10 +502,10 @@ namespace Stabby.World
                 for (float x = x0; x <= x1; x += 1f)
                 {
                     if (!Spans(p, x, z, out float lo, out float hi)) continue;
-                    float g = d.Sample(at.X + x, at.Z + z) - at.Y;
+                    float g = High(d, at.X + x, at.Z + z) - at.Y;
                     if (lo >= g || hi >= g - 0.3f) continue;
                     for (float s = 1f; Spans(p, x - s * at.Hx, z - s * at.Hz, out _, out hi); s += 1f)
-                        if (hi > d.Sample(at.X + x - s * at.Hx, at.Z + z - s * at.Hz) - at.Y - FallRoofM) { through++; break; }
+                        if (hi > High(d, at.X + x - s * at.Hx, at.Z + z - s * at.Hz) - at.Y - FallRoofM) { through++; break; }
                     if (through > 1) return true;
                 }
             return false;
@@ -605,7 +647,7 @@ namespace Stabby.World
                     float side = wide * RunWide * (r.NextFloat() + r.NextFloat() - 1f) * (1f + 0.15f * t), far = reach * roll * r.NextFloat() * r.NextFloat() * (1f + 0.1f * t);
                     if (far > reach) far = reach;
                     float x = b.At.FootX + far * hx - side * hz, z = b.At.FootZ + far * hz + side * hx;
-                    if (d.Sample(x, z) > b.At.Foot + RunRiseM) continue;
+                    if (High(d, x, z) > b.At.Foot + RunRiseM) continue;
                     if (!Gentle(d, x, z, 0.5f * diag, w.Config.ReposeSlope)) continue;
                     if (!(Place(piece, d, x, z, yaw, az, lean, round, face) is FeatureEdit rock)) continue;
                     if (laid.Hits(rock)) continue;

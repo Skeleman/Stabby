@@ -9,9 +9,9 @@
       "layering": 0.05,
       "sheetM": 1.8,
       "fractures": [
-        { "spacingM": 30, "strikeDeg": 0, "dipDeg": 82, "spread": 0.6 },
-        { "spacingM": 35, "strikeDeg": 65, "dipDeg": 78, "spread": 0.6 },
-        { "spacingM": 40, "strikeDeg": 20, "dipDeg": 12, "spread": 0.5 }
+        { "spacingM": 30, "strikeDeg": 15, "dipDeg": 64, "spread": 0.6 },
+        { "spacingM": 35, "strikeDeg": 78, "dipDeg": 58, "spread": 0.6 },
+        { "spacingM": 40, "strikeDeg": 130, "dipDeg": 38, "spread": 0.5 }
       ],
       "weathering": 0.7,
       "permeability": 0.05,
@@ -28,9 +28,9 @@
       "layering": 0.1,
       "sheetM": 1.6,
       "fractures": [
-        { "spacingM": 40, "strikeDeg": 0, "dipDeg": 85, "spread": 0.3 },
-        { "spacingM": 45, "strikeDeg": 80, "dipDeg": 85, "spread": 0.3 },
-        { "spacingM": 14, "strikeDeg": 10, "dipDeg": 8, "spread": 0.3 }
+        { "spacingM": 40, "strikeDeg": 5, "dipDeg": 66, "spread": 0.3 },
+        { "spacingM": 45, "strikeDeg": 70, "dipDeg": 60, "spread": 0.3 },
+        { "spacingM": 14, "strikeDeg": 120, "dipDeg": 30, "spread": 0.3 }
       ],
       "weathering": 0.5,
       "permeability": 0.3,
@@ -46,8 +46,8 @@
       "cycleVary": 0,
       "layering": 0.3,
       "fractures": [
-        { "spacingM": 6, "strikeDeg": 0, "dipDeg": 80, "spread": 0.4 },
-        { "spacingM": 8, "strikeDeg": 60, "dipDeg": 75, "spread": 0.4 },
+        { "spacingM": 6, "strikeDeg": 10, "dipDeg": 70, "spread": 0.4 },
+        { "spacingM": 8, "strikeDeg": 62, "dipDeg": 60, "spread": 0.4 },
         { "spacingM": 4, "strikeDeg": 15, "dipDeg": 25, "spread": 0.4 }
       ],
       "weathering": 1.2,
@@ -64,8 +64,8 @@
       "cycleVary": 0,
       "layering": 0.15,
       "fractures": [
-        { "spacingM": 13, "strikeDeg": 0, "dipDeg": 86, "spread": 0.3 },
-        { "spacingM": 15, "strikeDeg": 85, "dipDeg": 86, "spread": 0.3 },
+        { "spacingM": 13, "strikeDeg": 5, "dipDeg": 72, "spread": 0.3 },
+        { "spacingM": 15, "strikeDeg": 66, "dipDeg": 68, "spread": 0.3 },
         { "spacingM": 12, "strikeDeg": 0, "dipDeg": 4, "spread": 0.2 }
       ],
       "weathering": 0.6,
@@ -82,8 +82,8 @@
       "cycleVary": 0.6,
       "layering": 0.9,
       "fractures": [
-        { "spacingM": 17, "strikeDeg": 0, "dipDeg": 84, "spread": 0.5 },
-        { "spacingM": 20, "strikeDeg": 75, "dipDeg": 82, "spread": 0.5 },
+        { "spacingM": 17, "strikeDeg": 0, "dipDeg": 68, "spread": 0.5 },
+        { "spacingM": 20, "strikeDeg": 60, "dipDeg": 64, "spread": 0.5 },
         { "spacingM": 9, "strikeDeg": 0, "dipDeg": 5, "spread": 0.3 }
       ],
       "weathering": 1,
@@ -121,8 +121,8 @@
       "cycleVary": 0,
       "layering": 0.1,
       "fractures": [
-        { "spacingM": 6, "strikeDeg": 0, "dipDeg": 80, "spread": 0.6 },
-        { "spacingM": 9, "strikeDeg": 70, "dipDeg": 78, "spread": 0.6 },
+        { "spacingM": 6, "strikeDeg": 12, "dipDeg": 66, "spread": 0.6 },
+        { "spacingM": 9, "strikeDeg": 72, "dipDeg": 62, "spread": 0.6 },
         { "spacingM": 4, "strikeDeg": 0, "dipDeg": 6, "spread": 0.4 }
       ],
       "weathering": 2.2,
@@ -139,8 +139,8 @@
       "cycleVary": 0,
       "layering": 0.2,
       "fractures": [
-        { "spacingM": 13, "strikeDeg": 0, "dipDeg": 85, "spread": 0.4 },
-        { "spacingM": 16, "strikeDeg": 90, "dipDeg": 85, "spread": 0.4 },
+        { "spacingM": 13, "strikeDeg": 8, "dipDeg": 72, "spread": 0.4 },
+        { "spacingM": 16, "strikeDeg": 68, "dipDeg": 66, "spread": 0.4 },
         { "spacingM": 12, "strikeDeg": 0, "dipDeg": 3, "spread": 0.3 }
       ],
       "weathering": 1.5,
@@ -157,8 +157,8 @@
       "cycleVary": 0.5,
       "layering": 0.6,
       "fractures": [
-        { "spacingM": 17, "strikeDeg": 0, "dipDeg": 84, "spread": 0.4 },
-        { "spacingM": 20, "strikeDeg": 80, "dipDeg": 84, "spread": 0.4 },
+        { "spacingM": 17, "strikeDeg": 4, "dipDeg": 70, "spread": 0.4 },
+        { "spacingM": 20, "strikeDeg": 66, "dipDeg": 66, "spread": 0.4 },
         { "spacingM": 9, "strikeDeg": 0, "dipDeg": 4, "spread": 0.3 }
       ],
       "weathering": 1,
@@ -178,9 +178,9 @@
       "layering": 0,
       "sheetM": 1.5,
       "fractures": [
-        { "spacingM": 24, "strikeDeg": 0, "dipDeg": 78, "spread": 0.9 },
-        { "spacingM": 30, "strikeDeg": 70, "dipDeg": 72, "spread": 0.9 },
-        { "spacingM": 26, "strikeDeg": 0, "dipDeg": 18, "spread": 0.7 }
+        { "spacingM": 24, "strikeDeg": 10, "dipDeg": 62, "spread": 0.9 },
+        { "spacingM": 30, "strikeDeg": 75, "dipDeg": 56, "spread": 0.9 },
+        { "spacingM": 26, "strikeDeg": 130, "dipDeg": 36, "spread": 0.7 }
       ],
       "weathering": 0.6,
       "permeability": 0.05,

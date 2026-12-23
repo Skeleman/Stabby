@@ -8,8 +8,8 @@ namespace Stabby.World
 {
     public partial struct FeatureEdit
     {
-        public const int SlabMax = 16, SlabFresh = 0, SlabWorn = 3;
-        public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabDeepM = 24f, SlabYaw = 0.35f, SlabLean = 0.2f, SlabJointM = 8f, SlabStrike = 0.35f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabStepM = 0.4f, SlabLapM = 0.75f, SlabTalus = 0.6f, SlabMaxMitre = 0.6f;
+        public const int SlabMax = 16, SlabWorn = 3;
+        public const float SlabBackM = 0.125f, SlabFrontM = 6f, SlabYaw = 0.35f, SlabLean = 0.2f, SlabStrike = 0.35f, SlabWaveM = 5f, SlabWaveScale = 1f / 26f, SlabRoundM = 4f, SlabLapM = 0.75f, SlabTalus = 0.6f;
         const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f, SlabSlackM = 0.05f, SlabGapM = 1f;
         internal const float SlabHeapShare = 0.5f, SlabHeapM = 8f;
 
@@ -415,46 +415,69 @@ namespace Stabby.World
 
     public static partial class RockSlabs
     {
-        public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f;
-        public const float ThinM = 3f, WideShare = 1.1f, ThickM = 40f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, RimReachM = 40f, EndM = 4f, LeanShare = 1.5f, OpenM = 60f;
-        public const float SpacingStepM = 4f;
-        public const int Rounds = 6, TraceSteps = 150, OtherRock = 3, SpacingSteps = 5, LoopSteps = 8;
+        public const float WallDropM = 30f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, NearM = 150f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, BendM = 5f;
+        public const float ThinM = 3f, ThickM = 40f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, HeapMaxM = 14f, RadiusM = 2f, RimSlackM = 2f, LeanShare = 1.5f, OpenM = 60f;
+        public const int Rounds = 6;
 
-        public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
+        public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list, Action<string> say = null)
         {
             if (w.Sea == null || w.Water == null) return;
-            var walls = Walls(w, detail, mass, list);
-            var sets = new Joints(w.Config.Seed);
-            ulong blockRoot = Rng.Stream(w.Config.Seed, "rock-blocks").NextU64();
-            var blocks = new List<List<FeatureEdit>>[walls.Count];
-            Parallel.For(0, walls.Count, k =>
-            {
-                var formation = WallFormation(w, detail, mass, walls[k]);
-                blocks[k] = BlockWall(w, detail, mass, sets, walls[k], formation.Weathering, Rng.Mix(blockRoot + (ulong)walls[k].Cell));
-            });
+            bool memo = detail.Memoize;
+            detail.Memoize = true;
+            try { Falls(w, detail, mass, list, say); }
+            finally { detail.Memoize = memo; }
+        }
+
+        static void Falls(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list, Action<string> say)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
             var caves = list.FindAll(e => e.CaveCarve);
-            var held = list.FindAll(e => e.Shape == FeatureEdit.Overhang && Features.Overlaps(e, caves, 0));
             var hangs = list.FindAll(e => e.Shape == FeatureEdit.Overhang);
-            var groups = new List<List<FeatureEdit>>();
-            foreach (var m in blocks) if (m != null) groups.AddRange(m);
-            var loose = new bool[groups.Count];
-            float sm = NearField.NodeStep(0);
             var index = new BoxIndex();
-            foreach (var e in list) index.Add(e);
-            Parallel.For(0, groups.Count, g => loose[g] = Leaves(detail, index, groups[g], sm));
+            var taken = new BoxIndex();
+            foreach (var e in list)
+            {
+                index.Add(e);
+                if (e.Shape != FeatureEdit.Overhang) taken.Add(e);
+            }
+            var sites = Sites(w, detail, mass, taken, out int tested);
+            long found = clock.ElapsedMilliseconds;
+            var sets = new Joints(w.Config.Seed);
+            var groups = new List<FeatureEdit>[sites.Count];
+            var loose = new bool[sites.Count];
+            var took = new long[4];
+            Parallel.For(0, sites.Count, k =>
+            {
+                groups[k] = FallAt(w, detail, mass, sets, sites[k], took);
+                long at = System.Diagnostics.Stopwatch.GetTimestamp();
+                loose[k] = groups[k].Count == 0 || Leaves(detail, index, groups[k], NearField.NodeStep(0));
+                Interlocked.Add(ref took[3], System.Diagnostics.Stopwatch.GetTimestamp() - at);
+            });
             var cut = new BoxIndex();
             var laid = new BoxIndex();
-            for (int g = 0; g < groups.Count; g++)
+            var pile = new RockPile();
+            int falls = 0, scars = 0, bitten = 0;
+            for (int g = 0; g < groups.Length; g++)
             {
                 var group = groups[g];
+                if (group.Count > 0) bitten++;
                 if (loose[g]) continue;
                 if (group.Exists(e => forms.Exists(f => Features.Overlaps(f, group, 0)) || caves.Exists(c => Features.Overlaps(c, group, 0)) || Features.Overlaps(e, hangs, 0)) || SlotCanyons.Crosses(slots, group)) continue;
-                if (group.Exists(e => cut.Hits(e) || e.Kind == FeatureEdit.Carve && laid.Hits(e))) continue;
-                foreach (var e in group) (e.Kind == FeatureEdit.Carve ? cut : laid).Add(e);
+                if (group.Exists(e => e.Kind == FeatureEdit.Carve && (cut.Hits(e, FallFinM) || laid.Hits(e)))) continue;
+                group.RemoveAll(e => e.Kind != FeatureEdit.Carve && (cut.Hits(e) || pile.Hits(e)));
+                falls++;
+                foreach (var e in group)
+                {
+                    if (e.Kind == FeatureEdit.Carve) { cut.Add(e); scars++; }
+                    else { laid.Add(e); pile.Add(e); }
+                }
                 list.AddRange(group);
             }
+            if (say == null) return;
+            float S(int k) => took[k] / (float)System.Diagnostics.Stopwatch.Frequency;
+            say(FormattableString.Invariant($"spots {tested} tested | {sites.Count} traced | {bitten} failed | {falls} fallen, {scars} scars, {pile.Count} rocks; wall s: test {0.001f * found:F1}, all {0.001f * clock.ElapsedMilliseconds:F1} on {Environment.ProcessorCount} cores; cpu s: trace {S(0):F1}, cut {S(1):F1}, rubble {S(2):F1}, float {S(3):F1}"));
         }
 
         sealed class BoxIndex
@@ -492,12 +515,12 @@ namespace Stabby.World
                 return ids;
             }
 
-            public bool Hits(FeatureEdit e)
+            public bool Hits(FeatureEdit e, float gap = 0f)
             {
-                foreach (int q in Ids(e.MinX, e.MinZ, e.MaxX, e.MaxZ))
+                foreach (int q in Ids(e.MinX - gap, e.MinZ - gap, e.MaxX + gap, e.MaxZ + gap))
                 {
                     var o = items[q];
-                    if (e.MinX < o.MaxX && e.MaxX > o.MinX && e.MinY < o.MaxY && e.MaxY > o.MinY && e.MinZ < o.MaxZ && e.MaxZ > o.MinZ) return true;
+                    if (e.MinX - gap < o.MaxX && e.MaxX + gap > o.MinX && e.MinY - gap < o.MaxY && e.MaxY + gap > o.MinY && e.MinZ - gap < o.MaxZ && e.MaxZ + gap > o.MinZ) return true;
                 }
                 return false;
             }
@@ -529,63 +552,10 @@ namespace Stabby.World
             return false;
         }
 
-        static FormationDef WallFormation(GeneratedWorld w, TerrainDetail detail, RockMass mass, Wall face)
-        {
-            int k = face.X.Length / 2, cell = CellAt(w, face.X[k], face.Z[k]);
-            return cell < 0 ? null : mass.FormationAt(cell, detail.Sample(face.X[k], face.Z[k]));
-        }
-
-        sealed class Wall
-        {
-            public float[] X, Z;
-            public int Cell;
-        }
-
-        sealed class Frame
-        {
-            public RockMass Mass;
-            public Joints Sets;
-            public int Body;
-            public float Wx, Wz;
-
-            public void At(int cell, float y, out JointSet face, out JointSet end, out JointSet bed) => Sets.Body(Body, Mass.FormationAt(cell, y), Wx, Wz, out face, out end, out bed);
-
-            public float EndM(int cell, float y)
-            {
-                At(cell, y, out _, out var end, out _);
-                return end.SpacingM;
-            }
-
-            public float BedM(int cell, float y)
-            {
-                At(cell, y, out _, out _, out var bed);
-                return bed.SpacingM;
-            }
-        }
-
-        static float Spacing(GeneratedWorld w, TerrainDetail detail, RockMass mass, Frame frame, Wall face, out float spread, out float wear)
-        {
-            int k = face.X.Length / 2, cell = CellAt(w, face.X[k], face.Z[k]);
-            float y = detail.Sample(face.X[k], face.Z[k]), sum = 0f;
-            spread = wear = 0f;
-            for (int q = -SpacingSteps; q <= SpacingSteps; q++)
-            {
-                frame.At(cell, y + q * SpacingStepM, out _, out var end, out _);
-                sum += end.SpacingM;
-                spread += end.Spread;
-                wear += w.Materials.RockMaterial(mass.RockAt(cell, y + q * SpacingStepM)).EdgeWear;
-            }
-            spread /= 2 * SpacingSteps + 1;
-            wear /= 2 * SpacingSteps + 1;
-            return sum / (2 * SpacingSteps + 1) * Wide(mass, cell);
-        }
-
-        static float Wide(RockMass mass, int cell) => (float)FMath.Exp(WideShare * mass.Jointing(cell));
-
         static float Slope(TerrainDetail d, float x, float z, float r, out float gx, out float gz)
         {
-            gx = (d.Sample(x + r, z) - d.Sample(x - r, z)) / (2f * r);
-            gz = (d.Sample(x, z + r) - d.Sample(x, z - r)) / (2f * r);
+            gx = (High(d, x + r, z) - High(d, x - r, z)) / (2f * r);
+            gz = (High(d, x, z + r) - High(d, x, z - r)) / (2f * r);
             return (float)Math.Sqrt(gx * gx + gz * gz);
         }
 
@@ -614,182 +584,16 @@ namespace Stabby.World
         static void Foot(TerrainDetail d, float x, float z, float hx, float hz, out float run, out float foot)
         {
             run = 0f;
-            foot = d.Sample(x, z);
+            foot = High(d, x, z);
             float start = foot;
             for (float s = FootStepM; s <= OutMaxM; s += FootStepM)
             {
-                float y = d.Sample(x + s * hx, z + s * hz), far = d.Sample(x + (s + 3f * FootStepM) * hx, z + (s + 3f * FootStepM) * hz);
+                float y = High(d, x + s * hx, z + s * hz), far = High(d, x + (s + 3f * FootStepM) * hx, z + (s + 3f * FootStepM) * hz);
                 run = s;
                 foot = y;
                 if (start - y > FootDropM) return;
                 if (s >= 3f * FootStepM && y - far < FootSlope * 3f * FootStepM) return;
             }
-        }
-
-        static float Rim(TerrainDetail d, float x, float z, float hx, float hz, float reach)
-        {
-            float top = d.Sample(x, z);
-            for (float s = FootStepM; s <= reach; s += FootStepM) top = Math.Max(top, d.Sample(x - s * hx, z - s * hz));
-            return top;
-        }
-
-        struct Node
-        {
-            public float X, Z, Hx, Hz, Out, Foot, Rim;
-            public byte Rock;
-            public bool Good;
-
-            public bool Meets(in Node o)
-            {
-                float dx = o.X - X, dz = o.Z - Z, reach = 2f * (OutMaxM + FeatureEdit.SlabDeepM);
-                if (dx * dx + dz * dz > reach * reach || o.Foot - Rim > TierGapM || Foot - o.Rim > TierGapM) return false;
-                for (int a = 0; a <= 4; a++)
-                    for (int b = 0; b <= 4; b++)
-                    {
-                        float u = Lerp(-FeatureEdit.SlabDeepM, Out, 0.25f * a), v = Lerp(-FeatureEdit.SlabDeepM, o.Out, 0.25f * b), x = dx + v * o.Hx - u * Hx, z = dz + v * o.Hz - u * Hz;
-                        if (x * x + z * z < ClearM * ClearM) return true;
-                    }
-                return false;
-            }
-        }
-
-        static List<Wall> Walls(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> taken)
-        {
-            int n = w.Config.Size, m = Features.EdgeCells + (int)Math.Ceiling(OutMaxM / w.Config.CellMeters) + 1, reach = (int)Math.Ceiling(OutMaxM / w.Config.CellMeters);
-            float cm = w.Config.CellMeters;
-            var rows = new List<(float Drop, int Cell)>[n];
-            Parallel.For(m, n - m, y =>
-            {
-                rows[y] = new List<(float, int)>();
-                for (int x = m; x < n - m; x++)
-                {
-                    int i = y * n + x;
-                    float gx = (w.Height[i + 1] - w.Height[i - 1]) / (2f * cm), gz = (w.Height[i + n] - w.Height[i - n]) / (2f * cm), g = (float)Math.Sqrt(gx * gx + gz * gz);
-                    if (g < KeepSlope || !Features.Dry(w, i)) continue;
-                    int ox = (int)Math.Round(x - reach * gx / g), oz = (int)Math.Round(y - reach * gz / g), rx = (int)Math.Round(x + 2f * gx / g), rz = (int)Math.Round(y + 2f * gz / g);
-                    float drop = w.Height[rz * n + rx] - Math.Max(0f, w.Height[oz * n + ox]);
-                    if (drop >= WallDropM) rows[y].Add((drop, i));
-                }
-            });
-            var seeds = new List<(float Drop, int Cell)>();
-            for (int y = m; y < n - m; y++) seeds.AddRange(rows[y]);
-            seeds.Sort((a, b) => a.Drop != b.Drop ? b.Drop.CompareTo(a.Drop) : a.Cell.CompareTo(b.Cell));
-            var busy = new Dictionary<int, (float Lo, float Hi)>();
-            foreach (var e in taken)
-            {
-                if (e.Shape == FeatureEdit.Overhang) continue;
-                int x0 = Math.Max(0, (int)((e.MinX - ClearM) / cm)), x1 = Math.Min(n - 1, (int)((e.MaxX + ClearM) / cm) + 1), z0 = Math.Max(0, (int)((e.MinZ - ClearM) / cm)), z1 = Math.Min(n - 1, (int)((e.MaxZ + ClearM) / cm) + 1);
-                for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++)
-                        busy[z * n + x] = busy.TryGetValue(z * n + x, out var v) ? (Math.Min(v.Lo, e.MinY), Math.Max(v.Hi, e.MaxY)) : (e.MinY, e.MaxY);
-            }
-            var seen = new bool[n * n];
-            var near = new Dictionary<(int, int), List<Node>>();
-            var walls = new List<Wall>();
-            foreach (var s in seeds)
-                if (!seen[s.Cell]) Trace(w, detail, mass, s.Cell, busy, seen, near, walls);
-            return walls;
-        }
-
-        static Node At(GeneratedWorld w, TerrainDetail detail, RockMass mass, float x, float z, Dictionary<int, (float Lo, float Hi)> busy, Dictionary<(int, int), List<Node>> near)
-        {
-            var p = new Node { X = x, Z = z };
-            int cell = CellAt(w, x, z);
-            if (cell < 0 || Slope(detail, x, z, w.Config.CellMeters, out float sx, out float sz) is var sl && sl <= 0f) return p;
-            p.Hx = -sx / sl;
-            p.Hz = -sz / sl;
-            Foot(detail, x, z, p.Hx, p.Hz, out p.Out, out p.Foot);
-            Wet(w, x, z, p.Hx, p.Hz, p.Out, ref p.Foot);
-            p.Rim = Rim(detail, x, z, p.Hx, p.Hz, FeatureEdit.SlabDeepM + RadiusM);
-            p.Rock = mass.KindAt(cell, 0.5f * (p.Foot + p.Rim));
-            if (p.Rim - p.Foot < NodeDropM || p.Rim - p.Foot > MostDropM || w.Sketch?.Landmark != null && w.Sketch.Landmark[cell]) return p;
-            float front = p.Out + HeapMaxM / FeatureEdit.SlabTalus;
-            for (int a = 0; a <= 12; a++)
-            {
-                float far = Lerp(-RimReachM, front, a / 12f);
-                int i = CellAt(w, x + far * p.Hx, z + far * p.Hz);
-                if (i < 0 || busy.TryGetValue(i, out var v) && v.Lo < p.Rim + ThickM && v.Hi > p.Foot - ClearM) return p;
-            }
-            int gx = (int)(x / NearM), gz = (int)(z / NearM);
-            for (int j = gz - 1; j <= gz + 1; j++)
-                for (int i = gx - 1; i <= gx + 1; i++)
-                    if (near.TryGetValue((i, j), out var list))
-                        foreach (var o in list) if (p.Meets(o)) return p;
-            p.Good = true;
-            return p;
-        }
-
-        static void Trace(GeneratedWorld w, TerrainDetail detail, RockMass mass, int cell, Dictionary<int, (float Lo, float Hi)> busy, bool[] seen, Dictionary<(int, int), List<Node>> near, List<Wall> walls)
-        {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters, x = cell % n * cm, z = cell / n * cm;
-            seen[cell] = true;
-            if (Slope(detail, x, z, cm, out float gx, out float gz) is var g && g <= 0f) return;
-            Foot(detail, x, z, -gx / g, -gz / g, out _, out float foot);
-            float level = foot + LineShare * (Rim(detail, x, z, -gx / g, -gz / g, FeatureEdit.SlabDeepM + RadiusM) - foot);
-            if (!Cliffs.OnContour(detail, level, ref x, ref z, gx / g, gz / g, KeepSlope)) return;
-            bool Keep(int i) => Features.Dry(w, i);
-            var back = Cliffs.Trace(w, detail, level, x, z, -1f, TraceSteps, KeepSlope, Keep);
-            var on = Cliffs.Trace(w, detail, level, x, z, 1f, TraceSteps, KeepSlope, Keep);
-            var line = new List<Node>();
-            for (int k = back.Count - 2; k >= 0; k -= 2) line.Add(At(w, detail, mass, back[k], back[k + 1], busy, near));
-            line.Add(At(w, detail, mass, x, z, busy, near));
-            for (int k = 0; k < on.Count; k += 2) line.Add(At(w, detail, mass, on[k], on[k + 1], busy, near));
-            int wide = (int)(SeenM / cm);
-            foreach (var p in line)
-            {
-                int i = (int)Math.Round(p.X / cm), j = (int)Math.Round(p.Z / cm);
-                for (int b = Math.Max(0, j - wide); b <= Math.Min(n - 1, j + wide); b++)
-                    for (int a = Math.Max(0, i - wide); a <= Math.Min(n - 1, i + wide); a++) seen[b * n + a] = true;
-            }
-            for (int from = 0; from < line.Count;)
-            {
-                if (!line[from].Good) { from++; continue; }
-                int to = from, other = 0;
-                for (; to + 1 < line.Count && line[to + 1].Good; to++)
-                {
-                    Node last = line[to], next = line[to + 1], first = line[from];
-                    if (Math.Abs(next.Foot - last.Foot) > FootJumpM || Math.Abs(next.Foot - first.Foot) > FootJumpM || (to - from) * Cliffs.StepM >= MaxLineM) break;
-                    other = next.Rock == first.Rock ? 0 : other + 1;
-                    if (other >= OtherRock) { to -= other - 1; break; }
-                    bool loop = false;
-                    for (int k = from; k < to - LoopSteps && !loop; k++) loop = next.Meets(line[k]);
-                    if (loop) break;
-                }
-                if ((to - from) * Cliffs.StepM >= MinLineM)
-                {
-                    var wall = new Wall { X = new float[to - from + 1], Z = new float[to - from + 1], Cell = CellAt(w, line[from].X, line[from].Z) };
-                    for (int k = from; k <= to; k++) { wall.X[k - from] = line[k].X; wall.Z[k - from] = line[k].Z; }
-                    walls.Add(wall);
-                    for (int k = from; k <= to; k++)
-                    {
-                        var key = ((int)(line[k].X / NearM), (int)(line[k].Z / NearM));
-                        if (!near.TryGetValue(key, out var list)) near[key] = list = new List<Node>();
-                        list.Add(line[k]);
-                    }
-                    for (int k = to + 1; k < line.Count; k++)
-                    {
-                        var p = line[k];
-                        for (int q = from; q <= to && p.Good && k - q > LoopSteps; q++) if (p.Meets(line[q])) p.Good = false;
-                        line[k] = p;
-                    }
-                }
-                from = Math.Max(from + 1, to);
-            }
-        }
-
-        static void Straighten(Wall f, int a, int b, List<int> keep)
-        {
-            float ex = f.X[b] - f.X[a], ez = f.Z[b] - f.Z[a], len = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, most = BendM;
-            int at = -1;
-            for (int k = a + 1; k < b; k++)
-            {
-                float off = Math.Abs((f.Z[k] - f.Z[a]) * ex - (f.X[k] - f.X[a]) * ez) / len;
-                if (off > most) { most = off; at = k; }
-            }
-            if (at < 0) { keep.Add(b); return; }
-            Straighten(f, a, at, keep);
-            Straighten(f, at, b, keep);
         }
 
         static float Lerp(float a, float b, float t) => a + (b - a) * t;

@@ -46,27 +46,5 @@ namespace Stabby.World
         }
 
         public JointSet Set(int body, FractureDef f, int index) => RockRelief.Set(bodySeed, DirX, DirZ, body, f.SpacingM, f.StrikeDeg, f.DipDeg, f.Spread, index);
-
-        public void Body(int body, FormationDef f, float wx, float wz, out JointSet face, out JointSet end, out JointSet bed)
-        {
-            face = end = bed = default;
-            int faceAt = -1, endAt = -1;
-            float best = -1f;
-            for (int k = 0; k < f.Fractures.Count; k++)
-            {
-                var j = Set(body, f.Fractures[k], k);
-                if (f.Fractures[k].Gentle) { bed = j; continue; }
-                float along = Math.Abs(j.X * wx + j.Z * wz);
-                if (along > best)
-                {
-                    if (faceAt >= 0) { end = face; endAt = faceAt; }
-                    best = along;
-                    face = j;
-                    faceAt = k;
-                }
-                else { end = j; endAt = k; }
-            }
-            if (endAt < 0) end = new JointSet { X = -face.Z, Z = face.X, SpacingM = face.SpacingM, Spread = 1f };
-        }
     }
 }

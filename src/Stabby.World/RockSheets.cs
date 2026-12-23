@@ -5,13 +5,13 @@ namespace Stabby.World
 {
     public static partial class RockSlabs
     {
-        public const float SheetThin = 0.5f, SheetThick = 2f, SheetWideLo = 5f, SheetWideHi = 25f, SheetTail = 1.1f, SheetTallLo = 0.6f, SheetTallHi = 1.3f, SheetFaceShare = 0.6f, SheetArchLo = 0.25f, SheetArchHi = 0.6f, SheetSideLean = 0.25f, SheetTopLean = 0.8f, SheetFlareLo = 0.2f, SheetFlareHi = 1.5f, SheetOpenLo = 1.5f, SheetOpenHi = 3f, SheetGoalShare = 0.3f, SheetFitShare = 0.7f, SheetBareShare = 0.35f, SheetBulgeM = 1.5f, SheetBulgeShare = 0.06f, SheetReachM = 6f;
+        public const float SheetThin = 0.5f, SheetThick = 2f, SheetWideLo = 5f, SheetWideHi = 25f, SheetTail = 1.1f, SheetTallLo = 0.6f, SheetTallHi = 1.3f, SheetFaceShare = 0.6f, SheetArchLo = 0.25f, SheetArchHi = 0.6f, SheetSideLean = 0.25f, SheetTopLean = 0.8f, SheetFlareLo = 0.2f, SheetFlareHi = 1.5f, SheetOpenLo = 1.5f, SheetOpenHi = 3f, SheetFitShare = 0.7f, SheetBareShare = 0.35f, SheetBulgeM = 1.5f, SheetBulgeShare = 0.06f, SheetReachM = 6f;
         public const int SheetTries = 6, SheetGrid = 7, UnhungRounds = 3;
 
         static float Bulge(TerrainDetail d, FallSpot p)
         {
-            float x = SheetReachM * p.Hx, z = SheetReachM * p.Hz, h = d.Sample(p.X, p.Z), slope = Slope(d, p.X, p.Z, BlockTangentM, out _, out _);
-            float down = h - 0.5f * (d.Sample(p.X + 0.5f * x, p.Z + 0.5f * z) + d.Sample(p.X - 0.5f * x, p.Z - 0.5f * z)), side = h - 0.5f * (d.Sample(p.X - z, p.Z + x) + d.Sample(p.X + z, p.Z - x));
+            float x = SheetReachM * p.Hx, z = SheetReachM * p.Hz, h = High(d, p.X, p.Z), slope = Slope(d, p.X, p.Z, BlockTangentM, out _, out _);
+            float down = h - 0.5f * (High(d, p.X + 0.5f * x, p.Z + 0.5f * z) + High(d, p.X - 0.5f * x, p.Z - 0.5f * z)), side = h - 0.5f * (High(d, p.X - z, p.Z + x) + High(d, p.X + z, p.Z - x));
             return (down + side) / (float)Math.Sqrt(1f + slope * slope);
         }
 
@@ -24,11 +24,11 @@ namespace Stabby.World
                 {
                     float u = (i / (SheetGrid - 1f) - 0.5f) * wide, v = (j / (SheetGrid - 1f) - 0.5f) * tall;
                     float x = cx + u * a.X + v * up.X, y = cy + u * a.Y + v * up.Y, z = cz + u * a.Z + v * up.Z, lo = -reach, hi = reach;
-                    if (d.Sample(x + lo * o.X, z + lo * o.Z) < y + lo * o.Y || d.Sample(x + hi * o.X, z + hi * o.Z) > y + hi * o.Y) return false;
+                    if (High(d, x + lo * o.X, z + lo * o.Z) < y + lo * o.Y || High(d, x + hi * o.X, z + hi * o.Z) > y + hi * o.Y) return false;
                     for (int t = 0; t < 7; t++)
                     {
                         float at = 0.5f * (lo + hi);
-                        if (d.Sample(x + at * o.X, z + at * o.Z) > y + at * o.Y) lo = at; else hi = at;
+                        if (High(d, x + at * o.X, z + at * o.Z) > y + at * o.Y) lo = at; else hi = at;
                     }
                     float s = off[j * SheetGrid + i] = 0.5f * (lo + hi);
                     var row = new double[] { 1, u, v, u * u, u * v, v * v, s };
@@ -118,7 +118,7 @@ namespace Stabby.World
                 Box(vx, vy, vz, n, out float bx0, out float by0, out float bz0, out float bx1, out float by1, out float bz1);
                 float far0 = 0f;
                 for (int k = 0; k < p.N; k++) far0 = Math.Max(far0, Math.Abs(p.P[k].O));
-                var e = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Block, R = 0.5f, Above = rough, P = x0, T = y0, D = z0, S = far0 / FeatureEdit.BlockOffsetMost, W = thick, H = thick, Ax = x0 + bx0, Ay = y0 + by0, Az = z0 + bz0, Bx = x0 + bx1, By = y0 + by1, Bz = z0 + bz1 };
+                var e = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Block, R = 0.5f, Above = rough, P = x0, T = y0, D = z0, S = far0 / FeatureEdit.BlockOffsetMost, Coarse = wide, W = thick, H = thick, Ax = x0 + bx0, Ay = y0 + by0, Az = z0 + bz0, Bx = x0 + bx1, By = y0 + by1, Bz = z0 + bz1 };
                 for (int k = 0; k < p.N; k++) e.SetBlockPlane(k, FeatureEdit.OctCode(p.P[k].X, p.P[k].Y, p.P[k].Z), (int)Math.Round(p.P[k].O / e.S));
                 e.SetCurve(uu, uv, vv, arch);
                 var bite = new Bite { Poly = p, Scar = e, Out = o, At = at, Volume = 0.8f * wide * tall * depth };
@@ -142,10 +142,9 @@ namespace Stabby.World
             return null;
         }
 
-        static int Unhung(GeneratedWorld w, TerrainDetail d, CrackSets net, Bite b, List<FeatureEdit> scars, float round, ref Rng r, RockPile laid, List<FeatureEdit> into)
+        static int Unhung(GeneratedWorld w, TerrainDetail d, CrackSets net, Bite b, FeatureEdit scar, List<FeatureEdit> scars, float round, ref Rng r, RockPile laid, List<FeatureEdit> into)
         {
             float sm = NearField.NodeStep(0);
-            var scar = into[0];
             int count = 0;
             for (int t = 0; t < UnhungRounds; t++)
             {

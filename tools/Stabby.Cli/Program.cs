@@ -123,7 +123,7 @@ int GeologyRun()
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
         if (opts.ContainsKey("fall-cost"))
         {
-            ReliefBench.FallCost(File.ReadAllBytes(mapPath), biomes, ContentLoader.FindContentRoot(AppContext.BaseDirectory), Console.WriteLine);
+            ReliefBench.FallCost(File.ReadAllBytes(mapPath), biomes, materials, Console.WriteLine);
             return 0;
         }
         if (opts.TryGetValue("wall", out var wallPose))
