@@ -93,7 +93,6 @@ Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in o
 | 4 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
 | 5 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived. Far shade reads two of its four bytes from `TerrainLook.Canopy`, 8 and 34 |
 | 6 | Strata offsets texture | GPU | 17 | 67 | x4 | Offsets | copy. Exact floats: 16 bits over the 8.1 km span would move bands by up to 6 cm |
-| 7 | Tones and Plume textures (each) | GPU | 17 | 67 | x4 | biome zones and Sea mask; river mouths | derived |
 
 Next, at 17 and 67 each: Height, Amp, Offset, Relief and Beach (native) and seaCells (managed). River piece lists are 7 and 45. Fixed: unpacked objects 47 beside their packed form 20.
 
@@ -108,6 +107,9 @@ Removed since the first measurement, at 2048 and 4096:
 | WaterLevel texture (lake or river level, beach), now 180 m tiles, 3.4 and about 13: open sea and dry inland tiles hold one number. Computed from the tiles held on seed 3 at 2048; 4096 is an estimate from the same shore tiles | GPU, and as much managed during load | 30 | 122 |
 | Biomes texture, two floats a cell; now one byte for the palette slot (4 and 17) beside the strata offsets. Computed | GPU, and as much native during load | 13 | 50 |
 | Ground colours (`TerrainLookData.Colors`), one slot per cell for one value per 45 m node; 3.1 at both sizes now | native, and as much managed during load | 47 | 198 |
+| Plume texture, now 180 m tiles; 0.5% of tiles vary. Counted, seed 3 | GPU, and as much native during load | 16.6 | 66.7 |
+| Beach (`TerrainLookData`), now 180 m tiles; 4.0% vary. Counted, seed 3 | native, and as much managed during load | 16.0 | 64.1 |
+| Tones texture; the biome byte now also names the variant and a 128-entry table gives the tone | GPU, and as much managed during load | 16.8 | 67.1 |
 
 ### The second EditGrid
 

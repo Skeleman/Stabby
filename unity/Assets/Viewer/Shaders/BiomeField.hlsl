@@ -13,7 +13,7 @@ SAMPLER(sampler_StabbyWaterAtlas);
 float4 _StabbyWaterUV;
 TEXTURE2D(_StabbyForest);
 SAMPLER(sampler_StabbyForest);
-float4 _StabbyBiomeColors[32], _StabbyCoatUV;
+float4 _StabbyBiomeColors[32], _StabbyTones[128], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64];
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
 
@@ -46,7 +46,9 @@ float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, f
 
 float TmStrataOff(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyStrataOff, sampler_StabbyStrataOff, uv, 0).r; }
 
-float TmBiomeSlot(int2 c) { return round(255 * LOAD_TEXTURE2D(_StabbyBiome, c).r); }
+uint TmBiomeCode(int2 c) { return (uint)round(255 * LOAD_TEXTURE2D(_StabbyBiome, c).r); }
+
+float TmBiomeSlot(int2 c) { return TmBiomeCode(c) & 31; }
 
 float2 TmWaterLevel(float2 xz)
 {
