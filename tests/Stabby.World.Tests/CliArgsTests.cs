@@ -38,7 +38,7 @@ public sealed class CliArgsTests
         var cli = Path.Combine(Linter.FindRepo(AppContext.BaseDirectory), "tools", "Stabby.Cli");
         var code = string.Concat(Directory.EnumerateFiles(cli, "*.cs", SearchOption.AllDirectories).Select(File.ReadAllText));
         var commands = Regex.Matches(File.ReadAllText(Path.Combine(cli, "Program.cs")), @"case ""([a-z-]+)"":").Select(m => m.Groups[1].Value).ToHashSet();
-        var keys = Regex.Matches(code, @"(?:\bOpt|opts\.ContainsKey|opts\.TryGetValue)\(""([a-z-]+)""").Select(m => m.Groups[1].Value).ToHashSet();
+        var keys = Regex.Matches(code, @"(?:(?:\bOpt|opts\.ContainsKey|opts\.TryGetValue|opts\.GetValueOrDefault)\(|opts\[)""([a-z-]+)""").Select(m => m.Groups[1].Value).ToHashSet();
         var table = CliArgs.Table.ToList();
         var listed = table.SelectMany(c => c.Keys).ToHashSet();
         var bad = commands.Except(table.Select(c => c.Command)).Select(c => $"command {c} has no row in CliArgs")
