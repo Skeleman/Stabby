@@ -137,12 +137,12 @@ namespace Stabby.Game
                 int size = w.Config.Size, kinds = w.BiomeIds.Length;
                 float cm = w.Config.CellMeters;
                 var sum = new double3[kinds];
-                for (int i = 0; i < w.Biome.Length; i++)
+                for (int i = 0; i < w.Biome.Cells; i++)
                     if (Dry(w, i) && w.Biome[i] >= 0) sum[w.Biome[i]] += new double3(i % size, i / size, 1);
                 var best = new double[kinds];
                 var pick = new int[kinds];
                 for (int b = 0; b < kinds; b++) { best[b] = double.MaxValue; pick[b] = -1; if (sum[b].z > 0) sum[b] /= sum[b].z; }
-                for (int i = 0; i < w.Biome.Length; i++)
+                for (int i = 0; i < w.Biome.Cells; i++)
                 {
                     int b = w.Biome[i];
                     if (b < 0 || !Dry(w, i)) continue;

@@ -813,7 +813,7 @@ half4 frag(Varyings i) : SV_Target
     }
     else if (base.a < 0.5)
     {
-        float off = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).g;
+        float off = TmStrataOff(TmBiomeUV(wp.xz, _StabbyFieldUV));
         float period = max(_StabbyStrataPeriod, 1);
         int3 cell = int3(floor(i.origin * 4.1));
         float h1 = OrgHash(cell), h2 = OrgHash(cell + int3(7, 3, 5));
