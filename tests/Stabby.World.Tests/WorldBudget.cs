@@ -171,10 +171,7 @@ static class WorldBudget
             parked = false;
             lock (Gate) blocked--;
         }
-        var clock = Waited.Value;
-        clock?.Building(1);
-        try { return make(); }
-        finally { clock?.Building(-1); }
+        return make();
     }
 
     public static T Await<T>(Lazy<T> l)
@@ -284,7 +281,7 @@ sealed class WaitLog : Xunit.Sdk.BeforeAfterTestAttribute
 
 sealed class WaitClock
 {
-    int active, building, gate;
+    int active, gate;
     long start, total;
 
     public double Seconds => total / (double)System.Diagnostics.Stopwatch.Frequency;
@@ -293,8 +290,6 @@ sealed class WaitClock
 
     public void Exit() => Step(() => active--);
 
-    public void Building(int d) => Step(() => building += d);
-
     public void Gate(int d) => Step(() => gate += d);
 
     void Step(Action change)
@@ -302,7 +297,7 @@ sealed class WaitClock
         lock (this)
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            if ((active > 0 && building == 0) || gate > 0) total += now - start;
+            if (active > 0 || gate > 0) total += now - start;
             change();
             start = now;
         }

@@ -27,7 +27,7 @@ public class NaturalObjectTests
     public void FallBouldersLieBelowTheirFallsAndThinTheScatter()
     {
         int landed = 0, scattered = 0;
-        for (ulong seed = 1; seed <= Mini.Tries; seed++)
+        for (ulong seed = 1; seed <= Mini.Shared; seed++)
         {
             var n = Mini.DryHills.Natural(seed);
             var w = n.W;

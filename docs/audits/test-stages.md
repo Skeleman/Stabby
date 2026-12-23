@@ -4,8 +4,8 @@ Stages follow the pipeline in `Features.Place`:
 
 | Stage | Built by | Holds | Cache entry |
 |---|---|---|---|
-| ground | `TestWorlds.World`, `TestSeeds.World` | `GeneratedWorld` (generate + settle: terrain, erosion, hydrology, climate, biomes) | `world-s-n` |
-| rock | `TestWorlds.Rock`, `TestSeeds.Rock` | + `TerrainDetail`, `Features.Rock`: overhangs, arches, caves, mines, buttes, tors, lips, craters, cenotes, sea stacks, slot canyons, raised slabs, cave sinks | `rock-s-n` |
+| ground | `TestWorlds.World` | `GeneratedWorld` (generate + settle: terrain, erosion, hydrology, climate, biomes) | `world-s-n` |
+| rock | `TestWorlds.Rock` | + `TerrainDetail`, `Features.Rock`: overhangs, arches, caves, mines, buttes, tors, lips, craters, cenotes, sea stacks, slot canyons, raised slabs, cave sinks | `rock-s-n` |
 | placed | `TestWorlds.Default/Place/Get`, `TestSeeds.Pin` | + towns, slab support, object field, boulders, springs, pools, dens, vaults, discoveries, roads, tunnels, dungeon links, cave brooks, pads, trails | `placed-s-n` |
 
 Each entry's key hashes the IL reachable from its stage's roots (`CodeReach`), so a towns change keeps the cached
@@ -15,9 +15,10 @@ detail and rock stage, whose objects it references by their walk order, and a ha
 the rock entry differs, so one process loading both stages holds the world once. Place leaves world, detail
 and rock stage byte-identical (`PlacedWorldsMatchFresh`).
 
-`CachedWorldsMatchFresh` (merges, ~5 s alone) rebuilds the default world and its rock stage fresh and compares
-them with the cache, and round-trips the cached placed outputs onto the fresh rock stage. `PlacedWorldsMatchFresh`
-(Category=Daily, `check.sh --full` only, ~15 s alone) also places the fresh world and compares the outputs.
+`CachedWorldsMatchFresh` (merges, ~4 s alone) rebuilds seed 13 at 128 cells with its rock and natural stages and
+compares them with the cache, and round-trips the cached placed outputs onto the fresh rock stage.
+`PlacedWorldsMatchFresh` (Category=Daily, `check.sh --full` only, ~15 s alone) does the same for the default world at
+256 cells, then places it afresh and compares the outputs.
 
 ## Moved
 
@@ -40,11 +41,11 @@ them with the cache, and round-trips the cached placed outputs onto the fresh ro
 
 Anything reading sites, towns, roads, discoveries, the object field, boulders, pads, slab falls, cave
 brooks or `WorldChecks.CheckCaves` (cave brook checks need the brook channels added in placed):
-CaveTests.SeedsGrowEveryClassAndPass and HallsBuildAtFullSize, cave pool/light/dripstone/ice/lava tests,
+CaveTests.SeedsGrowEveryClassAndPass, cave pool/light/dripstone/ice/lava tests,
 Mine, Slab, Road, Town, TownWorks, TollHouse, Stair, Structure, Shed, Inn, Household, People, Foliage,
 DungeonLink, PadWork, Density, Weathering, most DiscoveryTests, GroundBake live-stage comparisons,
 WorldTests.GameScaleWorldPlacesFeaturesAndPassesChecks, CarvedMeshTests steep borders (boulders) and
 edits-per-cell (all kinds).
 
-Pin scans still run on placed worlds. `TestSeeds.Rock/World` check the pinned seed against the want at
-their own stage and fall back to `Pin` (which rescans) when it no longer holds.
+No test reads a searched seed any more, so no pin scan runs. A new `Want` would still be scanned on
+placed worlds.

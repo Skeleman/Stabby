@@ -151,14 +151,11 @@ public class RoadTests
     }
 
     [Fact]
-    [Trait("Tier", "T3")]
     public void RoadTunnelsAreWalkableAndMeetTheirRoads()
     {
-        var p = TestSeeds.Pin(TestSeeds.RoadTunnel);
-        var roads = p.Roads;
+        var p = Mini.Ridge.With("a road tunnel", p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
         var errors = new List<string>();
-        WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, roads, errors);
+        WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, p.Roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
-        Assert.True(roads.Any(s => s.Kind == RoadSegment.Tunnel), $"seed {p.Seed} at 1024 should bore a tunnel");
     }
 }

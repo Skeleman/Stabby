@@ -59,19 +59,11 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SeedsGrowEveryClassAndPass()
     {
-        var seen = new HashSet<string>();
-        foreach (var s in Mini.ColdCaves.All)
-        {
-            Assert.Empty(Check(s, s.Edits, s.Graphs));
-            foreach (var g in s.Graphs) seen.Add(g.Class);
-        }
-        var h = Mini.Halls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
-        Assert.Empty(Check(h, h.Edits, h.Graphs));
-        foreach (var g in h.Graphs) seen.Add(g.Class);
+        var seen = Mini.Halls.All.Concat(Mini.HotCaves.All).SelectMany(p => p.Graphs).Select(g => g.Class).ToHashSet();
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var hall = BridgedHall(h)!;
-        Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
-        Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
+        var s = Mini.Halls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
+        Assert.Empty(Check(s, s.Edits, s.Graphs));
+        Assert.All(s.Graphs.Where(g => g.Class == "hall"), g => Assert.True(g.Nodes.Count(n => n.Entrance) >= 2));
     }
 
     static CaveGraph? BridgedHall(TestWorlds.Placed p) => p.Graphs.FirstOrDefault(g => g.Class == "hall" && g.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == g.Tile));
@@ -94,19 +86,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         }
         Assert.True(mouth);
         Assert.True(far > 4f * r, $"deepest point {far:F0} m from a mouth, tunnel R {r:F0} m");
-    }
-
-    [Fact]
-    public void HallsBuildAtFullSize()
-    {
-        var p = Mini.Halls.With("a hall", p => p.Graphs.Any(g => g.Class == "hall"));
-        var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
-        var halls = graphs.Where(g => g.Class == "hall").ToList();
-        Assert.NotEmpty(halls);
-        Assert.All(halls, hall => Assert.True(hall.Nodes.Count(n => n.Entrance) >= 2));
-        var e = new List<string>();
-        WorldChecks.CheckCaves(w, d, edits, graphs, e);
-        Assert.Empty(e);
     }
 
     [Fact]
