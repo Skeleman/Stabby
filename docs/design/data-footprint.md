@@ -35,9 +35,21 @@ The map area is fixed: a cell is 45 m at 512, 11.25 m at 2048 and 2.8 m at 8192.
 - O(perimeter): rock blocks and river pieces grow about x4.
 - Superlinear: the river piece cell index (`Detail.arrays.Items`) grows x41 per 4x side from 2048 to 4096, because every piece is listed in every cell it touches.
 
-### Compact fields (b/compact-fields), seed 3 at 2048
+### Compact fields, seed 3
 
 Kept after load, managed MB: 153.6 -> 128.8. Coast distance is stored only for land within 180 m of the sea (0.4, was 16.0); Sea is a bit per cell (0.5, was 4.0); Rest and Ground are SparseBytes tiles (1.15 each, was 4.0). Load 0.21 -> 0.14 s. Height stays float: the stored 16-bit codes decode bit-identically but cost a ground sample +6.6% median, +10% p99 and a near mesh +3.8% median, over the 3% / 5% limits. In play heights are already held once on the CPU (the ground blob; `TerrainDetail.Release` drops the managed copy).
+
+Kept after load, MB = 10^6 bytes, from `stabby footprint`. 4096 is projected from the 512 -> 2048 growth per 2x side.
+
+| Row | 512 | 2048 | Growth x4 side | 4096 (projected) | Dense 2048 |
+|---|---|---|---|---|---|
+| Shore | 0.04 | 0.41 | x10 | 1.3 | 16.8 |
+| Sea | 0.03 | 0.52 | x16 | 2.1 | 4.2 |
+| Rest | 0.30 | 1.20 | x4.0 | 2.4 | 4.2 |
+| Ground | 0.30 | 1.20 | x4.1 | 2.4 | 4.2 |
+| **Kept, all** | 40.3 | 131.9 | x3.3 | | |
+
+- At 512 Rest and Ground tiles are 1.15x their dense 0.26 MB: the tile table dominates a small map. They pay off from 1024 up.
 
 ### Measured at 2048 and 4096
 

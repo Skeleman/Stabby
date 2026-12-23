@@ -16,6 +16,7 @@ public class ShedTests
         MergedChecks.Step("ShedWorldPlacesTheSameObjects", () => ShedWorldPlacesTheSameObjects(p, w, detail));
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
+        MergedChecks.Step("ShedWithoutCoastCacheTransformsOnce", () => ShedWithoutCoastCacheTransformsOnce(p));
         MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(Sandbox.FedPond()));
         MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p));
     }
@@ -95,6 +96,23 @@ public class ShedTests
                 if (a[k].Def != b[k].Def || a[k].X != b[k].X || a[k].Z != b[k].Z || a[k].Y != b[k].Y) { bad.Add($"chunk {id} object {k} differs after shedding"); break; }
         }
         Assert.True(bad.Count == 0, string.Join("\n", bad.Take(10)));
+    }
+
+    static void ShedWithoutCoastCacheTransformsOnce(TestWorlds.Placed p)
+    {
+        var w = Copy(p.W);
+        w.Water = Copy(p.W.Water);
+        typeof(GeneratedWorld).GetField("seaCells", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(w, null);
+        w.Shore = null;
+        int before = w.CoastTransforms;
+        w.Shed();
+        int n = w.Config.Size;
+        var coast = WorldSketch.CoastDistance(n, w.Sea.Dense().Select(s => !s).ToArray());
+        for (int i = 0; i < n * n; i++) Assert.Equal(Math.Min(coast[i] * w.Config.CellMeters, WaterQuery.BeachFarM), w.ShoreM(i));
+        Assert.Equal(1, w.CoastTransforms - before);
+        WorldChunks.DeriveSea(w);
+        for (int i = 0; i < n * n; i++) w.ShoreM(i);
+        Assert.Equal(2, w.CoastTransforms - before);
     }
 
     static GeneratedWorld Released(TestWorlds.Placed p, out TerrainDetail detail)

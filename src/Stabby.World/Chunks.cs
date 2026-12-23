@@ -120,8 +120,8 @@ namespace Stabby.World
 
         public static void DeriveSea(GeneratedWorld w)
         {
-            w.Shore = null;
             w.Sea = CellBits.Of(w.Height.Length, i => SeaFromHeight(w, i));
+            w.SeaChanged();
         }
 
         public static int Count(int n) => Across(n) * Across(n) + 1;

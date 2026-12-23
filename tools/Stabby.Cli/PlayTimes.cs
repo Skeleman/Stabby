@@ -173,8 +173,14 @@ static class PlayTimes
         var h = new float[n * n];
         for (int i = 0; i < h.Length; i++) h[i] = c.Height(i);
         double step = ChunkCodes.Step(scale);
-        const int Shift = 8;
-        var (low, code) = Encode(h, step, 1 << Shift);
+        int Shift = 8;
+        int[] low = []; ushort[] code = [];
+        bool fit = false;
+        for (; !fit; Shift--)
+            try { (low, code) = Encode(h, step, 1 << Shift); fit = true; }
+            catch (OverflowException) when (Shift > 0) { }
+        Shift++;
+        rep.Totals.Add(("play.codes.run", 1L << Shift));
         void Same<T>(string name, T form) where T : struct, IHeights
         {
             long off = 0;

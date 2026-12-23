@@ -62,11 +62,11 @@ namespace Stabby.World
                     bool same = true;
                     for (int y = 0; y < th && same; y++)
                         for (int i = o + y * w, e = i + tw; i < e && same; i++) same = from[i] == v;
-                    flat[k] = v;
-                    tiles[k] = null;
-                    if (same) continue;
-                    var t = tiles[k] = new byte[Tile * Tile];
+                    if (same) { flat[k] = v; tiles[k] = null; continue; }
+                    var t = new byte[Tile * Tile];
                     for (int y = 0; y < th; y++) Buffer.BlockCopy(from, o + y * w, t, y * Tile, tw);
+                    tiles[k] = t;
+                    flat[k] = v;
                 }
         }
 

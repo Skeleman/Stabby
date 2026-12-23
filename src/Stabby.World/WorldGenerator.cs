@@ -51,6 +51,7 @@ namespace Stabby.World
         [NonSerialized] internal System.Collections.Concurrent.ConcurrentDictionary<long, (FeatureEdit[], List<List<(int, int, int)>>)> SlabPieces;
 
         [NonSerialized] public bool IsShed;
+        [NonSerialized] public int CoastTransforms;
         [NonSerialized] public NearView Near;
 
         public float HeightOf(int i)
@@ -67,8 +68,21 @@ namespace Stabby.World
 
         public float ShoreM(int i)
         {
-            if (Shore == null) return SeaDistanceM(i);
-            return Shore.TryGet(i, out int bits) ? BitConverter.Int32BitsToSingle(bits) : Sea[i] ? 0 : WaterQuery.BeachFarM;
+            var shore = Shore ?? (IsShed ? ShoreMap() : null);
+            if (shore == null) return SeaDistanceM(i);
+            return shore.TryGet(i, out int bits) ? BitConverter.Int32BitsToSingle(bits) : Sea[i] ? 0 : WaterQuery.BeachFarM;
+        }
+
+        CellMap ShoreMap()
+        {
+            lock (FieldGate) return Shore ??= ShoreCells();
+        }
+
+        internal void SeaChanged()
+        {
+            seaCells = null;
+            Shore = null;
+            if (IsShed) Shore = ShoreCells();
         }
 
         public CellMap ShoreCells()
@@ -76,9 +90,10 @@ namespace Stabby.World
             if (Shore != null) return Shore;
             var cells = new List<int>();
             var bits = new List<int>();
+            var coast = SeaCells();
             for (int i = 0; i < Sea.Length; i++)
             {
-                float d = SeaDistanceM(i);
+                float d = coast[i] * Config.CellMeters;
                 if (Sea[i] || d >= WaterQuery.BeachFarM) continue;
                 cells.Add(i);
                 bits.Add(BitConverter.SingleToInt32Bits(d));
@@ -96,6 +111,7 @@ namespace Stabby.World
                 var land = new bool[Sea.Length];
                 for (int i = 0; i < land.Length; i++) land[i] = !Sea[i];
                 var cells = WorldSketch.CoastDistance(Config.Size, land);
+                CoastTransforms++;
                 if (!IsShed) seaCells = cells;
                 return cells;
             }
@@ -103,8 +119,8 @@ namespace Stabby.World
 
         public void Shed()
         {
-            IsShed = true;
             Shore = ShoreCells();
+            IsShed = true;
             seaCells = null;
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
             if (Climate != null) Climate = new ClimateNodes { PrecipitationMm = Climate.PrecipitationMm };
