@@ -561,6 +561,8 @@ namespace Stabby.World
 
         public bool NearestJoint(int i, float h, float ux, float uz, out float x, out float z) => zones.Nearest(FormationAt(i, h), ux, uz, out x, out z);
 
+        public float JointLean(int i, float h) => zones.Lean(FormationAt(i, h));
+
         public float JointSpacing(int i, float h) => FractureZones.Spacing(FormationAt(i, h));
 
         float Jointed(int i, float hard) => Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));

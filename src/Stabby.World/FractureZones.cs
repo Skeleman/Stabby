@@ -11,7 +11,7 @@ namespace Stabby.World
     public sealed class FractureZones
     {
         public const int Levels = 2;
-        public const float WarpShare = 0.35f, WarpWave = 3f, RunWave = 2.5f, RunLo = -0.35f, RunHi = 0.15f, HalfLo = 0.07f, HalfHi = 0.24f, StrengthLo = 0.25f, CellsLeast = 3f, HalfCells = 0.7f, MeanSpacings = 40f;
+        public const float WarpShare = 0.35f, WarpWave = 3f, RunWave = 2.5f, RunLo = -0.35f, RunHi = 0.15f, HalfLo = 0.07f, HalfHi = 0.24f, StrengthLo = 0.25f, CellsLeast = 3f, HalfCells = 0.7f, MeanSpacings = 40f, DipMostDeg = 88f;
         const int MeanSide = 48;
         static readonly float[] Joints = { 30f, 8f }, SpacingLoM = { 220f, 75f }, SpacingHiM = { 520f, 190f };
 
@@ -22,7 +22,7 @@ namespace Stabby.World
         }
 
         readonly Dictionary<FormationDef, Lane[]> lanes = new Dictionary<FormationDef, Lane[]>();
-        readonly Dictionary<FormationDef, float> means = new Dictionary<FormationDef, float>();
+        readonly Dictionary<FormationDef, float> means = new Dictionary<FormationDef, float>(), leans = new Dictionary<FormationDef, float>();
         readonly float cell;
 
         public FractureZones(ulong worldSeed, GeologyLibrary library, float cellM)
@@ -35,10 +35,13 @@ namespace Stabby.World
             {
                 var form = library.Formations[f];
                 list.Clear();
+                float lean = 0f;
                 for (int k = 0; k < form.Fractures.Count; k++)
                 {
                     var set = form.Fractures[k];
                     if (set.Gentle) continue;
+                    float dip = FMath.Radians(Math.Min(DipMostDeg, set.DipDeg)), grade = FMath.Sin(dip) / FMath.Cos(dip);
+                    lean = lean > 0f ? Math.Min(lean, grade) : grade;
                     joints.Strike(set.StrikeDeg, out float x, out float z);
                     for (int level = 0; level < Levels; level++)
                     {
@@ -48,6 +51,7 @@ namespace Stabby.World
                     }
                 }
                 lanes[form] = list.ToArray();
+                leans[form] = lean;
                 means[form] = Mean(lanes[form], seed);
             }
         }
@@ -98,6 +102,8 @@ namespace Stabby.World
             zone.Density = 1f - open;
             return zone;
         }
+
+        public float Lean(FormationDef form) => leans.TryGetValue(form, out float lean) ? lean : 0f;
 
         public static float Spacing(FormationDef form)
         {
