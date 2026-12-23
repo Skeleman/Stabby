@@ -44,6 +44,28 @@ public class RoadTests
         var again = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Roads();
         Assert.Equal(p.Field.Roads(), again);
         Assert.Equal(p.Field.Roads(), p.Roads);
+        var open = again.Where(s => s.Kind != RoadSegment.Tunnel).ToArray();
+        int on = 0, off = 0;
+        for (int k = 0; k < open.Length; k += 5)
+            foreach (float d in new[] { 0f, 3f, 30f, 110f, 200f })
+            {
+                float x = open[k].X0 + d, z = open[k].Z0 - 0.5f * d;
+                float side = float.MaxValue;
+                bool hit = false;
+                foreach (var s in open)
+                {
+                    float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0;
+                    float t = Math.Clamp(((x - s.X0) * dx + (z - s.Z0) * dz) / Math.Max(1e-9f, dx * dx + dz * dz), 0f, 1f);
+                    float at = MathF.Sqrt(MathF.Pow(s.X0 + t * dx - x, 2) + MathF.Pow(s.Z0 + t * dz - z, 2));
+                    side = Math.Min(side, at);
+                    hit |= at < s.HalfWidth + 2f + ObjectField.RoadClearM - 0.01f;
+                }
+                float got = p.Field.RoadSide(x, z, out _, out _);
+                if (side < ObjectField.RoadSideReachM - 0.1f) Assert.Equal(side, got, 0.01f);
+                else if (side > ObjectField.RoadSideReachM + 0.1f) Assert.Equal(float.MaxValue, got);
+                if (hit) { Assert.True(p.Field.OnRoad(x, z, 2f)); on++; } else off++;
+            }
+        Assert.True(on > 0 && off > 0, $"{on} points on a road, {off} off it");
     }
 
     [Fact]
