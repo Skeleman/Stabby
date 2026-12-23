@@ -11,7 +11,7 @@ namespace Stabby.World
         public const int CrackTries = 16, FallTries = 60, FallBlank = 24, FallFound = 4, FallMisses = 60, RockMost = 60, RunTries = 10;
 
         [Flags]
-        public enum FallCause { None = 0, Lip = 1, Corner = 2, Undercut = 4, Water = 8, Support = 16 }
+        public enum FallCause { None = 0, Lip = 1, Corner = 2, Undercut = 4, Water = 8, Support = 16, Bulge = 32, Foot = 64 }
 
         sealed class CrackSets
         {
@@ -49,11 +49,15 @@ namespace Stabby.World
             public void Cracks(int s, float x, float y, float z, float reach, List<(float At, ulong Key)> into)
             {
                 into.Clear();
-                float U(int q) => (raw[q].X * x + raw[q].Y * y + raw[q].Z * z + (q == 2 ? level : 0f)) / SpacingM[q];
-                int i = RockRelief.Group(U(0), key ^ RockRelief.AKey, out _), j = RockRelief.Group(U(1), key ^ RockRelief.BKey, out _);
-                ulong flat = key ^ RockRelief.CKey ^ Rng.Mix((ulong)(uint)i << 32 | (uint)j), own = s == 0 ? key ^ RockRelief.AKey : s == 1 ? key ^ RockRelief.BKey : flat;
-                float u = U(s);
-                int other = s == 2 ? 0 : RockRelief.Layer(U(2), flat, RockRelief.ShutBase + RockRelief.ShutSpread * Spread[2]);
+                float Flat(int q) => (raw[q].X * x + raw[q].Y * y + raw[q].Z * z + (q == 2 ? level : 0f)) / SpacingM[q];
+                float a = Flat(0), b = Flat(1), up = Flat(2);
+                RockRelief.Bend(key, Spread[0], Spread[1], up, ref a, ref b);
+                int i = RockRelief.Group(a, key ^ RockRelief.AKey, out _);
+                ulong keyB = RockRelief.Within(key, i);
+                int j = RockRelief.Group(b, keyB, out _);
+                ulong flat = key ^ RockRelief.CKey ^ Rng.Mix((ulong)(uint)i << 32 | (uint)j), own = s == 0 ? key ^ RockRelief.AKey : s == 1 ? keyB : flat;
+                float u = s == 0 ? a : s == 1 ? b : up;
+                int other = s == 2 ? 0 : RockRelief.Layer(up, flat, RockRelief.ShutBase + RockRelief.ShutSpread * Spread[2]);
                 for (int k = (int)Math.Floor(u) - 1; k <= (int)Math.Floor(u) + 2; k++)
                 {
                     float at = (RockRelief.Edge(own, k, other) - u) * SpacingM[s] / Length[s];
@@ -147,6 +151,8 @@ namespace Stabby.World
             public Plane Out;
             public FallSpot At;
             public float Volume, Fit;
+
+            public bool Holds(float x, float y, float z, float slack) => Scar.Curved ? Scar.BlockSdf(x, y, z) <= slack : Within(Poly, x - Poly.Cx, y - Poly.Cy, z - Poly.Cz, slack);
         }
 
         public static List<List<FeatureEdit>> FallsOf(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> taken, Action<string> say)
@@ -213,7 +219,7 @@ namespace Stabby.World
             return spots;
         }
 
-        static void Reason(GeneratedWorld w, TerrainDetail d, RockMass mass, FallSpot p, ref Rng r)
+        static void Reason(GeneratedWorld w, TerrainDetail d, RockMass mass, FallSpot p, bool sheets, ref Rng r)
         {
             if (Slope(d, p.X, p.Z, 2f, out _, out _) < 1f) return;
             float lip = Math.Max(0f, 1f - (p.Top - p.Y) / FallLipM), tx = -p.Hz * FallCornerM, tz = p.Hx * FallCornerM;
@@ -226,6 +232,11 @@ namespace Stabby.World
             if (under > FallNamed) p.Cause |= FallCause.Undercut;
             if (damp > FallNamed) p.Cause |= FallCause.Water;
             p.Score = 0.6f * lip + 0.8f * corner + 0.9f * under + 0.6f * damp + 0.7f * r.NextFloat();
+            if (!sheets) return;
+            float bulge = Math.Max(0f, Math.Min(1f, Bulge(d, p) / SheetBulgeM)), low = Math.Max(0f, 1f - (p.Y - p.Foot) / FallLipM);
+            if (bulge > FallNamed) p.Cause |= FallCause.Bulge;
+            if (low > FallNamed) p.Cause |= FallCause.Foot;
+            p.Score += 0.8f * bulge + 0.6f * low;
         }
 
         static List<List<FeatureEdit>> FallWall(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, Wall wall, FormationDef formation, ulong key, long[] took, out string said)
@@ -239,11 +250,12 @@ namespace Stabby.World
             var spots = Spots(w, detail, mass, wall, out float area, out float high);
             if (spots.Count == 0) return made;
             var r = new Rng(key);
-            foreach (var p in spots) if (r.NextFloat() < FallAsked) Reason(w, detail, mass, p, ref r);
+            foreach (var p in spots) if (r.NextFloat() < FallAsked) Reason(w, detail, mass, p, formation.SheetM > 0f, ref r);
             long found = clock.ElapsedMilliseconds;
             float goal = area * FallDepthM * formation.Weathering, gone = 0f, tall = FallHighShare * high;
             var bites = new List<Bite>();
             var weight = new double[spots.Count];
+            float pad = 1f + Math.Min(RockRelief.PanelHi, RockRelief.PanelShare * Math.Min(net.SpacingM[0], Math.Min(net.SpacingM[1], net.SpacingM[2])));
             int missed = 0;
             while (missed < FallMisses && gone < goal)
             {
@@ -261,7 +273,9 @@ namespace Stabby.World
                     if ((roll -= weight[k]) <= 0) break;
                 }
                 float want = Math.Min(Math.Min(tall * tall * tall, 0.4f * goal), FallCellShare * net.SpacingM[0] * net.SpacingM[1] * net.SpacingM[2] * (float)FMath.Pow(Math.Max(1e-4f, r.NextFloat()), -1f / FallTail));
-                var bite = Bitten(w, detail, mass, net, bites, spots, spots[at], want, formation, ref r);
+                Bite bite = null;
+                if (formation.SheetM > 0f) bite = Sheeted(w, detail, mass, bites, spots, spots[at], formation, pad, SheetGoalShare * goal, net.Rough, ref r);
+                if (bite == null && (formation.SheetM <= 0f || (spots[at].Cause & (FallCause.Lip | FallCause.Corner)) != 0)) bite = Bitten(w, detail, mass, net, bites, spots, spots[at], want, formation, pad, ref r);
                 spots[at].Tried = true;
                 if (bite == null) { missed++; continue; }
                 gone += bite.Volume;
@@ -269,9 +283,8 @@ namespace Stabby.World
                 float size = (float)FMath.Pow(bite.Volume, 1f / 3f);
                 foreach (var p in spots)
                 {
-                    float dx = p.X - bite.Poly.Cx, dy = p.Y - bite.Poly.Cy, dz = p.Z - bite.Poly.Cz;
-                    if (Within(bite.Poly, dx, dy, dz, 0f)) p.Gone = true;
-                    else if (dy > 0f && Within(bite.Poly, dx, dy, dz, 0.4f * size)) { p.Cause |= FallCause.Support; p.Score += 0.6f; }
+                    if (bite.Holds(p.X, p.Y, p.Z, 0f)) p.Gone = true;
+                    else if (p.Y > bite.Poly.Cy && bite.Holds(p.X, p.Y, p.Z, 0.4f * size)) { p.Cause |= FallCause.Support; p.Score += 0.6f; }
                 }
             }
             long fallen = clock.ElapsedMilliseconds;
@@ -280,7 +293,8 @@ namespace Stabby.World
             took[3] = missed;
             var laid = new RockPile();
             float wear = formation.Weathering / (1f + formation.Weathering);
-            var why = new int[5];
+            var why = new int[7];
+            var scars = new List<FeatureEdit>();
             for (int k = 0; k < bites.Count; k++)
             {
                 var group = new List<FeatureEdit>();
@@ -294,11 +308,14 @@ namespace Stabby.World
                 scar.Bed = Math.Min(FallRoughMost, CellRoughShare * scar.W);
                 scar.Above = net.Rough;
                 group.Add(scar);
+                scars.Add(scar);
                 Shed(w, detail, net, b, BlockWearShare * wear * (0.5f + 0.5f * age), ref r, laid, group);
                 made.Add(group);
             }
+            int shards = 0;
+            for (int k = 0; k < bites.Count; k++) shards += Unhung(w, detail, net, bites[k], scars, BlockWearShare * wear, ref r, laid, made[k]);
             took[2] = clock.ElapsedMilliseconds - fallen;
-            said = FormattableString.Invariant($"wall {formation.Id} high {high:F0} m area {area:F0} m2: {bites.Count} falls (lip {why[0]}, corner {why[1]}, undercut {why[2]}, water {why[3]}, support {why[4]}), {gone:F0} m3 of {goal:F0} = {100f * gone / area:F1} cm off the face, {laid.Count} rocks; ms spots {found}, falls {fallen - found}, rubble {took[2]}");
+            said = FormattableString.Invariant($"wall {formation.Id} high {high:F0} m area {area:F0} m2: {bites.Count} falls (lip {why[0]}, corner {why[1]}, undercut {why[2]}, water {why[3]}, support {why[4]}, bulge {why[5]}, foot {why[6]}), {shards} shards, {gone:F0} m3 of {goal:F0} = {100f * gone / area:F1} cm off the face, {laid.Count} rocks; ms spots {found}, falls {fallen - found}, rubble {took[2]}");
             return made;
         }
 
@@ -308,13 +325,12 @@ namespace Stabby.World
             return true;
         }
 
-        static Bite Bitten(GeneratedWorld w, TerrainDetail d, RockMass mass, CrackSets net, List<Bite> bites, List<FallSpot> spots, FallSpot at, float want, FormationDef formation, ref Rng r)
+        static Bite Bitten(GeneratedWorld w, TerrainDetail d, RockMass mass, CrackSets net, List<Bite> bites, List<FallSpot> spots, FallSpot at, float want, FormationDef formation, float pad, ref Rng r)
         {
             float size = 1.5f * (float)FMath.Pow(want, 1f / 3f), slope = Slope(d, at.X, at.Z, Math.Max(2f, 0.4f * size), out float gx, out float gz), l = (float)Math.Sqrt(1f + slope * slope);
             if (slope < 1f) return null;
             var o = new Plane { X = -gx / l, Y = 1f / l, Z = -gz / l };
             var along = new Plane { X = -gz / slope, Z = gx / slope };
-            var up = new Plane { X = along.Y * o.Z - along.Z * o.Y, Y = along.Z * o.X - along.X * o.Z, Z = along.X * o.Y - along.Y * o.X };
             bool bedded = formation.Cycles > 0;
             var cracks = new[] { new List<(float At, ulong Key)>(), new List<(float At, ulong Key)>(), new List<(float At, ulong Key)>() };
             for (int s = 0; s < 3; s++) net.Cracks(s, at.X, at.Y, at.Z, size, cracks[s]);
@@ -349,11 +365,6 @@ namespace Stabby.World
                 }
                 bool open = at.Top - at.Y < size;
                 for (int s = 0; s < 3; s++) Side(s, 0f, ref r);
-                if (formation.SheetM > 0f)
-                {
-                    var back = CrackSets.Unit(o, along, up, r.Range(-0.18f, 0.18f), r.Range(-0.12f, 0.22f));
-                    p.Raw(-back.X, -back.Y, -back.Z, Math.Max(2f * NearField.NodeStep(0), Math.Min(formation.SheetM, size * r.Range(0.2f, 0.4f))));
-                }
                 if (open) p.Raw(0f, 1f, 0f, at.Top - at.Y + 1.5f);
                 Plane gap = default;
                 while (p.N < FeatureEdit.BlockMost - 1 && Loose(p, o, 1.6f * size, vx, vy, vz, out gap))
@@ -376,14 +387,14 @@ namespace Stabby.World
                 foreach (var q in near)
                     if (Within(p, q.X - at.X, q.Y - at.Y, q.Z - at.Z, 1f)) front = Math.Max(front, o.X * (q.X - at.X) + o.Y * (q.Y - at.Y) + o.Z * (q.Z - at.Z));
                 if (front > 0.8f * size) continue;
-                p.Raw(o.X, o.Y, o.Z, front + 1f);
+                p.Raw(o.X, o.Y, o.Z, front + pad);
                 int m = Trim(p, vx, vy, vz);
                 if (m < 4 || p.N < 4) continue;
                 bool shut = true;
                 for (int v = 0; v < m && shut; v++)
                     if (o.X * vx[v] + o.Y * vy[v] + o.Z * vz[v] < -0.15f * size && d.Sample(at.X + vx[v], at.Z + vz[v]) < at.Y + vy[v] - 0.5f && at.Y + vy[v] < at.Top - 1f) shut = false;
                 if (!shut) continue;
-                if (Fins(p, near)) continue;
+                if (Fins(null, p, near)) continue;
                 if (Skims(p, o, near)) continue;
                 Box(vx, vy, vz, m, out float x0, out float y0, out float z0, out float x1, out float y1, out float z1);
                 if (Bridged(p, d, at, x0, z0, x1, z1)) continue;
@@ -426,7 +437,7 @@ namespace Stabby.World
             if (d.Sample(hx, hz) - 0.5f * (d.Sample(hx + tx, hz + tz) + d.Sample(hx - tx, hz - tz)) > FallDropM) cause |= FallCause.Corner;
             if (cell >= 0 && mass.Bulk(cell, ly - 1f) < FallSoftShare * mass.Bulk(cell, ly + 8f)) cause |= FallCause.Undercut;
             if (Math.Abs(ly - at.Wet) < FallWetM) cause |= FallCause.Water;
-            foreach (var b in bites) if (Within(b.Poly, lx - b.Poly.Cx, ly - 1f - b.Poly.Cy, lz - b.Poly.Cz, 0f)) { cause |= FallCause.Support; break; }
+            foreach (var b in bites) if (b.Holds(lx, ly - 1f, lz, 0f)) { cause |= FallCause.Support; break; }
             return cause;
         }
 
@@ -513,14 +524,14 @@ namespace Stabby.World
             return thin > FallSkinShare * all;
         }
 
-        static bool Fins(Poly p, List<FallSpot> near)
+        static bool Fins(Bite b, Poly p, List<FallSpot> near)
         {
+            bool Held(FallSpot q, float slack) => b != null ? b.Holds(q.X, q.Y, q.Z, slack) : Within(p, q.X - p.Cx, q.Y - p.Cy, q.Z - p.Cz, slack);
             int thin = 0, joined = 0;
             foreach (var q in near)
             {
-                float dx = q.X - p.Cx, dy = q.Y - p.Cy, dz = q.Z - p.Cz;
-                if (q.Gone) { if (Within(p, dx, dy, dz, 0f)) joined++; continue; }
-                if (!Within(p, dx, dy, dz, FallFinM) || Within(p, dx, dy, dz, 0f)) continue;
+                if (q.Gone) { if (Held(q, 0f)) joined++; continue; }
+                if (!Held(q, FallFinM) || Held(q, 0f)) continue;
                 foreach (var g in near)
                 {
                     if (!g.Gone) continue;

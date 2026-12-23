@@ -116,6 +116,8 @@ namespace Stabby.World
                 }
                 if (gentle != 1) errors.Add($"formation {f.Id}: {gentle} gentle fracture sets (dip under {FractureDef.GentleDeg}), exactly one required");
                 if (!(f.Weathering >= 0.2f && f.Weathering <= 3)) errors.Add($"formation {f.Id}: weathering {f.Weathering} outside 0.2..3");
+                if (!(f.SheetM == 0 || f.SheetM >= 0.5f && f.SheetM <= 3)) errors.Add($"formation {f.Id}: sheetM {f.SheetM} is neither 0 nor 0.5..3");
+                if (f.SheetM > 0 && f.Cycles > 0) errors.Add($"formation {f.Id}: layered rock has no sheets");
                 if (!(f.Permeability >= 0 && f.Permeability <= 1)) errors.Add($"formation {f.Id}: permeability {f.Permeability} outside 0..1");
             }
             for (int k = 0; k < g.Bodies.Length; k++)

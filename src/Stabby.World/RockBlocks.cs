@@ -16,8 +16,12 @@ namespace Stabby.World
             z1 = z0 + ((int)((br.MaxZ - br.MinZ + 2 * FloatMarginM) / sm) + 1) * sm;
         }
 
-        public static bool Floats(TerrainDetail detail, List<FeatureEdit> near, in FeatureEdit br, float sm, out float fx, out float fy, out float fz)
+        public static bool Floats(TerrainDetail detail, List<FeatureEdit> near, in FeatureEdit br, float sm, out float fx, out float fy, out float fz) => Floats(detail, near, br, sm, out fx, out fy, out fz, out _, out _, out _, out _);
+
+        public static bool Floats(TerrainDetail detail, List<FeatureEdit> near, in FeatureEdit br, float sm, out float fx, out float fy, out float fz, out float tx, out float ty, out float tz, out int nodes)
         {
+            tx = ty = tz = 0f;
+            nodes = 0;
             float m = FloatMarginM, x0 = (float)Math.Floor(br.MinX - m), y0 = (float)Math.Floor((br.Ay - m) / sm) * sm, z0 = (float)Math.Floor(br.MinZ - m);
             int nx = (int)((br.MaxX - br.MinX + 2 * m) / sm) + 1, ny = (int)((br.By + m - y0) / sm) + 1, nz = (int)((br.MaxZ - br.MinZ + 2 * m) / sm) + 1;
             float x1 = x0 + nx * sm, z1 = z0 + nz * sm;
@@ -38,23 +42,40 @@ namespace Stabby.World
                 int i = c % nx, j = c / nx % ny, k = c / nx / ny;
                 if (solid[c] && (i == 0 || j == 0 || k == 0 || i == nx - 1 || j == ny - 1 || k == nz - 1)) { seen[c] = true; stack.Push(c); }
             }
-            while (stack.Count > 0)
+            int il = nx, jl = ny, kl = nz, ih = -1, jh = -1, kh = -1;
+            bool piece = false;
+            int count = 0;
+            void Spread()
             {
-                int c = stack.Pop(), i = c % nx, j = c / nx % ny, k = c / nx / ny;
-                for (int d = 0; d < 6; d++)
+                while (stack.Count > 0)
                 {
-                    int ii = i + (d == 0 ? -1 : d == 1 ? 1 : 0), jj = j + (d == 2 ? -1 : d == 3 ? 1 : 0), kk = k + (d == 4 ? -1 : d == 5 ? 1 : 0);
-                    if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
-                    int o = (kk * ny + jj) * nx + ii;
-                    if (solid[o] && !seen[o]) { seen[o] = true; stack.Push(o); }
+                    int c = stack.Pop(), i = c % nx, j = c / nx % ny, k = c / nx / ny;
+                    if (piece) (il, jl, kl, ih, jh, kh) = (Math.Min(il, i), Math.Min(jl, j), Math.Min(kl, k), Math.Max(ih, i), Math.Max(jh, j), Math.Max(kh, k));
+                    for (int d = 0; d < 6; d++)
+                    {
+                        int ii = i + (d == 0 ? -1 : d == 1 ? 1 : 0), jj = j + (d == 2 ? -1 : d == 3 ? 1 : 0), kk = k + (d == 4 ? -1 : d == 5 ? 1 : 0);
+                        if (ii < 0 || jj < 0 || kk < 0 || ii >= nx || jj >= ny || kk >= nz) continue;
+                        int o = (kk * ny + jj) * nx + ii;
+                        if (solid[o] && !seen[o]) { seen[o] = true; stack.Push(o); }
+                    }
+                    if (piece) count++;
                 }
             }
+            Spread();
             for (int c = 0; c < solid.Length; c++)
                 if (solid[c] && !seen[c])
                 {
-                    fx = x0 + c % nx * sm;
-                    fy = y0 + c / nx % ny * sm;
-                    fz = z0 + c / nx / ny * sm;
+                    piece = true;
+                    seen[c] = true;
+                    stack.Push(c);
+                    Spread();
+                    fx = x0 + il * sm;
+                    fy = y0 + jl * sm;
+                    fz = z0 + kl * sm;
+                    tx = x0 + ih * sm;
+                    ty = y0 + jh * sm;
+                    tz = z0 + kh * sm;
+                    nodes = count;
                     return true;
                 }
             fx = fy = fz = 0f;
@@ -95,7 +116,31 @@ namespace Stabby.World
             z = v / l;
         }
 
-        public int BlockPlanes => (int)N;
+        public const int BlockCurved = 16, SheetPlanes = 6;
+        const float CurveSteps = 8000f, SheetUneven = 0.15f;
+
+        public int BlockPlanes => (int)N & BlockCurved - 1;
+
+        public bool Curved => Shape == Block && (int)N >= BlockCurved;
+
+        public void SetCurve(float uu, float uv, float vv, float arch)
+        {
+            ulong all = Curve(uu) | Curve(uv) << 12 | Curve(vv) << 24 | Curve(arch) << 36;
+            TopHi = TopHi & 0xFFFFFFFFUL | (all & 0xFFFFFFFFUL) << 32;
+            BackLo = BackLo & 0xFFFFFFFFFFFFUL | all >> 32 << 48;
+            N = SheetPlanes + BlockCurved;
+        }
+
+        static ulong Curve(float v) => (ulong)(Math.Max(-2047, Math.Min(2047, (int)Math.Round(v * CurveSteps))) + 2048);
+
+        float CurveAt(int k) => ((int)((TopHi >> 32 | BackLo >> 48 << 32) >> 12 * k & 4095UL) - 2048) / CurveSteps;
+
+        public static void Along(float nx, float nz, out float ax, out float az)
+        {
+            float l = Math.Max(1e-4f, (float)Math.Sqrt(nx * nx + nz * nz));
+            ax = -nz / l;
+            az = nx / l;
+        }
 
         public int BlockCode(int k) => (int)((k < 4 ? TopLo >> (16 * k) : TopHi >> (16 * (k - 4))) & 0xFFFF);
 
@@ -111,10 +156,21 @@ namespace Stabby.World
         public float BlockSdf(float x, float y, float z)
         {
             float px = x - P, py = y - T, pz = z - D, most = float.MinValue, sum = 0f;
+            bool curved = Curved;
+            float u = 0f;
             for (int k = 0; k < BlockPlanes; k++)
             {
                 OctNormal(BlockCode(k), out float nx, out float ny, out float nz);
                 float q = nx * px + ny * py + nz * pz - BlockOffset(k) + F;
+                if (curved && k == 0)
+                {
+                    Along(-nx, -nz, out float ax, out float az);
+                    u = ax * px + az * pz;
+                    float v = az * ny * px + (ax * nz - az * nx) * py - ax * ny * pz;
+                    q += CurveAt(0) * u * u + CurveAt(1) * u * v + CurveAt(2) * v * v;
+                }
+                else if (curved && k == 1) q += CurveAt(3) * u * u;
+                if (curved && k != 0 && k != 2) q += SheetUneven * BlockOffset(k) * (1f + Value((uint)Above ^ (uint)k, 3f * x / BlockOffset(k), 3f * y / BlockOffset(k), 3f * z / BlockOffset(k)));
                 most = Math.Max(most, q);
                 if (q > 0f) sum += q * q;
             }

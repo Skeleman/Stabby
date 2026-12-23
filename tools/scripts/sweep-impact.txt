@@ -63,6 +63,7 @@ src/Stabby.World/SlotCanyons.cs objects,surface,meshing,sites,roads
 src/Stabby.World/RockSlabs.cs objects,surface,meshing,sites,roads
 src/Stabby.World/RockBlocks.cs objects,surface,meshing,sites,roads
 src/Stabby.World/RockFalls.cs objects,surface,meshing,sites,roads
+src/Stabby.World/RockSheets.cs objects,surface,meshing,sites,roads
 src/Stabby.World/Cliffs.cs objects,surface,meshing,sites,roads
 src/Stabby.World/CliffChecks.cs objects
 src/Stabby.World/LakeChecks.cs lakes

@@ -56,7 +56,7 @@ static partial class ReliefBench
         column["baseM"] = -200;
         column["formations"] = new JsonArray(column["formations"]!.AsArray().Select(x => (string)x!).Where(x => x != rock).Prepend(rock).Select(x => (JsonNode)x).ToArray());
         var g = ContentLoader.ParseGeology(all.ToJsonString(), path);
-        g.Find(rock).SheetM = sheetM;
+        if (sheetM > 0f) g.Find(rock).SheetM = sheetM;
         shown = string.Join(" ", g.Find(rock).Fractures.Select(x => FormattableString.Invariant($"{x.SpacingM}/{x.StrikeDeg}/{x.DipDeg}/{x.Spread}")));
         return ContentLoader.ParseMaterials(File.ReadAllText(looks), looks, g);
     }
@@ -72,7 +72,6 @@ static partial class ReliefBench
             for (int k = 0; k < turned.Length; k++) (f["fractures"]![k]!["strikeDeg"], f["fractures"]![k]!["dipDeg"]) = (turned[k].Item1, turned[k].Item2);
         }
         var g = ContentLoader.ParseGeology(all.ToJsonString(), path);
-        foreach (var f in g.Formations) if (f.Cycles == 0) f.SheetM = 3f;
         return ContentLoader.ParseMaterials(File.ReadAllText(looks), looks, g);
     }
 

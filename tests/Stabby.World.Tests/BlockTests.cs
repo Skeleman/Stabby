@@ -29,5 +29,14 @@ public class BlockTests
         Assert.True(MathF.Abs(e.BlockSdf(13, 5, -3) - 1f) < 0.05f);
         Assert.True(e.BlockSdf(11.5f, 6.5f, -1.5f) < 0f);
         Assert.True(e.BlockSdf(12.5f, 7.5f, -0.5f) > 0.8f);
+        var sheet = e;
+        FeatureEdit.Along(-1f, 0f, out _, out float az);
+        Assert.Equal(1f, Math.Abs(az));
+        sheet.SetCurve(0.1f, -0.05f, 0.02f, 0.2f);
+        Assert.True(sheet.Curved && !e.Curved);
+        Assert.Equal(6, sheet.BlockPlanes);
+        for (int k = 0; k < 6; k++) Assert.Equal((e.BlockCode(k), e.BlockOffset(k)), (sheet.BlockCode(k), sheet.BlockOffset(k)));
+        Assert.True(Math.Abs(sheet.BlockSdf(11.9f, 5f, -3f) - e.BlockSdf(11.9f, 5f, -3f)) < 0.01f);
+        Assert.True(Math.Abs(sheet.BlockSdf(11.9f, 5f, -2f) - e.BlockSdf(11.9f, 5f, -2f) - 0.1f) < 0.01f);
     }
 }
