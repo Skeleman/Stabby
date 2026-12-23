@@ -168,12 +168,12 @@ namespace Stabby.Game
                 GameWorkers.Frame(ms);
                 if (GameStatus.TerrainBuilt && ms > GameStatus.WorstPlayMs) GameStatus.WorstPlayMs = ms;
                 int gc = System.GC.CollectionCount(0);
-                if (ms > (GameStatus.WorldReady ? 250f : 500f)) Hitch(ms, gc - lastGc);
-                lastGc = gc;
+                if (ms > (GameStatus.WorldReady ? 250f : 500f)) Hitch(ms, gc - olderGc);
+                (olderGc, lastGc) = (lastGc, gc);
             }
         }
 
-        int lastGc;
+        int lastGc, olderGc;
 
         void Hitch(float ms, int gcs)
         {
