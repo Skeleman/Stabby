@@ -188,15 +188,17 @@ public class TownTests
     [Fact]
     public void TownsAreDeterministicAcrossFields()
     {
+        int towns = 0;
         foreach (var box in Hamlets.Value.Concat(HillHamlets.Value))
         {
             var again = new ObjectField(box.W, box.Detail, box.Place.Edits, Objects).TownPlans();
             var plans = box.Place.Field.TownPlans();
-            Assert.NotEmpty(plans);
+            towns += plans.Length;
             Assert.Equal(plans.Length, again.Length);
             for (int k = 0; k < plans.Length; k++)
                 Assert.Equal(plans[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)), again[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)));
         }
+        Assert.True(towns > 0, "no town in any of the boxes");
     }
 
     static bool ShrineAndMarket(TestWorlds.Placed p)

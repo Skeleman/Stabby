@@ -232,7 +232,7 @@ static class TestWorlds
 
     static readonly string? WorldLog = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } p ? Path.Combine(Path.GetDirectoryName(p)!, "worlds.log") : null;
 
-    static T Note<T>(string what, ulong seed, int size, System.Diagnostics.Stopwatch clock, T v)
+    internal static T Note<T>(string what, object seed, int size, System.Diagnostics.Stopwatch clock, T v)
     {
         if (WorldLog != null) lock (WorldLog) File.AppendAllText(WorldLog, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{what} {seed} {size} {clock.Elapsed.TotalSeconds:F1}\n"));
         return v;

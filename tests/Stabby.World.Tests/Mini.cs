@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Stabby.Content;
 
 namespace Stabby.World.Tests;
@@ -42,7 +43,7 @@ sealed class Mini
 
     public GeneratedWorld Fresh(ulong seed = 1) => WorldBudget.Fresh(Cells, "mini", () => make(seed));
 
-    public GeneratedWorld Ground(ulong seed) => Once(ground, seed, s => WorldGuard.Record($"mini-{Name}-{s}", make(s)));
+    public GeneratedWorld Ground(ulong seed) => Once(ground, seed, s => Note("generate", s, Stopwatch.StartNew(), WorldGuard.Record($"mini-{Name}-{s}", make(s))));
 
     public TestWorlds.Natured Natural(ulong seed) => Once(natured, seed, Nature);
 
@@ -50,6 +51,8 @@ sealed class Mini
 
     T Once<T>(ConcurrentDictionary<ulong, Lazy<T>> all, ulong seed, Func<ulong, T> build) where T : class =>
         WorldBudget.Await(all.GetOrAdd(seed, s => new Lazy<T>(() => WorldBudget.Own(() => WorldBudget.Fresh(Cells, "mini", () => build(s))))));
+
+    T Note<T>(string what, ulong seed, Stopwatch clock, T v) => TestWorlds.Note(what, $"{Name}-{seed}", Cells, clock, v);
 
     public TestWorlds.Placed[] All
     {
@@ -79,16 +82,17 @@ sealed class Mini
     TestWorlds.Natured Nature(ulong seed)
     {
         var w = Ground(seed);
+        var clock = Stopwatch.StartNew();
         var detail = new TerrainDetail(w);
-        return new TestWorlds.Natured { W = w, Detail = detail, Stage = Features.Natural(w, detail, Features.Rock(w, detail)), Seed = seed, Size = Cells };
+        return Note("natural", seed, clock, new TestWorlds.Natured { W = w, Detail = detail, Stage = Features.Natural(w, detail, Features.Rock(w, detail)), Seed = seed, Size = Cells });
     }
 
     TestWorlds.Placed Place(ulong seed)
     {
         var n = Natural(seed);
-        var (w, detail) = (n.W, n.Detail);
+        var (w, detail, clock) = (n.W, n.Detail, Stopwatch.StartNew());
         var edits = Features.Place(w, detail, n.Stage, out var graphs, out var sites, out var roads, out var pass);
-        return new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = Cells, pass = pass };
+        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = Cells, pass = pass });
     }
 
     static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null)
