@@ -278,19 +278,6 @@ namespace Stabby.Game
             var b = Box(key);
             return math.max(1f, math.distance(eye, math.clamp(eye, b.Min, b.Max)));
         }
-
-        public int RingNodes(float allowed)
-        {
-            int total = 0, split = Dim[Root] * Dim[Root];
-            for (int l = Root; l >= 0; l--)
-            {
-                int live = math.min(Dim[l] * Dim[l], l == Root ? split : 4 * split);
-                total += live;
-                float r = Step(l) / allowed / Size(l) + 0.5f * math.SQRT2;
-                split = math.min(live, (int)math.ceil(math.PI * r * r));
-            }
-            return total;
-        }
     }
 
     struct NativeEdits : IEditList
@@ -1854,11 +1841,8 @@ namespace Stabby.Game
         NativeList<Entity> spare;
         Entity prototype, casterPrototype;
         const int SpareBatch = 64, SpareFill = 256;
-        static readonly int[] PoolPerKilonode = { 69, 206, 111, 94, 94, 103, 129, 19, 15, 1 };
-        readonly int[] poolTarget = new int[TerrainTree.Tiers];
-        float poolAllowed;
         const int PoolReach = 2;
-        const int PoolSlack = 16;
+        const int PoolSlack = 16, PoolShare = 2;
         NativeArray<int> zeros;
         readonly List<Mesh>[] pool = Lists<Mesh>();
         readonly List<BatchMeshID>[] poolIds = Lists<BatchMeshID>();
@@ -1933,7 +1917,6 @@ namespace Stabby.Game
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
                 Budget();
-                TopUp();
                 double tc = frame.Elapsed.TotalMilliseconds;
                 Roots();
                 double tr = frame.Elapsed.TotalMilliseconds;
@@ -2328,18 +2311,11 @@ namespace Stabby.Game
             builtSmooth = SmoothOnly;
             TerrainTree.Capacity(TerrainTree.Tiers - 1, out _, out int most);
             if (!zeros.IsCreated) zeros = new NativeArray<int>(most, Allocator.Persistent);
-            PoolTarget(quads.Allowed(Detail.ReferencePixelsPerMetre, GameSettings.GraphicsQuality));
-            while (Fill() >= 0 || spare.Length < 2 * SpareFill)
+            while (spare.Length < 2 * SpareFill)
             {
-                do
-                {
-                    int k = Fill();
-                    if (k < 0) Spare();
-                    else if (Afford(k)) Pool(k);
-                    else break;
-                }
-                while ((Fill() >= 0 || spare.Length < 2 * SpareFill) && frame.Elapsed.TotalMilliseconds < ApplyMs);
-                yield return $"pool {Fill()}/{spare.Length}";
+                do Spare();
+                while (spare.Length < 2 * SpareFill && frame.Elapsed.TotalMilliseconds < ApplyMs);
+                yield return $"pool {spare.Length}";
             }
             readyTimes.Mark("pool");
             while (!JobPoll.Done(fieldHandle)) yield return "field heights";
@@ -2509,12 +2485,6 @@ namespace Stabby.Game
             return Spend(nv, MeshBytes(nv, i) + made * MeshBytes(v, i), made);
         }
 
-        bool Afford(int tier)
-        {
-            TerrainTree.Capacity(tier, out int v, out int i);
-            return MeshBudget.Take(MeshBytes(v, i), 1);
-        }
-
         void Collect()
         {
             for (int k = 0; k < pending.Count; k++)
@@ -2571,7 +2541,6 @@ namespace Stabby.Game
             {
                 mesh = NewMesh(nv, ni);
                 oddBuilt++;
-                PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
             var gb = Buffers(mesh);
@@ -2635,37 +2604,19 @@ namespace Stabby.Game
             pool[tier].Add(mesh);
             poolIds[tier].Add(graphics.RegisterMesh(mesh));
             created[tier]++;
-            PoolStatus();
         }
 
-        void PoolTarget(float allowed)
+        string PoolStatus()
         {
-            if (allowed == poolAllowed) return;
-            poolAllowed = allowed;
-            int n = tree.RingNodes(allowed);
-            for (int k = 0; k < poolTarget.Length; k++) poolTarget[k] = math.max(poolTarget[k], (n * PoolPerKilonode[k] + 999) / 1000);
+            long free = 0, live = 0;
+            for (int k = 0; k < created.Length; k++)
+            {
+                TerrainTree.Capacity(k, out int v, out int i);
+                free += pool[k].Count * MeshBytes(v, i);
+                live += (created[k] - pool[k].Count) * MeshBytes(v, i);
+            }
+            return $"terrain mesh pool created {string.Join("/", created)}, spare {string.Join("/", Array.ConvertAll(pool, p => p.Count))}, {free >> 20} MB spare, {live >> 20} MB live, {poolMisses} misses, {MeshesDestroyed} destroyed, {oddBuilt} oversize";
         }
-
-        int Fill()
-        {
-            for (int k = 0; k < poolTarget.Length; k++)
-                if (created[k] < poolTarget[k]) return k;
-            return -1;
-        }
-
-        void TopUp()
-        {
-            if (!ready) return;
-            PoolTarget(quads.Allowed(viewPpm, viewQuality));
-            int k = Fill();
-            if (k < 0) return;
-            if (frame.Elapsed.TotalMilliseconds > ApplyMs || !Afford(k)) return;
-            TerrainTree.Capacity(k, out int v, out _);
-            frameVertices += v;
-            Pool(k);
-        }
-
-        void PoolStatus() => GameStatus.Lines["terrain~pool"] = $"terrain mesh pool created {string.Join("/", created)}, {poolMisses} misses, {oddBuilt} oversize";
 
         static List<T>[] Lists<T>()
         {
@@ -2727,7 +2678,8 @@ namespace Stabby.Game
         Entity Prototype(ShadowCastingMode shadows)
         {
             var em = EntityManager;
-            var e = Spawn(poolIds[0].Count > 0 ? poolIds[0][0] : default, default, material, shadows);
+            if (poolIds[0].Count == 0) Pool(0);
+            var e = Spawn(poolIds[0][0], default, material, shadows);
             em.AddComponentData(e, new TerrainStitch());
             em.AddComponent<Prefab>(e);
             em.SetComponentEnabled<MaterialMeshInfo>(e, false);
@@ -2951,6 +2903,7 @@ namespace Stabby.Game
             GameStatus.TerrainNearBehind = nearBehind;
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
+            if (!GameStatus.Live.ContainsKey("terrain~pool")) GameStatus.Live["terrain~pool"] = PoolStatus;
             ScheduleLods(cam);
         }
 
@@ -3150,12 +3103,12 @@ namespace Stabby.Game
                 spare.Add(nd.Entity);
                 spare.Add(nd.Caster);
             }
-            if (nd.Tier < 0 || (created[nd.Tier] > poolTarget[nd.Tier] && pool[nd.Tier].Count >= PoolSlack))
+            if (nd.Tier < 0 || pool[nd.Tier].Count >= PoolSlack + (created[nd.Tier] - pool[nd.Tier].Count) / PoolShare)
             {
                 graphics.UnregisterMesh(nd.Mesh);
                 Release(meshes[key]);
                 MeshesDestroyed++;
-                if (nd.Tier >= 0) { created[nd.Tier]--; PoolStatus(); }
+                if (nd.Tier >= 0) created[nd.Tier]--;
             }
             else
             {
@@ -3172,6 +3125,7 @@ namespace Stabby.Game
         {
             RenderPipelineManager.beginCameraRendering -= Eye;
             if (GameStatus.Live.Remove("terrain")) GameStatus.Lines["terrain"] = Status();
+            if (GameStatus.Live.Remove("terrain~pool")) GameStatus.Lines["terrain~pool"] = PoolStatus();
             if (lodScheduled) JobPoll.Teardown(lodHandle);
             if (nodesScheduled) JobPoll.Teardown(nodesHandle);
             if (swellScheduled) JobPoll.Teardown(swellHandle);

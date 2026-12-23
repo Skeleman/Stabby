@@ -26,8 +26,9 @@ The per-biome lists are now rules, not layers. Sections 1-3 describe the old
 - `TmGroundAt` (`BiomeField.hlsl`) loads the 4 nearest indices at the mip
   that fits the footprint. Each material scores its bilinear weight, plus
   shared 50/18/1 m noise, plus its profile `height`. The highest score wins
-  over a footprint-widened band. Terrain, grass, object coats and contact
-  colour all read this one result.
+  over a footprint-widened band. Where all 4 name one material nothing is
+  scored: that material is the answer. Terrain, grass, object coats and
+  contact colour all read this one result.
 - The profile holds the coat kind, `height`, `repose` (the rock rule's n.y
   limit) and `far` [streak, patch]. Far structure is one rule for every
   material: as the fine grain fades, the terrain hands over to tone streaks
