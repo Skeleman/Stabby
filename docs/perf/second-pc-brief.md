@@ -31,6 +31,8 @@ Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the en
 - `-stabby-shadows off` (STABBY_SHADOWS): no sun shadows and no terrain casters.
 - `-stabby-vsync 0` (STABBY_VSYNC): waits for no screen refresh (0) or for 1 to 4 of them. Without it frame times snap to steps of the refresh rate. The log's `Display` line shows the screen mode, refresh rate, vsync, quality and render scale in force.
 - `-stabby-off detail,relief,foliage,clouds,water,strata,grass` (STABBY_OFF): turns layers off. detail is terrain, object and grass surface detail; relief is terrain parallax and relief; strata is cliff wall strata.
+- `-stabby-report 10` (STABBY_REPORT): off by default, play builds only. After world ready it writes the status lines to the player log every 10 s. The line `shader programs created` gives the number made while loading and since world ready, and names every shader the loading screen missed. The second number should stay 0.
+- `-stabby-listen local` (STABBY_LISTEN): the host listens on this PC only, so a test run gives Windows no reason for a firewall question. Without it players on the local network can join. A development build also opens the Unity profiler's port, which this does not cover.
 - Record one PresentMon sample per switch at the same pose, so the difference from the default run is that layer's cost.
 
 ## 3. Traversal hitches

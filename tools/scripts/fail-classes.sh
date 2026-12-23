@@ -2,7 +2,7 @@
 # Classifies each failure of a check run. Usage: fail-classes.sh <check-dir> "<failed steps>" [--csv]
 # Classes: fixture (PreconditionUnmet in the TRX, or a Want with no seed in pins.log), invariant (sweep violations, or a
 # failed test whose failing source line asserts WorldChecks output), behaviour (an xunit assertion failed with no unmet
-# precondition), infra (lock, killed, hang, aborted test host, OOM/IO/timeout exception types, file-locked build),
+# precondition), infra (lock, killed, hang, runaway, aborted test host, OOM/IO/timeout exception types, file-locked build),
 # unclassified (anything else, with its exception type). Reads tests.trx, test.log, sweep*.log, pins.log, build.log, and
 # the hang and cut files slot-lock.sh writes with the memory and process snapshot at the moment it stopped the check.
 # Prints a "failures:" line and one line per failure; --csv prints class=count pairs for stabby-checks.csv.
@@ -11,8 +11,8 @@ infra_types='System\.(OutOfMemoryException|InsufficientMemoryException|IO\.[A-Za
 lines=()
 add() { lines+=("$1	$2	$3"); }
 cause() { [ -s "$dir/$1" ] && head -1 "$dir/$1" | tr -d '\r\t' | cut -c1-300; }
-for s in lock killed hang; do [[ "$why" == *" $s "* ]] || continue
-  d=""; [ $s = hang ] && d=$(cause hang); [ $s = killed ] && d=$(cause cut); add infra "$s" "${d:-check step $s}"; done
+for s in lock killed hang runaway; do [[ "$why" == *" $s "* ]] || continue
+  d=""; case $s in hang|runaway) d=$(cause hang) ;; killed) d=$(cause cut) ;; esac; add infra "$s" "${d:-check step $s}"; done
 if [[ "$why" == *" build "* ]]; then
   if grep -q -s -E "MSB302[17]|being used by another process|paging file is too small" "$dir/build.log"; then add infra build "$(grep -m1 -o -E "MSB302[17]|being used by another process|paging file is too small" "$dir/build.log")"
   else steps="${steps:+$steps, }build"; fi

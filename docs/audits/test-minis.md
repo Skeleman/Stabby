@@ -7,7 +7,7 @@ Every test or merged step that read `TestSeeds` or a whole generated world at ge
 - **seed** (21): the fact is about what generation makes by itself, or no authored world showed it; the fourth column gives the reason.
 - **sweep** (1): the fact is a rate over seeds.
 
-"Authored build s" is the time to build one authored world as far as the test reads it: `ground` stops before any feature, `natural` before towns, roads and objects, no note means everything. Every test of a run shares that build. The range covers the four seeds of a recipe, the best of two or three passes while other jobs ran.
+"Authored build s" is the time to build one authored world as far as the test reads it: `ground` stops before any feature, `natural` before towns, roads and objects, no note means everything. Every test of a run shares that build. The range covers the four seeds of a recipe, the best of two or three passes while other jobs ran. `Steps` was redrawn later and timed on the two seeds its tests use.
 
 "Seed route s" is what the test cost before: loading its cached world / building it afresh after a generator change, times the seeds the search walked before it hit. A build adds up the fastest time each stage took in 34 logged runs, 10 s for a whole 256 world; the middle times add up to 65 s.
 
@@ -20,7 +20,7 @@ Every test or merged step that read `TestSeeds` or a whole generated world at ge
 | BuildMemory.FragilePinsAreTheLateOrOnlyHits | how fragile pins are named | seed | names pins from made-up hits; builds no world | - | - |
 | BuildMemory.OutOfMemoryInALoadFailsInsteadOfRebuilding | the cache never rebuilds on low memory | seed | the test is about the shared world cache and its files, not about a feature | - | 0.5 / 10 |
 | BuildMemory.Probe | build memory of a real world | seed | measures the memory of a real world, on request only | - | 0.5 / 10 |
-| CameraBoom.EditedGroundReadsHeightOncePerSample | height reads per boom sample near edits | sandbox | HotCaves, Steps | 1-2, 0.3-0.7 | 0.5 / 10 |
+| CameraBoom.EditedGroundReadsHeightOncePerSample | height reads per boom sample near edits | sandbox | HotCaves, Steps | 1-2, 0.2-0.3 | 0.5 / 10 |
 | CarvedMesh.SkipPathMatchesFullPathInLabyrinthChunks | fast cave mesh equals the full mesh | sandbox | HotCaves | 1-2 | 0.5 / 10 x 20 |
 | CarvedMesh.RowSlabsMatchOneSequentialPassInLabyrinthChunks | parallel rows equal one pass | sandbox | HotCaves | 1-2 | 0.5 / 10 x 20 |
 | CarvedMesh.FaceSimplifyKeepsOutlineAndClosure | simplified cave mesh stays closed | sandbox | HotCaves | 1-2 | 0.5 / 10 x 20 |
@@ -138,8 +138,8 @@ Every test or merged step that read `TestSeeds` or a whole generated world at ge
 | Slab.FallenBlocksRestAtTheFoot | fallen blocks lie at the foot | sandbox | HotCaves | 1-2 | 1 / 21 x 1 |
 | Slab.NoRockHangsLooseBetweenTheCuts | no loose rock between cuts | sandbox | HotCaves | 1-2 | 1 / 21 x 1 |
 | Slab.SlabsKeepTheOverhangsACaveWasCheckedWith | slabs keep a cave's overhang | sandbox | HotCaves | 1-2 | 1 / 21 x 1 |
-| Stair.SteppedSegmentsGetTreadsThatSitOnTheGround | treads sit on the ground | sandbox | Steps | 0.3-0.7 | - |
-| Stair.StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat | stair walls run unbroken | sandbox | Steps | 0.3-0.7 | 0.5 / 10 x 13 |
+| Stair.SteppedSegmentsGetTreadsThatSitOnTheGround | treads sit on the ground | sandbox | Steps | 0.2-0.3 | - |
+| Stair.StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat | stair walls run unbroken | sandbox | Steps | 0.2-0.3 | 0.5 / 10 x 13 |
 | Structure.PlacedStructuresSitLevelOnTheirSeats | structures sit level | mini | Main | 4.5-8.5 | 0.5 / 10 |
 | TestWorlds.MiniWorldsHoldCavesRiversTownsInnsDungeonsAndMines | one world holds every stage's output | mini | HotCaves, Main | 1-2, 4.5-8.5 | 0.5 / 10 x 28 |
 | TestWorlds.CachedWorldsMatchFresh | the cache equals a fresh build | seed | the test is about the shared world cache and its files, not about a feature | - | 0.5 / 10 |
@@ -188,6 +188,7 @@ The slowest tests of the table were joined, moved to a smaller world, or dropped
 | `TestWorlds.RockStageOnFreshWorldMatchesGroundCacheLoad` | `TestWorlds.CachedWorldsMatchFresh`, on seed 13 at 128 cells |
 | `GroundBake.LoadedWorldReadyToPlaceMatchesTheHost`, `Discovery.LoadedWorldPlacesTheSameDiscoveries` | `Discovery.LoadedWorldPlacesTheSameEditsAndDiscoveries`, on `Seeded` |
 | `LoneAnchor.LoneKindsHoldUniqueAnchorsThatDecodeToTheirDefinition` | the sweep's object id and anchor checks, and `Town.TownObjectsHoldAnchorsThatResolveToTheirChunk` |
+| `CaveRock.CavesFavourLimestoneAndBasaltAndAvoidShale` | the same test, on three `Sandbox.Mounds` boxes with strips of limestone, shale and basalt; it takes 4 s, so it runs with the normal tests |
 
 These stayed but left their seeds: the other `GroundBake` rows run on a 1440 m box with a hill town beside bogs, `DensityBudget.DoubleDensityDoublesScatterAndBarelyMovesStructures` on `Dry`, `Object.CenotesDropToWalkablePools` on `Main`, `Vents` and, for the rule of two to four cenotes, two flat boxes of 1024 cells, and `Road.RoadTunnelsAreWalkableAndMeetTheirRoads` on `Ridge`.
 
@@ -216,7 +217,7 @@ The first eight go through erosion, climate and water. The boxes from `Basin` do
 | HotCaves | sixteen steppe mounds, any cave; 450 mm, 25 C | 128 | 11.25 | 19 | <0.1 | 1-2 | 1-2 |
 | ColdCaves | sixteen tundra mounds, any cave; 1200 mm, -4 C | 128 | 11.25 | 2 | <0.1-0.1 | 1-2 | 1.5-2.5 |
 | Hotspot | low steppe hills with one hotspot | 256 | 11.25 | 2 | <0.1-0.1 | 0.2 | 0.4 |
-| Steps | one town mark on an 8 degree slope with low ridges running down it, beside a pond | 48 | 11.25 | 3 | <0.1-0.1 | 0.1-0.2 | 0.3-0.7 |
+| Steps | one town mark on a slope that falls 0.30 along its lane and 0.12 across it, with a pond in one corner | 24 | 11.25 | 3 | <0.1 | 0.1 | 0.2-0.3 |
 | Farm | one town mark on flat forest ground beside a pond | 48 | 11.25 | 1 | <0.1 | <0.1-0.1 | 0.1-0.2 |
 | DryFarm | the same on steppe | 48 | 11.25 | 1 | <0.1 | <0.1-0.1 | 0.1-0.2 |
 | Ridge | a 50 m ridge between two flat valleys, each with a town mark, a pond and a sea corner | 160 | 11.25 | 1 | <0.1 | 0.1 | 0.3-0.6 |
@@ -255,16 +256,16 @@ A test may pool the seeds of two recipes that other tests build anyway: that cos
 
 ## What this turned up in the generator
 
-None of these is fixed here.
+Only the first is fixed.
 
-- Cave streams: in the hot dry mounds, seed 2 fails `WorldChecks.CheckCaveBrookBanks`. The rule asks that 90 % of all stream beds in a world lie below their water, and 47 of 53 do. That world has three streams, so one poor stream is enough to fail it.
+- Cave streams, fixed in generator 488: in the hot dry mounds, seed 2 failed `WorldChecks.CheckCaveBrookBanks`. The rule asks that 90 % of all stream beds in a world lie below their water, and 47 of 53 did. Where a stream turned back beside itself, each leg took the other leg's water for its bank, so the cut shrank to 5 cm and the bed ended above the water. Now 52 of 53 lie below it, and `CaveTests.SeedsGrowEveryClassAndPass` checks both seeds of both boxes.
 - Carved mesh: in the hot dry mounds, seed 9 fails `WorldChecks.CheckTileBorders`: 77 of 43720 faces along tile borders are folded.
 - Camera boom: nothing in `CameraBoom.Clear` limits the height reads of one boom. `CameraBoom.EditedGroundReadsHeightOncePerSample` caps them at 96, twice its samples. On the generated world it used before, 8 of 18432 booms at waterfalls and slabs read more, up to 117; on the hot dry mounds 5 of 53024 do, up to 135. The few booms the test samples stay below the cap in both.
 - Shrines: `Town.DistrictsFollowTheLand` asks that a shrine stands no lower than the middle house of its town. The generator does not promise that: it gives the shrine the highest free civic site. In 3 of 38 towns with a shrine, all nearly flat, the shrine stands 5 to 9 cm below the middle house. The test should ask for the highest free civic site.
 
 ## Open points
 
-- `CLAUDE.md` rule 14 still sends feature tests to `TestWorlds.Default`. Proposed: "Feature tests run on a small authored world (`Sandbox` or `Mini`) unless the fact is about what generation makes by itself, and say why." The tests skill already says so.
+- `CLAUDE.md` rule 14 now says the same (Zach approved the wording 12-23): feature tests run on a small authored world (`Sandbox` or `Mini`) unless the fact is about what generation makes by itself, and say why.
 - `Features.LatticeStepM` follows the game cell now. When the game moves to 4096 cells it becomes 5.6 m at every world size, and generated caves change with it.
 - No test uses the seed search of `TestSeeds` any more; `pins.sh` only renews the output pin.
 - `Cliffs.Place` has no caller.
@@ -291,11 +292,15 @@ One coast, two valleys, a shallow shelf; four seeds for each row. "Delta" is how
 
 - Sandboxes read their cell size from `WorldConfig.GameCellMeters` and state their sizes in metres, so they follow the switch without an edit.
 - The 100 test cases on boxes ran on a copy with 5.6 m cells: 93 pass and 7 fail. Before main fixed the feature tile at 360 m on every grid it was far worse: the tile counted cells, so a cave tile shrank to 180 m and the boxes held no hall, labyrinth or branching cave.
-- The seven have to be settled before the switch. One is a fault in generation, five are test layout and one is open:
-  - `SeedsGrowEveryClassAndPass`, generation: a cave brook whose spring lies lower than the pool it ends in steps up behind its first row. `CaveBrooks` holds the level at the end pool but gives the head the spring's own level. It counts no cells: 1 of the 27 brooks that end in a pool at 11 m cells has a low spring too.
+- The seven have to be settled before the switch. One was a fault in generation and six are test layout. The fault and the stair box are fixed:
+  - `SeedsGrowEveryClassAndPass`, generation, fixed in generator 488: a cave brook whose spring lay lower than the pool it ended in stepped up behind its first row. `CaveBrooks` held the level at the end pool but gave the head the spring's own level. Now a spring or pool feeds a brook only if it stands no lower than the pool the brook ends in. It counted no cells: 1 of the 27 brooks that end in a pool at 11 m cells had a low spring too.
   - `CaveFallsDropIntoTheirShaftPools`, layout: falls are rare. Sixteen seeds of the hall box hold 5 in 92 brooks at 11 m cells and 2 in 92 at 5.6 m, and those two are not in the two seeds the test asks.
   - `CaveObjectsMatchAcrossRuns`, `LowStalactiteFails` and `FloatingStalactiteFails`, layout: dripstone grows only in soluble rock, and the seed and the height of the cave pick the rock. The box starts its cave at the foot of a hillside, which the finer grid draws about 3 m lower. 3 of 12 seeds hold no stalactite at 11 m and 4 of 12 at 5.6 m, among them seed 1, which the tests use. Seeds 3, 5 and 8 to 12 hold 60 or more at both.
   - `TerrainStageSkipsClimateAndBiomes`, layout: 100,000 mm of rain cut a bed one cell wide and up to 4.6 m deep into ground that skips erosion, and the limit is 0.7 of a cell. A baked 4096 world has rivers and no such bed.
-  - `StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat`, open: ten seeds of the ridged town box hold 227 treads at 11 m cells and 105 at 5.6 m, and the two seeds the test asks lose their deep sides. The slope on the grid is the same. The roughness added between grid points is 13% smaller, because its size comes from the height range one cell either way; whether that is the cause is not measured.
+  - `StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat`, layout, fixed: the ridged town box left deep sides to chance. Ten of its seeds held 227 treads at 11 m cells and 105 at 5.6 m, and the two seeds the test asks lost theirs. The box is now one slope that falls 0.30 along the lane and 0.12 across it. It is stated in metres and its edges lie on grid points of both cell sizes, so both grids draw the same planes and the cell size does not enter:
+    - A tread is as high as the highest ground within 1.95 m of the lane's middle, and its bank is read at 2.25 m. On a lane straight down the slope the low side is 4.2 m x 0.12 = 0.50 m deep, plus 0.08 m of fall along the tread. A lane that winds down has more. The test counts a side from 0.45 m. The high side stays shallow.
+    - Seeds 1 and 2 hold 16 and 22 deep treads at 11 m cells, against 8 and 5 before.
+    - A model of the lane, the treads and the ground's roughness, without a world, gives at least 14 deep treads in each of 200 layouts at 11 m cells and at least 12 at 5.6 m. The test itself has not run at 5.6 m yet.
+    - The box brings its own hamlet: the one of the content with a straight lane of 40 m. With the content's bent lane of 24 m, six trial slopes left 0 to 10 deep treads a seed.
 - A box over the same ground has four times the cells. The delta trial took 2.5 to 2.7 times as long and 3.2 to 3.8 times the memory.
 - The minis at 90 m and 45 m cells keep their cost: they stand for the 256 and 512 worlds that the seeds used.

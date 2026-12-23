@@ -55,7 +55,10 @@ namespace Stabby.Game
 
         readonly Layer[] layers = { new Layer("FarShade", ""), new Layer("FarReach", "2") };
         byte* forest;
-        ulong forestPin;
+        float* forestTable;
+        int4 forestTiles;
+        int forestN;
+        ulong forestPin, tablePin;
         Light light;
         JobHandle job;
         Layer running;
@@ -73,7 +76,14 @@ namespace Stabby.Game
         {
             job.Complete();
             foreach (var l in layers) l.Dispose();
-            if (forest != null) UnsafeUtility.ReleaseGCObject(forestPin);
+            Release();
+        }
+
+        void Release()
+        {
+            if (forest == null) return;
+            UnsafeUtility.ReleaseGCObject(forestPin);
+            UnsafeUtility.ReleaseGCObject(tablePin);
         }
 
         void Forest()
@@ -82,8 +92,12 @@ namespace Stabby.Game
             var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
             if (lib == null) return;
             lib.CanopyHeights(out broadM, out needleM);
-            if (forest != null) UnsafeUtility.ReleaseGCObject(forestPin);
-            forest = (byte*)UnsafeUtility.PinGCArrayAndGetDataAddress(TerrainLook.Canopy, out forestPin);
+            Release();
+            var canopy = TerrainLook.Canopy;
+            forest = (byte*)UnsafeUtility.PinGCArrayAndGetDataAddress(canopy.Atlas, out forestPin);
+            forestTable = (float*)UnsafeUtility.PinGCArrayAndGetDataAddress(canopy.Tiles.Table, out tablePin);
+            forestTiles = new int4(canopy.Tiles.Tile, canopy.Tiles.Across, canopy.Tiles.Per, canopy.Tiles.Side);
+            forestN = canopy.Tiles.N;
             forestBuild = TerrainLook.ForestBuilds;
         }
 
@@ -155,7 +169,9 @@ namespace Stabby.Game
             {
                 Ground = SystemAPI.GetSingleton<Ground>(),
                 Forest = forest,
-                ForestN = forest != null ? TerrainLook.ForestN : 0,
+                ForestTable = forestTable,
+                ForestTiles = forestTiles,
+                ForestN = forestN,
                 ForestInv = TerrainLook.ForestCellM > 0 ? 1f / TerrainLook.ForestCellM : 0,
                 BroadM = broadM,
                 NeedleM = needleM,
@@ -177,6 +193,8 @@ namespace Stabby.Game
     {
         public Ground Ground;
         [NativeDisableUnsafePtrRestriction] public byte* Forest;
+        [NativeDisableUnsafePtrRestriction] public float* ForestTable;
+        public int4 ForestTiles;
         public int ForestN;
         public float ForestInv, BroadM, NeedleM, Cell, Drop;
         public float2 Centre, U, V;
@@ -193,9 +211,10 @@ namespace Stabby.Game
             float h = math.lerp(math.lerp(g.Height[i], g.Height[i + 1], f.x), math.lerp(g.Height[i + n], g.Height[i + n + 1], f.x), f.y);
             h = math.max(0, h);
             if (ForestN <= 0) return h;
-            int2 t = math.clamp((int2)math.round(p * ForestInv), 0, ForestN - 1);
-            int k = (t.y * ForestN + t.x) * 2;
-            float b = Forest[k], e = Forest[k + 1], cover = (b + e) / 255f;
+            float2 t = math.round(p * ForestInv);
+            float k = ForestTable[TerrainLook.CoverTile(ref t.x, ref t.y, ForestN, ForestTiles.x, ForestTiles.y)];
+            int at = k < 0.5f ? 0 : 4 * TerrainLook.CoverTexel(k, t.x, t.y, ForestTiles.x, ForestTiles.z, ForestTiles.w, out _, out _);
+            float b = k < 0.5f ? (int)-k & 255 : Forest[at], e = k < 0.5f ? (int)-k >> 8 & 255 : Forest[at + 1], cover = (b + e) / 255f;
             return cover <= 0 ? h : h + (b * BroadM + e * NeedleM) / (b + e) * math.saturate(cover * 2);
         }
 
