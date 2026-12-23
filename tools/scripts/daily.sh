@@ -7,6 +7,7 @@
 # except those the 256 and 512 worlds have never held (big), which only a game-size sweep shows.
 # Its sweeps write main's violation list (tools/Stabby.Cache/MainList.cs):
 # a violation main did not have before fails once, and every known one is listed each day until it is fixed.
+# Prints the tidy.sh summary line: merged lane worktrees and branches still on disk, and free space.
 . "$(dirname "$0")/env.sh"; cd "$ROOT"
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; tree="$common/stabby-daily"; last="$common/stabby-daily-pass"
 csv="$common/stabby-timings.csv"
@@ -53,6 +54,7 @@ awk -F, -v ram="$(awk '/^MemTotal/ { print $2 / 1048576 }' /proc/meminfo)" -v f=
     if (2 * top + ram * f > ram) printf "HEADROOM WARN: two %s jobs (2 x %.1f GB) plus %.1f GB headroom exceed %.0f GB RAM; adjust the slot rule or test memory\n", tk, top, ram * f, ram }' "$common/stabby-checks.csv"
 [ -f "$tree/tools/Stabby.Cache/MainList.cs" ] && (cd "$tree" && bash tools/scripts/slot.sh dotnet run --project tools/Stabby.Cli -c Release --no-build -- known --refresh 1)
 [ -f "$tree/tools/scripts/footprint-daily.sh" ] && (cd "$tree" && bash tools/scripts/footprint-daily.sh "$sha")
+[ -f "$tree/tools/scripts/tidy.sh" ] && bash "$tree/tools/scripts/tidy.sh" | tail -1
 case "$(gh run list -b main -L 1 --json conclusion -q '.[0].conclusion' 2> /dev/null)" in cancelled) echo "ci: ci-cancelled" ;; failure) echo "ci: world-check" ;; esac
 if [ $rc = 0 ]; then echo "$sha" > "$last"; echo "DAILY PASS $sha"
 else
