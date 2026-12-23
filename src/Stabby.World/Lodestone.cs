@@ -76,7 +76,7 @@ namespace Stabby.World
             int i = Cell(z) * n + Cell(x);
             if (w.Sea[i] || w.Water.Lake(i) >= 0) return float.MinValue;
             float woods = Woods(x, z);
-            if (woods > LodeWoods || RiverGap(x, z) < LodeRiverM) return float.MinValue;
+            if (woods > LodeWoods || RiverGap(x, z, LodeRiverM) < LodeRiverM) return float.MinValue;
             float y = GroundAt(detail, cm, x, z), rise = 0, dev = 0;
             for (int k = 0; k < 8; k++)
             {

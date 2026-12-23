@@ -214,7 +214,9 @@ namespace Stabby.World
         public const float CaveColumnGapMinM = 2.4f, CaveColumnGapMaxM = 8f, CaveColumnEmbedM = 0.4f, CaveDripPerHundredM = 10f, CaveDripSurveyM = 150f;
 
         [ThreadStatic] static List<float> caveSeenX, caveSeenZ;
+        const float CaveRockM = 16f;
         [ThreadStatic] static FeatureEdit[] caveRock;
+        [ThreadStatic] static List<int> caveRockIds;
 
         public static bool IsCave(ObjectDef def) => def.Placement.Cave > 0;
 
@@ -237,13 +239,13 @@ namespace Stabby.World
 
         EditSlice RockAt(float x, float z)
         {
-            int gx = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(x / cm))), gz = Math.Max(0, Math.Min(n - 1, (int)Math.Floor(z / cm)));
-            int i = gz * n + gx, from = blockStart[i], to = blockStart[i + 1];
+            var ids = caveRockIds ??= new List<int>();
+            EditBins.Near(x - CaveRockM, z - CaveRockM, x + CaveRockM, z + CaveRockM, ids);
             var buf = caveRock;
-            if (buf == null || buf.Length < to - from) caveRock = buf = new FeatureEdit[Math.Max(64, to - from)];
+            if (buf == null || buf.Length < ids.Count) caveRock = buf = new FeatureEdit[Math.Max(64, ids.Count)];
             int count = 0;
-            for (int k = from; k < to; k++)
-                if (blockItems[k] < 0) buf[count++] = solid[~blockItems[k]];
+            foreach (int e in ids)
+                if (Bulk(EditBins.Edits[e])) buf[count++] = EditBins.Edits[e];
             return new EditSlice { Items = buf, N = count };
         }
 

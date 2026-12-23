@@ -246,9 +246,9 @@ namespace Stabby.World
                     float g = RoadSide(x, z, out float qx, out float qz);
                     if (g == float.MaxValue || g > off + TollSlackM || x < 0 || z < 0 || x >= worldM || z >= worldM) continue;
                     if (OnRoad(x, z, front) || InTownGround(x, z, r, true) || InCrater(x, z, r)) continue;
-                    int gx = Cell(x), gz = Cell(z), i = gz * n + gx;
+                    int gx = Cell(x), gz = Cell(z);
                     float y = GroundAt(detail, cm, x, z);
-                    if (!Clear(i, gx, gz, x, y, z, r, false)) continue;
+                    if (!Clear(gx, gz, x, y, z, r, false)) continue;
                     float s = SlopeStepM;
                     float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
                     float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);

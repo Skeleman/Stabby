@@ -37,7 +37,7 @@ namespace Stabby.World
                     float px = x + ux * (r + ObjectField.BogLipM), pz = z + uz * (r + ObjectField.BogLipM);
                     if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) { e.Add(at + " reaches past the world edge"); return; }
                     int i = Math.Min(n - 1, (int)(pz / cm + 0.5f)) * n + Math.Min(n - 1, (int)(px / cm + 0.5f));
-                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz) <= 0) { e.Add(at + " stands in open water"); return; }
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz, 0) <= 0) { e.Add(at + " stands in open water"); return; }
                 }
             }
         }
@@ -61,7 +61,7 @@ namespace Stabby.World
                     float px = x + ux * (r + ObjectField.BogLipM), pz = z + uz * (r + ObjectField.BogLipM);
                     if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) { e.Add(at + " reaches past the world edge"); return; }
                     int i = Math.Min(n - 1, (int)(pz / cm + 0.5f)) * n + Math.Min(n - 1, (int)(px / cm + 0.5f));
-                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz) <= 0) { e.Add(at + " stands in open water"); return; }
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz, 0) <= 0) { e.Add(at + " stands in open water"); return; }
                     if (!field.SandAt(px, pz)) { e.Add(at + " lies off sand-coated ground"); return; }
                 }
                 float span = field.RimSpan(x, z, r);
