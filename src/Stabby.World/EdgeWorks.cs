@@ -343,15 +343,13 @@ namespace Stabby.World
             int own = e.PadRoad ? (int)e.P - 1 : -1;
             int gx = (int)Math.Floor(x / cm), gz = (int)Math.Floor(z / cm);
             if (gx < 0 || gz < 0 || gx >= n || gz >= n) return true;
-            for (int cz = Math.Max(0, gz - 1); cz <= Math.Min(n - 1, gz + 1); cz++)
-                for (int cx = Math.Max(0, gx - 1); cx <= Math.Min(n - 1, gx + 1); cx++)
-                    for (int i = cz * n + cx, j = roadStart[i]; j < roadStart[i + 1]; j++)
-                    {
-                        if (roadItems[j] == own) continue;
-                        var o = segs[roadItems[j]];
-                        float r = o.HalfWidth + clear;
-                        if (o.Kind != RoadSegment.Tunnel && PointSegment2(x, z, o.X0, o.Z0, o.X1, o.Z1) < r * r) return true;
-                    }
+            foreach (int k in RoadsNear(x, z, clear))
+            {
+                if (k == own) continue;
+                var o = segs[k];
+                float r = o.HalfWidth + clear;
+                if (o.Kind != RoadSegment.Tunnel && PointSegment2(x, z, o.X0, o.Z0, o.X1, o.Z1) < r * r) return true;
+            }
             return false;
         }
 

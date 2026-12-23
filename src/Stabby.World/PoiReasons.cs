@@ -20,7 +20,7 @@ namespace Stabby.World
         void NeedFields()
         {
             if (toRoad != null) return;
-            builder.Roads();
+            var roads = builder.Roads();
             townMines ??= MineMouths();
             int cells = n * n;
             var water = new bool[cells];
@@ -31,7 +31,14 @@ namespace Stabby.World
             {
                 water[i] = !((hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
                 sea[i] = !w.Sea[i];
-                road[i] = roadStart[i + 1] <= roadStart[i];
+                road[i] = true;
+            }
+            foreach (var s in roads)
+            {
+                var box = RoadBox(s);
+                int x0 = Math.Max(0, (int)Math.Floor(box.X0 / cm)), x1 = Math.Min(n - 1, (int)Math.Ceiling(box.X1 / cm)), z1 = Math.Min(n - 1, (int)Math.Ceiling(box.Z1 / cm));
+                for (int gz = Math.Max(0, (int)Math.Floor(box.Z0 / cm)); gz <= z1; gz++)
+                    for (int gx = x0; gx <= x1; gx++) road[gz * n + gx] = false;
             }
             var a = WorldSketch.CoastDistance(n, water);
             var b = WorldSketch.CoastDistance(n, sea);
