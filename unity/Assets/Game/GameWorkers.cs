@@ -18,8 +18,8 @@ namespace Stabby.Game
 
         static readonly ConcurrentQueue<BlobAssetReference<GroundData>> retired = new ConcurrentQueue<BlobAssetReference<GroundData>>();
         static ThreadPriority priority;
-        static float longestMs, readyAt;
-        static int jobs = math.max(1, System.Environment.ProcessorCount - 1), poolBusy, cuts, reports;
+        static float longestMs, spentMs, readyAt;
+        static int jobs = math.max(1, System.Environment.ProcessorCount - 1), poolBusy, cuts, reports, frames, slow;
 
         public static int Count { get; private set; } = jobs;
 
@@ -28,7 +28,7 @@ namespace Stabby.Game
         {
             jobs = math.max(1, JobsUtility.JobWorkerCount);
             int own = math.max(1, jobs - 1);
-            priority = ThreadPriority.Lowest;
+            priority = ThreadPriority.Normal;
             foreach (var part in (GraphicsSwitches.Arg("workers", "STABBY_WORKERS") ?? "").Split(','))
                 if (int.TryParse(part, out int n)) own = math.clamp(n, 0, 64);
                 else if (System.Enum.TryParse(part, true, out ThreadPriority p) && p <= ThreadPriority.Normal) priority = p;
@@ -67,6 +67,9 @@ namespace Stabby.Game
         [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
         public static void Frame(float ms)
         {
+            frames++;
+            spentMs += ms;
+            if (ms > 33f) slow++;
             longestMs = math.max(longestMs, ms);
             ThreadPool.GetMaxThreads(out int all, out _);
             ThreadPool.GetAvailableThreads(out int free, out _);
@@ -86,11 +89,11 @@ namespace Stabby.Game
             if (Workers.Own == null) return;
             var kinds = Workers.Own.Drain(out int atOnce).OrderByDescending(e => e.Value.Ticks).ToList();
             double s = 1.0 / Stopwatch.Frequency;
-            string text = $"workers {when}: {(Workers.Own.Count > 0 ? $"{Workers.Own.Count} own threads at {priority}" : "no own threads")}, {kinds.Sum(e => e.Value.Ticks) * s:F1} thread s in {kinds.Sum(e => e.Value.Pieces)} pieces, at most {atOnce} at once, {kinds.Sum(e => e.Value.Waits)} waits, chunk builds held back in {cuts} frames; .NET pool at most {poolBusy} threads busy; longest frame {longestMs:F0} ms";
+            string text = $"workers {when}: {(Workers.Own.Count > 0 ? $"{Workers.Own.Count} own threads at {priority}" : "no own threads")}, {kinds.Sum(e => e.Value.Ticks) * s:F1} thread s in {kinds.Sum(e => e.Value.Pieces)} pieces, at most {atOnce} at once, {kinds.Sum(e => e.Value.Waits)} waits, chunk builds held back in {cuts} frames; .NET pool at most {poolBusy} threads busy; {frames} frames, average {spentMs / math.max(1, frames):F2} ms, {slow} over 33 ms, longest {longestMs:F0} ms";
             foreach (var (name, t) in kinds.Select(e => (e.Key, e.Value)))
                 text += $"\n  {name}: {t.Ticks * s:F2} thread s, {t.Starts} runs, {t.Pieces} pieces, longest {t.Longest * s:F2} s, {t.Waits} waits, {t.WaitTicks * s:F2} s in all, longest {t.LongestWait * s:F2} s";
             Debug.Log(text);
-            (longestMs, poolBusy, cuts) = (0, 0, 0);
+            (longestMs, spentMs, frames, slow, poolBusy, cuts) = (0, 0, 0, 0, 0, 0);
         }
     }
 }
