@@ -86,9 +86,9 @@ namespace Stabby.Game
             if (Workers.Own == null) return;
             var kinds = Workers.Own.Drain(out int atOnce).OrderByDescending(e => e.Value.Ticks).ToList();
             double s = 1.0 / Stopwatch.Frequency;
-            string text = $"workers {when}: {(Workers.Own.Count > 0 ? $"{Workers.Own.Count} own threads at {priority}" : "no own threads")}, {kinds.Sum(e => e.Value.Ticks) * s:F1} core s in {kinds.Sum(e => e.Value.Pieces)} pieces, at most {atOnce} at once, {kinds.Sum(e => e.Value.Waits)} waits, chunk builds held back in {cuts} frames; .NET pool at most {poolBusy} threads busy; longest frame {longestMs:F0} ms";
+            string text = $"workers {when}: {(Workers.Own.Count > 0 ? $"{Workers.Own.Count} own threads at {priority}" : "no own threads")}, {kinds.Sum(e => e.Value.Ticks) * s:F1} thread s in {kinds.Sum(e => e.Value.Pieces)} pieces, at most {atOnce} at once, {kinds.Sum(e => e.Value.Waits)} waits, chunk builds held back in {cuts} frames; .NET pool at most {poolBusy} threads busy; longest frame {longestMs:F0} ms";
             foreach (var (name, t) in kinds.Select(e => (e.Key, e.Value)))
-                text += $"\n  {name}: {t.Ticks * s:F2} core s, {t.Starts} runs, {t.Pieces} pieces, longest {t.Longest * s:F2} s, {t.Waits} waits, {t.WaitTicks * s:F2} s in all, longest {t.LongestWait * s:F2} s";
+                text += $"\n  {name}: {t.Ticks * s:F2} thread s, {t.Starts} runs, {t.Pieces} pieces, longest {t.Longest * s:F2} s, {t.Waits} waits, {t.WaitTicks * s:F2} s in all, longest {t.LongestWait * s:F2} s";
             Debug.Log(text);
             (longestMs, poolBusy, cuts) = (0, 0, 0);
         }
