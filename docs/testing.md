@@ -109,14 +109,13 @@ to commit around a violation.
 Pick the first of these that shows the fact:
 
 1. `Sandbox`: authored ground without erosion, a few hundred metres to 3 km
-   across, built in well under a second.
+   across. Most build in under a second, the cave mounds in two or three.
 2. `Mini`: a small world from an authored sketch, run through every real stage.
    The sketch sets land, lift, rain and regions, never the finished feature.
    Share a preset; each builds once per run. A test that reads no objects takes
    `Mini.Ground`, which stops before anything is placed. `Mini.With` tries four
    seeds of one recipe and fails with "PRECONDITION UNMET" when none holds the
-   feature.
-   Its condition names the feature, never the test's own assertion.
+   feature. Its condition names the feature, never the test's own assertion.
 3. `TestWorlds.Default`: when the fact is about what generation makes by
    itself, a saved and reloaded world, or the cache.
 4. A `Want` and its pin: when only a searched seed shows it. Say why in the
@@ -130,7 +129,9 @@ failing test. The sweep prints "features found in N of M seeds" and the daily
 adds a FEATURE WARN line for a feature that no swept seed holds. The daily's 256
 and 512 worlds have never held a cave bridge, a cave hall or its pool, a sunken
 temple or a crossroads town, so `daily.sh` leaves those out; a game-size sweep
-shows them. A new feature kind gets its line in `WorldChecks.TallyFeatures`.
+shows them. New discoveries, edit shapes, cave classes and creatures join that
+list by themselves; any other feature needs a line in
+`WorldChecks.TallyFeatures`.
 
 ## Seed pins
 
