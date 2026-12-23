@@ -143,9 +143,10 @@ namespace Stabby.World
             return (Math.Max(fit.Least, fit.Hi - PadCapM + PlotCapSlackM), Math.Min(fit.Most, fit.Lo + PadCapM - PlotCapSlackM));
         }
 
-        public int Neighbours(TownPlan plan)
+        public int Neighbours(TownPlan plan) => Neighbours(BuildingPlots(plan));
+
+        static int Neighbours(FeatureEdit[] plots)
         {
-            var plots = BuildingPlots(plan);
             int shared = 0;
             foreach (var a in plots)
                 foreach (var b in plots)
@@ -272,14 +273,15 @@ namespace Stabby.World
 
         TownPlan Rowed(TownPlan plan, Func<int, TownPlan> lay, Func<TownPlan, bool> fits)
         {
+            int Joined(TownPlan p) => p.AllPlotted ? Neighbours(p.Plots) : Neighbours(p);
             var best = plan;
-            int homes = Homes(plan), shared = Math.Max(RowShares, Neighbours(plan));
+            int homes = Homes(plan), shared = Math.Max(RowShares, Joined(plan));
             float metres = LaneMetres(plan), most = 0;
             for (int draw = 1; draw <= RowDraws; draw++)
             {
                 var rows = lay(draw);
                 if (rows == null || !fits(rows)) continue;
-                int held = Homes(rows), joined = Neighbours(rows);
+                int held = Homes(rows), joined = Joined(rows);
                 float run = LaneMetres(rows), score = (held + joined) * (held + joined) / run;
                 if (held < homes || joined < shared || held * metres < homes * run || score <= most) continue;
                 best = rows; most = score;

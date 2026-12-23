@@ -25,6 +25,7 @@ namespace Stabby.World
         internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
 
         public bool Rows { get; internal set; }
+        internal bool AllPlotted;
 
         public const int Rays = 16;
         public float[] Edge;
@@ -581,7 +582,7 @@ namespace Stabby.World
             Quarters(p);
             SiteRoles(p);
             p.Plots = BuildingPlots(p);
-            DropUnplotted(p);
+            p.AllPlotted = !DropUnplotted(p);
             return p;
         }
 
