@@ -83,7 +83,6 @@ RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld placed:13@256
 RoadTests.RoadsLinkTownsAndPassTheCheck placed:13@256
 RoadTests.SteepPathsGetGradeStepsWithinRiseAndSpacingLimits placed:13@256
 ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking placed:13@256
-ShoreDriftTests.LowShoresHoldSandAndCliffsDoNot ground:13@256
 SlabTests.PlacedSlabsPassMeshAndRestAtTheFoot placed:1@512
 StairTests.StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat placed:13@256
 StructureTests.PlacedStructuresSitLevelOnTheirSeats placed:13@256

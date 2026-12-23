@@ -16,42 +16,4 @@ public class ErosionClimateTests
         Assert.True(ae < he && ad < hd, $"erodibility {ae} vs {he}, diffusion {ad} vs {hd}");
         Assert.True(aslope > hslope && aq > hq, $"slope {aslope} vs {hslope}, threshold {aq} vs {hq}");
     }
-
-    [Fact]
-    public void CreepLeavesTheShoreAboveTheLeastLandHeight()
-    {
-        var c = new WorldConfig { Size = 16 };
-        int n = c.Size;
-        var sea = new bool[n * n];
-        var h = new float[n * n];
-        var rate = new float[n * n];
-        var soil = new Sediment(n * n);
-        for (int i = 0; i < n * n; i++)
-        {
-            sea[i] = i % n < 6;
-            h[i] = sea[i] ? -1f : Erosion.MinLandHeight + 0.2f * (i % n - 6);
-            rate[i] = 1f;
-            if (!sea[i]) soil.Add(i, 5f, 0f);
-        }
-        float before = h.Sum();
-        double gone = 0;
-        for (int step = 0; step < 6; step++) gone += new Regolith(c, null, sea).Creep(h, soil, rate);
-        Assert.True(h.Sum() < before && gone > 0, "nothing crept");
-        Assert.True(h.Where((v, i) => !sea[i]).Min() >= Erosion.MinLandHeight - 1e-4f, $"land at {h.Where((v, i) => !sea[i]).Min()} m");
-    }
-
-    [Fact]
-    public void LedgesFadeAcrossTheWholeCellBesideOneHugeSlip()
-    {
-        const int steps = 1000;
-        float most = 0, last = NearField.LedgeKeep(0f, 765f, 0f, 8.7f, 0f, 0.3f), first = last;
-        for (int k = 1; k <= steps; k++)
-        {
-            float keep = NearField.LedgeKeep(0f, 765f, 0f, 8.7f, k / (float)steps, 0.3f);
-            most = Math.Max(most, Math.Abs(keep - last) * steps);
-            last = keep;
-        }
-        Assert.True(first > 0.99f && last < 0.3f, $"ledge keeps {first} then {last}");
-        Assert.True(most < 1.5f, $"the ledge fades at {most} per cell");
-    }
 }

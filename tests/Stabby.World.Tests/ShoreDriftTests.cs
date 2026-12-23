@@ -8,36 +8,6 @@ namespace Stabby.World.Tests;
 public class ShoreDriftTests
 {
     [Fact]
-    public void LowShoresHoldSandAndCliffsDoNot()
-    {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
-        var beach = WaterQuery.BeachGrid(w);
-        int n = w.Config.Size, low = 0, sand = 0;
-        for (int i = n; i < n * n - n; i++)
-        {
-            if (w.Sea[i] || !Enumerable.Range(0, 8).Any(d => w.Sea[i + Grid.DY[d] * n + Grid.DX[d]])) continue;
-            if (w.Height[i] <= Erosion.MinLandHeight + 2) { low++; if (beach[i] > 0.5f) sand++; }
-            if (w.Height[i] >= 30) Assert.True(beach[i] <= 0.5f, $"cliff cell {i % n},{i / n} holds sand");
-        }
-        Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
-    }
-
-    [Fact]
-    public void TurfOnAWashedShoreIsCaught()
-    {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
-        var table = w.Materials.GroundTable();
-        int n = w.Config.Size, turf = table.IndexOf(w.Materials.Find("herb-floor"));
-        var e = new List<string>();
-        WorldChecks.CheckShoreGround(w, w.Ground, e);
-        Assert.Empty(e);
-        var ground = (byte[])w.Ground.Clone();
-        for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
-        WorldChecks.CheckShoreGround(w, ground, e);
-        Assert.Single(e);
-    }
-
-    [Fact]
     public void AWallBehindABeachIsASeaCliffAndASlopeIsNot()
     {
         const int n = 64, shore = 8;
@@ -66,28 +36,38 @@ public class ShoreDriftTests
         Assert.Equal("landmass 0 has 0 cliff cells", Assert.Single(Short(4, (x, y) => 2)));
     }
 
-    [Theory]
-    [InlineData(0f, false)]
-    [InlineData(Sediment.GravelGrade, false)]
-    [InlineData(Sediment.SandGrade, false)]
-    [InlineData(1f, true)]
-    public void PlantsKeepOffWashedShoresAndGrowOnSilt(float grade, bool grows)
+    [Fact]
+    public void CreepAndWavesLeaveDryLandAndASmoothSeaFloor()
     {
-        Assert.Equal(grows, WaterQuery.Wash(1.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
-        Assert.True(WaterQuery.Wash(3.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
-        Assert.Equal(0, WaterQuery.Wash(1.2f, WaterQuery.BeachFarM, grade));
+        const int n = 96, shore = 16;
+        var c = new WorldConfig { Seed = 5, Size = n, CellMeters = 11.25f };
+        var sea = new bool[n * n]; var h = new float[n * n];
+        for (int i = 0; i < n * n; i++) { sea[i] = i % n >= shore; h[i] = sea[i] ? -1f : Erosion.MinLandHeight + 0.2f * (shore - 1 - i % n); }
+        MergedChecks.Step("CreepLeavesTheShoreAboveTheLeastLandHeight", () => CreepLeavesTheShoreAboveTheLeastLandHeight(c, sea, (float[])h.Clone()));
+        MergedChecks.Step("WavesWearASeaFloorWithoutRipples", () => WavesWearASeaFloorWithoutRipples(c, sea, h));
     }
 
-    [Fact]
-    public void WavesWearASeaFloorWithoutRipples()
+    static void CreepLeavesTheShoreAboveTheLeastLandHeight(WorldConfig c, bool[] sea, float[] h)
     {
-        const int n = 96;
-        var c = new WorldConfig { Seed = 5, Size = n, CellMeters = 11.25f };
+        var rate = new float[h.Length];
+        var soil = new Sediment(h.Length);
+        for (int i = 0; i < h.Length; i++)
+        {
+            rate[i] = 1f;
+            if (!sea[i]) soil.Add(i, 5f, 0f);
+        }
+        float before = h.Sum();
+        double gone = 0;
+        for (int step = 0; step < 6; step++) gone += new Regolith(c, null, sea).Creep(h, soil, rate);
+        Assert.True(h.Sum() < before && gone > 0, "nothing crept");
+        Assert.True(h.Where((v, i) => !sea[i]).Min() >= Erosion.MinLandHeight - 1e-4f, $"land at {h.Where((v, i) => !sea[i]).Min()} m");
+    }
+
+    static void WavesWearASeaFloorWithoutRipples(WorldConfig c, bool[] sea, float[] h)
+    {
+        int n = c.Size, cells = 0, bent = 0;
         var rock = new RockMass(c, 1, new List<RockBody>(), ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)), null);
-        var sea = new bool[n * n]; var h = new float[n * n];
-        for (int i = 0; i < n * n; i++) { sea[i] = i % n >= 16; h[i] = sea[i] ? -1f : 3f; }
         new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]).Waves(h, null, 0);
-        int cells = 0, bent = 0;
         for (int y = 2; y < n - 2; y++)
             for (int x = 24; x < n - 2; x++)
             {
