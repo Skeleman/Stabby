@@ -274,8 +274,8 @@ namespace Stabby.World
         public List<ObjectKind> Kinds = new List<ObjectKind>();
         public List<ObjectDef> Objects = new List<ObjectDef>();
         public List<int> RetiredKeys = new List<int>();
-        int[] byKey;
-        int keyed = -1;
+        [NonSerialized] int[] byKey;
+        [NonSerialized] int keyed = -1;
         public TerrainViewDef Terrain = new TerrainViewDef();
         public FoliageDef Foliage = new FoliageDef();
         public QualityDef Quality = new QualityDef();
@@ -355,7 +355,7 @@ namespace Stabby.World
             return null;
         }
 
-        Dictionary<int, ObjectDef> emitters;
+        [NonSerialized] Dictionary<int, ObjectDef> emitters;
 
         public ObjectDef EmitterFor(int shape)
         {
