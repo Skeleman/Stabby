@@ -28,11 +28,11 @@ namespace Stabby.Game.Editor
                 }
                 if (map == null || TerrainLook.Canopy == null) { GameStatus.Lines["~groundprofiles"] = GameStatus.Failure = "groundprofiles: no map"; yield break; }
                 float cm = map.Config.CellMeters, fcm = TerrainLook.ForestCellM;
-                int n = map.Config.Size, fn = TerrainLook.ForestN;
+                int n = map.Config.Size, fn = TerrainLook.Canopy.Tiles.N;
                 float ForestAt(float x, float z)
                 {
-                    int i = Mathf.Clamp((int)(x / fcm), 0, fn - 1), k = Mathf.Clamp((int)(z / fcm), 0, fn - 1), b = 2 * (k * fn + i);
-                    return (TerrainLook.Canopy[b] + TerrainLook.Canopy[b + 1]) / 255f;
+                    int i = Mathf.Clamp((int)(x / fcm), 0, fn - 1), k = Mathf.Clamp((int)(z / fcm), 0, fn - 1);
+                    return TerrainLook.Canopy.At(i, k) / 255f;
                 }
                 var lines = new System.Collections.Generic.List<string>();
                 int Find(string name, System.Func<string, float, float, bool> want, float slopeLo, float slopeHi, System.Func<Vector3, Vector3, bool> ok = null, bool fromBelow = false)

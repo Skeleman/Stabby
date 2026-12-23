@@ -2,6 +2,7 @@
 #define STABBY_BIOME_FIELD
 
 #include "Assets/Viewer/Shaders/Organic.hlsl"
+#include "Assets/Viewer/Shaders/TileField.hlsl"
 
 TEXTURE2D(_StabbyBiome);
 TEXTURE2D(_StabbyStrataOff);
@@ -11,8 +12,11 @@ TEXTURE2D(_StabbyWaterAtlas);
 SAMPLER(sampler_StabbyWaterAtlas);
 float4 _StabbyWaterUV;
 TEXTURE2D(_StabbyForest);
-SAMPLER(sampler_StabbyForest);
-float4 _StabbyBiomeColors[32], _StabbyCoatUV;
+TEXTURE2D(_StabbyCanopyTable);
+TEXTURE2D(_StabbyCanopyAtlas);
+SAMPLER(sampler_StabbyCanopyAtlas);
+float4 _StabbyCanopyUV;
+float4 _StabbyBiomeColors[32], _StabbyTones[128], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64];
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
 
@@ -45,15 +49,9 @@ float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, f
 
 float TmStrataOff(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyStrataOff, sampler_StabbyStrataOff, uv, 0).r; }
 
-float TmBiomeSlot(int2 c) { return round(255 * LOAD_TEXTURE2D(_StabbyBiome, c).r); }
+uint TmBiomeCode(int2 c) { return (uint)round(255 * LOAD_TEXTURE2D(_StabbyBiome, c).r); }
 
-float2 TmTileUV(TEXTURE2D(table), float2 xz, float4 m, out float k)
-{
-    float2 g = clamp(xz * m.x, 0, m.y), t = floor(g / m.z);
-    k = LOAD_TEXTURE2D(table, (int2)t).r;
-    float s = max(k - 1, 0), q = floor(s / m.w);
-    return (float2(s - q * m.w, q) * (m.z + 1) + g - t * m.z + 0.5) / (m.w * (m.z + 1));
-}
+float TmBiomeSlot(int2 c) { return TmBiomeCode(c) & 31; }
 
 float2 TmWaterLevel(float2 xz)
 {
@@ -90,6 +88,15 @@ float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
 }
 
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
+
+float4 TmCanopy(float2 xz)
+{
+    float k;
+    float2 uv = TmTileUV(_StabbyCanopyTable, TmCoatUV(xz) - _StabbyCoatUV.y, _StabbyCanopyUV, k);
+    uint c = (uint)max(-k, 0);
+    if (k < 0.5) return float4(c & 255, c >> 8 & 255, c >> 16, 0) / 255;
+    return SAMPLE_TEXTURE2D_LOD(_StabbyCanopyAtlas, sampler_StabbyCanopyAtlas, uv, 0);
+}
 
 struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; };
 
