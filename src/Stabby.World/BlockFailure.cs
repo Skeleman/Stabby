@@ -15,6 +15,7 @@ namespace Stabby.World
         const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f, ShoalM = 500f;
         const float FacedGrade = 0.6f, RockShoreM = 3f, SettleShare = 0.5f, ShelfSandShare = 0.25f, FillEaseM = 10f;
         const int EdgeSplit = 5;
+        const float FlatDet = 0.01f;
         const float EdgeSpread = 1f, ShoreSpread = 1.5f;
 
         readonly WorldConfig c;
@@ -91,7 +92,7 @@ namespace Stabby.World
             var raise = new float[n * n];
             Parallel.For(1, n - 1, y =>
             {
-                var sum = new float[9]; var num = new int[9]; var lab = new int[9];
+                var sum = new float[9]; var num = new int[9]; var lab = new int[9]; var midX = new float[9]; var midY = new float[9];
                 for (int x = 1; x < n - 1; x++)
                 {
                     int i = y * n + x, kinds = 0;
@@ -106,10 +107,23 @@ namespace Stabby.World
                             float v = Level(from, j);
                             lo = Math.Min(lo, v); hi = Math.Max(hi, v);
                             while (k < kinds && lab[k] != l) k++;
-                            if (k == kinds) { lab[k] = l; sum[k] = 0; num[k] = 0; kinds++; }
-                            sum[k] += v; num[k]++;
+                            if (k == kinds) { lab[k] = l; sum[k] = 0; num[k] = 0; midX[k] = 0; midY[k] = 0; kinds++; }
+                            sum[k] += v; num[k]++; midX[k] += dx; midY[k] += dy;
                         }
                     if (kinds < 2 || hi - lo < MinDropM) continue;
+                    float xx = 0, xy = 0, yy = 0, xh = 0, yh = 0;
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int j = i + dy * n + dx, k = 0;
+                            if (sea[j]) continue;
+                            while (lab[k] != label[j]) k++;
+                            float ax = dx - midX[k] / num[k], ay = dy - midY[k] / num[k], rise = from[j] - sum[k] / num[k];
+                            xx += ax * ax; xy += ax * ay; yy += ay * ay; xh += ax * rise; yh += ay * rise;
+                        }
+                    float det = xx * yy - xy * xy, gx = det > FlatDet ? (xh * yy - yh * xy) / det : 0, gy = det > FlatDet ? (yh * xx - xh * xy) / det : 0;
+                    for (int k = 0; k < kinds; k++)
+                        if (lab[k] != -1) sum[k] = num[k] * Math.Max(lo, Math.Min(hi, (sum[k] - gx * midX[k] - gy * midY[k]) / num[k]));
                     float total = 0, spread = shore ? ShoreSpread : EdgeSpread;
                     int dry = 0;
                     for (int b = 0; b < EdgeSplit; b++)
@@ -706,6 +720,9 @@ namespace Stabby.World
             int x0 = Math.Max(1, fx - reach), x1 = Math.Min(n - 2, fx + reach), y0 = Math.Max(1, fy - reach), y1 = Math.Min(n - 2, fy + reach);
             float lo = h[f], hi = h[f] + Math.Max(0, under[b]);
             if (volume <= 0 || hi <= lo) return 0;
+            for (int y = y0; y <= y1; y++)
+                for (int x = x0; x <= x1; x++)
+                    if (!sea[y * n + x]) lo = Math.Min(lo, h[y * n + x] + drop * (float)Math.Sqrt((x - fx) * (x - fx) + (y - fy) * (y - fy)));
             if (Poured(h, fx, fy, x0, x1, y0, y1, hi, drop, false) > volume)
                 for (int it = 0; it < PourSteps; it++)
                 {
