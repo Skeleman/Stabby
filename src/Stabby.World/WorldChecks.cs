@@ -425,7 +425,7 @@ namespace Stabby.World
             var zones = w.Zones;
             int nb = w.BiomeIds.Length, M = Biomes.MaxVariants;
             var count = new int[nb * M];
-            for (int i = 0; i < w.Biome.Length; i++)
+            for (int i = 0; i < w.Biome.Cells; i++)
             {
                 int b = w.Biome[i], v = w.Variant[i];
                 if (b < 0)

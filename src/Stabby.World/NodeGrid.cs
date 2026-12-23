@@ -13,7 +13,7 @@ namespace Stabby.World
             M = (n - 1) / Stride + 1;
         }
 
-        public int Length => N * N;
+        public int Cells => N * N;
 
         public int Count => M * M;
 
@@ -82,7 +82,7 @@ namespace Stabby.World
 
         public NodeGrid(NodeLayout layout) { Layout = layout; Nodes = new T[layout.Count]; }
 
-        public int Length => Layout.Length;
+        public int Cells => Layout.Cells;
 
         public T this[int i] => Nodes[Layout.Nearest(i)];
     }
@@ -94,7 +94,7 @@ namespace Stabby.World
 
         public NodeField(NodeLayout layout) { Layout = layout; Nodes = new float[layout.Count]; }
 
-        public int Length => Layout.Length;
+        public int Cells => Layout.Cells;
 
         public float this[int i] => Layout.Stride == 1 ? Nodes[i] : At(i % Layout.N, i / Layout.N);
 

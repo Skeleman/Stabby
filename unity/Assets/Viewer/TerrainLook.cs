@@ -319,7 +319,7 @@ namespace Stabby.Viewer
         public static float3[] BaseColors(GeneratedWorld w, IReadOnlyList<BiomeDef> defs)
         {
             var l = w.Config.LookLayout;
-            var colors = new float3[l.Length];
+            var colors = new float3[l.Count];
             for (int j = 0; j < l.M; j++)
                 for (int k = 0; k < l.M; k++) colors[j * l.M + k] = BaseColor(w, defs, l.Stride * j * l.N + l.Stride * k);
             return colors;

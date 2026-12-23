@@ -100,7 +100,7 @@ public class PlantSoilTests
         var zones = w.Zones;
         int M = Biomes.MaxVariants, conifer = Array.IndexOf(zones, "temperate-forest/conifer") - b * M, meadow = Array.IndexOf(zones, "temperate-forest/meadow") - b * M;
         var hard = new double[4];
-        for (int i = 0; i < w.Biome.Length; i++)
+        for (int i = 0; i < w.Biome.Cells; i++)
         {
             if (w.Biome[i] != b) continue;
             bool acid = geo.Rock[i] == (byte)RockKind.Granite || geo.Rock[i] == (byte)RockKind.Sandstone;
@@ -110,7 +110,7 @@ public class PlantSoilTests
         double onAcid = hard[2] / Math.Max(1, hard[0]), offAcid = hard[3] / Math.Max(1, hard[1]);
         Console.WriteLine($"conifer on granite/sandstone {onAcid:P1} of {hard[0]}, elsewhere {offAcid:P1} of {hard[1]}");
         var fl = new double[4];
-        for (int i = 0; i < w.Biome.Length; i++)
+        for (int i = 0; i < w.Biome.Cells; i++)
         {
             if (w.Biome[i] != b) continue;
             int k = geo.Flood(i) > 0.5f ? 0 : 1;

@@ -90,12 +90,11 @@ Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in o
 | 1 | Object meshes | GPU | 389 | 389 | x1 | object definitions, built in code | no |
 | 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Larger than the drawn terrain |
 | 3 | Drawn terrain meshes | GPU | 249 | 248 | x1 | Height, Offsets, edits | derived |
-| 4 | Ground colours (`TerrainLookData.Colors`, 12 B a cell) | native | 50 | 201 | x4 | biome zones and the Sea mask, by palette | derived |
-| 5 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
-| 6 | WaterLevel texture | GPU | 34 | 134 | x4 | lake and river levels, seaCells | copy |
-| 7 | Biomes texture | GPU | 34 | 134 | x4 | biome nodes, Offsets | copy |
-| 8 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived. Far shade reads two of its four bytes from `TerrainLook.Canopy`, 8 and 34 |
-| 9 | Tones and Plume textures (each) | GPU | 17 | 67 | x4 | biome zones and Sea mask; river mouths | derived |
+| 4 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
+| 5 | WaterLevel texture | GPU | 34 | 134 | x4 | lake and river levels, seaCells | copy |
+| 6 | Biomes texture | GPU | 34 | 134 | x4 | biome nodes, Offsets | copy |
+| 7 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived. Far shade reads two of its four bytes from `TerrainLook.Canopy`, 8 and 34 |
+| 8 | Tones and Plume textures (each) | GPU | 17 | 67 | x4 | biome zones and Sea mask; river mouths | derived |
 
 Next, at 17 and 67 each: Height, Amp, Offset, Relief and Beach (native) and seaCells (managed). River piece lists are 7 and 45. Fixed: unpacked objects 47 beside their packed form 20.
 
@@ -107,6 +106,7 @@ Removed since the first measurement, at 2048 and 4096:
 | Two four-byte forest copies, now one two-byte field | managed and native | 25 | 101 |
 | `roadStart`, one int per cell, now in the shared 64 m index | managed | 16 | 67 |
 | `benchBins`, 16 m bins built on demand, now in the shared index | managed | 17 | not built in that run |
+| Ground colours (`TerrainLookData.Colors`), one slot per cell for one value per 45 m node; 3.1 at both sizes now | native, and as much managed during load | 47 | 198 |
 
 ### The second EditGrid
 
