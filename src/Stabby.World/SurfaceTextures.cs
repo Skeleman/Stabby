@@ -40,7 +40,7 @@ namespace Stabby.World
             var beds = BySlot(StonePatterns.Slots(lib), i => StonePatterns.Params(table[i].Ground.Stones, table[i].Id)).ToArray();
             var all = new List<SurfaceTexture> { new SurfaceTexture { Name = RockPatterns.Globals[0], Size = detail, Fill = (pixels, _, rows) => rows(detail, y => PatternRow(pixels(), 0, y, detail)) } };
             if (rocks.Length > 0)
-                all.Add(new SurfaceTexture { Name = "_StabbyRockComp", Size = rock, Slices = 2 * rocks.Length, Scratch = (RockPatterns.Globals.Length - 1) * RockPatterns.Size * RockPatterns.Size, Fill = (pixels, sources, rows) => Rocks(pixels, sources, rows, rock, rocks) });
+                all.Add(new SurfaceTexture { Name = "_StabbyRockComp", Size = rock, Slices = 2 * rocks.Length, Scratch = (RockPatterns.Globals.Length - 1) * detail * detail, Fill = (pixels, sources, rows) => Rocks(pixels, sources, rows, rock, detail, rocks) });
             if (beds.Length > 0)
                 all.Add(new SurfaceTexture { Name = "_StabbyStoneBed", Size = stone, Slices = 2 * beds.Length, Scratch = beds.Length * stone * stone, Fill = (pixels, heights, rows) => Stones(pixels, heights, rows, stone, beds) });
             return all;
@@ -54,16 +54,16 @@ namespace Stabby.World
             for (int x = 0; x < size; x++) pixels[o + x] = RockPatterns.Pixel(p, x, r, size);
         }
 
-        static void Rocks(PixelSpan pixels, PixelSpan sources, Action<int, Action<int>> rows, int size, float[][] rocks)
+        static void Rocks(PixelSpan pixels, PixelSpan sources, Action<int, Action<int>> rows, int size, int source, float[][] rocks)
         {
-            int ss = RockPatterns.Size, chain = RockPatterns.ChainLength(size);
-            rows((RockPatterns.Globals.Length - 1) * ss, y => PatternRow(sources(), 1, y, ss));
+            int chain = RockPatterns.ChainLength(size);
+            rows((RockPatterns.Globals.Length - 1) * source, y => PatternRow(sources(), 1, y, source));
             rows(2 * rocks.Length * size, i =>
             {
                 int slice = i / size, y = i % size;
                 var src = sources();
                 var dst = pixels().Slice(slice * chain + y * size, size);
-                for (int x = 0; x < size; x++) dst[x] = RockPatterns.Composite(src, rocks[slice / 2], (slice & 1) == 1, x, y, size);
+                for (int x = 0; x < size; x++) dst[x] = RockPatterns.Composite(src, rocks[slice / 2], (slice & 1) == 1, x, y, size, source);
             });
             Mips(pixels, rows, size, 2 * rocks.Length);
         }
