@@ -87,7 +87,7 @@ namespace Stabby.World
         public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
         public const float GateLo = 1.3f, GateHi = 2f;
         public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 4.5f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 2f, CrackGrade = 0.35f;
-        public const int GroupMost = 4;
+        public const int GroupMost = 4, RangeSteps = 6;
         public const float ShutBase = 0.25f, ShutSpread = 0.5f;
         public const float Jitter = 0.35f, Tilt = 0.5f, EdgeGrade = 1f, WearShare = 0.5f, BorderM = 5f, FlatLo = 0.05f, FlatHi = 0.25f;
         public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
@@ -164,10 +164,28 @@ namespace Stabby.World
                     e.BackHi |= (ulong)(uint)Borders(rw, body, formation, t, u, tiles, tm) << BordersAt;
                     e.Ay = lo - Most;
                     e.By = hi + Most;
-                    if (rw.BedsAt > 0 && e.Bed > 0f) Contacts(ref e, rw, fractures.Slice(rw.BedsAt), lo, hi);
+                    if (rw.BedsAt > 0 && e.Bed > 0f)
+                    {
+                        Range(columns, s, ex0, ez0, tm, out lo, out hi);
+                        Contacts(ref e, rw, fractures.Slice(rw.BedsAt), lo, hi);
+                    }
                     into[count++] = e;
                 }
             return count;
+        }
+
+        static void Range<TCols>(TCols columns, float s, float x0, float z0, float tm, out float lo, out float hi)
+            where TCols : struct, IColumnField
+        {
+            lo = float.MaxValue;
+            hi = float.MinValue;
+            for (int b = 0; b <= RangeSteps; b++)
+                for (int a = 0; a <= RangeSteps; a++)
+                {
+                    float h = columns.Height((int)Math.Round((x0 + a * tm / RangeSteps) / s), (int)Math.Round((z0 + b * tm / RangeSteps) / s));
+                    lo = Math.Min(lo, h);
+                    hi = Math.Max(hi, h);
+                }
         }
 
         public static FeatureEdit Edit(in ReliefWorld rw, int body, ReadOnlySpan<float> f, ReadOnlySpan<float> offsets, float x0, float z0, float x1, float z1, float s)

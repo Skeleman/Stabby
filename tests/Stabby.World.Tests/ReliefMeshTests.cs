@@ -175,12 +175,26 @@ public class ReliefMeshTests
     [InlineData(9f, 0.5f)]
     public void ReliefOnASteepWallMeshesClosed(float grade, float s)
     {
+        Closed(grade, s, World, Fractures);
+        var rock = Banded(out var world);
+        for (int k = 0; k < 6; k++)
+            for (int side = 0; side < 2; side++) rock[world.BedsAt + k * RockRelief.BedFloats + side] += 100f;
+        world.CellM = world.TexelM = world.TileM = 11.25f;
+        for (uint seed = 77u; seed < 81u; seed++)
+        {
+            world.BodySeed = seed;
+            Closed(grade, s, world, rock);
+        }
+    }
+
+    static void Closed(float grade, float s, in ReliefWorld world, float[] rock)
+    {
         var uses = new Dictionary<((float, float, float), (float, float, float)), int>();
         int bad = 0;
         for (int cz = 0; cz < Side; cz++)
             for (int cx = 0; cx < Side; cx++)
             {
-                var b = Mesh(grade, s, cx, cz);
+                var b = Mesh(grade, s, cx, cz, world, rock);
                 int count = b.Verts.Count / 6;
                 (float, float, float) P(int v) => (b.Verts[6 * v], b.Verts[6 * v + 1], b.Verts[6 * v + 2]);
                 for (int t = 0; t < b.Tris.Count; t += 3)
@@ -197,7 +211,7 @@ public class ReliefMeshTests
         float lo = 2f * s, hi = Side * Cells * s - 2f * s;
         bool In((float X, float Y, float Z) p) => p.X > lo && p.X < hi && p.Z > lo && p.Z < hi;
         var open = uses.Where(e => e.Value == 1 && In(e.Key.Item1) && In(e.Key.Item2)).Select(e => e.Key.Item1).ToList();
-        Assert.True(bad == 0 && open.Count == 0, $"{bad} triangles name a missing vertex, {open.Count} open edges, first at {(open.Count > 0 ? open[0].ToString() : "-")}");
+        Assert.True(bad == 0 && open.Count == 0, $"tile {world.TileM} m, seed {world.BodySeed}: {bad} triangles name a missing vertex, {open.Count} open edges, first at {(open.Count > 0 ? open[0].ToString() : "-")}");
     }
 
     [Theory]

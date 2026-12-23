@@ -71,7 +71,7 @@ static partial class ReliefBench
     struct Timed
     {
         public int Level, Relief, Base, VertsBefore, VertsAfter;
-        public double MsBefore, MsAfter;
+        public double MsBefore, MsAfter, MsList;
         public float X0, Z0;
     }
 
@@ -87,6 +87,8 @@ static partial class ReliefBench
         var before = new EditArray { Items = meshed.ToArray() };
         var after = new EditArray { Items = relief.Concat(meshed).ToArray() };
         var t = new Timed { Level = level, Relief = relief.Length, Base = meshed.Count, X0 = x0, Z0 = z0 };
+        var into = new FeatureEdit[4096];
+        t.MsList = Best(reps, () => RockRelief.Chunk(cols, s, c.X0 - 1, c.Z0 - 1, c.Cells + 2, u.Rw, u.Body, u.Formation, u.Offsets, u.Fractures, into), out _);
         t.MsBefore = Best(reps, () => { var f = new NetsBuffers(); if (before.Count > 0) SurfaceNets.Edited(cols, before, c, ref f); else SurfaceNets.Heightfield(cols, c, ref f); return f.Verts.Count / 6; }, out t.VertsBefore);
         t.MsAfter = Best(reps, () => { var f = new NetsBuffers(); if (after.Count > 0) SurfaceNets.Edited(cols, after, c, ref f); else SurfaceNets.Heightfield(cols, c, ref f); return f.Verts.Count / 6; }, out t.VertsAfter);
         return t;
@@ -194,7 +196,7 @@ static partial class ReliefBench
                 var steep = lv.Where(t => t.Relief > 0).ToList();
                 var flatc = lv.Where(t => t.Relief == 0).ToList();
                 string Ms(IEnumerable<Timed> q, Func<Timed, double> m) => q.Any() ? $"{q.Average(m):F2}" : "-";
-                say($"  level {level}: {lv.Count} chunks, relief {steep.Count} (fast path before {steep.Count(t => t.Base == 0)}); steep ms before/after {Ms(steep, t => t.MsBefore)}/{Ms(steep, t => t.MsAfter)}, verts {Ms(steep, t => t.VertsBefore)}/{Ms(steep, t => t.VertsAfter)}; other ms {Ms(flatc, t => t.MsBefore)}/{Ms(flatc, t => t.MsAfter)}, mesh changed {flatc.Count(t => t.VertsBefore != t.VertsAfter)}");
+                say($"  level {level}: {lv.Count} chunks, relief {steep.Count} (fast path before {steep.Count(t => t.Base == 0)}); steep ms before/after {Ms(steep, t => t.MsBefore)}/{Ms(steep, t => t.MsAfter)}, verts {Ms(steep, t => t.VertsBefore)}/{Ms(steep, t => t.VertsAfter)}; other ms {Ms(flatc, t => t.MsBefore)}/{Ms(flatc, t => t.MsAfter)}, mesh changed {flatc.Count(t => t.VertsBefore != t.VertsAfter)}; tile list ms steep/other {(steep.Count > 0 ? steep.Average(t => t.MsList) : 0):F3}/{(flatc.Count > 0 ? flatc.Average(t => t.MsList) : 0):F3}");
             }
             var seen = new HashSet<(int, float, float)>();
             foreach (var c in Ring(hx, hz, most)) seen.Add(c);
