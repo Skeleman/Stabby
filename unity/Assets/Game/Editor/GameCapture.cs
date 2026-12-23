@@ -1548,14 +1548,19 @@ namespace Stabby.Game.Editor
             return true;
         }
 
-        static float GroundHeight(float x, float z)
+        static float GroundHeight(float x, float z) => FindGround(out var ground) ? ground.HeightAt(x, z) : float.NegativeInfinity;
+
+        static bool FindGround(out Ground ground)
         {
+            ground = default;
             foreach (var w in Unity.Entities.World.All)
             {
                 var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
-                if (q.CalculateEntityCount() == 1) return q.GetSingleton<Ground>().HeightAt(x, z);
+                if (q.CalculateEntityCount() != 1) continue;
+                ground = q.GetSingleton<Ground>();
+                return true;
             }
-            return float.NegativeInfinity;
+            return false;
         }
 
         static System.Collections.IEnumerator LandformTour(Camera cam, string dir)
@@ -3168,7 +3173,7 @@ namespace Stabby.Game.Editor
             var cam = Camera.main;
             if (GameStatus.TerrainBehind > 0) chaseWhy[0] += dt;
             if (!columns) chaseWhy[1] += dt;
-            if (cam != null && !ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin))
+            if (cam != null && !ObjectViewSystem.SettledAround(cam.transform.position, ReadyWithin))
             {
                 chaseWhy[ObjectViewSystem.Pending != 0 ? 2 : 3] += dt;
                 for (int b = 0; b < pendWhy.Length; b++) if ((ObjectViewSystem.PendingWhy & (1 << b)) != 0) pendWhy[b] += dt;
@@ -3196,7 +3201,7 @@ namespace Stabby.Game.Editor
                 Debug.LogWarning($"capture: terrain LOD not settled after {TerrainSettleSeconds:F0} s at {cam.transform.position:F0}, shooting anyway");
                 terrain = true;
             }
-            bool busy = cam == null || GameStatus.TerrainBehind > 0 || !terrain || !columns || !ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+            bool busy = cam == null || GameStatus.TerrainBehind > 0 || !terrain || !columns || !ObjectViewSystem.SettledAround(cam.transform.position, ReadyWithin);
             if (!busy)
             {
                 if (loadSince >= 0) { loadWaited += now - loadSince; loadTotal += now - loadSince; }

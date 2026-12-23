@@ -231,9 +231,10 @@ namespace Stabby.Game
         public static int Pending { get; private set; } = 1;
         public static int PendingWhy { get; private set; }
         int why;
-        static float3 readyAt;
-        static int readyFrame = -1;
+        static float3 readyAt, settledAt;
+        static int readyFrame = -1, settledFrame = -1;
         public static bool ReadyAround(float3 p, float within) => readyFrame >= UnityEngine.Time.frameCount - 2 && math.distance(readyAt, p) <= within;
+        public static bool SettledAround(float3 p, float within) => ReadyAround(p, within) && settledFrame >= UnityEngine.Time.frameCount - 2 && math.distance(settledAt, p) <= within;
         public static int LiveEntities { get; private set; }
         public static int LiveInstances { get; private set; }
         public static int LiveObjects => LiveEntities + LiveInstances;
@@ -1449,6 +1450,7 @@ namespace Stabby.Game
             }
             if (waiting == 0 && GameStatus.TerrainBuilt) settled = true;
             if (Pending == 0) { readyAt = scanAt; readyFrame = UnityEngine.Time.frameCount; }
+            if (waiting == 0 && (instances == null || instances.Whole)) { settledAt = instances?.ShownAt ?? scanAt; settledFrame = UnityEngine.Time.frameCount; }
             PendingWhy = why;
             scanAt = pos;
             scan = Scan(pos);

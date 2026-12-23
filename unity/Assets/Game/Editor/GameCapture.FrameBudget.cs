@@ -77,8 +77,7 @@ namespace Stabby.Game.Editor
                 else if (v == 4) { for (var w = SkyView(cam, null, lines, peak, PinnedMidday, SkyDef.FullMoon, name, false, 90f, 0.12f); w.MoveNext();) yield return null; }
                 else { PrecipSystem.PinnedCover = 0.9f; for (var w = DeckView(cam, null, lines, name); w.MoveNext();) yield return null; }
                 if (!aimed) { lines.Add($"budget {name}: no view"); continue; }
-                if (v < 4 || poses.Count > 0) for (var w = Settle(240); w.MoveNext();) yield return null;
-                for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
+                for (var w = Settle(v < 4 || poses.Count > 0 ? 240 : 0); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
                 Shot(cam, dir, $"budget-{name}-1080", 1920, 1080);

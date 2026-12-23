@@ -86,7 +86,6 @@ namespace Stabby.Game.Editor
                 for (var w = WarpProbe(cam, name, poses.TryGetValue("town", out var warpFrom) && name != "town" ? warpFrom : null); w.MoveNext();) yield return null;
                 int recollects0 = ObjectViewSystem.Recollects;
                 for (var w = Settle(240); w.MoveNext();) yield return null;
-                for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"density-{name}", 1280, 720);
                 var frame = new double[DensityFrames];
