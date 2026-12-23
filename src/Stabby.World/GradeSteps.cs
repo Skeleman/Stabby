@@ -55,7 +55,6 @@ namespace Stabby.World
                 if (d >= 0)
                 {
                     landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape));
-                    if (benches.Length > 0) BenchBins();
                     var found = new List<(ObjectInstance o, float foot)>[segs.Length];
                     Parallel.For(0, segs.Length, k =>
                     {
@@ -125,26 +124,20 @@ namespace Stabby.World
             var segs = builder.Roads();
             var cache = benched ? treadsOf : plainTreadsOf;
             float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM + TreadSearchM;
-            int a = Math.Max(0, (int)Math.Floor((x - reach) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + reach) / cm));
-            int c = Math.Max(0, (int)Math.Floor((z - reach) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + reach) / cm));
-            for (int gz = c; gz <= d; gz++)
-                for (int gx = a; gx <= b; gx++)
+            foreach (int si in RoadsNear(x, z, reach))
+            {
+                if (!Steppable(segs[si])) continue;
+                var box = RoadBox(segs[si]);
+                if (box.X0 > x + reach || box.X1 < x - reach || box.Z0 > z + reach || box.Z1 < z - reach) continue;
+                var treads = cache.GetOrAdd(si, q =>
                 {
-                    int i = gz * n + gx;
-                    for (int k = roadStart[i]; k < roadStart[i + 1]; k++)
-                    {
-                        int si = roadItems[k];
-                        if (!Steppable(segs[si])) continue;
-                        var treads = cache.GetOrAdd(si, q =>
-                        {
-                            var list = new List<FeatureEdit>();
-                            GradeSteps(segs, q, null, list, null, benched);
-                            return list.ToArray();
-                        });
-                        foreach (var t in treads)
-                            if (benched ? x + r >= t.MinX && x - r <= t.MaxX && z + r >= t.MinZ && z - r <= t.MaxZ : t.Under(x, z)) return true;
-                    }
-                }
+                    var list = new List<FeatureEdit>();
+                    GradeSteps(segs, q, null, list, null, benched);
+                    return list.ToArray();
+                });
+                foreach (var t in treads)
+                    if (benched ? x + r >= t.MinX && x - r <= t.MaxX && z + r >= t.MinZ && z - r <= t.MaxZ : t.Under(x, z)) return true;
+            }
             return false;
         }
 

@@ -260,9 +260,9 @@ namespace Stabby.World
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
-            benches = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve);
             this.edits = Array.FindAll(solid, e => !e.Link);
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
+            IndexBenches(Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve));
             across = WorldChunks.Across(n);
             chunks = new PackedObjects[across * across];
             chunkGates = new object[across * across];
