@@ -13,12 +13,19 @@ public class StonePatternsTests
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
 
+    static uint[] Fill(SurfaceTexture t, bool backwards)
+    {
+        uint[] pixels = new uint[t.Length], scratch = new uint[t.Scratch];
+        t.Fill(() => pixels, () => scratch, (count, row) => { for (int i = 0; i < count; i++) row(backwards ? count - 1 - i : i); });
+        return pixels;
+    }
+
     [Fact]
     public void StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour()
     {
         const int n = 128;
-        var all = SurfaceTextures.All(Materials, StonePatterns.Size / n);
-        var made = all.Select(SurfaceTextures.Compute).ToArray();
+        var all = SurfaceTextures.All(Materials, 16);
+        var made = all.Select(t => Fill(t, false)).ToArray();
         var back = all.Select(t => new uint[t.Length]).ToArray();
         ulong code = SurfaceTextures.CodeKey(f => File.ReadAllBytes(Path.Combine(Root, "..", "src", f)));
         var file = new MemoryStream();
@@ -33,10 +40,9 @@ public class StonePatternsTests
         foreach (var type in CodeReach.Of([typeof(SurfaceTextures).GetMethod(nameof(SurfaceTextures.All))!]).Methods.Select(m => m.Split("::")[0].Split('.', '+')[2]).Distinct())
             Assert.True(Regex.IsMatch(sources, $@"\b(class|struct|enum|delegate \S+) {type}\b"), $"{type} fills the ground textures but its file is not in SurfaceTextures.CodeFiles");
 
-        var stones = all[^1];
-        uint[] again = new uint[stones.Length], heights = new uint[stones.Scratch];
-        stones.Fill(() => again, () => heights, (count, row) => { for (int i = 0; i < count; i++) row(i); });
-        Assert.Equal(again, back[^1]);
+        var stones = SurfaceTextures.All(Materials, StonePatterns.Size / n)[^1];
+        var baked = Fill(stones, false);
+        Assert.Equal(baked, Fill(stones, true));
         var table = Materials.GroundTable();
         var slots = StonePatterns.Slots(Materials);
         int beds = 0, chain = RockPatterns.ChainLength(n);
@@ -45,8 +51,8 @@ public class StonePatternsTests
             if (slots[gi] < 0) continue;
             beds++;
             var m = table[gi];
-            var a = again.AsSpan(2 * slots[gi] * chain, n * n);
-            var r = again.AsSpan((2 * slots[gi] + 1) * chain, n * n);
+            var a = baked.AsSpan(2 * slots[gi] * chain, n * n);
+            var r = baked.AsSpan((2 * slots[gi] + 1) * chain, n * n);
             double sr = 0, sg = 0, sb = 0, sl = 0, sl2 = 0, aoLo = 1;
             for (int i = 0; i < n * n; i++)
             {
