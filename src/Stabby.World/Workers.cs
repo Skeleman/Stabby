@@ -97,7 +97,8 @@ namespace Stabby.World
             allowed = Math.Max(1, threads.Length);
             for (int k = 0; k < threads.Length; k++)
             {
-                threads[k] = new Thread(Loop) { IsBackground = true, Priority = priority, Name = "work " + (k + 1) };
+                string name = "work " + (k + 1);
+                threads[k] = new Thread(() => Loop(name)) { IsBackground = true, Priority = priority };
                 threads[k].Start();
             }
         }
@@ -198,8 +199,9 @@ namespace Stabby.World
             lock (gate) return queue.Where(p => p.Kind == k).Select(p => p.Task).ToArray();
         }
 
-        void Loop()
+        void Loop(string name)
         {
+            Thread.CurrentThread.Name = name;
             for (bool held = false; ; held = true)
             {
                 Piece p;
