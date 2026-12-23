@@ -124,22 +124,49 @@ public class ReliefMeshTests
         var plain = world;
         plain.BedsAt = 0;
         var lie = Lie.Of(0f, 0f, 14f, 0f, 1f);
-        float strong = 0f, weak = 0f, seam = 0f;
+        float strong = 0f, weak = 0f, seam = 0f, gap = 0f;
+        int kept = 0, broken = 0;
+        FeatureEdit Plain(int body, float x0) => RockRelief.Edit(plain, body, rock.AsSpan(0, RockRelief.FormationFloats), new float[16], x0, 0f, x0 + 8f, 8f, 1f);
+        float Ledge(int body, in FeatureEdit with, float x, float y) => RockRelief.At(with, x, y, 4f, lie, 0f) - RockRelief.At(Plain(body, with.Ax), x, y, 4f, lie, 0f);
+        for (int t = 0; t < 400; t++)
+        {
+            int body = t / 10;
+            var e = Tile(world, rock, body, 8f * t);
+            float at = 8f * t + 4f, run = Geology.Run(world.FaciesSeed, 1, at, 4f), over = Ledge(body, e, at, 32f), under = Ledge(body, e, at, 27f);
+            if (run > 0.95f) { kept++; strong += over; weak += under; }
+            if (run <= 0f) { broken++; gap = Math.Max(gap, Math.Max(Math.Abs(over), Math.Abs(under))); }
+        }
         for (int body = 0; body < 40; body++)
-            for (int t = 0; t < 3; t++)
+            for (int t = 1; t < 3; t++)
             {
-                var e = Tile(world, rock, body, 8f * t);
-                FeatureEdit Plain(float x0) => RockRelief.Edit(plain, body, rock.AsSpan(0, RockRelief.FormationFloats), new float[16], x0, 0f, x0 + 8f, 8f, 1f);
-                float Ledge(in FeatureEdit with, float x, float y) => RockRelief.At(with, x, y, 4f, lie, 0f) - RockRelief.At(Plain(with.Ax), x, y, 4f, lie, 0f);
-                strong += Ledge(e, 8f * t + 4f, 32f);
-                weak += Ledge(e, 8f * t + 4f, 27f);
-                if (t == 0) continue;
-                var before = Tile(world, rock, body, 8f * t - 8f);
+                FeatureEdit before = Tile(world, rock, body, 8f * t - 8f), e = Tile(world, rock, body, 8f * t);
                 for (float y = 5f; y < 85f; y += 0.5f)
-                    seam = Math.Max(seam, Math.Abs(Ledge(before, 8f * t - 0.002f, y) - Ledge(e, 8f * t, y)));
+                    seam = Math.Max(seam, Math.Abs(Ledge(body, before, 8f * t - 0.002f, y) - Ledge(body, e, 8f * t, y)));
             }
-        Assert.True(strong > 120f * 0.5f && weak < -120f * 0.2f, $"the strong bed stands out {strong / 120f:F2} m and the weak one {weak / 120f:F2} m");
+        Assert.True(kept > 40 && broken > 40, $"{kept} places keep the contact and {broken} break it");
+        Assert.True(strong > kept * 0.5f && weak < -kept * 0.2f, $"the strong bed stands out {strong / kept:F2} m and the weak one {weak / kept:F2} m");
+        Assert.True(gap < 0.01f, $"a broken contact still steps {gap:F2} m");
         Assert.True(seam < 0.1f, $"the ledges jump {seam:F2} m at a tile border");
+    }
+
+    [Fact]
+    public void AFlatJointStopsAgainstTheUprightOnes()
+    {
+        var rock = new[] { 3f, 1f, 0f, 20f, 20f, 85f, 0.5f, 21f, 110f, 80f, 0.5f, 22f, 0f, 0f, 0.5f };
+        foreach (bool turn in new[] { false, true })
+            for (int body = 0; body < 3; body++)
+                for (float y = 0f; y < 120f; y += 0.1f)
+                {
+                    var lie = turn ? Lie.Of(14f, 0f, 0f, 0f, 1f) : Lie.Of(0f, 0f, 14f, 0f, 1f);
+                    int low = 0;
+                    for (int t = 0; t < 150; t++)
+                    {
+                        float x = turn ? 0f : 8f * t, z = turn ? 8f * t : 0f;
+                        var e = RockRelief.Edit(World, body, rock, new float[16], x, z, x + 8f, z + 8f, 1f);
+                        if (RockRelief.At(e, x + 4f, y, z + 4f, lie, 0f) < 0.1f) low++;
+                    }
+                    Assert.True(low < 135, $"body {body} has a joint across {low} of 150 places at {y:F1} m, turned {turn}");
+                }
     }
 
     [Theory]

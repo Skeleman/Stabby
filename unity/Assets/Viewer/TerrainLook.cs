@@ -262,6 +262,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyBedTable", bedTexture);
             Shader.SetGlobalInteger("_StabbyFaciesSeed", unchecked((int)s.FaciesSeed));
             Shader.SetGlobalVector("_StabbyFacies", new Vector4(1f / Geology.FaciesM, Geology.FaciesLo, 1f / (Geology.FaciesHi - Geology.FaciesLo), s.BedN));
+            Shader.SetGlobalVector("_StabbyBedRun", new Vector4(1f / Geology.RunM, Geology.RunLo, 1f / (Geology.RunHi - Geology.RunLo), 0f));
             Shader.SetGlobalVector("_StabbyMassKey", s.MassKey);
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
             Shader.SetGlobalTexture("_StabbyTone", toneTexture);
@@ -691,7 +692,7 @@ namespace Stabby.Viewer
                 table[4 * k + 3] = cyc[kk] * 4096 + ids[kk];
                 table[4 * (bn + k)] = Math.Min(1f, f.Weathering);
                 table[4 * (bn + k) + 1] = f.Layering;
-                table[4 * (bn + k) + 2] = bed.Strength;
+                table[4 * (bn + k) + 2] = geo.Owns(ids[kk]);
             }
             var d = lib.Surface;
             var r = d.Rock;

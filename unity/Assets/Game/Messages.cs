@@ -218,8 +218,7 @@ namespace Stabby.Game
             var fractures = RockDescriptor.Fractures(w.Materials?.Geology);
             var rt = b.Allocate(ref root.RockFractures, fractures.Length);
             for (int i = 0; i < fractures.Length; i++) rt[i] = fractures[i];
-            var joints = new Joints(w.Config.Seed);
-            root.Rock = new ReliefWorld { Size = n, Side = side, CellM = c.CellMeters, TexelM = side == 0 ? 0 : n * c.CellMeters / side, TileM = c.CellMeters, DirX = joints.DirX, DirZ = joints.DirZ, BodySeed = joints.BodySeed, BedsAt = RockDescriptor.BedsAt(w.Materials?.Geology), FaciesSeed = Geology.FaciesSeed(c.Seed) };
+            root.Rock = ReliefWorld.Of(w.Config, w.Materials?.Geology, side);
             return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b, Rebuilt = rebuilt };
         }
 

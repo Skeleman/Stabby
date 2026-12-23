@@ -24,6 +24,7 @@ TEXTURE2D(_StabbyRockMass);
 TEXTURE2D(_StabbyRockPat);
 TEXTURE2D(_StabbyBedTable);
 float4 _StabbyFacies;
+float4 _StabbyBedRun;
 int _StabbyFaciesSeed;
 SAMPLER(sampler_StabbyRockPat);
 float4 _StabbyRockPatT0, _StabbyRockPatT1, _StabbyRockPatS0, _StabbyMassKey, _StabbyTmForce, _StabbyTmForceCol, _StabbyRockMat[8], _StabbyRockMatB[8], _StabbyRockMatC[8], _StabbyRockLichen, _StabbyRockLichenB;
@@ -143,15 +144,15 @@ uint TmHash(uint seed, int x, int y)
     return h;
 }
 
-float TmFacies(uint key, float2 p)
+float TmPatch(uint key, float2 p, float3 at)
 {
     const float unit = 1.0 / 4294967295.0;
-    p = p * _StabbyFacies.x + float2(TmHash(key, 0, 1), TmHash(key, 1, 0)) * unit;
+    p = p * at.x + float2(TmHash(key, 0, 1), TmHash(key, 1, 0)) * unit;
     int2 i = (int2)floor(p);
     float2 f = p - i;
     f = f * f * (3 - 2 * f);
     float a = TmHash(key, i.x, i.y) * unit, b = TmHash(key, i.x + 1, i.y) * unit, c = TmHash(key, i.x, i.y + 1) * unit, d = TmHash(key, i.x + 1, i.y + 1) * unit;
-    float t = saturate((lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) - _StabbyFacies.y) * _StabbyFacies.z);
+    float t = saturate((lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y) - at.y) * at.z);
     return t * t * (3 - 2 * t);
 }
 
@@ -165,7 +166,7 @@ float TmBedLevel(float level, float2 cq, inout float fa, out float4 bed, out flo
     float t1 = LOAD_TEXTURE2D(_StabbyBedTable, int2(k + 1, 0)).r, rate = 1;
     [branch] if (p != 0)
     {
-        [branch] if (fa < 0) fa = TmFacies((uint)_StabbyFaciesSeed + (uint)floor(t0.a * (1.0 / 4096)) * 0x632BE5ABu, cq);
+        [branch] if (fa < 0) fa = TmPatch((uint)_StabbyFaciesSeed + (uint)floor(t0.a * (1.0 / 4096)) * 0x632BE5ABu, cq, _StabbyFacies.xyz);
         level += p * fa;
         rate = max(1 + (t1 - t0.r) * fa, 0.1);
     }
@@ -176,14 +177,18 @@ float TmBedLevel(float level, float2 cq, inout float fa, out float4 bed, out flo
     return level;
 }
 
-float TmBedRun(float2 cq, float3 wp, float id)
+float TmBedRun(float2 cq, float id)
 {
-    float2 at = float2(dot(cq, float2(0.8, 0.6)) * (1.0 / 55), id * 2.3);
-    float block = OrgWarp1(dot(wp.xz + orgO.xz, tmJ1), wp, 1.0 / 1.6, 0.4, 63.1);
-    return 2 * NtNoise2(at + 27.9).x + 1.6 * OrgHash(int2((int)floor(block * (1.0 / 9)), (int)id + 263)) - 1.05;
+    return TmPatch(((uint)_StabbyFaciesSeed ^ 0x9E3779B1u) + (uint)id * 0x632BE5ABu, cq, _StabbyBedRun.xyz);
 }
 
-float TmRockRelief(float2 qa, float level, float4 gbed, float hard, float fp, float layered, float beds, float wall, float2 jw, out float3 grad, out float bed, out float bedF)
+float TmContactRun(float2 cq, float level, float4 bed, float owns)
+{
+    float up = step(0.5, (level - bed.g) / max(bed.b - bed.g, 0.25)), own = up > 0 ? step(1.5, owns) : fmod(owns, 2);
+    return TmBedRun(cq, fmod(bed.a, 4096) + (1 - own) * (2 * up - 1));
+}
+
+float TmRockRelief(float2 qa, float level, float4 gbed, float hard, float fp, float layered, float beds, float wall, float2 jw, float keep, out float3 grad, out float bed, out float bedF)
 {
     float4 rb = _StabbyRockB;
     float3 dal = float3(0.8, 0, 0.6), dlev = float3(0, 1, 0);
@@ -203,7 +208,7 @@ float TmRockRelief(float2 qa, float level, float4 gbed, float hard, float fp, fl
     float3 vd = NtNoise2(float2(al * (1.0 / 17), kb * 2.3 + 120));
     float hk0 = OrgHash(int2(ik, 7));
     float3 vb = NtNoise2(float2(al * (1.0 / 6.5), kb * 4.1 + 160));
-    float pres = lerp(smoothstep(0.05, 0.55, vd.x + 0.45 * vb.x + 0.5 * (hk0 - 0.5)), 1, 0.5 * wall);
+    float pres = keep * lerp(smoothstep(0.05, 0.55, vd.x + 0.45 * vb.x + 0.5 * (hk0 - 0.5)), 1, 0.5 * wall);
     float depth = beds * layered * rb.y * lerp(1.6, 0.5, hard) * lerp(0.3, 1.4, hk0) * pres * (1 + 0.5 * wall) * OrgFade(rb.x * 8, fp);
     float ws = 0.13 * lerp(0.45, 1.6, saturate(0.5 + 0.6 * vw.x)) * (x < 0 ? 1.5 : 0.8);
     float fr = OrgRungW(1, fp);
@@ -301,10 +306,10 @@ float TmWallBeds(float2 qa, float level, float4 gbed, float wall, float fp, floa
     {
         float js = smoothstep(-0.1, 0.5, NtNoise2(float2(a * (1.0 / 5), bid * 1.37) + 41.7).x + 0.6 * (frac(hj * 11.3) - 0.5));
         jv = saturate(0.3 + 0.5 * js + 0.6 * nv);
-        jm *= js * smoothstep(0, 0.4, NtNoise2(float2(a * (1.0 / 37), bid * 2.31) + 17.9).x + 0.1) * smoothstep(-0.2, 0.15, nv + 0.8 * js - 0.5) * lerp(OrgFade(6, fp), 1, js * js) * lerp(0.3, 1, jv);
+        jm *= js * smoothstep(-0.2, 0.15, nv + 0.8 * js - 0.5) * lerp(OrgFade(6, fp), 1, js * js) * lerp(0.3, 1, jv);
     }
     jm *= keep;
-    dh *= keep * smoothstep(-0.15, 0.35, NtNoise2(float2(a * (1.0 / 23) + 0.7 * OrgHash(int2((int)floor(dot(qa, tmJ1) * (1.0 / 9)), (int)bid)), bid * 1.93) + 53.3).x);
+    dh *= keep;
     dm += 0.1 * nv;
     float wu = lerp(0.12, 0.35, jv) + fp, wd = lerp(0.3, 0.7, jv) + fp, dr;
     float rc = dm < 0 ? TmRamp(-wu, 0, dm, dr) : 1 - TmRamp(0, wd, dm, dr);
@@ -466,15 +471,14 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     bk = lerp(bk, bedOn * layered * lerp(0.6, 1, sf) * (1 - 0.6 * weath), wall);
     float pk = TmNearK() * _StabbyRockC.x * saturate(2 - fp * OrgRefPx() * _StabbySurface.y) * (TmP(2) ? 0 : 1);
     float nv = max(dot(v, n), 0.55);
-    float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + bdz, gbed, hard, fp, layered, bk, wall, jw, g, bed, bedF);
+    float keep = TmContactRun(cq, level, gbed, gform.z);
+    float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + bdz, gbed, hard, fp, layered, bk, wall, jw, keep, g, bed, bedF);
     [branch] if (pk > 0) q = wp + v * (0.7 * hr * pk / nv);
     TM_DBGN(21, n, g)
-    float thb = gbed.b - gbed.g, run = TmBedRun(cq, wp, fmod(gbed.a, 4096));
-    float thin = saturate(4 * layered) * smoothstep(7, 3.5, thb / gform.w);
     float3 wg = 0;
     float4 wt = 0;
     float wsh = 0, wcr = 0, wro = 1;
-    [branch] if (wall > 0 && !TmP(8)) TmWallBeds(q.xz + orgO.xz, q.y + off + bdz, gbed, wall, fp, jw, lerp(1, smoothstep(0.05, 0.3, run), thin), wg, wt, wsh, wcr, wro);
+    [branch] if (wall > 0 && !TmP(8)) TmWallBeds(q.xz + orgO.xz, q.y + off + bdz, gbed, wall, fp, jw, keep, wg, wt, wsh, wcr, wro);
     TM_DBGN(22, n, wg)
     float vg = smoothstep(0.4226, 0.2588, n.y);
     float4 bump = NtFbm3(q, ra.w, ra.z, 3, fp);
@@ -506,7 +510,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float4 rbed, rform;
     float rl = TmBedLevel(wp.y + off + rag, cq, facies, rbed, rform), rth = rbed.b - rbed.g, rmid = 0.5 * (rbed.b + rbed.g), lowest = ceil(rbed.g - 0.5) + 0.5, highest = floor(rbed.b + 0.5) - 0.5;
     float hide = saturate(4 * layered) * smoothstep(7, 3.5, rth / rform.w);
-    float rrun = TmBedRun(cq, wp, fmod(rbed.a, 4096));
+    float rrun = 1.1 * TmBedRun(cq, fmod(rbed.a, 4096)) - 0.15;
     float shown = lerp(1, smoothstep(-0.1 * rth - fp, 0.25 * rth + fp, rrun * rth - abs(rl - rmid)), hide);
     float beside = (rl < rmid ? lowest - 1 : highest + 1) / period, inbed = min(max(rl, lowest), max(lowest, highest)) / period;
     float3 sr = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(inbed, 0.5), lux, luy).rgb;

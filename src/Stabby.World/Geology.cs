@@ -203,6 +203,10 @@ namespace Stabby.World
             return bands;
         }
 
+        float Thick(int k) => Beds[k].TopM - Beds[k].BottomM;
+
+        public int Owns(int k) => (k > 0 && Geology.Owner(Thick(k - 1), Thick(k)) == 1 ? 1 : 0) | (k + 1 < Beds.Count && Geology.Owner(Thick(k), Thick(k + 1)) == 1 ? 0 : 2);
+
         public float[] Pinched()
         {
             var top = new float[Beds.Count];
@@ -274,8 +278,8 @@ namespace Stabby.World
 
     public sealed class Geology
     {
-        public const float BandStepM = 0.5f, BandBlendM = 4f, FaciesM = 1400f, FaciesLo = 0.3f, FaciesHi = 0.7f;
-        public const uint FaciesKey = 0x632BE5ABu;
+        public const float BandStepM = 0.5f, BandBlendM = 4f, FaciesM = 1400f, FaciesLo = 0.3f, FaciesHi = 0.7f, RunM = 36f, RunLo = 0.35f, RunHi = 0.65f;
+        public const uint FaciesKey = 0x632BE5ABu, RunKey = 0x9E3779B1u;
 
         readonly List<FormationDef> formations;
         readonly FormationDef[] body;
@@ -326,11 +330,16 @@ namespace Stabby.World
 
         public static uint FaciesSeed(ulong worldSeed) => Rng.Stream(worldSeed, "facies").NextU32();
 
-        public static float Facies(uint seed, int cycle, float x, float z)
+        public static float Facies(uint seed, int cycle, float x, float z) => Patch(seed + (uint)cycle * FaciesKey, FaciesM, FaciesLo, FaciesHi, x, z);
+
+        public static float Run(uint seed, int bed, float x, float z) => Patch((seed ^ RunKey) + (uint)bed * FaciesKey, RunM, RunLo, RunHi, x, z);
+
+        public static int Owner(float under, float over) => under <= over ? 0 : 1;
+
+        static float Patch(uint key, float sizeM, float lo, float hi, float x, float z)
         {
-            uint key = seed + (uint)cycle * FaciesKey;
-            x = x / FaciesM + Noise.Hash(key, 0, 1) * (1f / uint.MaxValue);
-            z = z / FaciesM + Noise.Hash(key, 1, 0) * (1f / uint.MaxValue);
+            x = x / sizeM + Noise.Hash(key, 0, 1) * (1f / uint.MaxValue);
+            z = z / sizeM + Noise.Hash(key, 1, 0) * (1f / uint.MaxValue);
             int x0 = (int)Math.Floor(x), z0 = (int)Math.Floor(z);
             float fx = x - x0, fz = z - z0;
             fx = fx * fx * (3 - 2 * fx);
@@ -338,7 +347,7 @@ namespace Stabby.World
             const float unit = 1f / uint.MaxValue;
             float a = Noise.Hash(key, x0, z0) * unit, b = Noise.Hash(key, x0 + 1, z0) * unit, c = Noise.Hash(key, x0, z0 + 1) * unit, d = Noise.Hash(key, x0 + 1, z0 + 1) * unit;
             float ab = a + (b - a) * fx, cd = c + (d - c) * fx, v = ab + (cd - ab) * fz;
-            float t = Math.Min(1f, Math.Max(0f, (v - FaciesLo) / (FaciesHi - FaciesLo)));
+            float t = Math.Min(1f, Math.Max(0f, (v - lo) / (hi - lo)));
             return t * t * (3 - 2 * t);
         }
 
