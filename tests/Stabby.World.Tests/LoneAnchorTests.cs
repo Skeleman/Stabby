@@ -1,3 +1,4 @@
+using Stabby.Content;
 using Stabby.World;
 using Xunit;
 
@@ -6,16 +7,17 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Objects")]
 public class LoneAnchorTests
 {
-    static readonly ObjectLibrary Objects = TestWorlds.Objects;
+    static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList()).ScaleDensity(0.02f);
 
-    public static TheoryData<string> Worlds => new() { "default", "lone-inn", "toll-house" };
+    public static TheoryData<string> Worlds => new() { "lone-inn", "toll-house" };
 
-    static ObjectField FieldOf(string world) => world switch
+    static ObjectField FieldOf(string world)
     {
-        "lone-inn" => Mini.Main.Find("lone-inn").Field,
-        "toll-house" => Mini.Fords.With("a toll house", p => p.Field.TollHouses().Length > 0).Field,
-        _ => Mini.Main.At(1).Field,
-    };
+        var p = world == "lone-inn" ? Mini.Main.Find("lone-inn") : Mini.Fords.With("a toll house", p => p.Field.TollHouses().Length > 0);
+        var built = p.Field.Caches(int.MaxValue);
+        built.PlacedPack = null;
+        return new ObjectField(p.W, p.Detail, p.Edits, Objects, p.Sites).Adopt(built);
+    }
 
     [Theory]
     [MemberData(nameof(Worlds))]

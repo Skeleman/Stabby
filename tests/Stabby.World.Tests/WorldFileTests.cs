@@ -47,20 +47,12 @@ public class WorldFileTests
     public void OverhangsSurviveTheFile()
     {
         var p = Mini.DryHills.With("an overhang", p => p.Edits.Any(e => e.Shape == FeatureEdit.Overhang));
-        GeneratedWorld Back(GeneratedWorld w)
-        {
-            var r = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, Materials);
-            (r.Objects, r.Caves) = (p.W.Objects, p.W.Caves);
-            return r;
-        }
-        var baked = Back(p.W);
+        var baked = WorldFile.Read(WorldFile.Write(p.W), TestWorlds.Biomes, Materials);
+        (baked.Objects, baked.Caves, baked.Sketch) = (p.W.Objects, p.W.Caves, p.W.Sketch);
         static (float, float, float, float)[] Overhangs(FeatureEdit[] e) => e.Where(x => x.Shape == FeatureEdit.Overhang).Select(x => (x.Ax, x.Ay, x.Az, x.R)).ToArray();
         Assert.Equal(p.W.UndercutCells, baked.UndercutCells);
         Assert.Equal(p.W.UndercutM, baked.UndercutM);
-        var want = Overhangs(Features.Rock(baked, new TerrainDetail(baked)).Edits);
-        Assert.NotEmpty(want);
-        var again = Back(baked);
-        Assert.Equal(want, Overhangs(Features.Rock(again, new TerrainDetail(again)).Edits));
+        Assert.Equal(Overhangs(p.Edits), Overhangs(Features.Rock(baked, new TerrainDetail(baked)).Edits));
     }
 
     [Fact]

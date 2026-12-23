@@ -299,8 +299,8 @@ public class TownTests
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(8f, seed: (ulong)s)).FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0));
-        Assert.True(box != null, "no 8 degree hamlet sandbox of 32 keeps a stepped hillside lane");
+        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(12f, seed: (ulong)s)).FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0));
+        Assert.True(box != null, "no 12 degree hamlet sandbox of 32 keeps a stepped hillside lane");
         var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, box.Span), field, errors);

@@ -17,11 +17,11 @@ namespace Stabby.World
 
         public static readonly Scenario[] All =
         {
-            new Scenario { Name = "river-through-range", Seed = 10, Find = RiverThroughRange },
-            new Scenario { Name = "river-by-highland", Seed = 4, Find = RiverByHighland },
-            new Scenario { Name = "lake-outlet-river", Seed = 3, Find = LakeOutletRiver },
-            new Scenario { Name = "cliff-meets-beach-or-valley", Seed = 5, Find = CliffMeetsBeachOrValley },
-            new Scenario { Name = "narrow-channel", Seed = 4, Find = NarrowChannel },
+            new Scenario { Name = "river-through-range", Seed = 13, Find = RiverThroughRange },
+            new Scenario { Name = "river-by-highland", Seed = 13, Find = RiverByHighland },
+            new Scenario { Name = "lake-outlet-river", Seed = 13, Find = LakeOutletRiver },
+            new Scenario { Name = "cliff-meets-beach-or-valley", Seed = 13, Find = CliffMeetsBeachOrValley },
+            new Scenario { Name = "narrow-channel", Seed = 13, Find = NarrowChannel },
             new Scenario { Name = "authored-dry-region", Seed = 11, Sketch = "scenarios/authored-dry-region.json", Find = AuthoredRegionHolds },
         };
 

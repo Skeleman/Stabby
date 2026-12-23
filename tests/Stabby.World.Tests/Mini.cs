@@ -6,7 +6,7 @@ namespace Stabby.World.Tests;
 
 sealed class Mini
 {
-    public const int Tries = 4;
+    public const int Shared = 2, Tries = 4;
 
     public static readonly Mini Coast = new("coast", 96, DeltaCoast);
     public static readonly Mini Isle = new("isle", 96, CliffIsle);
@@ -16,6 +16,7 @@ sealed class Mini
     public static readonly Mini Fords = new("fords", 96, FordCoast);
     public static readonly Mini Cold = new("cold", 96, ColdPlain);
     public static readonly Mini DryHills = new("dry-hills", 128, CaveHills, 45f);
+    public static readonly Mini Seeded = new("seeded", 96, SeedSketch);
 
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
@@ -58,8 +59,8 @@ sealed class Mini
     {
         get
         {
-            var all = new TestWorlds.Placed[Tries];
-            Parallel.For(0, Tries, i => all[i] = At((ulong)i + 1));
+            var all = new TestWorlds.Placed[Shared];
+            Parallel.For(0, Shared, i => all[i] = At((ulong)i + 1));
             return all;
         }
     }
@@ -69,6 +70,14 @@ sealed class Mini
     public GeneratedWorld Ground(string what, Func<GeneratedWorld, bool> has) => First(Ground, what, has);
 
     public TestWorlds.Placed With(string what, Func<TestWorlds.Placed, bool> has) => First(At, what, has);
+
+    public static (string Name, TestWorlds.Placed Place) Any(string what, Func<TestWorlds.Placed, bool> has, params Mini[] worlds)
+    {
+        for (ulong s = 1; s <= Tries; s++)
+            foreach (var m in worlds)
+                if (m.At(s) is var p && has(p)) return ($"{m.Name} {s}", p);
+        throw new PreconditionUnmet($"none of the {Tries} authored worlds {string.Join(", ", worlds.Select(m => m.Name))} has {what}");
+    }
 
     T First<T>(Func<ulong, T> at, string what, Func<T, bool> has)
     {
@@ -169,6 +178,8 @@ sealed class Mini
                 s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x * n, Y = y * n });
         });
     }
+
+    static GeneratedWorld SeedSketch(int n, ulong seed) => WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = n, CellMeters = 90f }, TestWorlds.Biomes, TestWorlds.Materials, null, WorldBudget.Step, TestWorlds.Objects, TestWorlds.Caves);
 
     static GeneratedWorld CaveHills(int n, ulong seed)
     {

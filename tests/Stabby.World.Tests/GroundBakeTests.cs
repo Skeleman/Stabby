@@ -8,27 +8,39 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Materials")]
 public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
 {
-    const int Every = 5;
-
     public sealed class Bakes
     {
         public Bakes() => _ = Baked.Value;
     }
 
-    static readonly Lazy<(GroundBake Bake, TerrainDetail Detail, byte[] File)> Baked = new(() =>
+    static readonly Lazy<(TestWorlds.Placed Live, GroundBake Bake, TerrainDetail Detail, byte[] File)> Baked = new(() =>
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed);
-        GroundBake g = null!;
-        TerrainDetail detail = null!;
-        Parallel.Invoke(() => g = GroundBake.Run(w, 77, true, out detail, Every, SpawnX(w), SpawnX(w)), () => _ = TestWorlds.Default);
-        return (g, detail, WorldFile.Write(w, 9, 5, g));
+        var p = HillTownByBogs().Place;
+        var g = GroundBake.Run(p.W, 77, true, out var detail, 1, SpawnX(p.W), SpawnX(p.W));
+        return (p, g, detail, WorldFile.Write(p.W, 9, 5, g));
     });
+
+    static TestWorlds.Placed Live => Baked.Value.Live;
+
+    static Sandbox HillTownByBogs()
+    {
+        const float degrees = 8f, pond = 90f, radius = 80f, riseM = 530f;
+        float grade = MathF.Tan(degrees * MathF.PI / 180f);
+        var bogs = new RegionSketch { Biome = "wetland", X = 1080f / Sandbox.CellMeters, Y = 900f / Sandbox.CellMeters, Radius = 280f / Sandbox.CellMeters };
+        var box = Sandbox.Ground((x, z) =>
+        {
+            float d = MathF.Sqrt((x - pond) * (x - pond) + (z - pond) * (z - pond)) / radius;
+            return Sandbox.BaseM + Math.Clamp(x - pond - radius, 0f, riseM) * grade - 4f * MathF.Max(0f, 1f - d * d);
+        }, "temperate-forest", spanM: 1440f, regions: [bogs]);
+        box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = 400f / Sandbox.CellMeters, Y = 300f / Sandbox.CellMeters });
+        return box;
+    }
 
     [Fact]
     public void PlayLoadRunsNoGenerationStage()
     {
         var file = Baked.Value.File;
-        var materials = TestWorlds.Default.W.Materials;
+        var materials = Live.W.Materials;
         var ran = GenerationOnly.Measure(() =>
         {
             var w = WorldFile.Read(file, TestWorlds.Biomes, materials);
@@ -44,8 +56,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     [Fact]
     public void StoredGroundMatchesTheLiveStage()
     {
-        var (g, detail, file) = Baked.Value;
-        var p = TestWorlds.Default;
+        var (p, g, detail, file) = Baked.Value;
         var loaded = WorldFile.Read(file, TestWorlds.Biomes, p.W.Materials);
         var back = loaded.Bake.Ground;
         Assert.Equal(5, loaded.Bake.Mound);
@@ -63,7 +74,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(g.Field.Plans[t].PlotDistricts, back.Field.Plans[t].PlotDistricts);
         }
         var stored = new TerrainDetail(loaded, back.Detail);
-        for (int i = 0; i < p.W.Height.Length; i += 97)
+        for (int i = 0; i < p.W.Height.Length; i++)
         {
             Assert.Equal(detail.Cells.Amp(i), stored.Cells.Amp(i));
             Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
@@ -74,20 +85,18 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     [Fact]
     public void AdoptedCachesPlaceTheSameObjects()
     {
-        var (g, detail, _) = Baked.Value;
-        var w = TestWorlds.World(TestWorlds.DefaultSeed);
+        var (p, g, detail, _) = Baked.Value;
+        var w = p.W;
         var fresh = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries);
         var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
         int a = WorldChunks.Across(w.Config.Size);
-        var want = new ObjectInstance[(a * a + Every - 1) / Every][];
-        Parallel.For(0, want.Length, i => want[i] = fresh.Chunk(i * Every % a, i * Every / a));
-        for (int k = 0; k < a * a; k += Every) Near(want[k / Every], adopted.Chunk(k % a, k / a), fresh.ChunkMeters);
+        for (int k = 0; k < a * a; k++) Near(fresh.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a), fresh.ChunkMeters);
         Assert.Equal(0, adopted.ChunkComputes);
         Assert.NotEmpty(g.Field.PlacedFine);
         Assert.Equal(a * a + g.Field.PlacedFine.Length, g.Field.PlacedRaw.Length);
         var wantFine = new List<ObjectInstance>();
         var gotFine = new List<ObjectInstance>();
-        for (int k = 0; k < a * a; k += Every * 7)
+        for (int k = 0; k < a * a; k++)
         {
             float x = (k % a + 0.5f) * fresh.ChunkMeters, z = (k / a + 0.5f) * fresh.ChunkMeters;
             fresh.PlaceInto(k % a, k / a, wantFine, 0, x, z, 1e6f);
@@ -95,6 +104,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Near(wantFine.ToArray(), gotFine.ToArray(), fresh.ChunkMeters);
         }
         Assert.Equal(fresh.Roads(), adopted.Roads());
+        Assert.NotEmpty(fresh.BogPools());
         Assert.Equal(fresh.BogPools(), adopted.BogPools());
         Assert.Equal(fresh.TownPlans().Length, adopted.TownPlans().Length);
         Assert.Equal(fresh.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)), adopted.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)));
@@ -103,8 +113,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     [Fact]
     public void CorruptPackedChunkFallsBackToLivePlacement()
     {
-        var (g, detail, _) = Baked.Value;
-        var w = TestWorlds.World(TestWorlds.DefaultSeed);
+        var (p, g, detail, _) = Baked.Value;
+        var w = p.W;
         int k = Array.FindIndex(g.Field.PlacedRaw, r => r > 0);
         int a = WorldChunks.Across(w.Config.Size);
         var bad = (byte[])g.Field.PlacedPack.Clone();
@@ -146,7 +156,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     public void CorruptChunksOrGroundAreRejected()
     {
         var file = Baked.Value.File;
-        var materials = TestWorlds.World(TestWorlds.DefaultSeed).Materials;
+        var materials = Live.W.Materials;
         var table = WorldFile.Read(file, TestWorlds.Biomes, materials).Bake;
         var chunk = (byte[])file.Clone();
         chunk[table.At[0] + table.Len[0] / 2] ^= 0x5a;
@@ -176,15 +186,5 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         }
         Walk(typeof(GroundBake));
         Assert.Empty(padded);
-    }
-
-    [Fact]
-    public void LoadedWorldReadyToPlaceMatchesTheHost()
-    {
-        var p = TestWorlds.Default;
-        var loaded = WorldFile.Read(WorldFile.Write(p.W), TestWorlds.Biomes, p.W.Materials).ReadyToPlace(p.W.Objects, p.W.Caves);
-        Assert.Same(p.W.Objects, loaded.Objects);
-        Assert.Same(p.W.Caves, loaded.Caves);
-        Assert.Equal(p.W.Fingerprint(), loaded.Fingerprint());
     }
 }

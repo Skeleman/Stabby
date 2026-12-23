@@ -18,13 +18,11 @@ public class WorldTests
         new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
 
     [Fact]
-    public void DryHillsPlaceOverhangsAndCaves()
+    public void DryHillsGrowRimLipsOverhangsAndCaves()
     {
-        var edits = Mini.DryHills.All.SelectMany(p => p.Edits).ToArray();
+        var edits = Mini.DryHills.Natural(2).Edits;
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.CaveRoom);
+        foreach (int shape in new[] { FeatureEdit.Lip, FeatureEdit.Overhang, FeatureEdit.Cave, FeatureEdit.CaveRoom }) Assert.Contains(edits, e => e.Shape == shape);
     }
 
     static (int Windward, int Lee, double WindMm, double LeeMm) RainShadow(GeneratedWorld w)
@@ -127,12 +125,6 @@ public class WorldTests
         far.LipZ = 80;
         Assert.True(Hydrology.Overlaps(near, up));
         Assert.False(Hydrology.Overlaps(far, up));
-    }
-
-    [Fact]
-    public void DryHillsGrowRimLips()
-    {
-        Assert.Contains(Mini.DryHills.Natural(1).Edits, e => e.Shape == FeatureEdit.Lip);
     }
 
     [Fact]
