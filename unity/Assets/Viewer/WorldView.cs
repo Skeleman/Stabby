@@ -135,7 +135,7 @@ namespace Stabby.Viewer
         {
             var token = cancel.Token;
             Interlocked.Increment(ref outstanding);
-            return Task.Run(() =>
+            return Workers.Run("world view", () =>
             {
                 try { return token.IsCancellationRequested ? null : work(token); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }

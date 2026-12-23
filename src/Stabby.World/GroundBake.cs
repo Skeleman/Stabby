@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -70,7 +69,7 @@ namespace Stabby.World
         public byte[] Write()
         {
             var parts = new byte[Sections][];
-            Parallel.For(0, Sections, s =>
+            Workers.For(0, Sections, s =>
             {
                 var o = new Out(new MemoryStream());
                 switch (s)
@@ -85,7 +84,7 @@ namespace Stabby.World
                 parts[s] = o.ToArray();
             });
             var packed = new byte[Sections][];
-            Parallel.For(0, Sections, s =>
+            Workers.For(0, Sections, s =>
             {
                 if (s == Stored) { packed[s] = parts[s]; return; }
                 var m = new MemoryStream();
@@ -130,7 +129,7 @@ namespace Stabby.World
             ulong[] placedSum = null;
             try
             {
-                Parallel.For(0, Sections, s =>
+                Workers.For(0, Sections, s =>
                 {
                     if (s == Stored) { var i3 = new In(data, start[Stored], len[Stored]); placedPack = i3.Raw<byte>(); i3.End(); return; }
                     var b = new byte[raw[s]];

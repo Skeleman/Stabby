@@ -22,7 +22,7 @@ namespace Stabby.Game
         protected override void OnCreate()
         {
             Enabled = World.Name == GameSettings.ViewClient;
-            kind = Task.Run(() => ContentFiles.Objects(ContentFiles.Biomes()).LightNamed("point"));
+            kind = Workers.Run("light file", () => ContentFiles.Objects(ContentFiles.Biomes()).LightNamed("point"));
         }
 
         public static bool Toggled;

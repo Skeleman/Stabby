@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -637,7 +636,7 @@ namespace Stabby.World
             {
                 var parts = new List<ObjectInstance>[lib.Objects.Count];
                 var made = new int[parts.Length];
-                Parallel.For(0, parts.Length, d =>
+                Workers.For(0, parts.Length, d =>
                 {
                     var own = new List<ObjectInstance>();
                     int h = 0;

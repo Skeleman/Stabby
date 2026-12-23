@@ -1913,6 +1913,7 @@ namespace Stabby.Game
                 }
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
+                Budget();
                 TopUp();
                 double tc = frame.Elapsed.TotalMilliseconds;
                 Roots();
@@ -2019,8 +2020,7 @@ namespace Stabby.Game
 
         BatchMaterialID Tier(int key) => tree.Level(key) >= farLevel ? farMaterial : material;
 
-        int BuildBudget => WorkBudget.InFlight(startupDone || GameStatus.TerrainBuilt && GameStatus.TerrainNearBehind == 0, 1f, 0.45f);
-        int BuildThreads => math.max(1, (WorkBudget.Workers - 1) / BuildBudget);
+        int buildBudget = 1, buildThreads = 1;
         bool startupDone;
         float began;
         const int SlabRows = 2;
@@ -2068,8 +2068,8 @@ namespace Stabby.Game
             fieldHandle = new TerrainFieldJob { Cells = ground.Cells, Res = res, Tc = TerrainLook.FieldCells(n), Cm = world.Config.CellMeters, Heights = fieldHeights }.Schedule(res, 4);
             fieldScheduled = true;
             JobHandle.ScheduleBatchedJobs();
-            preparing = Task.Run(() => Prepare(world, parts.Detail, defs, materials, parts.Edits));
-            packing = Task.Run(() => Water(world, parts.Detail, parts.Brooks, wm, sm, mm, lean, mist, eye, ppm, amp, finePx));
+            preparing = Workers.Run("terrain", () => Prepare(world, parts.Detail, defs, materials, parts.Edits));
+            packing = Workers.Run("water", () => Water(world, parts.Detail, parts.Brooks, wm, sm, mm, lean, mist, eye, ppm, amp, finePx));
         }
 
         static StaticPack Water(GeneratedWorld world, TerrainDetail detail, CaveBrook[] brooks, BatchMaterialID wm, BatchMaterialID sm, BatchMaterialID mm, bool lean, bool mist, float3 eye, float ppm, float amp, float finePx)
@@ -2085,7 +2085,7 @@ namespace Stabby.Game
             {
                 List<MeshParts> rivers = null;
                 MeshParts sea = null;
-                Parallel.Invoke(() => Lakes(world, blocks, sp, wm, lean, eye, ppm, amp, finePx, t), () =>
+                Workers.Invoke(() => Lakes(world, blocks, sp, wm, lean, eye, ppm, amp, finePx, t), () =>
                 {
                     rivers = WaterGeometry.Rivers(world, detail, mists);
                     t.Mark("rivers");
@@ -2110,7 +2110,7 @@ namespace Stabby.Game
                 int b = b0;
                 var lakes = new MeshParts[Math.Min(LakeBatch, blocks.Count - b)];
                 var swells = new (bool Swelling, bool Fine, float3 Lo, float3 Hi)[lakes.Length];
-                Parallel.For(0, lakes.Length, k =>
+                Workers.For(0, lakes.Length, k =>
                 {
                     lakes[k] = LakeBlockPart(world, blocks[b + k], eye, ppm, amp, finePx, out bool swelling, out bool fine, out float3 lo, out float3 hi);
                     swells[k] = (swelling, fine, lo, hi);
@@ -2199,7 +2199,7 @@ namespace Stabby.Game
             int d0 = p.Dim[0];
             float s0 = TerrainTree.Size(0);
             var cells = detail.Cells;
-            Parallel.For(0, d0, iz =>
+            Workers.For(0, d0, iz =>
             {
                 for (int ix = 0; ix < d0; ix++)
                 {
@@ -2324,7 +2324,7 @@ namespace Stabby.Game
             var make = prepared.Field;
             fieldHeights = default;
             prepared.Field = null;
-            fielding = GroundTasks.Start(() => make(heights));
+            fielding = Workers.Run("terrain field", () => make(heights));
             look = lookReady;
             readyTimes.Mark("heights");
         }
@@ -2363,6 +2363,14 @@ namespace Stabby.Game
 
         TerrainNode Node(int key) => nodes.TryGetValue(key, out var v) ? v : new TerrainNode { Entity = Entity.Null };
 
+        void Budget()
+        {
+            int most = GameWorkers.InFlight(startupDone || GameStatus.TerrainBuilt && GameStatus.TerrainNearBehind == 0, 1f, 0.45f);
+            buildThreads = math.max(1, GameWorkers.Count / most);
+            buildBudget = math.clamp(GameWorkers.Share(pending.Count * buildThreads) / buildThreads, 1, most);
+            GameWorkers.Cut(buildBudget < most && pending.Count >= buildBudget);
+        }
+
         void Roots()
         {
             int missing = 0;
@@ -2371,7 +2379,7 @@ namespace Stabby.Game
                 var nd = Node(roots[r]);
                 if (nd.Built != 0) continue;
                 missing++;
-                if (nd.Pending == 0 && pending.Count < BuildBudget) Request(roots[r]);
+                if (nd.Pending == 0 && pending.Count < buildBudget) Request(roots[r]);
             }
             rootsReady = missing == 0;
             if (!rootsReady) GameStatus.TerrainBehind = GameStatus.TerrainNearBehind = missing;
@@ -2415,12 +2423,12 @@ namespace Stabby.Game
                     tile.Ix = c.x * t + q % t;
                     tile.Iz = c.y * t + q / t;
                     tile.Fine = fineTiles.Contains(new int2(tile.Ix, tile.Iz));
-                    h = TerrainBuild.Schedule(tile, look, SlabRows, BuildThreads, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
+                    h = TerrainBuild.Schedule(tile, look, SlabRows, buildThreads, b.Build, b.Build.TileVerts, b.Build.TileTris, b.Build.TileBounds, h);
                     h = new TerrainAppendJob { First = q == 0, From = b.Build.TileVerts, FromTris = b.Build.TileTris, FromBounds = b.Build.TileBounds, Verts = b.Verts, Tris = b.Tris, Bounds = b.Bounds }.Schedule(h);
                 }
                 b.Handle = h;
             }
-            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, BuildThreads, b.Build, b.Verts, b.Tris, b.Bounds);
+            else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, buildThreads, b.Build, b.Verts, b.Tris, b.Bounds);
             pending.Add(b);
             nd.Pending = 1;
             nodes[key] = nd;
@@ -2752,7 +2760,7 @@ namespace Stabby.Game
                     bool lean = wm != material;
                     var lk = look;
                     float lcm = ground.Blob.Value.CellMeters;
-                    steaming = GroundTasks.Start(() => Pack(sp =>
+                    steaming = Workers.Run("spring steam", () => Pack(sp =>
                     {
                         var l = new List<MeshParts>();
                         var w = new List<MeshParts>();
@@ -2868,8 +2876,8 @@ namespace Stabby.Game
             double t0 = frame.Elapsed.TotalMilliseconds;
             int behind = selected ? 0 : 1, viewBehind = behind, nearBehind = behind;
             float3 eye = cam.transform.position;
-            if (startupDone && pending.Count < BuildBudget) RequestEyeCover(eye);
-            for (int k = 0; k < drawWants.Length && pending.Count < BuildBudget; k++)
+            if (startupDone && pending.Count < buildBudget) RequestEyeCover(eye);
+            for (int k = 0; k < drawWants.Length && pending.Count < buildBudget; k++)
             {
                 var nd = Node(drawWants[k]);
                 if (nd.Built != 0 || nd.Pending != 0 || !split.Contains(tree.Parent(drawWants[k]))) continue;
@@ -2884,13 +2892,13 @@ namespace Stabby.Game
                 behind++;
                 if (!leaves[k].Offscreen) viewBehind++;
                 if (tree.Distance(key, eye) <= NearGroundM) nearBehind++;
-                if (nd.Pending == 0 && pending.Count < BuildBudget) Request(key);
+                if (nd.Pending == 0 && pending.Count < buildBudget) Request(key);
             }
             if (behind == 0) startupDone = true;
-            if (pending.Count < BuildBudget)
+            if (pending.Count < buildBudget)
                 foreach (int key in split)
                 {
-                    if (pending.Count >= BuildBudget) break;
+                    if (pending.Count >= buildBudget) break;
                     var nd = Node(key);
                     if (nd.Built == 0 && nd.Pending == 0) Request(key);
                 }
@@ -2936,7 +2944,7 @@ namespace Stabby.Game
                         eyeChain.Add(key);
                     }
             if (eyeChain.Count == 0) return;
-            for (int k = 0; k < leaves.Length && pending.Count < BuildBudget; k++)
+            for (int k = 0; k < leaves.Length && pending.Count < buildBudget; k++)
             {
                 int key = leaves[k].Key;
                 var nd = Node(key);

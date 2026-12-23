@@ -128,7 +128,7 @@ namespace Stabby.Game
             for (int k = 0; k < list.Length; k++)
             {
                 int i = k, c = list[k];
-                work[k] = GroundTasks.Start(() =>
+                work[k] = Workers.Run("contact chunk", () =>
                 {
                     var sw = Stopwatch.StartNew();
                     var t = ObjectChunks.Contacts(field, c % n, c / n);
@@ -136,7 +136,7 @@ namespace Stabby.Game
                     return t;
                 });
             }
-            var tables = await Task.WhenAll(work).ConfigureAwait(false);
+            var tables = await Task.WhenAll(work);
             var made = new List<(int chunk, ContactChunk table)>(list.Length);
             for (int k = 0; k < list.Length; k++) made.Add((list[k], tables[k]));
             times.Clear();

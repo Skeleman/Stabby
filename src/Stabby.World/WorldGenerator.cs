@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -116,7 +115,7 @@ namespace Stabby.World
             }, LazyThreadSafetyMode.ExecutionAndPublication);
             sketch = null;
             later = l;
-            Task.Run(() => l.Value);
+            Workers.Run("sketch", () => l.Value);
         }
 
         public ulong Fingerprint()

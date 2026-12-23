@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -43,7 +42,7 @@ namespace Stabby.World
                         break;
                     }
                 var built = new LiquidPool[found.Count];
-                Parallel.For(0, found.Count, k =>
+                Workers.For(0, found.Count, k =>
                 {
                     var (v, e) = found[k];
                     float bottom = e.Ay - e.H - e.R, top = e.Ay + e.H + e.R;

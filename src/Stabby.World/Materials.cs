@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 using System.Collections.Generic;
 
 namespace Stabby.World
@@ -292,7 +291,7 @@ namespace Stabby.World
                 }
             }
             const int band = 64;
-            Parallel.For(0, (n + band - 1) / band, () => new float[(band + 2) * n * 3], (b, _, raw) =>
+            Workers.For(0, (n + band - 1) / band, () => new float[(band + 2) * n * 3], (b, _, raw) =>
             {
                 int y0 = b * band, y1 = Math.Min(n, y0 + band), r0 = Math.Max(y0 - 1, 0), r1 = Math.Min(y1 + 1, n);
                 Array.Clear(raw, 0, (r1 - r0) * n * 3);
@@ -353,7 +352,7 @@ namespace Stabby.World
             int lava = table.IndexOf(lib.Find(s.FreshLava ?? "")), oldLava = table.IndexOf(lib.Find(s.OldLava ?? "")), ash = table.IndexOf(lib.Find(s.AshGround ?? "")), scoria = table.IndexOf(lib.Find(s.ScoriaGround ?? ""));
             uint salt = (uint)Rng.Stream(w.Config.Seed, "ground").NextU64();
             float cm = w.Config.CellMeters;
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 var q = new float[4];
                 for (int x = 0; x < n; x++)
@@ -673,7 +672,7 @@ namespace Stabby.World
             var fb = Faults(c);
             bool faults = FaultThrowM > 0 || fb.Dip > 0;
             var off = new float[n * n];
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                     off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y + (faults ? fb.Offset(x, y, out _, out _) : 0f);

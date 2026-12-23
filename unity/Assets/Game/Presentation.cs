@@ -164,7 +164,8 @@ namespace Stabby.Game
             {
                 if (ms > GameStatus.WorstMs) { GameStatus.WorstMs = ms; GameStatus.WorstWhy = $"frame {frames - 10}, terrain {GameStatus.TerrainMs:F1} ms {GameStatus.TerrainStage}, {GameStatus.TerrainVertices} vertices, gc {System.GC.CollectionCount(0)}"; }
                 if (ms > 33f) GameStatus.SlowFrames++;
-                if (!GameStatus.WorldReady) { GameStatus.LoadFrames++; if (ms > 33f) GameStatus.LoadSlow++; if (ms > 100f) GameStatus.LoadStalls++; }
+                if (!GameStatus.WorldReady) { GameStatus.LoadFrames++; if (ms > 33f) GameStatus.LoadSlow++; if (ms > 100f) GameStatus.LoadStalls++; GameStatus.LoadWorst = Mathf.Max(GameStatus.LoadWorst, ms); }
+                GameWorkers.Frame(ms);
                 if (GameStatus.TerrainBuilt && ms > GameStatus.WorstPlayMs) GameStatus.WorstPlayMs = ms;
                 int gc = System.GC.CollectionCount(0);
                 if (GameStatus.WorldReady && ms > 250f) Hitch(ms, gc - lastGc);

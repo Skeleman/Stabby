@@ -41,7 +41,7 @@ namespace Stabby.Game
             var w = map.Map;
             var parts = map.Parts;
             if (lists == null && w != null && parts != null && field != null)
-                lists = GroundTasks.Start(() => new[] { Build(0, w, parts, field), Build(1, w, parts, field), Build(2, w, parts, field), Build(3, w, parts, field) });
+                lists = Workers.Run("warp lists", () => new[] { Build(0, w, parts, field), Build(1, w, parts, field), Build(2, w, parts, field), Build(3, w, parts, field) });
             var kb = Keyboard.current;
             if (kb == null) return;
             int key = DebugKeys.Caves.Down(kb) ? 0 : DebugKeys.Features.Down(kb) ? 1 : DebugKeys.Biomes.Down(kb) ? 2 : DebugKeys.Towns.Down(kb) ? 3 : -1;

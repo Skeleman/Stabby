@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -67,7 +66,7 @@ namespace Stabby.World
             var parts = Parts(lib);
             var built = new ObjectMesh[parts.Count][];
             for (int k = 0; k < built.Length; k++) built[k] = new ObjectMesh[Lods];
-            Parallel.For(0, parts.Count * Lods, j => built[j / Lods][j % Lods] = ObjectMeshes.Build(parts[j / Lods].part, parts[j / Lods].key, j % Lods));
+            Workers.For(0, parts.Count * Lods, j => built[j / Lods][j % Lods] = ObjectMeshes.Build(parts[j / Lods].part, parts[j / Lods].key, j % Lods));
             return Write(code, parts.Select((p, k) => (PartKey(p.part, p.key), built[k])).ToList());
         }
 

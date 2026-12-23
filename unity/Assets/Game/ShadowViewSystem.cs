@@ -33,7 +33,7 @@ namespace Stabby.Game
             ShadowPin.Enable();
             FarRange = 0;
             ReachRange = 0;
-            spanTask = Task.Run(() =>
+            spanTask = Workers.Run("shadow spans", () =>
             {
                 var biomes = ContentFiles.Biomes();
                 var span = new Detail.ShadowSpan();

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using Stabby.World;
 using Unity.Mathematics;
 using UnityEngine;
@@ -734,7 +733,7 @@ namespace Stabby.Viewer
             var lines = NearField.Lines(world);
             var built = new RiverBuffers[lines.Count];
             var sprays = new MistBuffers[lines.Count];
-            Parallel.For(0, lines.Count, i =>
+            Workers.For(0, lines.Count, i =>
             {
                 built[i] = new RiverBuffers();
                 sprays[i] = mists == null ? null : new MistBuffers();

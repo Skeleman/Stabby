@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -16,7 +15,7 @@ namespace Stabby.World
             Tile = Math.Max(1, (int)Math.Round(tileM / cellM));
             Across = (n + Tile - 1) / Tile;
             Table = new float[Across * Across];
-            Parallel.For(0, Table.Length, q =>
+            Workers.For(0, Table.Length, q =>
             {
                 int first = code(Cell(q, 0, 0));
                 for (int j = 0; j <= Tile && first <= 0; j++)
@@ -31,7 +30,7 @@ namespace Stabby.World
 
         int Cell(int q, int i, int j) => Math.Min(q / Across * Tile + j, N - 1) * N + Math.Min(q % Across * Tile + i, N - 1);
 
-        public void Fill(Action<int, int> put) => Parallel.For(0, Table.Length, q =>
+        public void Fill(Action<int, int> put) => Workers.For(0, Table.Length, q =>
         {
             if (Table[q] < 0.5f) return;
             int k = (int)Table[q] - 1, at = (k / Per * Side + k % Per) * (Tile + 1);

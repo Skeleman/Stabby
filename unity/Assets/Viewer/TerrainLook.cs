@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using Stabby.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -378,7 +377,7 @@ namespace Stabby.Viewer
             {
                 level = Native<float2>(res * res);
                 var top = level;
-                Parallel.For(0, res, k =>
+                Workers.For(0, res, k =>
                 {
                     ReadOnlySpan<float> hs = h.AsReadOnlySpan();
                     var ls = top.AsSpan();
@@ -396,7 +395,7 @@ namespace Stabby.Viewer
                         int p = prev, cur = size;
                         var src = level;
                         var dst = Native<float2>(cur * cur);
-                        Parallel.For(0, cur, k =>
+                        Workers.For(0, cur, k =>
                         {
                             ReadOnlySpan<float2> ss = src.AsReadOnlySpan();
                             var ds = dst.AsSpan();
@@ -414,7 +413,7 @@ namespace Stabby.Viewer
                     mips.Add(px);
                     var lv = level;
                     int side = size;
-                    Parallel.For(0, side, k =>
+                    Workers.For(0, side, k =>
                     {
                         ReadOnlySpan<float2> ls = lv.AsReadOnlySpan();
                         var ps = px.AsSpan();
@@ -428,7 +427,7 @@ namespace Stabby.Viewer
                 biome = Native<byte>(n * n);
                 strata = new NativeArray<float>(offsets, Allocator.Persistent);
                 var bo = biome;
-                Parallel.For(0, n, y =>
+                Workers.For(0, n, y =>
                 {
                     var bs = bo.AsSpan();
                     for (int q = y * n, end = q + n; q < end; q++) bs[q] = (byte)PaletteSlot(w, q);
@@ -461,7 +460,7 @@ namespace Stabby.Viewer
                 var src = mips[mips.Count - 1];
                 var dst = Native<float>(cur * cur);
                 mips.Add(dst);
-                Parallel.For(0, cur, k =>
+                Workers.For(0, cur, k =>
                 {
                     ReadOnlySpan<float> ss = src.AsReadOnlySpan();
                     var ds = dst.AsSpan();
@@ -661,7 +660,7 @@ namespace Stabby.Viewer
             byte[] forest = null, tone = null, rockTone = null, rockMass = null, wall = null;
             int rockN = 0, wallN = 0;
             ushort[] ng = null, nv = null;
-            Parallel.Invoke(
+            Workers.Invoke(
                 () => off ??= RockMass.Of(w).BandOffsets(lib.Offsets(w)),
                 () => tone = d.ToneWeights(w),
                 () => rockTone = RockTones(w, lib, rockBlocks, out rockN, out rockMass),
@@ -674,7 +673,7 @@ namespace Stabby.Viewer
             var mips = new List<byte[]>();
             for (int k = 0, m = w.Config.Size; k < GroundMips && m > 1; k++, m /= 2) mips.Add(SurfaceDetail.GroundMip(k == 0 ? forest : mips[k - 1], m));
             var canopy = new byte[forest.Length / 2];
-            Parallel.For(0, w.Config.Size, y =>
+            Workers.For(0, w.Config.Size, y =>
             {
                 for (int i = y * w.Config.Size, end = i + w.Config.Size; i < end; i++) { canopy[2 * i] = forest[4 * i]; canopy[2 * i + 1] = forest[4 * i + 1]; }
             });

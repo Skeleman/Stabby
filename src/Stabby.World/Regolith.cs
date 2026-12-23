@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -33,7 +32,7 @@ namespace Stabby.World
         public void Produce(float[] h, Sediment g, float[] climate)
         {
             float most = c.RegolithRate * c.TimeStepYears, deep = DeepShare * c.RegolithDepthM, run = 2 * c.CellMeters;
-            Parallel.For(1, n - 1, y =>
+            Workers.For(1, n - 1, y =>
             {
                 for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
                 {
@@ -57,7 +56,7 @@ namespace Stabby.World
             double gone = 0;
             for (int pass = 0; pass < passes; pass++)
             {
-                Parallel.For(1, n - 1, y =>
+                Workers.For(1, n - 1, y =>
                 {
                     double off = 0;
                     for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
@@ -82,7 +81,7 @@ namespace Stabby.World
                     }
                     lost[y] = off;
                 });
-                Parallel.For(1, n - 1, y =>
+                Workers.For(1, n - 1, y =>
                 {
                     for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
                     {
@@ -107,7 +106,7 @@ namespace Stabby.World
                         height[i] = h[i] - loss + gain;
                     }
                 });
-                Parallel.For(1, n - 1, y =>
+                Workers.For(1, n - 1, y =>
                 {
                     for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
                     {

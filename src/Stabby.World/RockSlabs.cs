@@ -2,7 +2,6 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -449,7 +448,7 @@ namespace Stabby.World
             var made = new Built[walls.Count];
             ulong root = Rng.Stream(w.Config.Seed, "rock-slabs").NextU64();
             var sets = new Joints(w.Config.Seed);
-            Parallel.For(0, made.Length, k => made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell))));
+            Workers.For(0, made.Length, k => made[k] = Add(w, detail, mass, sets, walls[k], new Rng(Rng.Mix(root + (ulong)walls[k].Cell))));
             var forms = list.FindAll(e => Landforms.Of(e.Shape));
             var slots = list.FindAll(e => e.Shape == FeatureEdit.SlotCanyon);
             var caves = list.FindAll(e => e.CaveCarve);
@@ -607,7 +606,7 @@ namespace Stabby.World
             int n = w.Config.Size, m = Features.EdgeCells + (int)Math.Ceiling(OutMaxM / w.Config.CellMeters) + 1, reach = (int)Math.Ceiling(OutMaxM / w.Config.CellMeters);
             float cm = w.Config.CellMeters;
             var rows = new List<(float Drop, int Cell)>[n];
-            Parallel.For(m, n - m, y =>
+            Workers.For(m, n - m, y =>
             {
                 rows[y] = new List<(float, int)>();
                 for (int x = m; x < n - m; x++)
@@ -1097,7 +1096,7 @@ namespace Stabby.World
             var found = new List<List<(int X, int Y, int Z)>>[groups.Count];
             if (w.SlabPieces == null) Interlocked.CompareExchange(ref w.SlabPieces, new ConcurrentDictionary<long, (FeatureEdit[], List<List<(int, int, int)>>)>(), null);
             var memo = w.SlabPieces;
-            Parallel.For(0, groups.Count, g =>
+            Workers.For(0, groups.Count, g =>
             {
                 var wall = new FeatureEdit[groups[g].Count];
                 for (int q = 0; q < wall.Length; q++) wall[q] = edits[groups[g][q]];
@@ -1253,7 +1252,7 @@ namespace Stabby.World
             var at = new int[cols + 1];
             var ground = new float[cols];
             var lists = new EditIds[cols];
-            Parallel.For(0, tiles.Count, s =>
+            Workers.For(0, tiles.Count, s =>
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
                 var near = fragNear ??= new List<int>();
@@ -1296,7 +1295,7 @@ namespace Stabby.World
             for (int col = 0; col < cols; col++) if (lists[col].Items != null) tall = Math.Max(tall, top[col] - low[col]);
             var made = new List<int>[tiles.Count];
             var count = new int[cols + 1];
-            Parallel.For(0, tiles.Count, s =>
+            Workers.For(0, tiles.Count, s =>
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
                 if (fragColumn == null || fragColumn.Length < 5 * tall) fragColumn = new float[5 * tall];
@@ -1326,7 +1325,7 @@ namespace Stabby.World
             if (total == 0) return found;
             var y0 = new int[total];
             var y1 = new int[total];
-            Parallel.For(0, tiles.Count, s =>
+            Workers.For(0, tiles.Count, s =>
             {
                 int r = at[s << 8], q = 0;
                 var runs = made[s];

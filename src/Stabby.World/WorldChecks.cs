@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -775,7 +774,7 @@ namespace Stabby.World
                     if (!w.Sea[y * n + x]) spots.Add((x * cm, y * cm));
             foreach (var p in pieces) spots.Add((0.5f * (p.Ax + p.Bx), 0.5f * (p.Az + p.Bz)));
             var jumps = new string[spots.Count];
-            Parallel.For(0, spots.Count, k => jumps[k] = SeamFault(spots[k].Item1, spots[k].Item2));
+            Workers.For(0, spots.Count, k => jumps[k] = SeamFault(spots[k].Item1, spots[k].Item2));
             foreach (var fault in jumps) if (fault != null) { e.Add(fault); return; }
             string SeamFault(float sx, float sz)
             {
@@ -798,7 +797,7 @@ namespace Stabby.World
             var ground = new DetailGround { Detail = d };
             var none = new EditArray { Items = Array.Empty<FeatureEdit>() };
             var heights = new string[areas.Count];
-            Parallel.For(0, areas.Count, k => heights[k] = HeightFault(areas[k].Item1, areas[k].Item2));
+            Workers.For(0, areas.Count, k => heights[k] = HeightFault(areas[k].Item1, areas[k].Item2));
             foreach (var fault in heights) if (fault != null) { e.Add(fault); return; }
             string HeightFault(float ax, float az)
             {
@@ -818,7 +817,7 @@ namespace Stabby.World
 
             var crowd = CrowdBounds(pieces);
             var banks = new string[pieces.Count];
-            Parallel.For(0, pieces.Count, p => banks[p] = BankFault(p));
+            Workers.For(0, pieces.Count, p => banks[p] = BankFault(p));
             foreach (var fault in banks) if (fault != null) { e.Add(fault); return; }
             string BankFault(int p)
             {
@@ -1287,7 +1286,7 @@ namespace Stabby.World
             int open = Array.FindIndex(placed, x => x.Fine && !x.CaveCarve);
             if (open >= 0 && !FineSeamsMatch(detail, grid, placed[open], out string seam)) { e.Add(seam); return; }
             var faults = new string[spots.Count * NearField.NodeLevels];
-            Parallel.For(0, faults.Length, k => faults[k] = BoundsFault(spots[k / NearField.NodeLevels].Item1, spots[k / NearField.NodeLevels].Item2, k % NearField.NodeLevels));
+            Workers.For(0, faults.Length, k => faults[k] = BoundsFault(spots[k / NearField.NodeLevels].Item1, spots[k / NearField.NodeLevels].Item2, k % NearField.NodeLevels));
             foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
             string BoundsFault(float sx, float sz, int level)
             {
@@ -1328,7 +1327,7 @@ namespace Stabby.World
             var picks = new List<int>();
             for (int q = 0; q < placed.Length && picks.Count < ThinSolidSamples; q++) if (placed[q].Shape == FeatureEdit.Hoodoo && placed[q].P > 0) picks.Add(q);
             var faults = new string[picks.Count * ThinSolidLevels];
-            Parallel.For(0, faults.Length, k => faults[k] = Fault(placed[picks[k / ThinSolidLevels]], 1 + k % ThinSolidLevels));
+            Workers.For(0, faults.Length, k => faults[k] = Fault(placed[picks[k / ThinSolidLevels]], 1 + k % ThinSolidLevels));
             foreach (var fault in faults) if (fault != null) e.Add(fault);
             string Fault(FeatureEdit pillar, int level)
             {
@@ -1372,7 +1371,7 @@ namespace Stabby.World
             var picks = new List<int>();
             for (int q = 0; q < placed.Length && picks.Count < FlankSamples; q++) if (placed[q].Flanks && placed[q].By - placed[q].Ay > 4 * placed[q].R) picks.Add(q);
             var faults = new string[picks.Count];
-            Parallel.For(0, picks.Count, k => faults[k] = Fault(placed[picks[k]]));
+            Workers.For(0, picks.Count, k => faults[k] = Fault(placed[picks[k]]));
             foreach (var fault in faults) if (fault != null) e.Add(fault);
             string Fault(FeatureEdit pillar)
             {
@@ -1407,7 +1406,7 @@ namespace Stabby.World
             int stride = Math.Max(1, bricks.Count / FallSamples), n = (bricks.Count + stride - 1) / stride;
             var faults = new string[n];
             float sm = NearField.NodeStep(0);
-            Parallel.For(0, n, b => faults[b] = Fault(placed[bricks[b * stride]]));
+            Workers.For(0, n, b => faults[b] = Fault(placed[bricks[b * stride]]));
             foreach (var fault in faults) if (fault != null) e.Add(fault);
             string Fault(FeatureEdit br)
             {
@@ -1471,7 +1470,7 @@ namespace Stabby.World
             }
             int m = NearField.NodeQuads, w = m + 1;
             var faults = new string[NearField.NodeLevels - 1];
-            Parallel.For(0, faults.Length, level => faults[level] = ArchStitchLevel(level));
+            Workers.For(0, faults.Length, level => faults[level] = ArchStitchLevel(level));
             foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
             string ArchStitchLevel(int level)
             {
@@ -1524,7 +1523,7 @@ namespace Stabby.World
             all.Sort((a, b) => a.Z != b.Z ? a.Z.CompareTo(b.Z) : a.X.CompareTo(b.X));
             var steep = new int[all.Count];
             var order = new int[all.Count];
-            Parallel.For(0, steep.Length, q => { order[q] = q; steep[q] = Steep(all[q].X * tile, all[q].Z * tile); });
+            Workers.For(0, steep.Length, q => { order[q] = q; steep[q] = Steep(all[q].X * tile, all[q].Z * tile); });
             Array.Sort(order, (a, b) => steep[a] != steep[b] ? steep[b].CompareTo(steep[a]) : a.CompareTo(b));
             var picks = new List<(int X, int Z)>();
             for (int q = 0; q < order.Length && q < most && steep[order[q]] > 0; q++) picks.Add(all[order[q]]);
@@ -1574,7 +1573,7 @@ namespace Stabby.World
             int m = (int)(tile / s);
             var picks = SteepBorders(detail, grid, BorderTiles);
             var counts = new (int Folded, int All, int Off, int Carved, string Seam)[picks.Count];
-            Parallel.For(0, picks.Count, q => counts[q] = Border(picks[q].X, picks[q].Z));
+            Workers.For(0, picks.Count, q => counts[q] = Border(picks[q].X, picks[q].Z));
             int folded = 0, all = 0, worst = 0, off = 0, carved = 0, gap = 0;
             for (int q = 0; q < counts.Length; q++)
             {
@@ -1782,7 +1781,7 @@ namespace Stabby.World
         static void Together(List<string> e, params Action<List<string>>[] checks)
         {
             var found = new List<string>[checks.Length];
-            Parallel.For(0, checks.Length, k => checks[k](found[k] = new List<string>()));
+            Workers.For(0, checks.Length, k => checks[k](found[k] = new List<string>()));
             foreach (var f in found) e.AddRange(f);
         }
 
@@ -1901,7 +1900,7 @@ namespace Stabby.World
                 jMax = Math.Max(jMax, (int)Math.Floor(y.MaxY / s) + 3);
             }
             NetsBuffers f = new NetsBuffers(), g = new NetsBuffers(), h = new NetsBuffers();
-            Parallel.Invoke(
+            Workers.Invoke(
                 () => SurfaceNets.Edited(cols, list, c, ref f),
                 () => SurfaceNets.General(new EditedSolid<ColumnCache, EditArray> { Columns = cols, Edits = list, StepM = s }, c, jMin, jMax, ref g),
                 () => SurfaceNets.Heightfield(cols, c, ref h));
@@ -2259,7 +2258,7 @@ namespace Stabby.World
             foreach (var q in edits) if (tiles.TryGetValue(Features.TileOf(q, cm), out var list)) list.Add(q);
             var faults = new List<string>[caves.Length];
             var counts = new int[caves.Length * 2];
-            Parallel.For(0, caves.Length, k => faults[k] = CaveFaults(caves[k], out counts[2 * k], out counts[2 * k + 1]));
+            Workers.For(0, caves.Length, k => faults[k] = CaveFaults(caves[k], out counts[2 * k], out counts[2 * k + 1]));
             for (int k = 0; k < caves.Length; k++)
             {
                 if (faults[k].Count > 0) { e.AddRange(faults[k]); return; }
@@ -2334,7 +2333,7 @@ namespace Stabby.World
             var ground = new DetailGround { Detail = detail };
             var grid = new EditGrid(edits, w.Config.Size * w.Config.CellMeters);
             var counts = new (int Beds, int Sunk, int Probes, int Banked)[streams.Length];
-            Parallel.For(0, streams.Length, i => counts[i] = Counts(streams[i]));
+            Workers.For(0, streams.Length, i => counts[i] = Counts(streams[i]));
             int beds = 0, sunk = 0;
             bool lying = false;
             for (int i = 0; i < streams.Length; i++)
@@ -2786,7 +2785,7 @@ namespace Stabby.World
             }
             int drips = 0;
             var contacts = new List<ObjectColumn>();
-            Parallel.ForEach(picked, c => field.CaveChunk(c % across, c / across));
+            Workers.For(0, picked.Count, k => field.CaveChunk(picked[k] % across, picked[k] / across));
             foreach (int c in picked)
                 foreach (var o in field.CaveChunk(c % across, c / across))
                 {
