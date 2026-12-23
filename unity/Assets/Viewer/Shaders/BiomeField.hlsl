@@ -102,7 +102,7 @@ float2 TmStoneCell(float2 p, float q, int salt, out float r, out int2 ci)
     return s - cl - 0.25 - 0.5 * float2(OrgHash(int3(ci, salt)), OrgHash(int3(ci, salt + 1)));
 }
 
-void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
+void TmGroundAt(float2 wa, float hw, float fp, float3 rk, bool flat, out TmGroundOut r)
 {
     r = (TmGroundOut)0;
     uint nx, ny, nm;
@@ -116,7 +116,8 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
     float nd = 0.45 * w4 * n4.x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
     float2 cu = _StabbyCoatUV.x * (hi + 1), p = TmCoatUV(wa) * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
     float4 s = TmGroundTaps(p, sh, hi, f);
-    [branch] if (!flat)
+    float roam = smoothstep(2.5, 5.5, hw);
+    [branch] if (!flat && roam > 0)
     {
         float cd = 40 * cu.x;
         float wn = TmGroundWarp(s, f);
@@ -128,7 +129,7 @@ void TmGroundAt(float2 wa, float fp, float3 rk, bool flat, out TmGroundOut r)
         [branch] if (wn > 0)
         {
             float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(wa, f4, 67.1, 1).yz;
-            s = TmGroundTaps(p + wn * sw * cu, sh, hi, f);
+            s = TmGroundTaps(p + roam * wn * sw * cu, sh, hi, f);
         }
     }
     [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;

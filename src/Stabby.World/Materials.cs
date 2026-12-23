@@ -126,7 +126,7 @@ namespace Stabby.World
         public StuccoDef[] Stucco = new StuccoDef[StuccoKinds.Length];
         public List<BiomeTone> Tones = new List<BiomeTone>();
         public List<GroundList> Ground = new List<GroundList>();
-        public string ShoreMaterial, NeedleLitter, LeafLitter;
+        public string ShoreMaterial, ShoreGravel, NeedleLitter, LeafLitter;
         public string FreshLava, OldLava, AshGround, ScoriaGround;
         public float[] EruptedSlope = { 0.1f, 0.5f };
         public float ShoreAboveWaterM = 2.2f, LitterCue = 0.45f;
@@ -321,7 +321,7 @@ namespace Stabby.World
         }
 
         public const byte NoGround = 255;
-        public const float AshHold = 0.04f, SettledSoil = 0.5f;
+        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f;
         public const int MaxGround = 64;
         const float RestEdge = 0.03f;
 
@@ -349,7 +349,7 @@ namespace Stabby.World
             var s = lib.Surface;
             var kind = s.CoatKindOfZones(w);
             var coat = s.CoatGround(lib);
-            int needle = table.IndexOf(lib.Find(s.NeedleLitter ?? "")), leaf = table.IndexOf(lib.Find(s.LeafLitter ?? "")), shore = table.IndexOf(lib.Find(s.ShoreMaterial ?? ""));
+            int needle = table.IndexOf(lib.Find(s.NeedleLitter ?? "")), leaf = table.IndexOf(lib.Find(s.LeafLitter ?? "")), shore = table.IndexOf(lib.Find(s.ShoreMaterial ?? "")), gravel = table.IndexOf(lib.Find(s.ShoreGravel ?? ""));
             int lava = table.IndexOf(lib.Find(s.FreshLava ?? "")), oldLava = table.IndexOf(lib.Find(s.OldLava ?? "")), ash = table.IndexOf(lib.Find(s.AshGround ?? "")), scoria = table.IndexOf(lib.Find(s.ScoriaGround ?? ""));
             uint salt = (uint)Rng.Stream(w.Config.Seed, "ground").NextU64();
             float cm = w.Config.CellMeters;
@@ -367,8 +367,9 @@ namespace Stabby.World
                     float fr = forest[i * 4] / 255f, fn = forest[i * 4 + 1] / 255f, cue = Saturate((fr + fn) / 0.75f);
                     if ((k == Grass || k == Soil) && needle >= 0 && leaf >= 0 && cue * cue * (3 - 2 * cue) + 0.3f * lj > s.LitterCue) g[i] = (byte)(fn >= fr ? needle : leaf);
                     if (rules[b] != null) Layers(i, x, b);
+                    if (gravel >= 0 && WaterQuery.Wash(w, x, y, w.Height[i] + ShoreJitterM * lj) > 0.5f) g[i] = (byte)gravel;
                     if (lava >= 0) Erupted(i, x, cue, lj);
-                    if (shore >= 0 && w.Height[i] - level[i] + 0.6f * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
+                    if (shore >= 0 && w.Height[i] - level[i] + ShoreJitterM * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
                 }
 
                 float Slope(int x)
@@ -850,7 +851,7 @@ namespace Stabby.World
                     Len(errors, n + ".featureWavelengthM", c.FeatureWavelengthM);
                     if (!(c.Parallax >= 0 && c.Parallax <= 2)) errors.Add($"{n}.parallax {c.Parallax} outside 0..2");
                 }
-                foreach (var (key, id) in new[] { ("shore.material", d.ShoreMaterial), ("litter.needle", d.NeedleLitter), ("litter.leaf", d.LeafLitter), ("erupted.lava", d.FreshLava), ("erupted.oldLava", d.OldLava), ("erupted.ash", d.AshGround), ("erupted.scoria", d.ScoriaGround) })
+                foreach (var (key, id) in new[] { ("shore.material", d.ShoreMaterial), ("shore.gravel", d.ShoreGravel), ("litter.needle", d.NeedleLitter), ("litter.leaf", d.LeafLitter), ("erupted.lava", d.FreshLava), ("erupted.oldLava", d.OldLava), ("erupted.ash", d.AshGround), ("erupted.scoria", d.ScoriaGround) })
                     if (lib.Find(id ?? "")?.Ground == null) errors.Add($"surface.{key} '{id}' must be a ground material");
                 for (int k = 0; k < SurfaceDetail.StuccoKinds.Length; k++)
                 {

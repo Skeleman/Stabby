@@ -203,6 +203,43 @@ public class WorldTests
         var w = Mini.Main.Ground(1);
         Assert.True(w.Water.Rivers.Count > 10, $"{w.Water.Rivers.Count} river reaches");
         Assert.True(w.Height.Max() > 300, $"peak {w.Height.Max()} m");
+        MergedChecks.Step("LowShoresHoldSandAndCliffsDoNot", () => LowShoresHoldSandAndCliffsDoNot(w));
+        MergedChecks.Step("TurfOnAWashedShoreIsCaught", () => TurfOnAWashedShoreIsCaught(w));
+        foreach (var (grade, grows) in new[] { (0f, false), (Sediment.GravelGrade, false), (Sediment.SandGrade, false), (1f, true) })
+            MergedChecks.Step($"PlantsKeepOffWashedShoresAndGrowOnSilt at grade {grade}", () => PlantsKeepOffWashedShoresAndGrowOnSilt(grade, grows));
+    }
+
+    static void LowShoresHoldSandAndCliffsDoNot(GeneratedWorld w)
+    {
+        var beach = WaterQuery.BeachGrid(w);
+        int n = w.Config.Size, low = 0, sand = 0;
+        for (int i = n; i < n * n - n; i++)
+        {
+            if (w.Sea[i] || !Enumerable.Range(0, 8).Any(d => w.Sea[i + Grid.DY[d] * n + Grid.DX[d]])) continue;
+            if (w.Height[i] <= Erosion.MinLandHeight + 2) { low++; if (beach[i] > 0.5f) sand++; }
+            if (w.Height[i] >= 30) Assert.True(beach[i] <= 0.5f, $"cliff cell {i % n},{i / n} holds sand");
+        }
+        Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
+    }
+
+    static void TurfOnAWashedShoreIsCaught(GeneratedWorld w)
+    {
+        var table = w.Materials.GroundTable();
+        int n = w.Config.Size, turf = table.IndexOf(w.Materials.Find("herb-floor"));
+        var e = new List<string>();
+        WorldChecks.CheckShoreGround(w, w.Ground, e);
+        Assert.Empty(e);
+        var ground = (byte[])w.Ground.Clone();
+        for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
+        WorldChecks.CheckShoreGround(w, ground, e);
+        Assert.Single(e);
+    }
+
+    static void PlantsKeepOffWashedShoresAndGrowOnSilt(float grade, bool grows)
+    {
+        Assert.Equal(grows, WaterQuery.Wash(1.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
+        Assert.True(WaterQuery.Wash(3.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
+        Assert.Equal(0, WaterQuery.Wash(1.2f, WaterQuery.BeachFarM, grade));
     }
 
     [Fact]
