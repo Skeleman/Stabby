@@ -80,9 +80,11 @@ namespace Stabby.World
             }
         }
 
+        public bool OnPad(in ObjectInstance o) => o.Def == GradeStepDef();
+
         public float ContactField(in ObjectInstance o)
         {
-            if (o.Def != GradeStepDef()) return GroundAt(o.X, o.Z);
+            if (!OnPad(o)) return GroundAt(o.X, o.Z);
             bool slab = o.Variant < Structures.StepSlabs;
             float want = o.Y + 0.5f * (slab ? StepSinkMax - StepRiseMin - StepRiseMax : StepDropMin + StepDropMax);
             float foot = want, best = slab ? StepPadInM : 0.5f * StepRiseMin;
