@@ -6,7 +6,19 @@ alone=0; [ "$1" = --alone ] && { alone=1; shift; }
 say() { echo "$*" >&2; }
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; merge=$alone; mode=adhoc; [ $alone = 1 ] && mode=alone
 case " ${*,,} " in *capture*) kind=capture ;; *bake*) kind=bake ;; *" test "*--filter*) kind=$mode-test-filter ;; *" test "*) kind=$mode-test ;; *sweep*) kind=$mode-sweep ;; *) kind=$mode ;; esac; kind=${STABBY_JOB_KIND:-$kind}
-row() { rowed=1; echo "$(date '+%F %T'),$(git branch --show-current),$mode,0,$1,$2,$3,$4,$kind,$(peak_gb),$5,$(peak_gb cpeak)" >> "$common/stabby-checks.csv"; }
+detail() {
+  local a was="" out="" name=""; set -f
+  for a in $*; do
+    case "$was" in --filter|--size|-executeMethod) out+="+${a##*.Editor.}" ;; --seeds) out+="+$(tr ',' '\n' <<< "$a" | grep -c .)seeds" ;; --|*.dll|[Dd]otnet) case "$a" in -*|*.dll|run|test) ;; *) out+="+$a" ;; esac ;; esac
+    case "$a" in --filter=*|--size=*) out+="+${a#*=}" ;; *.sh|*.py) a=${a//\\//}; case "$name" in *.sh|*.py) ;; *) name=${a%/*}; name=${name##*/}/${a##*/} ;; esac ;; esac
+    [ -n "$name" ] || { name=${a##*[/\\]}; name=${name%.exe}; }
+    was=$a
+  done
+  [ -n "$out" ] && case "$name" in *.sh|*.py) name+=$out ;; *) name=${out#+} ;; esac
+  tr -c 'A-Za-z0-9_=~!.|&()+/\n-' '_' <<< "$name" | head -1 | cut -c1-90
+}
+kind=$kind:$(detail "$@")
+row() { rowed=1; echo "$(date '+%F %T'),$(git branch --show-current),$mode,0,$1,$2,$3,$4,$kind,$(peak_gb),$5,$(peak_gb cpeak),,,,,$(cores_used)" >> "$common/stabby-checks.csv"; }
 . "$(dirname "$0")/slot-lock.sh"
 take_slot || { row $((SECONDS - t_wait)) 0 1 lock infra; exit 1; }
 trap '[ -z "$rowed" ] && row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$SECONDS})) 1 killed infra; free_slot' EXIT; trap 'exit 130' INT TERM
