@@ -6,7 +6,7 @@ using Stabby.Cli;
 using Stabby.Content;
 using Stabby.World;
 
-var opts = ParseArgs(args.Skip(1).ToArray());
+if (!CliArgs.TryParse(args, Console.WriteLine, out var opts, out int refused)) return refused;
 var biomes = CacheContent.Biomes;
 var materials = CacheContent.Materials;
 var objects = CacheContent.Objects;
@@ -27,7 +27,6 @@ switch (args.FirstOrDefault())
     case "known": return Known();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine($"usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--known 0] [--holds file]\n       stabby known [--refresh 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--worlds seed:size,...] [--jobs N] [--top 40] [--out file] [--rows file] [--log history --label x] [--table rows,rows]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -572,13 +571,6 @@ void Errors(GeneratedWorld g, GeneratedWorld d)
 }
 
 string Opt(string key, string fallback) => opts.TryGetValue(key, out var v) ? v : fallback;
-
-static Dictionary<string, string> ParseArgs(string[] a)
-{
-    var d = new Dictionary<string, string>();
-    for (int i = 0; i + 1 < a.Length; i += 2) d[a[i].TrimStart('-')] = a[i + 1];
-    return d;
-}
 
 static void Save(string path, (int w, int h, uint[] px) img) => Png.Write(path, img.w, img.h, img.px);
 

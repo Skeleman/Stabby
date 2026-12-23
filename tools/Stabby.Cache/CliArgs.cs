@@ -1,0 +1,48 @@
+using Stabby.World;
+
+namespace Stabby.Cache;
+
+public static class CliArgs
+{
+    const string Judged = "[--record 1] [--known 0]";
+
+    static readonly (string Command, string Usage, string[] Keys)[] Commands =
+    [
+        ("gen", $"--seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm] [--plates 0] [--poi 1] {Judged}",
+            ["seed", "size", "out", "scale", "sketch", "rain", "plates", "poi", "record", "known"]),
+        ("bake", $"[--seed 1] [--size 512] [--density 1] [--out file] [--sketch file] [--rain mm] [--plates 0] [--errors 1] {Judged}",
+            ["seed", "size", "density", "out", "sketch", "rain", "plates", "errors", "record", "known"]),
+        ("sweep", $"[--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--plates 0] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--holds file] [--violations file] [--work-baseline file] [--work-out file] [--work-sets a,b] {Judged}",
+            ["from", "count", "seeds", "size", "rain", "plates", "jobs", "checks", "groups", "low-while", "decoded", "cache", "holds", "violations", "work-baseline", "work-out", "work-sets", "record", "known"]),
+        ("known", "[--refresh 1]", ["refresh"]),
+        ("compose", "[--from 1] [--count 1] [--size 256] [--jobs 2] [--rain mm] [--plates 0]", ["from", "count", "size", "jobs", "rain", "plates"]),
+        ("footprint", $"[--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--size N] [--worlds seed:size,...] [--jobs N] [--top 40] [--out file] [--rows file] [--log history --label x] [--table rows,rows] [--map file] [--rain mm] [--plates 0]",
+            ["seed", "sizes", "size", "worlds", "jobs", "top", "out", "rows", "log", "label", "table", "map", "rain", "plates"]),
+        ("ledger", "[--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--scale 3/2/1 by size] [--out dir] [--rain mm] [--plates 0]",
+            ["seed", "size", "rates", "maps", "scale", "out", "rain", "plates"]),
+        ("sections", $"[--seed 3] [--sizes 512,1024,{WorldConfig.GameSize}] [--at x,y;x,y] [--lines 3] [--out dir] [--rain mm] [--plates 0]",
+            ["seed", "sizes", "at", "lines", "out", "rain", "plates"]),
+        ("geology", "[--seed 3] [--size 256] [--rain mm] [--plates 0]", ["seed", "size", "rain", "plates"]),
+        ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
+    ];
+
+    public static IEnumerable<(string Command, string[] Keys)> Table => Commands.Select(c => (c.Command, c.Keys));
+
+    public static bool TryParse(string[] args, Action<string> print, out Dictionary<string, string> opts, out int code)
+    {
+        opts = [];
+        code = 0;
+        var rest = args.Skip(1).ToArray();
+        var known = Commands.Where(c => c.Command == args.FirstOrDefault()).ToArray();
+        bool help = rest.Any(a => a is "--help" or "-h" or "help" or "/?");
+        for (int i = 0; i + 1 < rest.Length; i += 2) opts[rest[i].TrimStart('-')] = rest[i + 1];
+        bool wrong = known.Length == 0 || rest.Length % 2 == 1 || rest.Where((_, i) => i % 2 == 0).Any(a => !a.StartsWith('-'))
+            || opts.Keys.Any(k => !known[0].Keys.Contains(k));
+        if (!help && !wrong) return true;
+        foreach (var (c, i) in (known.Length > 0 ? known : Commands).Select((c, i) => (c, i))) print($"{(i == 0 ? "usage:" : "      ")} stabby {c.Command} {c.Usage}");
+        print("--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        opts = [];
+        code = help ? 0 : 2;
+        return false;
+    }
+}
