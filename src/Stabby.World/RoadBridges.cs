@@ -21,7 +21,7 @@ namespace Stabby.World
         }
 
         public const int BridgeLookCells = 3, BridgeTries = 3;
-        public const float BridgeSpacingM = 150f, BridgeCheckM = 140f, BridgeSameM = 6f;
+        public const float BridgeSpacingM = 150f, BridgeCheckM = 140f, BridgeSameM = 6f, BridgeSeekM = 38f;
 
         public static bool SameCrossing(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz)
         {
@@ -85,38 +85,29 @@ namespace Stabby.World
             return false;
         }
 
-        bool[] wideCells;
-
         bool WideRiver(int i)
         {
-            if (wideCells == null)
+            int gx = i % n, gz = i / n;
+            foreach (int p in Rivers.Near(gx * cm, gz * cm, cm + BridgeSeekM))
             {
-                var wc = new bool[n * n];
-                for (int c = 0; c < n * n; c++)
-                    for (int k = blockStart[c]; k < blockStart[c + 1] && !wc[c]; k++)
-                    {
-                        int item = blockItems[k];
-                        wc[c] = item >= 0 && phw[item] > FordHalfM;
-                    }
-                wideCells = wc;
+                if (Rivers.Half[p] <= FordHalfM) continue;
+                var b = Rivers.Box(p, Rivers.BankPad(p) + BridgeSeekM);
+                if (Math.Floor(b.X0 / cm) <= gx && Math.Ceiling(b.X1 / cm) >= gx && Math.Floor(b.Z0 / cm) <= gz && Math.Ceiling(b.Z1 / cm) >= gz) return true;
             }
-            return wideCells[i];
+            return false;
         }
 
         bool RiverUnder(float x, float z, float pad, out float surf, out float hw)
         {
             surf = float.MinValue; hw = 0;
             bool any = false;
-            int i = Cell(z) * n + Cell(x);
-            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+            foreach (int p in Rivers.Near(x, z, pad))
             {
-                int item = blockItems[k];
-                if (item < 0) continue;
-                float g = phw[item] + pad;
-                if (PointSegment2(x, z, pax[item], paz[item], pbx[item], pbz[item]) >= g * g) continue;
+                float g = Rivers.Half[p] + pad;
+                if (PointSegment2(x, z, Rivers.Ax[p], Rivers.Az[p], Rivers.Bx[p], Rivers.Bz[p]) >= g * g) continue;
                 any = true;
-                surf = Math.Max(surf, psurf[item]);
-                hw = Math.Max(hw, phw[item]);
+                surf = Math.Max(surf, Rivers.Surface[p]);
+                hw = Math.Max(hw, Rivers.Half[p]);
             }
             return any;
         }
