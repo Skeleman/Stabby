@@ -8,7 +8,7 @@ namespace Stabby.Game
     {
         public static bool ShadowsOff { get; private set; }
         static float? renderScale;
-        static int? shadowRes;
+        static int? shadowRes, vsync;
         static UpscalingFilterSelection? filter;
         static bool hooked;
 
@@ -38,6 +38,11 @@ namespace Stabby.Game
                 shadowRes = asset.mainLightShadowmapResolution;
                 asset.mainLightShadowmapResolution = Mathf.Max(256, Mathf.ClosestPowerOfTwo((int)(shadowRes.Value * level.ShadowScale)));
             }
+            if (int.TryParse(Arg("vsync", "STABBY_VSYNC"), out int sync) && sync >= 0 && sync <= 4)
+            {
+                vsync = QualitySettings.vSyncCount;
+                QualitySettings.vSyncCount = sync;
+            }
             ShadowsOff = Arg("shadows", "STABBY_SHADOWS") == "off";
             var off = (Arg("off", "STABBY_OFF") ?? "").Split(',');
             bool Off(string layer) => System.Array.IndexOf(off, layer) >= 0;
@@ -49,6 +54,7 @@ namespace Stabby.Game
             if (Off("strata")) Shader.SetGlobalFloat("_StabbyWallStrataOff", 1);
             if (Off("grass")) GrassViewSystem.Paused = true;
             if (!hooked) { hooked = true; Application.quitting += Restore; }
+            Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}");
         }
 
         public static void Enforce(Light sun)
@@ -60,6 +66,7 @@ namespace Stabby.Game
 
         static void Restore()
         {
+            if (vsync != null) { QualitySettings.vSyncCount = vsync.Value; vsync = null; }
             var asset = UniversalRenderPipeline.asset;
             if (asset == null) return;
             if (renderScale != null) { asset.renderScale = renderScale.Value; asset.upscalingFilter = filter.Value; renderScale = null; }
