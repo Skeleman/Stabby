@@ -30,7 +30,7 @@ ps_stop='$left = @(foreach ($l in $env:STABBY_ARG -split "\n") { $id, $at, $name
 $end = (Get-Date).AddSeconds(5)
 while (($left = @($left | Where-Object { -not $_.HasExited })).Count -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
 foreach ($p in $left) { try { $p.Kill(); $p.ProcessName + " " + $p.Id } catch { } }'
-slog() { echo "$(date '+%F %T') $*" >> "$common/stabby-slot.log"; }
+slog() { printf '%(%F %T)T %s\n' -1 "$*" >> "$common/stabby-slot.log"; }
 reap() {
   [ -s "$1/pids" ] || return 0
   local gone; gone=$(procs "$ps_reap" "$2" "$(cygpath -w "$1/pids")" | paste -sd, - | sed 's/,/, /g')
@@ -96,7 +96,7 @@ free_kb() {
 free_gb() { awk -v k="$(free_kb)" 'BEGIN { print int(k / 1048576) }'; }
 ram_gb() { awk '/^MemTotal/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo; }
 headroom=$(awk -v r="$(ram_gb)" -v f="${STABBY_SLOT_HEADROOM:-0.1}" 'BEGIN { printf "%.1f", r * f }')
-past() { # past <kind>: peak GB, run s and cores of its last 5 runs, and its record: the highest of those peaks and its last 10 good runs', - with no good run
+past() { # past <kind>: highest peak GB, longest run s and mean cores of its last 5 runs, and its record: the highest of those peaks and its last 10 good runs', - with no good run
   [ -n "$1" ] && [ -f "$common/stabby-checks.csv" ] && awk -F, -v k="$1" '
     function top() { return $10 > $12 + 0 ? $10 + 0 : $12 + 0 }
     function add(t,  i) { i = n[t]++ % 5; p[t, i] = top(); r[t, i] = $6 + 0; c[t, i] = $17 + 0 }
@@ -105,9 +105,9 @@ past() { # past <kind>: peak GB, run s and cores of its last 5 runs, and its rec
     $9 == k { add("own"); if ($7 == 0) good[m++ % 10] = top() }
     { b = $9; sub(/:.*/, "", b); if (b == base) add("base") }
     END { t = n["own"] ? "own" : "base"; if (!n[t]) exit
-      for (i = 0; i < 5; i++) { if (p[t, i] > P) P = p[t, i]; if (r[t, i] > R) R = r[t, i]; if (c[t, i] > C) C = c[t, i] }
+      for (i = 0; i < 5; i++) { if (p[t, i] > P) P = p[t, i]; if (r[t, i] > R) R = r[t, i]; if (c[t, i] > 0) { C += c[t, i]; q++ } }
       G = P; for (i in good) if (good[i] > G) G = good[i]
-      print P + 0, int(R), (C > 0 ? int(C + 0.95) : "-"), (m ? G + 0 : "-") }' "$common/stabby-checks.csv"
+      print P + 0, int(R), (q ? int(C / q + 0.95) : "-"), (m ? G + 0 : "-") }' "$common/stabby-checks.csv"
 }
 cores_used() { local u="" s; [ -n "$lock" ] && read -r u s 2> /dev/null < "$lock/cpu"; [ -n "$u" ] && awk -v u="$u" -v s="$s" 'BEGIN { if (s >= 5) printf "%.1f", u / 1000 / s }'; }
 peak_gb() { local b=""; [ -n "$lock" ] && read -r b 2> /dev/null < "$lock/${1:-peak}"; [ -n "$b" ] && awk -v b="$b" 'BEGIN { printf "%.1f", b / 1073741824 }'; }
@@ -172,7 +172,7 @@ held() {
   local oline="" opid="" ostart="" otree="" omode="" okind="" omem="" opriv="" twin="" kp="" kr="" kc="" q="" bt="" bc="" bp="" pm now age=0 stall=""
   read -r twin 2> /dev/null < "$1/for"; [ -n "$twin" ] && { [ -d "$common/$twin" ] || release "$1"; return 1; }
   read -r oline 2> /dev/null < "$1/owner"; read -r opid ostart otree omode <<< "$oline"; read -r okind 2> /dev/null < "$1/kind"
-  now=$(date +%s)
+  now=$EPOCHSECONDS
   if [ -z "$ostart" ]; then [ -n "$(find "$1" -maxdepth 0 -mmin +2 2> /dev/null)" ] && { drop "$1" "no owner"; return 1; }
   else
     age=$((now - ostart))
@@ -196,7 +196,7 @@ held() {
   busy=$((busy + kc)); [ $((kr - age)) -gt $rest ] && rest=$((kr - age))
   [ "${kp:--}" = - ] && { nohist=1; kp=0; }
   read -r grow kp <<< "$(awk -v g="$grow" -v p="$kp" -v m="${omem:-0}" -v v="${opriv:-0}" 'BEGIN { u = (m > v ? m : v) / 1073741824; if (u > p) p = u; printf "%.1f %.1f", g + p - u, p }')"
-  running+="R $((kr > age ? kr - age : 0)) $kc $kp $otree"$'\n'
+  running+="R $((kr > age ? kr - age : age / 2)) $kc $kp $otree $((kr > age ? 0 : ostart))"$'\n'
   [ "$omode" = alone ] && aheld+=" alone job in $otree"
   return 0
 }
@@ -246,7 +246,7 @@ must_wait() {
     why="for $minfree GB free to run beside the checks in${owners} (no peak history)"
   elif [ -n "$scale" ]; then ! fit_mode
   else
-    total=$(awk -v a="$mine" -v b="$grow" -v h="$headroom" 'BEGIN { printf "%.1f", a + b + h }'); awk -v f="$freegb" -v t="$total" 'BEGIN { exit !(f >= t) }' && return 1
+    total=$(awk -v a="$mine" -v b="$grow" -v h="$headroom" -v f="$freegb" 'BEGIN { t = sprintf("%.1f", a + b + h); print t; exit !(f + 0 >= t + 0) }') && return 1
     why="for $total GB free physical and commit ($kind peak $mine + running jobs' remaining growth $grow + headroom $headroom) beside the checks in${owners}"
   fi
 }
@@ -260,12 +260,12 @@ older_first() { # sets why when starting now could delay a job that came earlier
   [ -n "$list" ] || return 1
   [ -n "$freegb" ] && [ $((SECONDS - free_at)) -le 5 ] || { why=measure; return 0; }
   why=$(sort -k1,1 -k2,2n <<< "$running$list" | awk -v tree="$ROOT" -v mode="$mode" -v need="${need:-$least}" -v run="$mrun" -v cores=$mcores -v all=$ncores -v free="$freegb" -v grow="$grow" -v head="$headroom" '
-    $1 == "R" { left[++n] = $2; c[n] = $3; m[n] = $4; at[n] = $5; busy += $3; next }
-    NF { b = busy; room = free - grow - head
-      for (k = 0; k <= n; k++) { if (k) { b -= c[k]; room += m[k] }
+    $1 == "R" { left[++n] = $2; c[n] = $3; m[n] = $4; at[n] = $5; late[n] = $6 * 1000000; busy += $3; next }
+    NF { b = busy; room = free - grow - head; t = 0
+      for (k = 0; k <= n; k++) { if (k) { b -= c[k]; room += m[k]; if (late[k] < $2 && left[k] > t) t = left[k] }
         here = 0; for (i = k + 1; i <= n; i++) here += at[i] == $3
         if (!here && ($4 != "alone" || k == n) && (n - k < 2 || b + $7 <= all) && (room >= $5 || k == n && $4 ~ /^(adhoc|alone)$/)) break }
-      if (k > n || run != "-" && run + 0 <= (k ? left[k] : 0)) next
+      if (k > n || run != "-" && run + 0 <= t) next
       if (mode != "alone" && $4 != "alone" && $3 != tree && (k == n || b + $7 + cores <= all) && room >= $5 + need) next
       sub(/.*\//, "", $3); print "for its turn behind " $3; exit }')
   [ -n "$why" ]
