@@ -76,13 +76,14 @@ sealed class Sandbox
         }, biome, (_, z) => z < CellMeters, rainMm, MoundSpanM, seed: seed);
     }
 
-    public static Sandbox Town(float degrees = 0f, string biome = "temperate-forest", float spanM = TownSpanM, ulong seed = 1)
+    public static Sandbox Town(float degrees = 0f, string biome = "temperate-forest", float spanM = TownSpanM, ulong seed = 1, float ridgeM = 0f)
     {
+        const float ridgeEveryM = 60f, ridgeRunInM = 40f;
         float grade = (float)Math.Tan(degrees * Math.PI / 180), pond = 90f, radius = 80f;
         var box = Ground((x, z) =>
         {
-            float d = (float)Math.Sqrt((x - pond) * (x - pond) + (z - pond) * (z - pond)) / radius;
-            return BaseM + Math.Max(0f, x - pond - radius) * grade - 4f * Math.Max(0f, 1f - d * d);
+            float d = (float)Math.Sqrt((x - pond) * (x - pond) + (z - pond) * (z - pond)) / radius, up = Math.Max(0f, x - pond - radius);
+            return BaseM + up * grade + ridgeM * MathF.Sin(z * 2f * MathF.PI / ridgeEveryM) * Math.Min(1f, up / ridgeRunInM) - 4f * Math.Max(0f, 1f - d * d);
         }, biome, spanM: spanM, seed: seed);
         box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = box.Size * 0.5f, Y = box.Size * 0.5f });
         return box;

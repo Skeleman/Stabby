@@ -57,7 +57,7 @@ public class StairTests(ITestOutputHelper output)
     {
         const float tol = 0.05f;
         int pieces = 0, covered = 0;
-        foreach (var (seed, pin) in Mini.Each(Mini.Main, Mini.Fords))
+        foreach (var (seed, pin) in Mini.Each(Mini.Steps))
         {
             var (w, detail, field) = (pin.W, pin.Detail, pin.Field);
             float cm = w.Config.CellMeters;
@@ -96,7 +96,7 @@ public class StairTests(ITestOutputHelper output)
             covered += treads.Count;
         }
         output.WriteLine($"{pieces} wall pieces, {covered} deep treads covered");
-        Assert.True(covered > 0, "no stair on the mainlands or the ford coasts has a deep side");
+        Assert.True(covered > 0, "no stair on the ridged slopes has a deep side");
     }
 
     internal static List<(int K, int Side, int I, float Depth)> DeepTreads(TestWorlds.Placed p)

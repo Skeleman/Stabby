@@ -22,7 +22,7 @@ sealed class Mini
     public static readonly Mini ColdCaves = Box("cold-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "tundra", 1200f, -4f));
     public static readonly Mini Hotspot = Box("hotspot", Sandbox.VentSpanM, s => Sandbox.Vents(s));
 
-    public static readonly Mini Steps = Box("steps", Sandbox.TownSpanM, s => Sandbox.Town(15f, seed: s));
+    public static readonly Mini Steps = Box("steps", Sandbox.TownSpanM, s => Sandbox.Town(8f, seed: s, ridgeM: 3f));
     public static readonly Mini Farm = Box("farm", Sandbox.TownSpanM, s => Sandbox.Town(seed: s));
     public static readonly Mini DryFarm = Box("dry-farm", Sandbox.TownSpanM, s => Sandbox.Town(biome: "steppe", seed: s));
 
