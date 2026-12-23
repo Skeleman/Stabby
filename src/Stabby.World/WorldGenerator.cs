@@ -16,7 +16,7 @@ namespace Stabby.World
             get { var l = later; return sketch ?? (l == null ? null : sketch = l.Value); }
             set { sketch = value; later = null; }
         }
-        public bool[] Sea;
+        public CellBits Sea;
         public float[] Height;
         public ClimateNodes Climate;
         [NonSerialized] public byte[] Weather;
@@ -27,8 +27,8 @@ namespace Stabby.World
         public NodeGrid<int> Biome;
         public string[] BiomeIds;
         public NodeGrid<byte> Variant;
-        public byte[] Rest, Ground;
-        public SparseBytes Loose;
+        public SparseBytes Rest, Ground, Loose;
+        [NonSerialized] public CellMap Shore;
         public string[] ZoneIds;
         public string[] Zones => ZoneIds ?? (ZoneIds = Stabby.World.Biomes.ZoneIds(BiomeIds, null));
         public MaterialLibrary Materials;
@@ -65,6 +65,27 @@ namespace Stabby.World
 
         public float SeaDistanceM(int i) => SeaCells()[i] * Config.CellMeters;
 
+        public float ShoreM(int i)
+        {
+            if (Shore == null) return SeaDistanceM(i);
+            return Shore.TryGet(i, out int bits) ? BitConverter.Int32BitsToSingle(bits) : Sea[i] ? 0 : WaterQuery.BeachFarM;
+        }
+
+        public CellMap ShoreCells()
+        {
+            if (Shore != null) return Shore;
+            var cells = new List<int>();
+            var bits = new List<int>();
+            for (int i = 0; i < Sea.Length; i++)
+            {
+                float d = SeaDistanceM(i);
+                if (Sea[i] || d >= WaterQuery.BeachFarM) continue;
+                cells.Add(i);
+                bits.Add(BitConverter.SingleToInt32Bits(d));
+            }
+            return CellMap.Build(Config.Size, cells, bits);
+        }
+
         internal float[] SeaCells()
         {
             var d = Volatile.Read(ref seaCells);
@@ -74,14 +95,17 @@ namespace Stabby.World
                 if (seaCells != null) return seaCells;
                 var land = new bool[Sea.Length];
                 for (int i = 0; i < land.Length; i++) land[i] = !Sea[i];
-                return seaCells = WorldSketch.CoastDistance(Config.Size, land);
+                var cells = WorldSketch.CoastDistance(Config.Size, land);
+                if (!IsShed) seaCells = cells;
+                return cells;
             }
         }
 
         public void Shed()
         {
             IsShed = true;
-            SeaCells();
+            Shore = ShoreCells();
+            seaCells = null;
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
             if (Climate != null) Climate = new ClimateNodes { PrecipitationMm = Climate.PrecipitationMm };
             if (Water != null) Water.ShedGrids();
@@ -151,7 +175,7 @@ namespace Stabby.World
             var f = new Fnv();
             f.Mix(WorldConfig.GeneratorVersion);
             f.Mix(Config.Seed); f.Mix((ulong)Config.Size); f.F(Config.CellMeters);
-            f.Bs(Sea); f.Fs(Height);
+            f.Bs(Sea?.Dense()); f.Fs(Height);
             f.Fs(Climate.TemperatureC.Nodes); f.Fs(Climate.PrecipitationMm.Nodes);
             f.Mix(WorldChunks.Checksum(WaterBlock.Write(this)));
             f.Mix((ulong)Water.Lakes.Count);
@@ -174,9 +198,9 @@ namespace Stabby.World
             if (BiomeIds == null) f.Mix(0);
             else { f.Mix((ulong)BiomeIds.Length); foreach (var id in BiomeIds) f.S(id); }
             f.Is(Variant?.Nodes);
-            f.Is(Rest);
+            f.Is(Rest?.Dense());
             f.Is(Loose?.Dense());
-            f.Is(Ground);
+            f.Is(Ground?.Dense());
             if (ZoneIds == null) f.Mix(0);
             else { f.Mix((ulong)ZoneIds.Length); foreach (var id in ZoneIds) f.S(id); }
             return f.H;
@@ -258,7 +282,7 @@ namespace Stabby.World
             rock.Eruptions = null;
             stage?.Invoke("hydrology");
 
-            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = sea, Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Erupted = rock.Erupted, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = sed.Grades(c.Size, h, sea), Loose = SparseBytes.Of(Regolith.Codes(sed, sea), c.Size, c.CellMeters), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls, Ledger = ledger };
+            var w = new GeneratedWorld { Config = c, Sketch = sketch, Sea = CellBits.Of(sea), Height = h, Climate = ClimateNodes.Sample(c, climate), Water = water, RockBodies = rocks, Rock = rock, Erupted = rock.Erupted, Materials = materials, Objects = objects, Caves = caves, Biomes = biomes, Rest = SparseBytes.Of(sed.Grades(c.Size, h, sea), c.Size, c.CellMeters), Loose = SparseBytes.Of(Regolith.Codes(sed, sea), c.Size, c.CellMeters), UndercutCells = sed.UndercutCells, UndercutM = sed.UndercutM, Falls = sed.Falls, Ledger = ledger };
             if (terrainOnly) { WorldChunks.Quantise(w); return w; }
             var wet = new bool[h.Length];
             for (int i = 0; i < h.Length; i++) wet[i] = sea[i] || water.LakeId[i] >= 0;
@@ -271,7 +295,7 @@ namespace Stabby.World
             WorldChunks.Quantise(w);
             w.Variant = c.ZoneLayout.Sample(Biomes.Variants(c, biomes, climate, w.Height, fineBiome, new GeoFields(w)), zoneSrc);
             w.ZoneIds = Biomes.ZoneIds(w.BiomeIds, biomes);
-            w.Ground = SurfaceDetail.GroundIndices(w);
+            w.Ground = SparseBytes.Of(SurfaceDetail.GroundIndices(w), c.Size, c.CellMeters);
             stage?.Invoke("biomes");
             return w;
         }

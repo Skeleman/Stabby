@@ -171,8 +171,8 @@ public class DiscoveryTests
         Assert.True(fresh > 0 && own == fresh, $"{own}/{fresh} {string.Join("; ", odd.Take(8))}");
         Assert.True(ashOwn > 0 && ashOwn + shed == ash, $"{ashOwn}+{shed}/{ash}");
         var old = QuietVent;
-        Assert.Contains(old.Ground, g => g < table.Count && table[g].Id == s.OldLava);
-        Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
+        Assert.Contains(old.Ground.Dense(), g => g < table.Count && table[g].Id == s.OldLava);
+        Assert.DoesNotContain(old.Ground.Dense(), g => g < table.Count && table[g].Id == s.FreshLava);
         var back = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, w.Materials);
         Assert.Equal(w.Erupted.Select(e => e.Fresh), back.Erupted.Select(e => e.Fresh));
     }

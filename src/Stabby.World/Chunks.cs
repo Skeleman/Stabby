@@ -120,11 +120,8 @@ namespace Stabby.World
 
         public static void DeriveSea(GeneratedWorld w)
         {
-            int n = w.Config.Size;
-            Parallel.For(0, n, y =>
-            {
-                for (int i = y * n, e = i + n; i < e; i++) w.Sea[i] = SeaFromHeight(w, i);
-            });
+            w.Shore = null;
+            w.Sea = CellBits.Of(w.Height.Length, i => SeaFromHeight(w, i));
         }
 
         public static int Count(int n) => Across(n) * Across(n) + 1;
@@ -255,10 +252,10 @@ namespace Stabby.World
                 {
                     ph = (ph + Get16(data, hp, cells, j)) & 0xFFFF;
                     w.Height[i] = (float)((low + ph) * step);
-                    if (w.Rest != null) w.Rest[i] = data[rp + j];
-                    if (w.Ground != null) w.Ground[i] = data[gp + j];
-                    if (w.Loose != null) w.Loose.Set(i, data[lp + j]);
                 }
+            if (w.Rest != null) w.Rest.Put(x0, y0, x1 - x0, y1 - y0, data, rp);
+            if (w.Ground != null) w.Ground.Put(x0, y0, x1 - x0, y1 - y0, data, gp);
+            if (w.Loose != null) w.Loose.Put(x0, y0, x1 - x0, y1 - y0, data, lp);
             var cl = c.ClimateLayout;
             Span(cl, x0, x1, y0, y1, out int jx0, out int jy0, out int cnx, out int cny);
             int cn = cnx * cny, k = 0;
@@ -286,7 +283,7 @@ namespace Stabby.World
 
         public static void Relink(GeneratedWorld w, LoadTimes times = null)
         {
-            Hydrology.Relink(w.Config, w.Height, w.Sea, w.Water, times);
+            Hydrology.Relink(w.Config, w.Height, w.Sea.Dense(), w.Water, times);
             WaterTint.Apply(w);
             times?.Mark("tint");
         }

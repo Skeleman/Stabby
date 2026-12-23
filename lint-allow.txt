@@ -128,10 +128,8 @@ Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key 
 TerrainLook.RockTones->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
 TerrainLook.Strata->RockMass.Of debt: rebuilds band offsets when the caller passes none (the 12-20 load stall); card: fail and re-bake instead
 TerrainLook.Strata->WallDetail.Field debt: rebuilds the wall field when the bake lacks it; card: fail and re-bake instead
-TerrainLook.Strata->WaterQuery.BeachGrid debt: beach distance computed at load from seaCells; card: one stored beach/sea distance
 WorldView.Build->WorldGenerator.Generate viewer scene generates when started without a map path
 WorldView.Prepare->TerrainDetail.new/1 debt: viewer builds near arrays at load instead of reading the baked ground detail; card: use stored detail
-load->WorldSketch.CoastDistance debt: GeneratedWorld.Shed computes seaCells at load, 16 MB at 2048 and a copy of beach distance; card: store once or derive from Beach
 rule5:Detail.PixelsPerMetreAt:trig converts the camera FOV to pixels per metre for runtime screen size; not a generation path
 rule5:NoiseTextures.Gradient:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
 rule5:NoiseTextures.Value:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
