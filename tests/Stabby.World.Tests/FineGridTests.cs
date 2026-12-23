@@ -38,7 +38,7 @@ public class FineGridTests
     public void TheWidestButteFitsAFeatureTile(int size)
     {
         float cm = WorldConfig.CellMetersFor(size), apron = Landforms.ButteApron * Landforms.ButteMaxSlope * Landforms.ButteMaxRise;
-        var w = Sandbox.Flat(cells: (int)(720f / cm), cellMeters: cm).W;
+        var w = Sandbox.Flat(spanM: 720f, cellMeters: cm).W;
         var anywhere = Enumerable.Repeat(true, w.BiomeIds.Length).ToArray();
         int site = Landforms.ButteSite(w, RockMass.Of(w), anywhere, 0, 0, Landforms.ButteReach(Landforms.ButteMaxCap, apron), Landforms.ButteFoot(Landforms.ButteMaxCap, apron), Landforms.ButteMaxRise);
         Assert.True(site >= 0, $"no room for the widest butte on flat dry ground at {cm} m cells");

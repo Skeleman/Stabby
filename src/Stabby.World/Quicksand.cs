@@ -45,7 +45,7 @@ namespace Stabby.World
 
         public bool DampAt(float x, float z)
         {
-            if (RiverGap(x, z) <= QuicksandWetM) return true;
+            if (RiverGap(x, z, QuicksandWetM) <= QuicksandWetM) return true;
             for (int p = 0; p < 8; p++)
             {
                 FanDir(p, 0.70710678f, out float ux, out float uz);
@@ -65,7 +65,6 @@ namespace Stabby.World
             var bogs = BogPools();
             for (int k = 0; k < bogs.Length; k += BogStride) { keep.Add(bogs[k]); keep.Add(bogs[k + 1]); keep.Add(BogReach(bogs[k + 2], bogs[k + 3], bogs[k + 5] + BogHeadM)); }
             ulong stream = Rng.Stream(w.Config.Seed, "quicksand-pools").NextU64();
-            var near = WetNear((int)Math.Ceiling(QuicksandWetM / cm) + 1);
             var rows = new List<float>[n];
             Parallel.For(0, n, cz =>
             {
@@ -73,7 +72,7 @@ namespace Stabby.World
                 for (int cx = 0; cx < n; cx++)
                 {
                     float ox = (cx + 0.5f) * cm, oz = (cz + 0.5f) * cm;
-                    if (!near[cz * n + cx] || w.Sea[cz * n + cx] || !SandAt(ox, oz) || !DampAt(ox, oz)) continue;
+                    if (w.Sea[cz * n + cx] || !DampAt(ox, oz) || !SandAt(ox, oz)) continue;
                     var rng = new Rng(Rng.Mix(stream ^ (ulong)(cz * n + cx + 1) * 0x9E3779B97F4A7C15UL));
                     int count = rng.Range(3, 8);
                     if (rng.NextFloat() >= QuicksandChance) continue;
@@ -95,33 +94,6 @@ namespace Stabby.World
             for (int t = 0; t < fits.Length; t++)
                 if (fits[t]) SoftAt(QuicksandPool, tries[4 * t], tries[4 * t + 1], tries[4 * t + 2], tries[4 * t + 3], c => true, QuicksandRiverM, QuicksandSteadyM, QuicksandDipM, true, keep, list);
             return list.ToArray();
-        }
-
-        bool[] WetNear(int reach)
-        {
-            var wet = new bool[n * n];
-            for (int i = 0; i < wet.Length; i++)
-            {
-                wet[i] = !w.Sea[i] && w.Water.Lake(i) >= 0;
-                for (int k = blockStart[i]; !wet[i] && k < blockStart[i + 1]; k++) wet[i] = blockItems[k] >= 0;
-            }
-            var row = new bool[n * n];
-            for (int z = 0; z < n; z++)
-                for (int x = 0, last = -reach - 1; x < n + reach; x++)
-                {
-                    if (x < n && wet[z * n + x]) last = x;
-                    int at = x - reach;
-                    if (at >= 0) row[z * n + at] = x - last <= 2 * reach;
-                }
-            var near = new bool[n * n];
-            for (int x = 0; x < n; x++)
-                for (int z = 0, last = -reach - 1; z < n + reach; z++)
-                {
-                    if (z < n && row[z * n + x]) last = z;
-                    int at = z - reach;
-                    if (at >= 0) near[at * n + x] = z - last <= 2 * reach;
-                }
-            return near;
         }
 
         public float RimSpan(float x, float z, float r)

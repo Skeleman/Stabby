@@ -12,7 +12,7 @@ public class WorldFileTests
     [Fact]
     public void BakedWorldLoadsBackStable()
     {
-        var host = TestSeeds.World(TestSeeds.ColdMoraines);
+        var host = Mini.Cold.Ground("moraines with kettles", g => g.Sketch.Moraines.Count > 0 && g.Sketch.Moraines.All(m => m.Kettles.Count > 0));
         var bytes = WorldFile.Write(host, 0x0123456789ABCDEFUL);
         var loaded = WorldFile.Read(bytes, TestWorlds.Biomes, Materials);
 
@@ -46,7 +46,7 @@ public class WorldFileTests
     [Fact]
     public void OverhangsSurviveTheFile()
     {
-        var p = TestSeeds.Rock(TestSeeds.Overhangs);
+        var p = Mini.DryHills.With("an overhang", p => p.Edits.Any(e => e.Shape == FeatureEdit.Overhang));
         GeneratedWorld Back(GeneratedWorld w)
         {
             var r = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, Materials);

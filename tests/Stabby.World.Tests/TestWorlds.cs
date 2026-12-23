@@ -84,6 +84,7 @@ static class TestWorlds
         public required ulong Seed;
         public required int Size;
         internal ObjectField? pass;
+        public void Deconstruct(out GeneratedWorld w, out TerrainDetail detail, out FeatureEdit[] edits, out ObjectField field) => (w, detail, edits, field) = (W, Detail, Edits, Field);
         internal object[]? Rock;
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
     }
@@ -141,8 +142,6 @@ static class TestWorlds
         return Note("generate", seed, size, clock, w);
     }
 
-    public static Rocked RockDefault => Rock(DefaultSeed, DefaultSize);
-
     public static Rocked Rock(ulong seed, int size = 256) =>
         WorldBudget.Keep(Probe(Rocks, (seed, size), "rock"), WorldBudget.Await(Rocks.GetOrAdd((seed, size), k => new Lazy<Rocked>(() => WorldBudget.Own(() => BuildRock(k))))));
 
@@ -171,8 +170,6 @@ static class TestWorlds
             return Note("rock", k.Item1, k.Item2, at, new Rocked { W = g, Detail = d, Stage = st, Seed = k.Item1, Size = k.Item2 });
         });
     });
-
-    public static Natured NaturalDefault => Natural(DefaultSeed, DefaultSize);
 
     public static Natured Natural(ulong seed, int size = 256) =>
         WorldBudget.Keep(Probe(Naturals, (seed, size), "natural"), NaturalFor((seed, size)));

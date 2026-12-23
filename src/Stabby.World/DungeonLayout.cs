@@ -347,7 +347,7 @@ namespace Stabby.World
                     int gx = Math.Max(0, Math.Min(n - 1, (int)(x / cm + 0.5f))), gz = Math.Max(0, Math.Min(n - 1, (int)(z / cm + 0.5f)));
                     if (w.Sea[gz * n + gx]) return "dungeon vault lies under the sea";
                     if (w.Water.Lake(gz * n + gx) >= 0) return "dungeon vault lies under a lake";
-                    if (RiverGap(x, z) <= b.R + b.W + 2) return "dungeon vault lies under a river";
+                    if (RiverGap(x, z, b.R + b.W + 2) <= b.R + b.W + 2) return "dungeon vault lies under a river";
                     if (!bare[q] && GroundAt(detail, cm, x, z) < b.MaxY + DungeonCoverM) return "dungeon vault breaks the surface";
                 }
             }

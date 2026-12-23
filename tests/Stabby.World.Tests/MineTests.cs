@@ -8,14 +8,14 @@ using Xunit.Abstractions;
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Caves")]
-public class MineTests : IClassFixture<DefaultWorldFixture>
+public class MineTests
 {
     readonly ITestOutputHelper output;
     public MineTests(ITestOutputHelper o) { output = o; }
 
     static (GeneratedWorld w, TerrainDetail d, FeatureEdit[] edits, CaveGraph[] graphs, ObjectField field) Make()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         return (p.W, p.Detail, p.Edits, p.Graphs, p.Field);
     }
 
@@ -58,7 +58,7 @@ public class MineTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void FloatingTimberIsCaught()
     {
-        var box = Sandbox.Hills(300f, 400f, cells: 96, seed: 2);
+        var box = Sandbox.Hills(300f, 400f, spanM: 1080f, seed: 2);
         var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
         var run = edits.First(x => x.Shape == FeatureEdit.Mine && !Mines.Vertical(x) && Math.Abs(x.Bx - x.Ax) + Math.Abs(x.Bz - x.Az) > 6f);
         int def = w.Objects.Objects.FindIndex(o => o.Placement.Cave == ObjectField.CaveMineTimber);

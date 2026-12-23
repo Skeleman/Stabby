@@ -82,7 +82,7 @@ namespace Stabby.World
         public float FumaroleFit(float x, float z)
         {
             float heat = Hotspots.Heat(x, z);
-            if (!(heat >= FumaroleHeatMin) || RiverGap(x, z) < FumaroleRiverM) return float.MinValue;
+            if (!(heat >= FumaroleHeatMin) || RiverGap(x, z, FumaroleRiverM) < FumaroleRiverM) return float.MinValue;
             float y = GroundAt(detail, cm, x, z), relief = 0;
             for (int k = 0; k < 8; k++)
             {
