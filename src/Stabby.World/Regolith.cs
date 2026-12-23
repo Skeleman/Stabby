@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 
 namespace Stabby.World
 {
     public sealed class Regolith
     {
-        const float CardShare = 1f / 6, DiagShare = 1f / 12, SlideShare = 0.5f, CreepMost = 20f, DeepShare = 8f, SlideReachM = 45f, ThinM = 1e-4f, FaceMost = 4f, FailShare = 0.5f;
+        const float CardShare = 1f / 6, DiagShare = 1f / 12, SlideShare = 0.5f, CreepMost = 20f, DeepShare = 8f, SlideReachM = 45f, ThinM = 1e-4f, FaceMost = 4f, FailShare = 0.5f, SlipM = 0.01f;
         public const float LooseMaxM = 64f;
 
         readonly WorldConfig c;
@@ -14,6 +15,7 @@ namespace Stabby.World
         readonly int n, passes;
         readonly float[] sent, share, depth, grain, height;
         readonly double[] lost;
+        readonly MinHeap slides = new MinHeap();
 
         public Regolith(WorldConfig c, RockMass rock, bool[] sea)
         {
@@ -143,6 +145,50 @@ namespace Stabby.World
                 h[r] += m;
             }
             return gone * c.CellMeters * c.CellMeters;
+        }
+
+        public void Settle(float[] h, Sediment g, float[] flux, float[] fall)
+        {
+            float cm = c.CellMeters, area = cm * cm;
+            float Rise(int d) => c.ReposeSlope * cm * Grid.Dist[d];
+            Parallel.For(0, n * n, i => height[i] = h[i] - g.Depth[i]);
+            var rows = new List<(float To, int At)>[n];
+            Parallel.For(1, n - 1, y =>
+            {
+                List<(float, int)> row = null;
+                for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
+                {
+                    if (sea[i] || h[i] - height[i] < SlipM) continue;
+                    float to = float.MaxValue;
+                    for (int d = 0; d < 8; d++)
+                    {
+                        int j = i + Grid.DY[d] * n + Grid.DX[d];
+                        to = Math.Min(to, (sea[j] ? 0 : h[j]) + Rise(d));
+                    }
+                    if (h[i] > to + SlipM) (row ??= new List<(float, int)>()).Add((to, i));
+                }
+                rows[y] = row;
+            });
+            slides.Clear();
+            foreach (var row in rows)
+                if (row != null)
+                    foreach (var (to, i) in row) slides.Push(to, i);
+            while (slides.Count > 0)
+            {
+                int i = slides.Pop(out float to), x = i % n, y = i / n;
+                float at = Math.Max(height[i], to), m = h[i] - at;
+                if (m <= SlipM) continue;
+                g.Strip(i, m);
+                h[i] = at;
+                flux[i] += m * area;
+                fall[i] += m * area;
+                if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
+                for (int d = 0; d < 8; d++)
+                {
+                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    if (!sea[j] && h[j] > at + Rise(d) + SlipM && h[j] - height[j] >= SlipM) slides.Push(at + Rise(d), j);
+                }
+            }
         }
 
         float Move(float[] h, int i, int j, int d, float k, float sc, float cm)

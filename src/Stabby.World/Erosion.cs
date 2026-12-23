@@ -452,6 +452,7 @@ namespace Stabby.World
                     flux[i] += plucked[i];
                     plucked[i] = 0;
                 });
+                if (rec) regolith.Settle(h, sed, flux, fall);
                 ledger?.Note(ErosionLedger.Falls, h, sea, flux);
                 if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? sed : null);
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
@@ -499,7 +500,7 @@ namespace Stabby.World
                 if (ground != null)
                 {
                     regolith.Produce(h, ground, diffuse);
-                    double slid = regolith.Creep(h, ground, diffuse) + regolith.Cascade(h, ground, stack, recv);
+                    double slid = regolith.Creep(h, ground, diffuse) + (rec ? 0 : regolith.Cascade(h, ground, stack, recv));
                     ledger?.Note(ErosionLedger.Regolith, h, sea, flux);
                     ledger?.Out(ErosionLedger.Regolith, true, slid);
                 }

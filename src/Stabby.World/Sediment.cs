@@ -55,7 +55,7 @@ namespace Stabby.World
             for (int k = stack.Length - 1; k >= 0; k--)
             {
                 int i = stack[k], r = recv[i], end = silt.End[i];
-                if (fall[i] > 0) Rest(c, n, i, r, end < 0 && q[i] < stream, sea, h, flux, sed, fall, low);
+                if (fall[i] > 0) Rest(c, n, i, r, end < 0, q[i] < stream ? 0 : power[i], sea, h, flux, sed, fall, low);
                 low[r] = Math.Min(low[r], h[i]);
                 if (end >= 0)
                 {
@@ -83,13 +83,17 @@ namespace Stabby.World
             }
         }
 
-        static void Rest(WorldConfig c, int n, int i, int r, bool dry, bool[] sea, float[] h, float[] flux, Sediment sed, float[] fall, float[] low)
+        static void Rest(WorldConfig c, int n, int i, int r, bool open, float power, bool[] sea, float[] h, float[] flux, Sediment sed, float[] fall, float[] low)
         {
             float f = fall[i], area = c.CellMeters * c.CellMeters;
             fall[i] = 0;
-            if (dry && !sea[i] && r != i)
+            if (open && !sea[i] && r != i)
             {
-                float to = Math.Min(low[i], (sea[r] ? 0 : h[r]) + c.ReposeSlope * Drainage.StepLength(n, i, r, c.CellMeters));
+                float len = Drainage.StepLength(n, i, r, c.CellMeters), foot = sea[r] ? 0 : h[r];
+                float taken = Math.Min(f, Math.Max(0, c.TransportCapacityM2 * power * Math.Max(0, (h[i] - foot) / len) - flux[i]));
+                flux[i] += taken;
+                f -= taken;
+                float to = Math.Min(low[i], foot + c.ReposeSlope * len);
                 float dep = Math.Min(f / area, Math.Max(0, to - h[i]));
                 h[i] += dep;
                 sed?.Add(i, dep, TalusGrade(1f));
