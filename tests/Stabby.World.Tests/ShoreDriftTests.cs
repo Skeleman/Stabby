@@ -13,13 +13,12 @@ public class ShoreDriftTests
         const int n = 64, shore = 8;
         List<string> Short(int beach, Func<int, int, float> behind)
         {
-            var w = new GeneratedWorld { Config = new WorldConfig { Size = n, CellMeters = 11.25f }, Sketch = new WorldSketch(), Sea = new bool[n * n], Height = new float[n * n] };
+            var w = new GeneratedWorld { Config = new WorldConfig { Size = n, CellMeters = 11.25f }, Sketch = new WorldSketch(), Sea = CellBits.Of(n * n, i => i % n < shore), Height = new float[n * n] };
             w.Sketch.Landmasses.Add(new LandmassSketch { X = n / 2, Y = n / 2 });
             var island = new int[n * n];
             for (int i = 0; i < n * n; i++)
             {
                 int x = i % n - shore;
-                w.Sea[i] = x < 0;
                 island[i] = x < 0 ? -1 : 0;
                 w.Height[i] = x < 0 ? -1 : x < beach ? 2 : behind(x - beach, i / n);
             }

@@ -68,6 +68,11 @@ int FootprintRun()
     }
     var worlds = Opt("worlds", string.Join(',', Opt("sizes", Opt("size", "512")).Split(',').Select(z => $"{Opt("seed", "3")}:{z}"))).Split(',').Select(x => x.Split(':')).ToList();
     bool logged = opts.TryGetValue("log", out var log);
+    if (opts.TryGetValue("map", out var map))
+    {
+        Footprint.Print([Footprint.OfMap(map, biomes, materials)], Console.WriteLine, int.Parse(Opt("top", "20"), CultureInfo.InvariantCulture));
+        return 0;
+    }
     Footprint.Report Of(string[] x) => Footprint.Measure(Config(ulong.Parse(x[0], CultureInfo.InvariantCulture), int.Parse(x[1], CultureInfo.InvariantCulture)), biomes, materials, objects, caves, !logged);
     int jobs = int.Parse(Opt("jobs", "1"), CultureInfo.InvariantCulture);
     var reps = new Footprint.Report[worlds.Count];
@@ -488,7 +493,7 @@ Checked? Sweep()
 
 Dictionary<string, object> Metrics(GeneratedWorld w, List<BiomeDef> defs, long ms, List<string> violations)
 {
-    int n = w.Config.Size, land = w.Sea.Count(s => !s);
+    int n = w.Config.Size, land = w.Sea.Dense().Count(s => !s);
     float riverKm = w.Water.Rivers.Sum(r => (r.Cells.Count - 1) * w.Config.CellMeters) / 1000f;
     var shares = new Dictionary<string, float>();
     foreach (var d in defs) shares[d.Id] = 0;
@@ -545,7 +550,7 @@ void Errors(GeneratedWorld g, GeneratedWorld d)
     Field("rain mm", g.Climate.PrecipitationMm.Nodes, d.Climate.PrecipitationMm.Nodes, false);
     Exact("biome", g.Biome.Nodes, d.Biome.Nodes);
     Exact("lake id", Enumerable.Range(0, cells).Select(g.Water.Lake).ToArray(), Enumerable.Range(0, cells).Select(d.Water.Lake).ToArray());
-    Exact("sea", g.Sea, d.Sea);
+    Exact("sea", g.Sea.Dense(), d.Sea.Dense());
     Exact("river", Enumerable.Range(0, cells).Select(g.Water.River).ToArray(), Enumerable.Range(0, cells).Select(d.Water.River).ToArray());
 }
 

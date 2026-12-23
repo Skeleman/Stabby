@@ -31,7 +31,7 @@ public class WorldFileTests
         Assert.Equal(Enumerable.Range(0, cells).Select(host.Water.FlowEnd), Enumerable.Range(0, cells).Select(loaded.Water.FlowEnd));
         Assert.Equal(host.Biome.Nodes, loaded.Biome.Nodes);
         Assert.Equal(host.Variant.Nodes, loaded.Variant.Nodes);
-        Assert.Equal(host.Sea, loaded.Sea);
+        Assert.Equal(host.Sea.Dense(), loaded.Sea.Dense());
         Assert.Equal(host.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), loaded.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));
         Assert.Equal(host.Water.Deltas.Select(x => (x.Apex, x.Main)), loaded.Water.Deltas.Select(x => (x.Apex, x.Main)));
         Assert.Equal(host.Water.Rivers.Count, loaded.Water.Rivers.Count);
