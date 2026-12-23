@@ -198,5 +198,6 @@ public class StructureTests
     {
         public float HeightAt(float x, float z) => 0;
         public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 }

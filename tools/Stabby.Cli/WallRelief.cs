@@ -10,6 +10,7 @@ static class WallRelief
         public TerrainDetail Detail;
         public float HeightAt(float x, float z) => Detail.Smooth(x, z);
         public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 
     internal const float HalfM = 60f, OutM = 80f, Coarse = 1f, Fine = 0.05f;

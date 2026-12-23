@@ -6,6 +6,7 @@ namespace Stabby.World
     {
         float HeightAt(float x, float z);
         bool Relief(float x, float z, ref ReliefTile tile);
+        bool Rock(float x, float z, ref ReliefTile tile);
     }
 
     public struct DetailGround : IGroundHeight
@@ -16,6 +17,8 @@ namespace Stabby.World
         public float HeightAt(float x, float z) => Detail.Sample(x, z);
 
         public bool Relief(float x, float z, ref ReliefTile tile) => Walls && Detail.Wall(x, z, ref tile);
+
+        public bool Rock(float x, float z, ref ReliefTile tile) => Walls && Detail.Rock(x, z, ref tile);
     }
 
     public static class Walk

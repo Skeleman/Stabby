@@ -11,6 +11,7 @@ public class CameraBoomTests(ITestOutputHelper output)
     {
         public float HeightAt(float x, float z) => 10;
         public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 
     struct OneRock : IColumnTable
@@ -62,6 +63,7 @@ public class CameraBoomTests(ITestOutputHelper output)
         public int[] Calls;
         public float HeightAt(float x, float z) { Calls[0]++; return G.HeightAt(x, z); }
         public bool Relief(float x, float z, ref ReliefTile tile) => G.Relief(x, z, ref tile);
+        public bool Rock(float x, float z, ref ReliefTile tile) => G.Rock(x, z, ref tile);
     }
 
     static float PerSampleSlope<TG>(TG g, EditGrid grid, float px, float py, float pz, float bx, float by, float bz, float boom, float min, float margin, int samples) where TG : struct, IGroundHeight

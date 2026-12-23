@@ -149,6 +149,9 @@ namespace Stabby.World
 
         public bool Under<TCols>(TCols columns, float s, float x, float z, ref ReliefTile tile) where TCols : struct, IColumnField
             => RockRelief.Under(columns, s, x, z, world, body, formation, offsets, fractures, ref tile);
+
+        public bool Read<TCols>(TCols columns, float s, float x, float z, ref ReliefTile tile) where TCols : struct, IColumnField
+            => RockRelief.Read(columns, s, x, z, world, body, formation, offsets, fractures, ref tile);
     }
 
     public static class RockRelief
@@ -282,7 +285,12 @@ namespace Stabby.World
             where TCols : struct, IColumnField
         {
             tile.Lie = Lie.Of(columns.At(x + s, z), columns.At(x - s, z), columns.At(x, z + s), columns.At(x, z - s), s);
-            if (tile.Lie.L <= GateLo) return false;
+            return tile.Lie.L > GateLo && Read(columns, s, x, z, rw, body, formation, offsets, fractures, ref tile);
+        }
+
+        public static bool Read<TCols>(TCols columns, float s, float x, float z, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, ref ReliefTile tile)
+            where TCols : struct, IColumnField
+        {
             float tm = TileM(rw);
             int t = (int)Math.Floor(x / tm), u = (int)Math.Floor(z / tm);
             if (tile.Read && tile.World == rw.Id && tile.T == t && tile.U == u) return tile.Rock;

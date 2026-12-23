@@ -217,20 +217,26 @@ public class ReliefMeshTests
     {
         public Wall Columns;
         public ReliefWorld World;
-        public float[] Rock;
+        public float[] Fractures;
 
         public float HeightAt(float x, float z) => Columns.At(x, z);
-        public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, Body, new byte[32 * 32], new float[16], Rock, ref tile);
+        public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, Body, new byte[32 * 32], new float[16], Fractures, ref tile);
+        public bool Rock(float x, float z, ref ReliefTile tile) => RockRelief.Read(Columns, 1f, x, z, World, Body, new byte[32 * 32], new float[16], Fractures, ref tile);
+    }
+
+    struct Unedited : IEditCells<NoEdits>
+    {
+        public NoEdits Cell(float x, float z) => default;
     }
 
     static void WalksLikeItLooks(float grade, in ReliefWorld world, float[] rock, ref ReliefTiles kept)
     {
-        var ground = new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Rock = rock };
+        var ground = new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Fractures = rock };
         var other = ground;
         other.World.Id++;
         other.World.BodySeed++;
         var b = Mesh(grade, 1f, 1, 1, world, rock);
-        int moved = 0, apart = 0, stale = 0;
+        int moved = 0, apart = 0, stale = 0, cut = 0, buried = 0;
         foreach (int corner in b.Tris.Distinct())
         {
             int v = 6 * corner;
@@ -246,9 +252,16 @@ public class ReliefMeshTests
                 if (d >= 0f) solid++;
             }
             if (solid == 0 || solid == 8) apart++;
+            float ray = CameraBoom.Clear<WallGround, Unedited, NoEdits, NoColumns>(ground, default, default, ref kept, Features.LatticeStepM, x - 3f, y, z, 0.96f, 0f, 0.28f, 5.5f, 1.2f, 0.5f, 48);
+            if (ray > 1.2f && ray < 5.5f)
+            {
+                cut++;
+                if (Walk.Solid(ground, default(NoEdits), Features.LatticeStepM, x - 3f + 0.96f * ray, y, z + 0.28f * ray) >= 0f) buried++;
+            }
             if (Math.Abs(y - ground.HeightAt(x, z)) > 2f * grade) moved++;
         }
         Assert.True(stale == 0, $"{stale} corners differ with tiles kept from another place or world");
+        Assert.True(cut > 20 && buried == 0, $"{buried} of {cut} camera rays cut short by the wall end inside it");
         Assert.True(moved > 20 && apart == 0, $"{apart} vertices are drawn where walking finds no surface, {moved} stand off the plain wall");
     }
 

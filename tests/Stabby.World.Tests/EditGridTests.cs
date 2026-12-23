@@ -11,6 +11,7 @@ public class EditGridTests
     {
         public float HeightAt(float x, float z) => 0.02f * x - 0.01f * z;
         public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 
     static float Hash(uint i, uint salt)

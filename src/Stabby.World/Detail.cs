@@ -164,6 +164,7 @@ namespace Stabby.World
         public float OutcropAt(float x, float z) => NearField.OutcropAt(Cells, x, z);
         public float[] Offsets => released ? null : cells.Offsets;
         public bool Wall(float x, float z, ref ReliefTile tile) => view.Wall(x, z, ref tile);
+        public bool Rock(float x, float z, ref ReliefTile tile) => view.Rock(x, z, ref tile);
 
         const int MemoBits = 16;
         static int serial;
@@ -266,6 +267,7 @@ namespace Stabby.World
         int PieceCount { get; }
         int DuneCount { get; }
         bool Wall(float x, float z, ref ReliefTile tile);
+        bool Rock(float x, float z, ref ReliefTile tile);
     }
 
     public abstract class NearView
@@ -288,6 +290,7 @@ namespace Stabby.World
         public abstract float Smooth(float x, float z);
         public abstract float DuneAt(float x, float z);
         public abstract bool Wall(float x, float z, ref ReliefTile tile);
+        public abstract bool Rock(float x, float z, ref ReliefTile tile);
         public abstract void Range(float x0, float z0, float x1, float z1, out float lo, out float hi);
         public abstract void CellRange(int cell, out float h, out float top, out float amp, out float wlo, out float whi);
         public abstract bool Nearest(float x, float z, out RiverPiece q, out float d, out float t);
@@ -324,6 +327,7 @@ namespace Stabby.World
         public override float Smooth(float x, float z) => NearField.Smooth(c, x, z);
         public override float DuneAt(float x, float z) => Dunes.At(c, x, z);
         public override bool Wall(float x, float z, ref ReliefTile tile) => c.Wall(x, z, ref tile);
+        public override bool Rock(float x, float z, ref ReliefTile tile) => c.Rock(x, z, ref tile);
         public override void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(c, x0, z0, x1, z1, out lo, out hi);
         public override void CellRange(int cell, out float h, out float top, out float amp, out float wlo, out float whi) => NearField.CellRange(c, cell, out h, out top, out amp, out wlo, out whi);
         public override bool Nearest(float x, float z, out RiverPiece q, out float d, out float t) => BankSites.Nearest(c, x, z, out q, out d, out t);
@@ -400,6 +404,7 @@ namespace Stabby.World
         public RiverPiece Piece(int p) => pieces[p];
         public int DuneCount => dunes.Length;
         public bool Wall(float x, float z, ref ReliefTile tile) => wall != null && wall.Under(new NearColumns<NearArrays> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, ref tile);
+        public bool Rock(float x, float z, ref ReliefTile tile) => wall != null && wall.Read(new NearColumns<NearArrays> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, ref tile);
         public int SpecCount => specs.Length;
         public int Dune(int i) => dunes.Length == 0 ? 0 : dunes[i];
         public DuneSpec DuneRegion(int r) => specs[r];
