@@ -117,7 +117,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float jn = OrgNoise2(xa * 0.27 + 41.7).x;
         float shore = smoothstep(5.5, 2.5, p.y) * lv.y;
         TmGroundOut gd;
-        TmGroundAt(xa, max(d * _Eye.w, 1e-4), ContactRock(), false, gd);
+        TmGroundAt(xa, hw, max(d * _Eye.w, 1e-4), ContactRock(), false, gd);
         float4 cw = saturate(gd.k * (1 + 0.2 * (1 - shore) * float4(jn, -jn, jn * 0.3, -jn)));
         cw /= max(dot(cw, 1), 1e-3);
         float m = saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn);

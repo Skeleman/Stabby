@@ -128,19 +128,19 @@ and fine orange and red contour stripes added on every slope by the near field.
 - The mesher is not the loss: the played surface carries the grid channels unchanged
   at 25-200 m.
 
-### 5. Beaches (for the follow-up card)
+### 5. Beaches
+
+Done at generator 484: `ShoreDrift` supplies sand from river mouths and sea-block
+falls and moves it along the shore (`docs/design/coast-process.md`, step 5). It
+reuses the regolith field below. What this card found before it:
 
 - Shores take the same firm-block rules as mountains: block falls leave a flat tread
   and a riser, and wave planation (`BlockFailure.Wave`, `BeachGrade` 0.015) only
-  lowers a platform. I found no process that moves sand along or onto the shore in
-  the code read for this card (to confirm on the beach card), and the material again
-  comes from the slope formula, not from deposits.
-- The seed 3 bake already warns: 30% of 11,398 coast cells are low beach, the beach
+  lowers a platform. No process moved sand along or onto the shore, and the material
+  came from the slope formula, not from deposits.
+- The seed 3 bake warned: 30% of 11,398 coast cells are low beach, the beach
   seabed sits on the -1 m terrace at 3,450 of 16,997 near-shore cells, and it ripples
   along grid lines at 1,175 of 14,982.
-- A beach needs a sediment supply (river mouths and cliff falls), wave transport that
-  builds a shore profile at a grade set by grain size, and the material reading that
-  deposit. It should reuse the regolith field below.
 
 ## Root causes, ranked
 

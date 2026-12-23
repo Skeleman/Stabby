@@ -1781,7 +1781,7 @@ namespace Stabby.World
             return Rested(detail, all, edits.Length, w.Config.CellMeters);
         }
 
-        static FeatureEdit[] Sunk(FeatureEdit[] terrain, FeatureEdit[] holes)
+        internal static FeatureEdit[] Sunk(FeatureEdit[] terrain, FeatureEdit[] holes)
         {
             if (holes.Length == 0) return terrain;
             var kept = new List<FeatureEdit>(terrain.Length + holes.Length);

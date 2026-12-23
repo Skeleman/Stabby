@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 
 namespace Stabby.World
 {
-    sealed class BlockFailure
+    public sealed class BlockFailure
     {
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
@@ -81,7 +81,7 @@ namespace Stabby.World
             });
         }
 
-        public void Edges(float[] h)
+        public void Edges(float[] h, bool[] sand = null)
         {
             var from = (float[])h.Clone();
             var raise = new float[n * n];
@@ -93,7 +93,7 @@ namespace Stabby.World
                     int i = y * n + x, kinds = 0;
                     bool wash = false, shore = sea[i];
                     for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; shore |= sea[j]; }
-                    if (sea[i] && wash) continue;
+                    if (sea[i] && wash || sand != null && sand[i]) continue;
                     float lo = float.MaxValue, hi = float.MinValue;
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
@@ -204,6 +204,13 @@ namespace Stabby.World
             Floor(h, sed);
         }
 
+        public void Shift() => moved = true;
+
+        public void Shed(ShoreDrift drift)
+        {
+            for (int b = 0; b < count; b++) if (spill[b] > 0) drift.Supply(front[b], ShoreDrift.CliffSand * spill[b] * c.CellMeters * c.CellMeters, Sediment.GravelGrade);
+        }
+
         float WaveBase(float d) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-d * c.CellMeters / c.WaveBaseMeters));
 
         float SandRest(float d)
@@ -237,12 +244,26 @@ namespace Stabby.World
         {
             Array.Clear(carry, 0, carry.Length);
             for (int b = 0; b < count; b++) if (spill[b] > 0) carry[front[b]] += ShelfSandShare * spill[b];
+            Array.Clear(dep, 0, dep.Length);
             Parallel.For(0, order.Length, k =>
             {
                 int i = order[k];
-                float to = WaveBase(off[i]);
-                if (h[i] <= to) return;
-                float cut = Math.Min(h[i] - to, c.FloorWearM * RockMass.Erodible(rock.Hardness(i, h[i])));
+                if (h[i] > WaveBase(off[i])) dep[i] = c.FloorWearM * RockMass.Erodible(rock.Bulk(i, h[i]));
+            });
+            Parallel.For(0, order.Length, k =>
+            {
+                int i = order[k];
+                if (dep[i] <= 0) return;
+                float rate = 4 * dep[i], all = 4;
+                for (int d = 0; d < 8; d++)
+                {
+                    float near = dep[i + Grid.DY[d] * n + Grid.DX[d]];
+                    if (near <= 0) continue;
+                    int share = d % 2 == 0 ? 2 : 1;
+                    rate += share * near;
+                    all += share;
+                }
+                float cut = Math.Min(h[i] - WaveBase(off[i]), rate / all);
                 sed?.Strip(i, cut);
                 h[i] -= cut;
                 carry[i] += ShelfSandShare * cut;
@@ -659,7 +680,7 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        public void Standing(float[] h, float least, out int[] at, out float[] depth)
+        public void Standing(float[] h, float least, bool[] sand, out int[] at, out float[] depth)
         {
             var found = new List<(int Cell, float Cut)>();
             for (int b = 0; b < count; b++)
@@ -672,10 +693,10 @@ namespace Stabby.World
                     {
                         int x = i % n + Grid.DX[d], y = i / n + Grid.DY[d];
                         if (x < 0 || y < 0 || x >= n || y >= n) continue;
-                        bool wet = sea[y * n + x];
+                        bool front = sea[y * n + x] || sand != null && sand[y * n + x] && !sand[i];
                         float fall = (h[i] - Level(h, y * n + x)) / Grid.Dist[d];
                         if (fall > steepest) { steepest = fall; lip = i; }
-                        if (wet && (d & 1) == 0 && fall > highest) { highest = fall; shore = i; }
+                        if (front && (d & 1) == 0 && fall > highest) { highest = fall; shore = i; }
                     }
                 if (shore >= 0 && Notch[b] >= least) found.Add((shore, -Notch[b]));
                 if (lip >= 0 && cut[b] >= least) found.Add((lip, cut[b]));

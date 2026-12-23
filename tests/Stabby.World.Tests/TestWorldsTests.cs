@@ -36,6 +36,15 @@ public class TestWorldsTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void CachedWorldsMatchFresh()
     {
+        var (list, tail, grid) = (new List<float>(), new float[] { 1, 2 }, new float[0, 3]);
+        object[] early = [list, new List<int>()], late = [list, new List<float>(), new List<int>(), grid, grid, tail, tail];
+        var early2 = WorldCache.Deserialize(WorldCache.Serialize(early));
+        var stored = WorldCache.Serialize(late, early);
+        Assert.Equal(stored, WorldCache.Serialize(late, early2));
+        var late2 = WorldCache.Deserialize(stored, early2);
+        Assert.Equal(3, Assert.IsType<float[,]>(late2[4]).GetLength(1));
+        Assert.Equal(tail, Assert.IsType<float[]>(late2[5]));
+        Assert.Same(late2[5], late2[6]);
         var p = TestWorlds.Default;
         var (cached, w, rock) = FreshRock(p);
         var outputs = WorldCache.Serialize([p.Edits, p.Graphs, p.Sites, p.Roads], cached);
