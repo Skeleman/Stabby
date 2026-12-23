@@ -227,6 +227,13 @@ public class WorldTests
     {
         int n = w.Config.Size;
         float[] level = WaterQuery.LevelGrid(w), beach = WaterQuery.BeachGrid(w);
+        TilesHold(w, level, beach);
+        TilesHold(w, new float[level.Length], beach);
+    }
+
+    static void TilesHold(GeneratedWorld w, float[] level, float[] beach)
+    {
+        int n = w.Config.Size;
         var tiles = new TileAtlas(n, w.Config.CellMeters, i => WaterQuery.ShoreTile(level[i], beach[i]));
         var atlas = new (float Level, float Beach)[tiles.Side * tiles.Side];
         tiles.Fill((at, i) => atlas[at] = (level[i], beach[i]));
@@ -424,6 +431,20 @@ public class WorldTests
         }
         Assert.Contains(Enumerable.Range(0, w.Height.Length), i => w.Biome[i] == boreal && forest[i * 4 + 1] > 128);
         Assert.Contains(Enumerable.Range(0, w.Height.Length), i => w.Biome[i] == Array.IndexOf(w.BiomeIds, "temperate-rain") && forest[i * 4 + 2] > 200);
+        int n = w.Config.Size;
+        var tiles = new TileAtlas(n, w.Config.CellMeters, i => SurfaceDetail.CanopyTile(forest, i));
+        Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
+        var held = new int[tiles.Side * tiles.Side];
+        tiles.Fill((at, i) => held[at] = SurfaceDetail.CanopyTile(forest, i));
+        var ids = SurfaceDetail.GroundIds(forest);
+        for (int i = 0; i < forest.Length / 4; i++)
+        {
+            int x = i % n, y = i / n;
+            float k = tiles.Table[y / tiles.Tile * tiles.Across + x / tiles.Tile];
+            int s = (int)k - 1;
+            Assert.Equal(SurfaceDetail.CanopyTile(forest, i), k < 0.5f ? (int)k : held[(s / tiles.Per * (tiles.Tile + 1) + y % tiles.Tile) * tiles.Side + s % tiles.Per * (tiles.Tile + 1) + x % tiles.Tile]);
+            Assert.Equal(forest[4 * i + 3], ids[i]);
+        }
     }
 
     [Fact]

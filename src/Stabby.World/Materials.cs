@@ -144,12 +144,10 @@ namespace Stabby.World
             return null;
         }
 
-        public byte[] ToneWeights(GeneratedWorld w)
+        public byte[] ZoneTones(string[] zones)
         {
-            var zones = w.Zones;
-            int cells = w.Height.Length, nb = zones.Length;
-            var pm = new byte[nb * 4];
-            for (int b = 0; b < nb; b++)
+            var pm = new byte[zones.Length * 4];
+            for (int b = 0; b < zones.Length; b++)
             {
                 var t = ToneOf(zones[b]) ?? ToneOf(Biomes.BiomeOf(zones[b]));
                 if (t == null) continue;
@@ -159,15 +157,7 @@ namespace Stabby.World
                 pm[b * 4 + 2] = (byte)Math.Round((t.Tone & 255) * m);
                 pm[b * 4 + 3] = (byte)Math.Round(255 * m);
             }
-            var px = new byte[cells * 4];
-            if (w.Biome == null) return px;
-            for (int i = 0; i < cells; i++)
-            {
-                int b = BiomeBorder.ZoneAt(w, i);
-                if (w.Sea[i] || b < 0 || b >= nb) continue;
-                px[i * 4] = pm[b * 4]; px[i * 4 + 1] = pm[b * 4 + 1]; px[i * 4 + 2] = pm[b * 4 + 2]; px[i * 4 + 3] = pm[b * 4 + 3];
-            }
-            return px;
+            return pm;
         }
 
         public int CoatOf(string biomeId)
@@ -413,6 +403,18 @@ namespace Stabby.World
                 }
             });
             return g;
+        }
+
+        public static int CanopyTile(byte[] forest, int i) => -(forest[4 * i] | forest[4 * i + 1] << 8 | forest[4 * i + 2] << 16);
+
+        public static byte[] GroundIds(byte[] forest)
+        {
+            var ids = new byte[forest.Length / 4];
+            Workers.For(0, 64, t =>
+            {
+                for (int i = (int)((long)ids.Length * t / 64), end = (int)((long)ids.Length * (t + 1) / 64); i < end; i++) ids[i] = forest[4 * i + 3];
+            });
+            return ids;
         }
 
         public static byte[] GroundMip(byte[] px, int n)

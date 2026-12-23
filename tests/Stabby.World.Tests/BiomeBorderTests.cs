@@ -126,6 +126,17 @@ public class BiomeBorderTests
         var w = Mini.Main.Ground(1);
         var zones = Enumerable.Range(0, w.Biome.Cells).Where(i => w.Biome[i] >= 0).Select(i => w.Zones[BiomeBorder.ZoneAt(w, i)]).Distinct().ToArray();
         Assert.True(zones.Count(z => z.Contains('/')) >= 2, string.Join(",", zones));
+        int slots = 1 << BiomeBorder.SlotBits;
+        Assert.InRange(w.Zones.Length / Biomes.MaxVariants + 2, 1, slots);
+        for (int i = 0; i < w.Biome.Cells; i++)
+        {
+            int c = BiomeBorder.CellCode(w, i), z = BiomeBorder.ZoneAt(w, i);
+            Assert.Equal(w.Sea[i] ? 0 : z < 0 ? 1 : 2 + w.Biome[i], c % slots);
+            Assert.Equal(w.Sea[i] || z < 0 ? 0 : z % Biomes.MaxVariants, c / slots);
+        }
+        var tones = TestWorlds.Surface.ZoneTones(w.Zones);
+        for (int z = 0; z < w.Zones.Length; z++)
+            Assert.Equal((byte)Math.Round(255 * Math.Clamp((TestWorlds.Surface.ToneOf(w.Zones[z]) ?? TestWorlds.Surface.ToneOf(Biomes.BiomeOf(w.Zones[z])))?.Mottle ?? 0f, 0f, 1f)), tones[4 * z + 3]);
         var loaded = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, w.Materials);
         Assert.Equal(w.Variant.Nodes, loaded.Variant.Nodes);
         Assert.Equal(w.Zones, loaded.Zones);

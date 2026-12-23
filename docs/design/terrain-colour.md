@@ -19,7 +19,7 @@ All colour below is view-time shader work; none of it changes generation.
   flags for shared coats, repeated hexes, soil fallbacks, inherited tones and
   green hues. Ping opens the JSON entry. Write saves the hex
   (`Stabby.Content.ColourEdit`) and recolours the live view through the palette
-  array and tone texture. A write changes content, so `BakeKey` changes too.
+  array and the tone table. A write changes content, so `BakeKey` changes too.
 - Capture: `STABBY_CAPTURE_ONLY=materialviewer` writes `mv-*.png` with the panel
   drawn beside the view.
 
@@ -32,7 +32,7 @@ All colour below is view-time shader work; none of it changes generation.
 | tint | `TerrainMaterials.hlsl:113` `TmBiomeRgb` | `_StabbyBiomeColors[slot]` of the 4 nearest cells, weighted by `TmBorderWeights` (86): the coat border rule, class weights cubed |
 | coat | `TerrainMaterials.hlsl:480` `TmCoatAt` | grass/soil/sand/snow weights from `CoatWeights` (`Materials.cs:135`); sea is sand, no biome or `CoatOf < 0` is soil |
 | ground | `TmGroundAt` (`BiomeField.hlsl`, `TerrainLook.Ground`) | one ground-material index per cell, picked at generation from the biome rules in `surface.ground` and stored in the forest texture alpha; the 4 nearest indices are height-blended per pixel from `_StabbyGroundC/P/R/F` (64 materials). Replaces the palette colour and coat weights where a material covers. See ground-materials.md section 0 |
-| tone | `TerrainMaterials.hlsl:532` `TmTone` (4 texels at the border-warped UV, `TmBorderWeights` keyed by tone), applied at 1064 | zone tone x mottle x noise; zone falls back to its root (`Materials.cs:102`) |
+| tone | `TerrainMaterials.hlsl:532` `TmTone` (4 biome texels at the border-warped UV, `_StabbyTones` by biome and variant, `TmBorderWeights` keyed by tone), applied at 1064 | zone tone x mottle x noise; zone falls back to its root (`Materials.cs:102`) |
 | coats | `TerrainMaterials.hlsl:1142` | `TmGrass` 568, `TmSoil` 660, `TmSand` 741, `TmSnow` 774 |
 | rock, earth | 1119, 1129 | `TmRock` 264, `TmStoneCover` 998, `TmEarth` 836 |
 | patch | 1132, 1202 | `TmGroundPatch` 542; `albedo *= tf^2`, tf from land, patch and curvature |

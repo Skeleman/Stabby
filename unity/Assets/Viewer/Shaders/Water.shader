@@ -48,8 +48,8 @@ Shader "Stabby/Water"
             SAMPLER(sampler_StabbySlope);
             TEXTURE2D(_StabbyBed);
             SAMPLER(sampler_StabbyBed);
-            TEXTURE2D(_StabbyPlume);
-            SAMPLER(sampler_StabbyPlume);
+            #include "Assets/Viewer/Shaders/TileField.hlsl"
+            SAMPLER(sampler_StabbyPlumeAtlas);
 
             static const float2x2 Veer = float2x2(0.96, -0.28, 0.28, 0.96);
             static const float BroadFlowMix = 0.3, SkyHorizon = 1.15, SpecAA = 0.25, SpecAAMax = 0.3;
@@ -282,7 +282,7 @@ Shader "Stabby/Water"
 
             float4 PlumeAt(float2 xz)
             {
-                float4 p = SAMPLE_TEXTURE2D_LOD(_StabbyPlume, sampler_StabbyPlume, xz * _StabbyFieldUV.z + _StabbyFieldUV.w, 0);
+                float4 p = TmPlume(xz, sampler_StabbyPlumeAtlas);
                 return float4((p.xy * 2 - 1) * PlumeSpeedMax, p.zw);
             }
 
