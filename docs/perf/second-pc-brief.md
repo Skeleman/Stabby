@@ -29,6 +29,7 @@ Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the en
 - `-stabby-quality low|standard|high` (STABBY_QUALITY): the quality tier. Default high. low scales detail thresholds by 0.6, renders at 0.75 scale with FSR upscaling and halves the sun shadowmap. Terrain surface octaves fade at the high pixel threshold times high scale over tier scale (standard 2x, low 3.3x).
 - `-stabby-render-scale 0.5` (STABBY_RENDER_SCALE): URP render scale 0.25 to 2, overriding the tier; below 1 it upscales with FSR.
 - `-stabby-shadows off` (STABBY_SHADOWS): no sun shadows and no terrain casters.
+- `-stabby-vsync 0` (STABBY_VSYNC): waits for no screen refresh (0) or for 1 to 4 of them. Without it frame times snap to steps of the refresh rate. The log's `Display` line shows the screen mode, refresh rate, vsync, quality and render scale in force.
 - `-stabby-off detail,relief,foliage,clouds,water,strata,grass` (STABBY_OFF): turns layers off. detail is terrain, object and grass surface detail; relief is terrain parallax and relief; strata is cliff wall strata.
 - Record one PresentMon sample per switch at the same pose, so the difference from the default run is that layer's cost.
 
