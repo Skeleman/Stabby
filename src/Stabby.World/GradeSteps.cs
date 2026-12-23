@@ -6,7 +6,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin, StepStairGrade = 0.4f, StepPadInM = 0.18f, StepBatterM = 0.25f, StepPadSideM = 0.45f, StepRowFitM = 0.06f, StepSinkMax = 0.025f, StepDropMin = 0.12f, StepDropMax = 0.2f;
+        public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin, StepStairGrade = 0.4f, StepPadInM = 0.18f, StepBatterM = 0.25f, StepPadSideM = 0.45f, StepRowFitM = 0.06f, StepSinkMax = 0.025f, StepDropMin = 0.12f, StepDropMax = 0.2f, StepGuessM = 0.5f * (StepRiseMax - StepRiseMin + StepSinkMax) + 1e-3f;
         const int StepRunMin = 2;
         const int StepRowMax = 16, StepStairDeep = 1;
 
@@ -17,7 +17,6 @@ namespace Stabby.World
 
         int gradeStepDef = -2;
         ObjectInstance[][] stepBins;
-        EditGrid treadGrid;
 
         public int GradeStepDef()
         {
@@ -86,13 +85,15 @@ namespace Stabby.World
             if (o.Def != GradeStepDef()) return GroundAt(o.X, o.Z);
             bool slab = o.Variant < Structures.StepSlabs;
             float want = o.Y + 0.5f * (slab ? StepSinkMax - StepRiseMin - StepRiseMax : StepDropMin + StepDropMax);
-            float foot = want, best = 0.5f * StepRiseMin;
-            treadGrid ??= new EditGrid(Array.FindAll(plots, e => e.Tread), worldM);
-            var near = treadGrid.Cell(o.X, o.Z);
-            for (int k = 0; k < near.Count; k++)
+            float foot = want, best = slab ? StepPadInM : 0.5f * StepRiseMin;
+            foreach (int id in EditBins.Ids(o.X, o.Z, o.X, o.Z))
             {
-                if (near.At(k).PadGap(o.X, o.Z, out float top) > StepPadInM || Math.Abs(top - want) >= best) continue;
-                best = Math.Abs(top - want);
+                ref var e = ref EditBins.Edits[id];
+                if (!e.Tread || e.PadGap(o.X, o.Z, out float top) > StepPadInM || Math.Abs(top - want) >= 0.5f * StepRiseMin) continue;
+                float ex = e.Bx - e.Ax, ez = e.Bz - e.Az;
+                float off = slab ? Math.Abs((o.X - e.Bx) * ex + (o.Z - e.Bz) * ez) / (float)Math.Sqrt(ex * ex + ez * ez) : Math.Abs(top - want);
+                if (off >= best) continue;
+                best = off;
                 foot = top;
             }
             return foot;

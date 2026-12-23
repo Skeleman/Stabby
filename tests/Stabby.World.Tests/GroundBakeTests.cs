@@ -99,6 +99,17 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             for (int i = 0; i < got.Length; i++)
                 if (got[i].Def == fresh.GradeStepDef()) Assert.InRange(MathF.Abs(fresh.ContactField(want[k / Every][i]) - adopted.ContactField(got[i])), 0, 0.02f);
         }
+        var flights = new List<FeatureEdit>();
+        var steps = new List<(ObjectInstance Step, float Foot)>();
+        foreach (var (turn, tread, rise) in new[] { (0f, 0.5f, 0.25f), (0.1f, 0.48f, 0.24f) })
+            for (int i = 0; i < 12; i++)
+            {
+                float ux = MathF.Cos(turn), uz = MathF.Sin(turn), from = i * tread + ObjectField.StepPadInM, to = (i + 1) * tread, y = 50 + i * rise;
+                flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, F = FeatureEdit.PadTread << 8, T = ObjectField.StepBatterM, W = 1.65f, Ax = 1000 + ux * from, Az = 1000 + uz * from, Bx = 1000 + ux * to, Bz = 1000 + uz * to, Ay = y, By = y });
+                steps.Add((new ObjectInstance { Def = fresh.GradeStepDef(), X = 1000 + ux * to, Y = y + rise, Z = 1000 + uz * to }, y));
+            }
+        var parted = new ObjectField(w, detail, flights.ToArray(), w.Objects, g.Discoveries);
+        Assert.All(steps, s => Assert.InRange(MathF.Abs(parted.ContactField(s.Step) - s.Foot), 0, 0.001f));
         Assert.Equal(0, adopted.ChunkComputes);
         Assert.NotEmpty(g.Field.PlacedFine);
         Assert.Equal(a * a + g.Field.PlacedFine.Length, g.Field.PlacedRaw.Length);

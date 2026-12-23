@@ -458,7 +458,7 @@ namespace Stabby.World
                 {
                     if (g.Rise < ObjectField.StepRiseMin - 1e-4f || g.Rise > ObjectField.StepRiseMax + 1e-4f || (g.Spacing > 0 && g.Spacing < Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f)) { e.Add($"grade step at {g.X:F0},{g.Z:F0} rises {g.Rise:F2} m after {g.Spacing:F2} m"); return; }
                     float off = field.ContactField(new ObjectInstance { Def = field.GradeStepDef(), X = g.X, Y = g.Top, Z = g.Z }) - (g.Top - g.Rise);
-                    if (Math.Abs(off) >= ObjectField.StepRiseMin) { e.Add($"grade step at {g.X:F0},{g.Z:F0} reads its foot {off:F2} m off the tread below it"); return; }
+                    if (Math.Abs(off) > ObjectField.StepGuessM) { e.Add($"grade step at {g.X:F0},{g.Z:F0} reads its foot {off:F2} m off the tread below it"); return; }
                 }
             string bench = BenchFault(w, grid, field, segs);
             if (bench != null) { e.Add(bench); return; }
