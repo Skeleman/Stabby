@@ -274,7 +274,7 @@ static class Footprint
         rep.Totals.Add(("near.sample.ps all", Samples(c, all)));
         rep.Totals.Add(("near.sample.ps lakes", Samples(c, lake)));
         var river = new List<int>();
-        for (int i = 0; i < n * n; i++) if (c.PieceStart(i) < c.PieceStart(i + 1)) river.Add(i);
+        for (int i = 0; i < n * n; i++) if (c.HasPiece(i)) river.Add(i);
         rep.Totals.Add(("near.river.cells", river.Count));
         rep.Totals.Add(("near.sample.ps rivers", Samples(c, river)));
         rep.Totals.Add(("near.lake.ps all", Lookups(c, all)));

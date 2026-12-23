@@ -52,25 +52,25 @@ The map area is fixed: a cell is 45 m at 512, 11.25 m at 2048 and 2.8 m at 8192.
 
 ## Inventory, ranked by waste plus duplicates
 
-Sizes are in MB at 2048. Waste = size x (1 - occupancy), plus any extra copies.
+Sizes are in MB on seed 3. The 4096 column is measured by the CLI except where marked calc. (Unity-side sizes from formats). Waste = size x (1 - occupancy), plus any extra copies.
 
-| # | Structure | Owner, where it lives | Life | Occ. | 512 | 2048 | 8192 proj. | Waste 2048 | Why dense |
-|---|---|---|---|---|---|---|---|---|---|
-| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
-| 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, Biomes RT G | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
-| 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
-| 4 | Lake level (CellMap of level bits) | `Detail.LakeLevels`, GroundData.LakeStart/LakeLocal/LakeLevel | built at load | 99% | 0.02 | 0.26 | 4.8 | 0 | sparse since fp-lake (was a 16 MB float N² at 1%) |
-| 5 | `_StabbyPlume` (RGBA8 N² RT) | TerrainLook.Field / WaterQuery.Plume | runtime GPU | <1% | 1 | 16 | 256 | 16 | world-UV sample; only river-mouth boxes matter |
-| 6 | seaCells, coast distance (float N²) | GeneratedWorld, filled by `Shed()` | runtime | 25% | 1 | 16 | 256 | 12.3 + duplicate of #1 | its only play-time reader is `WaterQuery.Grows` near the sea |
-| 7 | Relief (uint N²) | Detail.arrays, GroundData | saved | 23% | 1 | 16 | 256 | 12.6 | grid lookup |
-| 8 | Amp (float N²) | Detail.arrays, GroundData | saved | 24% | 1 | 16 | 256 | 12.5 | grid lookup |
-| 9 | River piece index (Start int N²+1, Items int) | Detail.arrays, GroundData PieceStart/Items | saved | 87% / 100% | 1.3 | 16 + 7.5 | 262 + 194 | 2.1, and Items grows x26 per 4x side | per-cell candidate list |
-| 10 | RockBlocks (byte, kinds x tone blocks) | Detail.arrays | saved | 9.3% | 0.3 | 5 | 20 | 4.6 | coarse grid, O(perimeter) |
-| 11 | Bare, Rest (byte N²) | Detail.arrays, GeneratedWorld | saved | 13% | 0.25 each | 4 each | 64 each | 3.6 each | grid lookup |
-| 12 | FeatureEdit slab/fall payload, 104 B of 192 B | Ground.Edits, GroundData.Edits | saved | 68% of edits use it (46% at 512) | 4.9 | 6.5 | about 13 | 2.1 | one struct for every shape |
-| 13 | Dunes (ushort N²) | Detail.arrays | saved | 0 on seed 3; dense N² once any dune exists | 0 | 0 or 8 | 0 or 128 | up to 8 | per-cell pack |
-| 14 | Ground, Sea (byte/bool N²) | GeneratedWorld | saved | 25% | 0.25 | 4 each | 64 each | 3.1 each | grid lookup; small |
-| 15 | Height, Hard (N²) | GeneratedWorld/GroundData, Detail | saved | 100% | 1 / 0.25 | 16 / 4 | 256 / 64 | 0 | real everywhere; keep dense |
+| # | Structure | Owner, where it lives | Life | Occ. | 512 | 2048 | 4096 | 8192 proj. | Waste 2048 | Why dense |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 64 x2 (calc.) | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
+| 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, Biomes RT G | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 64 x3 (1 measured) | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
+| 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 64+64+85 (calc.) | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
+| 4 | Lake level (CellMap of level bits) | `Detail.LakeLevels`, GroundData.LakeStart/LakeLocal/LakeLevel | built at load | 99% | 0.02 | 0.26 | 1.4 | 4.8 | 0 | sparse since fp-lake (was a 16 MB float N² at 1%) |
+| 5 | `_StabbyPlume` (RGBA8 N² RT) | TerrainLook.Field / WaterQuery.Plume | runtime GPU | <1% | 1 | 16 | 64 (calc.) | 256 | 16 | world-UV sample; only river-mouth boxes matter |
+| 6 | seaCells, coast distance (float N²) | GeneratedWorld, filled by `Shed()` | runtime | 25% | 1 | 16 | 64 | 256 | 12.3 + duplicate of #1 | its only play-time reader is `WaterQuery.Grows` near the sea |
+| 7 | Relief (uint N²) | Detail.arrays, GroundData | saved | 23% | 1 | 16 | 64 | 256 | 12.6 | grid lookup |
+| 8 | Amp (float N²) | Detail.arrays, GroundData | saved | 24% | 1 | 16 | 64 | 256 | 12.5 | grid lookup |
+| 9 | River piece index (ranked CellMap of river cells, Items int) | Detail.arrays, GroundData PieceSlot/Bits/Base/End/Items | saved | 100% | 0.3 | 0.4 + 6.8 | 1.4 + 43 | about 5 + 280 | 0, but Items grows x6 from 2048 to 4096 | per-cell candidate list |
+| 10 | RockBlocks (byte, kinds x tone blocks) | Detail.arrays | saved | 9.3% | 0.3 | 5 | 5 | 20 | 4.6 | coarse grid, O(perimeter) |
+| 11 | Bare, Rest (byte N²) | Detail.arrays, GeneratedWorld | saved | 13% | 0.25 each | 4 each | 16 each | 64 each | 3.6 each | grid lookup |
+| 12 | FeatureEdit slab/fall payload, 104 B of 192 B | Ground.Edits, GroundData.Edits | saved | 68% of edits use it (46% at 512) | 4.9 | 6.5 | 4.3 (all records) | about 13 | 2.1 | one struct for every shape |
+| 13 | Dunes (ushort N²) | Detail.arrays | saved | 0 on seed 3; dense N² once any dune exists | 0 | 0 or 8 | 0 or 32 (calc.) | 0 or 128 | up to 8 | per-cell pack |
+| 14 | Ground, Sea (byte/bool N²) | GeneratedWorld | saved | 25% | 0.25 | 4 each | 16 each | 64 each | 3.1 each | grid lookup; small |
+| 15 | Height, Hard (N²) | GeneratedWorld/GroundData, Detail | saved | 100% | 1 / 0.25 | 16 / 4 | 64 / 16 | 256 / 64 | 0 | real everywhere; keep dense |
 
 ### Generation and bake only (freed before play)
 
@@ -89,10 +89,21 @@ Sizes are in MB at 2048. Waste = size x (1 - occupancy), plus any extra copies.
 - **Dunes**: not seen on seed 3, which has no desert dunes. Any world with one dune pays a full ushort N² (8 MB at 2048).
 - **Beach and sea distance**: confirmed. The same fact is held four times (seaCells, Beach on disk and CPU, TerrainLookData beach, WaterLevel.G). `BeachGrid` recomputes the exact CoastDistance that `Shed` already computed.
 - **Strata offsets**: dense and real, but held three times.
-- **Object exclusion**: no world-resolution exclusion field exists. Objects are O(objects) packs.
+- **Object exclusion**: confirmed, and missed by the first audit. `ObjectField` kept a private index with one start per world cell and every box padded by the largest object kind: 47 MB at 2048 and 187 MB at 4096. It now queries the shared 64 m `EditGrid` and one 64 m `RiverGrid` with the asking object's own radius (table below).
 - **Slab/fall payload on every edit**: mostly refuted. 68% of edits at 2048 are slabs or falls and use it. The waste is 2.1 MB.
 - **Held twice**: Beach, Offsets, Forest and Height (blob, Bed RT, FarShade tops) are held more than once. Biome is held as a NodeGrid plus an RT, which is small.
-- **River pieces**: the index is the scaling risk. Items grows x26 per 4x side, reaching 194 MB at 8192.
+- **River pieces**: starts are now stored for river cells only, 24 to 7.5 MB at 2048 and 112 to 47 MB at 4096. The per-cell item lists stay, since 64 m bins cost 17-20% more per river sample. They are the remaining scaling risk.
+
+### Object placement index, seed 3 (MB = 10^6 bytes)
+
+| Map side | Before | After |
+|---|---|---|
+| 512 | 3.4 MB | 1.6 MB |
+| 2048 | 46.7 MB | 1.8 MB |
+| 4096 | 187.4 MB | 1.9 MB |
+
+- Growth per 4x side, 512 to 2048: x13.8 before, x1.1 after. Two 360x360 start tables are 1.0 MB of it at every size.
+- At 256 the fixed bins cost more: 0.6 to 1.4 MB.
 
 ## Proposals (mergeable cards, best ratio first)
 
@@ -113,7 +124,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Change: a small texture per river mouth (or a 1/8-resolution RT) plus a mouth list.
    - Saving: about 15.7 MB VRAM at 2048 and 250 MB at 8192.
    - Risk: a shader change, so it needs the shader owner.
-4. **Fixed-metre river piece index** (World, shared with EditGrid)
+4. **Fixed-metre river piece index** (done for object placement; near-field sampling uses sparse starts instead)
    - Change: bin pieces in fixed 45 m cells instead of per world cell. This uses one spatial index for edits and pieces.
    - Saving: 22 MB at 2048 and about 440 MB at 8192, and it removes the x26 growth.
    - Risk: more candidates per query, filtered by bounding box. Benchmark the per-sample query cost.
@@ -152,7 +163,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 | `_StabbyPlume` | breach | dense at under 1%, unbounded GPU |
 | Relief, Amp, Bare, Rest, RockBlocks | breach until a speed number is given | dense at 9-24% |
 | Dunes | breach | a local feature pays world-wide |
-| River piece index | breach | not fixed-metre, superlinear |
+| River piece index | starts ok; items keep a measured speed reason | per-cell lists, superlinear |
 | FeatureEdit slab/fall payload | breach in letter, small in bytes | optional payload |
 | Sea, Ground masks | ok | categorical; every cell holds an answer |
 | Climate, Biome, Variant node grids | ok | regional facts stored coarse (45 m) |

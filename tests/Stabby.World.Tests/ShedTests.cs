@@ -17,6 +17,38 @@ public class ShedTests
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
         MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(p));
+        MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p));
+    }
+
+    static void RiverStartsMatchPerCellIndex(TestWorlds.Placed p)
+    {
+        var cells = p.Detail.Cells;
+        int n = cells.N, total = 0;
+        float cm = cells.CellMeters;
+        var lists = new List<int>[n * n];
+        for (int q = 0; q < cells.PieceCount; q++)
+        {
+            var r = cells.Piece(q);
+            float reach = NearField.Reach(Math.Max(r.Wa, r.Wb), cm) + 0.75f * cm + (r.Fr > 0 ? NearField.PoolReach(r.Fc, r.Fr) + r.Fs + r.Fb : 0);
+            int x0 = Math.Clamp((int)Math.Floor((Math.Min(r.Ax, r.Bx) - reach) / cm), 0, n - 1), x1 = Math.Clamp((int)Math.Ceiling((Math.Max(r.Ax, r.Bx) + reach) / cm), 0, n - 1);
+            int z0 = Math.Clamp((int)Math.Floor((Math.Min(r.Az, r.Bz) - reach) / cm), 0, n - 1), z1 = Math.Clamp((int)Math.Ceiling((Math.Max(r.Az, r.Bz) + reach) / cm), 0, n - 1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    NearField.Project(r, x * cm, z * cm, out float d, out _);
+                    if (d <= reach) { (lists[z * n + x] ??= new List<int>()).Add(q); total++; }
+                }
+        }
+        Assert.True(total > 0, "the test world has no river pieces");
+        for (int i = 0; i < n * n; i++)
+        {
+            NearField.PieceRange(cells, i, out int s0, out int s1);
+            var got = new List<int>();
+            for (int k = s0; k < s1; k++) got.Add(cells.PieceAt(k));
+            Assert.Equal(lists[i] ?? new List<int>(), got);
+            Assert.Equal(got.Count > 0, cells.HasPiece(i));
+        }
+        Assert.True(cells.PieceCells * 4L + cells.PieceBins * 4L + cells.PieceWords * 12L < n * n * 4L / 8, $"sparse river starts hold {cells.PieceCells} cells in {cells.PieceBins} bins against {n * n} dense starts");
     }
 
     static void SparseLakeLevelMatchesDenseMask(TestWorlds.Placed p)
@@ -34,7 +66,7 @@ public class ShedTests
         Assert.True(cover.Count > 0, "the test world has no lake cover cells");
         var cells = p.Detail.Cells;
         for (int i = 0; i < n * n; i++) Assert.Equal(dense[i], NearField.LakeLevel(cells, i));
-        Assert.True(cells.LakeCount * 5L + cells.LakeBins * 4L < n * n * 4L / 8, $"sparse lake level holds {cells.LakeCount} cells");
+        Assert.True(cells.LakeCount * 4L + cells.LakeBins * 4L + cells.LakeWords * 12L < n * n * 4L / 8, $"sparse lake level holds {cells.LakeCount} cells");
     }
 
     static void ShedWorldPlacesTheSameObjects(TestWorlds.Placed p, GeneratedWorld w, TerrainDetail detail)
