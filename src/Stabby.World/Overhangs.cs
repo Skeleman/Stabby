@@ -14,15 +14,15 @@ namespace Stabby.World
         {
             var cells = w.UndercutCells;
             if (cells == null || cells.Length == 0) return;
-            int n = w.Config.Size, placed = 0, waves = 0;
             float cm = w.Config.CellMeters;
+            int n = w.Config.Size, placed = 0, waves = 0, t = Features.TileCells(cm), m = Features.MarginCells(cm);
             var deep = new List<(float Cut, int Cell, bool Wave)>();
-            for (int y = ty * Features.TileCells + Features.MarginCells; y < (ty + 1) * Features.TileCells - Features.MarginCells; y++)
+            for (int y = ty * t + m; y < (ty + 1) * t - m; y++)
             {
-                int from = y * n + tx * Features.TileCells + Features.MarginCells, k = Array.BinarySearch(cells, from);
+                int from = y * n + tx * t + m, k = Array.BinarySearch(cells, from);
                 if (k < 0) k = ~k;
                 while (k > 0 && cells[k - 1] == from) k--;
-                for (; k < cells.Length && cells[k] < from + Features.TileCells - 2 * Features.MarginCells; k++)
+                for (; k < cells.Length && cells[k] < from + t - 2 * m; k++)
                     if (Math.Abs(w.UndercutM[k]) >= MinCutM) deep.Add((-Math.Abs(w.UndercutM[k]), cells[k], w.UndercutM[k] < 0));
             }
             deep.Sort();

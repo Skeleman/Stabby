@@ -15,10 +15,10 @@ namespace Stabby.World
             if (detail == null || w.Height == null || w.Biome == null) return;
             var r = Rng.Stream(w.Config.Seed, "slotcanyons");
             ulong seed = r.NextU64();
-            int n = w.Config.Size, want = n >= 1024 ? r.Range(1, 4) : 1, tc = Features.TileCells, tiles = n / tc;
+            int n = w.Config.Size, want = n >= 1024 ? r.Range(1, 4) : 1, tc = Features.TileCells(w.Config.CellMeters), tiles = n / tc;
             float cm = w.Config.CellMeters;
             var biomes = Biomes.Mask(w, Biomes.SlotCanyon);
-            int pad = Features.MarginCells + 1, step = Math.Max(1, (int)Math.Round(ScanM / cm));
+            int pad = Landforms.Pad(w, new FeatureEdit { Shape = FeatureEdit.SlotCanyon, W = MaxW, R = Blend }.MaxX), step = Math.Max(1, (int)Math.Round(ScanM / cm));
             var picks = new List<KeyValuePair<float, int>>();
             for (int ty = 0; ty < tiles; ty++)
                 for (int tx = 0; tx < tiles; tx++)

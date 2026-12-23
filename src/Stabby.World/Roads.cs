@@ -17,8 +17,8 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const int RoadLinks = 2, RoadMarginCells = 12, RoadSpanCells = 6;
-        public const float PullClimb = 1.05f, CostFloor = 0.9999f, SideFit = 0.7f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
+        public const int RoadLinks = 2, RoadMarginCells = 12;
+        public const float RoadSpanM = 67.5f, PullClimb = 1.05f, CostFloor = 0.9999f, SideFit = 0.7f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
         public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, LaneStairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4;
         public const string TunnelClass = "road-tunnel";
@@ -36,6 +36,7 @@ namespace Stabby.World
         int[] siteChunkOf;
         HashSet<long> tunnelBan;
         HashSet<int> tunnelTiles, tunnelBlocked;
+        int tileCells, tunnelPad;
         List<FeatureEdit> tunnelEdits = new List<FeatureEdit>();
         List<CaveGraph> tunnelGraphs = new List<CaveGraph>();
         CaveClass tunnelShape;
@@ -108,6 +109,8 @@ namespace Stabby.World
 
         void TunnelStart()
         {
+            tileCells = Features.TileCells(cm);
+            tunnelPad = Landforms.Pad(w, TunnelHalfM);
             tunnelBan = new HashSet<long>();
             tunnelTiles = new HashSet<int>();
             tunnelEdits.Clear();
@@ -116,12 +119,12 @@ namespace Stabby.World
             tunnelShape = new CaveClass { Id = TunnelClass, Entrances = 2, RadiusMin = DungeonLinks.RadiusMin, RadiusMax = DungeonLinks.RadiusMax, ChamberMin = TunnelCampMin, ChamberMax = TunnelCampMax, Warp = TunnelWarp };
         }
 
-        static int TileOfCell(int cx, int cz) => cz / Features.TileCells * 65536 + cx / Features.TileCells;
+        int TileOfCell(int cx, int cz) => cz / tileCells * 65536 + cx / tileCells;
 
         bool TunnelEnd(int cx, int cz)
         {
-            int m = Features.MarginCells + 1, ix = cx % Features.TileCells, iz = cz % Features.TileCells;
-            if (ix < m || iz < m || ix >= Features.TileCells - m || iz >= Features.TileCells - m) return false;
+            int m = tunnelPad, ix = cx % tileCells, iz = cz % tileCells;
+            if (ix < m || iz < m || ix >= tileCells - m || iz >= tileCells - m) return false;
             int i = cz * n + cx;
             if (w.Sea[i] || w.Water.Lake(i) >= 0) return false;
             int tile = TileOfCell(cx, cz);
@@ -132,7 +135,7 @@ namespace Stabby.World
         {
             if (tunnelBlocked != null) return tunnelBlocked;
             var set = new HashSet<int>();
-            float span = Features.TileCells * cm;
+            float span = tileCells * cm;
             foreach (var e in edits)
             {
                 if (!e.CaveCarve) continue;
@@ -1355,11 +1358,11 @@ namespace Stabby.World
             var climb = new float[px.Count];
             for (int k = 1; k < px.Count; k++) climb[k] = climb[k - 1] + ClimbOf(px[k - 1], pz[k - 1], px[k], pz[k]);
             var ox = new List<float> { px[0] }; var oz = new List<float> { pz[0] };
-            int at = 0;
+            int at = 0, span = WorldConfig.StrideFor(cm, RoadSpanM, 6);
             while (at < px.Count - 1)
             {
                 int next = at + 1;
-                for (int j = Math.Min(px.Count - 1, at + RoadSpanCells); j > at + 1; j--)
+                for (int j = Math.Min(px.Count - 1, at + span); j > at + 1; j--)
                     if (ClimbOf(px[at], pz[at], px[j], pz[j]) <= PullClimb * (climb[j] - climb[at]) && RoadFault(px[at], pz[at], px[j], pz[j], out _) == null) { next = j; break; }
                 ox.Add(px[next]); oz.Add(pz[next]);
                 at = next;
