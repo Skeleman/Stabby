@@ -295,14 +295,28 @@ namespace Stabby.World
                     if (sea[j] && off[j] > off[i]) carry[j] += sand * (off[j] - off[i]) / fall;
                 }
             }
+            var take = carry;
+            Array.Clear(take, 0, take.Length);
             Parallel.For(0, order.Length, k =>
             {
                 int i = order[k];
-                float got = 4 * dep[i] / norm[i];
+                float room = SandRest(off[i]) - h[i] - dep[i], ask = 0;
+                if (room <= 0) return;
                 for (int d = 0; d < 8; d++)
                 {
                     int j = i + Grid.DY[d] * n + Grid.DX[d];
-                    if (norm[j] > 0 && dep[j] > 0) got += (d % 2 == 0 ? 2 : 1) * dep[j] / norm[j];
+                    if (norm[j] > 0) ask += (d % 2 == 0 ? 2 : 1) * dep[j] / norm[j];
+                }
+                if (ask > 0) take[i] = Math.Min(1, room / ask);
+            });
+            Parallel.For(0, order.Length, k =>
+            {
+                int i = order[k];
+                float got = dep[i];
+                for (int d = 0; d < 8; d++)
+                {
+                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    if (norm[j] > 0) got += (d % 2 == 0 ? 2 : 1) * (take[i] * dep[j] / norm[j] - take[j] * dep[i] / norm[i]);
                 }
                 if (got <= 0) return;
                 h[i] += got;

@@ -136,4 +136,26 @@ public class ErosionClimateTests
         Assert.True(first > 0.99f && last < 0.3f, $"ledge keeps {first} then {last}");
         Assert.True(most < 1.5f, $"the ledge fades at {most} per cell");
     }
+
+    [Fact]
+    public void WaveSandLiesNoHigherThanTheWavesLeaveIt()
+    {
+        const int n = 96, shore = 64, brink = 58;
+        var c = new WorldConfig { Size = n, CellMeters = WorldConfig.CellMetersFor(2048) };
+        var rock = new RockMass(c, 1, new List<RockBody>(), TestWorlds.Materials, null);
+        var sea = new bool[n * n];
+        var h = new float[n * n];
+        for (int i = 0; i < n * n; i++)
+        {
+            sea[i] = i % n < shore;
+            h[i] = i % n < brink ? -30f : sea[i] ? -1.5f : 20f;
+        }
+        var open = (bool[])sea.Clone();
+        float before = h.Where((_, i) => open[i]).Sum();
+        var blocks = new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n], new float[n * n]);
+        for (int step = 0; step < 40; step++) blocks.Waves(h, null, step);
+        float top = h.Where((_, i) => open[i]).Max(), laid = h.Where((_, i) => open[i]).Sum() - before;
+        Assert.True(laid > n, $"only {laid} m of sand settled in {n} columns of sea floor");
+        Assert.True(top <= -1f, $"{h.Where((v, i) => open[i] && v > -1f).Count()} sea floor cells stand above the waves' -1 m, the highest at {top} m");
+    }
 }

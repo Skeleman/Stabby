@@ -627,8 +627,8 @@ namespace Stabby.World
                 float s = q.Sa + (q.Sb - q.Sa) * t, top = SmoothMax(h, s + Rise(w), 1f);
                 if (shore > 0) top += (Math.Max(h, Math.Min(top, lake - LakeGapM + Math.Max(0, s + LakeHoldK * (s - lake) - lake + LakeGapM) * (1 - Grid.Smoothstep(wb, wb + Math.Min(Bank(w), f), d)))) - top) * shore;
                 float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, el = (float)Math.Sqrt(ex * ex + ez * ez), along = el > 1e-3f ? ((x - q.Ax) * ex + (z - q.Az) * ez) / el : 0;
-                float cap = Grid.Smoothstep(0, f, Math.Max(along - el, -along)) * Math.Max(sea, shore);
-                raised = Math.Max(raised, h + (top - h) * (1 - Grid.Smoothstep(wb, wb + f, d)) * (falls ? 1 - Gorge(c, s0, s1, x, z, s, f) : 1) * Grid.Smoothstep(0, Erosion.MinLandHeight, s) * (1 - cap) * (1 - sea * (1 - Grid.Smoothstep(2 * Erosion.MinLandHeight, 4 * Erosion.MinLandHeight, s))));
+                float cap = Grid.Smoothstep(0, f, Math.Max(along - el, -along)) * Math.Max(sea, shore), skirt = f - sea * (f - Math.Min(Bank(w), f));
+                raised = Math.Max(raised, h + (top - h) * (1 - Grid.Smoothstep(wb, wb + skirt, d)) * (falls ? 1 - Gorge(c, s0, s1, x, z, s, f) : 1) * Grid.Smoothstep(0, Erosion.MinLandHeight, s) * (1 - cap) * (1 - sea * (1 - Grid.Smoothstep(2 * Erosion.MinLandHeight, 4 * Erosion.MinLandHeight, s))));
             }
             float cut = float.MaxValue, pool = float.MaxValue, bank = 1, off = 1, rim = 1, banked = 0, low = Math.Min(h, 0.5f * Erosion.MinLandHeight), land = low;
             Span<float> hs = stackalloc float[HoldCap], ha = stackalloc float[HoldCap], hm = stackalloc float[HoldCap], hp = stackalloc float[HoldCap];
