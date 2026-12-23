@@ -358,6 +358,8 @@ namespace Stabby.World
 
         const int NodeInts = 5;
 
+        public static int NodeAt(NetsChunk c, int i, int k) => 3 * (c.Cells + 1) * (c.Cells + 1) + NodeInts * (k * (c.Cells + 2) + i);
+
         public static int LayoutInts(NetsChunk c) => 3 * (c.Cells + 1) * (c.Cells + 1) + NodeInts * (c.Cells + 2) * (c.Cells + 2);
 
         public static int LayoutFloats(NetsChunk c)
@@ -679,7 +681,7 @@ namespace Stabby.World
             }
         }
 
-        static void NodeRange<TEdits>(TEdits edits, float h, float l, float s, int ni, int nk, out int lo, out int hi) where TEdits : struct, IEditList
+        public static void NodeRange<TEdits>(TEdits edits, float h, float l, float s, int ni, int nk, out int lo, out int hi) where TEdits : struct, IEditList
         {
             int relief = 0;
             float x = ni * s, z = nk * s;

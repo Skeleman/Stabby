@@ -176,7 +176,7 @@ namespace Stabby.Game
     {
         public const int Levels = NearField.NodeLevels, Root = Levels - 1, Quads = NearField.NodeQuads;
         public const int Vertices = (Quads + 1) * (Quads + 1) + 4 * Quads, Indices = Quads * Quads * 6 + 4 * Quads * 12;
-        public const float VariantBit = 256f, SkirtBit = 4096f, GlassBit = 8192f, BoulderBit = 16384f;
+        public const float VariantBit = 256f, SkirtBit = 4096f, GlassBit = 8192f, BoulderBit = 16384f, SeamBit = 32768f;
         public const int Tiers = 10;
 
         public static void Capacity(int tier, out int vertices, out int indices)
@@ -395,6 +395,48 @@ namespace Stabby.Game
         public half Dark;
     }
 
+    struct TerrainSeam : ISeam
+    {
+        public NativeArray<int> Ints;
+        public NativeArray<float> Nodes;
+        public CachedColumns Coarse;
+        public NativeEdits Near;
+        public NativeList<StitchCell> Cells;
+        public NativeHashMap<int3, int> Ids;
+        public NativeList<int> CellOf, Tris;
+        public NativeList<TerrainVertex> Verts;
+        public float StepM, Bits;
+
+        public int GetInt(int k) => Ints[k];
+        public float GetNode(int k) => Nodes[k];
+
+        public int Corner(int ci, int cj, int ck)
+        {
+            var key = new int3(ci, cj, ck);
+            if (!Ids.TryGetValue(key, out int id))
+            {
+                var made = new StitchCell();
+                made.Cell = LodStitch.Cell(Coarse, Near, StepM, ci, cj, ck, out made.Point);
+                LodStitch.Nearest(Coarse, Near, StepM, ci, cj, ck, made.Cell, ref made.Point);
+                id = Cells.Length;
+                Cells.Add(made);
+                Ids.Add(key, id);
+            }
+            var t = Cells[id].Point;
+            float3 p = new float3(t.X, t.Y, t.Z), n = new float3(t.NX, t.NY, t.NZ);
+            CellOf.Add(id);
+            Verts.Add(new TerrainVertex { Pos = p, Normal = n, Stitch = new float4(p, Bits), StitchNormal = new half4(new float4(n, 0)) });
+            return Verts.Length - 1;
+        }
+
+        public void AddTriangle(int a, int b, int c)
+        {
+            float3 pa = Verts[a].Pos, pb = Verts[b].Pos, pc = Verts[c].Pos;
+            if (pa.Equals(pb) || pb.Equals(pc) || pc.Equals(pa)) return;
+            Tris.Add(a); Tris.Add(b); Tris.Add(c);
+        }
+    }
+
     struct SimplifySink : ISimplifyMesh
     {
         public NativeList<TerrainVertex> Verts;
@@ -558,7 +600,7 @@ namespace Stabby.Game
                 Columns = c.Read(b.Cells), Edits = new RowEdits { Items = b.Edits.AsDeferredJobArray() }, Chunk = c.Nets, Rows = rows,
                 Ints = b.Ints, Floats = b.Floats, Nodes = b.Nodes.AsDeferredJobArray(), Verts = verts.AsDeferredJobArray(), Tris = b.Rows, Slabs = b.Slabs.AsDeferredJobArray(),
             }.Schedule(b.Slabs, batch, spans);
-            return new TerrainMeshJob { ReliefStepM = ReliefSwitch.StepM, Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Slabs = b.Slabs, Rows = b.Rows, Cells = b.Cells, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
+            return new TerrainMeshJob { ReliefStepM = ReliefSwitch.StepM, Chunk = c, Look = look, Edits = b.Edits, Light = b.Light, Ints = b.Ints, Nodes = b.Nodes.AsDeferredJobArray(), Slabs = b.Slabs, Rows = b.Rows, Cells = b.Cells, Verts = verts, Tris = tris, Bounds = bounds }.Schedule(slabs);
         }
 
         public int RowCapacity
@@ -786,6 +828,7 @@ namespace Stabby.Game
         [ReadOnly] public NativeList<FeatureEdit> Edits;
         [ReadOnly] public NativeList<float2> Light;
         [ReadOnly] public NativeArray<int> Ints;
+        [ReadOnly] public NativeArray<float> Nodes;
         [ReadOnly] public NativeList<int> Slabs;
         [ReadOnly] public NativeArray<UnsafeList<int>> Rows;
         [ReadOnly] public NativeArray<float> Cells;
@@ -1138,13 +1181,10 @@ namespace Stabby.Game
             var reach = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
             var cells = new NativeList<StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
             var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
-            var cellOf = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            var from = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            bool missed = false;
+            var cellOf = new NativeList<int>(stitch ? kept : 1, Allocator.Temp);
             for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
-                bool edge = i == 0 || k == 0 || i == m || k == m;
                 int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
@@ -1154,31 +1194,29 @@ namespace Stabby.Game
                     var made = new StitchCell();
                     if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
                     made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
+                    if (LodStitch.OnBorder(chunk, key.x, key.z)) LodStitch.Nearest(coarse, near, 2 * s, key.x, key.y, key.z, made.Cell, ref made.Point);
                     id = cells.Length;
                     cells.Add(made);
                     cellIds.Add(key, id);
                 }
                 var t = cells[id].Point;
-                bool hit = LodStitch.Hits(cells[id].Cell, t, 2 * s, j, p.Pos.y);
-                cellOf[v] = hit ? id : -1;
+                bool edge = LodStitch.OnEdge(i, k, m), hit = edge || LodStitch.Hits(cells[id].Cell, t, 2 * s, j, p.Pos.y);
+                cellOf.Add(hit ? id : -1);
                 float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                 p.StitchNormal = new half4(new float4(tn, 0));
                 p.Stitch = new float4(tp, bits);
+                if (edge && Chunk.Fine && !TilesFine(fines, ts, x0m + i * s, z0m + k * s)) { p.Pos = tp; p.Normal = tn; }
                 Verts[v] = p;
-                from[v] = edge && !hit ? -1 : v;
-                missed |= edge && !hit;
             }
-            if (missed) LodStitch.Follow(Tris.AsArray(), meta.AsArray().Reinterpret<int>(12), m, from, new NativeArray<int>(4 * kept, Allocator.Temp), new NativeArray<int>(kept, Allocator.Temp));
-            for (int v = 0; stitch && v < kept; v++)
+            int runs = Chunk.Fine && !Chunk.Tile ? NearField.FineTiles : 1, run = m / 2 / runs;
+            var seam = new TerrainSeam { Ints = Ints, Nodes = Nodes, Coarse = coarse, Near = near, Cells = cells, Ids = cellIds, CellOf = cellOf, Tris = Tris, Verts = Verts, StepM = 2 * s };
+            for (int q = 0; stitch && q < 4 * runs; q++)
             {
-                int i = meta[v].x, k = meta[v].z;
-                if (!LodStitch.OnEdge(i, k, m)) continue;
-                var p = Verts[v];
-                p.Stitch.xyz = Verts[from[v]].Stitch.xyz;
-                p.StitchNormal = Verts[from[v]].StitchNormal;
-                cellOf[v] = cellOf[from[v]];
-                if (Chunk.Fine && !TilesFine(fines, ts, i == 0 ? x0m : i == m ? x1m : p.Pos.x, k == 0 ? z0m : k == m ? z1m : p.Pos.z)) { p.Pos = p.Stitch.xyz; p.Normal = cellOf[v] < 0 ? Verts[from[v]].Normal : new float3(cells[cellOf[v]].Point.NX, cells[cellOf[v]].Point.NY, cells[cellOf[v]].Point.NZ); }
-                Verts[v] = p;
+                int side = q & 3, start = (q >> 2) * run;
+                float across = (side & 1) * m * s, along = (2 * start + run) * s;
+                if (Chunk.Fine && TilesFine(fines, ts, x0m + (side < 2 ? across : along), z0m + (side < 2 ? along : across))) continue;
+                seam.Bits = Chunk.Fine ? 0 : (1 << side) + TerrainTree.SeamBit;
+                LodStitch.Close(ref seam, chunk, side, start, start + run, coarse, near);
             }
 
             float3 lo = float.MaxValue, hi = float.MinValue;
@@ -1237,9 +1275,10 @@ namespace Stabby.Game
                         made.Dark = p.Dark.y;
                     }
                 }
-                Verts[v] = p;
                 lo = math.min(lo, p.Pos);
                 hi = math.max(hi, p.Pos);
+                if (v >= kept && p.Stitch.w >= TerrainTree.SeamBit) p.Pos = Verts[v - (v - kept) % 4].Pos;
+                Verts[v] = p;
             }
 
             int first = Verts.Length;
