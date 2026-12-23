@@ -115,4 +115,4 @@ test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds th
 test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
 test StonePatternsTests.StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour 2 bakes each stone bed twice at 128 px and checks variety, gap darkening and the material colour
 test CapCountTests.FullLandformTileCountsItsRefusal 1 fills one landform tile in memory and checks the cap counter
-daily footprint 90 runs stabby footprint on seed 3 at 512 (generate, bake, load) after the daily check and compares it with the last record
+daily footprint 90 runs stabby footprint on seed 2 at 256 and 512 and seed 24 at 256 (generate, bake, load) after the daily check and compares it with the last record

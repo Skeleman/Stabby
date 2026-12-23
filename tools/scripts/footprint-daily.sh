@@ -8,10 +8,10 @@
 # Timings and the process working set are recorded but not compared. Always exits 0.
 . "$(dirname "$0")/env.sh"; cd "$ROOT"
 mkdir -p out
-worlds=3:256,3:512
+worlds=2:256,2:512,24:256
 label="${1:-$(git rev-parse --short HEAD)}"; log=out/footprint-daily.log
 rm -f out/footprint-secs
-if ! bash tools/scripts/slot.sh bash -c 's=$SECONDS; dotnet run --project tools/Stabby.Cli -c Release --no-build -- footprint --worlds "$1" --log out/footprint-history.tsv --label "$2"; r=$?; echo $((SECONDS - s)) > out/footprint-secs; exit $r' _ "$worlds" "$label" > "$log" 2>&1; then
+if ! bash tools/scripts/slot.sh bash -c 's=$SECONDS; dotnet run --project tools/Stabby.Cli -c Release --no-build -- footprint --worlds "$1" --jobs 4 --log out/footprint-history.tsv --label "$2"; r=$?; echo $((SECONDS - s)) > out/footprint-secs; exit $r' _ "$worlds" "$label" > "$log" 2>&1; then
   echo "FOOTPRINT WARN: footprint run failed, see $log"; exit 0
 fi
 grep '^FOOTPRINT' "$log"
