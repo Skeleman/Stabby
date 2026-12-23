@@ -55,7 +55,7 @@ public class StairTests(ITestOutputHelper output)
     [Fact]
     public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat()
     {
-        var pin = Mini.Main.With("a stair with walls along deep treads", p => DeepTreads(p).Count > 0);
+        var pin = Mini.Fords.With("a stair with walls along deep treads", p => DeepTreads(p).Count > 0);
         var (w, detail, field, seed) = (pin.W, pin.Detail, pin.Field, pin.Seed);
         float cm = w.Config.CellMeters, tol = 0.05f;
         var segs = field.Roads();

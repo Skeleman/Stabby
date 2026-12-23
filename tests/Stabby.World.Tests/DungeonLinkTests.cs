@@ -13,9 +13,15 @@ public class DungeonLinkTests
     readonly ITestOutputHelper output;
     public DungeonLinkTests(ITestOutputHelper o) { output = o; }
 
+    static TestWorlds.Placed Linked() => Mini.Main.With("a dungeon-cave link apart from road tunnels", p =>
+    {
+        var bored = p.Graphs.Where(ObjectField.IsTunnel).Select(g => g.Tile).ToHashSet();
+        return p.Edits.Any(x => x.Link && !bored.Contains(Features.TileOf(x, p.W.Config.CellMeters)));
+    });
+
     static (GeneratedWorld w, TerrainDetail d, FeatureEdit[] edits, CaveGraph[] graphs, ObjectInstance[] sites) Make()
     {
-        var p = Mini.Main.At(1);
+        var p = Linked();
         return (p.W, p.Detail, p.Edits, p.Graphs, p.Sites);
     }
 
@@ -38,7 +44,7 @@ public class DungeonLinkTests
     [Fact]
     public void RebuiltFieldKeepsLinkEdits()
     {
-        var p = Mini.Main.At(1);
+        var p = Linked();
         Assert.Contains(p.Edits, e => e.Link);
         Assert.Null(WorldChecks.FreshLinkFault(p.Field, p.Edits, WorldChunks.Size * p.W.Config.CellMeters, 1));
     }

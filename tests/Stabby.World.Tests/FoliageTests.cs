@@ -8,7 +8,7 @@ public class FoliageTests
     static readonly string[] Ids = { "fern", "wildflowers-yellow", "wildflowers-white", "wildflowers-violet", "bush" };
 
     [Fact]
-    public void UndergrowthPlacesInDefaultWorld()
+    public void UndergrowthPlacesInItsBiomes()
     {
         var field = Mini.Main.At(1).Field;
         var lib = field.Library;

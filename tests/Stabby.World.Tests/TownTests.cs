@@ -53,24 +53,26 @@ public class TownTests
     [Fact]
     public void EachTownRaisesOneLandmarkOnHighCentralCivicGround()
     {
-        var (w, detail, _, field) = Mini.Main.At(1);
         int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, central = 0, plans = 0;
-        foreach (var p in field.TownPlans())
+        foreach (var (w, detail, _, field) in Mini.Main.All.Concat(Mini.Fords.All))
         {
-            int i = p.Members.FindIndex(m => m.Def == mark);
-            if (i < 0 && p.Works.Exists(m => m.Def == mark)) continue;
-            Assert.True(i >= 0, $"town at {p.X:F0},{p.Z:F0} has no landmark");
-            var t = Objects.Towns[p.Town];
-            Assert.Equal(TownDistrict.Civic, t.Districts[p.MemberDistricts[i]].Role);
-            int kind = Structures.LandmarkKindFor(p.Resource, p.Tier);
-            Assert.Equal(kind, Structures.LandmarkKindOf(p.Members[i].Variant));
-            float cm = w.Config.CellMeters, g = ObjectField.GroundAt(detail, cm, p.Members[i].X, p.Members[i].Z);
-            int below = p.Members.Count(m => m.Def != mark && ObjectField.GroundAt(detail, cm, m.X, m.Z) < g);
-            if (2 * below >= p.Members.Count - 1) high++;
-            float lx = p.Members[i].X - p.X, lz = p.Members[i].Z - p.Z;
-            int farther = p.Members.Count(m => m.Def != mark && (m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z) > lx * lx + lz * lz);
-            plans++;
-            if (2 * farther >= p.Members.Count - 1) central++;
+            foreach (var p in field.TownPlans())
+            {
+                int i = p.Members.FindIndex(m => m.Def == mark);
+                if (i < 0 && p.Works.Exists(m => m.Def == mark)) continue;
+                Assert.True(i >= 0, $"town at {p.X:F0},{p.Z:F0} has no landmark");
+                var t = Objects.Towns[p.Town];
+                Assert.Equal(TownDistrict.Civic, t.Districts[p.MemberDistricts[i]].Role);
+                int kind = Structures.LandmarkKindFor(p.Resource, p.Tier);
+                Assert.Equal(kind, Structures.LandmarkKindOf(p.Members[i].Variant));
+                float cm = w.Config.CellMeters, g = ObjectField.GroundAt(detail, cm, p.Members[i].X, p.Members[i].Z);
+                int below = p.Members.Count(m => m.Def != mark && ObjectField.GroundAt(detail, cm, m.X, m.Z) < g);
+                if (2 * below >= p.Members.Count - 1) high++;
+                float lx = p.Members[i].X - p.X, lz = p.Members[i].Z - p.Z;
+                int farther = p.Members.Count(m => m.Def != mark && (m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z) > lx * lx + lz * lz);
+                plans++;
+                if (2 * farther >= p.Members.Count - 1) central++;
+            }
         }
         Assert.True(2 * high >= plans, $"{high} of {plans} landmarks stand above most of their town");
         Assert.True(4 * central >= 3 * plans, $"{central} of {plans} plaza landmarks stand nearer the centre than most of their town");
@@ -204,7 +206,7 @@ public class TownTests
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var at = Mini.Main.With("towns of two or more civic buildings that hold a shrine and a market", ShrineAndMarket);
+        var at = Mini.Fords.With("towns of two or more civic buildings that hold a shrine and a market", ShrineAndMarket);
         var field = at.Field;
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
@@ -324,7 +326,7 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var pin = Mini.Main.With("linked rows beside towns without rows", p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
+        var pin = Mini.Fords.With("linked rows beside towns without rows", p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
         var field = pin.Field;
         var plans = field.TownPlans();
         var rows = plans.Where(p => p.Rows).ToList();

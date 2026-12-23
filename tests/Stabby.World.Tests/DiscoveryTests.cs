@@ -129,7 +129,7 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void SeedOneToFourWorldsPlaceTheirDiscoveries()
+    public void MiniWorldsPlaceTheirDiscoveries()
     {
         MergedChecks.Step("StoneRingsAppearAndReachTheirChunks", StoneRingsAppearAndReachTheirChunks);
         MergedChecks.Step("CampsitesAppearByForestsAndRiversAwayFromRings", CampsitesAppearByForestsAndRiversAwayFromRings);
@@ -345,7 +345,7 @@ public class DiscoveryTests
     }
 
     [Fact]
-    public void DefaultWorldLandmarksStandOnTheirGround()
+    public void LandmarksStandOnTheirGround()
     {
         MergedChecks.Step("MonumentsStandLevelOnHighGround", MonumentsStandLevelOnHighGround);
         MergedChecks.Step("WatchtowersStandOnHighGround", WatchtowersStandOnHighGround);

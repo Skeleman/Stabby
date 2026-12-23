@@ -18,8 +18,7 @@ public class ObjectRegionTests
         var regions = ColumnRegions.For(field);
         int at = Enumerable.Range(0, across * across).First(c => field.Sites(c % across, c / across).Length > 0);
         var best = ColumnRegion.Build(field, at);
-        var lone = field.LoneAnchors().ToDictionary(a => a.Id, a => a.Chunk);
-        Assert.All(best.Owners, id => Assert.Equal(at, ObjectIds.IsLone(id) ? lone[id] : ObjectIds.Chunk(id)));
+        Assert.All(best.Owners, id => Assert.Equal(at, field.ChunkOf(id)));
         Assert.Equal(best.Count, best.Starts[best.Grid.Cells]);
         Assert.True(best.Count > 0);
 
