@@ -122,6 +122,24 @@ public class SurfaceNetsTests
     }
 
     [Fact]
+    public void NearMeshFollowsJointedRock()
+    {
+        var box = Sandbox.Ground((x, _) => Sandbox.BaseM + x * 0.445f, "alpine", spanM: 2160f, cellMeters: 90f, seed: 11);
+        int n = box.Size, mid = n / 2 * n + n / 2, at = (int)(box.Span / 2) - 2 * WorldChecks.NearCells;
+        Assert.True(box.Near.Hard(mid) > 0.5f && box.Near.Bare(mid) > 0.9f, "the slope is not hard bare rock");
+        var cols = new DetailColumns { Detail = box.Detail, StepM = 1f };
+        var off = new List<string>();
+        for (int k = 0; k < 16; k++)
+        {
+            var f = new NetsBuffers();
+            SurfaceNets.Heightfield(cols, new NetsChunk { X0 = at + k % 4 * WorldChecks.NearCells, Z0 = at + k / 4 * WorldChecks.NearCells, Cells = WorldChecks.NearCells, StepM = 1f }, ref f);
+            for (int v = 0; v < f.Verts.Count; v += 6)
+                if (WorldChecks.MeshOff(box.Detail, f.Verts[v], f.Verts[v + 1], f.Verts[v + 2], out float h)) off.Add($"mesh {f.Verts[v + 1]:F2}, ground {h:F2} at {f.Verts[v]:F1},{f.Verts[v + 2]:F1}");
+        }
+        Assert.Empty(off);
+    }
+
+    [Fact]
     public void AdjacentChunksCloseEveryEdge()
     {
         var cols = new HashColumns { Seed = 5, Scale = 30f };

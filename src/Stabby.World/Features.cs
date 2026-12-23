@@ -1388,8 +1388,8 @@ namespace Stabby.World
 
     public static class Features
     {
-        public const int TileCells = 32;
-        public const int MarginCells = 3;
+        public const float TileM = 360f, MarginM = 33.75f;
+        public const int EdgeCells = 3;
         public const float ArchChance = 0.3f;
         public const float ReferenceCellM = 45f;
         public const float CaveMinDrop = 30f, CaveRoof = 12f, CaveGrade = 0.18f, RoofSampleM = 4f;
@@ -1547,22 +1547,26 @@ namespace Stabby.World
             return false;
         }
 
+        public static int TileCells(float cellMeters) => WorldConfig.StrideFor(cellMeters, TileM, 32);
+
+        public static int MarginCells(float cellMeters) => WorldConfig.StrideFor(cellMeters, MarginM, 3);
+
         public static int TileAt(float x, float z, float cellMeters)
         {
-            float span = TileCells * cellMeters;
+            float span = TileCells(cellMeters) * cellMeters;
             return (int)Math.Floor(z / span) * 65536 + (int)Math.Floor(x / span);
         }
 
         public static int TileOf(FeatureEdit e, float cellMeters)
         {
-            float span = TileCells * cellMeters;
+            float span = TileCells(cellMeters) * cellMeters;
             int tx = (int)Math.Floor(e.MinX / span), tz = (int)Math.Floor(e.MinZ / span);
             return (int)Math.Floor(e.MaxX / span) == tx && (int)Math.Floor(e.MaxZ / span) == tz ? tz * 65536 + tx : -1;
         }
 
         public static bool Inside(FeatureEdit e, float cellMeters)
         {
-            float span = TileCells * cellMeters, m = MarginCells * cellMeters;
+            float span = TileCells(cellMeters) * cellMeters, m = MarginCells(cellMeters) * cellMeters;
             float x0 = (float)Math.Floor(e.MinX / span) * span, z0 = (float)Math.Floor(e.MinZ / span) * span;
             return e.MinX >= x0 + m && e.MaxX <= x0 + span - m && e.MinZ >= z0 + m && e.MaxZ <= z0 + span - m;
         }
@@ -1800,7 +1804,7 @@ namespace Stabby.World
             if (w.Biome == null || 16f < MinRadiusSteps * LatticeStepM) return list.ToArray();
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
             var mass = RockMass.Of(w);
-            int tiles = w.Config.Size / TileCells;
+            int tiles = w.Config.Size / TileCells(w.Config.CellMeters);
             ulong ro = Rng.Stream(w.Config.Seed, "rock-recess").NextU64();
             ulong ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
             ulong rk = Rng.Stream(w.Config.Seed, "cave-rock").NextU64(), rd = Rng.Stream(w.Config.Seed, "cave-speleothems").NextU64(), rf = Rng.Stream(w.Config.Seed, "cave-flowstone").NextU64();
@@ -1916,9 +1920,9 @@ namespace Stabby.World
             float roll = r.NextFloat(), span = r.Range(110f, 200f), radius = r.Range(16f, 22f), rise = r.Range(ArchRiseLo, ArchRiseHi);
             float foot = ArchFoot * radius, knee = ArchKnee * radius, crown = ArchCrown * radius;
             if (roll >= ArchChance) return;
-            int n = w.Config.Size;
             float cm = w.Config.CellMeters, half = span * 0.5f / cm, leg = foot / cm;
-            float pad = MarginCells + foot / cm, x0 = tx * TileCells + pad, x1 = (tx + 1) * TileCells - pad, z0 = ty * TileCells + pad, z1 = (ty + 1) * TileCells - pad;
+            int n = w.Config.Size, tile = TileCells(cm);
+            float pad = MarginCells(cm) + foot / cm, x0 = tx * tile + pad, x1 = (tx + 1) * tile - pad, z0 = ty * tile + pad, z1 = (ty + 1) * tile - pad;
             float best = 0, ax = 0, az = 0, bx = 0, bz = 0, ha = 0, hb = 0;
             for (int y = (int)Math.Ceiling(z0); y <= (int)z1; y++)
                 for (int x = (int)Math.Ceiling(x0); x <= (int)x1; x++)

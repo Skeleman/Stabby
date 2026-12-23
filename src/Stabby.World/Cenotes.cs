@@ -17,7 +17,7 @@ namespace Stabby.World
             if (detail == null || w.Height == null || w.Biome == null) return;
             var r = Rng.Stream(w.Config.Seed, "cenotes");
             ulong seed = r.NextU64();
-            int n = w.Config.Size, want = n >= 1024 ? r.Range(2, 5) : 1, tc = Features.TileCells, tiles = n / tc;
+            int n = w.Config.Size, want = n >= 1024 ? r.Range(2, 5) : 1, tc = Features.TileCells(w.Config.CellMeters), tiles = n / tc;
             float cm = w.Config.CellMeters;
             var biomes = Biomes.Mask(w, Biomes.Cenote);
             int reach = Math.Max(1, (int)Math.Ceiling(Reach / cm)), pad = Landforms.Pad(w, Reach), step = Math.Max(1, (int)Math.Round(StepM / cm));

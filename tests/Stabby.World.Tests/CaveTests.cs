@@ -594,7 +594,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         {
             var pl = s.W.Objects.Objects[o.Def].Placement;
             if (pl.Cave != ObjectField.CaveStalactite && pl.Cave != ObjectField.CaveStalagmite) continue;
-            float span = Features.TileCells * s.W.Config.CellMeters;
+            float span = Features.TileCells(s.W.Config.CellMeters) * s.W.Config.CellMeters;
             int tile = (int)Math.Floor(o.Z / span) * 65536 + (int)Math.Floor(o.X / span);
             Assert.Equal(s.Graphs.Any(x => x.Tile == tile && x.Ice), pl.CaveIce);
             if (pl.CaveIce && pl.Cave == ObjectField.CaveStalactite) icicles++;
@@ -637,7 +637,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         WorldChecks.CheckCaveObsidian(s.W, s.Edits, s.Graphs, e);
         Assert.Empty(e);
         var field = s.Field;
-        float span = Features.TileCells * s.W.Config.CellMeters;
+        float span = Features.TileCells(s.W.Config.CellMeters) * s.W.Config.CellMeters;
         int lava = 0, glow = 0, drips = 0;
         foreach (var p in field.CavePools())
         {

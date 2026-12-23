@@ -15,14 +15,15 @@ namespace Stabby.World
     {
         public const float CliffGrade = 4.5f, OutlineNoise = 0.18f, NotchM = 7f;
         public const float FlowAreaM2 = 1.5e6f, ValleyMax = 0.2f, PedimentShare = 0.6f;
-        public const float LipChance = 0.8f, LipMinR = 16f, LipMaxR = 22f, LipMinLength = 30f, LipMaxLength = 60f, LipMinT = 4f, LipMaxT = 8f, LipMinDrop = 25f, LipFlatM = 4f, LipRimM = 2f, LipStepM = 2f;
+        public const float LipChance = 0.8f, LipMinR = 16f, LipMaxR = 22f, LipMinLength = 30f, LipMaxLength = 60f, LipMinT = 4f, LipMaxT = 8f, LipMinDrop = 25f, LipFlatM = 4f, LipRimM = 2f, LipStepM = 2f, LipReachM = 11.25f;
 
         public static void Lip(GeneratedWorld w, TerrainDetail detail, bool[] biomes, int tx, int ty, ref Rng r, List<FeatureEdit> output)
         {
             float roll = r.NextFloat(), radius = r.Range(LipMinR, LipMaxR), length = r.Range(LipMinLength, LipMaxLength), thick = r.Range(LipMinT, LipMaxT);
             if (roll >= LipChance) return;
-            int n = w.Config.Size, best = -1, bestDir = 0, cells = Features.TileCells, margin = Features.MarginCells;
-            float cm = w.Config.CellMeters, bestDrop = Math.Min(LipMinDrop, LipMinDrop / Features.ReferenceCellM * cm);
+            float cm = w.Config.CellMeters;
+            int n = w.Config.Size, best = -1, bestDir = 0, cells = Features.TileCells(cm), margin = Features.MarginCells(cm), step = WorldConfig.StrideFor(cm, LipReachM);
+            float run = step * cm, bestDrop = Math.Min(LipMinDrop, LipMinDrop / Features.ReferenceCellM * run);
             for (int y = ty * cells + margin; y < (ty + 1) * cells - margin; y++)
                 for (int x = tx * cells + margin; x < (tx + 1) * cells - margin; x++)
                 {
@@ -30,7 +31,7 @@ namespace Stabby.World
                     if (b < 0 || !biomes[b] || !Features.Dry(w, i)) continue;
                     for (int k = 0; k < 8; k += 2)
                     {
-                        int j = i + Grid.DY[k] * n + Grid.DX[k], back = i - Grid.DY[k] * n - Grid.DX[k];
+                        int to = step * (Grid.DY[k] * n + Grid.DX[k]), j = i + to, back = i - to;
                         float drop = w.Height[i] - w.Height[j];
                         if (drop > bestDrop && Math.Abs(w.Height[back] - w.Height[i]) <= LipFlatM && Features.Dry(w, j)) { bestDrop = drop; best = i; bestDir = k; }
                     }
@@ -38,7 +39,7 @@ namespace Stabby.World
             if (best < 0) return;
             float gx = Grid.DX[bestDir], gz = Grid.DY[bestDir], bx = best % n, bz = best / n, top = detail.HeightAt(bx, bz);
             float y0 = top - thick - radius, foot = -1f;
-            for (float d = 0f; d <= cm; d += LipStepM)
+            for (float d = 0f; d <= run; d += LipStepM)
                 if (detail.HeightAt(bx + gx * d / cm, bz + gz * d / cm) <= y0) { foot = d; break; }
             if (foot < 0f) return;
             float axis = foot - 0.5f * radius, cx = bx + gx * axis / cm, cz = bz + gz * axis / cm;
