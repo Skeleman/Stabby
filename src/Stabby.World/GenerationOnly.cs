@@ -27,6 +27,7 @@ namespace Stabby.World
             "Features.Place",
             "GroundBake.Run",
             "TerrainDetail.new/1",
+            "ObjectField.BuildGradeSteps",
         };
 
         static readonly AsyncLocal<List<string>> scope = new AsyncLocal<List<string>>();

@@ -29,12 +29,23 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     {
         var file = Baked.Value.File;
         var materials = TestWorlds.Default.W.Materials;
+        int steps = 0;
         var ran = GenerationOnly.Measure(() =>
         {
             var w = WorldFile.Read(file, TestWorlds.Biomes, materials);
-            _ = new TerrainDetail(w, w.Bake.Ground.Detail);
+            var g = w.Bake.Ground;
+            var detail = new TerrainDetail(w, g.Detail);
             w.Shed();
+            var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);
+            int a = WorldChunks.Across(w.Config.Size);
+            for (int k = 0; k < a * a; k += Every)
+                foreach (var o in field.Chunk(k % a, k / a))
+                {
+                    field.ContactField(o);
+                    if (o.Def == field.GradeStepDef()) steps++;
+                }
         }).Distinct().ToList();
+        Assert.True(steps > 0, "no grade steps in the packed chunks");
         var allowed = Linter.ReadAllow(Linter.FindRepo(AppContext.BaseDirectory), new List<string>()).Keys
             .Where(k => k.StartsWith(Linter.LoadKey, StringComparison.Ordinal)).Select(k => k[Linter.LoadKey.Length..]).ToList();
         Assert.Empty(ran.Except(allowed));
@@ -81,7 +92,24 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         int a = WorldChunks.Across(w.Config.Size);
         var want = new ObjectInstance[(a * a + Every - 1) / Every][];
         Parallel.For(0, want.Length, i => want[i] = fresh.Chunk(i * Every % a, i * Every / a));
-        for (int k = 0; k < a * a; k += Every) Near(want[k / Every], adopted.Chunk(k % a, k / a), fresh.ChunkMeters);
+        for (int k = 0; k < a * a; k += Every)
+        {
+            var got = adopted.Chunk(k % a, k / a);
+            Near(want[k / Every], got, fresh.ChunkMeters);
+            for (int i = 0; i < got.Length; i++)
+                if (got[i].Def == fresh.GradeStepDef()) Assert.InRange(MathF.Abs(fresh.ContactField(want[k / Every][i]) - adopted.ContactField(got[i])), 0, 0.02f);
+        }
+        var flights = new List<FeatureEdit>();
+        var steps = new List<(ObjectInstance Step, float Foot)>();
+        foreach (var (turn, tread, rise) in new[] { (0f, 0.5f, 0.25f), (0.1f, 0.48f, 0.24f) })
+            for (int i = 0; i < 12; i++)
+            {
+                float ux = MathF.Cos(turn), uz = MathF.Sin(turn), from = i * tread + ObjectField.StepPadInM, to = (i + 1) * tread, y = 50 + i * rise;
+                flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, F = FeatureEdit.PadTread << 8, T = ObjectField.StepBatterM, W = 1.65f, Ax = 1000 + ux * from, Az = 1000 + uz * from, Bx = 1000 + ux * to, Bz = 1000 + uz * to, Ay = y, By = y });
+                steps.Add((new ObjectInstance { Def = fresh.GradeStepDef(), X = 1000 + ux * to, Y = y + rise, Z = 1000 + uz * to }, y));
+            }
+        var parted = new ObjectField(w, detail, flights.ToArray(), w.Objects, g.Discoveries);
+        Assert.All(steps, s => Assert.InRange(MathF.Abs(parted.ContactField(s.Step) - s.Foot), 0, 0.001f));
         Assert.Equal(0, adopted.ChunkComputes);
         Assert.NotEmpty(g.Field.PlacedFine);
         Assert.Equal(a * a + g.Field.PlacedFine.Length, g.Field.PlacedRaw.Length);

@@ -31,6 +31,7 @@ public sealed class FootprintLogTests
         Says("load Ground.Edits on seed 3 now grows like the cell count, x16.0 per 4x side, was like features, x1.2", [.. Base().Select(r => r.Name == "load Ground.Edits" ? r with { Value = r.Size == 512 ? 1_000_000 : 250_000 } : r)]);
         Says("load W.Height on seed 3 grows x16.0 per 4x side, on the dense list but under half held: 1.0 MB at 512, 40% held", [.. Base().Select(r => r.Name == "load W.Height" ? r with { Held = 0.4 } : r)]);
         Says("load W.Ticks on seed 3 grows x16.0 per 4x side, not on the dense list", [.. Base(), Row(256, "load W.Ticks", 25_000), Row(512, "load W.Ticks", 100_000)]);
+        Assert.Equal(["| Kind | Row | 256 | 512 | Growth |", "|---|---|---|---|---|", "| managed | load Detail.arrays.Amp | 262 KB | 1.0 MB | x16.0 |"], FootprintLog.Table([.. Base().Where(r => r.Name.EndsWith("Amp", StringComparison.Ordinal))], 5));
         Assert.All(Base(), r => Assert.Equal(r, FootprintRow.Parse(r.Line.Split('\t'))));
     }
 }

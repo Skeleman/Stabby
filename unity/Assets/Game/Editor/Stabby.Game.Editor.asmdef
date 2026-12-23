@@ -17,5 +17,6 @@
         "Unity.RenderPipelines.Universal.Runtime"
     ],
     "includePlatforms": ["Editor"],
+    "allowUnsafeCode": true,
     "autoReferenced": true
 }
