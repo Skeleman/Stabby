@@ -97,6 +97,13 @@ namespace Stabby.World
 
         internal void Shift(int from, int to, double m) { at.Cut[from] -= m * area; at.Cut[to] += m * area; at.Load[from] -= m * area; at.Load[to] += m * area; }
 
+        internal void Hand(int from, int to, float[] m3)
+        {
+            double v = Sum(m3);
+            at.Load[from] += v;
+            at.Load[to] -= v;
+        }
+
         internal void Loose(float[] depth)
         {
             at.LooseM3 = Sum(depth) * area;

@@ -8,6 +8,66 @@ namespace Stabby.World.Tests;
 public class ErosionClimateTests
 {
     [Fact]
+    public void BlockFallsPileUpOnlyTheRockThatFell()
+    {
+        const float SpanM = 1080f, ScarpM = 700f, BenchM = 200f, FootM = 1300f;
+        foreach (float cell in new[] { 11.25f, 5.625f })
+            foreach (var (near, far) in new[] { (0.3f, 0.3f), (1.2f, 1.2f), (1.2f, 0.1f), (0.1f, 1.2f) })
+            {
+                int n = (int)(SpanM / cell);
+                var c = new WorldConfig { Size = n, CellMeters = cell };
+                var rock = new RockMass(c, 1, new List<RockBody>(), TestWorlds.Materials, null);
+                float[] h = new float[n * n], slope = new float[n * n], flux = new float[n * n], still = new float[n * n], fall = new float[n * n];
+                for (int i = 0; i < n * n; i++)
+                {
+                    float below = 0.6f * SpanM - i % n * cell;
+                    h[i] = below < 0 ? FootM + ScarpM : FootM - near * Math.Min(below, BenchM) - far * Math.Max(0, below - BenchM);
+                    slope[i] = near;
+                }
+                var before = (float[])h.Clone();
+                var sed = new Sediment(n * n);
+                var fail = new BlockFailure(c, rock, new bool[n * n], slope, new bool[n * n], new float[n * n]);
+                double lost = fail.Pass(h, new float[n * n], still, still, c.ErosionSteps - 1, true, flux, fall, sed);
+                double area = cell * cell, fell = 0, laid = 0, loose = 0;
+                float steepest = 0;
+                for (int i = 0; i < n * n; i++)
+                {
+                    loose += flux[i];
+                    laid += sed.Depth[i] * area;
+                    fell += (before[i] - h[i] + sed.Depth[i]) * area;
+                    for (int d = 0; d < 8 && sed.Depth[i] > 0.01f; d++)
+                    {
+                        int x = i % n + Grid.DX[d], y = i / n + Grid.DY[d];
+                        if (x >= 0 && y >= 0 && x < n && y < n) steepest = Math.Max(steepest, (h[i] - h[y * n + x]) / (Grid.Dist[d] * cell));
+                    }
+                }
+                string at = $"{cell} m cells, grade {near} then {far}: {fell / 1e6:F2} Mm3 fell, {laid / 1e6:F2} piled, {loose / 1e6:F2} loose, steepest pile {steepest:F2}";
+                Assert.True(fell > 1e6 && lost == 0, at);
+                Assert.True(Math.Abs(fell - laid - loose - fail.HeldM3) <= 1e-5 * fell, at);
+                Assert.True(steepest <= c.ReposeSlope + 0.01f, at);
+                Assert.All(fail.Falls, f => Assert.True(sed.Depth[f.Cell] >= 0.5f, at));
+                var poured = (float[])h.Clone();
+                double sunk = fail.Walls(h, flux, fall, sed), cut = 0, carried = -loose;
+                float tallest = 0;
+                for (int i = 0; i < n * n; i++)
+                {
+                    cut += (poured[i] - h[i]) * area;
+                    carried += flux[i];
+                    if (i % n > 0) tallest = Math.Max(tallest, Math.Abs(h[i] - h[i - 1]));
+                    if (i >= n) tallest = Math.Max(tallest, Math.Abs(h[i] - h[i - n]));
+                }
+                at += $"; walls lost {cut / 1e6:F2} Mm3, {carried / 1e6:F2} carried, the tallest left in one cell {tallest:F0} m";
+                Assert.True(cut > 1e6 && sunk == 0 && Math.Abs(cut - carried) <= 1e-5 * cut, at);
+                Assert.True(tallest < ScarpM / 3, at);
+                List<string> scarp = new(), ramp = new();
+                WorldChecks.CheckWalls(c, before, new bool[n * n], scarp);
+                for (int i = 0; i < n * n; i++) before[i] = 40f * (i % n);
+                WorldChecks.CheckWalls(c, before, new bool[n * n], ramp);
+                Assert.True(scarp.Count == 1 && ramp.Count == 0, at);
+            }
+    }
+
+    [Fact]
     public void AridCellsErodeLessAndHoldSteeperSlopes()
     {
         var c = new WorldConfig();

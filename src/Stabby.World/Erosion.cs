@@ -301,11 +301,13 @@ namespace Stabby.World
             for (int k = stack.Length - 1; k >= 0; k--)
             {
                 int i = stack[k], r = recv[i];
-                if (sea[i] || sea[r] || h[r] <= h[i] || before[r] > before[i] || q[i] < least) continue;
-                if (flux != null) flux[r] += (h[r] - h[i]) * c.CellMeters * c.CellMeters;
-                sed?.Strip(r, h[r] - h[i]);
-                cut += h[r] - h[i];
-                h[r] = h[i];
+                if (sea[i] || sea[r] || before[r] > before[i] || q[i] < least) continue;
+                float to = Math.Max(h[i], before[r]);
+                if (h[r] <= to) continue;
+                if (flux != null) flux[r] += (h[r] - to) * c.CellMeters * c.CellMeters;
+                sed?.Strip(r, h[r] - to);
+                cut += h[r] - to;
+                h[r] = to;
             }
             return cut * c.CellMeters * c.CellMeters;
         }
@@ -440,10 +442,12 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Carry, h, sea, flux);
                 Breach(c, stack, recv, sea, src, h, plucked, null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
+                ledger?.Hand(ErosionLedger.Breach, ErosionLedger.Falls, plucked);
                 Array.Copy(h, open, h.Length);
                 for (int pass = 0; pass < c.BlockPasses; pass++)
                 {
                     double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, fall, rec ? sed : null, pass == 0 ? plucked : null);
+                    lost += blocks.Walls(h, flux, fall, rec ? sed : null);
                     ledger?.Out(ErosionLedger.Falls, true, lost);
                     ledger?.Drop(ErosionLedger.Falls, blocks.HeldM3);
                 }
