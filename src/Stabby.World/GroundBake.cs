@@ -24,10 +24,11 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 36, Sections = 6, Stored = 3;
+        public const int Format = 38, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
+        public CellMap Shore;
         public FeatureEdit[] Edits;
         public CaveGraph[] Caves;
         public ObjectInstance[] Discoveries;
@@ -48,7 +49,7 @@ namespace Stabby.World
             detail.Arrays.Wall = WallDetail.Field(w, out _);
             var bake = new GroundBake
             {
-                Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
+                Key = key, Detail = detail.Arrays, Shore = w.ShoreCells(), Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
                 NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
                 Interiors = w.Objects != null ? Structures.Templates(w.Objects) : Array.Empty<InteriorTemplate>(),
@@ -170,6 +171,7 @@ namespace Stabby.World
 
         void Rest(Out o)
         {
+            o.Int(Shore.N); o.Raw(Shore.Start); o.Raw(Shore.Local); o.Raw(Shore.Value);
             Write(o, Edits);
             o.Int(Caves.Length);
             foreach (var g in Caves)
@@ -211,8 +213,19 @@ namespace Stabby.World
             o.Raw(f.HotX); o.Raw(f.HotZ); o.Raw(f.HotR);
         }
 
+        static CellMap ReadShore(In i)
+        {
+            int n = i.Int();
+            int[] start = i.Raw<int>();
+            var local = i.Raw<byte>();
+            int[] bits = i.Raw<int>();
+            if (n <= 0 || n > 1 << 14 || !CellMap.Fits(n, start, local, bits)) throw new FormatException("ground bake shore cells do not fit their world");
+            return CellMap.Of(n, start, local, bits);
+        }
+
         void Rest(In i)
         {
+            Shore = ReadShore(i);
             Edits = ReadEdits(i);
             Caves = new CaveGraph[i.Count(4)];
             for (int k = 0; k < Caves.Length; k++)

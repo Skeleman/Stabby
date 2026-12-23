@@ -260,9 +260,9 @@ public class WorldTests
         var e = new List<string>();
         WorldChecks.CheckShoreGround(w, w.Ground, e);
         Assert.Empty(e);
-        var ground = (byte[])w.Ground.Clone();
+        var ground = w.Ground.Dense();
         for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
-        WorldChecks.CheckShoreGround(w, ground, e);
+        WorldChecks.CheckShoreGround(w, SparseBytes.Of(ground, n, w.Config.CellMeters), e);
         Assert.Single(e);
     }
 
@@ -280,7 +280,7 @@ public class WorldTests
         var w = Sandbox.Island(null, 2000f, spanM: 1440f, cellMeters: 30f, rimM: 0f, seaTempC: 26f, land: (x, z) => 3f + Math.Max(0f, 1600f - 4f * (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)))).W;
         var c = w.Config;
         int n = c.Size, mangrove = World.Biomes.IndexOf(Biomes, "mangrove"), alpine = World.Biomes.IndexOf(Biomes, "alpine");
-        var coast = World.Biomes.Distance(n, w.Sea, c.CellMeters);
+        var coast = World.Biomes.Distance(n, w.Sea.Dense(), c.CellMeters);
         int m = 0;
         for (int i = 0; i < n * n; i++)
         {

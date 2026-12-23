@@ -73,6 +73,12 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(5, loaded.Bake.Mound);
         Assert.Equal(WorldChunks.Checksums(p.W), loaded.Bake.Sums);
         Assert.Equal(77UL, back.Key);
+        Assert.NotEqual(0, loaded.Shore.Count);
+        var beach = WaterQuery.BeachGrid(loaded);
+        var shore = loaded.Shore;
+        loaded.Shore = null;
+        Assert.Equal(WaterQuery.BeachGrid(loaded), beach);
+        loaded.Shore = shore;
         Assert.Equal(g.Write(), back.Write());
         Assert.Equal(p.Edits.Length, back.Edits.Length);
         Assert.Equal(p.Roads, back.Roads);

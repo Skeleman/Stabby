@@ -1714,12 +1714,13 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     return o;
 }
 
-float TmRoadCode(float sw, out float road)
+float TmRoadCode(float sw, out float road, out float onStep)
 {
     float t = -sw - 1;
     float k = floor(t * 0.5);
     road = saturate(t - 2 * k);
-    return k;
+    onStep = k > 4.5 ? 1 : 0;
+    return k > 7.5 ? k - 8 : k;
 }
 
 #endif

@@ -171,10 +171,44 @@ public class DiscoveryTests
         Assert.True(fresh > 0 && own == fresh, $"{own}/{fresh} {string.Join("; ", odd.Take(8))}");
         Assert.True(ashOwn > 0 && ashOwn + shed == ash, $"{ashOwn}+{shed}/{ash}");
         var old = QuietVent;
-        Assert.Contains(old.Ground, g => g < table.Count && table[g].Id == s.OldLava);
-        Assert.DoesNotContain(old.Ground, g => g < table.Count && table[g].Id == s.FreshLava);
+        Assert.Contains(old.Ground.Dense(), g => g < table.Count && table[g].Id == s.OldLava);
+        Assert.DoesNotContain(old.Ground.Dense(), g => g < table.Count && table[g].Id == s.FreshLava);
         var back = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, w.Materials);
         Assert.Equal(w.Erupted.Select(e => e.Fresh), back.Erupted.Select(e => e.Fresh));
+
+        const float cell = Eruptions.FlowCellM, half = 0.5f * cell;
+        var (laid, _) = Flows(cell);
+        var (fine, bumps) = Flows(half);
+        output.WriteLine($"lava {laid / 1e6:F2} Mm3 on {cell} m cells, {fine / 1e6:F2} on {half} m, bumps left {bumps:F2} m");
+        Assert.True(laid > 1e6 && Math.Abs(fine / laid - 1) < 0.05, $"{fine:F0} m3 of lava on {half} m cells, {laid:F0} on {cell} m");
+        Assert.True(bumps < 0.2, $"bumps of 1 m under the lava leave {bumps:F2} m in its top");
+
+        (double M3, double Bumps) Flows(float cm)
+        {
+            const float mid = 1080f;
+            int n = (int)(2 * mid / cm), deep = 0;
+            var c = new WorldConfig { Seed = 1, Size = n, CellMeters = cm };
+            var v = new VolcanoSketch { X = mid, Z = mid, Ro = Volcanoes.MaxRoM + 10f, Rc = 75f, H = 90f, Lx = 1f, Active = true };
+            var vents = new Eruptions(c, 1, new List<VolcanoSketch> { v }, new RockMass(c, 1, new List<RockBody>(), w.Materials, null), new bool[n * n]);
+            var h = new float[n * n];
+            for (int i = 0; i < h.Length; i++)
+            {
+                float x = i % n * cm, z = i / n * cm;
+                h[i] = 300f + v.H * Math.Max(0f, 1f - (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / v.Ro) + ((int)(x / half) + (int)(z / half)) % 2;
+            }
+            for (int k = 0; k < c.ErosionSteps; k++) vents.Erupt(k, h);
+            double lava = 0, rough = 0;
+            foreach (var e in vents.Pack(h))
+                for (int j = 0; j < e.W * e.H; j++)
+                {
+                    int i = (e.Y0 + j / e.W) * n + e.X0 + j % e.W, last = e.Start[j + 1] - 1;
+                    for (int k = e.Start[j] + 1; k <= last; k++) if (e.Kinds[k] == EruptionLayers.Lava) lava += (e.Tops[k] - e.Tops[k - 1]) * EruptionLayers.StepM * cm * cm;
+                    if (last <= e.Start[j] || e.Kinds[last] != EruptionLayers.Lava || (e.Tops[last] - e.Tops[last - 1]) * EruptionLayers.StepM < 3f) continue;
+                    rough += Math.Abs(h[i] - 0.25 * (h[i - 1] + h[i + 1] + h[i - n] + h[i + n]));
+                    deep++;
+                }
+            return (lava, rough / deep);
+        }
     }
 
     [Fact]

@@ -34,11 +34,11 @@ namespace Stabby.World
 
         public static float[] Tint(float[] w) => w[0] >= w[4] * w[7] ? PinkTint : WarmTint;
 
-        public static uint Composite(ReadOnlySpan<uint> src, ReadOnlySpan<float> w, bool wall, int x, int y, int size)
+        public static uint Composite(ReadOnlySpan<uint> src, ReadOnlySpan<float> w, bool wall, int x, int y, int size, int source = Size)
         {
             float u = (x + 0.5f) / size, v = (y + 0.5f) / size, m = 1, tint = 0, sx = 0, sy = 0;
             {
-                var t = Source(src, Speckle, u, v);
+                var t = Source(src, source, Speckle, u, v);
                 float sp = Math.Max(w[0], Grain);
                 m *= 1 + sp * (1.7f * t.B - 0.85f);
                 tint += w[0] * w[0] * t.A;
@@ -46,7 +46,7 @@ namespace Stabby.World
             }
             if (w[1] > 0)
             {
-                var t = Source(src, Pits, u, v);
+                var t = Source(src, source, Pits, u, v);
                 float k = Smooth(t.A, t.A + 0.06f, w[1]);
                 m *= 1 - 0.4f * k * t.B;
                 sx += k * t.X; sy += k * t.Y;
@@ -54,47 +54,47 @@ namespace Stabby.World
             if (wall && w[2] > 0)
             {
                 float lv = v + w[3] * (0.08f * (2 * Fbm(u, v, 3, 2, 801) - 1) + 0.02f * (2 * Fbm(u, v, 16, 2, 802) - 1));
-                var t = Source(src, Laminae, u, lv);
+                var t = Source(src, source, Laminae, u, lv);
                 m *= 1 + w[2] * (0.18f * (t.B - 0.5f) - 0.35f * t.A);
                 sx += w[2] * t.X; sy += w[2] * t.Y;
             }
             if (wall && w[4] > 0)
             {
-                var t = Source(src, Bands, u, v);
+                var t = Source(src, source, Bands, u, v);
                 m *= 1 + w[4] * 0.6f * (t.B - 0.5f);
                 tint += w[4] * w[7] * t.A;
                 sx += w[4] * t.X; sy += w[4] * t.Y;
             }
             if (w[5] > 0)
             {
-                var t = Source(src, Cracks, u, v);
+                var t = Source(src, source, Cracks, u, v);
                 float k = Smooth(t.A - 0.1f, t.A + 0.05f, 1.5f * w[5]);
                 m *= 1 - 0.65f * k * t.B;
                 sx += k * t.X; sy += k * t.Y;
             }
             if (w[10] > 0)
             {
-                var t = Source(src, Polygons, u, v);
+                var t = Source(src, source, Polygons, u, v);
                 m *= 1 - 0.75f * w[10] * t.B;
                 sx += w[10] * t.X; sy += w[10] * t.Y;
             }
             if (wall && w[6] > 0)
             {
-                var t = Source(src, Streaks, u, v);
+                var t = Source(src, source, Streaks, u, v);
                 m *= (1 - 0.3f * w[6] * t.B) * (1 + 0.1f * w[6] * t.A);
             }
             return Pack(0.5f + 0.5f * sx / CompositeRange, 0.5f + 0.5f * sy / CompositeRange, 0.5f * m, tint);
         }
 
-        static Tap Source(ReadOnlySpan<uint> src, int p, float u, float v)
+        static Tap Source(ReadOnlySpan<uint> src, int size, int p, float u, float v)
         {
-            float fx = Wrap(u / TileM[p]) * Size - 0.5f, fy = Wrap(v / TileM[p]) * Size - 0.5f, x = 0, y = 0, b = 0, a = 0;
-            int x0 = (int)MathF.Floor(fx), y0 = (int)MathF.Floor(fy), o = (p - 1) * Size * Size;
+            float fx = Wrap(u / TileM[p]) * size - 0.5f, fy = Wrap(v / TileM[p]) * size - 0.5f, x = 0, y = 0, b = 0, a = 0;
+            int x0 = (int)MathF.Floor(fx), y0 = (int)MathF.Floor(fy), o = (p - 1) * size * size, mask = size - 1;
             float ax = fx - x0, ay = fy - y0;
             for (int j = 0; j < 4; j++)
             {
                 float wt = ((j & 1) == 0 ? 1 - ax : ax) * ((j >> 1) == 0 ? 1 - ay : ay);
-                uint c = src[o + Mod(y0 + (j >> 1), Size) * Size + Mod(x0 + (j & 1), Size)];
+                uint c = src[o + (y0 + (j >> 1) & mask) * size + (x0 + (j & 1) & mask)];
                 x += wt * (c & 255); y += wt * (c >> 8 & 255); b += wt * (c >> 16 & 255); a += wt * (c >> 24);
             }
             float r = SlopeRange[p] / 127.5f;
