@@ -680,11 +680,11 @@ float TmChroma(float3 c)
     return (hi - min(c.r, min(c.g, c.b))) / max(hi, 1e-3);
 }
 
-float4 TmTone(float2 wa, float fp)
+float4 TmTone(float2 wa, float2 uv, float fp)
 {
     float2 f;
     int4 xs, zs;
-    TmFieldTexels(TmCoatUV(wa), f, xs, zs);
+    TmFieldTexels(uv, f, xs, zs);
     float4 t0 = _StabbyTones[TmBiomeCode(int2(xs.x, zs.x))], t1 = _StabbyTones[TmBiomeCode(int2(xs.y, zs.y))];
     float4 t2 = _StabbyTones[TmBiomeCode(int2(xs.z, zs.z))], t3 = _StabbyTones[TmBiomeCode(int2(xs.w, zs.w))];
     float3 kb = float3(1, 256, 65536) * 255;
@@ -1344,7 +1344,7 @@ float TmNearW(float fp)
 #endif
 }
 
-void TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout float3 coat, inout float3 grass, inout TmGroundOut gd)
+float3 TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout TmGroundOut gd)
 {
     int gi = (int)_StabbyCaveGround.x;
     float3 pn = OrgLN2(wa, 0.31, 23.9, OrgFade(0.31, fp));
@@ -1359,8 +1359,7 @@ void TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout floa
     gd.far *= 1 - ug;
     gd.lit *= 1 - ug;
     gd.leaf *= 1 - ug;
-    coat = lerp(coat, dust, ug);
-    grass = lerp(grass, dust, ug);
+    return dust;
 }
 
 float2 TmWet(float3 wp, float hw, float fp)
@@ -1393,15 +1392,15 @@ TmOut TmHostRock(float3 wp, float3 n, float fp, float off, float2 dux, float2 du
     return o;
 }
 
-TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix, float stone)
+TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, float off, float rockMix, float stone)
 {
-    float3 grassColor = coatColor;
 #if defined(STABBY_TERRAIN_DEBUG)
     tmMode = (int)_StabbyTerrainDebug;
     tmDbg = 0;
+    bool every = true;
+#else
+    bool every = false;
 #endif
-    TM_DBG(3, coatColor)
-    TM_DBG(53, coatColor)
     float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
     orgO = float3(o2.x, 0, o2.y);
     tmSide = 0;
@@ -1414,20 +1413,17 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     float2 wa = wp.xz + orgO.xz;
     float fj = OrgFade(0.27, fp) * (TmP(512) ? 0 : 1);
     float3 jn = OrgN2(wa * 0.27 + 41.7, fj);
-    float4 tk = 0;
-    [branch] if (!TmP(512)) tk = TmTone(wa, fp);
-    coatColor = lerp(coatColor, tk.rgb, tk.a);
-    grassColor = lerp(grassColor, tk.rgb, tk.a);
     float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
     float2 lv = TmWaterLevel(wa);
     float hw = wp.y - lv.x;
-    float4 fo = TmCanopy(wa);
+    float4 fo = TmCanopy(uv);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
-    [branch] if (!TmP(8192)) TmGroundAt(wa, hw, fp, rk, TmP(262144), gd);
+    [branch] if (!TmP(8192)) TmGroundAt(wa, uv, hw, fp, rk, TmP(262144), gd);
     float ug = smoothstep(0.15, 0.6, tmRoof);
+    float3 dust = 0;
     tmCave = ug;
-    [branch] if (ug > 0) TmCaveGround(wa, n, fp, rk, ug, coatColor, grassColor, gd);
+    [branch] if (ug > 0) dust = TmCaveGround(wa, n, fp, rk, ug, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
     float2 fln = TmFallLine(wa, n, fp, gpn);
     float flm = clamp(1 + (0.35 + 0.65 * gfw) * (gd.far.x + 0.8 * (1 - gd.a)) * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
@@ -1437,8 +1433,18 @@ TmOut TmEvaluate(float3 wp, float3 n, float3 coatColor, float off, float rockMix
     tmGA = gd.a;
     tmGC = gd.c;
     tmGI = (uint)gd.i | (uint)(gd.edge * 255 + 0.5) << 24;
-    coatColor = coatColor * (1 - gd.a) + gd.c;
-    grassColor = grassColor * (1 - gd.a) + gd.c;
+    float4 tk = 0;
+    float3 grassColor = 0;
+    [branch] if (every || gd.a < 0.99999)
+    {
+        grassColor = lerp(shade, wp.y <= 0 ? ToLinear(_StabbySand.rgb) * lerp(0.62, 0.45, saturate(-wp.y / 30)) : ToLinear(TmBiomeRgb(uv)), field);
+        TM_DBG(3, grassColor)
+        TM_DBG(53, grassColor)
+        [branch] if (!TmP(512)) tk = TmTone(wa, uv, fp);
+        grassColor = lerp(lerp(grassColor, tk.rgb, tk.a), dust, ug) * (1 - gd.a);
+    }
+    grassColor += gd.c;
+    float3 coatColor = grassColor;
     TM_DBG(60, gd.c)
     float sh = wp.y + 0.15 * OrgLN2(wp.xz, 0.035, 19.3, step(wp.y, 3)).x;
     float shore = smoothstep(2.1, 0.9, sh) * lv.y;
