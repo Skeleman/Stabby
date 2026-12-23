@@ -73,28 +73,56 @@ public class LodStitchTests
     const int Cells = 32;
 
     [Theory]
-    [InlineData(1f)]
-    [InlineData(2f)]
-    public void ChunksOfUnequalStepMeetWithoutOpenEdges(float step)
+    [InlineData(1f, false)]
+    [InlineData(2f, false)]
+    [InlineData(1f, true)]
+    public void ChunksOfUnequalStepMeetWithoutOpenEdges(float step, bool rocks)
     {
         for (int side = 0; side < 4; side++)
         {
-            Assert.Equal(0, OpenEdges(step, side, true, false));
-            Assert.True(OpenEdges(step, side, false, false) > 0, $"the wall on side {side} never misses its coarse column");
-            Assert.Equal(0, OpenEdges(step, side, false, true));
+            Assert.Equal(0, OpenEdges(step, side, rocks, true, false));
+            Assert.True(OpenEdges(step, side, rocks, false, false) > 0, $"the wall on side {side} never misses its coarse column");
+            Assert.Equal(0, OpenEdges(step, side, rocks, false, true));
         }
     }
 
-    static int OpenEdges(float step, int side, bool equal, bool follow)
+    struct Seam : ISeam
     {
-        var odd = new HashSet<(Vector3, Vector3)>();
-        var none = new EditArray { Items = [] };
+        public NetsBuffers Mesh;
+        public Wall Coarse;
+        public EditArray Near;
+        public List<Vector3> At;
+        public List<int> Tris;
+        public int GetInt(int k) => Mesh.GetInt(k);
+        public float GetNode(int k) => Mesh.GetNode(k);
+        public void AddTriangle(int a, int b, int c) => Tris.AddRange([a, b, c]);
+
+        public int Corner(int ci, int cj, int ck)
+        {
+            int cell = LodStitch.Cell(Coarse, Near, Coarse.StepM, ci, cj, ck, out var p);
+            LodStitch.Nearest(Coarse, Near, Coarse.StepM, ci, cj, ck, cell, ref p);
+            At.Add(new Vector3(p.X, p.Y, p.Z));
+            return At.Count - 1;
+        }
+    }
+
+    static int OpenEdges(float step, int side, bool rocks, bool equal, bool close)
+    {
+        var edges = new Dictionary<(Vector3, Vector3), int>();
         bool alongX = side >= 2;
         float line = side % 2 == 0 ? 0f : 2f * step * Cells, end = 2f * step * Cells;
+        var all = new List<FeatureEdit>();
+        for (float a = 5.3f * step, r = 1.1f; rocks && a < end; a += 4.7f * step, r = 1.55f - r)
+        {
+            float x = alongX ? a : line, z = alongX ? line : a, y = new Wall { Turn = alongX }.At(x, z);
+            all.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Boulder, R = r * step, S = 0.37f, Ax = x - 0.4f * step, Ay = y, Az = z, Bx = x + 0.4f * step, By = y, Bz = z });
+        }
+        EditArray fine = Meshed(step), coarse = Meshed(2f * step);
+        int away = side % 2 == 0 ? -1 : equal ? 1 : 2, closing = 0;
         Add(2f * step, 0, 0);
-        int away = side % 2 == 0 ? -1 : equal ? 1 : 2;
         for (int q = 0; q < (equal ? 1 : 2); q++) Add(equal ? 2f * step : step, alongX ? q : away, alongX ? away : q);
-        return odd.Count(e => Near(e.Item1) && Near(e.Item2));
+        Assert.Equal(rocks && close, closing > 0);
+        return edges.Count(e => e.Value != 0 && Near(e.Key.Item1) && Near(e.Key.Item2));
 
         bool Near(Vector3 p)
         {
@@ -102,30 +130,46 @@ public class LodStitchTests
             return along > 4f * step && along < end - 4f * step && MathF.Abs(off - line) < 8f * step;
         }
 
+        EditArray Meshed(float s) => new() { Items = all.Where(e => e.MeshedIn(s, -end, -end, 2f * end, 2f * end)).Select(e => e.AtStep(s)).ToArray() };
+
         void Add(float s, int cx, int cz)
         {
+            float s2 = 2f * step;
             var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = s };
             var b = new NetsBuffers();
-            SurfaceNets.Heightfield(new Wall { StepM = s, Turn = alongX }, c, ref b);
-            var coarse = new Wall { StepM = 2f * step, Turn = alongX };
-            int n = b.Verts.Count / 6;
-            var at = new Vector3[n];
-            var nodes = new int[3 * n];
-            var from = new int[n];
+            var ground = new Wall { StepM = s, Turn = alongX };
+            if (rocks) SurfaceNets.Edited(ground, s == step ? fine : coarse, c, ref b);
+            else SurfaceNets.Heightfield(ground, c, ref b);
+            var seam = new Seam { Mesh = b, Coarse = new Wall { StepM = s2, Turn = alongX }, Near = coarse, At = [], Tris = [] };
+            var at = new Vector3[b.Verts.Count / 6];
             for (int col = 0; col < (Cells + 1) * (Cells + 1); col++)
                 for (int j = b.ColumnStart(col), v = b.ColumnBase(col); j < b.ColumnEnd(col); j++, v++)
                 {
                     int i = col % (Cells + 1), k = col / (Cells + 1);
-                    (nodes[3 * v], nodes[3 * v + 1], nodes[3 * v + 2], from[v]) = (i, j, k, v);
                     at[v] = new Vector3(b.Verts[6 * v], b.Verts[6 * v + 1], b.Verts[6 * v + 2]);
                     if (s != step || (alongX ? k : i) != (side % 2 == 0 ? Cells : 0)) continue;
-                    if (LodStitch.Target(coarse, none, 2f * step, c.X0, c.Z0, i, j, k, at[v].Y, out var p)) at[v] = new Vector3(p.X, p.Y, p.Z);
-                    else if (follow) from[v] = -1;
+                    int ci = LodStitch.CellOf(c.X0 + i), ck = LodStitch.CellOf(c.Z0 + k);
+                    if (!close)
+                    {
+                        if (LodStitch.Target(seam.Coarse, seam.Near, s2, c.X0, c.Z0, i, j, k, at[v].Y, out var p)) at[v] = new Vector3(p.X, p.Y, p.Z);
+                        continue;
+                    }
+                    Vector3 to = seam.At[seam.Corner(ci, j >> 1, ck)], middle = s2 * new Vector3(ci + 0.5f, (j >> 1) + 0.5f, ck + 0.5f);
+                    Assert.True(to != middle && Vector3.Distance(at[v], to) < 3f * s2, $"border vertex {at[v]} goes to {to}");
+                    at[v] = to;
                 }
-            if (follow) LodStitch.Follow(b.Tris.ToArray(), nodes, Cells, from, new int[4 * n], new int[n]);
-            for (int t = 0; t < b.Tris.Count; t += 3)
+            Put(b.Tris, at);
+            if (!close || s != step) return;
+            LodStitch.Close(ref seam, c, side ^ 1, 0, c.Cells / 2, seam.Coarse, seam.Near);
+            closing += seam.Tris.Count;
+            Put(seam.Tris, seam.At);
+        }
+
+        void Put(List<int> tris, IReadOnlyList<Vector3> at)
+        {
+            for (int t = 0; t < tris.Count; t += 3)
             {
-                Vector3 p = at[from[b.Tris[t]]], q = at[from[b.Tris[t + 1]]], r = at[from[b.Tris[t + 2]]];
+                Vector3 p = at[tris[t]], q = at[tris[t + 1]], r = at[tris[t + 2]];
                 if (p == q || q == r || r == p) continue;
                 Edge(p, q);
                 Edge(q, r);
@@ -135,8 +179,9 @@ public class LodStitchTests
 
         void Edge(Vector3 a, Vector3 b)
         {
-            var e = (a.X, a.Y, a.Z).CompareTo((b.X, b.Y, b.Z)) < 0 ? (a, b) : (b, a);
-            if (!odd.Remove(e)) odd.Add(e);
+            bool back = (a.X, a.Y, a.Z).CompareTo((b.X, b.Y, b.Z)) > 0;
+            var e = back ? (b, a) : (a, b);
+            edges[e] = edges.GetValueOrDefault(e) + (back ? -1 : 1);
         }
     }
 }
