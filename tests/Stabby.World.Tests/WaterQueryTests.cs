@@ -128,6 +128,17 @@ public class WaterQueryTests
         }
         for (int c = 0; c < n * n; c++)
             if (w.Sea[c]) Assert.Equal(0, plume[c * 4 + 3]);
+        var tiles = new TileAtlas(n, cm, i => WaterQuery.PlumeTile(plume, i));
+        var atlas = new int[tiles.Side * tiles.Side];
+        tiles.Fill((at, i) => atlas[at] = BitConverter.ToInt32(plume, 4 * i));
+        int still = BitConverter.ToInt32(new byte[] { 128, 128, 0, 0 }, 0), t = tiles.Tile;
+        for (int c = 0; c < n * n; c++)
+        {
+            int x = c % n, y = c / n, s = (int)tiles.Table[y / t * tiles.Across + x / t] - 1;
+            int held = s < 0 ? still : atlas[(s / tiles.Per * (t + 1) + y % t) * tiles.Side + s % tiles.Per * (t + 1) + x % t];
+            Assert.True(held == BitConverter.ToInt32(plume, 4 * c), $"cell {x},{y} lost its plume");
+        }
+        Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
     }
 
     [Fact]

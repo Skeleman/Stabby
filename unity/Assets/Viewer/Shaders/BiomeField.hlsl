@@ -2,6 +2,7 @@
 #define STABBY_BIOME_FIELD
 
 #include "Assets/Viewer/Shaders/Organic.hlsl"
+#include "Assets/Viewer/Shaders/TileField.hlsl"
 
 TEXTURE2D(_StabbyBiome);
 TEXTURE2D(_StabbyStrataOff);
@@ -46,14 +47,6 @@ float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, f
 float TmStrataOff(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyStrataOff, sampler_StabbyStrataOff, uv, 0).r; }
 
 float TmBiomeSlot(int2 c) { return round(255 * LOAD_TEXTURE2D(_StabbyBiome, c).r); }
-
-float2 TmTileUV(TEXTURE2D(table), float2 xz, float4 m, out float k)
-{
-    float2 g = clamp(xz * m.x, 0, m.y), t = floor(g / m.z);
-    k = LOAD_TEXTURE2D(table, (int2)t).r;
-    float s = max(k - 1, 0), q = floor(s / m.w);
-    return (float2(s - q * m.w, q) * (m.z + 1) + g - t * m.z + 0.5) / (m.w * (m.z + 1));
-}
 
 float2 TmWaterLevel(float2 xz)
 {

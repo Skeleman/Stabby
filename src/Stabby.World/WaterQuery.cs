@@ -352,6 +352,8 @@ namespace Stabby.World
             return px;
         }
 
+        public static int PlumeTile(byte[] px, int i) => px[4 * i] == 128 && px[4 * i + 1] == 128 && px[4 * i + 2] == 0 && px[4 * i + 3] == 0 ? 0 : 1;
+
         static byte ToByte(float v) => (byte)Math.Max(0, Math.Min(255, (int)(v * 255 + 0.5f)));
 
         public static int LakeOf(Hydrology hy, int i) => hy.Lake(i) >= 0 ? hy.Lake(i) : hy.Cover(i);

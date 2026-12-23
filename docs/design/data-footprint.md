@@ -172,7 +172,7 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except for Uni
 ## Findings on the suspects
 
 - **Lake level**: confirmed. A 16 MB dense float at 1% occupancy, built at load from data that is already sparse.
-- **`_StabbyPlume`**: confirmed. 16 MB at 2048 and 256 MB at 8192, for a handful of mouth boxes.
+- **`_StabbyPlume`** (since stored as 180 m tiles, 0.2 MB at 2048): confirmed. 16 MB at 2048 and 256 MB at 8192, for a handful of mouth boxes.
 - **Dunes**: not seen on seed 3, which has no desert dunes. Any world with one dune pays a full ushort N² (8 MB at 2048).
 - **Beach and sea distance**: confirmed. The same fact is held four times (seaCells, Beach on disk and CPU, TerrainLookData beach, WaterLevel.G). `BeachGrid` recomputes the exact CoastDistance that `Shed` already computed.
 - **Strata offsets**: dense and real, but held three times.
