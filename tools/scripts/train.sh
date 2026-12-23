@@ -9,7 +9,7 @@ undo() { git merge --abort 2> /dev/null; git reset -q --hard origin/main; }
 for br in "$@"; do
   if ! git merge-tree --write-tree --name-only HEAD "origin/$br" > /dev/null 2>&1; then echo "CONFLICT: $br against the train so far"; undo; exit 1; fi
   echo "$br: commits $(git rev-list --count HEAD..origin/$br), comment lines $(git diff HEAD...origin/$br -- '*.cs' '*.shader' '*.hlsl' '*.compute' | grep -c -E "^\+\s*(//|/\*)")"
-  git merge -q --no-ff "origin/$br" -m "Merge $br" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+  git merge -q --no-ff "origin/$br" -m "Merge $br" -m "Co-Authored-By: Claude Code <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_01No8Ts9XNFMeBwqC9oEsoTi" || { echo "merge failed: $br"; undo; exit 1; }
 done
 mkdir -p out

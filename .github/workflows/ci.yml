@@ -28,4 +28,4 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build tools/Stabby.Cli -c Release -v q
-      - run: dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --count 30 --size 256
+      - run: dotnet run --project tools/Stabby.Cli -c Release --no-build -- sweep --count 30 --size 256 --known 0

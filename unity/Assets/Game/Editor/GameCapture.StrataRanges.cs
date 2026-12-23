@@ -104,6 +104,18 @@ namespace Stabby.Game.Editor
                 float F(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
                 cam.transform.SetPositionAndRotation(new Vector3(F(1), F(2), F(3)), new Quaternion(F(4), F(5), F(6), F(7)));
                 for (var w = Settle(120); w.MoveNext();) yield return null;
+                foreach (var look in (System.Environment.GetEnvironmentVariable("STABBY_LOOKS") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var l = look.Split(':');
+                    Shader.EnableKeyword(Stabby.Viewer.Editor.TerrainColour.Keyword);
+                    Shader.SetGlobalFloat("_StabbyTerrainDebug", int.Parse(l[1]));
+                    Shader.SetGlobalFloat("_StabbyTmProbe", int.Parse(l[2]));
+                    for (var w = Settle(60); w.MoveNext();) yield return null;
+                    Shot(cam, dir, p[0] + "-" + l[0]);
+                    Shader.SetGlobalFloat("_StabbyTerrainDebug", 0);
+                    Shader.SetGlobalFloat("_StabbyTmProbe", 0);
+                    Shader.DisableKeyword(Stabby.Viewer.Editor.TerrainColour.Keyword);
+                }
                 GameStatus.Lines["~strataranges bench " + p[0]] = Bench(cam, "strataranges " + p[0]);
             }
         }

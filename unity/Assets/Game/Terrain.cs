@@ -1063,7 +1063,7 @@ namespace Stabby.Game
             var fines = new NativeList<FeatureEdit>(Allocator.Temp);
             for (int f = 0; Chunk.Fine && f < g.Edits.Length; f++)
                 if (g.Edits[f].FineIn(x0m - ts, z0m - ts, x1m + ts, z1m + ts)) fines.Add(g.Edits[f]);
-            var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 6, chunk.Z0 / 2 - 6, stitch ? m / 2 + 13 : 0);
+            var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
             var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
             var nearLight = new NativeList<float2>(Allocator.Temp);
             if (stitch && 2 * s <= ReliefStepM && g.RockBody.Length > 0) TerrainLayoutJob.Relief(ref g, coarse, chunk, true, near.Items, nearLight);
@@ -1139,6 +1139,8 @@ namespace Stabby.Game
             var cells = new NativeList<StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
             var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
             var cellOf = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            var from = new NativeArray<int>(stitch ? kept : 0, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            bool missed = false;
             for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
@@ -1146,33 +1148,36 @@ namespace Stabby.Game
                 int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
-                int id = -1;
-                float best = float.MaxValue;
-                for (int around = 0; around <= (edge ? LodStitch.EdgeRings : 0) && id < 0; around++)
-                    for (int d = 0; d < LodStitch.RingColumns(around); d++)
-                    {
-                        LodStitch.Column(around, d, out int di, out int dk);
-                        var key = new int3(LodStitch.CellOf(chunk.X0 + i) + di, j >> 1, LodStitch.CellOf(chunk.Z0 + k) + dk);
-                        if (!cellIds.TryGetValue(key, out int q))
-                        {
-                            var made = new StitchCell();
-                            if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
-                            made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
-                            q = cells.Length;
-                            cells.Add(made);
-                            cellIds.Add(key, q);
-                        }
-                        if (!LodStitch.Hits(cells[q].Cell, cells[q].Point, 2 * s, j, p.Pos.y)) continue;
-                        float gap = LodStitch.Gap(cells[q].Point, p.Pos.x, p.Pos.y, p.Pos.z);
-                        if (gap < best) { best = gap; id = q; }
-                    }
-                bool hit = id >= 0;
-                var t = hit ? cells[id].Point : default;
-                cellOf[v] = id;
+                var key = new int3(LodStitch.CellOf(chunk.X0 + i), j >> 1, LodStitch.CellOf(chunk.Z0 + k));
+                if (!cellIds.TryGetValue(key, out int id))
+                {
+                    var made = new StitchCell();
+                    if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
+                    made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
+                    id = cells.Length;
+                    cells.Add(made);
+                    cellIds.Add(key, id);
+                }
+                var t = cells[id].Point;
+                bool hit = LodStitch.Hits(cells[id].Cell, t, 2 * s, j, p.Pos.y);
+                cellOf[v] = hit ? id : -1;
                 float3 tp = hit ? new float3(t.X, t.Y, t.Z) : p.Pos, tn = hit ? new float3(t.NX, t.NY, t.NZ) : p.Normal;
                 p.StitchNormal = new half4(new float4(tn, 0));
                 p.Stitch = new float4(tp, bits);
-                if (edge && Chunk.Fine && !TilesFine(fines, ts, i == 0 ? x0m : i == m ? x1m : p.Pos.x, k == 0 ? z0m : k == m ? z1m : p.Pos.z)) { p.Pos = tp; p.Normal = tn; }
+                Verts[v] = p;
+                from[v] = edge && !hit ? -1 : v;
+                missed |= edge && !hit;
+            }
+            if (missed) LodStitch.Follow(Tris.AsArray(), meta.AsArray().Reinterpret<int>(12), m, from, new NativeArray<int>(4 * kept, Allocator.Temp), new NativeArray<int>(kept, Allocator.Temp));
+            for (int v = 0; stitch && v < kept; v++)
+            {
+                int i = meta[v].x, k = meta[v].z;
+                if (!LodStitch.OnEdge(i, k, m)) continue;
+                var p = Verts[v];
+                p.Stitch.xyz = Verts[from[v]].Stitch.xyz;
+                p.StitchNormal = Verts[from[v]].StitchNormal;
+                cellOf[v] = cellOf[from[v]];
+                if (Chunk.Fine && !TilesFine(fines, ts, i == 0 ? x0m : i == m ? x1m : p.Pos.x, k == 0 ? z0m : k == m ? z1m : p.Pos.z)) { p.Pos = p.Stitch.xyz; p.Normal = cellOf[v] < 0 ? Verts[from[v]].Normal : new float3(cells[cellOf[v]].Point.NX, cells[cellOf[v]].Point.NY, cells[cellOf[v]].Point.NZ); }
                 Verts[v] = p;
             }
 

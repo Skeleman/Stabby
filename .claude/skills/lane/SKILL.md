@@ -19,10 +19,9 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    tests, sweeps, Unity compile, LF, comment count. A lane check sweeps two
    worlds (the default seed at 256 and 512) with only the check groups your
    diff maps to; the 6+2 sweep runs at merge and 25+5 in the daily. Phases run in parallel
-   and the ones your diff cannot affect are skipped; two check or slot.sh jobs run at once machine-wide
-   (the second only when free RAM covers its kind's recent recorded peak, the first job's remaining growth and a tenth of RAM, else 12 GB
-   when a kind has no peak yet; never beside a --merge check; others wait
-   on a lock, a waiting --merge check first; the wait names each holder's tree, mode, pid and age every 5 min).
+   and the ones your diff cannot affect are skipped; check and slot.sh jobs share the machine as free memory
+   and cores allow, by the recorded peak, run time and cores of the same command (a --merge check goes first, an --alone job runs alone,
+   short light jobs pass the queue; the wait names each holder's tree, mode, pid and age every 5 min).
    A holder whose job died, whose heartbeat stops for 3 min or that shows no progress (CPU time, or test, sweep and Unity logs growing) for 15 min loses
    its slot. Every run is logged with its wait in stabby-checks.csv, and slot takes, frees and cuts in
    stabby-slot.log, beside the git dir). WIP commits need no check. Optionally,
@@ -31,6 +30,8 @@ description: How a Stabby lane agent works a card cheaply - ids, checks, shots a
    Run every other heavy command (CLI sweeps, out/*.sh sheet scripts, batch Unity
    runs and captures) through `bash tools/scripts/slot.sh <cmd...>` so they take a check slot.
    GPU timing and density benches run under `slot.sh --alone`, which waits until nothing else holds a slot.
+   Captures use plain `slot.sh`: the queue fits them by their recorded memory. `--alone` stops every other lane,
+   so build and warm up first and keep it to the timing itself.
 4. Shots: capture once on final code (the project runs D3D11 only; d3d12
    fence timeouts crashed captures), view each at <= 1280 px, once. Kill a hung or
    crashed capture editor by its PID.

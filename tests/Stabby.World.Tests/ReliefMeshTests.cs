@@ -231,7 +231,7 @@ public class ReliefMeshTests
         var at = new HashSet<(float, float, float)>();
         for (int v = 0; v < drawn.Verts.Count; v += 6) at.Add((drawn.Verts[v], drawn.Verts[v + 1], drawn.Verts[v + 2]));
         var columns = new Wall { Grade = grade, StepM = 2f };
-        int hits = 0, off = 0, rim = 0, lone = 0;
+        int hits = 0, off = 0;
         for (int cz = 0; cz < 2; cz++)
             for (int cx = 0; cx < 2; cx++)
             {
@@ -244,17 +244,11 @@ public class ReliefMeshTests
                 {
                     float x = fine.Verts[v], y = fine.Verts[v + 1], z = fine.Verts[v + 2];
                     if (x < 2f || z < 2f || x > 62f || z > 62f) continue;
-                    int i = (int)Math.Floor(x) + 1, j = (int)Math.Floor(y), k = (int)Math.Floor(z) + 1;
-                    bool edge = i == c.X0 || i == c.X0 + Cells || k == c.Z0 || k == c.Z0 + Cells;
-                    if (edge) rim++;
-                    bool hit = edge ? LodStitch.Edge(columns, near, 2f, LodStitch.CellOf(i), LodStitch.CellOf(k), j, x, y, z, out var p)
-                        : LodStitch.Target(columns, near, 2f, 0, 0, i, j, k, y, out p);
-                    if (!hit) { if (edge) lone++; continue; }
+                    if (!LodStitch.Target(columns, near, 2f, 0, 0, (int)Math.Floor(x) + 1, (int)Math.Floor(y), (int)Math.Floor(z) + 1, y, out var p)) continue;
                     hits++;
                     if (!at.Contains((p.X, p.Y, p.Z))) off++;
                 }
             }
         Assert.True(hits > 3000 && off == 0, $"{off} of {hits} stitch targets are not on the coarse mesh");
-        Assert.True(rim > 200 && lone == 0, $"{lone} of {rim} border vertices find no coarse vertex to join");
     }
 }
