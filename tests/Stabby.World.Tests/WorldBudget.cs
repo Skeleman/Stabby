@@ -178,6 +178,8 @@ static class WorldBudget
     {
         if (l.IsValueCreated) return l.Value;
         var clock = Waited.Value;
+        var meter = CpuMeter.Current;
+        CpuMeter.Current = null;
         clock?.Enter();
         bool held = Inside.Value, was = parked;
         if (held)
@@ -191,6 +193,7 @@ static class WorldBudget
             if (held && parked) lock (Gate) { blocked--; }
             parked = was;
             clock?.Exit();
+            CpuMeter.Current = meter;
         }
     }
 
@@ -268,14 +271,22 @@ sealed class WaitLog : Xunit.Sdk.BeforeAfterTestAttribute
     public override void Before(System.Reflection.MethodInfo methodUnderTest)
     {
         WorldBudget.Waited.Value = new();
+        CpuMeter.Current = new();
         Needs.Begin(methodUnderTest);
     }
 
     public override void After(System.Reflection.MethodInfo methodUnderTest)
     {
+        double cpu = CpuMeter.Current?.Seconds ?? 0;
+        CpuMeter.Current = null;
         Needs.End(methodUnderTest);
-        var s = WorldBudget.Waited.Value?.Seconds ?? 0;
-        if (Path != null && s >= 0.5) lock (typeof(WaitLog)) File.AppendAllText(Path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"WAIT {methodUnderTest.DeclaringType!.Name}.{methodUnderTest.Name} {s:F1}\n"));
+        Write("WAIT", methodUnderTest, WorldBudget.Waited.Value?.Seconds ?? 0);
+        Write("CPU", methodUnderTest, cpu);
+    }
+
+    static void Write(string kind, System.Reflection.MethodInfo test, double s)
+    {
+        if (Path != null && s >= 0.5) lock (typeof(WaitLog)) File.AppendAllText(Path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{kind} {test.DeclaringType!.Name}.{test.Name} {s:F1}\n"));
     }
 }
 

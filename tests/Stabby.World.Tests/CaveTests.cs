@@ -195,8 +195,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.Contains(Check(s, edits, s.Graphs), v => v.Contains("breaks into the sea or a lake"));
     }
 
-    static List<ObjectInstance> CaveObjects(TestWorlds.Placed s, ObjectField field) => TestSeeds.CaveObjects(s.Edits, field);
-
     static (TestWorlds.Placed, ObjectField, ObjectInstance) FindCave(int kind)
     {
         foreach (var t in CaveObjectsOf(kind)) return t;
@@ -445,7 +443,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             foreach (var g in s.Graphs) if (!Mines.IsMine(g) && !DungeonLinks.IsLink(g)) tiles++;
             foreach (var c in s.Edits) if (c.CaveCarve && c.Fabricked) { carves++; if (Underground.Dissolves(c, 0.5f * (c.Ax + c.Bx), 0.5f * (c.Ay + c.By), 0.5f * (c.Az + c.Bz))) soluble++; }
             foreach (var x in s.Edits) if (x.Shape == FeatureEdit.Speleothem && x.T == 0f) flows++; else if (x.Shape == FeatureEdit.Speleothem && x.T == 1f && x.Ay < x.By) mites++; else if (x.Shape == FeatureEdit.Speleothem && x.T == 0.5f) columns++;
-            foreach (var o in CaveObjects(s, field))
+            foreach (var o in s.CaveObjects)
             {
                 int kind = s.W.Objects.Objects[o.Def].Placement.Cave;
                 if (kind == ObjectField.CaveStalactite && s.W.Objects.Objects[o.Def].Id != "soda-straw") drips++;
@@ -510,10 +508,9 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void CaveObjectsMatchAcrossRuns()
     {
-        var (s, field, _) = FindCave(ObjectField.CaveStalactite);
-        var again = new ObjectField(s.W, s.Detail, s.Edits, s.W.Objects);
-        var a = CaveObjects(s, field);
-        var b = CaveObjects(s, again);
+        var (s, _, _) = FindCave(ObjectField.CaveStalactite);
+        var a = s.CaveObjects;
+        var b = TestSeeds.CaveObjects(s.Edits, new ObjectField(s.W, s.Detail, s.Edits, s.W.Objects));
         Assert.Equal(a.Count, b.Count);
         for (int k = 0; k < a.Count; k++) Assert.True(a[k].Id == b[k].Id && a[k].X == b[k].X && a[k].Y == b[k].Y && a[k].Size == b[k].Size);
     }
@@ -525,7 +522,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var s = Dripping;
         var field = s.Field;
-        var o = TestSeeds.CaveObjects(s.Edits, field).First(x => s.W.Objects.Objects[x.Def].Placement.Cave == ObjectField.CaveStalagmite);
+        var o = s.CaveObjects.First(x => s.W.Objects.Objects[x.Def].Placement.Cave == ObjectField.CaveStalagmite);
         var p = s.Edits.Where(x => x.Kind == FeatureEdit.Carve && x.Shape == FeatureEdit.Cave && Underground.Dissolves(x, 0.5f * (x.Ax + x.Bx), 0.5f * (x.Ay + x.By), 0.5f * (x.Az + x.Bz))).OrderBy(x => (0.5f * (x.Ax + x.Bx) - o.X) * (0.5f * (x.Ax + x.Bx) - o.X) + (0.5f * (x.Az + x.Bz) - o.Z) * (0.5f * (x.Az + x.Bz) - o.Z)).First();
         o.X = 0.5f * (p.Ax + p.Bx); o.Z = 0.5f * (p.Az + p.Bz);
         var rock = new EditArray { Items = s.Edits };
@@ -554,7 +551,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var kinds = new[] { ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn };
         var hits = new Dictionary<int, ObjectInstance>();
         var s = Dripping;
-        foreach (var o in TestSeeds.CaveObjects(s.Edits, s.Field))
+        foreach (var o in s.CaveObjects)
         {
             int k = s.W.Objects.Objects[o.Def].Placement.Cave;
             if (Array.IndexOf(kinds, k) >= 0 && !hits.ContainsKey(k)) hits[k] = o;
@@ -595,8 +592,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             Assert.False(g.Crystal);
             Assert.True(Underground.EntranceTempC(s.W, g) <= Caves.IceMaxTempC);
         }
-        var field = s.Field;
-        foreach (var o in CaveObjects(s, field))
+        foreach (var o in s.CaveObjects)
         {
             var pl = s.W.Objects.Objects[o.Def].Placement;
             if (pl.Cave != ObjectField.CaveStalactite && pl.Cave != ObjectField.CaveStalagmite) continue;
@@ -724,7 +720,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var field = s.Field;
         int floor = 0, wall = 0, ceiling = 0;
         var contacts = new List<ObjectColumn>();
-        foreach (var o in CaveObjects(s, field))
+        foreach (var o in s.CaveObjects)
         {
             if (s.W.Objects.Objects[o.Def].Placement.Cave != ObjectField.CaveCrystal) continue;
             float up = 1f - 2f * (o.Qx * o.Qx + o.Qz * o.Qz);

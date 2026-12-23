@@ -50,20 +50,13 @@ public class MineTests
                 counts[def.Placement.Cave - ObjectField.CaveMineTimber]++;
                 Assert.Null(field.CaveFault(o));
                 Assert.Null(field.ContactFault(o, contacts));
+                if (def.Placement.Cave != ObjectField.CaveMineTimber) continue;
+                var lifted = o;
+                lifted.Y += 0.5f;
+                Assert.Contains("post floats above the floor", field.CaveFault(lifted));
             }
         output.WriteLine($"{mines.Length} mines, {counts[0]} timbers, {counts[1]} rails, {counts[2]} carts");
         Assert.True(counts[0] > 0 && counts[1] > 0, "mines need timbers and rails");
-    }
-
-    [Fact]
-    public void FloatingTimberIsCaught()
-    {
-        var box = Sandbox.Hills(300f, 400f, spanM: 1080f, seed: 2);
-        var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
-        var run = edits.First(x => x.Shape == FeatureEdit.Mine && !Mines.Vertical(x) && Math.Abs(x.Bx - x.Ax) + Math.Abs(x.Bz - x.Az) > 6f);
-        int def = w.Objects.Objects.FindIndex(o => o.Placement.Cave == ObjectField.CaveMineTimber);
-        var o = new ObjectInstance { Def = def, X = 0.5f * (run.Ax + run.Bx), Y = run.Ay + 0.5f, Z = 0.5f * (run.Az + run.Bz), Size = 4f, Qw = 1f };
-        Assert.NotNull(field.CaveFault(o));
     }
 
     [Fact]

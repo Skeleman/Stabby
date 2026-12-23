@@ -192,7 +192,9 @@ The slowest tests of the table were joined, moved to a smaller world, or dropped
 
 These stayed but left their seeds: the other `GroundBake` rows run on a 1440 m box with a hill town beside bogs, `DensityBudget.DoubleDensityDoublesScatterAndBarelyMovesStructures` on `Dry`, `Object.CenotesDropToWalkablePools` on `Main`, `Vents` and, for the rule of two to four cenotes, two flat boxes of 1024 cells, and `Road.RoadTunnelsAreWalkableAndMeetTheirRoads` on `Ridge`.
 
-The merge check now builds these from a seed's own sketch: seed 13 at 256 cells (ground only), at 128 and at 64, seeds 1 and 2 at 256 cells of 5.6 m, and `Seeded`.
+`FineGrid.FourKCellsPlaceFeaturesOnTheGrid` followed on 12-23. Its two seeds at 256 cells of 5.6 m had come to hold no arch and no cave, so the two faults it was written for passed it again: a feature tile counted in cells, and a missing arch limit. It now generates two `Fine` islands and checks their ground, and places rock on boxes at the same cell size: `Sandbox.Inlet`, and `Sandbox.Uplands` with narrow gorges and hillsides for caves and mines. It asks for an arch, a cave, a tor, a mine, a butte, a cenote and a sea stack, each inside its tile. Both faults, put back, fail it.
+
+The merge check now builds these from a seed's own sketch: seed 13 at 256 cells (ground only), at 128 and at 64, and `Seeded`.
 
 ## Tests that needed a whole 2048 world
 
@@ -222,8 +224,9 @@ The first eight go through erosion, climate and water. The boxes from `Basin` do
 | DryFarm | the same on steppe | 48 | 11.25 | 1 | <0.1 | <0.1-0.1 | 0.1-0.2 |
 | Ridge | a 50 m ridge between two flat valleys, each with a town mark, a pond and a sea corner | 160 | 11.25 | 1 | <0.1 | 0.1 | 0.3-0.6 |
 | Seeded | the land its own seed draws, so a saved copy can be loaded back | 96 | 90 | 1 | | | |
+| Fine | domed island at 4K's cell size; 1500 mm of rain | 128 | 5.6 | 1 | 1-1.5 | | |
 
-"Tests" counts the rows of the survey; `Ridge` and `Seeded` came later. Two seeds of each recipe are shared by the run, and a search tries up to four, so one unlucky seed does not fail a test. There is no pin file for them. The search held 63 seed pins, and three open generation branches each had to move 15 or 16 of them. None is left. The merge check read 25 different generated worlds before.
+"Tests" counts the rows of the survey; `Ridge`, `Seeded` and `Fine` came later. Two seeds of each recipe are shared by the run, and a search tries up to four, so one unlucky seed does not fail a test. There is no pin file for them. The search held 63 seed pins, and three open generation branches each had to move 15 or 16 of them. None is left. The merge check read 25 different generated worlds before.
 
 ## Where the authored world is not cheaper
 

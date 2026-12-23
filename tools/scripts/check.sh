@@ -144,7 +144,7 @@ phase_tests() {
     [ -f out/check/pins.log ] && cat out/check/pins.log
     [ -f out/check/worlds.log ] && for w in worlds "small worlds"; do awk -v w="$w" '($2 ~ /-/) == (w != "worlds") { k = $2 "@" $3; s[k] = 1; if ($1 !~ /^load/) t[k] += $4 } END { for (k in s) print t[k] + 0, k }' out/check/worlds.log | sort -rn | awk -v w="$w" '{ n++; a += $1; if (NR <= 5) top = top sprintf("%s%s %d s", NR > 1 ? ", " : "", $2, $1) } END { if (n) printf "%s: %d distinct seed@size, %d s generating and placing; largest %s\n", w, n, a, top }'; done
     [ -f out/check/mem.log ] && echo "test memory: $(cat out/check/mem.log); job peak so far $(peak_gb) GB"
-    [ -f out/check/wait.log ] && awk '{ n++; t += $3 } END { printf "waits on the world gate or shared builds (not counted in budgets): %d tests, %d s\n", n, t }' out/check/wait.log
+    [ -f out/check/wait.log ] && awk '$1 == "WAIT" { n++; t += $3 } END { printf "waits on the world gate or shared builds (not counted in budgets): %d tests, %d s\n", n, t }' out/check/wait.log
     echo "slowest: $(awk '$1 == "Passed" && $NF == "s]" { t = 0; n = $2; sub(/\(.*/, "", n); sub(/.*\./, "", n); for (i = 3; i < NF; i++) { v = $i; gsub(/\[/, "", v); if ($(i+1) == "m") t += v * 60; else if ($(i+1) == "s]") t += v } print t, n }' out/check/test.log | sort -rn | head -3 | awk '{ printf "%s%s %d s", (NR > 1 ? ", " : ""), $2, $1 }')"; } > out/check/tests.sum
   grep -q "No test matches" out/check/test.log && rc=0
   echo $rc > out/check/tests.rc
