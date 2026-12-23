@@ -10,8 +10,7 @@ namespace Stabby.World
         const int BenchTilts = 3, RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
 
         FeatureEdit[] benches;
-        int[][] benchBins;
-        int benchAcross;
+        int[] benchStart, benchItems;
 
         public FeatureEdit[] BenchEdits(FeatureEdit[] existing, FeatureEdit[] pads)
         {
@@ -25,8 +24,14 @@ namespace Stabby.World
             for (int k = 0; k < segs.Length; k++)
                 if (Steppable(segs[k])) Bench(segs[k], k, near, into);
             var result = into.ToArray();
-            lock (roadLock) { benches = Array.FindAll(result, e => e.Kind == FeatureEdit.Carve); benchBins = null; }
+            IndexBenches(Array.FindAll(result, e => e.Kind == FeatureEdit.Carve));
             return result;
+        }
+
+        void IndexBenches(FeatureEdit[] cuts)
+        {
+            if (cuts.Length > 0) MetreBins.Build(cuts.Length, q => new MetreBox { X0 = cuts[q].MinX, Z0 = cuts[q].MinZ, X1 = cuts[q].MaxX, Z1 = cuts[q].MaxZ }, EditGrid.CellsAcross(worldM), out benchStart, out benchItems);
+            benches = cuts;
         }
 
         public static float BenchFit(in RoadSegment s) => Math.Min(WorldChecks.CliffSlope, (IsTrail(s) ? TrailBenchCapM : RoadBenchCapM) / BenchReach(s));
@@ -110,53 +115,22 @@ namespace Stabby.World
             }
         }
 
-        int[][] BenchBins()
-        {
-            var bins = benchBins;
-            if (bins != null) return bins;
-            lock (roadLock)
-            {
-                if (benchBins != null) return benchBins;
-                int a = Math.Max(1, (int)Math.Ceiling(worldM / BenchBinM));
-                var lists = new List<int>[a * a];
-                for (int q = 0; q < benches.Length; q++)
-                {
-                    var e = benches[q];
-                    for (int bz = Bin(e.MinZ, a); bz <= Bin(e.MaxZ, a); bz++)
-                        for (int bx = Bin(e.MinX, a); bx <= Bin(e.MaxX, a); bx++)
-                            (lists[bz * a + bx] ??= new List<int>()).Add(q);
-                }
-                bins = new int[a * a][];
-                for (int i = 0; i < bins.Length; i++) bins[i] = lists[i]?.ToArray();
-                benchAcross = a;
-                return benchBins = bins;
-            }
-        }
+        BinIds BenchesNear(float x, float z, float r) => new BinIds(benchStart, benchItems, EditGrid.CellsAcross(worldM), x - r, z - r, x + r, z + r);
 
         static int Bin(float m, int a) => Math.Max(0, Math.Min(a - 1, (int)(m / BenchBinM)));
 
         public bool OnBench(float x, float z, float r)
         {
             if (benches.Length == 0) return false;
-            var bins = BenchBins();
-            int a = benchAcross;
-            for (int bz = Bin(z - r, a); bz <= Bin(z + r, a); bz++)
-                for (int bx = Bin(x - r, a); bx <= Bin(x + r, a); bx++)
-                {
-                    var list = bins[bz * a + bx];
-                    if (list == null) continue;
-                    foreach (int q in list)
-                        if (benches[q].PadGap(x, z, out _) < benches[q].T + r) return true;
-                }
+            foreach (int q in BenchesNear(x, z, r))
+                if (benches[q].PadGap(x, z, out _) < benches[q].T + r) return true;
             return false;
         }
 
         public float BenchGround(float x, float z, float h)
         {
             if (benches.Length == 0) return h;
-            var list = BenchBins()[Bin(z, benchAcross) * benchAcross + Bin(x, benchAcross)];
-            if (list == null) return h;
-            foreach (int q in list)
+            foreach (int q in BenchesNear(x, z, 0f))
             {
                 var e = benches[q];
                 float p = e.PadGap(x, z, out float top);

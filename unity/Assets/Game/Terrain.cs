@@ -2821,7 +2821,7 @@ namespace Stabby.Game
             {
                 fill(sp);
                 sp.Flush();
-                sp.Batch = new MeshBatch(sp.Pack, true, pool);
+                sp.Batch = new MeshBatch(sp.Pack, pool);
             }
             catch
             {

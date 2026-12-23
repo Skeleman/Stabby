@@ -434,16 +434,14 @@ namespace Stabby.Game
         JobSlot slot;
         Mesh.MeshDataArray data;
         NativeArray<Bounds> boxes;
-        readonly bool gpuOnly;
         readonly MeshPool pool;
         int next, first, count;
         long bytes;
         public bool Blocked { get; private set; }
 
-        public MeshBatch(MeshPack pack, bool gpuOnly = false, MeshPool pool = null)
+        public MeshBatch(MeshPack pack, MeshPool pool = null)
         {
             this.pack = pack;
-            this.gpuOnly = gpuOnly;
             this.pool = pool;
         }
 
@@ -479,7 +477,7 @@ namespace Stabby.Game
                     foreach (var m in made)
                     {
                         m.bounds = m.GetSubMesh(0).bounds;
-                        if (gpuOnly) m.UploadMeshData(true);
+                        m.UploadMeshData(true);
                     }
                 }
                 meshes.AddRange(made);

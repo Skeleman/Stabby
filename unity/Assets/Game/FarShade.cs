@@ -2,6 +2,7 @@ using Stabby.Viewer;
 using Stabby.World;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -12,7 +13,7 @@ namespace Stabby.Game
 {
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     [UpdateInGroup(typeof(PresentationSystemGroup))]
-    public partial class FarShadeSystem : SystemBase
+    public unsafe partial class FarShadeSystem : SystemBase
     {
         public const int Across = 1024, Lead = 256;
         public const float BiasM = 3f, SoftM = 6f, MinTan = 0.01f, MinGapS = 1f, TurnDeg = 0.125f;
@@ -53,7 +54,8 @@ namespace Stabby.Game
         }
 
         readonly Layer[] layers = { new Layer("FarShade", ""), new Layer("FarReach", "2") };
-        NativeArray<byte> forest;
+        byte* forest;
+        ulong forestPin;
         Light light;
         JobHandle job;
         Layer running;
@@ -71,17 +73,17 @@ namespace Stabby.Game
         {
             job.Complete();
             foreach (var l in layers) l.Dispose();
-            if (forest.IsCreated) forest.Dispose();
+            if (forest != null) UnsafeUtility.ReleaseGCObject(forestPin);
         }
 
         void Forest()
         {
-            if (forestBuild == TerrainLook.ForestBuilds || TerrainLook.Forest == null) return;
+            if (forestBuild == TerrainLook.ForestBuilds || TerrainLook.Canopy == null) return;
             var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
             if (lib == null) return;
             lib.CanopyHeights(out broadM, out needleM);
-            if (forest.IsCreated) forest.Dispose();
-            forest = new NativeArray<byte>(TerrainLook.Forest, Allocator.Persistent);
+            if (forest != null) UnsafeUtility.ReleaseGCObject(forestPin);
+            forest = (byte*)UnsafeUtility.PinGCArrayAndGetDataAddress(TerrainLook.Canopy, out forestPin);
             forestBuild = TerrainLook.ForestBuilds;
         }
 
@@ -140,7 +142,6 @@ namespace Stabby.Game
         void Build(Layer l, float range, Vector3 sun, float flat, float3 p)
         {
             if (!l.Tops.IsCreated) l.Tops = new NativeArray<float>(Across * Across, Allocator.Persistent);
-            if (!forest.IsCreated) forest = new NativeArray<byte>(4, Allocator.Persistent);
             float2 u = new float2(sun.x, sun.z) / flat, v = new float2(-u.y, u.x);
             float tan = math.max(-sun.y / flat, MinTan), cell = 2 * range / Across;
             l.BuiltCentre = p.xz;
@@ -154,7 +155,7 @@ namespace Stabby.Game
             {
                 Ground = SystemAPI.GetSingleton<Ground>(),
                 Forest = forest,
-                ForestN = forest.Length > 4 ? TerrainLook.ForestN : 0,
+                ForestN = forest != null ? TerrainLook.ForestN : 0,
                 ForestInv = TerrainLook.ForestCellM > 0 ? 1f / TerrainLook.ForestCellM : 0,
                 BroadM = broadM,
                 NeedleM = needleM,
@@ -172,10 +173,10 @@ namespace Stabby.Game
     }
 
     [BurstCompile]
-    struct FarShadeJob : IJobParallelFor
+    unsafe struct FarShadeJob : IJobParallelFor
     {
         public Ground Ground;
-        [ReadOnly] public NativeArray<byte> Forest;
+        [NativeDisableUnsafePtrRestriction] public byte* Forest;
         public int ForestN;
         public float ForestInv, BroadM, NeedleM, Cell, Drop;
         public float2 Centre, U, V;
@@ -193,7 +194,7 @@ namespace Stabby.Game
             h = math.max(0, h);
             if (ForestN <= 0) return h;
             int2 t = math.clamp((int2)math.round(p * ForestInv), 0, ForestN - 1);
-            int k = (t.y * ForestN + t.x) * 4;
+            int k = (t.y * ForestN + t.x) * 2;
             float b = Forest[k], e = Forest[k + 1], cover = (b + e) / 255f;
             return cover <= 0 ? h : h + (b * BroadM + e * NeedleM) / (b + e) * math.saturate(cover * 2);
         }
