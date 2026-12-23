@@ -438,6 +438,7 @@ namespace Stabby.World
                 if (Fins(null, p, near)) continue;
                 if (Skims(p, o, near)) continue;
                 Box(vx, vy, vz, m, out float x0, out float y0, out float z0, out float x1, out float y1, out float z1);
+                if (Math.Max(x1 - x0, Math.Max(y1 - y0, z1 - z0)) > BlockLoose * (2f * size + BlockCapM)) continue;
                 if (Bridged(p, d, at, x0, z0, x1, z1)) continue;
                 const int n1 = 8;
                 int inside = 0;
