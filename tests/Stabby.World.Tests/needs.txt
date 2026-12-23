@@ -1,4 +1,5 @@
 OutputPinTests.DefaultWorldMatchesPinnedFingerprint ground:13@256
 ScenarioTests.ScenarioHolds*6 ground:13@256
 TestWorldsTests.CachedWorldsMatchFresh placed:13@128
+TestWorldsTests.PlacedWorldsMatchFresh placed:13@256
 WorldGuardTests.SharedWorldsAreUnchanged ground:13@256
