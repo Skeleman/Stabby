@@ -10,7 +10,7 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Rock")]
 public class CarvedMeshTests
 {
-    static TestWorlds.Placed Maze => Mini.Caves.With("a labyrinth with a cave room", p => p.Graphs.Any(g => g.Class == "labyrinth") && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve));
+    static TestWorlds.Placed Maze => Mini.HotCaves.With("a labyrinth with a cave room", p => p.Graphs.Any(g => g.Class == "labyrinth") && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve));
 
     readonly ITestOutputHelper output;
 
@@ -200,7 +200,7 @@ public class CarvedMeshTests
     [Fact]
     public void FaceSimplifyLeavesNoBladesOnOverhangs()
     {
-        var p = Mini.Isle.With("an overhang", q => q.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve));
+        var p = Mini.DryHills.With("an overhang", q => q.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve));
         float s = NearField.NodeStep(0), size = NearField.NodeSize(0);
         int tiles = 0;
         foreach (var (tx, tz) in p.Edits.Where(e => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Overhang).Select(e => ((int)(e.Ax / size), (int)(e.Az / size))).Distinct().Take(6))

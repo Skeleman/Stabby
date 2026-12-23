@@ -10,7 +10,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 {
     public sealed class Samples
     {
-        public Samples() => _ = Mini.Caves.All;
+        public Samples() => _ = (Mini.Halls.All, Mini.HotCaves.All);
     }
 
     readonly ITestOutputHelper output;
@@ -60,7 +60,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void SeedsGrowEveryClassAndPass()
     {
         var seen = new HashSet<string>();
-        foreach (var s in Mini.Caves.All)
+        foreach (var s in Mini.ColdCaves.All)
         {
             Assert.Empty(Check(s, s.Edits, s.Graphs));
             foreach (var g in s.Graphs) seen.Add(g.Class);
@@ -79,7 +79,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void LabyrinthDarkensAwayFromMouths()
     {
-        var s = Mini.Caves.With("a labyrinth", p => p.Graphs.Any(g => g.Class == "labyrinth"));
+        var s = Mini.HotCaves.With("a labyrinth", p => p.Graphs.Any(g => g.Class == "labyrinth"));
         var g = s.Graphs.First(x => x.Class == "labyrinth");
         var reach = CaveLight.Distances(s.Edits, s.Graphs);
         float cm = s.W.Config.CellMeters, far = 0f, r = 0f;
@@ -122,7 +122,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void TunnelsAreNarrowFineAndVaried()
     {
         var widths = new HashSet<float>();
-        foreach (var s in Mini.Caves.All)
+        foreach (var s in Mini.HotCaves.All)
             foreach (var g in s.Graphs.Where(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g)))
                 foreach (var edge in g.Edges)
                 {
@@ -132,7 +132,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
                     widths.Add(edge.R);
                 }
         Assert.True(widths.Count > 10);
-        Assert.All(Mini.Caves.At(1).Edits.Where(x => x.Shape == FeatureEdit.Cave), x => Assert.True(x.Fine));
+        Assert.All(Mini.HotCaves.At(1).Edits.Where(x => x.Shape == FeatureEdit.Cave), x => Assert.True(x.Fine));
     }
 
     [Fact]
@@ -375,7 +375,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void CavePoolKeepsItsWaterAroundAColumnAtItsCentre()
     {
-        var s = Mini.Caves.With("a wide cave pool", p => p.Field.CavePools().Any(TestSeeds.Wide));
+        var s = Mini.Halls.With("a wide cave pool", p => p.Field.CavePools().Any(TestSeeds.Wide));
         var p = s.Field.CavePools().First(TestSeeds.Wide);
         var column = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Speleothem, Ax = p.X, Az = p.Z, Bx = p.X, Bz = p.Z, R = 1.4f, Ay = p.Level + 4f, By = p.Floor - 1f, T = 0.5f, P = 0.55f };
         var found = new ObjectField(s.W, s.Detail, s.Edits.Append(column).ToArray(), s.W.Objects).CavePools();
@@ -407,7 +407,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         int hangs = 0, stands = 0;
         TestWorlds.Placed? seen = null;
         FeatureEdit drip = default;
-        foreach (var s in Mini.Caves.All)
+        foreach (var s in Mini.Halls.All)
         {
             var bare = Array.FindAll(s.Edits, q => q.Shape != FeatureEdit.Speleothem);
             foreach (var q in s.Edits)
@@ -433,7 +433,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int tiles = 0, drips = 0, mites = 0, rubble = 0, columns = 0, flows = 0, carves = 0, soluble = 0;
         var contacts = new List<ObjectColumn>();
-        foreach (var s in Mini.Caves.All)
+        foreach (var s in Mini.Halls.All)
         {
             var field = s.Field;
             foreach (var g in s.Graphs) if (!Mines.IsMine(g) && !DungeonLinks.IsLink(g)) tiles++;
@@ -462,7 +462,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveLightsAreSporadicAndPass()
     {
         int tiles = 0, lit = 0, lights = 0, placed = 0, sky = 0, emitted = 0;
-        foreach (var s in Mini.Caves.All)
+        foreach (var s in Mini.HotCaves.All)
         {
             var field = s.Field;
             tiles += s.Graphs.Length;
@@ -493,7 +493,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void CaveLightOffTheFloorFails()
     {
-        var field = Branched.Value.Field;
+        var field = Mini.HotCaves.With("a placed cave light", p => Enumerable.Range(0, p.Field.CaveLightCount).Any(k => p.Field.CaveLightAt(k, out _))).Field;
         int i = Enumerable.Range(0, field.CaveLightCount).First(k => field.CaveLightAt(k, out _));
         field.CaveLightAt(i, out var o);
         Assert.Null(field.CaveFault(o));
@@ -512,7 +512,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         for (int k = 0; k < a.Count; k++) Assert.True(a[k].Id == b[k].Id && a[k].X == b[k].X && a[k].Y == b[k].Y && a[k].Size == b[k].Size);
     }
 
-    static TestWorlds.Placed Dripping => Mini.Caves.With("stalactites, stalagmites and columns", p => TestSeeds.CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
+    static TestWorlds.Placed Dripping => Mini.Halls.With("stalactites, stalagmites and columns", p => TestSeeds.CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
 
     [Fact]
     public void StalagmiteInAPassageFails()

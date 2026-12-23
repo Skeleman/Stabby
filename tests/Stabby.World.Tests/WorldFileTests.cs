@@ -46,7 +46,7 @@ public class WorldFileTests
     [Fact]
     public void OverhangsSurviveTheFile()
     {
-        var p = Mini.Isle.With("an overhang", p => p.Edits.Any(e => e.Shape == FeatureEdit.Overhang));
+        var p = Mini.DryHills.With("an overhang", p => p.Edits.Any(e => e.Shape == FeatureEdit.Overhang));
         GeneratedWorld Back(GeneratedWorld w)
         {
             var r = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, Materials);

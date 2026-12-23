@@ -13,7 +13,7 @@ public class DungeonLinkTests
     readonly ITestOutputHelper output;
     public DungeonLinkTests(ITestOutputHelper o) { output = o; }
 
-    static TestWorlds.Placed Linked() => Mini.Main.With("a dungeon-cave link apart from road tunnels", p =>
+    static TestWorlds.Placed Linked() => Mini.Vents.With("a dungeon-cave link apart from road tunnels", p =>
     {
         var bored = p.Graphs.Where(ObjectField.IsTunnel).Select(g => g.Tile).ToHashSet();
         return p.Edits.Any(x => x.Link && !bored.Contains(Features.TileOf(x, p.W.Config.CellMeters)));

@@ -68,7 +68,7 @@ public class SlabTests
         Assert.Empty(errors);
     }
 
-    static TestWorlds.Placed Walls => Mini.Isle.With("rock slabs with fallen blocks", p => FallenBlocks(p).Count > 0);
+    static TestWorlds.Placed Walls => Mini.HotCaves.With("rock slabs with fallen blocks", p => FallenBlocks(p).Count > 0);
 
     static List<(ObjectInstance Block, FeatureEdit[] Slabs)> FallenBlocks(TestWorlds.Placed p)
     {

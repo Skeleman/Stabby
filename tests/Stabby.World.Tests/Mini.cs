@@ -14,13 +14,12 @@ sealed class Mini
     public static readonly Mini Main = new("main", 96, Mainland);
     public static readonly Mini Fords = new("fords", 96, FordCoast);
     public static readonly Mini Cold = new("cold", 96, ColdPlain);
-    public static readonly Mini Caves = new("caves", 128, (n, seed) => CaveHills(n, seed, 1200f, 9f), 45f);
-    public static readonly Mini ColdCaves = new("cold-caves", 128, (n, seed) => CaveHills(n, seed, 1200f, -4f), 45f);
-    public static readonly Mini DryHills = new("dry-hills", 128, (n, seed) => CaveHills(n, seed, 450f, 25f), 45f);
+    public static readonly Mini DryHills = new("dry-hills", 128, CaveHills, 45f);
 
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
     public static readonly Mini HotCaves = Box("hot-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "steppe", 450f, 25f, 1f));
+    public static readonly Mini ColdCaves = Box("cold-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "tundra", 1200f, -4f));
     public static readonly Mini Hotspot = Box("hotspot", Sandbox.VentSpanM, s => Sandbox.Vents(s));
 
     public static readonly Mini Steps = Box("steps", Sandbox.TownSpanM, s => Sandbox.Town(15f, seed: s));
@@ -61,6 +60,8 @@ sealed class Mini
             return all;
         }
     }
+
+    public static IEnumerable<(string Name, TestWorlds.Placed Place)> Each(params Mini[] worlds) => worlds.SelectMany(m => m.All.Select(p => ($"{m.Name} {p.Seed}", p)));
 
     public GeneratedWorld Ground(string what, Func<GeneratedWorld, bool> has) => First(Ground, what, has);
 
@@ -118,7 +119,7 @@ sealed class Mini
 
     static GeneratedWorld FordCoast(int n, ulong seed) => Valleys(n, seed, s =>
     {
-        foreach (float x in stackalloc[] { 0.2f, 0.3f, 0.7f, 0.8f }) s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x * n, Y = 0.4f * n });
+        foreach (float x in stackalloc[] { 0.2f, 0.3f, 0.7f, 0.8f }) s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x * n, Y = 0.5f * n });
     });
 
     static GeneratedWorld Valleys(int n, ulong seed, Action<WorldSketch>? author) => Grow(n, seed, (_, z) => z > 0.2f, (x, z) =>
@@ -165,11 +166,11 @@ sealed class Mini
         });
     }
 
-    static GeneratedWorld CaveHills(int n, ulong seed, float rainMm, float seaTempC)
+    static GeneratedWorld CaveHills(int n, ulong seed)
     {
         var lib = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
         lib.Chance = 1f;
         foreach (var c in lib.Classes) c.Weight = 1f;
-        return Grow(n, seed, (x, z) => Radius(x, z, 0.47f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.47f)), rainMm: rainMm, seaTempC: seaTempC, cellMeters: 45f, caves: lib);
+        return Grow(n, seed, (x, z) => Radius(x, z, 0.47f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.47f)), rainMm: 450f, seaTempC: 25f, cellMeters: 45f, caves: lib);
     }
 }

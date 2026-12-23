@@ -104,7 +104,7 @@ public class CaveFabricTests
     [Fact]
     public void PlacedCavesTakeTheirRock()
     {
-        var edits = Mini.Caves.With("natural caves in more than three rocks", p => p.Edits.Where(e => e.Natural).Select(e => e.P).Distinct().Count() > 3).Edits.Where(e => e.Natural).ToArray();
+        var edits = Mini.HotCaves.With("natural caves in more than three rocks", p => p.Edits.Where(e => e.Natural).Select(e => e.P).Distinct().Count() > 3).Edits.Where(e => e.Natural).ToArray();
         Assert.All(edits, e => Assert.NotEqual(0f, e.Bed));
         Assert.True(edits.Select(e => e.P).Distinct().Count() > 3);
     }

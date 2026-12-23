@@ -78,7 +78,7 @@ public class DiscoveryTests
     {
         int seen = 0;
         var kinds = new HashSet<int>();
-        var places = new[] { Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry }.SelectMany(m => m.All.Select(p => (Name: $"{m.Name} {p.Seed}", Place: p))).ToArray();
+        var places = Mini.Each(Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry, Mini.DryHills).ToArray();
         var faults = new string?[places.Length];
         var sited = new ObjectInstance[places.Length][];
         int den = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "wolf-den");
@@ -306,20 +306,24 @@ public class DiscoveryTests
     [Fact]
     public void OverlooksAppearOnOpenRims()
     {
-        int look = Objects.Objects.FindIndex(o => o.Id == "overlook");
-        var field = Mini.Coast.Find("overlook").Field;
-        var all = field.Discoveries();
-        var looks = all.Where(o => o.Def == look).ToArray();
-        output.WriteLine($"{looks.Length} overlooks " + string.Join(" ", looks.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
-        Assert.NotEmpty(looks);
-        foreach (var c in looks)
+        int look = Objects.Objects.FindIndex(o => o.Id == "overlook"), seen = 0;
+        foreach (var (name, place) in Mini.Each(Mini.DryHills, Mini.Fords))
         {
-            Assert.True(field.Fitness(ObjectField.Overlook, c.X, c.Z) > float.MinValue);
-            Assert.Null(field.OverlookFault(c));
-            Assert.False(field.OnRoad(c.X, c.Z, field.SiteRadius(c)));
-            foreach (var o in all.Where(o => o.Def != look))
-                Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+            var field = place.Field;
+            var all = field.Discoveries();
+            var looks = all.Where(o => o.Def == look).ToArray();
+            output.WriteLine($"{name}: {looks.Length} overlooks " + string.Join(" ", looks.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
+            seen += looks.Length;
+            foreach (var c in looks)
+            {
+                Assert.True(field.Fitness(ObjectField.Overlook, c.X, c.Z) > float.MinValue);
+                Assert.Null(field.OverlookFault(c));
+                Assert.False(field.OnRoad(c.X, c.Z, field.SiteRadius(c)));
+                foreach (var o in all.Where(o => o.Def != look))
+                    Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+            }
         }
+        Assert.True(seen > 0, "no overlook on the dry hills or the ford coasts");
     }
 
     [Fact]
@@ -355,7 +359,7 @@ public class DiscoveryTests
     void MonumentsStandLevelOnHighGround()
     {
         int mon = Objects.Objects.FindIndex(o => o.Id == "monument");
-        var at = Mini.Isle.Find("monument");
+        var at = Mini.Main.Find("monument");
         var (w, field) = (at.W, at.Field);
         var all = field.Discoveries();
         var found = all.Where(o => o.Def == mon).ToArray();
@@ -565,24 +569,27 @@ public class DiscoveryTests
     [Fact]
     public void ShipwrecksLieOnSeaShores()
     {
-        int wreck = Objects.Objects.FindIndex(o => o.Id == "shipwreck");
-        var pin = Mini.Main.Find("shipwreck");
-        var (w, field) = (pin.W, pin.Field);
-        var all = field.Discoveries();
-        var found = all.Where(o => o.Def == wreck).ToArray();
-        output.WriteLine($"{found.Length} shipwrecks " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.ShipwreckFit(c.X, c.Z):F2}")));
-        Assert.NotEmpty(found);
-        foreach (var c in found)
+        int wreck = Objects.Objects.FindIndex(o => o.Id == "shipwreck"), seen = 0;
+        foreach (var (name, place) in Mini.Each(Mini.Main, Mini.Vents))
         {
-            Assert.True(field.Fitness(ObjectField.Shipwreck, c.X, c.Z) > float.MinValue);
-            Assert.Null(field.ShipwreckFault(c));
-            Assert.False(field.OnRoad(c.X, c.Z, field.SiteRadius(c)));
-            Assert.NotEmpty(Structures.Layout(ObjectPart.Shipwreck, ObjectMeshes.Key("shipwreck", 0, c.Variant)).Contacts);
-            foreach (var t in field.Towns)
-                Assert.True(Math.Sqrt((t.X * w.Config.CellMeters - c.X) * (t.X * w.Config.CellMeters - c.X) + (t.Y * w.Config.CellMeters - c.Z) * (t.Y * w.Config.CellMeters - c.Z)) >= ObjectField.TownClearM);
-            foreach (var o in all.Where(o => o.Def != wreck))
-                Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+            var (w, field) = (place.W, place.Field);
+            var all = field.Discoveries();
+            var found = all.Where(o => o.Def == wreck).ToArray();
+            output.WriteLine($"{name}: {found.Length} shipwrecks " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}:fit {field.ShipwreckFit(c.X, c.Z):F2}")));
+            seen += found.Length;
+            foreach (var c in found)
+            {
+                Assert.True(field.Fitness(ObjectField.Shipwreck, c.X, c.Z) > float.MinValue);
+                Assert.Null(field.ShipwreckFault(c));
+                Assert.False(field.OnRoad(c.X, c.Z, field.SiteRadius(c)));
+                Assert.NotEmpty(Structures.Layout(ObjectPart.Shipwreck, ObjectMeshes.Key("shipwreck", 0, c.Variant)).Contacts);
+                foreach (var t in field.Towns)
+                    Assert.True(Math.Sqrt((t.X * w.Config.CellMeters - c.X) * (t.X * w.Config.CellMeters - c.X) + (t.Y * w.Config.CellMeters - c.Z) * (t.Y * w.Config.CellMeters - c.Z)) >= ObjectField.TownClearM);
+                foreach (var o in all.Where(o => o.Def != wreck))
+                    Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+            }
         }
+        Assert.True(seen > 0, "no shipwreck on the mainlands or the volcano isles");
     }
 
     void WatchtowersStandOnHighGround()
@@ -700,24 +707,28 @@ public class DiscoveryTests
     [Fact]
     public void FumaroleFieldsSitOnHotspotGround()
     {
-        int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field");
-        var field = Mini.Vents.Find("fumarole-field").Field;
-        var all = field.Discoveries();
-        var found = all.Where(o => o.Def == fum).ToArray();
-        output.WriteLine($"{found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
-        Assert.NotEmpty(found);
+        int fum = Objects.Objects.FindIndex(o => o.Id == "fumarole-field"), seen = 0;
         var vents = new List<float>();
-        foreach (var c in found)
+        foreach (var (name, place) in Mini.Each(Mini.Vents, Mini.Hotspot))
         {
-            Assert.True(field.Hotspots.Heat(c.X, c.Z) > 0);
-            Assert.Null(field.FumaroleFault(c));
-            Assert.False(field.OnRoad(c.X, c.Z, field.SiteRadius(c)));
-            Assert.NotEmpty(Structures.Layout(ObjectPart.FumaroleField, ObjectMeshes.Key("fumarole-field", 0, c.Variant)).Contacts);
-            field.FumaroleVentsAt(c, vents);
-            Assert.True(vents.Count >= 4 * Structures.FumaroleVentStride);
-            foreach (var o in all.Where(o => o.Def != fum))
-                Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+            var field = place.Field;
+            var all = field.Discoveries();
+            var found = all.Where(o => o.Def == fum).ToArray();
+            output.WriteLine($"{name}: {found.Length} fumarole fields " + string.Join(" ", found.Select(c => $"{c.X:F0},{c.Z:F0}:v{c.Variant}")));
+            seen += found.Length;
+            foreach (var c in found)
+            {
+                Assert.True(field.Hotspots.Heat(c.X, c.Z) > 0);
+                Assert.Null(field.FumaroleFault(c));
+                Assert.False(field.OnRoad(c.X, c.Z, field.SiteRadius(c)));
+                Assert.NotEmpty(Structures.Layout(ObjectPart.FumaroleField, ObjectMeshes.Key("fumarole-field", 0, c.Variant)).Contacts);
+                field.FumaroleVentsAt(c, vents);
+                Assert.True(vents.Count >= 4 * Structures.FumaroleVentStride);
+                foreach (var o in all.Where(o => o.Def != fum))
+                    Assert.True(Math.Sqrt((o.X - c.X) * (o.X - c.X) + (o.Z - c.Z) * (o.Z - c.Z)) >= ObjectField.DiscoveryGapM);
+            }
         }
+        Assert.True(seen > 0, "no fumarole field on the volcano isles or the hotspot boxes");
     }
 
     void SaltTowersStandOnDryBasinFloors()

@@ -1,20 +1,20 @@
 test CaveRockTests.CavesFavourLimestoneAndBasaltAndAvoidShale 25 places 24 fresh 512 worlds for the cave rock ratio; Category=Sweep, skipped while sweeps run
-test WorldTests.IslePlacesOverhangsAndCaves 20 places the authored cliff isle and runs its checks
+test WorldTests.DryHillsPlaceOverhangsAndCaves 20 places the four authored dry hill worlds and reads their feature edits
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along the rivers of a small authored world
 test DiscoveryTests.RuinsAppearOnSteadyGround 15 checks ruin sites on a sandbox
-test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along the cave carves of the authored cave hills and runs their checks
-test CaveTests.SeedsGrowEveryClassAndPass 15 runs the cave checks over the authored cave hills and hall mounds
+test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along the cave carves of the authored hall mounds and runs their checks
+test CaveTests.SeedsGrowEveryClassAndPass 15 runs the cave checks over the authored cold mounds
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 20 places one fresh object field on a small dry world and compares it with the shared one
-test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes the tunnels of the authored cave hills
+test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes the tunnels of the authored hot mounds
 test FoliageTests.UndergrowthPlacesInItsBiomes 25 places every undergrowth sub-tile of a small authored world
-test TestWorldsTests.MainlandHasCavesRiversTownInnDungeonAndMine 30 looks for every stage in one small authored world
+test TestWorldsTests.MiniWorldsHoldCavesRiversTownsInnsDungeonsAndMines 30 looks for every stage in the authored mainlands and cave mounds
 test TestWorldsTests.CachedWorldsMatchFresh 15 builds the default world and rock stage fresh from its round-tripped sketch and compares them and the placed outputs' round trip with the cache
 test TestWorldsTests.RockStageOnFreshWorldMatchesGroundCacheLoad 5 builds a fresh 128 world (smallest with rock edits) and its rock stage before and after a ground-cache round trip
 test TestWorldsTests.PlacedWorldsMatchFresh 45 also places the fresh default world and compares its outputs with the cache; Category=Daily, runs only in daily.sh (--full)
 test CaveTests.HallsBuildAtFullSize 30 checks the halls of the authored mounds
 test CaveTests.HallWallNormalsFollowTheField 20 meshes the hall cave sandbox and compares wall normals with the field
-test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks the lights of the authored cave hills
+test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks the lights of the authored hot mounds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 checks lava pools, glow and dripstone in the authored hot mounds
 test CaveTests.LavaPoolOnAPassageFails 2 moves the obsidian cave sandbox lava pool onto a passage
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 spills a runout on a slope sandbox uphill and downhill of its mouth
@@ -35,14 +35,14 @@ test ChunkTests.StreamedChunksRebuildTheHostWorld 14 streams every chunk of an i
 test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached after the first run; runs the terrain check groups only
 test DiscoveryTests.VolcanoHoldsACraterPoolBelowItsRim 20 checks the crater pools of the authored volcano isles
 test DiscoveryTests.FallenTreesLieInTheWoods 5 checks fallen-tree sites on a woodland sandbox
-test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on a small authored world
+test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on the small mainlands and volcano isles
 test DiscoveryTests.GreatMushroomsCrownDampForestMounds 8 checks great mushroom sites on a small authored world and a sandbox
 test DiscoveryTests.LodestonesCrownDryHighGround 5 checks lodestone sites on a small authored world and a sandbox
 test DiscoveryTests.PetrifiedForestsLieOnDryOpenGround 5 checks petrified forest sites on a small authored world and a sandbox
 test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 5 checks burnt camp sites on a small authored world and a sandbox
 test RoadTests.RoadsLinkTownsAndPassTheCheck 15 routes and checks roads between the towns of small authored worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 10 routes roads twice on a small authored world and compares them with its placement's roads
-test WorldFileTests.OverhangsSurviveTheFile 15 places features on the authored cliff isle twice, fresh and read back
+test WorldFileTests.OverhangsSurviveTheFile 15 places features on an authored dry hill world twice, fresh and read back
 test ObjectTests.CenotesDropToWalkablePools 10 checks cenotes on the pinned 1024 cenote world and a small authored world
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyons of a small dry world
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 25 plans and checks the towns of small authored worlds with a wide flat-ground search
@@ -95,7 +95,7 @@ test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, in 
 test CaveTests.CaveObjectsOffTheirRockLeaveNoStamp 2 takes each dripstone kind from the sink cave sandbox and checks its stamp off the rock
 test CaveTests.ChamberPoolsSitInTheirCarveAndHallsHoldTheLargest 20 checks chamber pools and halls over the authored hall mounds
 test CaveTests.CrystalCavesCarveFacetedCellsLinedWithCrystals 2 builds a crystal cave sandbox and checks its cells and crystals
-test CaveTests.IceCavesFormOnlyInColdGroundWithIcicles 3 checks ice caves, icicles and stalagmites on the authored cold cave hills
+test CaveTests.IceCavesFormOnlyInColdGroundWithIcicles 3 checks ice caves, icicles and stalagmites in the authored cold mounds
 test CaveTests.StalagmiteInAPassageFails 2 moves a branched cave sandbox stalagmite into a dissolving passage
 test CaveTests.WarmWorldsGrowNoIceCaves 15 checks a warm sandbox cave mouth is not icy and that a forced ice cave is caught
 test CaveTests.WetWorldsGrowNoObsidianCaves 15 checks a wet sandbox cave mouth is not volcanic and that a forced obsidian cave is caught

@@ -15,6 +15,8 @@ public class TownTests
         return boxes;
     }
 
+    static IEnumerable<(ObjectField field, TownPlan p)> Towns(params Mini[] worlds) => Mini.Each(worlds).SelectMany(w => w.Place.Field.TownPlans().Select(p => (w.Place.Field, p)));
+
     [Fact]
     public void TownsPlaceTheirSitesAndPassTheCheck()
     {
@@ -281,10 +283,8 @@ public class TownTests
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var at = Mini.Main.With("a harbour town and a dry town", p => p.Field.TownPlans().Any(t => t.HarbourArc != 0) && p.Field.TownPlans().Any(t => Dry(p.Field, t)));
-        var field = at.Field;
         int harbours = 0, dry = 0;
-        foreach (var p in field.TownPlans())
+        foreach (var (field, p) in Towns(Mini.Main))
         {
             var t = Objects.Towns[p.Town];
             if (Dry(field, p)) { Assert.Equal(0, p.HarbourArc); dry++; continue; }
@@ -296,7 +296,7 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed {at.Seed}");
+        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on the mainlands");
     }
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
@@ -326,12 +326,10 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var pin = Mini.Fords.With("linked rows beside towns without rows", p => p.Field.TownPlans() is var t && t.Any(q => q.Rows) && !t.All(q => q.Rows) && t.Where(q => q.Rows).All(q => Enumerable.Range(0, q.Lanes.Length / 4).Any(g => ObjectField.RowLink(q, 4 * g))));
-        var field = pin.Field;
-        var plans = field.TownPlans();
-        var rows = plans.Where(p => p.Rows).ToList();
-        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed {pin.Seed} stand in rows");
-        foreach (var p in rows)
+        var towns = Towns(Mini.Main, Mini.Fords).ToList();
+        var rows = towns.Where(t => t.p.Rows && Enumerable.Range(0, t.p.Lanes.Length / 4).Any(g => ObjectField.RowLink(t.p, 4 * g))).ToList();
+        Assert.True(rows.Count > 0 && towns.Any(t => !t.p.Rows), $"{rows.Count} linked rows towns and {towns.Count(t => !t.p.Rows)} towns without rows on the mainlands and ford coasts");
+        foreach (var (field, p) in rows)
         {
             Assert.Null(WorldChecks.RowFault(field, p));
             Assert.True(field.Neighbours(p) >= 2, $"{field.Neighbours(p)} houses share a level at {p.X:F0},{p.Z:F0}");
@@ -381,7 +379,7 @@ public class TownTests
     [Fact]
     public void RoadStepsAreNotLevelPlots()
     {
-        var p = Mini.Steps.With("a road step off every level plot", p => p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList() is var plots && plots.Any(e => e.Tread && e.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f && !plots.Any(o => !o.Tread && o.PadGap(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz), out _) <= 0f)));
+        var p = Mini.Main.At(1);
         var plots = p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList();
         int steps = 0;
         foreach (var e in plots.Where(e => e.Tread))
@@ -391,7 +389,7 @@ public class TownTests
             steps++;
             Assert.False(p.Field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
         }
-        Assert.True(steps > 0, "the 15 degree town should keep road steps");
+        Assert.True(steps > 0, "the mainland roads should keep steps off every plot");
     }
 
     [Fact]

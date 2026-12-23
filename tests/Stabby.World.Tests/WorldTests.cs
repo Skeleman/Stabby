@@ -18,9 +18,9 @@ public class WorldTests
         new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
 
     [Fact]
-    public void IslePlacesOverhangsAndCaves()
+    public void DryHillsPlaceOverhangsAndCaves()
     {
-        var edits = Mini.Isle.With("overhangs, caves and cave rooms", p => p.Edits.Any(e => e.Shape == FeatureEdit.Overhang) && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom)).Edits;
+        var edits = Mini.DryHills.All.SelectMany(p => p.Edits).ToArray();
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);

@@ -55,44 +55,48 @@ public class StairTests(ITestOutputHelper output)
     [Fact]
     public void StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat()
     {
-        var pin = Mini.Fords.With("a stair with walls along deep treads", p => DeepTreads(p).Count > 0);
-        var (w, detail, field, seed) = (pin.W, pin.Detail, pin.Field, pin.Seed);
-        float cm = w.Config.CellMeters, tol = 0.05f;
-        var segs = field.Roads();
-        int pieces = 0;
-        for (int k = 0; k < segs.Length; k++)
+        const float tol = 0.05f;
+        int pieces = 0, covered = 0;
+        foreach (var (seed, pin) in Mini.Each(Mini.Main, Mini.Fords))
         {
-            if (!ObjectField.IsStepped(segs[k]) || field.StairOf(segs[k]).Tops == null) continue;
-            foreach (var o in field.StairWallsOf(k))
+            var (w, detail, field) = (pin.W, pin.Detail, pin.Field);
+            float cm = w.Config.CellMeters;
+            var segs = field.Roads();
+            for (int k = 0; k < segs.Length; k++)
             {
-                pieces++;
-                for (int e = -1; e <= 1; e++)
+                if (!ObjectField.IsStepped(segs[k]) || field.StairOf(segs[k]).Tops == null) continue;
+                foreach (var o in field.StairWallsOf(k))
                 {
-                    ObjectField.Rotate(o, e * 0.75f * o.Size, -o.Size, 0, out float bx, out float by, out float bz);
-                    float x = o.X + bx, z = o.Z + bz, ground = ObjectField.GroundAt(detail, cm, x, z);
-                    Assert.True(o.Y + by <= ground + tol, $"seed {seed} seg {k}: wall bottom {o.Y + by:F2} above ground {ground:F2} at {x:F1},{z:F1}");
+                    pieces++;
+                    for (int e = -1; e <= 1; e++)
+                    {
+                        ObjectField.Rotate(o, e * 0.75f * o.Size, -o.Size, 0, out float bx, out float by, out float bz);
+                        float x = o.X + bx, z = o.Z + bz, ground = ObjectField.GroundAt(detail, cm, x, z);
+                        Assert.True(o.Y + by <= ground + tol, $"seed {seed} seg {k}: wall bottom {o.Y + by:F2} above ground {ground:F2} at {x:F1},{z:F1}");
+                    }
                 }
             }
-        }
-        var treads = DeepTreads(pin);
-        foreach (var (k, side, i, depth) in treads)
-        {
-            var run = field.StairOf(segs[k]);
-            float g = run.Going, ox = -side * run.Uz, oz = side * run.Ux;
-            var spans = field.StairWallsOf(k).Where(o => (o.X - run.Ax) * ox + (o.Z - run.Az) * oz > 0).Select(o =>
+            var treads = DeepTreads(pin);
+            foreach (var (k, side, i, depth) in treads)
             {
-                ObjectField.Rotate(o, 1, 0, 0, out float ax, out _, out float az);
-                float c = (o.X - run.Ax) * run.Ux + (o.Z - run.Az) * run.Uz, h = 0.75f * o.Size * MathF.Sqrt(ax * ax + az * az);
-                return (c - h, c + h);
-            }).ToArray();
-            foreach (float f in new[] { 0.1f, 0.5f, 0.9f })
-            {
-                float at = (i + f) * g;
-                Assert.True(spans.Any(p => p.Item1 - tol <= at && at <= p.Item2 + tol), $"seed {seed} seg {k} side {side}: no wall at tread {i} ({at:F2} m), depth {depth:F2}");
+                var run = field.StairOf(segs[k]);
+                float g = run.Going, ox = -side * run.Uz, oz = side * run.Ux;
+                var spans = field.StairWallsOf(k).Where(o => (o.X - run.Ax) * ox + (o.Z - run.Az) * oz > 0).Select(o =>
+                {
+                    ObjectField.Rotate(o, 1, 0, 0, out float ax, out _, out float az);
+                    float c = (o.X - run.Ax) * run.Ux + (o.Z - run.Az) * run.Uz, h = 0.75f * o.Size * MathF.Sqrt(ax * ax + az * az);
+                    return (c - h, c + h);
+                }).ToArray();
+                foreach (float f in new[] { 0.1f, 0.5f, 0.9f })
+                {
+                    float at = (i + f) * g;
+                    Assert.True(spans.Any(p => p.Item1 - tol <= at && at <= p.Item2 + tol), $"seed {seed} seg {k} side {side}: no wall at tread {i} ({at:F2} m), depth {depth:F2}");
+                }
             }
+            covered += treads.Count;
         }
-        output.WriteLine($"seed {seed}: {pieces} wall pieces, {treads.Count} deep treads covered");
-        Assert.True(treads.Count > 0);
+        output.WriteLine($"{pieces} wall pieces, {covered} deep treads covered");
+        Assert.True(covered > 0, "no stair on the mainlands or the ford coasts has a deep side");
     }
 
     internal static List<(int K, int Side, int I, float Depth)> DeepTreads(TestWorlds.Placed p)
