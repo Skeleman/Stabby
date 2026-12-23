@@ -85,7 +85,7 @@ namespace Stabby.World
             int n = w.Config.Size, across = field.ChunksAcross, cx = c % across, cz = c / across;
             float cm = w.Config.CellMeters, span = WorldChunks.Size * cm;
             var found = new List<KeyValuePair<int, string>>();
-            var seen = new bool[13];
+            var seen = new bool[14];
             var idFaults = new List<string>();
             CheckObjectIds(field, a, c, idFaults);
             foreach (var m in idFaults) found.Add(new KeyValuePair<int, string>(-1, m));
@@ -106,6 +106,7 @@ namespace Stabby.World
                     if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, gx, gz, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
+                    if (!seen[13] && def.Placement.SoilNeed > 0 && !WaterQuery.Grows(w, gx, gz, ground)) Fail(13, " roots where the water washes the ground");
                     bool oasis = def.Placement.Oasis != null, cenote = def.Placement.PerCenote > 0 && field.CenoteFoot(o.X, o.Z, out cenoteFoot);
                     if (!seen[4] && !oasis)
                     {

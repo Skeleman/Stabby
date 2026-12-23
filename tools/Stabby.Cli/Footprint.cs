@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Stabby.Cache;
 using Stabby.World;
 
 namespace Stabby.Cli;
@@ -20,8 +21,10 @@ static class Footprint
 
     public sealed class Report
     {
+        public ulong Seed;
         public int Size;
         public float CellMeters;
+        public readonly Dictionary<string, int> Kinds = new();
         public readonly List<Row> Rows = new();
         public readonly List<(string Name, long Value)> Totals = new();
         public readonly List<string> Notes = new();
@@ -185,15 +188,15 @@ static class Footprint
         return GC.GetTotalMemory(true);
     }
 
-    public static Report Measure(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves)
+    public static Report Measure(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, bool timed)
     {
-        var rep = new Report { Size = c.Size, CellMeters = c.CellMeters };
-        var work = Fallbacks.Measure(() => Measure(rep, c, biomes, materials, objects, caves));
+        var rep = new Report { Seed = c.Seed, Size = c.Size, CellMeters = c.CellMeters };
+        var work = Fallbacks.Measure(() => Measure(rep, c, biomes, materials, objects, caves, timed));
         for (int k = 0; k < Fallbacks.Kinds; k++) rep.Totals.Add(($"work.{Fallbacks.Names[k]}", work[k]));
         return rep;
     }
 
-    static void Measure(Report rep, WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves)
+    static void Measure(Report rep, WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, bool timed)
     {
         var sw = Stopwatch.StartNew();
         long base0 = Heap();
@@ -224,6 +227,8 @@ static class Footprint
         var edits = ground.Edits;
         var bytes = WorldFile.Write(played, 0, mound, ground);
         var g = ground.Write();
+        WorldChecks.TallyFeatures(played, bakeDetail, edits, ground.Caves, ground.Roads, Adopted(new ObjectField(played, bakeDetail, edits, objects, ground.Discoveries), ground.Field), rep.Kinds);
+        rep.Kinds[WorldChecks.FoundKey + "dunes"] = bakeDetail.HasDunes ? 1 : 0;
         played = null; ground = null; bakeDetail = null;
         Disk(rep, bytes, g);
         Sums(rep, g);
@@ -248,21 +253,24 @@ static class Footprint
         rep.Rows.AddRange(load.Rows);
         foreach (var m in GenerationOnly.Members) rep.Totals.Add(($"load.genonly.{m}", ran.Count(r => r == m)));
         Edits(rep, edits);
-        Near(rep, detail.Cells, back.Water);
-        Placement(rep, back.ReadyToPlace(objects, caves), detail, kept, objects);
+        if (timed) Near(rep, detail.Cells, back.Water);
+        Placement(rep, back.ReadyToPlace(objects, caves), detail, kept, objects, timed);
         GC.KeepAlive(detail);
     }
 
     public static string Kind(string total) =>
         total.StartsWith("disk.", StringComparison.Ordinal) ? "disk" :
         total.StartsWith("work.", StringComparison.Ordinal) || total.StartsWith("load.genonly.", StringComparison.Ordinal) || total.StartsWith("edits.", StringComparison.Ordinal) ? "work" :
-        total.EndsWith(".heap", StringComparison.Ordinal) ? "managed" :
-        total.EndsWith(".peak.ws", StringComparison.Ordinal) ? "process" :
+        total.EndsWith(".heap", StringComparison.Ordinal) || total.EndsWith(".peak.ws", StringComparison.Ordinal) ? "process" :
         total.EndsWith(".ms", StringComparison.Ordinal) || total.EndsWith(".us", StringComparison.Ordinal) || total.EndsWith(".ns", StringComparison.Ordinal) || total.Contains(".ps ") ? "time" : "other";
 
-    public static IEnumerable<string> Lines(Report rep) =>
-        rep.Totals.Select(t => $"{Kind(t.Name)}\t{t.Name}\t{t.Value.ToString(CultureInfo.InvariantCulture)}")
-            .Concat(rep.Rows.Select(r => $"managed\t{r.Stage} {r.Path}\t{r.Bytes.ToString(CultureInfo.InvariantCulture)}"));
+    public static List<FootprintRow> Rows(Report rep) =>
+        [.. rep.Totals.Select(t => new FootprintRow(rep.Seed, rep.Size, Kind(t.Name), t.Name, t.Value, 1)),
+         .. rep.Rows.GroupBy(r => FootprintLog.Field(r.Stage, r.Path)).Select(g =>
+         {
+             long bytes = g.Sum(r => r.Bytes);
+             return new FootprintRow(rep.Seed, rep.Size, "managed", g.Key, bytes, bytes == 0 ? 1 : g.Sum(r => r.Bytes * r.Occupancy) / bytes);
+         })];
 
     static void Near(Report rep, NearArrays c, Hydrology? hy)
     {
@@ -295,7 +303,9 @@ static class Footprint
         return best;
     }
 
-    static void Placement(Report rep, GeneratedWorld w, TerrainDetail detail, GroundBake kept, ObjectLibrary objects)
+    static ObjectField Adopted(ObjectField to, FieldCaches? f) => to.Adopt(f == null ? null : new FieldCaches { BogPools = f.BogPools, QuicksandPools = f.QuicksandPools, Roads = f.Roads, Sites = f.Sites, SiteChunks = f.SiteChunks, Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR });
+
+    static void Placement(Report rep, GeneratedWorld w, TerrainDetail detail, GroundBake kept, ObjectLibrary objects, bool timed)
     {
         ObjectField Field() => new ObjectField(w, detail, kept.Edits, objects, kept.Discoveries);
         ObjectField f = null!;
@@ -309,7 +319,8 @@ static class Footprint
         }
         rep.Rows.AddRange(index.Rows);
         rep.Totals.Add(("objects.index.bytes", index.Rows.Sum(r => r.Bytes)));
-        ObjectField Kept() => Field().Adopt(kept.Field == null ? null : new FieldCaches { BogPools = kept.Field.BogPools, QuicksandPools = kept.Field.QuicksandPools, Roads = kept.Field.Roads, Sites = kept.Field.Sites, SiteChunks = kept.Field.SiteChunks, Plans = kept.Field.Plans, Towns = kept.Field.Towns, HotX = kept.Field.HotX, HotZ = kept.Field.HotZ, HotR = kept.Field.HotR });
+        if (!timed) return;
+        ObjectField Kept() => Adopted(Field(), kept.Field);
         int across = f.ChunksAcross, step = Math.Max(1, across * across / 256), count = (across * across + step - 1) / step;
         long Fresh(int runs, Func<ObjectField> make, Action<ObjectField> act)
         {
@@ -424,27 +435,37 @@ static class Footprint
     {
         foreach (var rep in reps)
         {
-            say($"size {rep.Size} cell {rep.CellMeters:F1} m");
+            say($"seed {rep.Seed} size {rep.Size} cell {rep.CellMeters:F1} m");
             foreach (var (n, v) in rep.Totals) say($"  {n} {v.ToString(CultureInfo.InvariantCulture)}");
             foreach (var n in rep.Notes) say("  " + n);
         }
-        foreach (var stage in new[] { "gen", "bake", "load" })
-        {
-            say($"stage {stage}: bytes per structure (KB), occupancy, wasted KB, zip KB{(reps.Count > 1 ? ", growth per 4x side, projected 8192 KB" : "")}");
-            var last = reps[^1];
-            var byPath = reps.Select(r => r.Rows.Where(x => x.Stage == stage).GroupBy(x => x.Path).ToDictionary(gp => gp.Key, gp => gp.First())).ToList();
-            foreach (var row in last.Rows.Where(x => x.Stage == stage).OrderByDescending(x => x.Wasted + x.Bytes / 4).Take(top))
+        if (top == 0) return;
+        foreach (var rep in reps)
+            foreach (var stage in new[] { "gen", "bake", "load" })
             {
-                string grow = "";
-                if (reps.Count > 1 && byPath[0].TryGetValue(row.Path, out var small) && small.Bytes > 0)
-                {
-                    double ratio = Math.Pow((double)row.Bytes / small.Bytes, 2.0 / Math.Log2((double)last.Size / reps[0].Size));
-                    double proj = row.Bytes * Math.Pow(ratio, Math.Log2(8192.0 / last.Size) / 2);
-                    grow = $"  x{ratio:F1}  {proj / 1024:F0}";
-                }
-                say($"  {row.Path,-60} {row.Type,-18} {row.Bytes / 1024,9} {row.Occupancy,6:P1} {row.Wasted / 1024,9} {(row.Zip > 0 ? (row.Zip / 1024).ToString(CultureInfo.InvariantCulture) : "-"),7}{grow}");
+                var rows = rep.Rows.Where(x => x.Stage == stage).ToList();
+                say($"seed {rep.Seed} size {rep.Size} stage {stage}: KB per structure, occupancy, wasted KB, zip KB");
+                foreach (var row in rows.OrderByDescending(x => x.Wasted + x.Bytes / 4).Take(top))
+                    say($"  {row.Path,-60} {row.Type,-18} {row.Bytes / 1024,9} {row.Occupancy,6:P1} {row.Wasted / 1024,9} {(row.Zip > 0 ? (row.Zip / 1024).ToString(CultureInfo.InvariantCulture) : "-"),7}");
+                say($"  total {stage}: {rows.Sum(x => x.Bytes) / 1024} KB, wasted {rows.Sum(x => x.Wasted) / 1024} KB");
             }
-            say($"  total {stage}: {last.Rows.Where(x => x.Stage == stage).Sum(x => x.Bytes) / 1024} KB, wasted {last.Rows.Where(x => x.Stage == stage).Sum(x => x.Wasted) / 1024} KB");
+        foreach (var g in reps.GroupBy(r => r.Seed).Where(g => g.Count() > 1)) Sides(g.MinBy(r => r.Size)!, g.MaxBy(r => r.Size)!, say, top);
+    }
+
+    static void Sides(Report small, Report big, Action<string> say, int top)
+    {
+        var (a, b) = (Rows(small).ToDictionary(r => r.Name), Rows(big));
+        foreach (var part in new[] { "gen ", "bake ", "load ", "disk." })
+        {
+            var rows = b.Where(r => r.Name.StartsWith(part, StringComparison.Ordinal)).OrderByDescending(r => r.Value).ToList();
+            if (part != "disk.") rows.Insert(0, new FootprintRow(big.Seed, big.Size, "managed", part + "total", rows.Sum(r => r.Value), 1));
+            a[part + "total"] = new FootprintRow(small.Seed, small.Size, "managed", part + "total", a.Values.Where(r => r.Name.StartsWith(part, StringComparison.Ordinal)).Sum(r => r.Value), 1);
+            say($"seed {big.Seed} {part.Trim('.', ' ')}: {small.Size}, {big.Size}, growth per 4x side, held at {big.Size}");
+            foreach (var r in rows.Take(top))
+            {
+                a.TryGetValue(r.Name, out var s);
+                say(string.Create(CultureInfo.InvariantCulture, $"  {r.Name,-52} {(s == null ? "-" : FootprintLog.Bytes(s.Value)),10} {FootprintLog.Bytes(r.Value),10} {(s == null || s.Value <= 0 ? "-" : $"x{FootprintLog.Ratio(s.Value, small.Size, r.Value, big.Size):F1}"),7} {(part == "disk." ? "-" : $"{100 * r.Held:F0}%"),5}"));
+            }
         }
     }
 }

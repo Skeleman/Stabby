@@ -270,6 +270,7 @@ public static class ContentLoader
     sealed class ShoreEntry
     {
         public string Material { get; set; } = "";
+        public string Gravel { get; set; } = "";
         public float AboveWaterM { get; set; } = 2.2f;
     }
 
@@ -536,7 +537,7 @@ public static class ContentLoader
                 Parallax = e.Rock.Parallax, Roughness = e.Rock.Roughness ?? float.NaN,
             },
         };
-        if (e.Shore != null) { d.ShoreMaterial = e.Shore.Material; d.ShoreAboveWaterM = e.Shore.AboveWaterM; }
+        if (e.Shore != null) { d.ShoreMaterial = e.Shore.Material; d.ShoreGravel = e.Shore.Gravel; d.ShoreAboveWaterM = e.Shore.AboveWaterM; }
         if (e.Litter != null) { d.NeedleLitter = e.Litter.Needle; d.LeafLitter = e.Litter.Leaf; d.LitterCue = e.Litter.Cue; }
         if (e.Erupted != null) { d.FreshLava = e.Erupted.Lava; d.OldLava = e.Erupted.OldLava; d.AshGround = e.Erupted.Ash; d.ScoriaGround = e.Erupted.Scoria; d.EruptedSlope = e.Erupted.OldSlope; }
         var coats = new[] { e.Coats?.Grass, e.Coats?.Soil, e.Coats?.Sand, e.Coats?.Snow };
