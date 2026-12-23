@@ -139,10 +139,8 @@ namespace Stabby.World
 
         (float least, float most) RowRange(TownPlan plan, in ObjectInstance o)
         {
-            if (!Plotted(o.Def) || !SeatPlot(o, out var plot, true, plan)) return (0f, 0f);
-            SeatRange(detail, cm, seats[o.Def], o, out float lo, out float hi);
-            PlotRange(plan, plot, o, out float least, out float most);
-            return (Math.Max(least, hi - PadCapM + PlotCapSlackM), Math.Min(most, lo + PadCapM - PlotCapSlackM));
+            if (!Plotted(o.Def) || !SeatPlot(o, out _, out var fit, true, plan)) return (0f, 0f);
+            return (Math.Max(fit.Least, fit.Hi - PadCapM + PlotCapSlackM), Math.Min(fit.Most, fit.Lo + PadCapM - PlotCapSlackM));
         }
 
         public int Neighbours(TownPlan plan)
@@ -151,7 +149,7 @@ namespace Stabby.World
             int shared = 0;
             foreach (var a in plots)
                 foreach (var b in plots)
-                    if ((a.Ax != b.Ax || a.Az != b.Az) && Math.Abs(a.Ay - b.Ay) < 0.005f && RectGap(a, b) <= 2f * PlotJoinM) { shared++; break; }
+                    if ((a.Ax != b.Ax || a.Az != b.Az) && Math.Abs(a.Ay - b.Ay) < 0.005f && RectGap(a, b, 2f * PlotJoinM) <= 2f * PlotJoinM) { shared++; break; }
             return shared;
         }
 

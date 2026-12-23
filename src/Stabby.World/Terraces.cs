@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const float TerraceShare = 0.4f, TerraceFrom = 0.1f, TerraceTo = 0.2f, DoorSunkM = 0.3f, TerraceBackM = 1.5f;
         public const float DoorFallM = 8 * StairRiseM;
-        public const float PlotYardM = 2.5f, PlotPorchM = 1.2f, PlotGrowM = 0.25f, PlotEdgeM = 1f, PlotShareM = 1.2f, PlotJoinM = 5f, PlotCapSlackM = 0.2f, PadRimStepM = 2f, DoorSetM = 2f + PlotPorchM;
+        public const float PlotYardM = 2.5f, PlotPorchM = 1.2f, PlotGrowM = 0.25f, PlotEdgeM = 1f, PlotShareM = 1.2f, PlotJoinM = 5f, PlotCapSlackM = 0.2f, PadRimStepM = 2f, PadRoundM = 0.02f, DoorSetM = 2f + PlotPorchM;
 
         readonly Dictionary<int, (int left, int right)> doorEnds = new Dictionary<int, (int left, int right)>();
 
@@ -23,15 +23,15 @@ namespace Stabby.World
             if (!OffTerraces(plan, o.X, o.Z, r)) return false;
             if (!Plotted(o.Def)) return true;
             if (SeatedLevel(o)) return true;
-            if (!SeatPlot(o, out var plot, plan: plan)) return false;
+            if (!SeatPlot(o, out var plot, out var fit, plan: plan)) return false;
             foreach (var m in plan.Members) plot.T = Math.Min(plot.T, MemberGap(plot, m));
             foreach (var e in plan.Terraces)
             {
-                float gap = RectGap(plot, e);
+                float gap = RectGap(plot, e, Math.Max(PadWallM, plot.T));
                 if (gap < PadWallM) return false;
                 plot.T = Math.Min(plot.T, gap);
             }
-            if (!PlotFitsTown(plan, o, ref plot)) return false;
+            if (!PlotFitsTown(plan, fit, ref plot)) return false;
             plan.Terraces.Add(plot);
             foreach (var (dx, dz) in DoorPlaces(plot, o))
             {
@@ -44,11 +44,11 @@ namespace Stabby.World
             return true;
         }
 
-        bool PlotFitsTown(TownPlan plan, in ObjectInstance o, ref FeatureEdit plot)
+        bool PlotFitsTown(TownPlan plan, in PlotFit fit, ref FeatureEdit plot)
         {
+            if (plot.Ay < fit.Least || plot.Ay > fit.Most) return false;
             plot.T = Math.Min(plot.T, LaneRoom(plan, plot));
-            PlotRange(plan, plot, o, out float least, out float most);
-            return plot.Ay >= least && plot.Ay <= most && PlotStands(plot);
+            return PlotStands(plot);
         }
 
         bool SeatedLevel(in ObjectInstance o)
@@ -191,49 +191,55 @@ namespace Stabby.World
             return room;
         }
 
+        struct PlotFit
+        {
+            public float Lo, Hi, Least, Most;
+        }
+
         struct PlotSeat
         {
-            public int Member, Front, Group;
+            public int Front, Group;
             public FeatureEdit Plot, Sited;
             public float Least, Most;
-            public bool Grown, Terraced, Alone;
+            public bool Seated, Grown, Terraced, Alone;
         }
 
         FeatureEdit[] BuildingPlots(TownPlan plan)
         {
-            var held = new List<PlotSeat>();
-            for (int i = 0; i < plan.Members.Count; i++)
+            var held = new PlotSeat[plan.Members.Count];
+            for (int i = 0; i < held.Length; i++)
             {
+                held[i].Group = i;
                 var o = plan.Members[i];
-                if (!Plotted(o.Def) || !SeatPlot(o, out var plot, plan: plan)) continue;
-                SeatRange(detail, cm, seats[o.Def], o, out float lo, out float hi);
+                if (!Plotted(o.Def) || !SeatPlot(o, out var plot, out var fit, plan: plan)) continue;
                 RealDoorRange(plan, plot, o, out float least, out float most);
                 Rotate(o, 0, 0, 1, out float fx, out _, out float fz);
                 var s = PadSide.Of(plot, 0);
                 int sited = plan.Terraces.FindIndex(e => e.PadGap(o.X, o.Z, out _) <= 0f);
-                least = Math.Max(least, hi - PadCapM + PlotCapSlackM);
-                most = Math.Min(most, lo + PadCapM - PlotCapSlackM);
-                held.Add(new PlotSeat
+                least = Math.Max(least, fit.Hi - PadCapM + PlotCapSlackM);
+                most = Math.Min(most, fit.Lo + PadCapM - PlotCapSlackM);
+                held[i] = new PlotSeat
                 {
-                    Member = i, Front = s.Ox * fx + s.Oz * fz > 0f ? 0 : 1, Group = held.Count, Plot = plot, Sited = sited < 0 ? plot : plan.Terraces[sited], Grown = hi - lo > EdgeRule.WorkM, Terraced = sited >= 0,
+                    Seated = true, Front = s.Ox * fx + s.Oz * fz > 0f ? 0 : 1, Group = i, Plot = plot, Sited = sited < 0 ? plot : plan.Terraces[sited], Grown = fit.Hi - fit.Lo > EdgeRule.WorkM, Terraced = sited >= 0,
                     Least = least, Most = most,
-                });
+                };
             }
             ShareLevels(held);
-            var level = held.ToArray();
+            var level = (PlotSeat[])held.Clone();
             var plots = new List<FeatureEdit>();
             for (bool settled = false; !settled;)
             {
                 settled = true;
                 plots.Clear();
-                for (int i = 0; i < held.Count; i++) held[i] = level[i];
-                for (int i = 0; i < held.Count; i++)
+                Array.Copy(level, held, held.Length);
+                for (int i = 0; i < held.Length; i++)
                     if (held[i].Grown) GrowPlot(plan, held, i);
-                for (int i = 0; i < held.Count; i++)
+                for (int i = 0; i < held.Length; i++)
                 {
+                    if (!held[i].Seated) continue;
                     var plot = held[i].Plot;
                     FitEdge(plan, held, i, ref plot);
-                    if (level[i].Alone ? level[i].Terraced && plot.T >= PadWallM : plot.Ay >= held[i].Least && plot.Ay <= held[i].Most && PlotStands(plot) && DoorsReach(plan, plot, plan.Members[held[i].Member])) plots.Add(plot);
+                    if (level[i].Alone ? level[i].Terraced && plot.T >= PadWallM : plot.Ay >= held[i].Least && plot.Ay <= held[i].Most && PlotStands(plot) && DoorsReach(plan, plot, plan.Members[i])) plots.Add(plot);
                     else if (!level[i].Alone)
                     {
                         level[i].Plot = level[i].Sited;
@@ -271,14 +277,15 @@ namespace Stabby.World
             }
         }
 
-        static void ShareLevels(List<PlotSeat> held)
+        static void ShareLevels(PlotSeat[] held)
         {
             var pairs = new List<(float gap, int a, int b)>();
-            for (int a = 0; a < held.Count; a++)
-                for (int b = a + 1; b < held.Count; b++)
+            for (int a = 0; a < held.Length; a++)
+                for (int b = a + 1; b < held.Length; b++)
                 {
+                    if (!held[a].Seated || !held[b].Seated || !(held[a].Grown || held[b].Grown)) continue;
                     float step = Math.Abs(held[a].Plot.Ay - held[b].Plot.Ay);
-                    if ((held[a].Grown || held[b].Grown) && step <= PlotShareM && RectGap(held[a].Plot, held[b].Plot) <= 2f * PlotJoinM) pairs.Add((step, a, b));
+                    if (step <= PlotShareM && RectGap(held[a].Plot, held[b].Plot, 2f * PlotJoinM) <= 2f * PlotJoinM) pairs.Add((step, a, b));
                 }
             pairs.Sort((x, y) => x.gap != y.gap ? x.gap.CompareTo(y.gap) : x.a != y.a ? x.a.CompareTo(y.a) : x.b.CompareTo(y.b));
             foreach (var (_, a, b) in pairs)
@@ -296,38 +303,34 @@ namespace Stabby.World
                 }
                 if (least > most || hi - lo > PlotShareM) continue;
                 float level = Math.Max(least, Math.Min(most, 0.5f * (lo + hi)));
-                for (int k = 0; k < held.Count; k++)
+                for (int k = 0; k < held.Length; k++)
                 {
-                    var h = held[k];
-                    if (h.Group != ga && h.Group != gb) continue;
-                    h.Group = ga;
-                    h.Grown = true;
-                    h.Plot.Ay = h.Plot.By = level;
-                    held[k] = h;
+                    if (held[k].Group != ga && held[k].Group != gb) continue;
+                    held[k].Group = ga;
+                    held[k].Grown = true;
+                    held[k].Plot.Ay = held[k].Plot.By = level;
                 }
             }
         }
 
-        void GrowPlot(TownPlan plan, List<PlotSeat> held, int i)
+        void GrowPlot(TownPlan plan, PlotSeat[] held, int i)
         {
-            var h = held[i];
             int open = 15;
             for (float grown = PlotGrowM; grown <= PlotJoinM && open != 0; grown += PlotGrowM)
                 for (int side = 0; side < 4; side++)
                 {
                     if ((open & 1 << side) == 0) continue;
-                    var wider = Widened(h.Plot, side, PlotGrowM);
-                    if ((side == h.Front && grown > PlotPorchM) || (grown > PlotYardM && !Joins(held, i, side)) || !PlotRoom(plan, held, i, h.Plot, wider, side)) { open &= ~(1 << side); continue; }
-                    h.Plot = wider;
-                    held[i] = h;
+                    var wider = Widened(held[i].Plot, side, PlotGrowM);
+                    if ((side == held[i].Front && grown > PlotPorchM) || (grown > PlotYardM && !Joins(held, i, side)) || !PlotRoom(plan, held, i, wider, side)) { open &= ~(1 << side); continue; }
+                    held[i].Plot = wider;
                 }
         }
 
-        static bool Joins(List<PlotSeat> held, int i, int side)
+        static bool Joins(PlotSeat[] held, int i, int side)
         {
             var s = PadSide.Of(held[i].Plot, side);
-            for (int q = 0; q < held.Count; q++)
-                if (q != i && held[q].Group == held[i].Group && Facing(s, held[i].Plot, held[q].Plot) && RectGap(held[i].Plot, held[q].Plot) > 0f) return true;
+            for (int q = 0; q < held.Length; q++)
+                if (q != i && held[q].Group == held[i].Group && Facing(s, held[i].Plot, held[q].Plot) && RectGap(held[i].Plot, held[q].Plot, 0f) > 0f) return true;
             return false;
         }
 
@@ -346,30 +349,26 @@ namespace Stabby.World
             return plot;
         }
 
-        bool PlotRoom(TownPlan plan, List<PlotSeat> held, int i, in FeatureEdit was, in FeatureEdit plot, int side)
+        bool PlotRoom(TownPlan plan, PlotSeat[] held, int i, in FeatureEdit plot, int side)
         {
-            var o = plan.Members[held[i].Member];
-            if (LaneRoom(plan, plot) < PlotEdgeM) return false;
-            if (!DoorsReach(plan, plot, o)) return false;
             var s = PadSide.Of(plot, side);
             for (int k = 0; k <= 4; k++)
             {
                 float t = s.Lo + (s.Hi - s.Lo) * 0.25f * k, x = s.X(s.Reach + PadWallM, t), z = s.Z(s.Reach + PadWallM, t);
                 if (Math.Abs(GroundAt(detail, cm, x, z) - plot.Ay) > PadCapM - PlotCapSlackM || plan.InsideGap(x, z) < PlotEdgeM || plan.SquareGap(x, z) < 0f) return false;
             }
-            for (int k = 0; k < plan.Members.Count; k++)
+            for (int k = 0; k < held.Length; k++)
             {
+                if (k == i) continue;
                 var m = plan.Members[k];
-                if (k == held[i].Member) continue;
-                int q = held.FindIndex(e => e.Member == k);
-                if (q < 0 || held[q].Group != held[i].Group)
+                if (held[k].Group != held[i].Group)
                 {
                     if (plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size < PlotEdgeM) return false;
-                    if (q >= 0 && RectGap(plot, held[q].Plot) < 2f * PlotEdgeM) return false;
+                    if (held[k].Seated && RectGap(plot, held[k].Plot, 2f * PlotEdgeM) < 2f * PlotEdgeM) return false;
                 }
-                else if (RectGap(was, held[q].Plot) <= 0f && RectGap(plot, held[q].Plot) <= 0f && Facing(s, plot, held[q].Plot)) return false;
+                else if (Facing(s, plot, held[k].Plot) && RectGap(held[i].Plot, held[k].Plot, 0f) <= 0f && RectGap(plot, held[k].Plot, 0f) <= 0f) return false;
             }
-            return true;
+            return LaneRoom(plan, plot) >= PlotEdgeM && DoorsReach(plan, plot, plan.Members[i]);
         }
 
         static bool Facing(in PadSide s, in FeatureEdit plot, in FeatureEdit other)
@@ -387,16 +386,22 @@ namespace Stabby.World
             return gap - TownWallHalf(m.Def, m.Size);
         }
 
-        void FitEdge(TownPlan plan, List<PlotSeat> held, int i, ref FeatureEdit plot)
+        void FitEdge(TownPlan plan, PlotSeat[] held, int i, ref FeatureEdit plot)
         {
-            for (int k = 0; k < plan.Members.Count; k++)
+            for (int k = 0; k < held.Length; k++)
             {
-                if (k == held[i].Member || held.Exists(e => e.Member == k && e.Group == held[i].Group)) continue;
-                var m = plan.Members[k];
-                plot.T = Math.Min(plot.T, MemberGap(plot, m));
+                if (held[k].Group == held[i].Group) continue;
+                plot.T = Math.Min(plot.T, MemberGap(plot, plan.Members[k]));
+                if (held[k].Seated) plot.T = Math.Min(plot.T, RectGap(plot, held[k].Plot, plot.T));
             }
-            foreach (var h in held)
-                if (h.Member != held[i].Member && h.Group != held[i].Group) plot.T = Math.Min(plot.T, RectGap(plot, h.Plot));
+        }
+
+        static float PadReach(in FeatureEdit e) => 0.5f * (float)Math.Sqrt((e.Bx - e.Ax) * (e.Bx - e.Ax) + (e.Bz - e.Az) * (e.Bz - e.Az) + 4f * e.W * e.W) + PadRoundM;
+
+        static float RectGap(in FeatureEdit a, in FeatureEdit b, float within)
+        {
+            float dx = 0.5f * (b.Ax + b.Bx - a.Ax - a.Bx), dz = 0.5f * (b.Az + b.Bz - a.Az - a.Bz), apart = (float)Math.Sqrt(dx * dx + dz * dz) - PadReach(a) - PadReach(b);
+            return apart > within ? apart : RectGap(a, b);
         }
 
         public static float RectGap(in FeatureEdit a, in FeatureEdit b)
