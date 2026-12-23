@@ -77,7 +77,7 @@ namespace Stabby.World
         {
             if (mass == null || w.Sketch.Cliff == null) return;
             var r = Rng.Stream(w.Config.Seed, "stone-faces");
-            int n = w.Config.Size, m = Features.MarginCells + 1, most = (int)Math.Ceiling(FaceMaxM / StepM);
+            int n = w.Config.Size, m = Features.EdgeCells + 1, most = (int)Math.Ceiling(FaceMaxM / StepM);
             float cm = w.Config.CellMeters, full = Math.Max(MinWidthM, WidthCells * cm), run = Math.Max(FaceRunM, cm);
             var keep = new bool[n * n];
             var seeds = new List<(float score, int i, float lo, float hi)>();
@@ -335,7 +335,7 @@ namespace Stabby.World
 
         static bool Fits(GeneratedWorld w, TerrainDetail detail, FeatureEdit e, List<FeatureEdit> list, int before)
         {
-            float edge = Features.MarginCells * w.Config.CellMeters, far = (w.Config.Size - 1) * w.Config.CellMeters - edge;
+            float edge = Features.EdgeCells * w.Config.CellMeters, far = (w.Config.Size - 1) * w.Config.CellMeters - edge;
             if (e.MinX < edge || e.MinZ < edge || e.MaxX > far || e.MaxZ > far) return false;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
