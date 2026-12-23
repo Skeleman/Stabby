@@ -804,48 +804,33 @@ namespace Stabby.World
             float best = RoadSideReachM * RoadSideReachM;
             rx = x; rz = z;
             bool any = false;
-            int a = Math.Max(0, (int)Math.Floor((x - RoadSideReachM) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + RoadSideReachM) / cm));
-            int c = Math.Max(0, (int)Math.Floor((z - RoadSideReachM) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + RoadSideReachM) / cm));
-            for (int gz = c; gz <= d; gz++)
-                for (int gx = a; gx <= b; gx++)
-                {
-                    int i = gz * n + gx;
-                    for (int k = roadStart[i]; k < roadStart[i + 1]; k++)
-                    {
-                        var s = segs[roadItems[k]];
-                        if (s.Kind == RoadSegment.Tunnel) continue;
-                        float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, l2 = dx * dx + dz * dz;
-                        float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((x - s.X0) * dx + (z - s.Z0) * dz) / l2)) : 0f;
-                        float px = s.X0 + t * dx, pz = s.Z0 + t * dz, d2 = (px - x) * (px - x) + (pz - z) * (pz - z);
-                        if (d2 < best) { best = d2; rx = px; rz = pz; any = true; }
-                    }
-                }
+            foreach (int k in RoadsNear(x, z, RoadSideReachM))
+            {
+                var s = segs[k];
+                if (s.Kind == RoadSegment.Tunnel) continue;
+                float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, l2 = dx * dx + dz * dz;
+                float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((x - s.X0) * dx + (z - s.Z0) * dz) / l2)) : 0f;
+                float px = s.X0 + t * dx, pz = s.Z0 + t * dz, d2 = (px - x) * (px - x) + (pz - z) * (pz - z);
+                if (d2 < best) { best = d2; rx = px; rz = pz; any = true; }
+            }
             return any ? (float)Math.Sqrt(best) : float.MaxValue;
         }
 
         public bool OnRoad(float x, float z, float r)
         {
             var segs = builder.Roads();
-            float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM;
-            int a = Math.Max(0, (int)Math.Floor((x - reach) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((x + reach) / cm));
-            int c = Math.Max(0, (int)Math.Floor((z - reach) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((z + reach) / cm));
-            for (int gz = c; gz <= d; gz++)
-                for (int gx = a; gx <= b; gx++)
+            foreach (int k in RoadsNear(x, z, r + RoadClearM))
+            {
+                var s = segs[k];
+                float g = s.HalfWidth + r + RoadClearM;
+                if (s.Kind == RoadSegment.Tunnel)
                 {
-                    int i = gz * n + gx;
-                    for (int k = roadStart[i]; k < roadStart[i + 1]; k++)
-                    {
-                        var s = segs[roadItems[k]];
-                        float g = s.HalfWidth + r + RoadClearM;
-                        if (s.Kind == RoadSegment.Tunnel)
-                        {
-                            float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, l = (float)Math.Sqrt(dx * dx + dz * dz), f = l > TunnelStubM ? TunnelStubM / l : 1f;
-                            if (PointSegment2(x, z, s.X0, s.Z0, s.X0 + dx * f, s.Z0 + dz * f) < g * g || PointSegment2(x, z, s.X1, s.Z1, s.X1 - dx * f, s.Z1 - dz * f) < g * g) return true;
-                            continue;
-                        }
-                        if (PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < g * g) return true;
-                    }
+                    float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, l = (float)Math.Sqrt(dx * dx + dz * dz), f = l > TunnelStubM ? TunnelStubM / l : 1f;
+                    if (PointSegment2(x, z, s.X0, s.Z0, s.X0 + dx * f, s.Z0 + dz * f) < g * g || PointSegment2(x, z, s.X1, s.Z1, s.X1 - dx * f, s.Z1 - dz * f) < g * g) return true;
+                    continue;
                 }
+                if (PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < g * g) return true;
+            }
             return false;
         }
 
@@ -1392,33 +1377,16 @@ namespace Stabby.World
             px.Clear(); px.AddRange(sx); pz.Clear(); pz.AddRange(sz);
         }
 
+        static MetreBox RoadBox(in RoadSegment s) => new MetreBox { X0 = Math.Min(s.X0, s.X1) - s.HalfWidth, Z0 = Math.Min(s.Z0, s.Z1) - s.HalfWidth, X1 = Math.Max(s.X0, s.X1) + s.HalfWidth, Z1 = Math.Max(s.Z0, s.Z1) + s.HalfWidth };
+
         void IndexRoads(RoadSegment[] segs)
         {
-            var start = new int[n * n + 1];
-            int[] items = null;
-            for (int pass = 0; pass < 2; pass++)
-            {
-                var fill = pass == 1 ? start : null;
-                if (pass == 1) items = new int[start[n * n]];
-                for (int k = 0; k < segs.Length; k++)
-                {
-                    var s = segs[k];
-                    int a = Math.Max(0, (int)Math.Floor((Math.Min(s.X0, s.X1) - s.HalfWidth) / cm)), b = Math.Min(n - 1, (int)Math.Ceiling((Math.Max(s.X0, s.X1) + s.HalfWidth) / cm));
-                    int c = Math.Max(0, (int)Math.Floor((Math.Min(s.Z0, s.Z1) - s.HalfWidth) / cm)), d = Math.Min(n - 1, (int)Math.Ceiling((Math.Max(s.Z0, s.Z1) + s.HalfWidth) / cm));
-                    for (int gz = c; gz <= d; gz++)
-                        for (int gx = a; gx <= b; gx++)
-                        {
-                            int i = gz * n + gx;
-                            if (fill == null) start[i + 1]++;
-                            else items[fill[i]++] = k;
-                        }
-                }
-                if (pass == 0) for (int i = 1; i <= n * n; i++) start[i] += start[i - 1];
-                else { for (int i = n * n; i > 0; i--) start[i] = start[i - 1]; start[0] = 0; }
-            }
+            MetreBins.Build(segs.Length, k => RoadBox(segs[k]), EditGrid.CellsAcross(worldM), out var start, out var items);
             roadStart = start;
             roadItems = items;
         }
+
+        BinIds RoadsNear(float x, float z, float r) => new BinIds(roadStart, roadItems, EditGrid.CellsAcross(worldM), x - r, z - r, x + r, z + r);
 
         internal static float PointSegment2(float x, float z, float ax, float az, float bx, float bz)
         {

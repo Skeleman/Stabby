@@ -257,11 +257,10 @@ namespace Stabby.World
                 float t = t0 + (t1 - t0) * a / 2f, x = run.Ax + run.Ux * t + ox * off, z = run.Az + run.Uz * t + oz * off;
                 int gx = (int)Math.Floor(x / cm), gz = (int)Math.Floor(z / cm);
                 if (gx < 0 || gz < 0 || gx >= n || gz >= n) return true;
-                int i = gz * n + gx;
-                for (int j = roadStart[i]; j < roadStart[i + 1]; j++)
+                foreach (int j in RoadsNear(x, z, 0f))
                 {
-                    if (roadItems[j] == k) continue;
-                    var o = segs[roadItems[j]];
+                    if (j == k) continue;
+                    var o = segs[j];
                     if (PointSegment2(x, z, o.X0, o.Z0, o.X1, o.Z1) < o.HalfWidth * o.HalfWidth) return true;
                 }
             }
