@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Stabby.Content;
 using Stabby.World;
 using Xunit;
 
@@ -69,6 +70,28 @@ public class ReliefMeshTests
         }
         Assert.True(most < 1f, $"the relief jumps {most:F2} m within 0.25 m of wall");
         if (layering == 0f) Assert.True(bump > 1f, $"massive rock lost its blocks, at most {bump:F2} m");
+        if (layering == 0f) foreach (var id in new[] { "granite-pluton", "flood-basalt" }) KeepsItsDepth(id, lie);
+    }
+
+    static void KeepsItsDepth(string id, in Lie lie)
+    {
+        var lib = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)).Geology;
+        int f = lib.Formations.FindIndex(q => q.Id == id) * RockRelief.FormationFloats;
+        var rock = RockDescriptor.Fractures(lib).AsSpan(f, RockRelief.FormationFloats).ToArray();
+        double sum = 0, authored = 0;
+        for (int body = 0; body < 40; body++)
+            for (int t = 0; t < 12; t++)
+            {
+                var e = RockRelief.Edit(World, body, rock, new float[16], 0f, 8f * t, 8f, 8f * t + 8f, 0.5f);
+                for (float y = 0.5f; y < 90f; y += 1.7f)
+                {
+                    float at = RockRelief.At(e, 4f, y, 8f * t + 4f, lie, 0f);
+                    sum += at * at;
+                    authored += e.Above * e.Above;
+                }
+            }
+        double kept = Math.Sqrt(sum / authored);
+        Assert.True(kept > 1f / 3f, $"{id} walls stand {kept:F2} of their authored block depth out or in");
     }
 
     [Fact]
@@ -203,8 +226,9 @@ public class ReliefMeshTests
         var ground = new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Rock = rock };
         var b = Mesh(grade, 1f, 1, 1, world, rock);
         int moved = 0, apart = 0;
-        for (int v = 0; v < b.Verts.Count; v += 6)
+        foreach (int corner in b.Tris.Distinct())
         {
+            int v = 6 * corner;
             float x = b.Verts[v], y = b.Verts[v + 1], z = b.Verts[v + 2];
             int i = (int)Math.Floor(x), j = (int)Math.Floor(y), k = (int)Math.Floor(z), solid = 0;
             var tile = new ReliefTile();
