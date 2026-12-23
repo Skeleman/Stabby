@@ -168,7 +168,7 @@ namespace Stabby.Game
                 GameWorkers.Frame(ms);
                 if (GameStatus.TerrainBuilt && ms > GameStatus.WorstPlayMs) GameStatus.WorstPlayMs = ms;
                 int gc = System.GC.CollectionCount(0);
-                if (GameStatus.WorldReady && ms > 250f) Hitch(ms, gc - lastGc);
+                if (ms > (GameStatus.WorldReady ? 250f : 500f)) Hitch(ms, gc - lastGc);
                 lastGc = gc;
             }
         }
