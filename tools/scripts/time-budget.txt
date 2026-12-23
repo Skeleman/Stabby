@@ -104,7 +104,6 @@ test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads th
 test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on a small dry world
 test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebuilds a small authored world's object field and filters every road chunk
 test WorldTests.AuthoredEditsAreHonoured 5 builds an island sandbox with an authored region and town and checks they survive
-test WorldTests.DryHillsGrowRimLips 15 checks the rim lips of the authored dry hills
 test WaterQueryTests.SamplesEachLiquidKind 6 samples each liquid kind on small authored worlds
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test WaterQueryTests.SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon 3 builds the plume texture from the sea mouths of the authored cliff isle
