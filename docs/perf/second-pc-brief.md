@@ -38,6 +38,7 @@ Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the en
 
 ## 3. Traversal hitches
 - One 3 to 5 minute run across the map at sprint (towns, forest, cliffs, rivers). Record with PresentMon and list every frame over 33 ms with where it happened (rough position or landmark). Note whether hitches come when new terrain or towns stream in.
+- To see what the main thread waited for in a long frame (`Hitch` in the player log), start `dotnet run --no-build -c Release --project tools/Stabby.Cli -- thread-trace --log <file> --minutes 5` first, then the game with `-logFile <file>` (the same full path for both). For each frame of 0.5 s or more it prints how long the main thread was suspended (a garbage collection), waited for a lock or a handle (waiting for the graphics thread counts as one), or was ready without a core, and which threads had no core meanwhile. A worker that gets a core after 4 to 5 s without one was rescued by Windows (`priority 15`, which can fall between two samples). `gc 0` in the `Hitch` line does not rule out a collection: one that gives up is not counted.
 
 ## 4. LAN multiplayer
 - Follow README "Two machines on a LAN".
