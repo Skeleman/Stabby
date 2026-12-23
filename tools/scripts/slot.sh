@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-alone=0; [ "$1" = --alone ] && { alone=1; shift; }
-[ $# = 0 ] && { echo "usage: slot.sh [--alone] <command...>  (runs a heavy command in a check slot; --alone waits until no slot is held)"; exit 2; }
+alone=0; case "$1" in --alone=frame|--alone=gpu) alone=1; shift ;; --alone*) set -- ;; esac
+[ $# = 0 ] && { echo "usage: slot.sh [--alone=frame|--alone=gpu] <command...>  (runs a heavy command in a check slot; --alone waits until no slot is held and holds later jobs back, so it is only for frame time and GPU timing; pictures, tests and the CPU time of a .NET run go in a plain slot)"; exit 2; }
 [ -n "$STABBY_SLOT" ] && exec "$@"
 . "$(dirname "$0")/env.sh"
 say() { echo "$*" >&2; }
-common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; merge=$alone; mode=adhoc; [ $alone = 1 ] && mode=alone
+common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; merge=0; mode=adhoc; [ $alone = 1 ] && mode=alone
 case " ${*,,} " in *capture*) kind=capture ;; *bake*) kind=bake ;; *" test "*--filter*) kind=$mode-test-filter ;; *" test "*) kind=$mode-test ;; *sweep*) kind=$mode-sweep ;; *) kind=$mode ;; esac; kind=${STABBY_JOB_KIND:-$kind}
 detail() {
   local a was="" out="" name=""; set -f
@@ -27,7 +27,7 @@ log="$lock/out.log"; : > "$log"; hf="$common/stabby-hang.$BASHPID"; rm -f "$hf"
 STABBY_SLOT=1 DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5} "$@" <&0 > >(tee -a "$log") 2> >(tee -a "$log" >&2) & HANG_CHILD=$!
 hang_guard "$hf" "$log" & hg=$!
 wait $HANG_CHILD; rc=$?; why=""
-if [ -f "$hf" ]; then wait $hg; why=hang; say "slot: hang, $(cat "$hf"), stopped the job"; rc=${rc/#0/1}; else kill $hg 2> /dev/null; sleep 0.3; fi
+if [ -f "$hf" ]; then wait $hg; read -r why < "$hf"; why=${why%%,*}; say "slot: $(cat "$hf"), stopped the job"; rc=${rc/#0/1}; else kill $hg 2> /dev/null; sleep 0.3; fi
 [ $rc -ge 128 ] && [ -z "$why" ] && why=killed
 cls=$([ $rc = 0 ] || fail_class 1 "$why" "$log")
 row $((t0 - t_wait)) $((SECONDS - t0)) $([ $rc = 0 ] && echo 0 || echo 1) "$([ $rc = 0 ] || echo "${why:+$why }$name")" "$cls"
