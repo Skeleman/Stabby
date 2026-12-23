@@ -18,14 +18,14 @@ public class WorldTests
         new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
 
     [Fact]
-    public void DryHillsPlaceOverhangsAndCaves()
+    public void DryHillsGrowRimLipsOverhangsAndCaves()
     {
-        var edits = Mini.DryHills.All.SelectMany(p => p.Edits).ToArray();
-        Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Lip);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.CaveRoom);
+        foreach (var (what, has) in new (string, Func<FeatureEdit, bool>)[]
+        {
+            ("added rock", e => e.Kind == FeatureEdit.Add), ("a rim lip", e => e.Shape == FeatureEdit.Lip), ("an overhang", e => e.Shape == FeatureEdit.Overhang),
+            ("a cave", e => e.Shape == FeatureEdit.Cave), ("a cave room", e => e.Shape == FeatureEdit.CaveRoom),
+        })
+            Mini.DryHills.Natural(what, p => p.Edits.Any(has));
     }
 
     static (int Windward, int Lee, double WindMm, double LeeMm) RainShadow(GeneratedWorld w)

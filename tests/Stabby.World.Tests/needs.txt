@@ -1,14 +1,5 @@
-DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures placed:14@256
-DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries placed:13@256
-GroundBakeTests.AdoptedCachesPlaceTheSameObjects ground:13@256
-GroundBakeTests.CorruptChunksOrGroundAreRejected ground:13@256
-GroundBakeTests.CorruptPackedChunkFallsBackToLivePlacement ground:13@256
-GroundBakeTests.LoadedWorldReadyToPlaceMatchesTheHost placed:13@256
-GroundBakeTests.PlayLoadRunsNoGenerationStage placed:13@256
-GroundBakeTests.StoredGroundMatchesTheLiveStage placed:13@256
-ObjectTests.CenotesDropToWalkablePools placed:2@1024
-OutputPinTests.DefaultWorldMatchesPinnedFingerprint placed:13@256
-RoadTests.RoadTunnelsAreWalkableAndMeetTheirRoads placed:3@1024
-TestWorldsTests.CachedWorldsMatchFresh ground:4@256 placed:13@256
+OutputPinTests.DefaultWorldMatchesPinnedFingerprint ground:13@256
+ScenarioTests.ScenarioHolds*6 ground:13@256
+TestWorldsTests.CachedWorldsMatchFresh placed:13@128
 TestWorldsTests.PlacedWorldsMatchFresh placed:13@256
 WorldGuardTests.SharedWorldsAreUnchanged ground:13@256

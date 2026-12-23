@@ -7,17 +7,29 @@ ps_reap="$ps_ours"'
 foreach ($l in Get-Content $env:STABBY_ARG) { $id, $name = $l -split " "
   $p = Get-CimInstance Win32_Process -Filter ("ProcessId=" + $id)
   if ((Ours $p $re) -and $p.Name -eq $name) { Stop-Process -Id $id -Force; $name + " " + $id } }'
-ps_record="$ps_ours"'
-$a = @($env:STABBY_ARG -split " " | Where-Object { $_ } | ForEach-Object { [int]$_ }); $cpu = [long]0; $mem = [long]0; $priv = [long]0; $at = @{}; $kids = @{}; $seen = @{ $a[1] = 1 }
+ps_walk='
+$a = @(); $at = @{}; $kids = @{}; $msys = @{}
+foreach ($w in $env:STABBY_ARG -split " ") { if ($w -match "^(\d+):(\d+)$") { $msys[[int]$matches[1]] = @($msys[[int]$matches[1]] | Where-Object { $_ }) + [int]$matches[2] } elseif ($w) { $a += [int]$w } }
 foreach ($p in Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,KernelModeTime,UserModeTime,WorkingSetSize,PrivatePageCount,CreationDate,Priority) {
   $at[[int]$p.ProcessId] = $p; $kids[[int]$p.ParentProcessId] = @($kids[[int]$p.ParentProcessId]) + $p }
-$todo = @($a | Select-Object -Skip 2)
-while ($todo.Count) { $next = @(); foreach ($i in $todo) { $p = $at[$i]; if ($p -and -not $seen[$i]) {
-  $seen[$i] = 1; $cpu += [long](($p.KernelModeTime + $p.UserModeTime) / 10000); $mem += [long]$p.WorkingSetSize; $priv += [long]$p.PrivatePageCount
-  if ($a[0] -and $p.Priority -eq 8) { try { (Get-Process -Id $i -ErrorAction Stop).PriorityClass = "BelowNormal" } catch { } }
-  if (Ours $p $re) { [string]$i + " " + $p.Name }
-  foreach ($k in $kids[$i]) { if ($k -and $k.CreationDate -ge $p.CreationDate) { $next += [int]$k.ProcessId } } } }; $todo = $next }
+function Walk($todo, $seen) { while ($todo.Count) { $next = @(); foreach ($i in $todo) { if (-not $seen[$i]) { $seen[$i] = 1; $p = $at[$i]; $p; foreach ($k in $msys[$i]) { $next += $k }
+  foreach ($k in $kids[$i]) { if ($p -and $k -and $k.CreationDate -ge $p.CreationDate) { $next += [int]$k.ProcessId } } } }; $todo = $next } }'
+ps_record="$ps_ours$ps_walk"'
+$cpu = [long]0; $mem = [long]0; $priv = [long]0
+foreach ($p in Walk @($a | Select-Object -Skip 2) @{ $a[1] = 1 } | Where-Object { $_ }) {
+  $cpu += [long](($p.KernelModeTime + $p.UserModeTime) / 10000); $mem += [long]$p.WorkingSetSize; $priv += [long]$p.PrivatePageCount
+  if ($a[0] -and $p.Priority -eq 8) { try { (Get-Process -Id $p.ProcessId -ErrorAction Stop).PriorityClass = "BelowNormal" } catch { } }
+  if (Ours $p $re) { [string]$p.ProcessId + " " + $p.Name } }
 "cpu " + $cpu; "mem " + $mem; "priv " + $priv'
+# Build servers stay, other jobs may be using them; so does tee, which ends with its writers
+ps_tree="$ps_walk"'
+$stay = @{}; foreach ($p in $at.Values) { if ($p.Name -match "^(tee|conhost|VBCSCompiler|Unity\.Licensing\.Client)\.exe$" -or ($p.Name -eq "dotnet.exe" -and $p.CommandLine -match "VBCSCompiler|/nodemode:")) { $stay[[int]$p.ProcessId] = 1 } }
+foreach ($p in Walk $a $stay | Where-Object { $_ }) { [string]$p.ProcessId + " " + $p.CreationDate.Ticks + " " + $p.Name }'
+ps_stop='$left = @(foreach ($l in $env:STABBY_ARG -split "\n") { $id, $at, $name = $l -split " ", 3
+  try { $p = Get-Process -Id $id -ErrorAction Stop; [void]$p.Handle; if ([math]::Abs($p.StartTime.Ticks - [long]$at) -lt 10) { $p } } catch { } })
+$end = (Get-Date).AddSeconds(5)
+while (($left = @($left | Where-Object { -not $_.HasExited })).Count -and (Get-Date) -lt $end) { Start-Sleep -Milliseconds 200 }
+foreach ($p in $left) { try { $p.Kill(); $p.ProcessName + " " + $p.Id } catch { } }'
 slog() { echo "$(date '+%F %T') $*" >> "$common/stabby-slot.log"; }
 reap() {
   [ -s "$1/pids" ] || return 0
@@ -25,19 +37,26 @@ reap() {
   [ -n "$gone" ] && say "lock: stopped processes of the stalled or dead check in $2: $gone"
   return 0
 }
-kin() {
+kin() { # kin <pid>: its Windows id, then the parent:child Windows ids of every MSYS process
   # An exec leaves its Windows parent dead, so a script's children are found by their MSYS parents
-  local d i p w out="" more=1; local -A up win in=([$1]=1)
-  for d in /proc/[0-9]*; do i=${d##*/}; { read -r p < "$d/ppid" && read -r w < "$d/winpid"; } 2> /dev/null && [ "$i" != "$2" ] && { up[$i]=$p; win[$i]=$w; }; done
-  while [ $more = 1 ]; do more=0; for i in "${!up[@]}"; do [ -z "${in[$i]}" ] && [ -n "${in[${up[$i]}]}" ] && { in[$i]=1; more=1; }; done; done
-  for i in "${!in[@]}"; do out+=" ${win[$i]}"; done; echo "$out"
+  local d i p w out; local -A up win
+  for d in /proc/[0-9]*; do i=${d##*/}; { read -r p < "$d/ppid" && read -r w < "$d/winpid"; } 2> /dev/null && { up[$i]=$p; win[$i]=$w; }; done
+  out=${win[$1]}; for i in "${!up[@]}"; do w=${win[${up[$i]}]}; [ -n "$w" ] && out+=" $w:${win[$i]}"; done; echo "$out"
+}
+stop_tree() { # stop_tree <pid>: scripts get TERM so their exit traps run, what is left after 5 s is stopped by id
+  local d w p list gone; [ "$(cat "/proc/$1/ppid" 2> /dev/null)" = $owner ] || return 1
+  list=$(procs "$ps_tree" "$ROOT" "$(kin "$1")")
+  for d in /proc/[0-9]*; do w=""; p=""; { read -r w < "$d/winpid"; read -r p < "$d/exename"; } 2> /dev/null; [[ "$p" == /usr/* && $'\n'$list == *$'\n'"$w "* ]] && kill ${d##*/} 2> /dev/null; done
+  gone=$(procs "$ps_stop" "$ROOT" "$list" | paste -sd, - | sed 's/,/, /g')
+  [ -n "$gone" ] && say "slot: stopped what the job left running: $gone"
+  return 0
 }
 record() {
   local me=$BASHPID rec pp op sl="" out c m v pk=0 vk=0 ref=-1 prog last=-1 sum=0 calm=1 t=$SECONDS nap thrash=$(( ${STABBY_TEST_HEAP_GB:-24} * 966367641 )); rec=$(cat /proc/$me/winpid); prog=$(date +%s)
   [ $merge = 1 ] && calm=0
   trap 'gate_off; kill $sl 2> /dev/null; exit 0' TERM
   while [ -d "$lock" ] && read -r pp < /proc/$me/ppid && [ "$pp" = $owner ] && read -r op _ < "$lock/owner" && [ "$op" = $owner ]; do
-    out=$(procs "$ps_record" "$ROOT" "$calm $rec$(kin $owner $me)"); c=$(sed -n 's/^cpu //p' <<< "$out"); m=$(sed -n 's/^mem //p' <<< "$out"); v=$(sed -n 's/^priv //p' <<< "$out")
+    out=$(procs "$ps_record" "$ROOT" "$calm $rec $(kin $owner)"); c=$(sed -n 's/^cpu //p' <<< "$out"); m=$(sed -n 's/^mem //p' <<< "$out"); v=$(sed -n 's/^priv //p' <<< "$out")
     [ -n "$v" ] && { echo "$v" > "$lock/priv"; [ "$v" -gt $vk ] && vk=$v && echo $vk > "$lock/cpeak"; }
     [ -n "$m" ] && { echo "$m" > "$lock/mem"; [ "$m" -gt $pk ] && pk=$m && echo $pk > "$lock/peak"; }
     [ -n "$c" ] && { [ $last -ge 0 ] && [ "$c" -gt $last ] && sum=$((sum + c - last)); last=$c; echo $sum $((SECONDS - t)) > "$lock/cpu"; }
@@ -48,13 +67,16 @@ record() {
     cover; nap=$((2 + (SECONDS - t) / 4)); sleep $((nap > 15 ? 15 : nap)) & sl=$!; wait $sl
   done
 }
-hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; none for STABBY_HANG_SEC fails as hang, stopping HANG_CHILD and recorded processes
-  local hf=$1 last="" sig idle=$SECONDS; shift
-  while sleep ${STABBY_HANG_POLL:-15} && [ -d "$lock" ]; do
-    sig=$(stat -c %s "$@" 2> /dev/null | paste -sd, -)
+hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; none for STABBY_HANG_SEC fails as hang, stopping HANG_CHILD and all it started, and recorded processes. A job whose slot another one freed is stopped too
+  local hf=$1 last="" sig idle=$SECONDS own lost=0; shift
+  while sleep ${STABBY_HANG_POLL:-15}; do
+    own=""; read -r own _ 2> /dev/null < "$lock/owner"; sig=$(stat -c %s "$@" 2> /dev/null | paste -sd, -)
+    if [ "$own" != $owner ]; then lost=$((lost + 1)); [ $lost = 1 ] && continue
+      [ -n "$HANG_CHILD" ] && { echo "another job freed its slot" > "$hf"; stop_tree "$HANG_CHILD"; }; return 0; fi
+    lost=0
     if [ "$sig" != "$last" ]; then last=$sig; idle=$SECONDS; touch "$lock/progress"
     elif [ $((SECONDS - idle)) -ge ${STABBY_HANG_SEC:-900} ]; then
-      { echo "no log output for $((SECONDS - idle)) s; $(snapshot "$lock")"; for f; do [ -s "$f" ] && echo "${f##*/}: $(tail -1 "$f" | tr -d '\r' | cut -c1-200)"; done; } > "$hf"; [ -n "$HANG_CHILD" ] && kill "$HANG_CHILD" 2> /dev/null; reap "$lock" "$ROOT"; return 0; fi
+      { echo "no log output for $((SECONDS - idle)) s; $(snapshot "$lock")"; for f; do [ -s "$f" ] && echo "${f##*/}: $(tail -1 "$f" | tr -d '\r' | cut -c1-200)"; done; } > "$hf"; [ -n "$HANG_CHILD" ] && { stop_tree "$HANG_CHILD" || kill "$HANG_CHILD" 2> /dev/null; }; reap "$lock" "$ROOT"; return 0; fi
   done
 }
 free_kb() {

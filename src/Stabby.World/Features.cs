@@ -1412,7 +1412,7 @@ namespace Stabby.World
         public const float ReferenceCellM = 45f;
         public const float CaveMinDrop = 30f, CaveRoof = 12f, CaveGrade = 0.18f, RoofSampleM = 4f;
         public const float CaveHollow = 1f - 1.25f * FeatureEdit.Blend, JoinBlend = 0.25f;
-        public const float LatticeStepM = 11.25f, MinRadiusSteps = 1.25f;
+        public const float LatticeStepM = WorldConfig.GameCellMeters, MinRadiusSteps = 1.25f;
 
         public static float Apply<TCols, TEdits>(TCols columns, TEdits edits, float d, int i, int j, int k, float s) where TCols : struct, IColumnField where TEdits : struct, IEditList
         {

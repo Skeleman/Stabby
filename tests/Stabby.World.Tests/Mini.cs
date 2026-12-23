@@ -1,11 +1,12 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Stabby.Content;
 
 namespace Stabby.World.Tests;
 
 sealed class Mini
 {
-    public const int Tries = 4;
+    public const int Shared = 2, Tries = 4;
 
     public static readonly Mini Coast = new("coast", 96, DeltaCoast);
     public static readonly Mini Isle = new("isle", 96, CliffIsle);
@@ -15,12 +16,14 @@ sealed class Mini
     public static readonly Mini Fords = new("fords", 96, FordCoast);
     public static readonly Mini Cold = new("cold", 96, ColdPlain);
     public static readonly Mini DryHills = new("dry-hills", 128, CaveHills, 45f);
+    public static readonly Mini Seeded = new("seeded", 96, SeedSketch);
 
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
     public static readonly Mini HotCaves = Box("hot-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "steppe", 450f, 25f, 1f));
     public static readonly Mini ColdCaves = Box("cold-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "tundra", 1200f, -4f));
     public static readonly Mini Hotspot = Box("hotspot", Sandbox.VentSpanM, s => Sandbox.Vents(s));
+    public static readonly Mini Ridge = Box("ridge", Sandbox.RidgeSpanM, s => Sandbox.Ridge(s));
 
     public static readonly Mini Steps = Box("steps", Sandbox.TownSpanM, s => Sandbox.Town(8f, seed: s, ridgeM: 3f));
     public static readonly Mini Farm = Box("farm", Sandbox.TownSpanM, s => Sandbox.Town(seed: s));
@@ -42,7 +45,7 @@ sealed class Mini
 
     public GeneratedWorld Fresh(ulong seed = 1) => WorldBudget.Fresh(Cells, "mini", () => make(seed));
 
-    public GeneratedWorld Ground(ulong seed) => Once(ground, seed, s => WorldGuard.Record($"mini-{Name}-{s}", make(s)));
+    public GeneratedWorld Ground(ulong seed) => Once(ground, seed, s => Note("generate", s, Stopwatch.StartNew(), WorldGuard.Record($"mini-{Name}-{s}", make(s))));
 
     public TestWorlds.Natured Natural(ulong seed) => Once(natured, seed, Nature);
 
@@ -51,12 +54,14 @@ sealed class Mini
     T Once<T>(ConcurrentDictionary<ulong, Lazy<T>> all, ulong seed, Func<ulong, T> build) where T : class =>
         WorldBudget.Await(all.GetOrAdd(seed, s => new Lazy<T>(() => WorldBudget.Own(() => WorldBudget.Fresh(Cells, "mini", () => build(s))))));
 
+    T Note<T>(string what, ulong seed, Stopwatch clock, T v) => TestWorlds.Note(what, $"{Name}-{seed}", Cells, clock, v);
+
     public TestWorlds.Placed[] All
     {
         get
         {
-            var all = new TestWorlds.Placed[Tries];
-            Parallel.For(0, Tries, i => all[i] = At((ulong)i + 1));
+            var all = new TestWorlds.Placed[Shared];
+            Parallel.For(0, Shared, i => all[i] = At((ulong)i + 1));
             return all;
         }
     }
@@ -65,7 +70,17 @@ sealed class Mini
 
     public GeneratedWorld Ground(string what, Func<GeneratedWorld, bool> has) => First(Ground, what, has);
 
+    public TestWorlds.Natured Natural(string what, Func<TestWorlds.Natured, bool> has) => First(Natural, what, has);
+
     public TestWorlds.Placed With(string what, Func<TestWorlds.Placed, bool> has) => First(At, what, has);
+
+    public static (string Name, TestWorlds.Placed Place) Any(string what, Func<TestWorlds.Placed, bool> has, params Mini[] worlds)
+    {
+        for (ulong s = 1; s <= Tries; s++)
+            foreach (var m in worlds)
+                if (m.At(s) is var p && has(p)) return ($"{m.Name} {s}", p);
+        throw new PreconditionUnmet($"none of the {Tries} authored worlds {string.Join(", ", worlds.Select(m => m.Name))} has {what}");
+    }
 
     T First<T>(Func<ulong, T> at, string what, Func<T, bool> has)
     {
@@ -79,16 +94,17 @@ sealed class Mini
     TestWorlds.Natured Nature(ulong seed)
     {
         var w = Ground(seed);
+        var clock = Stopwatch.StartNew();
         var detail = new TerrainDetail(w);
-        return new TestWorlds.Natured { W = w, Detail = detail, Stage = Features.Natural(w, detail, Features.Rock(w, detail)), Seed = seed, Size = Cells };
+        return Note("natural", seed, clock, new TestWorlds.Natured { W = w, Detail = detail, Stage = Features.Natural(w, detail, Features.Rock(w, detail)), Seed = seed, Size = Cells });
     }
 
     TestWorlds.Placed Place(ulong seed)
     {
         var n = Natural(seed);
-        var (w, detail) = (n.W, n.Detail);
+        var (w, detail, clock) = (n.W, n.Detail, Stopwatch.StartNew());
         var edits = Features.Place(w, detail, n.Stage, out var graphs, out var sites, out var roads, out var pass);
-        return new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = Cells, pass = pass };
+        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = Cells, pass = pass });
     }
 
     static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null)
@@ -165,6 +181,8 @@ sealed class Mini
                 s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x * n, Y = y * n });
         });
     }
+
+    static GeneratedWorld SeedSketch(int n, ulong seed) => WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = n, CellMeters = 90f }, TestWorlds.Biomes, TestWorlds.Materials, null, WorldBudget.Step, TestWorlds.Objects, TestWorlds.Caves);
 
     static GeneratedWorld CaveHills(int n, ulong seed)
     {

@@ -17,7 +17,8 @@ namespace Stabby.World
 
     public static class LodStitch
     {
-        public const int StitchReachCells = 1, BorderReachCells = 3;
+        public const int StitchReachCells = 1, BorderReachCells = 3, SeenInts = 2 << SeenBits;
+        const int SeenBits = 11, RowBits = 3, Rows = 1 << RowBits;
 
         public static bool Target<TCols, TEdits>(TCols coarse, TEdits near, float s2, int x0, int z0, int i, int j, int k, float y, out StitchPoint p)
             where TCols : struct, IColumnField where TEdits : struct, IEditList
@@ -53,23 +54,49 @@ namespace Stabby.World
 
         public static bool OnBorder(NetsChunk c, int ci, int ck) => ci == CellOf(c.X0) || ci == CellOf(c.X0 + c.Cells) || ck == CellOf(c.Z0) || ck == CellOf(c.Z0 + c.Cells);
 
-        public static void Nearest<TCols, TEdits>(TCols coarse, TEdits near, float s2, int ci, int cj, int ck, int cell, ref StitchPoint p)
+        public static void Nearest<TCols, TEdits>(TCols coarse, TEdits near, Span<int> seen, float s2, int ci, int cj, int ck, int cell, ref StitchPoint p)
             where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
             if (Math.Abs(cell - cj) <= StitchReachCells) return;
             float r = SurfaceNets.CellReach + BorderReachCells, far = (BorderReachCells + 0.5f) * s2, best = far * far, x = (ci + 0.5f) * s2, y = (cj + 0.5f) * s2, z = (ck + 0.5f) * s2;
             var edits = new CellEdits<TEdits>(near, (ci - r) * s2, (ck - r) * s2, (ci + 1 + r) * s2, (ck + 1 + r) * s2);
             p = new StitchPoint { X = x, Y = y, Z = z, NY = 1f };
+            int from = cj - BorderReachCells, first = from >> RowBits, last = cj + BorderReachCells + 1 >> RowBits;
             for (int n = 1; n <= BorderReachCells && best > (n - 0.5f) * (n - 0.5f) * s2 * s2; n++)
                 for (int k = ck - n; k <= ck + n; k++)
                     for (int i = ci - n; i <= ci + n; i++)
                     {
-                        int at = SurfaceNets.CoarseVertex(coarse, edits, s2, i, cj, k, n, out float qx, out float qy, out float qz, out float nx, out float ny, out float nz);
+                        int any = 0, all = -1, off = 0;
+                        for (int q = 0; q < 4; q++)
+                        {
+                            int node = 0;
+                            for (int b = first; b <= last; b++) node |= Solid(coarse, edits, seen, s2, i + (q & 1), b, k + (q >> 1)) << (b - first) * Rows;
+                            any |= node;
+                            all &= node;
+                        }
+                        int cross = ((any | any >> 1) & ~(all & all >> 1)) >> (from & Rows - 1), below = cross << 31 - BorderReachCells, above = cross >> BorderReachCells;
+                        while (off <= n && below >= 0 && (above & 1) == 0) { off++; below <<= 1; above >>= 1; }
+                        if (off > n || Math.Max(off, Math.Max(Math.Abs(i - ci), Math.Abs(k - ck))) < n) continue;
+                        SurfaceNets.CrossingVertex(coarse, edits, s2, i, below < 0 ? cj - off : cj + off, k, out float qx, out float qy, out float qz, out float nx, out float ny, out float nz);
                         float d = (qx - x) * (qx - x) + (qy - y) * (qy - y) + (qz - z) * (qz - z);
-                        if (Math.Abs(at - cj) > n || d >= best) continue;
+                        if (d >= best) continue;
                         best = d;
                         p = new StitchPoint { X = qx, Y = qy, Z = qz, NX = nx, NY = ny, NZ = nz };
                     }
+        }
+
+        static int Solid<TCols, TEdits>(TCols coarse, TEdits edits, Span<int> seen, float s2, int i, int b, int k)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+        {
+            int key = int.MinValue | (b & 2047) << 20 | (k & 1023) << 10 | i & 1023, at = (int)((uint)key * 2654435769u >> 32 - SeenBits) * 2;
+            if (seen[at] == key) return seen[at + 1];
+            Span<float> d = stackalloc float[Rows], hole = stackalloc float[Rows], low = stackalloc float[Rows], kk = stackalloc float[Rows], cut = stackalloc float[Rows];
+            var l = Lie.Of(coarse.Height(i + 1, k), coarse.Height(i - 1, k), coarse.Height(i, k + 1), coarse.Height(i, k - 1), s2);
+            Features.EditColumn(edits, coarse.Height(i, k), l, i * s2, k * s2, s2, b * Rows, Rows, d, hole, low, kk, cut);
+            int bits = 0;
+            for (int t = 0; t < Rows; t++) if (d[t] > 0) bits |= 1 << t;
+            seen[at] = key;
+            return seen[at + 1] = bits;
         }
 
         public static void Close<TSeam, TCols, TEdits>(ref TSeam seam, NetsChunk c, int side, int from, int to, TCols coarse, TEdits near)

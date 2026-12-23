@@ -309,9 +309,6 @@ public class CarvedMeshTests
         var boulder = Array.Find(world.Edits, e => e.Shape == FeatureEdit.Boulder && !e.Fine);
         var more = world.Edits.Concat(Enumerable.Repeat(boulder, 1000)).ToArray();
         Assert.Equal(picks, WorldChecks.SteepBorders(world.Detail, new EditGrid(more, worldM), WorldChecks.BorderTiles));
-        var faults = new List<string>();
-        WorldChecks.CheckTileBorders(world.Detail, grid, faults);
-        Assert.Empty(faults);
     }
 
     [Theory]

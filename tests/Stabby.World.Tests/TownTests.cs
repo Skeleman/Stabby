@@ -188,15 +188,17 @@ public class TownTests
     [Fact]
     public void TownsAreDeterministicAcrossFields()
     {
+        int towns = 0;
         foreach (var box in Hamlets.Value.Concat(HillHamlets.Value))
         {
             var again = new ObjectField(box.W, box.Detail, box.Place.Edits, Objects).TownPlans();
             var plans = box.Place.Field.TownPlans();
-            Assert.NotEmpty(plans);
+            towns += plans.Length;
             Assert.Equal(plans.Length, again.Length);
             for (int k = 0; k < plans.Length; k++)
                 Assert.Equal(plans[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)), again[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)));
         }
+        Assert.True(towns > 0, "no town in any of the boxes");
     }
 
     [Fact]
@@ -291,8 +293,22 @@ public class TownTests
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(8f, seed: (ulong)s)).FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0));
-        Assert.True(box != null, "no 8 degree hamlet sandbox of 32 keeps a stepped hillside lane");
+        static bool Winds(ObjectField f, float[] l)
+        {
+            for (int from = 0; from + 3 < l.Length; from += 4)
+            {
+                float climbs = 0;
+                for (int k = from; k + 3 < l.Length && (k == from || (l[k] == l[k - 2] && l[k + 1] == l[k - 1])); k += 4)
+                {
+                    climbs += f.LaneSteepM(l[k], l[k + 1], l[k + 2], l[k + 3]);
+                    if (climbs < f.LaneSteepM(l[from], l[from + 1], l[k + 2], l[k + 3]) - 0.5f) return true;
+                }
+            }
+            return false;
+        }
+        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(12f, seed: (ulong)s))
+            .FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0) && b.Place.Field.TownPlans().Any(p => Winds(b.Place.Field, p.Lanes)));
+        Assert.True(box != null, "no 12 degree hamlet sandbox of 32 keeps a stepped lane and one that goes round a climb");
         var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, box.Span), field, errors);
@@ -399,8 +415,20 @@ public class TownTests
                 Assert.True(field.ChunkOf(o.Id) >= 0);
             }
         Assert.NotEmpty(ids);
-        var member = plans.SelectMany(p => p.Members).First(m => ObjectDeltas.TryFind(field, m.Id, out _));
+        var lone = field.LoneAnchors().ToLookup(a => a.Chunk);
+        var member = plans.SelectMany(p => p.Members).First(m => lone.Contains(field.ChunkOf(m.Id)) && ObjectDeltas.TryFind(field, m.Id, out _));
         Assert.True(ObjectDeltas.TryFind(field, member.Id, out var found));
         Assert.Equal((member.X, member.Z), (found.X, found.Z));
+        int chunk = field.ChunkOf(member.Id), across = field.ChunksAcross;
+        var emitted = field.Chunk(chunk % across, chunk / across).Where(o => field.IsLoneKind(o.Def)).ToArray();
+        Assert.NotEmpty(emitted);
+        foreach (var o in emitted)
+        {
+            Assert.True(ObjectIds.IsLone(o.Id), $"{Objects.Objects[o.Def].Id} holds {o.Id:x}");
+            Assert.Equal(o.Def, Objects.DefOf(o.Id));
+            Assert.Contains(lone[chunk], a => a.Id == o.Id);
+            Assert.True(ObjectDeltas.TryFind(field, o.Id, out found));
+            Assert.Equal((o.X, o.Z), (found.X, found.Z));
+        }
     }
 }

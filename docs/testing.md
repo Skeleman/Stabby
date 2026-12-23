@@ -59,10 +59,13 @@ Every test has a budget of 10 s, or the ceiling in `tools/scripts/time-budget.tx
 (`budget.sh` reads it). A test or sweep group at 1.5x its budget prints a
 `SLOW` line and is logged for a fix card; it never fails the check. Fix the
 cause. Do not raise a budget to hide slowness; a new test must fit, or the
-commit adds its line and says why.
+commit adds its line and says why. Building a shared world counts as a wait, not
+as the time of the test that happens to ask for it first.
 
 The only time-based failure is the hang guard: a check with no test, sweep or
 Unity log output for 15 minutes (`STABBY_HANG_SEC`) is stopped and fails as `hang`.
+A `slot.sh` job that prints nothing for that long, or whose slot another job
+frees, is stopped with every process it started; shared build servers stay.
 
 ## World cache and builds
 
@@ -82,8 +85,10 @@ only for a world you mutate. `STABBY_WORLD_CACHE=0` turns the cache off and
 `=read` makes it read-only.
 
 `bash tools/scripts/build-summary.sh out/check/builds.log` prints the stage lines
-check.sh shows: hits/builds per stage, rebuilds, and needed-world evictions. `worlds.log` and `wait.log` in `out/check/` give
-per-world build times and waits on the shared gate.
+check.sh shows: hits/builds per stage, rebuilds, and needed-world evictions. In
+`out/check/`, `worlds.log` gives the build time of every world, small ones by
+name (`main-1`), and `wait.log` the time each test spent on the shared gate or on
+shared worlds.
 
 ## Needs manifest
 
@@ -135,9 +140,11 @@ list by themselves; any other feature needs a line in
 
 ## Seed pins
 
-`TestSeeds` holds each `Want`; a test reads it with `TestSeeds.Pin` and never
-hard-codes a seed. `tests/Stabby.World.Tests/seed-pins.txt` holds the pinned
-seeds for the current `GeneratorVersion`. check.sh runs `pins.sh --if-stale`
+No test needs a searched seed today: the last ones moved to small worlds and
+boxes on 2026-12-23. The way to add one stays. `TestSeeds` holds each `Want`; a
+test reads it with `TestSeeds.Pin` and never hard-codes a seed.
+`tests/Stabby.World.Tests/seed-pins.txt` holds the pinned seeds and the output
+pin for the current `GeneratorVersion`. check.sh runs `pins.sh --if-stale`
 before the tests; run `bash tools/scripts/pins.sh` yourself after a generator
 change, `pins.sh <Want>` to recheck one pin, `pins.sh --all` to rescan from
 seed 1. Commit the new file.

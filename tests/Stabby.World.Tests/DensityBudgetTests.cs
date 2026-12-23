@@ -20,45 +20,43 @@ public class DensityBudgetTests
         return limits;
     }
 
-    static (long Scaled, long Fixed, long Sites, int Chunks) Count(ObjectField field, ObjectLibrary lib, int step)
+    static (long Scaled, long Fixed, long Sites) Count(ObjectField field, ObjectLibrary lib)
     {
         int across = field.ChunksAcross;
-        var picked = new List<(int X, int Z)>();
-        for (int cz = step / 2; cz < across; cz += step)
-            for (int cx = step / 2; cx < across; cx += step) picked.Add((cx, cz));
-        var counts = new (long Scaled, long Fixed, long Sites)[picked.Count];
+        var counts = new (long Scaled, long Fixed, long Sites)[across * across];
         int grade = field.GradeStepDef();
-        Parallel.For(0, picked.Count, k =>
+        Parallel.For(0, counts.Length, k =>
         {
-            var (cx, cz) = picked[k];
-            foreach (var o in field.Chunk(cx, cz))
+            foreach (var o in field.Chunk(k % across, k / across))
             {
                 if (o.Def == grade) continue;
                 var d = lib.Objects[o.Def];
                 if (d.Parts[0].Shape == ObjectPart.GradeStep) continue;
                 if (d.Placement.EditMinSizeM <= 0 && d.Kind != ObjectLibrary.Structure) counts[k].Scaled++; else counts[k].Fixed++;
             }
-            counts[k].Sites = field.Sites(cx, cz).Length;
+            counts[k].Sites = field.Sites(k % across, k / across).Length;
         });
-        return (counts.Sum(c => c.Scaled), counts.Sum(c => c.Fixed), counts.Sum(c => c.Sites), picked.Count);
+        return (counts.Sum(c => c.Scaled), counts.Sum(c => c.Fixed), counts.Sum(c => c.Sites));
     }
 
     [Fact]
     public void DoubleDensityDoublesScatterAndBarelyMovesStructures()
     {
-        var p = TestWorlds.Place(12);
+        var p = Mini.Dry.At(1);
         var lib1 = TestWorlds.Objects;
         var lib2 = ContentLoader.LoadObjects(Root, TestWorlds.Biomes.Select(b => b.Id).ToList()).ScaleDensity(2f);
         var f2 = new ObjectField(p.W, p.Detail, p.Edits, lib2, p.Sites);
         var libHuge = ContentLoader.LoadObjects(Root, TestWorlds.Biomes.Select(b => b.Id).ToList());
         libHuge.Objects[0].Placement.SizeMaxM = 500f;
         var huge = new ObjectField(p.W, p.Detail, p.Edits, libHuge, p.Sites);
+        Assert.NotEmpty(p.Field.EditBins.Items);
+        Assert.NotEmpty(p.Field.Rivers.Items);
         Assert.Equal(p.Field.EditBins.Items, huge.EditBins.Items);
         Assert.Equal(p.Field.Rivers.Items, huge.Rivers.Items);
-        var counted = new (long Scaled, long Fixed, long Sites, int Chunks)[2];
-        Parallel.Invoke(() => counted[0] = Count(p.Field, lib1, 2), () => counted[1] = Count(f2, lib2, 2));
+        var counted = new (long Scaled, long Fixed, long Sites)[2];
+        Parallel.Invoke(() => counted[0] = Count(p.Field, lib1), () => counted[1] = Count(f2, lib2));
         var (a, b) = (counted[0], counted[1]);
-        double ha = a.Chunks * (double)p.Field.ChunkMeters * p.Field.ChunkMeters / 10000.0;
+        double side = p.W.Config.Size * (double)p.W.Config.CellMeters, ha = side * side / 10000.0;
         double perHa1 = (a.Scaled + a.Fixed) / ha, perHa2 = (b.Scaled + b.Fixed) / ha;
         double ratio = (double)b.Scaled / Math.Max(1, a.Scaled);
         var lim = Engine();

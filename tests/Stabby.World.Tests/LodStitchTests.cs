@@ -98,6 +98,7 @@ public class LodStitchTests
         public EditArray Near;
         public List<Vector3> At;
         public List<int> Tris;
+        public int[] Seen;
         public int GetInt(int k) => Mesh.GetInt(k);
         public float GetNode(int k) => Mesh.GetNode(k);
         public void AddTriangle(int a, int b, int c) => Tris.AddRange([a, b, c]);
@@ -105,7 +106,7 @@ public class LodStitchTests
         public int Corner(int ci, int cj, int ck)
         {
             int cell = LodStitch.Cell(Coarse, Near, Coarse.StepM, ci, cj, ck, out var p);
-            LodStitch.Nearest(Coarse, Near, Coarse.StepM, ci, cj, ck, cell, ref p);
+            LodStitch.Nearest(Coarse, Near, Seen ??= new int[LodStitch.SeenInts], Coarse.StepM, ci, cj, ck, cell, ref p);
             At.Add(new Vector3(p.X, p.Y, p.Z));
             return At.Count - 1;
         }

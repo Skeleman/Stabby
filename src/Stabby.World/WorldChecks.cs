@@ -2293,14 +2293,27 @@ namespace Stabby.World
                 }
             var ground = new DetailGround { Detail = detail };
             var grid = new EditGrid(edits, w.Config.Size * w.Config.CellMeters);
-            var ids = new List<int>();
-            var meshed = new List<FeatureEdit>();
+            var counts = new (int Beds, int Sunk, int Probes, int Banked)[streams.Length];
+            Parallel.For(0, streams.Length, i => counts[i] = Counts(streams[i]));
             int beds = 0, sunk = 0;
             bool lying = false;
-            foreach (var s in streams)
+            for (int i = 0; i < streams.Length; i++)
             {
+                var c = counts[i];
+                beds += c.Beds;
+                sunk += c.Sunk;
+                if (lying || c.Probes == 0 || c.Banked >= BankShare * c.Probes) continue;
+                e.Add($"cave stream in {caves[streams[i].Graph].Class} graph {streams[i].Graph} lies on the floor: {c.Banked} of {c.Probes} bank probes {BankPadM:F1} m out rise {BankRiseM:F2} m above the water");
+                lying = true;
+            }
+            if (beds > 0 && sunk < BedShare * beds) e.Add($"cave stream beds hide the water: {sunk} of {beds} meshed beds at the {fine:F1} m step sit {BedShowM:F2} m below the water surface");
+
+            (int Beds, int Sunk, int Probes, int Banked) Counts(CaveBrook s)
+            {
+                var ids = new List<int>();
+                var meshed = new List<FeatureEdit>();
                 var q = s.Points;
-                int rows = s.Rows, st = CaveBrook.Stride, probes = 0, banked = 0;
+                int rows = s.Rows, st = CaveBrook.Stride, probes = 0, banked = 0, beds = 0, sunk = 0;
                 float pool = s.End == CaveBrook.Pool ? q[(rows - 1) * st + 1] + StreamSlackM : float.MinValue;
                 var at = new float[rows];
                 for (int k = 1; k < rows; k++) at[k] = at[k - 1] + Plan(q, k, st);
@@ -2327,13 +2340,8 @@ namespace Stabby.World
                         if (f >= y + BankRiseM) banked++;
                     }
                 }
-                if (!lying && probes > 0 && banked < BankShare * probes)
-                {
-                    e.Add($"cave stream in {caves[s.Graph].Class} graph {s.Graph} lies on the floor: {banked} of {probes} bank probes {BankPadM:F1} m out rise {BankRiseM:F2} m above the water");
-                    lying = true;
-                }
+                return (beds, sunk, probes, banked);
             }
-            if (beds > 0 && sunk < BedShare * beds) e.Add($"cave stream beds hide the water: {sunk} of {beds} meshed beds at the {fine:F1} m step sit {BedShowM:F2} m below the water surface");
         }
 
         static float MeshedFloor(TerrainDetail detail, FeatureEdit[] edits, EditGrid grid, List<int> ids, List<FeatureEdit> meshed, float sm, float x, float y, float z)
@@ -2738,6 +2746,7 @@ namespace Stabby.World
             }
             int drips = 0;
             var contacts = new List<ObjectColumn>();
+            Parallel.ForEach(picked, c => field.CaveChunk(c % across, c / across));
             foreach (int c in picked)
                 foreach (var o in field.CaveChunk(c % across, c / across))
                 {
@@ -2848,15 +2857,31 @@ namespace Stabby.World
                 if (meshed.Count == 0) continue;
                 var list = new EditArray { Items = meshed.ToArray() };
                 var f = new NetsBuffers();
-                SurfaceNets.Edited(new DetailColumns { Detail = detail, StepM = sm }, list, new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm }, ref f);
-                var cols = new DetailColumns { Detail = detail, StepM = sm };
+                var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
+                var cols = ColumnCache.Over(new DetailColumns { Detail = detail, StepM = sm }, c.X0 - 3, c.Z0 - 3, c.Cells + 7);
+                SurfaceNets.Edited(cols, list, c, ref f);
+                var bounds = meshed.ConvertAll(m => (m.MinX, m.MinY, m.MinZ, m.MaxX, m.MaxY, m.MaxZ)).ToArray();
+                var close = new List<FeatureEdit>();
+                var about = new EditArray();
+                void Gather(float x, float y, float z)
+                {
+                    const float side = 0.5f;
+                    float tall = 2.75f * sm + side;
+                    close.Clear();
+                    for (int q = 0; q < bounds.Length; q++)
+                    {
+                        var b = bounds[q];
+                        if (b.MaxX >= x - side && b.MinX <= x + side && b.MaxZ >= z - side && b.MinZ <= z + side && b.MaxY >= y - tall && b.MinY <= y + tall) close.Add(list.Items[q]);
+                    }
+                    about.Items = close.ToArray();
+                }
                 float Base(int i, float y, int k) => Features.Level(cols, cols.Height(i, k) - y, i, k, sm);
                 float Field(float x, float y, float z)
                 {
                     int i = (int)Math.Floor(x / sm), k = (int)Math.Floor(z / sm);
                     float u = x / sm - i, w = z / sm - k;
                     float a = Base(i, y, k) + (Base(i + 1, y, k) - Base(i, y, k)) * u, b = Base(i, y, k + 1) + (Base(i + 1, y, k + 1) - Base(i, y, k + 1)) * u;
-                    return Features.Edit(list, a + (b - a) * w, x, y, z);
+                    return Features.Edit(about, a + (b - a) * w, x, y, z);
                 }
                 bool Thin(float x, float y, float z)
                 {
@@ -2873,8 +2898,9 @@ namespace Stabby.World
                 foreach (int t in new HashSet<int>(f.Tris))
                 {
                     float x = f.Verts[6 * t], y = f.Verts[6 * t + 1], z = f.Verts[6 * t + 2];
+                    Gather(x, y, z);
                     bool cave = false;
-                    foreach (var m in meshed) if (m.CaveCarve && m.Shape != FeatureEdit.Mine && m.Reach(x, y, z, out _)) { cave = true; break; }
+                    foreach (var m in close) if (m.CaveCarve && m.Shape != FeatureEdit.Mine && m.Reach(x, y, z, out _)) { cave = true; break; }
                     if (!cave || Math.Abs(Field(x, y, z)) > 0.75f * sm || detail.Sample(x, z) - y < CaveCoverSteps * sm || Thin(x, y, z)) continue;
                     const float d = 0.05f;
                     float gx = Field(x + d, y, z) - Field(x - d, y, z), gy = Field(x, y + d, z) - Field(x, y - d, z), gz = Field(x, y, z + d) - Field(x, y, z - d);
