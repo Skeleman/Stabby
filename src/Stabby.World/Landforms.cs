@@ -6,13 +6,13 @@ namespace Stabby.World
     public static class Landforms
     {
         public const float TorChance = 0.45f, HoodooChance = 0.55f;
-        public const float TorMinR = 14f, TorMaxR = 18f, TorRound = 0.15f, TorWide = 0.62f, TorCore = 0.1f, TorDome = 0.06f, TorTaper = 0.4f, TorLump = 0.35f, TorShrink = 0.16f, TorShift = 0.26f, TorTurn = 0.3f, TorFuse = 0.3f, TorSink = 0.3f, TorJoint = 0.18f, TorDrop = 0.6f, TorShoulder = 0.3f;
+        public const float TorMinR = 14f, TorMaxR = 18f, TorRound = 0.15f, TorWide = 0.62f, TorCore = 0.1f, TorDome = 0.06f, TorTaper = 0.4f, TorLump = 0.35f, TorShrink = 0.16f, TorShift = 0.26f, TorTurn = 0.3f, TorFuse = 0.3f, TorSink = 0.3f, TorJoint = 0.18f, TorDrop = 0.6f, TorShoulder = 0.3f, TorCrestM = 11.25f;
         public const float HoodooMinR = 6f, HoodooMaxR = 7.5f, HoodooMinRise = 8f, HoodooMaxRise = 14f, HoodooMinPinch = 0.2f, HoodooMaxPinch = 0.38f, HoodooCap = 1.15f, HoodooSpread = 5f, HoodooGap = 2.8f, HoodooCapR = 0.78f, HoodooMinBands = 2.2f, HoodooMaxBands = 3.4f, HoodooBand = 0.32f, HoodooLump = 0.12f, HoodooCapLump = 0.3f;
         public const float HoodooFoot = 1f / (1f - FeatureEdit.Flare);
         public const int TorLayers = 5, HoodooCount = 6, SeatLevel = 3;
         public const float MaxRiseM = 110f;
 
-        public const float ButteChance = 0.4f, ButteMinCap = 28f, ButteMaxCap = 40f, ButteMinRise = 50f, ButteMaxRise = 80f, ButteMinSlope = 0.35f, ButteMaxSlope = 0.45f, ButteApron = 0.9f, ButteSink = 4f, ButteReliefM = 14f, ButteClearM = 600f, ButteGrooveGap = 8f;
+        public const float ButteChance = 0.4f, ButteMinCap = 28f, ButteMaxCap = 40f, ButteMinRise = 50f, ButteMaxRise = 80f, ButteMinSlope = 0.35f, ButteMaxSlope = 0.45f, ButteApron = 0.9f, ButteSink = 4f, ButteReliefM = 14f, ButteClearM = 600f, ButteGrooveGap = 8f, ButteDryM = 22.5f;
 
         public static bool Of(int shape) => shape == FeatureEdit.Tor || shape == FeatureEdit.Hoodoo || shape == FeatureEdit.Butte || shape == FeatureEdit.Cenote;
 
@@ -37,7 +37,7 @@ namespace Stabby.World
             return used >= TileBudget;
         }
 
-        internal static int Pad(GeneratedWorld w, float reachM) => Features.MarginCells + (int)Math.Ceiling(reachM / w.Config.CellMeters);
+        internal static int Pad(GeneratedWorld w, float reachM) => Features.MarginCells(w.Config.CellMeters) + (int)Math.Ceiling(reachM / w.Config.CellMeters);
 
         internal static bool DryAround(GeneratedWorld w, int x, int y, int reach)
         {
@@ -53,17 +53,18 @@ namespace Stabby.World
 
         public static int TorSite(GeneratedWorld w, TerrainDetail detail, RockMass mass, bool[] biomes, int tx, int ty, float size, float ux, float uz)
         {
-            int n = w.Config.Size, pad = Pad(w, (1.5f + TorJoint) * TorMaxR), best = -1, t = Features.TileCells;
-            float score = float.MinValue;
+            float cm = w.Config.CellMeters, score = float.MinValue;
+            int n = w.Config.Size, pad = Pad(w, (1.5f + TorJoint) * TorMaxR), best = -1, t = Features.TileCells(cm);
+            int step = WorldConfig.StrideFor(cm, TorCrestM), dry = Math.Max(1, (int)(TorMaxR / cm));
             for (int y = ty * t + pad; y < (ty + 1) * t - pad; y++)
                 for (int x = tx * t + pad; x < (tx + 1) * t - pad; x++)
                 {
                     int i = y * n + x, b = w.Biome[i];
                     if (b < 0 || !biomes[b] || !Features.Dry(w, i)) continue;
                     bool crest = true;
-                    for (int k = 0; k < 8 && crest; k++) crest = w.Height[i + Grid.DY[k] * n + Grid.DX[k]] <= w.Height[i] + TorShoulder * size;
-                    if (!crest || !DryAround(w, x, y, 1)) continue;
-                    float lo = TorBase(detail, x, y, size, ux, uz, w.Config.CellMeters, out float hi);
+                    for (int k = 0; k < 8 && crest; k++) crest = w.Height[i + step * (Grid.DY[k] * n + Grid.DX[k])] <= w.Height[i] + TorShoulder * size;
+                    if (!crest || !DryAround(w, x, y, dry)) continue;
+                    float lo = TorBase(detail, x, y, size, ux, uz, cm, out float hi);
                     if (hi - lo > TorDrop * size) continue;
                     float v = mass.Hardness(i, w.Height[i]);
                     if (v > score) { score = v; best = i; }
@@ -73,7 +74,7 @@ namespace Stabby.World
 
         public static int HoodooSite(GeneratedWorld w, RockMass mass, bool[] biomes, int tx, int ty)
         {
-            int n = w.Config.Size, pad = Pad(w, (HoodooSpread + 1.5f * HoodooCap) * HoodooMaxR), best = -1, t = Features.TileCells;
+            int n = w.Config.Size, pad = Pad(w, (HoodooSpread + 1.5f * HoodooCap) * HoodooMaxR), best = -1, t = Features.TileCells(w.Config.CellMeters);
             float score = float.MinValue, rise = 0.5f * (HoodooMinRise + HoodooMaxRise) * HoodooMaxR;
             int reach = Math.Max(1, (int)Math.Ceiling(HoodooSpread * HoodooMaxR / w.Config.CellMeters));
             for (int y = ty * t + pad; y < (ty + 1) * t - pad; y++)
@@ -96,9 +97,9 @@ namespace Stabby.World
 
         public static int ButteSite(GeneratedWorld w, RockMass mass, bool[] biomes, int tx, int ty, float reachM, float footM, float rise)
         {
-            int n = w.Config.Size, pad = Pad(w, reachM), best = -1, t = Features.TileCells;
             float cm = w.Config.CellMeters, score = float.MinValue;
-            int reach = Math.Max(1, (int)Math.Ceiling(footM / cm)), dry = reach + 2;
+            int n = w.Config.Size, pad = Pad(w, reachM), best = -1, t = Features.TileCells(cm);
+            int reach = Math.Max(1, (int)Math.Ceiling(footM / cm)), dry = reach + WorldConfig.StrideFor(cm, ButteDryM, 2);
             for (int y = ty * t + pad; y < (ty + 1) * t - pad; y++)
                 for (int x = tx * t + pad; x < (tx + 1) * t - pad; x++)
                 {
