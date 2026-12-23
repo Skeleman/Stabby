@@ -124,7 +124,7 @@ public class BiomeBorderTests
     public void VariantsVaryAndSurviveTheWorldFile()
     {
         var w = Mini.Main.Ground(1);
-        var zones = Enumerable.Range(0, w.Biome.Length).Where(i => w.Biome[i] >= 0).Select(i => w.Zones[BiomeBorder.ZoneAt(w, i)]).Distinct().ToArray();
+        var zones = Enumerable.Range(0, w.Biome.Cells).Where(i => w.Biome[i] >= 0).Select(i => w.Zones[BiomeBorder.ZoneAt(w, i)]).Distinct().ToArray();
         Assert.True(zones.Count(z => z.Contains('/')) >= 2, string.Join(",", zones));
         var loaded = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, w.Materials);
         Assert.Equal(w.Variant.Nodes, loaded.Variant.Nodes);
