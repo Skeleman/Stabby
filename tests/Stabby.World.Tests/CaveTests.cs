@@ -311,7 +311,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        foreach (var s in Mini.Halls.All.Append(Mini.Halls.At(6)))
+        var fall = Mini.Halls.With("a cave fall", p => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs).Any(b => b.End == CaveBrook.Plunge));
+        foreach (var s in Mini.Halls.All.Append(fall).Distinct())
         {
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
             brooks += all.Length;

@@ -6,6 +6,13 @@ namespace Stabby.World
 {
     public enum RockKind : byte { Granite, Limestone, Sandstone, Basalt, Shale }
 
+    public struct CaveSite
+    {
+        public int Mouth;
+        public RockKind Rock;
+        public float Pull;
+    }
+
     public sealed class GeoFields
     {
         public const int KindCount = 5;
@@ -115,42 +122,43 @@ namespace Stabby.World
 
         public float Ore(int i) => OreShare[Rock[i]];
         static readonly float[] CaveRock = { 0.7f, 1.5f, 0.8f, 1.2f, 0.15f };
-        const float KarstWaterCells = 8f, KarstBonus = 0.6f, SeaCaveCells = 4f, SeaCaveBonus = 0.6f, CaveSampleCap = 48f;
+        const float KarstWaterCells = 8f, KarstBonus = 0.6f, SeaCaveCells = 4f, SeaCaveBonus = 0.6f;
 
-        float CaveAffinity(int i)
+        public CaveSite CaveAt(int mouth, float x, float y, float z)
         {
-            int rk = Rock[i];
-            float a = CaveRock[rk];
-            if (rk == (int)RockKind.Limestone && toWater[i] <= KarstWaterCells) a += KarstBonus;
-            if (toSea[i] <= SeaCaveCells) a += rk == (int)RockKind.Shale ? 0.5f * SeaCaveBonus : SeaCaveBonus;
-            return a;
+            int i = mouth / 8;
+            var rock = RockMass.Of(world).RockAt(Cell(x, z), y);
+            float pull = CaveRock[(int)rock];
+            if (rock == RockKind.Limestone && toWater[i] <= KarstWaterCells) pull += KarstBonus;
+            if (toSea[i] <= SeaCaveCells) pull += rock == RockKind.Shale ? 0.5f * SeaCaveBonus : SeaCaveBonus;
+            return new CaveSite { Mouth = mouth, Rock = rock, Pull = pull };
         }
 
-        public int CaveMouth(List<int> mouths, float roll)
+        public static RockKind BestCaveRock(List<CaveSite> sites, out float pull)
         {
+            var best = sites[0].Rock;
+            foreach (var s in sites) if (CaveRock[(int)s.Rock] > CaveRock[(int)best]) best = s.Rock;
+            int count = 0;
+            pull = 0f;
+            foreach (var s in sites) if (s.Rock == best) { pull += s.Pull; count++; }
+            pull /= count;
+            return best;
+        }
+
+        public static int PickCaveSite(List<CaveSite> sites, float roll)
+        {
+            var best = BestCaveRock(sites, out _);
             float sum = 0f;
-            foreach (int m in mouths) sum += CaveAffinity(m >> 3);
+            int last = 0;
+            foreach (var s in sites) if (s.Rock == best) sum += s.Pull;
             float left = roll * sum;
-            for (int k = 0; k < mouths.Count; k++) if ((left -= CaveAffinity(mouths[k] >> 3)) < 0f) return k;
-            return mouths.Count - 1;
-        }
-
-        public RockKind CaveSite(List<int> mouths, out float affinity)
-        {
-            int step = Math.Max(1, (int)(mouths.Count / CaveSampleCap)), seen = 0;
-            if (step > 1) Fallbacks.Add(Fallbacks.CaveSampleStep);
-            var share = new float[KindCount];
-            float sum = 0f;
-            for (int k = 0; k < mouths.Count; k += step)
+            for (int k = 0; k < sites.Count; k++)
             {
-                int i = mouths[k] >> 3, rk = Rock[i];
-                float a = CaveAffinity(i);
-                share[rk] += a; sum += a; seen++;
+                if (sites[k].Rock != best) continue;
+                last = k;
+                if ((left -= sites[k].Pull) < 0f) break;
             }
-            affinity = sum / seen;
-            int best = 0;
-            for (int k = 1; k < KindCount; k++) if (share[k] > share[best]) best = k;
-            return (RockKind)best;
+            return last;
         }
 
         public static float LavaTubeShare(RockKind kind) => kind == RockKind.Basalt ? 1f : 0.5f;

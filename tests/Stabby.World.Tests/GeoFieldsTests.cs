@@ -64,26 +64,28 @@ public class CaveRockTests
     [Trait("Category", "Sweep")]
     public void CavesFavourLimestoneAndBasaltAndAvoidShale()
     {
-        var caves = new int[GeoFields.KindCount];
+        var caves = new double[GeoFields.KindCount];
         var cells = new double[GeoFields.KindCount];
         int total = 0;
         for (ulong seed = 1; seed <= 24; seed++)
         {
             var p = TestWorlds.Rock(seed, 512);
             var geo = GeoFields.Of(p.W);
+            var mass = RockMass.Of(p.W);
+            int n = p.W.Config.Size;
             for (int i = 0; i < geo.Rock.Length; i++) if (!p.W.Sea[i]) cells[geo.Rock[i]]++;
             foreach (var g in p.Graphs)
             {
                 if (Mines.IsMine(g) || DungeonLinks.IsLink(g)) continue;
-                var m = g.Nodes.Find(x => x.Entrance) ?? g.Nodes[0];
-                caves[(int)geo.RockAt(m.X, m.Z)]++;
+                foreach (var v in g.Nodes) caves[(int)mass.RockAt(NearField.CellOf(v.X, v.Z, p.W.Config.CellMeters, n), v.Y)] += 1.0 / g.Nodes.Count;
                 total++;
             }
         }
         double Dens(RockKind k) => cells[(int)k] > 0 ? caves[(int)k] * 1e5 / cells[(int)k] : 0;
-        if (Report != null) System.IO.File.AppendAllText(Report, $"caves {string.Join(",", caves)} cells {string.Join(",", cells)} dens {string.Join(",", Enum.GetValues<RockKind>().Select(k => Dens(k).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}\n");
+        string All(double[] v) => string.Join(",", v.Select(x => x.ToString("F1", System.Globalization.CultureInfo.InvariantCulture)));
+        if (Report != null) System.IO.File.AppendAllText(Report, $"caves {All(caves)} cells {All(cells)} dens {All(Enum.GetValues<RockKind>().Select(Dens).ToArray())}\n");
         Assert.True(total >= 20, $"only {total} caves");
-        Assert.True(Dens(RockKind.Limestone) > 1.5 * Dens(RockKind.Shale), $"limestone {Dens(RockKind.Limestone):F1} vs shale {Dens(RockKind.Shale):F1}");
+        Assert.True(Dens(RockKind.Limestone) > 3 * Dens(RockKind.Shale), $"limestone {Dens(RockKind.Limestone):F1} vs shale {Dens(RockKind.Shale):F1}");
     }
 }
 

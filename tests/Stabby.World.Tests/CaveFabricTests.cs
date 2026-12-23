@@ -107,5 +107,14 @@ public class CaveFabricTests
         var edits = Mini.HotCaves.With("natural caves in more than three rocks", p => p.Edits.Where(e => e.Natural).Select(e => e.P).Distinct().Count() > 3).Edits.Where(e => e.Natural).ToArray();
         Assert.All(edits, e => Assert.NotEqual(0f, e.Bed));
         Assert.True(edits.Select(e => e.P).Distinct().Count() > 3);
+        var into = new int[GeoFields.KindCount];
+        foreach (var p in Mini.Halls.All.Concat(Mini.HotCaves.All))
+            foreach (var g in p.Graphs)
+            {
+                if (Mines.IsMine(g) || DungeonLinks.IsLink(g)) continue;
+                var m = g.Nodes.Find(v => v.Entrance) ?? g.Nodes[0];
+                into[(int)RockMass.Of(p.W).RockAt(NearField.CellOf(m.X + Underground.SiteM * m.Hx, m.Z + Underground.SiteM * m.Hz, p.W.Config.CellMeters, p.W.Config.Size), m.Y + CaveRock.FootM)]++;
+            }
+        Assert.True(2 * into[(int)RockKind.Limestone] > into.Sum(), $"caves lead into {string.Join(", ", into.Select((c, k) => $"{(RockKind)k} {c}"))}, in mounds that all hold limestone");
     }
 }

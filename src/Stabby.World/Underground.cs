@@ -102,7 +102,7 @@ namespace Stabby.World
 
     public static class Underground
     {
-        public const float MinRadius = 5f, PieceM = 40f, Grade = 0.17f, PorchM = 45f, MouthM = 15f, BridgeClearM = 2f, BridgeReachM = 150f;
+        public const float MinRadius = 5f, PieceM = 40f, Grade = 0.17f, PorchM = 45f, MouthM = 15f, SiteM = 2f * PieceM, BridgeClearM = 2f, BridgeReachM = 150f;
         public const int Tries = 6;
 
         public static void Tile(GeneratedWorld w, TerrainDetail detail, CaveLibrary lib, int tx, int ty, ref Rng r, ref Rng width, ulong rock, ulong drip, ulong flow, ulong pools, ulong crystal, ulong ice, ulong obsidian, ulong sky, List<FeatureEdit> prior, List<FeatureEdit> output, out CaveGraph graph)
@@ -110,11 +110,10 @@ namespace Stabby.World
             graph = null;
             if (lib == null || lib.Classes.Count == 0) return;
             float roll = r.NextFloat(), pick = r.NextFloat();
-            var mouths = Mouths(w, tx, ty);
-            if (mouths.Count == 0) return;
-            var geo = GeoFields.Of(w);
-            var kind = geo.CaveSite(mouths, out float affinity);
-            if (roll >= lib.Chance * affinity) return;
+            var sites = Sites(w, tx, ty);
+            if (sites.Count == 0) return;
+            var kind = GeoFields.BestCaveRock(sites, out float pull);
+            if (roll >= lib.Chance * pull) return;
             float total = 0f;
             foreach (var c in lib.Classes) total += c.Weight * GeoFields.CaveKindWeight(kind, c);
             CaveClass cls = lib.Classes[lib.Classes.Count - 1];
@@ -131,7 +130,7 @@ namespace Stabby.World
             {
                 for (int a = cls.Fallback.Length > 0 ? Tries : 1; a > 0; a--)
                 {
-                    var b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = start, C = cls, R = r, Width = width, Mouths = mouths, Grain = grain, CellMin = lib.CellMin, CellMax = lib.CellMax, RoomShape = gem ? FeatureEdit.CrystalCell : FeatureEdit.CaveRoom };
+                    var b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = start, C = cls, R = r, Width = width, Sites = sites, Grain = grain, CellMin = lib.CellMin, CellMax = lib.CellMax, RoomShape = gem ? FeatureEdit.CrystalCell : FeatureEdit.CaveRoom };
                     b.G = new CaveGraph { Class = cls.Id, Tile = ty * 65536 + tx };
                     bool ok = b.Build() && Sound(detail, Near(prior, output, start), b.G);
                     r = b.R;
@@ -175,7 +174,7 @@ namespace Stabby.World
             bool ok = false;
             for (int t = 0; t < Tries && !ok; t++)
             {
-                b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = start, C = cls, R = r, Width = width, Mouths = new List<int>(), Grain = grain, CellMin = lib.CellMin, CellMax = lib.CellMax, RoomShape = s.Crystal ? FeatureEdit.CrystalCell : FeatureEdit.CaveRoom };
+                b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = start, C = cls, R = r, Width = width, Sites = new List<CaveSite>(), Grain = grain, CellMin = lib.CellMin, CellMax = lib.CellMax, RoomShape = s.Crystal ? FeatureEdit.CrystalCell : FeatureEdit.CaveRoom };
                 b.G = new CaveGraph { Class = cls.Id, Tile = Features.TileAt(s.Nodes[0].X, s.Nodes[0].Z, w.Config.CellMeters) };
                 ok = b.Lay(s) && Sound(detail, Near(prior, output, start), b.G);
                 r = b.R;
@@ -191,7 +190,7 @@ namespace Stabby.World
         public static bool Breach(GeneratedWorld w, TerrainDetail detail, CaveClass c, CaveNode start, float seal, float roof, float grain, ref Rng r, ref Rng width, ref Rng drip, ref Rng flow, List<FeatureEdit> output, out CaveGraph graph)
         {
             int mark = output.Count;
-            var b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = mark, C = c, R = r, Width = width, Mouths = new List<int>(), Grain = grain, RoomShape = FeatureEdit.CaveRoom, Roof = roof, Seal = seal, Shallow = true };
+            var b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = mark, C = c, R = r, Width = width, Sites = new List<CaveSite>(), Grain = grain, RoomShape = FeatureEdit.CaveRoom, Roof = roof, Seal = seal, Shallow = true };
             b.G = new CaveGraph { Class = c.Id };
             bool ok = b.Breach(start);
             r = b.R;
@@ -238,17 +237,31 @@ namespace Stabby.World
             return all.ToArray();
         }
 
-        static List<int> Mouths(GeneratedWorld w, int tx, int ty)
+        static List<CaveSite> Sites(GeneratedWorld w, int tx, int ty)
         {
-            var list = new List<int>();
-            int n = w.Config.Size, t = Features.TileCells(w.Config.CellMeters), m = Features.MarginCells(w.Config.CellMeters);
+            var list = new List<CaveSite>();
+            var geo = GeoFields.Of(w);
+            float cm = w.Config.CellMeters;
+            int n = w.Config.Size, t = Features.TileCells(cm), m = Features.MarginCells(cm);
             for (int y = ty * t + m; y < (ty + 1) * t - m; y++)
                 for (int x = tx * t + m; x < (tx + 1) * t - m; x++)
                 {
                     int i = y * n + x, dir = Features.Steepest(w, i);
-                    if (dir >= 0) list.Add(i * 8 + dir);
+                    if (dir < 0) continue;
+                    Foot(i * 8 + dir, n, cm, out float fx, out float fz, out float hx, out float hz);
+                    list.Add(geo.CaveAt(i * 8 + dir, fx + hx * SiteM, w.HeightOf(NearField.CellOf(fx, fz, cm, n)) + CaveRock.FootM, fz + hz * SiteM));
                 }
             return list;
+        }
+
+        static void Foot(int mouth, int n, float cm, out float x, out float z, out float hx, out float hz)
+        {
+            int i = mouth / 8, dir = mouth % 8;
+            float inv = 1f / Grid.Dist[dir], back = Math.Max(0.5f, 0.5f * Features.ReferenceCellM / cm);
+            hx = -Grid.DX[dir] * inv;
+            hz = -Grid.DY[dir] * inv;
+            x = (i % n - back * hx) * cm;
+            z = (i / n - back * hz) * cm;
         }
 
         sealed class Builder
@@ -260,7 +273,7 @@ namespace Stabby.World
             public int Start;
             public CaveClass C;
             public Rng R, Width;
-            public List<int> Mouths;
+            public List<CaveSite> Sites;
             public CaveGraph G;
             public float Grain;
             public int RoomShape;
@@ -276,10 +289,10 @@ namespace Stabby.World
 
             public bool Build()
             {
-                if (Mouths.Count == 0) return false;
-                int first = GeoFields.Of(W).CaveMouth(Mouths, R.NextFloat());
-                if (!Mouth(Mouths[first], out var m)) return false;
-                Mouths.RemoveAt(first);
+                if (Sites.Count == 0) return false;
+                int first = GeoFields.PickCaveSite(Sites, R.NextFloat());
+                if (!Mouth(Sites[first].Mouth, out var m)) return false;
+                Sites.RemoveAt(first);
                 G.Nodes.Add(m);
                 float len = R.Range(C.EdgeMin, C.EdgeMax), grade = R.Range(-0.3f, 1f) * Grade;
                 len = Math.Max(len, C.RadiusMax + Roof + MouthM + PieceM * 0.5f);
@@ -351,7 +364,7 @@ namespace Stabby.World
                     if (d < 0.6f * C.EdgeMin || d > 1.6f * C.EdgeMax || Math.Abs(a.Y - b.Y) > 0.9f * Grade * d) continue;
                     if (Edge(i, j, false)) made++;
                 }
-                for (int tries = entrances ? (C.Entrances - 1) * Tries : 0, made = 1; made < C.Entrances && tries > 0 && Mouths.Count > 0; tries--)
+                for (int tries = entrances ? (C.Entrances - 1) * Tries : 0, made = 1; made < C.Entrances && tries > 0 && Sites.Count > 0; tries--)
                     if (Entrance(false)) made++;
                 return true;
             }
@@ -367,7 +380,7 @@ namespace Stabby.World
                 int mark = Out.Count;
                 if (!Hollow(hall, rh)) return false;
                 int made = 1;
-                for (int tries = (C.Entrances - 1) * Tries; made < C.Entrances && tries > 0 && Mouths.Count > 0; tries--)
+                for (int tries = (C.Entrances - 1) * Tries; made < C.Entrances && tries > 0 && Sites.Count > 0; tries--)
                     if (Entrance(true)) made++;
                 if (made < 2) return false;
                 Bridges(hall, rh, hole, mark);
@@ -444,12 +457,12 @@ namespace Stabby.World
                 float rh = 0f;
                 if (hall) for (int q = Start; q < Out.Count; q++) if (FeatureEdit.IsRoom(Out[q].Shape)) rh = Math.Max(rh, Out[q].R);
                 var fit = new List<int>();
-                for (int q = 0; q < Mouths.Count; q++)
-                    if (Aim(Mouths[q], hall, rh, out _, out _, out _)) fit.Add(q);
-                if (fit.Count == 0) { Mouths.Clear(); return false; }
+                for (int q = 0; q < Sites.Count; q++)
+                    if (Aim(Sites[q].Mouth, hall, rh, out _, out _, out _)) fit.Add(q);
+                if (fit.Count == 0) { Sites.Clear(); return false; }
                 int k = fit[(int)(R.NextFloat() * fit.Count)];
-                Aim(Mouths[k], hall, rh, out var m, out int target, out var porch);
-                Mouths.RemoveAt(k);
+                Aim(Sites[k].Mouth, hall, rh, out var m, out int target, out var porch);
+                Sites.RemoveAt(k);
                 var to = G.Nodes[target];
                 if (hall)
                 {
@@ -509,10 +522,7 @@ namespace Stabby.World
 
             bool Mouth(int code, out CaveNode m)
             {
-                int n = W.Config.Size, i = code / 8, dir = code % 8;
-                float inv = 1f / Grid.Dist[dir], hx = -Grid.DX[dir] * inv, hz = -Grid.DY[dir] * inv;
-                float back = Math.Max(0.5f, 0.5f * Features.ReferenceCellM / Cm);
-                float x = (i % n - back * hx) * Cm, z = (i / n - back * hz) * Cm;
+                Foot(code, W.Config.Size, Cm, out float x, out float z, out float hx, out float hz);
                 m = new CaveNode { X = x, Z = z, Y = Ground(x, z) - 0.05f * (C.RadiusMin + C.RadiusMax) * Features.CaveHollow, Hx = hx, Hz = hz, Entrance = true };
                 return true;
             }
@@ -1337,7 +1347,7 @@ namespace Stabby.World
             var width = new Rng(r.NextU64());
             var drip = new Rng(r.NextU64());
             var flow = new Rng(r.NextU64());
-            var b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = mark, C = c, R = r, Width = width, Mouths = new List<int>(), Grain = r.NextFloat(), RoomShape = FeatureEdit.CaveRoom, Roof = roof, Shallow = true };
+            var b = new Builder { W = w, Detail = detail, Cm = w.Config.CellMeters, Out = output, Start = mark, C = c, R = r, Width = width, Sites = new List<CaveSite>(), Grain = r.NextFloat(), RoomShape = FeatureEdit.CaveRoom, Roof = roof, Shallow = true };
             b.G = new CaveGraph { Class = c.Id };
             bool ok = b.Bore(ax, az, bx, bz, socketM, spanM);
             r = b.R;

@@ -23,7 +23,7 @@ public class TestWorldsTests
             Assert.True(p.Sites.Any(o => ObjectField.IsDungeon(w.Objects, o)), $"no dungeon on mainland {p.Seed}");
         }
         Assert.True(Mini.Main.All.Any(p => p.Graphs.Any(Mines.IsMine)), "no mine on any mainland");
-        Assert.True(Mini.Main.All.Any(p => p.Graphs.Any(DungeonLinks.IsLink)), "no dungeon link on any mainland");
+        Mini.Main.With("a dungeon link", p => p.Graphs.Any(DungeonLinks.IsLink));
         foreach (var p in Mini.HotCaves.All)
             Assert.True(p.Graphs.Any(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g)), $"no natural cave in the hot mounds {p.Seed}");
         Assert.Equal(FeatureEdit.Shapes, FeatureEdit.ShapeNames.Length);

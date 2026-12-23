@@ -112,13 +112,15 @@ namespace Stabby.World
                 {
                     var s = Trace(w, rock, edits, caves, gi, src);
                     if (s == null) continue;
-                    if (made != null ? !Seat(w, rock, edits, caves, gi, src, s, made) : !Headed(edits, g.Nodes[src], s)) continue;
+                    if (made != null ? !Seat(w, rock, edits, caves, gi, src, s, made) : !(Headed(edits, g.Nodes[src], s) && Feeds(s, s.HeadLevel))) continue;
                     list.Add(s);
                     break;
                 }
             }
             return list;
         }
+
+        static bool Feeds(CaveBrook b, float level) => b.End != CaveBrook.Pool || level + PoolSkimM >= b.Points[b.Points.Length - Raw + 1];
 
         public static bool Channel(FeatureEdit e) => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Spring && (e.Bx != e.Ax || e.Bz != e.Az);
 
@@ -375,7 +377,12 @@ namespace Stabby.World
             var near = new List<FeatureEdit>();
             foreach (var o in edits)
                 if (o.MaxX >= x0 - m && o.MinX <= x1 + m && o.MaxZ >= z0 - m && o.MinZ <= z1 + m) near.Add(o);
-            if (Basin(edits, n, out var basin)) { Inflow(w, rock, near, gi, basin, made); return true; }
+            if (Basin(edits, n, out var basin))
+            {
+                if (!Feeds(b, Underground.BasinLevel(basin))) return false;
+                Inflow(w, rock, near, gi, basin, made);
+                return true;
+            }
             var keep = new List<FeatureEdit>(made);
             foreach (var o in near)
                 if (PoolDisc(o)) keep.Add(o);
@@ -395,7 +402,7 @@ namespace Stabby.World
                     floor = Low(rock, list, x, z, floor, reach + Underground.PoolSealM);
                     float bottom = floor - Underground.PoolDipM - depth;
                     var e = Underground.PoolDisc(x, z, floor, rp, depth, seed);
-                    if (!Underground.Seated(rock.Ground, list, Features.LatticeStepM, e, floor, reach, bottom, near, 0, keep)) continue;
+                    if (!Feeds(b, Underground.BasinLevel(e)) || !Underground.Seated(rock.Ground, list, Features.LatticeStepM, e, floor, reach, bottom, near, 0, keep)) continue;
                     if (Narrows(w, rock.Ground.Detail, edits, caves, made, e)) continue;
                     made.Add(e);
                     Inflow(w, rock, near, gi, e, made);
@@ -435,6 +442,7 @@ namespace Stabby.World
             float back = Math.Max(0f, wall - WallLeadM), lead = Walk.Surface(rock.Ground, list, s, x0 + ux * back, z0 + uz * back, f + WallUpM, f - HeadDipM);
             if (float.IsNaN(lead) || f - lead > WallDropM) return false;
             float level = lead - RecessM, ay = level - WallSinkM + WallHoleM, ring = WallHoleM + InflowWallM;
+            if (!Feeds(b, level)) return false;
             float ax = x0 + ux * (wall - WallOutM), az = z0 + uz * (wall - WallOutM), bx = x0 + ux * (wall + WallDeepM), bz = z0 + uz * (wall + WallDeepM);
             float bed = -1f;
             for (float t = 0f; t <= WallDeepM + InflowWallM; t += 0.25f)
