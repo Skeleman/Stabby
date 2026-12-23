@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Time budgets (CLAUDE.md rule 14): budget.sh [log dir]. Compares the test and sweep logs a check wrote
 # with tools/scripts/time-budget.txt. SLOW line (name, time, budget) at 1.5x a budget or more (unlisted tests: over 10 s). A test's
-# waits on the world budget gate or another test's world build (wait.log) are shown and not counted. Always exits 0: over budget never fails a check or blocks a merge; the supervisor cards the fixes.
+# waits on the world budget gate and on shared worlds, whichever test builds them (wait.log), are shown and not counted. Always exits 0: over budget never fails a check or blocks a merge; the supervisor cards the fixes.
 dir="${1:-out/check}"; map="$(dirname "$0")/time-budget.txt"
 {
   [ -f "$dir/test.log" ] && awk -v map="$map" -v waits="$dir/wait.log" '

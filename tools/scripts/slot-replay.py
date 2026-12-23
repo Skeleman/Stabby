@@ -6,7 +6,7 @@ and steps second by second: each job arrives when it did, polls like slot-lock.s
 time, stretched when the running jobs want more cores than the machine has (under fit a merge check gets its cores first). Prints total,
 median and p90 wait per rule and per size, the stretched run time, and how many checks started with a reduced heap.
 Rules: fault (before b/slot-need: a queued job's whole requirement counted as its growth), two (two slots, a merge check or --alone job
-alone, a waiting one holds all others), fit (slot-lock.sh now: memory and cores decide, merges share). --predict picks what the fit rule
+alone, a waiting one holds all others), fit (memory and cores decide, merges share; slot-lock.sh adds the order of arrival). --predict picks what the fit rule
 knows of a job beforehand: kind (last 5 of its kind), branch (last 5 of its kind on its branch, standing in for the command detail that
 older rows lack), key (the full kind when it has a detail, like bake:2048, else branch), own (its true peak, the best any history can do).
 The recorder before b/cycle-time lost the children of jobs started through a script and wrote about 0.1 GB for them. fault and two saw

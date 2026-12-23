@@ -254,7 +254,7 @@ Cards 1-3 address the three largest confirmed costs and do not depend on each ot
 
 ## 13. Validation plan (old vs new)
 
-- Use the same commit, the same filter (all tests), the same seeds and assertions, and run under `slot.sh --alone`. Check nvidia-smi and the slot log for quiet first.
+- Use the same commit, the same filter (all tests), the same seeds and assertions, and run both in one plain `slot.sh` job. Compare the CPU time, which other jobs change least.
 - Runs: cold (cache dir empty) and warm, each for old and new; plus "GV bump placed-only" for card 1.
 - Record:
   - wall and generation seconds

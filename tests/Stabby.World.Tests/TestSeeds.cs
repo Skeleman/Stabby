@@ -17,9 +17,6 @@ static class TestSeeds
     public static bool Scanning => Environment.GetEnvironmentVariable("STABBY_SCAN") == "1" || Environment.GetEnvironmentVariable("STABBY_PINS") == "1";
     public static readonly Dictionary<int, ulong> Last = new() { [256] = 64, [512] = 64, [1024] = 16 };
 
-    public static readonly Want RoadTunnel = new("a road tunnel", 1024, p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
-    public static readonly Want Cenotes = new("two to four cenotes", 1024, p => p.Edits.Count(e => e.Shape == FeatureEdit.Cenote) is >= 2 and <= 4);
-
     public static IEnumerable<Want> All => Names.Value.Keys;
     static readonly Lazy<Dictionary<Want, string>> Names = new(() =>
     {
@@ -37,7 +34,7 @@ static class TestSeeds
     static string Repo => Path.GetDirectoryName(ContentLoader.FindContentRoot(AppContext.BaseDirectory))!;
     public static string PinFile => Path.Combine(Repo, "tests", "Stabby.World.Tests", "seed-pins.txt");
 
-    public static string NameOf(Want w) => Names.Value[w];
+    public static string NameOf(Want w) => Names.Value.GetValueOrDefault(w, w.What);
 
     public static ulong SeedOf(Want w)
     {
@@ -74,7 +71,7 @@ static class TestSeeds
     public static void PinOutput()
     {
         if (PinnedOutput() != null) return;
-        var hash = TestWorlds.Default.W.OutputFingerprint();
+        var hash = TestWorlds.World(TestWorlds.DefaultSeed).OutputFingerprint();
         lock (Gate)
         {
             output ??= (TestWorlds.DefaultSize, TestWorlds.DefaultSeed, hash);
@@ -96,7 +93,7 @@ static class TestSeeds
     public static void ScanGroupsTogether()
     {
         var firsts = All.GroupBy(w => w.Size).Select(g => g.First()).OrderByDescending(w => w.Size).ToList();
-        Parallel.ForEach(firsts, new ParallelOptions { MaxDegreeOfParallelism = firsts.Count }, w =>
+        Parallel.ForEach(firsts, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, firsts.Count) }, w =>
         {
             try { _ = SeedOf(w); }
             catch (PreconditionUnmet) { }

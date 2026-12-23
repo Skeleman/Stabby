@@ -1,18 +1,14 @@
 test CaveRockTests.CavesFavourLimestoneAndBasaltAndAvoidShale 25 places 24 fresh 512 worlds for the cave rock ratio; Category=Sweep, skipped while sweeps run
-test WorldTests.DryHillsPlaceOverhangsAndCaves 20 places the four authored dry hill worlds and reads their feature edits
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along the rivers of a small authored world
-test DiscoveryTests.RuinsAppearOnSteadyGround 15 checks ruin sites on a sandbox
 test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along the cave carves of the authored hall mounds and runs their checks
-test CaveTests.SeedsGrowEveryClassAndPass 15 runs the cave checks over the authored cold mounds
+test CaveTests.SeedsGrowEveryClassAndPass 15 looks for every cave class in the authored mounds and runs the cave checks over the bridged hall world
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 20 places one fresh object field on a small dry world and compares it with the shared one
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes the tunnels of the authored hot mounds
 test FoliageTests.UndergrowthPlacesInItsBiomes 25 places every undergrowth sub-tile of a small authored world
 test TestWorldsTests.MiniWorldsHoldCavesRiversTownsInnsDungeonsAndMines 30 looks for every stage in the authored mainlands and cave mounds
-test TestWorldsTests.CachedWorldsMatchFresh 15 builds the default world and rock stage fresh from its round-tripped sketch and compares them and the placed outputs' round trip with the cache
-test TestWorldsTests.RockStageOnFreshWorldMatchesGroundCacheLoad 5 builds a fresh 128 world (smallest with rock edits) and its rock stage before and after a ground-cache round trip
+test TestWorldsTests.CachedWorldsMatchFresh 15 builds a small default-seed world and its rock stage fresh from its round-tripped sketch and compares them and the placed outputs' round trip with the cache
 test TestWorldsTests.PlacedWorldsMatchFresh 45 also places the fresh default world and compares its outputs with the cache; Category=Daily, runs only in daily.sh (--full)
-test CaveTests.HallsBuildAtFullSize 30 checks the halls of the authored mounds
 test CaveTests.HallWallNormalsFollowTheField 20 meshes the hall cave sandbox and compares wall normals with the field
 test CaveTests.CaveLightsAreSporadicAndPass 3 places cave objects only and checks the lights of the authored hot mounds
 test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 checks lava pools, glow and dripstone in the authored hot mounds
@@ -22,33 +18,25 @@ test GeoFieldsTests.GeoFieldsAreDeterministicAndHoldEveryRockKind 3 builds the g
 test MineTests.FloatingTimberIsCaught 5 checks a lifted timber fails on a hills sandbox
 test MineTests.NpcSitesStandClearInMines 20 builds npc sites in the mines and tunnel rooms of a small authored world and checks them
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on a sandbox
-test DungeonLinkTests.LinksJoinDungeonsToWalkableDarkCaves 15 checks the dungeon link caves of a small authored world and their darkness
-test DungeonLinkTests.RebuiltFieldKeepsLinkEdits 14 rebuilds a small authored world's object field and places one link chunk in both fields
 test NaturalObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a small authored world and splits large ones into solid edits
 test ObjectTests.BouldersLeaveNoFootGap 3 checks every boulder foot on a gently rolling island sandbox at 2048 cell size
 test WorldFileTests.BakedWorldLoadsBackStable 14 bakes a small authored world, loads it back, re-encodes it stable and matches every field
-test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every fifth chunk of a world fresh and unpacks it from adopted caches
-test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 runs the ground stage packing every fifth chunk, writes a world file and loads it back
+test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every chunk of a hillside town sandbox fresh and unpacks it from adopted caches
+test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 bakes a hillside town sandbox, writes a world file and loads it back
 test GroundBakeTests.PlayLoadRunsNoGenerationStage 5 reads the shared baked file back and records the generation-only stages that ran
 test GroundBakeTests.CorruptPackedChunkFallsBackToLivePlacement 5 corrupts one packed chunk and places it live from a fresh field
 test ChunkTests.StreamedChunksRebuildTheHostWorld 14 streams every chunk of an island sandbox to stale and empty peers and rebuilds it
-test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, cached after the first run; runs the terrain check groups only
+test ScenarioTests.ScenarioHolds 8 one case per authored scenario world, the plain ones on the shared default world; runs the terrain check groups only
 test DiscoveryTests.VolcanoHoldsACraterPoolBelowItsRim 20 checks the crater pools of the authored volcano isles
-test DiscoveryTests.FallenTreesLieInTheWoods 5 checks fallen-tree sites on a woodland sandbox
-test DiscoveryTests.ShipwrecksLieOnSeaShores 8 checks shipwreck sites on the small mainlands and volcano isles
-test DiscoveryTests.GreatMushroomsCrownDampForestMounds 8 checks great mushroom sites on a small authored world and a sandbox
-test DiscoveryTests.LodestonesCrownDryHighGround 5 checks lodestone sites on a small authored world and a sandbox
-test DiscoveryTests.PetrifiedForestsLieOnDryOpenGround 5 checks petrified forest sites on a small authored world and a sandbox
-test DiscoveryTests.BurntCampsSitDryOpenWoodsAwayFromRivers 5 checks burnt camp sites on a small authored world and a sandbox
 test RoadTests.RoadsLinkTownsAndPassTheCheck 15 routes and checks roads between the towns of small authored worlds
 test RoadTests.RoadsAreDeterministicAndMatchThePlacedWorld 10 routes roads twice on a small authored world and compares them with its placement's roads
-test WorldFileTests.OverhangsSurviveTheFile 15 places features on an authored dry hill world twice, fresh and read back
-test ObjectTests.CenotesDropToWalkablePools 10 checks cenotes on the pinned 1024 cenote world and a small authored world
+test WorldFileTests.OverhangsSurviveTheFile 15 places features on an authored dry hill world read back from its file and compares them
+test ObjectTests.CenotesDropToWalkablePools 10 checks the cenotes of small authored worlds and their count on a flat 1024-cell sandbox
 test ObjectTests.SlotCanyonsWalkFromMouthToHead 5 walks the slot canyons of a small dry world
 test TownTests.TownsPlaceTheirSitesAndPassTheCheck 25 plans and checks the towns of small authored worlds with a wide flat-ground search
 test PeopleTests.PeoplesLoadWithEveryHabitatAndMatchTheSchema 2 loads peoples.json and its schema and validates one bad entry
 test PeopleTests.TownsGetOneCapitalOnePrimaryPerPeopleAndMixes 5 reads town ranks and mixes on a small authored world
-test DiscoveryTests.FeaturePassDiscoveriesStayValidOnTheFinalEdits 50 checks each feature-pass discovery of the small authored worlds on the final field
+test DiscoveryTests.FeaturePassDiscoveriesStayValidOnTheFinalEdits 50 checks that every discovery kind is placed on a small authored world and that each site passes the sweep check on the final field
 test WorldTests.MiniTerrainRaisesMorainesDeltasAndRainShadows 20 checks moraines, deltas and windward and lee rain on three small authored worlds
 test CarvedMeshTests.RowSlabsMatchOneSequentialPassInLabyrinthChunks 6 meshes a quarter labyrinth node at fine step in one pass and in row slabs
 test CaveTests.CaveFallsDropIntoTheirShaftPools 30 checks cave falls over the authored hall mounds
@@ -86,11 +74,10 @@ sweep 512 sites 22000 40000 site footprints, sites, structures and discoveries p
 sweep 512 roads 7500 10000 road and trail routes, segments, tunnels and trail ends per seed
 sweep 512 objects 23846 45000 objects, landforms, arches and boulders per seed
 sweep 512 creatures 3100 5100 creature checks per seed
-test DiscoveryTests.OasesHoldWaterAmongPalms 8 builds the oasis pools of a small dry world and places the chunks around them for the palm ring
 test StructureTests.GroundPartsExtendABuriedSkirt 5 builds the tier-0 mesh of every object part variant in parallel and checks ground skirts and burial
 test DuneTests.DesertGrowsDuneFieldsThatPassChecks 30 grows dunes on a desert island sandbox and runs every check
 test ObjectTests.SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch 5 checks sea stack clusters and the sea arch on the authored cliff isle
-test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every second chunk of the default world at 1x and 2x density
+test DensityBudgetTests.DoubleDensityDoublesScatterAndBarelyMovesStructures 35 places every chunk of a small dry world at 1x and 2x density
 test CaveTests.CaveObjectsMatchAcrossRuns 3 places cave objects only, twice, in the branched cave sandbox and compares them
 test CaveTests.CaveObjectsOffTheirRockLeaveNoStamp 2 takes each dripstone kind from the sink cave sandbox and checks its stamp off the rock
 test CaveTests.ChamberPoolsSitInTheirCarveAndHallsHoldTheLargest 20 checks chamber pools and halls over the authored hall mounds
@@ -99,17 +86,15 @@ test CaveTests.IceCavesFormOnlyInColdGroundWithIcicles 3 checks ice caves, icicl
 test CaveTests.StalagmiteInAPassageFails 2 moves a branched cave sandbox stalagmite into a dissolving passage
 test CaveTests.WarmWorldsGrowNoIceCaves 15 checks a warm sandbox cave mouth is not icy and that a forced ice cave is caught
 test CaveTests.WetWorldsGrowNoObsidianCaves 15 checks a wet sandbox cave mouth is not volcanic and that a forced obsidian cave is caught
-test DiscoveryTests.BogPoolsSitShallowInWetland 15 checks bog pool sites on small authored worlds
-test DiscoveryTests.LoadedWorldPlacesTheSameDiscoveries 15 writes and reloads the default world and reruns discovery placement
-test DiscoveryTests.QuicksandPatchesSitOnWetSand 15 checks quicksand sites on a small dry world
+test DiscoveryTests.LoadedWorldPlacesTheSameEditsAndDiscoveries 15 writes and reloads a small seeded world and reruns feature and discovery placement on it
 test RoadTests.RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects 20 rebuilds a small authored world's object field and filters every road chunk
 test WorldTests.AuthoredEditsAreHonoured 5 builds an island sandbox with an authored region and town and checks they survive
+test WorldTests.DryHillsGrowRimLipsOverhangsAndCaves 15 checks the rim lips, overhangs and caves of the authored dry hill worlds
 test WaterQueryTests.SamplesEachLiquidKind 6 samples each liquid kind on small authored worlds
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test WaterQueryTests.SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon 3 builds the plume texture from the sea mouths of the authored cliff isle
 test TownTests.HillsideLanesWindAcrossTheSlope 10 builds up to 32 hillside hamlet boxes and checks their lane grades
 test TownTests.SlopingTownsLevelTheirFieldsAndGardens 45 builds the hillside hamlet boxes and checks their fields, gardens and crops
-test DiscoveryTests.MiniWorldsPlaceTheirDiscoveries 50 checks stone rings, campsites, shrines, wolf dens, hot springs, geysers and mud pots over the small authored worlds
 test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds the households of a small authored world and decodes town chunks once for the consistency and name checks
 test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
 test StonePatternsTests.StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour 2 bakes each stone bed twice at 128 px and checks variety, gap darkening and the material colour
