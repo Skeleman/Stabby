@@ -355,7 +355,7 @@ namespace Stabby.World
             var run = new float[n * n];
             var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark, crack);
             var plucked = new float[n * n];
-            if (coarse != null) blocks.Enter(coarse.Gone, coarse.Notch, h);
+            if (coarse != null) blocks.Enter(coarse, h);
             ledger?.Note(ErosionLedger.Waves, h, sea, null);
             var exposure = new ExposureLoss(c, sea, diffuse, climate.TemperatureC);
             float stream = BlockFailure.StreamM2 * c.ErosionRainMm / 1000;

@@ -52,7 +52,7 @@ namespace Stabby.World
             this.crack = crack;
             this.c = c; this.rock = rock; this.sea = sea; this.slope = slope; this.pad = pad;
             n = c.Size;
-            bool parents = c.CellMeters > Blocks.CoarsestCellM;
+            bool parents = Blocks.Clusters(c.CellMeters);
             count = rock.Blocks.Count(parents);
             label = new int[n * n];
             if (parents)
@@ -76,12 +76,22 @@ namespace Stabby.World
             inland = WorldSketch.CoastDistance(n, dry);
         }
 
-        public void Enter(bool[] gone, float[] notch, float[] h)
+        public void Enter(BlockFailure from, float[] h)
         {
+            bool split = up == null && from.up != null;
             for (int b = 0; b < count; b++)
             {
-                if (!gone[rock.Blocks.Parent(b)]) continue;
+                int p = split ? from.up[b] : b;
+                Heap[b] = from.Heap[p];
+                if (!from.Gone[p]) continue;
+                Gone[b] = true;
                 for (int k = start[b]; k < start[b + 1]; k++) Drown(cells[k], h);
+            }
+            if (!split)
+            {
+                Array.Copy(from.Notch, Notch, count);
+                Array.Copy(from.cut, cut, count);
+                return;
             }
             var land = new bool[n * n];
             for (int i = 0; i < n * n; i++) land[i] = !sea[i];
@@ -90,7 +100,7 @@ namespace Stabby.World
             {
                 float least = float.MaxValue;
                 for (int k = start[b]; k < start[b + 1]; k++) if (!sea[cells[k]]) least = Math.Min(least, d[cells[k]]);
-                if (least < float.MaxValue) Notch[b] = Math.Max(0, notch[rock.Blocks.Parent(b)] - (least - 1) * c.CellMeters);
+                if (least < float.MaxValue) Notch[b] = Math.Max(0, from.Notch[from.up[b]] - (least - 1) * c.CellMeters);
             });
         }
 
@@ -349,7 +359,7 @@ namespace Stabby.World
             float fetch = Fetch(iF) * (float)FMath.Exp(-inland[iF] * c.CellMeters / ShoalM);
             if (Heap[b])
             {
-                bool all = c.CellMeters > Blocks.CoarsestCellM;
+                bool all = up != null;
                 float clear = HeapClearM * Math.Max(WearFloor, fetch), most = 0, sand = 0;
                 bool stays = fetch < SandFetch;
                 for (int k = a; k < e; k++)
@@ -384,7 +394,7 @@ namespace Stabby.World
                 }
                 spill[b] = sand;
                 front[b] = iF;
-                if (all && drowned) Gone[b] = true;
+                if (drowned) Gone[b] = true;
                 return;
             }
             float reach = Math.Max(1f, ReachM / c.CellMeters), wear = BankWearM * Math.Max(WearFloor, fetch), worn = 0;

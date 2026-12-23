@@ -11,7 +11,7 @@ public class ErosionClimateTests
     public void BlockFallsPileUpOnlyTheRockThatFell()
     {
         const float SpanM = 1080f, ScarpM = 700f, BenchM = 200f, FootM = 1300f;
-        foreach (float cell in new[] { 11.25f, 5.625f })
+        foreach (float cell in new[] { 45f, 22.5f, 11.25f, 5.625f })
             foreach (var (near, far) in new[] { (0.3f, 0.3f), (1.2f, 1.2f), (1.2f, 0.1f), (0.1f, 1.2f) })
             {
                 int n = (int)(SpanM / cell);
@@ -42,7 +42,8 @@ public class ErosionClimateTests
                     }
                 }
                 string at = $"{cell} m cells, grade {near} then {far}: {fell / 1e6:F2} Mm3 fell, {laid / 1e6:F2} piled, {loose / 1e6:F2} loose, steepest pile {steepest:F2}";
-                Assert.True(fell > 1e6 && lost == 0, at);
+                bool single = !Blocks.Clusters(cell), holds = !single && near > 1, walled = cell <= WorldChecks.WallCellM;
+                Assert.True((holds ? fell == 0 : fell > 1e6) && lost == 0, at);
                 Assert.True(Math.Abs(fell - laid - loose - fail.HeldM3) <= 1e-5 * fell, at);
                 Assert.True(steepest <= c.ReposeSlope + 0.01f, at);
                 Assert.All(fail.Falls, f => Assert.True(sed.Depth[f.Cell] >= 0.5f, at));
@@ -57,13 +58,13 @@ public class ErosionClimateTests
                     if (i >= n) tallest = Math.Max(tallest, Math.Abs(h[i] - h[i - n]));
                 }
                 at += $"; walls lost {cut / 1e6:F2} Mm3, {carried / 1e6:F2} carried, the tallest left in one cell {tallest:F0} m";
-                Assert.True(cut > 1e6 && sunk == 0 && Math.Abs(cut - carried) <= 1e-5 * cut, at);
-                Assert.True(tallest < ScarpM / 3, at);
+                Assert.True(cut > 1e6 == single && sunk == 0 && Math.Abs(cut - carried) <= 1e-5 * cut, at);
+                Assert.True(tallest < ScarpM / 3 || !walled, at);
                 List<string> scarp = new(), ramp = new();
                 WorldChecks.CheckWalls(c, before, new bool[n * n], scarp);
                 for (int i = 0; i < n * n; i++) before[i] = 40f * (i % n);
                 WorldChecks.CheckWalls(c, before, new bool[n * n], ramp);
-                Assert.True(scarp.Count == 1 && ramp.Count == 0, at);
+                Assert.True(scarp.Count == (walled ? 1 : 0) && ramp.Count == 0, at);
             }
     }
 
