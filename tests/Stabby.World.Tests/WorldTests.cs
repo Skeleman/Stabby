@@ -23,6 +23,7 @@ public class WorldTests
         var edits = Mini.DryHills.All.SelectMany(p => p.Edits).ToArray();
         Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
+        Assert.Contains(edits, e => e.Shape == FeatureEdit.Lip);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.CaveRoom);
     }
@@ -127,12 +128,6 @@ public class WorldTests
         far.LipZ = 80;
         Assert.True(Hydrology.Overlaps(near, up));
         Assert.False(Hydrology.Overlaps(far, up));
-    }
-
-    [Fact]
-    public void DryHillsGrowRimLips()
-    {
-        Assert.Contains(Mini.DryHills.Natural(1).Edits, e => e.Shape == FeatureEdit.Lip);
     }
 
     [Fact]

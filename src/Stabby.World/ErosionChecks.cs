@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float LedgerShare = 0.01f;
+        public const float LedgerShare = 0.01f, FallShare = 1e-7f;
         static readonly int[] Handed = { ErosionLedger.River, ErosionLedger.SoftTrim, ErosionLedger.Carry, ErosionLedger.Breach, ErosionLedger.Falls, ErosionLedger.Exposure, ErosionLedger.Transport, ErosionLedger.Diffuse, ErosionLedger.Clamp, ErosionLedger.Regolith };
 
         static void CheckErosion(GeneratedWorld w, List<string> e)
@@ -17,7 +17,7 @@ namespace Stabby.World
                 foreach (int k in Handed)
                 {
                     double u = s.Unaccounted(k);
-                    if (Math.Abs(u) > LedgerShare * removed) e.Add($"erosion {s.Name}: {ErosionLedger.Names[k]} leaves {u / 1e6:F1} Mm3 unaccounted ({100 * u / removed:F1}% of {removed / 1e6:F0} Mm3 removed)");
+                    if (Math.Abs(u) > (k == ErosionLedger.Falls ? FallShare : LedgerShare) * removed) e.Add($"erosion {s.Name}: {ErosionLedger.Names[k]} leaves {u / 1e6:F1} Mm3 unaccounted ({100 * u / removed:0.0###}% of {removed / 1e6:F0} Mm3 removed)");
                 }
             }
         }
