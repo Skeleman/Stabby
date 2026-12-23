@@ -149,16 +149,14 @@ namespace Stabby.World
                 if (!finite || b.Kind > RockBody.Clear || !(b.Inner >= 0 && b.Inner < 1) || !(b.R > 0) || !(b.Hard >= 0 && b.Hard <= 1) || !(b.Lo <= b.Hi) || b.Ragged < 0 || b.Ragged >= 1)
                 { e.Add($"rock body {RockBody.KindNames[Math.Min(b.Kind, RockBody.Clear)]} at {b.X:F0},{b.Y:F0} is malformed"); return; }
             }
-            int n = w.Config.Size, g = Math.Min(n, RockCheckGrid), f = n / g;
-            var c = w.Config.Clone();
-            c.Size = g; c.CellMeters *= f;
-            var rock = new RockMass(c, f, bodies, w.Materials, RockMass.StructureOf(w));
-            for (int y = 0; y < g; y++)
-                for (int x = 0; x < g; x++)
+            int n = w.Config.Size, step = Math.Max(1, n / RockCheckGrid);
+            var rock = RockMass.Of(w);
+            for (int y = step / 2; y < n; y += step)
+                for (int x = step / 2; x < n; x += step)
                 {
-                    int i = (y * f + f / 2) * n + x * f + f / 2;
+                    int i = y * n + x;
                     if (w.Sea[i]) continue;
-                    float hd = rock.Hardness(x, y, w.Height[i]);
+                    float hd = rock.Hardness(i, EruptionLayers.Under(w.Erupted, x, y, w.Height[i]));
                     if (!(hd >= 0 && hd <= 1)) { e.Add($"rock hardness {hd} at cell {i} is outside 0..1"); return; }
                 }
         }
@@ -195,7 +193,6 @@ namespace Stabby.World
             var rock = RockMass.Of(w);
             int n = w.Config.Size, step = Math.Max(1, n / RockCheckGrid), reach = Math.Max(1, (int)MathF.Ceiling(FaceReachM / w.Config.CellMeters));
             var seen = new Dictionary<int, int>();
-            var g = new GeoSample();
             for (int y = reach; y < n - reach; y += step)
                 for (int x = reach; x < n - reach; x += step)
                 {
@@ -208,20 +205,29 @@ namespace Stabby.World
                             float v = w.Height[i + dy * n + dx];
                             lo = Math.Min(lo, v); hi = Math.Max(hi, v);
                         }
-                    if (hi - lo < FaceRiseM) continue;
-                    seen.Clear();
-                    int prev = -1;
-                    for (float z = lo; z <= hi; z += FaceScanM)
-                    {
-                        if (rock.MassRock(i, z) >= 0) continue;
-                        rock.Geology.At(i, z + rock.Offset(i), ref g);
-                        int key = g.Formation * 64 + g.Member;
-                        if (key == prev) continue;
-                        prev = key;
-                        seen[key] = seen.TryGetValue(key, out int c) ? c + 1 : 1;
-                        if (seen[key] > Math.Max(1, lib.Formations[g.Formation].Cycles)) { e.Add($"member {g.Member} of {lib.Formations[g.Formation].Id} appears {seen[key]} times on the face at cell {i}, more than its {lib.Formations[g.Formation].Cycles} cycles"); return; }
-                    }
+                    if (hi - lo < FaceRiseM || FaceRepeat(rock, lib, i, lo, hi, seen, skipMass: false) == null) continue;
+                    var why = FaceRepeat(rock, lib, i, lo, hi, seen, skipMass: true);
+                    if (why != null) { e.Add(why); return; }
                 }
+        }
+
+        static string FaceRepeat(RockMass rock, GeologyLibrary lib, int i, float lo, float hi, Dictionary<int, int> seen, bool skipMass)
+        {
+            var g = new GeoSample();
+            float off = rock.Offset(i);
+            int prev = -1;
+            seen.Clear();
+            for (float z = lo; z <= hi; z += FaceScanM)
+            {
+                rock.Geology.At(i, z + off, ref g);
+                int key = g.Formation * 64 + g.Member;
+                if (key == prev || (skipMass && rock.MassRock(i, z) >= 0)) continue;
+                prev = key;
+                seen[key] = seen.TryGetValue(key, out int c) ? c + 1 : 1;
+                int cycles = lib.Formations[g.Formation].Cycles;
+                if (seen[key] > Math.Max(1, cycles)) return $"member {g.Member} of {lib.Formations[g.Formation].Id} appears {seen[key]} times on the face at cell {i}, more than its {cycles} cycles";
+            }
+            return null;
         }
 
         static void CheckRest(GeneratedWorld w, List<string> e)
@@ -2602,9 +2608,10 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             var ground = new DetailGround { Detail = detail };
             var per = new Dictionary<int, int>();
-            var near = new List<ObjectInstance>();
+            var near = new List<int>();
             var cols = new List<ObjectColumn>();
             var built = new Dictionary<int, List<ObjectInstance>>();
+            float reach = field == null ? 0 : ObjectRegions.Reach(field.Library);
             foreach (var s in sites)
             {
                 var a = s.At;
@@ -2619,19 +2626,15 @@ namespace Stabby.World
                 var fault = NpcSites.Fault(ground, NpcSites.Rock(edits, caves[s.Graph], cm), a.X, a.Y, a.Z);
                 if (fault != null) { e.Add(at + " " + fault); return; }
                 if (field == null) continue;
-                float chunk = field.ChunkMeters;
-                int cx = (int)(a.X / chunk), cz = (int)(a.Z / chunk);
                 near.Clear();
                 cols.Clear();
-                for (int dz = -1; dz <= 1; dz++)
-                    for (int dx = -1; dx <= 1; dx++)
-                        if (cx + dx >= 0 && cz + dz >= 0 && cx + dx < field.ChunksAcross && cz + dz < field.ChunksAcross)
-                        {
-                            int key = (cz + dz) * field.ChunksAcross + cx + dx;
-                            if (!built.TryGetValue(key, out var solid)) field.SolidInto(cx + dx, cz + dz, built[key] = solid = new List<ObjectInstance>());
-                            near.AddRange(solid);
-                        }
-                foreach (var o in near) field.ColumnsOf(o, cols);
+                ObjectRegions.Near(field.ChunksAcross, field.ChunkMeters, a.X, a.Z, reach, near);
+                foreach (int c in near)
+                {
+                    if (!built.TryGetValue(c, out var solid)) field.SolidInto(c % field.ChunksAcross, c / field.ChunksAcross, built[c] = solid = new List<ObjectInstance>());
+                    foreach (var o in solid)
+                        if ((o.X - a.X) * (o.X - a.X) + (o.Z - a.Z) * (o.Z - a.Z) <= reach * reach) field.ColumnsOf(o, cols);
+                }
                 float top = Obstacles.Top(ColumnRegions.Whole(cols), a.X, a.Z, Walk.Radius, a.Y + NpcSites.FloorM, a.Y + NpcSites.HeadM);
                 if (top > a.Y + NpcSites.FloorM) { e.Add(at + $" stands inside an object reaching {top - a.Y:F1} m"); return; }
             }
