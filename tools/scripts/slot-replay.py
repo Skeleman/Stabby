@@ -8,10 +8,11 @@ median and p90 wait per rule and per size, the stretched run time, the least fre
 Rules: fault (before b/slot-need: a queued job's whole requirement counted as its growth), two (two slots, a merge check or --alone job
 alone, a waiting one holds all others), fit (memory and cores decide, merges share), order (fit, and a job passes an older one only if that
 delays it by nothing, as older_first in slot-lock.sh), mean (order, but it books the mean cores of the last 5 runs and not the highest, and
-a job past its record has half its age left and not nothing; slot-lock.sh today). --predict picks what fit and later rules know of a job
-beforehand: key (last 5 of its full kind, as slot-lock.sh; rows before 12-22 lack the command detail and use branch), branch (last 5 of its
-kind on its branch), kind (last 5 of its kind), own (its true peak, the best any history can do). --alone names the jobs that run alone, the
-others marked alone share; without it all do, although --alone has been for frame and GPU timing only since 12-23.
+a job past its record has half its age left and not nothing), good (mean, but only runs that ended well count; slot-lock.sh today).
+--predict picks what fit and later rules know of a job beforehand: key (last 5 of its full kind, as slot-lock.sh; rows before 12-22 lack the
+command detail and use branch), branch (last 5 of its kind on its branch), kind (last 5 of its kind), own (its true peak, the best any
+history can do). --alone names the jobs that run alone, the others marked alone share; without it all do, although --alone has been for
+frame and GPU timing only since 12-23.
 The recorder before b/cycle-time lost the children of jobs started through a script and wrote about 0.1 GB for them. fault and two saw
 that number, so they still decide by it here, but the memory such a job really takes is estimated with --blind; fit skips such rows.
 --count counts only jobs that arrived from a time on (--since still warms up the queue), and --each 1 lists every counted job."""
@@ -27,7 +28,7 @@ FULL_REST, FLOOR, LIGHT = 2.0, 8.0, 0.1
 
 
 class Job:
-    __slots__ = ("arrive", "branch", "mode", "kind", "run", "wait", "peak", "cores", "key", "start", "left", "need", "end", "next", "gap", "apart", "known", "cut", "seen", "blind", "waited", "book")
+    __slots__ = ("arrive", "branch", "mode", "kind", "run", "wait", "peak", "cores", "key", "start", "left", "need", "end", "next", "gap", "apart", "known", "cut", "seen", "blind", "waited", "book", "good")
 
 
 def cores_of(kind):
@@ -55,6 +56,7 @@ def load(path, until, ncores, blind, alone=""):
             if j.mode == "alone" and alone and not any(a in p[8] for a in alone.split(",")):
                 j.mode = "adhoc"
             j.book = float(p[16]) if len(p) > 16 and p[16] else 0.0
+            j.good = p[6] == "0"
             j.key, j.kind = (p[8] if ":" in p[8] or j.book else ""), p[8].split(":")[0] or p[2]
             j.peak = max(float(p[9] or 0), float((p[11] if len(p) > 11 else "") or 0))
             j.cores = j.book or cores_of(j.kind)
@@ -74,11 +76,13 @@ def load(path, until, ncores, blind, alone=""):
 
 
 class History:
-    def __init__(self, raw, mean, ncores):
-        self.raw, self.mean, self.ncores = raw, mean, ncores
+    def __init__(self, rule, ncores):
+        self.raw, self.mean, self.good, self.ncores = rule in ("two", "fault"), rule in ("mean", "good"), rule == "good", ncores
         self.rows = collections.defaultdict(lambda: collections.deque(maxlen=5))
 
     def add(self, j):
+        if self.good and not j.good:
+            return
         for k in (("kind", j.kind), ("branch", j.kind, j.branch), ("key", j.key)):
             self.rows[k].append((j.seen if self.raw else j.peak, j.run, j.book))
 
@@ -180,7 +184,7 @@ def turn(j, need, running, waiting, m, now, mean):
 
 
 def replay(jobs, since, rule, how, m, loop):
-    hist = History(rule in ("two", "fault"), rule == "mean", m.ncores)
+    hist = History(rule, m.ncores)
     how = "kind" if hist.raw else how
     due, last = [], {}
     for j in jobs:
@@ -211,7 +215,7 @@ def replay(jobs, since, rule, how, m, loop):
             if (t - int(j.arrive)) % 6 and t > j.arrive + 1:
                 continue
             need = decide(rule, j, running, waiting, hist.raw, m, t)
-            if need is None or rule in ("order", "mean") and not turn(j, need, running, waiting, m, t, hist.mean):
+            if need is None or rule in ("order", "mean", "good") and not turn(j, need, running, waiting, m, t, hist.mean):
                 continue
             j.start, j.need, j.cut = t, need, scaled(j) and need != j.known[0]
             waiting.remove(j)
@@ -272,7 +276,7 @@ def main():
     ap.add_argument("--csv", default="")
     ap.add_argument("--since", default="")
     ap.add_argument("--until", default="")
-    ap.add_argument("--rules", default="fit,order,mean")
+    ap.add_argument("--rules", default="fit,order,mean,good")
     ap.add_argument("--predict", default="key", choices=["kind", "branch", "key", "own"])
     ap.add_argument("--alone", default="", help="names like travel.sh,timed-set.sh")
     ap.add_argument("--loop", default="open", choices=["open", "closed"], help="open: recorded arrival times; closed: a branch submits its next job the recorded pause after its last one ended")

@@ -7,9 +7,11 @@ namespace Stabby.World.Tests;
 public class SlotQueueTests
 {
     const string Cases = """
-        running tree:seconds left, below 0 past its record:GB:cores | waiting tree:run seconds:GB:cores | new job tree:run seconds:GB:cores of its runs:GB it grows to:child process | outcome
-        a:600:20:4 |  | c:900:10:4:20:child | runaway, it grew to 20.0 GB against its record of 10.0 GB
+        running tree:seconds left, below 0 past its record:GB:cores | waiting tree:run seconds:GB:cores | new job tree:run seconds:GB, with ! of a stopped one:cores of its runs:GB it grows to:child process | outcome
+        a:600:20:4 |  | c:900:10+36!:4:20:child | runaway, it grew to 20.0 GB against its record of 10.0 GB
         a:600:20:4 |  | c::::15 | runaway, it grew to 15.0 GB against the 14.0 GB it was let in on
+        a:600:15:4 |  | grown:900:5+12!:4:20 | runaway, it grew to 20.0 GB against the 19.0 GB it was let in on
+        a:600:17:4 |  | grown:900:5+12!:4 | for 41.0 GB free physical and commit (job:x peak 18 + running jobs' remaining growth 17.0 + headroom 6) beside the checks in a
         a:600:20:4 |  | c:900:10:4:15 | hang, no log output
         a:600:20:4 | b:100:30:4 | c:900:5:4 | for its turn behind b
         a:600:20:4 | b:100:30:4 | c:500:5:4 | starts
@@ -27,11 +29,12 @@ public class SlotQueueTests
         a:-400:20:4 | b:100:30:4 | c:600:5:4 | for its turn behind b
         young:-100:20:4 | b:100:30:4 | c:100:5:4 | for its turn behind b
         a:100:20:4 young:-100:5:4 | alone:100:10:4 | c:50:3:4 | starts
+        scripts/x.sh+2048_4096+3seeds
         """;
 
     const string Script = """
         export STABBY_CHECK_FREE_GB=40 STABBY_SLOT_GIVE_UP=0 STABBY_HANG_SEC=1 STABBY_HANG_POLL=0.1
-        common=.; say() { :; }; . "$1"; record() { :; }; headroom=6; ncores=24
+        common=.; say() { :; }; . "$1"; record() { :; }; git() { echo lane; }; headroom=6; ncores=24
         gone=99999999; live=(); jobs=(); n=0
         for i in 1 2 3 4; do sleep 300 > /dev/null 2>&1 & live+=($!); done; trap 'kill ${live[*]}; wait' EXIT
         try() {
@@ -42,8 +45,8 @@ public class SlotQueueTests
             case $t in alone|merge) echo "$pid $t $t" > $mwait; s=$t ;; toobig) s=scoped ;; later) at=9999999999999999 ;; dead) pid=$gone ;; stuck) seen=$((seen - 200)) ;; esac
             [ $t = merge ] || echo "$at $seen $t $s $gb $run $cores" > $wait_at$pid; done
           IFS=: read -r ROOT run gb cores peak child <<< "${4// /}"
-          case $ROOT in alone) mode=alone ;; merge) mode=merge; merge=1 ;; esac
-          [ -n "$run" ] && for f in ${cores//+/ }; do echo "x,x,x,0,0,$run,0,,$kind,$gb,,$gb,,,,,$f"; done > stabby-checks.csv
+          case $ROOT in alone) mode=alone ;; merge) mode=merge; merge=1 ;; grown) STABBY_JOB_GROWN=1 ;; esac
+          [ -n "$run" ] && for f in ${cores//+/ }; do for t in ${gb//+/ }; do s=0; [[ $t = *! ]] && s=1; echo "x,lane,x,0,0,$run,$s,,$kind,${t%!},,${t%!},,,,,$f"; done; done > stabby-checks.csv
           take_slot && why=starts
           for f in $wait_at$owner $wait_at$gone; do [ -e $f ] && why+=", ticket left"; done
           if [ -n "$peak" ]; then
@@ -55,8 +58,10 @@ public class SlotQueueTests
           echo "$2|$3|$4| $why"
         }
         read -r head; echo "$head"
-        while IFS='|' read -r running older job _; do n=$((n + 1)); s=($running); mkdir -p $n ${s[0]:+$n/$low} ${s[1]:+$n/${low}2}; try $n "$running" "$older" "$job" > $n.txt 2>&1 & jobs+=($!); done
+        while IFS='|' read -r running older job _ && [ -n "$job" ]; do rows[++n]=$running; olds[n]=$older; news[n]=$job; s=($running); dirs+=($n ${s[0]:+$n/$low} ${s[1]:+$n/${low}2}); done
+        mkdir -p ${dirs[*]}; for n in ${!rows[*]}; do try $n "${rows[n]}" "${olds[n]}" "${news[n]}" > $n.txt 2>&1 & jobs+=($!); done
         wait ${jobs[*]}; cat $(seq -f %g.txt $n)
+        eval "$(sed -n '/^detail() {/,/^}/p' "${1%-lock.sh}.sh")"; detail bash scripts/x.sh --sizes 2048,4096 --seeds 1,2,3
         """;
 
     [Fact]
@@ -78,6 +83,7 @@ public class SlotQueueTests
         p.StandardInput.Close();
         var text = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
+        CpuMeter.Current?.Add(p.ExitTime - p.StartTime);
         return text;
     }
 }

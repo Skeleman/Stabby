@@ -24,6 +24,6 @@ guard_run() {
 guard_limit() {
   local mb basis
   mb=$(awk -F'\t' -v k="$2" '$2 == k { v = $3 } END { print v }' "$1" 2> /dev/null); basis="1.5 x the last good run of this size"
-  [ -n "$mb" ] || { mb=$(awk -F, -v k="$4" '$9 == k && $7 == "0" && $12 != "" { v = $12 } END { if (v) printf "%.0f", v * 1024 }' "$3" 2> /dev/null); basis="1.5 x the last good run of any size, none recorded for this one"; }
+  [ -n "$mb" ] || { mb=$(awk -F, -v k="$4" '($9 == k || index($9, k "+") == 1) && $7 == "0" && $12 != "" { v = $12 } END { if (v) printf "%.0f", v * 1024 }' "$3" 2> /dev/null); basis="1.5 x the last good run of any size, none recorded for this one"; }
   [ -n "$mb" ] && echo "$((mb * 3 / 2)) $basis, $mb MB" || echo "$(($5 / 2)) half of the memory free at the start, no good run recorded"
 }
