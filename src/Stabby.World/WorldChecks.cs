@@ -1280,15 +1280,22 @@ namespace Stabby.World
             }
             int open = Array.FindIndex(placed, x => x.Fine && !x.CaveCarve);
             if (open >= 0 && !FineSeamsMatch(detail, grid, placed[open], out string seam)) { e.Add(seam); return; }
-            var faults = new string[spots.Count * NearField.NodeLevels];
-            Parallel.For(0, faults.Length, k => faults[k] = BoundsFault(spots[k / NearField.NodeLevels].Item1, spots[k / NearField.NodeLevels].Item2, k % NearField.NodeLevels));
+            var nodes = new List<(float X, float Z, int Level)>();
+            foreach (var (sx, sz) in spots)
+                for (int level = 0; level < NearField.NodeLevels; level++)
+                {
+                    float size = NearField.NodeSize(level);
+                    var node = ((float)Math.Floor(sx / size) * size, (float)Math.Floor(sz / size) * size, level);
+                    if (!nodes.Contains(node)) nodes.Add(node);
+                }
+            var faults = new string[nodes.Count];
+            Parallel.For(0, faults.Length, k => faults[k] = BoundsFault(nodes[k].X, nodes[k].Z, nodes[k].Level));
             foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
-            string BoundsFault(float sx, float sz, int level)
+            string BoundsFault(float x0, float z0, int level)
             {
                 var ids = new List<int>();
                 {
-                    float sm = NearField.NodeStep(level), size = NearField.NodeSize(level);
-                    float x0 = (float)Math.Floor(sx / size) * size, z0 = (float)Math.Floor(sz / size) * size, x1 = x0 + size, z1 = z0 + size;
+                    float sm = NearField.NodeStep(level), size = NearField.NodeSize(level), x1 = x0 + size, z1 = z0 + size;
                     detail.ChunkRange(all, x0, z0, size, sm, out float lo, out float hi);
                     var cols = new DetailColumns { Detail = detail, StepM = sm };
                     var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
@@ -1547,11 +1554,12 @@ namespace Stabby.World
                         default: z += tile - a; break;
                     }
                     float h = detail.Sample(x, z);
+                    var here = new EditArray { Items = Array.FindAll(list.Items, o => x >= o.MinX && x <= o.MaxX && z >= o.MinZ && z <= o.MaxZ) };
                     bool below = true, belowCut = false;
                     for (int j = 0; j < rows; j++)
                     {
                         float y = low + j * BorderProbeM;
-                        bool solid = Features.Edit(list, h - y, x, y, z) > 0, cut = solid != h - y > 0;
+                        bool solid = Features.Edit(here, h - y, x, y, z) > 0, cut = solid != h - y > 0;
                         if (i > 0 && solid != was[j] && (cut || wasCut[j])) found++;
                         if (solid && !below && belowCut) found++;
                         was[j] = below = solid;
@@ -1567,8 +1575,12 @@ namespace Stabby.World
             float tile = NearField.FineTileSize, s = NearField.NodeStep(0) / 2;
             int m = (int)(tile / s);
             var picks = SteepBorders(detail, grid, BorderTiles);
+            var tiles = new List<(int X, int Z)>(picks);
+            foreach (var (x, z) in picks) if (!tiles.Contains((x + 1, z))) tiles.Add((x + 1, z));
+            var meshes = new (NetsBuffers Mesh, EditArray Edits, ColumnCache Columns)[tiles.Count];
+            Parallel.For(0, meshes.Length, q => meshes[q] = Mesh(tiles[q].X, tiles[q].Z));
             var counts = new (int Folded, int All, int Off, int Carved, string Seam)[picks.Count];
-            Parallel.For(0, picks.Count, q => counts[q] = Border(picks[q].X, picks[q].Z));
+            Parallel.For(0, picks.Count, q => counts[q] = Border(meshes[q], meshes[tiles.IndexOf((picks[q].X + 1, picks[q].Z))].Mesh));
             int folded = 0, all = 0, worst = 0, off = 0, carved = 0, gap = 0;
             for (int q = 0; q < counts.Length; q++)
             {
@@ -1596,9 +1608,9 @@ namespace Stabby.World
                 return (f, list, cols);
             }
 
-            (int, int, int, int, string) Border(int tx, int tz)
+            (int, int, int, int, string) Border((NetsBuffers, EditArray, ColumnCache) own, NetsBuffers right)
             {
-                var (f, list, cols) = Mesh(tx, tz);
+                var (f, list, cols) = own;
                 int w = m + 1, seen = 0, bad = 0, gaps = 0, held = 0;
                 bool[] rim = new bool[f.Verts.Count / 6], tried = new bool[rim.Length];
                 for (int k = 0; k < w; k++)
@@ -1614,7 +1626,6 @@ namespace Stabby.World
                     Gap(b);
                     Gap(d);
                 }
-                var (right, _, _) = Mesh(tx + 1, tz);
                 for (int k = 0; k < w; k++)
                 {
                     int a = k * w + m, b = k * w;
