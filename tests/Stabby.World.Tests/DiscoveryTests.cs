@@ -771,7 +771,7 @@ public class DiscoveryTests
             foreach (var c in springs)
             {
                 Assert.True(field.Hotspots.Heat(c.X, c.Z) > 0);
-                Assert.True(field.RiverGap(c.X, c.Z) >= ObjectField.SpringRiverM);
+                Assert.True(field.RiverGap(c.X, c.Z, ObjectField.SpringRiverM) >= ObjectField.SpringRiverM);
                 Assert.Null(field.PoolFault(c));
                 field.SpringPoolsAt(c, pools);
                 Assert.InRange(pools.Count / ObjectField.SpringStride, 3, 4);

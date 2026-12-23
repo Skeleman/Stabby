@@ -99,13 +99,13 @@ namespace Stabby.World
                 {
                     FanDir(p, 0.70710678f, out float ux, out float uz);
                     float rr = ring == 0 ? r + OasisLipM : ring == 1 ? probe : OasisRiverM, px = x + ux * rr, pz = z + uz * rr;
-                    if (RiverGap(px, pz) <= OasisRiverM - rr) return false;
+                    if (RiverGap(px, pz, OasisRiverM - rr) <= OasisRiverM - rr) return false;
                     if (ring == 2) continue;
                     if (w.Water.Lake(Cell(pz) * n + Cell(px)) >= 0) return false;
                     float g = GroundAt(detail, cm, px, pz);
                     low = Math.Min(low, g); high = Math.Max(high, g);
                 }
-            if (RiverGap(x, z) <= OasisRiverM || high - low > OasisSteadyM) return false;
+            if (RiverGap(x, z, OasisRiverM) <= OasisRiverM || high - low > OasisSteadyM) return false;
             float level = low - OasisDipM, top = high + OasisTopM, rout = OasisReach(r, level, top + OasisHeadM), clear = OasisMargin(rout);
             float wet = clear + 4f + cm;
             for (int gz = Math.Max(0, Cell(z - wet)); gz <= Math.Min(n - 1, Cell(z + wet)); gz++)

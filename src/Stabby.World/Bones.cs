@@ -179,7 +179,7 @@ namespace Stabby.World
         {
             var fit = siteFits[Bones];
             float relief = Relief(x, z, GroundAt(detail, cm, x, z), fit.ProbeM);
-            return relief <= fit.ReliefM && RiverGap(x, z) >= BonesRiverM ? -relief : float.MinValue;
+            return relief <= fit.ReliefM && RiverGap(x, z, BonesRiverM) >= BonesRiverM ? -relief : float.MinValue;
         }
 
         public string BonesFault(ObjectInstance o)
