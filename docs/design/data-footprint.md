@@ -5,7 +5,7 @@ The aim: a local feature must not cost memory or time across the whole world.
 
 ## How to measure
 
-`stabby footprint --seed 3 --sizes 512,2048 [--top 40] [--out file]`
+`stabby footprint --seed 3 --sizes 2048,4096 [--top 40] [--out file]`: every row at each size, then both sizes side by side with the growth per 4x side.
 
 - Three stages, each walked by reflection (reference-identity, first path owns an object):
   - gen: the GeneratedWorld right after Generate.
@@ -16,7 +16,7 @@ The aim: a local feature must not cost memory or time across the whole world.
   - Wasted bytes = bytes x (1 - occupancy).
 - It also prints disk bytes per ground section, edit payload counts, stage times, and peak working set.
 - Heap totals are process-wide and include earlier stages. Use the walked totals instead.
-- Cost: about 2 min and a 3.6 GB peak at 2048. Run it under `slot.sh`.
+- Cost: about 2 min and a 4.3 GB peak at 2048, 13 min and a 7.6 GB peak for 2048 with 4096. Run it under `slot.sh`, 4096 only with 10 GB free.
 - Unity-side sizes are derived from texture formats and dimensions in code, not captured.
 
 ## Scaling
@@ -26,7 +26,38 @@ The map area is fixed: a cell is 45 m at 512, 11.25 m at 2048 and 2.8 m at 8192.
 - O(cells): N² arrays grow x16 per 4x side. At 8192 every float N² field is 256 MiB.
 - O(features): edits, objects and placed packs grow about x1 to x2.
 - O(perimeter): rock blocks and river pieces grow about x4.
-- Superlinear: the river piece cell index (`Detail.arrays.Items`) grows x26 per 4x side, because every piece is listed in every cell it touches.
+- Superlinear: the river piece cell index (`Detail.arrays.Items`) grows x41 per 4x side from 2048 to 4096, because every piece is listed in every cell it touches.
+
+### Measured at 2048 and 4096
+
+Seed 3, generator 484, MB = 10^6 bytes. Growth is per 4x map side, so x16 follows the cells and x1 the features. Held is the occupancy at 4096.
+
+| Row | 2048 | 4096 | Growth | Held |
+|---|---|---|---|---|
+| **Kept in play, all** | 159.2 | 527.2 | x11.0 | |
+| seaCells | 16.8 | 67.1 | x16 | 25% |
+| Height | 16.8 | 67.1 | x16 | 100% |
+| Relief | 16.8 | 67.1 | x16 | 25% |
+| Offsets | 16.8 | 67.1 | x16 | 100% |
+| Amp | 16.8 | 67.1 | x16 | 24% |
+| River piece lists (Items) | 7.1 | 45.4 | x40.8 | 100% |
+| Placed objects | 20.3 | 19.9 | x1.0 | 99% |
+| Ground, Rest, Sea, Bare (each) | 4.2 | 16.8 | x16 | 21-25% |
+| Hard | 4.2 | 16.8 | x16 | 99% |
+| Edits | 8.4 | 8.4 | x1.0 | 100% |
+| River pieces | 3.0 | 5.6 | x3.5 | 100% |
+| Rock blocks | 5.2 | 5.2 | x1.0 | 12% |
+| **World file** | 51.1 | 126.6 | x6.1 | |
+| Offsets, hard, bare, rock blocks, wall (packed) | 18.2 | 67.8 | x13.8 | |
+| Placed objects | 20.3 | 19.9 | x1.0 | |
+| Height, rest, ground, water, header | 4.6 | 16.1 | x12.1 | |
+| Amp (packed) | 3.4 | 13.3 | x15.4 | |
+| Rivers, dunes, relief (packed) | 2.4 | 7.1 | x9.1 | |
+
+- Rock blocks, wall and the climate, biome and variant nodes stop growing by 2048. Below that they still follow the cells, so the daily's small sizes show them at x16.
+- River Items grow faster than the cells. At 4096 they are the sixth biggest row, and all of it is real data.
+- Generation holds 460 and 1824 MB, the bake 541 and 2035 MB. Working set peaks: 4.3 and 7.6 GB.
+- Load takes 0.36 s at 2048 and 1.2 s at 4096 in the CLI.
 
 ## Totals at 2048 (512 in brackets)
 
@@ -74,13 +105,13 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except where m
 
 ### Generation and bake only (freed before play)
 
-| Structure | 2048 | 8192 proj. | Notes |
-|---|---|---|---|
-| RockMass (`W.Rock.*`, 13 fields) | 215 MB | 3.4 GB | fully used; dropped by WorldFile.Read |
-| Sketch grids (Plateau, Cliff, Beach, Valley, ValleyRun, Coast, Uplift, Land, Landmark) | 120 MB | 1.9 GB | 1-26% occupied; **rebuilt on the client** (see below) |
-| Water grids (LakeCover 0%, LakeId 1%, DischargeM3s, WaterSurface, Receiver, IsRiver) | 84 MB | 1.3 GB | dropped by `ShedGrids` |
-| GeoFields (Fertility, SoilM, toWater, Rock) | 52 MB | 0.8 GB | bake only |
-| SlabPieces cache | 8.7 MB | O(features) | bake only |
+| Structure | 2048 | 4096 | 8192 proj. | Notes |
+|---|---|---|---|---|
+| RockMass (`W.Rock.*`, 13 fields) | 194 MB | 769 MB | 3.1 GB | fully used; dropped by WorldFile.Read |
+| Sketch grids (Plateau, Cliff, Beach, Valley, ValleyRun, Coast, Uplift, Land, Landmark) | 126 MB | 503 MB | 2.0 GB | 1-26% occupied; **rebuilt on the client** (see below) |
+| Water grids (LakeCover 0%, LakeId 1%, DischargeM3s, WaterSurface, Receiver, IsRiver) | 90 MB | 358 MB | 1.4 GB | dropped by `ShedGrids` |
+| GeoFields (Fertility, SoilM, toWater, Rock) | 55 MB | 218 MB | 0.9 GB | bake only |
+| SlabPieces cache | 4.5 MB | 5.0 MB | O(features) | bake only |
 
 ## Findings on the suspects
 
@@ -177,7 +208,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 - "Real data" needs a definition: the value differs from what the sampler returns without the field. Categorical masks (Sea, Ground) count every cell.
 - "Jumps" has no number. Use more than 10% per structure, or any new O(cells) array.
 - "Regional facts are stored coarse" has no test. Suggest: a field whose values change over less than 1% of adjacent cell pairs is regional.
-- "How it scales" should be the growth per 4x side that the footprint command prints. That catches superlinear cases like river Items (x26).
+- "How it scales" should be the growth per 4x side that the footprint command prints. That catches superlinear cases like river Items (x41).
 
 **Too strict:**
 - "Each fact has one copy" should allow a transient copy at the load boundary. Rule 10 requires the managed-to-blob conversion, so the managed arrays exist alongside the blob until `Release`.
@@ -196,10 +227,15 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 
 **Single source:** a fact held in two forms (CPU/CPU or CPU/GPU) names the single source and why the copy cannot be released.
 
-**Daily footprint count (rule 15):**
-- The daily run executes `stabby footprint --sizes 512`, about 1 min.
-- It logs one counter per structure and stage, plus the disk-section bytes.
-- It warns when any structure or the load total grows by more than 10%, or when a new O(cells) array under 50% occupancy appears.
+**Daily footprint count (rule 15):** `tools/scripts/footprint-daily.sh`, compared in `tools/Stabby.Cache/FootprintLog.cs`.
+- Worlds: seed 2 at 256 and 512 for the growth, and seed 24 at 256. Together they hold 78 of the 87 feature kinds that a survey of 48 seeds at 256 and 16 at 512 found (generator 485). 80 s on a busy machine.
+- Kinds they lack: animal gin, cave bridge, crossroads town, fresh lava, fumarole field, hall cave, hall pool, height town and obsidian cave. No surveyed seed holds a cave lava pool or a sunken temple. The run prints this list each day.
+- Seeds 6 and 30 at 256 in place of 24 would hold 82, but took 92 to 94 s against the 90 s budget.
+- WARN lines: a row that is new over 64 KB, a row or work counter that grew more than 10%, a row whose growth class changed, and a row that starts to follow the cells against this rule.
+- Rows that already broke the rule share one WARN line until they are fixed. Rows that are gone share one plain line.
+- Growth classes per 4x side: features under x2.5, edges under x8, cells under x20, faster from x20.
+- A row that follows the cells must be on the `Dense` list with its reason. The occupancy comes from the walker, so a listed field under half held warns too.
+- Dunes grow in no ordinary world tried: 48 seeds at 256 and 16 at 512, and 40 more at a fifth of the rain. Only the desert sandbox in the tests holds them, so the daily cannot see the dune field.
 - Unity native and GPU bytes need a small counter that sums format x dimensions at texture and blob creation. This lives in TerrainLook and MapSync, compiled out of play builds.
 - Fix the cause; never raise the threshold.
 
