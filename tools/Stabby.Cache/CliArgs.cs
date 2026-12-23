@@ -26,6 +26,8 @@ public static class CliArgs
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
     ];
 
+    public static IEnumerable<(string Command, string[] Keys)> Table => Commands.Select(c => (c.Command, c.Keys));
+
     public static bool TryParse(string[] args, Action<string> print, out Dictionary<string, string> opts, out int code)
     {
         opts = [];
