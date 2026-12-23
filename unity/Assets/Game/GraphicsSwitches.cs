@@ -7,6 +7,7 @@ namespace Stabby.Game
     public static class GraphicsSwitches
     {
         public static bool ShadowsOff { get; private set; }
+        public static float ReportSeconds { get; private set; }
         static float? renderScale;
         static int? shadowRes, vsync;
         static UpscalingFilterSelection? filter;
@@ -44,6 +45,7 @@ namespace Stabby.Game
                 QualitySettings.vSyncCount = sync;
             }
             ShadowsOff = Arg("shadows", "STABBY_SHADOWS") == "off";
+            ReportSeconds = float.TryParse(Arg("report", "STABBY_REPORT"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var every) ? every : 0f;
             var off = (Arg("off", "STABBY_OFF") ?? "").Split(',');
             bool Off(string layer) => System.Array.IndexOf(off, layer) >= 0;
             if (Off("detail")) Shader.SetGlobalFloat("_StabbyDetailOff", 1);

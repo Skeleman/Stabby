@@ -67,13 +67,13 @@ namespace Stabby.Game
                 gust = new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * WindMs;
             }
             int count = (int)(math.lerp(w.Rain.Count, w.Snow.Count, Snow) * Precip);
-            if (count <= 0) return;
             if (material == null)
             {
                 var shader = Shader.Find("Stabby/Precip");
                 if (shader == null) { GameStatus.Failure = "Stabby/Precip shader missing"; Enabled = false; return; }
                 material = new Material(shader) { name = "Stabby precipitation" };
             }
+            if (count <= 0) return;
             float ppm = Detail.PixelsPerMetreAt(cam.fieldOfView);
             float rainBox = 2 * Detail.Reach(math.sqrt(w.Rain.LengthM * w.Rain.WidthM), w.MinPx, ppm);
             float snowBox = 2 * Detail.Reach(math.sqrt(w.Snow.LengthM * w.Snow.WidthM), w.MinPx, ppm);

@@ -88,8 +88,7 @@ namespace Stabby.Game
             Release(lit.Length);
             if (World.Name == GameSettings.ViewClient) PrecipLights(lit, r.Clock);
             int count = b.ShownGlows.Length;
-            if (count == 0) return;
-            if (!Ready(count)) return;
+            if (!Ready(count) || count == 0) return;
             if (uploaded != b.Published)
             {
                 using (GlowUpload.Auto()) glows.SetData(b.ShownGlows.AsArray(), 0, 0, count);

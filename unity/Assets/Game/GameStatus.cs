@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Stabby.Game
 {
@@ -36,6 +37,12 @@ namespace Stabby.Game
         {
             foreach (var kv in Live) Lines[kv.Key] = kv.Value();
             if (Frames > 0) Lines["~frames"] = $"frames {Frames}, worst {WorstMs:F0} ms ({WorstWhy}), {SlowFrames} over 33 ms, worst after terrain built {WorstPlayMs:F0} ms, {ToolFrames} capture frames left out";
+        }
+
+        public static string Report()
+        {
+            PutFrames();
+            return string.Join("\n", Lines.OrderBy(kv => kv.Key).Select(kv => kv.Value));
         }
     }
 
