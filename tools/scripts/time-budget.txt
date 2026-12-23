@@ -1,4 +1,3 @@
-test CaveRockTests.CavesFavourLimestoneAndBasaltAndAvoidShale 25 places 24 fresh 512 worlds for the cave rock ratio; Category=Sweep, skipped while sweeps run
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along the rivers of a small authored world
 test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along the cave carves of the authored hall mounds and runs their checks

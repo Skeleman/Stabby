@@ -5,33 +5,24 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const int WorkLevel = 1;
+        public const int WorkLevel = 1, WorkChunks = 8;
         public static readonly string[] WorkKinds = { "plain", "steep", "town", "cave", "cliff" };
 
         static void TallyWork(GeneratedWorld w, TerrainDetail detail, EditGrid grid, IDictionary<string, int> tally)
         {
-            float cm = w.Config.CellMeters, size = NearField.NodeSize(WorkLevel), sm = NearField.NodeStep(WorkLevel);
-            int across = (int)Math.Ceiling(w.Config.Size * cm / size);
-            var placed = grid.Edits;
+            float size = NearField.NodeSize(WorkLevel), sm = NearField.NodeStep(WorkLevel);
+            int across = (int)Math.Ceiling(w.Config.Size * w.Config.CellMeters / size);
             var ids = new List<int>();
-            var spots = new (float x, float z)?[WorkKinds.Length];
+            var chunks = new List<(float order, int nx, int nz)>[WorkKinds.Length];
+            for (int k = 0; k < chunks.Length; k++) chunks[k] = new List<(float, int, int)>();
             tally[$"work {w.Config.Seed} slab falls"] = w.SlabFalls;
             tally[$"work {w.Config.Seed} slab fall m3"] = w.SlabFallM3;
-            for (int q = 0; q < placed.Length; q++)
+            var seen = new HashSet<(int, int, int)>();
+            foreach (var e in grid.Edits)
             {
-                if (spots[3] == null && placed[q].Shape == FeatureEdit.Cave) spots[3] = (placed[q].Ax, placed[q].Az);
-                if (spots[4] == null && RockFace(placed[q].Shape)) spots[4] = (placed[q].Ax, placed[q].Az);
+                int k = e.HousePlot ? 2 : e.Shape == FeatureEdit.Cave ? 3 : RockFace(e.Shape) ? 4 : -1, nx = (int)Math.Floor(e.Ax / size), nz = (int)Math.Floor(e.Az / size);
+                if (k > 0 && seen.Add((k, nx, nz))) chunks[k].Add((WorkEdits(grid, nx, nz, ids).Count, nx, nz));
             }
-            int best = 0;
-            for (int q = 0; q < placed.Length; q++)
-            {
-                if (!placed[q].HousePlot) continue;
-                grid.Near(placed[q].Ax - size, placed[q].Az - size, placed[q].Ax + size, placed[q].Az + size, ids);
-                int pads = 0;
-                foreach (int i in ids) if (placed[i].HousePlot) pads++;
-                if (pads > best) { best = pads; spots[2] = (placed[q].Ax, placed[q].Az); }
-            }
-            float flat = float.MaxValue, steep = 0;
             for (int nz = 0; nz < across; nz++)
                 for (int nx = 0; nx < across; nx++)
                 {
@@ -40,29 +31,36 @@ namespace Stabby.World
                     if (ids.Count > 0) continue;
                     detail.ChunkRange(default(NoEdits), x0, z0, size, 0, out float lo, out float hi);
                     if (lo < Erosion.MinLandHeight + 5) continue;
-                    float relief = hi - lo;
-                    if (relief < flat) { flat = relief; spots[0] = (x0 + 0.5f * size, z0 + 0.5f * size); }
-                    if (relief > steep) { steep = relief; spots[1] = (x0 + 0.5f * size, z0 + 0.5f * size); }
+                    chunks[0].Add((hi - lo, nx, nz));
+                    chunks[1].Add((lo - hi, nx, nz));
                 }
             for (int k = 0; k < WorkKinds.Length; k++)
             {
-                if (spots[k] == null) continue;
-                var (sx, sz) = spots[k].Value;
-                var counts = Fallbacks.Measure(() => MeshWorkChunk(detail, grid, sx, sz));
-                tally[$"work {w.Config.Seed} {WorkKinds[k]} chunks"] = 1;
-                for (int c = 0; c < Fallbacks.Kinds; c++) tally[$"work {w.Config.Seed} {WorkKinds[k]} {Fallbacks.Names[c]}"] = (int)Math.Min(counts[c], int.MaxValue);
+                chunks[k].Sort();
+                int have = chunks[k].Count;
+                for (int i = 0; i < Math.Min(WorkChunks, have); i++)
+                {
+                    var (_, nx, nz) = chunks[k][k < 2 || have <= WorkChunks ? i : (2 * i + 1) * have / (2 * WorkChunks)];
+                    var counts = Fallbacks.Measure(() => MeshWorkChunk(detail, grid, nx, nz));
+                    for (int c = 0; c < Fallbacks.Kinds; c++) tally[$"work {w.Config.Seed} {WorkKinds[k]} {i} {Fallbacks.Names[c]}"] = (int)Math.Min(counts[c], int.MaxValue);
+                }
             }
         }
 
         static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Slabs || shape == FeatureEdit.Overhang || shape == FeatureEdit.Tor || shape == FeatureEdit.Butte || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
 
-        static void MeshWorkChunk(TerrainDetail detail, EditGrid grid, float sx, float sz)
+        static EditArray WorkEdits(EditGrid grid, int nx, int nz, List<int> ids)
         {
-            float sm = NearField.NodeStep(WorkLevel), size = NearField.NodeSize(WorkLevel);
-            float x0 = (float)Math.Floor(sx / size) * size, z0 = (float)Math.Floor(sz / size) * size;
+            float size = NearField.NodeSize(WorkLevel);
+            return MeshedAt(grid, NearField.NodeStep(WorkLevel), nx * size, nz * size, nx * size + size, nz * size + size, ids);
+        }
+
+        static void MeshWorkChunk(TerrainDetail detail, EditGrid grid, int nx, int nz)
+        {
+            float sm = NearField.NodeStep(WorkLevel);
             var cols = new DetailColumns { Detail = detail, StepM = sm };
-            var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
-            var list = MeshedAt(grid, sm, x0, z0, x0 + size, z0 + size, new List<int>());
+            var c = new NetsChunk { X0 = nx * NearField.NodeQuads, Z0 = nz * NearField.NodeQuads, Cells = NearField.NodeQuads, StepM = sm };
+            var list = WorkEdits(grid, nx, nz, new List<int>());
             var f = new NetsBuffers();
             var over = ColumnCache.Over(cols, c.X0 - 3, c.Z0 - 3, c.Cells + 7);
             if (list.Count > 0) SurfaceNets.EditedRows(over, list, c, ref f, 2);

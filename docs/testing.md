@@ -26,15 +26,17 @@ scoped check unless the diff maps to generator code. `--plan` shows which ran.
 
 Heavy jobs hold a slot: `check.sh` takes its own; run anything else heavy as
 `bash tools/scripts/slot.sh dotnet test ...`. Never start `check.sh` inside a slot.
-How many run at once follows free memory and cores, from the recorded peak, run
-time and cores of the same command in `.git/stabby-checks.csv` (column 9 is
-`kind:command detail`, 17 the mean cores). A command with no history is judged by
-its kind. `python -I tools/scripts/slot-replay.py` replays recorded jobs through a rule.
+How many run at once follows free memory and cores, from the last 5 runs of the
+same command in `.git/stabby-checks.csv` (column 9 is `kind:command detail`, 17
+the cores a run used on average): their highest peak, their longest run time and
+the mean of their cores. A command with no history is judged by its kind.
+`python -I tools/scripts/slot-replay.py` replays recorded jobs through a rule.
 
 Waiting jobs start in the order they came. A later job goes first only if, by its
 record, it ends before the older one could start, or if the older one still has
-room at that moment beside it. A merge check goes before them all. A job that is
-started again joins the end of the queue, so start it once and leave it.
+room at that moment beside it. A running job past its record is taken to need
+half its age again. A merge check goes before them all. A job that is started
+again joins the end of the queue, so start it once and leave it.
 
 `slot.sh --alone=frame` and `--alone=gpu` run a job with nothing beside it and
 hold every later job back, so they are only for frame time and GPU timing.

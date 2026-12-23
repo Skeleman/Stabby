@@ -5,6 +5,8 @@ public sealed class FootprintLogTests
 {
     static FootprintRow Row(int size, string name, long value, double held = 1, string kind = "managed") => new(3, size, kind, name, value, held);
 
+    static Dictionary<string, int> Work(params int[] perPoint) => perPoint.SelectMany((r, i) => new (string, int)[] { ($"work 3 cave {i} mesh-points", 100), ($"work 3 cave {i} edit-checks", 100 * r) }).ToDictionary(c => c.Item1, c => c.Item2);
+
     static List<FootprintRow> Base() =>
     [
         Row(256, "load W.Height", 262_144), Row(512, "load W.Height", 1_048_576),
@@ -33,5 +35,9 @@ public sealed class FootprintLogTests
         Says("load W.Ticks on seed 3 grows x16.0 per 4x side, not on the dense list", [.. Base(), Row(256, "load W.Ticks", 25_000), Row(512, "load W.Ticks", 100_000)]);
         Assert.Equal(["| Kind | Row | 256 | 512 | Growth |", "|---|---|---|---|---|", "| managed | load Detail.arrays.Amp | 262 KB | 1.0 MB | x16.0 |"], FootprintLog.Table([.. Base().Where(r => r.Name.EndsWith("Amp", StringComparison.Ordinal))], 5));
         Assert.All(Base(), r => Assert.Equal(r, FootprintRow.Parse(r.Line.Split('\t'))));
+        var work = WorkReport.Baseline(Work(4, 5, 5, 6), [3], 512);
+        Assert.Equal("  work baseline (seeds 3): 6 counts compared, 0 rose and 0 fell more than 25%", Assert.Single(WorkReport.Compare(Work(4, 5, 5, 100), [3], 512, work)));
+        Assert.Equal("  WARN work cave edit-checks-per-point: 10 against baseline 5", WorkReport.Compare(Work(8, 10, 10, 12), [3], 512, work)[0]);
+        Assert.Equal("  work cave edit-checks-per-point: 2 against baseline 5", WorkReport.Compare(Work(2, 2, 2, 3), [3], 512, work)[0]);
     }
 }
