@@ -176,6 +176,26 @@ int GeologyRun()
             Console.WriteLine(FormattableString.Invariant($"ripple {ripple:F4} cell drops against {plain:F4} for bilinear, median of {steep} steep cells"));
             return 0;
         }
+        if (opts.TryGetValue("probe", out var probe))
+        {
+            var p = probe.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            float cm = back.Config.CellMeters;
+            int n = back.Config.Size, x = (int)(p[0] / cm), z = (int)(p[1] / cm), i = z * n + x;
+            float h = back.Height[i];
+            var rm = back.Rock ?? RockMass.Of(back);
+            int b = rm.Strongest(i, h);
+            Console.WriteLine($"probe cell {x},{z} h {h:F1} rock {rm.RockAt(i, h)} formation {rm.FormationAt(i, h)?.Id} body {(b >= 0 ? RockBody.KindNames[back.RockBodies[b].Kind] + " " + back.RockBodies[b].Rock + " hard " + back.RockBodies[b].Hard.ToString("F2", CultureInfo.InvariantCulture) : "none")} hardness {rm.Hardness(i, h):F2}");
+            for (int d = -3; d <= 3; d++) Console.WriteLine($"  h at {d} m below-step: rock {rm.RockAt(i, h - 40f * d)} at {h - 40f * d:F0}");
+        }
+        if (opts.TryGetValue("box", out var box))
+        {
+            var p = box.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            float cm = back.Config.CellMeters;
+            int n = back.Config.Size, x0 = (int)(p[0] / cm), z0 = (int)(p[1] / cm), x1 = (int)(p[2] / cm), z1 = (int)(p[3] / cm);
+            Console.WriteLine($"box {x0} {z0} {x1} {z1} {cm}");
+            for (int z = z0; z <= z1; z++)
+                Console.WriteLine(string.Join(" ", Enumerable.Range(x0, x1 - x0 + 1).Select(x => back.Height[z * n + x].ToString("F1", CultureInfo.InvariantCulture))));
+        }
         if (opts.TryGetValue("line", out var line))
         {
             var p = line.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
@@ -309,9 +329,10 @@ Checked Bake()
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
     var stages = new List<string>();
     long last = 0;
-    var w = WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
+    var w = opts.ContainsKey("cliffs") ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
     long genMs = sw.ElapsedMilliseconds;
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
+    if (opts.ContainsKey("cliffs")) Console.WriteLine("STABBY_CLIFF_POSES=" + CliffWorld.Poses());
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();
