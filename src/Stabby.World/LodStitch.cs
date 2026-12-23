@@ -7,9 +7,17 @@ namespace Stabby.World
         public float X, Y, Z, NX, NY, NZ;
     }
 
+    public interface ISeam
+    {
+        int GetInt(int k);
+        float GetNode(int k);
+        int Corner(int ci, int cj, int ck);
+        void AddTriangle(int a, int b, int c);
+    }
+
     public static class LodStitch
     {
-        public const int StitchReachCells = 1;
+        public const int StitchReachCells = 1, BorderReachCells = 3;
 
         public static bool Target<TCols, TEdits>(TCols coarse, TEdits near, float s2, int x0, int z0, int i, int j, int k, float y, out StitchPoint p)
             where TCols : struct, IColumnField where TEdits : struct, IEditList
@@ -43,58 +51,56 @@ namespace Stabby.World
 
         public static bool OnEdge(int i, int k, int m) => i == 0 || k == 0 || i == m || k == m;
 
-        public static void Follow(ReadOnlySpan<int> tris, ReadOnlySpan<int> nodes, int m, Span<int> from, Span<int> links, Span<int> open)
+        public static bool OnBorder(NetsChunk c, int ci, int ck) => ci == CellOf(c.X0) || ci == CellOf(c.X0 + c.Cells) || ck == CellOf(c.Z0) || ck == CellOf(c.Z0 + c.Cells);
+
+        public static void Nearest<TCols, TEdits>(TCols coarse, TEdits near, float s2, int ci, int cj, int ck, int cell, ref StitchPoint p)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
-            links.Fill(-1);
-            for (int t = 0; t < tris.Length; t += 3)
-                for (int q = 0; q < 3; q++)
-                {
-                    int a = tris[t + q], b = tris[t + (q + 1) % 3];
-                    if (from[a] < 0) Link(nodes, m, links, a, b);
-                    if (from[b] < 0) Link(nodes, m, links, b, a);
-                }
-            int left = 0;
-            for (int v = 0; v < from.Length; v++)
-            {
-                if (from[v] >= 0) continue;
-                if (Corner(nodes, v, m)) from[v] = Nearest(nodes, from, v);
-                else open[left++] = v;
-            }
-            while (left > 0)
-            {
-                int kept = 0;
-                for (int q = 0; q < left; q++)
-                    for (int d = 4 * open[q], e = d + 4; d < e && from[open[q]] == -1; d++)
-                        if (links[d] >= 0 && from[links[d]] >= 0) from[open[q]] = -2 - from[links[d]];
-                for (int q = 0; q < left; q++)
-                    if (from[open[q]] == -1) open[kept++] = open[q];
-                    else from[open[q]] = -2 - from[open[q]];
-                if (kept == left)
-                {
-                    kept--;
-                    from[open[kept]] = open[kept];
-                }
-                left = kept;
-            }
+            if (Math.Abs(cell - cj) <= StitchReachCells) return;
+            float r = SurfaceNets.CellReach + BorderReachCells, far = (BorderReachCells + 0.5f) * s2, best = far * far, x = (ci + 0.5f) * s2, y = (cj + 0.5f) * s2, z = (ck + 0.5f) * s2;
+            var edits = new CellEdits<TEdits>(near, (ci - r) * s2, (ck - r) * s2, (ci + 1 + r) * s2, (ck + 1 + r) * s2);
+            p = new StitchPoint { X = x, Y = y, Z = z, NY = 1f };
+            for (int n = 1; n <= BorderReachCells && best > (n - 0.5f) * (n - 0.5f) * s2 * s2; n++)
+                for (int k = ck - n; k <= ck + n; k++)
+                    for (int i = ci - n; i <= ci + n; i++)
+                    {
+                        int at = SurfaceNets.CoarseVertex(coarse, edits, s2, i, cj, k, n, out float qx, out float qy, out float qz, out float nx, out float ny, out float nz);
+                        float d = (qx - x) * (qx - x) + (qy - y) * (qy - y) + (qz - z) * (qz - z);
+                        if (Math.Abs(at - cj) > n || d >= best) continue;
+                        best = d;
+                        p = new StitchPoint { X = qx, Y = qy, Z = qz, NX = nx, NY = ny, NZ = nz };
+                    }
         }
 
-        static bool Corner(ReadOnlySpan<int> nodes, int v, int m) => (nodes[3 * v] == 0 || nodes[3 * v] == m) && (nodes[3 * v + 2] == 0 || nodes[3 * v + 2] == m);
-
-        static int Nearest(ReadOnlySpan<int> nodes, Span<int> from, int v)
+        public static void Close<TSeam, TCols, TEdits>(ref TSeam seam, NetsChunk c, int side, int from, int to, TCols coarse, TEdits near)
+            where TSeam : struct, ISeam where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
-            int best = v, gap = int.MaxValue;
-            for (int step = -1; step <= 1; step += 2)
-                for (int u = v + step; u >= 0 && u < from.Length && nodes[3 * u] == nodes[3 * v] && nodes[3 * u + 2] == nodes[3 * v + 2]; u += step)
-                    if (from[u] == u && Math.Abs(nodes[3 * u + 1] - nodes[3 * v + 1]) < gap) { best = u; gap = Math.Abs(nodes[3 * u + 1] - nodes[3 * v + 1]); }
-            return best;
-        }
-
-        static void Link(ReadOnlySpan<int> nodes, int m, Span<int> links, int v, int u)
-        {
-            int i = nodes[3 * v], k = nodes[3 * v + 2], di = nodes[3 * u] - i, dj = nodes[3 * u + 1] - nodes[3 * v + 1], dk = nodes[3 * u + 2] - k;
-            if (Math.Abs(di) + Math.Abs(dj) + Math.Abs(dk) != 1 || !(di == 0 && (i == 0 || i == m) || dk == 0 && (k == 0 || k == m))) return;
-            int at = 4 * v + (dj != 0 ? (dj + 1) >> 1 : 2 + ((di + dk + 1) >> 1));
-            links[at] = links[at] == u ? -1 : u;
+            const int b = Features.ColumnBlock;
+            Span<float> d = stackalloc float[b], hole = stackalloc float[b], low = stackalloc float[b], kk = stackalloc float[b], cut = stackalloc float[b];
+            float s2 = 2 * c.StepM;
+            int at = (side & 1) * (c.Cells / 2), x0 = c.X0 / 2 + (side < 2 ? at : from), z0 = c.Z0 / 2 + (side < 2 ? from : at);
+            var strip = new CellEdits<TEdits>(near, x0 * s2, z0 * s2, (side < 2 ? x0 : x0 + to - from) * s2, (side < 2 ? z0 + to - from : z0) * s2);
+            for (int t = from; t < to; t++)
+            {
+                int i = side < 2 ? at : t, k = side < 2 ? t : at, x = c.X0 / 2 + i, z = c.Z0 / 2 + k;
+                int node = SurfaceNets.NodeAt(c, 2 * i + 1, 2 * k + 1), off = seam.GetInt(node + 2), lo = seam.GetInt(node + 3), hi = seam.GetInt(node + 4);
+                float h = coarse.Height(x, z), l = Features.Slope(coarse.Height(x + 1, z), coarse.Height(x - 1, z), coarse.Height(x, z + 1), coarse.Height(x, z - 1), s2);
+                SurfaceNets.NodeRange(strip, h, s2, x, z, out int farLo, out int farHi);
+                for (int j = Math.Min(farLo, (lo + 1) >> 1), end = Math.Max(farHi, hi >> 1); j <= end; j += b)
+                {
+                    int m = Math.Min(b, end - j + 1);
+                    Features.EditColumn(strip, h, l, x * s2, z * s2, s2, j, m, d, hole, low, kk, cut);
+                    for (int q = 0, y = j; q < m; q++, y++)
+                    {
+                        bool far = y < farLo || y <= farHi && d[q] > 0, own = 2 * y < lo || 2 * y <= hi && seam.GetNode(off + 2 * y) > 0;
+                        if (far == own) continue;
+                        int v0 = seam.Corner(x - 1, y - 1, z - 1), v2 = side < 2 ? seam.Corner(x - 1, y, z) : seam.Corner(x, y, z - 1);
+                        int v1 = side < 2 ? seam.Corner(x - 1, y, z - 1) : seam.Corner(x, y - 1, z - 1), v3 = side < 2 ? seam.Corner(x - 1, y - 1, z) : seam.Corner(x - 1, y, z - 1);
+                        if (at == 0 ? far : own) { seam.AddTriangle(v0, v1, v3); seam.AddTriangle(v3, v1, v2); }
+                        else { seam.AddTriangle(v0, v3, v1); seam.AddTriangle(v3, v2, v1); }
+                    }
+                }
+            }
         }
     }
 }
