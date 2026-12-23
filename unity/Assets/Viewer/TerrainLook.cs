@@ -18,7 +18,8 @@ namespace Stabby.Viewer
         public byte[] Forest, Canopy, Tone, RockTone, RockMass, Wall;
         public byte[][] ForestMips;
         public ushort[] NoiseG, NoiseV;
-        public float[] WaterLevel, Beach;
+        public float[] WaterLevel, Beach, WaterAtlas;
+        public TileAtlas WaterTiles;
         public BareCover Cover;
         public int N, RockToneN, WallN;
         public float CellM;
@@ -82,7 +83,7 @@ namespace Stabby.Viewer
 
         public static float FadeScale = 1f;
 
-        static Texture2D strataTexture, patternTexture, forestTexture, levelTexture, toneTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
+        static Texture2D strataTexture, patternTexture, forestTexture, levelTable, levelTexture, toneTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
 
         public static byte[] Canopy;
         public static int ForestN, ForestBuilds;
@@ -123,41 +124,13 @@ namespace Stabby.Viewer
         public static BareCover Cover(GeneratedWorld w, byte[] bare, float[] level)
         {
             int n = w.Config.Size;
-            var shape = new SparseBytes(n, w.Config.CellMeters);
-            int t = shape.Tile, across = shape.Across, p = t + 1, count = 0;
             var height = w.Height;
             bool full = bare != null && bare.Length == n * n;
-            byte At(int x, int y)
-            {
-                int i = Math.Min(y, n - 1) * n + Math.Min(x, n - 1);
-                return level[i] > height[i] ? (byte)0 : full ? bare[i] : (byte)255;
-            }
-            var kind = new int[across * across];
-            Parallel.For(0, kind.Length, q =>
-            {
-                int x0 = q % across * t, y0 = q / across * t, lo = 255, hi = 0;
-                for (int j = 0; j <= t; j++)
-                    for (int i = 0; i <= t; i++)
-                    {
-                        int v = At(x0 + i, y0 + j);
-                        lo = Math.Min(lo, v);
-                        hi = Math.Max(hi, v);
-                    }
-                kind[q] = lo == 255 ? 0 : hi == 0 ? -1 : 1;
-            });
-            var table = new float[kind.Length];
-            for (int q = 0; q < kind.Length; q++) table[q] = kind[q] > 0 ? ++count : kind[q];
-            int per = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(count))), side = per * p;
-            var atlas = new byte[side * side];
-            Parallel.For(0, table.Length, q =>
-            {
-                if (table[q] < 0.5f) return;
-                int k = (int)table[q] - 1, ox = k % per * p, oy = k / per * p, x0 = q % across * t, y0 = q / across * t;
-                for (int j = 0; j <= t; j++)
-                    for (int i = 0; i <= t; i++)
-                        atlas[(oy + j) * side + ox + i] = At(x0 + i, y0 + j);
-            });
-            return new BareCover { Table = table, Atlas = atlas, N = n, Tile = t, Across = across, Per = per, Side = side };
+            byte At(int i) => level[i] > height[i] ? (byte)0 : full ? bare[i] : (byte)255;
+            var tiles = new TileAtlas(n, w.Config.CellMeters, i => At(i) switch { 255 => 0, 0 => -1, _ => 1 });
+            var atlas = new byte[tiles.Side * tiles.Side];
+            tiles.Fill((at, i) => atlas[at] = At(i));
+            return new BareCover { Table = tiles.Table, Atlas = atlas, N = n, Tile = tiles.Tile, Across = tiles.Across, Per = tiles.Per, Side = tiles.Side };
         }
 
         public static float BareAt(byte b00, byte b10, byte b01, byte b11, float tx, float ty) => Bilinear(b00, b10, b01, b11, tx, ty) * (1f / 255f);
@@ -256,13 +229,18 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyForest", forestTexture);
             Shader.SetGlobalTexture("_StabbyTone", toneTexture);
             if (levelTexture != null) UnityEngine.Object.Destroy(levelTexture);
-            levelTexture = new Texture2D(s.N, s.N, TextureFormat.RGFloat, false, true) { name = "WaterLevel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-            var lb = new float[2 * s.WaterLevel.Length];
-            for (int i = 0; i < s.WaterLevel.Length; i++) { lb[2 * i] = s.WaterLevel[i]; lb[2 * i + 1] = s.Beach[i]; }
-            levelTexture.SetPixelData(lb, 0);
+            if (levelTable != null) UnityEngine.Object.Destroy(levelTable);
+            var tiles = s.WaterTiles;
+            levelTable = new Texture2D(tiles.Across, tiles.Across, TextureFormat.RFloat, false, true) { name = "WaterLevel tiles", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+            levelTable.SetPixelData(tiles.Table, 0);
+            levelTable.Apply(false, true);
+            levelTexture = new Texture2D(tiles.Side, tiles.Side, TextureFormat.RGFloat, false, true) { name = "WaterLevel", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            levelTexture.SetPixelData(s.WaterAtlas, 0);
             levelTexture.Apply(false, true);
             yield return "strata water level";
-            Shader.SetGlobalTexture("_StabbyWaterLevel", levelTexture);
+            Shader.SetGlobalTexture("_StabbyWaterTable", levelTable);
+            Shader.SetGlobalTexture("_StabbyWaterAtlas", levelTexture);
+            Shader.SetGlobalVector("_StabbyWaterUV", new Vector4(1f / s.CellM, s.N - 1, tiles.Tile, tiles.Per));
             Shader.SetGlobalFloat("_StabbyStrataPeriod", s.PeriodM);
             Shader.SetGlobalVector("_StabbyCoatUV", new Vector4(1f / (s.CellM * s.N), 0.5f / s.N, 0, 0));
             Shader.SetGlobalVector("_StabbySurface", new Vector4(s.Surface.x * FadeScale, s.Surface.y, s.Surface.z, s.Surface.w));
@@ -527,7 +505,6 @@ namespace Stabby.Viewer
         {
             Shader.SetGlobalVector("_StabbyFieldUV", new Vector4(1f / (f.TexelM * f.Res), 0.5f / f.Res, 1f / (f.CellM * f.N), 0.5f / f.N));
             Shader.SetGlobalVector("_StabbyBareUV", new Vector4(1f / f.CellM, f.N - 1, f.BareTile, f.BarePer));
-            Shader.SetGlobalFloat("_StabbyBareTexel", 1f / f.BareSide);
             Shader.SetGlobalVector("_StabbySand", new Vector4(Sand.x, Sand.y, Sand.z, 0));
             Shader.SetGlobalVectorArray("_StabbyBiomeColors", f.Palette);
             Shader.SetGlobalVectorArray("_StabbyGroundC", f.GroundC);
@@ -701,11 +678,14 @@ namespace Stabby.Viewer
             {
                 for (int i = y * w.Config.Size, end = i + w.Config.Size; i < end; i++) { canopy[2 * i] = forest[4 * i]; canopy[2 * i + 1] = forest[4 * i + 1]; }
             });
+            var tiles = new TileAtlas(w.Config.Size, w.Config.CellMeters, i => WaterQuery.ShoreTile(water[i], beach[i]));
+            var levels = new float[2 * tiles.Side * tiles.Side];
+            tiles.Fill((at, i) => { levels[2 * at] = water[i]; levels[2 * at + 1] = beach[i]; });
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
-                Forest = forest, Canopy = canopy, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Forest = forest, Canopy = canopy, ForestMips = mips.ToArray(), NoiseG = ng, NoiseV = nv, Tone = tone, RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = beach, WaterTiles = tiles, WaterAtlas = levels, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),

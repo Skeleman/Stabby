@@ -91,10 +91,9 @@ Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in o
 | 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Larger than the drawn terrain |
 | 3 | Drawn terrain meshes | GPU | 249 | 248 | x1 | Height, Offsets, edits | derived |
 | 4 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
-| 5 | WaterLevel texture | GPU | 34 | 134 | x4 | lake and river levels, seaCells | copy |
-| 6 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived. Far shade reads two of its four bytes from `TerrainLook.Canopy`, 8 and 34 |
-| 7 | Strata offsets texture | GPU | 17 | 67 | x4 | Offsets | copy. Exact floats: 16 bits over the 8.1 km span would move bands by up to 6 cm |
-| 8 | Tones and Plume textures (each) | GPU | 17 | 67 | x4 | biome zones and Sea mask; river mouths | derived |
+| 5 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived. Far shade reads two of its four bytes from `TerrainLook.Canopy`, 8 and 34 |
+| 6 | Strata offsets texture | GPU | 17 | 67 | x4 | Offsets | copy. Exact floats: 16 bits over the 8.1 km span would move bands by up to 6 cm |
+| 7 | Tones and Plume textures (each) | GPU | 17 | 67 | x4 | biome zones and Sea mask; river mouths | derived |
 
 Next, at 17 and 67 each: Height, Amp, Offset, Relief and Beach (native) and seaCells (managed). River piece lists are 7 and 45. Fixed: unpacked objects 47 beside their packed form 20.
 
@@ -106,6 +105,7 @@ Removed since the first measurement, at 2048 and 4096:
 | Two four-byte forest copies, now one two-byte field | managed and native | 25 | 101 |
 | `roadStart`, one int per cell, now in the shared 64 m index | managed | 16 | 67 |
 | `benchBins`, 16 m bins built on demand, now in the shared index | managed | 17 | not built in that run |
+| WaterLevel texture (lake or river level, beach), now 180 m tiles, 3.4 and about 13: open sea and dry inland tiles hold one number. Computed from the tiles held on seed 3 at 2048; 4096 is an estimate from the same shore tiles | GPU, and as much managed during load | 30 | 122 |
 | Biomes texture, two floats a cell; now one byte for the palette slot (4 and 17) beside the strata offsets. Computed | GPU, and as much native during load | 13 | 50 |
 | Ground colours (`TerrainLookData.Colors`), one slot per cell for one value per 45 m node; 3.1 at both sizes now | native, and as much managed during load | 47 | 198 |
 
@@ -143,7 +143,7 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except for Uni
 
 | # | Structure | Owner, where it lives | Life | Occ. | 512 | 2048 | 4096 | 8192 proj. | Waste 2048 | Why dense |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 64 x2 | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
+| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G in shore tiles (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 64 x2 | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
 | 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, strata offsets texture | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 64 x3 (1 measured) | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
 | 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 64+64+85 | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
 | 4 | Lake level (CellMap of level bits) | `Detail.LakeLevels`, GroundData.LakeStart/LakeLocal/LakeLevel | built at load | 99% | 0.02 | 0.26 | 1.4 | 4.8 | 0 | sparse since fp-lake (was a 16 MB float N² at 1%) |
@@ -235,7 +235,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Saving: about 8 MB of the 17.5 MB packed.
    - Risk: it changes stored values by under 1 mm. It needs Zach's call, because it alters the look within rounding.
 10. **Bounded residency for N² textures at 8192** (later)
-    - Change: clipmap or streaming of Forest, Tones, WaterLevel and strata offsets.
+    - Change: clipmap or streaming of Forest, Tones and strata offsets.
     - Only when 8192 becomes a target: about 1.2 GB VRAM at 8192 against about 75 MB at 2048.
 
 ## Against rule 16
@@ -254,7 +254,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 | FeatureEdit slab/fall payload | breach in letter, small in bytes | optional payload |
 | Sea, Ground masks | ok | categorical; every cell holds an answer |
 | Climate, Biome, Variant node grids | ok | regional facts stored coarse (45 m) |
-| Forest, Tones, WaterLevel, strata offsets, Slopes, Bed GPU textures | breach at 8192, minor at 2048 | bounded residency |
+| Forest, Tones, strata offsets, Slopes, Bed GPU textures | breach at 8192, minor at 2048 | bounded residency |
 | Client sketch rebuild, strata/beach/blocks/wall fallbacks | breach | generation-only rebuilt in play |
 
 ### Where the wording misfits what was measured

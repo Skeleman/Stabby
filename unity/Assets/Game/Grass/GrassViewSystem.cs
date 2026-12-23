@@ -61,8 +61,8 @@ namespace Stabby.Game
             BladesId = Shader.PropertyToID("_Blades"), PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_Eye"),
             GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), LayoutId = Shader.PropertyToID("_Layout");
 
-        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiome"), Shader.PropertyToID("_StabbyForest"), Shader.PropertyToID("_StabbyWaterLevel") };
-        static readonly int[] VectorIds = { Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble") };
+        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiome"), Shader.PropertyToID("_StabbyForest"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
+        static readonly int[] VectorIds = { Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV") };
         static readonly int ContactId = Shader.PropertyToID("_StabbyContact"), ContactUVId = Shader.PropertyToID("_StabbyContactUV");
         static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar");
         static readonly int[] GroundIds = { Shader.PropertyToID("_StabbyGroundC"), Shader.PropertyToID("_StabbyGroundP"), Shader.PropertyToID("_StabbyGroundR"), Shader.PropertyToID("_StabbyGroundF") };

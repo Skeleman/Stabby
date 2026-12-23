@@ -412,6 +412,8 @@ namespace Stabby.World
             return b;
         }
 
+        public static int ShoreTile(float level, float beach) => level != 0 ? 1 : beach == 0 ? 0 : beach == 1 ? -1 : 1;
+
         public static float Sand(GeneratedWorld w, int i)
         {
             return w.Sea[i] ? 1 : Grid.Smoothstep(Sediment.GravelGrade, SandLoGrade, Grade(w, i)) * Washed(Grade(w, i));
