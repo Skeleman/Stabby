@@ -166,10 +166,9 @@ Every test or merged step that read `TestSeeds` or a whole generated world at ge
 | WorldFile.OverhangsSurviveTheFile | overhangs load back | mini | DryHills | 1.5-5.5 | 1 / 21 x 12 |
 | WorldGuard.SharedWorldsAreUnchanged | no test writes to a shared world | seed | the test is about the shared world cache and its files, not about a feature | - | 0.5 / 2.5 |
 | WorldGuard.PlantedWriteIsCaught | the guard sees a write | seed | the test is about the shared world cache and its files, not about a feature | - | 0.5 / 10 |
-| World.DryHillsPlaceOverhangsAndCaves | overhangs and caves place and pass every check | mini | DryHills | 1.5-5.5 | 1 / 21 x 12 |
+| World.DryHillsPlaceOverhangsAndCaves | overhangs, rim lips and caves place and pass every check | mini | DryHills | 1.5-5.5 | 1 / 21 x 12 |
 | World.MiniTerrainRaisesMorainesDeltasAndRainShadows | deltas, rain shadows, moraines | mini | Coast (ground), Cold (ground), Isle (ground) | 0.5-0.6, 0.4-0.5 | 0.5 / 10 x 26 |
 | World.SplitFallsKeepOrderedLipRunsInsideTheirSheet | split falls keep lip order | mini | Isle (ground) | 0.5-0.6 | 0.5 / 10 x 43 |
-| World.DryHillsGrowRimLips | dry rims grow lips | mini | DryHills (natural) | 1-5 | 0.5 / 10 x 45 |
 | World.WorldsHaveRiversLakesAndMountains | a world has rivers, lakes, mountains | mini | Main (ground) | 0.5-0.6 | 0.5 / 2.5 |
 | World.GeologyContentMatchesSchema | geology content is used as authored | mini | Main (ground) | 0.5-0.6 | 0.5 / 2.5 |
 | World.StrataBandsFollowThickness | strata follow thickness | mini | Main (ground) | 0.5-0.6 | 0.5 / 2.5 |
