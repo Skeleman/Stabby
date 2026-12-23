@@ -8,8 +8,8 @@
 # when sweeps run. Time budgets (budget.sh) list SLOW lines and never fail; only failed tests or sweeps, or a hang, fail. How many check and slot.sh jobs run
 # at once follows free memory and cores (slot-lock.sh): a job starts when free RAM covers its command's recent peak (max of its last 5 rows in
 # stabby-checks.csv, else of its kind's) plus what the running jobs may still grow plus a tenth of RAM, or STABBY_CHECK_MIN_FREE_GB (12) with no peak yet;
-# from the third job on, its recorded cores must also fit, unless it needs at most a tenth of them and ends before the longest running job.
-# Waiting jobs start in the order they came: a later one goes first only if, by its record, it ends before the older one could start or leaves it room then.
+# from the third job on, the mean cores of those runs must also fit, unless it needs at most a tenth of them and ends before the longest running job.
+# Waiting jobs start in the order they came: a later one goes first only if, by its record, it ends before the older one could start (a running job past its record is taken to need half its age again) or leaves it room then.
 # Children see STABBY_SLOT and a .NET heap cap; the test assembly exits without it (or CI).
 # A check, alone or not, compares free RAM with that full-speed need; below it, it runs REDUCED instead of waiting: heap cap = free - growth - headroom - 2 GB
 # (STABBY_CHECK_REST_GB), at most STABBY_TEST_HEAP_GB (24), and Unity and sweeps start after the tests; it waits only while that cap is
