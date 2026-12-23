@@ -49,7 +49,7 @@ drawn on a face are not the bands that shaped it.
    `Cliffs`). Joints add only a random per-block hardness nudge
    (`JointContrast` 0.18, RockMass.cs:562; `Blocks.Hard`), and block spacing is one
    constant for the whole world (`Blocks.SpacingM` = 100 m, Blocks.cs:18). Library
-   materials have `jointM` and `bedM`, but only `RockSlabs` reads them, after erosion.
+   materials have `jointM` and `bedM`, but only the old rock slabs (since removed) read them, after erosion.
 4. **Two uplift fields.** True. `Sketch.BuildUplift` (Sketch.cs:777) samples the
    plates, then cuts corridors (837), lakes (840), tapers the coast (841-842) and
    raises plateau highlands (max). Erosion uses that field (`s.Uplift`,
@@ -117,7 +117,7 @@ No landscape has a generator of its own.
    scree. It also sets boulder size and where gullies start.
    - Read by: `Blocks` (site spacing and direction per point instead of the fixed
      100 m and noise-only turn), so `BlockFailure` fails blocks of that size with no
-     edit of its own; fall volumes and held boulders follow block size. `RockSlabs`
+     edit of its own; fall volumes and held boulders follow block size. `RockRelief`
      reads spacing instead of library `jointM`. The fine-channel work (slope-process
      plans D-E, mid-scale erosion row) reads spacing and direction as where flow
      concentrates: a channel starts more easily on a joint line, and joint direction
@@ -155,7 +155,7 @@ formation, member, rock kind, strength, weathering, fracture spacing and directi
 distance to the bed boundary above and below, layering, and surface material id.
 It replaces `RockAt`, `MassRock`, `KindAt`, `Hardness`, `Bulk`, `Bed`, `Lithology`,
 `Parted` and `Partings`. Callers: erosion, block failure, regolith, coast cut,
-`Cliffs`, `Landforms`, `Overhangs`, `RockSlabs`, `CaveRock`, `Mines`, `GeoFields`,
+`Cliffs`, `Landforms`, `Overhangs`, `RockRelief`, `CaveRock`, `Mines`, `GeoFields`,
 `Detail` (bake), `NearField` (ledges from bed boundaries) and `WorldChecks`.
 
 The shader reads the same answer: per cell the column id and the rock-coordinate
@@ -203,7 +203,7 @@ from RG16F to RG32F because a half float loses metres at offsets near -10 km
   +-1 s of the 24-27 s at 2048. Varying block spacing raises the block count in
   close-jointed regions: a 6 m spacing over a whole province would be about 280x
   the 100 m count there, so `Blocks` keeps a floor at the grid cell (11 m at
-  2048) and finer joints act only through `RockSlabs` and channel starts.
+  2048) and finer joints act only through `RockRelief` and channel starts.
   Estimate +2-5 s at 2048; the 60 s budget holds.
 - Memory: the column id is derived per province on load, so no per-cell field;
   the offset is derived on load and cached in the ground bake as before. Atlas:
@@ -261,5 +261,5 @@ b/slope-process plan A; 4 and 5 are independent of each other. 7 follows 6.
 4. Should any repetition stay? Recommend only authored `cycles` (at most 6) inside
    specific formations, such as flysch or coal-measure cyclothems.
 5. Close jointing below the grid cell (under 11 m at 2048): act only through
-   `RockSlabs`, near-field relief and channel starts, or add a finer erosion stage?
+   `RockRelief` and channel starts, or add a finer erosion stage?
    Recommend the former until the mid-scale erosion row decides on finer steps.

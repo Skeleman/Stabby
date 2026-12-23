@@ -9,7 +9,7 @@ namespace Stabby.World
     {
         public static readonly string[] Types =
         {
-            "WorldSketch", "Erosion", "ErosionLedger", "Volcanoes", "Eruptions", "RockSlabs", "SeaStacks", "Cliffs",
+            "WorldSketch", "Erosion", "ErosionLedger", "Volcanoes", "Eruptions", "SeaStacks", "Cliffs",
             "Mines", "Cenotes", "SlotCanyons", "BlockFailure", "RiverDeltas", "Geothermal",
         };
 

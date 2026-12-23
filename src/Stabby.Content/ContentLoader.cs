@@ -51,7 +51,7 @@ namespace Stabby.Content
             {
                 var d = new FormationDef
                 {
-                    Id = f.String("id", ""), Name = f.String("name", ""), Cycles = f.Int("cycles", 0), CycleVary = f.Float("cycleVary", 0), Layering = f.Float("layering", 0), SheetM = f.Float("sheetM", 0),
+                    Id = f.String("id", ""), Name = f.String("name", ""), Cycles = f.Int("cycles", 0), CycleVary = f.Float("cycleVary", 0), Layering = f.Float("layering", 0),
                     Weathering = f.Float("weathering", 0), Permeability = f.Float("permeability", 0), WeathersTo = f.String("weathersTo", null),
                 };
                 foreach (var x in f.Objects("fractures", true))

@@ -365,7 +365,7 @@ public class WorldTests
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"strength\": 0.85", "\"strength\": 1.5"), "test"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"dipDeg\": 64", "\"dipDeg\": 95"), "test"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"granite\": \"granite-pluton\"", "\"granite\": \"no-such\""), "test"));
-        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"sheetM\": 1.5", "\"sheetM\": 9"), "test"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"layering\": 0.9", "\"layering\": 9"), "test"));
         var parsed = ContentLoader.ParseGeology(json, "test");
         Assert.All(parsed.Formations, f => Assert.Equal(1, f.Fractures.Count(x => x.Gentle)));
         var w = Mini.Main.Ground(1);

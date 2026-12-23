@@ -19,7 +19,6 @@
           "cycles": { "type": "integer", "minimum": 0, "maximum": 60 },
           "cycleVary": { "type": "number", "minimum": 0, "maximum": 1 },
           "layering": { "type": "number", "minimum": 0, "maximum": 1 },
-          "sheetM": { "type": "number", "minimum": 0.5, "maximum": 3 },
           "fractures": {
             "type": "array",
             "minItems": 2,

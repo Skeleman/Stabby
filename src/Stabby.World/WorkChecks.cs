@@ -15,8 +15,6 @@ namespace Stabby.World
             var placed = grid.Edits;
             var ids = new List<int>();
             var spots = new (float x, float z)?[WorkKinds.Length];
-            tally[$"work {w.Config.Seed} slab falls"] = w.SlabFalls;
-            tally[$"work {w.Config.Seed} slab fall m3"] = w.SlabFallM3;
             for (int q = 0; q < placed.Length; q++)
             {
                 if (spots[3] == null && placed[q].Shape == FeatureEdit.Cave) spots[3] = (placed[q].Ax, placed[q].Az);
@@ -54,7 +52,7 @@ namespace Stabby.World
             }
         }
 
-        static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Slabs || shape == FeatureEdit.Overhang || shape == FeatureEdit.Tor || shape == FeatureEdit.Butte || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
+        static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Overhang || shape == FeatureEdit.Tor || shape == FeatureEdit.Butte || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
 
         static void MeshWorkChunk(TerrainDetail detail, EditGrid grid, float sx, float sz)
         {

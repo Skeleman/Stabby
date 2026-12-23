@@ -380,14 +380,8 @@ under `Walk.Height`. Fix (generator 456): `Sound` runs `BridgeFault` on every
 bridge, so a lining that breaks one is undone. Same ground, same edits; only the
 `Ice` flag on the four hall carves differed.
 
-The path step has another cause: the cave was validated with two overhang carves
-on its line, and `RockSlabs.Place`, which runs after caves, then removed those
-overhangs where B's terrain put a slab wall over them. `WorldChecks.CheckCavePaths`
-catches it in the bake. Fix: a slab wall that would meet an overhang touching a
-cave carve is not placed, so the cave keeps the carves it was validated with
-(caves own their path; slabs already keep off cave carves). Moving cave
-validation after slabs would give the path two owners.
-`SlabTests.SlabsKeepTheOverhangsACaveWasCheckedWith` pins it.
+The path step came from the slab walls placed after caves, which removed overhangs a
+cave was validated with. Slab walls are gone, so the cause is too.
 
 Cover on slopes (branch, seed 3 at 2048, 300k mountain points): 25% lie at
 20-35 degrees; of those 15% carry under 0.15 m of soil, 70% at least 0.8 m, yet

@@ -7,7 +7,6 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.05,
-      "sheetM": 1.8,
       "fractures": [
         { "spacingM": 30, "strikeDeg": 15, "dipDeg": 64, "spread": 0.6 },
         { "spacingM": 35, "strikeDeg": 78, "dipDeg": 58, "spread": 0.6 },
@@ -26,7 +25,6 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0.1,
-      "sheetM": 1.6,
       "fractures": [
         { "spacingM": 40, "strikeDeg": 5, "dipDeg": 66, "spread": 0.3 },
         { "spacingM": 45, "strikeDeg": 70, "dipDeg": 60, "spread": 0.3 },
@@ -176,7 +174,6 @@
       "cycles": 0,
       "cycleVary": 0,
       "layering": 0,
-      "sheetM": 1.5,
       "fractures": [
         { "spacingM": 24, "strikeDeg": 10, "dipDeg": 62, "spread": 0.9 },
         { "spacingM": 30, "strikeDeg": 75, "dipDeg": 56, "spread": 0.9 },

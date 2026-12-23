@@ -10,7 +10,7 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const float DripstoneHour = 15f;
-        static readonly string[] HostRocks = { "small-rock", "scree", "talus", "cliff-scree", "field-stone", "boulder", "large-boulder", "boulder-cluster", "fallen-slab", "stalactite", "soda-straw", "stalagmite", "cave-rubble", "dripstone-column" };
+        static readonly string[] HostRocks = { "small-rock", "scree", "talus", "cliff-scree", "field-stone", "boulder", "large-boulder", "boulder-cluster", "stalactite", "soda-straw", "stalagmite", "cave-rubble", "dripstone-column" };
 
         static System.Collections.IEnumerator DripstoneTour(Camera cam, string dir)
         {

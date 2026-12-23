@@ -685,9 +685,7 @@ namespace Stabby.World
         {
             int relief = 0;
             float x = ni * s, z = nk * s;
-            int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1, clear = int.MaxValue;
-            bool raised = false;
-            var wave = new FeatureEdit.SlabWave();
+            int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1;
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
@@ -698,17 +696,10 @@ namespace Stabby.World
                     relief = RockRelief.Room(l, s);
                     continue;
                 }
-                float yLo, yHi, open = float.MinValue;
-                if (e.Shape == FeatureEdit.Slabs) e.SlabColumn(x, z, ref wave, out yLo, out yHi, out open);
-                else e.Column(x, z, out yLo, out yHi);
-                if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) { top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); raised = true; } }
-                else if (yHi > yLo)
-                {
-                    bottom = Math.Min(bottom, (int)Math.Floor(yLo / s) - 1);
-                    if (open > float.MinValue) clear = Math.Min(clear, (int)Math.Ceiling(open / s) + 1);
-                }
+                e.Column(x, z, out float yLo, out float yHi);
+                if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); }
+                else if (yHi > yLo) bottom = Math.Min(bottom, (int)Math.Floor(yLo / s) - 1);
             }
-            if (!raised) top = Math.Max(bottom, Math.Min(top, clear));
             lo = bottom - relief;
             hi = top + relief;
         }

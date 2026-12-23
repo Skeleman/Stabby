@@ -166,7 +166,6 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except for Uni
 | Sketch grids (Plateau, Cliff, Beach, Valley, ValleyRun, Coast, Uplift, Land, Landmark) | 126 MB | 503 MB | 2.0 GB | 1-26% occupied; **rebuilt on the client** (see below) |
 | Water grids (LakeCover 0%, LakeId 1%, DischargeM3s, WaterSurface, Receiver, IsRiver) | 90 MB | 358 MB | 1.4 GB | dropped by `ShedGrids` |
 | GeoFields (Fertility, SoilM, toWater, Rock) | 55 MB | 218 MB | 0.9 GB | bake only |
-| SlabPieces cache | 4.5 MB | 5.0 MB | O(features) | bake only |
 
 ## Findings on the suspects
 
@@ -300,7 +299,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 
 **Guarantee, two parts:**
 - **Test:** after WorldFile.Read, then TerrainDetail, then Release and Shed, the footprint walker must find:
-  - no RockMass, GeoFields, sketch grid, SlabPieces or hydrology grid
+  - no RockMass, GeoFields, sketch grid or hydrology grid
   - no N² array outside an allow-list (Height, Sea, Rest, Ground, Biome/Variant node grids, seaCells, the stored Detail arrays)
 - **Ownership:** make the generation-only builders `internal` to Stabby.World, with InternalsVisibleTo for the CLI and tests only. Runtime code then cannot call them. Builders: `RockMass.Of`, `GeoFields.RockBlocks`, `WorldSketch.Generate`, `WorldSketch.CoastDistance`, `WallDetail.Field`, `WaterQuery.BeachGrid`.
 - Today a missing stored array silently falls back to a full generation-time rebuild. After the change it fails with an error, and the fix is to re-bake.

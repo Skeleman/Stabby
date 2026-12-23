@@ -151,7 +151,6 @@ rule5:ObjectField.NodeFeatures:Config.Seed pending rule 5 clean-up
 rule5:ObjectField.StyleTown:Config.Seed pending rule 5 clean-up
 rule5:FeatureEdit.PadFaceSeed:literal-seed pending rule 5 clean-up
 rule5:FeatureEdit.ProfileSeed:literal-seed pending rule 5 clean-up
-rule5:FeatureEdit.SlabWaveSeed:literal-seed pending rule 5 clean-up
 rule5:Landforms.Butte:trig pending rule 5 clean-up
 rule5:ObjectField.EdgeCut:trig pending rule 5 clean-up
 rule5:ObjectField.EdgeFill:trig pending rule 5 clean-up

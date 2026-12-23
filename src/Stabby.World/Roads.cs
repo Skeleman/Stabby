@@ -714,7 +714,7 @@ namespace Stabby.World
             float g = RoadHalfM + RoadClearM;
             foreach (var f in edits)
             {
-                if ((f.Shape != FeatureEdit.SlotCanyon && f.Shape != FeatureEdit.Cliff && f.Shape != FeatureEdit.Slabs) || Math.Max(x0, x1) + g < f.MinX || Math.Min(x0, x1) - g > f.MaxX || Math.Max(z0, z1) + g < f.MinZ || Math.Min(z0, z1) - g > f.MaxZ) continue;
+                if ((f.Shape != FeatureEdit.SlotCanyon && f.Shape != FeatureEdit.Cliff) || Math.Max(x0, x1) + g < f.MinX || Math.Min(x0, x1) - g > f.MaxX || Math.Max(z0, z1) + g < f.MinZ || Math.Min(z0, z1) - g > f.MaxZ) continue;
                 int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / 2f));
                 for (int k = 0; k <= steps; k++)
                 {

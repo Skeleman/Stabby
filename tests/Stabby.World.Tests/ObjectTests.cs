@@ -74,7 +74,7 @@ public class ObjectTests
     [Fact]
     public void RockTakesItsSurfaceFromItsHostOrNamesItsOwn()
     {
-        foreach (var id in new[] { "stalactite", "stalagmite", "dripstone-column", "cave-rubble", "scree", "fallen-slab" })
+        foreach (var id in new[] { "stalactite", "stalagmite", "dripstone-column", "cave-rubble", "scree" })
         {
             var d = Objects.Objects.First(o => o.Id == id);
             Assert.Equal(ObjectDef.SurfaceHost, d.Surface);
@@ -887,7 +887,7 @@ public class ObjectTests
     [Fact]
     public void TalusGathersAtCliffFeetAndDryOrWetLandStaysSparse()
     {
-        var pin = Mini.DryHills.With("cliffs that dropped blocks, and both dry or wet land and other land", p => p.Edits.Any(e => e.Shape == FeatureEdit.Block) && Enumerable.Range(0, p.W.Height.Length).Where(i => p.W.Biome[i] >= 0).Select(i => Sparse(p.W.BiomeIds[p.W.Biome[i]])).Distinct().Count() == 2);
+        var pin = Mini.DryHills.With("cliffs that dropped blocks, and both dry or wet land and other land", p => p.W.Falls.Length > 0 && Enumerable.Range(0, p.W.Height.Length).Where(i => p.W.Biome[i] >= 0).Select(i => Sparse(p.W.BiomeIds[p.W.Biome[i]])).Distinct().Count() == 2);
         var (w, _, _, field) = pin;
         int n = w.Config.Size, talus = Objects.Objects.FindIndex(o => o.Id == "talus"), rock = Objects.Objects.FindIndex(o => o.Id == "small-rock");
         var pl = Objects.Objects[talus].Placement;

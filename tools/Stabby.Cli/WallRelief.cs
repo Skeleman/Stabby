@@ -66,20 +66,6 @@ static class WallRelief
         say($"edits in window: {near.Count}; by kind/shape: " + string.Join(" ", near.GroupBy(e => (e.Kind, e.Shape)).OrderBy(g => g.Key.Shape).Select(g => $"{g.Key.Kind}/{g.Key.Shape}:{g.Count()}")));
     }
 
-    public static void Clusters(GeneratedWorld w, string at, Action<string> say)
-    {
-        var a = at.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        float r = a.Length > 2 ? a[2] : 400f, bin = 40f;
-        var scars = w.Bake.Ground.Edits.Where(e => e.Kind == FeatureEdit.Carve && (e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Block) && Math.Abs(0.5f * (e.Ax + e.Bx) - a[0]) <= r && Math.Abs(0.5f * (e.Az + e.Bz) - a[1]) <= r).ToList();
-        say($"carves within {r:F0} m: {scars.Count}; shapes " + string.Join(" ", scars.GroupBy(e => e.Shape).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}")));
-        foreach (var g in scars.GroupBy(e => ((int)(0.5f * (e.Ax + e.Bx) / bin), (int)(0.5f * (e.Az + e.Bz) / bin))).OrderByDescending(g => g.Count()).Take(6))
-        {
-            var sizes = g.Select(e => Math.Max(e.Bx - e.Ax, Math.Max(e.By - e.Ay, e.Bz - e.Az))).OrderBy(v => v).ToList();
-            var thins = g.Select(e => e.W).OrderBy(v => v).ToList();
-            say($"  bin {g.Key.Item1 * bin + bin / 2},{g.Key.Item2 * bin + bin / 2}: {g.Count()} carves, shapes {string.Join("/", g.Select(e => e.Shape).Distinct())}, y {g.Min(e => e.Ay):F0}..{g.Max(e => e.By):F0}, size min/med/max {sizes[0]:F1}/{sizes[sizes.Count / 2]:F1}/{sizes[^1]:F1}, thin med {thins[thins.Count / 2]:F1}, round F/W {string.Join(",", g.Where(e => e.Shape == FeatureEdit.Block).Take(8).Select(e => (e.F / Math.Max(0.01f, e.W)).ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))}, planes {string.Join(",", g.Where(e => e.Shape == FeatureEdit.Block).Take(8).Select(e => e.N))}");
-        }
-    }
-
     internal static float Depth(float bx, float y, float bz, float nx, float nz, Func<float, float, float, float> solid)
     {
         if (solid(bx + nx * OutM, y, bz + nz * OutM) > 0f) return float.NaN;

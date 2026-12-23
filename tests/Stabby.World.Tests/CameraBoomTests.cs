@@ -92,9 +92,9 @@ public class CameraBoomTests(ITestOutputHelper output)
         const float boom = 5.5f, min = 1.2f, margin = 0.5f, pitch = 20f * MathF.PI / 180f;
         const int samples = 48;
         static bool Has(TestWorlds.Placed p, int shape) => p.Edits.Any(e => e.Shape == shape);
-        var rock = Mini.HotCaves.With("rock blocks", p => Has(p, FeatureEdit.Block));
+        var rock = Mini.HotCaves.With("a cave edit", p => Has(p, FeatureEdit.Cave));
         var town = Mini.Steps.With("a pad edit", p => Has(p, FeatureEdit.Pad));
-        foreach (var (shape, p) in new[] { (FeatureEdit.Block, rock), (FeatureEdit.Pad, town) })
+        foreach (var (shape, p) in new[] { (FeatureEdit.Cave, rock), (FeatureEdit.Pad, town) })
         {
             var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
             var g = new Counted { G = new DetailGround { Detail = p.Detail }, Calls = new int[1] };

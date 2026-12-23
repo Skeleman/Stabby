@@ -132,19 +132,9 @@ int LedgerRun()
 
 int GeologyRun()
 {
-    if (opts.TryGetValue("fall-bench", out var fallDir))
-    {
-        ReliefBench.Falls(biomes, ContentLoader.FindContentRoot(AppContext.BaseDirectory), objects, caves, fallDir, Opt("rock", "red-beds"), opts.TryGetValue("sets", out var trialSets) ? trialSets : null, float.Parse(Opt("sheet", "0"), CultureInfo.InvariantCulture), float.Parse(Opt("base", "60"), CultureInfo.InvariantCulture), float.Parse(Opt("high", "70"), CultureInfo.InvariantCulture), ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), float.Parse(Opt("step", "0.5"), CultureInfo.InvariantCulture), Opt("relief", "0") != "0", Opt("draw", "1") != "0", Console.WriteLine);
-        return 0;
-    }
     if (opts.TryGetValue("map", out var mapPath))
     {
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
-        if (opts.ContainsKey("fall-cost"))
-        {
-            ReliefBench.FallCost(File.ReadAllBytes(mapPath), biomes, materials, Console.WriteLine);
-            return 0;
-        }
         if (opts.TryGetValue("wall", out var wallPose))
         {
             WallRelief.Print(back, wallPose, Console.WriteLine);
@@ -170,19 +160,6 @@ int GeologyRun()
                     Console.WriteLine(FormattableString.Invariant($"shape {e.Shape} kind {e.Kind} x {e.MinX:F0}-{e.MaxX:F0} y {e.MinY:F0}-{e.MaxY:F0} z {e.MinZ:F0}-{e.MaxZ:F0}"));
             return 0;
         }
-        if (opts.ContainsKey("scar-sizes"))
-        {
-            var sides = back.Bake.Ground.Edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve).Select(e => (side: Math.Max(e.MaxX - e.MinX, Math.Max(e.MaxY - e.MinY, e.MaxZ - e.MinZ)), bound: WorldChecks.ScarBound(e))).OrderBy(v => v.side).ToArray();
-            float At(double q) => sides.Length == 0 ? 0f : sides[Math.Min(sides.Length - 1, (int)(q * sides.Length))].side;
-            Console.WriteLine(FormattableString.Invariant($"scars {sides.Length}: over 30 m {sides.Count(v => v.side > 30f)}, over 50 m {sides.Count(v => v.side > 50f)}; p50/p90/p99/p99.9 {At(0.5):F0}/{At(0.9):F0}/{At(0.99):F0}/{At(0.999):F0} m; over bound {sides.Count(v => v.side > v.bound)}"));
-            if (opts.TryGetValue("scar-near", out var near))
-            {
-                var xz = near.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                foreach (var e in back.Bake.Ground.Edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve && Math.Abs(0.5f * (e.MinX + e.MaxX) - xz[0]) < xz[2] && Math.Abs(0.5f * (e.MinZ + e.MaxZ) - xz[1]) < xz[2]).OrderByDescending(e => Math.Max(e.MaxX - e.MinX, Math.Max(e.MaxY - e.MinY, e.MaxZ - e.MinZ))).Take(6))
-                    Console.WriteLine(FormattableString.Invariant($"  scar at {0.5f * (e.MinX + e.MaxX):F0},{0.5f * (e.MinY + e.MaxY):F0},{0.5f * (e.MinZ + e.MaxZ):F0} box {e.MaxX - e.MinX:F0}x{e.MaxY - e.MinY:F0}x{e.MaxZ - e.MinZ:F0} size {e.Coarse:F1} thin {e.W:F1}"));
-            }
-            return 0;
-        }
         if (opts.TryGetValue("steep-chunks", out var steepArg))
         {
             WallRelief.Steep(back, steepArg, Console.WriteLine);
@@ -191,11 +168,6 @@ int GeologyRun()
         if (opts.TryGetValue("find-walls", out var avoid))
         {
             WallRelief.Find(back, avoid, Console.WriteLine);
-            return 0;
-        }
-        if (opts.TryGetValue("clusters", out var clusterAt))
-        {
-            WallRelief.Clusters(back, clusterAt, Console.WriteLine);
             return 0;
         }
         if (opts.ContainsKey("ripple"))
@@ -217,127 +189,6 @@ int GeologyRun()
                 hs.Add(back.Height[cz * back.Config.Size + cx].ToString("F1", CultureInfo.InvariantCulture));
             }
             Console.WriteLine($"cell {cm} m: " + string.Join(" ", hs));
-            return 0;
-        }
-        if (opts.ContainsKey("boulders"))
-        {
-            var detail = new TerrainDetail(back);
-            var edits = back.Bake.Ground.Edits;
-            var scars = edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve).ToArray();
-            const float bin = 64f;
-            var grid = new Dictionary<(int, int), List<int>>();
-            for (int i = 0; i < scars.Length; i++)
-            {
-                var key = ((int)(scars[i].P / bin), (int)(scars[i].D / bin));
-                if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<int>();
-                l.Add(i);
-            }
-            var thins = new List<float>();
-            var spans = new List<float>();
-            var above = new List<float>();
-            var rises = new List<float>();
-            var riseShare = new List<float>();
-            var dist = new List<float>();
-            var beyond = new List<float>();
-            var past = new List<float>();
-            float repose = back.Config.ReposeSlope;
-            var per = new Dictionary<int, int>();
-            foreach (var b in edits)
-            {
-                if (b.Shape != FeatureEdit.Block || b.Kind != FeatureEdit.Add) continue;
-                RockSlabs.Shape(b, detail, out float thin, out float span, out float low, out float high, out float rise);
-                rises.Add(rise);
-                riseShare.Add(Math.Clamp(rise / Math.Max(1e-3f, thin), 0f, 2f));
-                float g = detail.Sample(b.P, b.D);
-                thins.Add(thin);
-                spans.Add(span);
-                above.Add(Math.Clamp((high - g) / Math.Max(1e-3f, high - low), 0f, 1f));
-                int best = -1;
-                float bd = float.MaxValue;
-                for (int ring = 0; ring <= 8 && best < 0; ring++)
-                    for (int gx = -ring; gx <= ring; gx++)
-                        for (int gz = -ring; gz <= ring; gz++)
-                        {
-                            if (Math.Max(Math.Abs(gx), Math.Abs(gz)) != ring) continue;
-                            if (!grid.TryGetValue(((int)(b.P / bin) + gx, (int)(b.D / bin) + gz), out var l)) continue;
-                            foreach (int i in l)
-                            {
-                                float dx = scars[i].P - b.P, dz = scars[i].D - b.D, d2 = dx * dx + dz * dz;
-                                if (d2 < bd) { bd = d2; best = i; }
-                            }
-                        }
-                dist.Add(best < 0 ? float.PositiveInfinity : (float)Math.Sqrt(bd));
-                if (best >= 0)
-                {
-                    float len = (float)Math.Sqrt(bd), ux = len > 0f ? (b.P - scars[best].P) / len : 0f, uz = len > 0f ? (b.D - scars[best].D) / len : 0f, foot = len, last = 0f;
-                    for (float t = 0f; t < len; t += 1f)
-                    {
-                        float x = scars[best].P + t * ux, z = scars[best].D + t * uz;
-                        float sx = (detail.Sample(x + 2f, z) - detail.Sample(x - 2f, z)) / 4f, sz = (detail.Sample(x, z + 2f) - detail.Sample(x, z - 2f)) / 4f;
-                        bool steep = sx * sx + sz * sz > repose * repose;
-                        if (!steep && foot >= len) foot = t;
-                        if (steep) last = t;
-                    }
-                    beyond.Add(len - Math.Min(foot, len));
-                    past.Add(len - last);
-                }
-                if (best >= 0) per[best] = per.GetValueOrDefault(best) + 1;
-            }
-            string Q(List<float> v)
-            {
-                var o = v.OrderBy(x => x).ToList();
-                return string.Join(" ", Enumerable.Range(0, 6).Select(k => (Name: "p10 p25 p50 p75 p90 p99".Split(' ')[k], At: (k < 5 ? (k == 0 ? 10 : k * 25 - (k == 4 ? 10 : 0)) : 99) / 100.0)).Select(p => $"{p.Name} {o[(int)(p.At * (o.Count - 1))]:F1}"));
-            }
-            Console.WriteLine($"boulders {thins.Count}, scars {scars.Length}, scars with pieces {per.Count}");
-            Console.WriteLine($"  shortest side m: {Q(thins)}");
-            Console.WriteLine($"  longest span m: {Q(spans)}");
-            Console.WriteLine($"  share of height above ground: {Q(above)}");
-            Console.WriteLine($"  top above local ground m: {Q(rises)}");
-            Console.WriteLine($"  top above local ground over shortest side: {Q(riseShare)}");
-            Console.WriteLine($"  distance to nearest scar m: {Q(dist)}");
-            Console.WriteLine($"  beyond first gentle ground m: {Q(beyond)}");
-            Console.WriteLine($"  beyond last steep ground m: {Q(past)}");
-            Console.WriteLine($"  pieces per scar with pieces: {Q(per.Values.Select(v => (float)v).ToList())}");
-            Console.WriteLine($"  longest span over 4 m: {spans.Count(v => v > 4f)}, over 8 m: {spans.Count(v => v > 8f)}");
-            if (opts.TryGetValue("focus", out var scarAt))
-            {
-                var sp = scarAt.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
-                foreach (var sc in scars.Where(e => (e.P - sp[0]) * (e.P - sp[0]) + (e.D - sp[1]) * (e.D - sp[1]) < 150f * 150f).OrderByDescending(e => e.W).Take(3))
-                {
-                    float gx = detail.Sample(sc.P + 4f, sc.D) - detail.Sample(sc.P - 4f, sc.D), gz = detail.Sample(sc.P, sc.D + 4f) - detail.Sample(sc.P, sc.D - 4f), gl = MathF.Sqrt(gx * gx + gz * gz);
-                    if (!(gl > 0f)) continue;
-                    float cx = sc.P - 40f * gx / gl, cz = sc.D - 40f * gz / gl, cy = Math.Max(sc.T, detail.Sample(cx, cz) + 2.5f);
-                    float dx = sc.P - cx, dy = sc.T - cy, dz = sc.D - cz, dl = MathF.Sqrt(dx * dx + dy * dy + dz * dz), yaw = MathF.Atan2(dx, dz), pitch = -MathF.Asin(dy / dl);
-                    Console.WriteLine($"  scar thin {sc.W:F1} R {sc.R:F2} F {sc.F:F2} at {sc.P:F0},{sc.T:F0},{sc.D:F0}: {cx:F0} {cy:F0} {cz:F0} {MathF.Cos(yaw / 2) * MathF.Sin(pitch / 2):F5} {MathF.Sin(yaw / 2) * MathF.Cos(pitch / 2):F5} {-MathF.Sin(yaw / 2) * MathF.Sin(pitch / 2):F5} {MathF.Cos(yaw / 2) * MathF.Cos(pitch / 2):F5}");
-                }
-            }
-            var fields = edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Add).GroupBy(e => ((int)(e.P / 40f), (int)(e.D / 40f))).OrderByDescending(g => g.Count()).ToList();
-            var shown = new List<(float X, float Z)>();
-            foreach (var f in fields)
-            {
-                if (shown.Count >= 8) break;
-                float fx = f.Average(e => e.P), fz = f.Average(e => e.D);
-                if (opts.TryGetValue("focus", out var focus) && focus.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray() is var fp && (fp[0] - fx) * (fp[0] - fx) + (fp[1] - fz) * (fp[1] - fz) > 150f * 150f) continue;
-                if (shown.Any(p => (p.X - fx) * (p.X - fx) + (p.Z - fz) * (p.Z - fz) < 300f * 300f)) continue;
-                float gx = detail.Sample(fx + 2f, fz) - detail.Sample(fx - 2f, fz), gz = detail.Sample(fx, fz + 2f) - detail.Sample(fx, fz - 2f), gl = MathF.Sqrt(gx * gx + gz * gz);
-                if (!(gl > 0f)) continue;
-                float Slope(float x, float z) => MathF.Sqrt(MathF.Pow(detail.Sample(x + 2f, z) - detail.Sample(x - 2f, z), 2) + MathF.Pow(detail.Sample(x, z + 2f) - detail.Sample(x, z - 2f), 2)) / 4f;
-                float cx = 0f, cz = 0f, slope = float.MaxValue;
-                for (float far = 20f; far <= 60f; far += 5f)
-                    for (int turn = -2; turn <= 2; turn++)
-                    {
-                        float ux = gx / gl + 0.3f * turn * gz / gl, uz = gz / gl - 0.3f * turn * gx / gl, ul = MathF.Sqrt(ux * ux + uz * uz), x = fx - far * ux / ul, z = fz - far * uz / ul, sl = Slope(x, z);
-                        if (sl < slope) { slope = sl; cx = x; cz = z; }
-                    }
-                float cy = detail.Sample(cx, cz) + 2.5f, ty = detail.Sample(fx, fz) + 1f;
-                if (opts.TryGetValue("sun", out var sun) && sun.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray() is var sv && ((cx - fx) * sv[0] + (cz - fz) * sv[1]) / MathF.Sqrt((cx - fx) * (cx - fx) + (cz - fz) * (cz - fz)) < 0.5f) continue;
-                if (opts.TryGetValue("below", out var below) && ty > float.Parse(below, CultureInfo.InvariantCulture)) continue;
-                float dx = fx - cx, dy = ty - cy, dz = fz - cz, dl = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-                float yaw = MathF.Atan2(dx, dz), pitch = -MathF.Asin(dy / dl);
-                float qx = MathF.Cos(yaw / 2) * MathF.Sin(pitch / 2), qy = MathF.Sin(yaw / 2) * MathF.Cos(pitch / 2), qz = -MathF.Sin(yaw / 2) * MathF.Sin(pitch / 2), qw = MathF.Cos(yaw / 2) * MathF.Cos(pitch / 2);
-                Console.WriteLine($"  field {f.Count()} pieces at {fx:F0},{fz:F0}; camera slope {slope:F2}: {cx:F0} {cy:F0} {cz:F0} {qx:F5} {qy:F5} {qz:F5} {qw:F5}");
-                shown.Add((fx, fz));
-            }
             return 0;
         }
         if (opts.TryGetValue("walls", out var wallArg))
@@ -366,9 +217,6 @@ int GeologyRun()
             Console.WriteLine($"edits within {r:F0} m of {pt}: {near.Count}");
             foreach (var g in near.GroupBy(e => (e.Kind, e.Shape)).OrderBy(g => g.Key.Shape))
                 Console.WriteLine($"  kind {g.Key.Kind} shape {g.Key.Shape}: {g.Count()}, y {g.Min(e => Math.Min(e.Ay, e.By)):F0}..{g.Max(e => Math.Max(e.Ay, e.By)):F0}, extent {g.Max(e => Math.Max(Math.Abs(e.Bx - e.Ax), Math.Abs(e.Bz - e.Az))):F0} m");
-            if (opts.ContainsKey("falls"))
-                foreach (var f in near.Where(e => e.Shape == FeatureEdit.Fall).Take(8))
-                    Console.WriteLine($"  fall at {f.Ax:F0},{f.Ay:F0},{f.Az:F0}");
         }
         return 0;
     }

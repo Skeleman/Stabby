@@ -55,7 +55,6 @@ namespace Stabby.World
             if (shape == ObjectPart.Crystals) return Crystals(key, lod);
             if (shape == ObjectPart.Dripstone) return Dripstone(key, lod, aspect > 0 ? aspect : 0.3f);
             if (shape == ObjectPart.DripColumn) return DripColumn(key, lod);
-            if (shape == ObjectPart.RockSlab) return RockSlab(key, lod);
             return Rock(key, RockLevels[lod]);
         }
 
@@ -383,46 +382,6 @@ namespace Stabby.World
                 b.P[v * 3 + 2] = (b.P[v * 3 + 2] - cz) * sh;
             }
             return b.Finish();
-        }
-
-        static readonly int[] SlabBreaks = { 7, 4, 2, 0 };
-
-        public static void SlabForm(ulong key, out float high, out float deep)
-        {
-            var rng = new Rng(Rng.Mix(key ^ 0x51AB0F0A11E5EEDUL));
-            deep = rng.Range(0.4f, 0.95f);
-            high = deep * rng.Range(0.3f, 0.95f);
-        }
-
-        internal static ObjectMesh RockSlab(ulong key, int lod)
-        {
-            SlabForm(key, out float high, out float deep);
-            var rng = new Rng(Rng.Mix(key ^ 0xB0CCA5ED9E5EEDUL));
-            float hx = 0.5f, hy = 0.5f * high, hz = 0.5f * deep;
-            var planes = new float[(6 + SlabBreaks[0]) * 4];
-            for (int k = 0; k < 6 + SlabBreaks[0]; k++)
-            {
-                float x, y, z, off;
-                if (k < 6)
-                {
-                    int axis = k >> 1;
-                    float side = (k & 1) == 0 ? 1f : -1f, lean = k == 3 ? 0f : 0.16f;
-                    x = axis == 0 ? side : rng.Range(-lean, lean);
-                    y = axis == 1 ? side : rng.Range(-lean, lean);
-                    z = axis == 2 ? side : rng.Range(-lean, lean);
-                    off = 0f;
-                }
-                else
-                {
-                    x = rng.Range(0.25f, 1f) * (rng.NextFloat() < 0.5f ? -1f : 1f) / hx;
-                    y = rng.Range(0f, 1f) * (rng.NextFloat() < 0.25f ? -1f : 1f) / hy;
-                    z = rng.Range(0.25f, 1f) * (rng.NextFloat() < 0.5f ? -1f : 1f) / hz;
-                    off = rng.Range(0.12f, 0.4f);
-                }
-                float reach = Math.Abs(x) * hx + Math.Abs(y) * hy + Math.Abs(z) * hz, cut = k < 6 ? 2f * reach - 2f * (k < 2 ? hx : k < 4 ? hy : hz) : off * reach;
-                planes[k * 4] = x; planes[k * 4 + 1] = y; planes[k * 4 + 2] = z; planes[k * 4 + 3] = reach - cut + y * hy;
-            }
-            return Hull(planes, 6 + SlabBreaks[lod]);
         }
 
         static ObjectMesh Hull(float[] planes, int count)
