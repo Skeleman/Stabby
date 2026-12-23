@@ -68,6 +68,11 @@ int FootprintRun()
     }
     var worlds = Opt("worlds", string.Join(',', Opt("sizes", Opt("size", "512")).Split(',').Select(z => $"{Opt("seed", "3")}:{z}"))).Split(',').Select(x => x.Split(':')).ToList();
     bool logged = opts.TryGetValue("log", out var log);
+    if (opts.TryGetValue("map", out var map))
+    {
+        Footprint.Print([Footprint.OfMap(map, biomes, materials)], Console.WriteLine, int.Parse(Opt("top", "20"), CultureInfo.InvariantCulture));
+        return 0;
+    }
     Footprint.Report Of(string[] x) => Footprint.Measure(Config(ulong.Parse(x[0], CultureInfo.InvariantCulture), int.Parse(x[1], CultureInfo.InvariantCulture)), biomes, materials, objects, caves, !logged);
     int jobs = int.Parse(Opt("jobs", "1"), CultureInfo.InvariantCulture);
     var reps = new Footprint.Report[worlds.Count];
