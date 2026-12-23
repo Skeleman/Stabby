@@ -10,8 +10,8 @@ public class ChunkTests
 
     internal static GeneratedWorld Isle(ulong seed, float tiltM = 0f)
     {
-        float mid = 64 * Sandbox.CellMeters;
-        return Sandbox.Island(cells: 128, seed: seed, land: (x, z) =>
+        const float mid = 720f;
+        return Sandbox.Island(spanM: 2f * mid, seed: seed, land: (x, z) =>
         {
             float d = (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / 120f;
             return Sandbox.BaseM + tiltM * (x - mid) / mid - 6f * Math.Max(0f, 1f - d * d);

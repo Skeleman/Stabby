@@ -1790,7 +1790,7 @@ namespace Stabby.World
             if (clock.Start("sites")) CheckSiteGroup(w, detail, edits, grid, sites, field, e);
             if (clock.Start("roads"))
             {
-                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); } }
+                if (field != null) { CheckRoads(w, grid, field, e); CheckTrails(w, field, e); if (tally != null) { TallyMines(w, field, tally); TallyLandmarks(w, field, tally); TallyFeatures(w, detail, edits, caves, roads, field, tally); } }
             }
             if (clock.Start("objects"))
             {
@@ -1823,7 +1823,7 @@ namespace Stabby.World
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
                 if (pooled != null) pooled.Spread = true;
-                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves))));
+                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves)), tally));
             }
             if (clock.Start("surface"))
             {

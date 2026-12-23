@@ -167,7 +167,7 @@ seed_library() {
   [ -d unity/Library ] || [ ! -d "$src/Artifacts" ] && return 0
   [ -n "$(procs "$ps_main" "${common%/.git}")" ] && return 0
   robocopy "$(cygpath -w "$src")" "$(cygpath -w "$ROOT/unity/Library")" //E //MT:16 //R:0 //W:0 //NFL //NDL //NJH //NJS //NP \
-    //XD BurstCache PlayerDataCache BuildPlayerData BuildWorkingDir TempArtifacts //XF "*-lock" ilpp.pid LastBuild.buildreport > /dev/null
+    //XD BurstCache PlayerDataCache BuildPlayerData BuildWorkingDir TempArtifacts //XF "*-lock" ilpp.pid LastBuild.buildreport "*.dag" "*.dag.*" "*.dag_*" "*.UnityAdditionalFile.txt" > /dev/null
   [ $? -lt 8 ] || { rm -rf unity/Library; echo ", Library seed failed"; return 0; }
   seed_burst "$src/BurstCache/JIT" unity/Library/BurstCache/JIT
   echo ", Library seeded from main in $((SECONDS - s)) s"
