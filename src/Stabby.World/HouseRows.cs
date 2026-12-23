@@ -139,19 +139,18 @@ namespace Stabby.World
 
         (float least, float most) RowRange(TownPlan plan, in ObjectInstance o)
         {
-            if (!Plotted(o.Def) || !SeatPlot(o, out var plot, true, plan)) return (0f, 0f);
-            SeatRange(detail, cm, seats[o.Def], o, out float lo, out float hi);
-            PlotRange(plan, plot, o, out float least, out float most);
-            return (Math.Max(least, hi - PadCapM + PlotCapSlackM), Math.Min(most, lo + PadCapM - PlotCapSlackM));
+            if (!Plotted(o.Def) || !SeatPlot(o, out _, out var fit, true, plan)) return (0f, 0f);
+            return (Math.Max(fit.Least, fit.Hi - PadCapM + PlotCapSlackM), Math.Min(fit.Most, fit.Lo + PadCapM - PlotCapSlackM));
         }
 
-        public int Neighbours(TownPlan plan)
+        public int Neighbours(TownPlan plan) => Neighbours(BuildingPlots(plan));
+
+        static int Neighbours(FeatureEdit[] plots)
         {
-            var plots = BuildingPlots(plan);
             int shared = 0;
             foreach (var a in plots)
                 foreach (var b in plots)
-                    if ((a.Ax != b.Ax || a.Az != b.Az) && Math.Abs(a.Ay - b.Ay) < 0.005f && RectGap(a, b) <= 2f * PlotJoinM) { shared++; break; }
+                    if ((a.Ax != b.Ax || a.Az != b.Az) && Math.Abs(a.Ay - b.Ay) < 0.005f && RectGap(a, b, 2f * PlotJoinM) <= 2f * PlotJoinM) { shared++; break; }
             return shared;
         }
 
@@ -274,14 +273,15 @@ namespace Stabby.World
 
         TownPlan Rowed(TownPlan plan, Func<int, TownPlan> lay, Func<TownPlan, bool> fits)
         {
+            int Joined(TownPlan p) => p.AllPlotted ? Neighbours(p.Plots) : Neighbours(p);
             var best = plan;
-            int homes = Homes(plan), shared = Math.Max(RowShares, Neighbours(plan));
+            int homes = Homes(plan), shared = Math.Max(RowShares, Joined(plan));
             float metres = LaneMetres(plan), most = 0;
             for (int draw = 1; draw <= RowDraws; draw++)
             {
                 var rows = lay(draw);
                 if (rows == null || !fits(rows)) continue;
-                int held = Homes(rows), joined = Neighbours(rows);
+                int held = Homes(rows), joined = Joined(rows);
                 float run = LaneMetres(rows), score = (held + joined) * (held + joined) / run;
                 if (held < homes || joined < shared || held * metres < homes * run || score <= most) continue;
                 best = rows; most = score;

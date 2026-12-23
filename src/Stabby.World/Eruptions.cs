@@ -17,7 +17,9 @@ namespace Stabby.World
         public const float LavaBare = 0.1f, AshBare = 0.2f, LavaAged = 0.72f, AshAged = 0.95f;
         public const float DustM = 0.4f, BuryM = 2.5f, StandM = 170f, StandVary = 0.45f, StandFrom = 0.34f, StandFull = 0.44f;
 
-        public float CoverM(int x, int y, float h) => h - Tops[Start[(y - Y0) * W + x - X0]] * StepM;
+        public float BaseM(int x, int y) => Tops[Start[(y - Y0) * W + x - X0]] * StepM;
+
+        public float CoverM(int x, int y, float h) => h - BaseM(x, y);
 
         public static float Settled(GeneratedWorld w, float xm, float zm)
         {
@@ -63,6 +65,14 @@ namespace Stabby.World
                 return k;
             }
             return None;
+        }
+
+        public static float Under(List<EruptionLayers> all, int x, int y, float h)
+        {
+            if (all == null) return h;
+            foreach (var e in all)
+                if (e.Inside(x, y) && e.KindAt(x, y, h) != None) h = e.BaseM(x, y);
+            return h;
         }
     }
 

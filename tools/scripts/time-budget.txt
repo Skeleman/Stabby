@@ -1,4 +1,4 @@
-test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
+test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 generates two small islands and places rock on authored boxes at 4K's cell size
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along the rivers of a small authored world
 test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along the cave carves of the authored hall mounds and runs their checks
 test CaveTests.SeedsGrowEveryClassAndPass 15 looks for every cave class in the authored mounds and runs the cave checks over the bridged hall world and the stream checks over every mound
@@ -14,7 +14,6 @@ test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 checks lava pools,
 test CaveTests.LavaPoolOnAPassageFails 2 moves the obsidian cave sandbox lava pool onto a passage
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 spills a runout on a slope sandbox uphill and downhill of its mouth
 test GeoFieldsTests.GeoFieldsAreDeterministicAndHoldEveryRockKind 3 builds the geology fields twice on a small authored world and checks every rock kind appears
-test MineTests.FloatingTimberIsCaught 5 checks a lifted timber fails on a hills sandbox
 test MineTests.NpcSitesStandClearInMines 20 builds npc sites in the mines and tunnel rooms of a small authored world and checks them
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on a sandbox
 test NaturalObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a small authored world and splits large ones into solid edits

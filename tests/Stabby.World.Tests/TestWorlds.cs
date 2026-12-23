@@ -87,6 +87,8 @@ static class TestWorlds
         public void Deconstruct(out GeneratedWorld w, out TerrainDetail detail, out FeatureEdit[] edits, out ObjectField field) => (w, detail, edits, field) = (W, Detail, Edits, Field);
         internal object[]? Rock;
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
+        Lazy<List<ObjectInstance>>? caveObjects;
+        public List<ObjectInstance> CaveObjects => WorldBudget.Await(LazyInitializer.EnsureInitialized(ref caveObjects, () => new Lazy<List<ObjectInstance>>(() => TestSeeds.CaveObjects(Edits, Field))));
     }
 
     public static WorldConfig Config(ulong seed, int size) => CacheContent.Config(seed, size);

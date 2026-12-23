@@ -1,4 +1,3 @@
-using Stabby.Content;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -8,28 +7,28 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Rock")]
 public class FineGridTests
 {
-    static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-    static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
-    static readonly MaterialLibrary Materials = ContentLoader.LoadMaterials(Root);
-    static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
-    static readonly CaveLibrary Caves = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
-
     [Fact]
     [Trait("Tier", "T3")]
     public void FourKCellsPlaceFeaturesOnTheGrid()
     {
-        var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.For(1, 3, s =>
-        {
-            var c = new WorldConfig { Seed = (ulong)s, Size = 256, CellMeters = WorldConfig.CellMetersFor(4096) };
-            try
+        float cm = Mini.Fine.CellMeters;
+        for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
+        var p = Sandbox.Inlet(1, cm).Place;
+        var failures = new List<string>();
+        WorldChecks.CheckTiles(p.Edits, cm, failures);
+        var missing = new HashSet<int> { FeatureEdit.Arch, FeatureEdit.Cave, FeatureEdit.Tor, FeatureEdit.Mine, FeatureEdit.Butte, FeatureEdit.Cenote, FeatureEdit.SeaStack };
+        missing.ExceptWith(p.Edits.Select(e => e.Shape));
+        for (ulong seed = 1; seed <= Mini.Tries && missing.Count > 0; seed++)
+            foreach (var make in new Func<Sandbox>[] { () => Sandbox.Uplands(seed, cm), () => Sandbox.Inlet(seed + 1, cm) })
             {
-                foreach (var v in WorldChecks.Run(TestWorlds.Cached($"fine4k-{s}-256", c.Size, () => WorldBudget.Generate(c, Biomes, Materials, null, null, Objects, Caves))))
-                    if (v.StartsWith("feature edit", StringComparison.Ordinal)) failures.Add($"seed {s}: {v}");
+                if (missing.Count == 0) break;
+                var box = make();
+                var edits = Features.Rock(box.W, box.Detail).Edits;
+                missing.ExceptWith(edits.Select(e => e.Shape));
+                WorldChecks.CheckTiles(edits, cm, failures);
             }
-            catch (Exception x) { failures.Add($"seed {s}: {x.GetType().Name} {x.StackTrace?.Split('\n')[0]}"); }
-        });
-        Assert.True(failures.IsEmpty, string.Join("\n", failures.OrderBy(f => f)));
+        Assert.True(failures.Count == 0, string.Join("\n", failures));
+        Assert.True(missing.Count == 0, $"no box holds {string.Join(", ", missing.Select(s => FeatureEdit.ShapeNames[s]))}");
     }
 
     [Theory]

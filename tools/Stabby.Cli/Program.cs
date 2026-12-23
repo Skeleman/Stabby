@@ -6,7 +6,7 @@ using Stabby.Cli;
 using Stabby.Content;
 using Stabby.World;
 
-var opts = ParseArgs(args.Skip(1).ToArray());
+if (!CliArgs.TryParse(args, Console.WriteLine, out var opts, out int refused)) return refused;
 var biomes = CacheContent.Biomes;
 var materials = CacheContent.Materials;
 var objects = CacheContent.Objects;
@@ -27,7 +27,6 @@ switch (args.FirstOrDefault())
     case "known": return Known();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine($"usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--known 0] [--holds file]\n       stabby known [--refresh 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--worlds seed:size,...] [--jobs N] [--top 40] [--out file] [--rows file] [--log history --label x] [--table rows,rows]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -364,7 +363,7 @@ Checked? Sweep()
     var seedList = Opt("seeds", "") is { Length: > 0 } sl ? sl.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => ulong.Parse(x, CultureInfo.InvariantCulture)).ToArray() : Enumerable.Range(0, count).Select(k => from + (ulong)k).ToArray();
     count = seedList.Length;
     var times = new System.Collections.Concurrent.ConcurrentBag<(long, ulong, string)>();
-    var stages = new System.Collections.Concurrent.ConcurrentBag<(string, double, long)>();
+    var stages = new System.Collections.Concurrent.ConcurrentBag<(string, double, long, double)>();
     var checkTimes = new System.Collections.Concurrent.ConcurrentBag<long>();
     var perSeed = new System.Collections.Concurrent.ConcurrentDictionary<ulong, List<string>>();
     var par = new ParallelOptions { MaxDegreeOfParallelism = int.Parse(Opt("jobs", Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture) };
@@ -377,7 +376,7 @@ Checked? Sweep()
         if (unknown.Length > 0) { Console.WriteLine($"unknown check groups: {string.Join(",", unknown)} (known: {string.Join(",", WorldChecks.Groups)})"); return null; }
         groups.Add("core");
     }
-    var groupTimes = new System.Collections.Concurrent.ConcurrentBag<(string, double, ulong)>();
+    var groupTimes = new System.Collections.Concurrent.ConcurrentBag<(string, double, ulong, double)>();
     var tallies = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
     var unlinked = new System.Collections.Concurrent.ConcurrentBag<ulong>();
     var holds = new System.Collections.Concurrent.ConcurrentBag<string>();
@@ -394,6 +393,11 @@ Checked? Sweep()
             Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal;
         });
     }
+    static string Processor(IEnumerable<double> each)
+    {
+        var ms = each.Order().ToArray();
+        return $"processor median {ms[ms.Length / 2],8:F1} ms, max {ms[^1],8:F1} ms";
+    }
     static void Store(GeneratedWorld w, string name, CacheStage stage, params object[] rest)
     {
         var ledger = w.Ledger;
@@ -405,14 +409,15 @@ Checked? Sweep()
     {
         var c = Config(seedList[k], size);
         var sw = Stopwatch.StartNew();
-        double last = 0;
+        var meter = CpuMeter.Current = new();
+        double last = 0, spun = 0;
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         void Mark(string name)
         {
-            double now = sw.Elapsed.TotalMilliseconds;
+            double now = sw.Elapsed.TotalMilliseconds, cpu = 1000 * meter.Seconds;
             long b = GC.GetAllocatedBytesForCurrentThread();
-            stages.Add((name, now - last, b - bytes));
-            (last, bytes) = (now, b);
+            stages.Add((name, now - last, b - bytes, cpu - spun));
+            (last, bytes, spun) = (now, b, cpu);
         }
         var mine = new List<(string, double)>();
         void Note(string name) { double before = last; Mark(name); mine.Add((name, last - before)); }
@@ -447,14 +452,25 @@ Checked? Sweep()
             genMs = sw.ElapsedMilliseconds;
         }
         if (!checks) return;
-        var spent = new Dictionary<string, double>();
+        var spent = new Dictionary<string, (double Wall, double Cpu)>();
+        (string? Group, double Wall, double Cpu) at = default;
+        void Enter(string? g)
+        {
+            double wall = sw.Elapsed.TotalMilliseconds, cpu = 1000 * meter.Seconds;
+            if (at.Group != null)
+            {
+                var was = spent.GetValueOrDefault(at.Group);
+                spent[at.Group] = (was.Wall + wall - at.Wall, was.Cpu + cpu - at.Cpu);
+            }
+            at = (g, wall, cpu);
+        }
         var counts = new Dictionary<string, int>();
-        var found = WorldChecks.Run(w, groups, spent, creatures, counts, detail, rock);
+        var found = WorldChecks.Run(w, groups, Enter, creatures, counts, detail, rock);
         if (opts.ContainsKey("holds") && (detail ?? new TerrainDetail(w)).HasDunes) counts[WorldChecks.FoundKey + "dunes"] = 1;
         if (opts.ContainsKey("holds")) holds.Add($"{c.Seed}:{size}\t{string.Join(", ", counts.Where(f => f.Value > 0 && f.Key.StartsWith(WorldChecks.FoundKey, StringComparison.Ordinal)).Select(f => f.Key[WorldChecks.FoundKey.Length..]).Order())}");
         foreach (var kv in counts) tallies.AddOrUpdate(kv.Key, kv.Value, (_, v) => v + kv.Value);
         if (counts.TryGetValue("mines", out int mn) && mn > counts["mines linked"] + counts["mines cut off"]) unlinked.Add(c.Seed);
-        foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value, c.Seed));
+        foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value.Wall, c.Seed, kv.Value.Cpu));
         perSeed[c.Seed] = found;
         Mark("checks");
         checkTimes.Add(sw.ElapsedMilliseconds - genMs);
@@ -467,13 +483,13 @@ Checked? Sweep()
     foreach (var g in stages.GroupBy(s => s.Item1).OrderBy(g => Array.IndexOf(order, g.Key)))
     {
         var ms = g.Select(s => s.Item2).OrderBy(x => x).ToArray();
-        Console.WriteLine($"  {g.Key,-10} median {ms[ms.Length / 2],7:F1} ms, max {ms[^1],7:F1} ms, {g.Average(s => s.Item3) / 1048576,7:F1} MB allocated");
+        Console.WriteLine($"  {g.Key,-10} median {ms[ms.Length / 2],7:F1} ms, max {ms[^1],7:F1} ms, {g.Average(s => s.Item3) / 1048576,7:F1} MB allocated, {Processor(g.Select(s => s.Item4))}");
     }
     if (checks) Console.WriteLine($"  check groups: {(groups == null ? "all" : string.Join(",", WorldChecks.Groups.Where(groups.Contains)))}");
     foreach (var g in groupTimes.GroupBy(s => s.Item1).OrderBy(g => g.Key == "features" ? -1 : Array.IndexOf(WorldChecks.Groups, g.Key)))
     {
         var ms = g.OrderBy(s => s.Item2).ToArray();
-        Console.WriteLine($"    {g.Key,-10} median {ms[ms.Length / 2].Item2,8:F1} ms, max {ms[^1].Item2,8:F1} ms (seed {ms[^1].Item3})");
+        Console.WriteLine($"    {g.Key,-10} median {ms[ms.Length / 2].Item2,8:F1} ms, max {ms[^1].Item2,8:F1} ms (seed {ms[^1].Item3}), {Processor(g.Select(s => s.Item4))}");
     }
     if (tallies.TryGetValue("mines", out int mines)) Console.WriteLine($"  mines: {tallies["mines linked"]}/{mines} linked to the road net, {tallies["mines cut off"]} cut off by water{(unlinked.IsEmpty ? "" : $", unlinked on dry land in seeds {string.Join(",", unlinked.OrderBy(x => x))}")}");
     if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {tallies["towns shaped by terrain"]}/{townCount} towns shaped by terrain, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns part walled")} partial, {tallies.GetValueOrDefault("towns unwalled")} none");
@@ -555,13 +571,6 @@ void Errors(GeneratedWorld g, GeneratedWorld d)
 }
 
 string Opt(string key, string fallback) => opts.TryGetValue(key, out var v) ? v : fallback;
-
-static Dictionary<string, string> ParseArgs(string[] a)
-{
-    var d = new Dictionary<string, string>();
-    for (int i = 0; i + 1 < a.Length; i += 2) d[a[i].TrimStart('-')] = a[i + 1];
-    return d;
-}
 
 static void Save(string path, (int w, int h, uint[] px) img) => Png.Write(path, img.w, img.h, img.px);
 
