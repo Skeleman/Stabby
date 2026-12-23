@@ -406,8 +406,8 @@ half4 frag(Varyings i) : SV_Target
     {
         float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
         float dr = distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / _StabbyGrassFar.x;
-        float far = smoothstep(0.7, 1, dr);
-        float gust = WindGust(xa, StabbyTime);
+        float far = smoothstep(0.7, 1, dr), gust = 0.5;
+        [branch] if (far > 0) gust = WindGust(xa, StabbyTime);
         m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
     }
     float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
@@ -416,8 +416,12 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;
 #endif
-    float2 sj = 0.08 * float2(OrgL2(xv, 0.9, 113.1).x, OrgL2(xv, 0.9, 117.9).x) + 0.03 * float2(OrgL2(xv, OrgF(0), 121.3).x, OrgL2(xv, OrgF(0), 125.7).x);
-    Light l = GetMainLight(TransformWorldToShadowCoord(float3(xv.x + sj.x, h, xv.y + sj.y)), float3(xv.x, h, xv.y), half4(1, 1, 1, 1));
+    Light l = GetMainLight();
+    [branch] if (GetMainLightShadowFade(float3(xv.x, h, xv.y)) < 1)
+    {
+        float2 sj = 0.08 * float2(OrgL2(xv, 0.9, 113.1).x, OrgL2(xv, 0.9, 117.9).x) + 0.03 * float2(OrgL2(xv, OrgF(0), 121.3).x, OrgL2(xv, OrgF(0), 125.7).x);
+        l = GetMainLight(TransformWorldToShadowCoord(float3(xv.x + sj.x, h, xv.y + sj.y)), float3(xv.x, h, xv.y), half4(1, 1, 1, 1));
+    }
     l.shadowAttenuation = FarShade(float3(xv.x, h, xv.y), l.shadowAttenuation);
     l.color *= l.shadowAttenuation;
     float3 v = normalize(_WorldSpaceCameraPos - float3(xv.x, h, xv.y));
