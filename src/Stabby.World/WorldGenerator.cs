@@ -51,7 +51,6 @@ namespace Stabby.World
         [NonSerialized] internal System.Collections.Concurrent.ConcurrentDictionary<long, (FeatureEdit[], List<List<(int, int, int)>>)> SlabPieces;
 
         [NonSerialized] public bool IsShed;
-        [NonSerialized] public int CoastTransforms;
         [NonSerialized] public NearView Near;
 
         public float HeightOf(int i)
@@ -111,7 +110,7 @@ namespace Stabby.World
                 var land = new bool[Sea.Length];
                 for (int i = 0; i < land.Length; i++) land[i] = !Sea[i];
                 var cells = WorldSketch.CoastDistance(Config.Size, land);
-                CoastTransforms++;
+                Fallbacks.Add(Fallbacks.CoastTransforms);
                 if (!IsShed) seaCells = cells;
                 return cells;
             }

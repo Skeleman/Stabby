@@ -104,15 +104,21 @@ public class ShedTests
         w.Water = Copy(p.W.Water);
         typeof(GeneratedWorld).GetField("seaCells", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(w, null);
         w.Shore = null;
-        int before = w.CoastTransforms;
-        w.Shed();
         int n = w.Config.Size;
+        var shed = Fallbacks.Measure(() =>
+        {
+            w.Shed();
+            for (int i = 0; i < n * n; i++) w.ShoreM(i);
+        });
+        Assert.Equal(1, shed[Fallbacks.CoastTransforms]);
         var coast = WorldSketch.CoastDistance(n, w.Sea.Dense().Select(s => !s).ToArray());
         for (int i = 0; i < n * n; i++) Assert.Equal(Math.Min(coast[i] * w.Config.CellMeters, WaterQuery.BeachFarM), w.ShoreM(i));
-        Assert.Equal(1, w.CoastTransforms - before);
-        WorldChunks.DeriveSea(w);
-        for (int i = 0; i < n * n; i++) w.ShoreM(i);
-        Assert.Equal(2, w.CoastTransforms - before);
+        var derived = Fallbacks.Measure(() =>
+        {
+            WorldChunks.DeriveSea(w);
+            for (int i = 0; i < n * n; i++) w.ShoreM(i);
+        });
+        Assert.Equal(1, derived[Fallbacks.CoastTransforms]);
     }
 
     static GeneratedWorld Released(TestWorlds.Placed p, out TerrainDetail detail)
