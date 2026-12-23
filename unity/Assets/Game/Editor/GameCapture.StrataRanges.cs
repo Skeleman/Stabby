@@ -98,13 +98,16 @@ namespace Stabby.Game.Editor
             }
             File.WriteAllLines(lifted, poses);
             for (var w = PoseReplay(cam, dir, lifted, StrataRangesHour); w.MoveNext();) yield return null;
-            foreach (var idx in new[] { 0, 2 })
+            var looks = (System.Environment.GetEnvironmentVariable("STABBY_LOOKS") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
+            var shown = new System.Collections.Generic.List<int> { 0, 2 };
+            if (looks.Length > 0) { shown.Clear(); for (int i = 0; i < poses.Length; i++) shown.Add(i); }
+            foreach (var idx in shown)
             {
                 var p = poses[idx].Split(' ');
                 float F(int i) => float.Parse(p[i], System.Globalization.CultureInfo.InvariantCulture);
                 cam.transform.SetPositionAndRotation(new Vector3(F(1), F(2), F(3)), new Quaternion(F(4), F(5), F(6), F(7)));
                 for (var w = Settle(120); w.MoveNext();) yield return null;
-                foreach (var look in (System.Environment.GetEnvironmentVariable("STABBY_LOOKS") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+                foreach (var look in looks)
                 {
                     var l = look.Split(':');
                     Shader.EnableKeyword(Stabby.Viewer.Editor.TerrainColour.Keyword);
@@ -116,7 +119,7 @@ namespace Stabby.Game.Editor
                     Shader.SetGlobalFloat("_StabbyTmProbe", 0);
                     Shader.DisableKeyword(Stabby.Viewer.Editor.TerrainColour.Keyword);
                 }
-                GameStatus.Lines["~strataranges bench " + p[0]] = Bench(cam, "strataranges " + p[0]);
+                if (looks.Length == 0) GameStatus.Lines["~strataranges bench " + p[0]] = Bench(cam, "strataranges " + p[0]);
             }
         }
     }

@@ -518,7 +518,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     sr = lerp(sm * (1 + 0.1 * bh * float3(1.1, 1, 0.85)), sr, bdk);
     wt.w *= shown;
     TmOut o;
-    o.grad = g + wg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * dg;
+    o.grad = g + wg + (0.4 - 0.1 * stone) * (TmP(4194304) ? 0 : 1) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * dg;
     [branch] if (tmVariant.x > 0) o.grad -= tmVariant.x * (1 - _StabbyVariantA[(int)tmVariant.y].y) * o.grad;
     tmRough = _StabbyRockC.z + _StabbyLook.w * (0.55 - hard + 0.4 * gw * grain.x);
     float speck = smoothstep(-0.6, 0.6, fine.x) - 0.5;

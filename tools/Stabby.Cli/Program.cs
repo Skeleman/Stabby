@@ -169,6 +169,12 @@ int GeologyRun()
             WallRelief.Clusters(back, clusterAt, Console.WriteLine);
             return 0;
         }
+        if (opts.ContainsKey("ripple"))
+        {
+            float ripple = WorldChecks.WallRipple(back, new TerrainDetail(back), out float plain, out int steep);
+            Console.WriteLine(FormattableString.Invariant($"ripple {ripple:F4} cell drops against {plain:F4} for bilinear, median of {steep} steep cells"));
+            return 0;
+        }
         if (opts.TryGetValue("line", out var line))
         {
             var p = line.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();

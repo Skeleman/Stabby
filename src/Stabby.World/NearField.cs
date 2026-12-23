@@ -1185,23 +1185,30 @@ namespace Stabby.World
             float r0 = Hermite(h[0], h[1], h[2], h[3], tx), r1 = Hermite(h[4], h[5], h[6], h[7], tx);
             float r2 = Hermite(h[8], h[9], h[10], h[11], tx), r3 = Hermite(h[12], h[13], h[14], h[15], tx);
             float herm = Hermite(r0, r1, r2, r3, tz);
-            float g00x = 0.5f * (h[6] - h[4]), g10x = 0.5f * (h[7] - h[5]), g01x = 0.5f * (h[10] - h[8]), g11x = 0.5f * (h[11] - h[9]);
-            float g00z = 0.5f * (h[9] - h[1]), g10z = 0.5f * (h[10] - h[2]), g01z = 0.5f * (h[13] - h[5]), g11z = 0.5f * (h[14] - h[6]);
-            float gxs = Lerp2(g00x, g10x, g01x, g11x, tx, tz), gzs = Lerp2(g00z, g10z, g01z, g11z, tx, tz);
+            Span<float> bx = stackalloc float[4], bz = stackalloc float[4], ex = stackalloc float[4], ez = stackalloc float[4];
+            Spline(tx, bx, ex);
+            Spline(tz, bz, ez);
+            float gxs = 0, gzs = 0;
+            for (int j = 0; j < 4; j++)
+                for (int i = 0; i < 4; i++)
+                {
+                    gxs += ex[i] * bz[j] * h[j * 4 + i];
+                    gzs += bx[i] * ez[j] * h[j * 4 + i];
+                }
             float grade = (float)Math.Sqrt(gxs * gxs + gzs * gzs) / c.CellMeters;
             if (grade <= WallGradeLo) return herm;
             float w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade);
             float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, acc = 0;
             for (int j = 0; j < 4; j++)
             {
-                float dz = j - 1 - tz, bz = Edge(dz);
-                if (bz <= 0) continue;
+                float dz = j - 1 - tz, wz = Edge(dz);
+                if (wz <= 0) continue;
                 for (int i = 0; i < 4; i++)
                 {
                     float dx = i - 1 - tx, s = dx * ux + dz * uz, t = dz * ux - dx * uz;
-                    float k = bz * Edge(dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
+                    float k = wz * Edge(dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
                     sum += k;
-                    acc += k * h[j * 4 + i];
+                    acc += k * (h[j * 4 + i] - gxs * dx - gzs * dz);
                 }
             }
             if (sum <= 1e-6f) return herm;
@@ -1216,7 +1223,20 @@ namespace Stabby.World
             return herm + w * (acc / sum - herm);
         }
 
-        const float WallGradeLo = 3f, WallGradeHi = 6f, WallAcross = 1f, WallAlong = 2f, WallMinWeight = 0.05f, WallEdge = 1.75f, WallNodeR = 0.35f;
+        static void Spline(float t, Span<float> value, Span<float> slope)
+        {
+            float u = 1 - t;
+            value[0] = u * u * u / 6;
+            value[3] = t * t * t / 6;
+            value[1] = (3 * t * t * t - 6 * t * t + 4) / 6;
+            value[2] = 1 - value[0] - value[1] - value[3];
+            slope[0] = -0.5f * u * u;
+            slope[3] = 0.5f * t * t;
+            slope[1] = 1.5f * t * t - 2 * t;
+            slope[2] = -slope[0] - slope[1] - slope[3];
+        }
+
+        const float WallGradeLo = 0.5f, WallGradeHi = 1.2f, WallAcross = 1f, WallAlong = 2f, WallMinWeight = 0.05f, WallEdge = 1.75f, WallNodeR = 0.35f;
 
         static float Edge(float d) => 1f - Grid.Smoothstep(WallEdge, 2f, Math.Abs(d));
 
