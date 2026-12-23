@@ -255,10 +255,4 @@ static class TestWorlds
         for (int i = 0; i < ids.Length; i++) map[ids[i]] = got[i];
         return map;
     }
-
-    public static (GeneratedWorld, TerrainDetail, FeatureEdit[], ObjectField) Get(ulong seed, int size = 256)
-    {
-        var p = Place(seed, size);
-        return (p.W, p.Detail, p.Edits, p.Field);
-    }
 }
