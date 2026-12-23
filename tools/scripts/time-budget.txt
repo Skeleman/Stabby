@@ -1,7 +1,7 @@
 test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along the rivers of a small authored world
 test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along the cave carves of the authored hall mounds and runs their checks
-test CaveTests.SeedsGrowEveryClassAndPass 15 looks for every cave class in the authored mounds and runs the cave checks over the bridged hall world
+test CaveTests.SeedsGrowEveryClassAndPass 15 looks for every cave class in the authored mounds and runs the cave checks over the bridged hall world and the stream checks over every mound
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 20 places one fresh object field on a small dry world and compares it with the shared one
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes the tunnels of the authored hot mounds
 test FoliageTests.UndergrowthPlacesInItsBiomes 25 places every undergrowth sub-tile of a small authored world

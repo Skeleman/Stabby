@@ -256,9 +256,9 @@ A test may pool the seeds of two recipes that other tests build anyway: that cos
 
 ## What this turned up in the generator
 
-None of these is fixed here.
+Only the first is fixed.
 
-- Cave streams: in the hot dry mounds, seed 2 fails `WorldChecks.CheckCaveBrookBanks`. The rule asks that 90 % of all stream beds in a world lie below their water, and 47 of 53 do. That world has three streams, so one poor stream is enough to fail it.
+- Cave streams, fixed in generator 488: in the hot dry mounds, seed 2 failed `WorldChecks.CheckCaveBrookBanks`. The rule asks that 90 % of all stream beds in a world lie below their water, and 47 of 53 did. Where a stream turned back beside itself, each leg took the other leg's water for its bank, so the cut shrank to 5 cm and the bed ended above the water. Now 52 of 53 lie below it, and `CaveTests.SeedsGrowEveryClassAndPass` checks both seeds of both boxes.
 - Carved mesh: in the hot dry mounds, seed 9 fails `WorldChecks.CheckTileBorders`: 77 of 43720 faces along tile borders are folded.
 - Camera boom: nothing in `CameraBoom.Clear` limits the height reads of one boom. `CameraBoom.EditedGroundReadsHeightOncePerSample` caps them at 96, twice its samples. On the generated world it used before, 8 of 18432 booms at waterfalls and slabs read more, up to 117; on the hot dry mounds 5 of 53024 do, up to 135. The few booms the test samples stay below the cap in both.
 - Shrines: `Town.DistrictsFollowTheLand` asks that a shrine stands no lower than the middle house of its town. The generator does not promise that: it gives the shrine the highest free civic site. In 3 of 38 towns with a shrine, all nearly flat, the shrine stands 5 to 9 cm below the middle house. The test should ask for the highest free civic site.
@@ -292,8 +292,8 @@ One coast, two valleys, a shallow shelf; four seeds for each row. "Delta" is how
 
 - Sandboxes read their cell size from `WorldConfig.GameCellMeters` and state their sizes in metres, so they follow the switch without an edit.
 - The 100 test cases on boxes ran on a copy with 5.6 m cells: 93 pass and 7 fail. Before main fixed the feature tile at 360 m on every grid it was far worse: the tile counted cells, so a cave tile shrank to 180 m and the boxes held no hall, labyrinth or branching cave.
-- The seven have to be settled before the switch. One is a fault in generation, five are test layout and one is open:
-  - `SeedsGrowEveryClassAndPass`, generation: a cave brook whose spring lies lower than the pool it ends in steps up behind its first row. `CaveBrooks` holds the level at the end pool but gives the head the spring's own level. It counts no cells: 1 of the 27 brooks that end in a pool at 11 m cells has a low spring too.
+- The seven have to be settled before the switch. One was a fault in generation and is fixed, five are test layout and one is open:
+  - `SeedsGrowEveryClassAndPass`, generation, fixed in generator 488: a cave brook whose spring lay lower than the pool it ended in stepped up behind its first row. `CaveBrooks` held the level at the end pool but gave the head the spring's own level. Now a spring or pool feeds a brook only if it stands no lower than the pool the brook ends in. It counted no cells: 1 of the 27 brooks that end in a pool at 11 m cells had a low spring too.
   - `CaveFallsDropIntoTheirShaftPools`, layout: falls are rare. Sixteen seeds of the hall box hold 5 in 92 brooks at 11 m cells and 2 in 92 at 5.6 m, and those two are not in the two seeds the test asks.
   - `CaveObjectsMatchAcrossRuns`, `LowStalactiteFails` and `FloatingStalactiteFails`, layout: dripstone grows only in soluble rock, and the seed and the height of the cave pick the rock. The box starts its cave at the foot of a hillside, which the finer grid draws about 3 m lower. 3 of 12 seeds hold no stalactite at 11 m and 4 of 12 at 5.6 m, among them seed 1, which the tests use. Seeds 3, 5 and 8 to 12 hold 60 or more at both.
   - `TerrainStageSkipsClimateAndBiomes`, layout: 100,000 mm of rain cut a bed one cell wide and up to 4.6 m deep into ground that skips erosion, and the limit is 0.7 of a cell. A baked 4096 world has rivers and no such bed.

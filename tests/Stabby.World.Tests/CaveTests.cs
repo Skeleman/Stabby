@@ -59,11 +59,27 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SeedsGrowEveryClassAndPass()
     {
-        var seen = Mini.Halls.All.Concat(Mini.HotCaves.All).SelectMany(p => p.Graphs).Select(g => g.Class).ToHashSet();
+        var worlds = Mini.Each(Mini.Halls, Mini.HotCaves).ToArray();
+        var seen = worlds.SelectMany(x => x.Place.Graphs).Select(g => g.Class).ToHashSet();
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
         var s = Mini.Halls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
         Assert.Empty(Check(s, s.Edits, s.Graphs));
         Assert.All(s.Graphs.Where(g => g.Class == "hall"), g => Assert.True(g.Nodes.Count(n => n.Entrance) >= 2));
+        var e = new List<string>();
+        var fed = new List<(TestWorlds.Placed Place, CaveBrook Brook)>();
+        foreach (var (name, p) in worlds)
+        {
+            var brooks = CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs);
+            WorldChecks.CheckCaveBrooks(p.W, p.Graphs, p.Edits, brooks, null, e, p.Detail);
+            WorldChecks.CheckCaveBrookBanks(p.W, p.Detail, p.Edits, p.Graphs, brooks, e);
+            Assert.True(e.Count == 0, $"{name}: {string.Join("; ", e)}");
+            foreach (var b in brooks) if (b.End == CaveBrook.Pool && b.Source == CaveBrook.Wall) fed.Add((p, b));
+        }
+        var (box, brook) = fed[0];
+        var low = (FeatureEdit[])box.Edits.Clone();
+        low[Array.FindIndex(low, f => CaveBrooks.WallHole(f) && f.Ay == brook.LipY)].Ay -= brook.HeadLevel - brook.Points[(brook.Rows - 1) * CaveBrook.Stride + 1] + 1f;
+        WorldChecks.CheckCaveBrooks(box.W, box.Graphs, low, CaveBrooks.Build(box.W, box.Detail, low, box.Graphs), null, e);
+        Assert.DoesNotContain(e, m => m.Contains("flows uphill"));
     }
 
     static CaveGraph? BridgedHall(TestWorlds.Placed p) => p.Graphs.FirstOrDefault(g => g.Class == "hall" && g.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == g.Tile));
