@@ -291,11 +291,11 @@ One coast, two valleys, a shallow shelf; four seeds for each row. "Delta" is how
 
 - Sandboxes read their cell size from `WorldConfig.GameCellMeters` and state their sizes in metres, so they follow the switch without an edit.
 - The 100 test cases on boxes ran on a copy with 5.6 m cells: 93 pass and 7 fail. Before main fixed the feature tile at 360 m on every grid it was far worse: the tile counted cells, so a cave tile shrank to 180 m and the boxes held no hall, labyrinth or branching cave.
-- The seven have to be settled before the switch. The first six are for generation to answer; the last may only need another layout:
-  - `TerrainStageSkipsClimateAndBiomes`: 11 of 1764 gentle land cells are one-cell rills.
-  - `SeedsGrowEveryClassAndPass`: a cave stream in a hall flows uphill.
-  - `CaveFallsDropIntoTheirShaftPools`: none of 22 cave brooks plunges.
-  - `CaveObjectsMatchAcrossRuns`, `LowStalactiteFails` and `FloatingStalactiteFails`: their authored cave holds no stalactite.
-  - `StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat`: the stairs of the ridged town box have walls, but no tread has a deep side.
+- The seven have to be settled before the switch. One is a fault in generation, five are test layout and one is open:
+  - `SeedsGrowEveryClassAndPass`, generation: a cave brook whose spring lies lower than the pool it ends in steps up behind its first row. `CaveBrooks` holds the level at the end pool but gives the head the spring's own level. It counts no cells: 1 of the 27 brooks that end in a pool at 11 m cells has a low spring too.
+  - `CaveFallsDropIntoTheirShaftPools`, layout: falls are rare. Sixteen seeds of the hall box hold 5 in 92 brooks at 11 m cells and 2 in 92 at 5.6 m, and those two are not in the two seeds the test asks.
+  - `CaveObjectsMatchAcrossRuns`, `LowStalactiteFails` and `FloatingStalactiteFails`, layout: dripstone grows only in soluble rock, and the seed and the height of the cave pick the rock. The box starts its cave at the foot of a hillside, which the finer grid draws about 3 m lower. 3 of 12 seeds hold no stalactite at 11 m and 4 of 12 at 5.6 m, among them seed 1, which the tests use. Seeds 3, 5 and 8 to 12 hold 60 or more at both.
+  - `TerrainStageSkipsClimateAndBiomes`, layout: 100,000 mm of rain cut a bed one cell wide and up to 4.6 m deep into ground that skips erosion, and the limit is 0.7 of a cell. A baked 4096 world has rivers and no such bed.
+  - `StairWallsRunUnbrokenAlongDeepSidesAndNeverFloat`, open: ten seeds of the ridged town box hold 227 treads at 11 m cells and 105 at 5.6 m, and the two seeds the test asks lose their deep sides. The slope on the grid is the same. The roughness added between grid points is 13% smaller, because its size comes from the height range one cell either way; whether that is the cause is not measured.
 - A box over the same ground has four times the cells. The delta trial took 2.5 to 2.7 times as long and 3.2 to 3.8 times the memory.
 - The minis at 90 m and 45 m cells keep their cost: they stand for the 256 and 512 worlds that the seeds used.
