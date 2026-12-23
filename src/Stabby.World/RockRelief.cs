@@ -1,5 +1,4 @@
 using System;
-using System.Threading;
 using System.Threading.Tasks;
 
 namespace Stabby.World
@@ -71,16 +70,17 @@ namespace Stabby.World
         public int Size, Side, BedsAt;
         public float CellM, TexelM, TileM, DirX, DirZ;
         public uint BodySeed, FaciesSeed;
-        public int Id;
-        static int made;
+        public ulong Id;
 
-        public static ReliefWorld Of(WorldConfig c, GeologyLibrary lib, int side)
+        public static ReliefWorld Of(GeneratedWorld w, int side)
         {
+            var c = w.Config;
+            var lib = w.Materials?.Geology;
             var j = new Joints(c.Seed);
             return new ReliefWorld
             {
                 Size = c.Size, Side = side, CellM = c.CellMeters, TexelM = side == 0 ? 0f : c.Size * c.CellMeters / side, TileM = c.CellMeters,
-                DirX = j.DirX, DirZ = j.DirZ, BodySeed = j.BodySeed, BedsAt = RockDescriptor.BedsAt(lib), FaciesSeed = Geology.FaciesSeed(c.Seed), Id = Interlocked.Increment(ref made),
+                DirX = j.DirX, DirZ = j.DirZ, BodySeed = j.BodySeed, BedsAt = RockDescriptor.BedsAt(lib), FaciesSeed = Geology.FaciesSeed(c.Seed), Id = w.GroundKey(RockDescriptor.Fractures(lib)),
             };
         }
     }
@@ -88,7 +88,8 @@ namespace Stabby.World
     public struct ReliefTile
     {
         public bool Read, Rock;
-        public int World, T, U;
+        public int T, U;
+        public ulong World;
         public Lie Lie;
         public FeatureEdit Edit;
     }
@@ -144,7 +145,7 @@ namespace Stabby.World
         {
             if (d.RockBody == null || d.RockBody.Length == 0) return null;
             var lib = w.Materials?.Geology;
-            return new WallRock(ReliefWorld.Of(w.Config, lib, (int)Math.Round(Math.Sqrt(d.RockBody.Length))), d.RockBody, d.RockFormation, d.Offsets, RockDescriptor.Fractures(lib));
+            return new WallRock(ReliefWorld.Of(w, (int)Math.Round(Math.Sqrt(d.RockBody.Length))), d.RockBody, d.RockFormation, d.Offsets, RockDescriptor.Fractures(lib));
         }
 
         public bool Under<TCols>(TCols columns, float s, float x, float z, ref ReliefTile tile) where TCols : struct, IColumnField

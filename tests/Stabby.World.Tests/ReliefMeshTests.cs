@@ -207,7 +207,7 @@ public class ReliefMeshTests
         for (uint seed = 77u; seed < 81u; seed++)
         {
             world.BodySeed = seed;
-            world.Id = (int)seed;
+            world.Id = seed;
             Closed(grade, s, world, rock);
             if (s == 1f) WalksLikeItLooks(grade, world, rock, ref kept);
         }

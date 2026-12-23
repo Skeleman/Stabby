@@ -122,8 +122,7 @@ namespace Stabby.Game
         [BurstCompile]
         public void OnDestroy(ref SystemState state)
         {
-            state.CompleteDependency();
-            tiles.Dispose();
+            tiles.Dispose(state.Dependency);
         }
 
         [BurstCompile]

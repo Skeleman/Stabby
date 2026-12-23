@@ -144,6 +144,15 @@ namespace Stabby.World
             return f.H;
         }
 
+        public ulong GroundKey(float[] rock)
+        {
+            var f = new Fnv();
+            f.Mix(WorldConfig.GeneratorVersion);
+            f.Mix(Config.Seed); f.Mix((ulong)Config.Size); f.F(Config.CellMeters);
+            f.Fs(Height); f.Fs(rock);
+            return f.H;
+        }
+
         public ulong OutputFingerprint()
         {
             var f = new Fnv();
