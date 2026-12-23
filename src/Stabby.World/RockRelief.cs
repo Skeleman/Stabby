@@ -82,6 +82,55 @@ namespace Stabby.World
         }
     }
 
+    public struct ReliefTile
+    {
+        public bool Read, Rock;
+        public int T, U;
+        public Lie Lie;
+        public FeatureEdit Edit;
+    }
+
+    public struct NearColumns<T> : IColumnField where T : struct, INearCells
+    {
+        public T Cells;
+        public float StepM;
+
+        public float At(float x, float z)
+        {
+            float top = (Cells.N - 1) * Cells.CellMeters;
+            return NearField.Sample(Cells, Math.Max(0f, Math.Min(top, x)), Math.Max(0f, Math.Min(top, z)));
+        }
+
+        public float Height(int i, int k) => At(i * StepM, k * StepM);
+    }
+
+    public sealed class WallRock
+    {
+        readonly ReliefWorld world;
+        readonly ushort[] body;
+        readonly byte[] formation;
+        readonly float[] offsets, fractures;
+
+        public WallRock(in ReliefWorld world, ushort[] body, byte[] formation, float[] offsets, float[] fractures)
+        {
+            this.world = world;
+            this.body = body;
+            this.formation = formation;
+            this.offsets = offsets;
+            this.fractures = fractures;
+        }
+
+        public static WallRock Of(GeneratedWorld w, DetailArrays d)
+        {
+            if (d.RockBody == null || d.RockBody.Length == 0) return null;
+            var lib = w.Materials?.Geology;
+            return new WallRock(ReliefWorld.Of(w.Config, lib, (int)Math.Round(Math.Sqrt(d.RockBody.Length))), d.RockBody, d.RockFormation, d.Offsets, RockDescriptor.Fractures(lib));
+        }
+
+        public bool Under<TCols>(TCols columns, float s, float x, float z, ref ReliefTile tile) where TCols : struct, IColumnField
+            => RockRelief.Under(columns, s, x, z, world, body, formation, offsets, fractures, ref tile);
+    }
+
     public static class RockRelief
     {
         public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
@@ -136,7 +185,7 @@ namespace Stabby.World
         public static int Chunk<TCols>(TCols columns, float s, int x0, int z0, int cells, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, Span<FeatureEdit> into)
             where TCols : struct, IColumnField
         {
-            float xa = x0 * s, za = z0 * s, xb = (x0 + cells) * s, zb = (z0 + cells) * s, tm = rw.TileM > 0f ? rw.TileM : rw.TexelM;
+            float xa = x0 * s, za = z0 * s, xb = (x0 + cells) * s, zb = (z0 + cells) * s, tm = TileM(rw);
             int tiles = (int)Math.Round(rw.Side * rw.TexelM / tm);
             int t0 = Math.Max(0, (int)Math.Floor(xa / tm)), t1 = Math.Min(tiles - 1, (int)Math.Floor(xb / tm));
             int u0 = Math.Max(0, (int)Math.Floor(za / tm)), u1 = Math.Min(tiles - 1, (int)Math.Floor(zb / tm));
@@ -158,21 +207,48 @@ namespace Stabby.World
                             if (!steep) steep = Features.Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s) >= GateLo;
                         }
                     if (!steep) continue;
-                    int ti = Math.Min(rw.Side - 1, (int)((ex0 + 0.5f * tm) / rw.TexelM)), ui = Math.Min(rw.Side - 1, (int)((ez0 + 0.5f * tm) / rw.TexelM));
-                    int fi = formation[ui * rw.Side + ti];
-                    if (fi == 255 || (fi + 1) * FormationFloats > fractures.Length) continue;
-                    var e = Edit(rw, body[ui * rw.Side + ti], fractures.Slice(fi * FormationFloats, FormationFloats), offsets, ex0, ez0, ex1, ez1, s);
-                    e.BackHi |= (ulong)(uint)Borders(rw, body, formation, t, u, tiles, tm) << BordersAt;
+                    if (!Tile(columns, s, t, u, rw, body, formation, offsets, fractures, out var e)) continue;
                     e.Ay = lo - Most;
                     e.By = hi + Most;
-                    if (rw.BedsAt > 0 && e.Bed > 0f)
-                    {
-                        Range(columns, s, ex0, ez0, tm, out lo, out hi);
-                        Contacts(ref e, rw, fractures.Slice(rw.BedsAt), lo, hi);
-                    }
                     into[count++] = e;
                 }
             return count;
+        }
+
+        static float TileM(in ReliefWorld rw) => rw.TileM > 0f ? rw.TileM : rw.TexelM;
+
+        static bool Tile<TCols>(TCols columns, float s, int t, int u, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, out FeatureEdit e)
+            where TCols : struct, IColumnField
+        {
+            e = default;
+            float tm = TileM(rw), x0 = t * tm, z0 = u * tm;
+            int tiles = (int)Math.Round(rw.Side * rw.TexelM / tm);
+            if (t < 0 || u < 0 || t >= tiles || u >= tiles) return false;
+            int at = Texel(rw, t, u, tm), fi = formation[at];
+            if (fi == 255 || (fi + 1) * FormationFloats > fractures.Length) return false;
+            e = Edit(rw, body[at], fractures.Slice(fi * FormationFloats, FormationFloats), offsets, x0, z0, x0 + tm, z0 + tm, s);
+            e.BackHi |= (ulong)(uint)Borders(rw, body, formation, t, u, tiles, tm) << BordersAt;
+            if (rw.BedsAt > 0 && e.Bed > 0f)
+            {
+                Range(columns, s, x0, z0, tm, out float lo, out float hi);
+                Contacts(ref e, rw, fractures.Slice(rw.BedsAt), lo, hi);
+            }
+            return true;
+        }
+
+        public static bool Under<TCols>(TCols columns, float s, float x, float z, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, ref ReliefTile tile)
+            where TCols : struct, IColumnField
+        {
+            tile.Lie = Lie.Of(columns.At(x + s, z), columns.At(x - s, z), columns.At(x, z + s), columns.At(x, z - s), s);
+            if (tile.Lie.L <= GateLo) return false;
+            float tm = TileM(rw);
+            int t = (int)Math.Floor(x / tm), u = (int)Math.Floor(z / tm);
+            if (tile.Read && tile.T == t && tile.U == u) return tile.Rock;
+            tile.T = t;
+            tile.U = u;
+            tile.Read = true;
+            tile.Rock = Tile(columns, s, t, u, rw, body, formation, offsets, fractures, out tile.Edit);
+            return tile.Rock;
         }
 
         static void Range<TCols>(TCols columns, float s, float x0, float z0, float tm, out float lo, out float hi)

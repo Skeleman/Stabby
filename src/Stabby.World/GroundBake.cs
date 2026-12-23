@@ -47,9 +47,6 @@ namespace Stabby.World
             detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
             detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);
-            var rock = RockDescriptor.Build(w);
-            detail.Arrays.RockBody = rock.Body;
-            detail.Arrays.RockFormation = rock.Formation;
             detail.Arrays.Wall = WallDetail.Field(w, out _);
             var bake = new GroundBake
             {

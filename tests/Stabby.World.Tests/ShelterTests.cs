@@ -8,6 +8,7 @@ public class ShelterTests
     struct Flat : IGroundHeight
     {
         public float HeightAt(float x, float z) => 10;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
     }
 
     static readonly EditArray Edits = new EditArray

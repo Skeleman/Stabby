@@ -149,12 +149,14 @@ public class DungeonTests
     struct Flat : IGroundHeight
     {
         public float HeightAt(float x, float z) => 0;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
     }
 
     struct Landing : IGroundHeight
     {
         public float Z, Y;
         public float HeightAt(float x, float z) => z > Z ? Y : 0;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
     }
 
     [Fact]

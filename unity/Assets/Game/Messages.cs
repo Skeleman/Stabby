@@ -76,6 +76,7 @@ namespace Stabby.Game
         public BlobArray<byte> RockFormation;
         public BlobArray<float> RockFractures;
         public ReliefWorld Rock;
+        public bool Walls;
     }
 
     public struct Ground : IComponentData, IGroundHeight, IEditCells<GroundEdits>
@@ -103,6 +104,8 @@ namespace Stabby.Game
         public float HeightAt(float x, float z) => math.max(0, NearField.Sample(Cells, x, z));
 
         public float Surface(float x, float z) => NearField.Sample(Cells, x, z);
+
+        public bool Relief(float x, float z, ref ReliefTile tile) => Blob.Value.Walls && Cells.Wall(x, z, ref tile);
 
         public void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(Cells, x0, z0, x1, z1, out lo, out hi);
 
@@ -143,6 +146,14 @@ namespace Stabby.Game
             public float LakeValue(int k) => Blob.Value.LakeLevel[k];
             public int PieceCount => Blob.Value.Pieces.Length;
             public int DuneCount => Blob.Value.Dune.Length;
+
+            public unsafe bool Wall(float x, float z, ref ReliefTile tile)
+            {
+                ref var g = ref Blob.Value;
+                return g.RockBody.Length > 0 && RockRelief.Under(new NearColumns<NearCells> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, g.Rock,
+                    new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length), new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length),
+                    new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length), new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length), ref tile);
+            }
         }
 
         public static GroundParts Fill(GeneratedWorld w)
@@ -231,6 +242,7 @@ namespace Stabby.Game
             var rt = b.Allocate(ref root.RockFractures, fractures.Length);
             for (int i = 0; i < fractures.Length; i++) rt[i] = fractures[i];
             root.Rock = ReliefWorld.Of(w.Config, w.Materials?.Geology, side);
+            root.Walls = ReliefSwitch.StepM > 0f;
             return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b, Rebuilt = rebuilt };
         }
 

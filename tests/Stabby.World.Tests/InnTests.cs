@@ -225,5 +225,6 @@ public class InnTests
     struct Flat : IGroundHeight
     {
         public float HeightAt(float x, float z) => 0;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
     }
 }

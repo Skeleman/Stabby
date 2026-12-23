@@ -184,7 +184,37 @@ public class ReliefMeshTests
         {
             world.BodySeed = seed;
             Closed(grade, s, world, rock);
+            if (s == 1f) WalksLikeItLooks(grade, world, rock);
         }
+    }
+
+    struct WallGround : IGroundHeight
+    {
+        public Wall Columns;
+        public ReliefWorld World;
+        public float[] Rock;
+
+        public float HeightAt(float x, float z) => Columns.At(x, z);
+        public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, Body, new byte[32 * 32], new float[16], Rock, ref tile);
+    }
+
+    static void WalksLikeItLooks(float grade, in ReliefWorld world, float[] rock)
+    {
+        var ground = new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Rock = rock };
+        var b = Mesh(grade, 1f, 1, 1, world, rock);
+        int moved = 0, apart = 0;
+        for (int v = 0; v < b.Verts.Count; v += 6)
+        {
+            float x = b.Verts[v], y = b.Verts[v + 1], z = b.Verts[v + 2];
+            int i = (int)Math.Floor(x), j = (int)Math.Floor(y), k = (int)Math.Floor(z), solid = 0;
+            var tile = new ReliefTile();
+            if (!ground.Relief(x, z, ref tile)) continue;
+            for (int q = 0; q < 8; q++)
+                if (Walk.Solid(ground, default(NoEdits), Features.LatticeStepM, i + (q & 1), j + (q >> 1 & 1), k + (q >> 2)) >= 0f) solid++;
+            if (solid == 0 || solid == 8) apart++;
+            if (Math.Abs(y - ground.HeightAt(x, z)) > 2f * grade) moved++;
+        }
+        Assert.True(moved > 20 && apart == 0, $"{apart} vertices are drawn where walking finds no surface, {moved} stand off the plain wall");
     }
 
     static void Closed(float grade, float s, in ReliefWorld world, float[] rock)

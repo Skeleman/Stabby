@@ -37,6 +37,7 @@ namespace Stabby.World
                 () => bare = strata ? Bare(w) : Array.Empty<byte>(),
                 () => { pieces = NearField.Pieces(w, lineStarts); NearField.Index(pieces, n, cm, out index, out items); });
             var relief = Relief.Build(w, out var reliefScale);
+            var rock = RockDescriptor.Build(w);
             float soft = w.Config.SoftRockSlope * cm;
             Parallel.For(0, n, y =>
             {
@@ -61,7 +62,7 @@ namespace Stabby.World
             Dunes.Build(w, index, out var dunes, out var specs);
             if (dunes.Length == n * n)
                 for (int i = 0; i < dunes.Length; i++) amp[i] *= 1 - (dunes[i] & 255) / 255f;
-            arrays = new DetailArrays { Amp = amp, Offsets = offsets, Hard = hard, Bare = bare, Pieces = pieces.ToArray(), PieceBins = index.Start, PieceLocal = index.Local, PieceEnds = index.Value, Items = items, Dunes = dunes, DuneSpecs = specs, Relief = relief };
+            arrays = new DetailArrays { Amp = amp, Offsets = offsets, Hard = hard, Bare = bare, Pieces = pieces.ToArray(), PieceBins = index.Start, PieceLocal = index.Local, PieceEnds = index.Value, Items = items, Dunes = dunes, DuneSpecs = specs, Relief = relief, RockBody = rock.Body, RockFormation = rock.Formation };
             starts = lineStarts.ToArray();
             cells = Near(w, arrays);
             view = new NearView<NearArrays>(cells);
@@ -99,7 +100,7 @@ namespace Stabby.World
             var j = new Joints(w.Config.Seed);
             j.Regional(w.Materials?.Geology, out float bx, out float bz);
             return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(), Partings.Seed(w.Config.Seed), w.Materials?.Geology?.LayeringBands(NearArrays.LayerStepM) ?? new float[1],
-                j.DirX, j.DirZ, bx, bz, w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, CellMap.Of(w.Config.Size, a.PieceBins, a.PieceLocal, a.PieceEnds), a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w));
+                j.DirX, j.DirZ, bx, bz, w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, CellMap.Of(w.Config.Size, a.PieceBins, a.PieceLocal, a.PieceEnds), a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w), WallRock.Of(w, a));
         }
 
         static byte[] Hard(GeneratedWorld w)
@@ -162,6 +163,7 @@ namespace Stabby.World
         public float Outcrop(int cell) => NearField.OutcropWeight(view.Bare(cell), view.Hard(cell));
         public float OutcropAt(float x, float z) => NearField.OutcropAt(Cells, x, z);
         public float[] Offsets => released ? null : cells.Offsets;
+        public bool Wall(float x, float z, ref ReliefTile tile) => view.Wall(x, z, ref tile);
 
         const int MemoBits = 16;
         static int serial;
@@ -263,6 +265,7 @@ namespace Stabby.World
     {
         int PieceCount { get; }
         int DuneCount { get; }
+        bool Wall(float x, float z, ref ReliefTile tile);
     }
 
     public abstract class NearView
@@ -284,6 +287,7 @@ namespace Stabby.World
         public abstract float Sample(float x, float z);
         public abstract float Smooth(float x, float z);
         public abstract float DuneAt(float x, float z);
+        public abstract bool Wall(float x, float z, ref ReliefTile tile);
         public abstract void Range(float x0, float z0, float x1, float z1, out float lo, out float hi);
         public abstract void CellRange(int cell, out float h, out float top, out float amp, out float wlo, out float whi);
         public abstract bool Nearest(float x, float z, out RiverPiece q, out float d, out float t);
@@ -319,6 +323,7 @@ namespace Stabby.World
         public override float Sample(float x, float z) => NearField.Sample(c, x, z);
         public override float Smooth(float x, float z) => NearField.Smooth(c, x, z);
         public override float DuneAt(float x, float z) => Dunes.At(c, x, z);
+        public override bool Wall(float x, float z, ref ReliefTile tile) => c.Wall(x, z, ref tile);
         public override void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(c, x0, z0, x1, z1, out lo, out hi);
         public override void CellRange(int cell, out float h, out float top, out float amp, out float wlo, out float whi) => NearField.CellRange(c, cell, out h, out top, out amp, out wlo, out whi);
         public override bool Nearest(float x, float z, out RiverPiece q, out float d, out float t) => BankSites.Nearest(c, x, z, out q, out d, out t);
@@ -336,6 +341,7 @@ namespace Stabby.World
         readonly DuneSpec[] specs;
         readonly uint[] relief;
         readonly CellMap lake;
+        readonly WallRock wall;
         readonly int n;
         readonly float cm;
         readonly uint seed, gully, rock, crag, river, parting;
@@ -343,7 +349,7 @@ namespace Stabby.World
         readonly float[] layering;
         public const float LayerStepM = 1f;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float[] layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, CellMap pieceMap, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float[] layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, CellMap pieceMap, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake, WallRock wall)
         {
             this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.crag = crag; this.river = river; this.parting = parting; this.layering = layering;
             this.jax = jax; this.jaz = jaz; this.jbx = jbx; this.jbz = jbz;
@@ -352,6 +358,7 @@ namespace Stabby.World
             this.dunes = dunes ?? Array.Empty<ushort>(); this.specs = specs ?? Array.Empty<DuneSpec>();
             this.relief = relief ?? Array.Empty<uint>();
             this.lake = lake;
+            this.wall = wall;
         }
 
         public int N => n;
@@ -392,6 +399,7 @@ namespace Stabby.World
         public int PieceAt(int k) => items[k];
         public RiverPiece Piece(int p) => pieces[p];
         public int DuneCount => dunes.Length;
+        public bool Wall(float x, float z, ref ReliefTile tile) => wall != null && wall.Under(new NearColumns<NearArrays> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, ref tile);
         public int SpecCount => specs.Length;
         public int Dune(int i) => dunes.Length == 0 ? 0 : dunes[i];
         public DuneSpec DuneRegion(int r) => specs[r];

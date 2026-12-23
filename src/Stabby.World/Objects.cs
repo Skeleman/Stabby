@@ -368,6 +368,16 @@ namespace Stabby.World
             return false;
         }
         public float GroundAt(float x, float z) => GroundAt(detail, cm, x, z);
+
+        public float StandAt(int d, float x, float z)
+        {
+            float y = GroundAt(x, z);
+            var tile = new ReliefTile();
+            if (y <= 0f || seats[d] != null || lib.Objects[d].Placement.Cave > 0 || !detail.Wall(x, z, ref tile)) return y;
+            float reach = RockRelief.Most * tile.Lie.L;
+            return Walk.Surface(new DetailGround { Detail = detail, Walls = true }, default(NoEdits), NearField.NodeStep(0), x, z, y + reach + Walk.Probe, y - reach);
+        }
+
         public TerrainDetail GroundDetail => detail;
 
         public SiteFit SiteFitOf(int kind) => siteFits[kind];
@@ -989,6 +999,7 @@ namespace Stabby.World
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
             bool padded = terraced && Plotted(d);
             if (slope < pl.SlopeMin || (slope > pl.SlopeMax && !padded)) return false;
+            y = StandAt(d, x, z);
             float nx = -gxs * pl.AlignToSlope, nz = -gzs * pl.AlignToSlope, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
             nx /= nl; nz /= nl;
             float ny = 1f / nl;

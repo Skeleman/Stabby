@@ -76,13 +76,14 @@ namespace Stabby.Game
 
     public static class ReliefSwitch
     {
+        const int Rings = 3;
         static float? step;
 
         public static float StepM
         {
             get
             {
-                if (step == null) step = int.TryParse(GraphicsSwitches.Arg("relief", "STABBY_RELIEF"), out int rings) && rings > 0 ? NearField.NodeStep(rings - 1) : 0f;
+                if (step == null) step = GraphicsSwitches.Arg("relief", "STABBY_RELIEF") == "0" ? 0f : NearField.NodeStep(Rings - 1);
                 return step.Value;
             }
         }

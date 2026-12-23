@@ -10,6 +10,7 @@ namespace Stabby.World
         {
             public Lie Near, Far;
             public float U, L, X, Z, Dx, Dz;
+            public ReliefTile Tile;
         }
 
         public static float Clear<TG, TC, TE, TO>(TG g, TC edits, TO o, float s, float px, float py, float pz, float bx, float by, float bz, float boom, float min, float margin, int samples)
@@ -34,6 +35,8 @@ namespace Stabby.World
         static float Clearance<TG, TC, TE>(TG g, TC edits, float s, float x, float y, float z, float u, float margin, ref Slopes slope) where TG : struct, IGroundHeight where TC : IEditCells<TE> where TE : struct, IEditList
         {
             var e = edits.Cell(x, z);
+            float h = g.HeightAt(x, z);
+            if (Walk.Relieved(g, x, z, h, ref slope.Tile)) return -Walk.Density(e, slope.Tile, Walk.Over(e, new Walk.Column { X = x, Z = z, H = h, Relieved = true, Slope = slope.Tile.Lie }), y) - margin;
             for (int q = 0; q < e.Count; q++)
             {
                 var f = e.At(q);
@@ -47,19 +50,19 @@ namespace Stabby.World
                     }
                     var mid = Lie.Mix(slope.Near, slope.Far, slope.U < 1f ? (u - slope.U) / (1f - slope.U) : 0f);
                     float drift = SlopeDriftPerM * slope.L * Math.Min(u - slope.U, 1f - u);
-                    var col = new Walk.Column { X = x, Z = z, H = g.HeightAt(x, z), Edited = true, Slope = new Lie(Math.Max(1f, Math.Min(slope.Near.L, slope.Far.L) - drift), mid.X, mid.Z) };
-                    float flat = Walk.Density(e, col, y);
+                    var col = new Walk.Column { X = x, Z = z, H = h, Edited = true, Slope = new Lie(Math.Max(1f, Math.Min(slope.Near.L, slope.Far.L) - drift), mid.X, mid.Z) };
+                    float flat = Walk.Density(e, slope.Tile, col, y);
                     col.Slope = new Lie(Math.Max(slope.Near.L, slope.Far.L) + drift, mid.X, mid.Z);
-                    if (u > slope.U && u < 1f && Math.Max(flat, Walk.Density(e, col, y)) + margin >= 0)
+                    if (u > slope.U && u < 1f && Math.Max(flat, Walk.Density(e, slope.Tile, col, y)) + margin >= 0)
                     {
                         col.Slope = slope.Near = Walk.SlopeAt(g, x, z, s);
                         slope.U = u;
                     }
                     else col.Slope = mid;
-                    return -Walk.Density(e, col, y) - margin;
+                    return -Walk.Density(e, slope.Tile, col, y) - margin;
                 }
             }
-            return y - g.HeightAt(x, z) - margin;
+            return y - h - margin;
         }
     }
 }

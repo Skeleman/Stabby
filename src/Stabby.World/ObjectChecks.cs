@@ -125,7 +125,7 @@ namespace Stabby.World
                         float bx = o.X - sands[k], bz = o.Z - sands[k + 1], reach = ObjectField.BogMargin(sands[k + 2]) + 0.5f * r;
                         if (bx * bx + bz * bz < reach * reach) Fail(12, $" stands in the quicksand margin at {sands[k]:F0},{sands[k + 1]:F0}");
                     }
-                    float foot = ground;
+                    float foot = field.StandAt(o.Def, o.X, o.Z);
                     if (oasis) foot = field.OasisFoot(o.X, o.Z);
                     if (cenote) foot = cenoteFoot;
                     bool scree = field.IsEdgeScree(o);

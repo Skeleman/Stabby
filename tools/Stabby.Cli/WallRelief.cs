@@ -9,6 +9,7 @@ static class WallRelief
     {
         public TerrainDetail Detail;
         public float HeightAt(float x, float z) => Detail.Smooth(x, z);
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
     }
 
     internal const float HalfM = 60f, OutM = 80f, Coarse = 1f, Fine = 0.05f;
@@ -138,31 +139,46 @@ static class WallRelief
         var mass = RockMass.Of(w);
         int n = w.Config.Size;
         float cm = w.Config.CellMeters;
-        var found = new List<(float Drop, float X, float Z, float Ox, float Oz, float Rim, float Foot, string Id, bool Bedded)>();
+        var found = new List<(float Drop, float X, float Z, float Ox, float Oz, float Rim, float Foot, string Id)>();
         for (int j = 8; j < n - 8; j += 3)
             for (int i = 8; i < n - 8; i += 3)
             {
                 float x = i * cm, z = j * cm, h = detail.Smooth(x, z), gx = detail.Smooth(x + 2 * cm, z) - detail.Smooth(x - 2 * cm, z), gz = detail.Smooth(x, z + 2 * cm) - detail.Smooth(x, z - 2 * cm), g = (float)Math.Sqrt(gx * gx + gz * gz);
-                if (g < 4 * cm * 3f || w.Height[j * n + i] <= 0) continue;
+                if (g < 4 * cm * 1.5f || w.Height[j * n + i] <= 0) continue;
                 float ox = -gx / g, oz = -gz / g, rim = detail.Smooth(x - ox * 3 * cm, z - oz * 3 * cm), foot = detail.Smooth(x + ox * 3 * cm, z + oz * 3 * cm);
-                if (rim - foot < 120f) continue;
+                if (rim - foot < 40f) continue;
                 bool far = true;
                 for (int k = 0; k + 1 < a.Length; k += 2) far &= (x - a[k]) * (x - a[k]) + (z - a[k + 1]) * (z - a[k + 1]) > 1500f * 1500f;
                 if (!far) continue;
                 var f = mass.FormationAt(j * n + i, h);
-                if (f != null) found.Add((rim - foot, x, z, ox, oz, rim, foot, f.Id, f.Cycles > 0));
+                if (f != null) found.Add((rim - foot, x, z, ox, oz, rim, foot, f.Id));
             }
-        foreach (bool bed in new[] { false, true })
+        float Share(string id, float x, float z)
+        {
+            int own = 0, all = 0, r = (int)Math.Ceiling(HalfM / cm), ci = (int)(x / cm), cj = (int)(z / cm);
+            for (int b = Math.Max(1, cj - r); b <= Math.Min(n - 2, cj + r); b++)
+                for (int a = Math.Max(1, ci - r); a <= Math.Min(n - 2, ci + r); a++)
+                {
+                    int k = b * n + a;
+                    if (Features.Slope(w.Height[k + 1], w.Height[k - 1], w.Height[k + n], w.Height[k - n], cm) < RockRelief.GateLo) continue;
+                    all++;
+                    if (mass.FormationAt(k, w.Height[k])?.Id == id) own++;
+                }
+            return own / (float)Math.Max(1, all);
+        }
+        foreach (var rock in found.GroupBy(c => c.Id))
         {
             var picked = new List<(float X, float Z)>();
-            foreach (var c in found.Where(c => c.Bedded == bed).OrderByDescending(c => c.Drop))
+            foreach (var c in rock.OrderByDescending(c => c.Drop))
             {
-                if (picked.Any(q => (q.X - c.X) * (q.X - c.X) + (q.Z - c.Z) * (q.Z - c.Z) < 2000f * 2000f)) continue;
+                if (picked.Any(q => (q.X - c.X) * (q.X - c.X) + (q.Z - c.Z) * (q.Z - c.Z) < 1000f * 1000f)) continue;
+                float share = Share(c.Id, c.X, c.Z);
+                if (share < 0.8f) continue;
                 picked.Add((c.X, c.Z));
                 float ex = c.X + c.Ox * 140f, ez = c.Z + c.Oz * 140f, ey = Math.Max(detail.Smooth(ex, ez), 0f) + 20f, ty = c.Foot + 0.45f * (c.Rim - c.Foot);
                 float dx = c.X - ex, dy = ty - ey, dz = c.Z - ez, yaw = (float)Math.Atan2(dx, dz), pitch = -(float)Math.Atan2(dy, Math.Sqrt(dx * dx + dz * dz));
                 float cy = (float)Math.Cos(yaw / 2), sy = (float)Math.Sin(yaw / 2), cp = (float)Math.Cos(pitch / 2), sp = (float)Math.Sin(pitch / 2);
-                say(FormattableString.Invariant($"{(bed ? "bedded" : "massive")} {c.Id} drop {c.Drop:F0} pose {ex:F1} {ey:F1} {ez:F1} {sp * cy:F6} {cp * sy:F6} {-sp * sy:F6} {cp * cy:F6}"));
+                say(FormattableString.Invariant($"{c.Id} share {share:P0} drop {c.Drop:F0} pose {ex:F1} {ey:F1} {ez:F1} {sp * cy:F6} {cp * sy:F6} {-sp * sy:F6} {cp * cy:F6}"));
                 if (picked.Count == 4) break;
             }
         }

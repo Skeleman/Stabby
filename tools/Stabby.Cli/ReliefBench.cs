@@ -146,8 +146,8 @@ static partial class ReliefBench
     public static void Run(GeneratedWorld w, string pose, string? flat, float tileM, Action<string> say)
     {
         var u = Make(w);
-        u.Rw.TileM = tileM;
-        say($"edit tile {(tileM > 0f ? tileM : u.Rw.TexelM):F2} m");
+        if (tileM > 0f) u.Rw.TileM = tileM;
+        say($"edit tile {u.Rw.TileM:F2} m");
         int side = u.Rw.Side;
         long occupied = 0, rock = 0;
         var steepT = new bool[side * side];
