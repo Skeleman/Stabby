@@ -78,6 +78,20 @@ public static class FootprintLog
 
     static string Held(FootprintRow r) => Text($"{100 * r.Held:F0}% held");
 
+    public static List<string> Table(IReadOnlyList<FootprintRow> rows, int top)
+    {
+        var sizes = rows.Select(r => r.Size).Distinct().Order().ToArray();
+        var lines = new List<string> { $"| Kind | Row | {string.Join(" | ", sizes)} | Growth |", $"|---|---|{string.Concat(sizes.Select(_ => "---|"))}---|" };
+        foreach (var kind in rows.GroupBy(r => r.Kind))
+            foreach (var g in kind.GroupBy(r => r.Name).OrderByDescending(g => g.Max(r => r.Value)).Take(top))
+            {
+                var (small, big) = (g.MinBy(r => r.Size)!, g.MaxBy(r => r.Size)!);
+                string growth = small.Size == big.Size || small.Value <= 0 || big.Value <= 0 ? "-" : Text($"x{Ratio(small.Value, small.Size, big.Value, big.Size):F1}");
+                lines.Add($"| {kind.Key} | {g.Key} | {string.Join(" | ", sizes.Select(z => g.FirstOrDefault(r => r.Size == z) is { } r ? Bytes(r.Value) : "-"))} | {growth} |");
+            }
+        return lines;
+    }
+
     public static List<string> Compare(IReadOnlyList<FootprintRow> old, IReadOnlyList<FootprintRow> now)
     {
         var said = new List<string>();
