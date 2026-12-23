@@ -44,6 +44,7 @@ src/Stabby.World/Relief.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/RockWeathering.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/DuneChecks.cs surface,sites,roads
 src/Stabby.World/EditGrid.cs surface,meshing,work,caves,sites,objects,roads
+src/Stabby.World/MetreBins.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/LodStitch.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/SurfaceNets.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/Simplify.cs surface,meshing,work,caves,sites,objects,roads
