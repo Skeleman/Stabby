@@ -27,7 +27,7 @@ switch (args.FirstOrDefault())
     case "known": return Known();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine($"usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--known 0]\n       stabby known [--refresh 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--top 40] [--out file] [--rows file]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
+        Console.WriteLine($"usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--known 0] [--holds file]\n       stabby known [--refresh 1]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--worlds seed:size,...] [--jobs N] [--top 40] [--out file] [--rows file] [--log history --label x] [--table rows,rows]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
 }
 
@@ -60,12 +60,31 @@ int Known()
 
 int FootprintRun()
 {
-    ulong seed = ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture);
-    var reps = Opt("sizes", Opt("size", "512")).Split(',').Select(z => Footprint.Measure(Config(seed, int.Parse(z, CultureInfo.InvariantCulture)), biomes, materials, objects, caves)).ToList();
+    if (opts.TryGetValue("table", out var files))
+    {
+        var held = files.Split(',').SelectMany(File.ReadLines).Select(l => FootprintRow.Parse(l.Split('\t'))).OfType<FootprintRow>().ToList();
+        foreach (var l in FootprintLog.Table(held, int.Parse(Opt("top", "40"), CultureInfo.InvariantCulture))) Console.WriteLine(l);
+        return 0;
+    }
+    var worlds = Opt("worlds", string.Join(',', Opt("sizes", Opt("size", "512")).Split(',').Select(z => $"{Opt("seed", "3")}:{z}"))).Split(',').Select(x => x.Split(':')).ToList();
+    bool logged = opts.TryGetValue("log", out var log);
+    Footprint.Report Of(string[] x) => Footprint.Measure(Config(ulong.Parse(x[0], CultureInfo.InvariantCulture), int.Parse(x[1], CultureInfo.InvariantCulture)), biomes, materials, objects, caves, !logged);
+    int jobs = int.Parse(Opt("jobs", "1"), CultureInfo.InvariantCulture);
+    var reps = new Footprint.Report[worlds.Count];
+    Parallel.For(0, worlds.Count, new ParallelOptions { MaxDegreeOfParallelism = jobs }, k => reps[k] = Of(worlds[k]));
     var lines = new List<string>();
-    Footprint.Print(reps, s => { Console.WriteLine(s); lines.Add(s); }, int.Parse(Opt("top", "40"), CultureInfo.InvariantCulture));
+    Footprint.Print(reps, s => { Console.WriteLine(s); lines.Add(s); }, int.Parse(Opt("top", logged ? "0" : "40"), CultureInfo.InvariantCulture));
     if (opts.TryGetValue("out", out var outPath)) File.WriteAllLines(outPath, lines);
-    if (opts.TryGetValue("rows", out var rowsPath)) File.WriteAllLines(rowsPath, reps.SelectMany(r => Footprint.Lines(r).Select(l => $"{r.Size}\t{l}")));
+    var rows = reps.SelectMany(Footprint.Rows).ToList();
+    if (opts.TryGetValue("rows", out var rowsPath)) File.WriteAllLines(rowsPath, rows.Select(r => r.Line));
+    if (!logged) return 0;
+    var (last, old) = FootprintLog.Last(log!);
+    foreach (var s in FootprintLog.Compare(old, rows)) Console.WriteLine(s);
+    var none = reps.SelectMany(r => r.Kinds.Keys).Distinct().Where(k => reps.All(r => r.Kinds.GetValueOrDefault(k) == 0)).Order(StringComparer.Ordinal).ToList();
+    Console.WriteLine($"FOOTPRINT: kinds in none of these worlds: {(none.Count == 0 ? "none" : string.Join(", ", none).Replace("found ", ""))}");
+    string stamp = $"{DateTime.Now:yyyy-MM-dd}-{Opt("label", "now")}";
+    FootprintLog.Append(log!, stamp, rows);
+    Console.WriteLine($"FOOTPRINT: {rows.Count} rows of {string.Join(", ", worlds.Select(x => string.Join(':', x)))} recorded as {stamp}, compared with {(last == "" ? "nothing" : last)}");
     return 0;
 }
 
@@ -344,6 +363,7 @@ Checked? Sweep()
     var groupTimes = new System.Collections.Concurrent.ConcurrentBag<(string, double, ulong)>();
     var tallies = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
     var unlinked = new System.Collections.Concurrent.ConcurrentBag<ulong>();
+    var holds = new System.Collections.Concurrent.ConcurrentBag<string>();
     bool cacheable = checks && !decoded && Opt("rain", "0") == "0" && Opt("plates", "1") != "0" && Opt("cache", "1") != "0";
     bool ledgered = checks && (groups == null || groups.Contains("erosion")), places = WorldChecks.Places(groups, creatures != null);
     int rockHits = 0, groundHits = 0;
@@ -413,6 +433,8 @@ Checked? Sweep()
         var spent = new Dictionary<string, double>();
         var counts = new Dictionary<string, int>();
         var found = WorldChecks.Run(w, groups, spent, creatures, counts, detail, rock);
+        if (opts.ContainsKey("holds") && (detail ?? new TerrainDetail(w)).HasDunes) counts[WorldChecks.FoundKey + "dunes"] = 1;
+        if (opts.ContainsKey("holds")) holds.Add($"{c.Seed}:{size}\t{string.Join(", ", counts.Where(f => f.Value > 0 && f.Key.StartsWith(WorldChecks.FoundKey, StringComparison.Ordinal)).Select(f => f.Key[WorldChecks.FoundKey.Length..]).Order())}");
         foreach (var kv in counts) tallies.AddOrUpdate(kv.Key, kv.Value, (_, v) => v + kv.Value);
         if (counts.TryGetValue("mines", out int mn) && mn > counts["mines linked"] + counts["mines cut off"]) unlinked.Add(c.Seed);
         foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value, c.Seed));
@@ -420,6 +442,7 @@ Checked? Sweep()
         Mark("checks");
         checkTimes.Add(sw.ElapsedMilliseconds - genMs);
     })).Wait();
+    if (opts.TryGetValue("holds", out var holdsPath)) File.WriteAllLines(holdsPath, holds.Order(StringComparer.Ordinal));
     var t = times.OrderBy(x => x.Item1).ToArray();
     var ct = checkTimes.OrderBy(x => x).ToArray();
     string checkPart = ct.Length > 0 ? $", checks median {ct[ct.Length / 2]} ms, max {ct[^1]} ms" : "";
