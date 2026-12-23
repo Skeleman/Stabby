@@ -228,7 +228,8 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Saving: about 32 MB at 2048 and 512 MB at 8192.
    - Risk: low, but a reload or warp must rebuild from the world rather than keep a stale copy.
 7. **Store sketch lists, stop the client sketch rebuild** (World, WorldFile)
-   - Change: save Ranges, Landmasses, Shores, Highlands, Caves and the landmark list (a few KB) in the file, and drop `SketchInBackground(true)`.
+   - Done for a world read from a map file: the crater and oasis pools, the only readers in play, take the stored volcanoes and mesas, and the sketch is built only if something asks for it.
+   - Left: a client without a map of its own rebuilds it after the chunk sync. Save Ranges, Landmasses, Shores, Highlands, Caves and the landmark list (a few KB) in the file, and drop `SketchInBackground(true)`.
    - Saving: a transient 120 MB at 2048 (1.9 GB at 8192), plus the sketch CPU time at load.
    - Risk: a file format bump, but no generator change.
 8. **Compact FeatureEdit payload** (World, GroundData)
@@ -310,7 +311,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 - Today a missing stored array silently falls back to a full generation-time rebuild. After the change it fails with an error, and the fix is to re-bake.
 
 **Current offenders (all at load, none per frame):**
-- `GeneratedWorld.SketchInBackground(true)`, called from the client map sync and map file load: a full `WorldSketch.Generate` on the client, about 120 MB transient at 2048.
+- `GeneratedWorld.SketchInBackground(true)`, called from the client map sync when the client has no map of its own: a full `WorldSketch.Generate` on the client, about 120 MB transient at 2048.
 - TerrainLook strata: `RockMass.Of(w).BandOffsets` runs when offsets are not passed in (215 MB at 2048 if it fires).
 - TerrainLook: `WaterQuery.BeachGrid` now reads the cached seaCells, so it no longer repeats CoastDistance.
 - TerrainLook.RockTones: `GeoFields.RockBlocks` when stored blocks are missing.

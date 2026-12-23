@@ -10,6 +10,10 @@ namespace Stabby.World
         LiquidPool[] volcanoPools;
         VolcanoSketch[] volcanoOwners;
 
+        List<VolcanoSketch> Cones => w.Cones ?? w.Sketch?.Volcanoes;
+
+        List<MesaSketch> MesaShapes => w.MesaShapes ?? w.Sketch?.Mesas;
+
         public LiquidPool[] VolcanoPools()
         {
             lock (volcanoPoolLock)
@@ -30,11 +34,12 @@ namespace Stabby.World
         {
             var list = new List<LiquidPool>();
             var owners = new List<VolcanoSketch>();
-            if (w.Sketch != null)
+            var cones = Cones;
+            if (cones != null)
             {
                 int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water")), lava = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("lava"));
                 var found = new List<(VolcanoSketch v, FeatureEdit e)>();
-                foreach (var v in w.Sketch.Volcanoes)
+                foreach (var v in cones)
                     foreach (var e in edits)
                     {
                         if (!Volcanoes.IsCrater(v, e)) continue;
@@ -60,8 +65,9 @@ namespace Stabby.World
 
         public bool InCrater(float x, float z, float pad)
         {
-            if (w.Sketch == null) return false;
-            foreach (var v in w.Sketch.Volcanoes)
+            var cones = Cones;
+            if (cones == null) return false;
+            foreach (var v in cones)
             {
                 float gap = v.Rc * (1f + Volcanoes.CraterNoise) + pad;
                 if ((v.X - x) * (v.X - x) + (v.Z - z) * (v.Z - z) < gap * gap) return true;

@@ -824,9 +824,9 @@ namespace Stabby.World
 
         bool UnderMesa(float x, float z, float r)
         {
-            if (w.Sketch == null) return false;
-            foreach (var m in w.Sketch.Mesas) if (Mesas.Dist(m, x, z) - r < Mesas.Toe(m, BogSteadyM)) return true;
-            return Volcanoes.Near(w.Sketch, x, z) < r;
+            var mesas = MesaShapes;
+            if (mesas != null) foreach (var m in mesas) if (Mesas.Dist(m, x, z) - r < Mesas.Toe(m, BogSteadyM)) return true;
+            return Volcanoes.Near(Cones, x, z) < r;
         }
 
         int[] ventDefs;
