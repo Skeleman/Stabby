@@ -47,12 +47,12 @@ static class CliffWorld
     public static string Poses()
     {
         var parts = new List<string>();
-        float mid = WorldConfig.MapMeters * 0.5f, foot = mid - HalfZM - RampM;
+        float mid = WorldConfig.MapMeters * 0.5f, foot = mid + HalfZM + RampM;
         for (int k = 0; k < Walls.Length; k++)
         {
             float x = Mid(k);
-            parts.Add(string.Format(CultureInfo.InvariantCulture, "{0}-whole:{1:F1},{2:F1},{3:F1},{4:F1},{5:F1},{6:F1}", Walls[k].Name, x, PlainM + 170f, foot - 900f, x, PlainM + 170f, mid - HalfZM - 40f));
-            parts.Add(string.Format(CultureInfo.InvariantCulture, "{0}-eye:{1:F1},{2:F1},{3:F1},{4:F1},{5:F1},{6:F1}", Walls[k].Name, x + 60f, PlainM + 3.5f, foot - 120f, x, PlainM + 80f, foot + 40f));
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "{0}-whole:{1:F1},{2:F1},{3:F1},{4:F1},{5:F1},{6:F1}", Walls[k].Name, x, PlainM + 170f, foot + 600f, x, PlainM + 150f, mid + HalfZM));
+            parts.Add(string.Format(CultureInfo.InvariantCulture, "{0}-eye:{1:F1},{2:F1},{3:F1},{4:F1},{5:F1},{6:F1}", Walls[k].Name, x + 60f, PlainM + 3.5f, foot + 60f, x, PlainM + 80f, foot - 40f));
         }
         return string.Join(";", parts);
     }
