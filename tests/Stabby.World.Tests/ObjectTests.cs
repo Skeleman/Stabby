@@ -793,10 +793,7 @@ public class ObjectTests
         var (w, _, edits, _) = Mini.Isle.With("an arched stack", p => p.Edits.Any(e => e.Shape == FeatureEdit.SeaStack && e.P > 0f));
         int n = w.Config.Size, tall = 0, arches = 0;
         float cm = w.Config.CellMeters;
-        var ground = w.Ground.Dense();
-        var px = new byte[ground.Length * 4];
-        for (int i = 0; i < ground.Length; i++) px[i * 4 + 3] = ground[i];
-        SurfaceDetail.StackGround(w, edits, px);
+        var ground = SurfaceDetail.GroundIds(w, edits, 0)[0];
         byte coatSand = w.Materials.Surface.CoatGround(w.Materials)[SurfaceDetail.Sand];
         foreach (var e in edits)
         {
@@ -808,7 +805,7 @@ public class ObjectTests
             if (e.By >= SeaStacks.MinRise) tall++;
             if (e.D >= 4f && e.P <= 0f) Assert.False(e.StackOpen(mx, 0.5f * e.By, mz), "stack core is solid");
             Assert.True(e.StackOpen(mx, e.By + e.F + FeatureEdit.StackBand + 1f, mz), "nothing stands above the stack top");
-            Assert.NotEqual(coatSand, px[((int)(mz / cm) * n + (int)(mx / cm)) * 4 + 3]);
+            Assert.NotEqual(coatSand, ground[(int)(mz / cm) * n + (int)(mx / cm)]);
             if (e.P <= 0f) continue;
             arches++;
             Assert.True(SeaStacks.Offshore(w, mx, mz, SeaStacks.ArchReach(e)), "arch stands clear of the cliff");

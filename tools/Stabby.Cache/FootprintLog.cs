@@ -38,6 +38,7 @@ public static class FootprintLog
         ("load W.Variant.Nodes", Because.Capped, "biome variant nodes, same size from 2048 up"),
         ("load Detail.arrays.RockBlocks", Because.Capped, "tone blocks, same size from 2048 up"),
         ("load Detail.arrays.Wall", Because.Capped, "wall blocks, same size from 2048 up"),
+        ("load Ground.View.Field", Because.Capped, "heights with near detail, at most 2048 samples a side"),
     ];
 
     public static string Field(string stage, string path) => stage + " " + string.Join('.', path.Split('.').Take(3)).TrimEnd('[', ']');
