@@ -94,7 +94,7 @@ namespace Stabby.World
             if (clock.Start("erosion")) CheckErosion(w, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
-            if (clock.Start("surface")) { CheckShoreGround(w, w.Ground, e); CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
+            if (clock.Start("surface")) { CheckShoreGround(w, w.Ground, e); CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckRockFalls(w, detail, e); CheckGeometry(w, detail, e); }
             CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads, rock, baked);
             clock.Stop();
             return e;
@@ -860,6 +860,57 @@ namespace Stabby.World
                         run += len;
                     }
                 }
+        }
+
+        const int WallSpots = 600;
+        const float CeilingStepM = 0.25f, CarryGiveM = 1.5f;
+
+        static void CheckRockFalls(GeneratedWorld w, TerrainDetail d, List<string> e)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var walls = new List<int>();
+            for (int y = 1; y < n - 1; y++)
+                for (int x = 1; x < n - 1; x++)
+                {
+                    int i = y * n + x;
+                    if (!w.Sea[i] && Features.Slope(w.Height[i + 1], w.Height[i - 1], w.Height[i + n], w.Height[i - n], cm) > RockRelief.GateHi) walls.Add(i);
+                }
+            var faults = new string[Math.Min(WallSpots, walls.Count)];
+            var ground = new DetailGround { Detail = d, Walls = true };
+            Workers.For(0, faults.Length, k =>
+            {
+                int i = walls[(int)((long)k * walls.Count / faults.Length)];
+                for (int a = 0; a < 4 && faults[k] == null; a++) faults[k] = Pocket(ground, default(NoEdits), (i % n + 0.25f * a) * cm, (i / n + 0.25f * a) * cm, out _);
+            });
+            foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
+        }
+
+        public static string Pocket<TG, TE>(TG ground, TE edits, float x, float z, out int beds) where TG : struct, IGroundHeight where TE : struct, IEditList
+        {
+            beds = 0;
+            float s = NearField.NodeStep(0);
+            var tile = new ReliefTile();
+            var c = Walk.At(ground, edits, x, z, s, ref tile);
+            if (!c.Relieved) return null;
+            float reach = (RockRelief.Reach(tile.Edit) + 1f) * c.Slope.L;
+            bool open = false;
+            for (float y = c.H - reach; y <= c.H + reach; y += CeilingStepM)
+            {
+                bool solid = Walk.Density(edits, tile, c, y) >= 0f;
+                if (solid && open)
+                {
+                    float carry = RockRelief.Carry(tile.Edit, x, y, z, c.Slope.L);
+                    if (carry <= 0f) return $"rock hangs over a pocket at {x:F1},{y:F1},{z:F1} with no bed to bridge it";
+                    beds++;
+                    float grade = (float)Math.Sqrt(c.Slope.L * c.Slope.L - 1f), most = carry * c.Slope.L / grade + CarryGiveM, deep = 0f;
+                    bool Rock(float at) => Walk.Solid(ground, edits, s, x + c.Slope.X / grade * deep, at, z + c.Slope.Z / grade * deep) >= 0f;
+                    while (deep <= most && !Rock(y - 2f * CeilingStepM) && Rock(y + 2f * CeilingStepM)) deep += CeilingStepM;
+                    if (deep > most) return $"a bed that carries {carry:F1} m hangs {deep:F1} m over a pocket at {x:F1},{y:F1},{z:F1}";
+                }
+                open = !solid;
+            }
+            return null;
         }
 
         public static bool MeshOff(TerrainDetail d, float x, float y, float z, out float h)

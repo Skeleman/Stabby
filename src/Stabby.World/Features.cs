@@ -1391,11 +1391,10 @@ namespace Stabby.World
         public TCols Columns;
         public TEdits Edits;
         public float StepM;
+        ulong skip;
 
         public float Density(int i, int j, int k) => Features.Apply(Columns, Edits, Columns.Height(i, k) - j * StepM, i, j, k, StepM);
-        public bool Sharp(int i, int j, int k) => Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
-        public bool Round(int i, int j, int k) => Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
-        public bool Rough(int i, int j, int k) => Features.Roughs(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public int Form(int i, int j, int k) => Features.Form(Edits, i * StepM, j * StepM, k * StepM, StepM, out skip);
         public float Base(int i, int j, int k)
         {
             var l = LieAt(i, k);
@@ -1424,7 +1423,7 @@ namespace Stabby.World
 
         public float Ground(float x, float z) => Columns.At(x, z);
 
-        public float Edit(float d, float x, float y, float z) => Features.Edit(Edits, d, x, y, z, true);
+        public float Edit(float d, float x, float y, float z) => Features.Edit(Edits, d, x, y, z, true, default, 0f, skip);
     }
 
     public static class Features
@@ -1443,13 +1442,14 @@ namespace Stabby.World
             return Edit(edits, Level(d, l.L), i * s, j * s, k * s, false, l, d);
         }
 
-        public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false, Lie lie = default, float drop = 0f) where TEdits : struct, IEditList
+        public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false, Lie lie = default, float drop = 0f, ulong skip = 0) where TEdits : struct, IEditList
         {
             float hole = float.MaxValue, low = float.MaxValue, laid = float.MinValue, k = 0f, sink = 0f;
             int owner = 0;
-            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count - Bits(skip));
             for (int q = 0, n = edits.Count; q < n; q++)
             {
+                if (skip != 0 && (skip >> q & 1) != 0) continue;
                 var e = edits.At(q);
                 if (e.Shape == FeatureEdit.Panels)
                 {
@@ -1531,7 +1531,7 @@ namespace Stabby.World
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 if (e.Shape == FeatureEdit.Panels)
                 {
-                    for (int t = 0; t < n; t++) d[t] += RockRelief.At(e, x, (j0 + t) * s, z, l, h - (j0 + t) * s);
+                    RockRelief.Column(e, x, z, l, h, j0 * s, s, d[..n]);
                     continue;
                 }
                 var c = e.Shape == FeatureEdit.Cliff ? e.CliffAt(x, z) : default;
@@ -1574,45 +1574,39 @@ namespace Stabby.World
 
         public static float Slope(float xp, float xm, float zp, float zm, float s) => Lie.Of(xp, xm, zp, zm, s).L;
 
-        public static bool Covers<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
+        public const int Plain = 0, Sharp = 1, Round = 2, Rough = 3;
+
+        public static int Form<TEdits>(TEdits edits, float x, float y, float z, float s, out ulong skip) where TEdits : struct, IEditList
         {
-            bool any = false;
-            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
-            for (int q = 0, n = edits.Count; q < n; q++)
+            float fine = NearField.NodeStep(0), reach = SurfaceNets.CellReach * s;
+            bool near = s < fine, sharp = false, blunt = false, round = false, rough = false;
+            int n = edits.Count;
+            bool held = n > 63;
+            skip = 0;
+            Fallbacks.Add(Fallbacks.EditChecks, n);
+            for (int q = 0; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Panels && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z && e.Near(x + 0.5f * s, z + 0.5f * s, 0.5f * s, 0.5f * s))
-                {
-                    if (e.Natural || e.Shape != FeatureEdit.Pad && (s < NearField.NodeStep(0) || (e.Fine && e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine))) return false;
-                    if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
-                    any = true;
-                }
+                float lo = e.MinY, hi = e.MaxY;
+                held |= e.Shape == FeatureEdit.Trail;
+                if (!held && !e.RoundsFar && (lo > y + s + reach || hi < y - reach)) skip |= 1UL << q;
+                if (e.Shape == FeatureEdit.Trail || e.Shape == FeatureEdit.Cliff || e.Shape == FeatureEdit.Panels || lo > y + s || hi < y || !(e.MinX <= x + s && e.MaxX >= x && e.MinZ <= z + s && e.MaxZ >= z)) continue;
+                bool boulder = e.Shape == FeatureEdit.Boulder, pad = e.Shape == FeatureEdit.Pad;
+                round |= boulder && s <= fine;
+                rough |= e.Natural || near && !e.Fine && !boulder && !pad;
+                if (!e.Near(x + 0.5f * s, z + 0.5f * s, 0.5f * s, 0.5f * s)) continue;
+                blunt |= e.Natural || !pad && (near || e.Fine && e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine) || boulder && s <= fine;
+                sharp = true;
             }
-            return any;
+            if (held) skip = 0;
+            return sharp && !blunt ? Sharp : round ? Round : rough ? Rough : Plain;
         }
 
-        public static bool Rounds<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
+        static int Bits(ulong v)
         {
-            if (s > NearField.NodeStep(0)) return false;
-            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
-            for (int q = 0, n = edits.Count; q < n; q++)
-            {
-                var e = edits.At(q);
-                if (e.Shape == FeatureEdit.Boulder && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z) return true;
-            }
-            return false;
-        }
-
-        public static bool Roughs<TEdits>(TEdits edits, float x, float y, float z, float s) where TEdits : struct, IEditList
-        {
-            bool near = s < NearField.NodeStep(0);
-            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
-            for (int q = 0, n = edits.Count; q < n; q++)
-            {
-                var e = edits.At(q);
-                if ((e.Natural || near && !e.Fine && e.Shape != FeatureEdit.Boulder && e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Panels) && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z) return true;
-            }
-            return false;
+            int n = 0;
+            for (; v != 0; v &= v - 1) n++;
+            return n;
         }
 
         public static int TileCells(float cellMeters) => WorldConfig.StrideFor(cellMeters, TileM, 32);

@@ -159,31 +159,48 @@ namespace Stabby.World
         public const int MostSets = 3, HeadFloats = 2, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
         public const float GateLo = 1.3f, GateHi = 2f;
         public const int RangeSteps = 6;
-        public const float BedRunLo = 0.3f, BedRunHi = 0.7f, BedShift = 64f;
         public const float BorderM = 5f, Fixed = 256f;
-        public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, RecessShare = 0.5f, ContactM = 1f, ShelfM = 4f, UnevenLo = 0.35f, UnevenSpread = 1.2f;
+        public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, ContactM = 0.6f, CeilingM = 1.5f;
+        public const float BridgeStrength = 0.5f, BridgeStep = 0.2f, BridgeLo = 2.5f, BridgeHi = 4f, CarryShare = 0.35f, LipShare = 0.6f, StandShare = 0.85f;
+        public const float PrismLo = 5f, PrismHi = 22f, PrismSpacing = 0.8f, SideM = 1.5f, FallLo = 9f, FallHi = 28f, FallSpacing = 2.5f, FallChance = 0.5f, FallShare = 0.92f, FallWorn = 0.35f, FallDepth = 0.25f, FootSlope = 0.5f;
         public const float LedgeM = 4.5f, Most = LedgeM;
-        const int BordersAt = 16, OwnersAt = 24;
+        const int BordersAt = 16, OwnersAt = 24, MostPrisms = 4;
+        const float RoomSteps = 32f;
         internal const ulong LedgeKey = 0x9E3779B97F4A7C15UL, BlockKey = 0xA0761D6478BD642FUL;
 
-        public static int Room(in FeatureEdit e, float slope, float s) => slope > GateLo ? (int)Math.Ceiling(Reach(e) * slope / s) + 1 : 0;
+        public static void Room(in FeatureEdit e, float slope, float s, out int down, out int up)
+        {
+            down = slope > GateLo ? (int)Math.Ceiling(Down(e) * slope / s) + 1 : 0;
+            up = slope > GateLo ? (int)Math.Ceiling(Up(e) * slope / s) + 1 : 0;
+        }
 
-        public static float Reach(in FeatureEdit e) => e.Bed > 0f ? LedgeM * (float)Math.Sqrt(e.Bed) * Steps(e) : 0f;
+        public static float Reach(in FeatureEdit e) => Math.Max(Down(e), Up(e));
+
+        public static float Down(in FeatureEdit e) => (e.BackHi & 255UL) / RoomSteps;
+
+        public static float Up(in FeatureEdit e) => (e.BackHi >> 8 & 255UL) / RoomSteps;
 
         static uint Slot(in FeatureEdit e, int c) => (uint)((c < 2 ? e.TiltHi : c < 4 ? e.JointFar : e.Worn) >> 32 * (c & 1));
 
-        static float Steps(in FeatureEdit e)
+        static ulong Bounds(in FeatureEdit e)
         {
-            int under = (int)Hi(e.TiltLo) & 31, sum = 0;
+            int under = (int)Hi(e.TiltLo) & 31;
+            float cut = Math.Min(Most, FallDepth * e.T), lip = 0f, bed = LedgeM * (float)Math.Sqrt(e.Bed);
             for (int c = 0; c < MostContacts && under != 0; c++)
             {
                 uint slot = Slot(e, c);
                 if (slot == 0u) break;
-                sum += Math.Abs((int)(slot >> 27) - under);
-                under = (int)(slot >> 27);
+                int over = (int)(slot >> 27);
+                float step = (over - under) / StrengthSteps;
+                if (step < 0f) cut = Math.Max(cut, bed * Math.Min(1f, -1.6f * step));
+                else lip = Math.Max(lip, bed * Bridge(over / StrengthSteps, step, LipM));
+                under = over;
             }
-            return Math.Min(1f, sum / StrengthSteps);
+            return (uint)Math.Min(255, (int)Math.Ceiling((cut + (1f - LipShare) * lip) * RoomSteps)) | (uint)Math.Min(255, (int)Math.Ceiling(LipShare * lip * RoomSteps)) << 8;
         }
+
+        static float Bridge(float strength, float step, float thick) => strength < BridgeStrength || step < BridgeStep ? 0f
+            : Math.Min(1f, CarryShare * thick * strength / LedgeM) * Math.Min(1f, 1.4f * step) * FeatureEdit.Smooth(BridgeLo, BridgeHi, thick);
 
         public static float Draw(uint bodySeed, int body, int use) => Noise.Hash(bodySeed, body, use) * (1f / uint.MaxValue);
 
@@ -332,6 +349,7 @@ namespace Stabby.World
                 BackLo = Pack(bed.SlopeX, bed.SlopeZ),
                 BackHi = (ulong)rw.FaciesSeed << 32,
             };
+            e.BackHi |= Bounds(e);
             if (e.Bed > 0f)
             {
                 Grade(rw, offsets, x0, z0, out float ax, out float az);
@@ -373,6 +391,7 @@ namespace Stabby.World
                 else Fallbacks.Add(Fallbacks.BedContactsFull);
                 found++;
             }
+            e.BackHi = e.BackHi & ~65535UL | Bounds(e);
             return found;
         }
 
@@ -408,37 +427,125 @@ namespace Stabby.World
             return Math.Max(0, Math.Min(4095, (int)Math.Round((at - floor) * ContactStep)));
         }
 
-        static float Ledges(in FeatureEdit e, float x, float y, float z)
+        struct Shelf
         {
-            float u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az), r = Rock(e, x, y, z), along = (-e.H * x + e.W * z + e.P * y) / e.T;
-            int head = (int)Hi(e.TiltLo), under = head & 31;
-            if (under == 0) return 0f;
-            float sum = 0f, t0 = r - Lo(e.TiltLo);
-            for (int c = 0; c < MostContacts; c++)
+            public float At, Up, Down, Tread, Lip, Recess, Carry;
+            public int Bed;
+        }
+
+        struct Prism
+        {
+            public ulong Key;
+            public float W, Off, Band;
+        }
+
+        static int Shelves(in FeatureEdit e, float x, float z, float slope, Span<Shelf> into)
+        {
+            int head = (int)Hi(e.TiltLo), under = head & 31, count = 0;
+            if (under == 0 || e.Bed <= 0f) return 0;
+            float u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az), below = 0f;
+            float gx = Blend(e.RiseNear, e.RiseFar, u, v) - Lo(e.BackLo), gz = Blend(e.ChipLo, e.ChipHi, u, v) - Hi(e.BackLo), most = LedgeM * (float)Math.Sqrt(e.Bed / (1f + gx * gx + gz * gz));
+            uint slot = Slot(e, 0);
+            for (int c = 0; c < MostContacts && slot != 0u; c++)
             {
-                uint slot = Slot(e, c);
-                if (slot == 0u) break;
-                int over = (int)(slot >> 27), px = (int)(slot >> 12 & 31) - 16, pz = (int)(slot >> 17 & 31) - 16, pw = (int)(slot >> 22 & 31) - 16;
-                float t = t0 - ((slot & 4095) + px * u + (pz + (pw - px - pz) * u) * v) / ContactStep, step = (over - under) / StrengthSteps;
+                uint next = c + 1 < MostContacts ? Slot(e, c + 1) : 0u;
+                float at = Height(slot, u, v), up = next == 0u ? LipM : Math.Min(LipM, Height(next, u, v) - at), down = c == 0 ? RecessM : Math.Min(RecessM, at - below);
+                int over = (int)(slot >> 27);
+                float step = (over - under) / StrengthSteps;
                 under = over;
-                if (step == 0f || (step > 0f ? t >= LipM || t <= -RecessM : t <= -LipM || t >= RecessM)) continue;
-                ulong key = e.JointNear ^ LedgeKey;
+                below = at;
+                slot = next;
+                if (step == 0f || up <= 0.1f) continue;
                 int bed = (head >> 5) + c;
                 float run = Geology.Run((uint)(e.BackHi >> 32), bed + (int)(e.BackHi >> OwnersAt + c & 1UL), x, z);
                 if (run == 0f) continue;
-                ulong own = Rng.Mix(key ^ (ulong)(uint)bed * BlockKey);
-                float place = along * (BedRunLo + (BedRunHi - BedRunLo) * Unit(own, 0)) + BedShift * Unit(own, 1);
-                int ia = (int)Math.Floor(place);
-                float fa = FeatureEdit.Smooth(0f, 1f, place - ia);
-                float a = Uneven(key, ia, bed), b = Uneven(key, ia + 1, bed), side = step > 0f ? t : -t, soft = step > 0f ? ContactM : ShelfM;
-                float lip = 1f - FeatureEdit.Smooth(0f, LipM, side), recess = -RecessShare * (1f - FeatureEdit.Smooth(0f, RecessM, -side));
-                sum += Math.Abs(step) * run * (a + (b - a) * fa) * (recess + (lip - recess) * FeatureEdit.Smooth(-soft, soft, side));
+                var s = new Shelf { At = at, Up = up, Down = Math.Max(0.1f, down), Bed = bed };
+                if (step < 0f) s.Tread = run * Math.Min(most * Math.Min(1f, -1.6f * step), StandShare * up / slope);
+                else
+                {
+                    s.Carry = run * most * Bridge(over / StrengthSteps, step, up);
+                    if (s.Carry <= 0f) continue;
+                    s.Lip = Math.Min(LipShare * s.Carry, StandShare * up / slope);
+                    s.Recess = (1f - LipShare) * s.Carry;
+                }
+                into[count++] = s;
             }
-            float gx = Blend(e.RiseNear, e.RiseFar, u, v) - Lo(e.BackLo), gz = Blend(e.ChipLo, e.ChipHi, u, v) - Hi(e.BackLo);
-            return LedgeM * (float)Math.Sqrt(e.Bed) / (float)Math.Sqrt(1f + gx * gx + gz * gz) * Math.Max(-1f, Math.Min(1f, sum));
+            return count;
         }
 
-        static float Uneven(ulong key, int edge, int bed) => Math.Max(0f, Math.Min(1f, UnevenLo + UnevenSpread * Signed(key, edge, bed, 3)));
+        static float Height(uint slot, float u, float v)
+        {
+            int px = (int)(slot >> 12 & 31) - 16, pz = (int)(slot >> 17 & 31) - 16, pw = (int)(slot >> 22 & 31) - 16;
+            return ((slot & 4095) + px * u + (pz + (pw - px - pz) * u) * v) / ContactStep;
+        }
+
+        public static float Carry(in FeatureEdit e, float x, float y, float z, float slope)
+        {
+            Span<Shelf> shelves = stackalloc Shelf[MostContacts];
+            float most = 0f, r = Rock(e, x, y, z) - Lo(e.TiltLo);
+            for (int c = 0, n = Shelves(e, x, z, slope, shelves); c < n; c++)
+                if (Math.Abs(r - shelves[c].At) <= CeilingM) most = Math.Max(most, shelves[c].Carry);
+            return most;
+        }
+
+        static int Prisms(in FeatureEdit e, float x, float z, Span<Prism> into)
+        {
+            float c = Math.Max(PrismLo, Math.Min(PrismHi, PrismSpacing * e.T)), a = (e.W * x + e.H * z) / c, b = (e.W * z - e.H * x) / c, near = float.MaxValue;
+            int ia = (int)Math.Floor(a), ib = (int)Math.Floor(b), count = 0;
+            Span<float> far = stackalloc float[9];
+            for (int k = 0; k < 9; k++)
+            {
+                ulong h = Cell(e, ia + k % 3 - 1, ib + k / 3 - 1);
+                float da = ia + k % 3 - 1 + 0.2f + 0.6f * Unit(h, 0) - a, db = ib + k / 3 - 1 + 0.2f + 0.6f * Unit(h, 1) - b;
+                far[k] = c * (float)Math.Sqrt(da * da + db * db);
+                near = Math.Min(near, far[k]);
+            }
+            float sum = 0f, band = Math.Max(FallLo, Math.Min(FallHi, FallSpacing * e.T)), gx = Lo(e.BackLo), gz = Hi(e.BackLo);
+            for (int k = 0; k < 9 && count < MostPrisms; k++)
+            {
+                float w = near + SideM - far[k];
+                if (w <= 0f) continue;
+                int qa = ia + k % 3 - 1, qb = ib + k / 3 - 1;
+                ulong h = Cell(e, qa, qb);
+                if ((h & 1UL) != 0UL) h = Cell(e, --qa, qb);
+                float ca = (qa + 0.2f + 0.6f * Unit(h, 0)) * c, cb = (qb + 0.2f + 0.6f * Unit(h, 1)) * c;
+                ulong own = Rng.Mix(h ^ BlockKey);
+                float lean = 0.3f + 0.9f * Part(own, 0), tx = gx * lean + 0.24f * Part(own, 1) - 0.12f, tz = gz * lean + 0.24f * Part(own, 2) - 0.12f;
+                float steep = (float)Math.Sqrt(tx * tx + tz * tz), keep = steep > FootSlope ? FootSlope / steep : 1f;
+                w *= w;
+                sum += w;
+                into[count++] = new Prism { Key = own, W = w, Band = band * (0.7f + 0.6f * Part(own, 3)), Off = keep * (tx * (x - e.W * ca + e.H * cb) + tz * (z - e.H * ca - e.W * cb)) };
+            }
+            for (int k = 0; k < count; k++) into[k].W /= sum;
+            return count;
+        }
+
+        static ulong Cell(in FeatureEdit e, int a, int b) => Rng.Mix(e.JointNear ^ (ulong)(uint)a * 0x9E3779B97F4A7C15UL ^ (ulong)(uint)b * 0xD6E8FEB86659FD93UL);
+
+        static float Part(ulong h, int k) => (h >> 16 * k & 65535UL) * (1f / 65536f);
+
+        static float Fall(in Prism p, float cap, float slope, float y)
+        {
+            y -= p.Off;
+            int top = (int)Math.Floor(y / p.Band);
+            float cut = 0f;
+            for (int k = top - 1; k <= top; k++)
+            {
+                ulong h = Rng.Mix(p.Key ^ (ulong)(uint)k * LedgeKey);
+                if (Part(h, 0) >= FallChance) continue;
+                float age = Part(h, 3), t = y - (k + 0.2f + 0.6f * Part(h, 1)) * p.Band, stand = FallShare - FallWorn * age;
+                float deep = Math.Min(cap * (0.3f + 0.7f * Part(h, 2)) * (1f - 0.4f * age), stand * 1.1f * p.Band / slope);
+                cut = Math.Max(cut, t >= 0f ? deep - stand * t / slope : deep * (1f + t / Math.Min(0.5f + 2f * age, 0.2f * p.Band)));
+            }
+            return cut;
+        }
+
+        static float Broken(ReadOnlySpan<Prism> prisms, int count, int bed)
+        {
+            float sum = 0f;
+            for (int k = 0; k < count; k++) sum += prisms[k].W * Math.Max(0f, Math.Min(1f, 1.4f * Part(Rng.Mix(prisms[k].Key ^ (ulong)(uint)(bed + 1) * BlockKey), 0) - 0.15f));
+            return sum;
+        }
 
         static void Grade(in ReliefWorld rw, ReadOnlySpan<float> offsets, float x, float z, out float gx, out float gz)
         {
@@ -505,25 +612,59 @@ namespace Stabby.World
 
         public static float At(in FeatureEdit e, float x, float y, float z, in Lie lie, float drop)
         {
+            Span<float> d = stackalloc float[1];
+            d[0] = 0f;
+            Column(e, x, z, lie, y + drop, y, 1f, d);
+            return d[0];
+        }
+
+        public static void Column(in FeatureEdit e, float x, float z, in Lie lie, float h, float y0, float s, Span<float> into)
+        {
             float slope = lie.L;
-            if (x < e.Ax || x >= e.Bx || z < e.Az || z >= e.Bz || slope <= GateLo) return 0f;
-            float d = drop / slope, thin = (d - Features.Level(drop, slope)) * (1f - FeatureEdit.Smooth(Most, 2f * Most, d));
-            if (e.Bed <= 0f) return thin;
-            float back = Math.Max(-Most, Math.Min(Most, d)) / slope;
+            if (x < e.Ax || x >= e.Bx || z < e.Az || z >= e.Bz || slope <= GateLo) return;
+            float lo = h - (Down(e) + 1f) * slope, hi = h + (Up(e) + 1f) * slope;
+            bool near = false;
+            for (int t = 0; t < into.Length; t++)
+            {
+                float y = y0 + t * s, drop = h - y, d = drop / slope;
+                near |= y >= lo && y <= hi;
+                if (drop > Features.SlopeFullM) into[t] += (d - Features.Level(drop, slope)) * (1f - FeatureEdit.Smooth(Most, 2f * Most, d));
+            }
+            if (!near) return;
             float g = FeatureEdit.Smooth(GateLo, GateHi, slope) * Inland(e, x, z);
-            if (g <= 0f) return thin;
-            x -= lie.X * back;
-            y += back;
-            z -= lie.Z * back;
-            return thin + g * Ledges(e, x, y, z);
+            if (g <= 0f) return;
+            Span<Prism> prisms = stackalloc Prism[MostPrisms];
+            Span<Shelf> shelves = stackalloc Shelf[MostContacts];
+            int blocks = Prisms(e, x, z, prisms), beds = Shelves(e, x, z, slope, shelves);
+            for (int c = 0; c < beds; c++)
+            {
+                float held = Broken(prisms, blocks, shelves[c].Bed);
+                shelves[c].Tread *= held;
+                shelves[c].Lip *= held;
+                shelves[c].Recess *= held;
+            }
+            float cap = Math.Min(Most, FallDepth * e.T), rock = beds > 0 ? Rock(e, x, 0f, z) - Lo(e.TiltLo) : 0f;
+            for (int t = 0; t < into.Length; t++)
+            {
+                float y = y0 + t * s, cut = 0f, add = 0f;
+                if (y < lo || y > hi) continue;
+                for (int k = 0; k < blocks; k++) cut += prisms[k].W * Fall(prisms[k], cap, slope, y);
+                for (int c = 0; c < beds; c++)
+                {
+                    ref var b = ref shelves[c];
+                    float up = y + rock - b.At;
+                    if (up >= LipM || up <= -RecessM) continue;
+                    if (b.Tread > 0f) cut = Math.Max(cut, up >= 0f ? b.Tread - StandShare * up / slope : b.Tread * (1f + up / Math.Min(1f, 0.3f * b.Down)));
+                    else
+                    {
+                        float over = FeatureEdit.Smooth(-ContactM, ContactM, up);
+                        add += over * b.Lip * Math.Max(0f, Math.Min(1f, 1f - up / b.Up)) - (1f - over) * b.Recess * Math.Max(0f, Math.Min(1f, 1f + up / b.Down));
+                    }
+                }
+                into[t] += g * (add - cut);
+            }
         }
 
         static float Unit(ulong h, int slot) => (h >> 43 - 21 * slot & 0x1FFFFFUL) * (1f / (1 << 21));
-
-        static float Signed(ulong key, int a, int b, int c)
-        {
-            ulong h = Rng.Mix(key ^ (ulong)(uint)a * 0x9E3779B1UL ^ (ulong)(uint)b * 0x85EBCA77UL << 16 ^ (ulong)(uint)c * 0xC2B2AE3DUL << 32);
-            return (h >> 40) * (2f / (1UL << 24)) - 1f;
-        }
     }
 }

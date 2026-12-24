@@ -120,6 +120,7 @@ public class ReliefMeshTests
         {
             Closed(grade, s, world, sets, offsets);
             if (s == 1f) WalksLikeItLooks(grade, world, sets, offsets, ref kept);
+            if (s == 1f) NothingHangsWithoutABridge(new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Fractures = sets, Offsets = offsets });
             world.BodySeed++;
             world.Id++;
         }
@@ -175,6 +176,26 @@ public class ReliefMeshTests
         Assert.True(stale == 0, $"{stale} corners differ with tiles kept from another place or world");
         Assert.True(cut > 20 && buried == 0, $"{buried} of {cut} camera rays cut short by the wall end inside it");
         Assert.True(moved > 20 && apart == 0, $"{apart} vertices are drawn where walking finds no surface, {moved} stand off the plain wall");
+    }
+
+    static void NothingHangsWithoutABridge(in WallGround ground)
+    {
+        int bridged = 0, caught = 0, tried = 0;
+        for (float z = 36f; z < 60f; z += 0.9f)
+            for (float x = 20f; x < 76f; x += 0.9f)
+            {
+                float y = ground.HeightAt(x, z);
+                var tile = new ReliefTile();
+                if (!ground.Relief(x, z, ref tile)) continue;
+                string pocket = WorldChecks.Pocket(ground, default(NoEdits), x, z, out int beds);
+                Assert.True(pocket == null, pocket);
+                bridged += beds;
+                if (y < 110f || y > 130f || beds > 0 || Walk.Solid(ground, default(NoEdits), 1f, x, y - 3f, z) < 0f) continue;
+                tried++;
+                var bore = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Cave, Ax = x, Ay = y - 10f, Az = z, Bx = x, By = y - 10f, Bz = z, R = 3f };
+                if (WorldChecks.Pocket(ground, new EditArray { Items = new[] { bore } }, x, z, out _) != null) caught++;
+            }
+        Assert.True(bridged > 5 && tried > 5 && caught > tried / 2, $"{bridged} bridging beds seen, {caught} of {tried} bored pockets caught");
     }
 
     static void Closed(float grade, float s, in ReliefWorld world, float[] rock, float[] offsets)

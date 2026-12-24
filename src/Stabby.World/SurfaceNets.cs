@@ -6,9 +6,7 @@ namespace Stabby.World
     public interface ISolidField
     {
         float Density(int i, int j, int k);
-        bool Sharp(int i, int j, int k);
-        bool Round(int i, int j, int k);
-        bool Rough(int i, int j, int k);
+        int Form(int i, int j, int k);
         float Base(int i, int j, int k);
         bool Relieved(int i, int k);
         float Ground(float x, float z);
@@ -41,9 +39,7 @@ namespace Stabby.World
         public float StepM;
 
         public float Density(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
-        public bool Sharp(int i, int j, int k) => false;
-        public bool Round(int i, int j, int k) => false;
-        public bool Rough(int i, int j, int k) => false;
+        public int Form(int i, int j, int k) => Features.Plain;
         public float Base(int i, int j, int k) => Density(i, j, k);
         public bool Relieved(int i, int k) => false;
         public float Ground(float x, float z) => Columns.At(x, z);
@@ -683,9 +679,9 @@ namespace Stabby.World
                 if (e.Shape == FeatureEdit.Panels)
                 {
                     float hi = Math.Max(Math.Max(h00, h10), Math.Max(h01, h11));
-                    int more = RockRelief.Room(e, l, s);
-                    j = Math.Min(j, (int)Math.Floor(lo / s) - more);
-                    end = Math.Max(end, (int)Math.Ceiling(hi / s) + more);
+                    RockRelief.Room(e, l, s, out int down, out int up);
+                    j = Math.Min(j, (int)Math.Floor(lo / s) - down);
+                    end = Math.Max(end, (int)Math.Ceiling(hi / s) + up);
                     continue;
                 }
                 j = Math.Min(j, (int)Math.Floor(e.MinY / s) - 1);
@@ -695,7 +691,7 @@ namespace Stabby.World
 
         public static void NodeRange<TEdits>(TEdits edits, float h, float l, float s, int ni, int nk, out int lo, out int hi) where TEdits : struct, IEditList
         {
-            int relief = 0;
+            int down = 0, up = 0;
             float x = ni * s, z = nk * s;
             int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1;
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
@@ -705,15 +701,17 @@ namespace Stabby.World
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 if (e.Shape == FeatureEdit.Panels)
                 {
-                    relief = Math.Max(relief, RockRelief.Room(e, l, s));
+                    RockRelief.Room(e, l, s, out int cut, out int lip);
+                    down = Math.Max(down, cut);
+                    up = Math.Max(up, lip);
                     continue;
                 }
                 e.Column(x, z, out float yLo, out float yHi);
                 if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); }
                 else if (yHi > yLo) bottom = Math.Min(bottom, (int)Math.Floor(yLo / s) - 1);
             }
-            lo = bottom - relief;
-            hi = top + relief;
+            lo = bottom - down;
+            hi = top + up;
         }
 
         static bool Emit<TSink, TCols, TEdits>(ref TSink sink, EditedSolid<TCols, TEdits> solid, TEdits edits, int ci, int j, int ck, float s,
@@ -780,7 +778,8 @@ namespace Stabby.World
             Edge(d3, d7, 1, 1, 0, 2, ref sx, ref sy, ref sz, ref n);
             float fx = sx / n, fy = sy / n, fz = sz / n;
             float gx, gy, gz, nx = 0, ny = 0, nz = 0, lit = 0;
-            if (field.Sharp(ci, j, ck))
+            int form = field.Form(ci, j, ck);
+            if (form == Features.Sharp)
             {
                 var f = Corners(field, ci, j, ck, s);
                 Sharpen(ref f, d0, d1, d2, d3, d4, d5, d6, d7, ref fx, ref fy, ref fz, out nx, out ny, out nz);
@@ -788,10 +787,10 @@ namespace Stabby.World
                 if (lit > 0 && s > SettleStepM) { gx = nx; gy = ny; gz = nz; }
                 else Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
             }
-            else if (field.Round(ci, j, ck))
+            else if (form == Features.Round)
             {
                 var f = Corners(field, ci, j, ck, s);
-                Project(ref f, ref fx, ref fy, ref fz);
+                Project(ref f, f.At(fx, fy, fz), ref fx, ref fy, ref fz);
                 Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
             }
             else
@@ -800,7 +799,7 @@ namespace Stabby.World
                 gx = uy * uz * (d1 - d0) + fy * uz * (d3 - d2) + uy * fz * (d5 - d4) + fy * fz * (d7 - d6);
                 gy = ux * uz * (d2 - d0) + fx * uz * (d3 - d1) + ux * fz * (d6 - d4) + fx * fz * (d7 - d5);
                 gz = ux * uy * (d4 - d0) + fx * uy * (d5 - d1) + ux * fy * (d6 - d2) + fx * fy * (d7 - d3);
-                if (field.Rough(ci, j, ck))
+                if (form == Features.Rough)
                 {
                     var f = Corners(field, ci, j, ck, s);
                     Gradient(ref f, fx, fy, fz, out float ex, out float ey, out float ez);
@@ -919,20 +918,24 @@ namespace Stabby.World
             qz = Clamp01(qz);
             if (Math.Abs(f.At(qx, qy, qz)) > QefSlack * f.S)
             {
-                float ux = fx, uy = fy, uz = fz;
-                for (int it = 0; it < 8 && Math.Abs(f.At(ux, uy, uz)) > QefSlack * f.S; it++) Project(ref f, ref ux, ref uy, ref uz);
-                if (Math.Abs(f.At(ux, uy, uz)) < Math.Abs(f.At(fx, fy, fz))) { fx = ux; fy = uy; fz = uz; }
+                float ux = fx, uy = fy, uz = fz, first = f.At(fx, fy, fz), off = first;
+                for (int it = 0; it < 8 && Math.Abs(off) > QefSlack * f.S; it++)
+                {
+                    Project(ref f, off, ref ux, ref uy, ref uz);
+                    off = f.At(ux, uy, uz);
+                }
+                if (Math.Abs(off) < Math.Abs(first)) { fx = ux; fy = uy; fz = uz; }
                 return;
             }
             fx = qx; fy = qy; fz = qz;
         }
 
-        static void Project<TField>(ref CellField<TField> f, ref float fx, ref float fy, ref float fz) where TField : struct, ISolidField
+        static void Project<TField>(ref CellField<TField> f, float at, ref float fx, ref float fy, ref float fz) where TField : struct, ISolidField
         {
             Gradient(ref f, fx, fy, fz, out float gx, out float gy, out float gz);
             float g2 = gx * gx + gy * gy + gz * gz;
             if (!(g2 > 0)) return;
-            float m = 2 * QefStep * f.At(fx, fy, fz) / g2;
+            float m = 2 * QefStep * at / g2;
             fx = Clamp01(fx - m * gx);
             fy = Clamp01(fy - m * gy);
             fz = Clamp01(fz - m * gz);
