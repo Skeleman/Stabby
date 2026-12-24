@@ -21,7 +21,7 @@ public class ShedTests
         MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p.Detail.Cells));
         MergedChecks.Step("FineRiverKeepsReferenceSpacing", () =>
         {
-            TerrainDetail game = Sandbox.River().Detail, fine = Sandbox.River(cellMeters: WorldConfig.CellMetersFor(4096)).Detail;
+            TerrainDetail game = Sandbox.River(cellMeters: WorldConfig.ReferenceMeters).Detail, fine = Sandbox.River(cellMeters: WorldConfig.CellMetersFor(4096)).Detail;
             RiverStartsMatchPerCellIndex(fine.Cells);
             static float Mean(NearArrays c)
             {
@@ -110,9 +110,12 @@ public class ShedTests
         }
         Assert.True(bad.Count == 0, string.Join("\n", bad.Take(10)));
         int most = ids.OrderByDescending(id => before[id].Length).First();
-        var fine = full.ChunkWithFine(most % across, most / across);
-        Assert.True(fine.Length > before[most].Length, "no fine objects in the fullest chunk");
-        Assert.Equal(fine, shed.ChunkWithFine(most % across, most / across));
+        float mid = 0.5f * full.ChunkMeters, ex = most % across * full.ChunkMeters + mid, ez = most / across * full.ChunkMeters + mid;
+        List<ObjectInstance> fine = [], same = [];
+        full.PlaceInto(most % across, most / across, fine, 0f, ex, ez, 0.5f * mid);
+        Assert.True(fine.Count > before[most].Length, "no fine objects around the middle of the fullest chunk");
+        shed.PlaceInto(most % across, most / across, same, 0f, ex, ez, 0.5f * mid);
+        Assert.Equal(fine, same);
     }
 
     static void ShedWithoutCoastCacheTransformsOnce(TestWorlds.Placed p)
