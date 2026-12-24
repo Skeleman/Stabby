@@ -17,6 +17,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     {
         var p = HillTownByBogs().Place;
         var g = GroundBake.Run(p.W, 77, true, out var detail, 1, SpawnX(p.W), SpawnX(p.W));
+        g.View.Key = 78;
         return (p, g, detail, WorldFile.Write(p.W, 9, 5, g));
     });
 
@@ -48,6 +49,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             w.SketchOnDemand(true);
             var g = w.Bake.Ground;
             var detail = new TerrainDetail(w, g.Detail);
+            ViewBake.Held(g.View, 78, w, detail, g.Edits);
             w.Shed();
             var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);
             field.LiquidPools();
@@ -102,6 +104,14 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
         }
         Assert.Equal(detail.Cells.PieceCount, stored.Cells.PieceCount);
+        ViewBake Held(ulong? key) => ViewBake.Held(back.View, key, loaded, stored, back.Edits);
+        Assert.Same(back.View, Held(78));
+        Assert.Same(back.View, Held(null));
+        var again = back.View;
+        var counts = Fallbacks.Measure(() => again = Held(79));
+        Assert.Equal(1, counts[Fallbacks.ViewRebuilt]);
+        Assert.NotSame(back.View, again);
+        Assert.Equal(again.Nodes, back.View.Nodes);
     }
 
     [Fact]

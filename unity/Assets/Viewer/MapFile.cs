@@ -21,14 +21,18 @@ namespace Stabby.Viewer
 
         public static string MeshBakePath => Baked(MeshBake.FileName);
 
-        public static ulong? MeshCodeKey()
+        static List<(string, byte[])> WorldSources()
         {
             var dir = Source("Stabby.World");
             if (!Directory.Exists(dir)) return null;
             var files = new List<(string, byte[])>();
             foreach (var f in Directory.GetFiles(dir, "*.cs")) files.Add((Path.GetFileName(f), File.ReadAllBytes(f)));
-            return MeshBake.CodeKey(files);
+            return files;
         }
+
+        public static ulong? MeshCodeKey() => WorldSources() is { } files ? MeshBake.CodeKey(files) : (ulong?)null;
+
+        public static ulong? ViewKey() => WorldSources() is { } files ? ViewBake.KeyOf(ContentFiles.BakeKey(), files) : (ulong?)null;
 
         public static MeshBake LoadMeshBake(ulong? code)
         {

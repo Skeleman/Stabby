@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 38, Sections = 6, Stored = 3;
+        public const int Format = 40, Sections = 7, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -36,6 +36,7 @@ namespace Stabby.World
         public NpcSite[] NpcSites;
         public InteriorTemplate[] Interiors;
         public FieldCaches Field;
+        public ViewBake View;
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN) => Run(w, key, caches, out detail, out _, every, spawnX, spawnZ);
 
@@ -54,6 +55,7 @@ namespace Stabby.World
                 Interiors = w.Objects != null ? Structures.Templates(w.Objects) : Array.Empty<InteriorTemplate>(),
             };
             if (caches && w.Objects != null && w.Biome != null) bake.Field = live.Fresh(edits, discoveries).Caches(every, spawnX, spawnZ);
+            if (caches) bake.View = ViewBake.Of(w, detail, edits);
             return bake;
         }
 
@@ -80,6 +82,7 @@ namespace Stabby.World
                     case 2: o.Raw(Detail.PieceBins); o.Raw(Detail.PieceLocal); o.Raw(Detail.PieceEnds); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); o.Raw(Field?.PlacedFine); break;
+                    case 5: Write(o, View); break;
                     default: Rest(o); break;
                 }
                 parts[s] = o.ToArray();
@@ -148,6 +151,7 @@ namespace Stabby.World
                         case 1: d.Offsets = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<byte>(); d.Wall = i.Raw<byte>(); break;
                         case 2: d.PieceBins = i.Raw<int>(); d.PieceLocal = i.Raw<byte>(); d.PieceEnds = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); placedFine = i.Raw<int>(); break;
+                        case 5: bake.View = ReadView(i); break;
                         default: bake.Rest(i); break;
                     }
                     i.End();
@@ -167,6 +171,15 @@ namespace Stabby.World
                 throw new FormatException("ground bake is missing a section");
             return bake;
         }
+
+        static void Write(Out o, ViewBake v)
+        {
+            o.Bool(v != null);
+            if (v == null) return;
+            o.Long(v.Key); o.Raw(v.Nodes);
+        }
+
+        static ViewBake ReadView(In i) => i.Bool() ? new ViewBake { Key = i.Long(), Nodes = i.Raw<float>() } : null;
 
         void Rest(Out o)
         {
