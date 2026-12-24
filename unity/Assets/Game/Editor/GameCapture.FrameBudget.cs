@@ -21,7 +21,6 @@ namespace Stabby.Game.Editor
         static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
         static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
         static int budgetCastProbe;
-        static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
         {
@@ -44,6 +43,7 @@ namespace Stabby.Game.Editor
             int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_TM_PROBE"), out budgetTmProbe);
             Shader.SetGlobalFloat("_StabbyTmProbe", budgetTmProbe);
             var lines = new List<string>();
+            budgetLines = lines; budgetView = -1;
             var peak = PeakEye();
             string[] views = { "meadow", "forest", "canyon", "lake", "vista", "overcast" };
             var poses = new List<ViewPose>();
@@ -61,6 +61,8 @@ namespace Stabby.Game.Editor
                     while (!plans.IsCompleted) yield return null;
                 }
             }
+            budgetViews = views;
+            budgetPoses = poses.Count > 0;
             for (int v = 0; v < views.Length; v++)
             {
                 string name = views[v];
@@ -89,15 +91,8 @@ namespace Stabby.Game.Editor
                 var baseMs = new List<double>();
                 var parts = new List<string>();
                 double sum = 0;
-                var layers = new List<string>(BudgetLayers);
-                if (v == 5 && poses.Count == 0) layers.Add("deckfog");
-                layers.AddRange(BaseLayers);
-                layers.AddRange(FoliageLayers);
-                layers.AddRange(FoliagePixelLayers);
-                layers.AddRange(System.Array.FindAll(TerrainLayers, l => l.Length > 0));
-                layers.AddRange(ShadowLayers);
-                string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
-                if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
+                var layers = BudgetLayerNames(v, poses.Count > 0);
+                budgetView = v; budgetName = name; budgetLayersNow = layers; budgetParts = parts; budgetBase = baseMs; budgetSum = 0; budgetEyeNow = p;
                 foreach (var layer in layers)
                 {
                     var on = new double[BudgetPairs];
@@ -134,20 +129,84 @@ namespace Stabby.Game.Editor
                     double d = on[BudgetPairs / 2] - off[BudgetPairs / 2];
                     if (System.Array.IndexOf(BudgetLayers, layer) >= 0 && layer != "impostors") sum += d;
                     parts.Add($"{layer} {d:F2} (on {on[BudgetPairs / 2]:F2}, off {off[BudgetPairs / 2]:F2})");
+                    budgetSum = sum;
+                    Progress();
                 }
                 var split = new string[1];
                 for (var w = BudgetExtras(cam, split); w.MoveNext();) yield return w.Current;
-                if (baseMs.Count == 0) baseMs.Add(0);
-                baseMs.Sort();
-                double med = baseMs[baseMs.Count / 2];
-                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base), {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}, {(GameStatus.Live.TryGetValue("terrain", out var terrain) ? terrain() : "no terrain")}");
+                lines.Add(BudgetHead(name, baseMs, parts, sum) + $", {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}, {(GameStatus.Live.TryGetValue("terrain", out var terrain) ? terrain() : "no terrain")}");
+                budgetView = -1;
+                budgetDone = v + 1;
                 GameStatus.Lines["~budget"] = string.Join("\n", lines);
+                Progress();
                 if (v == 5 && poses.Count == 0) PrecipSystem.PinnedCover = 0.45f;
             }
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
+            lines.Add(BudgetMissing());
             GameStatus.Lines["~budget"] = string.Join("\n", lines);
+        }
+
+        static List<string> budgetLines, budgetLayersNow, budgetParts;
+        static List<double> budgetBase;
+        static string[] budgetViews;
+        static string budgetName;
+        static bool budgetPoses;
+        static int budgetView = -1, budgetDone;
+        static double budgetSum;
+        static Vector3 budgetEyeNow;
+
+        static List<string> BudgetLayerNames(int v, bool posed)
+        {
+            var layers = new List<string>(BudgetLayers);
+            if (v == 5 && !posed) layers.Add("deckfog");
+            layers.AddRange(BaseLayers);
+            layers.AddRange(FoliageLayers);
+            layers.AddRange(FoliagePixelLayers);
+            layers.AddRange(System.Array.FindAll(TerrainLayers, l => l.Length > 0));
+            layers.AddRange(ShadowLayers);
+            string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
+            if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
+            return layers;
+        }
+
+        static string BudgetHead(string name, List<double> baseMs, List<string> parts, double sum)
+        {
+            var all = new List<double>(baseMs);
+            if (all.Count == 0) all.Add(0);
+            all.Sort();
+            double med = all[all.Count / 2];
+            return $"budget {name} {BudgetH}p: base {med:F2} ms ({all[0]:F2}-{all[all.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base)";
+        }
+
+        static string BudgetMissing()
+        {
+            int rows = 0;
+            var who = new List<string>();
+            int first = budgetDone;
+            if (budgetView >= 0)
+            {
+                var left = budgetLayersNow.FindAll(l => !budgetParts.Exists(x => x.StartsWith(l + " ")));
+                rows += left.Count + 1;
+                who.Add($"{budgetName}: {(left.Count > 0 ? string.Join("/", left) + " and " : "")}extras");
+                first = budgetView + 1;
+            }
+            for (int v = first; budgetViews != null && v < budgetViews.Length; v++)
+            {
+                int n = BudgetLayerNames(v, budgetPoses).Count + 1;
+                rows += n;
+                who.Add($"{budgetViews[v]}: all {n}");
+            }
+            return rows == 0 ? "budget not measured: 0 rows" : $"budget not measured: {rows} rows ({string.Join("; ", who)})";
+        }
+
+        public static void BudgetPartial()
+        {
+            if (budgetLines == null) return;
+            if (budgetView >= 0 && budgetParts.Count > 0) budgetLines.Add(BudgetHead(budgetName, budgetBase, budgetParts, budgetSum) + $", partial: timed out, eye {budgetEyeNow.x:F0},{budgetEyeNow.y:F0},{budgetEyeNow.z:F0}");
+            budgetLines.Add(BudgetMissing());
+            GameStatus.Lines["~budget"] = string.Join("\n", budgetLines);
         }
 
         static int? budgetMask;
@@ -255,31 +314,7 @@ namespace Stabby.Game.Editor
             empty.Sort();
             var f = full[BudgetPairs / 2];
             var e = empty[BudgetPairs / 2];
-            var recs = new List<ProfilerRecorder>();
-            foreach (var n in StatNames) recs.Add(ProfilerRecorder.StartNew(ProfilerCategory.Render, n));
-            bool prof = UnityEngine.Profiling.Profiler.enabled;
-            UnityEngine.Profiling.Profiler.enabled = true;
-            var rt = new RenderTexture(BudgetW, BudgetH, 24);
-            var stats = new long[StatNames.Length, 2];
-            var ed = new int[5];
-            for (int k = 0; k < 8; k++)
-            {
-                bool none = (k & 1) == 1;
-                if (none) cam.cullingMask = 0;
-                cam.targetTexture = rt;
-                cam.Render();
-                cam.targetTexture = null;
-                cam.cullingMask = mask;
-                if (!none) ed = new[] { UnityEditor.UnityStats.drawCalls, 0, UnityEditor.UnityStats.setPassCalls, UnityEditor.UnityStats.triangles, UnityEditor.UnityStats.shadowCasters };
-                yield return null;
-                if (k >= 4) for (int i = 0; i < StatNames.Length; i++) stats[i, none ? 1 : 0] = recs[i].LastValue;
-            }
-            UnityEngine.Profiling.Profiler.enabled = prof;
-            Object.DestroyImmediate(rt);
-            foreach (var r in recs) r.Dispose();
-            var st = new List<string>();
-            for (int i = 0; i < StatNames.Length; i++) st.Add($"{StatNames[i].Replace(" Count", "").ToLowerInvariant()} {stats[i, 0]} (no view {stats[i, 1]})");
-            into[0] = $"split total {f.Item1:F2} = render call {f.Item2:F2} + readback wait {f.Item3:F2}; empty frame {e.Item1:F2} (render {e.Item2:F2}, readback {e.Item3:F2}); recorder {string.Join(", ", st)}; UnityStats draws {ed[0]}, setpass {ed[2]}, tris {ed[3]}, shadow casters {ed[4]}; shadows {(sun != null ? sun.shadows.ToString() : "no sun")} dist {asset.shadowDistance:F0} m cascades {asset.shadowCascadeCount} res {asset.mainLightShadowmapResolution} soft {asset.supportsSoftShadows}, msaa {asset.msaaSampleCount}, scale {asset.renderScale:F2}, hdr {cam.allowHDR && asset.supportsHDR}, post {data.renderPostProcessing}, depth tex {data.requiresDepthTexture}, opaque tex {data.requiresColorTexture}";
+            into[0] = $"split total {f.Item1:F2} = render call {f.Item2:F2} + readback wait {f.Item3:F2}; empty frame {e.Item1:F2} (render {e.Item2:F2}, readback {e.Item3:F2}); shadows {(sun != null ? sun.shadows.ToString() : "no sun")} dist {asset.shadowDistance:F0} m cascades {asset.shadowCascadeCount} res {asset.mainLightShadowmapResolution} soft {asset.supportsSoftShadows}, msaa {asset.msaaSampleCount}, scale {asset.renderScale:F2}, hdr {cam.allowHDR && asset.supportsHDR}, post {data.renderPostProcessing}, depth tex {data.requiresDepthTexture}, opaque tex {data.requiresColorTexture}";
         }
 
         static void BudgetLayer(Camera cam, string layer, bool off)
