@@ -666,6 +666,7 @@ namespace Stabby.Game
         {
             int frames = ImpGrid * ImpGrid, cols = (int)math.ceil(math.sqrt(meshSet.SlotCount * frames));
             int cell = math.min(ImpCell, ImpAtlas / cols), size = cols * cell;
+            CountCells(meshSet.SlotCount, cell);
             float fill = (cell - 4f) / cell;
             impA = Target(size, "Stabby impostor albedo");
             impB = Target(size, "Stabby impostor normal");
@@ -818,6 +819,16 @@ namespace Stabby.Game
                 return r;
             }
             finally { ListPool.Return(placed); }
+        }
+
+        static int impSlots, impShrunk, impPixels;
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        static void CountCells(int slots, int cell)
+        {
+            impSlots = slots;
+            impShrunk = cell < ImpCell ? slots : 0;
+            impPixels = cell;
         }
 
         static int roadsLooked, roadsSkipped, roadsCoded;
@@ -1470,7 +1481,7 @@ namespace Stabby.Game
             if (!GameStatus.Live.ContainsKey("~objects view")) GameStatus.Live["~objects view"] = Status;
         }
 
-        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road";
+        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road; impostors {impSlots}, {impShrunk} of them shrunk from {ImpCell} to {impPixels} px a cell";
     }
 
     [BurstCompile]
