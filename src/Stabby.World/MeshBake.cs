@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Stabby.World
@@ -9,6 +10,7 @@ namespace Stabby.World
     public static class BakeFile
     {
         public const int Head = 16;
+        const int Block = 1 << 16;
 
         public static ulong CodeKey(string tag, IEnumerable<(string name, byte[] data)> sources)
         {
@@ -30,37 +32,155 @@ namespace Stabby.World
             ulong stored = BitConverter.ToUInt64(data, 8);
             return code.HasValue && code.Value != stored ? (ulong?)null : stored;
         }
+
+        public static bool Fill(Stream s, Span<byte> left)
+        {
+            while (left.Length > 0)
+            {
+                int n = s.Read(left.Slice(0, Math.Min(left.Length, Block)));
+                if (n == 0) return false;
+                left = left.Slice(n);
+            }
+            return true;
+        }
+
+        public static void Put(Stream s, ReadOnlySpan<byte> left)
+        {
+            for (; left.Length > 0; left = left.Slice(Math.Min(left.Length, Block))) s.Write(left.Slice(0, Math.Min(left.Length, Block)));
+        }
+
+        public static void Copy(Stream from, Stream to, long left)
+        {
+            var block = new byte[Block];
+            for (; left > 0; left -= block.Length)
+            {
+                var part = block.AsSpan(0, (int)Math.Min(left, block.Length));
+                if (!Fill(from, part)) throw new EndOfStreamException();
+                to.Write(part);
+            }
+        }
     }
 
-    public sealed class MeshBake
+    public struct PackedLod
     {
-        public const int Format = 2, Lods = 3;
+        public int Vertices, Indices, Uvs;
+        public long At;
+
+        public int Floats => MeshBake.Floats(Uvs);
+        public bool Wide => Vertices > 65535;
+        public long VertexBytes => 4L * Vertices * Floats;
+        public long IndexBytes => (Wide ? 4L : 2L) * Indices;
+        public long Bytes => VertexBytes + IndexBytes;
+    }
+
+    public sealed class PackedPart
+    {
+        internal const int RowBytes = 36 + 12 * MeshBake.Lods;
+        public readonly ulong Key;
+        public readonly PackedLod[] Lods = new PackedLod[MeshBake.Lods];
+        public float X, Y, Z, HalfX, HalfY, HalfZ, Reach;
+        internal readonly byte[][] Bytes;
+
+        internal PackedPart(ulong key) { Key = key; Bytes = new byte[MeshBake.Lods][]; }
+
+        internal PackedPart(BinaryReader r, ref long at)
+        {
+            Key = r.ReadUInt64();
+            X = r.ReadSingle(); Y = r.ReadSingle(); Z = r.ReadSingle();
+            HalfX = r.ReadSingle(); HalfY = r.ReadSingle(); HalfZ = r.ReadSingle(); Reach = r.ReadSingle();
+            for (int l = 0; l < Lods.Length; l++)
+            {
+                Lods[l] = new PackedLod { Vertices = r.ReadInt32(), Indices = r.ReadInt32(), Uvs = r.ReadInt32(), At = at };
+                at += Lods[l].Bytes;
+            }
+        }
+
+        public bool Built => Bytes != null;
+
+        internal void Row(BinaryWriter w)
+        {
+            w.Write(Key);
+            foreach (float f in new[] { X, Y, Z, HalfX, HalfY, HalfZ, Reach }) w.Write(f);
+            foreach (var l in Lods) { w.Write(l.Vertices); w.Write(l.Indices); w.Write(l.Uvs); }
+        }
+
+        internal void Pack(int lod, ObjectMesh m)
+        {
+            var row = new PackedLod { Vertices = m.VertexCount, Indices = m.Indices.Length, Uvs = m.Uvs != null ? 2 : m.Tones != null ? 1 : 0 };
+            var bytes = new byte[row.Bytes];
+            bool flip = m.Uvs == null && Inward(m);
+            Vertices(m, flip, row.Floats, bytes.AsSpan(0, (int)row.VertexBytes));
+            Indices(m.Indices, flip, row.Wide, bytes.AsSpan((int)row.VertexBytes));
+            Lods[lod] = row;
+            Bytes[lod] = bytes;
+            if (lod == 0) Box(m.Positions);
+        }
+
+        static void Vertices(ObjectMesh m, bool flip, int floats, Span<byte> to)
+        {
+            var dst = MemoryMarshal.Cast<byte, float>(to);
+            var halves = MemoryMarshal.Cast<byte, ushort>(to);
+            float[] p = m.Positions, q = m.Normals, side = m.Uvs ?? m.Tones;
+            for (int v = 0, o = 0; o < dst.Length; v++, o += floats)
+            {
+                for (int c = 0; c < 3; c++) { dst[o + c] = p[3 * v + c]; dst[o + 3 + c] = flip ? -q[3 * v + c] : q[3 * v + c]; }
+                if (side != null) for (int c = 0; c < 4; c++) dst[o + 6 + c] = side[4 * v + c];
+                if (m.Uvs != null) for (int c = 0; c < 4; c++) { dst[o + 10 + c] = m.Winds[4 * v + c]; halves[2 * (o + 14) + c] = NoiseTextures.ToHalf(m.Pivots[4 * v + c]); }
+            }
+        }
+
+        static void Indices(int[] from, bool flip, bool wide, Span<byte> to)
+        {
+            var ints = MemoryMarshal.Cast<byte, int>(to);
+            var shorts = MemoryMarshal.Cast<byte, ushort>(to);
+            for (int i = 0; i < from.Length; i++)
+            {
+                int index = from[flip && i % 3 > 0 ? i + 3 - 2 * (i % 3) : i];
+                if (wide) ints[i] = index;
+                else shorts[i] = (ushort)index;
+            }
+        }
+
+        static bool Inward(ObjectMesh m)
+        {
+            float[] p = m.Positions, q = m.Normals;
+            double x = 0, y = 0, z = 0, outward = 0, n = Math.Max(1, m.VertexCount);
+            for (int i = 0; i < p.Length; i += 3) { x += p[i] / n; y += p[i + 1] / n; z += p[i + 2] / n; }
+            for (int i = 0; i < p.Length; i += 3) outward += q[i] * (p[i] - x) + q[i + 1] * (p[i + 1] - y) + q[i + 2] * (p[i + 2] - z);
+            return outward < 0;
+        }
+
+        void Box(float[] p)
+        {
+            double lx = double.MaxValue, ly = lx, lz = lx, hx = -lx, hy = -lx, hz = -lx, far = 0;
+            for (int i = 0; i < p.Length; i += 3)
+            {
+                lx = Math.Min(lx, p[i]); ly = Math.Min(ly, p[i + 1]); lz = Math.Min(lz, p[i + 2]);
+                hx = Math.Max(hx, p[i]); hy = Math.Max(hy, p[i + 1]); hz = Math.Max(hz, p[i + 2]);
+            }
+            double x = 0.5 * (lx + hx), y = 0.5 * (ly + hy), z = 0.5 * (lz + hz);
+            for (int i = 0; i < p.Length; i += 3) far = Math.Max(far, (p[i] - x) * (p[i] - x) + (p[i + 1] - y) * (p[i + 1] - y) + (p[i + 2] - z) * (p[i + 2] - z));
+            X = (float)x; Y = (float)y; Z = (float)z;
+            HalfX = (float)(hx - x); HalfY = (float)(hy - y); HalfZ = (float)(hz - z);
+            Reach = (float)Math.Sqrt(far);
+        }
+    }
+
+    public sealed class MeshBake : IDisposable
+    {
+        public const int Format = 3, Lods = 3;
         public const string FileName = "objects.stabbymeshes";
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'M' };
 
-        readonly byte[] data;
-        readonly Dictionary<ulong, int> parts;
+        readonly Stream data;
+        readonly Dictionary<ulong, PackedPart> parts;
         public readonly ulong Code;
 
-        MeshBake(ulong code, byte[] data, Dictionary<ulong, int> parts) { Code = code; this.data = data; this.parts = parts; }
+        MeshBake(ulong code, Stream data, Dictionary<ulong, PackedPart> parts) { Code = code; this.data = data; this.parts = parts; }
 
-        public int Count => parts.Count;
+        public void Dispose() => data.Dispose();
 
-        public bool Has(ObjectPart p, ulong key) => parts.ContainsKey(PartKey(p, key));
-
-        public bool TryGet(ObjectPart p, ulong key, out ObjectMesh[] lods)
-        {
-            lods = null;
-            if (!parts.TryGetValue(PartKey(p, key), out int o)) return false;
-            lods = new ObjectMesh[Lods];
-            for (int l = 0; l < Lods; l++)
-                lods[l] = new ObjectMesh
-                {
-                    Positions = Positions(data, ref o), Normals = Normals(data, ref o), Indices = Indices(data, ref o),
-                    Uvs = Floats(data, ref o), Winds = Floats(data, ref o), Tones = Floats(data, ref o), Pivots = Floats(data, ref o),
-                };
-            return true;
-        }
+        public static int Floats(int uvs) => uvs == 2 ? 16 : 6 + 4 * uvs;
 
         public static ulong PartKey(ObjectPart p, ulong key)
         {
@@ -82,222 +202,78 @@ namespace Stabby.World
             return list;
         }
 
-        public static byte[] Build(ObjectLibrary lib, ulong code)
+        public static PackedPart[] Build(IReadOnlyList<(ObjectPart part, ulong key)> parts, int most)
         {
-            var parts = Parts(lib);
-            var built = new ObjectMesh[parts.Count][];
-            for (int k = 0; k < built.Length; k++) built[k] = new ObjectMesh[Lods];
-            Workers.For(0, parts.Count * Lods, j => built[j / Lods][j % Lods] = ObjectMeshes.Build(parts[j / Lods].part, parts[j / Lods].key, j % Lods));
-            return Write(code, parts.Select((p, k) => (PartKey(p.part, p.key), built[k])).ToList());
+            var built = parts.Select(p => new PackedPart(PartKey(p.part, p.key))).ToArray();
+            Workers.For(0, parts.Count * Lods, most, j => built[j / Lods].Pack(j % Lods, ObjectMeshes.Build(parts[j / Lods].part, parts[j / Lods].key, j % Lods)));
+            return built;
         }
 
-        public static byte[] Write(ulong code, IReadOnlyList<(ulong key, ObjectMesh[] lods)> parts)
+        public static PackedPart[] Held(MeshBake bake, IReadOnlyList<(ObjectPart part, ulong key)> parts, int most)
         {
-            var m = new MemoryStream();
-            var w = new BinaryWriter(m);
-            BakeFile.WriteHead(w, Magic, Format, code);
-            w.Write(Lods);
-            var seen = new HashSet<ulong>();
-            var keep = parts.Where(p => p.lods != null && p.lods.Length == Lods && seen.Add(p.key)).ToList();
-            w.Write(keep.Count);
-            foreach (var (key, lods) in keep)
+            var held = parts.Select(p => bake?.Find(PartKey(p.part, p.key))).ToArray();
+            var missing = Enumerable.Range(0, held.Length).Where(k => held[k] == null).ToList();
+            if (missing.Count == 0) return held;
+            Fallbacks.Add(Fallbacks.MeshRebuilt, missing.Count);
+            var built = Build(missing.Select(k => parts[k]).ToList(), most);
+            for (int i = 0; i < built.Length; i++) held[missing[i]] = built[i];
+            return held;
+        }
+
+        PackedPart Find(ulong key) => parts.TryGetValue(key, out var p) ? p : null;
+
+        public static bool Read(MeshBake bake, PackedPart p, int lod, Span<byte> vertices, Span<byte> indices)
+        {
+            if (p.Built)
             {
-                w.Write(key);
-                foreach (var mesh in lods)
-                {
-                    Positions(w, mesh.Positions); Normals(w, mesh.Normals); Indices(w, mesh.Indices, mesh.Positions == null ? 0 : mesh.Positions.Length / 3);
-                    Floats(w, mesh.Uvs); Floats(w, mesh.Winds); Floats(w, mesh.Tones); Floats(w, mesh.Pivots);
-                }
+                p.Bytes[lod].AsSpan(0, vertices.Length).CopyTo(vertices);
+                p.Bytes[lod].AsSpan(vertices.Length).CopyTo(indices);
+                return true;
             }
-            w.Flush();
-            return m.ToArray();
-        }
-
-        static void Positions(BinaryWriter w, float[] a)
-        {
-            if (a == null) { w.Write(-1); return; }
-            w.Write(a.Length);
-            var lo = new float[3];
-            var span = new float[3];
-            for (int c = 0; c < 3; c++)
+            try
             {
-                float l = float.MaxValue, h = float.MinValue;
-                for (int i = c; i < a.Length; i += 3) { l = Math.Min(l, a[i]); h = Math.Max(h, a[i]); }
-                lo[c] = a.Length > 0 ? l : 0;
-                span[c] = a.Length > 0 ? h - l : 0;
-                w.Write(lo[c]);
-                w.Write(span[c]);
+                bake.data.Position = p.Lods[lod].At;
+                return BakeFile.Fill(bake.data, vertices) && BakeFile.Fill(bake.data, indices);
             }
-            var q = new ushort[a.Length];
-            for (int i = 0; i < a.Length; i++)
+            catch (IOException) { return false; }
+        }
+
+        public static void Write(Stream s, ulong code, IEnumerable<PackedPart> parts, MeshBake old)
+        {
+            var keep = parts.Select(p => p.Built ? p : old?.Find(p.Key)).Where(p => p != null).ToList();
+            using (var w = new BinaryWriter(s, Encoding.UTF8, true))
             {
-                float sp = span[i % 3];
-                q[i] = sp > 0 ? (ushort)Math.Max(0, Math.Min(65535, Math.Round((a[i] - lo[i % 3]) / sp * 65535))) : (ushort)0;
+                BakeFile.WriteHead(w, Magic, Format, code);
+                w.Write(Lods);
+                w.Write(keep.Count);
+                foreach (var p in keep) p.Row(w);
             }
-            Raw(w, q, q.Length * 2);
-        }
-
-        static void Normals(BinaryWriter w, float[] a)
-        {
-            if (a == null) { w.Write(-1); return; }
-            w.Write(a.Length);
-            var q = new short[a.Length / 3 * 2];
-            for (int v = 0; v < a.Length / 3; v++)
-            {
-                float x = a[3 * v], y = a[3 * v + 1], z = a[3 * v + 2], sum = Math.Abs(x) + Math.Abs(y) + Math.Abs(z);
-                if (sum > 0) { x /= sum; y /= sum; z /= sum; }
-                if (z < 0) { float ox = x; x = (1 - Math.Abs(y)) * (ox >= 0 ? 1 : -1); y = (1 - Math.Abs(ox)) * (y >= 0 ? 1 : -1); }
-                q[2 * v] = (short)Math.Round(Math.Max(-1, Math.Min(1, x)) * 32767);
-                q[2 * v + 1] = (short)Math.Round(Math.Max(-1, Math.Min(1, y)) * 32767);
-            }
-            Raw(w, q, q.Length * 2);
-        }
-
-        static void Indices(BinaryWriter w, int[] a, int vertices)
-        {
-            if (a == null) { w.Write(-1); return; }
-            w.Write(a.Length);
-            bool narrow = vertices <= 65536;
-            w.Write(narrow);
-            if (!narrow) { Raw(w, a, a.Length * 4); return; }
-            var q = new ushort[a.Length];
-            for (int i = 0; i < a.Length; i++) q[i] = (ushort)a[i];
-            Raw(w, q, q.Length * 2);
-        }
-
-        static void Raw(BinaryWriter w, Array a, int bytes)
-        {
-            var b = new byte[bytes];
-            Buffer.BlockCopy(a, 0, b, 0, bytes);
-            w.Write(b);
-        }
-
-        static void Floats(BinaryWriter w, float[] a)
-        {
-            if (a == null) { w.Write(-1); return; }
-            w.Write(a.Length);
-            var b = new byte[a.Length * 4];
-            Buffer.BlockCopy(a, 0, b, 0, b.Length);
-            w.Write(b);
-        }
-
-        public static MeshBake Read(byte[] data, ulong? code)
-        {
-            if (data.Length < 24 || !(BakeFile.Code(data, Magic, Format, code) is ulong stored)) return null;
-            int o = BakeFile.Head;
-            if (Int(data, ref o) != Lods) return null;
-            int count = Int(data, ref o);
-            if (count < 0) return null;
-            var parts = new Dictionary<ulong, int>(count);
-            for (int k = 0; k < count; k++)
-            {
-                Need(data, o, 8);
-                ulong key = BitConverter.ToUInt64(data, o);
-                o += 8;
-                parts[key] = o;
+            foreach (var p in keep)
                 for (int l = 0; l < Lods; l++)
                 {
-                    Skip(data, ref o, 24, 2, 0);
-                    Skip(data, ref o, 0, 0, 4);
-                    int n = Int(data, ref o);
-                    if (n >= 0) { Need(data, o, 1); bool narrow = data[o++] != 0; o += Bytes(data, o, n * (narrow ? 2L : 4L)); }
-                    for (int f = 0; f < 4; f++) Skip(data, ref o, 0, 4, 0);
+                    if (p.Built) { BakeFile.Put(s, p.Bytes[l]); continue; }
+                    old.data.Position = p.Lods[l].At;
+                    BakeFile.Copy(old.data, s, p.Lods[l].Bytes);
                 }
-            }
-            return new MeshBake(stored, data, parts);
         }
 
-        static void Skip(byte[] data, ref int o, int head, int each, int perVertex)
+        public static MeshBake Open(Stream s, ulong? code)
         {
-            int n = Int(data, ref o);
-            if (n < 0) return;
-            o += Bytes(data, o, head + (long)n * each + (long)(n / 3) * perVertex);
+            MeshBake bake = null;
+            try { return bake = Table(s, code); }
+            catch (IOException) { return null; }
+            finally { if (bake == null) s.Dispose(); }
         }
 
-        static int Bytes(byte[] data, int o, long bytes)
+        static MeshBake Table(Stream s, ulong? code)
         {
-            Need(data, o, bytes);
-            return (int)bytes;
-        }
-
-        static int Int(byte[] data, ref int o)
-        {
-            if (o + 4 > data.Length) throw new FormatException("mesh bake truncated");
-            int v = BitConverter.ToInt32(data, o);
-            o += 4;
-            return v;
-        }
-
-        static float[] Floats(byte[] data, ref int o)
-        {
-            int n = Int(data, ref o);
-            if (n < 0) return null;
-            if (o + n * 4L > data.Length) throw new FormatException("mesh bake truncated");
-            var a = new float[n];
-            Buffer.BlockCopy(data, o, a, 0, n * 4);
-            o += n * 4;
-            return a;
-        }
-
-        static float Float(byte[] data, ref int o)
-        {
-            if (o + 4 > data.Length) throw new FormatException("mesh bake truncated");
-            float v = BitConverter.ToSingle(data, o);
-            o += 4;
-            return v;
-        }
-
-        static void Need(byte[] data, int o, long bytes)
-        {
-            if (o + bytes > data.Length) throw new FormatException("mesh bake truncated");
-        }
-
-        static float[] Positions(byte[] data, ref int o)
-        {
-            int n = Int(data, ref o);
-            if (n < 0) return null;
-            var lo = new float[3];
-            var step = new float[3];
-            for (int c = 0; c < 3; c++) { lo[c] = Float(data, ref o); step[c] = Float(data, ref o) / 65535f; }
-            Need(data, o, n * 2L);
-            var a = new float[n];
-            for (int i = 0; i < n; i++) a[i] = lo[i % 3] + BitConverter.ToUInt16(data, o + 2 * i) * step[i % 3];
-            o += n * 2;
-            return a;
-        }
-
-        static float[] Normals(byte[] data, ref int o)
-        {
-            int n = Int(data, ref o);
-            if (n < 0) return null;
-            int count = n / 3;
-            Need(data, o, count * 4L);
-            var a = new float[n];
-            for (int v = 0; v < count; v++)
-            {
-                float x = BitConverter.ToInt16(data, o + 4 * v) / 32767f, y = BitConverter.ToInt16(data, o + 4 * v + 2) / 32767f, z = 1 - Math.Abs(x) - Math.Abs(y);
-                float t = Math.Max(-z, 0);
-                x += x >= 0 ? -t : t;
-                y += y >= 0 ? -t : t;
-                float len = (float)Math.Sqrt(x * x + y * y + z * z);
-                a[3 * v] = x / len; a[3 * v + 1] = y / len; a[3 * v + 2] = z / len;
-            }
-            o += count * 4;
-            return a;
-        }
-
-        static int[] Indices(byte[] data, ref int o)
-        {
-            int n = Int(data, ref o);
-            if (n < 0) return null;
-            Need(data, o, 1);
-            bool narrow = data[o++] != 0;
-            Need(data, o, n * (narrow ? 2L : 4L));
-            var a = new int[n];
-            if (narrow) for (int i = 0; i < n; i++) a[i] = BitConverter.ToUInt16(data, o + 2 * i);
-            else Buffer.BlockCopy(data, o, a, 0, n * 4);
-            o += n * (narrow ? 2 : 4);
-            return a;
+            using var r = new BinaryReader(s, Encoding.UTF8, true);
+            if (!(BakeFile.Code(r.ReadBytes(BakeFile.Head), Magic, Format, code) is ulong stored) || r.ReadInt32() != Lods) return null;
+            int count = r.ReadInt32();
+            long at = s.Position + (long)count * PackedPart.RowBytes;
+            var parts = new Dictionary<ulong, PackedPart>();
+            for (int k = 0; k < count; k++) { var p = new PackedPart(r, ref at); parts[p.Key] = p; }
+            return at == s.Length ? new MeshBake(stored, s, parts) : null;
         }
     }
 }

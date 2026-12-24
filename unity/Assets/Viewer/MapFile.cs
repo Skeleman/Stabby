@@ -34,13 +34,17 @@ namespace Stabby.Viewer
 
         public static ulong? ViewKey() => WorldSources() is { } files ? ViewBake.KeyOf(ContentFiles.BakeKey(), files) : (ulong?)null;
 
-        public static MeshBake LoadMeshBake(ulong? code)
+        public static MeshBake OpenMeshBake(ulong? code)
         {
-            try { return File.Exists(MeshBakePath) ? MeshBake.Read(File.ReadAllBytes(MeshBakePath), code) : null; }
-            catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException) { return null; }
+            try { return File.Exists(MeshBakePath) ? MeshBake.Open(File.OpenRead(MeshBakePath), code) : null; }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return null; }
         }
 
-        public static void SaveMeshBake(byte[] bytes) => Save(MeshBakePath, "object mesh bake", s => s.Write(bytes, 0, bytes.Length));
+        public static void SaveMeshBake(ulong? code, IReadOnlyList<PackedPart> parts) => Save(MeshBakePath, "object mesh bake", s =>
+        {
+            using var old = OpenMeshBake(code);
+            MeshBake.Write(s, code ?? old?.Code ?? 0, parts, old);
+        });
 
         static ulong? TextureCodeKey() => Directory.Exists(Source("Stabby.World")) ? SurfaceTextures.CodeKey(f => File.ReadAllBytes(Source(f))) : (ulong?)null;
 

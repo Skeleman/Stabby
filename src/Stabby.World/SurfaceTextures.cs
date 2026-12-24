@@ -22,7 +22,6 @@ namespace Stabby.World
     {
         public const int Format = 2, RockSlots = 8;
         public const string FileName = "surfaces.stabbytextures";
-        const int Block = 1 << 16;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'T' };
 
         public static readonly string[] CodeFiles =
@@ -145,8 +144,7 @@ namespace Stabby.World
                 }
             }
             for (int i = 0; i < all.Count; i++)
-                for (ReadOnlySpan<byte> left = MemoryMarshal.AsBytes(pixels(i)()); left.Length > 0; left = left.Slice(Math.Min(left.Length, Block)))
-                    s.Write(left.Slice(0, Math.Min(left.Length, Block)));
+                BakeFile.Put(s, MemoryMarshal.AsBytes(pixels(i)()));
         }
 
         public static bool Read(Stream s, ulong? code, ulong materials, IReadOnlyList<SurfaceTexture> all, Func<int, PixelSpan> into)
@@ -160,12 +158,7 @@ namespace Stabby.World
             for (int i = 0; i < all.Count; i++)
             {
                 s.Position = start + offsets[(all[i].Name, all[i].Size, all[i].Slices)];
-                for (var left = MemoryMarshal.AsBytes(into(i)()); left.Length > 0;)
-                {
-                    int n = s.Read(left.Slice(0, Math.Min(left.Length, Block)));
-                    if (n == 0) return false;
-                    left = left.Slice(n);
-                }
+                if (!BakeFile.Fill(s, MemoryMarshal.AsBytes(into(i)()))) return false;
             }
             return true;
         }
