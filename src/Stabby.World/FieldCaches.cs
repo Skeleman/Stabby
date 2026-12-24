@@ -92,7 +92,7 @@ namespace Stabby.World
             var hot = new Geothermal();
             hot.X.AddRange(c.HotX); hot.Z.AddRange(c.HotZ); hot.R.AddRange(c.HotR);
             hotspots = hot;
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var byChunk = new Dictionary<int, List<ObjectInstance>>();
             foreach (var p in c.Plans)
                 foreach (var o in Concat(p.Members, p.Works))

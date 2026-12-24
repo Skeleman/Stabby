@@ -141,16 +141,16 @@ namespace Stabby.World
 
         static bool Step(GeneratedWorld w, TerrainDetail detail, float px, float pz)
         {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters, h = Ground(detail, cm, px, pz);
-            int cx = (int)(px / cm + 0.5f), cz = (int)(pz / cm + 0.5f);
+            int n = w.Config.ReferenceLayout.M;
+            float cm = w.Config.CellMeters, rc = w.Config.ReferenceCellMeters, h = Ground(detail, cm, px, pz);
+            int cx = (int)(px / rc + 0.5f), cz = (int)(pz / rc + 0.5f);
             for (int dz = -ApproachCells; dz <= ApproachCells; dz++)
                 for (int dx = -ApproachCells; dx <= ApproachCells; dx++)
                 {
                     int qx = cx + dx, qz = cz + dz;
                     if (qx < 0 || qz < 0 || qx >= n || qz >= n) continue;
-                    float x = qx * cm, z = qz * cm, len = (float)Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
-                    if (len < 0.5f * cm || !Dry(w, x, z)) continue;
+                    float x = qx * rc, z = qz * rc, len = (float)Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
+                    if (len < 0.5f * rc || !Dry(w, x, z)) continue;
                     if (Math.Abs(Ground(detail, cm, x, z) - h) <= ObjectField.TrailGrade * len) return true;
                 }
             return false;

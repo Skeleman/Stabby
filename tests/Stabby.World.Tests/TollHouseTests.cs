@@ -15,7 +15,7 @@ public class TollHouseTests
         var tolls = field.TollHouses();
         Assert.NotEmpty(tolls);
         int d = field.TollDef();
-        float span = WorldChunks.Size * w.Config.CellMeters, r = field.Footprint(d) * w.Objects.Objects[d].Placement.SizeMinM;
+        float span = field.ChunkMeters, r = field.Footprint(d) * w.Objects.Objects[d].Placement.SizeMinM;
         float off = field.TollOffset(), front = field.TollFront();
         var contacts = new List<ObjectColumn>();
         foreach (var t in tolls)

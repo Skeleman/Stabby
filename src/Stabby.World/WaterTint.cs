@@ -34,7 +34,7 @@ namespace Stabby.World
         {
             var hy = w.Water;
             int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
+            float cm = w.Config.CellMeters, s = w.Config.ReferenceStride;
             foreach (var r in hy.Rivers)
                 for (int k = 1; k < r.Cells.Count; k++)
                 {
@@ -42,7 +42,7 @@ namespace Stabby.World
                     if (hy.LakeId[i] < 0 || hy.LakeId[p] >= 0 || w.Sea[p]) continue;
                     var lake = hy.Lakes[hy.LakeId[i]];
                     if (i == lake.Outlet) continue;
-                    float q = hy.DischargeM3s[p], reach = Math.Min(InflowReachMaxCells, Math.Max(InflowReachMinCells, InflowReachWidths * r.Width[k - 1] / cm));
+                    float q = hy.DischargeM3s[p], reach = Math.Min(InflowReachMaxCells * s, Math.Max(InflowReachMinCells * s, InflowReachWidths * r.Width[k - 1] / cm));
                     if (lake.Outlet >= 0) reach = Math.Min(reach, Distance(n, i, lake.Outlet));
                     int at = lake.Inflows.FindIndex(f => f.Cell == i);
                     if (at < 0) { lake.Inflows.Add(new LakeInflow { Cell = i, Reach = reach, Discharge = q, Mix = mix[p] }); continue; }
