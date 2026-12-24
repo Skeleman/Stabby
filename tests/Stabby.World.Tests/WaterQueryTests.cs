@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
@@ -33,8 +34,8 @@ public class WaterQueryTests
         for (int y = 1; y < n - 1 && lake < 0; y++)
             for (int x = 1; x < n - 1 && lake < 0; x++)
             {
-                int id = WaterQuery.LakeAt(w, x, y);
-                if (id < 0 || WaterQuery.LakeSwell(w, x, y) > 0) continue;
+                int id = LakeSheet.At(new WorldLakes(w), x, y);
+                if (id < 0 || WaterQuery.LakeSwell(w.Config, w.Water.Lakes[id]) > 0) continue;
                 bool inner = true;
                 for (int j = -1; j <= 1; j++)
                     for (int i = -1; i <= 1; i++)
@@ -78,7 +79,7 @@ public class WaterQueryTests
         var b = q.Sample(lake % n * cm, lake / n * cm, 0, level);
         Assert.Equal(WaterQuery.Lake, b.Kind);
         Assert.Equal(level, b.Surface, 3);
-        Assert.Equal(w.Water.Lakes[WaterQuery.LakeAt(w, lake % n, lake / n)].Liquid, b.Liquid);
+        Assert.Equal(w.Water.Lakes[LakeSheet.At(new WorldLakes(w), lake % n, lake / n)].Liquid, b.Liquid);
 
         int hits = 0;
         foreach (var (l, k, top, r) in RiverHits(s, q))
@@ -141,14 +142,142 @@ public class WaterQueryTests
         Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
     }
 
-    [Fact]
-    public void MeshBuilderReadsTheQueryLifts()
+    readonly struct WaterSheet : IWaterSink
     {
-        var src = File.ReadAllText(Path.Combine(Repo, "unity", "Assets", "Viewer", "WaterGeometry.cs"));
-        foreach (var use in new[] { "WaterQuery.RiverLift", "WaterQuery.LakeHeight(", "WaterQuery.LakeSwell(", "WaterQuery.Current(", "WaterQuery.SeaStep", "WaterQuery.LakeSwellSplit" })
-            Assert.Contains(use, src);
-        foreach (var own in new[] { @"\bRiverLift\s*=", @"\bLakeLift\s*=", @"\bSeaStep\s*=", @"\bLakeSwellSplit\s*=", @"float\s+LakeHeight\s*\(" })
-            Assert.False(Regex.IsMatch(src, own), $"WaterGeometry declares its own {own}");
+        public readonly List<WaterVertex> V = new();
+        public readonly List<(int A, int B, int C)> T = new();
+        public readonly List<WaterFoot> Feet = new();
+        public WaterSheet() { }
+        public int Vertices => V.Count;
+        public void Add(in WaterVertex v) => V.Add(v);
+        public void Triangle(int a, int b, int c, bool over) => T.Add((a, b, c));
+        public void Foot(in WaterFoot f) => Feet.Add(f);
+
+        public IEnumerable<int> Rows()
+        {
+            for (int i = 0; i + 1 < V.Count; i++)
+                if (V[i].U == -1 && V[i + 1].U == 1 && V[i].Curt.Z == 0 && V[i + 1].Curt.Z == 0 && V[i].Reach.Z == V[i + 1].Reach.Z) yield return i;
+        }
+
+        public (Vector3, Vector3) Edge(int a, int b)
+        {
+            Vector3 p = new(V[a].X, V[a].Y, V[a].Z), q = new(V[b].X, V[b].Y, V[b].Z);
+            return p.X < q.X || p.X == q.X && p.Z < q.Z ? (p, q) : (q, p);
+        }
+    }
+
+    static List<(int Level, float X, float Z)> MixedNodes(float worldM, int least)
+    {
+        var nodes = new List<(int, float, float)>();
+        void Split(int level, int x, int z)
+        {
+            float size = NearField.NodeSize(level);
+            if (x * size >= worldM || z * size >= worldM) return;
+            if (level == least || level < 7 && (x * 7 + z * 3 + level) % 3 == 0) { nodes.Add((level, x * size, z * size)); return; }
+            for (int k = 0; k < 4; k++) Split(level - 1, 2 * x + (k & 1), 2 * z + (k >> 1));
+        }
+        int root = 0;
+        while (NearField.NodeSize(root) < worldM) root++;
+        Split(root, 0, 0);
+        return nodes;
+    }
+
+    [Fact]
+    public void WaterMeshesOfMixedLevelsMeet()
+    {
+        var s = Mini.Main.With("an inner lake and a river with a stored fall", p => InnerLake(p) >= 0 && NearField.Lines(p.W).Exists(l => l.Lip.Length > 0));
+        var w = s.W;
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters, worldM = n * cm;
+        var ground = s.Detail.Cells;
+        var brooks = CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs);
+        var parts = WaterParts.Of(w, s.Detail.Arrays, brooks);
+        var water = new WaterArrays(parts, s.Detail.Arrays);
+
+        var lines = NearField.Lines(w);
+        Assert.Equal(lines.Count, parts.Lines.Length);
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var knots = new List<int>();
+            for (int k = 1; k < lines[i].X.Length; k++) if (Array.IndexOf(lines[i].Lip, k - 1) >= 0 || NearField.StepFall(lines[i], k, out _, out _, out _, out _, out _)) knots.Add(k);
+            Assert.Equal(knots, parts.Falls.Skip(parts.Lines[i].Fall).Take(parts.Lines[i].Falls).Select(f => f.Knot));
+            Assert.Equal(lines[i].X.Length, parts.Lines[i].Knots);
+        }
+
+        WaterSheet Mesh(IEnumerable<(int Level, float X, float Z)> nodes, bool scaled)
+        {
+            var to = new WaterSheet();
+            foreach (var (level, x, z) in nodes)
+            {
+                float step = NearField.NodeStep(level);
+                var box = WaterBox.Of(x, z, NearField.NodeSize(level), worldM);
+                var scale = scaled ? new WaterScale { RowM = 0.5f * step, PxPerM = 10.8f / step, CurtainPx = 6, LipPx = 1.5f, MistPx = 4 } : WaterScale.Full;
+                WaterMesh.Rivers(ground, water, box, scale, ref to);
+                WaterMesh.Brooks(ground, water, box, scale, ref to);
+            }
+            return to;
+        }
+        static List<int> Triangles(WaterSheet m) => m.T.Select(t => HashCode.Combine(m.V[t.A], m.V[t.B], m.V[t.C])).Order().ToList();
+        static HashSet<(Vector3, Vector3)> Open(WaterSheet m)
+        {
+            var uses = new Dictionary<(Vector3, Vector3), int>();
+            foreach (var (a, b, c) in m.T)
+                foreach (var e in new[] { m.Edge(a, b), m.Edge(b, c), m.Edge(c, a) }) uses[e] = uses.GetValueOrDefault(e) + 1;
+            return m.Rows().Select(i => m.Edge(i, i + 1)).Where(e => uses.GetValueOrDefault(e) == 1).ToHashSet();
+        }
+
+        var nodes = MixedNodes(worldM, 1);
+        var whole = Mesh(new[] { (20, 0f, 0f) }, false);
+        Assert.NotEmpty(whole.Feet);
+        Assert.Equal(Triangles(whole), Triangles(Mesh(nodes, false)));
+        var mixed = Mesh(nodes, true);
+        Assert.InRange(mixed.T.Count, 1, whole.T.Count - 1);
+        Assert.Equal(Open(whole).OrderBy(e => e.Item1.X), Open(mixed).OrderBy(e => e.Item1.X));
+        var sheets = new List<WaterSheet> { mixed };
+        for (int i = 0; i < lines.Count; i++)
+            foreach (var fall in parts.Falls.Skip(parts.Lines[i].Fall).Take(parts.Lines[i].Falls))
+            {
+                float x = lines[i].X[fall.Knot], z = lines[i].Z[fall.Knot], dx = lines[i].X[fall.Knot - 1] - x, dz = lines[i].Z[fall.Knot - 1] - z, size = NearField.NodeSize(6);
+                bool wide = Math.Abs(dx) > Math.Abs(dz);
+                sheets.Add(Mesh(new[] { 0, size }.Select(side => wide ? (6, x + 0.5f * dx - side, z - 0.5f * size) : (6, x - 0.5f * size, z + 0.5f * dz - side)), true));
+            }
+        foreach (var sheet in sheets)
+        {
+            var rows = new Dictionary<(Vector3, Vector3), (WaterVertex, WaterVertex)>();
+            foreach (int i in sheet.Rows())
+            {
+                var row = (sheet.V[i], sheet.V[i + 1]);
+                if (!rows.TryAdd(sheet.Edge(i, i + 1), row)) Assert.Equal(rows[sheet.Edge(i, i + 1)], row);
+            }
+            Assert.True(rows.Count < sheet.Rows().Count());
+        }
+
+        var lakes = new GroundLakes<NearArrays, WaterArrays>(ground, water);
+        for (int c = 0; c < n * n; c++) Assert.Equal(WaterQuery.LakeHeight(w, c % n, c / n), LakeSheet.Height(lakes, c % n, c / n));
+        foreach (var (level, x0, z0) in MixedNodes(worldM, 2))
+        {
+            float size = NearField.NodeSize(level), quad = size / 32;
+            var sheet = new WaterSheet();
+            LakeSheet.Sheet(lakes, x0, z0, quad, 32, ref sheet);
+            var hits = new Dictionary<int, int>();
+            foreach (var (a, b, c) in sheet.T)
+            {
+                WaterVertex p = sheet.V[a], q = sheet.V[b], r = sheet.V[c];
+                for (int j = (int)MathF.Ceiling(Math.Min(p.Z, Math.Min(q.Z, r.Z)) / cm - 0.01f); j <= Math.Max(p.Z, Math.Max(q.Z, r.Z)) / cm; j++)
+                    for (int i = (int)MathF.Ceiling(Math.Min(p.X, Math.Min(q.X, r.X)) / cm - 0.01f); i <= Math.Max(p.X, Math.Max(q.X, r.X)) / cm; i++)
+                    {
+                        float x = i * cm + 0.013f, z = j * cm + 0.027f, area = (q.X - p.X) * (r.Z - p.Z) - (q.Z - p.Z) * (r.X - p.X);
+                        float u = ((x - p.X) * (r.Z - p.Z) - (z - p.Z) * (r.X - p.X)) / area, v = ((q.X - p.X) * (z - p.Z) - (q.Z - p.Z) * (x - p.X)) / area;
+                        if (u < 0 || v < 0 || u + v >= 1) continue;
+                        hits[j * n + i] = hits.GetValueOrDefault(j * n + i) + 1;
+                    }
+            }
+            Assert.All(hits.Values, k => Assert.Equal(1, k));
+            if (quad > cm) continue;
+            for (int j = (int)MathF.Ceiling(z0 / cm - 0.001f); j < Math.Min(n, (z0 + size) / cm - 0.01f); j++)
+                for (int i = (int)MathF.Ceiling(x0 / cm - 0.001f); i < Math.Min(n, (x0 + size) / cm - 0.01f); i++)
+                    Assert.Equal(WaterQuery.LakeHeight(w, i, j) != float.MinValue, hits.ContainsKey(j * n + i));
+        }
     }
 
     [Fact]

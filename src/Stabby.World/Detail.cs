@@ -279,6 +279,7 @@ namespace Stabby.World
     {
         int PieceCount { get; }
         int DuneCount { get; }
+        int LakeAt(int k);
     }
 
     public abstract class NearView

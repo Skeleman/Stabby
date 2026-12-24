@@ -34,6 +34,12 @@ namespace Stabby.World
         public WaterMix Mix;
     }
 
+    public interface IInflows
+    {
+        int Count { get; }
+        LakeInflow this[int i] { get; }
+    }
+
     public static class WaterTint
     {
         public const float InflowReachMinCells = 2f, InflowReachWidths = 8f, InflowReachMaxCells = 10f, InflowCoreCells = 0.75f;
@@ -68,14 +74,30 @@ namespace Stabby.World
 
         public static WaterMix MixAt(Lake lake, int n, int cell) => MixAt(lake, n, cell % n, cell / n);
 
-        public static WaterMix MixAt(Lake lake, int n, float x, float y)
+        readonly struct LakeInflows : IInflows
         {
-            foreach (var f in lake.Inflows)
+            readonly List<LakeInflow> all;
+
+            public LakeInflows(List<LakeInflow> all) { this.all = all; }
+
+            public int Count => all.Count;
+            public LakeInflow this[int i] => all[i];
+        }
+
+        public static WaterMix MixAt(Lake lake, int n, float x, float y) => MixAt(new LakeInflows(lake.Inflows), lake.Mix, n, x, y);
+
+        public static WaterMix MixAt<TInflows>(TInflows inflows, WaterMix own, int n, float x, float y) where TInflows : struct, IInflows
+        {
+            for (int i = 0; i < inflows.Count; i++)
+            {
+                var f = inflows[i];
                 if (f.Cell % n == x && f.Cell / n == y) return f.Mix;
+            }
             WaterMix acc = default;
             float sum = 0, near = 0;
-            foreach (var f in lake.Inflows)
+            for (int i = 0; i < inflows.Count; i++)
             {
+                var f = inflows[i];
                 float dx = x - f.Cell % n, dy = y - f.Cell / n, d2 = dx * dx + dy * dy, d = (float)Math.Sqrt(d2);
                 float t = d <= InflowCoreCells ? 1 : Grid.Smoothstep(0, 1, (f.Reach - d) / Math.Max(f.Reach - InflowCoreCells, 1e-3f));
                 if (t <= 0) continue;
@@ -84,7 +106,7 @@ namespace Stabby.World
                 sum += wgt;
                 near = Math.Max(near, t);
             }
-            return sum > 0 ? WaterMix.Lerp(lake.Mix, WaterMix.Lerp(default, acc, 1 / sum), near) : lake.Mix;
+            return sum > 0 ? WaterMix.Lerp(own, WaterMix.Lerp(default, acc, 1 / sum), near) : own;
         }
 
         public static void Apply(GeneratedWorld w) => Apply(w, Field(w));

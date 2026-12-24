@@ -202,14 +202,25 @@ namespace Stabby.World
 
         public static bool StepFall(RiverLine l, int k, out float lipT, out float drop, out float half, out float discharge, out float radius)
         {
+            var p = default(RiverPiece);
+            if (k >= 1 && k < l.X.Length)
+                p = new RiverPiece
+                {
+                    Ax = l.X[k - 1], Az = l.Z[k - 1], Sa = l.S[k - 1], Wa = l.W[k - 1], Da = l.D[k - 1], Pa = l.P[k - 1],
+                    Bx = l.X[k], Bz = l.Z[k], Sb = l.S[k], Wb = l.W[k], Db = l.D[k], Pb = l.P[k],
+                };
+            return StepFall(p, out lipT, out drop, out half, out discharge, out radius);
+        }
+
+        public static bool StepFall(in RiverPiece p, out float lipT, out float drop, out float half, out float discharge, out float radius)
+        {
             lipT = half = discharge = radius = 0;
-            drop = k >= 1 && k < l.X.Length ? l.S[k - 1] - l.S[k] : 0;
-            if (k < 1 || k >= l.X.Length || l.P[k] <= 0 || drop < StepFallMinDrop) return false;
-            float dx = l.X[k] - l.X[k - 1], dz = l.Z[k] - l.Z[k - 1];
-            if (dx * dx + dz * dz < 1e-6f) return false;
-            lipT = Math.Max(StepLipMin, Math.Min(StepLipMax, (drop + StepLipMargin - l.D[k - 1] - l.P[k - 1]) / Math.Max(drop + l.P[k] - l.P[k - 1], 1e-3f)));
-            half = l.W[k - 1] + (l.W[k] - l.W[k - 1]) * lipT;
-            discharge = StepDischargePerArea * half * (l.D[k - 1] + (l.D[k] - l.D[k - 1]) * lipT);
+            drop = p.Sa - p.Sb;
+            float dx = p.Bx - p.Ax, dz = p.Bz - p.Az;
+            if (p.Pb <= 0 || drop < StepFallMinDrop || dx * dx + dz * dz < 1e-6f) return false;
+            lipT = Math.Max(StepLipMin, Math.Min(StepLipMax, (drop + StepLipMargin - p.Da - p.Pa) / Math.Max(drop + p.Pb - p.Pa, 1e-3f)));
+            half = p.Wa + (p.Wb - p.Wa) * lipT;
+            discharge = StepDischargePerArea * half * (p.Da + (p.Db - p.Da) * lipT);
             radius = Hydrology.PlungePool(drop, discharge, 2 * half, 0, 0, half, out _);
             return true;
         }
@@ -1248,13 +1259,17 @@ namespace Stabby.World
 
         static float SeaWeight(float height) => 1 - Grid.Smoothstep(-1.8f * Erosion.MinLandHeight, -1.2f * Erosion.MinLandHeight, height);
 
-        public static float LakeLevel<T>(T c, int i) where T : struct, INearCells
+        public static int LakeIndex<T>(T c, int i) where T : struct, INearCells
         {
-            if (c.LakeBins == 0) return NoLake;
+            if (c.LakeBins == 0) return -1;
             CellMap.Place(c.N, i, out int b, out int l);
             int s = c.LakeSlot(b);
-            if (s == 0) return NoLake;
-            int k = CellMap.Rank(c.LakeBits(s + (l >> 6)), c.LakeBase(s + (l >> 6)), l);
+            return s == 0 ? -1 : CellMap.Rank(c.LakeBits(s + (l >> 6)), c.LakeBase(s + (l >> 6)), l);
+        }
+
+        public static float LakeLevel<T>(T c, int i) where T : struct, INearCells
+        {
+            int k = LakeIndex(c, i);
             return k < 0 ? NoLake : c.LakeValue(k);
         }
 
