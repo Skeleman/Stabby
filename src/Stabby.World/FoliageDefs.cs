@@ -32,6 +32,8 @@ namespace Stabby.World
         public float SlopeMax = 0.7f;
         public int MaxBlades = 131072;
         public float ClumpM = 0.55f, Clump = 1f, ClumpPixels = 6f;
+        public float[] Tuft = { 5, 4, 4 };
+        public float SpreadM = 0.09f;
 
         public float ReachAt(float pixels, float pixelsPerMetre) => Detail.Reach(HeightMaxM, pixels, pixelsPerMetre);
     }
@@ -132,6 +134,8 @@ namespace Stabby.World
             if (g.ClumpM < 0.1f || g.ClumpM > 5) errors.Add("foliage grass: clumpM must be 0.1-5");
             if (g.Clump < 0 || g.Clump > 1) errors.Add("foliage grass: clump must be 0-1");
             if (g.ClumpPixels <= 0 || g.ClumpPixels > 200) errors.Add("foliage grass: clumpPixels must be above 0, at most 200");
+            if (g.Tuft.Length != 3 || g.Tuft[0] > 8 || g.Tuft[1] > g.Tuft[0] || g.Tuft[2] > g.Tuft[1] || g.Tuft[2] < 1) errors.Add("foliage grass: tuft must be three falling blade counts, 1-8");
+            if (g.SpreadM < 0 || g.SpreadM > 0.5f) errors.Add("foliage grass: spreadM must be 0-0.5");
             if (g.MaxBlades < 1024 || g.MaxBlades > 4194304) errors.Add("foliage grass: maxBlades must be 1024-4194304");
         }
     }
