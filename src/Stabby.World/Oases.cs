@@ -36,6 +36,7 @@ namespace Stabby.World
             if (w.Biome == null || w.BiomeIds == null) return list.ToArray();
             var oasis = Biomes.Mask(w, Biomes.Oasis);
             if (!Biomes.Any(oasis)) return list.ToArray();
+            Fallbacks.Enter("lazy/oases");
             var keep = new List<float>();
             var pools = new List<float>();
             foreach (var o in Vents())
@@ -68,6 +69,7 @@ namespace Stabby.World
                         if (OasisAt(tx[best], tz[best], r, depth, keep, list)) break;
                     }
                 }
+            Fallbacks.Leave("lazy/oases", list.Count / OasisStride);
             return list.ToArray();
         }
 

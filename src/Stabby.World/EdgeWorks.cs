@@ -392,9 +392,13 @@ namespace Stabby.World
         {
             if (edgeWalls != null) return;
             builder.Roads();
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
             lock (padWorkLock)
             {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
                 if (edgeWalls != null) return;
+                Fallbacks.Add(Fallbacks.EdgeBuilds);
+                Fallbacks.Begin(Fallbacks.EdgeTicks);
                 edgeBins = EdgeBins();
                 slabBins = PlanBins(solid, e => e.Shape == FeatureEdit.Slabs);
                 var walls = new List<EdgeWall>();
@@ -438,6 +442,7 @@ namespace Stabby.World
                 edgeFlights = flights;
                 padWorkBins = ByChunk(walls.ConvertAll(p => p.Piece));
                 edgeWalls = walls;
+                Fallbacks.End(Fallbacks.EdgeTicks);
             }
         }
 

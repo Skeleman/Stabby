@@ -28,14 +28,16 @@ namespace Stabby.Game.Editor
             GameStatus.HoldCamera = true;
             Ground ground = default;
             GeneratedWorld map = null;
+            ObjectField field = null;
             foreach (var w in Unity.Entities.World.All)
             {
                 if (w.Name != GameSettings.ViewClient) continue;
                 map = w.GetExistingSystemManaged<ClientMapSystem>()?.Map;
+                field = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field;
                 var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
                 if (q.CalculateEntityCount() == 1) ground = q.GetSingleton<Ground>();
             }
-            if (map == null || !ground.Blob.IsCreated) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: no map or ground"; yield break; }
+            if (map == null || field == null || !ground.Blob.IsCreated) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: no map, field or ground"; yield break; }
             cam.fieldOfView = 60f;
             PrecipSystem.PinnedPrecip = 0f;
             PrecipSystem.PinnedCover = 0.45f;
@@ -44,41 +46,38 @@ namespace Stabby.Game.Editor
             var lines = new List<string>();
             var peak = PeakEye();
             string[] views = { "meadow", "forest", "canyon", "lake", "vista", "overcast" };
-            var poses = new Dictionary<string, float[]>();
+            var poses = new List<ViewPose>();
+            System.Threading.Tasks.Task<TownPlan[]> plans = null;
             string posePath = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_POSES");
             if (!string.IsNullOrEmpty(posePath))
             {
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                foreach (var line in System.IO.File.ReadAllLines(posePath))
+                poses = ViewPose.Read(posePath, out var bad);
+                if (bad != null) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: " + bad; yield break; }
+                if (poses.Count == 0) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: no pose in " + posePath; yield break; }
+                views = poses.ConvertAll(q => q.Name).ToArray();
+                if (poses.Exists(q => q.Rule))
                 {
-                    var f = line.Split(' ');
-                    if (f.Length != 9) continue;
-                    var n = new float[8];
-                    for (int i = 0; i < 8; i++) n[i] = float.Parse(f[i + 1], inv);
-                    if (float.IsNaN(n[2])) n[2] = GroundHeight(n[1], n[3]) + BudgetEyeM;
-                    poses[f[0]] = n;
+                    plans = System.Threading.Tasks.Task.Run(() => field.TownPlans());
+                    while (!plans.IsCompleted) yield return null;
                 }
-                views = new List<string>(poses.Keys).ToArray();
             }
             for (int v = 0; v < views.Length; v++)
             {
                 string name = views[v];
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed = true;
-                if (poses.TryGetValue(name, out var pose))
-                {
-                    aimed = pose[0] > 0;
-                    cam.transform.SetPositionAndRotation(new Vector3(pose[1], pose[2], pose[3]), new Quaternion(pose[4], pose[5], pose[6], pose[7]));
-                }
+                bool rule = poses.Count > 0 && poses[v].Rule;
+                if (rule) aimed = DensityAim(cam, name, ground, map, plans);
+                else if (poses.Count > 0) cam.transform.SetPositionAndRotation(poses[v].Eye(ground), poses[v].Rotation);
                 else if (v == 0) aimed = AimMeadow(cam);
                 else if (v == 1) { aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 2); cam.transform.rotation = Quaternion.Euler(4f, cam.transform.eulerAngles.y, 0f); }
-                else if (v == 2) aimed = AimSpikeCanyon(cam, ground, map, new List<Vector4>());
+                else if (v == 2) aimed = AimValleyCanyon(cam, ground, map);
                 else if (v == 3) aimed = AimLake(cam);
                 else if (v == 4) { for (var w = SkyView(cam, null, lines, peak, PinnedMidday, SkyDef.FullMoon, name, false, 90f, 0.12f); w.MoveNext();) yield return null; }
                 else { PrecipSystem.PinnedCover = 0.9f; for (var w = DeckView(cam, null, lines, name); w.MoveNext();) yield return null; }
                 if (!aimed) { lines.Add($"budget {name}: no view"); continue; }
-                if (v < 4 || poses.Count > 0) for (var w = Settle(240); w.MoveNext();) yield return null;
-                for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
+                lines.Add($"budget pose {ViewPose.Of(name, rule, ground, cam.transform)}");
+                for (var w = Settle(v < 4 || poses.Count > 0 ? 240 : 0); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
                 Shot(cam, dir, $"budget-{name}-1080", 1920, 1080);
@@ -157,8 +156,6 @@ namespace Stabby.Game.Editor
         static CameraClearFlags? budgetClear;
         static bool? budgetPost, budgetHdr;
         static (CameraOverrideOption, CameraOverrideOption)? budgetCopies;
-
-        const float BudgetEyeM = 3f;
 
         static System.Collections.IEnumerator GpuPasses(Camera cam, string[] into)
         {

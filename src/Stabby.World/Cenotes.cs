@@ -111,10 +111,14 @@ namespace Stabby.World
             var def = lib.Objects[d];
             var pl = def.Placement;
             var ground = new DetailGround { Detail = detail };
+            Fallbacks.Add(Fallbacks.CenoteEmits);
+            Fallbacks.Add(Fallbacks.CenoteScanned, edits.Length);
+            Fallbacks.Begin(Fallbacks.CenoteTicks);
             for (int k = 0; k < edits.Length; k++)
             {
                 var e = edits[k];
                 if (e.Shape != FeatureEdit.Cenote || e.MaxX < x0 || e.MinX >= x0 + sx || e.MaxZ < z0 || e.MinZ >= z0 + sz) continue;
+                Fallbacks.Add(Fallbacks.CenoteKept);
                 e.CenoteAxis(out float ux, out float uz);
                 float wet = FeatureEdit.CenoteFoot * e.D + FeatureEdit.CenoteToeM / e.T, run = e.D - wet;
                 var rng = new Rng(Rng.Mix(cenoteStream ^ (ulong)(k + 1) * 0x9E3779B97F4A7C15UL ^ key[d]));
@@ -134,6 +138,7 @@ namespace Stabby.World
                     list.Add(o);
                 }
             }
+            Fallbacks.End(Fallbacks.CenoteTicks);
         }
 
         public bool CenoteFoot(float x, float z, out float foot)

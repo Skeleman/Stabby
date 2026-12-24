@@ -98,6 +98,8 @@ namespace Stabby.Game
 
         public float Surface(float x, float z) => NearField.Sample(Cells, x, z);
 
+        public bool Open(float3 p) => Walk.Solid(this, EditsNear(p.x, p.z, Walk.Radius), WalkStep, p.x, p.y, p.z) < 0;
+
         public void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(Cells, x0, z0, x1, z1, out lo, out hi);
 
         public struct NearCells : ICountedCells
