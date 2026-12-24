@@ -529,8 +529,7 @@ namespace Stabby.World
                     { e.Add($"detail raises open sea above the water near cell {i}"); return; }
                 }
             CheckDunes(w, d, e);
-            float ripple = WallRipple(w, d, out float plain, out float rippleM, out int steep);
-            var rippled = RippleFault(ripple, plain, rippleM, steep);
+            var rippled = RippleFault(WallRipple(w, d, out float plainM, out int steep), plainM, steep);
             if (rippled != null) e.Add(rippled);
             float toe = ShoreToeBend(w, d, out int pairs);
             if (pairs >= ShoreToeMinPairs && toe > ShoreToeMaxBend) e.Add($"beach shore toe creases: median bend {toe:F2} over {pairs} coasts");
@@ -569,21 +568,23 @@ namespace Stabby.World
             return bends[pairs / 2];
         }
 
-        public const int WallRippleMinCells = 64;
-        public const float WallRippleMax = 0.9f, WallRippleGradeLo = 0.7f, WallRippleGradeHi = 3f, WallRippleFloorM = 0.05f;
+        public const int WallRippleMinCells = 64, RippleTaps = 17, RippleTrend = 5;
+        public const float WallRippleMax = 0.9f, WallRippleGradeLo = 0.7f, WallRippleGradeHi = 3f, WallRippleFloorM = 0.02f, RippleTapCells = 0.25f, RippleAxisLo = 0.35f;
 
-        public static string RippleFault(float ripple, float plain, float rippleM, int cells) =>
-            cells >= WallRippleMinCells && rippleM > WallRippleFloorM && ripple > WallRippleMax * plain
-                ? $"steep ground ripples along its contour: median {ripple:F3} cell drops ({rippleM:F2} m) against {plain:F3} for bilinear, over {cells} cells"
+        public static string RippleFault(float rippleM, float plainM, int cells) =>
+            cells >= WallRippleMinCells && rippleM > WallRippleFloorM && rippleM > WallRippleMax * plainM
+                ? $"steep ground ripples once per cell along its contour: median {rippleM:F3} m against {plainM:F3} m for bilinear, over {cells} cells"
                 : null;
 
-        public static float WallRipple(GeneratedWorld w, TerrainDetail d, out float plain, out float rippleM, out int cells)
+        public static float WallRipple(GeneratedWorld w, TerrainDetail d, out float plainM, out int cells)
         {
             int n = w.Config.Size;
-            var ripples = new List<float>();
+            var cellsNear = d.Cells;
+            var height = w.Height;
+            Func<float, float, float> surface = (px, pz) => NearField.Base(cellsNear, px, pz);
+            Func<float, float, float> linear = (px, pz) => Bilinear(height, n, px, pz);
             var metres = new List<float>();
             var plains = new List<float>();
-            Span<float> along = stackalloc float[17], linear = stackalloc float[17];
             for (int y = 5; y < n - 6; y += 2)
                 for (int x = 5 + (y >> 1 & 1); x < n - 6; x += 2)
                 {
@@ -592,43 +593,65 @@ namespace Stabby.World
                     float gx = 0.5f * (w.Height[i + 1] - w.Height[i - 1]), gz = 0.5f * (w.Height[i + n] - w.Height[i - n]);
                     float drop = (float)Math.Sqrt(gx * gx + gz * gz), grade = drop / w.Config.CellMeters;
                     if (grade < WallRippleGradeLo || grade > WallRippleGradeHi) continue;
-                    for (int k = 0; k < 17; k++)
-                    {
-                        float px = x - 0.25f * (k - 8) * gz / drop, pz = y + 0.25f * (k - 8) * gx / drop, u = px - (int)px, v = pz - (int)pz;
-                        int c = (int)pz * n + (int)px;
-                        along[k] = NearField.Base(d.Cells, px, pz) - w.Height[i];
-                        linear[k] = (1 - v) * ((1 - u) * w.Height[c] + u * w.Height[c + 1]) + v * ((1 - u) * w.Height[c + n] + u * w.Height[c + n + 1]) - w.Height[i];
-                    }
-                    float off = OffCurve(along);
-                    metres.Add(off);
-                    ripples.Add(off / drop);
-                    plains.Add(OffCurve(linear) / drop);
+                    metres.Add(CellRipple(surface, x, y, -gz / drop, gx / drop));
+                    plains.Add(CellRipple(linear, x, y, -gz / drop, gx / drop));
                 }
-            cells = ripples.Count;
-            plain = 0;
-            rippleM = 0;
+            cells = metres.Count;
+            plainM = 0;
             if (cells == 0) return 0;
-            ripples.Sort();
-            plains.Sort();
             metres.Sort();
-            rippleM = metres[cells / 2];
-            plain = plains[cells / 2];
-            return ripples[cells / 2];
+            plains.Sort();
+            plainM = plains[cells / 2];
+            return metres[cells / 2];
         }
 
-        static float OffCurve(Span<float> h)
+        public static float Bilinear(float[] h, int n, float px, float pz)
         {
-            float sum = 0, tilt = 0, bow = 0, all = 0;
-            for (int j = 0; j < 17; j++)
+            int x0 = (int)px, z0 = (int)pz, c = z0 * n + x0;
+            float u = px - x0, v = pz - z0;
+            return (1 - v) * ((1 - u) * h[c] + u * h[c + 1]) + v * ((1 - u) * h[c + n] + u * h[c + n + 1]);
+        }
+
+        public static float CellRipple(Func<float, float, float> surface, float x, float z, float ux, float uz)
+        {
+            bool onX = Math.Abs(ux) >= RippleAxisLo, onZ = Math.Abs(uz) >= RippleAxisLo;
+            int m = RippleTrend + (onX ? 2 : 0) + (onZ ? 2 : 0);
+            var a = new double[m, m + 1];
+            var row = new double[m];
+            for (int k = 0; k < RippleTaps; k++)
             {
-                int k = j - 8;
-                sum += h[j];
-                tilt += h[j] * k;
-                bow += h[j] * (k * k - 24f) / 24f;
-                all += h[j] * h[j];
+                float t = RippleTapCells * (k - RippleTaps / 2), px = x + t * ux, pz = z + t * uz, s = t / (RippleTapCells * (RippleTaps / 2));
+                double v = surface(px, pz), pw = 1;
+                for (int j = 0; j < RippleTrend; j++) { row[j] = pw; pw *= s; }
+                int c = RippleTrend;
+                if (onX) { row[c++] = FMath.Cos(2f * (float)Math.PI * px); row[c++] = FMath.Sin(2f * (float)Math.PI * px); }
+                if (onZ) { row[c++] = FMath.Cos(2f * (float)Math.PI * pz); row[c++] = FMath.Sin(2f * (float)Math.PI * pz); }
+                for (int r = 0; r < m; r++)
+                {
+                    for (int q = 0; q < m; q++) a[r, q] += row[r] * row[q];
+                    a[r, m] += row[r] * v;
+                }
             }
-            float rest = all - sum * sum / 17f - tilt * tilt / 408f - bow * bow / (7752f / 576f);
-            return (float)Math.Sqrt(Math.Max(0, rest) / 17f);
+            for (int col = 0; col < m; col++)
+            {
+                int piv = col;
+                for (int r = col + 1; r < m; r++) if (Math.Abs(a[r, col]) > Math.Abs(a[piv, col])) piv = r;
+                if (Math.Abs(a[piv, col]) < 1e-9) return 0;
+                if (piv != col) for (int q = 0; q <= m; q++) { double tmp = a[col, q]; a[col, q] = a[piv, q]; a[piv, q] = tmp; }
+                for (int r = 0; r < m; r++)
+                {
+                    if (r == col) continue;
+                    double f = a[r, col] / a[col, col];
+                    for (int q = col; q <= m; q++) a[r, q] -= f * a[col, q];
+                }
+            }
+            double best = 0;
+            for (int c = RippleTrend; c + 1 < m; c += 2)
+            {
+                double cs = a[c, m] / a[c, c], sn = a[c + 1, m] / a[c + 1, c + 1];
+                best = Math.Max(best, Math.Sqrt(cs * cs + sn * sn));
+            }
+            return (float)best;
         }
 
         static bool OpenSea(GeneratedWorld w, int i)

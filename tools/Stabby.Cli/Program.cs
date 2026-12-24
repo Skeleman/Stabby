@@ -177,8 +177,8 @@ int GeologyRun()
         }
         if (opts.ContainsKey("ripple"))
         {
-            float ripple = WorldChecks.WallRipple(back, new TerrainDetail(back), out float plain, out float rippleM, out int steep);
-            Console.WriteLine(FormattableString.Invariant($"ripple {ripple:F4} cell drops ({rippleM:F3} m) against {plain:F4} for bilinear, median of {steep} steep cells"));
+            float rippleM = WorldChecks.WallRipple(back, new TerrainDetail(back), out float plainM, out int steep);
+            Console.WriteLine(FormattableString.Invariant($"ripple once per cell {rippleM:F3} m against {plainM:F3} m for bilinear, median of {steep} steep cells"));
             return 0;
         }
         if (opts.TryGetValue("probe", out var probe))

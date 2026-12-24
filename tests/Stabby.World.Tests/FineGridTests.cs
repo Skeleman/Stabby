@@ -15,9 +15,25 @@ public class FineGridTests
         for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
         foreach (var m in new[] { Mini.Cliffs, Mini.FineCliffs }) Assert.Empty(WorldChecks.Run(m.Ground(1), WorldChecks.Unplaced, null));
         var fine = Mini.FineCliffs.Ground(1);
-        float ripple = WorldChecks.WallRipple(fine, new TerrainDetail(fine), out float plain, out float rippleM, out int steep);
-        Assert.Null(WorldChecks.RippleFault(ripple, plain, rippleM, steep));
-        Assert.NotNull(WorldChecks.RippleFault(0.054f, 0.045f, 0.42f, 1000));
+        Assert.Null(WorldChecks.RippleFault(WorldChecks.WallRipple(fine, new TerrainDetail(fine), out float plainM, out int steep), plainM, steep));
+        const int knots = 81;
+        string WallFault(Func<float, float, float> surface, float x, float z, float ux, float uz)
+        {
+            var h = new float[knots * knots];
+            for (int k = 0; k < h.Length; k++) h[k] = surface(k % knots, k / knots);
+            float lin = WorldChecks.CellRipple((px, pz) => WorldChecks.Bilinear(h, knots, px, pz), x, z, ux, uz);
+            return WorldChecks.RippleFault(WorldChecks.CellRipple(surface, x, z, ux, uz), lin, WorldChecks.WallRippleMinCells);
+        }
+        foreach (float wallCm in new[] { 11.25f, 5.625f })
+        {
+            float ux = 0.866f, uz = 0.5f, drop = 1.5f * wallCm, rad = 90f / wallCm;
+            Func<float, float, float> face = (px, pz) => drop * (uz * px - ux * pz);
+            Func<float, float, float> teeth = (px, pz) => face(px, pz) + 0.025f * MathF.Cos(2f * MathF.PI * px);
+            Func<float, float, float> corner = (px, pz) => -drop * MathF.Sqrt((px - 40f) * (px - 40f) + (pz - 40f) * (pz - 40f));
+            Assert.Null(WallFault(face, 40f, 40f, ux, uz));
+            Assert.Null(WallFault(corner, 40f + rad * ux, 40f + rad * uz, -uz, ux));
+            Assert.NotNull(WallFault(teeth, 40f, 40f, ux, uz));
+        }
         var p = Sandbox.Inlet(1, cm).Place;
         var failures = new List<string>();
         WorldChecks.CheckTiles(p.Edits, cm, failures);
