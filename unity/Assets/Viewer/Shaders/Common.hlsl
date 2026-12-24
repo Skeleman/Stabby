@@ -16,6 +16,12 @@ float Bayer(float2 p)
 
 float ScreenPx(float size, float dist, float focal) { return size / max(dist, 0.01) * focal; }
 
+float3 FadeCode(float y)
+{
+    float c = floor(0.5 * y), k = floor(c / 16);
+    return float3(y - 2 * c, k, (c - 16 * k) / 15);
+}
+
 float4 _StabbySky, _StabbyGround;
 
 float3 HemiAmbient(float3 ground, float up)

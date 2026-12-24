@@ -41,6 +41,7 @@ struct Varyings
     float3 origin : TEXCOORD7;
     float3 grain : TEXCOORD8;
     nointerpolation float2 seed : TEXCOORD9;
+    float3 ground : TEXCOORD10;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -71,6 +72,16 @@ Varyings vert(Attributes i)
     o.seed = float2(frac(i.tone.w), OrgHash(int3(floor(m._m03_m13_m23 * 16))));
     o.origin = m._m03_m13_m23;
     o.grain = mul((float3x3)m, float3(i.tone.y, sqrt(saturate(1 - i.tone.y * i.tone.y - i.tone.z * i.tone.z)), i.tone.z));
+    o.ground = 0;
+#ifndef STABBY_DEPTH_CLIPS
+    [branch] if (_StabbyFieldUV.z > 0)
+    {
+        float4 fade = _Fade;
+        contactRoad = FadeCode(fade.y).yz;
+        o.ground = GroundTone(p.positionWS.xz, fade.z);
+        [branch] if (_StabbyFieldUV.x > 0) o.ground = BounceGround(o.ground, p.positionWS.xz, fade.z);
+    }
+#endif
     return o;
 }
 
@@ -705,6 +716,7 @@ half4 frag(Varyings i) : SV_Target
     UNITY_SETUP_INSTANCE_ID(i);
     float4 fade = _Fade;
     clip(fade.x - Bayer(i.positionCS.xy));
+    contactRoad = FadeCode(fade.y).yz;
     draped = i.tone.w > 63.5;
     i.tone.w -= draped ? 64 : 0;
     bool mossy = i.tone.w > 31.5;
@@ -938,14 +950,7 @@ half4 frag(Varyings i) : SV_Target
     float sky = CaveSky(wp + n * 0.75);
     l.color *= sky;
     float3 bounce = _StabbyGround.rgb;
-    [branch] if (_StabbyFieldUV.z > 0)
-    {
-        float3 gc = ToLinear(TmBiomeRgb(TmBiomeUV(wp.xz, _StabbyFieldUV)));
-        gc = lerp(gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, fade.z));
-        [branch] if (_StabbyFieldUV.x > 0) gc = BounceGround(gc, wp.xz, fade.z);
-        float3 lit = gc * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
-        bounce = lerp(_StabbyGround.rgb, lit, smoothstep(2.5 * size + 2, 0, above));
-    }
+    [branch] if (_StabbyFieldUV.z > 0) bounce = lerp(_StabbyGround.rgb, i.ground * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb), smoothstep(2.5 * size + 2, 0, above));
     [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
     float3 ambient = CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5), sky) * lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5)) * (1 - 0.55 * occ);
     float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;
