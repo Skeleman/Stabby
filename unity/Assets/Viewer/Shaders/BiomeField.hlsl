@@ -251,11 +251,12 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     r.h = na + nd;
 }
 
-void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out float4 k)
+void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out float4 k, out float lit)
 {
     c = 0;
     a = 0;
     k = 0;
+    lit = 0;
     uint nx, ny, nm;
     _StabbyForest.GetDimensions(0, nx, ny, nm);
     int sh = (int)clamp(floor(log2(max(fp * _StabbyCoatUV.x * nx, 1))), 0, nm - 1);
@@ -272,6 +273,7 @@ void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out
         float wc = g.z == 0 ? wu * _StabbyGroundF[id[u]].z : 0, ub = g.z == 0 && g.w > 0 ? wu - wc : 0;
         c += wc * lerp(C.rgb, rk, _StabbyGroundR[id[u]].x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
         a += wc + ub;
+        lit += g.y == 2 && _StabbyGroundF[id[u]].z < 1 ? wc + ub : 0;
         k += wu * (float4)(uint4(0, 1, 2, 3) == g.x);
     }
 }
@@ -283,6 +285,11 @@ float3 TmBiomeRgb(float2 uv)
     float4 s = TmFieldTexels(uv, f, xs, zs), w = TmBorderWeights(f, s);
     int4 k = (int4)round(s) & 31;
     return w.x * _StabbyBiomeColors[k.x].rgb + w.y * _StabbyBiomeColors[k.y].rgb + w.z * _StabbyBiomeColors[k.z].rgb + w.w * _StabbyBiomeColors[k.w].rgb;
+}
+
+float TmTreadWorn(float grass, float litter)
+{
+    return saturate(1.5 * (grass + litter));
 }
 
 float3 TmRoadTone(float4 ra, float4 rb, float4 rc, float pat, float3 under, float3 coat, float worn, float2 d, float rut, float cw, float3 st)

@@ -43,9 +43,10 @@ float3 GroundTone(float2 xz, float h)
     float3 gc;
     float ga;
     float4 gk;
-    TmGroundTone(xz, 1, ContactRock(), gc, ga, gk);
+    float gl;
+    TmGroundTone(xz, 1, ContactRock(), gc, ga, gk, gl);
     float3 g = lerp(coat * (1 - ga) + gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, h));
-    [branch] if (contactRoad.y > 0) g = TmRoadGround(contactRoad, g, coat, saturate(1.5 * gk.x));
+    [branch] if (contactRoad.y > 0) g = TmRoadGround(contactRoad, g, coat, TmTreadWorn(gk.x, gl));
     return g;
 }
 float3 ContactColor(float2 xz, float h, float ice)
