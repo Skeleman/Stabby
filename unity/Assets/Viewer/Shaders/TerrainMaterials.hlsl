@@ -331,8 +331,7 @@ void TmJoints(float3 p, float3 n, float fp, float w, out float3 grad, out float 
     [branch] if (w <= 0 || slot < 1) return;
     float4 j = LOAD_TEXTURE2D(_StabbyJointTable, int2(2 * (int)slot & 255, (int)slot >> 7)), bed = LOAD_TEXTURE2D(_StabbyJointTable, int2(2 * (int)slot + 1 & 255, (int)slot >> 7));
     float level = (p.y - dot(bed.xy, p.xz)) / (j.z * _StabbyJointCut.w) + 0.1 / j.z * NtNoise2(p.xz * 0.27 + p.y * 0.19 + 5.3).x;
-    float2 d;
-    sincos(j.x, d.y, d.x);
+    float2 d = normalize(float2(j.x, bed.w));
     float a = dot(p.xz, d), b = dot(p.xz, float2(-d.y, d.x)), face = dot(n.xz, float2(-d.y, d.x));
     float over = smoothstep(_StabbyJointFace.z, 1 - _StabbyJointFace.z, face * face / max(dot(n.xz, n.xz), 1e-4));
     uint key = (uint)j.w;

@@ -348,14 +348,14 @@ namespace Stabby.World
                 {
                     var e = Edit(rw, body[k], fractures.AsSpan(formation[k] * FormationFloats, FormationFloats), ReadOnlySpan<float>.Empty, 0f, 0f, 1f, 1f);
                     slots[key] = slot = slots.Count;
-                    rows.Add((float)Math.Atan2(e.H, e.W));
+                    rows.Add(e.W);
                     rows.Add(Proud(e.T));
                     rows.Add(Cell(e.T));
                     rows.Add(e.JointNear);
                     rows.Add(Lo(e.BackLo));
                     rows.Add(Hi(e.BackLo));
                     rows.Add(Skew * (1f - e.Bed));
-                    rows.Add(0f);
+                    rows.Add(e.H);
                 }
                 at[k] = (ushort)Math.Min(ushort.MaxValue, slot);
             }
@@ -504,7 +504,7 @@ namespace Stabby.World
                 {
                     s.Carry = run * most * Bridge(over / StrengthSteps, step, up);
                     if (s.Carry <= 0f) continue;
-                    s.Lip = Math.Min(LipShare * s.Carry, StandShare * up / slope);
+                    s.Lip = Math.Min(Math.Max(0f, LipShare * s.Carry - 0.5f * Proud(e.T)), StandShare * up / slope);
                     s.Recess = (1f - LipShare) * s.Carry;
                 }
                 into[count++] = s;
