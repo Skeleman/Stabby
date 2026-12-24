@@ -270,7 +270,9 @@ namespace Stabby.Game
         public AABB Bounds(int key)
         {
             MinMaxAABB b = Box(key);
-            b.Min.xz -= 2 * Step(Level(key));
+            float cell = 2 * Step(Level(key)), reach = LodStitch.BorderReachCells * cell;
+            b.Min.xz -= cell + reach;
+            b.Max.xz += reach;
             return b;
         }
 
