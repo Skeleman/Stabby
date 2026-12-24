@@ -189,6 +189,7 @@ src/Stabby.World/TileAtlas.cs skin
 src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
+src/Stabby.World/LeafAtlas.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
 src/Stabby.World/StonePatterns.cs skin

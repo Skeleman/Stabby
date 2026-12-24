@@ -69,7 +69,9 @@ namespace Stabby.Game
         static async Task<Entry[]> Fill(Entry[] all, bool save, CancellationToken cancel)
         {
             var textures = all.Select(e => e.Of).ToArray();
+            var shared = SurfaceTextures.Shared();
             PixelSpan Span(int i) => () => all[i].Pixels.Span;
+            PixelSpan Made(SurfaceTexture t) { var p = SurfaceTextures.Compute(t); return () => p; }
             try
             {
                 if (MapFile.LoadTextures(textures, Span)) Took("read", cancel);
@@ -79,7 +81,7 @@ namespace Stabby.Game
                     await Workers.RunLast("surface bake", () =>
                     {
                         Compute(all, save, cancel);
-                        if (save && !cancel.IsCancellationRequested) MapFile.SaveTextures(textures, Span);
+                        if (save && !cancel.IsCancellationRequested) MapFile.SaveTextures(textures.Concat(shared).ToList(), i => i < all.Length ? Span(i) : Made(shared[i - all.Length]));
                     });
                 }
                 foreach (var e in all) e.Ready = !cancel.IsCancellationRequested;
@@ -124,7 +126,7 @@ namespace Stabby.Game
                 RockBake.Register(lib);
                 StoneBake.Register(lib);
                 clock.Restart();
-                var all = entries = SurfaceTextures.All(lib).Select(t => new Entry { Of = t, Pixels = Pixels.Alloc(t.Length) }).ToArray();
+                var all = entries = SurfaceTextures.Ground(lib).Select(t => new Entry { Of = t, Pixels = Pixels.Alloc(t.Length) }).ToArray();
                 bool save = Application.isEditor;
                 failure = null;
                 stop = new CancellationTokenSource();
@@ -205,6 +207,27 @@ namespace Stabby.Game
             e.Texture = e.Target;
             e.Target = null;
             return true;
+        }
+
+        public static (Pixels Pixels, string How) ReadLeaves()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var leaves = SurfaceTextures.Leaves();
+            var p = Pixels.Alloc(leaves.Length);
+            try { return (p, $"{(MapFile.ReadOrComputeTextures(new[] { leaves }, _ => () => p.Span) ? "read" : "no current file, computed")} in {sw.ElapsedMilliseconds} ms"); }
+            catch { p.Free(); throw; }
+        }
+
+        public static Texture2D UploadLeaves((Pixels Pixels, string How) leaves)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            var t = new Texture2D(LeafAtlas.Size, LeafAtlas.Size, TextureFormat.RGBA32, true, true) { name = "Stabby leaf atlas", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4 };
+            var pixels = leaves.Pixels.View();
+            for (int m = 0, at = 0; m < t.mipmapCount; at += (LeafAtlas.Size >> m) * (LeafAtlas.Size >> m), m++) t.SetPixelData(pixels, m, at);
+            t.Apply(false, true);
+            leaves.Pixels.Free();
+            GameStatus.Lines["leaf atlas"] = $"leaf atlas {leaves.How}, main-thread upload {sw.Elapsed.TotalMilliseconds:F1} ms";
+            return t;
         }
 
         public static void Teardown()

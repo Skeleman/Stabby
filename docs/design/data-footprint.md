@@ -128,6 +128,8 @@ Removed since the first measurement, at 2048 and 4096:
 | Forest colours (broad, needle, wet), now 180 m tiles, 3.4 and 12.6; 23% vary. The far shade's own two-byte copy (8.4 and 33.6) is gone, it reads the same tiles. Counted, seed 3 | GPU, managed | 13.4 and 5.0 | 54.2 and 21.0 |
 | Tones texture; the biome byte now also names the variant and a 128-entry table gives the tone | GPU, and as much managed during load | 16.8 | 67.1 |
 | Whole grids of forest, water level, beach and plume, four bytes a cell each, built at load to cut the 180 m tiles from; the ground bake now stores the finished tiles. Counted from array sizes | managed, during load only | 67.1 | 268.4 |
+| Leaf painter's four float planes and its colour mips; the texture file now stores the finished pixels, one native buffer of 22.4 while loading. Counted from array sizes | managed, during load only | 89.5 | 89.5 |
+| Shared noise kept in static fields after its upload, as floats and as halves. Counted from array sizes | managed | 14.0 | 14.0 |
 
 ### Spare terrain meshes
 

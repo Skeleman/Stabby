@@ -2144,7 +2144,7 @@ namespace Stabby.Game
             var view = ViewBake.Held(stored, MapFile.ViewKey(), world, detail, edits);
             t.Mark(view == stored ? "view" : "view rebuilt");
             p.Strata = TerrainLook.Strata(world, lib, view, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
-            t.Mark("strata");
+            t.Mark(p.Strata.NoiseRead ? "strata" : "strata, noise computed");
             var strataOffsets = p.Strata.Offsets;
             var cover = p.Strata.Cover;
             var plumeTiles = new TileAtlas(n, world.Config.CellMeters, view.PlumeTable);

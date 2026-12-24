@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Stabby.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -17,6 +18,7 @@ namespace Stabby.Viewer
         public byte[] RockTone, RockMass, Wall;
         public byte[][] GroundIds;
         public ushort[] NoiseG, NoiseV;
+        public bool NoiseRead;
         public float[] WaterAtlas;
         public TileAtlas WaterTiles;
         public BeachCover Beach;
@@ -674,7 +676,8 @@ namespace Stabby.Viewer
             byte[][] groundIds = null;
             BeachCover beach = null;
             int wallN = 0, rockN = w.Config.Size / GeoFields.ToneBlock(w.Config.Size);
-            ushort[] ng = null, nv = null;
+            ushort[] ng = new ushort[NoiseTextures.MipOffset(NoiseTextures.Mips)], nv = new ushort[ng.Length];
+            bool noiseRead = false;
             var water = new TileAtlas(w.Config.Size, w.Config.CellMeters, view.WaterTable);
             Workers.Invoke(
                 () => off ??= RockMass.Of(w).BandOffsets(lib.Offsets(w)),
@@ -682,12 +685,12 @@ namespace Stabby.Viewer
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },
                 () => groundIds = SurfaceDetail.GroundIds(w, edits, GroundMips),
                 () => beach = new BeachCover(water, view.Water),
-                () => { ng = NoiseTextures.GradientHalf(); nv = NoiseTextures.ValueHalf(); });
+                () => noiseRead = MapFile.ReadOrComputeTextures(SurfaceTextures.Noise(), i => () => MemoryMarshal.Cast<ushort, uint>(i == 0 ? ng : nv)));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
-                Canopy = new CanopyCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CanopyTable), view.Canopy), GroundIds = groundIds, NoiseG = ng, NoiseV = nv, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = new BareCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CoverTable), view.Cover), WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Canopy = new CanopyCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CanopyTable), view.Canopy), GroundIds = groundIds, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = new BareCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CoverTable), view.Cover), WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
