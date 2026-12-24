@@ -22,7 +22,7 @@ public class FineGridTests
                 float ux = MathF.Cos(deg * MathF.PI / 180f), uz = MathF.Sin(deg * MathF.PI / 180f), drop = 2f * width * wallCm;
                 var h = new float[knots * knots];
                 for (int k = 0; k < h.Length; k++) h[k] = 200f + drop * Math.Clamp(0.5f + (uz * (k % knots - cx) - ux * (k / knots - cz)) / width, 0f, 1f);
-                var cells = new NearArrays(knots, wallCm, 0, 0, 0, 0, 0, 0, new float[1], 1, 0, 0, 1, h, null, null, null, null, Array.Empty<RiverPiece>(), null, Array.Empty<int>(), null, null, null, null, null);
+                var cells = new NearArrays(knots, wallCm, 0, 0, 0, 0, 0, 0, new float[1], 1, 0, 0, 1, h, null, null, null, null, Array.Empty<RiverPiece>(), null, Array.Empty<int>(), null, null, null, null, null, null);
                 foreach (float s in new[] { width / 6f, -width / 6f })
                 {
                     float lo = float.MaxValue, hi = float.MinValue;

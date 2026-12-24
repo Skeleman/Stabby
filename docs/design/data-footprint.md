@@ -147,8 +147,7 @@ Removed since the first measurement, at 2048 and 4096:
 | `GroundData.EditStart`, `EditItems` (native) | 0.52 | 0.66 | 0.76 |
 | `ObjectField.EditBins` (managed) | 0.52 | 0.66 | 0.76 |
 
-- Both are built from the same edits with the same world size, so they are the same arrays.
-- They can share the build: `Ground.Fill` can hand its arrays to `ObjectField`. That saves one build at load.
+- Both come from the same edits with the same world size, so they share one build: `Ground.Fill` copies its grid into the blob and hands it to `ObjectField`.
 - Sharing the memory needs an adapter from the blob to the managed reader, for 1.2 MB. Not worth it by itself.
 - The edits cost more: `Edits` (blob and managed) is 7.4 MB twice, and ObjectField filters it into two more lists of 5.3 MB each.
 

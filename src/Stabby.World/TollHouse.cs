@@ -258,7 +258,7 @@ namespace Stabby.World
                     var c = new ObjectInstance { Def = d, Variant = style, Size = size, X = x, Y = y, Z = z, Qw = qa, Qy = qb };
                     if (!TollPlot(c, out var plot)) continue;
                     PlotRange(null, plot, c, out float least, out float most);
-                    if (plot.Ay < least || plot.Ay > most + DoorSunkM || OnTreads(plot) || !LevelPlot(plot, RoadHalfM + PadRoadM, style, solid, new List<FeatureEdit>())) continue;
+                    if (plot.Ay < least || plot.Ay > most + DoorSunkM || OnTreads(plot) || !LevelPlot(plot, RoadHalfM + PadRoadM, style, solid, null)) continue;
                     c.Y = plot.Ay - pl.Sink * size;
                     o = c;
                     return true;

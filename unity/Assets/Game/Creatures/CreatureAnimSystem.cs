@@ -475,7 +475,7 @@ namespace Stabby.Game
 
                 float contact = 0.5f * sc.Stand;
                 var trunkAt = rootPos + math.mul(rootRot, new float3(0, 0, -0.5f * sc.Length + sc.Rear));
-                float shadow = c.Shadow ? 1 : 0;
+                float code = ObjectFade.Pack(c.Shadow ? 1 : 0, Ground.RoadCode(at.x, at.y));
                 float bend = Gpu && highOn && !lowOn && Hold.Rigid == 0 ? Detail.Crossfade(px, rig.SkinPx / q, 1.5f * rig.SkinPx / q) : 0;
                 if (bend > 0)
                 {
@@ -493,14 +493,14 @@ namespace Stabby.Game
                     if (tier == 0 ? !highOn : !lowOn) continue;
                     int b = tier * half;
                     float x = tier == 0 ? highX : lowX;
-                    Write(links[b], float4x4.TRS(trunkAt, rootRot, links[b].Scale), new float4(x, shadow, gy, contact), index, records, ref k);
+                    Write(links[b], float4x4.TRS(trunkAt, rootRot, links[b].Scale), new float4(x, code, gy, contact), index, records, ref k);
                     if (tier == 0 && bend > 0)
                     {
-                        Skinned(ref rig, ref fit, links, half, rootPos, rootRot, pos, rot, floor, bend, new float4(x, shadow, 0, contact), index, records, ref k);
+                        Skinned(ref rig, ref fit, links, half, rootPos, rootRot, pos, rot, floor, bend, new float4(x, code, 0, contact), index, records, ref k);
                         continue;
                     }
                     for (int s = 0; s < n && s + 1 < half; s++)
-                        Write(links[b + s + 1], float4x4.TRS(pos[s], rot[s], links[b + s + 1].Scale), new float4(x, shadow, floor[s], contact), index, records, ref k);
+                        Write(links[b + s + 1], float4x4.TRS(pos[s], rot[s], links[b + s + 1].Scale), new float4(x, code, floor[s], contact), index, records, ref k);
                 }
                 if (k > 0) Out.AddRangeNoResize(records.GetSubArray(0, k).AsReadOnlySpan());
             }
@@ -575,7 +575,7 @@ namespace Stabby.Game
                     records[k++] = new CreatureGpu
                     {
                         Bone = new float3x4(m.c0.xyz, m.c1.xyz, m.c2.xyz, m.c3.xyz),
-                        Fade = f, Fur = index, Group = 2 * link.Mesh + (f.y > 0.5f ? 1 : 0),
+                        Fade = f, Fur = index, Group = 2 * link.Mesh + ((int)f.y & 1),
                     };
                     return;
                 }

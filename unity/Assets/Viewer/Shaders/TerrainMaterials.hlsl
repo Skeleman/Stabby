@@ -30,6 +30,7 @@ SAMPLER(sampler_StabbyWallDetail);
 float4 _StabbyWall[3];
 
 static float tmGrass;
+static float tmLitter;
 static float3 tmCoat;
 
 bool TmP(uint b) { return ((uint)_StabbyTmProbe & b) != 0; }
@@ -776,12 +777,12 @@ float TmCoatF() { return OrgF(-2); }
 
 float3 TmCoatBump(float2 p, float fp) { return OrgFbm2(p, TmCoatF(), 1, 3, fp); }
 
-float GrassEdgeFade(float dr) { return smoothstep(1, 0, dr); }
+float GrassEdgeFade(float dr) { return smoothstep(1, 0.35, dr); }
 
 float3 TmSoilTone(float3 base)
 {
     float cold = 1 - smoothstep(0.22, 0.42, TmChroma(base));
-    float3 soil = lerp(base, float3(0.16, 0.11, 0.07), 0.5 * (1 - tmGA));
+    float3 soil = lerp(base, TmSoilRgb, 0.5 * (1 - tmGA));
     return lerp(soil, dot(soil, Luma) * float3(1.02, 1.0, 0.9), 0.5 * cold * (1 - tmGA));
 }
 
@@ -1412,6 +1413,20 @@ float TmGrowth(float hw, float j)
     return smoothstep(0.2, 0.7, hw + 0.2 * clamp(j, -1, 1));
 }
 
+float TmShore(float3 wp, float beach)
+{
+    return smoothstep(2.1, 0.9, wp.y + 0.15 * OrgLN2(wp.xz, 0.035, 19.3, step(wp.y, 3)).x) * beach;
+}
+
+float4 TmCoats(float4 k, float shore, float j)
+{
+    k.y += 1 - saturate(dot(k, 1));
+    k = saturate(k * (1 + 0.2 * (1 - shore) * float4(j, -j, j * 0.3, -j)));
+    k /= max(dot(k, 1), 1e-3);
+    k *= k * k;
+    return k / max(dot(k, 1), 1e-6);
+}
+
 float TmNearW(float fp)
 {
 #if defined(STABBY_TERRAIN_FAR)
@@ -1521,32 +1536,16 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     grassColor += gd.c;
     float3 coatColor = grassColor;
     TM_DBG(60, gd.c)
-    float sh = wp.y + 0.15 * OrgLN2(wp.xz, 0.035, 19.3, step(wp.y, 3)).x;
-    float shore = smoothstep(2.1, 0.9, sh) * lv.y;
+    float shore = TmShore(wp, lv.y);
     bool rt = TmP(65536);
-    float sb = 0;
-    [branch] if (rt)
-    {
-        float fq = OrgFade(1.7, fp) * (TmP(512) ? 0 : 1);
-        float ss = sh + 0.12 * fj * jn.x + 0.08 * OrgLN2(wa, 0.12, 29.7, OrgFade(0.12, fp)).x + 0.25 * fq * OrgLN2(wa, 1.7, 33.1, fq).x;
-        sb = smoothstep(3.4, 0.9, ss) * lv.y;
-        coatColor = lerp(coatColor, ToLinear(_StabbySand.rgb), smoothstep(3.8, 1.2, ss) * lv.y);
-    }
     coatColor = lerp(coatColor, TmSoilTone(coatColor), tmScar);
     tmCoat = coatColor;
     TM_DBG(4, coatColor)
     TM_DBG(54, coatColor)
     TM_DBG(5, tk.aaa)
     TM_DBG(52, tk.rgb)
-    float4 cw = gd.k;
-    float gm = 1 - saturate(dot(cw, 1));
-    cw.y += gm;
-    gd.fam.x += gm;
-    cw = saturate(cw * (1 + 0.2 * fj * (1 - shore) * float4(jn.x, -jn.x, jn.x * 0.3, -jn.x)));
-    cw /= max(dot(cw, 1), 1e-3);
-    cw *= cw * cw;
-    cw /= max(dot(cw, 1), 1e-6);
-    cw = lerp(cw, float4(0, 0, 1, 0), sb);
+    float4 cw = TmCoats(gd.k, shore, fj * jn.x);
+    gd.fam.x += 1 - saturate(dot(gd.k, 1));
     cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
     float gr = TmGrowth(hw, jn.x) * (1 - ug);
     cw.y += cw.x * (1 - gr);
@@ -1595,7 +1594,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float c = 1 - m;
     float up = max(saturate((sl - 0.3) / 0.25), tmVariant.x * (1 - tmScar)), tg = c * up * cw.x;
     float cr = dot(cw, _StabbyCoatRough);
-    cr += gd.a * (_StabbyGroundP[gd.i].z - cr) * (1 - sb);
+    cr += gd.a * (_StabbyGroundP[gd.i].z - cr);
     float cRough = c * (cr + 0.5 * _StabbyLook.w * br);
     float tone = 1;
     float4 grade = float4(1, 0, 0, 0);
@@ -1621,6 +1620,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     o.albedo = 0;
     o.grad = 0;
     tmGrass = tg;
+    tmLitter = c * up * gd.lit.x;
     float3 mr = 0, bank = 0;
     float lc = 0;
     float scr = 0;

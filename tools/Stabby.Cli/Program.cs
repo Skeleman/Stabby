@@ -27,6 +27,7 @@ switch (args.FirstOrDefault())
     case "geology": return GeologyRun();
     case "grid": return GridTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Opt("map", "")), biomes, materials).ReadyToPlace(objects, caves));
     case "creatures": return CreaturesRun();
+    case "town-map": return TownMapRun();
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
@@ -141,10 +142,13 @@ int LedgerRun()
 int CreaturesRun()
 {
     int bad = 0;
-    foreach (string map in Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", "2048")}.stabbymap").Split(','))
+    foreach (string map in Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", WorldConfig.GameSize.ToString(CultureInfo.InvariantCulture))}.stabbymap").Split(','))
         bad += CreatureCost.Run(map, biomes, materials, objects, caves, creatures, Console.WriteLine);
     return bad;
 }
+
+int TownMapRun() =>
+    TownMap.Run(Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", WorldConfig.GameSize.ToString(CultureInfo.InvariantCulture))}.stabbymap"), Opt("out", Path.Combine("out", "shots", "town-streets")), float.Parse(Opt("degrees", "12"), CultureInfo.InvariantCulture), biomes, materials, objects, caves, Console.WriteLine);
 
 int GeologyRun()
 {
@@ -261,7 +265,7 @@ int GeologyRun()
 int SectionsRun()
 {
     ulong seed = ulong.Parse(Opt("seed", "16"), CultureInfo.InvariantCulture);
-    var sizes = Opt("sizes", $"512,1024,{WorldConfig.GameSize}").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+    var sizes = Opt("sizes", "512,1024,2048").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
     var dir = Opt("out", Path.Combine("out", "sections", $"seed{seed}"));
     Directory.CreateDirectory(dir);
     var worlds = new GeneratedWorld[sizes.Length];
@@ -390,8 +394,8 @@ Checked Bake()
     long checkMs = sw.ElapsedMilliseconds;
     clock?.Stage("baked checks");
     sw.Restart();
-    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(sources));
-    File.WriteAllBytes(Path.Combine(outDir, MeshBake.FileName), meshBytes);
+    var meshPath = Path.Combine(outDir, MeshBake.FileName);
+    using (var s = File.Create(meshPath)) MeshBake.Write(s, MeshBake.CodeKey(sources), MeshBake.Build(MeshBake.Parts(objects), int.MaxValue), null);
     long meshMs = sw.ElapsedMilliseconds;
     clock?.Stage("object meshes");
     sw.Restart();
@@ -417,7 +421,7 @@ Checked Bake()
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
     clock?.Stage("compare");
     clock?.Print(Console.WriteLine);
-    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {new FileInfo(meshPath).Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
 }
 
 void Poi(GeneratedWorld w, string path, int scale)

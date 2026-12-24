@@ -282,7 +282,7 @@ namespace Stabby.World
             return d != -2 ? d : cutScreeDef = lib.Objects.FindIndex(o => o.Id == "cliff-scree");
         }
 
-        float EdgeSoil(in FeatureEdit e) => GeoFields.Of(w).SoilAt(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz));
+        float EdgeSoil(in FeatureEdit e) => GeoFields.SoilAt(w, 0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz));
 
         int[][] EdgeBins()
         {

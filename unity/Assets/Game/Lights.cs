@@ -11,8 +11,8 @@ namespace Stabby.Game
     public struct LightEmitter : IComponentData
     {
         public float3 Position, Color;
-        public float RangeM, Intensity, Importance, Flicker, FlickerHz, Phase, ConeDeg;
-        public bool Sky, Coreless;
+        public float RangeM, Intensity, Importance, Flicker, FlickerHz, Phase, ConeDeg, Dark;
+        public bool Sky, Coreless, Flame;
         public Detail.Thresholds Thresholds;
         public LightBudget.Slot Slot;
 
@@ -23,6 +23,7 @@ namespace Stabby.Game
             RangeM = rangeM,
             Intensity = intensity,
             Importance = kind.Importance,
+            Flame = kind.Flame,
             Thresholds = kind.Thresholds(),
             Slot = LightBudget.Slot.Fresh,
         };
@@ -34,7 +35,7 @@ namespace Stabby.Game
     {
         public LightBudget.Caps Caps;
         public LightBudget.Counts Counts;
-        public float Clock, Daylight;
+        public float Clock, Daylight, Sun;
         public bool Budgeted, Hidden;
     }
 
@@ -190,6 +191,7 @@ namespace Stabby.Game
                 View = view,
                 Budgeted = budget.Budgeted,
                 Daylight = budget.Daylight,
+                Sun = budget.Sun,
             }.Schedule(cache, 256, chain);
             running = new RankJob
             {
@@ -204,6 +206,7 @@ namespace Stabby.Game
                 Dt = scheduledAt < 0.0 ? SystemAPI.Time.DeltaTime : (float)(now - scheduledAt),
                 Clock = budget.Clock,
                 Daylight = budget.Daylight,
+                Sun = budget.Sun,
             }.Schedule(chain);
             scheduled = true;
             scheduledAt = now;
@@ -273,7 +276,7 @@ namespace Stabby.Game
             public NativeArray<LightEmitter> Items;
             public DetailView View;
             public bool Budgeted;
-            public float Daylight;
+            public float Daylight, Sun;
 
             public void Execute(int i)
             {
@@ -283,6 +286,7 @@ namespace Stabby.Game
                 s.Importance = e.Sky ? e.Importance * Daylight : e.Importance;
                 s.Decision = View.Decide(Detail.Rule.LightOnly(e.Thresholds), e.RangeM, e.Position, s.Decision);
                 s.Wanted = (byte)s.Decision.Light;
+                if (e.Flame) LightBudget.Fade(ref s, LightBudget.Flame(Sun, e.Dark));
                 if (!Budgeted)
                 {
                     s.Previous = s.Target = s.Tier = Detail.LightShadowed;
@@ -305,7 +309,7 @@ namespace Stabby.Game
             public DetailView View;
             public LightBudget.Caps Caps;
             public bool Budgeted;
-            public float Dt, Clock, Daylight;
+            public float Dt, Clock, Daylight, Sun;
 
             public void Execute()
             {
@@ -324,17 +328,19 @@ namespace Stabby.Game
                     var s = e.Slot;
                     if ((s.Shadow > 0f && s.Shadow < 1f) || (s.Real > 0f && s.Real < 1f) || (s.Glow > 0f && s.Glow < 1f)) r.Fading = true;
                     if (e.Sky) e.Intensity *= Daylight;
+                    float flicker = e.Gain(Clock), core = e.Intensity * flicker;
+                    if (e.Flame) e.Intensity *= LightBudget.Flame(Sun, e.Dark);
                     if (s.Real > 0f)
                     {
                         Out.Add(e);
                         r.Real++;
                         if (s.Shadow > 0f) r.Shadowed++;
                     }
-                    float intensity = e.Intensity * e.Gain(Clock);
+                    float intensity = e.Intensity * flicker;
                     if (!e.Coreless)
                     {
                         float px = View.ScreenSize(CoreM, e.Position), grow = px < CorePixels ? CorePixels / math.max(px, 1e-4f) : 1f;
-                        Glows.AddNoResize(new LightGlow { PosSize = new float4(e.Position, CoreM * grow), Color = new float4(e.Color, CoreGain * intensity / math.sqrt(grow)) });
+                        Glows.AddNoResize(new LightGlow { PosSize = new float4(e.Position, CoreM * grow), Color = new float4(e.Color, CoreGain * core / math.sqrt(grow)) });
                         r.Cores++;
                     }
                     float beam = math.max(s.RealWeight, s.GlowWeight) * Daylight;

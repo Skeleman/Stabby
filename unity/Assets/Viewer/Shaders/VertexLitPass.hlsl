@@ -225,6 +225,7 @@ half4 frag(Varyings i) : SV_Target
         m.albedo = a * (1 - 0.1 * crack);
         tmRough = lerp(lerp(tmRough, _StabbySinterB.w, crust), 0.2, 0.7 * outlet);
         tmGrass *= 1 - bleach;
+        tmLitter *= 1 - bleach;
         n = normalize(n - grad);
     }
     [branch] if (i.sinter < -0.01)
@@ -267,6 +268,7 @@ half4 frag(Varyings i) : SV_Target
         m.albedo = lerp(m.albedo, a, cover);
         tmRough = lerp(tmRough, lerp(0.8, _StabbyPeatWet.w, wet), cover);
         tmGrass *= 1 - cover;
+        tmLitter *= 1 - cover;
         n = normalize(n - grad * cover);
     }
     [branch] if (i.peat.x > 0.01 && i.peat.y > 0.5)
@@ -321,7 +323,7 @@ half4 frag(Varyings i) : SV_Target
         float worn = 0, rough;
         [branch] if (pat < 0.5)
         {
-            worn = saturate(1.5 * tmGrass);
+            worn = TmTreadWorn(tmGrass, tmLitter);
             cover = lerp(cover, smoothstep(0.35, 0.75, cover + 0.3 * fine.x + 0.2 * wear.x), worn);
             rough = tmRough - 0.1 - 0.04 * cw;
             float2 tq = float2(dot(i.xz, along) * 0.35, dot(i.xz, n2) * 1.8);

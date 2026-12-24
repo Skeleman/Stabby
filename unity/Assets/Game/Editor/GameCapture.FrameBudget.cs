@@ -17,7 +17,7 @@ namespace Stabby.Game.Editor
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
-        static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
+        static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "leafcards" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "detailfoliage", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "lookup", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
@@ -71,6 +71,7 @@ namespace Stabby.Game.Editor
             var cases = new List<(float quads, int lines)>();
             float meshQuads = mesh?.QuadPixels ?? 0;
             int askedLines = BudgetH;
+            DetailView.ToolLines = BudgetH;
             string caseText = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_QUADS");
             if (!string.IsNullOrEmpty(caseText))
             {
@@ -172,6 +173,7 @@ namespace Stabby.Game.Editor
                 if (v == 5 && poses.Count == 0) PrecipSystem.PinnedCover = 0.45f;
             }
             BudgetH = askedLines;
+            DetailView.ToolLines = ShotLines;
             if (mesh != null) mesh.QuadPixels = meshQuads;
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
@@ -223,6 +225,7 @@ namespace Stabby.Game.Editor
         {
             mesh.QuadPixels = at.quads;
             BudgetH = at.lines;
+            DetailView.ToolLines = BudgetH;
             cam.fieldOfView = BudgetFov + BudgetFovNudge;
             for (var w = Settle(8); w.MoveNext();) yield return null;
             cam.fieldOfView = BudgetFov;
@@ -418,10 +421,6 @@ namespace Stabby.Game.Editor
                 case "lichen": Shader.SetGlobalFloat("_StabbyFoliageLichenOff", f); break;
                 case "leafdetail": Shader.SetGlobalFloat("_StabbyFoliageLeafDetailOff", f); break;
                 case "leafcards": Shader.SetGlobalFloat("_StabbyFoliageLeafOff", f); break;
-                case "a2m":
-                    foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
-                        if (m.shader != null && m.shader.name == "Stabby/Foliage") m.SetFloat("_A2M", off ? 0 : 1);
-                    break;
                 case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
                 case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;

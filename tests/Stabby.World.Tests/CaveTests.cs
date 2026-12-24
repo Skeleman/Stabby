@@ -10,7 +10,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 {
     public sealed class Samples
     {
-        public Samples() => _ = (Mini.Halls.All, Mini.HotCaves.All);
+        public Samples() => _ = (Mini.Halls.All, Mini.HotCaves.All, Mini.ReferenceHalls.All, Mini.ReferenceHotCaves.All);
     }
 
     readonly ITestOutputHelper output;
@@ -34,7 +34,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         throw new Xunit.Sdk.XunitException("no crystal");
     }
 
-    static readonly Lazy<TestWorlds.Placed> Branched = new(() => Sandbox.Tunnels(chambers: true).Place);
+    static readonly Lazy<TestWorlds.Placed> Branched = new(() => Sandbox.Tunnels(chambers: true, rock: (RockKind.Limestone, 200f, 180f, 110f)).Place);
     static readonly Lazy<TestWorlds.Placed> Bridged = new(() => Sandbox.Hall().Place);
     static readonly Lazy<TestWorlds.Placed> Sunk = new(() => Sandbox.Sink(seed: 4).Place);
     static readonly Lazy<TestWorlds.Placed> Sprung = new(() => Enumerable.Range(1, 16).Select(k => Sandbox.Spring(seed: (ulong)k).Place)
@@ -59,10 +59,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SeedsGrowEveryClassAndPass()
     {
-        var worlds = Mini.Each(Mini.Halls, Mini.HotCaves).ToArray();
+        var worlds = Mini.Each(Mini.ReferenceHalls, Mini.ReferenceHotCaves).ToArray();
         var seen = worlds.SelectMany(x => x.Place.Graphs).Select(g => g.Class).ToHashSet();
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var s = Mini.Halls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
+        var s = Mini.ReferenceHalls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
         Assert.Empty(Check(s, s.Edits, s.Graphs));
         Assert.All(s.Graphs.Where(g => g.Class == "hall"), g => Assert.True(g.Nodes.Count(n => n.Entrance) >= 2));
         var e = new List<string>();
@@ -89,7 +89,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var s = Mini.HotCaves.With("a labyrinth", p => p.Graphs.Any(g => g.Class == "labyrinth"));
         var g = s.Graphs.First(x => x.Class == "labyrinth");
-        var reach = CaveLight.Distances(s.Edits, s.Graphs);
+        var reach = CaveLight.Distances(s.Edits, s.Graphs, s.W.Objects, s.Sites);
         float cm = s.W.Config.CellMeters, far = 0f, r = 0f;
         bool mouth = false;
         for (int q = 0; q < s.Edits.Length; q++)
@@ -102,6 +102,29 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         }
         Assert.True(mouth);
         Assert.True(far > 4f * r, $"deepest point {far:F0} m from a mouth, tunnel R {r:F0} m");
+
+        var d = Mini.Main.With("a dungeon linked to a cave", p => p.Graphs.Any(DungeonLinks.IsLink));
+        var bare = (FeatureEdit[])d.Edits.Clone();
+        for (int q = 0; q < bare.Length; q++)
+            if (bare[q].VaultCarve) bare[q] = default;
+        float[] own = CaveLight.Distances(d.Edits, null, d.W.Objects, d.Sites), all = CaveLight.Distances(d.Edits, d.Graphs, d.W.Objects, d.Sites), old = CaveLight.Distances(bare, d.Graphs, d.W.Objects, d.Sites);
+        int mouths = 0;
+        for (int q = 0; q < d.Edits.Length; q++)
+        {
+            var e = d.Edits[q];
+            if (!e.VaultCarve)
+            {
+                Assert.Equal(BitConverter.SingleToInt32Bits(old[2 * q]), BitConverter.SingleToInt32Bits(all[2 * q]));
+                Assert.Equal(BitConverter.SingleToInt32Bits(old[2 * q + 1]), BitConverter.SingleToInt32Bits(all[2 * q + 1]));
+                continue;
+            }
+            Assert.True(CaveLight.Lit(e) && all[2 * q] <= own[2 * q] && all[2 * q + 1] <= own[2 * q + 1]);
+            Assert.True(Math.Max(own[2 * q], own[2 * q + 1]) < CaveLight.Unlit, $"vault at {e.Ax:F0},{e.Ay:F0},{e.Az:F0} has no way to its portal");
+            if (Math.Min(own[2 * q], own[2 * q + 1]) == 0f) { mouths++; continue; }
+            double lit = Math.Exp(-0.5f * (own[2 * q] + own[2 * q + 1]) / CaveLight.Fall(e));
+            Assert.True(lit < 0.5, $"vault at {e.Ax:F0},{e.Ay:F0},{e.Az:F0} past the portal room keeps {lit:F2} of the daylight at its middle");
+        }
+        Assert.Equal(d.Sites.Count(o => ObjectField.IsDungeon(d.W.Objects, o)), mouths);
     }
 
     [Fact]
@@ -325,7 +348,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        foreach (var s in Mini.Halls.All.Append(Mini.Halls.At(6)))
+        foreach (var s in Mini.ReferenceHalls.All.Append(Mini.ReferenceHalls.At(6)))
         {
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
             brooks += all.Length;

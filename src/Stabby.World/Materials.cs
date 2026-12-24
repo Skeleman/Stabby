@@ -310,7 +310,8 @@ namespace Stabby.World
 
         public const byte NoGround = 255;
         public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f;
-        public const int MaxGround = 64;
+        public const int MaxGround = 64, GroundWarpFlag = 64;
+        public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
 
         public static byte[] GroundIndices(GeneratedWorld w)
@@ -413,7 +414,45 @@ namespace Stabby.World
             StackGround(w, edits, ids);
             var levels = new List<byte[]> { ids };
             for (int m = n; levels.Count <= mips && m > 1; m /= 2) levels.Add(GroundMip(levels[levels.Count - 1], m));
+            var table = w.Materials?.GroundTable() ?? new List<LibraryMaterial>();
+            for (int l = 0; l < levels.Count; l++) FlagWarp(levels[l], n >> l, w.Config.CellMeters * (1 << l), table);
             return levels.ToArray();
+        }
+
+        public static byte GroundKind(byte code) => (code & MaxGround - 1) == MaxGround - 1 ? NoGround : (byte)(code & MaxGround - 1);
+
+        public static void FlagWarp(byte[] ids, int n, float cellM, List<LibraryMaterial> table)
+        {
+            int reach = 1 + (int)(GroundWarpM / cellM), words = (n + 63) / 64;
+            var warps = new bool[NoGround + 1];
+            for (int k = 0; k < table.Count; k++) warps[k] = table[k].Ground.Warp > 0;
+            var near = new ulong[words * n];
+            Workers.For(0, n, y =>
+            {
+                int row = y * words;
+                for (int x = 0, i = y * n; x < n; x++, i++)
+                    if (warps[ids[i]]) near[row + x / 64] |= 1UL << x;
+                ulong before = 0, own = near[row];
+                for (int k = 0; k < words; k++)
+                {
+                    ulong after = k + 1 < words ? near[row + k + 1] : 0, wide = own;
+                    if ((before | own | after) != 0)
+                        for (int s = 1; s <= reach; s++) wide |= own << s | own >> s | before >> 64 - s | after << 64 - s;
+                    near[row + k] = wide;
+                    (before, own) = (own, after);
+                }
+            });
+            Workers.For(0, n, y =>
+            {
+                int first = Math.Max(0, y - reach), last = Math.Min(n - 1, y + reach);
+                for (int k = 0; k < words; k++)
+                {
+                    ulong flags = 0;
+                    for (int v = first; v <= last; v++) flags |= near[v * words + k];
+                    for (int x = 64 * k, end = Math.Min(n, x + 64), i = y * n + x; x < end; x++, i++)
+                        ids[i] = (byte)(ids[i] & MaxGround - 1 | (int)(flags >> x & 1) * GroundWarpFlag);
+                }
+            });
         }
 
         static byte[] GroundMip(byte[] ids, int n)
@@ -601,6 +640,43 @@ namespace Stabby.World
         public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3, 3, 2 };
         public const int KitColors = 55;
         public Dictionary<string, List<string>> Kit = new Dictionary<string, List<string>>();
+        public float KitLightnessCap;
+
+        static int[] KitBody(int slot) => slot == Structures.Timber ? new[] { 4 } : slot == Structures.Thatch ? new[] { 0, 1 } : new[] { 0 };
+
+        public void KitContrast(int style, LibraryMaterial stone, string where, List<string> errors)
+        {
+            var body = new List<LibraryMaterial>();
+            foreach (int slot in Structures.StyleKit(style))
+            {
+                if (slot == Structures.Stone) { if (stone != null) body.Add(stone); continue; }
+                if (Kit == null || !Kit.TryGetValue(KitNames[slot - 1], out var ids) || ids == null) continue;
+                foreach (int i in KitBody(slot))
+                    if (i < ids.Count && Find(ids[i]) is LibraryMaterial m) body.Add(m);
+            }
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            for (int a = 0; a < body.Count; a++)
+                for (int b = a + 1; b < body.Count; b++)
+                {
+                    if (stone != null && body[a] != stone && body[b] != stone) continue;
+                    double la = WorldChecks.Lab(body[a].Color)[0], lb = WorldChecks.Lab(body[b].Color)[0];
+                    if (Math.Abs(la - lb) > KitLightnessCap)
+                        errors.Add($"{where}: {body[a].Id} (L* {la.ToString("0.0", inv)}) and {body[b].Id} (L* {lb.ToString("0.0", inv)}) meet on one building and differ by more than kitLightnessCap {KitLightnessCap.ToString("0.#", inv)}");
+                }
+        }
+
+        public void StoneContrast(int shape, int variants, LibraryMaterial stone, string where, List<string> errors)
+        {
+            if (stone == null) return;
+            var seen = new bool[Structures.Styles];
+            for (int v = 0; v < variants; v++)
+            {
+                int s = Structures.StyleOf(shape, v);
+                if (s < 0 || s >= Structures.Styles || seen[s]) continue;
+                seen[s] = true;
+                KitContrast(s, stone, where + " in style " + Structures.StyleIds[s], errors);
+            }
+        }
 
         public List<LibraryMaterial> GroundTable()
         {
@@ -796,7 +872,7 @@ namespace Stabby.World
                     if (!(gp.Repose >= 0.5f && gp.Repose <= 1f)) errors.Add($"materials {m.Id}: ground.repose {gp.Repose} outside 0.5..1");
                 }
             }
-            if (lib.GroundTable().Count > SurfaceDetail.MaxGround) errors.Add($"materials: {lib.GroundTable().Count} ground profiles, max {SurfaceDetail.MaxGround}");
+            if (lib.GroundTable().Count >= SurfaceDetail.MaxGround) errors.Add($"materials: {lib.GroundTable().Count} ground profiles, max {SurfaceDetail.MaxGround - 1}");
             foreach (var id in RockKindIds)
             {
                 if (!names.Contains(id)) { errors.Add($"materials: rock kind '{id}' required"); continue; }
@@ -817,6 +893,9 @@ namespace Stabby.World
             if (lib.Kit != null)
                 foreach (var key in lib.Kit.Keys)
                     if (Array.IndexOf(KitNames, key) < 0) errors.Add($"kit: unknown kit material '{key}'");
+            if (!(lib.KitLightnessCap > 0 && lib.KitLightnessCap <= 100)) errors.Add("kitLightnessCap must be above 0 and at most 100");
+            else
+                for (int s = 0; s < Structures.Styles; s++) lib.KitContrast(s, null, "kit style " + Structures.StyleIds[s], errors);
             if (!(lib.OffsetAmplitudeM >= 0)) errors.Add("offsetAmplitudeM must be >= 0");
             if (!(lib.OffsetWavelengthM > 0)) errors.Add("offsetWavelengthM must be > 0");
             if (!(lib.TiltPerKm >= 0)) errors.Add("tiltPerKm must be >= 0");

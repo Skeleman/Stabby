@@ -69,7 +69,12 @@ public class DetailTests
     {
         float invTan = 1f / (2f * MathF.Tan(MathF.PI / 6f));
         Assert.Equal(2f * 3f * invTan / 0.006f, Detail.SimulationReach(2f * 3f, 0.006f * Detail.ReferenceLines), 2);
-        Assert.Equal(0.01f * 2f * MathF.Tan(MathF.PI / 6f), new TerrainViewDef().Allowed(Detail.ReferencePixelsPerMetre, 1f), 5);
+        var view = new TerrainViewDef();
+        Assert.Equal(0.01f * 2f * MathF.Tan(MathF.PI / 6f), view.Allowed(Detail.ReferencePixelsPerMetre, 1f), 5);
+        Assert.Equal(0, view.HomeLevel(NearField.NodeStep(1), view.QuadPixels, 8));
+        Assert.Equal(3, view.HomeLevel(NearField.NodeStep(4), view.QuadPixels, 8));
+        Assert.Equal(4, view.HomeLevel(NearField.NodeStep(4) + 1f, view.QuadPixels, 8));
+        Assert.Equal(8, view.HomeLevel(1e6f, view.QuadPixels, 8));
         var grass = new GrassDef();
         Assert.Equal(5f, grass.ReachAt(grass.NearPixels, Detail.ReferencePixelsPerMetre), 1);
         Assert.Equal(10f, grass.ReachAt(grass.Lod1Pixels, Detail.ReferencePixelsPerMetre), 1);
@@ -85,6 +90,10 @@ public class DetailTests
         Assert.Equal(1.5f, high.ScaleAt(2160f), 4);
         Assert.Equal(1f, new QualityLevel { Scale = 1f }.ScaleAt(2160f));
         Assert.Equal(0.5f, new QualityLevel { Scale = 0.5f }.ScaleAt(2160f));
+        Assert.Equal(26, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(1080f, 1f, high.ScaleAt(1080f))));
+        Assert.Equal(63, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(2160f, 1f, high.ScaleAt(2160f))));
+        Assert.Equal(48, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(1080f, 1f, 1f)));
+        Assert.Equal(59, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(1080f, 0.75f, 0.6f)));
     }
 
     [Fact]

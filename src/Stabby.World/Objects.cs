@@ -266,14 +266,20 @@ namespace Stabby.World
 
         public ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib) : this(w, detail, edits, lib, false) => builder = new Settler(this);
 
-        ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, bool natural)
+        public ObjectField(GeneratedWorld w, TerrainDetail detail, EditGrid bins, ObjectLibrary lib, ObjectInstance[] discoveries, PartShapes shapes) : this(w, detail, bins.Edits, lib, false, bins, shapes)
+        {
+            builder = new Settler(this);
+            this.discoveries = discoveries;
+        }
+
+        ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, bool natural, EditGrid bins = null, PartShapes shapes = null)
         {
             Fallbacks.Enter("field");
             this.natural = natural;
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
-            this.edits = Array.FindAll(solid, e => !e.Link);
+            this.edits = Array.FindAll(solid, e => PoolLattice.Shapes(e));
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
             rstep = w.Config.ReferenceStride; rn = w.Config.ReferenceLayout.M; rcm = w.Config.ReferenceCellMeters;
             IndexBenches(Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve));
@@ -308,7 +314,7 @@ namespace Stabby.World
             keyOf = new int[defs];
             for (int d = 0; d < defs; d++) keyOf[d] = lib.Objects[d].Key;
             Fallbacks.Enter("field/part shapes");
-            shapes = PartShapes.Of(lib);
+            this.shapes = shapes ?? PartShapes.Of(lib);
             Fallbacks.Leave("field/part shapes");
             seats = new float[defs][];
             rooted = new bool[defs];
@@ -351,7 +357,7 @@ namespace Stabby.World
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 if (def.Placement.Discovery > 0) siteFits[def.Placement.Discovery] = def.Placement.SiteFit;
-                seats[d] = Seats(def);
+                seats[d] = Seats(def, this.shapes.Seats[d]);
                 canopy[d] = def.Parts.Exists(p => ObjectPart.IsCanopy(p.Shape));
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
@@ -364,7 +370,7 @@ namespace Stabby.World
             BankIndex(detail, lib, across, ChunkMeters, out bankSite, out bankStart, out bankItems);
             Fallbacks.Leave("field/bank index");
             Fallbacks.Enter("field/edit grid");
-            EditBins = new EditGrid(edits ?? Array.Empty<FeatureEdit>(), worldM);
+            EditBins = bins ?? new EditGrid(edits ?? Array.Empty<FeatureEdit>(), worldM);
             Fallbacks.Leave("field/edit grid");
             Fallbacks.Enter("field/river grid");
             Rivers = new RiverGrid(w.Water, cm, worldM);
@@ -461,9 +467,29 @@ namespace Stabby.World
         public float ChunkMeters => objectTile * cm;
         public float SpawnTileLeast => 0.5f * rcm;
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
-        public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);
+        public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, footprint[o.Def], o, list);
         public void LushOf(ObjectInstance o, List<ObjectColumn> list) => AddLush(lib, shapes, o, list);
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);
+
+        public void RoofsNear(float x0, float z0, float x1, float z1, List<ObjectInstance> scratch, List<Roof> roofs)
+        {
+            roofs.Clear();
+            float size = ChunkMeters;
+            int cx1 = Math.Min(across - 1, (int)Math.Floor(x1 / size)), cz1 = Math.Min(across - 1, (int)Math.Floor(z1 / size));
+            for (int cz = Math.Max(0, (int)Math.Floor(z0 / size)); cz <= cz1; cz++)
+                for (int cx = Math.Max(0, (int)Math.Floor(x0 / size)); cx <= cx1; cx++)
+                {
+                    SolidInto(cx, cz, scratch);
+                    foreach (var o in scratch)
+                    {
+                        if (o.Def < 0 || o.Def >= lib.Objects.Count || o.X < x0 || o.X > x1 || o.Z < z0 || o.Z > z1 || !AnySolid(o.Def)) continue;
+                        var def = lib.Objects[o.Def];
+                        var t = Shelter.Template(def, Math.Min(Math.Max(o.Variant, 0), Math.Max(1, def.Variants) - 1), shapes.Roofs[o.Def]);
+                        if (t.Valid) roofs.Add(Shelter.Place(t, o));
+                    }
+                }
+        }
+
         public void PartContactsOf(ObjectInstance o, int part, List<ObjectColumn> list) => AddPart(lib, shapes, o, part, list, true);
 
         public int ChunkComputes => chunkComputes;
@@ -1104,14 +1130,15 @@ namespace Stabby.World
             return true;
         }
 
-        public static float[] Seats(ObjectDef def)
+        public static float[] Seats(ObjectDef def, float[][] outlines = null)
         {
             List<float> pts = null;
-            foreach (var p in def.Parts)
+            for (int pi = 0; pi < def.Parts.Count; pi++)
             {
+                var p = def.Parts[pi];
                 if (!ObjectPart.IsStructure(p.Shape) || ObjectPart.IsMine(p.Shape) || ObjectPart.OverWater(p.Shape) || p.Shape == ObjectPart.PadWork || p.Shape == ObjectPart.RoadStair || p.Shape == ObjectPart.GradeStep) continue;
                 pts = pts ?? new List<float>();
-                var seat = Structures.Seat(p.Shape);
+                var seat = outlines == null ? Structures.Seat(p.Shape) : outlines[pi];
                 for (int k = 0; k < seat.Length; k += 2) { pts.Add(p.OffsetX + seat[k] * p.ScaleX); pts.Add(p.OffsetZ + seat[k + 1] * p.ScaleZ); }
             }
             return pts?.ToArray();
@@ -1227,10 +1254,40 @@ namespace Stabby.World
                 if (lib.PartSolid(def, def.Parts[pi])) AddPart(lib, shapes, o, pi, list, false);
         }
 
-        public static void AddContacts(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, List<ObjectColumn> list)
+        public static void AddContacts(ObjectLibrary lib, PartShapes shapes, float footprint, ObjectInstance o, List<ObjectColumn> list)
         {
             var def = lib.Objects[o.Def];
-            for (int pi = 0; pi < def.Parts.Count; pi++) AddPart(lib, shapes, o, pi, list, true);
+            for (int pi = 0; pi < def.Parts.Count; pi++)
+            {
+                int k = list.Count;
+                AddPart(lib, shapes, o, pi, list, true);
+                if (def.Parts[pi].Shape != ObjectPart.Rock) continue;
+                while (k < list.Count)
+                {
+                    var c = RockOutline(def.Placement, footprint, o, list[k]);
+                    if (c.R > 0f) list[k++] = c;
+                    else list.RemoveAt(k);
+                }
+            }
+        }
+
+        const float RockWaist = 0.3f;
+
+        public static ObjectColumn RockOutline(ObjectPlacement pl, float footprint, ObjectInstance o, ObjectColumn c)
+        {
+            Rotate(o, 0, 1, 0, out float ux, out float uy, out float uz);
+            float tall = c.Top - c.Bottom, half = (1f - RockWaist) * tall;
+            if (uy < 0.3f || half <= 0f) return c;
+            ux /= uy;
+            uz /= uy;
+            float align = pl.AlignToSlope, sx = align > 0f ? -ux / align : 0f, sz = align > 0f ? -uz / align : 0f;
+            float ground = o.Y + pl.Sink * o.Size + (float)Math.Sqrt(sx * sx + sz * sz) * footprint * o.Size * 0.5f * (1f - align) + sx * (c.X - o.X) + sz * (c.Z - o.Z);
+            float a = Math.Max(-RockWaist / (1f - RockWaist), (ground - c.Bottom - RockWaist * tall) / half);
+            float bx = (sx + ux) * c.R / half, bz = (sz + uz) * c.R / half, q = 1f + bx * bx + bz * bz;
+            c.X -= c.R * a * bx / q;
+            c.Z -= c.R * a * bz / q;
+            c.R *= (float)Math.Sqrt(Math.Max(0f, 1f - a * a / q));
+            return c;
         }
 
         public const float ContactReach = 0.35f, ContactReachPerM = 0.1f;
@@ -1419,7 +1476,7 @@ namespace Stabby.World
                 else
                 {
                     Rotate(o, p.OffsetX * o.Size, p.OffsetY * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    float rad = ObjectPart.IsFoliage(p.Shape) ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size : 0.5f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size * 0.85f;
+                    float rad = ObjectPart.IsFoliage(p.Shape) ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size : 0.5f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size * (contact ? 1f : 0.85f);
                     Rotate(o, 0, 1, 0, out _, out float up, out _);
                     float foot = cy + o.Y;
                     list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = up < 0 ? foot - tall : foot, Top = up < 0 ? foot : foot + tall });
@@ -1442,55 +1499,93 @@ namespace Stabby.World
         }
     }
 
+    public sealed class PartShape
+    {
+        public readonly float Height = 1f;
+        public readonly float[] Seat;
+        public readonly ObjectColumn[] Columns, Contacts, Grounds, Lush;
+        public readonly StructureLight[] Lights;
+        public readonly RoofTemplate Roof;
+
+        public PartShape(int shape, ulong key)
+        {
+            if (shape == ObjectPart.Rock) Height = ObjectMeshes.RockHeight(key);
+            if (!ObjectPart.IsStructure(shape)) return;
+            var l = Structures.Layout(shape, key);
+            var grounds = new List<ObjectColumn>();
+            Structures.GroundPoints(shape, l, grounds);
+            Seat = Structures.Seat(shape);
+            Columns = l.Columns.ToArray();
+            Contacts = l.Contacts.ToArray();
+            Grounds = grounds.ToArray();
+            if (l.Lush.Count > 0) Lush = l.Lush.ToArray();
+            if (l.Lights.Count > 0) Lights = l.Lights.ToArray();
+            Roof = l.Roof;
+        }
+
+        internal PartShape(GroundBake.In i)
+        {
+            Height = i.Float();
+            Seat = i.Raw<float>();
+            Columns = i.Raw<ObjectColumn>(); Contacts = i.Raw<ObjectColumn>(); Grounds = i.Raw<ObjectColumn>(); Lush = i.Raw<ObjectColumn>();
+            Lights = i.Raw<StructureLight>();
+            if (i.Bool()) Roof = new RoofTemplate { OffsetX = i.Float(), OffsetZ = i.Float(), Hx = i.Float(), Hz = i.Float(), Y = i.Float(), Round = i.Bool(), Valid = true };
+        }
+
+        internal void Write(GroundBake.Out o)
+        {
+            o.Float(Height);
+            o.Raw(Seat);
+            o.Raw(Columns); o.Raw(Contacts); o.Raw(Grounds); o.Raw(Lush);
+            o.Raw(Lights);
+            o.Bool(Roof.Valid);
+            if (Roof.Valid) { o.Float(Roof.OffsetX); o.Float(Roof.OffsetZ); o.Float(Roof.Hx); o.Float(Roof.Hz); o.Float(Roof.Y); o.Bool(Roof.Round); }
+        }
+    }
+
     public sealed class PartShapes
     {
-        public float[][][] Heights;
+        public float[][][] Heights, Seats;
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
+        public RoofTemplate[][][] Roofs;
 
-        public static PartShapes Of(ObjectLibrary lib)
+        public static PartShapes Of(ObjectLibrary lib) => Of(lib, (part, key) => new PartShape(part.Shape, key));
+
+        public static PartShapes Of(ObjectLibrary lib, Func<ObjectPart, ulong, PartShape> of)
         {
             int n = lib.Objects.Count;
-            var s = new PartShapes { Heights = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][] };
+            var s = new PartShapes { Heights = new float[n][][], Seats = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][], Roofs = new RoofTemplate[n][][] };
             for (int d = 0; d < n; d++)
             {
                 var def = lib.Objects[d];
                 s.Heights[d] = new float[def.Parts.Count][];
+                s.Seats[d] = new float[def.Parts.Count][];
                 s.Columns[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Contacts[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lush[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Grounds[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lights[d] = new StructureLight[def.Parts.Count][][];
+                s.Roofs[d] = new RoofTemplate[def.Parts.Count][];
                 for (int p = 0; p < def.Parts.Count; p++)
                 {
-                    int shape = def.Parts[p].Shape;
                     s.Heights[d][p] = new float[def.Variants];
-                    bool built = ObjectPart.IsStructure(shape);
-                    if (built)
-                    {
-                        s.Columns[d][p] = new ObjectColumn[def.Variants][];
-                        s.Contacts[d][p] = new ObjectColumn[def.Variants][];
-                        s.Grounds[d][p] = new ObjectColumn[def.Variants][];
-                    }
                     for (int v = 0; v < def.Variants; v++)
                     {
-                        ulong k = ObjectMeshes.Key(def.Id, p, v);
-                        s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : 1f;
-                        if (!built) continue;
-                        var l = Structures.Layout(shape, k);
-                        s.Columns[d][p][v] = l.Columns.ToArray();
-                        s.Contacts[d][p][v] = l.Contacts.ToArray();
-                        var grounds = new List<ObjectColumn>();
-                        Structures.GroundPoints(shape, l, grounds);
-                        s.Grounds[d][p][v] = grounds.ToArray();
-                        if (l.Lights.Count > 0)
+                        var shape = of(def.Parts[p], ObjectMeshes.Key(def.Id, p, v));
+                        s.Heights[d][p][v] = shape.Height;
+                        s.Seats[d][p] = shape.Seat;
+                        Keep(ref s.Columns[d][p], shape.Columns);
+                        Keep(ref s.Contacts[d][p], shape.Contacts);
+                        Keep(ref s.Grounds[d][p], shape.Grounds);
+                        Keep(ref s.Lush[d][p], shape.Lush);
+                        Keep(ref s.Lights[d][p], shape.Lights);
+                        if (ObjectPart.IsStructure(def.Parts[p].Shape)) (s.Roofs[d][p] ??= new RoofTemplate[def.Variants])[v] = shape.Roof;
+
+                        void Keep<T>(ref T[][] all, T[] one)
                         {
-                            if (s.Lights[d][p] == null) s.Lights[d][p] = new StructureLight[def.Variants][];
-                            s.Lights[d][p][v] = l.Lights.ToArray();
+                            if (one != null) (all ??= new T[def.Variants][])[v] = one;
                         }
-                        if (l.Lush.Count == 0) continue;
-                        if (s.Lush[d][p] == null) s.Lush[d][p] = new ObjectColumn[def.Variants][];
-                        s.Lush[d][p][v] = l.Lush.ToArray();
                     }
                 }
             }

@@ -1,26 +1,143 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 
 namespace Stabby.World
 {
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct PoolRecord
+    {
+        public const short LeaksBit = 1, DryBit = 2;
+        public ulong Owner;
+        public short Part, Kind, Liquid, Flags;
+        public float X, Z, Reach, Level, Edge, Bottom, Top, Steam;
+
+        public bool Leaks => (Flags & LeaksBit) != 0;
+        public bool Dry => (Flags & DryBit) != 0;
+    }
+
     public sealed class LiquidPool
     {
-        public float X, Z, Reach, Designed, Level, Rim, Floor;
-        public int Kind, Liquid, I0, J0, Nx, Nz, Centre, WetCount;
+        public float X, Z, Reach, Designed, Level, Rim, Floor, Bottom, Top, Steam;
+        public ulong Owner;
+        public int Part, Kind, Liquid, I0, J0, Nx, Nz, Centre, WetCount;
         public bool Leaks;
         public float[] Ground;
         public bool[] Wet;
 
         public float NodeX(int i) => (I0 + i) * ObjectField.PoolStepM;
         public float NodeZ(int j) => (J0 + j) * ObjectField.PoolStepM;
+
+        public PoolRecord Record()
+        {
+            float edge = 0;
+            for (int j = 0; j < Nz; j++)
+                for (int i = 0; i < Nx; i++)
+                {
+                    if (!Wet[j * Nx + i]) continue;
+                    float dx = NodeX(i) - X, dz = NodeZ(j) - Z;
+                    edge = Math.Max(edge, dx * dx + dz * dz);
+                }
+            return new PoolRecord
+            {
+                Owner = Owner, Part = (short)Part, Kind = (short)Kind, Liquid = (short)Liquid,
+                Flags = (short)((Leaks ? PoolRecord.LeaksBit : 0) | (WetCount == 0 ? PoolRecord.DryBit : 0)),
+                X = X, Z = Z, Reach = Reach, Level = Level, Edge = WetCount == 0 ? 0 : (float)Math.Sqrt(edge) + ObjectField.PoolStepM, Bottom = Bottom, Top = Top, Steam = Steam,
+            };
+        }
+    }
+
+    public readonly struct PoolLattice
+    {
+        public readonly int I0, J0, Nx, Nz;
+
+        public PoolLattice(float x, float z, float reach)
+        {
+            float half = FeatureEdit.OutlineMax * reach + ObjectField.PoolPadM;
+            I0 = (int)Math.Floor((x - half) / ObjectField.PoolStepM);
+            J0 = (int)Math.Floor((z - half) / ObjectField.PoolStepM);
+            Nx = (int)Math.Ceiling((x + half) / ObjectField.PoolStepM) - I0 + 1;
+            Nz = (int)Math.Ceiling((z + half) / ObjectField.PoolStepM) - J0 + 1;
+        }
+
+        public int Count => Nx * Nz;
+        public int WideNx => Nx + 2 * ObjectField.PoolSlopeNodes;
+        public int WideNz => Nz + 2 * ObjectField.PoolSlopeNodes;
+        public float NodeX(int i) => (I0 + i) * ObjectField.PoolStepM;
+        public float NodeZ(int j) => (J0 + j) * ObjectField.PoolStepM;
+
+        public static bool Shapes(in FeatureEdit e) => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail && !e.Link;
+
+        public bool Touches(in FeatureEdit e)
+        {
+            float pad = ObjectField.PoolSlopeM;
+            return e.MaxX >= NodeX(0) - pad && e.MinX <= NodeX(Nx - 1) + pad && e.MaxZ >= NodeZ(0) - pad && e.MinZ <= NodeZ(Nz - 1) + pad;
+        }
+
+        public int HeightNode(float x, float z) => ((int)Math.Round(z / ObjectField.PoolStepM) - J0 + ObjectField.PoolSlopeNodes) * WideNx + (int)Math.Round(x / ObjectField.PoolStepM) - I0 + ObjectField.PoolSlopeNodes;
+
+        public void Heights<TG>(TG ground, Span<float> heights) where TG : struct, IGroundHeight
+        {
+            int wide = WideNx;
+            for (int k = 0; k < heights.Length; k++) heights[k] = ground.HeightAt(NodeX(k % wide - ObjectField.PoolSlopeNodes), NodeZ(k / wide - ObjectField.PoolSlopeNodes));
+        }
+
+        public void Surface<TG, TE>(TG heights, TE edits, float top, float bottom, Span<float> ground) where TG : struct, IGroundHeight where TE : struct, IEditList
+        {
+            for (int j = 0; j < Nz; j++)
+                for (int i = 0; i < Nx; i++)
+                    ground[j * Nx + i] = Walk.Surface(heights, edits, ObjectField.PoolSlopeM, NodeX(i), NodeZ(j), top, bottom);
+        }
+
+        public int Deep(ReadOnlySpan<float> ground, float x, float z, float reach, float level)
+        {
+            int ci = Math.Max(0, Math.Min(Nx - 1, (int)Math.Round(x / ObjectField.PoolStepM) - I0)), cj = Math.Max(0, Math.Min(Nz - 1, (int)Math.Round(z / ObjectField.PoolStepM) - J0));
+            int best = cj * Nx + ci;
+            if (ground[best] < level) return best;
+            float near = reach * reach;
+            for (int k = 0; k < ground.Length; k++)
+            {
+                float dx = NodeX(k % Nx) - x, dz = NodeZ(k / Nx) - z, d = dx * dx + dz * dz;
+                if (d < near && ground[k] < level) { near = d; best = k; }
+            }
+            return best;
+        }
+
+        public int Flood(ReadOnlySpan<float> ground, int start, float level, Span<bool> wet, Span<int> stack, out bool leaks, out float floor)
+        {
+            leaks = false;
+            floor = ground[start];
+            if (!(ground[start] < level)) return 0;
+            int count = 0, open = 1;
+            stack[0] = start;
+            wet[start] = true;
+            while (open > 0)
+            {
+                int k = stack[--open], i = k % Nx, j = k / Nx;
+                count++;
+                floor = Math.Min(floor, ground[k]);
+                if (i == 0 || j == 0 || i == Nx - 1 || j == Nz - 1) leaks = true;
+                for (int d = 0; d < 9; d++)
+                {
+                    if (d == 4) continue;
+                    int ni = i + d % 3 - 1, nj = j + d / 3 - 1;
+                    if (ni < 0 || nj < 0 || ni >= Nx || nj >= Nz) continue;
+                    int m = nj * Nx + ni;
+                    if (wet[m] || !(ground[m] < level)) continue;
+                    wet[m] = true;
+                    stack[open++] = m;
+                }
+            }
+            return count;
+        }
     }
 
     struct PoolGround : IGroundHeight
     {
         public float[] Heights;
-        public int I0, J0, Nx;
+        public PoolLattice Lattice;
 
-        public float HeightAt(float x, float z) => Heights[((int)Math.Round(z / ObjectField.PoolStepM) - J0) * Nx + (int)Math.Round(x / ObjectField.PoolStepM) - I0];
+        public float HeightAt(float x, float z) => Heights[Lattice.HeightNode(x, z)];
         public bool Relief(float x, float z, ref ReliefTile tile) => false;
         public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
@@ -34,8 +151,11 @@ namespace Stabby.World
 
         public LiquidPool[] LiquidPools()
         {
+            GenerationOnly.Ran("ObjectField.LiquidPools");
             lock (liquidLock) return liquidPools ??= BuildLiquidPools();
         }
+
+        public PoolRecord[] PoolRecords() => Array.ConvertAll(LiquidPools(), p => p.Record());
 
         public LiquidPool[] OasisLiquidPools()
         {
@@ -64,10 +184,18 @@ namespace Stabby.World
                 var pools = new List<float>();
                 SpringPoolsAt(o, pools);
                 int kind = VentKind(o), liquid = LiquidOf(o);
+                ulong owner = VentSeed(o);
                 for (int k = 0; k < pools.Count; k += SpringStride)
                 {
                     int at = k;
-                    jobs.Add(() => Pool(kind, liquid, pools[at], pools[at + 1], pools[at + 3], pools[at + 4], pools[at + 7], pools[at + 8]));
+                    jobs.Add(() =>
+                    {
+                        var p = Pool(kind, liquid, pools[at], pools[at + 1], pools[at + 3], pools[at + 4], pools[at + 7], pools[at + 8]);
+                        p.Owner = owner;
+                        p.Part = at / SpringStride;
+                        p.Steam = pools[at + 2];
+                        return p;
+                    });
                 }
             }
             var b = BogPools();
@@ -100,42 +228,30 @@ namespace Stabby.World
 
         LiquidPool Pool(int kind, int liquid, float x, float z, float reach, float designed, float bottom, float top, FeatureEdit[] own)
         {
-            float half = FeatureEdit.OutlineMax * reach + PoolPadM;
-            int i0 = (int)Math.Floor((x - half) / PoolStepM), j0 = (int)Math.Floor((z - half) / PoolStepM);
-            int nx = (int)Math.Ceiling((x + half) / PoolStepM) - i0 + 1, nz = (int)Math.Ceiling((z + half) / PoolStepM) - j0 + 1;
-            var p = new LiquidPool { X = x, Z = z, Reach = reach, Designed = designed, Kind = kind, Liquid = liquid, I0 = i0, J0 = j0, Nx = nx, Nz = nz };
-            float x0 = i0 * PoolStepM, z0 = j0 * PoolStepM, x1 = x0 + (nx - 1) * PoolStepM, z1 = z0 + (nz - 1) * PoolStepM;
+            var at = new PoolLattice(x, z, reach);
+            var p = new LiquidPool
+            {
+                X = x, Z = z, Reach = reach, Designed = designed, Bottom = bottom, Top = top, Owner = PoolKey(kind, x, z), Kind = kind, Liquid = liquid,
+                I0 = at.I0, J0 = at.J0, Nx = at.Nx, Nz = at.Nz, Ground = new float[at.Count], Wet = new bool[at.Count],
+            };
             var near = new List<FeatureEdit>();
             if (own != null) near.AddRange(own);
             foreach (var f in edits)
-                if ((own == null || f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring) && f.MaxX >= x0 - PoolSlopeM && f.MinX <= x1 + PoolSlopeM && f.MaxZ >= z0 - PoolSlopeM && f.MinZ <= z1 + PoolSlopeM) near.Add(f);
-            var list = new EditArray { Items = near.ToArray() };
-            int wide = nx + 2 * PoolSlopeNodes, tall = nz + 2 * PoolSlopeNodes;
-            var g = new PoolGround { Heights = new float[wide * tall], I0 = i0 - PoolSlopeNodes, J0 = j0 - PoolSlopeNodes, Nx = wide };
-            for (int k = 0; k < g.Heights.Length; k++) g.Heights[k] = detail.Sample((g.I0 + k % wide) * PoolStepM, (g.J0 + k / wide) * PoolStepM);
-            p.Ground = new float[nx * nz];
-            for (int j = 0; j < nz; j++)
-                for (int i = 0; i < nx; i++)
-                    p.Ground[j * nx + i] = Walk.Surface(g, list, PoolSlopeM, p.NodeX(i), p.NodeZ(j), top, bottom);
-            int ci = Math.Max(0, Math.Min(nx - 1, (int)Math.Round(x / PoolStepM) - i0)), cj = Math.Max(0, Math.Min(nz - 1, (int)Math.Round(z / PoolStepM) - j0));
-            p.Centre = Deep(p, cj * nx + ci);
-            p.Rim = Spill(p.Ground, nx, nz, p.Centre);
+                if ((own == null || f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring) && at.Touches(f)) near.Add(f);
+            var g = new PoolGround { Heights = new float[at.WideNx * at.WideNz], Lattice = at };
+            at.Heights(new DetailGround { Detail = detail }, g.Heights);
+            at.Surface(g, new EditArray { Items = near.ToArray() }, top, bottom, p.Ground);
+            p.Centre = at.Deep(p.Ground, x, z, reach, designed);
+            p.Rim = Spill(p.Ground, at.Nx, at.Nz, p.Centre);
             p.Level = Math.Min(designed, p.Rim - (kind == QuicksandPool ? QuicksandGapM : PoolGapM));
-            Flood(p);
+            p.WetCount = at.Flood(p.Ground, p.Centre, p.Level, p.Wet, new int[at.Count], out p.Leaks, out p.Floor);
             return p;
         }
 
-        static int Deep(LiquidPool p, int centre)
+        static ulong PoolKey(int kind, float x, float z)
         {
-            if (p.Ground[centre] < p.Designed) return centre;
-            int best = centre;
-            float near = p.Reach * p.Reach;
-            for (int k = 0; k < p.Ground.Length; k++)
-            {
-                float dx = p.NodeX(k % p.Nx) - p.X, dz = p.NodeZ(k / p.Nx) - p.Z, d = dx * dx + dz * dz;
-                if (d < near && p.Ground[k] < p.Designed) { near = d; best = k; }
-            }
-            return best;
+            ulong a = (uint)(int)Math.Floor(x * 4f), b = (uint)(int)Math.Floor(z * 4f);
+            return Rng.Mix(a ^ (b << 32) ^ Rng.Mix((uint)kind ^ 0x9001CA5EUL));
         }
 
         static float Spill(float[] ground, int nx, int nz, int start)
@@ -176,34 +292,6 @@ namespace Stabby.World
                 if (parent[start] >= 0 && edge[Root(start)]) return keys[q];
             }
             return float.PositiveInfinity;
-        }
-
-        static void Flood(LiquidPool p)
-        {
-            int nx = p.Nx, nz = p.Nz;
-            p.Wet = new bool[nx * nz];
-            p.WetCount = 0; p.Leaks = false; p.Floor = p.Ground[p.Centre];
-            if (!(p.Ground[p.Centre] < p.Level)) return;
-            var stack = new Stack<int>();
-            stack.Push(p.Centre);
-            p.Wet[p.Centre] = true;
-            while (stack.Count > 0)
-            {
-                int k = stack.Pop(), i = k % nx, j = k / nx;
-                p.WetCount++;
-                p.Floor = Math.Min(p.Floor, p.Ground[k]);
-                if (i == 0 || j == 0 || i == nx - 1 || j == nz - 1) p.Leaks = true;
-                for (int d = 0; d < 9; d++)
-                {
-                    if (d == 4) continue;
-                    int ni = i + d % 3 - 1, nj = j + d / 3 - 1;
-                    if (ni < 0 || nj < 0 || ni >= nx || nj >= nz) continue;
-                    int m = nj * nx + ni;
-                    if (p.Wet[m] || !(p.Ground[m] < p.Level)) continue;
-                    p.Wet[m] = true;
-                    stack.Push(m);
-                }
-            }
         }
     }
 }

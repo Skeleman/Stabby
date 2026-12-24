@@ -25,7 +25,8 @@ struct Varyings
     float4 local : TEXCOORD2;
     float4 tone : TEXCOORD3;
     float3 origin : TEXCOORD4;
-    CREATURE_VARY(5)
+    float3 ground : TEXCOORD5;
+    CREATURE_VARY(6)
 };
 
 Varyings vert(Attributes i)
@@ -34,6 +35,7 @@ Varyings vert(Attributes i)
     #ifdef STABBY_CREATURE_BUFFER
     o.creatureId = i.creatureId;
     CreaturePart ci = CreatureAt(i.creatureId);
+    float4 fade = ci.fade;
     float4x4 m = CreatureMatrix(ci), sm = CreatureSkinned(ci, i.skin.xy);
     o.positionWS = mul(sm, float4(CreatureSkinPoint(ci, i.positionOS.xyz, i.skin), 1)).xyz;
     o.positionCS = TransformWorldToHClip(o.positionWS);
@@ -46,11 +48,21 @@ Varyings vert(Attributes i)
     o.positionWS = p.positionWS;
     o.normalWS = TransformObjectToWorldNormal(i.normalOS);
     float4x4 m = UNITY_MATRIX_M;
+    float4 fade = _Fade;
     #endif
     float3 scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
     o.local = float4(i.positionOS.xyz * scale, ComputeFogFactor(o.positionCS.z));
     o.tone = i.tone;
     o.origin = m._m03_m13_m23;
+    o.ground = 0;
+    #ifndef STABBY_DEPTH_CLIPS
+    [branch] if (_StabbyFieldUV.z > 0)
+    {
+        contactRoad = FadeCode(fade.y).yz;
+        o.ground = GroundTone(o.positionWS.xz, fade.z);
+        [branch] if (_StabbyFieldUV.x > 0) o.ground = BounceGround(o.ground, o.positionWS.xz, fade.z);
+    }
+    #endif
     return o;
 }
 
@@ -69,6 +81,7 @@ half4 frag(Varyings i) : SV_Target
     float3 baseC = _FurBase.rgb, accentC = _FurAccent.rgb, darkC = _FurDark.rgb;
     #endif
     clip(Dither(fade.x, i.positionCS.xy));
+    contactRoad = FadeCode(fade.y).yz;
     float3 wp = i.positionWS;
     float la = length(ddx(wp)), lb = length(ddy(wp));
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
@@ -116,10 +129,7 @@ half4 frag(Varyings i) : SV_Target
     float3 bounce = _StabbyGround.rgb;
     [branch] if (_StabbyFieldUV.z > 0)
     {
-        float3 gc = ToLinear(TmBiomeRgb(TmBiomeUV(wp.xz, _StabbyFieldUV)));
-        gc = lerp(gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, fade.z));
-        [branch] if (_StabbyFieldUV.x > 0) gc = BounceGround(gc, wp.xz, fade.z);
-        float3 lit = gc * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
+        float3 lit = i.ground * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
         bounce = lerp(_StabbyGround.rgb, lerp(_StabbyGround.rgb, lit, 0.5), smoothstep(2.5 * size + 2, 0, above));
     }
     float3 ambient = CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5), sky);

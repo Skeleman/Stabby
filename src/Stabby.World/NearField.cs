@@ -3,6 +3,47 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
+    public struct RiverSpan
+    {
+        public int Line, First, Count;
+    }
+
+    public sealed class RiverOrder
+    {
+        public readonly List<RiverPiece> Under = new List<RiverPiece>();
+        public readonly List<uint> Tints = new List<uint>();
+        public readonly List<RiverSpan> Spans = new List<RiverSpan>();
+        readonly List<uint> underTints = new List<uint>();
+        bool below;
+
+        public void Add(int line, int carved, bool under, in RiverPiece piece, uint tint)
+        {
+            int last = Spans.Count - 1;
+            if (last < 0 || Spans[last].Line != line || below != under)
+            {
+                Spans.Add(new RiverSpan { Line = line, First = under ? ~Under.Count : carved });
+                last++;
+            }
+            below = under;
+            var s = Spans[last];
+            s.Count++;
+            Spans[last] = s;
+            if (under) Under.Add(piece);
+            (under ? underTints : Tints).Add(tint);
+        }
+
+        public void Close(int carved)
+        {
+            for (int i = 0; i < Spans.Count; i++)
+            {
+                var s = Spans[i];
+                if (s.First < 0) s.First = carved + ~s.First;
+                Spans[i] = s;
+            }
+            Tints.AddRange(underTints);
+        }
+    }
+
     public struct RiverPiece
     {
         public float Ax, Az, Bx, Bz, Sa, Sb, Wa, Wb, Da, Db, Ka, Kb, Pa, Pb, Ra, Rb;
@@ -62,7 +103,7 @@ namespace Stabby.World
         RiverPiece Piece(int p);
         int Dune(int i);
         DuneSpec DuneRegion(int r);
-        uint Relief(int i);
+        int Relief(int i);
         int LakeBins { get; }
         int LakeSlot(int bin);
         ulong LakeBits(int word);
@@ -161,14 +202,25 @@ namespace Stabby.World
 
         public static bool StepFall(RiverLine l, int k, out float lipT, out float drop, out float half, out float discharge, out float radius)
         {
+            var p = default(RiverPiece);
+            if (k >= 1 && k < l.X.Length)
+                p = new RiverPiece
+                {
+                    Ax = l.X[k - 1], Az = l.Z[k - 1], Sa = l.S[k - 1], Wa = l.W[k - 1], Da = l.D[k - 1], Pa = l.P[k - 1],
+                    Bx = l.X[k], Bz = l.Z[k], Sb = l.S[k], Wb = l.W[k], Db = l.D[k], Pb = l.P[k],
+                };
+            return StepFall(p, out lipT, out drop, out half, out discharge, out radius);
+        }
+
+        public static bool StepFall(in RiverPiece p, out float lipT, out float drop, out float half, out float discharge, out float radius)
+        {
             lipT = half = discharge = radius = 0;
-            drop = k >= 1 && k < l.X.Length ? l.S[k - 1] - l.S[k] : 0;
-            if (k < 1 || k >= l.X.Length || l.P[k] <= 0 || drop < StepFallMinDrop) return false;
-            float dx = l.X[k] - l.X[k - 1], dz = l.Z[k] - l.Z[k - 1];
-            if (dx * dx + dz * dz < 1e-6f) return false;
-            lipT = Math.Max(StepLipMin, Math.Min(StepLipMax, (drop + StepLipMargin - l.D[k - 1] - l.P[k - 1]) / Math.Max(drop + l.P[k] - l.P[k - 1], 1e-3f)));
-            half = l.W[k - 1] + (l.W[k] - l.W[k - 1]) * lipT;
-            discharge = StepDischargePerArea * half * (l.D[k - 1] + (l.D[k] - l.D[k - 1]) * lipT);
+            drop = p.Sa - p.Sb;
+            float dx = p.Bx - p.Ax, dz = p.Bz - p.Az;
+            if (p.Pb <= 0 || drop < StepFallMinDrop || dx * dx + dz * dz < 1e-6f) return false;
+            lipT = Math.Max(StepLipMin, Math.Min(StepLipMax, (drop + StepLipMargin - p.Da - p.Pa) / Math.Max(drop + p.Pb - p.Pa, 1e-3f)));
+            half = p.Wa + (p.Wb - p.Wa) * lipT;
+            discharge = StepDischargePerArea * half * (p.Da + (p.Db - p.Da) * lipT);
             radius = Hydrology.PlungePool(drop, discharge, 2 * half, 0, 0, half, out _);
             return true;
         }
@@ -304,22 +356,24 @@ namespace Stabby.World
             l.S = st;
         }
 
-        public static List<RiverPiece> Pieces(GeneratedWorld w, List<int> starts = null)
+        public static List<RiverPiece> Pieces(GeneratedWorld w, List<int> starts = null, RiverOrder order = null)
         {
             var list = new List<RiverPiece>();
             if (w.Water == null) return list;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var lines = Lines(w);
-            foreach (var l in lines)
+            for (int at = 0; at < lines.Count; at++)
             {
+                var l = lines[at];
                 starts?.Add(list.Count);
                 var along = Along(l);
                 int lead = 0;
                 while (lead < l.X.Length && Lake(w, n, cm, l.X[lead], l.Z[lead])) lead++;
                 for (int k = 0; k + 1 < l.X.Length; k++)
                 {
-                    if (k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1])) && !PoolOutlet(l, along, k, cm)) continue;
+                    bool under = k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1])) && !PoolOutlet(l, along, k, cm);
+                    if (under && order == null) continue;
                     var q = new RiverPiece
                     {
                         Ax = l.X[k], Az = l.Z[k], Bx = l.X[k + 1], Bz = l.Z[k + 1],
@@ -335,7 +389,8 @@ namespace Stabby.World
                         q.Lx = fall.LipX; q.Lz = fall.LipZ; q.Ux = fall.DirX; q.Uz = fall.DirZ; q.Fs = fall.ShelfHalf; q.Fb = fall.ShelfBow;
                         if (pool) { q.Fy = fall.BaseY; q.Fr = fall.PoolRadius; q.Fc = fall.PoolCentre; q.Fd = Math.Min(FallDepthFrac * fall.PoolRadius, FallDepthBaseM + FallDepthPerDrop * fall.Drop); q.Ft = Hydrology.FallThrow(fall.Drop); q.Fh = fall.LipPts == null ? fall.SheetHalf : 0; q.Fw = fall.LipPts == null ? q.Wb : l.W[Math.Min(lip + 1, l.W.Length - 1)]; Isles(ref q, fall); break; }
                     }
-                    list.Add(q);
+                    order?.Add(at, list.Count, under, q, l.Mix[k].Packed);
+                    if (!under) list.Add(q);
                 }
             }
             var hy = w.Water;
@@ -363,9 +418,11 @@ namespace Stabby.World
                         Ax = ox, Az = oz, Bx = l.X[j], Bz = l.Z[j], Sa = Math.Max(lake.Level, l.S[j]), Sb = l.S[j],
                         Wa = OutletWidth * l.W[j], Wb = OutletWidth * l.W[j], Da = l.D[j], Db = l.D[j], Ka = l.K[j], Kb = l.K[j], Pa = l.P[j], Pb = l.P[j], Ra = l.R[j], Rb = l.R[j]
                     });
+                    order?.Tints.Add(0);
                     break;
                 }
             }
+            order?.Close(list.Count);
             return list;
         }
 
@@ -460,11 +517,18 @@ namespace Stabby.World
         {
             int stride = WorldConfig.ReferenceStrideFor(c.CellMeters);
             if (stride == 1) return Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz);
-            int m = NodeLayout.Across(c.N, stride);
+            ReferenceCell(c, gx, gz, out i00, out i10, out i01, out i11, out tx, out tz);
+            return Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz);
+        }
+
+        internal static void ReferenceCell<T>(in T c, float gx, float gz, out int i00, out int i10, out int i01, out int i11, out float tx, out float tz) where T : struct, INearCells
+        {
+            int stride = WorldConfig.ReferenceStrideFor(c.CellMeters), m = NodeLayout.Across(c.N, stride);
             float ux = gx / stride, uz = gz / stride;
             int x0 = (int)Math.Floor(ux), z0 = (int)Math.Floor(uz);
             int ax = Clamp(x0, m), az = Clamp(z0, m), bx = Clamp(x0 + 1, m), bz = Clamp(z0 + 1, m);
-            return Lerp2(c.Amp(az * m + ax), c.Amp(az * m + bx), c.Amp(bz * m + ax), c.Amp(bz * m + bx), ux - x0, uz - z0);
+            i00 = az * m + ax; i10 = az * m + bx; i01 = bz * m + ax; i11 = bz * m + bx;
+            tx = ux - x0; tz = uz - z0;
         }
 
         static float AmpOver<T>(in T c, int cell) where T : struct, INearCells
@@ -663,7 +727,7 @@ namespace Stabby.World
             float h = b;
             if (a > 0 && fade > 0)
             {
-                h += fade * (Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, a, i00, i10, i01, i11, tx, tz));
+                h += fade * (Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, a, gx, gz));
             }
             h += Dunes.At(c, x, z);
             if (!near) return isles ? Isles(c, s0, s1, x, z, h) : h;
@@ -1021,7 +1085,7 @@ namespace Stabby.World
                 if (ca > 0) fine += Crag(c, x, z, dx, dz, ca);
                 float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open * (1 - Grid.Smoothstep(LedgeGradeLo, LedgeGradeHi, local));
                 if (la > 0) la *= LedgeKeep(Slip(c, ax, az), Slip(c, bx, az), Slip(c, ax, bz), Slip(c, bx, bz), tx, tz);
-                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, c.Layering(b + off));
+                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, Layering(c, b + off));
             }
             if (oa > OutcropFloorM)
             {
@@ -1163,6 +1227,13 @@ namespace Stabby.World
             return ca * Math.Max(-1f, Math.Min(1f, m / wsum));
         }
 
+        public static float Layering<T>(T c, float strat) where T : struct, INearCells
+        {
+            float u = strat / NearArrays.LayerStepM - 0.5f, k = (float)Math.Floor(u);
+            float lo = c.Layering((k + 0.5f) * NearArrays.LayerStepM), hi = c.Layering((k + 1.5f) * NearArrays.LayerStepM);
+            return lo + (hi - lo) * (u - k);
+        }
+
         static float Ledge<T>(T c, float x, float z, float strat, float sed) where T : struct, INearCells
         {
             uint s = c.CragSeed;
@@ -1202,13 +1273,17 @@ namespace Stabby.World
 
         static float SeaWeight(float height) => 1 - Grid.Smoothstep(-1.8f * Erosion.MinLandHeight, -1.2f * Erosion.MinLandHeight, height);
 
-        public static float LakeLevel<T>(T c, int i) where T : struct, INearCells
+        public static int LakeIndex<T>(T c, int i) where T : struct, INearCells
         {
-            if (c.LakeBins == 0) return NoLake;
+            if (c.LakeBins == 0) return -1;
             CellMap.Place(c.N, i, out int b, out int l);
             int s = c.LakeSlot(b);
-            if (s == 0) return NoLake;
-            int k = CellMap.Rank(c.LakeBits(s + (l >> 6)), c.LakeBase(s + (l >> 6)), l);
+            return s == 0 ? -1 : CellMap.Rank(c.LakeBits(s + (l >> 6)), c.LakeBase(s + (l >> 6)), l);
+        }
+
+        public static float LakeLevel<T>(T c, int i) where T : struct, INearCells
+        {
+            int k = LakeIndex(c, i);
             return k < 0 ? NoLake : c.LakeValue(k);
         }
 

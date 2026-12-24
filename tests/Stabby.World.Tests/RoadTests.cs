@@ -45,7 +45,8 @@ public class RoadTests
         Assert.Equal(p.Field.Roads(), again);
         Assert.Equal(p.Field.Roads(), p.Roads);
         var open = again.Where(s => s.Kind != RoadSegment.Tunnel).ToArray();
-        int on = 0, off = 0, toned = 0;
+        int on = 0, off = 0, toned = 0, across = EditGrid.CellsAcross(p.W.Config.Size * p.W.Config.CellMeters);
+        ObjectField.RoadCells(p.Roads, across, out int[] cells, out int[] ids);
         for (int k = 0; k < open.Length; k += 5)
             foreach (float d in new[] { 0f, 3f, 30f, 110f, 200f })
             {
@@ -62,6 +63,10 @@ public class RoadTests
                     hit |= at < s.HalfWidth + 2f + ObjectField.RoadClearM - 0.01f;
                     if (s.Kind != RoadSegment.Bridge) edge[ObjectField.RoadClass(s)] = Math.Min(edge[ObjectField.RoadClass(s)], at - s.HalfWidth);
                 }
+                int c = EditGrid.CellOf(z, across) * across + EditGrid.CellOf(x, across);
+                var tone = new RoadTone(0);
+                foreach (int id in ids[cells[c]..cells[c + 1]]) tone.Add(id, p.Roads[id], x, z);
+                Assert.Equal(p.Field.RoadCode(x, z, 0f), tone.Code);
                 int code = p.Field.RoadCode(x, z, 2f), cls = Array.IndexOf(edge, edge.Min());
                 float share = ObjectField.RoadShares * (1f - Grid.Smoothstep(0f, 4f, edge[cls]));
                 Assert.InRange(code % ObjectField.RoadCodeStep - share, -0.51f, 0.51f);
@@ -180,7 +185,7 @@ public class RoadTests
         Assert.Contains(fine.Roads, s => s.Kind == RoadSegment.Tunnel);
         foreach (var t in fine.Field.TownPlans())
         {
-            float reach = t.Radius + ObjectField.RoadHalfM + (ObjectField.RoadOutCells + 1) * Sandbox.CellMeters;
+            float reach = t.Radius + ObjectField.RoadHalfM + (ObjectField.RoadOutCells + 1) * fine.W.Config.ReferenceCellMeters;
             Assert.Contains(fine.Roads, s => s.Kind != RoadSegment.Lane && (s.X0 - t.X) * (s.X0 - t.X) + (s.Z0 - t.Z) * (s.Z0 - t.Z) < reach * reach);
         }
     }

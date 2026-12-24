@@ -71,6 +71,7 @@ src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
 src/Stabby.World/TownAnchors.cs objects,sites,roads
+src/Stabby.World/TownStreet*.cs work
 src/Stabby.World/LoneAnchors.cs objects,sites,roads,caves
 src/Stabby.World/AreaStatic.cs objects,sites,roads
 src/Stabby.World/HouseRows.cs objects,sites,roads
@@ -152,6 +153,9 @@ src/Stabby.World/Creature*.cs creatures
 content/creatures.json creatures
 src/Stabby.World/WaterSwell.cs core
 src/Stabby.World/WaterQuery.cs core
+src/Stabby.World/LakeSheet.cs core
+src/Stabby.World/WaterMesh.cs core
+src/Stabby.World/WaterParts.cs core
 src/Stabby.World/WorldFile.cs core
 src/Stabby.World/LoadTimes.cs core
 src/Stabby.World/Fallbacks.cs meshing,work

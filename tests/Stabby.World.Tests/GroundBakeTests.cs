@@ -57,7 +57,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             SurfaceDetail.RockTones(g.Detail.RockBlocks, w.Config.Size, materials, out _);
             w.Shed();
             var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);
-            field.LiquidPools();
+            CreaturePlan.Pools(g.Pools, g.Brooks);
             field.TownPlans();
             field.Roads();
             field.Discoveries();
@@ -92,6 +92,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(WaterQuery.BeachGrid(loaded), beach);
         loaded.Shore = shore;
         Assert.Equal(g.Write(), back.Write());
+        Assert.NotEmpty(g.Pools);
+        Assert.Equal(g.Pools, back.Pools);
         Assert.Equal(p.Edits.Length, back.Edits.Length);
         Assert.Equal(p.Roads, back.Roads);
         Assert.Equal(g.Field.Plans.Length, back.Field.Plans.Length);
@@ -103,11 +105,9 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(g.Field.Plans[t].PlotDistricts, back.Field.Plans[t].PlotDistricts);
         }
         var stored = new TerrainDetail(loaded, back.Detail);
-        for (int i = 0; i < p.W.Height.Length; i++)
-        {
-            Assert.Equal(detail.Cells.Amp(i), stored.Cells.Amp(i));
-            Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
-        }
+        Assert.Equal(detail.Cells.AmpCount, stored.Cells.AmpCount);
+        for (int i = 0; i < detail.Cells.AmpCount; i++) Assert.Equal(detail.Cells.Amp(i), stored.Cells.Amp(i));
+        for (int i = 0; i < p.W.Height.Length; i++) Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
         Assert.Equal(detail.Cells.PieceCount, stored.Cells.PieceCount);
         (loaded.Objects, loaded.Sea) = (p.W.Objects, p.W.Sea);
         Assert.Same(back.View, ViewBake.Held(back.View, 78));
@@ -150,7 +150,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var (p, g, detail, _) = Baked.Value;
         var w = p.W;
         var fresh = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries);
-        var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
+        var adopted = new ObjectField(w, detail, new EditGrid(g.Edits, w.Config.Size * w.Config.CellMeters), w.Objects, g.Discoveries, PartShapes.Of(w.Objects)).Adopt(g.Field);
         int a = fresh.ChunksAcross;
         for (int k = 0; k < a * a; k++)
         {
@@ -264,6 +264,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             foreach (var f in Fields(t)) Walk(f.FieldType);
         }
         Walk(typeof(GroundBake));
+        Walk(typeof(PartShape));
         Assert.Empty(padded);
     }
 }

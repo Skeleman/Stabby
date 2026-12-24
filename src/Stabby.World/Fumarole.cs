@@ -114,7 +114,9 @@ namespace Stabby.World
             return best > float.MinValue;
         }
 
-        public void FumaroleVentsAt(ObjectInstance o, List<float> world)
+        public void FumaroleVentsAt(ObjectInstance o, List<float> world) => FumaroleVentsAt(lib, detail, cm, o, world);
+
+        public static void FumaroleVentsAt(ObjectLibrary lib, TerrainDetail detail, float cm, ObjectInstance o, List<float> world)
         {
             world.Clear();
             var local = new List<float>();

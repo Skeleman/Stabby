@@ -32,6 +32,8 @@ namespace Stabby.World
         public float SlopeMax = 0.7f;
         public int MaxBlades = 131072;
         public float ClumpM = 0.55f, Clump = 1f, ClumpPixels = 6f;
+        public float[] Tuft = { 5, 4, 4 };
+        public float SpreadM = 0.09f;
 
         public float ReachAt(float pixels, float pixelsPerMetre) => Detail.Reach(HeightMaxM, pixels, pixelsPerMetre);
     }
@@ -42,9 +44,17 @@ namespace Stabby.World
         public float QuadPixels = 10.8f, ContactPixels = 7.3f, ContactTexelPixels = 1.8f;
         public float MistFadePixels = 4f, MistFullPixels = 16f, SteamFadePixels = 3f, SteamFullPixels = 12f, ColumnFadePixels = 2f, ColumnFullPixels = 8f;
         public float CurtainFadePixels = 6f, CurtainFullPixels = 24f, LipPixels = 1.5f, SwellFadePixels = 0.75f, SwellFullPixels = 2.5f;
-        public float ShadowTexels = 1f, FarShadePixels = 4f, SwellFinePixels = 0.5f;
+        public float ShadowTexels = 1f, FarShadePixels = 4f, RiverPixels = 1f;
 
         public float Allowed(float pixelsPerMetre, float quality) => QuadPixels / (pixelsPerMetre * Math.Max(quality, 0.1f));
+
+        public int HomeLevel(float sizeM, float pixels, int root)
+        {
+            float reach = Detail.Reach(sizeM, pixels, Detail.ReferencePixelsPerMetre);
+            int level = 0;
+            while (level < root && Detail.Reach(NearField.NodeStep(level + 1), QuadPixels, Detail.ReferencePixelsPerMetre) < reach) level++;
+            return level;
+        }
 
         public void ContactWindow(float pixelsPerMetre, float quality, int texels, out float radiusM, out float texelM)
         {
@@ -78,7 +88,7 @@ namespace Stabby.World
         {
             if (ShadowTexels < 0.25f || ShadowTexels > 8) errors.Add("terrain: shadowTexels must be 0.25-8");
             if (FarShadePixels < 1 || FarShadePixels > 100) errors.Add("terrain: farShadePixels must be 1-100");
-            if (SwellFinePixels <= 0 || SwellFinePixels > SwellFadePixels) errors.Add("terrain: swellFinePixels must be above 0, at most swellFadePixels");
+            if (RiverPixels <= 0 || RiverPixels > 20) errors.Add("terrain: riverPixels must be above 0, at most 20");
             if (SwellFadePixels <= 0 || SwellFullPixels <= SwellFadePixels || SwellFullPixels > 20) errors.Add("terrain: swellFullPixels must exceed swellFadePixels > 0, at most 20");
             if (CurtainFadePixels <= 0 || CurtainFullPixels <= CurtainFadePixels || CurtainFullPixels > 200) errors.Add("terrain: curtainFullPixels must exceed curtainFadePixels > 0, at most 200");
             if (LipPixels <= 0 || LipPixels > 20) errors.Add("terrain: lipPixels must be above 0, at most 20");
@@ -124,6 +134,8 @@ namespace Stabby.World
             if (g.ClumpM < 0.1f || g.ClumpM > 5) errors.Add("foliage grass: clumpM must be 0.1-5");
             if (g.Clump < 0 || g.Clump > 1) errors.Add("foliage grass: clump must be 0-1");
             if (g.ClumpPixels <= 0 || g.ClumpPixels > 200) errors.Add("foliage grass: clumpPixels must be above 0, at most 200");
+            if (g.Tuft.Length != 3 || g.Tuft[0] > 8 || g.Tuft[1] > g.Tuft[0] || g.Tuft[2] > g.Tuft[1] || g.Tuft[2] < 1) errors.Add("foliage grass: tuft must be three falling blade counts, 1-8");
+            if (g.SpreadM < 0 || g.SpreadM > 0.5f) errors.Add("foliage grass: spreadM must be 0-0.5");
             if (g.MaxBlades < 1024 || g.MaxBlades > 4194304) errors.Add("foliage grass: maxBlades must be 1024-4194304");
         }
     }

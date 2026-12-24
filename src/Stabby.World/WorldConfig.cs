@@ -6,11 +6,11 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 500;
+        public const int GeneratorVersion = 530;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
-        public const int GameSize = 2048;
+        public const int GameSize = 4096;
         public const float GameCellMeters = MapMeters / GameSize;
         public int Size = 512;
         public float CellMeters = MapMeters / 512;

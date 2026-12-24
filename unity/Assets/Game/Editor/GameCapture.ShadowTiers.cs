@@ -184,7 +184,7 @@ namespace Stabby.Game.Editor
                     var pools = new List<float>();
                     field.SpringPoolsAt(pick, pools);
                     var c = new Vector3(pools[0], pools[4], pools[1]);
-                    float h = WaterGeometry.ColumnPerRadius * pools[2];
+                    float h = TerrainViewSystem.ColumnPerRadius * pools[2];
                     Structures.GeyserCycle(field.VentSeed(pick), out float interval, out float duration, out float offset);
                     TerrainViewSystem.ClockOverride = offset + 0.4 * duration;
                     var s = c + new Vector3(sd.x, 0, sd.z) * (0.5f * h / drop);
@@ -196,11 +196,10 @@ namespace Stabby.Game.Editor
             }
             if (map?.Map != null)
             {
-                var best = default(FallCurtain);
+                var best = default(WaterFall);
                 bool found = false;
-                foreach (var l in NearField.Lines(map.Map))
-                    for (int k = 1; k < l.X.Length; k++)
-                        if (WaterGeometry.FallAt(l, k, out var f, out _) && f.Drop >= 3f && (!found || f.Discharge > best.Discharge)) { best = f; found = true; }
+                foreach (var f in Falls(map.Map))
+                    if (f.Drop >= 3f && (!found || f.Discharge > best.Discharge)) { best = f; found = true; }
                 if (found)
                 {
                     var fd = new Vector3(best.DirX, 0, best.DirZ);

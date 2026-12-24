@@ -30,6 +30,7 @@ namespace Stabby.World
             "ViewBake.Rebuilt",
             "TerrainDetail.new/1",
             "ObjectField.BuildGradeSteps",
+            "ObjectField.LiquidPools",
         };
 
         static readonly AsyncLocal<List<string>> scope = new AsyncLocal<List<string>>();

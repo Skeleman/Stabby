@@ -15,7 +15,10 @@ namespace Stabby.World
     public struct RoofTemplate
     {
         public float OffsetX, OffsetZ, Hx, Hz, Y;
-        public bool Round, Valid;
+        int flags;
+
+        public bool Round { readonly get => (flags & 1) != 0; set => flags = value ? flags | 1 : flags & ~1; }
+        public bool Valid { readonly get => (flags & 2) != 0; set => flags = value ? flags | 2 : flags & ~2; }
     }
 
     public interface IRoofList
@@ -55,7 +58,9 @@ namespace Stabby.World
         public static bool Covered<TG, TE, TR>(TG g, TE e, TR roofs, float s, float x, float y, float z) where TG : struct, IGroundHeight where TE : struct, IEditList where TR : struct, IRoofList
             => Floor(g, e, roofs, s, x, z, y + ReachM, y - ReachM) > y + MarginM;
 
-        public static RoofTemplate Template(ObjectDef d, int variant)
+        public static RoofTemplate Template(ObjectDef d, int variant) => Template(d, variant, null);
+
+        public static RoofTemplate Template(ObjectDef d, int variant, RoofTemplate[][] built)
         {
             for (int i = 0; i < d.Parts.Count; i++)
             {
@@ -69,7 +74,7 @@ namespace Stabby.World
                 }
                 else if (ObjectPart.IsStructure(p.Shape))
                 {
-                    t = Structures.Layout(p.Shape, ObjectMeshes.Key(d.Id, i, variant)).Roof;
+                    t = built != null && built[i] != null && variant < built[i].Length ? built[i][variant] : Structures.Layout(p.Shape, ObjectMeshes.Key(d.Id, i, variant)).Roof;
                     if (!t.Valid) continue;
                     t.OffsetX *= p.ScaleX;
                     t.OffsetZ *= p.ScaleZ;
@@ -85,15 +90,13 @@ namespace Stabby.World
             return default;
         }
 
-        public static RoofTemplate[] Templates(System.Collections.Generic.IReadOnlyList<ObjectDef> defs, out int[] start)
+        public static RoofTemplate[] Templates(System.Collections.Generic.IReadOnlyList<ObjectDef> defs, RoofTemplate[][][] built, out int[] start)
         {
             var s = new int[defs.Count + 1];
             for (int d = 0; d < defs.Count; d++) s[d + 1] = s[d] + System.Math.Max(1, defs[d].Variants);
             var all = new RoofTemplate[s[defs.Count]];
-            Workers.For(0, defs.Count, d =>
-            {
-                for (int v = s[d]; v < s[d + 1]; v++) all[v] = Template(defs[d], v - s[d]);
-            });
+            for (int d = 0; d < defs.Count; d++)
+                for (int v = s[d]; v < s[d + 1]; v++) all[v] = Template(defs[d], v - s[d], built[d]);
             start = s;
             return all;
         }
