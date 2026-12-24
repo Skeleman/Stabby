@@ -277,7 +277,7 @@ namespace Stabby.World
             return Settle(c, sketch, sea, h, climate, rocks, rock, sed, biomes, materials, objects, caves, ledger, stage, terrainOnly, -1);
         }
 
-        public static GeneratedWorld Authored(WorldConfig c, float[] height, bool[] sea, float rainMm, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, string biome = null, ObjectLibrary objects = null, CaveLibrary caves = null, IEnumerable<RegionSketch> regions = null)
+        public static GeneratedWorld Authored(WorldConfig c, float[] height, bool[] sea, float rainMm, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, string biome = null, ObjectLibrary objects = null, CaveLibrary caves = null, IEnumerable<RegionSketch> regions = null, IEnumerable<RockBody> bodies = null)
         {
             int cells = c.Size * c.Size;
             var land = new bool[cells];
@@ -286,6 +286,7 @@ namespace Stabby.World
             if (regions != null) sketch.Regions.AddRange(regions);
             var h = (float[])height.Clone();
             var rocks = new List<RockBody>();
+            if (bodies != null) rocks.AddRange(bodies);
             var rock = new RockMass(c, 1, rocks, materials, sketch.Structure);
             rock.Eruptions = new Eruptions(c, 1, sketch.Volcanoes, rock, sea);
             var sed = new Sediment(cells) { Top = (float[])h.Clone() };

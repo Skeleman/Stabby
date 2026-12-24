@@ -631,10 +631,15 @@ public class ObjectTests
     [Fact]
     public void FoliageMeshesFitUnitBoundsAndCarryLeafAndWindData()
     {
+        string F(float v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains($"return {F(ObjectFoliage.CutBase)} + {F(ObjectFoliage.CutRise)} * saturate((ao - {F(ObjectFoliage.CutFrom)}) * {F(ObjectFoliage.CutSlope)}) * ({F(ObjectFoliage.CutFlat)} + {F(ObjectFoliage.CutVary)} * j);",
+            File.ReadAllText(Path.Combine(Root, "..", "unity", "Assets", "Game", "Resources", "Foliage.shader")));
         for (int shape = ObjectPart.Shrub; shape <= ObjectPart.Conifer; shape++)
             for (int lod = 0; lod < 3; lod++)
             {
                 var m = ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), lod);
+                float cover = ObjectFoliage.Cover(m) / ObjectFoliage.Cover(ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), 0));
+                Assert.True(cover > 0.9f && cover < 1.1f, $"shape {shape} level {lod} shows {cover:F2} of the full plant's cover");
                 Assert.Equal(4 * m.VertexCount, m.Uvs.Length);
                 Assert.Equal(4 * m.VertexCount, m.Winds.Length);
                 float maxY = 0, maxR = 0;

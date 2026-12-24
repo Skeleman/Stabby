@@ -221,8 +221,8 @@ namespace Stabby.World
         {
             qa = 1; qb = 0;
             float bd = float.MaxValue, sx = x, sz = z;
-            for (float pz = z0; pz <= z1; pz += cm)
-                for (float px = x0; px <= x1; px += cm)
+            for (float pz = z0; pz <= z1; pz += rcm)
+                for (float px = x0; px <= x1; px += rcm)
                 {
                     int i = Cell(pz) * n + Cell(px);
                     if (w.Sea[i] || w.Water.Lake(i) >= 0 || !NearLake(Cell(px), Cell(pz))) continue;
@@ -247,8 +247,8 @@ namespace Stabby.World
 
         bool NearLake(int gx, int gz)
         {
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -rstep; dz <= rstep; dz++)
+                for (int dx = -rstep; dx <= rstep; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax >= 0 && az >= 0 && ax < n && az < n && w.Water.Lake(az * n + ax) >= 0) return true;

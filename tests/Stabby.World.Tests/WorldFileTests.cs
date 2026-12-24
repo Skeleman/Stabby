@@ -58,13 +58,14 @@ public class WorldFileTests
     [Fact]
     public void BadFilesAreRejectedWithTheirCause()
     {
-        var good = WorldFile.Write(ChunkTests.Isle(3));
+        var isle = ChunkTests.Isle(3);
+        var good = WorldFile.Write(isle);
         MergedChecks.Step("OldFormatNamesTheBakeCommand", () =>
         {
             var bytes = (byte[])good.Clone();
             BitConverter.GetBytes(WorldFile.Version - 1).CopyTo(bytes, 4);
             Assert.Equal(WorldFile.Version - 1, WorldFile.VersionOf(bytes));
-            Assert.Contains("stabby bake --seed 3 --size 128", Assert.Throws<FormatException>(() => WorldFile.Read(bytes, TestWorlds.Biomes, Materials)).Message);
+            Assert.Contains($"stabby bake --seed 3 --size {isle.Config.Size}", Assert.Throws<FormatException>(() => WorldFile.Read(bytes, TestWorlds.Biomes, Materials)).Message);
         });
         MergedChecks.Step("StaleOrTruncatedFilesAreRejected", () =>
         {

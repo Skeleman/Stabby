@@ -1078,7 +1078,7 @@ namespace Stabby.World
                 if (ca > 0) fine += Crag(c, x, z, dx, dz, ca);
                 float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open * (1 - Grid.Smoothstep(LedgeGradeLo, LedgeGradeHi, local));
                 if (la > 0) la *= LedgeKeep(Slip(c, ax, az), Slip(c, bx, az), Slip(c, ax, bz), Slip(c, bx, bz), tx, tz);
-                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, c.Layering(b + off));
+                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, Layering(c, b + off));
             }
             if (oa > OutcropFloorM)
             {
@@ -1218,6 +1218,13 @@ namespace Stabby.World
                 wsum += w;
             }
             return ca * Math.Max(-1f, Math.Min(1f, m / wsum));
+        }
+
+        public static float Layering<T>(T c, float strat) where T : struct, INearCells
+        {
+            float u = strat / NearArrays.LayerStepM - 0.5f, k = (float)Math.Floor(u);
+            float lo = c.Layering((k + 0.5f) * NearArrays.LayerStepM), hi = c.Layering((k + 1.5f) * NearArrays.LayerStepM);
+            return lo + (hi - lo) * (u - k);
         }
 
         static float Ledge<T>(T c, float x, float z, float strat, float sed) where T : struct, INearCells

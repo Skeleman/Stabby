@@ -173,6 +173,7 @@ namespace Stabby.Game
         public float MorphEnd;
         public Entity Entity, Caster, Lake, River, Mist;
         public BatchMeshID Mesh;
+        public AABB Box;
 
         public const int Waters = 3;
         public Entity Water(int k) => k == 0 ? Lake : k == 1 ? River : Mist;
@@ -285,6 +286,8 @@ namespace Stabby.Game
             b.Min.xz -= 2 * Step(Level(Plain(key)));
             return b;
         }
+
+        public float SeamReach(int key) => LodStitch.BorderReachCells * 2 * Step(Level(Plain(key)));
 
         public float Distance(int key, float3 eye)
         {
@@ -2016,7 +2019,7 @@ namespace Stabby.Game
                 var nd = kv.Value;
                 if (nd.Built == 0 || nd.Entity == Entity.Null) continue;
                 var info = new MaterialMeshInfo(Tier(kv.Key), nd.Mesh);
-                Queue(new TerrainWrite { Entity = nd.Entity, Kind = 2, Mesh = info, Box = tree.Bounds(kv.Key) });
+                Queue(new TerrainWrite { Entity = nd.Entity, Kind = 2, Mesh = info, Box = nd.Box });
             }
         }
 
@@ -2452,7 +2455,11 @@ namespace Stabby.Game
             nd.Lake = nd.River = nd.Mist = Entity.Null;
             drawSteady = false;
             MinMaxAABB box = tree.Bounds(p.Key);
-            if (math.any(lo < box.Min - 0.01f) || math.any(hi > box.Max + 0.01f)) UnityEngine.Debug.LogWarning($"terrain node L{l} {c} mesh {lo}..{hi} outside bounds {box.Min}..{box.Max}");
+            float3 reach = new float3(1f, 0f, 1f) * tree.SeamReach(p.Key) + 0.01f;
+            if (math.any(lo < box.Min - reach) || math.any(hi > box.Max + reach)) UnityEngine.Debug.LogWarning($"terrain node L{l} {c} mesh {lo}..{hi} outside bounds {box.Min}..{box.Max}");
+            box.Min = math.min(box.Min, lo);
+            box.Max = math.max(box.Max, hi);
+            nd.Box = box;
             nd.Entity = Take(nd.Mesh, box, Tier(p.Key), out nd.Caster);
             nd.Drawn = 0;
             nd.Stitch = -1;
@@ -2875,7 +2882,7 @@ namespace Stabby.Game
                 var e = nd.Entity;
                 if (e == Entity.Null || !em.Exists(e) || !em.IsComponentEnabled<MaterialMeshInfo>(e)) { r[1]++; continue; }
                 if (em.GetComponentData<MaterialMeshInfo>(e).MeshID != nd.Mesh) r[2]++;
-                AABB want = tree.Bounds(key);
+                AABB want = nd.Box;
                 var rb = em.GetComponentData<RenderBounds>(e).Value;
                 if (math.any(math.abs(rb.Center - want.Center) > 0.01f) || math.any(math.abs(rb.Extents - want.Extents) > 0.01f)) r[3]++;
                 if (em.HasComponent<WorldRenderBounds>(e))

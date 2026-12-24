@@ -203,10 +203,11 @@ namespace Stabby.World
             var gsum = new double[nb];
             var gsq = new double[nb];
             float cm = c.CellMeters, f = cm / VariantWavelengthM;
+            int step = c.ReferenceStride;
             float Grade(int x, int y)
             {
-                float gx = (height[y * n + Math.Min(x + 1, n - 1)] - height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
-                float gz = (height[Math.Min(y + 1, n - 1) * n + x] - height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
+                float gx = (height[y * n + Math.Min(x + step, n - 1)] - height[y * n + Math.Max(x - step, 0)]) / (2 * step * cm);
+                float gz = (height[Math.Min(y + step, n - 1) * n + x] - height[Math.Max(y - step, 0) * n + x]) / (2 * step * cm);
                 return (float)Math.Sqrt(gx * gx + gz * gz);
             }
             for (int i = 0; i < biome.Length; i++)

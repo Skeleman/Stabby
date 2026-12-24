@@ -4,12 +4,11 @@ namespace Stabby.World
 {
     public static class Mound
     {
-        public const float Rise = 5f;
-        public const int Radius = 10;
+        public const float Rise = 5f, RadiusM = 112.5f;
 
-        public static int Raise(GeneratedWorld w, float rise = Rise, int radius = Radius)
+        public static int Raise(GeneratedWorld w, float rise = Rise, float radiusM = RadiusM)
         {
-            int n = w.Config.Size, s = WorldChunks.Size, best = -1;
+            int n = w.Config.Size, step = w.Config.ReferenceStride, radius = step * WorldConfig.StrideFor(WorldConfig.ReferenceMeters, radiusM), s = step * WorldChunks.Size, best = -1;
             long bestD = long.MaxValue;
             for (int y = s; y < n; y += s)
                 for (int x = s; x < n; x += s)
