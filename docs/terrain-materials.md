@@ -11,8 +11,7 @@ Every terrain pixel runs the same front half, whatever it ends up being:
 
 - Jitter noise `jn`, the water level, a strata sample and one jittered field
   coordinate (`TmCoatUV`), which every reader of a ground field shares.
-- `TmGroundAt`: 4 index loads, 3-4 noise octaves and, well above water, 16
-  more loads for grounds whose borders roam.
+- `TmGroundAt`: 4 index loads and 3-4 noise octaves.
 - Coat-weight sharpening, `TmGrowth`, the `br` break noise, rock mix `m`.
 
 The rest of the shared work runs only where it can change the pixel:
@@ -20,6 +19,7 @@ The rest of the shared work runs only where it can change the pixel:
 | Work | Runs where |
 |---|---|
 | border scores, height block and up to 4 ground reads in `TmGroundAt` | the 4 cells name more than one ground; otherwise that one ground is read once |
+| 16 more loads for grounds whose borders roam | well above water, where one of the 4 cells has the wander flag |
 | `TmGroundFar` | the ground has a far profile |
 | biome colour and `TmTone` | the ground leaves some coat visible (`gd.a` below 1) |
 | `TmGroundPatch`, tone and grade | some ground shows (`m` below 1) |
@@ -154,7 +154,8 @@ terrain elevation.
   - `sparse`: normal width, amplitude 0.7 (litter).
   - `crisp`: normal width, no break-up (sand, snow, earths, gravel, debris).
 - `warp` (0-1): where a warped material lies within 40 m (four diagonal
-  index probes), the whole index lookup shifts by large-scale noise (the
+  index probes, read only where the record's wander flag says one can be in
+  reach), the whole index lookup shifts by large-scale noise (the
   shared octaves near 135, 50 and 18 m) times the warp, so that material's
   edges wander tens of metres off the cell grid in patches. This is main's
   old snow-only coat warp, now available to any material. Snow is 1, sand 0.35.

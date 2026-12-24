@@ -310,7 +310,8 @@ namespace Stabby.World
 
         public const byte NoGround = 255;
         public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f;
-        public const int MaxGround = 64;
+        public const int MaxGround = 64, GroundWarpFlag = 64;
+        public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
 
         public static byte[] GroundIndices(GeneratedWorld w)
@@ -413,7 +414,45 @@ namespace Stabby.World
             StackGround(w, edits, ids);
             var levels = new List<byte[]> { ids };
             for (int m = n; levels.Count <= mips && m > 1; m /= 2) levels.Add(GroundMip(levels[levels.Count - 1], m));
+            var table = w.Materials?.GroundTable() ?? new List<LibraryMaterial>();
+            for (int l = 0; l < levels.Count; l++) FlagWarp(levels[l], n >> l, w.Config.CellMeters * (1 << l), table);
             return levels.ToArray();
+        }
+
+        public static byte GroundKind(byte code) => (code & MaxGround - 1) == MaxGround - 1 ? NoGround : (byte)(code & MaxGround - 1);
+
+        public static void FlagWarp(byte[] ids, int n, float cellM, List<LibraryMaterial> table)
+        {
+            int reach = 1 + (int)(GroundWarpM / cellM), words = (n + 63) / 64;
+            var warps = new bool[NoGround + 1];
+            for (int k = 0; k < table.Count; k++) warps[k] = table[k].Ground.Warp > 0;
+            var near = new ulong[words * n];
+            Workers.For(0, n, y =>
+            {
+                int row = y * words;
+                for (int x = 0, i = y * n; x < n; x++, i++)
+                    if (warps[ids[i]]) near[row + x / 64] |= 1UL << x;
+                ulong before = 0, own = near[row];
+                for (int k = 0; k < words; k++)
+                {
+                    ulong after = k + 1 < words ? near[row + k + 1] : 0, wide = own;
+                    if ((before | own | after) != 0)
+                        for (int s = 1; s <= reach; s++) wide |= own << s | own >> s | before >> 64 - s | after << 64 - s;
+                    near[row + k] = wide;
+                    (before, own) = (own, after);
+                }
+            });
+            Workers.For(0, n, y =>
+            {
+                int first = Math.Max(0, y - reach), last = Math.Min(n - 1, y + reach);
+                for (int k = 0; k < words; k++)
+                {
+                    ulong flags = 0;
+                    for (int v = first; v <= last; v++) flags |= near[v * words + k];
+                    for (int x = 64 * k, end = Math.Min(n, x + 64), i = y * n + x; x < end; x++, i++)
+                        ids[i] = (byte)(ids[i] & MaxGround - 1 | (int)(flags >> x & 1) * GroundWarpFlag);
+                }
+            });
         }
 
         static byte[] GroundMip(byte[] ids, int n)
@@ -796,7 +835,7 @@ namespace Stabby.World
                     if (!(gp.Repose >= 0.5f && gp.Repose <= 1f)) errors.Add($"materials {m.Id}: ground.repose {gp.Repose} outside 0.5..1");
                 }
             }
-            if (lib.GroundTable().Count > SurfaceDetail.MaxGround) errors.Add($"materials: {lib.GroundTable().Count} ground profiles, max {SurfaceDetail.MaxGround}");
+            if (lib.GroundTable().Count >= SurfaceDetail.MaxGround) errors.Add($"materials: {lib.GroundTable().Count} ground profiles, max {SurfaceDetail.MaxGround - 1}");
             foreach (var id in RockKindIds)
             {
                 if (!names.Contains(id)) { errors.Add($"materials: rock kind '{id}' required"); continue; }
