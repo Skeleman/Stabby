@@ -129,6 +129,22 @@ public class RoadTests
         MergedChecks.Step("BridgesRefuseDryAndOverlongSpans", BridgesRefuseDryAndOverlongSpans);
         MergedChecks.Step("BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing", BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing);
         MergedChecks.Step("OnlyWaterWiderThanAnyCrossingPartsTheLand", OnlyWaterWiderThanAnyCrossingPartsTheLand);
+        MergedChecks.Step("OnlyBridgesThatAreLaidCrowdLaterOnes", OnlyBridgesThatAreLaidCrowdLaterOnes);
+    }
+
+    static void OnlyBridgesThatAreLaidCrowdLaterOnes()
+    {
+        const float slopeX = 200f, z = 300f;
+        var box = Sandbox.Ground((x, _) => 20f + 2f * MathF.Max(0f, x - slopeX), "temperate-forest", spanM: 600f);
+        var field = new ObjectField(box.W, box.Detail, [], TestWorlds.Objects);
+        RoadSegment Run(float x0, float z0, float x1, float z1, int kind = RoadSegment.Dirt) => new() { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = ObjectField.TrailHalfM, Kind = kind };
+        foreach (var (meetX, kept, segments) in new[] { (slopeX + 40f, false, 1), (120f, true, 2), (slopeX - 10f, true, 4) })
+        {
+            var list = new List<RoadSegment> { Run(meetX, z - 100f, meetX, z + 100f), Run(100f, z, 140f, z), Run(140f, z, 170f, z, RoadSegment.Bridge), Run(170f, z, slopeX + 80f, z) };
+            Assert.Equal(kept, field.KeepTrail(list, 1));
+            Assert.Equal(segments, list.Count);
+            Assert.Equal(list.Exists(s => s.Kind == RoadSegment.Bridge), field.Crowded(140f, z + 50f, 170f, z + 50f));
+        }
     }
 
     static void OnlyWaterWiderThanAnyCrossingPartsTheLand()

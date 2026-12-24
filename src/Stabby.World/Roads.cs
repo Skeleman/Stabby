@@ -294,7 +294,6 @@ namespace Stabby.World
                 {
                     var (qx, qz) = runs[r - 1];
                     int kind = joins[r - 1];
-                    if (kind == RoadSegment.Bridge) laidBridges?.Add((qx[qx.Count - 1], qz[qz.Count - 1], px[0], pz[0]));
                     list.Add(new RoadSegment { X0 = qx[qx.Count - 1], Z0 = qz[qz.Count - 1], X1 = px[0], Z1 = pz[0], HalfWidth = kind == RoadSegment.Tunnel ? TunnelHalfM : RoadHalfM, Kind = kind });
                 }
                 for (int k = 0; k + 1 < px.Count; k++)
@@ -318,7 +317,7 @@ namespace Stabby.World
                 if (roadDraft != null) return roadDraft;
                 Fallbacks.Enter("roads");
                 var list = new List<RoadSegment>();
-                laidBridges = new List<(float ax, float az, float bx, float bz)>();
+                laidBridges.Clear();
                 var plans = TownPlans();
                 Fallbacks.Enter("roads/tunnel start");
                 TunnelStart();
@@ -493,7 +492,9 @@ namespace Stabby.World
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return;
             AddRun(sx, sz, fx[0], fz[0], list);
+            int laid = list.Count;
             EmitRuns(runs, joins, list, true);
+            RecordBridges(list, laid);
             if (town && (GateCut(lx[end], lz[end], tx, tz) || GateCut(tx, tz, ex, ez))) return;
             if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, RoadHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list);
@@ -699,14 +700,20 @@ namespace Stabby.World
             EmitRuns(runs, joins, list, true, TrailHalfM);
             if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, TrailHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
-            int keep = TrailContact(list, i0);
-            if (keep == i0) { list.RemoveRange(i0, list.Count - i0); return false; }
+            if (!KeepTrail(list, i0)) return false;
             int tunnels = 0;
-            for (int i = i0; i < keep; i++) if (list[i].Kind == RoadSegment.Tunnel) tunnels++;
-            list.RemoveRange(keep, list.Count - keep);
+            for (int i = i0; i < list.Count; i++) if (list[i].Kind == RoadSegment.Tunnel) tunnels++;
             bored.RemoveRange(tunnels, bored.Count - tunnels);
             Commit(bored);
             return true;
+        }
+
+        public bool KeepTrail(List<RoadSegment> list, int i0)
+        {
+            int keep = TrailContact(list, i0);
+            list.RemoveRange(keep, list.Count - keep);
+            RecordBridges(list, i0);
+            return keep > i0;
         }
 
         int TrailContact(List<RoadSegment> list, int i0)
@@ -1187,7 +1194,9 @@ namespace Stabby.World
                 var (lx, lz) = runs[runs.Count - 1];
                 if (GateCut(fx[0], fz[0], aox, aoz) || GateCut(aox, aoz, ax, az) || GateCut(lx[lx.Count - 1], lz[lz.Count - 1], box, boz) || GateCut(box, boz, bx, bz)) continue;
                 Gateway(fx[0], fz[0], aox, aoz, ax, az, RoadHalfM, list);
+                int laid = list.Count;
                 EmitRuns(runs, joins, list, false);
+                RecordBridges(list, laid);
                 Gateway(lx[lx.Count - 1], lz[lz.Count - 1], box, boz, bx, bz, RoadHalfM, list);
                 Commit(bored);
                 return;
