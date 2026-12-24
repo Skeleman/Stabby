@@ -434,6 +434,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         int hangs = 0, stands = 0;
         TestWorlds.Placed? seen = null;
         FeatureEdit drip = default;
+        var tried = new HashSet<(TestWorlds.Placed, int)>();
+        static FeatureEdit[] Tile(TestWorlds.Placed s, FeatureEdit d) => Array.FindAll(s.Edits, x => x.Shape != FeatureEdit.Shaft && Features.TileOf(x, s.W.Config.CellMeters) == Features.TileOf(d, s.W.Config.CellMeters));
         foreach (var s in Mini.Halls.All)
         {
             var bare = Array.FindAll(s.Edits, q => q.Shape != FeatureEdit.Speleothem);
@@ -443,14 +445,15 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
                 Assert.True(Underground.Dissolves(bare, 0, bare.Length, q), $"speleothem at {q.Ax:F0},{q.Az:F0} in rock that does not dissolve");
                 Assert.True(Math.Abs(q.By - q.Ay) >= Underground.DripEditM, "dripstone edit shorter than the object switch");
                 if (q.Ay > q.By) hangs++; else stands++;
-                if (seen == null) { seen = s; drip = q; }
+                if (seen != null || !tried.Add((s, Features.TileOf(q, s.W.Config.CellMeters)))) continue;
+                if (Check(s, Tile(s, q), Array.FindAll(s.Graphs, g => g.Tile == Features.TileOf(q, s.W.Config.CellMeters))).Count == 0) { seen = s; drip = q; }
             }
         }
         output.WriteLine($"{hangs} stalactite edits, {stands} stalagmite edits");
         Assert.True(hangs > 0 && stands > 0, $"{hangs} stalactite and {stands} stalagmite edits in the cave worlds");
         float cm = seen!.W.Config.CellMeters;
         int tile = Features.TileOf(drip, cm);
-        var moved = Array.FindAll(seen.Edits, x => x.Shape != FeatureEdit.Shaft && Features.TileOf(x, cm) == tile);
+        var moved = Tile(seen, drip);
         for (int i = 0; i < moved.Length; i++) if (moved[i].CaveCarve) { var c = moved[i]; c.P = c.T = c.D = c.Above = new CaveFabric { Massive = 1f }.Pack(); moved[i] = c; }
         Assert.Contains(Check(seen, moved, Array.FindAll(seen.Graphs, g => g.Tile == tile)), m => m.Contains("grows from rock that does not dissolve"));
     }
