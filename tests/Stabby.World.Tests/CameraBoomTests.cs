@@ -56,6 +56,24 @@ public class CameraBoomTests(ITestOutputHelper output)
         b = Clear(default(NoColumns), Edits, 50, 16, 36.2f, 0, 0, 1);
         Assert.True(Walk.Solid(new Flat(), Edits, Features.LatticeStepM, 50, 16, 36.2f + b) < 0, $"eye {b} m back is in the rock");
         Assert.Equal(1.5f, Clear(default(NoColumns), Edits, 50, 16, 36.5f, 0, 0, -1));
+        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2, W = 4, H = 2, Ax = 46, Ay = 20, Az = 40, Bx = 54, By = 20, Bz = 40 };
+        var tor = new EditArray { Items = new[] { slab } };
+        b = Clear(default(NoColumns), tor, 50, 20, 24, 0, 0, 1);
+        Assert.InRange(slab.TorGap(50, 20, 24 + b), 0.55f, 0.65f);
+        Assert.Equal(0f, Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, 1));
+    }
+
+    [Fact]
+    public void BodyHidesOnlyWhenEyeIsNear()
+    {
+        const float radius = 0.45f, height = 1.8f, near = 0.16f;
+        bool Hides(bool hidden, float x, float y) => CameraBoom.HidesBody(hidden, x, y, 0, radius, height, near);
+        Assert.True(Hides(false, 0.1f, 1f));
+        Assert.True(Hides(false, 0, 1.9f));
+        Assert.False(Hides(false, 0, 2f));
+        Assert.False(Hides(false, 0.65f, 1f));
+        Assert.True(Hides(true, 0.65f, 1f));
+        Assert.False(Hides(true, 0.75f, 1f));
     }
 
     struct Counted : IGroundHeight
