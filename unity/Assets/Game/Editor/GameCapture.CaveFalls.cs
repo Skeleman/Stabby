@@ -67,10 +67,9 @@ namespace Stabby.Game.Editor
             double waited = LoadWaitTotal();
             for (var w = Settle(120); w.MoveNext();) yield return null;
             var shown = DayNightSystem.Shown;
-            string[] kinds = { "spring", "pool", "sink", "plunge" };
             var lines = new List<string>
             {
-                $"cavefalls: GV {WorldConfig.GeneratorVersion}, {falls.Count} falls of {brooks.Length} brooks ({string.Join(", ", brooks.GroupBy(b => b.End).Select(g => kinds[g.Key] + " " + g.Count()))}); shot fall in {graphs[fall.Graph].Class} graph {fall.Graph}, drop {drop:F2} m, pool R {fall.PoolR:F1} m at {pool.x:F0},{pool.y:F1},{pool.z:F0}, nearest natural light {(lights.Count == 0 ? "none" : $"kind {light.kind} at {near:F1} m")}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}{(clear ? "" : " (no clear eye)")}, capture-only torch at the eye, pinned hour {shown.Hour:F2}, moon phase {shown.Phase:F2}: stream wait {LoadWaitTotal() - waited:F2} s"
+                $"cavefalls: GV {WorldConfig.GeneratorVersion}, {falls.Count} falls of {brooks.Length} brooks ({string.Join(", ", brooks.GroupBy(b => b.EndName).Select(g => g.Key + " " + g.Count()))}); shot fall in {graphs[fall.Graph].Class} graph {fall.Graph}, drop {drop:F2} m, pool R {fall.PoolR:F1} m at {pool.x:F0},{pool.y:F1},{pool.z:F0}, nearest natural light {(lights.Count == 0 ? "none" : $"kind {light.kind} at {near:F1} m")}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}{(clear ? "" : " (no clear eye)")}, capture-only torch at the eye, pinned hour {shown.Hour:F2}, moon phase {shown.Phase:F2}: stream wait {LoadWaitTotal() - waited:F2} s"
             };
             Shot(cam, null, "warmup");
             Shot(cam, dir, "caves-fall");

@@ -134,12 +134,20 @@ namespace Stabby.Game.Editor
 
         static void Poll()
         {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            PinClock(true);
-            PollBody();
-            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            if (ms >= 10) GameStatus.ToolFrame = Time.frameCount;
-            SpikeProbe.Exit(ms, phase, wait, tourStop);
+            try
+            {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                PinClock(true);
+                PollBody();
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                if (ms >= 10) GameStatus.ToolFrame = Time.frameCount;
+                SpikeProbe.Exit(ms, phase, wait, tourStop);
+            }
+            catch (System.Exception e)
+            {
+                GameStatus.Failure = "capture step threw: " + e;
+                Finish(1);
+            }
         }
 
         static string dir;
@@ -160,12 +168,7 @@ namespace Stabby.Game.Editor
             SpikeProbe.Tick();
             UploadWatch.Tick();
             SystemCost.Tick();
-            if (GameStatus.Failure != null)
-            {
-                Debug.LogError("GameCapture: " + GameStatus.Failure + "\n" + Status());
-                Finish(1);
-                return;
-            }
+            if (GameStatus.Failure != null) { Finish(1); return; }
             if (!allSynced && GameStatus.Synced.Count >= GameSettings.Clients.Length) { allSynced = true; GameStatus.Lines["~startup clients"] = $"all clients synced {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
             if (only == "startup")
             {
@@ -1161,11 +1164,19 @@ namespace Stabby.Game.Editor
         static void Finish(int code)
         {
             EditorApplication.update -= Poll;
-            PinClock(false);
-            SpikeProbe.Stop();
-            SystemCost.Stop();
-            SessionState.EraseBool(Key);
-            EditorApplication.Exit(code);
+            try
+            {
+                if (GameStatus.Failure != null)
+                {
+                    if (code == 0) code = 1;
+                    Debug.LogError("GameCapture: " + GameStatus.Failure + "\n" + Status());
+                }
+                PinClock(false);
+                SpikeProbe.Stop();
+                SystemCost.Stop();
+                SessionState.EraseBool(Key);
+            }
+            finally { EditorApplication.Exit(code); }
         }
 
         static bool Objects(Camera cam)
