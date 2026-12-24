@@ -354,6 +354,8 @@ public class WorldTests
         Assert.NotEmpty(lib.TintSlots());
         foreach (int t in lib.TintSlots())
             foreach (var b in lib.Liquids[t].Biomes) Assert.True(biomeIds.Contains(b), lib.Liquids[t].Id + " tints unknown biome " + b);
+        Assert.DoesNotContain(MaterialLibrary.Validate(lib), e => e.Contains("kitLightnessCap"));
+        lib.Find("lime-plaster").Color = 0xffffff;
         lib.Surface.Coats[1].GrainAmp = 2;
         lib.Surface.Coats[3].Biomes.Add(lib.Surface.Coats[0].Biomes[0]);
         lib.Liquids[lib.TintSlots()[1]].Biomes.Add(lib.Liquids[lib.TintSlots()[0]].Biomes[0]);
@@ -363,6 +365,7 @@ public class WorldTests
         Assert.Contains(errors, e => e.Contains("already has a coat"));
         Assert.Contains(errors, e => e.Contains("water is the default"));
         Assert.Contains(errors, e => e.Contains("tinted twice"));
+        Assert.Contains(errors, e => e.Contains("kit style temperate: hewn-timber (L* ") && e.Contains(") and lime-plaster (L* 100.0) meet on one building") && e.Contains("kitLightnessCap " + lib.KitLightnessCap.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
         var item = top.GetProperty("properties").GetProperty("strata").GetProperty("items");
         var required = item.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).ToList();
         var allowed = item.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToHashSet();
