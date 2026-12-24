@@ -157,7 +157,7 @@ namespace Stabby.World
                 hy.IsRiver[i] = Runs(c, sea, keepOpen, hy, hy.DischargeM3s[i], i);
             Fallbacks.Enter("river deltas");
             RiverDeltas.Carve(c, h, sea, hy, runoff, keepDry, keepOpen);
-            Fallbacks.Exit("river deltas");
+            Fallbacks.Leave("river deltas");
             foreach (var lake in hy.Lakes) if (lake.Outlet >= 0) lake.Outflow = hy.DischargeM3s[lake.Outlet];
             BuildSegments(c, sea, hy);
             CarveBeds(c, h, sea, hy, rock);

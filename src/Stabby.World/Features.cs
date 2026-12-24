@@ -1617,17 +1617,17 @@ namespace Stabby.World
                 var graphs = new List<CaveGraph>();
                 var terrain = Terrain(w, detail, graphs, out var raised);
                 var caves = graphs.ToArray();
-                Fallbacks.Exit("terrain", terrain.Length);
+                Fallbacks.Leave("terrain", terrain.Length);
                 Fallbacks.Enter("terrain/cave brook heads");
                 var heads = CaveBrooks.Heads(w, detail, terrain, caves);
-                Fallbacks.Exit("terrain/cave brook heads", heads.Length);
+                Fallbacks.Leave("terrain/cave brook heads", heads.Length);
                 Fallbacks.Enter("terrain/cave brook sinks");
                 var sinks = CaveBrooks.Sinks(w, detail, Sunk(terrain, heads), caves);
                 return new RockStage { Edits = Sunk(Sunk(terrain, sinks), heads), Caves = caves, Raised = raised };
             }
             finally
             {
-                Fallbacks.Exit("terrain/cave brook sinks");
+                Fallbacks.Leave("terrain/cave brook sinks");
                 detail.Memoize = memo;
             }
         }
@@ -1659,26 +1659,26 @@ namespace Stabby.World
                 var terrain = rock.Edits;
                 var nature = Nature(w, detail, ref terrain, rock.Raised);
                 nature.QuicksandPools();
-                Fallbacks.Exit("nature");
+                Fallbacks.Leave("nature");
                 Fallbacks.Enter("nature/boulders");
                 var boulders = nature.Boulders();
-                Fallbacks.Exit("nature/boulders", boulders.Length);
+                Fallbacks.Leave("nature/boulders", boulders.Length);
                 Fallbacks.Enter("nature/vent springs");
                 var springs = nature.VentSpringEdits();
-                Fallbacks.Exit("nature/vent springs", springs.Length);
+                Fallbacks.Leave("nature/vent springs", springs.Length);
                 Fallbacks.Enter("nature/bogs");
                 var bogs = nature.BogEdits();
-                Fallbacks.Exit("nature/bogs", bogs.Length);
+                Fallbacks.Leave("nature/bogs", bogs.Length);
                 Fallbacks.Enter("nature/quicksand");
                 var quicksand = nature.QuicksandEdits();
-                Fallbacks.Exit("nature/quicksand", quicksand.Length);
+                Fallbacks.Leave("nature/quicksand", quicksand.Length);
                 Fallbacks.Enter("nature/oases");
                 var oases = nature.OasisEdits();
-                Fallbacks.Exit("nature/oases", oases.Length);
+                Fallbacks.Leave("nature/oases", oases.Length);
                 var natural = Concat(terrain, boulders, springs, bogs, quicksand, oases);
                 Fallbacks.Enter("nature/finds");
                 var staged = nature.Stage(natural, rock.Caves, terrain.Length);
-                Fallbacks.Exit("nature/finds");
+                Fallbacks.Leave("nature/finds");
                 return staged;
             }
             finally
@@ -1700,16 +1700,16 @@ namespace Stabby.World
                 if (field == null) return edits;
                 Fallbacks.Enter("built/pads");
                 var pads = field.PadEdits(edits);
-                Fallbacks.Exit("built/pads", pads.Length);
+                Fallbacks.Leave("built/pads", pads.Length);
                 Fallbacks.Enter("built/benches");
                 var benches = field.BenchEdits(edits, pads);
-                Fallbacks.Exit("built/benches", benches.Length);
+                Fallbacks.Leave("built/benches", benches.Length);
                 Fallbacks.Enter("built/trail edits");
                 var trails = field.TrailEdits();
-                Fallbacks.Exit("built/trail edits", trails.Length);
+                Fallbacks.Leave("built/trail edits", trails.Length);
                 Fallbacks.Enter("built/treads");
                 var treads = field.TreadEdits();
-                Fallbacks.Exit("built/treads", treads.Length);
+                Fallbacks.Leave("built/treads", treads.Length);
                 if (pads.Length + benches.Length + trails.Length + treads.Length == 0) return edits;
                 var all = new FeatureEdit[edits.Length + pads.Length + benches.Length + trails.Length + treads.Length];
                 edits.CopyTo(all, 0);
@@ -1775,18 +1775,18 @@ namespace Stabby.World
             field = ObjectField.ManMade(w, detail, stage);
             Fallbacks.Enter("built/dungeon edits");
             var vaults = field.DungeonEdits();
-            Fallbacks.Exit("built/dungeon edits", vaults.Length);
+            Fallbacks.Leave("built/dungeon edits", vaults.Length);
             discoveries = field.Discoveries();
             roads = field.Roads();
             Fallbacks.Enter("built/tunnel edits");
             var tunnels = field.TunnelEdits(out var bores);
-            Fallbacks.Exit("built/tunnel edits", tunnels.Length);
+            Fallbacks.Leave("built/tunnel edits", tunnels.Length);
             graphs.AddRange(bores);
             caves = graphs.ToArray();
             if (natural.Length == stage.Terrain && vaults.Length + tunnels.Length == 0) return Brooked(w, detail, natural, caves);
             Fallbacks.Enter("built/dungeon links", natural.Length + vaults.Length + tunnels.Length);
             var all = DungeonLinks.Place(w, detail, field, discoveries, Concat(natural, vaults, tunnels), graphs);
-            Fallbacks.Exit("built/dungeon links", all.Length);
+            Fallbacks.Leave("built/dungeon links", all.Length);
             caves = graphs.ToArray();
             return Brooked(w, detail, all, caves);
         }
@@ -1834,14 +1834,14 @@ namespace Stabby.World
         {
             Fallbacks.Enter("built/cave brooks");
             var channels = CaveBrooks.Channels(w, CaveBrooks.Build(w, detail, edits, caves));
-            Fallbacks.Exit("built/cave brooks", channels.Length);
+            Fallbacks.Leave("built/cave brooks", channels.Length);
             if (channels.Length == 0) return edits;
             var all = new FeatureEdit[edits.Length + channels.Length];
             edits.CopyTo(all, 0);
             channels.CopyTo(all, edits.Length);
             Fallbacks.Enter("built/rested");
             var rested = Rested(detail, all, edits.Length, w.Config.CellMeters);
-            Fallbacks.Exit("built/rested");
+            Fallbacks.Leave("built/rested");
             return rested;
         }
 
@@ -1869,7 +1869,7 @@ namespace Stabby.World
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
             Fallbacks.Enter("terrain/rock mass");
             var mass = RockMass.Of(w);
-            Fallbacks.Exit("terrain/rock mass");
+            Fallbacks.Leave("terrain/rock mass");
             int tiles = w.Config.Size / TileCells(w.Config.CellMeters);
             ulong ro = Rng.Stream(w.Config.Seed, "rock-recess").NextU64();
             ulong ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
@@ -1882,11 +1882,11 @@ namespace Stabby.World
             var tors = Biomes.Mask(w, Biomes.Tor);
             var hoodoos = Biomes.Mask(w, Biomes.Hoodoo);
             var buttes = Biomes.Mask(w, Biomes.Mesa);
-            Fallbacks.Exit("terrain/biome masks");
+            Fallbacks.Leave("terrain/biome masks");
             Fallbacks.Enter("terrain/craters");
             var craters = new List<FeatureEdit>();
             if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) if (Volcanoes.HasPool(w, v)) craters.Add(Volcanoes.Crater(detail, v));
-            Fallbacks.Exit("terrain/craters");
+            Fallbacks.Leave("terrain/craters");
             int from = 0;
             var tile = new List<FeatureEdit>();
             for (int ty = 0; ty < tiles; ty++)
@@ -1898,45 +1898,45 @@ namespace Stabby.World
                     Fallbacks.Enter("terrain/overhangs", list.Count);
                     Overhangs.Tile(w, detail, mass, tx, ty, ref rock, tile);
                     Keep(w, tile, list, craters);
-                    Fallbacks.Exit("terrain/overhangs", list.Count);
+                    Fallbacks.Leave("terrain/overhangs", list.Count);
                     var r = new Rng(Rng.Mix(ra + t));
                     tile.Clear();
                     var shape = new Rng(Rng.Mix(rq + t));
                     Fallbacks.Enter("terrain/arches", list.Count);
                     Arch(w, detail, tx, ty, ref r, ref shape, tile);
                     Keep(w, tile, list, craters);
-                    Fallbacks.Exit("terrain/arches", list.Count);
+                    Fallbacks.Leave("terrain/arches", list.Count);
                     r = new Rng(Rng.Mix(rc + t));
                     tile.Clear();
                     var width = new Rng(Rng.Mix(rw + t));
                     Fallbacks.Enter("terrain/underground", list.Count);
                     Underground.Tile(w, detail, w.Caves, tx, ty, ref r, ref width, Rng.Mix(rk + t), Rng.Mix(rd + t), Rng.Mix(rf + t), Rng.Mix(rp + t), Rng.Mix(rg + t), Rng.Mix(ri + t), Rng.Mix(rv + t), Rng.Mix(rs + t), list.GetRange(from, list.Count - from), tile, out var graph);
                     if (Keep(w, tile, list, craters) && graph != null) caves.Add(graph);
-                    Fallbacks.Exit("terrain/underground", list.Count);
+                    Fallbacks.Leave("terrain/underground", list.Count);
                     r = new Rng(Rng.Mix(rb + t));
                     tile.Clear();
                     Fallbacks.Enter("terrain/buttes", list.Count);
                     Landforms.Butte(w, detail, mass, buttes, tx, ty, ref r, tile);
                     if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
-                    Fallbacks.Exit("terrain/buttes", list.Count);
+                    Fallbacks.Leave("terrain/buttes", list.Count);
                     r = new Rng(Rng.Mix(rt + t));
                     tile.Clear();
                     Fallbacks.Enter("terrain/tors", list.Count);
                     Landforms.Tor(w, detail, mass, tors, tx, ty, ref r, tile);
                     if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
-                    Fallbacks.Exit("terrain/tors", list.Count);
+                    Fallbacks.Leave("terrain/tors", list.Count);
                     r = new Rng(Rng.Mix(rh + t));
                     tile.Clear();
                     Fallbacks.Enter("terrain/hoodoos", list.Count);
                     Landforms.Hoodoo(w, detail, mass, hoodoos, tx, ty, ref r, tile);
                     if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
-                    Fallbacks.Exit("terrain/hoodoos", list.Count);
+                    Fallbacks.Leave("terrain/hoodoos", list.Count);
                     r = new Rng(Rng.Mix(rl + t));
                     tile.Clear();
                     Fallbacks.Enter("terrain/mesa lips", list.Count);
                     Mesas.Lip(w, detail, lips, tx, ty, ref r, tile);
                     if (tile.Count == 0 || !Overlaps(tile[0], list, from)) Keep(w, tile, list, craters);
-                    Fallbacks.Exit("terrain/mesa lips", list.Count);
+                    Fallbacks.Leave("terrain/mesa lips", list.Count);
                     from = list.Count;
                 }
             Fallbacks.Enter("terrain/authored caves", list.Count);
@@ -1950,20 +1950,20 @@ namespace Stabby.World
                     Underground.Lay(w, detail, w.Caves, w.Sketch.Caves[k], ref r, ref width, Rng.Mix(rk + t), Rng.Mix(rd + t), Rng.Mix(rf + t), Rng.Mix(rp + t), Rng.Mix(rs + t), list, tile, out var graph);
                     if (Keep(w, tile, list, craters) && graph != null) caves.Add(graph);
                 }
-            Fallbacks.Exit("terrain/authored caves", list.Count);
+            Fallbacks.Leave("terrain/authored caves", list.Count);
             Fallbacks.Enter("terrain/mines", list.Count);
             Mines.Place(w, detail, mass, list, caves);
-            Fallbacks.Exit("terrain/mines", list.Count);
+            Fallbacks.Leave("terrain/mines", list.Count);
             Fallbacks.Enter("terrain/craters", list.Count);
             foreach (var crater in craters)
                 if (!Overlaps(crater, list, 0)) list.Add(crater);
-            Fallbacks.Exit("terrain/craters", list.Count);
+            Fallbacks.Leave("terrain/craters", list.Count);
             Fallbacks.Enter("terrain/cenotes", list.Count);
             Cenotes.Place(w, detail, list);
-            Fallbacks.Exit("terrain/cenotes", list.Count);
+            Fallbacks.Leave("terrain/cenotes", list.Count);
             Fallbacks.Enter("terrain/sea stacks", list.Count);
             SeaStacks.Place(w, detail, list);
-            Fallbacks.Exit("terrain/sea stacks", list.Count);
+            Fallbacks.Leave("terrain/sea stacks", list.Count);
             SlotCanyons.Place(w, detail, list);
             raised = RockSlabs.Place(w, detail, mass, list);
             return list.ToArray();

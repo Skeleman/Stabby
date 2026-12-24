@@ -51,11 +51,13 @@ namespace Stabby.World
 
         public abstract class Parts
         {
-            public readonly long[] Counts = new long[BakeKinds];
+            public readonly long[] Counts;
+
+            protected Parts(int more) { Counts = new long[BakeKinds + more]; }
 
             public abstract void Enter(string part, long level);
 
-            public abstract void Exit(string part, long level);
+            public abstract void Leave(string part, long level);
 
             public abstract void Stage(string name);
         }
@@ -76,10 +78,10 @@ namespace Stabby.World
         public static void Enter(string part, long level) => parts.Value?.Enter(part, level);
 
         [Conditional("STABBY_COUNTERS")]
-        public static void Exit(string part) => parts.Value?.Exit(part, 0);
+        public static void Leave(string part) => parts.Value?.Leave(part, 0);
 
         [Conditional("STABBY_COUNTERS")]
-        public static void Exit(string part, long level) => parts.Value?.Exit(part, level);
+        public static void Leave(string part, long level) => parts.Value?.Leave(part, level);
 
         [Conditional("STABBY_COUNTERS")]
         public static void Add(int kind, bool hit)
@@ -90,8 +92,9 @@ namespace Stabby.World
         [Conditional("STABBY_COUNTERS")]
         public static void Begin(int kind)
         {
-            if (scope.Value == null) return;
-            if (began == null) began = new long[BakeKinds];
+            var mine = scope.Value;
+            if (mine == null || kind >= mine.Length) return;
+            if (began == null || began.Length < mine.Length) Array.Resize(ref began, mine.Length);
             began[kind] = Stopwatch.GetTimestamp();
         }
 
@@ -99,7 +102,7 @@ namespace Stabby.World
         public static void End(int kind)
         {
             var mine = scope.Value;
-            if (mine != null && began != null) Interlocked.Add(ref mine[kind], Stopwatch.GetTimestamp() - began[kind]);
+            if (mine != null && began != null && kind < mine.Length && kind < began.Length) Interlocked.Add(ref mine[kind], Stopwatch.GetTimestamp() - began[kind]);
         }
 
         [Conditional("STABBY_COUNTERS")]

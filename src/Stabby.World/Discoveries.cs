@@ -38,7 +38,9 @@ namespace Stabby.World
                 var found = discoveries ?? SharedFinds();
                 if (found != null) return vents = Array.FindAll(found, IsVent);
                 var list = new List<ObjectInstance>();
+                Fallbacks.Enter("lazy/vent fields");
                 PlaceFields(list);
+                Fallbacks.Leave("lazy/vent fields", list.Count);
                 return vents = list.ToArray();
             }
         }
@@ -56,13 +58,13 @@ namespace Stabby.World
                 Fallbacks.Enter("finds");
                 Fallbacks.Enter("finds/field list");
                 var list = FieldList();
-                Fallbacks.Exit("finds/field list", list.Count);
+                Fallbacks.Leave("finds/field list", list.Count);
                 Fallbacks.Enter("finds/towns");
                 _ = Towns;
-                Fallbacks.Exit("finds/towns");
+                Fallbacks.Leave("finds/towns");
                 Fallbacks.Enter("finds/woods");
                 Woods(0, 0);
-                Fallbacks.Exit("finds/woods");
+                Fallbacks.Leave("finds/woods");
                 var defs = new List<int>();
                 for (int pass = 0; pass < 2; pass++)
                     for (int d = 0; d < lib.Objects.Count; d++)
@@ -72,9 +74,9 @@ namespace Stabby.World
                     }
                 Fallbacks.Enter("finds/place", list.Count);
                 PlaceDiscoveries(defs, list);
-                Fallbacks.Exit("finds/place", list.Count);
+                Fallbacks.Leave("finds/place", list.Count);
                 builtSites = null;
-                Fallbacks.Exit("finds", list.Count);
+                Fallbacks.Leave("finds", list.Count);
                 return discoveries = list.ToArray();
             }
         }
@@ -788,8 +790,10 @@ namespace Stabby.World
         internal List<VentSite> CalmVentSites()
         {
             var sites = new List<VentSite>();
+            Fallbacks.Enter("nature/calm vent sites");
             var hot = Hotspots;
             for (int h = 0; h < hot.Count; h++) VentSites(hot.X[h], hot.Z[h], hot.R[h], sites);
+            Fallbacks.Leave("nature/calm vent sites", sites.Count);
             return sites;
         }
 

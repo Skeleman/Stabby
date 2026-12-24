@@ -44,24 +44,24 @@ namespace Stabby.World
             GenerationOnly.Ran("GroundBake.Run");
             Fallbacks.Enter("bake/terrain detail");
             detail = new TerrainDetail(w);
-            Fallbacks.Exit("bake/terrain detail");
+            Fallbacks.Leave("bake/terrain detail");
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
             Fallbacks.Enter("bake/rock blocks and wall detail");
             detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);
             detail.Arrays.Wall = WallDetail.Field(w, out _);
-            Fallbacks.Exit("bake/rock blocks and wall detail");
+            Fallbacks.Leave("bake/rock blocks and wall detail");
             Fallbacks.Enter("bake/shore cells");
             var shore = w.ShoreCells();
-            Fallbacks.Exit("bake/shore cells");
+            Fallbacks.Leave("bake/shore cells");
             Fallbacks.Enter("bake/cave brooks");
             var brooks = CaveBrooks.Build(w, detail, edits, caves);
-            Fallbacks.Exit("bake/cave brooks");
+            Fallbacks.Leave("bake/cave brooks");
             Fallbacks.Enter("bake/npc sites");
             var sites = Stabby.World.NpcSites.Build(w, detail, edits, caves);
-            Fallbacks.Exit("bake/npc sites");
+            Fallbacks.Leave("bake/npc sites");
             Fallbacks.Enter("bake/interiors");
             var interiors = w.Objects != null ? Structures.Templates(w.Objects) : Array.Empty<InteriorTemplate>();
-            Fallbacks.Exit("bake/interiors", interiors.Length);
+            Fallbacks.Leave("bake/interiors", interiors.Length);
             var bake = new GroundBake
             {
                 Key = key, Detail = detail.Arrays, Shore = shore, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
@@ -73,7 +73,7 @@ namespace Stabby.World
             {
                 Fallbacks.Enter("bake/fresh field");
                 var fresh = live.Fresh(edits, discoveries);
-                Fallbacks.Exit("bake/fresh field");
+                Fallbacks.Leave("bake/fresh field");
                 bake.Field = fresh.Caches(every, spawnX, spawnZ);
             }
             return bake;

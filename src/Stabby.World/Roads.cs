@@ -263,7 +263,7 @@ namespace Stabby.World
                 var plans = TownPlans();
                 Fallbacks.Enter("roads/tunnel start");
                 TunnelStart();
-                Fallbacks.Exit("roads/tunnel start");
+                Fallbacks.Leave("roads/tunnel start");
                 stepBlocks = null;
                 Fallbacks.Enter("roads/lanes", list.Count);
                 foreach (var p in plans)
@@ -273,7 +273,7 @@ namespace Stabby.World
                     if (p.SquareM > 0) Pave(p.X, p.Z, p.SquareM, list);
                     for (int k = 0; k + 2 < p.Nodes.Length; k += 3) Pave(p.Nodes[k], p.Nodes[k + 1], p.Nodes[k + 2], list);
                 }
-                Fallbacks.Exit("roads/lanes", list.Count);
+                Fallbacks.Leave("roads/lanes", list.Count);
                 Fallbacks.Enter("roads/town links", list.Count);
                 var linked = new HashSet<int>();
                 var order = new List<int>();
@@ -299,33 +299,33 @@ namespace Stabby.World
                         if (linked.Add(Math.Min(a, b) * plans.Length + Math.Max(a, b))) Link(plans, a, b, list);
                     }
                 }
-                Fallbacks.Exit("roads/town links", list.Count);
+                Fallbacks.Leave("roads/town links", list.Count);
                 Fallbacks.Enter("roads/index");
                 roadDraft = list.ToArray();
                 IndexRoads(roadDraft);
-                Fallbacks.Exit("roads/index");
+                Fallbacks.Leave("roads/index");
                 Fallbacks.Enter("roads/sites");
                 PlaceRoadSites();
-                Fallbacks.Exit("roads/sites");
+                Fallbacks.Leave("roads/sites");
                 stepBlocks = null;
                 Fallbacks.Enter("roads/site links", list.Count);
                 foreach (var o in siteList) LinkSite(o, plans, list);
-                Fallbacks.Exit("roads/site links", list.Count);
+                Fallbacks.Leave("roads/site links", list.Count);
                 Fallbacks.Enter("roads/index");
                 roadDraft = list.ToArray();
                 IndexRoads(roadDraft);
-                Fallbacks.Exit("roads/index");
+                Fallbacks.Leave("roads/index");
                 Fallbacks.Enter("roads/trails", list.Count);
                 Trails(plans, list);
-                Fallbacks.Exit("roads/trails", list.Count);
+                Fallbacks.Leave("roads/trails", list.Count);
                 stepBlocks = null; latticeBlocks = null; rangeBlocks = null; pathNodes = null; pathHeap = null;
                 Fallbacks.Enter("roads/index");
                 var segs = list.ToArray();
                 IndexRoads(segs);
-                Fallbacks.Exit("roads/index");
+                Fallbacks.Leave("roads/index");
                 Volatile.Write(ref roads, segs);
                 roadDraft = null;
-                Fallbacks.Exit("roads", segs.Length);
+                Fallbacks.Leave("roads", segs.Length);
                 return segs;
             }
         }
@@ -460,12 +460,12 @@ namespace Stabby.World
                 var built = new ObjectInstance[across * across][];
                 Workers.For(0, built.Length, c => built[c] = Built(c % across, c / across));
                 foreach (var b in built) found.AddRange(b);
-                Fallbacks.Exit("roads/trail objects", found.Count);
+                Fallbacks.Leave("roads/trail objects", found.Count);
             }
             finally { drafting.Value = false; }
             Fallbacks.Enter("roads/trail blockers");
             TrailBlockers(found);
-            Fallbacks.Exit("roads/trail blockers");
+            Fallbacks.Leave("roads/trail blockers");
             grade = TrailGrade; bend = TrailBend;
             stepBlocks = null;
             Fallbacks.Enter("roads/mine trails", list.Count);
@@ -492,7 +492,7 @@ namespace Stabby.World
                 for (int k = 0; k < heads.Count && k < TrailMineTries; k++)
                     if (MineTrail(hx, hz, heads[k].x, heads[k].z, plans, net, own, list)) break;
             }
-            Fallbacks.Exit("roads/mine trails", list.Count);
+            Fallbacks.Leave("roads/mine trails", list.Count);
             Fallbacks.Enter("roads/landmark trails", list.Count);
             foreach (var o in found)
             {
@@ -503,7 +503,7 @@ namespace Stabby.World
                 float ux = (tx - o.X) / dist, uz = (tz - o.Z) / dist, r = TrailHeadM(o);
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * cm), o.Z + uz * (r + 2 * cm), TrailReachM, plans, net, list);
             }
-            Fallbacks.Exit("roads/landmark trails", list.Count);
+            Fallbacks.Leave("roads/landmark trails", list.Count);
             trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; bend = RoadBend;
         }
 

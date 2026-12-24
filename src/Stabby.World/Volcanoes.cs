@@ -97,7 +97,7 @@ namespace Stabby.World
                     if (!Site(c, s, sea, h, open, b, CoastPadM)) continue;
                     Fallbacks.Enter("volcanoes stay open");
                     bool stays = StaysOpen(c, s, sea, h, coned, weather, biomes, b);
-                    Fallbacks.Exit("volcanoes stay open");
+                    Fallbacks.Leave("volcanoes stay open");
                     if (!stays) continue;
                     s.Volcanoes.Add(b);
                     break;

@@ -64,7 +64,7 @@ namespace Stabby.World
                     bestLen = seen = 0;
                 }
             }
-            Fallbacks.Exit("terrain/slot canyons", list.Count);
+            Fallbacks.Leave("terrain/slot canyons", list.Count);
         }
 
         static bool Build(GeneratedWorld w, TerrainDetail detail, float hx, float hz, float cm, float target, ref Rng q, List<FeatureEdit> output)

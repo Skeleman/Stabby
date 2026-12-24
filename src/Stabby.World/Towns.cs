@@ -229,7 +229,7 @@ namespace Stabby.World
                 {
                     Fallbacks.Enter("towns/landmarks");
                     var marks = LandmarkTowns();
-                    Fallbacks.Exit("towns/landmarks", marks.Count);
+                    Fallbacks.Leave("towns/landmarks", marks.Count);
                     ulong root = Rng.Stream(w.Config.Seed, "towns").NextU64(), laneRoot = Rng.Stream(w.Config.Seed, "town-lanes").NextU64();
                     var hub = new int[marks.Count];
                     var order = new List<(int q, int k)>();
@@ -256,22 +256,22 @@ namespace Stabby.World
                         float slope = TerraceSlope(k);
                         var plan = Sited(slope);
                         if (plan == null && slope > 0f) plan = Sited(0f);
-                        Fallbacks.Exit("towns/site");
+                        Fallbacks.Leave("towns/site");
                         if (plan == null) continue;
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
                         Fallbacks.Enter("towns/districts");
                         TownDistricts(plan);
-                        Fallbacks.Exit("towns/districts");
+                        Fallbacks.Leave("towns/districts");
                         Fallbacks.Enter("towns/works");
                         TownWorks(plan, plans);
-                        Fallbacks.Exit("towns/works");
+                        Fallbacks.Leave("towns/works");
                         Fallbacks.Enter("towns/gardens");
                         TownGardens(plan);
-                        Fallbacks.Exit("towns/gardens");
+                        Fallbacks.Leave("towns/gardens");
                         Fallbacks.Enter("towns/anchors");
                         TownAnchors.Assign(plan, lib);
-                        Fallbacks.Exit("towns/anchors");
+                        Fallbacks.Leave("towns/anchors");
                         plans.Add(plan);
                         foreach (var o in Concat(plan.Members, plan.Works))
                         {
@@ -284,7 +284,7 @@ namespace Stabby.World
                 townChunks = byChunk;
                 RankPeoples(plans);
                 plans.Sort((a, b) => a.Landmark.CompareTo(b.Landmark));
-                Fallbacks.Exit("towns", plans.Count);
+                Fallbacks.Leave("towns", plans.Count);
                 return townPlans = plans.ToArray();
             }
         }
