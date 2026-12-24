@@ -709,7 +709,7 @@ float GrassEdgeFade(float dr) { return smoothstep(1, 0, dr); }
 float3 TmSoilTone(float3 base)
 {
     float cold = 1 - smoothstep(0.22, 0.42, TmChroma(base));
-    float3 soil = lerp(base, float3(0.16, 0.11, 0.07), 0.5 * (1 - tmGA));
+    float3 soil = lerp(base, TmSoilRgb, 0.5 * (1 - tmGA));
     return lerp(soil, dot(soil, Luma) * float3(1.02, 1.0, 0.9), 0.5 * cold * (1 - tmGA));
 }
 
