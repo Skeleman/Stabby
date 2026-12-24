@@ -3,6 +3,47 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
+    public struct RiverSpan
+    {
+        public int Line, First, Count;
+    }
+
+    public sealed class RiverOrder
+    {
+        public readonly List<RiverPiece> Under = new List<RiverPiece>();
+        public readonly List<uint> Tints = new List<uint>();
+        public readonly List<RiverSpan> Spans = new List<RiverSpan>();
+        readonly List<uint> underTints = new List<uint>();
+        bool below;
+
+        public void Add(int line, int carved, bool under, in RiverPiece piece, uint tint)
+        {
+            int last = Spans.Count - 1;
+            if (last < 0 || Spans[last].Line != line || below != under)
+            {
+                Spans.Add(new RiverSpan { Line = line, First = under ? ~Under.Count : carved });
+                last++;
+            }
+            below = under;
+            var s = Spans[last];
+            s.Count++;
+            Spans[last] = s;
+            if (under) Under.Add(piece);
+            (under ? underTints : Tints).Add(tint);
+        }
+
+        public void Close(int carved)
+        {
+            for (int i = 0; i < Spans.Count; i++)
+            {
+                var s = Spans[i];
+                if (s.First < 0) s.First = carved + ~s.First;
+                Spans[i] = s;
+            }
+            Tints.AddRange(underTints);
+        }
+    }
+
     public struct RiverPiece
     {
         public float Ax, Az, Bx, Bz, Sa, Sb, Wa, Wb, Da, Db, Ka, Kb, Pa, Pb, Ra, Rb;
@@ -304,22 +345,24 @@ namespace Stabby.World
             l.S = st;
         }
 
-        public static List<RiverPiece> Pieces(GeneratedWorld w, List<int> starts = null)
+        public static List<RiverPiece> Pieces(GeneratedWorld w, List<int> starts = null, RiverOrder order = null)
         {
             var list = new List<RiverPiece>();
             if (w.Water == null) return list;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var lines = Lines(w);
-            foreach (var l in lines)
+            for (int at = 0; at < lines.Count; at++)
             {
+                var l = lines[at];
                 starts?.Add(list.Count);
                 var along = Along(l);
                 int lead = 0;
                 while (lead < l.X.Length && Lake(w, n, cm, l.X[lead], l.Z[lead])) lead++;
                 for (int k = 0; k + 1 < l.X.Length; k++)
                 {
-                    if (k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1])) && !PoolOutlet(l, along, k, cm)) continue;
+                    bool under = k >= lead && (Lake(w, n, cm, l.X[k], l.Z[k]) || Lake(w, n, cm, l.X[k + 1], l.Z[k + 1])) && !PoolOutlet(l, along, k, cm);
+                    if (under && order == null) continue;
                     var q = new RiverPiece
                     {
                         Ax = l.X[k], Az = l.Z[k], Bx = l.X[k + 1], Bz = l.Z[k + 1],
@@ -335,7 +378,8 @@ namespace Stabby.World
                         q.Lx = fall.LipX; q.Lz = fall.LipZ; q.Ux = fall.DirX; q.Uz = fall.DirZ; q.Fs = fall.ShelfHalf; q.Fb = fall.ShelfBow;
                         if (pool) { q.Fy = fall.BaseY; q.Fr = fall.PoolRadius; q.Fc = fall.PoolCentre; q.Fd = Math.Min(FallDepthFrac * fall.PoolRadius, FallDepthBaseM + FallDepthPerDrop * fall.Drop); q.Ft = Hydrology.FallThrow(fall.Drop); q.Fh = fall.LipPts == null ? fall.SheetHalf : 0; q.Fw = fall.LipPts == null ? q.Wb : l.W[Math.Min(lip + 1, l.W.Length - 1)]; Isles(ref q, fall); break; }
                     }
-                    list.Add(q);
+                    order?.Add(at, list.Count, under, q, l.Mix[k].Packed);
+                    if (!under) list.Add(q);
                 }
             }
             var hy = w.Water;
@@ -363,9 +407,11 @@ namespace Stabby.World
                         Ax = ox, Az = oz, Bx = l.X[j], Bz = l.Z[j], Sa = Math.Max(lake.Level, l.S[j]), Sb = l.S[j],
                         Wa = OutletWidth * l.W[j], Wb = OutletWidth * l.W[j], Da = l.D[j], Db = l.D[j], Ka = l.K[j], Kb = l.K[j], Pa = l.P[j], Pb = l.P[j], Ra = l.R[j], Rb = l.R[j]
                     });
+                    order?.Tints.Add(0);
                     break;
                 }
             }
+            order?.Close(list.Count);
             return list;
         }
 

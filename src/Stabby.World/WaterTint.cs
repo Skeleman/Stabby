@@ -15,6 +15,14 @@ namespace Stabby.World
 
         public float Sum => A + B + C;
 
+        const float Steps = 1023f;
+
+        public uint Packed => Bits(A) | Bits(B) << 10 | Bits(C) << 20;
+
+        public static WaterMix Unpack(uint v) => new WaterMix { A = (v & 1023) / Steps, B = (v >> 10 & 1023) / Steps, C = (v >> 20 & 1023) / Steps };
+
+        static uint Bits(float v) => (uint)(Math.Max(0f, Math.Min(1f, v)) * Steps + 0.5f);
+
         public static WaterMix Lerp(WaterMix a, WaterMix b, float t) =>
             new WaterMix { A = a.A + (b.A - a.A) * t, B = a.B + (b.B - a.B) * t, C = a.C + (b.C - a.C) * t };
     }
