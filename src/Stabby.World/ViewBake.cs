@@ -68,6 +68,7 @@ namespace Stabby.World
 
         public static ViewBake Rebuilt(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits)
         {
+            GenerationOnly.Ran("ViewBake.Rebuilt");
             Fallbacks.Add(Fallbacks.ViewRebuilt);
             return Of(w, detail, edits, false);
         }

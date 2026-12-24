@@ -128,6 +128,7 @@ Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key 
 TerrainLook.Strata->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
 TerrainLook.Strata->RockMass.Of debt: rebuilds band offsets when the caller passes none (the 12-20 load stall); card: fail and re-bake instead
 TerrainLook.Strata->WallDetail.Field debt: rebuilds the wall field when the bake lacks it; card: fail and re-bake instead
+TerrainViewSystem.Prepare->ViewBake.Rebuilt debt: rebuilds the look fields when the stored view key is stale or a client has none; card: counted fallback in editor, error in builds
 WorldView.Build->WorldGenerator.Generate viewer scene generates when started without a map path
 WorldView.Prepare->TerrainDetail.new/1 debt: viewer builds near arrays at load instead of reading the baked ground detail; card: use stored detail
 WorldView.Prepare->ViewBake.Look debt: viewer builds the look fields at load instead of reading the baked ground; card: use stored detail
