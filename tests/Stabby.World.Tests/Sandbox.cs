@@ -56,14 +56,14 @@ sealed class Sandbox
         return Ground((x, z) => BaseM + amplitudeM * (float)(Math.Sin(x * k) * Math.Cos(z * k * 0.7f)), biome, spanM: spanM, seed: seed);
     }
 
-    public static Sandbox Pond(float radiusM = 80f, float depthM = 4f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1)
+    public static Sandbox Pond(float radiusM = 80f, float depthM = 4f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, float cellMeters = CellMeters)
     {
         float mid = spanM * 0.5f;
         return Ground((x, z) =>
         {
             float d = (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / radiusM;
             return BaseM - depthM * Math.Max(0f, 1f - d * d);
-        }, biome, spanM: spanM, seed: seed);
+        }, biome, spanM: spanM, cellMeters: cellMeters, seed: seed);
     }
 
     public static Sandbox FedPond(float rainMm = 2e4f, string biome = "temperate-forest", ulong seed = 1)

@@ -456,6 +456,26 @@ namespace Stabby.World
             s1 = c.PieceEnd(k);
         }
 
+        static float AmpAt<T>(in T c, float gx, float gz, int i00, int i10, int i01, int i11, float tx, float tz) where T : struct, INearCells
+        {
+            int stride = WorldConfig.ReferenceStrideFor(c.CellMeters);
+            if (stride == 1) return Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz);
+            int m = NodeLayout.Across(c.N, stride);
+            float ux = gx / stride, uz = gz / stride;
+            int x0 = (int)Math.Floor(ux), z0 = (int)Math.Floor(uz);
+            int ax = Clamp(x0, m), az = Clamp(z0, m), bx = Clamp(x0 + 1, m), bz = Clamp(z0 + 1, m);
+            return Lerp2(c.Amp(az * m + ax), c.Amp(az * m + bx), c.Amp(bz * m + ax), c.Amp(bz * m + bx), ux - x0, uz - z0);
+        }
+
+        static float AmpOver<T>(in T c, int cell) where T : struct, INearCells
+        {
+            int stride = WorldConfig.ReferenceStrideFor(c.CellMeters);
+            if (stride == 1) return c.Amp(cell);
+            int n = c.N, m = NodeLayout.Across(n, stride), x = cell % n, z = cell / n;
+            int ax = x / stride, az = z / stride, bx = Math.Min((x + stride - 1) / stride, m - 1), bz = Math.Min((z + stride - 1) / stride, m - 1);
+            return Math.Max(Math.Max(c.Amp(az * m + ax), c.Amp(az * m + bx)), Math.Max(c.Amp(bz * m + ax), c.Amp(bz * m + bx)));
+        }
+
         public static void Index(List<RiverPiece> pieces, int n, float cm, out CellMap map, out int[] items)
         {
             var counts = new int[n * n + 1];
@@ -563,7 +583,7 @@ namespace Stabby.World
 
         public static void CellRange<T>(T c, int cell, out float h, out float top, out float amp, out float wlo, out float whi) where T : struct, INearCells
         {
-            h = c.Height(cell); top = h + Dunes.Top(c, cell); amp = c.Amp(cell);
+            h = c.Height(cell); top = h + Dunes.Top(c, cell); amp = AmpOver(c, cell);
             wlo = float.MaxValue; whi = float.MinValue;
             PieceRange(c, cell, out int s0, out int s1);
             for (int q = s0; q < s1; q++)
@@ -616,7 +636,7 @@ namespace Stabby.World
             float tx = gx - x0, tz = gz - z0;
             int ax = Clamp(x0, n), az = Clamp(z0, n), bx = Clamp(x0 + 1, n), bz = Clamp(z0 + 1, n);
             int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
-            float a = Math.Min(Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz), SeaShare * Math.Max(0, b));
+            float a = Math.Min(AmpAt(c, gx, gz, i00, i10, i01, i11, tx, tz), SeaShare * Math.Max(0, b));
 
             PieceRange(c, x, z, out int s0, out int s1);
             float fade = 1f, f = Fade(cm);

@@ -14,6 +14,23 @@ public class FineGridTests
         float cm = Mini.Fine.CellMeters;
         for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
         var p = Sandbox.Inlet(1, cm).Place;
+        var near = p.Detail.Cells;
+        int across = NodeLayout.Across(near.N, WorldConfig.ReferenceStrideFor(cm));
+        Assert.Equal(across * across, near.AmpCount);
+        var at = Rng.Stream(1, "fine-range");
+        for (int k = 0; k < 200; k++)
+        {
+            float span = near.N * cm, size = at.Range(4f, 24f), x0 = at.Range(0f, span - size), z0 = at.Range(0f, span - size);
+            NearField.Range(near, x0, z0, x0 + size, z0 + size, out float lo, out float hi);
+            for (int j = 0; j < 8; j++) Assert.InRange(NearField.Sample(near, x0 + size * at.NextFloat(), z0 + size * at.NextFloat()), lo, hi);
+        }
+        static TerrainDetail Tilt(float cell) => Sandbox.Ground((x, z) => Sandbox.BaseM + 0.3f * x, "temperate-forest", cellMeters: cell).Detail;
+        TerrainDetail coarse = Tilt(Sandbox.CellMeters), tilted = Tilt(cm);
+        Assert.Equal(coarse.Amplitude(coarse.Size * coarse.Size / 2 + coarse.Size / 2), tilted.Amplitude(tilted.Size * tilted.Size / 2 + tilted.Size / 2), 2);
+        var pond = Sandbox.Pond(cellMeters: cm);
+        var still = pond.W.Water.Lakes.SelectMany(l => l.Cells).Where(i => !pond.Detail.Cells.HasPiece(i)).ToList();
+        Assert.NotEmpty(still);
+        Assert.All(still, i => Assert.Equal(pond.W.Height[i], pond.Detail.HeightAt(i % pond.Detail.Size, i / pond.Detail.Size)));
         var failures = new List<string>();
         WorldChecks.CheckTiles(p.Edits, cm, failures);
         var missing = new HashSet<int> { FeatureEdit.Arch, FeatureEdit.Cave, FeatureEdit.Tor, FeatureEdit.Mine, FeatureEdit.Butte, FeatureEdit.Cenote, FeatureEdit.SeaStack };
