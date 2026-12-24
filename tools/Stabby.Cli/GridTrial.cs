@@ -154,8 +154,8 @@ static class GridTrial
         Line("spawn-tiles", Sum(tiles.ToArray()));
 
         var bake = g.Write();
-        string[] sections = { "amp", "fields", "rivers", "placed", "placed-index", "rest" };
-        for (int s = 0; s < GroundBake.Sections; s++) Line("bake." + sections[s], s == GroundBake.Stored ? Sum(f.PlacedPack) : BitConverter.ToUInt64(bake, 16 + s * 16 + 8));
+        string[] sections = { "amp", "fields", "rivers", "placed", "placed-index", "view", "view-canopy", "view-water", "view-field", "rest" };
+        for (int s = 0; s < GroundBake.Sections; s++) Line("bake." + sections[s], s == GroundBake.Stored ? Sum(f.PlacedPack) : sections[s] == "view" ? Sum(g.View.Nodes, g.View.CanopyTable, g.View.PlumeTable, g.View.WaterTable, g.View.Plume) : BitConverter.ToUInt64(bake, 16 + s * 16 + 8));
 
         File.WriteAllText(path, string.Join("\n", lines) + "\n");
         Console.WriteLine("bake bytes raw/packed: " + string.Join(", ", Enumerable.Range(0, GroundBake.Sections).Select(s => $"{sections[s]} {BitConverter.ToInt32(bake, 16 + s * 16)}/{BitConverter.ToInt32(bake, 16 + s * 16 + 4)}")));
