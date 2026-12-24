@@ -23,6 +23,8 @@ public static class CliArgs
         ("sections", $"[--seed 3] [--sizes 512,1024,{WorldConfig.GameSize}] [--at x,y;x,y] [--lines 3] [--out dir] [--rain mm] [--plates 0]",
             ["seed", "sizes", "at", "lines", "out", "rain", "plates"]),
         ("geology", "[--seed 3] [--size 256] [--rain mm] [--plates 0]", ["seed", "size", "rain", "plates"]),
+        ("grid", "--map file [--fingerprint file] [--features file] [--heights prefix] [--patch name,x,z,degrees,along,across,step;...] [--out prefix]",
+            ["map", "fingerprint", "features", "heights", "patch", "out"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
     ];
