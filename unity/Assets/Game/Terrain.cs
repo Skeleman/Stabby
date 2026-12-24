@@ -131,12 +131,13 @@ namespace Stabby.Game
     {
         public Ground.NearCells Cells;
         public int Res;
-        public float Tc, Cm;
+        public float Tc;
+        public bool Near;
         [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float> Heights;
 
         public void Execute(int k)
         {
-            for (int i = 0; i < Res; i++) Heights[k * Res + i] = NearField.Sample(Cells, i * Tc * Cm, k * Tc * Cm);
+            for (int i = 0; i < Res; i++) Heights[k * Res + i] = ViewBake.FieldHeight(Cells, i, k, Tc, Near);
         }
     }
 
@@ -2065,9 +2066,9 @@ namespace Stabby.Game
             GameStatus.Mark("terrain");
             if (fieldScheduled) JobPoll.Teardown(fieldHandle);
             if (fieldHeights.IsCreated) fieldHeights.Dispose();
-            int n = world.Config.Size, res = TerrainLook.FieldRes(n);
+            int n = world.Config.Size, res = ViewBake.FieldRes(n);
             fieldHeights = new NativeArray<float>(res * res, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            fieldHandle = new TerrainFieldJob { Cells = ground.Cells, Res = res, Tc = TerrainLook.FieldCells(n), Cm = world.Config.CellMeters, Heights = fieldHeights }.Schedule(res, 4);
+            fieldHandle = new TerrainFieldJob { Cells = ground.Cells, Res = res, Tc = ViewBake.FieldCells(n), Near = parts.View == null, Heights = fieldHeights }.Schedule(res, 4);
             fieldScheduled = true;
             JobHandle.ScheduleBatchedJobs();
             preparing = Workers.Run("terrain", () => Prepare(world, parts.Detail, defs, materials, parts.Edits, parts.View));
@@ -2141,7 +2142,7 @@ namespace Stabby.Game
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
             bool same = SameOffsets(world.Materials, lib);
-            var view = ViewBake.Held(stored, MapFile.ViewKey(), world, detail, edits);
+            var view = stored ?? ViewBake.Rebuilt(world, detail, edits);
             t.Mark(view == stored ? "view" : "view rebuilt");
             p.Strata = TerrainLook.Strata(world, lib, view, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
             t.Mark(p.Strata.NoiseRead ? "strata" : "strata, noise computed");
@@ -2149,7 +2150,9 @@ namespace Stabby.Game
             var cover = p.Strata.Cover;
             var plumeTiles = new TileAtlas(n, world.Config.CellMeters, view.PlumeTable);
             var plume = view.Plume;
-            p.Field = h => TerrainLook.Field(h, world, defs, lib, strataOffsets, cover, plumeTiles, plume);
+            var heights = view.Field;
+            var heightTiles = heights == null ? null : ViewBake.FieldTiles(world.Config, view.FieldTable);
+            p.Field = h => TerrainLook.Field(h, heightTiles, heights, world, defs, lib, strataOffsets, cover, plumeTiles, plume);
             ViewBake.NodeLayout(world.Config, out p.Offset, out p.Dim);
             p.Range = new float2[p.Offset[TerrainTree.Levels]];
             view.Tree(p.Offset, p.Dim, MemoryMarshal.Cast<float2, float>(p.Range));

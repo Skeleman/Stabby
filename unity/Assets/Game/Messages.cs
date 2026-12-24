@@ -216,7 +216,7 @@ namespace Stabby.Game
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
-            return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, View = g.View, Live = live, Blob = b, Rebuilt = rebuilt };
+            return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
         }
 
         public static BlobAssetReference<GroundData> Create(EntityManager em, BlobAssetReference<GroundData> blob)

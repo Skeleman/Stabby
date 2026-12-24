@@ -49,7 +49,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             w.SketchOnDemand(true);
             var g = w.Bake.Ground;
             var detail = new TerrainDetail(w, g.Detail);
-            var view = ViewBake.Held(g.View, 78, w, detail, g.Edits);
+            var view = ViewBake.Held(g.View, 78);
             ViewBake.Beach(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.WaterTable), view.Water, out _);
             SurfaceDetail.GroundIds(w, g.Edits, 3);
             SurfaceDetail.RockTones(g.Detail.RockBlocks, w.Config.Size, materials, out _);
@@ -108,18 +108,25 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         }
         Assert.Equal(detail.Cells.PieceCount, stored.Cells.PieceCount);
         (loaded.Objects, loaded.Sea) = (p.W.Objects, p.W.Sea);
-        ViewBake Held(ulong? key) => ViewBake.Held(back.View, key, loaded, stored, back.Edits);
-        Assert.Same(back.View, Held(78));
-        Assert.Same(back.View, Held(null));
+        Assert.Same(back.View, ViewBake.Held(back.View, 78));
+        Assert.Same(back.View, ViewBake.Held(back.View, null));
+        Assert.Null(ViewBake.Held(back.View, 79));
         var again = back.View;
-        var counts = Fallbacks.Measure(() => again = Held(79));
+        var counts = Fallbacks.Measure(() => again = ViewBake.Rebuilt(loaded, stored, back.Edits));
         Assert.Equal(1, counts[Fallbacks.ViewRebuilt]);
-        Assert.NotSame(back.View, again);
+        Assert.Null(again.Field);
         foreach (var f in typeof(ViewBake).GetFields().Where(f => f.FieldType.IsArray))
         {
             Assert.True(f.GetValue(back.View) is Array { Length: > 0 }, $"{f.Name} is not stored");
-            Assert.Equal(f.GetValue(again), f.GetValue(back.View));
+            if (f.GetValue(again) is { } rebuilt) Assert.Equal(rebuilt, f.GetValue(back.View));
         }
+        int res = ViewBake.FieldRes(loaded.Config.Size);
+        float tc = ViewBake.FieldCells(loaded.Config.Size);
+        var (field, want) = (new float[res * res], new float[res * res]);
+        Workers.For(0, res * res, i => (field[i], want[i]) = (ViewBake.FieldHeight(stored.Cells, i % res, i / res, tc, false), ViewBake.FieldHeight(stored.Cells, i % res, i / res, tc, true)));
+        Assert.False(want.AsSpan().SequenceEqual(field));
+        ViewBake.FieldTiles(loaded.Config, back.View.FieldTable).Fill((at, i) => field[i] = back.View.Field[at]);
+        Assert.True(want.AsSpan().SequenceEqual(field), "field heights read from the bake differ from the sampled ones");
     }
 
     [Fact]

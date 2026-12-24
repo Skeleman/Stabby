@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 40, Sections = 9, Stored = 3;
+        public const int Format = 40, Sections = 10, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -85,6 +85,7 @@ namespace Stabby.World
                     case 5: o.Long(View?.Key ?? 0); o.Raw(View?.Nodes); o.Raw(View?.CanopyTable); o.Raw(View?.PlumeTable); o.Raw(View?.WaterTable); o.Raw(View?.CoverTable); o.Raw(View?.Plume); o.Raw(View?.Cover); break;
                     case 6: o.Raw(View?.Canopy); break;
                     case 7: o.Raw(View?.Water); break;
+                    case 8: o.Raw(View?.FieldTable); o.Raw(View?.Field); break;
                     default: Rest(o); break;
                 }
                 parts[s] = o.ToArray();
@@ -157,6 +158,7 @@ namespace Stabby.World
                         case 5: v.Key = i.Long(); v.Nodes = i.Raw<float>(); v.CanopyTable = i.Raw<float>(); v.PlumeTable = i.Raw<float>(); v.WaterTable = i.Raw<float>(); v.CoverTable = i.Raw<float>(); v.Plume = i.Raw<byte>(); v.Cover = i.Raw<byte>(); break;
                         case 6: v.Canopy = i.Raw<byte>(); break;
                         case 7: v.Water = i.Raw<float>(); break;
+                        case 8: v.FieldTable = i.Raw<float>(); v.Field = i.Raw<float>(); break;
                         default: bake.Rest(i); break;
                     }
                     i.End();

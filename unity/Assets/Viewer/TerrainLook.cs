@@ -118,8 +118,6 @@ namespace Stabby.Viewer
     {
         public const float BandStepM = 1f;
 
-        public const int FieldTexelsPerCell = 4, FieldMax = 2048;
-
         public static float FadeScale = 1f;
 
         static Texture2D strataTexture, patternTexture, forestTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
@@ -399,16 +397,12 @@ namespace Stabby.Viewer
 
         static NativeArray<T> Native<T>(int length) where T : struct => new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
 
-        public static int FieldRes(int n) => Math.Min(FieldMax, (n - 1) * FieldTexelsPerCell + 1);
-
-        public static float FieldCells(int n) => (n - 1f) / (FieldRes(n) - 1);
-
-        public static FieldLook Field(NativeArray<float> h, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets, BareCover cover, TileAtlas plumeTiles, byte[] plume)
+        public static FieldLook Field(NativeArray<float> h, TileAtlas heightTiles, float[] heights, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets, BareCover cover, TileAtlas plumeTiles, byte[] plume)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            int res = FieldRes(n);
-            float tm = FieldCells(n) * cm;
+            int res = ViewBake.FieldRes(n);
+            float tm = ViewBake.FieldCells(n) * cm;
             var bed = new List<NativeArray<float>> { h };
             var mips = new List<NativeArray<ushort>>();
             var level = default(NativeArray<float2>);
@@ -416,6 +410,7 @@ namespace Stabby.Viewer
             var strata = default(NativeArray<float>);
             try
             {
+                heightTiles?.Fill((at, i) => h[i] = heights[at]);
                 level = Native<float2>(res * res);
                 var top = level;
                 Workers.For(0, res, k =>

@@ -5,17 +5,20 @@ namespace Stabby.World
 {
     public sealed class ViewBake
     {
+        public const int FieldTexelsPerCell = 4, FieldMax = 2048;
+
         public ulong Key;
-        public float[] Nodes, CanopyTable, PlumeTable, WaterTable, CoverTable, Water;
+        public float[] Nodes, CanopyTable, PlumeTable, WaterTable, CoverTable, FieldTable, Water, Field;
         public byte[] Canopy, Plume, Cover;
 
         public static ulong KeyOf(ulong ground, IEnumerable<(string name, byte[] data)> sources) => BakeFile.CodeKey($"view of ground {ground:x16}", sources);
 
-        public static ViewBake Of(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits)
+        public static ViewBake Of(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, bool heights = true)
         {
             GenerationOnly.Ran("ViewBake.Of");
             var v = Look(w, detail.Arrays?.Bare);
             v.Nodes = Ranges(w.Config, detail, edits);
+            if (heights) v.FieldTable = Heights(w.Config, detail, out v.Field);
             return v;
         }
 
@@ -61,23 +64,49 @@ namespace Stabby.World
             return tiles;
         }
 
-        public static ViewBake Held(ViewBake stored, ulong? key, GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits)
+        public static ViewBake Held(ViewBake stored, ulong? key) => stored != null && (key == null || stored.Key == key) ? stored : null;
+
+        public static ViewBake Rebuilt(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits)
         {
-            if (stored != null && (key == null || stored.Key == key)) return stored;
             Fallbacks.Add(Fallbacks.ViewRebuilt);
-            return Of(w, detail, edits);
+            return Of(w, detail, edits, false);
         }
 
         public bool Fits(WorldConfig c)
         {
             NodeLayout(c, out var offset, out _);
-            return Nodes?.Length == 2 * offset[1] && Fits(c, CanopyTable, Canopy, 4) && Fits(c, PlumeTable, Plume, 4) && Fits(c, WaterTable, Water, 2) && Fits(c, CoverTable, Cover, 1);
+            TileAtlas On(float[] table) => new TileAtlas(c.Size, c.CellMeters, table);
+            return Nodes?.Length == 2 * offset[1] && Fits(On(CanopyTable), Canopy, 4) && Fits(On(PlumeTable), Plume, 4) && Fits(On(WaterTable), Water, 2) && Fits(On(CoverTable), Cover, 1) && Fits(FieldTiles(c, FieldTable), Field, 1);
         }
 
-        static bool Fits(WorldConfig c, float[] table, Array atlas, int channels)
+        static bool Fits(TileAtlas tiles, Array atlas, int channels) => atlas?.Length == channels * tiles.Side * tiles.Side;
+
+        public static int FieldRes(int n) => Math.Min(FieldMax, (n - 1) * FieldTexelsPerCell + 1);
+
+        public static float FieldCells(int n) => (n - 1f) / (FieldRes(n) - 1);
+
+        public static TileAtlas FieldTiles(WorldConfig c, float[] table) => new TileAtlas(FieldRes(c.Size), FieldCells(c.Size) * c.CellMeters, table);
+
+        public static float FieldHeight<T>(T cells, int i, int k, float tc, bool near) where T : struct, INearCells
         {
-            int side = new TileAtlas(c.Size, c.CellMeters, table).Side;
-            return atlas?.Length == channels * side * side;
+            float cm = cells.CellMeters, x = i * tc * cm, z = k * tc * cm;
+            return near ? NearField.Sample(cells, x, z) : NearField.Base(cells, x / cm, z / cm);
+        }
+
+        static float[] Heights(WorldConfig c, TerrainDetail detail, out float[] atlas)
+        {
+            int res = FieldRes(c.Size);
+            float tc = FieldCells(c.Size);
+            var cells = detail.Cells;
+            var h = new float[res * res];
+            Workers.For(0, res, k =>
+            {
+                for (int i = 0; i < res; i++) h[k * res + i] = FieldHeight(cells, i, k, tc, true);
+            });
+            var tiles = new TileAtlas(res, tc * c.CellMeters, i => BitConverter.SingleToInt32Bits(h[i]) == BitConverter.SingleToInt32Bits(FieldHeight(cells, i % res, i / res, tc, false)) ? 0 : 1);
+            var all = atlas = new float[tiles.Side * tiles.Side];
+            tiles.Fill((at, i) => all[at] = h[i]);
+            return tiles.Table;
         }
 
         public static void NodeLayout(WorldConfig c, out int[] offset, out int[] dim)
