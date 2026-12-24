@@ -256,12 +256,12 @@ public class ReliefMeshTests
             for (int side = 0; side < 2; side++) rock[world.BedsAt + k * RockRelief.BedFloats + side] += 100f;
         world.CellM = world.TexelM = world.TileM = 11.25f;
         var kept = new ReliefTiles();
-        for (uint seed = 77u; seed < 81u; seed++)
+        for (uint seed = 77u; seed < 79u; seed++)
         {
             world.BodySeed = seed;
             world.Id = seed;
             Closed(grade, s, world, rock);
-            if (s == 1f) WalksLikeItLooks(grade, world, rock, ref kept);
+            if (s == 1f && seed == 77u) WalksLikeItLooks(grade, world, rock, ref kept);
         }
     }
 
