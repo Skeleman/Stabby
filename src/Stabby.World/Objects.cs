@@ -451,6 +451,26 @@ namespace Stabby.World
         public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);
         public void LushOf(ObjectInstance o, List<ObjectColumn> list) => AddLush(lib, shapes, o, list);
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);
+
+        public void RoofsNear(float x0, float z0, float x1, float z1, List<ObjectInstance> scratch, List<Roof> roofs)
+        {
+            roofs.Clear();
+            float size = ChunkMeters;
+            int cx1 = Math.Min(across - 1, (int)Math.Floor(x1 / size)), cz1 = Math.Min(across - 1, (int)Math.Floor(z1 / size));
+            for (int cz = Math.Max(0, (int)Math.Floor(z0 / size)); cz <= cz1; cz++)
+                for (int cx = Math.Max(0, (int)Math.Floor(x0 / size)); cx <= cx1; cx++)
+                {
+                    SolidInto(cx, cz, scratch);
+                    foreach (var o in scratch)
+                    {
+                        if (o.Def < 0 || o.Def >= lib.Objects.Count || o.X < x0 || o.X > x1 || o.Z < z0 || o.Z > z1 || !AnySolid(o.Def)) continue;
+                        var def = lib.Objects[o.Def];
+                        var t = Shelter.Template(def, Math.Min(Math.Max(o.Variant, 0), Math.Max(1, def.Variants) - 1), shapes.Roofs[o.Def]);
+                        if (t.Valid) roofs.Add(Shelter.Place(t, o));
+                    }
+                }
+        }
+
         public void PartContactsOf(ObjectInstance o, int part, List<ObjectColumn> list) => AddPart(lib, shapes, o, part, list, true);
 
         public int ChunkComputes => chunkComputes;
@@ -1453,11 +1473,12 @@ namespace Stabby.World
         public float[][][] Heights;
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
+        public RoofTemplate[][][] Roofs;
 
         public static PartShapes Of(ObjectLibrary lib)
         {
             int n = lib.Objects.Count;
-            var s = new PartShapes { Heights = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][] };
+            var s = new PartShapes { Heights = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][], Roofs = new RoofTemplate[n][][] };
             for (int d = 0; d < n; d++)
             {
                 var def = lib.Objects[d];
@@ -1467,6 +1488,7 @@ namespace Stabby.World
                 s.Lush[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Grounds[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lights[d] = new StructureLight[def.Parts.Count][][];
+                s.Roofs[d] = new RoofTemplate[def.Parts.Count][];
                 for (int p = 0; p < def.Parts.Count; p++)
                 {
                     int shape = def.Parts[p].Shape;
@@ -1477,6 +1499,7 @@ namespace Stabby.World
                         s.Columns[d][p] = new ObjectColumn[def.Variants][];
                         s.Contacts[d][p] = new ObjectColumn[def.Variants][];
                         s.Grounds[d][p] = new ObjectColumn[def.Variants][];
+                        s.Roofs[d][p] = new RoofTemplate[def.Variants];
                     }
                     for (int v = 0; v < def.Variants; v++)
                     {
@@ -1484,6 +1507,7 @@ namespace Stabby.World
                         s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : shape == ObjectPart.RockSlab ? SlabHigh(k) : 1f;
                         if (!built) continue;
                         var l = Structures.Layout(shape, k);
+                        s.Roofs[d][p][v] = l.Roof;
                         s.Columns[d][p][v] = l.Columns.ToArray();
                         s.Contacts[d][p][v] = l.Contacts.ToArray();
                         var grounds = new List<ObjectColumn>();
