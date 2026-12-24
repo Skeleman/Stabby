@@ -189,6 +189,20 @@ public class LightBudgetTests
         Assert.Equal(Detail.LightShadowed, s.Items[5].Tier);
         Assert.Equal(Detail.LightGlow, s.Items[0].Tier);
         Assert.Equal(Detail.LightUnshadowed, s.Items[1].Tier);
+        var sky = new SkyDef { Stops = { new SkyStop { SunHeight = 0.35f, SunIntensity = 0.8f }, new SkyStop { SunHeight = -0.06f } } };
+        float noon = sky.SunShare(new SkyState { Intensity = 0.8f }), moonlit = sky.SunShare(new SkyState { Intensity = 0.18f, Moon = true });
+        var f = Make(3);
+        LightBudget.Fade(ref f.Items[0], LightBudget.Flame(noon, 0f));
+        LightBudget.Fade(ref f.Items[1], LightBudget.Flame(noon, 1f));
+        LightBudget.Fade(ref f.Items[2], LightBudget.Flame(moonlit, 0f));
+        Run(ref f, new LightBudget.Caps(1, 1, 8), 120);
+        Assert.Equal(0f, LightBudget.Flame(noon, 0f));
+        Assert.Equal(Detail.LightEmissive, f.Items[0].Tier);
+        Assert.Equal(0f, f.Items[0].RealWeight + f.Items[0].GlowWeight);
+        Assert.Equal(Detail.LightShadowed, f.Items[1].Tier);
+        Assert.Equal(1f, f.Items[1].Importance * f.Items[1].RealWeight);
+        Assert.Equal(Detail.LightUnshadowed, f.Items[2].Tier);
+        Assert.Equal(1f, f.Items[2].Importance * f.Items[2].RealWeight);
     }
 
     [Fact]

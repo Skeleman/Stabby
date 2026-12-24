@@ -161,6 +161,7 @@ namespace Stabby.Game
         }
 
         ObjectField field;
+        BlobAssetReference<GroundData> groundBlob;
         ObjectLibrary lib;
         float cm, worldM, span;
         int across;
@@ -356,9 +357,11 @@ namespace Stabby.Game
         bool Prepare()
         {
             var cols = World.GetExistingSystemManaged<ObjectColumnsSystem>();
-            var map = World.GetExistingSystemManaged<ClientMapSystem>()?.Map;
-            if (cols?.Field == null || map == null) return false;
+            var client = World.GetExistingSystemManaged<ClientMapSystem>();
+            var map = client?.Map;
+            if (cols?.Field == null || map == null || client.Parts == null || !SystemAPI.TryGetSingleton<Ground>(out var ground)) return false;
             field = cols.Field;
+            groundBlob = ground.Blob;
             lib = field.Library;
             cm = map.Config.CellMeters;
             worldM = map.Config.Size * cm;
@@ -916,6 +919,7 @@ namespace Stabby.Game
         {
             List<LightEmitter> lights = null;
             var anchors = anchorScratch ??= new List<StructureLight>();
+            float2 lo = float.MaxValue, hi = float.MinValue;
             foreach (var o in placed)
             {
                 anchors.Clear();
@@ -935,9 +939,35 @@ namespace Stabby.Game
                     e.ConeDeg = light.ConeDeg;
                     e.Phase = ((o.Id + (ulong)k) * 0x9E3779B97F4A7C15UL >> 40) / 16777216f;
                     (lights ??= new List<LightEmitter>()).Add(e);
+                    if (!e.Flame) continue;
+                    lo = math.min(lo, e.Position.xz);
+                    hi = math.max(hi, e.Position.xz);
                 }
             }
+            if (lo.x <= hi.x) Shade(lights, lo - ShelterSystem.RoofReachM, hi + ShelterSystem.RoofReachM);
             return lights;
+        }
+
+        void Shade(List<LightEmitter> lights, float2 lo, float2 hi)
+        {
+            var near = ListPool.Rent<ObjectInstance>();
+            var roofs = ListPool.Rent<Roof>();
+            try
+            {
+                field.RoofsNear(lo.x, lo.y, hi.x, hi.y, near, roofs);
+                for (int i = 0; i < lights.Count; i++)
+                {
+                    var e = lights[i];
+                    if (!e.Flame) continue;
+                    e.Dark = CaveDark.At(field.EditBins, groundBlob, field.GroundDetail.Sample(e.Position.x, e.Position.z), roofs, e.Position);
+                    lights[i] = e;
+                }
+            }
+            finally
+            {
+                ListPool.Return(near);
+                ListPool.Return(roofs);
+            }
         }
 
         void DestroyLights(List<Entity> lights)

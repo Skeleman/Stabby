@@ -189,6 +189,13 @@ namespace Stabby.World
 
         public SkyState At(float hour) => At(hour, FullMoon);
 
+        public float SunShare(in SkyState s)
+        {
+            float full = 0;
+            for (int i = 0; i < Stops.Count; i++) full = Math.Max(full, Stops[i].SunIntensity);
+            return s.Moon || !(full > 0) ? 0 : Math.Min(s.Intensity / full, 1f);
+        }
+
         public SkyState At(float hour, float phase)
         {
             Toward(Sun, hour, out float sx, out float sy, out float sz);

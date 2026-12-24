@@ -215,7 +215,7 @@ namespace Stabby.Game
             for (int i = 0; i < grid.Start.Length; i++) es[i] = grid.Start[i];
             var ei = b.Allocate(ref root.EditItems, grid.Items.Length);
             for (int i = 0; i < grid.Items.Length; i++) ei[i] = grid.Items[i];
-            var dark = CaveLight.Distances(edits, g.Caves);
+            var dark = CaveLight.Distances(edits, g.Caves, w.Objects, g.Discoveries);
             var cl = b.Allocate(ref root.CaveLight, edits.Length);
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
@@ -299,13 +299,6 @@ namespace Stabby.Game
             if (Detail.Released || !ground.IsCreated) return;
             Detail.Release(w, new Ground.NearCells { Blob = ground });
             View = null;
-        }
-
-        public static void Dispose(GroundParts parts, BlobAssetReference<GroundData> ground)
-        {
-            if (!ground.IsCreated) return;
-            if (parts != null && parts.Detail.Released) GameWorkers.Retire(ground);
-            else ground.Dispose();
         }
     }
 
