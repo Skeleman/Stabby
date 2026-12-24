@@ -1303,19 +1303,25 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen);
 }
 
+float3 TmDirWeights(float2 d)
+{
+    float3 w = abs(float3(d.x, 0.5 * d.x + 0.866 * d.y, 0.866 * d.y - 0.5 * d.x));
+    w *= w * w;
+    w *= w;
+    return w / dot(w, 1);
+}
+
+float2 TmDir(int k) { return k == 0 ? float2(1, 0) : k == 1 ? float2(0.5, 0.866) : float2(-0.5, 0.866); }
+
 float2 TmFallLine(float2 wa, float3 n, float fp, float pn)
 {
     float sl = length(n.xz), st = saturate(4 * sl), fs = OrgF(-4), fc = OrgF(-5), ws = OrgFade(fs, fp), str = 0, gl = 0;
     [branch] if (st > 0)
     {
-        float2 d = n.xz / max(sl, 1e-4);
-        float3 aw = abs(float3(d.x, 0.5 * d.x + 0.866 * d.y, 0.866 * d.y - 0.5 * d.x));
-        aw *= aw * aw;
-        aw *= aw;
-        aw /= dot(aw, 1);
+        float3 aw = TmDirWeights(n.xz / max(sl, 1e-4));
         [unroll] for (int k = 0; k < 3; k++)
         {
-            float2 dir = k == 0 ? float2(1, 0) : k == 1 ? float2(0.5, 0.866) : float2(-0.5, 0.866);
+            float2 dir = TmDir(k);
             [branch] if (aw[k] > 0.02)
             {
                 float2 q = float2(dot(wa, float2(-dir.y, dir.x)), 0.15 * dot(wa, dir));
@@ -1344,15 +1350,6 @@ float TmGrowth(float hw, float j)
 float TmShore(float3 wp, float beach)
 {
     return smoothstep(2.1, 0.9, wp.y + 0.15 * OrgLN2(wp.xz, 0.035, 19.3, step(wp.y, 3)).x) * beach;
-}
-
-float4 TmCoats(float4 k, float shore, float j)
-{
-    k.y += 1 - saturate(dot(k, 1));
-    k = saturate(k * (1 + 0.2 * (1 - shore) * float4(j, -j, j * 0.3, -j)));
-    k /= max(dot(k, 1), 1e-3);
-    k *= k * k;
-    return k / max(dot(k, 1), 1e-6);
 }
 
 float TmNearW(float fp)
@@ -1455,13 +1452,13 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 grassColor = 0;
     [branch] if (every || gd.a < 0.99999)
     {
-        grassColor = lerp(shade, wp.y <= 0 ? ToLinear(_StabbySand.rgb) * lerp(0.62, 0.45, saturate(-wp.y / 30)) : ToLinear(TmBiomeRgb(uv)), field);
+        grassColor = lerp(shade, TmPlainGround(uv, wp.y), field);
         TM_DBG(3, grassColor)
         TM_DBG(53, grassColor)
         [branch] if (!TmP(512)) tk = TmTone(wa, uv, fp);
         grassColor = lerp(lerp(grassColor, tk.rgb, tk.a), dust, ug) * (1 - gd.a);
     }
-    grassColor += gd.c;
+    grassColor = (grassColor + gd.c) * lerp(TmSeaDim(wp.y), 1, ug);
     float3 coatColor = grassColor;
     TM_DBG(60, gd.c)
     float shore = TmShore(wp, lv.y);
