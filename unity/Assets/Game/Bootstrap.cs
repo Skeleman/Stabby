@@ -33,7 +33,7 @@ namespace Stabby.Game
                 UnityEngine.Debug.Log($"Stabby: joining {host.Address}");
                 return true;
             }
-            DefaultListenAddress = NetworkEndpoint.AnyIpv4;
+            DefaultListenAddress = GameSettings.ListenAddress;
             AutoConnectPort = GameSettings.ActivePort;
             CreateServerWorld("Server");
             foreach (var name in GameSettings.Clients) CreateClientWorld(name);
@@ -65,6 +65,8 @@ namespace Stabby.Game
         public const ushort Port = 7979;
         public const string PortVariable = "STABBY_PORT";
         public static ushort ActivePort => ushort.TryParse(System.Environment.GetEnvironmentVariable(PortVariable), out var p) && p != 0 ? p : Port;
+        public const string ListenVariable = "STABBY_LISTEN";
+        public static NetworkEndpoint ListenAddress => GraphicsSwitches.Arg("listen", ListenVariable) == "local" ? NetworkEndpoint.LoopbackIpv4 : NetworkEndpoint.AnyIpv4;
         public const ulong Seed = 3;
         public const string SeedVariable = "STABBY_SEED";
         public static ulong ActiveSeed => ulong.TryParse(System.Environment.GetEnvironmentVariable(SeedVariable), out var s) && s != 0 ? s : Seed;

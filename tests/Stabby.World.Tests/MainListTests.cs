@@ -33,6 +33,7 @@ public sealed class MainListTests : IDisposable
         using var p = Process.Start(new ProcessStartInfo("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", .. args]) { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true })!;
         var text = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
         p.WaitForExit();
+        CpuMeter.Current?.Add(p.ExitTime - p.StartTime);
         Assert.True(p.ExitCode == 0, $"git {string.Join(" ", args)}: {text}");
         return text.Trim();
     }

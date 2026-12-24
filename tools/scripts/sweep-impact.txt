@@ -14,6 +14,7 @@ src/Stabby.World/LiquidCodes.cs all
 src/Stabby.World/Hydrology.cs all
 src/Stabby.World/WaterBlock.cs all
 src/Stabby.World/CellMap.cs all
+src/Stabby.World/CellBits.cs all
 src/Stabby.World/NodeGrid.cs all
 src/Stabby.World/RiverDeltas.cs all
 src/Stabby.World/Biomes.cs all
@@ -181,12 +182,14 @@ src/Stabby.World/BlockFailure.cs all
 src/Stabby.World/Regolith.cs all
 src/Stabby.World/ShoreDrift.cs all
 src/Stabby.World/SparseBytes.cs all
+src/Stabby.World/TileAtlas.cs skin
 src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
 src/Stabby.World/StonePatterns.cs skin
+src/Stabby.World/SurfaceTextures.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin

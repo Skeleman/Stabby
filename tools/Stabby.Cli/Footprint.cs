@@ -196,6 +196,40 @@ static class Footprint
         return rep;
     }
 
+    public static Report OfMap(string path, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials)
+    {
+        var bytes = File.ReadAllBytes(path);
+        long base0 = Heap();
+        var ms = new List<long>();
+        GeneratedWorld back = null!;
+        TerrainDetail detail = null!;
+        GroundBake ground = null!;
+        for (int r = 0; r < 5; r++)
+        {
+            back = null!;
+            detail = null!;
+            ground = null!;
+            Heap();
+            var sw = Stopwatch.StartNew();
+            back = WorldFile.Read(bytes, biomes, materials);
+            ground = back.Bake.Ground;
+            detail = new TerrainDetail(back, ground.Detail);
+            back.Shed();
+            ms.Add(sw.ElapsedMilliseconds);
+        }
+        ms.Sort();
+        var rep = new Report { Seed = back.Config.Seed, Size = back.Config.Size, CellMeters = back.Config.CellMeters };
+        rep.Totals.Add(("load.ms", ms[2]));
+        rep.Totals.Add(("load.heap", Heap() - base0));
+        var load = new Walker("load", true);
+        load.Visit(back, "W");
+        load.Visit(detail, "Detail");
+        load.Visit(ground, "Ground");
+        rep.Rows.AddRange(load.Rows);
+        PlayTimes.Run(rep, detail.Cells, back.HeightScale);
+        return rep;
+    }
+
     static void Measure(Report rep, WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, bool timed)
     {
         var sw = Stopwatch.StartNew();

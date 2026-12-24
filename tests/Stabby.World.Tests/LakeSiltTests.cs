@@ -66,7 +66,7 @@ public class LakeSiltTests
     [Fact]
     public void ADryWallStandingInDeepWaterIsCaught()
     {
-        var w = new GeneratedWorld { Config = new WorldConfig { Size = N }, Sea = new bool[N * N], Height = new float[N * N], Water = Hydrology.Dry(N) };
+        var w = new GeneratedWorld { Config = new WorldConfig { Size = N }, Sea = new CellBits(N * N), Height = new float[N * N], Water = Hydrology.Dry(N) };
         w.Water.Lakes.Add(new Lake { Level = Level });
         void Flood()
         {

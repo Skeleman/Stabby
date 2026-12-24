@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using Stabby.Content;
 
 namespace Stabby.World.Tests;
 
@@ -17,6 +16,7 @@ sealed class Mini
     public static readonly Mini Cold = new("cold", 96, ColdPlain);
     public static readonly Mini DryHills = new("dry-hills", 128, CaveHills, 45f);
     public static readonly Mini Seeded = new("seeded", 96, SeedSketch);
+    public static readonly Mini Fine = new("fine", 128, FineIsle, WorldConfig.CellMetersFor(4096));
 
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
@@ -25,7 +25,7 @@ sealed class Mini
     public static readonly Mini Hotspot = Box("hotspot", Sandbox.VentSpanM, s => Sandbox.Vents(s));
     public static readonly Mini Ridge = Box("ridge", Sandbox.RidgeSpanM, s => Sandbox.Ridge(s));
 
-    public static readonly Mini Steps = Box("steps", Sandbox.TownSpanM, s => Sandbox.Town(8f, seed: s, ridgeM: 3f));
+    public static readonly Mini Steps = Box("steps", Sandbox.SpanM, s => Sandbox.Stairs(s));
     public static readonly Mini Farm = Box("farm", Sandbox.TownSpanM, s => Sandbox.Town(seed: s));
     public static readonly Mini DryFarm = Box("dry-farm", Sandbox.TownSpanM, s => Sandbox.Town(biome: "steppe", seed: s));
 
@@ -104,7 +104,7 @@ sealed class Mini
         var n = Natural(seed);
         var (w, detail, clock) = (n.W, n.Detail, Stopwatch.StartNew());
         var edits = Features.Place(w, detail, n.Stage, out var graphs, out var sites, out var roads, out var pass);
-        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, TestWorlds.Objects, sites), Seed = seed, Size = Cells, pass = pass });
+        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, w.Objects, sites), Seed = seed, Size = Cells, pass = pass });
     }
 
     static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null)
@@ -184,11 +184,9 @@ sealed class Mini
 
     static GeneratedWorld SeedSketch(int n, ulong seed) => WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = n, CellMeters = 90f }, TestWorlds.Biomes, TestWorlds.Materials, null, WorldBudget.Step, TestWorlds.Objects, TestWorlds.Caves);
 
-    static GeneratedWorld CaveHills(int n, ulong seed)
-    {
-        var lib = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
-        lib.Chance = 1f;
-        foreach (var c in lib.Classes) c.Weight = 1f;
-        return Grow(n, seed, (x, z) => Radius(x, z, 0.47f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.47f)), rainMm: 450f, seaTempC: 25f, cellMeters: 45f, caves: lib);
-    }
+    static GeneratedWorld FineIsle(int n, ulong seed) =>
+        Grow(n, seed, (x, z) => Radius(x, z, 0.37f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.37f)), rainMm: 1500f, cellMeters: WorldConfig.CellMetersFor(4096));
+
+    static GeneratedWorld CaveHills(int n, ulong seed) =>
+        Grow(n, seed, (x, z) => Radius(x, z, 0.47f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.47f)), rainMm: 450f, seaTempC: 25f, cellMeters: 45f, caves: Sandbox.EveryCave());
 }

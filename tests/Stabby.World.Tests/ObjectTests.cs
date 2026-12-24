@@ -795,7 +795,7 @@ public class ObjectTests
         var (w, _, edits, _) = Mini.Isle.With("an arched stack", p => p.Edits.Any(e => e.Shape == FeatureEdit.SeaStack && e.P > 0f));
         int n = w.Config.Size, tall = 0, arches = 0;
         float cm = w.Config.CellMeters;
-        var ground = (byte[])w.Ground.Clone();
+        var ground = w.Ground.Dense();
         var px = new byte[ground.Length * 4];
         for (int i = 0; i < ground.Length; i++) px[i * 4 + 3] = ground[i];
         SurfaceDetail.StackGround(w, edits, px);

@@ -28,9 +28,9 @@ DayNightSystem.linear converts sky colours on the main thread in Apply, because 
 WorldView.linear converts the Viewer ambient colours on the main thread in Begin, because SetGlobalColor passes gamma values through raw
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassGreen colour patches scale with the coat width w, a macro pattern
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmTone biome tone mottle is a macro pattern at the coat patch wavelength, like TmGrassGreen
-unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGroundPatch damp, dry, worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmPatch floor picks the cell of smoothstepped value noise shared by facies thickness and contact gaps, so no line shows
 shared:unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmHash bit-matches Noise.Hash so the drawn facies match the geology the CPU eroded
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassPatch worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmFieldCell floor picks the 4 field texels for the border weights; callers pass the border-warped UV, so no straight line shows
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index texels for TmGroundAt, which passes the noise- and warp-displaced UV, so no straight line shows
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTone floor picks the 4 index texels for contact tone only; bilinear weights under an object base never show a line
@@ -68,6 +68,7 @@ ShelterSystem follows Camera.main and uploads a Burst-built sky floor grid to a 
 ShelterSystem.Complete completes each handle once, after IsCompleted or at teardown
 FarShadeSystem follows Camera.main and the sun Light and uploads a Burst-built far shade height map to a managed Texture2D (Texture API, no unmanaged form)
 FarShadeSystem.Complete completes each handle once, after IsCompleted or at teardown
+StartupOccupancy.Sleep its own sampler thread sleeps between samples, started once per launch and only in a startup capture
 DayNightSystem.load yields a managed SkyDef the GC frees; nothing to release
 LightPresenterSystem.capsTask yields a LightBudget.Caps value; nothing to release
 ObjectColumnsSystem.fieldTask yields the managed ObjectField the GC frees; nothing to release
@@ -130,10 +131,8 @@ Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key 
 TerrainLook.RockTones->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
 TerrainLook.Strata->RockMass.Of debt: rebuilds band offsets when the caller passes none (the 12-20 load stall); card: fail and re-bake instead
 TerrainLook.Strata->WallDetail.Field debt: rebuilds the wall field when the bake lacks it; card: fail and re-bake instead
-TerrainLook.Strata->WaterQuery.BeachGrid debt: beach distance computed at load from seaCells; card: one stored beach/sea distance
 WorldView.Build->WorldGenerator.Generate viewer scene generates when started without a map path
 WorldView.Prepare->TerrainDetail.new/1 debt: viewer builds near arrays at load instead of reading the baked ground detail; card: use stored detail
-load->WorldSketch.CoastDistance debt: GeneratedWorld.Shed computes seaCells at load, 16 MB at 2048 and a copy of beach distance; card: store once or derive from Beach
 rule5:Detail.PixelsPerMetreAt:trig converts the camera FOV to pixels per metre for runtime screen size; not a generation path
 rule5:NoiseTextures.Gradient:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
 rule5:NoiseTextures.Value:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)

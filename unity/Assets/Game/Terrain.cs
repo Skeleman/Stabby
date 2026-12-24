@@ -26,10 +26,10 @@ namespace Stabby.Game
         public int N, M, Stride;
         public BlobArray<float3> Colors;
         public BlobArray<float> Offsets;
-        public BlobArray<float> Beach;
+        public BlobArray<float> BeachTable, BeachAtlas;
         public BlobArray<float> CoverTable;
         public BlobArray<byte> CoverAtlas;
-        public int CoverTile, CoverAcross, CoverPer, CoverSide;
+        public int CoverTile, CoverAcross, CoverPer, CoverSide, BeachPer, BeachSide;
 
         public float Bare(float gx, float gy)
         {
@@ -37,6 +37,14 @@ namespace Stabby.Game
             if (k < 0.5f) return k < -0.5f ? 0 : 1;
             int a = TerrainLook.CoverTexel(k, gx, gy, CoverTile, CoverPer, CoverSide, out float tx, out float ty);
             return TerrainLook.BareAt(CoverAtlas[a], CoverAtlas[a + 1], CoverAtlas[a + CoverSide], CoverAtlas[a + CoverSide + 1], tx, ty);
+        }
+
+        public float Beach(float gx, float gy)
+        {
+            float k = BeachTable[TerrainLook.CoverTile(ref gx, ref gy, N, CoverTile, CoverAcross)];
+            if (k < 0.5f) return -k;
+            int a = TerrainLook.CoverTexel(k, gx, gy, CoverTile, BeachPer, BeachSide, out float tx, out float ty);
+            return TerrainLook.Bilinear(BeachAtlas[a], BeachAtlas[a + 1], BeachAtlas[a + BeachSide], BeachAtlas[a + BeachSide + 1], tx, ty);
         }
 
         public float3 ColorAt(float gx, float gy)
@@ -269,19 +277,6 @@ namespace Stabby.Game
         {
             var b = Box(key);
             return math.max(1f, math.distance(eye, math.clamp(eye, b.Min, b.Max)));
-        }
-
-        public int RingNodes(float allowed)
-        {
-            int total = 0, split = Dim[Root] * Dim[Root];
-            for (int l = Root; l >= 0; l--)
-            {
-                int live = math.min(Dim[l] * Dim[l], l == Root ? split : 4 * split);
-                total += live;
-                float r = Step(l) / allowed / Size(l) + 0.5f * math.SQRT2;
-                split = math.min(live, (int)math.ceil(math.PI * r * r));
-            }
-            return total;
         }
     }
 
@@ -964,10 +959,19 @@ namespace Stabby.Game
 
         const float RoadFadeM = 0.8f, RoadUp = 0.6f, StairUp = 0.4f;
 
-        static float Road(NativeList<RoadSegment> roads, float3 p, float up, out bool stairs, out int cls, out float2 off)
+        static bool OnTread(NativeEdits treads, float3 p)
         {
-            stairs = false;
-            cls = 0;
+            for (int q = 0; q < treads.Count; q++)
+            {
+                ref var e = ref treads.Ref(q);
+                if (e.PadGap(p.x, p.z, out _) < e.T) return true;
+            }
+            return false;
+        }
+
+        static float Road(NativeList<RoadSegment> roads, NativeEdits treads, float3 p, float up, out int code, out float2 off)
+        {
+            code = 0;
             off = 0;
             if (roads.Length == 0 || up < StairUp) return 0;
             float road = 0, stair = 0, near = float.MaxValue, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
@@ -980,20 +984,22 @@ namespace Stabby.Game
                 else road = math.max(road, w);
                 if (d >= near) continue;
                 near = d;
-                cls = st ? StairsCode : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
+                code = st ? 1 : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
                 float2 a = new float2(s.X0, s.Z0), ab = new float2(s.X1, s.Z1) - a, v = p.xz - a;
                 float t = math.saturate(math.dot(v, ab) / math.max(math.dot(ab, ab), 1e-6f));
                 off = v - ab * t;
             }
             float len = math.length(off);
             if (len > 64f) off *= 64f / len;
-            road *= math.smoothstep(RoadUp, RoadUp + 0.15f, up);
+            bool step = road > 0 && OnTread(treads, p);
+            float least = step ? StairUp : RoadUp;
+            road *= math.smoothstep(least, least + 0.15f, up);
             stair *= math.smoothstep(StairUp, StairUp + 0.15f, up);
-            stairs = stair > road;
+            code = stair > road ? StairsCode : step ? code + TreadCode : code;
             return math.max(road, stair);
         }
 
-        const int TilledCode = 4, StairsCode = 5;
+        const int TilledCode = 4, StairsCode = 5, TreadCode = 8;
         const float TilledFadeM = 0.25f;
 
         static float Tilled(NativeList<FeatureEdit> beds, float3 p, out float2 off)
@@ -1085,6 +1091,9 @@ namespace Stabby.Game
                 ref var e = ref g.Edits[f];
                 if (e.Tilled && e.Kind == FeatureEdit.Carve && e.MaxX > x0m - s && e.MinX < x1m + s && e.MaxZ > z0m - s && e.MinZ < z1m + s) beds.Add(e);
             }
+            var treads = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
+            for (int f = 0; f < Edits.Length; f++)
+                if (Edits[f].Tread && Edits[f].Kind == FeatureEdit.Carve) treads.Items.Add(Edits[f]);
             var roads = new NativeList<RoadSegment>(Allocator.Temp);
             for (int f = 0; f < g.Roads.Length; f++)
             {
@@ -1223,22 +1232,20 @@ namespace Stabby.Game
                 int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
                 ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
                 float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
-                var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay), look.Bare(gx, gy));
+                var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, look.Beach(gx, gy), look.Bare(gx, gy));
                 float cover = Cover(edits, cached, s, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
                 stone *= 1 - math.max(rock, 0);
                 p.Color = new float4(col.xyz, 1 + stone);
-                bool stairs = false;
-                int cls = 0;
+                int code = 0;
                 float2 lane = 0;
-                float road = cover > 0.5f && !earth ? 0 : Road(roads, p.Pos, p.Normal.y, out stairs, out cls, out lane);
+                float road = cover > 0.5f && !earth ? 0 : Road(roads, treads, p.Pos, p.Normal.y, out code, out lane);
                 if (road <= 0.01f && beds.Length != 0)
                 {
                     road = Tilled(beds, p.Pos, out lane);
-                    cls = TilledCode;
-                    stairs = false;
+                    code = TilledCode;
                 }
                 p.Lane = new half2(lane);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * (stairs ? StairsCode : cls == StairsCode ? 1 : cls) - road : Sinter(edits, crusts, p.Pos, cover));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
@@ -1256,8 +1263,7 @@ namespace Stabby.Game
                 {
                     float3 sn = new float4(p.StitchNormal).xyz;
                     float sx = math.clamp(p.Stitch.x / cm, 0, top), sz = math.clamp(p.Stitch.z / cm, 0, top);
-                    int bx = math.min((int)sx, n - 2), bz = math.min((int)sz, n - 2), b = bz * n + bx;
-                    var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, TerrainLook.Bilinear(look.Beach[b], look.Beach[b + 1], look.Beach[b + n], look.Beach[b + n + 1], sx - bx, sz - bz), look.Bare(sx, sz));
+                    var sc = TerrainLook.Shade(look.ColorAt(sx, sz), p.Stitch.y, look.Beach(sx, sz), look.Bare(sx, sz));
                     float sCover = Cover(near, coarse, 2 * s, p.Stitch.xyz, sn.y, out float sStone, out _, out _, out bool sEarth, out float sRock), sLift = sEarth ? 0 : Lift(sCover) * (1 - Sand(near, p.Stitch.xyz));
                     p.StitchNormal = new half4(new float4(sn, Mix(sc.w, sLift, sStone, sRock)));
                     p.StitchColor = new half4(new float4(sc.xyz, 1 + sStone * (1 - math.max(sRock, 0))));
@@ -1854,11 +1860,8 @@ namespace Stabby.Game
         NativeList<Entity> spare;
         Entity prototype, casterPrototype;
         const int SpareBatch = 64, SpareFill = 256;
-        static readonly int[] PoolPerKilonode = { 69, 206, 111, 94, 94, 103, 129, 19, 15, 1 };
-        readonly int[] poolTarget = new int[TerrainTree.Tiers];
-        float poolAllowed;
         const int PoolReach = 2;
-        const int PoolSlack = 16;
+        const int PoolSlack = 16, PoolShare = 2;
         NativeArray<int> zeros;
         readonly List<Mesh>[] pool = Lists<Mesh>();
         readonly List<BatchMeshID>[] poolIds = Lists<BatchMeshID>();
@@ -1933,7 +1936,6 @@ namespace Stabby.Game
                 }
                 double tu = frame.Elapsed.TotalMilliseconds;
                 Collect();
-                TopUp();
                 double tc = frame.Elapsed.TotalMilliseconds;
                 Roots();
                 double tr = frame.Elapsed.TotalMilliseconds;
@@ -2178,8 +2180,13 @@ namespace Stabby.Game
             p.Deep = lib.Water == null ? float.NegativeInfinity : -SunkClarities * math.max(lib.Water.ClarityM, lib.Water.ShoreM);
             var offs = p.Look.Allocate(ref root.Offsets, same ? 0 : p.Strata.Offsets.Length);
             for (int i = 0; i < offs.Length; i++) offs[i] = p.Strata.Offsets[i];
-            var beach = p.Look.Allocate(ref root.Beach, p.Strata.Beach.Length);
-            for (int i = 0; i < beach.Length; i++) beach[i] = p.Strata.Beach[i];
+            var shore = p.Strata.Beach;
+            var bt = p.Look.Allocate(ref root.BeachTable, shore.Tiles.Table.Length);
+            for (int i = 0; i < bt.Length; i++) bt[i] = shore.Tiles.Table[i];
+            var ba = p.Look.Allocate(ref root.BeachAtlas, shore.Atlas.Length);
+            for (int i = 0; i < ba.Length; i++) ba[i] = shore.Atlas[i];
+            root.BeachPer = shore.Tiles.Per;
+            root.BeachSide = shore.Tiles.Side;
             var ct = p.Look.Allocate(ref root.CoverTable, cover.Table.Length);
             for (int i = 0; i < ct.Length; i++) ct[i] = cover.Table[i];
             var ca = p.Look.Allocate(ref root.CoverAtlas, cover.Atlas.Length);
@@ -2324,18 +2331,11 @@ namespace Stabby.Game
             builtSmooth = SmoothOnly;
             TerrainTree.Capacity(TerrainTree.Tiers - 1, out _, out int most);
             if (!zeros.IsCreated) zeros = new NativeArray<int>(most, Allocator.Persistent);
-            PoolTarget(quads.Allowed(Detail.ReferencePixelsPerMetre, GameSettings.GraphicsQuality));
-            while (Fill() >= 0 || spare.Length < 2 * SpareFill)
+            while (spare.Length < 2 * SpareFill)
             {
-                do
-                {
-                    int k = Fill();
-                    if (k < 0) Spare();
-                    else if (Afford(k)) Pool(k);
-                    else break;
-                }
-                while ((Fill() >= 0 || spare.Length < 2 * SpareFill) && frame.Elapsed.TotalMilliseconds < ApplyMs);
-                yield return $"pool {Fill()}/{spare.Length}";
+                do Spare();
+                while (spare.Length < 2 * SpareFill && frame.Elapsed.TotalMilliseconds < ApplyMs);
+                yield return $"pool {spare.Length}";
             }
             readyTimes.Mark("pool");
             while (!JobPoll.Done(fieldHandle)) yield return "field heights";
@@ -2499,12 +2499,6 @@ namespace Stabby.Game
             return Spend(nv, MeshBytes(nv, i) + made * MeshBytes(v, i), made);
         }
 
-        bool Afford(int tier)
-        {
-            TerrainTree.Capacity(tier, out int v, out int i);
-            return MeshBudget.Take(MeshBytes(v, i), 1);
-        }
-
         void Collect()
         {
             for (int k = 0; k < pending.Count; k++)
@@ -2545,7 +2539,6 @@ namespace Stabby.Game
             var nd = Node(p.Key);
             nd.Pending = 0;
             nodes[p.Key] = nd;
-            PoolStatus();
         }
 
         void Apply(Pending p)
@@ -2573,7 +2566,6 @@ namespace Stabby.Game
             {
                 mesh = NewMesh(nv, ni);
                 oddBuilt++;
-                PoolStatus();
             }
             var b = new Bounds((lo + hi) * 0.5f, hi - lo);
             var gb = Buffers(mesh);
@@ -2637,37 +2629,19 @@ namespace Stabby.Game
             pool[tier].Add(mesh);
             poolIds[tier].Add(graphics.RegisterMesh(mesh));
             created[tier]++;
-            PoolStatus();
         }
 
-        void PoolTarget(float allowed)
+        string PoolStatus()
         {
-            if (allowed == poolAllowed) return;
-            poolAllowed = allowed;
-            int n = tree.RingNodes(allowed);
-            for (int k = 0; k < poolTarget.Length; k++) poolTarget[k] = math.max(poolTarget[k], (n * PoolPerKilonode[k] + 999) / 1000);
+            long free = 0, live = 0;
+            for (int k = 0; k < created.Length; k++)
+            {
+                TerrainTree.Capacity(k, out int v, out int i);
+                free += pool[k].Count * MeshBytes(v, i);
+                live += (created[k] - pool[k].Count) * MeshBytes(v, i);
+            }
+            return $"terrain mesh pool created {string.Join("/", created)}, spare {string.Join("/", Array.ConvertAll(pool, p => p.Count))}, {free >> 20} MB spare, {live >> 20} MB live, {poolMisses} misses, {MeshesDestroyed} destroyed, {oddBuilt} oversize, {aborted.Count} mesh jobs aborted";
         }
-
-        int Fill()
-        {
-            for (int k = 0; k < poolTarget.Length; k++)
-                if (created[k] < poolTarget[k]) return k;
-            return -1;
-        }
-
-        void TopUp()
-        {
-            if (!ready) return;
-            PoolTarget(quads.Allowed(viewPpm, viewQuality));
-            int k = Fill();
-            if (k < 0) return;
-            if (frame.Elapsed.TotalMilliseconds > ApplyMs || !Afford(k)) return;
-            TerrainTree.Capacity(k, out int v, out _);
-            frameVertices += v;
-            Pool(k);
-        }
-
-        void PoolStatus() => GameStatus.Lines["terrain~pool"] = $"terrain mesh pool created {string.Join("/", created)}, {poolMisses} misses, {oddBuilt} oversize, {aborted.Count} mesh jobs aborted";
 
         static List<T>[] Lists<T>()
         {
@@ -2729,7 +2703,8 @@ namespace Stabby.Game
         Entity Prototype(ShadowCastingMode shadows)
         {
             var em = EntityManager;
-            var e = Spawn(poolIds[0].Count > 0 ? poolIds[0][0] : default, default, material, shadows);
+            if (poolIds[0].Count == 0) Pool(0);
+            var e = Spawn(poolIds[0][0], default, material, shadows);
             em.AddComponentData(e, new TerrainStitch());
             em.AddComponent<Prefab>(e);
             em.SetComponentEnabled<MaterialMeshInfo>(e, false);
@@ -2767,8 +2742,7 @@ namespace Stabby.Game
             float ns = cm * look.Stride;
             BiomeBorder.Warp(x / ns, z / ns, out float wx, out float wz);
             float top = n - 1, gx = math.clamp(x / cm + wx * look.Stride, 0, top), gy = math.clamp(z / cm + wz * look.Stride, 0, top);
-            int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
-            var col = TerrainLook.Shade(look.ColorAt(gx, gy), h, TerrainLook.Bilinear(look.Beach[a], look.Beach[a + 1], look.Beach[a + n], look.Beach[a + n + 1], gx - ax, gy - ay), 0);
+            var col = TerrainLook.Shade(look.ColorAt(gx, gy), h, look.Beach(gx, gy), 0);
             return new Vector3(col.x, col.y, col.z);
         }
 
@@ -2954,6 +2928,7 @@ namespace Stabby.Game
             GameStatus.TerrainNearBehind = nearBehind;
             (shownWanted, shownBehind) = (leaves.Length, behind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
+            if (!GameStatus.Live.ContainsKey("terrain~pool")) GameStatus.Live["terrain~pool"] = PoolStatus;
             ScheduleLods(cam);
         }
 
@@ -3153,12 +3128,12 @@ namespace Stabby.Game
                 spare.Add(nd.Entity);
                 spare.Add(nd.Caster);
             }
-            if (nd.Tier < 0 || (created[nd.Tier] > poolTarget[nd.Tier] && pool[nd.Tier].Count >= PoolSlack))
+            if (nd.Tier < 0 || pool[nd.Tier].Count >= PoolSlack + (created[nd.Tier] - pool[nd.Tier].Count) / PoolShare)
             {
                 graphics.UnregisterMesh(nd.Mesh);
                 Release(meshes[key]);
                 MeshesDestroyed++;
-                if (nd.Tier >= 0) { created[nd.Tier]--; PoolStatus(); }
+                if (nd.Tier >= 0) created[nd.Tier]--;
             }
             else
             {
@@ -3175,6 +3150,7 @@ namespace Stabby.Game
         {
             RenderPipelineManager.beginCameraRendering -= Eye;
             if (GameStatus.Live.Remove("terrain")) GameStatus.Lines["terrain"] = Status();
+            if (GameStatus.Live.Remove("terrain~pool")) GameStatus.Lines["terrain~pool"] = PoolStatus();
             if (lodScheduled) JobPoll.Teardown(lodHandle);
             if (nodesScheduled) JobPoll.Teardown(nodesHandle);
             if (swellScheduled) JobPoll.Teardown(swellHandle);

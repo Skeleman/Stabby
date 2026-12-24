@@ -205,6 +205,7 @@ public class WorldTests
         Assert.True(w.Height.Max() > 300, $"peak {w.Height.Max()} m");
         MergedChecks.Step("LowShoresHoldSandAndCliffsDoNot", () => LowShoresHoldSandAndCliffsDoNot(w));
         MergedChecks.Step("TurfOnAWashedShoreIsCaught", () => TurfOnAWashedShoreIsCaught(w));
+        MergedChecks.Step("WaterTilesHoldEveryLevelAndBeach", () => WaterTilesHoldEveryLevelAndBeach(w));
         foreach (var (grade, grows) in new[] { (0f, false), (Sediment.GravelGrade, false), (Sediment.SandGrade, false), (1f, true) })
             MergedChecks.Step($"PlantsKeepOffWashedShoresAndGrowOnSilt at grade {grade}", () => PlantsKeepOffWashedShoresAndGrowOnSilt(grade, grows));
     }
@@ -222,6 +223,36 @@ public class WorldTests
         Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
     }
 
+    static void WaterTilesHoldEveryLevelAndBeach(GeneratedWorld w)
+    {
+        int n = w.Config.Size;
+        float[] level = WaterQuery.LevelGrid(w), beach = WaterQuery.BeachGrid(w);
+        TilesHold(w, level, beach);
+        TilesHold(w, new float[level.Length], beach);
+    }
+
+    static void TilesHold(GeneratedWorld w, float[] level, float[] beach)
+    {
+        int n = w.Config.Size;
+        var tiles = new TileAtlas(n, w.Config.CellMeters, i => WaterQuery.ShoreTile(level[i], beach[i]));
+        var atlas = new (float Level, float Beach)[tiles.Side * tiles.Side];
+        tiles.Fill((at, i) => atlas[at] = (level[i], beach[i]));
+        int t = tiles.Tile, constant = 0;
+        for (int q = 0; q < tiles.Table.Length; q++)
+        {
+            float k = tiles.Table[q];
+            if (k < 0.5f) constant++;
+            for (int j = 0; j <= t; j++)
+                for (int i = 0; i <= t; i++)
+                {
+                    int cell = Math.Min(q / tiles.Across * t + j, n - 1) * n + Math.Min(q % tiles.Across * t + i, n - 1), s = (int)k - 1;
+                    var held = k < 0.5f ? (0, -k) : atlas[(s / tiles.Per * (t + 1) + j) * tiles.Side + s % tiles.Per * (t + 1) + i];
+                    Assert.True(held == (level[cell], beach[cell]), $"cell {cell % n},{cell / n} holds {held}, not {(level[cell], beach[cell])}");
+                }
+        }
+        Assert.True(constant > 0 && tiles.Held > 0, $"{constant} constant tiles, {tiles.Held} held");
+    }
+
     static void TurfOnAWashedShoreIsCaught(GeneratedWorld w)
     {
         var table = w.Materials.GroundTable();
@@ -229,9 +260,9 @@ public class WorldTests
         var e = new List<string>();
         WorldChecks.CheckShoreGround(w, w.Ground, e);
         Assert.Empty(e);
-        var ground = (byte[])w.Ground.Clone();
+        var ground = w.Ground.Dense();
         for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
-        WorldChecks.CheckShoreGround(w, ground, e);
+        WorldChecks.CheckShoreGround(w, SparseBytes.Of(ground, n, w.Config.CellMeters), e);
         Assert.Single(e);
     }
 
@@ -249,7 +280,7 @@ public class WorldTests
         var w = Sandbox.Island(null, 2000f, spanM: 1440f, cellMeters: 30f, rimM: 0f, seaTempC: 26f, land: (x, z) => 3f + Math.Max(0f, 1600f - 4f * (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)))).W;
         var c = w.Config;
         int n = c.Size, mangrove = World.Biomes.IndexOf(Biomes, "mangrove"), alpine = World.Biomes.IndexOf(Biomes, "alpine");
-        var coast = World.Biomes.Distance(n, w.Sea, c.CellMeters);
+        var coast = World.Biomes.Distance(n, w.Sea.Dense(), c.CellMeters);
         int m = 0;
         for (int i = 0; i < n * n; i++)
         {
@@ -407,6 +438,20 @@ public class WorldTests
         }
         Assert.Contains(Enumerable.Range(0, w.Height.Length), i => w.Biome[i] == boreal && forest[i * 4 + 1] > 128);
         Assert.Contains(Enumerable.Range(0, w.Height.Length), i => w.Biome[i] == Array.IndexOf(w.BiomeIds, "temperate-rain") && forest[i * 4 + 2] > 200);
+        int n = w.Config.Size;
+        var tiles = new TileAtlas(n, w.Config.CellMeters, i => SurfaceDetail.CanopyTile(forest, i));
+        Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
+        var held = new int[tiles.Side * tiles.Side];
+        tiles.Fill((at, i) => held[at] = SurfaceDetail.CanopyTile(forest, i));
+        var ids = SurfaceDetail.GroundIds(forest);
+        for (int i = 0; i < forest.Length / 4; i++)
+        {
+            int x = i % n, y = i / n;
+            float k = tiles.Table[y / tiles.Tile * tiles.Across + x / tiles.Tile];
+            int s = (int)k - 1;
+            Assert.Equal(SurfaceDetail.CanopyTile(forest, i), k < 0.5f ? (int)k : held[(s / tiles.Per * (tiles.Tile + 1) + y % tiles.Tile) * tiles.Side + s % tiles.Per * (tiles.Tile + 1) + x % tiles.Tile]);
+            Assert.Equal(forest[4 * i + 3], ids[i]);
+        }
     }
 
     [Fact]

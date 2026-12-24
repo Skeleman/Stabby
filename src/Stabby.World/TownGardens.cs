@@ -113,7 +113,7 @@ namespace Stabby.World
             {
                 var kept = plan.Fields.ToArray();
                 for (int i = 0; i < kept.Length; i++)
-                    foreach (var plot in plan.Plots) kept[i].T = Math.Min(kept[i].T, RectGap(kept[i], plot));
+                    foreach (var plot in plan.Plots) kept[i].T = Math.Min(kept[i].T, RectGap(kept[i], plot, kept[i].T));
                 AddPlots(plan, Array.FindAll(kept, f => f.T >= PadWallM));
             }
             if (!GardenSlopes(plan)) return;
@@ -270,7 +270,7 @@ namespace Stabby.World
             if (hi - lo > 2f * (PadCapM - PlotCapSlackM)) return false;
             plot.Ay = plot.By = 0.5f * (lo + hi);
             foreach (var m in plan.Members) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size);
-            foreach (var e in plan.Terraces) plot.T = Math.Min(plot.T, RectGap(plot, e));
+            foreach (var e in plan.Terraces) plot.T = Math.Min(plot.T, RectGap(plot, e, plot.T));
             foreach (var (ax, az, ar) in plan.Approaches) plot.T = Math.Min(plot.T, plot.PadGap(ax, az, out _) - ar);
             plot.T = Math.Min(plot.T, LaneRoom(plan, plot));
             if (!PlotStands(plot)) return false;
@@ -316,7 +316,7 @@ namespace Stabby.World
                 foreach (var b in beds)
                 {
                     float drop = a.Ay - b.Ay;
-                    if (drop < GardenDropM - 0.2f || drop > 2f * PadCapM || RectGap(a, b) > 2f * GardenGapM) continue;
+                    if (drop < GardenDropM - 0.2f || drop > 2f * PadCapM || RectGap(a, b, 2f * GardenGapM) > 2f * GardenGapM) continue;
                     float mx = 0.5f * (b.Ax + b.Bx), mz = 0.5f * (b.Az + b.Bz);
                     var s = PadSide.Of(a, NearestSide(a, mx, mz));
                     if (s.Side > 1) continue;

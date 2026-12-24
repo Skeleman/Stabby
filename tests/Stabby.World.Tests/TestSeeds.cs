@@ -280,7 +280,8 @@ static class TestSeeds
     {
         var s = w.Materials.Surface;
         var t = w.Materials.GroundTable();
-        return w.Ground.Any(g => g < t.Count && t[g].Id == s.OldLava) && !w.Ground.Any(g => g < t.Count && t[g].Id == s.FreshLava);
+        var ground = w.Ground.Dense();
+        return ground.Any(g => g < t.Count && t[g].Id == s.OldLava) && !ground.Any(g => g < t.Count && t[g].Id == s.FreshLava);
     }
 
     public static bool NaturalTunnels(CaveGraph g) => g.Edges.Count >= 2 && !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g);
@@ -319,9 +320,9 @@ static class TestSeeds
         return found;
     }
 
-    public static HashSet<int> CaveKinds(TestWorlds.Placed p) => CaveObjects(p.Edits, p.Field).Select(o => p.W.Objects.Objects[o.Def].Placement.Cave).ToHashSet();
+    public static HashSet<int> CaveKinds(TestWorlds.Placed p) => p.CaveObjects.Select(o => p.W.Objects.Objects[o.Def].Placement.Cave).ToHashSet();
 
-    public static HashSet<int> IceKinds(TestWorlds.Placed p) => CaveObjects(p.Edits, p.Field).Select(o => p.W.Objects.Objects[o.Def].Placement).Where(pl => pl.CaveIce && (pl.Cave == ObjectField.CaveStalactite || pl.Cave == ObjectField.CaveStalagmite)).Select(pl => pl.Cave).ToHashSet();
+    public static HashSet<int> IceKinds(TestWorlds.Placed p) => p.CaveObjects.Select(o => p.W.Objects.Objects[o.Def].Placement).Where(pl => pl.CaveIce && (pl.Cave == ObjectField.CaveStalactite || pl.Cave == ObjectField.CaveStalagmite)).Select(pl => pl.Cave).ToHashSet();
 }
 
 public sealed class ScanFactAttribute : FactAttribute

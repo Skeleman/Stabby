@@ -25,6 +25,7 @@ namespace Stabby.World
         internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
 
         public bool Rows { get; internal set; }
+        internal bool AllPlotted;
 
         public const int Rays = 16;
         public float[] Edge;
@@ -283,13 +284,16 @@ namespace Stabby.World
 
         public bool OnPad(int def) => Plotted(def) || def == TollDef();
 
-        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, bool always = false, TownPlan plan = null)
+        bool SeatPlot(in ObjectInstance o, out FeatureEdit plot, bool always = false, TownPlan plan = null) => SeatPlot(o, out plot, out _, always, plan);
+
+        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, out PlotFit fit, bool always = false, TownPlan plan = null)
         {
             plot = default;
+            fit = default;
             var seat = seats[o.Def];
             if (seat == null) return false;
-            SeatRange(detail, cm, seat, o, out float lo, out float hi);
-            if (!always && hi - lo <= PadMinM) return false;
+            SeatRange(detail, cm, seat, o, out fit.Lo, out fit.Hi);
+            if (!always && fit.Hi - fit.Lo <= PadMinM) return false;
             float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
@@ -307,8 +311,8 @@ namespace Stabby.World
                 Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
                 W = 0.5f * (b1 - b0) * o.Size + PadApronM,
             };
-            PlotRange(plan, plot, o, out float least, out float most);
-            plot.Ay = plot.By = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, Math.Max(least, Math.Min(most, 0.5f * (lo + hi)))));
+            PlotRange(plan, plot, o, out fit.Least, out fit.Most);
+            plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, 0.5f * (fit.Lo + fit.Hi)))));
             return true;
         }
 
@@ -578,7 +582,7 @@ namespace Stabby.World
             Quarters(p);
             SiteRoles(p);
             p.Plots = BuildingPlots(p);
-            DropUnplotted(p);
+            p.AllPlotted = !DropUnplotted(p);
             return p;
         }
 
@@ -1621,7 +1625,7 @@ namespace Stabby.World
             float clear = 0.5f * t.LaneWidthM + t.SetbackM + TownPlazaLaneM * footprint[d] * lib.Objects[d].Placement.SizeMaxM;
             Facing(plan.X - x, plan.Z - z, out qa, out qb);
             if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) return false;
-            return Accept(d, x, z, fit, qa, qb, out var o, town: true, terraced: true) && (!Plotted(d) || SeatedLevel(o) || (SeatPlot(o, out var plot, plan: plan) && PlotFitsTown(plan, o, ref plot)));
+            return Accept(d, x, z, fit, qa, qb, out var o, town: true, terraced: true) && (!Plotted(d) || SeatedLevel(o) || (SeatPlot(o, out var plot, out var seat, plan: plan) && PlotFitsTown(plan, seat, ref plot)));
         }
 
         public bool LandmarkInnerFits(TownPlan plan, int d)

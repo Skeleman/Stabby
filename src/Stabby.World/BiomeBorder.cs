@@ -50,6 +50,16 @@ namespace Stabby.World
             return b < 0 ? -1 : b * Biomes.MaxVariants + (w.Variant == null ? 0 : w.Variant[i]);
         }
 
+        public const int SlotBits = 5, CellCodes = Biomes.MaxVariants << SlotBits;
+
+        public static int CellCode(GeneratedWorld w, int i)
+        {
+            int b = w.Sea[i] || w.Biome == null ? -1 : w.Biome[i];
+            return b >= 0 ? CodeOf(ZoneAt(w, i)) : w.Sea[i] ? 0 : 1;
+        }
+
+        public static int CodeOf(int zone) => 2 + zone / Biomes.MaxVariants | zone % Biomes.MaxVariants << SlotBits;
+
         static int Only(GeneratedWorld w, int i, int b) => w.Biome.Nodes[i] == b ? w.Biome.Nodes[i] * Biomes.MaxVariants + (w.Variant == null ? 0 : w.Variant.Nodes[i]) : -1;
 
         static void Weigh(int z, int a, int b, int c, int d, float wa, float wb, float wc, float wd, ref int best, ref float top)

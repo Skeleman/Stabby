@@ -18,7 +18,8 @@ public class RuntimeParityTests(ITestOutputHelper log)
         using Stabby.World;
         static class Driver
         {
-            static ulong H(float[] a) { ulong h = 14695981039346656037UL; foreach (var v in a) { h ^= (uint)BitConverter.SingleToInt32Bits(v); h *= 1099511628211UL; } return h; }
+            static ulong H(uint[] a) { ulong h = 14695981039346656037UL; foreach (var v in a) { h ^= v; h *= 1099511628211UL; } return h; }
+            static ulong H(float[] a) { return H(Array.ConvertAll(a, v => (uint)BitConverter.SingleToInt32Bits(v))); }
             static void P(string s, ulong h) { Console.WriteLine(s + " " + h.ToString("x16")); }
             static void Main(string[] args)
             {
@@ -31,28 +32,33 @@ public class RuntimeParityTests(ITestOutputHelper log)
                 P("initial-height", H(h));
                 var w = WorldGenerator.Generate(c, biomes, materials);
                 P("output", w.OutputFingerprint()); P("full", w.Fingerprint());
+                foreach (var t in SurfaceTextures.All(materials, 8)) P("texture" + t.Name, H(SurfaceTextures.Compute(t)));
             }
         }
         """;
 
-    static string H(float[] a)
+    static string H(uint[] a)
     {
         ulong h = 14695981039346656037UL;
-        foreach (var v in a) { h ^= (uint)BitConverter.SingleToInt32Bits(v); h *= 1099511628211UL; }
+        foreach (var v in a) { h ^= v; h *= 1099511628211UL; }
         return h.ToString("x16", CultureInfo.InvariantCulture);
     }
+
+    static string H(float[] a) => H(Array.ConvertAll(a, v => (uint)BitConverter.SingleToInt32Bits(v)));
 
     static List<string> CoreClr(string content, int size, ulong seed)
     {
         var c = new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
         var sk = WorldSketch.Generate(c);
-        var w = WorldBudget.Generate(c, ContentLoader.LoadBiomes(content), ContentLoader.LoadMaterials(content));
+        var materials = ContentLoader.LoadMaterials(content);
+        var w = WorldBudget.Generate(c, ContentLoader.LoadBiomes(content), materials);
         return
         [
             "sketch-uplift " + H(sk.Uplift), "sketch-valley " + H(sk.Valley), "sketch-cliff " + H(sk.Cliff), "sketch-coast " + H(sk.Coast),
             "initial-height " + H(Erosion.InitialHeight(c, sk)),
             "output " + w.OutputFingerprint().ToString("x16", CultureInfo.InvariantCulture),
             "full " + w.Fingerprint().ToString("x16", CultureInfo.InvariantCulture),
+            .. SurfaceTextures.All(materials, 8).Select(t => "texture" + t.Name + " " + H(SurfaceTextures.Compute(t))),
         ];
     }
 
@@ -74,6 +80,12 @@ public class RuntimeParityTests(ITestOutputHelper log)
         p.WaitForExit();
         Assert.True(p.ExitCode == 0, exe + " " + args + "\n" + output + err.Result);
         return output;
+    }
+
+    static bool IsHashLine(string line)
+    {
+        var parts = line.Split(' ');
+        return parts.Length == 2 && parts[1].Length == 16 && parts[1].All(Uri.IsHexDigit);
     }
 
     [Fact]
@@ -108,7 +120,9 @@ public class RuntimeParityTests(ITestOutputHelper log)
             var lib = Path.Combine(mono, "lib/mono/4.5");
             Run(monoExe, $"\"{Path.Combine(lib, "csc.exe")}\" -nologo -out:driver.exe -r:Stabby.World.dll -r:Stabby.Content.dll -r:\"{Path.Combine(lib, "Facades/netstandard.dll")}\" Driver.cs", work);
             var content = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-            var unity = Run(monoExe, $"driver.exe \"{content}\" 128 3", work).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            var printed = Run(monoExe, $"driver.exe \"{content}\" 128 3", work).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var unity = printed.Where(IsHashLine).ToList();
+            foreach (var l in printed.Where(l => !IsHashLine(l))) log.WriteLine("ignored: " + l);
             var cli = CoreClr(content, 128, 3);
             for (int i = 0; i < cli.Count; i++) log.WriteLine("cli " + cli[i] + " | unity " + (i < unity.Count ? unity[i] : "-"));
             Assert.Equal(cli, unity);

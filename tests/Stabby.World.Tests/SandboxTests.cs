@@ -10,7 +10,7 @@ public class SandboxTests
     {
         var flat = Sandbox.Flat();
         Assert.Equal(Sandbox.SpanM, flat.Span, 0.01f);
-        Assert.Equal(1, flat.W.Sea.Count(s => s));
+        Assert.Equal(1, flat.W.Sea.Dense().Count(s => s));
         Assert.Equal("temperate-forest", flat.W.BiomeIds[flat.W.Biome[flat.Size * flat.Size / 2]]);
         Assert.InRange(flat.Detail.Cells.Height(flat.Size * flat.Size / 2 + flat.Size / 2), Sandbox.BaseM - 5, Sandbox.BaseM + 5);
 

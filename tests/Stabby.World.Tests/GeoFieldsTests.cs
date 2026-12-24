@@ -58,32 +58,26 @@ public class WallDetailTests
 [Trait("Area", "Caves")]
 public class CaveRockTests
 {
-    static readonly string? Report = Environment.GetEnvironmentVariable("CAVE_ROCK_REPORT");
-
     [Fact]
-    [Trait("Category", "Sweep")]
     public void CavesFavourLimestoneAndBasaltAndAvoidShale()
     {
+        RockKind[] strips = [RockKind.Limestone, RockKind.Shale, RockKind.Basalt, RockKind.Shale];
         var caves = new int[GeoFields.KindCount];
-        var cells = new double[GeoFields.KindCount];
-        int total = 0;
-        for (ulong seed = 1; seed <= 24; seed++)
+        for (ulong seed = 1; seed <= 3; seed++)
         {
-            var p = TestWorlds.Rock(seed, 512);
-            var geo = GeoFields.Of(p.W);
-            for (int i = 0; i < geo.Rock.Length; i++) if (!p.W.Sea[i]) cells[geo.Rock[i]]++;
-            foreach (var g in p.Graphs)
+            var box = Sandbox.Mounds(seed: seed);
+            var geo = GeoFields.Of(box.W);
+            for (int i = 0; i < geo.Rock.Length; i++) geo.Rock[i] = (byte)strips[i % box.Size * strips.Length / box.Size];
+            foreach (var g in Features.Rock(box.W, box.Detail).Caves)
             {
-                if (Mines.IsMine(g) || DungeonLinks.IsLink(g)) continue;
+                if (Mines.IsMine(g)) continue;
                 var m = g.Nodes.Find(x => x.Entrance) ?? g.Nodes[0];
                 caves[(int)geo.RockAt(m.X, m.Z)]++;
-                total++;
             }
         }
-        double Dens(RockKind k) => cells[(int)k] > 0 ? caves[(int)k] * 1e5 / cells[(int)k] : 0;
-        if (Report != null) System.IO.File.AppendAllText(Report, $"caves {string.Join(",", caves)} cells {string.Join(",", cells)} dens {string.Join(",", Enum.GetValues<RockKind>().Select(k => Dens(k).ToString("F1", System.Globalization.CultureInfo.InvariantCulture)))}\n");
-        Assert.True(total >= 20, $"only {total} caves");
-        Assert.True(Dens(RockKind.Limestone) > 1.5 * Dens(RockKind.Shale), $"limestone {Dens(RockKind.Limestone):F1} vs shale {Dens(RockKind.Shale):F1}");
+        int least = Math.Min(caves[(int)RockKind.Limestone], caves[(int)RockKind.Basalt]);
+        double shale = 0.5 * caves[(int)RockKind.Shale];
+        Assert.True(least >= 5 && least > 1.5 * shale, $"limestone {caves[(int)RockKind.Limestone]} and basalt {caves[(int)RockKind.Basalt]} caves against {shale} per strip of shale");
     }
 }
 
@@ -100,7 +94,7 @@ public class PlantSoilTests
         var zones = w.Zones;
         int M = Biomes.MaxVariants, conifer = Array.IndexOf(zones, "temperate-forest/conifer") - b * M, meadow = Array.IndexOf(zones, "temperate-forest/meadow") - b * M;
         var hard = new double[4];
-        for (int i = 0; i < w.Biome.Length; i++)
+        for (int i = 0; i < w.Biome.Cells; i++)
         {
             if (w.Biome[i] != b) continue;
             bool acid = geo.Rock[i] == (byte)RockKind.Granite || geo.Rock[i] == (byte)RockKind.Sandstone;
@@ -110,7 +104,7 @@ public class PlantSoilTests
         double onAcid = hard[2] / Math.Max(1, hard[0]), offAcid = hard[3] / Math.Max(1, hard[1]);
         Console.WriteLine($"conifer on granite/sandstone {onAcid:P1} of {hard[0]}, elsewhere {offAcid:P1} of {hard[1]}");
         var fl = new double[4];
-        for (int i = 0; i < w.Biome.Length; i++)
+        for (int i = 0; i < w.Biome.Cells; i++)
         {
             if (w.Biome[i] != b) continue;
             int k = geo.Flood(i) > 0.5f ? 0 : 1;

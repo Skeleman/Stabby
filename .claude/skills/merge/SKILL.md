@@ -18,4 +18,10 @@ description: Supervisor steps to review and merge a Stabby lane branch. Use when
    merging or pushing.
 4. `python tools/scripts/roadmap-done.py "<row start>" "done (<branch> merged, GV n)"`
    moves the row to ROADMAP-DONE.md. Commit and push.
-5. Start the next queued lane as a fresh agent.
+5. Clean up at once, not later: `bash tools/scripts/tidy.sh --apply <tree>`
+   removes the finished lane's merged worktree and local branch (it must
+   hold nothing but the files Unity rewrites), sweeps other merged trees
+   and branches, and lists what needs a look. GitHub branches stay. A tree
+   handed to a lane is locked (`git worktree lock --reason "lane" <tree>`)
+   so the sweep leaves it alone.
+6. Start the next queued lane as a fresh agent.

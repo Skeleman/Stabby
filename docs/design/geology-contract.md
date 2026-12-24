@@ -211,7 +211,7 @@ from RG16F to RG32F because a half float loses metres at offsets near -10 km
 - Per frame: removes 7 noise evaluations (`TmStrataWarp`) and the band noises used
   for hardness; adds one atlas fetch and one column-id fetch (the id can share
   the existing `_StabbyRockMass` texture's spare channel). Net cheaper; card 6
-  benches it under `slot.sh --alone`.
+  benches it under `slot.sh --alone=gpu`.
 
 ## Footprint against rule 16
 

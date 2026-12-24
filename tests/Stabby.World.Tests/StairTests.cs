@@ -94,9 +94,10 @@ public class StairTests(ITestOutputHelper output)
                 }
             }
             covered += treads.Count;
+            output.WriteLine($"{seed}: {treads.Count} deep treads");
         }
         output.WriteLine($"{pieces} wall pieces, {covered} deep treads covered");
-        Assert.True(covered > 0, "no stair on the ridged slopes has a deep side");
+        Assert.True(covered > 0, "no stepped lane on the stair box runs beside a deep side");
     }
 
     internal static List<(int K, int Side, int I, float Depth)> DeepTreads(TestWorlds.Placed p)

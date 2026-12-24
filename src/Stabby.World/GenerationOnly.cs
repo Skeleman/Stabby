@@ -23,7 +23,6 @@ namespace Stabby.World
             "GeoFields.RockBlocks",
             "RockDescriptor.Build",
             "WallDetail.Field",
-            "WaterQuery.BeachGrid",
             "Features.Place",
             "GroundBake.Run",
             "TerrainDetail.new/1",

@@ -1,8 +1,7 @@
-test CaveRockTests.CavesFavourLimestoneAndBasaltAndAvoidShale 25 places 24 fresh 512 worlds for the cave rock ratio; Category=Sweep, skipped while sweeps run
-test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 checks two cached 4K-cell fine-grid worlds
+test FineGridTests.FourKCellsPlaceFeaturesOnTheGrid 4 generates two small islands and places rock on authored boxes at 4K's cell size
 test ObjectTests.RiverBanksGrowReedsBarsDriftAndWetStones 10 places every bank object along the rivers of a small authored world
 test CaveTests.CaveObjectsAreCommonAndPass 3 places cave objects only along the cave carves of the authored hall mounds and runs their checks
-test CaveTests.SeedsGrowEveryClassAndPass 15 looks for every cave class in the authored mounds and runs the cave checks over the bridged hall world
+test CaveTests.SeedsGrowEveryClassAndPass 15 looks for every cave class in the authored mounds and runs the cave checks over the bridged hall world and the stream checks over every mound
 test ObjectTests.ObjectPlacementIsDeterministicAndVaried 20 places one fresh object field on a small dry world and compares it with the shared one
 test CaveTests.TunnelsAreNarrowFineAndVaried 5 carves and meshes the tunnels of the authored hot mounds
 test FoliageTests.UndergrowthPlacesInItsBiomes 25 places every undergrowth sub-tile of a small authored world
@@ -15,7 +14,6 @@ test CaveTests.ObsidianCavesFormInHotDryGroundWithLavaPools 3 checks lava pools,
 test CaveTests.LavaPoolOnAPassageFails 2 moves the obsidian cave sandbox lava pool onto a passage
 test CaveTests.SpringsWalledInOutsideTheirMouthAreDropped 15 spills a runout on a slope sandbox uphill and downhill of its mouth
 test GeoFieldsTests.GeoFieldsAreDeterministicAndHoldEveryRockKind 3 builds the geology fields twice on a small authored world and checks every rock kind appears
-test MineTests.FloatingTimberIsCaught 5 checks a lifted timber fails on a hills sandbox
 test MineTests.NpcSitesStandClearInMines 20 builds npc sites in the mines and tunnel rooms of a small authored world and checks them
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on a sandbox
 test NaturalObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a small authored world and splits large ones into solid edits
@@ -97,6 +95,6 @@ test TownTests.HillsideLanesWindAcrossTheSlope 10 builds up to 32 hillside hamle
 test TownTests.SlopingTownsLevelTheirFieldsAndGardens 45 builds the hillside hamlet boxes and checks their fields, gardens and crops
 test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds the households of a small authored world and decodes town chunks once for the consistency and name checks
 test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
-test StonePatternsTests.StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour 2 bakes each stone bed twice at 128 px and checks variety, gap darkening and the material colour
+test StonePatternsTests.StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour 2 writes the ground textures at a sixteenth of their size to a file and reads them back, bakes the stone beds twice at 128 px and checks variety, gap darkening and the material colour
 test CapCountTests.FullLandformTileCountsItsRefusal 1 fills one landform tile in memory and checks the cap counter
 daily footprint 90 runs stabby footprint on seed 2 at 256 and 512 and seed 24 at 256 (generate, bake, load) after the daily check and compares it with the last record

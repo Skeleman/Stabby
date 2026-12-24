@@ -91,6 +91,18 @@ namespace Stabby.World
             }
         }
 
+        public void Solve(float cut, float r0, float r1, float r2, ref float x, ref float y, ref float z)
+        {
+            float p0 = (V00 * r0 + V10 * r1 + V20 * r2) * Inverse(A00, cut);
+            float p1 = (V01 * r0 + V11 * r1 + V21 * r2) * Inverse(A11, cut);
+            float p2 = (V02 * r0 + V12 * r1 + V22 * r2) * Inverse(A22, cut);
+            x = x + V00 * p0 + V01 * p1 + V02 * p2;
+            y = y + V10 * p0 + V11 * p1 + V12 * p2;
+            z = z + V20 * p0 + V21 * p1 + V22 * p2;
+        }
+
+        static float Inverse(float a, float cut) => Math.Abs(a) > cut ? 1f / a : 0;
+
         float Get(int a, int b)
         {
             int k = a < b ? a * 3 + b : b * 3 + a;
@@ -118,7 +130,7 @@ namespace Stabby.World
 
     struct Qef
     {
-        public float A00, A01, A02, A11, A12, A22, B0, B1, B2, Sx, Sy, Sz;
+        public float A00, A01, A02, A11, A12, A22, B0, B1, B2, Sx, Sy, Sz, Nx, Ny, Nz;
         public int N;
     }
 
@@ -767,12 +779,14 @@ namespace Stabby.World
             Edge(d2, d6, 0, 1, 0, 2, ref sx, ref sy, ref sz, ref n);
             Edge(d3, d7, 1, 1, 0, 2, ref sx, ref sy, ref sz, ref n);
             float fx = sx / n, fy = sy / n, fz = sz / n;
-            float gx, gy, gz;
+            float gx, gy, gz, nx = 0, ny = 0, nz = 0, lit = 0;
             if (field.Sharp(ci, j, ck))
             {
                 var f = Corners(field, ci, j, ck, s);
-                Sharpen(ref f, d0, d1, d2, d3, d4, d5, d6, d7, ref fx, ref fy, ref fz);
-                Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
+                Sharpen(ref f, d0, d1, d2, d3, d4, d5, d6, d7, ref fx, ref fy, ref fz, out nx, out ny, out nz);
+                lit = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+                if (lit > 0 && s > SettleStepM) { gx = nx; gy = ny; gz = nz; }
+                else Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
             }
             else if (field.Round(ci, j, ck))
             {
@@ -795,7 +809,6 @@ namespace Stabby.World
                 }
             }
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
-            float inv = len > 0 ? -1f / len : 0;
             if (s <= SettleStepM && gy < 0 && !field.Relieved(ci, ck))
             {
                 if (-gy < SettleWall * len) SettleAcross(field, ci, j, ck, s, gx, gy, gz, ref fx, fy, ref fz);
@@ -805,6 +818,8 @@ namespace Stabby.World
                     if (field.Edit(up, px, py, pz) == up) fy = Math.Max(-SettleOver, Math.Min(1 + SettleOver, fy + up / s));
                 }
             }
+            if (lit > 0) { gx = nx; gy = ny; gz = nz; len = lit; }
+            float inv = len > 0 ? -1f / len : 0;
             return sink.AddVertex((ci + fx) * s, (j + fy) * s, (ck + fz) * s, gx * inv, gy * inv, gz * inv);
         }
 
@@ -868,7 +883,7 @@ namespace Stabby.World
                 B4 = field.Base(ci, j, ck + 1), B5 = field.Base(ci + 1, j, ck + 1), B6 = field.Base(ci, j + 1, ck + 1), B7 = field.Base(ci + 1, j + 1, ck + 1),
             };
 
-        static void Sharpen<TField>(ref CellField<TField> f, float d0, float d1, float d2, float d3, float d4, float d5, float d6, float d7, ref float fx, ref float fy, ref float fz)
+        static void Sharpen<TField>(ref CellField<TField> f, float d0, float d1, float d2, float d3, float d4, float d5, float d6, float d7, ref float fx, ref float fy, ref float fz, out float nx, out float ny, out float nz)
             where TField : struct, ISolidField
         {
             var q = new Qef();
@@ -884,6 +899,7 @@ namespace Stabby.World
             Hermite(ref f, ref q, d1, d5, 1, 0, 0, 2);
             Hermite(ref f, ref q, d2, d6, 0, 1, 0, 2);
             Hermite(ref f, ref q, d3, d7, 1, 1, 0, 2);
+            nx = 0; ny = 0; nz = 0;
             if (q.N == 0) return;
             fx = q.Sx / q.N; fy = q.Sy / q.N; fz = q.Sz / q.N;
             float r0 = q.B0 - (q.A00 * fx + q.A01 * fy + q.A02 * fz);
@@ -895,13 +911,12 @@ namespace Stabby.World
                 m.Rotate(0, 1); m.Rotate(0, 2); m.Rotate(1, 2);
             }
             float top = Math.Max(Math.Abs(m.A00), Math.Max(Math.Abs(m.A11), Math.Abs(m.A22))), cut = QefDrop * top;
-            float i0 = Math.Abs(m.A00) > cut ? 1f / m.A00 : 0, i1 = Math.Abs(m.A11) > cut ? 1f / m.A11 : 0, i2 = Math.Abs(m.A22) > cut ? 1f / m.A22 : 0;
-            float p0 = (m.V00 * r0 + m.V10 * r1 + m.V20 * r2) * i0;
-            float p1 = (m.V01 * r0 + m.V11 * r1 + m.V21 * r2) * i1;
-            float p2 = (m.V02 * r0 + m.V12 * r1 + m.V22 * r2) * i2;
-            float qx = Clamp01(fx + m.V00 * p0 + m.V01 * p1 + m.V02 * p2);
-            float qy = Clamp01(fy + m.V10 * p0 + m.V11 * p1 + m.V12 * p2);
-            float qz = Clamp01(fz + m.V20 * p0 + m.V21 * p1 + m.V22 * p2);
+            m.Solve(cut, q.Nx, q.Ny, q.Nz, ref nx, ref ny, ref nz);
+            float qx = fx, qy = fy, qz = fz;
+            m.Solve(cut, r0, r1, r2, ref qx, ref qy, ref qz);
+            qx = Clamp01(qx);
+            qy = Clamp01(qy);
+            qz = Clamp01(qz);
             if (Math.Abs(f.At(qx, qy, qz)) > QefSlack * f.S)
             {
                 float ux = fx, uy = fy, uz = fz;
@@ -954,6 +969,7 @@ namespace Stabby.World
             float dot = gx * px + gy * py + gz * pz;
             q.A00 += gx * gx; q.A01 += gx * gy; q.A02 += gx * gz; q.A11 += gy * gy; q.A12 += gy * gz; q.A22 += gz * gz;
             q.B0 += gx * dot; q.B1 += gy * dot; q.B2 += gz * dot;
+            q.Nx += gx; q.Ny += gy; q.Nz += gz;
             q.N++;
         }
 

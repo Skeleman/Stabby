@@ -35,6 +35,22 @@ The map area is fixed: a cell is 45 m at 512, 11.25 m at 2048 and 2.8 m at 8192.
 - O(perimeter): rock blocks and river pieces grow about x4.
 - Superlinear: the river piece cell index (`Detail.arrays.Items`) grows x41 per 4x side from 2048 to 4096, because every piece is listed in every cell it touches.
 
+### Compact fields, seed 3
+
+Kept after load, managed MB: 153.6 -> 128.8. Coast distance is stored only for land within 180 m of the sea (0.4, was 16.0); Sea is a bit per cell (0.5, was 4.0); Rest and Ground are SparseBytes tiles (1.15 each, was 4.0). Load 0.21 -> 0.14 s. Height stays float: the stored 16-bit codes decode bit-identically but cost a ground sample +6.6% median, +10% p99 and a near mesh +3.8% median, over the 3% / 5% limits. In play heights are already held once on the CPU (the ground blob; `TerrainDetail.Release` drops the managed copy).
+
+Kept after load, MB = 10^6 bytes, from `stabby footprint`. 4096 is projected from the 512 -> 2048 growth per 2x side.
+
+| Row | 512 | 2048 | Growth x4 side | 4096 (projected) | Dense 2048 |
+|---|---|---|---|---|---|
+| Shore | 0.04 | 0.41 | x10 | 1.3 | 16.8 |
+| Sea | 0.03 | 0.52 | x16 | 2.1 | 4.2 |
+| Rest | 0.30 | 1.20 | x4.0 | 2.4 | 4.2 |
+| Ground | 0.30 | 1.20 | x4.1 | 2.4 | 4.2 |
+| **Kept, all** | 40.3 | 131.9 | x3.3 | | |
+
+- At 512 Rest and Ground tiles are 1.15x their dense 0.26 MB: the tile table dominates a small map. They pay off from 1024 up.
+
 ### Measured at 2048 and 4096
 
 Seed 3, generator 484, MB = 10^6 bytes. Growth is per 4x map side, so x16 follows the cells and x1 the features. Held is the occupancy at 4096.
@@ -42,7 +58,7 @@ Seed 3, generator 484, MB = 10^6 bytes. Growth is per 4x map side, so x16 follow
 | Row | 2048 | 4096 | Growth | Held |
 |---|---|---|---|---|
 | **Kept in play, all** | 159.2 | 527.2 | x11.0 | |
-| seaCells | 16.8 | 67.1 | x16 | 25% |
+| seaCells (now shore cells, see below) | 16.8 | 67.1 | x16 | 25% |
 | Height | 16.8 | 67.1 | x16 | 100% |
 | Relief | 16.8 | 67.1 | x16 | 25% |
 | Offsets | 16.8 | 67.1 | x16 | 100% |
@@ -88,14 +104,11 @@ Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in o
 | # | Row | Kind | 2048 | 4096 | Growth | Comes from | Copy? |
 |---|---|---|---|---|---|---|---|
 | 1 | Object meshes | GPU | 389 | 389 | x1 | object definitions, built in code | no |
-| 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Larger than the drawn terrain |
+| 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Measured before [the pool change](#spare-terrain-meshes) |
 | 3 | Drawn terrain meshes | GPU | 249 | 248 | x1 | Height, Offsets, edits | derived |
-| 4 | Ground colours (`TerrainLookData.Colors`, 12 B a cell) | native | 50 | 201 | x4 | biome zones and the Sea mask, by palette | derived |
-| 5 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
-| 6 | WaterLevel texture | GPU | 34 | 134 | x4 | lake and river levels, seaCells | copy |
-| 7 | Biomes texture | GPU | 34 | 134 | x4 | biome nodes, Offsets | copy |
-| 8 | Forest texture | GPU | 22 | 89 | x4 | biome zones, Height slope, Sea mask, tree definitions | derived. Far shade reads two of its four bytes from `TerrainLook.Canopy`, 8 and 34 |
-| 9 | Tones and Plume textures (each) | GPU | 17 | 67 | x4 | biome zones and Sea mask; river mouths | derived |
+| 4 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
+| 5 | Ground ids (`_StabbyForest`), one byte with mips | GPU | 5.6 | 22 | x4 | biome zones, Height slope, Sea mask | derived. 26% of tiles vary: tiles would be 1.3 and 4.8 plus mips, open until the pattern lookup settles |
+| 6 | Strata offsets texture | GPU | 17 | 67 | x4 | Offsets | copy. Exact floats: 16 bits over the 8.1 km span would move bands by up to 6 cm |
 
 Next, at 17 and 67 each: Height, Amp, Offset, Relief and Beach (native) and seaCells (managed). River piece lists are 7 and 45. Fixed: unpacked objects 47 beside their packed form 20.
 
@@ -107,6 +120,22 @@ Removed since the first measurement, at 2048 and 4096:
 | Two four-byte forest copies, now one two-byte field | managed and native | 25 | 101 |
 | `roadStart`, one int per cell, now in the shared 64 m index | managed | 16 | 67 |
 | `benchBins`, 16 m bins built on demand, now in the shared index | managed | 17 | not built in that run |
+| WaterLevel texture (lake or river level, beach), now 180 m tiles, 3.4 and about 13: open sea and dry inland tiles hold one number. Computed from the tiles held on seed 3 at 2048; 4096 is an estimate from the same shore tiles | GPU, and as much managed during load | 30 | 122 |
+| Biomes texture, two floats a cell; now one byte for the palette slot (4 and 17) beside the strata offsets. Computed | GPU, and as much native during load | 13 | 50 |
+| Ground colours (`TerrainLookData.Colors`), one slot per cell for one value per 45 m node; 3.1 at both sizes now | native, and as much managed during load | 47 | 198 |
+| Plume texture, now 180 m tiles; 0.5% of tiles vary. Counted, seed 3 | GPU, and as much native during load | 16.6 | 66.7 |
+| Beach (`TerrainLookData`), now 180 m tiles; 4.0% vary. Counted, seed 3 | native, and as much managed during load | 16.0 | 64.1 |
+| Forest colours (broad, needle, wet), now 180 m tiles, 3.4 and 12.6; 23% vary. The far shade's own two-byte copy (8.4 and 33.6) is gone, it reads the same tiles. Counted, seed 3 | GPU, managed | 13.4 and 5.0 | 54.2 and 21.0 |
+| Tones texture; the biome byte now also names the variant and a 128-entry table gives the tone | GPU, and as much managed during load | 16.8 | 67.1 |
+
+### Spare terrain meshes
+
+- **Cause:** loading filled the pool from a fixed table per 1000 ring nodes. About 250 of those meshes went to size classes 5 to 8. Seed 3 draws 480 to 577 meshes, nearly all in classes 1 to 4, and a small chunk may only take a mesh up to two classes larger. So the big ones sat unused while travel still made new small ones.
+- **Rule now:** nothing is made ahead. Each class keeps at most 16 spare meshes plus half as many as it has in use; past that a freed mesh is destroyed.
+- **Spare memory:** 350 MB at 2048 and 346 at 4096 before, measured. After: about 165 MB at most, simulated from a recorded 2048 travel trace, not measured yet.
+- **Counters:** the `terrain mesh pool` status line gives created and spare per class, MB spare and live, misses and destroyed. The travel table gives chunks applied, meshes made and destroyed per leg.
+
+`footprint-unity.sh` stops its capture when the world is not ready 4 minutes after the first wait line, or when Unity's private memory passes 1.5 times the last good run of that seed and size. It prints which. Good runs are recorded in `stabby-footprint-peaks.tsv` in the git common dir.
 
 ### The second EditGrid
 
@@ -142,8 +171,8 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except for Uni
 
 | # | Structure | Owner, where it lives | Life | Occ. | 512 | 2048 | 4096 | 8192 proj. | Waste 2048 | Why dense |
 |---|---|---|---|---|---|---|---|---|---|---|
-| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 64 x2 | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
-| 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, Biomes RT G | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 64 x3 (1 measured) | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
+| 1 | Beach (float N²) | TerrainLookData, WaterLevel.G in shore tiles (no longer saved since fp-coast) | CPU and GPU | 24% | 1 | 16 x2 copies | 64 x2 | 256 x2 | 44 | grid lookup; it is just `Smoothstep(seaCells)` |
+| 2 | Offsets, strata (float N²) | GroundData.Offset, TerrainLookData.Offsets, strata offsets texture | saved, CPU x2 and GPU | 100% | 1 | 16 x3 | 64 x3 (1 measured) | 256 x3 | 32 (copies) | real everywhere; largest packed disk item (17.5 MB) |
 | 3 | Forest weights (RGBA8 N²) | TerrainLook static byte[], FarShade NativeArray, GPU texture | runtime | - | 1 | 16+16+21 | 64+64+85 | 256+256+340 | 32 (copies) | the CPU copies stay after upload |
 | 4 | Lake level (CellMap of level bits) | `Detail.LakeLevels`, GroundData.LakeStart/LakeLocal/LakeLevel | built at load | 99% | 0.02 | 0.26 | 1.4 | 4.8 | 0 | sparse since fp-lake (was a 16 MB float N² at 1%) |
 | 5 | `_StabbyPlume` (RGBA8 N² RT) | TerrainLook.Field / WaterQuery.Plume | runtime GPU | <1% | 1 | 16 | 64 | 256 | 16 | world-UV sample; only river-mouth boxes matter |
@@ -170,9 +199,9 @@ Sizes are in MB on seed 3. The 4096 column is measured by the CLI except for Uni
 ## Findings on the suspects
 
 - **Lake level**: confirmed. A 16 MB dense float at 1% occupancy, built at load from data that is already sparse.
-- **`_StabbyPlume`**: confirmed. 16 MB at 2048 and 256 MB at 8192, for a handful of mouth boxes.
+- **`_StabbyPlume`** (since stored as 180 m tiles, 0.2 MB at 2048): confirmed. 16 MB at 2048 and 256 MB at 8192, for a handful of mouth boxes.
 - **Dunes**: not seen on seed 3, which has no desert dunes. Any world with one dune pays a full ushort N² (8 MB at 2048).
-- **Beach and sea distance**: confirmed. The same fact is held four times (seaCells, Beach on disk and CPU, TerrainLookData beach, WaterLevel.G). `BeachGrid` recomputes the exact CoastDistance that `Shed` already computed.
+- **Beach and sea distance**: confirmed. The same fact is held four times (seaCells, Beach on disk and CPU, TerrainLookData beach, WaterLevel.G). `BeachGrid` recomputes the exact CoastDistance that `Shed` already computed. TerrainLookData now holds it as 180 m tiles, 0.8 MB at 2048.
 - **Strata offsets**: dense and real, but held three times.
 - **Object exclusion**: confirmed, and missed by the first audit. `ObjectField` kept a private index with one start per world cell and every box padded by the largest object kind: 47 MB at 2048 and 187 MB at 4096. It now queries the shared 64 m `EditGrid` and one 64 m `RiverGrid` with the asking object's own radius (table below).
 - **Slab/fall payload on every edit**: mostly refuted. 68% of edits at 2048 are slabs or falls and use it. The waste is 2.1 MB.
@@ -233,7 +262,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Saving: about 8 MB of the 17.5 MB packed.
    - Risk: it changes stored values by under 1 mm. It needs Zach's call, because it alters the look within rounding.
 10. **Bounded residency for N² textures at 8192** (later)
-    - Change: clipmap or streaming of Forest, Tones, WaterLevel and Biomes.
+    - Change: clipmap or streaming of Forest, Tones and strata offsets.
     - Only when 8192 becomes a target: about 1.2 GB VRAM at 8192 against about 75 MB at 2048.
 
 ## Against rule 16
@@ -252,7 +281,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 | FeatureEdit slab/fall payload | breach in letter, small in bytes | optional payload |
 | Sea, Ground masks | ok | categorical; every cell holds an answer |
 | Climate, Biome, Variant node grids | ok | regional facts stored coarse (45 m) |
-| Forest, Tones, WaterLevel, Biomes, Slopes, Bed GPU textures | breach at 8192, minor at 2048 | bounded residency |
+| Forest, Tones, strata offsets, Slopes, Bed GPU textures | breach at 8192, minor at 2048 | bounded residency |
 | Client sketch rebuild, strata/beach/blocks/wall fallbacks | breach | generation-only rebuilt in play |
 
 ### Where the wording misfits what was measured

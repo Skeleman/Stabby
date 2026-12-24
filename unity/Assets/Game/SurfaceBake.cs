@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using System.Threading;
+using Stabby.Viewer;
+using Stabby.World;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using UnityEngine;
@@ -9,8 +11,6 @@ namespace Stabby.Game
 {
     public static class SurfaceBake
     {
-        public delegate void Fill(Pixels pixels, int size);
-
         public readonly unsafe struct Pixels
         {
             readonly uint* data;
@@ -38,9 +38,10 @@ namespace Stabby.Game
 
         sealed class Entry
         {
-            public string Global;
-            public int Size, Slices;
-            public Fill Fill;
+            public SurfaceTexture Of;
+            public string Global => Of.Name;
+            public int Size => Of.Size;
+            public int Slices => Of.Slices;
             public Pixels Pixels;
             public volatile bool Ready;
             public Texture Texture;
@@ -50,25 +51,19 @@ namespace Stabby.Game
         }
 
         static readonly List<Entry> entries = new();
-        static readonly System.Action[] Clients = { RockBake.Register, StoneBake.Register };
         static readonly System.Diagnostics.Stopwatch clock = new();
         static Thread worker;
         static volatile bool cancel;
         static volatile System.Exception failure;
         static bool started, reported;
+        static string how;
         static double uploadMs;
         static int uploadFrames, copies, expected;
         static long bytes;
 
         public static bool Enabled => System.Environment.GetEnvironmentVariable("STABBY_SURFACE_BAKE") != "0";
 
-        public static bool Cancelled => cancel;
-
-        public static void Register(string global, int size, Fill fill) => entries.Add(new Entry { Global = global, Size = size, Fill = fill });
-
-        public static void RegisterArray(string global, int size, int slices, Fill fill) => entries.Add(new Entry { Global = global, Size = size, Slices = slices, Fill = fill });
-
-        public static void For(int count, System.Action<int> body)
+        static void For(int count, System.Action<int> body)
         {
             int next = -1;
             System.Exception error = null;
@@ -91,16 +86,27 @@ namespace Stabby.Game
             if (error != null) throw error;
         }
 
-        static void Run()
+        static void Run(IReadOnlyList<SurfaceTexture> all, bool save)
         {
+            PixelSpan Span(int i) => () => entries[i].Pixels.Span;
             try
             {
-                foreach (var e in entries)
+                if (MapFile.LoadTextures(all, Span)) how = $"read in {clock.Elapsed.TotalMilliseconds:F0} ms";
+                else
                 {
-                    if (cancel) return;
-                    e.Fill(e.Pixels, e.Size);
-                    e.Ready = !cancel;
+                    Thread.CurrentThread.Priority = System.Threading.ThreadPriority.BelowNormal;
+                    foreach (var e in entries)
+                    {
+                        if (cancel) return;
+                        var scratch = e.Of.Scratch > 0 ? Pixels.Alloc(e.Of.Scratch) : default;
+                        try { e.Of.Fill(() => e.Pixels.Span, () => scratch.Span, For); }
+                        finally { scratch.Free(); }
+                        how = $"computed in {clock.Elapsed.TotalMilliseconds:F0} ms";
+                        e.Ready = !cancel && !save;
+                    }
+                    if (save && !cancel) MapFile.SaveTextures(all, Span);
                 }
+                foreach (var e in entries) e.Ready = !cancel;
             }
             catch (System.Exception ex) { failure = ex; }
         }
@@ -111,12 +117,16 @@ namespace Stabby.Game
             {
                 started = true;
                 if (!Enabled) return;
-                foreach (var c in Clients) c();
+                var lib = ContentFiles.Materials(ContentFiles.MaterialsPath);
+                RockBake.Register(lib);
+                StoneBake.Register(lib);
                 clock.Restart();
-                foreach (var e in entries) e.Pixels = Pixels.Alloc(e.Slices > 0 ? e.Slices * Stabby.World.RockPatterns.ChainLength(e.Size) : e.Size * e.Size);
+                var all = SurfaceTextures.All(lib);
+                foreach (var t in all) entries.Add(new Entry { Of = t, Pixels = Pixels.Alloc(t.Length) });
+                bool save = Application.isEditor;
                 cancel = false;
                 failure = null;
-                worker = new Thread(Run) { IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal, Name = "surface bake" };
+                worker = new Thread(() => Run(all, save)) { IsBackground = true, Name = "surface bake" };
                 worker.Start();
                 return;
             }
@@ -147,7 +157,7 @@ namespace Stabby.Game
             reported = true;
             worker = null;
             Shader.SetGlobalFloat("_StabbySurfaceBaked", 1);
-            GameStatus.Lines["surface bake"] = $"surface bake {entries.Count} textures ready {clock.Elapsed.TotalMilliseconds:F1} ms after start (main-thread upload {uploadMs:F1} ms over {uploadFrames} frames, {copies}/{expected} slice mips), {bytes / (1024.0 * 1024.0):F2} MB";
+            GameStatus.Lines["surface bake"] = $"surface bake {entries.Count} textures {how}, ready {clock.Elapsed.TotalMilliseconds:F1} ms after start (main-thread upload {uploadMs:F1} ms over {uploadFrames} frames, {copies}/{expected} slice mips), {bytes / (1024.0 * 1024.0):F2} MB";
         }
 
         static bool Upload(Entry e)

@@ -26,10 +26,22 @@ scoped check unless the diff maps to generator code. `--plan` shows which ran.
 
 Heavy jobs hold a slot: `check.sh` takes its own; run anything else heavy as
 `bash tools/scripts/slot.sh dotnet test ...`. Never start `check.sh` inside a slot.
-How many run at once follows free memory and cores, from the recorded peak, run
-time and cores of the same command in `.git/stabby-checks.csv` (column 9 is
-`kind:command detail`, 17 the mean cores). A command with no history is judged by
-its kind. `python -I tools/scripts/slot-replay.py` replays recorded jobs through a rule.
+How many run at once follows free memory and cores, from the last 5 good runs of
+the same command in `.git/stabby-checks.csv` (column 9 is `kind:command detail`,
+17 the cores a run used on average): their highest peak, their longest run time
+and the mean of their cores. A command with no good run is judged by its kind.
+A stopped or failed run counts for nothing.
+`python -I tools/scripts/slot-replay.py` replays recorded jobs through a rule.
+
+Waiting jobs start in the order they came. A later job goes first only if, by its
+record, it ends before the older one could start, or if the older one still has
+room at that moment beside it. A running job past its record is taken to need
+half its age again. A merge check goes before them all. A job that is started
+again joins the end of the queue, so start it once and leave it.
+
+`slot.sh --alone=frame` and `--alone=gpu` run a job with nothing beside it and
+hold every later job back, so they are only for frame time and GPU timing.
+Pictures, tests and the CPU time of a .NET run go in a plain slot.
 
 ## Violations main already has
 
@@ -62,10 +74,27 @@ cause. Do not raise a budget to hide slowness; a new test must fit, or the
 commit adds its line and says why. Building a shared world counts as a wait, not
 as the time of the test that happens to ask for it first.
 
+The time compared is the smaller of processor time (all threads a test or check
+group uses, and the programs it starts) and wall time without waits. A busy
+machine stretches only wall time, and work spread over several cores adds only
+processor time, so neither makes a line `SLOW` by itself. The line shows the
+wall time too.
+
 The only time-based failure is the hang guard: a check with no test, sweep or
 Unity log output for 15 minutes (`STABBY_HANG_SEC`) is stopped and fails as `hang`.
 A `slot.sh` job that prints nothing for that long, or whose slot another job
 frees, is stopped with every process it started; shared build servers stay.
+
+The same guard stops a job as `runaway` once its memory is past 1.5 times its
+record and past that record plus a tenth of RAM. The record is the highest peak
+of its last 10 good runs. A job with no good run yet may use the free memory it
+was let in on. Its output and `.git/stabby-slot.log` give both numbers.
+
+So a job may grow by half from one good run to the next. One that honestly grew
+further gets through on the supervisor's word, once, with `STABBY_JOB_GROWN=1` in
+front of its command: it waits for half again the most its stopped runs on that
+branch reached, may use the free memory it is let in on, and its good end is the
+new record.
 
 ## World cache and builds
 
@@ -88,7 +117,7 @@ only for a world you mutate. `STABBY_WORLD_CACHE=0` turns the cache off and
 check.sh shows: hits/builds per stage, rebuilds, and needed-world evictions. In
 `out/check/`, `worlds.log` gives the build time of every world, small ones by
 name (`main-1`), and `wait.log` the time each test spent on the shared gate or on
-shared worlds.
+shared worlds (`WAIT`) and its processor time (`CPU`), both from half a second up.
 
 ## Needs manifest
 
