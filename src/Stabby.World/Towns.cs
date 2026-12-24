@@ -223,8 +223,6 @@ namespace Stabby.World
                 if (townPlans != null) return townPlans;
                 Fallbacks.Enter("towns");
                 var plans = new List<TownPlan>();
-                var byChunk = new Dictionary<int, List<ObjectInstance>>();
-                float span = ChunkMeters;
                 if (lib.Towns.Count > 0)
                 {
                     Fallbacks.Enter("towns/landmarks");
@@ -273,20 +271,28 @@ namespace Stabby.World
                         TownAnchors.Assign(plan, lib);
                         Fallbacks.Leave("towns/anchors");
                         plans.Add(plan);
-                        foreach (var o in Concat(plan.Members, plan.Works))
-                        {
-                            int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
-                            if (!byChunk.TryGetValue(c, out var bin)) byChunk[c] = bin = new List<ObjectInstance>();
-                            bin.Add(o);
-                        }
                     }
                 }
-                townChunks = byChunk;
                 RankPeoples(plans);
                 plans.Sort((a, b) => a.Landmark.CompareTo(b.Landmark));
+                townChunks = BinTowns(plans);
                 Fallbacks.Leave("towns", plans.Count);
                 return townPlans = plans.ToArray();
             }
+        }
+
+        Dictionary<int, List<ObjectInstance>> BinTowns(IReadOnlyList<TownPlan> plans)
+        {
+            float span = ChunkMeters;
+            var byChunk = new Dictionary<int, List<ObjectInstance>>();
+            foreach (var p in plans)
+                foreach (var o in Concat(p.Members, p.Works))
+                {
+                    int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
+                    if (!byChunk.TryGetValue(c, out var bin)) byChunk[c] = bin = new List<ObjectInstance>();
+                    bin.Add(o);
+                }
+            return byChunk;
         }
 
         public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadClearM = 0.2f, PadProbeM = 0.25f;
