@@ -30,6 +30,8 @@ namespace Stabby.World
         readonly float[] shore, inland, off, carry, spill, dep, norm;
         readonly int[] front;
         int[] order = Array.Empty<int>();
+        float[] keys = Array.Empty<float>();
+        int shelf;
         volatile bool moved = true;
         public readonly float[] Notch;
         public readonly bool[] Heap, Gone;
@@ -71,9 +73,7 @@ namespace Stabby.World
             foot = new int[count];
             Array.Fill(foot, -1);
             was = new bool[n * n]; shore = new float[n * n]; off = new float[n * n]; carry = new float[n * n]; dep = new float[n * n]; norm = new float[n * n]; spill = new float[count]; front = new int[count]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
-            var dry = new bool[n * n];
-            for (int i = 0; i < n * n; i++) dry[i] = !sea[i];
-            inland = WorldSketch.CoastDistance(n, dry);
+            inland = WorldSketch.CoastDistance(n, sea, true, new float[n * n]);
         }
 
         public void Enter(BlockFailure from, float[] h)
@@ -98,9 +98,7 @@ namespace Stabby.World
                 Array.Copy(from.cut, cut, count);
                 return;
             }
-            var land = new bool[n * n];
-            for (int i = 0; i < n * n; i++) land[i] = !sea[i];
-            var d = WorldSketch.CoastDistance(n, land);
+            var d = WorldSketch.CoastDistance(n, sea, true, shore);
             Parallel.For(0, count, b =>
             {
                 float least = float.MaxValue;
@@ -206,8 +204,11 @@ namespace Stabby.World
                 {
                     face[i] = 0;
                     if (sea[i]) continue;
-                    foreach (int j in new[] { i - 1, i + 1, i - n, i + n })
+                    for (int d = 0; d < 8; d += 2)
+                    {
+                        int j = i + Grid.DY[d] * n + Grid.DX[d];
                         if (sea[j]) face[i] = Math.Max(face[i], Bluff(i, j));
+                    }
                 }
             });
         }
@@ -234,9 +235,7 @@ namespace Stabby.World
             Array.Copy(sea, was, sea.Length);
             if (moved)
             {
-                var land = new bool[n * n];
-                for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
-                Parallel.Invoke(() => Array.Copy(WorldSketch.CoastDistance(n, land), shore, shore.Length), () => Shelf(h));
+                Parallel.Invoke(() => WorldSketch.CoastDistance(n, sea, true, shore), () => Shelf(h));
                 moved = false;
             }
             Array.Clear(spill, 0, count);
@@ -254,30 +253,37 @@ namespace Stabby.World
 
         void Shelf(float[] h)
         {
-            Array.Copy(Erosion.Offshore(n, sea), off, off.Length);
+            Erosion.Offshore(n, sea, off, carry);
             float most = c.ShelfMeters / c.CellMeters, deepest = -1f - c.WaveBaseM;
-            var near = new List<int>();
+            shelf = 0;
             Array.Clear(norm, 0, norm.Length);
             for (int y = 1; y < n - 1; y++)
                 for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
-                    if (sea[i] && (off[i] <= most || h[i] > deepest && h[i] > WaveBase(off[i]))) { near.Add(i); norm[i] = 4; }
-            order = near.ToArray();
-            foreach (int i in order)
+                    if (sea[i] && (off[i] <= most || h[i] > deepest && h[i] > WaveBase(off[i])))
+                    {
+                        if (shelf == order.Length)
+                        {
+                            Array.Resize(ref order, Math.Max(4096, 2 * shelf));
+                            keys = new float[order.Length];
+                        }
+                        order[shelf++] = i;
+                        norm[i] = 4;
+                    }
+            for (int k = 0; k < shelf; k++)
                 for (int d = 0; d < 8; d++)
                 {
-                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    int i = order[k], j = i + Grid.DY[d] * n + Grid.DX[d];
                     if (norm[j] > 0) norm[i] += d % 2 == 0 ? 2 : 1;
                 }
-            var keys = new float[order.Length];
-            for (int k = 0; k < order.Length; k++) keys[k] = off[order[k]];
-            Array.Sort(keys, order);
+            for (int k = 0; k < shelf; k++) keys[k] = off[order[k]];
+            Array.Sort(keys, order, 0, shelf);
         }
 
         void Floor(float[] h, Sediment sed)
         {
             Array.Clear(carry, 0, carry.Length);
             for (int b = 0; b < count; b++) if (spill[b] > 0) carry[front[b]] += ShelfSandShare * spill[b];
-            Parallel.For(0, order.Length, k =>
+            Parallel.For(0, shelf, k =>
             {
                 int i = order[k];
                 float to = WaveBase(off[i]);
@@ -288,8 +294,9 @@ namespace Stabby.World
                 carry[i] += ShelfSandShare * cut;
             });
             Array.Clear(dep, 0, dep.Length);
-            foreach (int i in order)
+            for (int k = 0; k < shelf; k++)
             {
+                int i = order[k];
                 float sand = carry[i];
                 if (sand <= 0) continue;
                 float to = SandRest(off[i]);
@@ -313,7 +320,7 @@ namespace Stabby.World
             }
             var take = carry;
             Array.Clear(take, 0, take.Length);
-            Parallel.For(0, order.Length, k =>
+            Parallel.For(0, shelf, k =>
             {
                 int i = order[k];
                 float room = SandRest(off[i]) - h[i] - dep[i], ask = 0;
@@ -325,7 +332,7 @@ namespace Stabby.World
                 }
                 if (ask > 0) take[i] = Math.Min(1, room / ask);
             });
-            Parallel.For(0, order.Length, k =>
+            Parallel.For(0, shelf, k =>
             {
                 int i = order[k];
                 float got = dep[i];
@@ -607,7 +614,7 @@ namespace Stabby.World
             {
                 int i = cells[k], x = i % n, y = i / n;
                 if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
-                foreach (int d in new[] { 1, -1, n, -n }) most = Math.Max(most, Math.Abs(h[i] - Level(h, i + d)));
+                for (int d = 0; d < 8; d += 2) most = Math.Max(most, Math.Abs(h[i] - Level(h, i + Grid.DY[d] * n + Grid.DX[d])));
             }
             return Grid.Smoothstep(FacedGrade, 2 * FacedGrade, most / c.CellMeters);
         }

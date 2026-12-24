@@ -43,10 +43,11 @@ namespace Stabby.World
             return h;
         }
 
-        public static float[] Offshore(int n, bool[] sea)
+        public static float[] Offshore(int n, bool[] sea) => Offshore(n, sea, new float[n * n], new float[n * n]);
+
+        public static float[] Offshore(int n, bool[] sea, float[] d, float[] src)
         {
-            var d = WorldSketch.CoastDistance(n, sea);
-            var src = new float[d.Length];
+            WorldSketch.CoastDistance(n, sea, false, d);
             for (int pass = 0; pass < OffshoreBlurPasses; pass++)
             {
                 Array.Copy(d, src, d.Length);
@@ -84,7 +85,6 @@ namespace Stabby.World
             public Eruptions Lava;
             public Sediment Ground;
             public ClimateField Climate;
-            public BlockFailure Blocks;
             public bool[] Sea, Wet;
             public float[] H, Start;
         }
@@ -113,6 +113,7 @@ namespace Stabby.World
             var plan = Plan(c);
             int n = c.Size, done = 0;
             Level from = null;
+            BlockFailure blocks = null;
             for (int k = 0; k < plan.Count; k++)
             {
                 int f = plan[k].F;
@@ -127,7 +128,8 @@ namespace Stabby.World
                     Refine(from, to, done);
                     ledger?.Note(ErosionLedger.Upsample, to.H, to.Sea, null);
                 }
-                to.Blocks = Steps(to.C, to.S, to.Rock, to.Sea, to.H, to.Climate, plan[k].Steps, done, to.Ground, last, from?.Blocks, ledger);
+                from = null;
+                blocks = Steps(to.C, to.S, to.Rock, to.Sea, to.H, to.Climate, plan[k].Steps, done, to.Ground, last, ref blocks, ledger);
                 done += plan[k].Steps;
                 from = to;
             }
@@ -362,7 +364,7 @@ namespace Stabby.World
             return (1 + (g <= 0 ? 0 : JointRun * zone.Density * (1 - across * across / g))) / (1 + JointFlow * JointRun * zone.Mean);
         }
 
-        static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment ground, bool last, BlockFailure earlier = null, ErosionLedger ledger = null)
+        static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment ground, bool last, ref BlockFailure earlier, ErosionLedger ledger = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
             int n = c.Size;
@@ -392,6 +394,7 @@ namespace Stabby.World
             var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark, crack);
             var plucked = new float[n * n];
             if (earlier != null) blocks.Enter(earlier, h);
+            earlier = null;
             ledger?.Note(ErosionLedger.Waves, h, sea, null);
             var exposure = new ExposureLoss(c, sea, diffuse, climate.TemperatureC);
             float stream = BlockFailure.StreamM2 * c.ErosionRainMm / 1000;

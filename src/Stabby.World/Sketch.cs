@@ -909,11 +909,12 @@ namespace Stabby.World
             return along - at;
         }
 
-        public static float[] CoastDistance(int n, bool[] land)
+        public static float[] CoastDistance(int n, bool[] land) => CoastDistance(n, land, false, new float[n * n]);
+
+        public static float[] CoastDistance(int n, bool[] mask, bool from, float[] d)
         {
             GenerationOnly.Ran("WorldSketch.CoastDistance");
-            var d = new float[n * n];
-            for (int i = 0; i < d.Length; i++) d[i] = land[i] ? 1e9f : 0;
+            for (int i = 0; i < d.Length; i++) d[i] = mask[i] == from ? 0 : 1e9f;
             for (int pass = 0; pass < 2; pass++)
                 for (int row = 0; row < n; row++)
                 {
