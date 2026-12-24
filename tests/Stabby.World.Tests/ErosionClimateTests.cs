@@ -226,6 +226,38 @@ public class ErosionClimateTests
     }
 
     [Fact]
+    public void ShoreTheCoarseStageMissedGoesWithTheCoastBehindIt()
+    {
+        const int n = 96, m = n / 2, shore = 33, first = 10, end = 30;
+        var c = new WorldConfig { Size = n, CellMeters = WorldConfig.CellMetersFor(2048) };
+        var cc = new WorldConfig { Size = m, CellMeters = 2 * c.CellMeters };
+        var rock = new RockMass(c, 1, new List<RockBody>(), TestWorlds.Materials, null);
+        var coarseRock = new RockMass(cc, 2, new List<RockBody>(), TestWorlds.Materials, null, rock.Blocks);
+        var coarseSea = new bool[m * m];
+        for (int i = 0; i < m * m; i++) coarseSea[i] = 2 * (i % m) < shore;
+        var coarse = new BlockFailure(cc, coarseRock, coarseSea, new float[m * m], new bool[m * m], new float[m * m]);
+        Array.Fill(coarse.Heap, true);
+        for (int y = first; y < end; y++) coarseSea[y * m + shore / 2 + 1] = coarseSea[y * m + shore / 2 + 2] = true;
+        var sea = new bool[n * n];
+        var h = new float[n * n];
+        for (int i = 0; i < n * n; i++)
+        {
+            sea[i] = i % n < shore;
+            h[i] = sea[i] ? -1.5f : 20f;
+        }
+        new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n], new float[n * n]).Enter(coarse, h);
+        int stood = 0, lost = 0;
+        for (int y = 0; y < n; y++)
+        {
+            bool behind = y >= 2 * first && y < 2 * end;
+            if (behind && !sea[y * n + shore]) stood++;
+            if (!behind && sea[y * n + shore]) lost++;
+        }
+        Assert.True(stood == 0, $"{stood} shore cells the coarse stage never held stand in front of the coast it drowned");
+        Assert.True(lost == 0, $"{lost} shore cells drowned in front of a coast that stands");
+    }
+
+    [Fact]
     public void WaveSandLiesNoHigherThanTheWavesLeaveIt()
     {
         const int n = 96, shore = 64, brink = 58;

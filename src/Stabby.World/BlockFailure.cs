@@ -79,6 +79,7 @@ namespace Stabby.World
         {
             bool split = up == null && from.up != null;
             int f = n / from.n;
+            float half = (f - 1) * 0.5f;
             for (int b = 0; b < count; b++)
             {
                 int p = split ? from.up[b] : b;
@@ -88,7 +89,7 @@ namespace Stabby.World
                 for (int k = start[b]; k < start[b + 1]; k++)
                 {
                     int i = cells[k], j = i / n / f * from.n + i % n / f;
-                    if (Gone[b] || from.sea[j] && from.inland[j] > 0) Drown(i, h);
+                    if (Gone[b] || from.sea[j] && (from.inland[j] > 0 || from.Lost((i % n - half) / f, (i / n - half) / f))) Drown(i, h);
                 }
             }
             if (!split)
@@ -104,6 +105,21 @@ namespace Stabby.World
                 for (int k = start[b]; k < start[b + 1]; k++) if (!sea[cells[k]]) least = Math.Min(least, d[cells[k]]);
                 if (least < float.MaxValue) Notch[b] = Math.Max(0, from.Notch[from.up[b]] - (least - 1) * c.CellMeters);
             });
+        }
+
+        bool Lost(float u, float v)
+        {
+            int x0 = Math.Max(0, Math.Min(n - 2, (int)u)), y0 = Math.Max(0, Math.Min(n - 2, (int)v));
+            float tx = Math.Max(0, Math.Min(1, u - x0)), ty = Math.Max(0, Math.Min(1, v - y0)), gone = 0, held = 0;
+            for (int d = 0; d < 4; d++)
+            {
+                int j = (y0 + d / 2) * n + x0 + d % 2;
+                if (inland[j] <= 0) continue;
+                float w = (d % 2 == 0 ? 1 - tx : tx) * (d < 2 ? 1 - ty : ty);
+                if (sea[j]) gone += w;
+                else held += w;
+            }
+            return gone > held;
         }
 
         public void Edges(float[] h, bool[] sand = null)
