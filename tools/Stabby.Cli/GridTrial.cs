@@ -129,6 +129,7 @@ static class GridTrial
         Line("field-pools", Sum(f.BogPools, f.QuicksandPools, f.HotX, f.HotZ, f.HotR));
         Line("field-roads", Sum(f.Roads));
         Line("field-sites", Sum(f.Sites, f.SiteChunks));
+        Line("field-tolls", Sum(f.Tolls, f.Barriers));
         Line("field-towns", Sum(f.Plans, f.Towns));
         Line("placed-pack", Sum(f.PlacedPack, f.PlacedAt, f.PlacedRaw, f.PlacedSum, f.PlacedFine));
 

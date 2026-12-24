@@ -92,6 +92,11 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(WaterQuery.BeachGrid(loaded), beach);
         loaded.Shore = shore;
         Assert.Equal(g.Write(), back.Write());
+        (back.Field.Tolls, back.Field.Barriers) = (new[] { new ObjectInstance { Id = 1, Def = 2, X = 3 } }, new[] { new ObjectInstance { Id = 4, Def = 5, X = 6 } });
+        var bytes = back.Write();
+        var tolled = GroundBake.Read(bytes, 0, bytes.Length).Field;
+        Assert.Equal(back.Field.Tolls, tolled.Tolls);
+        Assert.Equal(back.Field.Barriers, tolled.Barriers);
         Assert.NotEmpty(g.Pools);
         Assert.Equal(g.Pools, back.Pools);
         Assert.Equal(p.Edits.Length, back.Edits.Length);
@@ -201,7 +206,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var corrupt = new FieldCaches
         {
             BogPools = f.BogPools, QuicksandPools = f.QuicksandPools, Roads = f.Roads, Sites = f.Sites, SiteChunks = f.SiteChunks,
-            Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR,
+            Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR, Tolls = f.Tolls, Barriers = f.Barriers,
             PlacedPack = bad, PlacedAt = f.PlacedAt, PlacedRaw = f.PlacedRaw, PlacedSum = f.PlacedSum,
         };
         var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(corrupt);
