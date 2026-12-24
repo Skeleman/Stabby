@@ -149,7 +149,7 @@ namespace Stabby.World
 
         int Reach(int i) => i / n / f * g + i % n / f;
 
-        float Bed(float d) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-(d + c.CellMeters) / c.WaveBaseMeters));
+        float Bed(float d) => Erosion.WaveBase(c, d + c.CellMeters);
 
         static float Apron(float d, float width) => 1 - Grid.Smoothstep(width, ApronWidths * width + 1e-3f, d);
 

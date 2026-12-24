@@ -3287,7 +3287,7 @@ namespace Stabby.World
             if (pairs > 0 && flat > pairs * BeachShelfShare) e.Add($"beach seabed is flat beside the shore at {flat} of {pairs} cells");
         }
 
-        static void CheckBeachTerrace(GeneratedWorld w, float[] offshore, List<string> e)
+        public static void CheckBeachTerrace(GeneratedWorld w, float[] offshore, List<string> e)
         {
             var c = w.Config;
             int n = c.Size, cells = 0, flat = 0;
@@ -3296,7 +3296,7 @@ namespace Stabby.World
                 if (!w.Sea[i] || w.Sketch.Beach[i] < 0.5f || offshore[i] < 2 || offshore[i] > 20) continue;
                 cells++;
                 float floor = -1 - TerraceDepthM * (1 - (float)FMath.Exp(-offshore[i] * c.CellMeters / TerraceMeters));
-                if (w.Height[i] > floor - 0.005f) flat++;
+                if (w.Height[i] > Math.Max(floor - 0.005f, Erosion.WaveBase(c, offshore[i] * c.CellMeters))) flat++;
             }
             if (cells > 0 && flat > cells * BeachTerraceShare) e.Add($"beach seabed sits on the -1 m terrace at {flat} of {cells} near-shore cells");
         }
