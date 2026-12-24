@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using Stabby.Viewer;
 using Stabby.World;
 using Unity.Burst;
@@ -146,7 +145,7 @@ namespace Stabby.Game
             var pool = swellPool;
             bool lean = wm != material;
             swellBehind = 1;
-            swelling = GroundTasks.Start(() => Pack(sp =>
+            swelling = Workers.Run("lake swell", () => Pack(sp =>
             {
                 var parts = new MeshParts[n];
                 for (int k = 0; k < n; k++) parts[k] = WaterGeometry.Lakes(world, cells[k].x, cells[k].y, LakeCells, true, fines[k] ? WaterQuery.LakeSwellSplit : 1);

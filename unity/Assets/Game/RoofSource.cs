@@ -39,7 +39,7 @@ namespace Stabby.Game
                 if (build == null)
                 {
                     var defs = objects.Library.Objects;
-                    build = System.Threading.Tasks.Task.Run(() => Shelter.Templates(defs, out buildStarts));
+                    build = Workers.Run("roof shapes", () => Shelter.Templates(defs, out buildStarts));
                 }
                 else if (build.IsCompletedSuccessfully)
                 {

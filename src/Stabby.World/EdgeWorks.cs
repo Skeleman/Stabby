@@ -423,7 +423,7 @@ namespace Stabby.World
                 ulong slabSeed = slabRng.NextU64();
                 int block = SlabBlockDef();
                 var feet = new List<ObjectInstance>[solid.Length];
-                System.Threading.Tasks.Parallel.For(0, solid.Length, q =>
+                Workers.For(0, solid.Length, q =>
                 {
                     if (solid[q].Shape != FeatureEdit.Slabs) return;
                     var rng = new Rng(Rng.Mix(slabSeed + (ulong)q));

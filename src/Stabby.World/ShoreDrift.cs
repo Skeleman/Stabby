@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -53,7 +52,7 @@ namespace Stabby.World
             var cells = near.ToArray();
             var width = new float[cells.Length];
             var key = new float[cells.Length];
-            Parallel.For(0, cells.Length, k =>
+            Workers.For(0, cells.Length, k =>
             {
                 width[k] = WidestM * Shelter(Sample(calm, null, cells[k]));
                 key[k] = rock[cells[k]];
@@ -75,7 +74,7 @@ namespace Stabby.World
             double sand = 0;
             bool moved = false;
             var got = new float[cells.Length];
-            Parallel.For(0, cells.Length, k => got[k] = width[k] * Sample(held, coast, cells[k]));
+            Workers.For(0, cells.Length, k => got[k] = width[k] * Sample(held, coast, cells[k]));
             var waiting = new List<int>();
             bool Fill(int i)
             {
@@ -109,8 +108,8 @@ namespace Stabby.World
             var land = new bool[n * n];
             for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
             float[] inland = null, offshore = null;
-            Parallel.Invoke(() => inland = WorldSketch.CoastDistance(n, land), () => offshore = Erosion.Offshore(n, sea));
-            Parallel.For(0, cells.Length, k =>
+            Workers.Invoke(() => inland = WorldSketch.CoastDistance(n, land), () => offshore = Erosion.Offshore(n, sea));
+            Workers.For(0, cells.Length, k =>
             {
                 int i = cells[k];
                 if (!sea[i] || got[k] <= 0) return;
@@ -121,7 +120,7 @@ namespace Stabby.World
             });
             float flow = BlockFailure.StreamM2 * c.ErosionRainMm / 1000, swash = 1 + WidestM / cm;
             var rows = new double[n];
-            Parallel.For(2, n - 2, y =>
+            Workers.For(2, n - 2, y =>
             {
                 for (int i = y * n + 2, end = y * n + n - 2; i < end; i++)
                 {
@@ -165,7 +164,7 @@ namespace Stabby.World
         float[] Calm(bool[] open)
         {
             var land = new float[g * g];
-            Parallel.For(0, g, ry =>
+            Workers.For(0, g, ry =>
             {
                 for (int rx = 0; rx < g; rx++)
                 {
@@ -194,7 +193,7 @@ namespace Stabby.World
             var nextMix = new float[g * g];
             for (int pass = 0; pass < Passes; pass++)
             {
-                Parallel.For(0, at.Length, k =>
+                Workers.For(0, at.Length, k =>
                 {
                     int r = at[k];
                     float take = Math.Min(load[r], need[r] - held[r]);
@@ -207,7 +206,7 @@ namespace Stabby.World
                         coarse[r] = load[r] * q;
                     }
                 });
-                Parallel.For(0, at.Length, k =>
+                Workers.For(0, at.Length, k =>
                 {
                     int r = at[k];
                     float s = KeepShare * load[r], m = KeepShare * coarse[r];
@@ -226,7 +225,7 @@ namespace Stabby.World
                     next[r] = s;
                     nextMix[r] = m + (s * Sediment.SandGrade - m) * GrindShare;
                 });
-                Parallel.For(0, at.Length, k => { load[at[k]] = next[at[k]]; coarse[at[k]] = nextMix[at[k]]; });
+                Workers.For(0, at.Length, k => { load[at[k]] = next[at[k]]; coarse[at[k]] = nextMix[at[k]]; });
             }
             grade = new float[g * g];
             for (int r = 0; r < held.Length; r++)

@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -21,7 +20,7 @@ namespace Stabby.World
         {
             var b = new CellBits(length);
             var words = b.words;
-            Parallel.For(0, (words.Length + BlockWords - 1) / BlockWords, k =>
+            Workers.For(0, (words.Length + BlockWords - 1) / BlockWords, k =>
             {
                 for (int w = k * BlockWords, we = Math.Min(w + BlockWords, words.Length); w < we; w++)
                 {

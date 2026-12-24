@@ -228,7 +228,7 @@ namespace Stabby.Game
                 {
                     var defs = World.GetExistingSystemManaged<ClientMapSystem>()?.Defs;
                     if (defs == null) return;
-                    kitTask = Task.Run(() => MakeKit(defs));
+                    kitTask = Workers.Run("creature kit", () => MakeKit(defs));
                     return;
                 }
                 if (!kitTask.IsCompleted || !Warm()) return;
@@ -281,9 +281,9 @@ namespace Stabby.Game
             arriving = StartPrepare(kit, fresh);
         }
 
-        static Task<List<Arrival>> StartPrepare(Kit k, List<Arrival> fresh) => Task.Run(() =>
+        static Task<List<Arrival>> StartPrepare(Kit k, List<Arrival> fresh) => Workers.Run("creature prepare", () =>
         {
-            Parallel.For(0, fresh.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, 0.25f, 0.25f) }, i => fresh[i] = Prepare(k, fresh[i]));
+            Workers.For(0, fresh.Count, GameWorkers.InFlight(GameStatus.WorldReady, 0.25f, 0.25f), i => fresh[i] = Prepare(k, fresh[i]));
             return fresh;
         });
 

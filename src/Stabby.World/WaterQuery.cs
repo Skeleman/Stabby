@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -442,7 +441,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var level = new float[n * n];
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                     level[y * n + x] = Math.Max(0, LakeHeight(w, x, y));

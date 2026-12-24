@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -138,6 +137,13 @@ namespace Stabby.World
         public void SketchInBackground(bool runtime = false)
         {
             GenerationOnly.Ran("GeneratedWorld.SketchInBackground");
+            SketchOnDemand(runtime);
+            var l = later;
+            Workers.Run("sketch", () => l.Value);
+        }
+
+        public void SketchOnDemand(bool runtime = false)
+        {
             var c = Config;
             var cones = Cones;
             var mesas = MesaShapes;
@@ -155,7 +161,6 @@ namespace Stabby.World
             }, LazyThreadSafetyMode.ExecutionAndPublication);
             sketch = null;
             later = l;
-            Task.Run(() => l.Value);
         }
 
         public ulong Fingerprint()

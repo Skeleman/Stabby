@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -264,7 +263,7 @@ namespace Stabby.World
             for (int i = 0; i < k; i++)
                 for (int c = start[i]; c < start[i + 1]; c++) owner[c] = i;
             var drawn = new DiscoveryTry[start[k]][];
-            Parallel.For(0, start[k], c =>
+            Workers.For(0, start[k], c =>
             {
                 int i = owner[c];
                 drawn[c] = CellDraws(defs[i], rs[i], c - start[i], cs[i], ss[i], DiscoveryInset * ss[i]);
@@ -273,7 +272,7 @@ namespace Stabby.World
             var kinds = new List<int>();
             for (int c = 0; c < drawn.Length; c++)
                 if (drawn[c] != null) { all.Add(drawn[c]); kinds.Add(owner[c]); }
-            Parallel.For(0, all.Count, c =>
+            Workers.For(0, all.Count, c =>
             {
                 int i = kinds[c];
                 for (int t = 0; t < DiscoveryTries; t++)
@@ -342,7 +341,7 @@ namespace Stabby.World
             var hot = Hotspots;
             var start = list.ToArray();
             var fields = new List<ObjectInstance>[hot.Count];
-            Parallel.For(0, hot.Count, h => fields[h] = Field(h, start));
+            Workers.For(0, hot.Count, h => fields[h] = Field(h, start));
             for (int h = 0; h < hot.Count; h++)
             {
                 var f = fields[h];
@@ -406,7 +405,7 @@ namespace Stabby.World
                 int p = pass;
                 for (int at = 0; at < FieldTries && bestScore < full; at += FitBatch)
                 {
-                    Parallel.For(at, Math.Min(FieldTries, at + FitBatch), c =>
+                    Workers.For(at, Math.Min(FieldTries, at + FitBatch), c =>
                     {
                         var trial = new Rng(Rng.Mix(siteRoot ^ hk ^ ((ulong)(p * FieldTries + c + 1) * 0xD1B54A32D192ED03UL)));
                         var site = centres[(int)(trial.NextU32() % (uint)centres.Count)];
@@ -755,7 +754,7 @@ namespace Stabby.World
             for (int at = 0; at < points && found < stop; at += VentBatch)
             {
                 int from = at, count = Math.Min(VentBatch, points - at);
-                Parallel.For(0, count, q => masks[q] = VentGround(grid[2 * (from + q)], grid[2 * (from + q) + 1], vents));
+                Workers.For(0, count, q => masks[q] = VentGround(grid[2 * (from + q)], grid[2 * (from + q) + 1], vents));
                 for (int p = 0; p < count && found < stop; p++)
                 {
                     int mask = masks[p];
@@ -835,9 +834,9 @@ namespace Stabby.World
 
         bool UnderMesa(float x, float z, float r)
         {
-            if (w.Sketch == null) return false;
-            foreach (var m in w.Sketch.Mesas) if (Mesas.Dist(m, x, z) - r < Mesas.Toe(m, BogSteadyM)) return true;
-            return Volcanoes.Near(w.Sketch, x, z) < r;
+            var mesas = MesaShapes;
+            if (mesas != null) foreach (var m in mesas) if (Mesas.Dist(m, x, z) - r < Mesas.Toe(m, BogSteadyM)) return true;
+            return Volcanoes.Near(Cones, x, z) < r;
         }
 
         int[] ventDefs;

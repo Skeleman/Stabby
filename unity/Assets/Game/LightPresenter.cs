@@ -34,7 +34,7 @@ namespace Stabby.Game
         protected override void OnCreate()
         {
             budgetSystem = World.GetOrCreateSystem<LightBudgetSystem>();
-            capsTask = Task.Run(() => ContentFiles.Objects(ContentFiles.Biomes()).LightCaps);
+            capsTask = Workers.Run("light file", () => ContentFiles.Objects(ContentFiles.Biomes()).LightCaps);
         }
 
         protected override void OnDestroy()
