@@ -38,12 +38,11 @@ namespace Stabby.World
             return chosen.ToArray();
         }
 
-        public static List<string> Creatures(GeneratedWorld w, CreatureLibrary lib, TerrainDetail detail, float[] pools, IDictionary<string, int> tally = null, float[] discs = null)
+        public static List<string> Creatures(GeneratedWorld w, CreatureLibrary lib, TerrainDetail detail, float[] pools, IDictionary<string, int> tally = null)
         {
             var e = new List<string>();
             var cells = detail.Cells;
             var sites = new CreatureSites(w, lib);
-            if (discs != null) sites.Hold(discs);
             sites.Pools(cells, pools);
             int[] chosen = CreatureSample(w);
             var a = new List<CreatureSpawn>();
@@ -104,8 +103,7 @@ namespace Stabby.World
             NeedsHold(w, cells, lib, a, pools, e);
             DrivesStayBounded(lib, a, e);
             DrinkSpotsHold(w, cells, lib, a, sites, chosen, pools, e);
-            SitesPlanAlone(w, cells, lib, bySite, chosen, pools, discs, e);
-            if (discs != null && sites.Strays > 0) e.Add(sites.Strays + " pool drink spots lie outside the sites their pools hold");
+            SitesPlanAlone(w, cells, lib, bySite, chosen, pools, e);
             return e;
         }
 
@@ -203,14 +201,13 @@ namespace Stabby.World
             if (done.Count >= 8 && drinkers * 10 < done.Count) e.Add("only " + drinkers + " of " + done.Count + " creature herds have water to drink");
         }
 
-        static void SitesPlanAlone(GeneratedWorld w, NearArrays cells, CreatureLibrary lib, Dictionary<int, List<CreatureSpawn>> bySite, int[] chosen, float[] pools, float[] discs, List<string> e)
+        static void SitesPlanAlone(GeneratedWorld w, NearArrays cells, CreatureLibrary lib, Dictionary<int, List<CreatureSpawn>> bySite, int[] chosen, float[] pools, List<string> e)
         {
             var held = new List<int>();
             foreach (int site in chosen) if (bySite.ContainsKey(site)) held.Add(site);
             int take = Math.Min(CreatureOrderSites, held.Count);
             if (take == 0) return;
             var fresh = new CreatureSites(w, lib);
-            if (discs != null) fresh.Hold(discs);
             fresh.Pools(cells, pools);
             var rows = new List<CreatureSpawn>();
             for (int k = take - 1; k >= 0; k--)

@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 40, Sections = 10, Stored = 3;
+        public const int Format = 42, Sections = 10, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -33,6 +33,7 @@ namespace Stabby.World
         public ObjectInstance[] Discoveries;
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
+        public PoolRecord[] Pools;
         public NpcSite[] NpcSites;
         public InteriorTemplate[] Interiors;
         public FieldCaches Field;
@@ -73,12 +74,20 @@ namespace Stabby.World
                 Interiors = interiors,
             };
             baked = null;
-            if (caches && w.Objects != null && w.Biome != null)
+            bake.Pools = Array.Empty<PoolRecord>();
+            if (w.Objects != null && w.Biome != null)
             {
                 Fallbacks.Enter("bake/fresh field");
-                baked = live.Fresh(edits, discoveries);
+                var field = live.Fresh(edits, discoveries);
                 Fallbacks.Leave("bake/fresh field");
-                bake.Field = baked.Caches(every, spawnX, spawnZ);
+                Fallbacks.Enter("bake/pools");
+                bake.Pools = field.PoolRecords();
+                Fallbacks.Leave("bake/pools", bake.Pools.Length);
+                if (caches)
+                {
+                    baked = field;
+                    bake.Field = field.Caches(every, spawnX, spawnZ);
+                }
             }
             if (caches)
             {
@@ -233,6 +242,7 @@ namespace Stabby.World
                 o.Float(b.HeadX); o.Float(b.HeadZ); o.Float(b.HeadReach); o.Float(b.HeadLevel); o.Float(b.LipX); o.Float(b.LipY); o.Float(b.LipZ);
                 o.Raw(b.Points); o.Raw(b.Tops); o.Raw(b.Nodes);
             }
+            o.Raw(Pools);
             o.Int(NpcSites.Length);
             foreach (var n in NpcSites) { o.Int(n.Graph); o.Int(n.Kind); o.Float(n.At.X); o.Float(n.At.Y); o.Float(n.At.Z); o.Float(n.At.Hx); o.Float(n.At.Hz); }
             o.Int(Interiors.Length);
@@ -287,6 +297,7 @@ namespace Stabby.World
                     HeadX = i.Float(), HeadZ = i.Float(), HeadReach = i.Float(), HeadLevel = i.Float(), LipX = i.Float(), LipY = i.Float(), LipZ = i.Float(),
                     Points = i.Raw<float>(), Tops = i.Raw<float>(), Nodes = i.Raw<int>(),
                 };
+            Pools = i.Raw<PoolRecord>() ?? throw new FormatException("ground bake holds no pool records");
             NpcSites = new NpcSite[i.Count(28)];
             for (int k = 0; k < NpcSites.Length; k++)
                 NpcSites[k] = new NpcSite { Graph = i.Int(), Kind = i.Int(), At = new CaveNode { X = i.Float(), Y = i.Float(), Z = i.Float(), Hx = i.Float(), Hz = i.Float() } };

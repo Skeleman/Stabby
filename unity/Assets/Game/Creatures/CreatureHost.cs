@@ -39,7 +39,6 @@ namespace Stabby.Game
     {
         sealed class Tools
         {
-            public ObjectLibrary Objects;
             public CreatureLibrary Lib;
             public CreatureSites Sites;
             public CreatureNear Near;
@@ -62,7 +61,6 @@ namespace Stabby.Game
         }
 
         Task<Tools> open;
-        Task<string> pools;
         Task<Made> chain;
         Made made;
         BlobBake<CreaturePlanData> bake;
@@ -81,7 +79,7 @@ namespace Stabby.Game
         float2 spawnAt;
         float[] asked;
         float watchedPad, askedPad;
-        bool watched, watchedPooled, watchedSpawn, askedPooled, counted, first;
+        bool watched, watchedSpawn, counted, first;
 
         static bool whole;
 
@@ -118,7 +116,6 @@ namespace Stabby.Game
             if (tools != null) tools.Closed = true;
             JobPoll.Teardown(watch);
             Owned.Release(open, t => t.Empty.Dispose());
-            Owned.Release(pools, _ => { });
             Owned.Release(chain, m => m?.Builder.Dispose());
             bake.Release();
             if (blob.IsCreated) blob.Dispose();
@@ -152,15 +149,6 @@ namespace Stabby.Game
                 bake = BlobBake<CreaturePlanData>.Start(tools.Empty);
                 SpawnReach = tools.Spawn;
                 DespawnReach = tools.Despawn;
-                pools = Pools(tools, map, parts, server?.Shared);
-            }
-            if (pools != null && pools.IsCompleted)
-            {
-                if (pools.IsFaulted) { Fail(pools.Exception); return; }
-                Note(pools.Result);
-                pools = null;
-                int strays = tools.Sites.Strays;
-                if (strays > 0) Debug.LogError($"creature plan: {strays} pool drink spots lie outside the sites their pools hold");
             }
             NoteFirst();
             if (!JobPoll.Done(watch)) return;
@@ -173,7 +161,6 @@ namespace Stabby.Game
             }
             float cm = map.Config.CellMeters;
             float pad = whole ? map.Config.Size * cm * 2 : CreaturePlan.WantReach(tools.Despawn, cm);
-            bool pooled = tools.Sites.Pooled;
             if (chain != null)
             {
                 if (!chain.IsCompleted) return;
@@ -201,14 +188,13 @@ namespace Stabby.Game
             else if (watched && watchedPad == pad)
             {
                 int need = missing.Value;
-                if (need == 0 && watchedPooled) Ready = true;
+                if (need == 0) Ready = true;
                 if (need > 0)
                 {
                     var at = Spots();
-                    if (asked == null || askedPooled != pooled || askedPad != pad || !Same(asked, at))
+                    if (asked == null || askedPad != pad || !Same(asked, at))
                     {
                         asked = at;
-                        askedPooled = pooled;
                         askedPad = pad;
                         Ready = false;
                         chain = Chain(tools, parts, at, pad, map.Config.Size, cm);
@@ -223,11 +209,10 @@ namespace Stabby.Game
             watchedSpawn = SystemAPI.TryGetSingleton<SpawnPoint>(out var spawn);
             spawnAt = spawn.XZ;
             var gathered = new GatherPlayers { Players = players, Owners = owners }.Schedule(Dependency);
-            watch = new WatchSites { Players = players, Plan = blob, Missing = missing, Spawn = spawnAt, HasSpawn = watchedSpawn, Pooled = pooled, Pad = pad }.Schedule(gathered);
+            watch = new WatchSites { Players = players, Plan = blob, Missing = missing, Spawn = spawnAt, HasSpawn = watchedSpawn, Pad = pad }.Schedule(gathered);
             Dependency = gathered;
             watched = true;
             watchedPad = pad;
-            watchedPooled = pooled;
         }
 
         void Fail(System.Exception e)
@@ -273,10 +258,9 @@ namespace Stabby.Game
         static Tools Open(GeneratedWorld map, GroundParts parts, List<BiomeDef> biomes)
         {
             var lib = ContentFiles.Creatures(biomes);
-            var objects = ContentFiles.Objects(biomes);
             var sites = new CreatureSites(map, lib);
-            sites.Hold(CreaturePlan.PoolDiscs(parts.Discoveries, objects, parts.Brooks));
-            var t = new Tools { Lib = lib, Objects = objects, Sites = sites, Near = new CreatureNear(map, sites) };
+            sites.Pools(parts.Detail, CreaturePlan.Pools(parts.Pools, parts.Brooks));
+            var t = new Tools { Lib = lib, Sites = sites, Near = new CreatureNear(map, sites) };
             foreach (var def in lib.Bodies)
             {
                 t.Spawn = math.max(t.Spawn, CreaturePlan.SpawnReach(def));
@@ -285,21 +269,6 @@ namespace Stabby.Game
             t.Empty = Fill(t, default, map.Config.Size, map.Config.CellMeters);
             return t;
         }
-
-        static Task<string> Pools(Tools t, GeneratedWorld map, GroundParts parts, WorldStore.Entry entry) => Workers.Run("creature pools", async () =>
-        {
-            var clock = System.Diagnostics.Stopwatch.StartNew();
-            System.Func<ObjectField> make = () => parts.Objects(map, t.Objects);
-            var field = await (entry == null ? Workers.Run("object field", make) : WorldStore.Objects(entry, make));
-            if (t.Closed) return null;
-            double waited = clock.Elapsed.TotalMilliseconds;
-            var list = CreaturePlan.Pools(field, parts.Brooks);
-            double listed = clock.Elapsed.TotalMilliseconds;
-            t.Sites.Pools(parts.Detail, list);
-            string line = null;
-            PoolLine(ref line, waited, listed - waited, clock.Elapsed.TotalMilliseconds - listed, list.Length / 4, t.Sites.Strays);
-            return line;
-        });
 
         static Task<Made> Chain(Tools t, GroundParts parts, float[] at, float pad, int size, float cm) => Workers.Run("creature plan", async () =>
         {
@@ -402,21 +371,14 @@ namespace Stabby.Game
         }
 
         [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
-        static void PoolLine(ref string line, double waited, double listed, double spots, int pools, int strays) =>
-            line = $"object field wait {waited:F0} ms, list of {pools} pools {listed:F0} ms, pool spots {spots:F0} ms, {strays} strays";
-
-        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
         static void NearLine(ref string line, in CreatureHeld held, int pieces, double work, double longest, double wall)
         {
-            int planned = 0, waiting = 0;
+            int planned = 0;
             foreach (byte s in held.State)
-            {
                 if (s == HeldSites.Planned) planned++;
-                if (s == HeldSites.Waits) waiting++;
-            }
             long bytes = (long)held.Rows.Length * Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<CreatureSpawnRow>() + (long)held.Drinks.Length * Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<DrinkSpot>()
                 + held.Wet.Length * 8L + (held.Sites.Length + held.RowStart.Length + held.DrinkStart.Length) * 4L + held.State.Length;
-            line = $"near set of {held.Sites.Length} sites, {planned} planned, {waiting} waiting for pools, {held.Rows.Length} bodies, {held.Drinks.Length} drink spots, {bytes} bytes; {pieces} pieces, {work:F1} ms of work, longest {longest:F1} ms, {wall:F1} ms wall";
+            line = $"near set of {held.Sites.Length} sites, {planned} planned, {held.Rows.Length} bodies, {held.Drinks.Length} drink spots, {bytes} bytes; {pieces} pieces, {work:F1} ms of work, longest {longest:F1} ms, {wall:F1} ms wall";
         }
     }
 
@@ -427,7 +389,7 @@ namespace Stabby.Game
         public BlobAssetReference<CreaturePlanData> Plan;
         public NativeReference<int> Missing;
         public float2 Spawn;
-        public bool HasSpawn, Pooled;
+        public bool HasSpawn;
         public float Pad;
 
         public void Execute()
@@ -444,7 +406,7 @@ namespace Stabby.Game
                     for (int sx = x0; sx <= x1; sx++)
                     {
                         int slot = held.Slot(sz * plan.Across + sx);
-                        if (slot < 0 || plan.State[slot] == HeldSites.Ring || (Pooled && plan.State[slot] == HeldSites.Waits)) missing++;
+                        if (slot < 0 || plan.State[slot] == HeldSites.Ring) missing++;
                     }
             }
             Missing.Value = spots == 0 ? -1 : missing;
