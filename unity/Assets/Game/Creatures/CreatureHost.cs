@@ -43,14 +43,14 @@ namespace Stabby.Game
             public CreatureLibrary Lib;
             public CreatureSites Sites;
             public CreatureNear Near;
-            public BlobAssetReference<CreaturePlanData> Empty;
+            public BlobBuilder Empty;
             public float Spawn, Despawn;
             public volatile bool Closed;
         }
 
         sealed class Made
         {
-            public BlobAssetReference<CreaturePlanData> Blob;
+            public BlobBuilder Builder;
             public int Rows;
             public string Line;
         }
@@ -64,6 +64,8 @@ namespace Stabby.Game
         Task<Tools> open;
         Task<string> pools;
         Task<Made> chain;
+        Made made;
+        BlobBake<CreaturePlanData> bake;
         Tools tools;
         GeneratedWorld map;
         GroundParts parts;
@@ -115,7 +117,8 @@ namespace Stabby.Game
             JobPoll.Teardown(watch);
             Owned.Release(open, t => t.Empty.Dispose());
             Owned.Release(pools, _ => { });
-            Owned.Release(chain, m => m?.Blob.Dispose());
+            Owned.Release(chain, m => m?.Builder.Dispose());
+            bake.Release();
             if (blob.IsCreated) blob.Dispose();
             foreach (var r in retired) r.Blob.Dispose();
             retired.Clear();
@@ -144,8 +147,7 @@ namespace Stabby.Game
                 if (open.IsFaulted) { Debug.LogException(open.Exception); Enabled = false; return; }
                 tools = open.Result;
                 open = null;
-                blob = tools.Empty;
-                EntityManager.CreateSingleton(new CreaturePlanBlob { Value = blob });
+                bake = BlobBake<CreaturePlanData>.Start(tools.Empty);
                 SpawnReach = tools.Spawn;
                 DespawnReach = tools.Despawn;
                 pools = Pools(tools, map, parts, server?.Shared);
@@ -172,14 +174,25 @@ namespace Stabby.Game
             {
                 if (!chain.IsCompleted) return;
                 if (chain.IsFaulted) { Debug.LogException(chain.Exception); Enabled = false; return; }
-                var made = chain.Result;
+                made = chain.Result;
                 chain = null;
                 if (made == null) return;
-                retired.Add(new Retired { Blob = blob, Host = seen });
-                blob = made.Blob;
-                SystemAPI.SetSingleton(new CreaturePlanBlob { Value = blob });
-                Planned = made.Rows;
-                Note(made.Line);
+                bake = BlobBake<CreaturePlanData>.Start(made.Builder);
+            }
+            if (bake.Started)
+            {
+                if (!bake.IsCompleted) return;
+                var next = bake.Take();
+                if (made == null) EntityManager.CreateSingleton(new CreaturePlanBlob { Value = next });
+                else
+                {
+                    retired.Add(new Retired { Blob = blob, Host = seen });
+                    SystemAPI.SetSingleton(new CreaturePlanBlob { Value = next });
+                    Planned = made.Rows;
+                    Note(made.Line);
+                    made = null;
+                }
+                blob = next;
             }
             else if (watched && watchedPad == pad)
             {
@@ -257,7 +270,7 @@ namespace Stabby.Game
                 t.Spawn = math.max(t.Spawn, CreaturePlan.SpawnReach(def));
                 t.Despawn = math.max(t.Despawn, CreaturePlan.DespawnReach(def));
             }
-            t.Empty = Blob(t, default, map.Config.Size, map.Config.CellMeters);
+            t.Empty = Fill(t, default, map.Config.Size, map.Config.CellMeters);
             return t;
         }
 
@@ -292,13 +305,13 @@ namespace Stabby.Game
                 await Task.Yield();
                 from = clock.Elapsed.TotalMilliseconds;
             }
-            var made = new Made { Blob = Blob(t, held, size, cm), Rows = held.Rows.Length };
+            var made = new Made { Builder = Fill(t, held, size, cm), Rows = held.Rows.Length };
             double end = clock.Elapsed.TotalMilliseconds;
             NearLine(ref made.Line, held, pieces, work + end - from, math.max(longest, end - from), end);
             return made;
         });
 
-        static BlobAssetReference<CreaturePlanData> Blob(Tools t, in CreatureHeld held, int size, float cm)
+        static BlobBuilder Fill(Tools t, in CreatureHeld held, int size, float cm)
         {
             var b = new BlobBuilder(Allocator.Persistent);
             ref var root = ref b.ConstructRoot<CreaturePlanData>();
@@ -353,9 +366,7 @@ namespace Stabby.Game
             for (int i = 0; i < drinks.Length; i++) drinks[i] = held.Drinks[i];
             var wet = b.Allocate(ref root.Wet, held.Wet?.Length ?? 0);
             for (int i = 0; i < wet.Length; i++) wet[i] = held.Wet[i];
-            var made = b.CreateBlobAssetReference<CreaturePlanData>(Allocator.Persistent);
-            b.Dispose();
-            return made;
+            return b;
         }
 
         [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]

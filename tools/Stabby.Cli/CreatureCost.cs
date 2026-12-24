@@ -378,6 +378,26 @@ static class CreatureCost
         say($"map {Path.GetFileName(path)}: generator {WorldConfig.GeneratorVersion}, read in {loadTime.Ms} ms, terrain detail in {detailTime.Ms} ms");
         say($"  object field: {fieldTime.Ms} ms wall, {fieldTime.Cpu} ms cpu; liquid pools: {poolTime.Ms} ms wall, {poolTime.Cpu} ms cpu; pool discs: {discs.Length / 3} in {discTime.Ms} ms");
         say("  liquid pools by kind (pools, nodes sampled, wet): " + string.Join(", ", field.LiquidPools().GroupBy(p => p.Kind).OrderBy(k => k.Key).Select(k => $"{k.Key}: {k.Count()}, {k.Sum(p => (long)p.Nx * p.Nz)}, {k.Count(p => p.WetCount > 0 && !p.Leaks)}")) + $"; {pools.Length / CreaturePlan.PoolStride} serve the plan");
+        var bare = Timed(out var bareTime, out _, () => new ObjectField(w, detail, g.Edits, objects, g.Discoveries));
+        var cold = bare.Adopt(g.Field);
+        var steps = new (string Name, Func<int> Count)[]
+        {
+            ("oasis records", () => cold.OasisPools().Length / ObjectField.OasisStride),
+            ("oasis pools", () => cold.OasisLiquidPools().Length),
+            ("cave pools", () => cold.CavePools().Length),
+            ("cenote pools", () => cold.CenotePools().Length),
+            ("volcano pools", () => cold.VolcanoPools().Length),
+            ("spring, bog and quicksand pools with the list", () => cold.LiquidPools().Length),
+        };
+        var split = new List<string>();
+        foreach (var step in steps)
+        {
+            int count = Timed(out var stepTime, out _, step.Count);
+            split.Add($"{step.Name} {count} in {stepTime.Ms} / {stepTime.Cpu}");
+        }
+        long nodes = field.LiquidPools().Sum(p => (long)p.Nx * p.Nz);
+        say($"  liquid pools by step on a second field made in {bareTime.Ms} ms before it adopts (ms wall / cpu): {string.Join(", ", split)}");
+        say($"  baked, the list would hold {nodes * 5 + field.LiquidPools().Length * 61L} bytes (4 of ground and 1 of wet a node, 61 a pool); the plan's 4 floats a pool hold {pools.Length * 4} bytes");
         return detail.View.Run(new Cost { W = w, Lib = lib, Pools = pools, Discs = discs, Detail = detail, Say = say });
     }
 }
