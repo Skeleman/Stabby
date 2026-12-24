@@ -54,12 +54,12 @@ namespace Stabby.World
                 {
                     var rng = new Rng(Rng.Mix(stream ^ (ulong)(cz * cells + cx + 1) * 0x9E3779B97F4A7C15UL));
                     float chance = rng.NextFloat(), r = rng.Range(OasisMinR, OasisMaxR), depth = rng.Range(OasisMinDepthM, OasisMaxDepthM);
+                    if (chance >= OasisChance) continue;
                     for (int t = 0; t < OasisTries; t++)
                     {
                         tx[t] = (cx + rng.NextFloat()) * OasisCellM; tz[t] = (cz + rng.NextFloat()) * OasisCellM;
                         score[t] = OasisBasin(tx[t], tz[t], r, oasis);
                     }
-                    if (chance >= OasisChance) continue;
                     for (int pass = 0; pass < OasisTries; pass++)
                     {
                         int best = -1;
@@ -126,10 +126,23 @@ namespace Stabby.World
                 if (dx * dx + dz * dz < gap * gap) return false;
             }
             if (UnderMesa(x, z, clear)) return false;
-            var basin = Pool(OasisPool, 0, x, z, rout, level, level - depth - OasisHeadM, top + OasisHeadM, new[] { OasisEdit(x, z, r, level, level - depth, top + OasisHeadM) });
-            if (basin.Leaks || basin.WetCount == 0 || !(basin.Level - basin.Floor >= OasisMinDepthM * 0.5f)) return false;
+            if (!OasisPlaced(x, z) && !OasisHolds(x, z, r, level, depth, top, rout)) return false;
             list.Add(x); list.Add(z); list.Add(r); list.Add(level); list.Add(level - depth); list.Add(top);
             return true;
+        }
+
+        bool OasisHolds(float x, float z, float r, float level, float depth, float top, float rout)
+        {
+            var basin = Pool(OasisPool, 0, x, z, rout, level, level - depth - OasisHeadM, top + OasisHeadM, new[] { OasisEdit(x, z, r, level, level - depth, top + OasisHeadM) });
+            return !basin.Leaks && basin.WetCount != 0 && basin.Level - basin.Floor >= OasisMinDepthM * 0.5f;
+        }
+
+        // The stored edits only hold oases that passed OasisHolds when the map was baked.
+        bool OasisPlaced(float x, float z)
+        {
+            foreach (int e in EditBins.Ids(x, z, x, z))
+                if (EditBins.Edits[e].Oasis && EditBins.Edits[e].Ax == x && EditBins.Edits[e].Az == z) return true;
+            return false;
         }
 
         public bool NearOasis(FeatureEdit e)

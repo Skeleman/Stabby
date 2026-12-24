@@ -1031,11 +1031,13 @@ namespace Stabby.World
                 float g = p.Radius + RoadHalfM;
                 if (PointSegment2(p.X, p.Z, x0, z0, x1, z1) < g * g) return "crosses a town";
             }
-            if (w.Sketch != null)
-                foreach (var v in w.Sketch.Volcanoes)
+            var cones = Cones;
+            if (cones != null)
+                foreach (var v in cones)
                     if (Volcanoes.SegmentGap(v.X, v.Z, x0, z0, x1, z1) < v.Rc + RoadHalfM) return "enters a volcano crater";
-            if (w.Sketch != null)
-                foreach (var m in w.Sketch.Moraines)
+            var moraines = MoraineShapes;
+            if (moraines != null)
+                foreach (var m in moraines)
                     for (int k = 0; k < m.Kettles.Count; k += 4)
                     {
                         float g = Glacial.WaterShare * m.Kettles[k + 2] + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM;
