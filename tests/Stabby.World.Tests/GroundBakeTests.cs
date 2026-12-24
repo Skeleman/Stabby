@@ -49,7 +49,10 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             w.SketchOnDemand(true);
             var g = w.Bake.Ground;
             var detail = new TerrainDetail(w, g.Detail);
-            ViewBake.Held(g.View, 78, w, detail, g.Edits);
+            var view = ViewBake.Held(g.View, 78, w, detail, g.Edits);
+            ViewBake.Beach(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.WaterTable), view.Water, out _);
+            SurfaceDetail.GroundIds(w, g.Edits, 3);
+            SurfaceDetail.RockTones(g.Detail.RockBlocks, w.Config.Size, materials, out _);
             w.Shed();
             var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);
             field.LiquidPools();
@@ -104,6 +107,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
         }
         Assert.Equal(detail.Cells.PieceCount, stored.Cells.PieceCount);
+        (loaded.Objects, loaded.Sea) = (p.W.Objects, p.W.Sea);
         ViewBake Held(ulong? key) => ViewBake.Held(back.View, key, loaded, stored, back.Edits);
         Assert.Same(back.View, Held(78));
         Assert.Same(back.View, Held(null));
@@ -111,7 +115,11 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var counts = Fallbacks.Measure(() => again = Held(79));
         Assert.Equal(1, counts[Fallbacks.ViewRebuilt]);
         Assert.NotSame(back.View, again);
-        Assert.Equal(again.Nodes, back.View.Nodes);
+        foreach (var f in typeof(ViewBake).GetFields().Where(f => f.FieldType.IsArray))
+        {
+            Assert.True(f.GetValue(back.View) is Array { Length: > 0 }, $"{f.Name} is not stored");
+            Assert.Equal(f.GetValue(again), f.GetValue(back.View));
+        }
     }
 
     [Fact]

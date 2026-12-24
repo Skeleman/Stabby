@@ -25,6 +25,7 @@ namespace Stabby.World
             "Features.Place",
             "GroundBake.Run",
             "ViewBake.Of",
+            "ViewBake.Look",
             "TerrainDetail.new/1",
             "ObjectField.BuildGradeSteps",
         };

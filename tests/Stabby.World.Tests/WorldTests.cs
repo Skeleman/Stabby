@@ -227,11 +227,17 @@ public class WorldTests
     {
         int n = w.Config.Size;
         float[] level = WaterQuery.LevelGrid(w), beach = WaterQuery.BeachGrid(w);
-        TilesHold(w, level, beach);
-        TilesHold(w, new float[level.Length], beach);
+        var (water, levels) = TilesHold(w, level, beach);
+        var (shore, sand) = TilesHold(w, new float[level.Length], beach);
+        var stored = new TileAtlas(n, w.Config.CellMeters, water.Table);
+        Assert.Equal((water.Per, water.Side, water.Held), (stored.Per, stored.Side, stored.Held));
+        var from = ViewBake.Beach(stored, levels.SelectMany(l => new[] { l.Level, l.Beach }).ToArray(), out var held);
+        Assert.Equal(shore.Table, from.Table);
+        Assert.Equal(sand.Select(l => l.Beach), held);
+        Assert.Throws<FormatException>(() => new TileAtlas(n, w.Config.CellMeters, new float[water.Table.Length + 1]));
     }
 
-    static void TilesHold(GeneratedWorld w, float[] level, float[] beach)
+    static (TileAtlas Tiles, (float Level, float Beach)[] Atlas) TilesHold(GeneratedWorld w, float[] level, float[] beach)
     {
         int n = w.Config.Size;
         var tiles = new TileAtlas(n, w.Config.CellMeters, i => WaterQuery.ShoreTile(level[i], beach[i]));
@@ -251,6 +257,7 @@ public class WorldTests
                 }
         }
         Assert.True(constant > 0 && tiles.Held > 0, $"{constant} constant tiles, {tiles.Held} held");
+        return (tiles, atlas);
     }
 
     static void TurfOnAWashedShoreIsCaught(GeneratedWorld w)
@@ -436,14 +443,18 @@ public class WorldTests
         Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
         var held = new int[tiles.Side * tiles.Side];
         tiles.Fill((at, i) => held[at] = SurfaceDetail.CanopyTile(forest, i));
-        var ids = SurfaceDetail.GroundIds(forest);
+        var ids = SurfaceDetail.GroundIds(w, null, 1);
+        Assert.Equal(new[] { n * n, n * n / 4 }, ids.Select(l => l.Length));
         for (int i = 0; i < forest.Length / 4; i++)
         {
             int x = i % n, y = i / n;
             float k = tiles.Table[y / tiles.Tile * tiles.Across + x / tiles.Tile];
             int s = (int)k - 1;
             Assert.Equal(SurfaceDetail.CanopyTile(forest, i), k < 0.5f ? (int)k : held[(s / tiles.Per * (tiles.Tile + 1) + y % tiles.Tile) * tiles.Side + s % tiles.Per * (tiles.Tile + 1) + x % tiles.Tile]);
-            Assert.Equal(forest[4 * i + 3], ids[i]);
+            Assert.Equal(w.Ground[i], ids[0][i]);
+            if (x % 2 > 0 || y % 2 > 0) continue;
+            var four = new[] { ids[0][i], ids[0][i + 1], ids[0][i + n], ids[0][i + n + 1] };
+            Assert.Equal(four.MaxBy(a => four.Count(b => a == b)), ids[1][y / 2 * (n / 2) + x / 2]);
         }
     }
 
