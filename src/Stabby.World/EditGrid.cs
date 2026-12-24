@@ -24,7 +24,8 @@ namespace Stabby.World
         public EditGrid(FeatureEdit[] edits, float worldM)
         {
             Edits = edits;
-            Build(edits, worldM, out Across, out Start, out Items);
+            Across = CellsAcross(worldM);
+            MetreBins.Build(edits.Length, q => Reach(edits[q]), Across, out Start, out Items);
         }
 
         public static int CellsAcross(float worldM) => Math.Max(1, (int)Math.Ceiling(worldM / CellM));
@@ -33,12 +34,6 @@ namespace Stabby.World
         {
             int c = (int)Math.Floor(v / CellM);
             return c < 0 ? 0 : c >= across ? across - 1 : c;
-        }
-
-        public static void Build(FeatureEdit[] edits, float worldM, out int across, out int[] start, out int[] items)
-        {
-            across = CellsAcross(worldM);
-            MetreBins.Build(edits.Length, q => Reach(edits[q]), across, out start, out items);
         }
 
         static MetreBox Reach(FeatureEdit f)

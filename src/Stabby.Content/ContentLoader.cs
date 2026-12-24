@@ -641,7 +641,7 @@ namespace Stabby.Content
                 lib.Lights.Add(new LightKind
                 {
                     Id = l.String("id", ""), ShadowedPixels = l.Float("shadowedPixels", 0), UnshadowedPixels = l.Float("unshadowedPixels", 0), GlowPixels = l.Float("glowPixels", 0),
-                    Importance = l.Float("importance", 0),
+                    Importance = l.Float("importance", 0), Flame = l.Bool("flame", false),
                 });
                 l.End();
             }

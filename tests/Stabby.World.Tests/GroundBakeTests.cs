@@ -150,7 +150,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var (p, g, detail, _) = Baked.Value;
         var w = p.W;
         var fresh = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries);
-        var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
+        var adopted = new ObjectField(w, detail, new EditGrid(g.Edits, w.Config.Size * w.Config.CellMeters), w.Objects, g.Discoveries, PartShapes.Of(w.Objects)).Adopt(g.Field);
         int a = fresh.ChunksAcross;
         for (int k = 0; k < a * a; k++)
         {
@@ -264,6 +264,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             foreach (var f in Fields(t)) Walk(f.FieldType);
         }
         Walk(typeof(GroundBake));
+        Walk(typeof(PartShape));
         Assert.Empty(padded);
     }
 }

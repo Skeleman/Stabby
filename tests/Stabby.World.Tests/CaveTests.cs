@@ -89,7 +89,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var s = Mini.HotCaves.With("a labyrinth", p => p.Graphs.Any(g => g.Class == "labyrinth"));
         var g = s.Graphs.First(x => x.Class == "labyrinth");
-        var reach = CaveLight.Distances(s.Edits, s.Graphs);
+        var reach = CaveLight.Distances(s.Edits, s.Graphs, s.W.Objects, s.Sites);
         float cm = s.W.Config.CellMeters, far = 0f, r = 0f;
         bool mouth = false;
         for (int q = 0; q < s.Edits.Length; q++)
@@ -102,6 +102,29 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         }
         Assert.True(mouth);
         Assert.True(far > 4f * r, $"deepest point {far:F0} m from a mouth, tunnel R {r:F0} m");
+
+        var d = Mini.Main.With("a dungeon linked to a cave", p => p.Graphs.Any(DungeonLinks.IsLink));
+        var bare = (FeatureEdit[])d.Edits.Clone();
+        for (int q = 0; q < bare.Length; q++)
+            if (bare[q].VaultCarve) bare[q] = default;
+        float[] own = CaveLight.Distances(d.Edits, null, d.W.Objects, d.Sites), all = CaveLight.Distances(d.Edits, d.Graphs, d.W.Objects, d.Sites), old = CaveLight.Distances(bare, d.Graphs, d.W.Objects, d.Sites);
+        int mouths = 0;
+        for (int q = 0; q < d.Edits.Length; q++)
+        {
+            var e = d.Edits[q];
+            if (!e.VaultCarve)
+            {
+                Assert.Equal(BitConverter.SingleToInt32Bits(old[2 * q]), BitConverter.SingleToInt32Bits(all[2 * q]));
+                Assert.Equal(BitConverter.SingleToInt32Bits(old[2 * q + 1]), BitConverter.SingleToInt32Bits(all[2 * q + 1]));
+                continue;
+            }
+            Assert.True(CaveLight.Lit(e) && all[2 * q] <= own[2 * q] && all[2 * q + 1] <= own[2 * q + 1]);
+            Assert.True(Math.Max(own[2 * q], own[2 * q + 1]) < CaveLight.Unlit, $"vault at {e.Ax:F0},{e.Ay:F0},{e.Az:F0} has no way to its portal");
+            if (Math.Min(own[2 * q], own[2 * q + 1]) == 0f) { mouths++; continue; }
+            double lit = Math.Exp(-0.5f * (own[2 * q] + own[2 * q + 1]) / CaveLight.Fall(e));
+            Assert.True(lit < 0.5, $"vault at {e.Ax:F0},{e.Ay:F0},{e.Az:F0} past the portal room keeps {lit:F2} of the daylight at its middle");
+        }
+        Assert.Equal(d.Sites.Count(o => ObjectField.IsDungeon(d.W.Objects, o)), mouths);
     }
 
     [Fact]
