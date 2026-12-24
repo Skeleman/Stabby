@@ -109,6 +109,8 @@
             "clump": { "type": "number", "minimum": 0, "maximum": 1 },
             "clumpM": { "type": "number", "minimum": 0.1, "maximum": 5 },
             "clumpPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },
+            "tuft": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1, "maximum": 8 } },
+            "spreadM": { "type": "number", "minimum": 0, "maximum": 0.5 },
             "maxBlades": { "type": "integer", "minimum": 1024, "maximum": 4194304 }
           }
         }
