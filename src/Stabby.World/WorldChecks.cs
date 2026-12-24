@@ -893,7 +893,7 @@ namespace Stabby.World
             var tile = new ReliefTile();
             var c = Walk.At(ground, edits, x, z, s, ref tile);
             if (!c.Relieved) return null;
-            float reach = (RockRelief.Reach(tile.Edit) + 1f) * c.Slope.L;
+            float reach = RockRelief.Reach(tile.Edit, c.Slope.L);
             bool open = false;
             for (float y = c.H - reach; y <= c.H + reach; y += CeilingStepM)
             {

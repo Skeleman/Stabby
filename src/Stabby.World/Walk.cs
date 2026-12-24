@@ -69,7 +69,7 @@ namespace Stabby.World
         internal static float Density<TE>(TE e, in ReliefTile tile, Column c, float y) where TE : struct, IEditList
         {
             float d = c.Relieved ? Features.Level(c.H - y, c.Slope.L) : (c.H - y) / c.Slope.L;
-            if (c.Relieved && (c.Edited || Math.Abs(c.H - y) <= (RockRelief.Reach(tile.Edit) + 1f) * c.Slope.L)) d += RockRelief.At(tile.Edit, c.X, y, c.Z, c.Slope, c.H - y);
+            if (c.Relieved && (c.Edited || Math.Abs(c.H - y) <= RockRelief.Reach(tile.Edit, c.Slope.L))) d += RockRelief.At(tile.Edit, c.X, y, c.Z, c.Slope, c.H - y);
             return c.Edited ? Features.Edit(e, d, c.X, y, c.Z, false, c.Slope, c.H - y) : d;
         }
 

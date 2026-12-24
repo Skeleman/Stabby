@@ -89,7 +89,7 @@ namespace Stabby.World
             if (lie.L + drift <= RockRelief.GateLo || !g.Rock(x, z, ref tile)) return false;
             if (drift > 0f && lie.L <= RockRelief.GateLo)
             {
-                if (Math.Abs(above) > (RockRelief.Reach(tile.Edit) + 1f) * (lie.L + drift)) return false;
+                if (Math.Abs(above) > RockRelief.Reach(tile.Edit, lie.L + drift)) return false;
                 lie = Exact(g, x, z, u, ref slope);
                 drift = 0f;
             }
