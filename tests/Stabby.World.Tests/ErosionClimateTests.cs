@@ -47,6 +47,8 @@ public class ErosionClimateTests
                 Assert.True(Math.Abs(fell - laid - loose - fail.HeldM3) <= 1e-5 * fell, at);
                 Assert.True(steepest <= c.ReposeSlope + 0.01f, at);
                 Assert.All(fail.Falls, f => Assert.True(sed.Depth[f.Cell] >= 0.5f, at));
+                int spur = n * (n / 2) + (int)(0.6f * SpanM / cell);
+                if (single) h[spur] += (WorldChecks.NeedleCells + 0.5f) * cell;
                 var poured = (float[])h.Clone();
                 double sunk = fail.Walls(h, flux, fall, sed), cut = 0, carried = -loose;
                 float tallest = 0;
@@ -60,6 +62,8 @@ public class ErosionClimateTests
                 at += $"; walls lost {cut / 1e6:F2} Mm3, {carried / 1e6:F2} carried, the tallest left in one cell {tallest:F0} m";
                 Assert.True(cut > 1e6 == single && sunk == 0 && Math.Abs(cut - carried) <= 1e-5 * cut, at);
                 Assert.True(tallest < ScarpM / 3 || !single, at);
+                float[] ring = Enumerable.Range(0, 8).Select(d => h[spur + Grid.DX[d] + n * Grid.DY[d]]).OrderBy(v => v).ToArray();
+                Assert.True(h[spur] - ring[6] <= BlockFailure.TopSlender * BlockFailure.StandHi * cell, at + $"; the spur before the wall still stands {h[spur] - ring[6]:F1} m above all but one neighbour");
                 List<string> scarp = new(), failed = new(), ramp = new();
                 WorldChecks.CheckWalls(c, rock, before, new CellBits(n * n), scarp);
                 WorldChecks.CheckWalls(c, rock, h, new CellBits(n * n), failed);

@@ -8,7 +8,8 @@ namespace Stabby.World
     {
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
-        const float StandLo = 1.4f, StandHi = 3f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, JointPull = 0.7f, TopShare = 0.65f, TopSlender = 0.4f, RigidHold = 0.2f, DrainGrade = 0.03f, PlaneLo = 1.3f, PlaneHi = 1.45f, CrackLean = 0.4f, OffAxis = 1.0823922f;
+        public const float StandHi = 3f, TopSlender = 0.4f, TopLedge = 0.35f;
+        const float StandLo = 1.4f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, JointPull = 0.7f, TopShare = 0.65f, RigidHold = 0.2f, DrainGrade = 0.03f, PlaneLo = 1.3f, PlaneHi = 1.45f, CrackLean = 0.4f, OffAxis = 1.0823922f;
         const float PileHeightShare = 0.35f;
         const int ScanMax = 48;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
@@ -543,7 +544,7 @@ namespace Stabby.World
                 {
                     if (sea[i]) continue;
                     int j = Foot(h, i, out float drop, out float run);
-                    if (j >= 0 && Fails(h, i, j, drop, run, 0, out _, out _, out _)) (row ??= new List<(float, int)>()).Add((drop, i));
+                    if (j >= 0 && (Fails(h, i, j, drop, run, 0, out _, out _, out _) || Lone(h, i, drop, out _))) (row ??= new List<(float, int)>()).Add((drop, i));
                 }
                 rows[y] = row;
             });
@@ -554,14 +555,50 @@ namespace Stabby.World
             for (int w = 0; w < walls.Count; w++)
             {
                 int i = walls[w].At, j = Foot(h, i, out float drop, out float run);
-                if (j < 0 || !Fails(h, i, j, drop, run, rock.Blocks.Draw(label[i], 0, 3), out float grade, out float dipX, out float dipY)) continue;
-                double volume = Wedge(h, i, j, Level(h, j), grade, dipX, dipY, sed, walls) * c.CellMeters * c.CellMeters;
+                if (j < 0) continue;
+                double volume = (Fails(h, i, j, drop, run, rock.Blocks.Draw(label[i], 0, 3), out float grade, out float dipX, out float dipY) ? Wedge(h, i, j, Level(h, j), grade, dipX, dipY, sed, walls) : Topple(h, i, drop, sed, walls)) * c.CellMeters * c.CellMeters;
                 if (sea[j] || flux == null) { lost += volume; continue; }
                 flux[j] += (float)volume;
                 fall[j] += (float)volume;
             }
             return lost;
         }
+
+        float Topple(float[] h, int i, float drop, Sediment sed, List<(float Drop, int At)> bared)
+        {
+            if (!Lone(h, i, drop, out float hold)) return 0;
+            float fell = (h[i] - hold) * (1 - TopLedge * rock.Blocks.Draw(label[i], 0, 2));
+            sed?.Strip(i, fell);
+            h[i] -= fell;
+            bared.Add((0, i));
+            int x = i % n, y = i / n;
+            for (int d = 0; d < 8; d++)
+            {
+                int nx = x + Grid.DX[d], ny = y + Grid.DY[d];
+                if (nx >= 0 && ny >= 0 && nx < n && ny < n && !sea[ny * n + nx]) bared.Add((0, ny * n + nx));
+            }
+            return fell;
+        }
+
+        bool Lone(float[] h, int i, float drop, out float hold)
+        {
+            int x = i % n, y = i / n;
+            float first = float.MinValue;
+            hold = float.MinValue;
+            for (int d = 0; d < 8; d++)
+            {
+                int nx = x + Grid.DX[d], ny = y + Grid.DY[d];
+                if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+                float v = Level(h, ny * n + nx);
+                if (v > first) { hold = first; first = v; }
+                else if (v > hold) hold = v;
+            }
+            return drop >= MinDropM && Slender(h[i] - hold, 1, Strength(label[i]));
+        }
+
+        float Strength(int b) => StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
+
+        bool Slender(float free, int above, float strength) => free > TopSlender * ((float)Math.Sqrt(Math.Max(1, above)) * c.CellMeters) * strength;
 
         bool Fails(float[] h, int i, int j, float drop, float run, float draw, out float grade, out float dipX, out float dipY)
         {
@@ -806,7 +843,7 @@ namespace Stabby.World
                 if (state == 2) soft += RockMass.Erodible(hard) * dz;
             }
             if (state == 0) { cut[b] = 0; return 0; }
-            float width = Math.Max(MinWidthM, (float)Math.Sqrt(e - a) * c.CellMeters), strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
+            float width = Math.Max(MinWidthM, (float)Math.Sqrt(e - a) * c.CellMeters), strength = Strength(b);
             if (first)
             {
                 float open = Math.Min(1f, soft / SoftFaceM);
@@ -821,12 +858,11 @@ namespace Stabby.World
             }
             int above = 0;
             for (int k = a; k < e; k++) if (src[cells[k]] > hold) above++;
-            float bare = (float)Math.Sqrt(Math.Max(1, above)) * c.CellMeters;
-            bool lone = free > TopSlender * bare * strength;
+            bool lone = Slender(free, above, strength);
             bool tall = need > width * strength || drop > c.MassRockSlope * steep * width * strength, loose = cut[b] > c.BlockHold * width * strength;
             if (!tall && !loose && !lone) return 0;
             float ledge, grade, pick = rock.Blocks.Draw(b, step, 2), tilt = rock.Blocks.Draw(b, step, 3);
-            if (lone) { ledge = hold + 0.35f * pick * free; grade = BedGrade * tilt; }
+            if (lone) { ledge = hold + TopLedge * pick * free; grade = BedGrade * tilt; }
             else if (loose && cap - seat > 0) { ledge = seat - SeatLoss * (0.3f + pick) * (seat - (state == 3 ? next : low)); grade = BedGrade * tilt; }
             else { ledge = low; grade = c.MassRockSlope * (JointLo + (JointHi - JointLo) * tilt); }
             float mx = 0, my = 0;
