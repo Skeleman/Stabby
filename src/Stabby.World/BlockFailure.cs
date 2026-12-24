@@ -540,7 +540,7 @@ namespace Stabby.World
                 int i = walls[w].At, j = Foot(h, i, out float drop, out float run);
                 if (j < 0 || !Fails(h, i, j, drop, run, rock.Blocks.Draw(label[i], 0, 3), out float grade, out float dipX, out float dipY)) continue;
                 double volume = Wedge(h, i, j, Level(h, j), grade, dipX, dipY, sed, walls) * c.CellMeters * c.CellMeters;
-                if (sea[j]) { lost += volume; continue; }
+                if (sea[j] || flux == null) { lost += volume; continue; }
                 flux[j] += (float)volume;
                 fall[j] += (float)volume;
             }

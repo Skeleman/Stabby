@@ -139,7 +139,6 @@ namespace Stabby.World
                 done += plan[k].Steps;
                 from = to;
             }
-            SmoothRills(n, c.CellMeters, h, SeaOf(sea));
             ErosionCost.Lap(ErosionCost.Setup);
         }
 
@@ -611,6 +610,11 @@ namespace Stabby.World
                 }
                 ErosionCost.Step();
             }
+            if (last)
+            {
+                SmoothRills(n, c.CellMeters, h, SeaOf(sea));
+                ledger?.Stamp(ErosionLedger.Rills, h, sea, flux);
+            }
             if (last && ground != null)
             {
                 Array.Copy(h, open, h.Length);
@@ -618,6 +622,11 @@ namespace Stabby.World
                 var order = Drainage.Stack(down, n, scratch);
                 blocks.Edges(h, drift?.Beach);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
+                ErosionCost.Lap(ErosionCost.Setup);
+                double fallen = blocks.Walls(h, null, null, ground);
+                ErosionCost.Lap(ErosionCost.Walls);
+                ledger?.Drop(ErosionLedger.Falls, fallen);
+                ledger?.Note(ErosionLedger.Falls, h, sea, flux);
                 double breached = Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
                 ledger?.Drop(ErosionLedger.Breach, breached);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
