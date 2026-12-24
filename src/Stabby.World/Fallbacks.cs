@@ -45,9 +45,10 @@ namespace Stabby.World
         public const int TownTries = Kinds, TownSpots = Kinds + 1, RowDraws = Kinds + 2, TunnelTries = Kinds + 3, TrailMineTargets = Kinds + 4, BridgeTries = Kinds + 5, DungeonTries = Kinds + 6, LimitKinds = 7;
         public const int TownScored = Kinds + 7, TownLaid = Kinds + 8, RoadSearches = Kinds + 9, RoadCells = Kinds + 10, MineHeads = Kinds + 11, MineSearches = Kinds + 12, DungeonDraws = Kinds + 13, DungeonRooms = Kinds + 14;
         public const int CaveEmits = Kinds + 15, CaveScanned = Kinds + 16, CaveKept = Kinds + 17, CaveTicks = Kinds + 18, FindEmits = Kinds + 19, FindScanned = Kinds + 20, FindKept = Kinds + 21, FindTicks = Kinds + 22;
-        public const int CenoteEmits = Kinds + 23, CenoteScanned = Kinds + 24, CenoteKept = Kinds + 25, CenoteTicks = Kinds + 26, PlaceTicks = Kinds + 27, PackTicks = Kinds + 28, EdgeTicks = Kinds + 29, BakeKinds = Kinds + 30;
+        public const int CenoteEmits = Kinds + 23, CenoteScanned = Kinds + 24, CenoteKept = Kinds + 25, CenoteTicks = Kinds + 26, PlaceTicks = Kinds + 27, PackTicks = Kinds + 28, EdgeTicks = Kinds + 29;
+        public const int EdgeBuilds = Kinds + 30, PlanWaitTicks = Kinds + 31, StairTicks = Kinds + 32, StepTicks = Kinds + 33, BridgeTicks = Kinds + 34, FootTicks = Kinds + 35, SiteWaitTicks = Kinds + 36, LongestTicks = Kinds + 37, BakeKinds = Kinds + 38;
 
-        public static readonly string[] BakeNames = { "town-tries", "town-spots", "row-draws", "tunnel-tries", "trail-mine-targets", "bridge-tries", "dungeon-tries", "town-scored", "town-laid", "road-searches", "road-cells", "mine-heads", "mine-searches", "dungeon-draws", "dungeon-rooms", "cave-emits", "cave-scanned", "cave-kept", "cave-ticks", "find-emits", "find-scanned", "find-kept", "find-ticks", "cenote-emits", "cenote-scanned", "cenote-kept", "cenote-ticks", "place-ticks", "pack-ticks", "edge-works-ticks" };
+        public static readonly string[] BakeNames = { "town-tries", "town-spots", "row-draws", "tunnel-tries", "trail-mine-targets", "bridge-tries", "dungeon-tries", "town-scored", "town-laid", "road-searches", "road-cells", "mine-heads", "mine-searches", "dungeon-draws", "dungeon-rooms", "cave-emits", "cave-scanned", "cave-kept", "cave-ticks", "find-emits", "find-scanned", "find-kept", "find-ticks", "cenote-emits", "cenote-scanned", "cenote-kept", "cenote-ticks", "place-ticks", "pack-ticks", "edge-works-ticks", "edge-works-builds", "plan-wait-ticks", "stair-plan-ticks", "step-plan-ticks", "bridge-plan-ticks", "foot-plan-ticks", "site-wait-ticks", "place-longest-ticks" };
 
         public abstract class Parts
         {
@@ -103,6 +104,16 @@ namespace Stabby.World
         {
             var mine = scope.Value;
             if (mine != null && began != null && kind < mine.Length && kind < began.Length) Interlocked.Add(ref mine[kind], Stopwatch.GetTimestamp() - began[kind]);
+        }
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void End(int kind, int longest)
+        {
+            var mine = scope.Value;
+            if (mine == null || began == null || kind >= mine.Length || kind >= began.Length) return;
+            long took = Stopwatch.GetTimestamp() - began[kind], seen;
+            Interlocked.Add(ref mine[kind], took);
+            while (took > (seen = Interlocked.Read(ref mine[longest])) && Interlocked.CompareExchange(ref mine[longest], took, seen) != seen) { }
         }
 
         [Conditional("STABBY_COUNTERS")]

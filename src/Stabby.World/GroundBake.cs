@@ -39,7 +39,9 @@ namespace Stabby.World
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN) => Run(w, key, caches, out detail, out _, every, spawnX, spawnZ);
 
-        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
+        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN) => Run(w, key, caches, out detail, out live, out _, every, spawnX, spawnZ);
+
+        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, out ObjectField baked, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
         {
             GenerationOnly.Ran("GroundBake.Run");
             Fallbacks.Enter("bake/terrain detail");
@@ -69,12 +71,13 @@ namespace Stabby.World
                 NpcSites = sites,
                 Interiors = interiors,
             };
+            baked = null;
             if (caches && w.Objects != null && w.Biome != null)
             {
                 Fallbacks.Enter("bake/fresh field");
-                var fresh = live.Fresh(edits, discoveries);
+                baked = live.Fresh(edits, discoveries);
                 Fallbacks.Leave("bake/fresh field");
-                bake.Field = fresh.Caches(every, spawnX, spawnZ);
+                bake.Field = baked.Caches(every, spawnX, spawnZ);
             }
             return bake;
         }
