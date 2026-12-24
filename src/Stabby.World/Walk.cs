@@ -119,6 +119,25 @@ namespace Stabby.World
             return Try(g, e, o, s, y, to.X, to.Z, vx, vz, fall, out to.Y);
         }
 
+        static bool Slide<TG, TE, TO>(TG g, TE e, TO o, float s, ref float x, ref float y, ref float z, float l, float ux, float uz, float fall) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
+        {
+            for (int k = 1; k < SlideSteps; k++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float open = side * k / (float)SlideSteps, shut = side * (k - 1) / (float)SlideSteps;
+                    if (!Turn(g, e, o, s, x, y, z, l, ux, uz, open, fall, out var to)) continue;
+                    for (int h = 0; h < SlideHalvings; h++)
+                    {
+                        float t = 0.5f * (open + shut);
+                        if (Turn(g, e, o, s, x, y, z, l, ux, uz, t, fall, out var nearer)) { open = t; to = nearer; }
+                        else shut = t;
+                    }
+                    x = to.X; y = to.Y; z = to.Z;
+                    return true;
+                }
+            return false;
+        }
+
         public static bool Step<TG, TE>(TG g, TE e, float s, ref float x, ref float y, ref float z, float dx, float dz, float fall) where TG : struct, IGroundHeight where TE : struct, IEditList
             => Step(g, e, default(NoColumns), s, ref x, ref y, ref z, dx, dz, fall);
 
@@ -129,20 +148,7 @@ namespace Stabby.World
             {
                 float ux = dx / l, uz = dz / l;
                 if (Try(g, e, o, s, y, x + dx, z + dz, ux, uz, fall, out float ny)) { x += dx; z += dz; y = ny; return true; }
-                for (int k = 1; k < SlideSteps; k++)
-                    for (int side = -1; side <= 1; side += 2)
-                    {
-                        float open = side * k / (float)SlideSteps, shut = side * (k - 1) / (float)SlideSteps;
-                        if (!Turn(g, e, o, s, x, y, z, l, ux, uz, open, fall, out var to)) continue;
-                        for (int h = 0; h < SlideHalvings; h++)
-                        {
-                            float t = 0.5f * (open + shut);
-                            if (Turn(g, e, o, s, x, y, z, l, ux, uz, t, fall, out var nearer)) { open = t; to = nearer; }
-                            else shut = t;
-                        }
-                        x = to.X; y = to.Y; z = to.Z;
-                        return true;
-                    }
+                if (Slide(g, e, o, s, ref x, ref y, ref z, l, ux, uz, fall)) return true;
             }
             var c = At(g, e, x, z, s);
             float rest = Obstacles.Top(o, x, z, Radius, y - Reach, y + StepUp);

@@ -106,14 +106,25 @@ public class InnTests
         var list = new List<ObjectColumn>();
         ObjectField.AddColumns(Objects, shapes, o, list);
         var cols = ColumnRegions.Whole(list);
+        var part = Objects.Objects[d].Parts[0];
+        var at = Structures.Door(part.Shape, ObjectMeshes.Key("inn", 0, 0));
+        float doorX = o.Size * part.ScaleX * at.x, front = o.Size * (part.OffsetZ + part.ScaleZ * at.z);
+        const float wallX = 4.8f, back = -5.35f, halfDoor = 0.6f;
         int entered = 0;
         for (float sx = -4.5f; sx <= 4.5f; sx += 0.25f)
         {
             float x = sx, y = 0, z = 5;
-            for (int k = 0; k < 70; k++) Walk.Step(new Flat(), default(NoEdits), cols, 1, ref x, ref y, ref z, 0, -0.1f, 1);
-            if (z < 0) entered++;
+            bool inside = false;
+            for (int k = 0; k < 70; k++)
+            {
+                Walk.Step(new Flat(), default(NoEdits), cols, 1, ref x, ref y, ref z, 0, -0.1f, 1);
+                if (inside == (Math.Abs(x) < wallX && z < front && z > back)) continue;
+                inside = !inside;
+                Assert.True(Math.Abs(x - doorX) < halfDoor && Math.Abs(z - front) <= 0.1f, $"from {sx:F2}: crossed a wall at {x:F2},{z:F2}, door at {doorX:F2}");
+            }
+            if (inside) entered++;
         }
-        Assert.InRange(entered, 1, 8);
+        Assert.True(entered > 0, "no walker came in at the door");
         for (float sx = -4.5f; sx <= 4.5f; sx += 0.5f)
         {
             float x = sx, y = 0, z = -9;
