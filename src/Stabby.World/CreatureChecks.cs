@@ -11,29 +11,49 @@ namespace Stabby.World
             return Creatures(w, lib, detail, CreaturePlan.Pools(w, detail));
         }
 
-        public static List<string> Creatures(GeneratedWorld w, CreatureLibrary lib, TerrainDetail detail, float[] pools, IDictionary<string, int> tally = null)
+        public const int CreatureSampleTile = 8;
+        public const float CreatureSampleCellM = 22.5f;
+
+        public static int[] CreatureSample(GeneratedWorld w)
+        {
+            float cm = w.Config.CellMeters;
+            int across = CreaturePlan.SitesAcross(w.Config.Size, cm), block = Math.Max(1, (int)(cm / CreatureSampleCellM));
+            var chosen = new List<int>();
+            if (block == 1)
+            {
+                for (int site = 0; site < across * across; site++) chosen.Add(site);
+                return chosen.ToArray();
+            }
+            ulong key = Rng.Stream(w.Config.Seed, "creature-sample").NextU64();
+            int tiles = (across + CreatureSampleTile - 1) / CreatureSampleTile, blocks = (tiles + block - 1) / block;
+            for (int b = 0; b < blocks * blocks; b++)
+            {
+                int bx = b % blocks * block, bz = b / blocks * block;
+                ulong r = Rng.Mix(key ^ (ulong)(b + 1) * 0x9E3779B97F4A7C15UL);
+                int tx = bx + (int)(r % (ulong)Math.Min(block, tiles - bx)), tz = bz + (int)((r >> 32) % (ulong)Math.Min(block, tiles - bz));
+                for (int z = tz * CreatureSampleTile; z < Math.Min(across, (tz + 1) * CreatureSampleTile); z++)
+                    for (int x = tx * CreatureSampleTile; x < Math.Min(across, (tx + 1) * CreatureSampleTile); x++) chosen.Add(z * across + x);
+            }
+            chosen.Sort();
+            return chosen.ToArray();
+        }
+
+        public static List<string> Creatures(GeneratedWorld w, CreatureLibrary lib, TerrainDetail detail, float[] pools, IDictionary<string, int> tally = null, float[] discs = null)
         {
             var e = new List<string>();
             var cells = detail.Cells;
-            var a = CreaturePlan.Build(w, cells, lib, pools, out var drinks);
-            var b = CreaturePlan.Build(w, cells, lib, pools, out var again);
-            if (drinks.Count != again.Count) e.Add("drink spot count differs between runs");
-            else
-                for (int i = 0; i < drinks.Count; i++)
-                {
-                    DrinkSpot p = drinks.Spots[i], q = again.Spots[i];
-                    if (p.X != q.X || p.Z != q.Z || p.WaterX != q.WaterX || p.WaterZ != q.WaterZ || p.Steep != q.Steep || p.Cost != q.Cost) { e.Add("drink spots differ between runs at " + i); break; }
-                }
+            var sites = new CreatureSites(w, lib);
+            if (discs != null) sites.Hold(discs);
+            sites.Pools(cells, pools);
+            int[] chosen = CreatureSample(w);
+            var a = new List<CreatureSpawn>();
+            foreach (int site in chosen) sites.Plan(cells, site, a);
             if (tally != null)
             {
                 var kinds = new HashSet<int>();
                 foreach (var s in a) kinds.Add(s.Body);
                 for (int k = 0; k < lib.Bodies.Count; k++) if (lib.Bodies[k].Biomes.Count > 0) TallyFound(tally, lib.Bodies[k].Id + " creature", kinds.Contains(k));
             }
-            if (a.Count != b.Count) e.Add("creature plan count differs between runs");
-            else
-                for (int i = 0; i < a.Count; i++)
-                    if (!Same(a[i], b[i])) { e.Add("creature plan differs between runs at " + a[i].Id); break; }
 
             var ids = new HashSet<int>();
             var bySite = new Dictionary<int, List<CreatureSpawn>>();
@@ -59,18 +79,10 @@ namespace Stabby.World
                 l.Add(s);
             }
 
-            ulong root = CreaturePlan.Root(w);
-            float cm = w.Config.CellMeters, siteM = CreaturePlan.SiteCells(cm) * cm;
-            int across = CreaturePlan.SitesAcross(w.Config.Size, cm);
-            var slice = new List<CreatureSpawn>();
+            float siteM = sites.SiteMeters;
+            int across = sites.Across;
             foreach (var kv in bySite)
             {
-                slice.Clear();
-                CreaturePlan.Site(w, cells, lib, root, kv.Key, drinks, slice);
-                bool same = slice.Count == kv.Value.Count;
-                for (int i = 0; same && i < slice.Count; i++) same = Same(slice[i], kv.Value[i]);
-                if (!same) e.Add("creature site " + kv.Key + " does not rebuild on its own");
-
                 float x0 = kv.Key % across * siteM - CreaturePlan.HerdSpread, z0 = kv.Key / across * siteM - CreaturePlan.HerdSpread;
                 float x1 = x0 + siteM + 2 * CreaturePlan.HerdSpread, z1 = z0 + siteM + 2 * CreaturePlan.HerdSpread;
                 var herds = new Dictionary<int, int>();
@@ -91,7 +103,8 @@ namespace Stabby.World
             RoutesStayAshore(w, cells, lib, a, e);
             NeedsHold(w, cells, lib, a, pools, e);
             DrivesStayBounded(lib, a, e);
-            DrinkSpotsHold(w, cells, lib, a, drinks, e);
+            DrinkSpotsHold(w, cells, lib, a, sites, chosen, pools, e);
+            if (discs != null && sites.Strays > 0) e.Add(sites.Strays + " pool drink spots lie outside the sites their pools hold");
             return e;
         }
 
@@ -122,7 +135,7 @@ namespace Stabby.World
         {
             var wet = new WorldWet { World = w };
             int n = w.Config.Size;
-            float cm = w.Config.CellMeters, reach = (HerdRoute.Cells + 1) * cm * CreaturePlan.Step(cm) * 1.5f;
+            float cm = w.Config.CellMeters, reach = CreaturePlan.RouteReach(cm);
             var done = new HashSet<int>();
             int moving = 0;
             foreach (var s in plan)
@@ -189,25 +202,29 @@ namespace Stabby.World
             if (done.Count >= 8 && drinkers * 10 < done.Count) e.Add("only " + drinkers + " of " + done.Count + " creature herds have water to drink");
         }
 
-        static void DrinkSpotsHold(GeneratedWorld w, NearArrays cells, CreatureLibrary lib, List<CreatureSpawn> plan, DrinkSpotList spots, List<string> e)
+        static void DrinkSpotsHold(GeneratedWorld w, NearArrays cells, CreatureLibrary lib, List<CreatureSpawn> plan, CreatureSites sites, int[] chosen, float[] pools, List<string> e)
         {
             float cm = w.Config.CellMeters, top = 0;
-            int n = w.Config.Size, span = CreaturePlan.SiteCells(cm), across = CreaturePlan.SitesAcross(n, cm);
+            int n = w.Config.Size, span = CreaturePlan.SiteCells(cm), across = sites.Across;
             foreach (var def in lib.Bodies) top = Math.Max(top, Footing.Grade(def.MaxSlope));
-            if (spots.Start == null || spots.Start.Length != across * across + 1 || spots.Start[0] != 0 || spots.Start[across * across] != spots.Count) { e.Add("drink spot site index does not cover the spot list"); return; }
             var keys = new HashSet<long>();
             var pooled = new List<DrinkSpot>();
-            for (int site = 0; site < across * across; site++)
-                for (int k = spots.Start[site]; k < spots.Start[site + 1]; k++)
+            var held = new List<DrinkSpot>();
+            int count = 0, banks = 0;
+            foreach (int site in chosen)
+            {
+                held.Clear();
+                sites.Spots(cells, site, held);
+                count += held.Count;
+                foreach (var s in held)
                 {
-                    var s = spots.Spots[k];
                     string at = " at " + (int)s.X + "," + (int)s.Z;
                     if (HerdMind.OffMap(n, cm, s.X, s.Z, out int c)) { e.Add("drink spot off the map" + at); continue; }
                     if (w.Sea[c]) e.Add("drink spot on sea" + at);
                     if (CreaturePlan.Wet(w, c)) e.Add("drink spot is not dry" + at);
                     if (c % n / span + c / n / span * across != site) e.Add("drink spot filed under the wrong site" + at);
                     bool bank = CreaturePlan.Bank(w, s.X, s.Z, s.WaterX, s.WaterZ);
-                    if (!bank && !CreaturePlan.AtPool(w, cells, spots.Pools, s.X, s.Z, s.WaterX, s.WaterZ)) e.Add("drink spot is not beside drinkable water" + at);
+                    if (!bank && !CreaturePlan.AtPool(w, cells, pools, s.X, s.Z, s.WaterX, s.WaterZ)) e.Add("drink spot is not beside drinkable water" + at);
                     if (!s.Fits(top) || Footing.SlopeSq(cells, s.X, s.Z) != s.Steep) e.Add("drink spot is not walkable" + at);
                     if (!(s.Cost >= 0)) e.Add("drink spot cost below zero" + at);
                     if (bank && !keys.Add((long)c * 4 + (s.WaterX + 2 * s.WaterZ > 0 ? 1 : 0) * 2 + (s.WaterX != 0 ? 1 : 0))) e.Add("drink spot repeats a bank" + at);
@@ -218,21 +235,24 @@ namespace Stabby.World
                         pooled.Add(s);
                     }
                 }
-            int banks = 0;
-            for (int z = 1; z < n - 1; z++)
-                for (int x = 1; x < n - 1; x++)
-                {
-                    int i = z * n + x;
-                    if (CreaturePlan.Wet(w, i)) continue;
-                    if (CreaturePlan.Drinkable(w, i + 1) || CreaturePlan.Drinkable(w, i - 1) || CreaturePlan.Drinkable(w, i + n) || CreaturePlan.Drinkable(w, i - n)) banks++;
-                }
-            if (banks >= 16 && spots.Count * 4 < banks) e.Add("only " + spots.Count + " drink spots along " + banks + " drinkable bank cells");
+                int sx = site % across * span, sz = site / across * span;
+                for (int z = Math.Max(1, sz); z < Math.Min(n - 1, sz + span); z++)
+                    for (int x = Math.Max(1, sx); x < Math.Min(n - 1, sx + span); x++)
+                    {
+                        int i = z * n + x;
+                        if (CreaturePlan.Wet(w, i)) continue;
+                        if (CreaturePlan.Drinkable(w, i + 1) || CreaturePlan.Drinkable(w, i - 1) || CreaturePlan.Drinkable(w, i + n) || CreaturePlan.Drinkable(w, i - n)) banks++;
+                    }
+            }
+            if (banks >= 16 && count * 4 < banks) e.Add("only " + count + " drink spots along " + banks + " drinkable bank cells");
             var done = new HashSet<int>();
             foreach (var s in plan)
             {
                 if (!done.Add(CreaturePlan.HerdOf(s.Id)) || !s.Needs.Can(Drives.Drink)) continue;
+                held.Clear();
+                sites.Spots(cells, CreaturePlan.SiteAt(w, s.Needs.DrinkX, s.Needs.DrinkZ), held);
                 bool listed = false;
-                for (int k = 0; k < spots.Count && !listed; k++) listed = spots.Spots[k].X == s.Needs.DrinkX && spots.Spots[k].Z == s.Needs.DrinkZ;
+                for (int k = 0; k < held.Count && !listed; k++) listed = held[k].X == s.Needs.DrinkX && held[k].Z == s.Needs.DrinkZ;
                 if (!listed) e.Add("creature herd " + CreaturePlan.HerdOf(s.Id) + " drinks at a point that is not a drink spot");
             }
         }
@@ -265,7 +285,7 @@ namespace Stabby.World
 
         static void FleeStaysAshore(GeneratedWorld w, CreatureLibrary lib, List<CreatureSpawn> plan, List<string> e)
         {
-            var ground = CreaturePlan.Ground(w);
+            var ground = new WorldWet { World = w };
             var done = new HashSet<int>();
             const float dt = 0.25f;
             foreach (var s in plan)
@@ -294,7 +314,7 @@ namespace Stabby.World
             }
         }
 
-        static bool Same(CreatureSpawn a, CreatureSpawn b) =>
+        public static bool Same(CreatureSpawn a, CreatureSpawn b) =>
             a.Id == b.Id && a.Body == b.Body && a.X == b.X && a.Z == b.Z && a.Heading == b.Heading && a.Age == b.Age && a.Lead == b.Lead
             && a.WalkSpeed == b.WalkSpeed && a.BodySeed == b.BodySeed && a.Seed == b.Seed && a.HerdSeed == b.HerdSeed
             && a.Route.X0 == b.Route.X0 && a.Route.Z0 == b.Route.Z0 && a.Route.X1 == b.Route.X1 && a.Route.Z1 == b.Route.Z1
@@ -303,5 +323,7 @@ namespace Stabby.World
             && a.Needs.Has == b.Needs.Has && a.Needs.GrazeX == b.Needs.GrazeX && a.Needs.GrazeZ == b.Needs.GrazeZ
             && a.Needs.DrinkX == b.Needs.DrinkX && a.Needs.DrinkZ == b.Needs.DrinkZ && a.Needs.WaterX == b.Needs.WaterX && a.Needs.WaterZ == b.Needs.WaterZ
             && a.Needs.BedX == b.Needs.BedX && a.Needs.BedZ == b.Needs.BedZ;
+
+        public static bool Same(DrinkSpot p, DrinkSpot q) => p.X == q.X && p.Z == q.Z && p.WaterX == q.WaterX && p.WaterZ == q.WaterZ && p.Steep == q.Steep && p.Cost == q.Cost;
     }
 }

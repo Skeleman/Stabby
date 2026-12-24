@@ -1853,7 +1853,8 @@ namespace Stabby.World
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
                 if (pooled != null) pooled.Spread = true;
-                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves)), tally));
+                var brooks = CaveBrooks.Build(w, detail, edits, caves);
+                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, brooks), tally, CreaturePlan.PoolDiscs(sites, w.Objects, brooks)));
             }
             if (clock.Start("surface"))
             {

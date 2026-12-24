@@ -55,8 +55,8 @@ namespace Stabby.World
 
     public interface IDrinkSpots
     {
-        int First(int site);
-        DrinkSpot Spot(int k);
+        int Held(int site);
+        DrinkSpot Spot(int site, int k);
     }
 
     public struct DrinkSpotList : IDrinkSpots
@@ -65,31 +65,33 @@ namespace Stabby.World
         public DrinkSpot[] Spots;
         public float[] Pools;
 
-        public int First(int site) => Start[site];
-        public DrinkSpot Spot(int k) => Spots[k];
+        public int Held(int site) => Start[site + 1] - Start[site];
+        public DrinkSpot Spot(int site, int k) => Spots[Start[site] + k];
         public int Count => Spots == null ? 0 : Spots.Length;
 
-        public static int Nearest<TS, TG>(ref TS spots, ref TG ground, int size, float cellMeters, float x, float z, float grade, float reach)
+        public static bool Nearest<TS, TG>(ref TS spots, ref TG ground, int size, float cellMeters, float x, float z, float grade, float reach, out DrinkSpot spot)
             where TS : struct, IDrinkSpots where TG : struct, IHerdGround
         {
             int across = CreaturePlan.SitesAcross(size, cellMeters);
             float siteM = CreaturePlan.SiteCells(cellMeters) * cellMeters, best = float.MaxValue;
-            int x0 = Math.Max(0, (int)((x - reach) / siteM)), x1 = Math.Min(across - 1, (int)((x + reach) / siteM));
-            int z0 = Math.Max(0, (int)((z - reach) / siteM)), z1 = Math.Min(across - 1, (int)((z + reach) / siteM));
-            int found = -1;
+            CreaturePlan.SiteRange(x, reach, siteM, across, out int x0, out int x1);
+            CreaturePlan.SiteRange(z, reach, siteM, across, out int z0, out int z1);
+            bool found = false;
+            spot = default;
             for (int sz = z0; sz <= z1; sz++)
                 for (int sx = x0; sx <= x1; sx++)
                 {
                     int site = sz * across + sx;
-                    for (int k = spots.First(site), end = spots.First(site + 1); k < end; k++)
+                    for (int k = 0, end = spots.Held(site); k < end; k++)
                     {
-                        var s = spots.Spot(k);
+                        var s = spots.Spot(site, k);
                         float dx = s.X - x, dz = s.Z - z, d2 = dx * dx + dz * dz;
                         if (d2 > reach * reach || d2 >= best * best || !s.Fits(grade)) continue;
                         float score = (float)Math.Sqrt(d2) + s.Cost;
                         if (score >= best || ground.Crosses(x, z, s.X, s.Z)) continue;
                         best = score;
-                        found = k;
+                        spot = s;
+                        found = true;
                     }
                 }
             return found;

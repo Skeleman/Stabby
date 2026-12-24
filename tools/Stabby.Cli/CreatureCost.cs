@@ -31,12 +31,12 @@ static class CreatureCost
         public DrinkSpotList List;
         public long[] Seen;
 
-        public int First(int site) => List.First(site);
+        public int Held(int site) => List.Held(site);
 
-        public DrinkSpot Spot(int k)
+        public DrinkSpot Spot(int site, int k)
         {
             Seen[0]++;
-            return List.Spot(k);
+            return List.Spot(site, k);
         }
     }
 
@@ -112,7 +112,67 @@ static class CreatureCost
         public GeneratedWorld W = null!;
         public CreatureLibrary Lib = null!;
         public float[] Pools = null!;
+        public float[] Discs = null!;
+        public TerrainDetail Detail = null!;
         public Action<string> Say = null!;
+
+        static double Ms(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
+
+        static ulong PerSite<T>(GeneratedWorld w, CreatureLibrary lib, T cells, float[] pools, int[] order, out double poolMs, out double total, out double slowest) where T : struct, INearCells
+        {
+            var planner = new CreatureSites(w, lib);
+            long t0 = Stopwatch.GetTimestamp();
+            planner.Pools(cells, pools);
+            poolMs = Ms(Stopwatch.GetTimestamp() - t0);
+            var per = new CreatureSpawn[order.Length][];
+            var scratch = new List<CreatureSpawn>();
+            long sum = 0, worst = 0;
+            foreach (int site in order)
+            {
+                scratch.Clear();
+                long t = Stopwatch.GetTimestamp();
+                planner.Plan(cells, site, scratch);
+                long d = Stopwatch.GetTimestamp() - t;
+                sum += d;
+                worst = Math.Max(worst, d);
+                per[site] = scratch.ToArray();
+            }
+            total = Ms(sum);
+            slowest = Ms(worst);
+            var rows = new List<CreatureSpawn>();
+            var filed = new DrinkSpotList { Start = new int[order.Length + 1], Pools = pools };
+            var spots = new List<DrinkSpot>();
+            for (int site = 0; site < order.Length; site++)
+            {
+                rows.AddRange(per[site]);
+                filed.Start[site] = spots.Count;
+                planner.Spots(cells, site, spots);
+            }
+            filed.Start[order.Length] = spots.Count;
+            filed.Spots = spots.ToArray();
+            return HashOf(rows) ^ Rng.Mix(HashOf(filed, true));
+        }
+
+        static CreatureHeld Pieces<T>(CreatureNear near, T cells, float[] players, float pad, out int pieces, out double total, out double longest) where T : struct, INearCells
+        {
+            pieces = 0;
+            total = 0;
+            longest = 0;
+            while (true)
+            {
+                long t = Stopwatch.GetTimestamp();
+                bool done = near.Piece(cells, players, pad, out var held);
+                double ms = Ms(Stopwatch.GetTimestamp() - t);
+                pieces++;
+                total += ms;
+                longest = Math.Max(longest, ms);
+                if (done) return held;
+            }
+        }
+
+        static long Bytes(in CreatureHeld held) =>
+            (long)held.Rows.Length * Unsafe.SizeOf<CreatureSpawn>() + (long)held.Drinks.Length * Unsafe.SizeOf<DrinkSpot>() + held.Wet.Length * 8L
+            + (held.Sites.Length + held.RowStart.Length + held.DrinkStart.Length) * 4L + held.State.Length;
 
         public int Run<T>(T cells) where T : struct, INearCells
         {
@@ -131,7 +191,7 @@ static class CreatureCost
                 {
                     long t = Stopwatch.GetTimestamp();
                     int before = list.Count;
-                    CreaturePlan.Site(w, cells, lib, root, s, drinks, list);
+                    CreaturePlan.Site(w, cells, lib, root, s, ref drinks, list);
                     slowest = Math.Max(slowest, Stopwatch.GetTimestamp() - t);
                     if (list.Count > before) filled++;
                 }
@@ -166,7 +226,7 @@ static class CreatureCost
                 int drift = 0;
                 foreach (var h in herds)
                 {
-                    var d = CreaturePlan.Needs(w, cells, lib.Bodies[h.Body], h.Cell, drinks);
+                    var d = CreaturePlan.Needs(w, cells, lib.Bodies[h.Body], h.Cell, ref drinks);
                     if (d.Has != h.Needs.Has || d.GrazeX != h.Needs.GrazeX || d.BedX != h.Needs.BedX || d.DrinkX != h.Needs.DrinkX) drift++;
                 }
                 return drift;
@@ -178,7 +238,7 @@ static class CreatureCost
                 var spots = new CountedSpots { List = drinks, Seen = seen };
                 var ground = new CountedGround { Wet = new WorldWet { World = w }, Seen = seen };
                 foreach (var h in herds)
-                    if (DrinkSpotList.Nearest(ref spots, ref ground, n, cm, h.X, h.Z, Footing.Grade(lib.Bodies[h.Body].MaxSlope), CreaturePlan.DrinkReach(cm)) >= 0) found++;
+                    if (DrinkSpotList.Nearest(ref spots, ref ground, n, cm, h.X, h.Z, Footing.Grade(lib.Bodies[h.Body].MaxSlope), CreaturePlan.DrinkReach(cm), out _)) found++;
                 return found;
             });
             var wet = Timed(out var wetTime, out _, () => CreaturePlan.Ground(w));
@@ -204,6 +264,58 @@ static class CreatureCost
             }
             foreach (var s in list)
                 if ((s.X - px) * (s.X - px) + (s.Z - pz) * (s.Z - pz) <= reach * reach) nearSpawns++;
+            ulong planHash = spawnHash ^ Rng.Mix(filedHash);
+            int[] forward = Enumerable.Range(0, sites).ToArray();
+            int[] scrambled = forward.OrderBy(s => Rng.Mix((ulong)(s + 1) * 0x9E3779B97F4A7C15UL)).ToArray();
+            ulong forwardHash = PerSite(w, lib, cells, Pools, forward, out double poolSpotMs, out double forwardMs, out double forwardSlow);
+            ulong scrambledHash = PerSite(w, lib, cells, Pools, scrambled, out _, out double scrambledMs, out double scrambledSlow);
+            var banks = new CreatureSites(w, lib);
+            double bankMs = 0, bankSlow = 0;
+            for (int s = 0; s < sites; s++)
+            {
+                long t = Stopwatch.GetTimestamp();
+                banks.Touch(cells, s);
+                double ms = Ms(Stopwatch.GetTimestamp() - t);
+                bankMs += ms;
+                bankSlow = Math.Max(bankSlow, ms);
+            }
+            float pad = reach + CreaturePlan.HerdSpread + CreaturePlan.RouteReach(cm);
+            float[] players = { px, pz };
+            long open = Stopwatch.GetTimestamp();
+            var nearSites = new CreatureSites(w, lib);
+            nearSites.Hold(Discs);
+            var nearSet = new CreatureNear(w, nearSites);
+            double openMs = Ms(Stopwatch.GetTimestamp() - open);
+            var first = Pieces(nearSet, cells, players, pad, out int firstPieces, out double firstMs, out double firstLong);
+            int planned = first.State.Count(s => s == HeldSites.Planned), waits = first.State.Count(s => s == HeldSites.Waits);
+            long poolsAt = Stopwatch.GetTimestamp();
+            nearSites.Pools(cells, Pools);
+            double poolPieceMs = Ms(Stopwatch.GetTimestamp() - poolsAt);
+            var held = Pieces(nearSet, cells, players, pad, out int lastPieces, out double lastMs, out double lastLong);
+            nearSites.Footprint(out int bankSites, out int bankSpots);
+            var siteStart = new int[sites + 1];
+            foreach (var s in list) siteStart[CreaturePlan.SiteOf(s.Id) + 1]++;
+            for (int s = 0; s < sites; s++) siteStart[s + 1] += siteStart[s];
+            int nearDiffer = 0, inner = 0;
+            for (int s = 0; s < held.Sites.Length; s++)
+            {
+                if (held.State[s] != HeldSites.Planned) continue;
+                inner++;
+                int site = held.Sites[s], from = siteStart[site], count = siteStart[site + 1] - from;
+                if (held.RowStart[s + 1] - held.RowStart[s] != count) { nearDiffer++; continue; }
+                for (int k = 0; k < count; k++)
+                    if (!WorldChecks.Same(held.Rows[held.RowStart[s] + k], list[from + k])) nearDiffer++;
+            }
+            var allSites = new CreatureSites(w, lib);
+            allSites.Pools(cells, Pools);
+            var allSet = new CreatureNear(w, allSites);
+            var whole = Pieces(allSet, cells, players, WorldConfig.MapMeters * 2, out int wholePieces, out double wholeMs, out double wholeLong);
+            ulong wholeHash = HashOf(new List<CreatureSpawn>(whole.Rows)) ^ Rng.Mix(HashOf(new DrinkSpotList { Start = whole.DrinkStart, Spots = whole.Drinks, Pools = Pools }, true));
+            int wetDiffer = 0;
+            for (int i = 0; i < n * n; i++)
+                if (whole.WetCell(i) != CreaturePlan.Wet(w, i)) wetDiffer++;
+            var violations = Timed(out var checkTime, out _, () => WorldChecks.Creatures(w, lib, Detail, Pools, null, Discs));
+            bool paths = forwardHash == planHash && scrambledHash == planHash && wholeHash == planHash && nearDiffer == 0 && wetDiffer == 0;
             Say($"creature cost: seed {w.Config.Seed} size {n}, cell {F(cm)} m, {across} x {across} sites of {F(siteM)} m, {Environment.ProcessorCount} threads");
             Say($"  drink scan: {drinkTime.Ms} ms wall, {drinkTime.Cpu} ms cpu, {drinks.Spots.Length} spots ({Pools.Length / CreaturePlan.PoolStride} pools); {Work(drinkWork)}");
             Say($"  site loop: {siteTime.Ms} ms wall, {siteTime.Cpu} ms cpu, one piece; slowest site {F(slowest * 1000.0 / Stopwatch.Frequency)} ms; {filled} of {sites} sites hold a herd; {Work(siteWork)}");
@@ -213,14 +325,23 @@ static class CreatureCost
             Say($"    homes and members (rest): {siteTime.Ms - routeTime.Ms - needTime.Ms} ms; {drift} herds differ when run again");
             Say($"    per herd: " + string.Join(", ", Enumerable.Range(Fallbacks.WorldKinds, Fallbacks.Kinds - Fallbacks.WorldKinds).Where(k => siteWork[k] != 0).Select(k => $"{Fallbacks.Names[k]} {F((double)siteWork[k] / Math.Max(1, herds.Count))}")));
             Say($"  wet cells: {wetTime.Ms} ms, {wet.Wet.Length} bytes");
-            Say($"  whole plan: {drinkTime.Ms + siteTime.Ms} ms wall, {drinkTime.Cpu + siteTime.Cpu} ms cpu; second run {secondTime.Ms} ms wall, {secondTime.Cpu} ms cpu, {(same ? "identical" : "DIFFERENT")}");
+            Say($"  whole plan, sites in one piece: {drinkTime.Ms + siteTime.Ms} ms wall, {drinkTime.Cpu + siteTime.Cpu} ms cpu; Build with sites in parallel: {secondTime.Ms} ms wall, {secondTime.Cpu} ms cpu, {(same ? "identical" : "DIFFERENT")}");
             Say($"  herds {herds.Count}, bodies {list.Count}: " + string.Join(", ", lib.Bodies.Select((b, k) => $"{b.Id} {perBody[k * 3]}/{perBody[k * 3 + 1]} ({perBody[k * 3 + 2]} young)")));
             Say($"  plan bytes: spawns {spawnBytes} ({Unsafe.SizeOf<CreatureSpawn>()} each), drink spots {spotBytes}, site indexes {indexBytes}, wet cells {wet.Wet.Length}, in all {spawnBytes + spotBytes + indexBytes + wet.Wet.Length}");
             int herdBytes = Unsafe.SizeOf<HerdRoute>() + Unsafe.SizeOf<HerdNeeds>() + sizeof(ulong), slim = (Unsafe.SizeOf<CreatureSpawn>() - herdBytes + sizeof(int) + 7) / 8 * 8;
             Say($"  one record per herd: {F((double)list.Count / Math.Max(1, herds.Count))} bodies per herd, route {Unsafe.SizeOf<HerdRoute>()} + needs {Unsafe.SizeOf<HerdNeeds>()} + seed 8 bytes held once, spawns {slim} each: {(long)list.Count * slim + (long)herds.Count * herdBytes} bytes in place of {spawnBytes}");
             Say($"  near: {near} sites within {F(reach)} m of the start at ({F(px)}, {F(pz)}) hold {nearSpawns} bodies");
+            Say($"  per site, one thread, forward: {F(forwardMs)} ms, slowest site {F(forwardSlow)} ms with its cold drink banks; pool spots {F(poolSpotMs)} ms; {(forwardHash == planHash ? "same hash" : "DIFFERENT")}");
+            Say($"  per site, one thread, scrambled: {F(scrambledMs)} ms, slowest site {F(scrambledSlow)} ms; {(scrambledHash == planHash ? "same hash" : "DIFFERENT")}");
+            Say($"  drink banks alone, one thread: {F(bankMs)} ms for {sites} sites, slowest {F(bankSlow)} ms");
+            Say($"  near first, pieces of {F(CreatureNear.PieceMs)} ms: {inner} sites wanted within {F(pad)} m, {held.Sites.Length} held with the drink ring; open {F(openMs)} ms; before the pool list {planned} planned and {waits} wait, {F(firstMs)} ms in {firstPieces} pieces, longest {F(firstLong)} ms; pool spots {F(poolPieceMs)} ms; after the pool list {F(lastMs)} ms in {lastPieces} pieces, longest {F(lastLong)} ms; {nearDiffer} rows differ from the whole plan");
+            Say($"  near held: {held.Rows.Length} bodies, {held.Drinks.Length} drink spots, {held.Wet.Length} wet words, {Bytes(held)} bytes; the planner keeps drink banks of {bankSites} sites, {bankSpots} spots with the pool spots");
+            Say($"  whole world through pieces: {F(wholeMs)} ms in {wholePieces} pieces, longest {F(wholeLong)} ms, {Bytes(whole)} bytes held; {(wholeHash == planHash ? "same hash" : "DIFFERENT")}; wet differs on {wetDiffer} cells");
+            var chosen = WorldChecks.CreatureSample(w);
+            var sampled = list.Where(s => Array.BinarySearch(chosen, CreaturePlan.SiteOf(s.Id)) >= 0).ToList();
+            Say($"  creature checks: {violations.Count} violations in {checkTime.Ms} ms wall, {checkTime.Cpu} ms cpu, on {chosen.Length} of {sites} sites holding {sampled.Select(s => CreaturePlan.HerdOf(s.Id)).Distinct().Count()} herds and {sampled.Count} bodies");
             Say($"  plan hash {spawnHash ^ Rng.Mix(filedHash):x16} (spawns {spawnHash:x16}, drink spots {spotHash:x16}, with site filing {filedHash:x16})");
-            return same && drift == 0 ? 0 : 1;
+            return same && drift == 0 && paths ? 0 : 1;
         }
     }
 
@@ -231,9 +352,10 @@ static class CreatureCost
         var detail = Timed(out var detailTime, out _, () => new TerrainDetail(w, g.Detail));
         var field = Timed(out var fieldTime, out _, () => new ObjectField(w, detail, g.Edits, objects, g.Discoveries).Adopt(g.Field));
         var pools = Timed(out var poolTime, out _, () => CreaturePlan.Pools(field, g.Brooks));
+        var discs = Timed(out var discTime, out _, () => CreaturePlan.PoolDiscs(g.Discoveries, objects, g.Brooks));
         say($"map {Path.GetFileName(path)}: generator {WorldConfig.GeneratorVersion}, read in {loadTime.Ms} ms, terrain detail in {detailTime.Ms} ms");
-        say($"  object field: {fieldTime.Ms} ms wall, {fieldTime.Cpu} ms cpu; liquid pools: {poolTime.Ms} ms wall, {poolTime.Cpu} ms cpu");
+        say($"  object field: {fieldTime.Ms} ms wall, {fieldTime.Cpu} ms cpu; liquid pools: {poolTime.Ms} ms wall, {poolTime.Cpu} ms cpu; pool discs: {discs.Length / 3} in {discTime.Ms} ms");
         say("  liquid pools by kind (pools, nodes sampled, wet): " + string.Join(", ", field.LiquidPools().GroupBy(p => p.Kind).OrderBy(k => k.Key).Select(k => $"{k.Key}: {k.Count()}, {k.Sum(p => (long)p.Nx * p.Nz)}, {k.Count(p => p.WetCount > 0 && !p.Leaks)}")) + $"; {pools.Length / CreaturePlan.PoolStride} serve the plan");
-        return detail.View.Run(new Cost { W = w, Lib = lib, Pools = pools, Say = say });
+        return detail.View.Run(new Cost { W = w, Lib = lib, Pools = pools, Discs = discs, Detail = detail, Say = say });
     }
 }
