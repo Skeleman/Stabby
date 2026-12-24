@@ -725,7 +725,13 @@ namespace Stabby.Game.Editor
                 string name = "close-" + CloseNames[phase - 7];
                 if (wait == 0)
                 {
-                    if (!CloseUp(cam, phase - 7)) { GameStatus.Lines["~" + name] = "no " + name + " found"; phase++; continue; }
+                    if (!CloseUp(cam, phase - 7))
+                    {
+                        if (phase == 8) { GameStatus.Failure = $"{name}: no open {MeadowSet[1]} within {VarietyReachM:F0} m of the start"; return; }
+                        GameStatus.Lines["~" + name] = "no " + name + " found";
+                        phase++;
+                        continue;
+                    }
                     wait = 180;
                     return;
                 }
@@ -2795,6 +2801,7 @@ namespace Stabby.Game.Editor
 
         static bool CloseUp(Camera cam, int which)
         {
+            if (which == 1) return CloseMeadow(cam);
             foreach (var w in Unity.Entities.World.All)
             {
                 var sys = w.GetExistingSystemManaged<ClientMapSystem>();
@@ -2811,7 +2818,7 @@ namespace Stabby.Game.Editor
                         int i = z * n + x;
                         if (map.Sea[i] || map.HeightOf(i) < (which == 2 ? 0.5f : 3)) continue;
                         float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
-                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.HeightOf(i) < 1.2f ? s < 0.1f : s < 0.12f && map.HeightOf(i) >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == (which == 1 ? 0 : which);
+                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.HeightOf(i) < 1.2f ? s < 0.1f : s < 0.12f && map.HeightOf(i) >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == which;
                         float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (ok && d < bestD) { bestD = d; best = i; down = new Vector2(-gx, -gz).normalized; }
                     }
