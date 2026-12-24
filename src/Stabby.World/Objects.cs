@@ -416,7 +416,7 @@ namespace Stabby.World
             float y = GroundAt(x, z);
             var tile = new ReliefTile();
             if (y <= 0f || seats[d] != null || lib.Objects[d].Placement.Cave > 0 || !detail.Wall(x, z, ref tile)) return y;
-            float reach = RockRelief.Most * tile.Lie.L;
+            float reach = Math.Max(RockRelief.Most * tile.Lie.L, RockRelief.Reach(tile.Edit, tile.Lie.L));
             return Walk.Surface(new DetailGround { Detail = detail, Walls = true }, default(NoEdits), NearField.NodeStep(0), x, z, y + reach + Walk.Probe, y - reach);
         }
 

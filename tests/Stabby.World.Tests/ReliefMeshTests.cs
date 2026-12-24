@@ -30,7 +30,7 @@ public class ReliefMeshTests
     static readonly ushort[] Body = Enumerable.Range(0, 32 * 32).Select(q => (ushort)(q % 32 / 8)).ToArray();
     static readonly float[] Fractures = { 3f, 0.4f, 12f, 20f, 85f, 0.5f, 16f, 110f, 80f, 0.5f, 14f, 0f, 5f, 0.5f };
 
-    static readonly float[] Fall = { 24f, 40f, 125f, 0.2f, 0.1f, 0.1f, 0.995f, 13f, 19f, 2.8f, 0.6f };
+    static readonly float[] Fall = { 24f, 40f, 125f, 0.2f, 0.1f, 0.1f, 0.995f, 13f, 19f, 2.8f, 0.6f, -1f, -1f };
     static readonly int[] FallTiles = Enumerable.Range(2, 6).SelectMany(u => new[] { u * 32, 20 }).ToArray();
 
     static NetsBuffers Mesh(float grade, float s, int cx, int cz) => Mesh(grade, s, cx, cz, World, Fractures, new float[16]);

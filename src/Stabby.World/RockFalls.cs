@@ -23,8 +23,8 @@ namespace Stabby.World
 
     public static class RockFalls
     {
-        public const int Floats = 11, RunBits = 8, MostTiles = 6000;
-        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, DepthLo = 1.4f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
+        public const int Floats = 13, RunBits = 8, MostTiles = 6000;
+        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, SpanShare = 9f, RoofM = 3f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, DepthLo = 1.4f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
         const int Zone = -1, Steps = 90;
         const ulong Salt = 0xA0761D6478BD642FUL;
 
@@ -33,6 +33,7 @@ namespace Stabby.World
             public int Tile;
             public ulong Key;
             public float Size, X, Z, Y, SlopeX, SlopeZ, UpX, UpZ, SideX, SideZ, Left, Right, Depth, Rise;
+            public int Foot, Top;
         }
 
         public static void Build(GeneratedWorld w, in ReliefWorld rw, ushort[] body, byte[] formation, float[] offsets, out float[] falls, out int[] tiles)
@@ -69,7 +70,7 @@ namespace Stabby.World
                 int id = list.Count / Floats, met = Spread(w.Height, rw, s, owner, seen, at);
                 if (at.Count < 4 || 4 * met > at.Count) continue;
                 foreach (int t in at) owner[t] = id;
-                list.AddRange(new[] { s.X, s.Z, s.Y, s.SlopeX, s.SlopeZ, s.SideX, s.SideZ, s.Left, s.Right, s.Depth, s.Rise });
+                list.AddRange(new[] { s.X, s.Z, s.Y, s.SlopeX, s.SlopeZ, s.SideX, s.SideZ, s.Left, s.Right, s.Depth, s.Rise, s.Foot, s.Top });
             }
             falls = list.ToArray();
             tiles = Runs(owner);
@@ -120,7 +121,7 @@ namespace Stabby.World
                     if (x < 1 || z < 1 || x >= n - 2 || z >= n - 2 || !seen.Add(t)) continue;
                     float mx = (x + 0.5f) * cm - s.X, mz = (z + 0.5f) * cm - s.Z, side = mx * s.SideX + mz * s.SideZ;
                     if (side < -s.Left - cm || side > s.Right + cm) continue;
-                    float hi = float.MinValue, gx = 0f, gz = 0f, steep = 0f;
+                    float hi = float.MinValue, gx = 0f, gz = 0f, steep = 0f, drop = 0f, bx = x - s.SideZ * s.Depth / cm, bz = z + s.SideX * s.Depth / cm;
                     for (int c = 0; c < 4; c++)
                     {
                         int i = t + (c & 1) + (c >> 1) * n;
@@ -129,12 +130,20 @@ namespace Stabby.World
                         gz += az;
                         steep = Math.Max(steep, ax * ax + az * az);
                         hi = Math.Max(hi, h[i]);
+                        drop = Math.Max(drop, h[i] - Blend(h, n, bx + (c & 1), bz + (c >> 1)));
                     }
-                    if (steep < 0.7f || gx * s.UpX + gz * s.UpZ <= 0f || hi < s.Y + mx * s.SlopeX + mz * s.SlopeZ - cm) continue;
+                    if ((steep < 0.7f || gx * s.UpX + gz * s.UpZ <= 0f) && drop < 0.7f * s.Depth || hi < s.Y + mx * s.SlopeX + mz * s.SlopeZ - cm) continue;
                     if (owner.ContainsKey(t)) { met++; continue; }
                     at.Add(t);
                 }
             return met;
+        }
+
+        static float Blend(float[] h, int n, float x, float z)
+        {
+            int i = Math.Max(0, Math.Min(n - 2, (int)x)), k = Math.Max(0, Math.Min(n - 2, (int)z)), q = k * n + i;
+            float u = x - i, v = z - k, a = h[q] + (h[q + 1] - h[q]) * u, b = h[q + n] + (h[q + n + 1] - h[q + n]) * u;
+            return a + (b - a) * v;
         }
 
         static void Slope(float[] h, int n, float cm, int i, out float gx, out float gz)
@@ -182,14 +191,14 @@ namespace Stabby.World
             if (fi == 255) return;
             var f = rock.Fractures.Slice(fi * RockRelief.FormationFloats, RockRelief.FormationFloats);
             float weight = 0f, last = foot + FootShare * (top - foot);
-            int at = -1, sets = (int)f[0], pick = 1;
+            int at = -1, foots = -1, tops = -1, sets = (int)f[0], pick = 1;
             float fy = 0f, sx = 0f, sz = 0f, rise = 0f, spacing = 20f, turn = -1f, tx = -uz, tz = ux, nx = tx, nz = tz;
-            void Offer(float score, int place, float y, float slopeX, float slopeZ, float steepness, Span<int> way)
+            void Offer(float score, int place, float y, float slopeX, float slopeZ, float steepness, int bed, Span<int> way)
             {
                 if (score <= 0f || top - y < StandM) return;
                 weight += score;
                 if (Part(Rng.Mix(key + (ulong)pick++ * Salt), 0) * weight >= score) return;
-                at = way[place]; fy = y; sx = slopeX; sz = slopeZ; rise = steepness;
+                at = way[place]; fy = y; sx = slopeX; sz = slopeZ; rise = steepness; foots = bed;
             }
             for (int k = 0; k < sets; k++)
             {
@@ -208,9 +217,9 @@ namespace Stabby.World
                 float daylight = j.SlopeX * ux + j.SlopeZ * uz, wall = (top - foot) / ((hi - lo + 1) * cm);
                 if (daylight < 0.12f || daylight > 0.85f * wall) continue;
                 int q = lo + (int)(Part(key, 2) * FootShare * (hi - lo));
-                Offer(1f, q, h[path[q]], j.SlopeX, j.SlopeZ, gentle ? 0.5f : 1.2f, path);
+                Offer(1f, q, h[path[q]], j.SlopeX, j.SlopeZ, gentle ? 0.35f : 0.7f, -1, path);
             }
-            if (foot < SeaM) Offer(0.5f, lo, foot + 1f, 0.3f * (Part(key, 3) - 0.5f), 0.3f * (Part(key, 2) - 0.5f), 0.7f, path);
+            if (foot < SeaM) Offer(0.5f, lo, foot + 1f, 0.3f * (Part(key, 3) - 0.5f), 0.3f * (Part(key, 2) - 0.5f), 0.45f, -1, path);
             if (f[1] > 0f)
             {
                 var beds = rock.Fractures.Slice(rw.BedsAt);
@@ -226,7 +235,7 @@ namespace Stabby.World
                         if (bed > r) break;
                         float step = beds[(k + 1) * RockRelief.BedFloats + 2] - beds[k * RockRelief.BedFloats + 2];
                         if (q == lo || step < StrongStep) continue;
-                        Offer(3f * step * (float)Math.Sqrt(f[1]), q, bed - rock.Offsets[i], (rock.Offsets[i - 1] - rock.Offsets[i + 1]) / (2f * cm), (rock.Offsets[i - n] - rock.Offsets[i + n]) / (2f * cm), 0.9f, path);
+                        Offer(3f * step * (float)Math.Sqrt(f[1]), q, bed - rock.Offsets[i], (rock.Offsets[i - 1] - rock.Offsets[i + 1]) / (2f * cm), (rock.Offsets[i - n] - rock.Offsets[i + n]) / (2f * cm), 0.5f, k, path);
                     }
                 }
             }
@@ -235,13 +244,37 @@ namespace Stabby.World
             ulong own = Rng.Mix(key ^ Salt);
             if (Part(own, 0) > Quiet + (Broken - Quiet) * broken) return;
             float d = Part(own, 1), stand = top - fy, wide = Math.Max(WidthLo, Math.Min(Math.Min(WidthHi, 2.5f * stand), spacing * (0.7f + WidthDraw * d * d * d))), share = 0.25f + 0.5f * Part(own, 2);
+            float depth = Math.Min(RockRelief.Most - RockRelief.ProudM, DepthLo + DepthShare * stand * (0.4f + 0.6f * Part(key, 3)));
+            if (f[1] > 0f)
+            {
+                var beds = rock.Fractures.Slice(rw.BedsAt);
+                int count = beds.Length / RockRelief.BedFloats, q = lo;
+                for (int k = 0; k < count - 1 && q <= hi && tops < 0; k++)
+                {
+                    if (Math.Min(beds[k * RockRelief.BedFloats], beds[k * RockRelief.BedFloats + 1]) < fy + StandM + rock.Offsets[at] - 40f) continue;
+                    while (q <= hi && h[path[q]] < BedAt(rw, beds, rock.Offsets, k, path[q] % n * cm, path[q] / n * cm)) q++;
+                    if (q > hi) break;
+                    float bed = BedAt(rw, beds, rock.Offsets, k, path[q] % n * cm, path[q] / n * cm), over = beds[(k + 1) * RockRelief.BedFloats + 2], thick = Math.Min(BedAt(rw, beds, rock.Offsets, k + 1, path[q] % n * cm, path[q] / n * cm), top) - bed;
+                    if (bed < fy + StandM || bed > top - RoofM || wide > SpanShare * thick * over) continue;
+                    float carry = RockRelief.LedgeM * (float)Math.Sqrt(f[1]) * RockRelief.Bridge(over, over - beds[k * RockRelief.BedFloats + 2], thick);
+                    if (carry < DepthLo) continue;
+                    tops = k;
+                    depth = Math.Min(depth, carry);
+                }
+            }
             if (nx * tx + nz * tz < 0f) { nx = -nx; nz = -nz; }
             s = new Seed
             {
                 Tile = at, Key = key, Size = wide * stand, X = fx, Z = fz, Y = fy, SlopeX = sx, SlopeZ = sz, UpX = ux, UpZ = uz,
                 SideX = nx, SideZ = nz, Left = share * wide, Right = (1f - share) * wide, Rise = rise * (0.7f + 0.6f * Part(own, 3)),
-                Depth = Math.Min(RockRelief.Most - RockRelief.ProudM, DepthLo + DepthShare * stand * (0.4f + 0.6f * Part(key, 3))),
+                Depth = depth, Foot = foots, Top = tops,
             };
+        }
+
+        internal static float BedAt(in ReliefWorld rw, ReadOnlySpan<float> beds, ReadOnlySpan<float> offsets, int bed, float x, float z)
+        {
+            float floor = Math.Max(0f, (float)Math.Floor(beds[bed * RockRelief.BedFloats] - 200f));
+            return floor + RockRelief.Contact(rw, beds, bed, x, z, floor) / RockRelief.ContactStep - RockRelief.Offset(rw, offsets, x, z);
         }
 
         static int Texel(in ReliefWorld rw, int i)

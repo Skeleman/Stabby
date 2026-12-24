@@ -1393,7 +1393,6 @@ namespace Stabby.World
         {
             var l = LieAt(i, k);
             float bare = Columns.Height(i, k) - j * StepM, d = Features.Level(bare, l.L);
-            if (l.L <= RockRelief.GateLo) return d;
             for (int q = 0, n = Edits.Count; q < n; q++)
             {
                 var e = Edits.At(q);
@@ -1404,13 +1403,15 @@ namespace Stabby.World
 
         public bool Relieved(int i, int k)
         {
-            bool near = false;
-            for (int q = 0, n = Edits.Count; q < n && !near; q++)
+            bool near = false, fell = false;
+            for (int q = 0, n = Edits.Count; q < n && !fell; q++)
             {
                 var e = Edits.At(q);
-                near = e.Shape == FeatureEdit.Panels && e.MinX <= (i + 1) * StepM && e.MaxX >= i * StepM && e.MinZ <= (k + 1) * StepM && e.MaxZ >= k * StepM;
+                if (!(e.Shape == FeatureEdit.Panels && e.MinX <= (i + 1) * StepM && e.MaxX >= i * StepM && e.MinZ <= (k + 1) * StepM && e.MaxZ >= k * StepM)) continue;
+                near = true;
+                fell = e.N > 0f;
             }
-            return near && Math.Max(Math.Max(LieAt(i, k).L, LieAt(i + 1, k).L), Math.Max(LieAt(i, k + 1).L, LieAt(i + 1, k + 1).L)) > RockRelief.GateLo;
+            return fell || near && Math.Max(Math.Max(LieAt(i, k).L, LieAt(i + 1, k).L), Math.Max(LieAt(i, k + 1).L, LieAt(i + 1, k + 1).L)) > RockRelief.GateLo;
         }
 
         Lie LieAt(int i, int k) => Lie.Of(Columns.Height(i + 1, k), Columns.Height(i - 1, k), Columns.Height(i, k + 1), Columns.Height(i, k - 1), StepM);
