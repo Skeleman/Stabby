@@ -13,9 +13,10 @@ src/Stabby.World/Object*.cs src/Stabby.World/Objects.cs src/Stabby.World/Structu
 src/Stabby.World/Weathering.cs -> Objects|Towns
 src/Stabby.World/Detail.cs src/Stabby.World/FoliageDefs.cs -> Objects|Creatures|Mesh
 src/Stabby.World/Workers.cs -> WorkersTests|OutputPinTests
-src/Stabby.World/NoiseTextures.cs tests/Stabby.World.Tests/NoiseTexturesTests.cs -> Materials
-src/Stabby.World/SurfaceTextures.cs src/Stabby.World/RockPatterns.cs src/Stabby.World/StonePatterns.cs -> Materials|RuntimeParityTests
+src/Stabby.World/NoiseTextures.cs tests/Stabby.World.Tests/NoiseTexturesTests.cs -> Materials|RuntimeParityTests
+src/Stabby.World/SurfaceTextures.cs src/Stabby.World/RockPatterns.cs src/Stabby.World/StonePatterns.cs src/Stabby.World/LeafAtlas.cs -> Materials|RuntimeParityTests
 src/Stabby.World/MeshBake.cs -> Objects|Materials
+src/Stabby.World/ViewBake.cs -> Terrain|Materials|Water|RuntimeParityTests
 src/Stabby.World/Landforms.cs src/Stabby.World/Cenotes.cs src/Stabby.World/SeaStacks.cs src/Stabby.World/SlotCanyons.cs -> Objects|Terrain|Rock|Mesh|Discoveries
 src/Stabby.World/Dune*.cs src/Stabby.World/BiomeBorder.cs -> Terrain|Objects|Discoveries
 src/Stabby.World/HouseRows.cs src/Stabby.World/Buildings.cs src/Stabby.World/BuildingStyles.cs src/Stabby.World/AdobeHouse.cs -> Towns|Objects

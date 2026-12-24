@@ -15,6 +15,8 @@ public static class CliArgs
         ("sweep", $"[--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--plates 0] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--holds file] [--violations file] [--work-baseline file] [--work-out file] [--work-sets a,b] {Judged}",
             ["from", "count", "seeds", "size", "rain", "plates", "jobs", "checks", "groups", "low-while", "decoded", "cache", "holds", "violations", "work-baseline", "work-out", "work-sets", "record", "known"]),
         ("known", "[--refresh 1]", ["refresh"]),
+        ("bake-costs", $"[--seed 1] [--size 512] [--density 1] [--out file] [--sketch file] [--rain mm] [--plates 0] [--errors 1] {Judged} (a bake that also prints time, items and limit hits by part)",
+            ["seed", "size", "density", "out", "sketch", "rain", "plates", "errors", "record", "known"]),
         ("compose", "[--from 1] [--count 1] [--size 256] [--jobs 2] [--rain mm] [--plates 0]", ["from", "count", "size", "jobs", "rain", "plates"]),
         ("footprint", $"[--seed 3] [--sizes 512,{WorldConfig.GameSize}] [--size N] [--worlds seed:size,...] [--jobs N] [--top 40] [--out file] [--rows file] [--log history --label x] [--table rows,rows] [--map file] [--rain mm] [--plates 0]",
             ["seed", "sizes", "size", "worlds", "jobs", "top", "out", "rows", "log", "label", "table", "map", "rain", "plates"]),
@@ -24,6 +26,7 @@ public static class CliArgs
             ["seed", "sizes", "at", "lines", "out", "rain", "plates"]),
         ("geology", "[--seed 3] [--size 256] [--rain mm] [--plates 0] [--map file [--wall|--mesh-view|--relief-bench|--edits-near|--steep-chunks|--find-walls|--probe|--box|--line|--walls x,z,...] [--png file] [--step m] [--relief-step m] [--relief 1] [--edits 1] [--radius m] [--fov deg] [--aim deg] [--at x,z] [--r m] [--flat x,z] [--tile m]]",
             ["aim", "at", "box", "edits", "edits-near", "find-walls", "flat", "fov", "line", "map", "mesh-view", "plates", "png", "probe", "r", "radius", "rain", "relief", "relief-bench", "relief-step", "seed", "size", "steep-chunks", "step", "tile", "wall", "walls"]),
+        ("creatures", "[--map file,file] [--seed 3] [--size 2048]", ["map", "seed", "size"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
     ];

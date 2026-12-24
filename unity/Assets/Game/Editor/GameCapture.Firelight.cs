@@ -55,7 +55,6 @@ namespace Stabby.Game.Editor
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye));
             for (var w = ShowHour(FirelightHour, 0f); w.MoveNext();) yield return null;
             for (var w = Settle(360); w.MoveNext();) yield return null;
-            for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
             var stateQuery = em.CreateEntityQuery(typeof(LightBudgetState));
             var emitters = em.CreateEntityQuery(typeof(LightEmitter));
             for (int k = 0; k < 600 && (stateQuery.IsEmpty || emitters.IsEmpty); k++) yield return null;

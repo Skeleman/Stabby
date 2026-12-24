@@ -322,9 +322,12 @@ namespace Stabby.World
             var segs = Roads();
             var found = bridgeBins;
             if (found != null) return found;
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
             lock (roadLock)
             {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
                 if (bridgeBins != null) return bridgeBins;
+                Fallbacks.Begin(Fallbacks.BridgeTicks);
                 var bins = new ObjectInstance[across * across][];
                 int d = BridgeDef();
                 var def = lib.Objects[d];
@@ -359,6 +362,7 @@ namespace Stabby.World
                 }
                 for (int c = 0; c < lists.Length; c++) if (lists[c] != null) bins[c] = lists[c].ToArray();
                 bridgeBins = bins;
+                Fallbacks.End(Fallbacks.BridgeTicks);
                 return bins;
             }
         }

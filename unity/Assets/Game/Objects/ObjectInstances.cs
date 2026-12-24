@@ -17,7 +17,7 @@ namespace Stabby.Game
         const int ShadowBit = 1 << 30, SpanMask = ShadowBit - 1, Masks = 64, MergeGap = 8, FirstCapacity = 8192;
         const int DirtyLod = 1, DirtyAdd = 2, DirtyKill = 4;
         const int MeshFoliage = 1, MeshStructure = 2, MeshShadow = 4;
-        const int Header = 16, Floats = 38;
+        const int Header = 16, Floats = 38, FarLeft = 1, NearLeft = 2;
 
         public struct Slot
         {
@@ -86,6 +86,8 @@ namespace Stabby.Game
         public long UploadBytes { get; private set; }
         public long PeakUploadBytes { get; private set; }
         public bool Backlog { get; private set; }
+        public bool Whole { get; private set; }
+        public float3 ShownAt { get; private set; }
 
         public static bool Supported => BatchRendererGroup.BufferTarget == BatchBufferTarget.RawBuffer;
 
@@ -160,6 +162,7 @@ namespace Stabby.Game
 
         public void Update(in DetailView view, float near)
         {
+            Whole = false;
             if (!JobPoll.Done(chain) || !JobPoll.Done(cullDeps)) return;
             if (stats[2] > 0)
             {
@@ -167,7 +170,7 @@ namespace Stabby.Game
                 Visible = stats[1];
                 UnsafeUtility.MemClear(stats, 4 * sizeof(int));
             }
-            Backlog = left.Value > 0;
+            Backlog = left.Value == NearLeft;
             if (view.PixelsPerMetre <= 0) return;
             long bytes = 0;
             if (pages * Page > capacity)
@@ -179,11 +182,13 @@ namespace Stabby.Game
             bytes += Upload();
             UploadBytes = bytes;
             PeakUploadBytes = math.max(PeakUploadBytes, bytes);
+            bool full = !ObjectLodSystem.Same(view, last);
+            Whole = !full && left.Value == 0 && ops.Length == 0;
+            ShownAt = last.Camera;
             var swap = ops;
             ops = running;
             running = swap;
             ops.Clear();
-            bool full = !ObjectLodSystem.Same(view, last);
             last = view;
             pubPages = pages;
             publish = new PublishJob
@@ -456,7 +461,7 @@ namespace Stabby.Game
                     Put3x4(O2W, at, ltw);
                     Put3x4(W2O, at, math.inverse(ltw));
                     Put4(Color, at, new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), (info & MeshStructure) != 0 ? ObjectViewSystem.SiteAlpha(c.w, s.Site) : c.w));
-                    Put4(Fade, at, new float4(1, shadow ? 1 : 0, ground, s.Contact));
+                    Put4(Fade, at, new float4(1, ObjectFade.Pack(shadow ? 1 : 0, s.Road), ground, s.Contact));
                     if (foliage)
                     {
                         var l = Leaves[mesh];
@@ -518,7 +523,8 @@ namespace Stabby.Game
                         int span = sl.Mesh * ObjectViewSystem.Stride + r.Offset;
                         if (MeshIds[span] != BatchMeshID.Null) c = (span + 1) | (r.Shadow >= 0.5f && cast ? ShadowBit : 0);
                         int f = s * 4;
-                        if (Fade[f] != r.Fade || Fade[f + 1] != r.Shadow) { Fade[f] = r.Fade; Fade[f + 1] = r.Shadow; changed = true; }
+                        float y = ObjectFade.Pack(r.Shadow, ObjectFade.Road(Fade[f + 1]));
+                        if (Fade[f] != r.Fade || Fade[f + 1] != y) { Fade[f] = r.Fade; Fade[f + 1] = y; changed = true; }
                         if (foliage && Leaf[f + 3] != r.Wind) { Leaf[f + 3] = r.Wind; changed = true; }
                         if (r.HasImp && Imp[s] != r.Imp) { Imp[s] = r.Imp; changed = true; }
                         if (r.HasThin && Thin[s] != r.Thin) { Thin[s] = r.Thin; changed = true; }
@@ -572,7 +578,7 @@ namespace Stabby.Game
                 }
                 if (start >= 0) Runs.Add(new int3(start, end, flags));
                 if (stop >= 0) Cursor.Value = stop;
-                Left.Value = full ? 1 : 0;
+                Left.Value = full ? NearLeft : stop >= 0 ? FarLeft : 0;
             }
 
             bool Take(int p, int gap, ref FrameBudget budget, ref int start, ref int end, ref int flags)

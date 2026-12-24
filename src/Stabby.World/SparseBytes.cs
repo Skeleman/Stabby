@@ -85,7 +85,13 @@ namespace Stabby.World
         public byte[] Dense()
         {
             var d = new byte[N * N];
-            for (int i = 0; i < d.Length; i++) d[i] = this[i];
+            Workers.For(0, Across, ty =>
+            {
+                for (int k = ty * Across, x = 0; x < N; k++, x += Tile)
+                    for (int y = ty * Tile, end = Math.Min(N, y + Tile), row = 0; y < end; y++, row += Tile)
+                        if (tiles[k] == null) Array.Fill(d, flat[k], y * N + x, Math.Min(Tile, N - x));
+                        else Buffer.BlockCopy(tiles[k], row, d, y * N + x, Math.Min(Tile, N - x));
+            });
             return d;
         }
     }

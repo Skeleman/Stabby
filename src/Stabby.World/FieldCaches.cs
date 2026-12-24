@@ -41,10 +41,21 @@ namespace Stabby.World
 
         public FieldCaches Caches(int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
         {
+            Fallbacks.Enter("field caches/tables");
             var c = CachesWithoutChunks();
+            Fallbacks.Leave("field caches/tables");
             int chunkCount = across * across, tiles = fineSubs * fineSubs;
+            Fallbacks.Enter("field caches/fine tiles");
             var fine = SpawnFineTiles(every, spawnX, spawnZ);
+            Fallbacks.Leave("field caches/fine tiles", fine.Length);
+            Fallbacks.Enter("field caches/plans");
+            EdgeWorks();
+            BuildStairs();
+            BuildGradeSteps();
+            if (BridgeDef() >= 0) BridgeBins();
+            Fallbacks.Leave("field caches/plans");
             int count = chunkCount + fine.Length;
+            Fallbacks.Enter("field caches/chunks");
             var packs = new byte[count][];
             var raw = new int[count];
             var sums = new ulong[count];
@@ -52,9 +63,15 @@ namespace Stabby.World
             {
                 int c = k < chunkCount ? k : fine[k - chunkCount] / tiles;
                 if (c % every != 0) { packs[k] = Array.Empty<byte>(); return; }
+                Fallbacks.Begin(Fallbacks.PlaceTicks);
                 var objs = k < chunkCount ? Chunk(c % across, c / across) : FineTile(c % across, c / across, fine[k - chunkCount] % tiles);
+                Fallbacks.End(Fallbacks.PlaceTicks, Fallbacks.LongestTicks);
+                Fallbacks.Begin(Fallbacks.PackTicks);
                 packs[k] = PlacedPack.Pack(objs, c, keyOf, out raw[k], out sums[k]);
+                Fallbacks.End(Fallbacks.PackTicks);
             });
+            Fallbacks.Leave("field caches/chunks", count);
+            Fallbacks.Enter("field caches/pack");
             var at = new int[count + 1];
             for (int k = 0; k < count; k++) at[k + 1] = at[k] + packs[k].Length;
             var all = new byte[at[count]];
@@ -64,6 +81,7 @@ namespace Stabby.World
             c.PlacedRaw = raw;
             c.PlacedSum = sums;
             c.PlacedFine = fine;
+            Fallbacks.Leave("field caches/pack", all.Length);
             return c;
         }
 

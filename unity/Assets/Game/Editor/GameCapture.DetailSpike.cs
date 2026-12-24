@@ -192,13 +192,32 @@ namespace Stabby.Game.Editor
             return false;
         }
 
+        static bool MeadowLine(out Vector3 at, out Vector3 along)
+        {
+            at = along = Vector3.zero;
+            var map = ShownMap();
+            if (map?.Variant == null || !VarietySpot(map, MeadowSet, out at, out var aim, out _)) return false;
+            along = Vector3.ProjectOnPlane(aim - at, Vector3.up).normalized;
+            return true;
+        }
+
         static bool AimMeadow(Camera cam)
         {
-            if (!CloseUp(cam, 1)) return false;
-            var f = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-            var eye = cam.transform.position - f * 18f;
+            if (!MeadowLine(out var eye, out var f)) return false;
             eye.y = GroundHeight(eye.x, eye.z) + 4.5f;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(f - new Vector3(0, 0.2f, 0)));
+            return true;
+        }
+
+        static bool CloseMeadow(Camera cam)
+        {
+            if (!MeadowLine(out var at, out var f)) return false;
+            var target = at + f * VarietyStepM;
+            target.y = GroundHeight(target.x, target.z);
+            var eye = target - f * 5f;
+            eye.y = Mathf.Max(target.y + 2.5f, GroundHeight(eye.x, eye.z) + 1.5f);
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+            GameStatus.Lines["~aim close 1"] = $"grass at {target.x:F0},{target.y:F0},{target.z:F0}, {new Vector2(target.x - home.x, target.z - home.z).magnitude:F0} m from the player";
             return true;
         }
 
@@ -242,23 +261,7 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~spike canyon aim"] = $"slot edit {at}, {chain.Count} segments, eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
                 return true;
             }
-            int n = map.Config.Size;
-            float cm = map.Config.CellMeters, bestRise = 0;
-            Vector2 pick = default, dn = default;
-            for (int z = 8; z < n - 8; z += 2)
-                for (int x = 8; x < n - 8; x += 2)
-                {
-                    int i = z * n + x;
-                    if (map.Sea[i]) continue;
-                    var p = new Vector2(x * cm, z * cm);
-                    if ((p - new Vector2(home.x, home.z)).sqrMagnitude > 2000f * 2000f) continue;
-                    float gx = map.HeightOf(i + 1) - map.HeightOf(i - 1), gz = map.HeightOf(i + n) - map.HeightOf(i - n);
-                    if (gx * gx + gz * gz < 4f * cm * cm) continue;
-                    var d = -new Vector2(gx, gz).normalized;
-                    float rise = ground.HeightAt(p.x - d.x * 12f, p.y - d.y * 12f) - ground.HeightAt(p.x + d.x * 12f, p.y + d.y * 12f);
-                    if (rise > bestRise) { bestRise = rise; pick = p; dn = d; }
-                }
-            if (bestRise < 8f) return false;
+            if (!FindWall(ground, map, float.MaxValue, out var pick, out var dn, out float bestRise)) return false;
             var side = new Vector2(-dn.y, dn.x);
             for (int i = 0; i < SpikeSlabCount; i++)
             {

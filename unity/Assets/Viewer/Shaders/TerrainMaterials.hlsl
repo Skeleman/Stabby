@@ -9,7 +9,7 @@
 
 float4 _StabbyStrataWobble, _StabbyRockA, _StabbyRockB, _StabbyRockC;
 float4 _StabbyVariantA[16], _StabbyVariantB[16];
-float4 _StabbyRoadA[5], _StabbyRoadB[5], _StabbyRoadC[5], _StabbyRoadD[5], _StabbyRoadHalf;
+float4 _StabbyRoadHalf;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
 TEXTURE2D(_StabbyRockTone);
 SAMPLER(sampler_StabbyRockTone);

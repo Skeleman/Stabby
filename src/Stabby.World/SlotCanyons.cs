@@ -13,6 +13,7 @@ namespace Stabby.World
         public static void Place(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> list)
         {
             if (detail == null || w.Height == null || w.Biome == null) return;
+            Fallbacks.Enter("terrain/slot canyons", list.Count);
             var r = Rng.Stream(w.Config.Seed, "slotcanyons");
             ulong seed = r.NextU64();
             int n = w.Config.Size, want = n >= 1024 ? r.Range(1, 4) : 1, tc = Features.TileCells(w.Config.CellMeters), tiles = n / tc;
@@ -63,6 +64,7 @@ namespace Stabby.World
                     bestLen = seen = 0;
                 }
             }
+            Fallbacks.Leave("terrain/slot canyons", list.Count);
         }
 
         static bool Build(GeneratedWorld w, TerrainDetail detail, float hx, float hz, float cm, float target, ref Rng q, List<FeatureEdit> output)

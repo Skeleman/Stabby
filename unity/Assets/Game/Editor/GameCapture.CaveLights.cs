@@ -11,7 +11,7 @@ namespace Stabby.Game.Editor
         static readonly float[] CaveLightEyeDistances = { 5f, 7f, 3.5f };
         static readonly float[] FungusEyeDistances = { 1.2f, 2f, 3f };
 
-        static bool OpenAt(Ground ground, Vector3 p) => Walk.Solid(ground, ground.EditsNear(p.x, p.z, Walk.Radius), ground.WalkStep, p.x, p.y, p.z) < 0;
+        static bool OpenAt(Ground ground, Vector3 p) => ground.Open(p);
 
         static bool CaveLightEye(Ground ground, Vector3 target, float lift, out Vector3 eye, float[] distances = null)
         {

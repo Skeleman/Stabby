@@ -68,11 +68,13 @@ namespace Stabby.World
 
         public static List<string> Run(GeneratedWorld w, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads) => Run(w, null, null, null, null, edits, caves, sites, roads, null, null);
 
+        public static List<string> Run(GeneratedWorld w, Action<string> enter, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, TerrainDetail detail, ObjectField baked) => Run(w, null, enter, null, null, edits, caves, sites, roads, detail, null, baked);
+
         public static bool Places(ICollection<string> groups, bool creatures) => Places(g => groups == null || groups.Contains(g), creatures);
 
         static bool Places(Func<string, bool> has, bool creatures) => has("surface") || has("meshing") || has("work") || has("caves") || has("sites") || has("roads") || has("objects") || (creatures && has("creatures"));
 
-        static List<string> Run(GeneratedWorld w, ICollection<string> groups, Action<string> enter, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, TerrainDetail given, Features.RockStage rock)
+        static List<string> Run(GeneratedWorld w, ICollection<string> groups, Action<string> enter, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, TerrainDetail given, Features.RockStage rock, ObjectField baked = null)
         {
             var e = new List<string>();
             var clock = new GroupClock(groups, enter);
@@ -93,7 +95,7 @@ namespace Stabby.World
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
             if (clock.Start("surface")) { CheckShoreGround(w, w.Ground, e); CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
-            CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads, rock);
+            CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads, rock, baked);
             clock.Stop();
             return e;
         }
@@ -1759,7 +1761,7 @@ namespace Stabby.World
             if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, f), f => CheckKeptSites(w, detail, edits, field, f));
         }
 
-        static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock)
+        static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock, ObjectField baked)
         {
             bool sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects");
             if (!Places(clock.Has, creatures != null)) return;
@@ -1767,7 +1769,7 @@ namespace Stabby.World
             if (edits == null) edits = rock == null ? Features.Place(w, detail, out caves, out sites, out roads) : Features.Place(w, detail, rock, out caves, out sites, out roads, out _);
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
-            var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null;
+            var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? baked ?? new ObjectField(w, detail, edits, w.Objects, sites) : null;
             if (field != null) { field.Spread = true; field.Roads(); }
             if (clock.Start("sites")) CheckSiteGroup(w, detail, edits, grid, sites, field, e);
             if (clock.Start("roads"))
@@ -1777,7 +1779,7 @@ namespace Stabby.World
             if (clock.Start("objects"))
             {
                 Together(e,
-                    f => { if (field != null) CheckObjects(w, detail, grid, field, f); },
+                    f => { if (field != null) CheckObjects(w, detail, grid, field, baked != null, f); },
                     f => CheckLandforms(w, detail, edits, f),
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
@@ -1804,7 +1806,8 @@ namespace Stabby.World
             {
                 var pooled = field ?? (w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, sites) : null);
                 if (pooled != null) pooled.Spread = true;
-                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, CaveBrooks.Build(w, detail, edits, caves)), tally));
+                var brooks = CaveBrooks.Build(w, detail, edits, caves);
+                e.AddRange(Creatures(w, creatures, detail, CreaturePlan.Pools(pooled, brooks), tally, CreaturePlan.PoolDiscs(sites, w.Objects, brooks)));
             }
             if (clock.Start("surface"))
             {
@@ -2906,8 +2909,7 @@ namespace Stabby.World
 
         public static double[] Lab(uint rgb)
         {
-            double L(uint c) { double v = c / 255.0; return v <= 0.04045 ? v / 12.92 : FMath.Pow((v + 0.055) / 1.055, 2.4); }
-            double r = L((rgb >> 16) & 255), g = L((rgb >> 8) & 255), bl = L(rgb & 255);
+            double r = SurfaceDetail.Linear((rgb >> 16) & 255), g = SurfaceDetail.Linear((rgb >> 8) & 255), bl = SurfaceDetail.Linear(rgb & 255);
             double F(double t) => t > 0.008856 ? FMath.Pow(t, 1.0 / 3.0) : 7.787 * t + 16.0 / 116.0;
             double fx = F((0.4124 * r + 0.3576 * g + 0.1805 * bl) / 0.95047), fy = F(0.2126 * r + 0.7152 * g + 0.0722 * bl), fz = F((0.0193 * r + 0.1192 * g + 0.9505 * bl) / 1.08883);
             return new[] { 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz) };
@@ -3203,7 +3205,7 @@ namespace Stabby.World
             if (pairs > 0 && flat > pairs * BeachShelfShare) e.Add($"beach seabed is flat beside the shore at {flat} of {pairs} cells");
         }
 
-        static void CheckBeachTerrace(GeneratedWorld w, float[] offshore, List<string> e)
+        public static void CheckBeachTerrace(GeneratedWorld w, float[] offshore, List<string> e)
         {
             var c = w.Config;
             int n = c.Size, cells = 0, flat = 0;
@@ -3212,7 +3214,7 @@ namespace Stabby.World
                 if (!w.Sea[i] || w.Sketch.Beach[i] < 0.5f || offshore[i] < 2 || offshore[i] > 20) continue;
                 cells++;
                 float floor = -1 - TerraceDepthM * (1 - (float)FMath.Exp(-offshore[i] * c.CellMeters / TerraceMeters));
-                if (w.Height[i] > floor - 0.005f) flat++;
+                if (w.Height[i] > Math.Max(floor - 0.005f, Erosion.WaveBase(c, offshore[i] * c.CellMeters))) flat++;
             }
             if (cells > 0 && flat > cells * BeachTerraceShare) e.Add($"beach seabed sits on the -1 m terrace at {flat} of {cells} near-shore cells");
         }

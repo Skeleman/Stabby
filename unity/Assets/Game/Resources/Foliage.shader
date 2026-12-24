@@ -244,7 +244,7 @@ Shader "Stabby/Foliage"
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
                 float3 wn;
                 float3 wp;
-                [branch] if (_Fade.y > 0.875) wp = FoliageWind(i, wn);
+                [branch] if (FadeCode(_Fade.y).x > 0.875) wp = FoliageWind(i, wn);
                 else
                 {
                     wp = TransformObjectToWorld(FoliageThin(i));
@@ -256,7 +256,7 @@ Shader "Stabby/Foliage"
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                o.positionCS = _StabbyFoliageOff > 0 || _StabbyFoliageShadowOff > 0 || i.uv.w > 1.5 || _Fade.y < 0.5 ? float4(0, 0, -2, 1) : cs;
+                o.positionCS = _StabbyFoliageOff > 0 || _StabbyFoliageShadowOff > 0 || i.uv.w > 1.5 || FadeCode(_Fade.y).x < 0.5 ? float4(0, 0, -2, 1) : cs;
                 o.uv = i.uv;
                 return o;
             }
@@ -265,8 +265,8 @@ Shader "Stabby/Foliage"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
-                clip(min(fade.y - 0.5, fade.x - Bayer(i.positionCS.xy)));
-                [branch] if (i.uv.w > 0.5 && i.uv.w < 1.5 && (_StabbyFoliageShadowClipOff <= 0 || fade.y > 0.875)) clip(SAMPLE_TEXTURE2D(_LeafAtlas, sampler_LeafAtlas, i.uv.xy).a - LeafCut(i.uv.z, (i.uv.w - 1) * 3.333));
+                clip(min(FadeCode(fade.y).x - 0.5, fade.x - Bayer(i.positionCS.xy)));
+                [branch] if (i.uv.w > 0.5 && i.uv.w < 1.5 && (_StabbyFoliageShadowClipOff <= 0 || FadeCode(fade.y).x > 0.875)) clip(SAMPLE_TEXTURE2D(_LeafAtlas, sampler_LeafAtlas, i.uv.xy).a - LeafCut(i.uv.z, (i.uv.w - 1) * 3.333));
                 return 0;
             }
             ENDHLSL
