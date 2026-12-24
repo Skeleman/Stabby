@@ -184,7 +184,7 @@ namespace Stabby.Game.Editor
             var tall = new List<Vector4>();
             var list = new List<ObjectInstance>();
             float cm = field.ChunkMeters, pad = 40f;
-            int across = WorldChunks.Across(map.Config.Size);
+            int across = field.ChunksAcross;
             int x0 = Mathf.Max(0, (int)((start.x - pad) / cm)), x1 = Mathf.Min(across - 1, (int)((start.x + length + pad) / cm));
             int z0 = Mathf.Max(0, (int)((start.y - pad) / cm)), z1 = Mathf.Min(across - 1, (int)((start.y + pad) / cm));
             for (int cz = z0; cz <= z1; cz++)
