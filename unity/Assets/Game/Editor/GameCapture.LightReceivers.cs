@@ -22,7 +22,7 @@ namespace Stabby.Game.Editor
             for (int k = 0; k < 1800 && field == null; k++) { yield return null; field = world.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field; }
             if (field == null) { GameStatus.Failure = "lightreceivers: no object field"; yield break; }
             var map = world.GetExistingSystemManaged<ClientMapSystem>().Map;
-            float span = WorldChunks.Size * map.Config.CellMeters, best = float.MaxValue;
+            float span = field.ChunkMeters, best = float.MaxValue;
             int n = field.ChunksAcross;
             var tree = Vector2.zero;
             var toward = Vector2.up;

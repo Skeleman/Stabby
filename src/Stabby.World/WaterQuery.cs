@@ -304,7 +304,7 @@ namespace Stabby.World
                 int k = 0;
                 while (k < r.Cells.Count - 1 && !w.Sea[r.Cells[k]]) k++;
                 if (k == 0) continue;
-                int j = Math.Max(0, k - PlumeDirCells), u = k - 1;
+                int j = Math.Max(0, k - PlumeDirCells * w.Config.ReferenceStride), u = k - 1;
                 float dx = (r.X[k] - r.X[j]) * cm, dz = (r.Y[k] - r.Y[j]) * cm, len = Len(dx, dz);
                 if (len < 1e-3f) continue;
                 float slope = Math.Max(0, r.Surface[j] - r.Surface[k]) / len;
@@ -368,11 +368,13 @@ namespace Stabby.World
             return id;
         }
 
+        public static float LakeReferenceCells(WorldConfig c, Lake l) => l.Cells.Count / (float)(c.ReferenceStride * c.ReferenceStride);
+
         public static float LakeSwell(GeneratedWorld world, int x, int y)
         {
             int id = LakeOf(world.Water, y * world.Config.Size + x);
             if (id < 0) return 0;
-            int size = world.Water.Lakes[id].Cells.Count;
+            float size = LakeReferenceCells(world.Config, world.Water.Lakes[id]);
             return size < LakeSwellCells ? 0 : Math.Min(1, (float)Math.Sqrt(size / LakeSwellFullCells));
         }
 

@@ -67,7 +67,7 @@ namespace Stabby.World
             if (OnRoad(o.X, o.Z, SiteRadius(o))) return "lies on a road";
             SeatRange(detail, cm, Seats(lib.Objects[o.Def]), o, out float lo, out float hi);
             if (hi - lo > Structures.SeatM) return "stands on uneven ground";
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             int reach = (int)Math.Ceiling(LoneInnBuildingM / span), cx = (int)(o.X / span), cz = (int)(o.Z / span);
             builder.Plans();
             for (int z = Math.Max(0, cz - reach); z <= Math.Min(across - 1, cz + reach); z++)

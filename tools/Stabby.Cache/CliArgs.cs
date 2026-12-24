@@ -26,6 +26,8 @@ public static class CliArgs
             ["seed", "sizes", "at", "lines", "out", "rain", "plates"]),
         ("geology", "[--seed 3] [--size 256] [--rain mm] [--plates 0] [--map file [--wall|--mesh-view|--relief-bench|--edits-near|--steep-chunks|--find-walls|--probe|--box|--line|--walls x,z,...] [--png file] [--step m] [--relief-step m] [--relief 1] [--edits 1] [--radius m] [--fov deg] [--aim deg] [--at x,z] [--r m] [--flat x,z] [--tile m]]",
             ["aim", "at", "box", "edits", "edits-near", "find-walls", "flat", "fov", "line", "map", "mesh-view", "plates", "png", "probe", "r", "radius", "rain", "relief", "relief-bench", "relief-step", "seed", "size", "steep-chunks", "step", "tile", "wall", "walls"]),
+        ("grid", "--map file [--fingerprint file] [--features file] [--heights prefix] [--patch name,x,z,degrees,along,across,step;...] [--out prefix]",
+            ["map", "fingerprint", "features", "heights", "patch", "out"]),
         ("creatures", "[--map file,file] [--seed 3] [--size 2048]", ["map", "seed", "size"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),

@@ -52,7 +52,7 @@ namespace Stabby.World
                 GenerationOnly.Ran("ObjectField.BuildGradeSteps");
                 var lists = new List<ObjectInstance>[across * across];
                 int d = GradeStepDef();
-                float span = WorldChunks.Size * cm;
+                float span = ChunkMeters;
                 if (d >= 0)
                 {
                     landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape));

@@ -40,7 +40,7 @@ namespace Stabby.Game.Editor
                         tree[d] |= part.Shape == ObjectPart.Broadleaf || part.Shape == ObjectPart.Conifer;
                         built[d] |= !NaturalShapes.Contains(part.Shape);
                     }
-                float cm = map.Config.CellMeters, span = WorldChunks.Size * cm;
+                float cm = map.Config.CellMeters, span = field.ChunkMeters;
                 var trees = new int[across * across];
                 for (int cz = 0; cz < across; cz++)
                     for (int cx = 0; cx < across; cx++)

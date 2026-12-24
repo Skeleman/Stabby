@@ -12,7 +12,7 @@ namespace Stabby.World
         {
             var edits = grid.Edits;
             int across = field.ChunksAcross;
-            float span = WorldChunks.Size * w.Config.CellMeters;
+            float span = field.ChunkMeters;
             List<float[]> segs = null;
             List<int>[] bed = null;
             float[] bogs = null, sands = null;
@@ -82,7 +82,7 @@ namespace Stabby.World
             var edits = grid.Edits;
             var ids = new List<int>();
             int n = w.Config.Size, across = field.ChunksAcross, cx = c % across, cz = c / across;
-            float cm = w.Config.CellMeters, span = WorldChunks.Size * cm;
+            float cm = w.Config.CellMeters, span = field.ChunkMeters;
             var found = new List<KeyValuePair<int, string>>();
             var seen = new bool[14];
             var idFaults = new List<string>();
@@ -104,7 +104,7 @@ namespace Stabby.World
                     int lake = w.Water.Lake(i), site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
                     if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
-                    if (!seen[9] && site >= 0 && !OnBank(w, detail, site, gx, gz, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
+                    if (!seen[9] && site >= 0 && !OnBank(w, detail, site, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
                     if (!seen[13] && def.Placement.SoilNeed > 0 && !WaterQuery.Grows(w, gx, gz, ground)) Fail(13, " roots where the water washes the ground");
                     bool oasis = def.Placement.Oasis != null, cenote = def.Placement.PerCenote > 0 && field.CenoteFoot(o.X, o.Z, out cenoteFoot);
                     if (!seen[4] && !oasis)
@@ -427,6 +427,16 @@ namespace Stabby.World
 
         public static void CheckRoads(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e)
         {
+            int had = e.Count;
+            CheckRoadsButBenchShare(w, grid, field, e, out int hill, out int level);
+            if (level >= BenchShare * hill) return;
+            e.RemoveRange(had, e.Count - had);
+            e.Add($"only {level} of {hill} hillside road and trail samples sit on a level bed");
+        }
+
+        public static void CheckRoadsButBenchShare(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e, out int hill, out int level)
+        {
+            hill = level = 0;
             var defs = w.Objects.Objects;
             var segs = field.Roads();
             float span = field.ChunkMeters;
@@ -459,8 +469,9 @@ namespace Stabby.World
                     float off = field.ContactField(new ObjectInstance { Def = field.GradeStepDef(), X = g.X, Y = g.Top, Z = g.Z }) - (g.Top - g.Rise);
                     if (Math.Abs(off) > ObjectField.StepGuessM) { e.Add($"grade step at {g.X:F0},{g.Z:F0} reads its foot {off:F2} m off the tread below it"); return; }
                 }
-            string bench = BenchFault(w, grid, field, segs);
+            string bench = BenchFault(w, grid, field, segs, out int hills, out int levels);
             if (bench != null) { e.Add(bench); return; }
+            hill = hills; level = levels;
             string edge = EdgeFault(grid, field);
             if (edge != null) { e.Add(edge); return; }
             var bored = new HashSet<int>();
@@ -483,12 +494,12 @@ namespace Stabby.World
 
         public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.65f, BenchProbeM = 2f;
 
-        static string BenchFault(GeneratedWorld w, EditGrid grid, ObjectField field, RoadSegment[] segs)
+        static string BenchFault(GeneratedWorld w, EditGrid grid, ObjectField field, RoadSegment[] segs, out int hill, out int level)
         {
             var detail = field.GroundDetail;
             var ground = new DetailGround { Detail = detail };
             float cm = w.Config.CellMeters;
-            int hill = 0, level = 0;
+            hill = level = 0;
             for (int k = 0; k < segs.Length; k++)
             {
                 var s = segs[k];
@@ -511,7 +522,7 @@ namespace Stabby.World
                     if (hillside) level++;
                 }
             }
-            return level < BenchShare * hill ? $"only {level} of {hill} hillside road and trail samples sit on a level bed" : null;
+            return null;
         }
 
         static bool OnRoadPad(EditGrid grid, int k, float x, float z, out float top)
@@ -1166,7 +1177,7 @@ namespace Stabby.World
         {
             var edits = grid.Edits;
             int n = w.Config.Size;
-            float cm = w.Config.CellMeters, span = WorldChunks.Size * cm, worldM = n * cm;
+            float cm = w.Config.CellMeters, span = w.Config.ObjectTile * cm, worldM = n * cm;
             var bed = RiverBedCells(w, out var segs);
             var ids = new List<int>();
             var boulders = new List<int>();
@@ -1357,7 +1368,7 @@ namespace Stabby.World
             return picked;
         }
 
-        static bool OnBank(GeneratedWorld w, TerrainDetail detail, int site, int gx, int gz, float x, float z, float ground)
+        static bool OnBank(GeneratedWorld w, TerrainDetail detail, int site, float x, float z, float ground)
         {
             if (BankSites.Nearest(detail.Cells, x, z, out var q, out float d, out float t))
             {
@@ -1365,9 +1376,11 @@ namespace Stabby.World
                 if (d <= hw + NearField.Bank(hw) + BankSites.ReachPadM && BankSites.InBand(site, ground - (q.Sa + (q.Sb - q.Sa) * t))) return true;
             }
             if (site != BankSites.Reed) return false;
-            int n = w.Config.Size;
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
+            int n = w.Config.Size, rs = w.Config.ReferenceStride, last = NodeLayout.Across(n, rs) - 1;
+            float rcm = w.Config.ReferenceCellMeters;
+            int gx = Math.Min(last, (int)(x / rcm + 0.5f)) * rs, gz = Math.Min(last, (int)(z / rcm + 0.5f)) * rs;
+            for (int dz = -rs; dz <= rs; dz++)
+                for (int dx = -rs; dx <= rs; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
@@ -1379,9 +1392,9 @@ namespace Stabby.World
 
         static int NearLake(GeneratedWorld w, int gx, int gz, float y)
         {
-            int n = w.Config.Size;
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
+            int n = w.Config.Size, rs = w.Config.ReferenceStride;
+            for (int dz = -rs; dz <= rs; dz++)
+                for (int dx = -rs; dx <= rs; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
