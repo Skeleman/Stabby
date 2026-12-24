@@ -15,7 +15,10 @@ namespace Stabby.World
     public struct RoofTemplate
     {
         public float OffsetX, OffsetZ, Hx, Hz, Y;
-        public bool Round, Valid;
+        int flags;
+
+        public bool Round { readonly get => (flags & 1) != 0; set => flags = value ? flags | 1 : flags & ~1; }
+        public bool Valid { readonly get => (flags & 2) != 0; set => flags = value ? flags | 2 : flags & ~2; }
     }
 
     public interface IRoofList

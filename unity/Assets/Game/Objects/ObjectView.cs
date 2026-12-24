@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Stabby.World;
 using Unity.Burst;
@@ -111,15 +112,15 @@ namespace Stabby.Game
             public Vector4[] Centers;
             public int[] Slots;
             public int SlotCount;
-            public ObjectMesh[] Built;
+            public PackedPart[] Parts;
             public MeshPack Pack;
             public readonly ConcurrentQueue<MeshPack> Packs = new ConcurrentQueue<MeshPack>();
 
-            public void Fresh()
+            public void Fresh(int floats, int narrow, int wide)
             {
-                Vertices = new NativeList<float>(1 << 18, Allocator.Persistent);
-                Narrow = new NativeList<ushort>(1 << 16, Allocator.Persistent);
-                Wide = new NativeList<int>(0, Allocator.Persistent);
+                Vertices = new NativeList<float>(floats, Allocator.Persistent);
+                Narrow = new NativeList<ushort>(narrow, Allocator.Persistent);
+                Wide = new NativeList<int>(wide, Allocator.Persistent);
             }
 
             public void DisposeLists()
@@ -447,25 +448,18 @@ namespace Stabby.Game
         {
             var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
             if (lib == null) return false;
-            var shapes = new List<int>();
-            var keys = new List<ulong>();
-            var parts = new List<ObjectPart>();
-            var impostors = new List<bool>();
+            var parts = MeshBake.Parts(lib);
+            var impostors = new List<bool>(parts.Count);
             foreach (var def in lib.Objects)
             {
                 var kind = lib.KindOf(def);
-                for (int p = 0; p < def.Parts.Count; p++)
-                    for (int v = 0; v < def.Variants; v++)
-                    {
-                        shapes.Add(def.Parts[p].Shape); parts.Add(def.Parts[p]); keys.Add(ObjectMeshes.Key(def.Id, p, v));
-                        impostors.Add(kind.ImpostorPixels > 0 && ObjectPart.IsFoliage(def.Parts[p].Shape));
-                        anyFoliage |= ObjectPart.IsFoliage(def.Parts[p].Shape);
-                    }
+                foreach (var part in def.Parts)
+                    for (int v = 0; v < def.Variants; v++) impostors.Add(kind.ImpostorPixels > 0 && ObjectPart.IsFoliage(part.Shape));
             }
-            meshShapes = shapes;
-            meshSet = new MeshSet { Spans = new MeshSpan[shapes.Count * Stride], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
-            var set = meshSet;
-            meshTask = Workers.Run("object meshes", () => BuildMeshes(set, shapes, parts, keys, impostors));
+            meshShapes = parts.ConvertAll(p => p.part.Shape);
+            anyFoliage = meshShapes.Exists(ObjectPart.IsFoliage);
+            var set = meshSet = new MeshSet { Spans = new MeshSpan[parts.Count * Stride], Bounds = new AABB[parts.Count], Centers = new Vector4[parts.Count], Slots = new int[parts.Count] };
+            meshTask = Workers.Run("object meshes", () => BuildMeshes(set, parts, impostors));
             if (anyFoliage) atlasTask = Workers.Run("leaf atlas", SurfaceBake.ReadLeaves);
             return true;
         }
@@ -482,73 +476,53 @@ namespace Stabby.Game
         };
         static readonly int[] Quad = { 0, 1, 2, 0, 2, 3 };
 
-        static int Floats(int uvs) => uvs == 2 ? 16 : 6 + 4 * uvs;
-
         static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
-        static Task<MeshSet> BuildBatch(MeshSet set, List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Workers.Run("object batch", () =>
+        static Task<MeshSet> BuildBatch(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<bool> impostors, int from, ulong? code) => Workers.Run("object batch", () =>
         {
-            var built = new ObjectMesh[bn * Lods];
-            var missing = new List<int>();
-            for (int k = 0; k < bn; k++)
-                if (bake != null && bake.TryGet(parts[b0 + k], keys[b0 + k], out var lods)) Array.Copy(lods, 0, built, k * Lods, Lods);
-                else for (int l = 0; l < Lods; l++) missing.Add(k * Lods + l);
-            if (missing.Count > 0)
-                Workers.For(0, missing.Count, GameWorkers.InFlight(GameStatus.WorldReady, GameWorkers.Count <= 7 ? 0.5f : 1f, 0.25f), i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
-            var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Built = built };
-            into.Fresh();
+            int most = GameWorkers.InFlight(GameStatus.WorldReady, GameWorkers.Count <= 7 ? 0.5f : 1f, 0.25f);
+            using var bake = Stabby.Viewer.MapFile.OpenMeshBake(code);
+            return Batch(set, MeshBake.Held(bake, parts, most), impostors, from, bake) ?? Batch(set, MeshBake.Held(null, parts, most), impostors, from, null);
+        });
+
+        static MeshSet Batch(MeshSet set, PackedPart[] held, List<bool> impostors, int from, MeshBake bake)
+        {
+            int floats = 0, narrow = 0, wide = 0;
+            void Room(int vertices, int uvs, int indices)
+            {
+                floats += vertices * MeshBake.Floats(uvs);
+                if (vertices > 65535) wide += indices;
+                else narrow += indices;
+            }
+            for (int k = 0; k < held.Length; k++)
+            {
+                foreach (var l in held[k].Lods) Room(l.Vertices, l.Uvs, l.Indices);
+                if (!impostors[from + k]) continue;
+                var last = held[k].Lods[Lods - 1];
+                Room(4, 2, Quad.Length);
+                Room(last.Vertices + 4, 2, last.Indices + Quad.Length);
+            }
+            var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Parts = held };
+            into.Fresh(floats, narrow, wide);
             try
             {
-                for (int k = b0; k < b0 + bn; k++)
+                for (int k = 0; k < held.Length; k++)
                 {
-                for (int l = 0; l < Lods; l++)
-                {
-                    var m = built[(k - b0) * Lods + l];
-                    int vc = m.VertexCount, at = k * Stride + l;
-                    float[] p = m.Positions, q = m.Normals;
-                    Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity, mid = Vector3.zero;
-                    for (int v = 0; v < vc; v++)
+                    var row = held[k];
+                    for (int l = 0; l < Lods; l++)
                     {
-                        var pv = new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]);
-                        lo = Vector3.Min(lo, pv); hi = Vector3.Max(hi, pv); mid += pv;
+                        var lod = row.Lods[l];
+                        int at = (from + k) * Stride + l;
+                        Begin(into, at, into.Vertices.Length, lod.Vertices, lod.Uvs);
+                        var vertices = Grown(into.Vertices, lod.Vertices * lod.Floats);
+                        var indices = lod.Wide ? Grown(into.Wide, lod.Indices) : Grown(into.Narrow, lod.Indices);
+                        End(into, at);
+                        if (MeshBake.Read(bake, row, l, vertices, indices)) continue;
+                        into.DisposeLists();
+                        return null;
                     }
-                    mid /= Mathf.Max(1, vc);
-                    float outward = 0;
-                    for (int v = 0; v < vc; v++) outward += Vector3.Dot(new Vector3(q[3 * v], q[3 * v + 1], q[3 * v + 2]), new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]) - mid);
-                    var idx = m.Indices;
-                    int uvs = m.Uvs != null ? 2 : m.Tones != null ? 1 : 0;
-                    bool flip = m.Uvs == null && outward < 0;
-                    if (flip) idx = (int[])idx.Clone();
-                    if (flip) for (int t = 0; t < idx.Length; t += 3) (idx[t + 1], idx[t + 2]) = (idx[t + 2], idx[t + 1]);
-                    int f = Floats(uvs), start = into.Vertices.Length;
-                    into.Vertices.ResizeUninitialized(start + vc * f);
-                    var dst = into.Vertices.AsArray();
-                    for (int v = 0; v < vc; v++)
-                    {
-                        int o = start + v * f;
-                        for (int c = 0; c < 3; c++)
-                        {
-                            dst[o + c] = p[3 * v + c];
-                            dst[o + 3 + c] = flip ? -q[3 * v + c] : q[3 * v + c];
-                        }
-                        if (uvs == 2)
-                        {
-                            for (int c = 0; c < 4; c++) { dst[o + 6 + c] = m.Uvs[4 * v + c]; dst[o + 10 + c] = m.Winds[4 * v + c]; }
-                            var pv = m.Pivots;
-                            dst[o + 14] = pv != null ? Halves(pv[4 * v], pv[4 * v + 1]) : Halves(p[3 * v], p[3 * v + 1]);
-                            dst[o + 15] = pv != null ? Halves(pv[4 * v + 2], pv[4 * v + 3]) : Halves(p[3 * v + 2], 1);
-                        }
-                        else if (uvs == 1)
-                        {
-                            for (int c = 0; c < 4; c++) dst[o + 6 + c] = m.Tones[4 * v + c];
-                        }
-                    }
-                    Begin(into, at, start, vc, uvs);
-                    foreach (var i in idx) Push(into, at, i);
-                    End(into, at);
-                    if (l == 0) into.Bounds[k] = new AABB { Center = (lo + hi) * 0.5f, Extents = (hi - lo) * (m.Uvs != null ? 0.56f : 0.5f) };
-                }
-                    into.Slots[k] = -1;
+                    into.Bounds[from + k] = new AABB { Center = new float3(row.X, row.Y, row.Z), Extents = new float3(row.HalfX, row.HalfY, row.HalfZ) * (row.Lods[0].Uvs == 2 ? 1.12f : 1f) };
+                    into.Slots[from + k] = -1;
                 }
             }
             catch
@@ -557,24 +531,29 @@ namespace Stabby.Game
                 throw;
             }
             return into;
-        });
+        }
 
-        static async Task<MeshSet> BuildMeshes(MeshSet set, List<int> shapes, List<ObjectPart> parts, List<ulong> keys, List<bool> impostors)
+        static Span<byte> Grown<T>(NativeList<T> list, int by) where T : unmanaged
+        {
+            int start = list.Length;
+            list.ResizeUninitialized(start + by);
+            return MemoryMarshal.AsBytes(list.AsArray().AsSpan().Slice(start));
+        }
+
+        static async Task<MeshSet> BuildMeshes(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<bool> impostors)
         {
             const int batch = 128;
-            int count = shapes.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
+            int count = parts.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
             var pending = new Task<MeshSet>[batches];
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            double waited = 0, loadS = 0;
-            var bake = Stabby.Viewer.MapFile.LoadMeshBake(Stabby.Viewer.MapFile.MeshCodeKey());
-            loadS = clock.Elapsed.TotalSeconds;
-            int baked = bake?.Count ?? 0, rebuilt = 0;
-            var save = new List<(ulong, ObjectMesh[])>(count);
+            double waited = 0;
+            var code = Stabby.Viewer.MapFile.MeshCodeKey();
+            var held = new List<PackedPart>(count);
             void Fill(int from)
             {
                 int ahead = GameWorkers.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
                 most = Math.Max(most, ahead);
-                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
+                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts.GetRange(next * batch, Math.Min(batch, count - next * batch)), impostors, next * batch, code);
             }
             for (int i = 0; i < set.Spans.Length; i++) set.Spans[i].Uvs = -1;
             Fill(0);
@@ -587,20 +566,15 @@ namespace Stabby.Game
                     waited += clock.Elapsed.TotalSeconds - w0;
                     pending[b] = null;
                     Fill(b + 1);
-                    int b0 = b * batch, bn = Math.Min(batch, count - b0);
                     set.Vertices = built.Vertices; set.Narrow = built.Narrow; set.Wide = built.Wide;
-                    for (int k = b0; k < b0 + bn; k++)
-                    {
-                        var lodsK = new ObjectMesh[Lods];
-                        Array.Copy(built.Built, (k - b0) * Lods, lodsK, 0, Lods);
-                        if (bake == null || !bake.Has(parts[k], keys[k])) rebuilt++;
-                        save.Add((MeshBake.PartKey(parts[k], keys[k]), lodsK));
-                        if (impostors[k] && set.Spans[k * Stride].Uvs > 0) Impostor(set, k);
-                    }
-                    set.Packs.Enqueue(Pack(set, b0 * Stride, (b0 + bn) * Stride));
+                    int b0 = held.Count;
+                    held.AddRange(built.Parts);
+                    for (int k = b0; k < held.Count; k++) if (impostors[k] && set.Spans[k * Stride].Uvs > 0) Impostor(set, k, held[k]);
+                    set.Packs.Enqueue(Pack(set, b0 * Stride, held.Count * Stride));
                 }
-                Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on builds, {loadS:F1} s loading bake of {baked}, {rebuilt} rebuilt), up to {most} batches ahead, {Environment.ProcessorCount} cores");
-                if (rebuilt > 0) Stabby.Viewer.MapFile.SaveMeshBake(MeshBake.Write(Stabby.Viewer.MapFile.MeshCodeKey() ?? bake?.Code ?? 0, save));
+                int rebuilt = held.FindAll(p => p.Built).Count;
+                Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on batches), {rebuilt} rebuilt, up to {most} batches ahead, {Environment.ProcessorCount} cores");
+                if (rebuilt > 0) Stabby.Viewer.MapFile.SaveMeshBake(code, held);
             }
             catch
             {
@@ -631,19 +605,10 @@ namespace Stabby.Game
             s.IndexCount = (s.Wide ? set.Wide.Length : set.Narrow.Length) - s.Index;
         }
 
-        static Vector3 Position(NativeArray<float> src, int o) => new Vector3(src[o], src[o + 1], src[o + 2]);
-
-        static void Impostor(MeshSet set, int k)
+        static void Impostor(MeshSet set, int k, PackedPart row)
         {
-            var l0 = set.Spans[k * Stride];
-            var src = set.Vertices.AsArray();
-            int f0 = Floats(l0.Uvs);
-            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
-            for (int v = 0; v < l0.VertexCount; v++) { var p = Position(src, l0.Vertex + v * f0); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
-            var c = (lo + hi) * 0.5f;
-            float r = 0;
-            for (int v = 0; v < l0.VertexCount; v++) r = Mathf.Max(r, (Position(src, l0.Vertex + v * f0) - c).magnitude);
-            float s = 2f * r * 1.02f;
+            var c = new Vector3(row.X, row.Y, row.Z);
+            float s = 2f * row.Reach * 1.02f;
             int slot = set.SlotCount++;
             set.Slots[k] = slot;
             var center = new Vector4(c.x, c.y, c.z, s);
@@ -652,7 +617,7 @@ namespace Stabby.Game
             b.Extents = math.max(b.Extents, new float3(0.5f * s, 0.5f * s, 0.5f * s));
             b.Center = c;
             set.Bounds[k] = b;
-            int f = Floats(2), at = k * Stride + Lods, quad = set.Vertices.Length;
+            int f = MeshBake.Floats(2), at = k * Stride + Lods, quad = set.Vertices.Length;
             set.Vertices.ResizeUninitialized(quad + 4 * f);
             var dst = set.Vertices.AsArray();
             for (int v = 0; v < 4; v++)
@@ -694,7 +659,7 @@ namespace Stabby.Game
                 if (s.Uvs < 0) continue;
                 pack.Add("Object " + i, new MeshPiece
                 {
-                    Id = i, Vertex = s.Vertex, VertexCount = s.VertexCount, Floats = Floats(s.Uvs), Index = s.Index, IndexCount = s.IndexCount, Attr = attr[s.Uvs], AttrCount = Layouts[s.Uvs].Length, Wide = s.Wide,
+                    Id = i, Vertex = s.Vertex, VertexCount = s.VertexCount, Floats = MeshBake.Floats(s.Uvs), Index = s.Index, IndexCount = s.IndexCount, Attr = attr[s.Uvs], AttrCount = Layouts[s.Uvs].Length, Wide = s.Wide,
                 });
             }
             return pack;
@@ -704,6 +669,7 @@ namespace Stabby.Game
         {
             int frames = ImpGrid * ImpGrid, cols = (int)math.ceil(math.sqrt(meshSet.SlotCount * frames));
             int cell = math.min(ImpCell, ImpAtlas / cols), size = cols * cell;
+            CountCells(meshSet.SlotCount, cell);
             float fill = (cell - 4f) / cell;
             impA = Target(size, "Stabby impostor albedo");
             impB = Target(size, "Stabby impostor normal");
@@ -856,6 +822,16 @@ namespace Stabby.Game
                 return r;
             }
             finally { ListPool.Return(placed); }
+        }
+
+        static int impSlots, impShrunk, impPixels;
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        static void CountCells(int slots, int cell)
+        {
+            impSlots = slots;
+            impShrunk = cell < ImpCell ? slots : 0;
+            impPixels = cell;
         }
 
         static int roadsLooked, roadsSkipped, roadsCoded;
@@ -1535,7 +1511,7 @@ namespace Stabby.Game
             if (!GameStatus.Live.ContainsKey("~objects view")) GameStatus.Live["~objects view"] = Status;
         }
 
-        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road";
+        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road; impostors {impSlots}, {impShrunk} of them shrunk from {ImpCell} to {impPixels} px a cell";
     }
 
     [BurstCompile]

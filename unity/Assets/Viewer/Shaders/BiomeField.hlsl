@@ -109,14 +109,16 @@ uint4 TmGroundCode(float code)
     return uint4(cc & 3, (cc >> 2) & 3, (cc >> 4) & 1, cc >> 5);
 }
 
-float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f)
+float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f, out bool warps)
 {
     float2 b = floor(p);
     f = p - b;
     int2 i0 = (int2)b;
     int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
-    return round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
-        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
+    uint4 v = (uint4)round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
+        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a)), k = v & 63;
+    warps = any(v & 64);
+    return k == 63 ? 255 : (float4)k;
 }
 
 float4 TmBilinear(float2 f) { return float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y); }
@@ -149,21 +151,22 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     float3 n4 = OrgLN2(wa, f4, 89.1, w4);
     float nd = 0.45 * w4 * n4.x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
     float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
-    float4 s = TmGroundTaps(p, sh, hi, f);
+    bool warps, wq;
+    float4 s = TmGroundTaps(p, sh, hi, f, warps);
     float roam = smoothstep(2.5, 5.5, hw);
-    [branch] if (!flat && roam > 0)
+    [branch] if (warps && !flat && roam > 0)
     {
         float cd = 40 * cu.x;
         float wn = TmGroundWarp(s, f);
         [unroll] for (int o = 0; o < 4; o++)
         {
-            float4 so = TmGroundTaps(p + cd * float2(o & 1 ? -1 : 1, o & 2 ? -1 : 1), sh, hi, fq);
+            float4 so = TmGroundTaps(p + cd * float2(o & 1 ? -1 : 1, o & 2 ? -1 : 1), sh, hi, fq, wq);
             wn = max(wn, TmGroundWarp(so, fq));
         }
         [branch] if (wn > 0)
         {
             float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(wa, f4, 67.1, 1).yz;
-            s = TmGroundTaps(p + roam * wn * sw * cu, sh, hi, f);
+            s = TmGroundTaps(p + roam * wn * sw * cu, sh, hi, f, wq);
         }
     }
     [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;
@@ -256,12 +259,9 @@ void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out
     _StabbyForest.GetDimensions(0, nx, ny, nm);
     int sh = (int)clamp(floor(log2(max(fp * _StabbyCoatUV.x * nx, 1))), 0, nm - 1);
     int2 hi = max(int2(nx, ny) >> sh, 1) - 1;
-    float2 p = TmCoatUV(wa) * (hi + 1) - 0.5, b = floor(p), f = p - b;
-    int2 i0 = (int2)b;
-    int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
-    float4 s = round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
-        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
-    float4 w = TmBorderWeights(f, s);
+    float2 f;
+    bool warps;
+    float4 s = TmGroundTaps(TmCoatUV(wa) * (hi + 1) - 0.5, sh, hi, f, warps), w = TmBorderWeights(f, s);
     int4 id = min((int4)s, 63);
     [unroll] for (int u = 0; u < 4; u++)
     {
