@@ -6,7 +6,7 @@ namespace Stabby.World
 {
     public sealed class FieldCaches
     {
-        public float[] BogPools, QuicksandPools;
+        public float[] BogPools, QuicksandPools, OasisPools;
         public RoadSegment[] Roads;
         public ObjectInstance[] Sites, Tolls, Barriers;
         public int[] SiteChunks;
@@ -28,6 +28,7 @@ namespace Stabby.World
             {
                 BogPools = BogPools(),
                 QuicksandPools = QuicksandPools(),
+                OasisPools = OasisPools(),
                 Roads = roads,
                 Sites = siteList.ToArray(),
                 SiteChunks = siteChunkOf,
@@ -100,6 +101,7 @@ namespace Stabby.World
             townPlans = c.Plans;
             lock (bogLock) bogPools = c.BogPools;
             if (c.QuicksandPools != null) lock (quicksandLock) quicksandPools = c.QuicksandPools;
+            if (c.OasisPools != null) lock (oasisLock) oasisPools = c.OasisPools;
             lock (roadLock)
             {
                 IndexSites(new List<ObjectInstance>(c.Sites), c.SiteChunks);
