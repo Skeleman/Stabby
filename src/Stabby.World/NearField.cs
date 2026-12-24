@@ -1092,7 +1092,7 @@ namespace Stabby.World
             {
                 float crest = Lerp2(Crest(c, ax, az), Crest(c, bx, az), Crest(c, ax, bz), Crest(c, bx, bz), tx, tz);
                 float steep = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * oa)) / cm;
-                float gate = Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, steep)), crest) * (1 + CrestTooth * crest);
+                float gate = Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, steep)) * Math.Min(1f, steep / Math.Max(slope, OutcropSlopeLo)), crest) * (1 + CrestTooth * crest);
                 if (gate > 0) fine += gate * Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
             }
             return fine;
@@ -1329,7 +1329,7 @@ namespace Stabby.World
             float grade = (float)Math.Sqrt(gxs * gxs + gzs * gzs) / c.CellMeters;
             if (grade <= WallGradeLo) return herm;
             float w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade);
-            float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, acc = 0;
+            float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, mean = 0, square = 0, lean = 0;
             for (int j = 0; j < 4; j++)
             {
                 float dz = j - 1 - tz, wz = Edge(dz);
@@ -1339,11 +1339,17 @@ namespace Stabby.World
                     float dx = i - 1 - tx, s = dx * ux + dz * uz, t = dz * ux - dx * uz;
                     float k = wz * Edge(dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
                     sum += k;
-                    acc += k * (h[j * 4 + i] - gxs * dx - gzs * dz);
+                    float rise = h[j * 4 + i] - h[5];
+                    mean += k * rise;
+                    square += k * rise * rise;
+                    lean += k * (gxs * dx + gzs * dz);
                 }
             }
             if (sum <= 1e-6f) return herm;
             w *= Math.Min(1f, sum / WallMinWeight);
+            mean /= sum;
+            float spread = (float)Math.Sqrt(Math.Max(0f, square / sum - mean * mean));
+            float fit = h[5] + mean + Math.Max(-spread, Math.Min(spread, -lean / sum));
             int rx = tx < 0.5f ? x0 : x0 + 1, rz = tz < 0.5f ? z0 : z0 + 1;
             float nx = gx - rx, nz = gz - rz, nd = nx * nx + nz * nz;
             if (nd < WallNodeR * WallNodeR)
@@ -1351,7 +1357,7 @@ namespace Stabby.World
                 int node = Clamp(rz, n) * n + Clamp(rx, n);
                 if (c.Height(node) < WaterQuery.SeaLevel || LakeLevel(c, node) > NoLake) w *= Grid.Smoothstep(0f, WallNodeR, (float)Math.Sqrt(nd));
             }
-            return herm + w * (acc / sum - herm);
+            return herm + w * (fit - herm);
         }
 
         static void Spline(float t, Span<float> value, Span<float> slope)
