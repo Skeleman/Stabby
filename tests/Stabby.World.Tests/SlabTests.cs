@@ -43,6 +43,19 @@ public class SlabTests
         var fill = tread;
         fill.Kind = FeatureEdit.Add;
         var worn = new EditArray { Items = [FeatureEdit.TrailPiece(0, 8, 25, 8, 1.2f, 0.3f, 57, 59, 0.4f), tread, fill] };
+        FeatureEdit[] Pair(FeatureEdit e)
+        {
+            var add = e;
+            add.Kind = FeatureEdit.Add;
+            return [e, add];
+        }
+        var road = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, W = 2.5f, D = 2, Bx = 8, By = 57.29f, Bz = 8 };
+        var (down, up) = (road, road);
+        (down.H, down.P, down.T, down.F, down.Ax, down.Ay, down.Az) = (1.72f, 80, 1.15f, 530, 13.62f, 55.74f, 13.62f);
+        (up.H, up.P, up.T, up.F, up.Ax, up.Ay, up.Az, up.Bx, up.By) = (1.88f, 81, 1.25f, 545, 8, 57.29f, 8, 19.25f, 58.53f);
+        var treads = new[] { (10.8f, 57.54f, 2.21f, 1.59f), (11.18f, 57.69f, 2.33f, 1.73f), (11.56f, 57.9f, 2.64f, 1.91f), (11.94f, 58.15f, 2.95f, 2.14f), (12.32f, 58.4f, 3.25f, 2.36f) }.Select(s =>
+            new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, F = FeatureEdit.PadTread << 8, R = 0.5f, W = 2.45f, H = s.Item3, T = s.Item4, Ax = s.Item1, Ay = s.Item2, Az = 8, Bx = s.Item1 + 0.2f, By = s.Item2, Bz = 8 }).ToArray();
+        var crossed = new EditArray { Items = [.. Pair(down), .. Pair(up), .. treads.SelectMany(Pair)] };
         const int rows = 80;
         Span<float> d = stackalloc float[rows], hole = stackalloc float[rows], low = stackalloc float[rows], k = stackalloc float[rows], sink = stackalloc float[rows];
         for (float x = -3; x < 28; x += 1.7f)
@@ -52,8 +65,16 @@ public class SlabTests
                 for (int t = 0; t < rows; t++) Assert.Equal(Features.Edit(edits, 58 - (t - 5), x, t - 5, z) > 0, d[t] > 0);
                 Features.EditColumn(worn, 58, 1, x, z, 1, -5, rows, d, hole, low, k, sink);
                 for (int t = 0; t < rows; t++) Assert.Equal(Features.Edit(worn, 58 - (t - 5), x, t - 5, z), d[t]);
+                Features.EditColumn(crossed, 57.36f, 1, x, z, 1, -5, rows, d, hole, low, k, sink);
+                for (int t = 0; t < rows; t++) Assert.Equal(Features.Edit(crossed, 57.36f - (t - 5), x, t - 5, z), d[t]);
             }
         Assert.True(Features.Edit(worn, 0.1f, 12, 57.9f, 8) > 0, "the groove wears a tread that lies on worn ground");
+        foreach (var t in treads)
+        {
+            float x = t.Ax + 0.1f, at = t.Ay;
+            Assert.True(Features.Edit(crossed, 57.36f - (at - 0.01f), x, at - 0.01f, 8) > 0, $"the tread at {x} lies below its level {at}");
+            Assert.True(Features.Edit(crossed, 57.36f - (at + 0.01f), x, at + 0.01f, 8) <= 0, $"the tread at {x} lies above its level {at}");
+        }
     }
 
     [Fact]

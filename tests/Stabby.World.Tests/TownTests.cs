@@ -421,6 +421,16 @@ public class TownTests
                 Assert.True(field.ChunkOf(o.Id) >= 0);
             }
         Assert.NotEmpty(ids);
+        int shared = 0;
+        foreach (int c in ids.Select(field.ChunkOf).Distinct())
+        {
+            foreach (var kind in field.Chunk(c % field.ChunksAcross, c / field.ChunksAcross).Where(o => ids.Contains(o.Id)).GroupBy(o => o.Def, o => ObjectIds.Town(o.Id)))
+            {
+                Assert.Equal(kind.Order(), kind);
+                if (kind.Distinct().Count() > 1) shared++;
+            }
+        }
+        Assert.True(shared > 0, "no chunk holds one kind of object from two towns");
         var lone = field.LoneAnchors().ToLookup(a => a.Chunk);
         var member = plans.SelectMany(p => p.Members).First(m => lone.Contains(field.ChunkOf(m.Id)) && ObjectDeltas.TryFind(field, m.Id, out _));
         Assert.True(ObjectDeltas.TryFind(field, member.Id, out var found));
