@@ -84,10 +84,16 @@ namespace Stabby.Game
         public BlobArray<RoadSegment> Roads;
         public BlobArray<ushort> RockBody;
         public BlobArray<byte> RockFormation;
-        public BlobArray<float> RockFractures;
+        public BlobArray<float> RockFractures, RockFalls;
+        public BlobArray<int> RockFallTiles;
         public ReliefWorld Rock;
         public bool Walls;
         public BlobArray<PoolRecord> Pools;
+
+        public unsafe RockData RockRead() => new RockData(
+            new ReadOnlySpan<ushort>(RockBody.GetUnsafePtr(), RockBody.Length), new ReadOnlySpan<byte>(RockFormation.GetUnsafePtr(), RockFormation.Length),
+            new ReadOnlySpan<float>(Offset.GetUnsafePtr(), Offset.Length), new ReadOnlySpan<float>(RockFractures.GetUnsafePtr(), RockFractures.Length),
+            new ReadOnlySpan<float>(RockFalls.GetUnsafePtr(), RockFalls.Length), new ReadOnlySpan<int>(RockFallTiles.GetUnsafePtr(), RockFallTiles.Length));
     }
 
     public struct Ground : IComponentData, IGroundHeight, IEditCells<GroundEdits>
@@ -195,17 +201,13 @@ namespace Stabby.Game
             public unsafe bool Wall(float x, float z, ref ReliefTile tile)
             {
                 ref var g = ref Blob.Value;
-                return g.RockBody.Length > 0 && RockRelief.Under(new NearColumns<NearCells> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, g.Rock,
-                    new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length), new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length),
-                    new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length), new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length), ref tile);
+                return g.RockBody.Length > 0 && RockRelief.Under(new NearColumns<NearCells> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, g.Rock, g.RockRead(), ref tile);
             }
 
             public unsafe bool Rock(float x, float z, ref ReliefTile tile)
             {
                 ref var g = ref Blob.Value;
-                return g.RockBody.Length > 0 && RockRelief.Read(new NearColumns<NearCells> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, g.Rock,
-                    new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length), new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length),
-                    new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length), new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length), ref tile);
+                return g.RockBody.Length > 0 && RockRelief.Read(new NearColumns<NearCells> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, g.Rock, g.RockRead(), ref tile);
             }
         }
 
@@ -315,6 +317,8 @@ namespace Stabby.Game
             var fractures = RockDescriptor.Fractures(w.Materials?.Geology);
             var rt = b.Allocate(ref root.RockFractures, fractures.Length);
             for (int i = 0; i < fractures.Length; i++) rt[i] = fractures[i];
+            Store(ref b, ref root.RockFalls, rd.RockFalls ?? Array.Empty<float>());
+            Store(ref b, ref root.RockFallTiles, rd.RockFallTiles ?? Array.Empty<int>());
             root.Rock = ReliefWorld.Of(w, side);
             root.Walls = ReliefSwitch.StepM > 0f;
             return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Water = water, Pools = g.Pools, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };

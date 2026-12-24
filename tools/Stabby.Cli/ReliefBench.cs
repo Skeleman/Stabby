@@ -40,6 +40,8 @@ static partial class ReliefBench
         public ushort[] Body = null!;
         public byte[] Formation = null!;
         public float[] Offsets = null!, Fractures = null!;
+        public DetailArrays Arrays = null!;
+        public RockData Rock => Arrays.Rock(Fractures);
         public float WorldM;
     }
 
@@ -53,6 +55,7 @@ static partial class ReliefBench
             Detail = new TerrainDetail(w),
             Grid = new EditGrid(w.Bake.Ground.Edits, worldM),
             Rw = ReliefWorld.Of(w, side),
+            Arrays = d,
             Body = d.RockBody,
             Formation = d.RockFormation,
             Offsets = d.Offsets,
@@ -64,7 +67,7 @@ static partial class ReliefBench
     static FeatureEdit[] Relief(Setup u, Cache cols, float s, int x0, int z0, int cells)
     {
         var into = new FeatureEdit[4096];
-        int n = RockRelief.Chunk(cols, s, x0, z0, cells, u.Rw, u.Body, u.Formation, u.Offsets, u.Fractures, into);
+        int n = RockRelief.Chunk(cols, s, x0, z0, cells, u.Rw, u.Rock, into);
         return into.Take(n).ToArray();
     }
 
@@ -88,7 +91,7 @@ static partial class ReliefBench
         var after = new EditArray { Items = relief.Concat(meshed).ToArray() };
         var t = new Timed { Level = level, Relief = relief.Length, Base = meshed.Count, X0 = x0, Z0 = z0 };
         var into = new FeatureEdit[4096];
-        t.MsList = Best(reps, () => RockRelief.Chunk(cols, s, c.X0 - 1, c.Z0 - 1, c.Cells + 2, u.Rw, u.Body, u.Formation, u.Offsets, u.Fractures, into), out _);
+        t.MsList = Best(reps, () => RockRelief.Chunk(cols, s, c.X0 - 1, c.Z0 - 1, c.Cells + 2, u.Rw, u.Rock, into), out _);
         t.MsBefore = Best(reps, () => { var f = new NetsBuffers(); if (before.Count > 0) SurfaceNets.Edited(cols, before, c, ref f); else SurfaceNets.Heightfield(cols, c, ref f); return f.Verts.Count / 6; }, out t.VertsBefore);
         t.MsAfter = Best(reps, () => { var f = new NetsBuffers(); if (after.Count > 0) SurfaceNets.Edited(cols, after, c, ref f); else SurfaceNets.Heightfield(cols, c, ref f); return f.Verts.Count / 6; }, out t.VertsAfter);
         return t;
@@ -163,8 +166,8 @@ static partial class ReliefBench
                     steep = Features.Slope(w.Height[k * n + i + 1], w.Height[k * n + i - 1], w.Height[(k + 1) * n + i], w.Height[(k - 1) * n + i], w.Config.CellMeters) >= RockRelief.GateLo;
             if (steep) { occupied++; steepT[t] = true; }
         }
-        long bytes = (long)u.Body.Length * 2 + u.Formation.Length + u.Fractures.Length * 4;
-        say($"descriptor {side}x{side} texel {u.Rw.TexelM:F1} m: body u16 {u.Body.Length * 2} B, formation u8 {u.Formation.Length} B, fracture table {u.Fractures.Length * 4} B, total {bytes} B; rock texels {100.0 * rock / (side * side):F1}%, steep rock texels {100.0 * occupied / (side * side):F1}%; max body id {u.Body.Max()}");
+        long bytes = (long)u.Body.Length * 2 + u.Formation.Length + u.Fractures.Length * 4 + u.Arrays.RockFalls.Length * 4L + u.Arrays.RockFallTiles.Length * 4L;
+        say($"descriptor {side}x{side} texel {u.Rw.TexelM:F1} m: body u16 {u.Body.Length * 2} B, formation u8 {u.Formation.Length} B, fracture table {u.Fractures.Length * 4} B, {u.Arrays.RockFalls.Length / RockFalls.Floats} falls {u.Arrays.RockFalls.Length * 4} B, fall tiles {u.Arrays.RockFallTiles.Length * 4} B, total {bytes} B; rock texels {100.0 * rock / (side * side):F1}%, steep rock texels {100.0 * occupied / (side * side):F1}%; max body id {u.Body.Max()}");
 
         if (!Hit(w, u, pose, out float hx, out float hy, out float hz, out float ttx, out float ttz, out float nx, out float nz)) { say("pose ray hits nothing"); return; }
         say($"wall base {hx:F0},{hy:F0},{hz:F0}");
@@ -272,7 +275,7 @@ static partial class ReliefBench
         int i0 = (int)Math.Floor(hx - half), k0 = (int)Math.Floor(hz - half), cells = (int)(2 * half);
         var cols = Cache.Over(new DetailColumns { Detail = u.Detail, StepM = 1f }, i0 - 3, k0 - 3, cells + 7);
         var into = new FeatureEdit[65536];
-        int count = RockRelief.Chunk(cols, 1f, i0, k0, cells, u.Rw, u.Body, u.Formation, u.Offsets, u.Fractures, into);
+        int count = RockRelief.Chunk(cols, 1f, i0, k0, cells, u.Rw, u.Rock, into);
         var relief = into.Take(count).ToArray();
         var grid = new EditGrid(relief.Concat(w.Bake.Ground.Edits).ToArray(), u.WorldM);
         var full = new DetailGround { Detail = u.Detail };
