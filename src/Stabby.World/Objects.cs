@@ -11,6 +11,19 @@ namespace Stabby.World
         public ulong Id;
     }
 
+    public readonly struct FineEye
+    {
+        public readonly float X, Z, Scale;
+
+        public FineEye(float x, float z, float scale) { X = x; Z = z; Scale = scale; }
+
+        public bool Stale(in FineEye now, float reach)
+        {
+            float dx = now.X - X, dz = now.Z - Z;
+            return (float)Math.Sqrt(dx * dx + dz * dz) + reach * Math.Max(0f, now.Scale - Scale) > 0.5f * ObjectField.FineSlackShare * reach;
+        }
+    }
+
     public static class ObjectIds
     {
         public const int ChunkBits = 16, KeyBits = 14, OrdinalBits = 32;
@@ -422,6 +435,17 @@ namespace Stabby.World
         public float FineReach => fineReach;
         public int FineSubs => fineSubs;
         public bool Fine(int def) => fine[def];
+        public float FineSlack => FineSlackShare * fineReach;
+        public float FineLimit(in FineEye eye, float reach) => reach * eye.Scale + FineSlack;
+        public bool FineHeld(in FineEye eye, int def, float x0, float z0, float size) => BoxDistance(x0, z0, size, eye.X, eye.Z) <= FineLimit(eye, spawnReach[def]);
+
+        public float SpawnTile(int def, float reach, float least)
+        {
+            float t = fine[def] ? ChunkMeters / fineSubs : ChunkMeters;
+            while (t > reach / 3f && t * 0.5f >= least) t *= 0.5f;
+            return t;
+        }
+
         public float ChunkMeters => WorldChunks.Size * cm;
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
         public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);

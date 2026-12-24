@@ -91,7 +91,6 @@ namespace Stabby.Game.Editor
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye));
             for (var w = ShowHour(WaterLightsHour, 0f); w.MoveNext();) yield return null;
             for (var w = Settle(360); w.MoveNext();) yield return null;
-            for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
             var stateQuery = em.CreateEntityQuery(typeof(LightBudgetState));
             for (int k = 0; k < 600 && stateQuery.IsEmpty; k++) yield return null;
             if (stateQuery.IsEmpty) { GameStatus.Failure = "waterlights: LightPresenterSystem never created the budget"; yield break; }

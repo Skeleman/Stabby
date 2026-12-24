@@ -73,8 +73,7 @@ namespace Stabby.Game.Editor
                 else if (v == 2) aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 1);
                 else { for (var w = SkyView(cam, null, lines, peak, SheetHour, SlotMoon, name, false, 90f, 0.12f); w.MoveNext();) yield return null; }
                 if (!aimed) { lines.Add($"shadowsheet {name}: no view"); continue; }
-                if (v < 3) for (var w = Settle(240); w.MoveNext();) yield return null;
-                for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
+                for (var w = Settle(v < 3 ? 240 : 0); w.MoveNext();) yield return null;
                 var b = ReadSheetShadow(asset);
                 float near = shadowView.Near;
                 for (int i = 0; i < SheetVariants.Length; i++)

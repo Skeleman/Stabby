@@ -24,6 +24,14 @@ namespace Stabby.Game.Editor
             GameStatus.Failure = $"{what} ran without a pinned time of day and moon phase; set {DayNightSystem.HourVariable} and {DayNightSystem.PhaseVariable}, or DayNightSystem.PinnedHour and PinnedPhase";
         }
 
+        static bool RequireOpenEye(Camera cam, string name)
+        {
+            string blocked = FindGround(out var ground) ? ViewPose.Blocked(ground, cam.transform.position) : null;
+            if (blocked == null) return true;
+            GameStatus.Failure ??= $"capture {name}: {blocked}";
+            return false;
+        }
+
         static System.Collections.IEnumerator ShowHour(float hour, float phase = Stabby.World.SkyDef.FullMoon)
         {
             DayNightSystem.PinnedHour = hour;
