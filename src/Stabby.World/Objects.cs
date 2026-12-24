@@ -457,7 +457,7 @@ namespace Stabby.World
         public float ChunkMeters => objectTile * cm;
         public float SpawnTileLeast => 0.5f * rcm;
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
-        public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);
+        public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, footprint[o.Def], o, list);
         public void LushOf(ObjectInstance o, List<ObjectColumn> list) => AddLush(lib, shapes, o, list);
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);
 
@@ -1243,10 +1243,40 @@ namespace Stabby.World
                 if (lib.PartSolid(def, def.Parts[pi])) AddPart(lib, shapes, o, pi, list, false);
         }
 
-        public static void AddContacts(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, List<ObjectColumn> list)
+        public static void AddContacts(ObjectLibrary lib, PartShapes shapes, float footprint, ObjectInstance o, List<ObjectColumn> list)
         {
             var def = lib.Objects[o.Def];
-            for (int pi = 0; pi < def.Parts.Count; pi++) AddPart(lib, shapes, o, pi, list, true);
+            for (int pi = 0; pi < def.Parts.Count; pi++)
+            {
+                int k = list.Count;
+                AddPart(lib, shapes, o, pi, list, true);
+                if (def.Parts[pi].Shape != ObjectPart.Rock) continue;
+                while (k < list.Count)
+                {
+                    var c = RockOutline(def.Placement, footprint, o, list[k]);
+                    if (c.R > 0f) list[k++] = c;
+                    else list.RemoveAt(k);
+                }
+            }
+        }
+
+        const float RockWaist = 0.3f;
+
+        public static ObjectColumn RockOutline(ObjectPlacement pl, float footprint, ObjectInstance o, ObjectColumn c)
+        {
+            Rotate(o, 0, 1, 0, out float ux, out float uy, out float uz);
+            float tall = c.Top - c.Bottom, half = (1f - RockWaist) * tall;
+            if (uy < 0.3f || half <= 0f) return c;
+            ux /= uy;
+            uz /= uy;
+            float align = pl.AlignToSlope, sx = align > 0f ? -ux / align : 0f, sz = align > 0f ? -uz / align : 0f;
+            float ground = o.Y + pl.Sink * o.Size + (float)Math.Sqrt(sx * sx + sz * sz) * footprint * o.Size * 0.5f * (1f - align) + sx * (c.X - o.X) + sz * (c.Z - o.Z);
+            float a = Math.Max(-RockWaist / (1f - RockWaist), (ground - c.Bottom - RockWaist * tall) / half);
+            float bx = (sx + ux) * c.R / half, bz = (sz + uz) * c.R / half, q = 1f + bx * bx + bz * bz;
+            c.X -= c.R * a * bx / q;
+            c.Z -= c.R * a * bz / q;
+            c.R *= (float)Math.Sqrt(Math.Max(0f, 1f - a * a / q));
+            return c;
         }
 
         public const float ContactReach = 0.35f, ContactReachPerM = 0.1f;
@@ -1449,7 +1479,7 @@ namespace Stabby.World
                 else
                 {
                     Rotate(o, p.OffsetX * o.Size, p.OffsetY * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    float rad = ObjectPart.IsFoliage(p.Shape) ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size : 0.5f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size * 0.85f;
+                    float rad = ObjectPart.IsFoliage(p.Shape) ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size : 0.5f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size * (contact ? 1f : 0.85f);
                     Rotate(o, 0, 1, 0, out _, out float up, out _);
                     float foot = cy + o.Y;
                     list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = up < 0 ? foot - tall : foot, Top = up < 0 ? foot : foot + tall });

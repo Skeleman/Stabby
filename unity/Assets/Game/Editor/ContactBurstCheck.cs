@@ -347,13 +347,12 @@ namespace Stabby.Game.Editor
                         if (gone.Contains(o.Id)) continue;
                         columnList.Clear();
                         field.ContactsOf(o, columnList);
-                        bool built = field.Library.Objects[o.Def].Kind == ObjectLibrary.Structure;
                         float foot = ObjectField.StampFoot(field.Library, o);
                         foreach (var c in columnList)
                         {
                             int sides = ObjectField.StampSides(field.Library, o, c);
-                            if ((sides & ObjectField.StampFloor) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, Math.Max(c.R, foot), built, ObjectField.StampChannel(field.Library, o, c)); count++; }
-                            if ((sides & ObjectField.StampCeiling) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, c.R, false, 3); count++; }
+                            if ((sides & ObjectField.StampFloor) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, Math.Max(c.R, foot), ObjectField.StampChannel(field.Library, o, c)); count++; }
+                            if ((sides & ObjectField.StampCeiling) != 0) { Stamp(data, x0, z0, texelM, c.X, c.Z, c.R, 3); count++; }
                         }
                         lushList.Clear();
                         field.LushOf(o, lushList);
@@ -363,10 +362,10 @@ namespace Stabby.Game.Editor
             return count;
         }
 
-        static void Stamp(byte[] data, float x0, float z0, float texelM, float x, float z, float r, bool built, int channel)
+        static void Stamp(byte[] data, float x0, float z0, float texelM, float x, float z, float r, int channel)
         {
-            float pad = built ? Mathf.Clamp(0.25f + 0.35f * r, 0.25f, 0.9f) : Mathf.Clamp(0.12f + 0.12f * r, 0.12f, 0.35f);
-            float outer = r + pad, soft = pad + (built ? 0.3f : 0.25f) * r;
+            float pad = Mathf.Min(Mathf.Min(0.12f + r, 0.25f + 0.35f * r), 0.9f);
+            float outer = r + pad, soft = pad + 0.3f * r;
             int ia = Math.Max(0, (int)((x - outer - x0) / texelM)), ib = Math.Min(Res - 1, (int)((x + outer - x0) / texelM) + 1);
             int ja = Math.Max(0, (int)((z - outer - z0) / texelM)), jb = Math.Min(Res - 1, (int)((z + outer - z0) / texelM) + 1);
             for (int j = ja; j <= jb; j++)

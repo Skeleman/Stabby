@@ -16,7 +16,8 @@ float FieldShare(float cover)
 float3 ContactTint(float3 g, float ice)
 {
     float l = dot(g, Luma);
-    return max(0, lerp(l.xxx, g, 1.2)) * lerp(0.36, 0.82, ice);
+    float coat = saturate(4 * (g.g - max(g.r, g.b)) / max(l, 1e-4));
+    return lerp(max(0, lerp(l.xxx, g, 1.2)), l / dot(TmSoilRgb, Luma) * TmSoilRgb, coat) * lerp(0.36, 0.82, ice);
 }
 
 float3 ContactTint(float3 g)
