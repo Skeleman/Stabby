@@ -47,5 +47,19 @@ public class TollHouseTests
         foreach (var (id, shape) in new[] { ("toll-house", ObjectPart.TollHouse), ("barrier-pole", ObjectPart.BarrierPole) })
             for (int v = 0; v < Structures.Styles; v++)
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
+        PlayBuildsTollsWithoutAGenerationStage(pin);
+    }
+
+    static void PlayBuildsTollsWithoutAGenerationStage(TestWorlds.Placed pin)
+    {
+        var w = WorldFile.Read(WorldFile.Write(pin.W), TestWorlds.Biomes, pin.W.Materials);
+        (w.Objects, w.Caves) = (pin.W.Objects, pin.W.Caves);
+        w.SketchOnDemand(true);
+        var detail = new TerrainDetail(w, pin.Detail.Arrays);
+        w.Shed();
+        var play = new ObjectField(w, detail, pin.Edits, w.Objects, pin.Sites).Adopt(pin.Field.CachesWithoutChunks());
+        Assert.Empty(GenerationOnly.Measure(() => play.TollBarriers()));
+        Assert.Equal(pin.Field.TollHouses(), play.TollHouses());
+        Assert.Equal(pin.Field.TollBarriers(), play.TollBarriers());
     }
 }
