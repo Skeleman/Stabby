@@ -1313,7 +1313,7 @@ namespace Stabby.Game
         {
             var b = Tree.Box(key);
             float d = math.max(1f, math.distance(Eye, math.clamp(Eye, b.Min, b.Max)));
-            return Offscreen(b) ? d * OffscreenScale : d;
+            return Tree.Level(key) > 0 && Offscreen(b) ? d * OffscreenScale : d;
         }
 
         bool Offscreen(AABB b)

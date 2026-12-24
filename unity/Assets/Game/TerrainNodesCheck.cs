@@ -242,7 +242,7 @@ namespace Stabby.Game
                 for (int k = 0; k < map.Length; k++)
                 {
                     int x = k % side, z = k / side;
-                    bool fine = marks.Contains(k) && flat.Distance(k, eye) * ((x + 1) * size < eye.x ? TerrainSelectJob.OffscreenScale : 1) < reach;
+                    bool fine = marks.Contains(k) && flat.Distance(k, eye) < reach;
                     if (fine != map[k] < 0) return $"{at}: node {x},{z} at level {map[k]}";
                     if (eye.x == far.x && map[k] != unmarked[k]) return $"{at}: a mark moves node {x},{z} from level {unmarked[k]} to {map[k]}";
                     for (int q = 0; q < 4; q++)
