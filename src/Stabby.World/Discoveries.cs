@@ -54,9 +54,16 @@ namespace Stabby.World
             lock (discoveryLock)
             {
                 if (discoveries != null) return discoveries;
+                Fallbacks.Enter("finds");
+                Fallbacks.Enter("finds/field list");
                 var list = FieldList();
+                Fallbacks.Exit("finds/field list", list.Count);
+                Fallbacks.Enter("finds/towns");
                 _ = Towns;
+                Fallbacks.Exit("finds/towns");
+                Fallbacks.Enter("finds/woods");
                 Woods(0, 0);
+                Fallbacks.Exit("finds/woods");
                 var defs = new List<int>();
                 for (int pass = 0; pass < 2; pass++)
                     for (int d = 0; d < lib.Objects.Count; d++)
@@ -64,8 +71,11 @@ namespace Stabby.World
                         int kind = lib.Objects[d].Placement.Discovery;
                         if (kind > 0 && !Pooled(kind) && !NaturalFind(kind) && (kind == LoneInn) == (pass == 0)) defs.Add(d);
                     }
+                Fallbacks.Enter("finds/place", list.Count);
                 PlaceDiscoveries(defs, list);
+                Fallbacks.Exit("finds/place", list.Count);
                 builtSites = null;
+                Fallbacks.Exit("finds", list.Count);
                 return discoveries = list.ToArray();
             }
         }
@@ -1168,16 +1178,22 @@ namespace Stabby.World
         {
             int ordinal = 0, site = 0;
             bool lone = lib.Objects[d].Placement.Discovery == LoneInn;
-            foreach (var o in builder.Finds())
+            var scan = builder.Finds();
+            Fallbacks.Add(Fallbacks.FindEmits);
+            Fallbacks.Add(Fallbacks.FindScanned, scan.Length);
+            Fallbacks.Begin(Fallbacks.FindTicks);
+            foreach (var o in scan)
             {
                 if (o.Def != d) continue;
                 int at = site++;
                 if (o.X < x0 || o.Z < z0 || o.X >= x0 + sx || o.Z >= z0 + sz) continue;
+                Fallbacks.Add(Fallbacks.FindKept);
                 var s = o;
                 ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++), id = lone ? LoneId(d, at, 0) : 0;
                 s.Id = id != 0 ? id : scatter;
                 list.Add(s);
             }
+            Fallbacks.End(Fallbacks.FindTicks);
         }
 
         public float SiteRadius(ObjectInstance s)

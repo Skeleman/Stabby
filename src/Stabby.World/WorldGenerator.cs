@@ -250,6 +250,7 @@ namespace Stabby.World
         public static GeneratedWorld Generate(WorldConfig c, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, WorldSketch sketch = null, Action<string> stage = null, ObjectLibrary objects = null, CaveLibrary caves = null, ErosionLedger ledger = null)
         {
             GenerationOnly.Ran("WorldGenerator.Generate");
+            Fallbacks.Staged(ref stage);
             sketch = sketch ?? WorldSketch.Generate(c);
             stage?.Invoke("sketch");
             var sea = Erosion.SeaOf(sketch.Land);

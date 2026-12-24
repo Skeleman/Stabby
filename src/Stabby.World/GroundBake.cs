@@ -43,18 +43,40 @@ namespace Stabby.World
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
         {
             GenerationOnly.Ran("GroundBake.Run");
+            Fallbacks.Enter("bake/terrain detail");
             detail = new TerrainDetail(w);
+            Fallbacks.Exit("bake/terrain detail");
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
+            Fallbacks.Enter("bake/rock blocks and wall detail");
             detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);
             detail.Arrays.Wall = WallDetail.Field(w, out _);
+            Fallbacks.Exit("bake/rock blocks and wall detail");
+            Fallbacks.Enter("bake/shore cells");
+            var shore = w.ShoreCells();
+            Fallbacks.Exit("bake/shore cells");
+            Fallbacks.Enter("bake/cave brooks");
+            var brooks = CaveBrooks.Build(w, detail, edits, caves);
+            Fallbacks.Exit("bake/cave brooks");
+            Fallbacks.Enter("bake/npc sites");
+            var sites = Stabby.World.NpcSites.Build(w, detail, edits, caves);
+            Fallbacks.Exit("bake/npc sites");
+            Fallbacks.Enter("bake/interiors");
+            var interiors = w.Objects != null ? Structures.Templates(w.Objects) : Array.Empty<InteriorTemplate>();
+            Fallbacks.Exit("bake/interiors", interiors.Length);
             var bake = new GroundBake
             {
-                Key = key, Detail = detail.Arrays, Shore = w.ShoreCells(), Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
-                Brooks = CaveBrooks.Build(w, detail, edits, caves),
-                NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
-                Interiors = w.Objects != null ? Structures.Templates(w.Objects) : Array.Empty<InteriorTemplate>(),
+                Key = key, Detail = detail.Arrays, Shore = shore, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
+                Brooks = brooks,
+                NpcSites = sites,
+                Interiors = interiors,
             };
-            if (caches && w.Objects != null && w.Biome != null) bake.Field = live.Fresh(edits, discoveries).Caches(every, spawnX, spawnZ);
+            if (caches && w.Objects != null && w.Biome != null)
+            {
+                Fallbacks.Enter("bake/fresh field");
+                var fresh = live.Fresh(edits, discoveries);
+                Fallbacks.Exit("bake/fresh field");
+                bake.Field = fresh.Caches(every, spawnX, spawnZ);
+            }
             return bake;
         }
 

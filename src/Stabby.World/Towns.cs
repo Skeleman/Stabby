@@ -221,12 +221,15 @@ namespace Stabby.World
             lock (townLock)
             {
                 if (townPlans != null) return townPlans;
+                Fallbacks.Enter("towns");
                 var plans = new List<TownPlan>();
                 var byChunk = new Dictionary<int, List<ObjectInstance>>();
                 float span = WorldChunks.Size * cm;
                 if (lib.Towns.Count > 0)
                 {
+                    Fallbacks.Enter("towns/landmarks");
                     var marks = LandmarkTowns();
+                    Fallbacks.Exit("towns/landmarks", marks.Count);
                     ulong root = Rng.Stream(w.Config.Seed, "towns").NextU64(), laneRoot = Rng.Stream(w.Config.Seed, "town-lanes").NextU64();
                     var hub = new int[marks.Count];
                     var order = new List<(int q, int k)>();
@@ -249,16 +252,26 @@ namespace Stabby.World
                     foreach (var (_, k) in order)
                     {
                         TownPlan Sited(float slope) => PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans, slope);
+                        Fallbacks.Enter("towns/site");
                         float slope = TerraceSlope(k);
                         var plan = Sited(slope);
                         if (plan == null && slope > 0f) plan = Sited(0f);
+                        Fallbacks.Exit("towns/site");
                         if (plan == null) continue;
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
+                        Fallbacks.Enter("towns/districts");
                         TownDistricts(plan);
+                        Fallbacks.Exit("towns/districts");
+                        Fallbacks.Enter("towns/works");
                         TownWorks(plan, plans);
+                        Fallbacks.Exit("towns/works");
+                        Fallbacks.Enter("towns/gardens");
                         TownGardens(plan);
+                        Fallbacks.Exit("towns/gardens");
+                        Fallbacks.Enter("towns/anchors");
                         TownAnchors.Assign(plan, lib);
+                        Fallbacks.Exit("towns/anchors");
                         plans.Add(plan);
                         foreach (var o in Concat(plan.Members, plan.Works))
                         {
@@ -271,6 +284,7 @@ namespace Stabby.World
                 townChunks = byChunk;
                 RankPeoples(plans);
                 plans.Sort((a, b) => a.Landmark.CompareTo(b.Landmark));
+                Fallbacks.Exit("towns", plans.Count);
                 return townPlans = plans.ToArray();
             }
         }
@@ -549,6 +563,7 @@ namespace Stabby.World
                     float score = TownScore(t, at[k].x, at[k].z, radius, placed, slope);
                     if (score < float.MaxValue) spots.Add((k >= offsets.Count ? score - WellPullM : score, k));
                 }
+                Fallbacks.Add(Fallbacks.TownScored, at.Count);
                 spots.Sort((a, b) => a.score != b.score ? a.score.CompareTo(b.score) : a.k.CompareTo(b.k));
                 TownPlan best = null;
                 int tried = 0;
@@ -567,6 +582,9 @@ namespace Stabby.World
                     if (plan == null) continue;
                     if (Fits(plan) && Fits(Settle(plan))) best = plan;
                 }
+                Fallbacks.Add(Fallbacks.TownLaid, tried);
+                Fallbacks.Add(Fallbacks.TownSpots, best == null && tried >= TownSpots);
+                Fallbacks.Add(Fallbacks.TownTries, best == null && tried < TownSpots);
                 if (best == null) continue;
                 float px = best.X, pz = best.Z;
                 best = Rowed(best, draw => { var rows = LayTown(ti, t, landmark, layout, px, pz, radius, hub, rng, lanes, draw); return rows != null && Fits(rows) ? Settle(rows) : rows; }, Fits);
