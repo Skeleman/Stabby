@@ -16,6 +16,9 @@ public class FineGridTests
         {
             var fine = Mini.Fine.Ground(seed);
             Assert.False(fine.Authored || Blocks.Clusters(fine.Config.CellMeters), "the wall check compares nothing on a world erosion did not make at fine cells");
+            int sketched = fine.Sketch.Land.Count(l => l), land = 0;
+            for (int i = 0; i < fine.Height.Length; i++) if (!fine.Sea[i]) land++;
+            Assert.True(land * 10 >= sketched, $"seed {seed}: erosion left {land} of {sketched} sketched land cells, so the placement check reads empty sea");
             Assert.Empty(WorldChecks.Run(fine, WorldChecks.Unplaced, null));
         }
         foreach (var m in new[] { Mini.Cliffs, Mini.FineCliffs }) Assert.Empty(WorldChecks.Run(m.Ground(1), WorldChecks.Unplaced, null));

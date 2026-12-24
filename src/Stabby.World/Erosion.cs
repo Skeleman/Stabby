@@ -91,6 +91,7 @@ namespace Stabby.World
         }
 
         const int LeastStageCells = 16;
+        const float LeastUnits = 4f;
 
         public static List<(int F, int Steps)> Plan(WorldConfig c)
         {
@@ -101,7 +102,7 @@ namespace Stabby.World
                 var stage = c.ErosionStages[k];
                 int f = k == c.ErosionStages.Length - 1 ? 1 : Math.Max(1, (int)Math.Round(stage.CellM / c.CellMeters)), at = plan.Count - 1;
                 if (at >= 0) f = Math.Min(f, plan[at].F);
-                while (f > 1 && (n % f != 0 || n / f < LeastStageCells || at >= 0 && plan[at].F % f != 0)) f--;
+                while (f > 1 && (n % f != 0 || n / f < LeastStageCells || n * c.CellMeters < LeastUnits * Blocks.UnitM(c.CellMeters * f) || at >= 0 && plan[at].F % f != 0)) f--;
                 if (at >= 0 && plan[at].F == f) plan[at] = (f, plan[at].Steps + c.StepsIn(stage.Years));
                 else plan.Add((f, c.StepsIn(stage.Years)));
             }

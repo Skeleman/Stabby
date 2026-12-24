@@ -99,6 +99,7 @@ namespace Stabby.World
         public int Count(bool parents) => side[parents ? 1 : 0] * side[parents ? 1 : 0];
 
         public static bool Clusters(float cellM) => cellM > CoarsestCellM;
+        public static float UnitM(float cellM) => Clusters(cellM) ? SpacingM * ParentScale : SpacingM;
 
         public float Hard(int block)
         {
