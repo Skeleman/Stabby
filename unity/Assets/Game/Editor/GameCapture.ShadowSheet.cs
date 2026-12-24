@@ -56,6 +56,7 @@ namespace Stabby.Game.Editor
             foreach (var w in Unity.Entities.World.All)
                 if (w.Name == GameSettings.ViewClient) shadowView = w.GetExistingSystemManaged<ShadowViewSystem>();
             if (shadowView == null) { GameStatus.Lines["~shadowsheet"] = GameStatus.Failure = "shadowsheet: no shadow view system"; yield break; }
+            DetailView.ToolLines = BudgetH;
             cam.fieldOfView = 60f;
             PrecipSystem.PinnedPrecip = 0f;
             PrecipSystem.PinnedCover = 0.45f;
@@ -106,6 +107,7 @@ namespace Stabby.Game.Editor
                 lines.Add($"shadowsheet {name} {BudgetH}p median of {SheetRounds} interleaved rounds after a warm-up: {string.Join(", ", parts)}; current dist {b.Distance:F0} m, {b.Count} cascades, splits4 {b.Split4.x:F4},{b.Split4.y:F4},{b.Split4.z:F4}, res {b.Res}, near {near:F1} m, eye {p.x:F0},{p.y:F0},{p.z:F0}");
                 GameStatus.Lines["~shadowsheet"] = string.Join("\n", lines);
             }
+            DetailView.ToolLines = ShotLines;
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
             GameStatus.Lines["~shadowsheet"] = string.Join("\n", lines);
