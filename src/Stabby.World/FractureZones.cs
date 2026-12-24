@@ -107,17 +107,21 @@ namespace Stabby.World
 
         public float Lean(FormationDef form) => leans.TryGetValue(form, out float lean) ? lean : 0f;
 
-        public float Slide(FormationDef form, int body, float fallX, float fallZ)
+        public float Slide(FormationDef form, int body, float fallX, float fallZ, out float dipX, out float dipZ)
         {
             float reach = SlideCos * (float)Math.Sqrt(fallX * fallX + fallZ * fallZ), flattest = 0f;
+            dipX = dipZ = 0f;
             if (reach <= 0f) return 0f;
             int sets = Math.Min(RockRelief.MostSets, form.Fractures.Count);
             for (int k = 0; k < sets; k++)
             {
                 if (form.Fractures[k].Gentle) continue;
                 var set = joints.Set(body, form.Fractures[k], k);
-                float lean = Math.Abs(set.Lean), toward = set.Lean < 0f ? fallX * set.Z - fallZ * set.X : fallZ * set.X - fallX * set.Z;
-                if (toward >= reach && lean > flattest) flattest = lean;
+                float lean = Math.Abs(set.Lean), side = set.Lean < 0f ? 1f : -1f;
+                if (lean <= flattest || side * (fallX * set.Z - fallZ * set.X) < reach) continue;
+                flattest = lean;
+                dipX = side * set.Z;
+                dipZ = -side * set.X;
             }
             return flattest > 0f ? 1f / flattest : 0f;
         }

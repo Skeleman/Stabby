@@ -135,14 +135,21 @@ public class ErosionClimateTests
                 var before = (float[])h.Clone();
                 var fail = new BlockFailure(c, rock, new bool[n * n], slope, new bool[n * n], new float[n * n]);
                 double sunk = fail.Walls(h, flux, fall, null), cut = 0, carried = 0;
+                int sx = dipX > 0 ? 1 : -1, sz = dipZ > 0 ? 1 : -1;
+                float under = 0, rest = 0, ax = Math.Abs(dipX), az = Math.Abs(dipZ), far = Math.Max(ax, az);
                 for (int i = 0; i < n * n; i++)
                 {
                     carried += flux[i];
+                    if (before[i] == h[i]) continue;
                     cut += (before[i] - h[i]) * Cell * Cell;
+                    float foot = h[ax >= az ? i + sx : i + sz * n];
+                    foot += Math.Min(ax, az) / far * (h[i + sz * n + sx] - foot);
+                    under = Math.Max(under, low + grade * Cell * ((at % n - i % n) * dipX + (at / n - i / n) * dipZ) - h[i]);
+                    rest = Math.Max(rest, Math.Abs(h[i] - foot - grade * Cell / far));
                 }
-                string hill = $"hill facing {fx:F2},{fz:F2} on joints dipping {dipX:F2},{dipZ:F2} at grade {grade:F2}: {cut:F0} m3 cut, {carried:F0} carried";
+                string hill = $"hill facing {fx:F2},{fz:F2} on joints dipping {dipX:F2},{dipZ:F2} at grade {grade:F2}: {cut:F0} m3 cut, {carried:F0} carried" + (faces ? $", at most {under:F2} m under the joint plane through the hill's foot and at most {rest:F3} m off the joint grade above the ground down the dip" : "");
                 Assert.True(sunk == 0 && Math.Abs(cut - carried) <= 1e-4 * cut, hill);
-                Assert.True(faces ? cut > 1000 : cut == 0, hill);
+                Assert.True(faces ? cut > 1000 && under <= 0.01f && rest <= 0.011f : cut == 0, hill);
             }
         }
     }
