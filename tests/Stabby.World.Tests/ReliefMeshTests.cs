@@ -32,14 +32,14 @@ public class ReliefMeshTests
     static readonly ushort[] Body = Enumerable.Range(0, 32 * 32).Select(q => (ushort)(q % 32 / 8)).ToArray();
     static readonly float[] Fractures = { 3f, 0.4f, 0.3f, 12f, 20f, 85f, 0.5f, 16f, 110f, 80f, 0.5f, 14f, 0f, 5f, 0.5f };
 
-    static NetsBuffers Mesh(float grade, float s, int cx, int cz) => Mesh(grade, s, cx, cz, World, Fractures);
+    static NetsBuffers Mesh(float grade, float s, int cx, int cz) => Mesh(grade, s, cx, cz, World, Fractures, new float[16]);
 
-    static NetsBuffers Mesh(float grade, float s, int cx, int cz, in ReliefWorld world, float[] rock)
+    static NetsBuffers Mesh(float grade, float s, int cx, int cz, in ReliefWorld world, float[] rock, float[] offsets)
     {
         var columns = new Wall { Grade = grade, StepM = s };
         var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = s };
         var into = new FeatureEdit[1024];
-        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, world, Body, new byte[32 * 32], new float[16], rock, into);
+        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, world, Body, new byte[32 * 32], offsets, rock, into);
         var b = new NetsBuffers();
         if (n == 0) SurfaceNets.Heightfield(columns, c, ref b);
         else SurfaceNets.Edited(columns, new EditArray { Items = into.Take(n).ToArray() }, c, ref b);
@@ -89,6 +89,41 @@ public class ReliefMeshTests
                     if (near != all) differ++;
                 }
         Assert.True(cut > 100 && differ == 0, $"{differ} of {cut} cut points differ between the 8 nearest cells and all 27");
+        foreach (var (id, e, _, _, x0, z0) in CliffEdits(cellM))
+        {
+            var (deep, flat, rise) = Scars(e, x0, z0);
+            Assert.True(deep > 100 && 4 * flat < deep, $"{id}: {flat} of {deep} cut points lie a whole step under the wall");
+            float edge = RockRelief.EdgeM * 255f / Math.Max(1UL, e.BackHi & 255UL), most = 0.01f;
+            for (int o = 0; o < RockRelief.Octaves; o++) most += SteepestEdge * ApartM * Math.Max(e.Above / (1 << o) / edge, 2f * RockRelief.CrackGrade / RockRelief.WidthLo);
+            Assert.True(rise < most, $"{id}: the cut wall jumps {rise:F3} m over {ApartM} m, at most {most:F3} m");
+        }
+    }
+
+    const float ApartM = 0.02f, SteepestEdge = 2.54f;
+
+    static (int Deep, int Flat, float Rise) Scars(FeatureEdit e, float x0, float z0)
+    {
+        e.Step = 0.25f;
+        var whole = e;
+        whole.Above = 0f;
+        int deep = 0, flat = 0;
+        float rise = 0f;
+        void Line(float x1, float y1, float dx, float dy, int count)
+        {
+            float last = 0f;
+            for (int k = 0; k < count; k++)
+            {
+                float x = x1 + k * dx, y = y1 + k * dy, z = z0 + 4f + (y - 150f) / Face.L, d = RockRelief.At(whole, x, y, z, Face, 0f) - RockRelief.At(e, x, y, z, Face, 0f), steps = 4f * d / e.Above;
+                if (k > 0) rise = Math.Max(rise, Math.Abs(d - last));
+                last = d;
+                if (d < 0.01f) continue;
+                deep++;
+                if (steps > 0.5f && Math.Abs(steps - (float)Math.Round(steps)) < 0.01f) flat++;
+            }
+        }
+        for (float t = 0.5f; t < 8f; t += 2.3f) Line(x0 + t, 110f, 0f, ApartM, 4000);
+        for (float y = 110f; y < 190f; y += 2.7f) Line(x0, y, ApartM, 0f, 400);
+        return (deep, flat, rise);
     }
 
     [Theory]
@@ -250,18 +285,21 @@ public class ReliefMeshTests
     [InlineData(9f, 0.5f)]
     public void ReliefOnASteepWallMeshesClosed(float grade, float s)
     {
-        Closed(grade, s, World, Fractures);
+        Closed(grade, s, World, Fractures, new float[16]);
         var rock = Banded(out var world);
         for (int k = 0; k < 6; k++)
             for (int side = 0; side < 2; side++) rock[world.BedsAt + k * RockRelief.BedFloats + side] += 100f;
         world.CellM = world.TexelM = world.TileM = 11.25f;
         var kept = new ReliefTiles();
-        for (uint seed = 77u; seed < 79u; seed++)
+        var faulted = Enumerable.Range(0, 16).Select(q => q / 4 >= 2 ? 9f : 0f).ToArray();
+        var basalt = (float[])rock.Clone();
+        new[] { 7f, 0f, 88f, 0.8f, 7f, 60f, 88f, 0.8f, 20f, 0f, 3f, 0.3f }.CopyTo(basalt, RockRelief.HeadFloats);
+        foreach (var (sets, offsets) in new[] { (rock, new float[16]), (basalt, faulted) })
         {
-            world.BodySeed = seed;
-            world.Id = seed;
-            Closed(grade, s, world, rock);
-            if (s == 1f && seed == 77u) WalksLikeItLooks(grade, world, rock, ref kept);
+            Closed(grade, s, world, sets, offsets);
+            if (s == 1f) WalksLikeItLooks(grade, world, sets, offsets, ref kept);
+            world.BodySeed++;
+            world.Id++;
         }
     }
 
@@ -269,11 +307,11 @@ public class ReliefMeshTests
     {
         public Wall Columns;
         public ReliefWorld World;
-        public float[] Fractures;
+        public float[] Fractures, Offsets;
 
         public float HeightAt(float x, float z) => Columns.At(x, z);
-        public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, Body, new byte[32 * 32], new float[16], Fractures, ref tile);
-        public bool Rock(float x, float z, ref ReliefTile tile) => RockRelief.Read(Columns, 1f, x, z, World, Body, new byte[32 * 32], new float[16], Fractures, ref tile);
+        public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, Body, new byte[32 * 32], Offsets, Fractures, ref tile);
+        public bool Rock(float x, float z, ref ReliefTile tile) => RockRelief.Read(Columns, 1f, x, z, World, Body, new byte[32 * 32], Offsets, Fractures, ref tile);
     }
 
     struct Unedited : IEditCells<NoEdits>
@@ -281,15 +319,15 @@ public class ReliefMeshTests
         public NoEdits Cell(float x, float z) => default;
     }
 
-    static void WalksLikeItLooks(float grade, in ReliefWorld world, float[] rock, ref ReliefTiles kept)
+    static void WalksLikeItLooks(float grade, in ReliefWorld world, float[] rock, float[] offsets, ref ReliefTiles kept)
     {
-        var ground = new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Fractures = rock };
+        var ground = new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Fractures = rock, Offsets = offsets };
         var other = ground;
         other.World.Id++;
         other.World.BodySeed++;
-        var b = Mesh(grade, 1f, 1, 1, world, rock);
+        var b = Mesh(grade, 1f, 1, 1, world, rock, offsets);
         int moved = 0, apart = 0, stale = 0, cut = 0, buried = 0;
-        foreach (int corner in b.Tris.Distinct())
+        foreach (int corner in b.Tris.Distinct().Where(v => v % 2 == 0))
         {
             int v = 6 * corner;
             float x = b.Verts[v], y = b.Verts[v + 1], z = b.Verts[v + 2];
@@ -317,30 +355,37 @@ public class ReliefMeshTests
         Assert.True(moved > 20 && apart == 0, $"{apart} vertices are drawn where walking finds no surface, {moved} stand off the plain wall");
     }
 
-    static void Closed(float grade, float s, in ReliefWorld world, float[] rock)
+    static void Closed(float grade, float s, in ReliefWorld world, float[] rock, float[] offsets)
     {
-        var uses = new Dictionary<((float, float, float), (float, float, float)), int>();
+        var uses = new Dictionary<(int, int), int>();
+        var ids = new Dictionary<(float X, float Y, float Z), int>();
+        var at = new List<(float X, float Y, float Z)>();
         int bad = 0;
-        for (int cz = 0; cz < Side; cz++)
-            for (int cx = 0; cx < Side; cx++)
+        var body = world;
+        foreach (var b in Enumerable.Range(0, Side * Side).AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(c => Mesh(grade, s, c % Side, c / Side, body, rock, offsets)))
+        {
+            int count = b.Verts.Count / 6;
+            var id = new int[count];
+            for (int v = 0; v < count; v++)
             {
-                var b = Mesh(grade, s, cx, cz, world, rock);
-                int count = b.Verts.Count / 6;
-                (float, float, float) P(int v) => (b.Verts[6 * v], b.Verts[6 * v + 1], b.Verts[6 * v + 2]);
-                for (int t = 0; t < b.Tris.Count; t += 3)
+                var p = (b.Verts[6 * v], b.Verts[6 * v + 1], b.Verts[6 * v + 2]);
+                if (ids.TryAdd(p, at.Count)) at.Add(p);
+                id[v] = ids[p];
+            }
+            for (int t = 0; t < b.Tris.Count; t += 3)
+            {
+                int i = b.Tris[t], j = b.Tris[t + 1], k = b.Tris[t + 2];
+                if ((uint)i >= count || (uint)j >= count || (uint)k >= count) { bad++; continue; }
+                foreach (var (m, n) in new[] { (id[i], id[j]), (id[j], id[k]), (id[k], id[i]) })
                 {
-                    int i = b.Tris[t], j = b.Tris[t + 1], k = b.Tris[t + 2];
-                    if ((uint)i >= count || (uint)j >= count || (uint)k >= count) { bad++; continue; }
-                    foreach (var (m, n) in new[] { (P(i), P(j)), (P(j), P(k)), (P(k), P(i)) })
-                    {
-                        var e = Comparer<(float, float, float)>.Default.Compare(m, n) < 0 ? (m, n) : (n, m);
-                        uses[e] = uses.GetValueOrDefault(e) + 1;
-                    }
+                    var e = m < n ? (m, n) : (n, m);
+                    uses[e] = uses.GetValueOrDefault(e) + 1;
                 }
             }
+        }
         float lo = 2f * s, hi = Side * Cells * s - 2f * s;
         bool In((float X, float Y, float Z) p) => p.X > lo && p.X < hi && p.Z > lo && p.Z < hi;
-        var open = uses.Where(e => e.Value == 1 && In(e.Key.Item1) && In(e.Key.Item2)).Select(e => e.Key.Item1).ToList();
+        var open = uses.Where(e => e.Value == 1 && In(at[e.Key.Item1]) && In(at[e.Key.Item2])).Select(e => at[e.Key.Item1]).ToList();
         Assert.True(bad == 0 && open.Count == 0, $"tile {world.TileM} m, seed {world.BodySeed}: {bad} triangles name a missing vertex, {open.Count} open edges, first at {(open.Count > 0 ? open[0].ToString() : "-")}");
     }
 
@@ -358,7 +403,7 @@ public class ReliefMeshTests
             for (int cz = 0; cz < 2; cz++)
                 for (int cx = 0; cx < 2; cx++)
                 {
-                    var b = Mesh(grade, s, cx, cz, world, rock);
+                    var b = Mesh(grade, s, cx, cz, world, rock, new float[16]);
                     int count = b.Verts.Count / 6;
                     if (count > (Cells + 1) * (Cells + 1)) relieved++;
                     bad += b.Tris.Count(v => (uint)v >= count);

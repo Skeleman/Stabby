@@ -160,9 +160,11 @@ namespace Stabby.World
         public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
         public const float GateLo = 1.3f, GateHi = 2f;
         public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 4.5f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 2f, CrackGrade = 0.35f, WidthLo = 0.4f;
-        public const int RangeSteps = 6, Octaves = 3, Visit = 2, BlockFloats = 27, WorkFloats = 9 + 18;
+        public const int RangeSteps = 6, Octaves = 3, Visit = 2, BlockFloats = 27, KnotFloats = 27, WorkFloats = 9 + 18 + KnotFloats;
         public const float SpreadBase = 0.25f, SpreadShare = 0.5f;
-        public const float CellShare = 2f, HalfLo = 0.2f, HalfHi = 0.3f, Tangent = 0.2f, MaskCells = 4f, MaskLo = -0.5f, MaskHi = 0.5f, CutShare = 0.7f, TwoShare = 0.35f, CrackShare = 0.35f;
+        public const float CellShare = 2f, HalfLo = 0.2f, HalfHi = 0.3f, Tangent = 0.33f, TangentMost = 0.2f, MaskCells = 4f, MaskLo = -0.5f, MaskHi = 0.5f, CutShare = 0.7f, TwoShare = 0.35f, CrackShare = 0.35f;
+        public const float FloorLo = 0.35f, FloorHi = 0.85f, FloorSide = 0.5f, FloorUpLo = -0.2f, FloorUpHi = 0.8f;
+        public const float BedRunLo = 0.3f, BedRunHi = 0.7f, BedShift = 64f;
         public const float EdgeM = 0.6f, WearShare = 0.5f, BorderM = 5f, FlatLo = 0.05f, FlatHi = 0.25f;
         public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, RecessShare = 0.5f, ContactM = 1f, ShelfM = 4f, UnevenLo = 0.35f, UnevenSpread = 1.2f;
@@ -424,8 +426,6 @@ namespace Stabby.World
             int head = (int)Math.Floor(Hi(e.TiltLo)), under = head & 31;
             if (under == 0) return 0f;
             float sum = 0f, t0 = r - (float)Math.Floor(Lo(e.TiltLo));
-            int ia = (int)Math.Floor(along);
-            float fa = FeatureEdit.Smooth(0f, 1f, along - ia);
             for (int c = 0; c < MostContacts; c++)
             {
                 uint slot = Slot(e, c);
@@ -438,6 +438,10 @@ namespace Stabby.World
                 int bed = (head >> 5) + c;
                 float run = Geology.Run((uint)(e.BackHi >> 32), bed + (int)(e.BackHi >> OwnersAt + c & 1UL), x, z);
                 if (run == 0f) continue;
+                ulong own = Rng.Mix(key ^ (ulong)(uint)bed * BlockKey);
+                float place = along * (BedRunLo + (BedRunHi - BedRunLo) * Unit(own, 0)) + BedShift * Unit(own, 1);
+                int ia = (int)Math.Floor(place);
+                float fa = FeatureEdit.Smooth(0f, 1f, place - ia);
                 float a = Uneven(key, ia, bed), b = Uneven(key, ia + 1, bed), side = step > 0f ? t : -t, soft = step > 0f ? ContactM : ShelfM;
                 float lip = 1f - FeatureEdit.Smooth(0f, LipM, side), recess = -RecessShare * (1f - FeatureEdit.Smooth(0f, RecessM, -side));
                 sum += Math.Abs(step) * run * (a + (b - a) * fa) * (recess + (lip - recess) * FeatureEdit.Smooth(-soft, soft, side));
@@ -613,36 +617,37 @@ namespace Stabby.World
             float per = (1 << o) / CellShare, cap = f.Cap / (1 << o), depth = 0f;
             float ua = f.A * per, ub = f.B * per, uc = f.C * per;
             int ia = First(ua, visit), ib = First(ub, visit), ic = First(uc, visit);
-            Span<float> mask = work.Slice(0, 9), q = work.Slice(9, 18);
+            Span<float> part = work.Slice(0, 9), q = work.Slice(9, 18), knots = work.Slice(27, KnotFloats);
             q[3] = f.DA * per; q[4] = f.DB * per; q[5] = f.DC * per;
             q[6] = f.MA / per; q[7] = f.MB / per; q[8] = f.MC / per;
-            q[9] = Tangent * f.SA; q[10] = Tangent * f.SB; q[11] = Tangent * f.SC;
-            Mask(f.Key, 0, o, ia, visit, mask);
-            Mask(f.Key, 1, o, ib, visit, mask.Slice(3));
-            Mask(f.Key, 2, o, ic, visit, mask.Slice(6));
+            q[9] = Lean(f.SA); q[10] = Lean(f.SB); q[11] = Lean(f.SC);
+            int ka = Knots(ia, visit, part), kb = Knots(ib, visit, part.Slice(3)), kc = Knots(ic, visit, part.Slice(6)), drawn = 0;
+            ulong dense = f.Key ^ MaskKey ^ (ulong)o << 61;
             bool record = into.Length > 0;
-            float reach = HalfHi / (1f - 2f * Tangent * Math.Max(f.SA, Math.Max(f.SB, f.SC)));
+            float widest = 2f * HalfHi / (1f - 2f * Math.Max(q[9], Math.Max(q[10], q[11])));
+            float ra = HalfHi + q[9] * widest, rb = HalfHi + q[10] * widest, rc = HalfHi + q[11] * widest;
             for (int c = 0; c < visit; c++)
             {
-                if (!record && Far(uc, ic + c, reach)) continue;
+                if (!record && Far(uc, ic + c, rc)) continue;
                 for (int b = 0; b < visit; b++)
                 {
-                    if (!record && Far(ub, ib + b, reach)) continue;
+                    if (!record && Far(ub, ib + b, rb)) continue;
                     for (int a = 0; a < visit; a++)
                     {
-                        if (!record && Far(ua, ia + a, reach)) continue;
-                        float m = Ease((mask[a] + mask[3 + b] + mask[6 + c]) * (1f / (3f * (MaskHi - MaskLo))) - MaskLo / (MaskHi - MaskLo));
-                        if (m <= 0f) continue;
+                        if (!record && Far(ua, ia + a, ra)) continue;
                         ulong cell = Rng.Mix(f.Key ^ (ulong)(uint)(ia + a) * 0x9E3779B1UL ^ (ulong)(uint)(ib + b) * 0x85EBCA77UL << 16 ^ (ulong)(uint)(ic + c) * 0xC2B2AE3DUL << 32 ^ (ulong)o << 61);
-                        float roll = Unit(cell, 0), share = CutShare * m;
-                        if (roll >= share) continue;
-                        int count = roll < share * TwoShare ? 2 : 1;
-                        for (int k = 0; k < count; k++)
+                        float roll = Unit(cell, 0);
+                        for (int k = 0; k < 2; k++)
                         {
+                            float odds = k == 0 ? 1f : TwoShare;
+                            if (roll >= CutShare * odds) break;
                             ulong at0 = k == 0 ? cell : Rng.Mix(cell ^ BlockKey);
                             float ca = ia + a + (at0 >> 28 & 16383UL) * (1f / 16384f), cb = ib + b + (at0 >> 14 & 16383UL) * (1f / 16384f), cc = ic + c + (at0 & 16383UL) * (1f / 16384f);
-                            if (!record && (Math.Abs(ua - ca) > reach || Math.Abs(ub - cb) > reach || Math.Abs(uc - cc) > reach)) continue;
-                            depth = Math.Max(depth, Block(e, f, lie, cell, k, ca, cb, cc, ua, ub, uc, per, cap, q, into, ref found));
+                            if (!record && (Math.Abs(ua - ca) > ra || Math.Abs(ub - cb) > rb || Math.Abs(uc - cc) > rc)) continue;
+                            if (record && roll >= odds * Share(dense, ka, kb, kc, part[a], part[3 + b], part[6 + c], knots, ref drawn)) break;
+                            float cut = Block(e, f, lie, cell, k, ca, cb, cc, ua, ub, uc, per, cap, q, into, ref found);
+                            if (cut <= depth || !record && roll >= odds * Share(dense, ka, kb, kc, part[a], part[3 + b], part[6 + c], knots, ref drawn)) continue;
+                            depth = cut;
                         }
                     }
                 }
@@ -652,22 +657,41 @@ namespace Stabby.World
 
         static bool Far(float u, int i, float reach) => u - (i + 1) > reach || i - u > reach;
 
-        static void Mask(ulong key, int axis, int o, int i, int visit, Span<float> into)
+        static float Lean(float spread) => Math.Min(TangentMost, Tangent * spread);
+
+        static int Knots(int i, int visit, Span<float> into)
         {
-            int have = (int)Math.Floor((i + 0.5f) / MaskCells) - 1;
-            float a = 0f, b = 0f;
+            int first = (int)Math.Floor((i + 0.5f) / MaskCells);
             for (int n = 0; n < visit; n++)
             {
                 float u = (i + n + 0.5f) / MaskCells;
                 int l = (int)Math.Floor(u);
-                if (l != have)
-                {
-                    a = l == have + 1 && n > 0 ? b : Signed(key ^ MaskKey, l, axis, o);
-                    b = Signed(key ^ MaskKey, l + 1, axis, o);
-                    have = l;
-                }
-                into[n] = a + (b - a) * Ease(u - l);
+                into[n] = l - first + Ease(u - l);
             }
+            return first;
+        }
+
+        static float Share(ulong key, int ka, int kb, int kc, float a, float b, float c, Span<float> knots, ref int drawn) =>
+            CutShare * Ease((Mask(key, ka, kb, kc, a, b, c, knots, ref drawn) - MaskLo) * (1f / (MaskHi - MaskLo)));
+
+        static float Mask(ulong key, int ka, int kb, int kc, float a, float b, float c, Span<float> knots, ref int drawn)
+        {
+            int la = (int)a, lb = (int)b, lc = (int)c;
+            a -= la;
+            b -= lb;
+            c -= lc;
+            float sum = 0f;
+            for (int n = 0; n < 8; n++)
+            {
+                int i = la + (n & 1), j = lb + (n >> 1 & 1), k = lc + (n >> 2), at = 9 * k + 3 * j + i;
+                if ((drawn >> at & 1) == 0)
+                {
+                    knots[at] = Signed(key, ka + i, kb + j, kc + k);
+                    drawn |= 1 << at;
+                }
+                sum += knots[at] * ((n & 1) == 0 ? 1f - a : a) * ((n & 2) == 0 ? 1f - b : b) * ((n & 4) == 0 ? 1f - c : c);
+            }
+            return sum;
         }
 
         static float Ease(float t)
@@ -683,18 +707,19 @@ namespace Stabby.World
         static float Block(in FeatureEdit e, in Frame f, in Lie lie, ulong cell, int index, float ca, float cb, float cc, float ua, float ub, float uc, float per, float cap, Span<float> q, Span<float> into, ref int found)
         {
             bool record = into.Length >= (found + 1) * BlockFloats;
-            ulong key = Rng.Mix(cell ^ (ulong)(index + 1) * BlockKey), h1 = Rng.Mix(key + 1UL), h2 = Rng.Mix(key + 2UL);
+            ulong key = Rng.Mix(cell ^ (ulong)(index + 1) * BlockKey), h1 = Rng.Mix(key + 1UL);
             q[0] = ua - ca; q[1] = ub - cb; q[2] = uc - cc;
             for (int p = 0; p < 6; p++) q[12 + p] = Half((h1 >> 10 * p & 1023UL) * (1f / 1024f));
+            if (!record)
+            {
+                float da = Math.Abs(q[0]), db = Math.Abs(q[1]), dc = Math.Abs(q[2]);
+                if (da - q[9] * (db + dc) > (q[0] > 0f ? q[12] : q[13]) || db - q[10] * (da + dc) > (q[1] > 0f ? q[14] : q[15]) || dc - q[11] * (da + db) > (q[2] > 0f ? q[16] : q[17])) return 0f;
+            }
+            ulong h2 = Rng.Mix(key + 2UL);
             bool crack = Unit(h2, 0) < CrackShare;
             int thin = Math.Min(2, (int)(3f * Unit(h2, 1)));
             float thinM = f.Half * (WidthLo + (1f - WidthLo) * Unit(h2, 2));
             if (crack) q[12 + 2 * thin] = q[13 + 2 * thin] = Math.Min(HalfHi, thinM / q[6 + thin]);
-            if (!record)
-            {
-                float most = Math.Max(Math.Max(Math.Max(q[12], q[13]), Math.Max(q[14], q[15])), Math.Max(q[16], q[17])) / (1f - 2f * Math.Max(q[9], Math.Max(q[10], q[11])));
-                if (Math.Abs(q[0]) > most || Math.Abs(q[1]) > most || Math.Abs(q[2]) > most) return 0f;
-            }
             int at = found * BlockFloats;
             if (record)
             {
@@ -733,6 +758,13 @@ namespace Stabby.World
             {
                 limit = Math.Min(cap, f.Open);
                 edge = Math.Min(edge, 0.5f * thinM);
+            }
+            else
+            {
+                ulong floor = Rng.Mix(key + 6UL);
+                float ta = FloorSide * (2f * Unit(floor, 0) - 1f), tb = FloorSide * (2f * Unit(floor, 1) - 1f), tc = FloorUpLo + (FloorUpHi - FloorUpLo) * Unit(floor, 2);
+                float deep = FloorLo + (FloorHi - FloorLo) * (Unit(h2, 0) - CrackShare) * (1f / (1f - CrackShare));
+                limit = cap * Math.Max(0f, Math.Min(1f, deep + (ta * q[0] + tb * q[1] + tc * q[2]) * (1f / HalfHi)));
             }
             float weight = FeatureEdit.Smooth(0f, edge, inner);
             if (crack) weight *= thin == 0 ? Cut(-e.H, e.P, e.W, lie, f.Half / f.Step) : thin == 1 ? Cut(-e.F, e.N, e.D, lie, f.Half / f.Step) : Cut(f.GX, 1f, f.GZ, lie, f.Half / f.Step);
