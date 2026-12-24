@@ -26,7 +26,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 44, Sections = 10, Stored = 3;
+        public const int Format = 45, Sections = 10, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -265,6 +265,7 @@ namespace Stabby.World
             o.Int(f.Towns.Length);
             foreach (var t in f.Towns) { o.Str(t.Kind); o.Float(t.X); o.Float(t.Y); }
             o.Raw(f.HotX); o.Raw(f.HotZ); o.Raw(f.HotR);
+            o.Raw(f.Tolls); o.Raw(f.Barriers);
         }
 
         static CellMap ReadShore(In i)
@@ -343,7 +344,8 @@ namespace Stabby.World
             f.Towns = new LandmarkSketch[i.Count(12)];
             for (int k = 0; k < f.Towns.Length; k++) f.Towns[k] = new LandmarkSketch { Kind = i.Str(), X = i.Float(), Y = i.Float() };
             f.HotX = i.Raw<float>(); f.HotZ = i.Raw<float>(); f.HotR = i.Raw<float>();
-            if (f.BogPools == null || f.QuicksandPools == null || f.Roads == null || f.Sites == null || f.SiteChunks == null || f.Sites.Length != f.SiteChunks.Length || f.HotX == null || f.HotZ == null || f.HotR == null || f.HotX.Length != f.HotZ.Length || f.HotX.Length != f.HotR.Length)
+            f.Tolls = i.Raw<ObjectInstance>(); f.Barriers = i.Raw<ObjectInstance>();
+            if (f.BogPools == null || f.QuicksandPools == null || f.Roads == null || f.Sites == null || f.SiteChunks == null || f.Sites.Length != f.SiteChunks.Length || f.HotX == null || f.HotZ == null || f.HotR == null || f.HotX.Length != f.HotZ.Length || f.HotX.Length != f.HotR.Length || f.Tolls == null || f.Barriers == null || f.Tolls.Length != f.Barriers.Length)
                 throw new FormatException("ground bake object caches do not fit together");
         }
 

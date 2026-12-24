@@ -143,26 +143,33 @@ namespace Stabby.World
                         break;
                     }
                 }
-                var bins = new ObjectInstance[across * across][];
-                var cells = new HashSet<long>();
-                float span = ChunkMeters;
-                foreach (var o in Concat(list, gates))
+                IndexTolls(list.ToArray(), gates.ToArray());
+                return tolls;
+            }
+        }
+
+        void IndexTolls(ObjectInstance[] houses, ObjectInstance[] gates)
+        {
+            int d = TollDef();
+            var bins = new ObjectInstance[across * across][];
+            var cells = new HashSet<long>();
+            float span = ChunkMeters, reach = d < 0 ? TollNearM : footprint[d] * lib.Objects[d].Placement.SizeMinM + TollNearM;
+            foreach (var part in new[] { houses, gates })
+                foreach (var o in part)
                 {
                     int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
                     var bin = bins[c] ?? Array.Empty<ObjectInstance>();
                     Array.Resize(ref bin, bin.Length + 1);
                     bin[bin.Length - 1] = o;
                     bins[c] = bin;
-                    float reach = r + TollNearM;
                     for (long cz = (long)Math.Floor((o.Z - reach) / TollCellM); cz <= (long)Math.Floor((o.Z + reach) / TollCellM); cz++)
                         for (long cx = (long)Math.Floor((o.X - reach) / TollCellM); cx <= (long)Math.Floor((o.X + reach) / TollCellM); cx++)
                             cells.Add(cz << 32 | (cx & 0xffffffffL));
                 }
-                tollBins = bins;
-                tollCells = cells;
-                barriers = gates.ToArray();
-                return tolls = list.ToArray();
-            }
+            tollBins = bins;
+            tollCells = cells;
+            barriers = gates;
+            Volatile.Write(ref tolls, houses);
         }
 
         static readonly float[] GateSteps = { 1, 0, 2, 0.5f, 1.5f, 3 };
