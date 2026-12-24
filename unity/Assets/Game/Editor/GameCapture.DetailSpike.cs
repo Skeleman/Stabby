@@ -194,9 +194,15 @@ namespace Stabby.Game.Editor
 
         static bool AimMeadow(Camera cam)
         {
-            if (!CloseUp(cam, 1)) return false;
-            var f = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-            var eye = cam.transform.position - f * 18f;
+            var map = ShownMap();
+            Vector3 eye, f;
+            if (map?.Variant != null && VarietySpot(map, MeadowSet, out eye, out var aim, out _)) f = Vector3.ProjectOnPlane(aim - eye, Vector3.up).normalized;
+            else if (CloseUp(cam, 1))
+            {
+                f = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
+                eye = cam.transform.position - f * 18f;
+            }
+            else return false;
             eye.y = GroundHeight(eye.x, eye.z) + 4.5f;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(f - new Vector3(0, 0.2f, 0)));
             return true;

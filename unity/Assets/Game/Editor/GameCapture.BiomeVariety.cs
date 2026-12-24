@@ -6,10 +6,11 @@ namespace Stabby.Game.Editor
     {
         const float VarietyReachM = 9000f, VarietyStepM = 40f, VarietyFarM = 240f, VarietyEyeUpM = 32f, VarietyFov = 55f, VarietyRiseM = 45f;
         static readonly float[] VarietyOpenM = { 200f, 120f };
+        static readonly string[] MeadowSet = { "variety-meadow", "temperate-forest/meadow", "temperate-forest/oak", "temperate-forest/beech" };
         static readonly string[][] VarietySets =
         {
             new[] { "variety-bog", "boreal/bog", "boreal/spruce", "boreal/fir" },
-            new[] { "variety-meadow", "temperate-forest/meadow", "temperate-forest/oak", "temperate-forest/beech" },
+            MeadowSet,
             new[] { "variety-firspruce", "boreal/fir", "boreal/spruce" },
             new[] { "variety-desert", "desert/reg", "desert/dunes", "desert/hamada" },
         };
@@ -79,6 +80,18 @@ namespace Stabby.Game.Editor
             return true;
         }
 
+        static bool VarietySpot(Stabby.World.GeneratedWorld map, string[] set, out Vector3 eye, out Vector3 aim, out string pair)
+        {
+            int open = System.Array.IndexOf(map.Zones, set[1]);
+            var forest = new int[set.Length - 2];
+            for (int k = 2; k < set.Length; k++) forest[k - 2] = System.Array.IndexOf(map.Zones, set[k]);
+            eye = aim = Vector3.zero;
+            pair = null;
+            if (open < 0 || !VarietyFind(map, open, forest, out eye, out aim, out int f)) return false;
+            pair = $"{map.Zones[open]} -> {map.Zones[f]}";
+            return true;
+        }
+
         static System.Collections.IEnumerator BiomeVarietyTour(Camera cam, string dir)
         {
             GameStatus.HoldCamera = true;
@@ -90,16 +103,13 @@ namespace Stabby.Game.Editor
             int shots = 0;
             foreach (var set in VarietySets)
             {
-                int open = System.Array.IndexOf(map.Zones, set[1]);
-                var forest = new int[set.Length - 2];
-                for (int k = 2; k < set.Length; k++) forest[k - 2] = System.Array.IndexOf(map.Zones, set[k]);
-                if (open < 0 || !VarietyFind(map, open, forest, out var eye, out var aim, out int f)) { lines.Add($"{set[0]}: none"); continue; }
+                if (!VarietySpot(map, set, out var eye, out var aim, out string pair)) { lines.Add($"{set[0]}: none"); continue; }
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(aim - eye, Vector3.up));
                 for (var e = Settle(400); e.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, set[0]);
                 shots++;
-                lines.Add($"{set[0]}: {map.Zones[open]} -> {map.Zones[f]} eye ({eye.x:F0},{eye.y:F0},{eye.z:F0})");
+                lines.Add($"{set[0]}: {pair} eye ({eye.x:F0},{eye.y:F0},{eye.z:F0})");
             }
             GameStatus.Lines["~biomevariety"] = "biomevariety: " + string.Join(" | ", lines);
             if (shots < 2) GameStatus.Failure = "biomevariety: fewer than two zone pairs found";
