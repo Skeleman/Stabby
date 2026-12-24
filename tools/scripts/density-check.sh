@@ -8,7 +8,7 @@
 set -u
 source_env() { set +u; source tools/scripts/env.sh; set -u; }
 cd "$(dirname "$0")/../.."
-source_env
+source_env "$@"
 seed=3; csv=""; repeat=1; size=$(sed -n -E 's/.*const int GameSize = ([0-9]+);.*/\1/p' src/Stabby.World/WorldConfig.cs)
 while [ $# -gt 0 ]; do
   case "$1" in
