@@ -62,6 +62,7 @@ static class WallRelief
         Pattern("near-grid", dNf, n, say, png == null ? null : png + "-near.png");
         Pattern("edits", dRel, n, say, png == null ? null : png + "-edits.png");
         Pattern("full", dEdit, n, say, png == null ? null : png + "-full.png");
+        if (png != null) { var raw = new byte[n * n * 4]; Buffer.BlockCopy(dRel, 0, raw, 0, raw.Length); System.IO.File.WriteAllBytes(png + "-edits.f32", raw); }
         int touched = 0, valid = 0;
         for (int k = 0; k < n * n; k++)
         {
