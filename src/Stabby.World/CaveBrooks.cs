@@ -13,6 +13,7 @@ namespace Stabby.World
         public int[] Nodes;
 
         public int Rows => Points.Length / Stride;
+        public string EndName => End switch { Spring => "spring", Pool => "pool", Sink => "sink", Plunge => "plunge", _ => "end kind " + End };
     }
 
     public static class CaveBrooks

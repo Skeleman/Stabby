@@ -134,12 +134,20 @@ namespace Stabby.Game.Editor
 
         static void Poll()
         {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            PinClock(true);
-            PollBody();
-            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            if (ms >= 10) GameStatus.ToolFrame = Time.frameCount;
-            SpikeProbe.Exit(ms, phase, wait, tourStop);
+            try
+            {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                PinClock(true);
+                PollBody();
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                if (ms >= 10) GameStatus.ToolFrame = Time.frameCount;
+                SpikeProbe.Exit(ms, phase, wait, tourStop);
+            }
+            catch (System.Exception e)
+            {
+                GameStatus.Failure = "capture step threw: " + e;
+                Finish(1);
+            }
         }
 
         static string dir;
@@ -160,12 +168,7 @@ namespace Stabby.Game.Editor
             SpikeProbe.Tick();
             UploadWatch.Tick();
             SystemCost.Tick();
-            if (GameStatus.Failure != null)
-            {
-                Debug.LogError("GameCapture: " + GameStatus.Failure + "\n" + Status());
-                Finish(1);
-                return;
-            }
+            if (GameStatus.Failure != null) { Finish(1); return; }
             if (!allSynced && GameStatus.Synced.Count >= GameSettings.Clients.Length) { allSynced = true; GameStatus.Lines["~startup clients"] = $"all clients synced {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
             if (only == "startup")
             {
@@ -1161,11 +1164,19 @@ namespace Stabby.Game.Editor
         static void Finish(int code)
         {
             EditorApplication.update -= Poll;
-            PinClock(false);
-            SpikeProbe.Stop();
-            SystemCost.Stop();
-            SessionState.EraseBool(Key);
-            EditorApplication.Exit(code);
+            try
+            {
+                if (GameStatus.Failure != null)
+                {
+                    if (code == 0) code = 1;
+                    Debug.LogError("GameCapture: " + GameStatus.Failure + "\n" + Status());
+                }
+                PinClock(false);
+                SpikeProbe.Stop();
+                SystemCost.Stop();
+                SessionState.EraseBool(Key);
+            }
+            finally { EditorApplication.Exit(code); }
         }
 
         static bool Objects(Camera cam)
@@ -2784,6 +2795,7 @@ namespace Stabby.Game.Editor
 
         static bool CloseUp(Camera cam, int which)
         {
+            if (which == 1) return CloseMeadow(cam);
             foreach (var w in Unity.Entities.World.All)
             {
                 var sys = w.GetExistingSystemManaged<ClientMapSystem>();
@@ -2800,7 +2812,7 @@ namespace Stabby.Game.Editor
                         int i = z * n + x;
                         if (map.Sea[i] || map.HeightOf(i) < (which == 2 ? 0.5f : 3)) continue;
                         float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
-                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.HeightOf(i) < 1.2f ? s < 0.1f : s < 0.12f && map.HeightOf(i) >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == (which == 1 ? 0 : which);
+                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.HeightOf(i) < 1.2f ? s < 0.1f : s < 0.12f && map.HeightOf(i) >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == which;
                         float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (ok && d < bestD) { bestD = d; best = i; down = new Vector2(-gx, -gz).normalized; }
                     }

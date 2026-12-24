@@ -192,19 +192,32 @@ namespace Stabby.Game.Editor
             return false;
         }
 
+        static bool MeadowLine(out Vector3 at, out Vector3 along)
+        {
+            at = along = Vector3.zero;
+            var map = ShownMap();
+            if (map?.Variant == null || !VarietySpot(map, MeadowSet, out at, out var aim, out _)) return false;
+            along = Vector3.ProjectOnPlane(aim - at, Vector3.up).normalized;
+            return true;
+        }
+
         static bool AimMeadow(Camera cam)
         {
-            var map = ShownMap();
-            Vector3 eye, f;
-            if (map?.Variant != null && VarietySpot(map, MeadowSet, out eye, out var aim, out _)) f = Vector3.ProjectOnPlane(aim - eye, Vector3.up).normalized;
-            else if (CloseUp(cam, 1))
-            {
-                f = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up).normalized;
-                eye = cam.transform.position - f * 18f;
-            }
-            else return false;
+            if (!MeadowLine(out var eye, out var f)) return false;
             eye.y = GroundHeight(eye.x, eye.z) + 4.5f;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(f - new Vector3(0, 0.2f, 0)));
+            return true;
+        }
+
+        static bool CloseMeadow(Camera cam)
+        {
+            if (!MeadowLine(out var at, out var f)) return false;
+            var target = at + f * VarietyStepM;
+            target.y = GroundHeight(target.x, target.z);
+            var eye = target - f * 5f;
+            eye.y = Mathf.Max(target.y + 2.5f, GroundHeight(eye.x, eye.z) + 1.5f);
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+            GameStatus.Lines["~aim close 1"] = $"grass at {target.x:F0},{target.y:F0},{target.z:F0}, {new Vector2(target.x - home.x, target.z - home.z).magnitude:F0} m from the player";
             return true;
         }
 
