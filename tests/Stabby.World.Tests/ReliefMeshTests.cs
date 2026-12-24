@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Stabby.Cache;
 using Stabby.Content;
 using Stabby.World;
 using Xunit;
@@ -45,74 +46,89 @@ public class ReliefMeshTests
         return b;
     }
 
+    static List<(string Id, FeatureEdit Edit, float[] Rock, ReliefWorld World, float X0, float Z0)> CliffEdits(float cellM)
+    {
+        var w = (cellM < 8f ? Mini.FineCliffs : Mini.Cliffs).Ground(1);
+        var d = RockDescriptor.Build(w);
+        var rw = ReliefWorld.Of(w, d.Side);
+        var all = RockDescriptor.Fractures(w.Materials.Geology);
+        var offsets = RockMass.Of(w).BandOffsets();
+        var list = new List<(string, FeatureEdit, float[], ReliefWorld, float, float)>();
+        foreach (var id in new[] { "granite-pluton", "upland-siltstone" })
+        {
+            int k = Enumerable.Range(0, CliffWorld.Count).First(q => CliffWorld.Name(q) == id);
+            float x = CliffWorld.Mid(k), z = CliffWorld.WallZM + CliffWorld.HalfZM + 0.5f * CliffWorld.RampM;
+            int at = (int)(z / d.TexelM) * d.Side + (int)(x / d.TexelM), fi = d.Formation[at];
+            Assert.True(fi != 255, $"no formation under the {id} wall");
+            var rock = all.AsSpan(fi * RockRelief.FormationFloats, RockRelief.FormationFloats).ToArray();
+            list.Add((id, RockRelief.Edit(rw, d.Body[at], rock, offsets, x - 4f, z - 4f, x + 4f, z + 4f, 0.5f), rock, rw, x - 4f, z - 4f));
+        }
+        return list;
+    }
+
+    static readonly Lie Face = Lie.Of(0f, 0f, 0f, 14f, 1f);
+
+    static IEnumerable<(float X, float Y, float Z)> Points(float x0, float z0)
+    {
+        for (float y = 30f; y < 270f; y += 1.3f)
+            for (float t = 0.2f; t < 8f; t += 2.6f) yield return (x0 + t, y, z0 + 8f - t);
+    }
+
     [Theory]
-    [InlineData(0f)]
-    [InlineData(0.9f)]
-    public void AFaultStepDoesNotSqueezeTheBlocksIntoRibs(float layering)
+    [InlineData(11.25f)]
+    [InlineData(5.625f)]
+    public void TheNearestEightCellsFindEveryCut(float cellM)
     {
-        var rock = (float[])Fractures.Clone();
-        rock[1] = layering;
-        var offsets = new float[16];
-        for (int i = 0; i < 16; i++) offsets[i] = i % 4 >= 1 ? 220f : 0f;
-        var world = new ReliefWorld { Size = 4, Side = 32, CellM = 11f, TexelM = 11f, TileM = 11f, DirX = 0.8f, DirZ = 0.6f, BodySeed = 77u };
-        var lie = Lie.Of(14f, 0f, 14f, 0f, 1f);
-        float most = 0f, bump = 0f;
-        for (int body = 0; body < 40; body++)
-        {
-            var e = RockRelief.Edit(world, body, rock, offsets, 0f, 0f, 11f, 11f, 0.5f);
-            for (float y = 0f; y < 60f; y += 5f)
-                for (float x = 1f; x < 10f; x += 0.25f)
+        int cut = 0, differ = 0;
+        foreach (var (id, e, _, _, x0, z0) in CliffEdits(cellM))
+            for (int o = 0; o < RockRelief.Octaves; o++)
+                foreach (var (x, y, z) in Points(x0, z0))
                 {
-                    float a = RockRelief.At(e, x, y, 5f, lie, 0f), b = RockRelief.At(e, x + 0.25f, y, 5f, lie, 0f);
-                    most = Math.Max(most, Math.Abs(b - a));
-                    bump = Math.Max(bump, Math.Abs(a));
+                    float near = RockRelief.Depth(e, x, y, z, Face, o, 2), all = RockRelief.Depth(e, x, y, z, Face, o, 3);
+                    if (all > 0f) cut++;
+                    if (near != all) differ++;
                 }
-        }
-        Assert.True(most < 1f, $"the relief jumps {most:F2} m within 0.25 m of wall");
-        if (layering == 0f) Assert.True(bump > 1f, $"massive rock lost its blocks, at most {bump:F2} m");
-        if (layering == 0f) foreach (var id in new[] { "granite-pluton", "flood-basalt" }) KeepsItsDepth(id, lie);
+        Assert.True(cut > 100 && differ == 0, $"{differ} of {cut} cut points differ between the 8 nearest cells and all 27");
     }
 
-    static void KeepsItsDepth(string id, in Lie lie)
+    [Theory]
+    [InlineData(11.25f)]
+    [InlineData(5.625f)]
+    public void EachCutPlaneLeansOnItsOwn(float cellM)
     {
-        var lib = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)).Geology;
-        int f = lib.Formations.FindIndex(q => q.Id == id) * RockRelief.FormationFloats;
-        var rock = RockDescriptor.Fractures(lib).AsSpan(f, RockRelief.FormationFloats).ToArray();
-        double sum = 0, authored = 0;
-        for (int body = 0; body < 40; body++)
-            for (int t = 0; t < 12; t++)
-            {
-                var e = RockRelief.Edit(World, body, rock, new float[16], 0f, 8f * t, 8f, 8f * t + 8f, 0.5f);
-                for (float y = 0.5f; y < 90f; y += 1.7f)
-                {
-                    float at = RockRelief.At(e, 4f, y, 8f * t + 4f, lie, 0f);
-                    sum += at * at;
-                    authored += e.Above * e.Above;
-                }
-            }
-        double kept = Math.Sqrt(sum / authored);
-        Assert.True(kept > 1f / 3f, $"{id} walls stand {kept:F2} of their authored block depth out or in");
-    }
-
-    [Fact]
-    public void ACrackIsAsDeepOnBothSidesOfItsPlane()
-    {
-        var lie = Lie.Of(8f, 0f, 3f, 0f, 1f);
-        float most = 0f, deep = 0f;
-        for (int body = 0; body < 40; body++)
+        var into = new float[64 * RockRelief.BlockFloats];
+        int shared = 0, normals = 0, square = 0, flat = 0;
+        foreach (var (id, e, rock, world, x0, z0) in CliffEdits(cellM))
         {
-            var e = RockRelief.Edit(World, body, Fractures, new float[16], 0f, 0f, 8f, 8f, 0.5f);
-            for (float x = 1f; x < 8f; x += 1.7f)
-                for (float y = 0f, last = RockRelief.At(e, x, 0f, 5f, lie, 0f); y < 60f; y += 0.02f)
+            var still = (float[])rock.Clone();
+            for (int k = 0; k < RockRelief.MostSets; k++) still[RockRelief.HeadFloats + 4 * k + 3] = 0f;
+            var plain = RockRelief.Edit(world, 0, still, new float[16], x0, z0, x0 + 8f, z0 + 8f, 0.5f);
+            for (int o = 0; o < RockRelief.Octaves; o++)
+                foreach (var (x, y, z) in Points(x0, z0))
                 {
-                    float at = RockRelief.At(e, x, y, 5f, lie, 0f);
-                    most = Math.Max(most, Math.Abs(at - last));
-                    deep = Math.Max(deep, -at);
-                    last = at;
+                    var seen = new List<(float, float, float)>();
+                    int n = RockRelief.Found(e, x, y, z, Face, o, into);
+                    for (int b = 0; b < n; b++)
+                        for (int p = 0; p < 6; p++)
+                        {
+                            int w = b * RockRelief.BlockFloats + 3 + 4 * p;
+                            var u = (into[w], into[w + 1], into[w + 2]);
+                            if (seen.Any(s => s == u || s == (-u.Item1, -u.Item2, -u.Item3))) shared++;
+                            seen.Add(u);
+                            normals++;
+                        }
+                    n = RockRelief.Found(plain, x, y, z, Face, o, into);
+                    for (int b = 0; b < n; b++)
+                        for (int p = 0; p < 6; p++)
+                        {
+                            int w = b * RockRelief.BlockFloats + 3 + 4 * p;
+                            square++;
+                            if ((into[w] != 0f ? 1 : 0) + (into[w + 1] != 0f ? 1 : 0) + (into[w + 2] != 0f ? 1 : 0) != 1) flat++;
+                        }
                 }
         }
-        Assert.True(deep > 0.5f, $"no crack was crossed, deepest {deep:F2} m");
-        Assert.True(most < 0.15f, $"the relief jumps {most:F2} m within 0.02 m of wall");
+        Assert.True(normals > 1000 && shared == 0, $"{shared} of {normals} cut planes share a normal with another plane near the same point");
+        Assert.True(square > 1000 && flat == 0, $"{flat} of {square} planes lean although no fracture set spreads");
     }
 
     static float[] Banded(out ReliefWorld world)
@@ -172,24 +188,60 @@ public class ReliefMeshTests
         Assert.True(seam < 0.1f, $"the ledges jump {seam:F2} m at a tile border");
     }
 
-    [Fact]
-    public void AFlatJointStopsAgainstTheUprightOnes()
+    [Theory]
+    [InlineData(11.25f)]
+    [InlineData(5.625f)]
+    public void NoCutIsLongerThanItsCell(float cellM)
     {
-        var rock = new[] { 3f, 1f, 0f, 20f, 20f, 85f, 0.5f, 21f, 110f, 80f, 0.5f, 22f, 0f, 0f, 0.5f };
-        foreach (bool turn in new[] { false, true })
-            for (int body = 0; body < 3; body++)
-                for (float y = 0f; y < 120f; y += 0.1f)
+        var into = new float[64 * RockRelief.BlockFloats];
+        int blocks = 0, longer = 0, open = 0;
+        float most = 0f;
+        foreach (var (id, e, _, _, x0, z0) in CliffEdits(cellM))
+            for (int o = 0; o < RockRelief.Octaves; o++)
+                foreach (var (x, y, z) in Points(x0, z0))
                 {
-                    var lie = turn ? Lie.Of(14f, 0f, 0f, 0f, 1f) : Lie.Of(0f, 0f, 14f, 0f, 1f);
-                    int low = 0;
-                    for (int t = 0; t < 150; t++)
+                    int n = RockRelief.Found(e, x, y, z, Face, o, into);
+                    for (int b = 0; b < n; b++)
                     {
-                        float x = turn ? 0f : 8f * t, z = turn ? 8f * t : 0f;
-                        var e = RockRelief.Edit(World, body, rock, new float[16], x, z, x + 8f, z + 8f, 1f);
-                        if (RockRelief.At(e, x + 4f, y, z + 4f, lie, 0f) < 0.1f) low++;
+                        blocks++;
+                        var lo = new[] { float.MaxValue, float.MaxValue, float.MaxValue };
+                        var hi = new[] { float.MinValue, float.MinValue, float.MinValue };
+                        int corners = 0;
+                        for (int p = 0; p < 6; p++)
+                            for (int q = p + 1; q < 6; q++)
+                                for (int r = q + 1; r < 6; r++)
+                                {
+                                    if (!Corner(into, b * RockRelief.BlockFloats + 3, p, q, r, out var v)) continue;
+                                    corners++;
+                                    for (int k = 0; k < 3; k++)
+                                    {
+                                        lo[k] = MathF.Min(lo[k], v[k]);
+                                        hi[k] = MathF.Max(hi[k], v[k]);
+                                        most = MathF.Max(most, MathF.Abs(v[k]));
+                                    }
+                                }
+                        if (corners < 4) open++;
+                        for (int k = 0; k < 3; k++)
+                            if (hi[k] - lo[k] > 1f || MathF.Abs(hi[k]) > 0.5f || MathF.Abs(lo[k]) > 0.5f) { longer++; break; }
                     }
-                    Assert.True(low < 135, $"body {body} has a joint across {low} of 150 places at {y:F1} m, turned {turn}");
                 }
+        Assert.True(blocks > 500 && open == 0, $"{open} of {blocks} cuts are not closed solids");
+        Assert.True(longer == 0, $"{longer} of {blocks} cuts reach past half a cell from their centre, at most {most:F3} cells");
+    }
+
+    static bool Corner(float[] t, int at, int p, int q, int r, out float[] v)
+    {
+        v = new float[3];
+        float[] a = { t[at + 4 * p], t[at + 4 * p + 1], t[at + 4 * p + 2] }, b = { t[at + 4 * q], t[at + 4 * q + 1], t[at + 4 * q + 2] }, c = { t[at + 4 * r], t[at + 4 * r + 1], t[at + 4 * r + 2] };
+        float ha = t[at + 4 * p + 3], hb = t[at + 4 * q + 3], hc = t[at + 4 * r + 3];
+        float det = a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+        if (MathF.Abs(det) < 1e-6f) return false;
+        v[0] = (ha * (b[1] * c[2] - b[2] * c[1]) - a[1] * (hb * c[2] - b[2] * hc) + a[2] * (hb * c[1] - b[1] * hc)) / det;
+        v[1] = (a[0] * (hb * c[2] - b[2] * hc) - ha * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * hc - hb * c[0])) / det;
+        v[2] = (a[0] * (b[1] * hc - hb * c[1]) - a[1] * (b[0] * hc - hb * c[0]) + ha * (b[0] * c[1] - b[1] * c[0])) / det;
+        for (int s = 0; s < 6; s++)
+            if (t[at + 4 * s] * v[0] + t[at + 4 * s + 1] * v[1] + t[at + 4 * s + 2] * v[2] > t[at + 4 * s + 3] + 1e-4f) return false;
+        return true;
     }
 
     [Theory]
