@@ -154,9 +154,28 @@ public class ErosionClimateTests
         var open = (bool[])sea.Clone();
         float before = h.Where((_, i) => open[i]).Sum();
         var blocks = new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n], new float[n * n]);
+        var start = (float[])h.Clone();
         for (int step = 0; step < 40; step++) blocks.Waves(h, null, step);
         float top = h.Where((_, i) => open[i]).Max(), laid = h.Where((_, i) => open[i]).Sum() - before;
         Assert.True(laid > n, $"only {laid} m of sand settled in {n} columns of sea floor");
         Assert.True(top <= -1f, $"{h.Where((v, i) => open[i] && v > -1f).Count()} sea floor cells stand above the waves' -1 m, the highest at {top} m");
+        float Bend(int i, int step)
+        {
+            float a = h[i - 2 * step] + h[i] - 2 * h[i - step], b = h[i - step] + h[i + step] - 2 * h[i], d = h[i] + h[i + 2 * step] - 2 * h[i + step];
+            return a * b >= 0 || b * d >= 0 ? 0 : Math.Min(Math.Abs(b), Math.Min(Math.Abs(a), Math.Abs(d)));
+        }
+        int bent = 0, moved = 0;
+        float worst = 0;
+        for (int y = 3; y < n - 3; y++)
+            for (int x = 3; x < shore - 2; x++)
+            {
+                int i = y * n + x;
+                if (Math.Abs(h[i] - start[i]) <= WorldChecks.BeachRippleBend) continue;
+                float bend = Math.Max(Bend(i, 1), Bend(i, n));
+                worst = Math.Max(worst, bend);
+                moved++;
+                if (bend > WorldChecks.BeachRippleBend) bent++;
+            }
+        Assert.True(bent <= moved * WorldChecks.BeachRippleShare, $"{bent} of the {moved} sea floor cells the waves moved stand in a zig-zag against their neighbours, the worst by {worst} m");
     }
 }
