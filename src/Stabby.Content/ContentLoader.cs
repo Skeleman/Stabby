@@ -363,6 +363,7 @@ namespace Stabby.Content
                 FaultWanderM = root.Float("faultWanderM", 0),
                 FaultZoneM = root.Float("faultZoneM", 0),
                 BlockDipPerKm = root.Float("blockDipPerKm", 0),
+                KitLightnessCap = root.Float("kitLightnessCap", 0),
             };
             var surface = root.Object("surface");
             lib.Surface = surface == null ? null : Surface(surface);
@@ -1094,6 +1095,7 @@ namespace Stabby.Content
                     Rust = color ? Rust(p, "material", materials) : def.Rust,
                     HasLeafColor = leaf, LeafColor = leaf ? Material(p, "leafMaterial", id + ".parts." + pid, materials, errors) : 0, Trim = trim,
                 };
+                materials?.StoneContrast(part.Shape, def.Variants, materials.Find(color ? p.String("material", "") : style != null ? style.Stone : o.String("material", "")), id, errors);
                 string ends = p.String("ends", "auto");
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, ends);
                 if (part.Ends < 0) errors.Add(id + ": part " + pid + " has unknown ends \"" + ends + "\"");

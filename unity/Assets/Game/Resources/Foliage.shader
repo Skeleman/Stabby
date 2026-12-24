@@ -8,7 +8,6 @@ Shader "Stabby/Foliage"
         _LeafAtlas ("Leaf atlas", 2D) = "white" {}
         _Imp ("Impostor blend", Float) = 0
         _Thin ("Thin", Float) = 0
-        _A2M ("Alpha to mask", Float) = 1
         _ImpGrid ("Impostor grid", Vector) = (1, 1, 8, 0)
         _ImpA ("Impostor albedo", 2D) = "black" {}
         _ImpB ("Impostor normal", 2D) = "black" {}
@@ -180,7 +179,6 @@ Shader "Stabby/Foliage"
         {
             Tags { "LightMode" = "UniversalForward" }
             Cull Off
-            AlphaToMask [_A2M]
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
