@@ -22,8 +22,8 @@ public static class CliArgs
             ["seed", "size", "rates", "maps", "scale", "out", "rain", "plates"]),
         ("sections", $"[--seed 3] [--sizes 512,1024,{WorldConfig.GameSize}] [--at x,y;x,y] [--lines 3] [--out dir] [--rain mm] [--plates 0]",
             ["seed", "sizes", "at", "lines", "out", "rain", "plates"]),
-        ("geology", "[--seed 3] [--size 256] [--rain mm] [--plates 0] [--map file [--wall|--mesh-view|--relief-bench|--edits-near|--steep-chunks|--find-walls|--probe|--box|--line|--walls x,z,...] [--ripple 1] [--png file] [--step m] [--relief-step m] [--relief 1] [--edits 1] [--radius m] [--fov deg] [--aim deg] [--at x,z] [--r m] [--flat x,z] [--tile m]]",
-            ["aim", "at", "box", "edits", "edits-near", "find-walls", "flat", "fov", "line", "map", "mesh-view", "plates", "png", "probe", "r", "radius", "rain", "relief", "relief-bench", "relief-step", "ripple", "seed", "size", "steep-chunks", "step", "tile", "wall", "walls"]),
+        ("geology", "[--seed 3] [--size 256] [--rain mm] [--plates 0] [--map file [--wall|--mesh-view|--relief-bench|--edits-near|--steep-chunks|--find-walls|--probe|--box|--line|--walls x,z,...] [--png file] [--step m] [--relief-step m] [--relief 1] [--edits 1] [--radius m] [--fov deg] [--aim deg] [--at x,z] [--r m] [--flat x,z] [--tile m]]",
+            ["aim", "at", "box", "edits", "edits-near", "find-walls", "flat", "fov", "line", "map", "mesh-view", "plates", "png", "probe", "r", "radius", "rain", "relief", "relief-bench", "relief-step", "seed", "size", "steep-chunks", "step", "tile", "wall", "walls"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
     ];

@@ -14,26 +14,27 @@ public class FineGridTests
         float cm = Mini.Fine.CellMeters;
         for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
         foreach (var m in new[] { Mini.Cliffs, Mini.FineCliffs }) Assert.Empty(WorldChecks.Run(m.Ground(1), WorldChecks.Unplaced, null));
-        var fine = Mini.FineCliffs.Ground(1);
-        Assert.Null(WorldChecks.RippleFault(WorldChecks.WallRipple(fine, new TerrainDetail(fine), out float plainM, out int steep), plainM, steep));
         const int knots = 81;
-        string WallFault(Func<float, float, float> surface, float x, float z, float ux, float uz)
-        {
-            var h = new float[knots * knots];
-            for (int k = 0; k < h.Length; k++) h[k] = surface(k % knots, k / knots);
-            float lin = WorldChecks.CellRipple((px, pz) => WorldChecks.Bilinear(h, knots, px, pz), x, z, ux, uz);
-            return WorldChecks.RippleFault(WorldChecks.CellRipple(surface, x, z, ux, uz), lin, WorldChecks.WallRippleMinCells);
-        }
+        const float width = 2.5f, cx = 40.3f, cz = 40.1f, alongLimit = 0.005f;
         foreach (float wallCm in new[] { 11.25f, 5.625f })
-        {
-            float ux = 0.866f, uz = 0.5f, drop = 1.5f * wallCm, rad = 90f / wallCm;
-            Func<float, float, float> face = (px, pz) => drop * (uz * px - ux * pz);
-            Func<float, float, float> teeth = (px, pz) => face(px, pz) + 0.025f * MathF.Cos(2f * MathF.PI * px);
-            Func<float, float, float> corner = (px, pz) => -drop * MathF.Sqrt((px - 40f) * (px - 40f) + (pz - 40f) * (pz - 40f));
-            Assert.Null(WallFault(face, 40f, 40f, ux, uz));
-            Assert.Null(WallFault(corner, 40f + rad * ux, 40f + rad * uz, -uz, ux));
-            Assert.NotNull(WallFault(teeth, 40f, 40f, ux, uz));
-        }
+            foreach (float deg in new[] { 45f, 26.565f })
+            {
+                float ux = MathF.Cos(deg * MathF.PI / 180f), uz = MathF.Sin(deg * MathF.PI / 180f), drop = 2f * width * wallCm;
+                var h = new float[knots * knots];
+                for (int k = 0; k < h.Length; k++) h[k] = 200f + drop * Math.Clamp(0.5f + (uz * (k % knots - cx) - ux * (k / knots - cz)) / width, 0f, 1f);
+                var cells = new NearArrays(knots, wallCm, 0, 0, 0, 0, 0, 0, new float[1], 1, 0, 0, 1, h, null, null, null, null, Array.Empty<RiverPiece>(), null, Array.Empty<int>(), null, null, null, null, null);
+                foreach (float s in new[] { width / 6f, -width / 6f })
+                {
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (float t = -12f; t <= 12f; t += 0.02f)
+                    {
+                        float v = NearField.Base(cells, cx - uz * s + ux * t, cz + ux * s + uz * t);
+                        lo = MathF.Min(lo, v);
+                        hi = MathF.Max(hi, v);
+                    }
+                    Assert.True(hi - lo <= alongLimit * wallCm, $"a straight {deg} degree cliff at {wallCm} m cells varies {hi - lo:F3} m along its contour");
+                }
+            }
         var p = Sandbox.Inlet(1, cm).Place;
         var failures = new List<string>();
         WorldChecks.CheckTiles(p.Edits, cm, failures);
