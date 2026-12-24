@@ -103,11 +103,9 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(g.Field.Plans[t].PlotDistricts, back.Field.Plans[t].PlotDistricts);
         }
         var stored = new TerrainDetail(loaded, back.Detail);
-        for (int i = 0; i < p.W.Height.Length; i++)
-        {
-            Assert.Equal(detail.Cells.Amp(i), stored.Cells.Amp(i));
-            Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
-        }
+        Assert.Equal(detail.Cells.AmpCount, stored.Cells.AmpCount);
+        for (int i = 0; i < detail.Cells.AmpCount; i++) Assert.Equal(detail.Cells.Amp(i), stored.Cells.Amp(i));
+        for (int i = 0; i < p.W.Height.Length; i++) Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
         Assert.Equal(detail.Cells.PieceCount, stored.Cells.PieceCount);
         (loaded.Objects, loaded.Sea) = (p.W.Objects, p.W.Sea);
         Assert.Same(back.View, ViewBake.Held(back.View, 78));

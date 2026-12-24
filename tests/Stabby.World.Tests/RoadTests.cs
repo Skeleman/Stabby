@@ -180,7 +180,7 @@ public class RoadTests
         Assert.Contains(fine.Roads, s => s.Kind == RoadSegment.Tunnel);
         foreach (var t in fine.Field.TownPlans())
         {
-            float reach = t.Radius + ObjectField.RoadHalfM + (ObjectField.RoadOutCells + 1) * Sandbox.CellMeters;
+            float reach = t.Radius + ObjectField.RoadHalfM + (ObjectField.RoadOutCells + 1) * fine.W.Config.ReferenceCellMeters;
             Assert.Contains(fine.Roads, s => s.Kind != RoadSegment.Lane && (s.X0 - t.X) * (s.X0 - t.X) + (s.Z0 - t.Z) * (s.Z0 - t.Z) < reach * reach);
         }
     }

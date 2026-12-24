@@ -34,7 +34,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         throw new Xunit.Sdk.XunitException("no crystal");
     }
 
-    static readonly Lazy<TestWorlds.Placed> Branched = new(() => Sandbox.Tunnels(chambers: true).Place);
+    static readonly Lazy<TestWorlds.Placed> Branched = new(() => Sandbox.Tunnels(chambers: true, rock: (RockKind.Limestone, 200f, 180f, 110f)).Place);
     static readonly Lazy<TestWorlds.Placed> Bridged = new(() => Sandbox.Hall().Place);
     static readonly Lazy<TestWorlds.Placed> Sunk = new(() => Sandbox.Sink(seed: 4).Place);
     static readonly Lazy<TestWorlds.Placed> Sprung = new(() => Enumerable.Range(1, 16).Select(k => Sandbox.Spring(seed: (ulong)k).Place)
