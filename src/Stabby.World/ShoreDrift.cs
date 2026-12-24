@@ -12,10 +12,10 @@ namespace Stabby.World
 
         readonly WorldConfig c;
         readonly BlockFailure blocks;
-        readonly bool[] sea, pad, laid, beach;
+        readonly bool[] sea, pad, laid, beach, open;
         readonly int n, f, g;
         readonly float area;
-        readonly float[] load, coarse, kept;
+        readonly float[] load, coarse, kept, rock, inland, offshore, carry;
 
         internal ShoreDrift(WorldConfig c, BlockFailure blocks, bool[] sea, bool[] pad)
         {
@@ -24,7 +24,8 @@ namespace Stabby.World
             f = Math.Max(1, (int)Math.Round(ReachM / c.CellMeters));
             g = (n + f - 1) / f;
             area = c.CellMeters * c.CellMeters;
-            laid = new bool[n * n]; beach = new bool[n * n];
+            laid = new bool[n * n]; beach = new bool[n * n]; open = new bool[n * n];
+            rock = new float[n * n]; inland = new float[n * n]; offshore = new float[n * n]; carry = new float[n * n];
             load = new float[g * g]; coarse = new float[g * g]; kept = new float[g * g];
         }
 
@@ -40,9 +41,8 @@ namespace Stabby.World
         public double Lay(float[] h, Sediment sed, float[] q)
         {
             float cm = c.CellMeters;
-            var open = new bool[n * n];
             for (int i = 0; i < open.Length; i++) open[i] = sea[i] || laid[i];
-            var rock = WorldSketch.CoastDistance(n, open);
+            WorldSketch.CoastDistance(n, open, false, rock);
             var calm = Calm(open);
             var near = new List<int>();
             float most = 1 + ApronWidths * WidestM / cm;
@@ -105,10 +105,7 @@ namespace Stabby.World
                 before = waiting.Count;
                 waiting.RemoveAll(Fill);
             }
-            var land = new bool[n * n];
-            for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
-            float[] inland = null, offshore = null;
-            Workers.Invoke(() => inland = WorldSketch.CoastDistance(n, land), () => offshore = Erosion.Offshore(n, sea));
+            Workers.Invoke(() => WorldSketch.CoastDistance(n, sea, true, inland), () => Erosion.Offshore(n, sea, offshore, carry));
             Workers.For(0, cells.Length, k =>
             {
                 int i = cells[k];

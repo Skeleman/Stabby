@@ -112,7 +112,8 @@ namespace Stabby.World
         readonly bool[] sea;
         readonly List<Vent> vents = new List<Vent>();
         float[] lava, loose, sum, flux, yield;
-        bool[] listed;
+        bool[] listed, rim;
+        int[] due;
         readonly List<int> live = new List<int>();
 
         public Eruptions(WorldConfig c, int factor, List<VolcanoSketch> cones, RockMass rock, bool[] sea)
@@ -239,7 +240,7 @@ namespace Stabby.World
         {
             int n = c.Size, w = e.W, cells = w * e.H;
             float cm = c.CellMeters, area = cm * cm;
-            if (lava == null || lava.Length < cells) { lava = new float[cells]; loose = new float[cells]; sum = new float[cells]; flux = new float[cells]; yield = new float[cells]; listed = new bool[cells]; }
+            if (lava == null || lava.Length < cells) { lava = new float[cells]; loose = new float[cells]; sum = new float[cells]; flux = new float[cells]; yield = new float[cells]; listed = new bool[cells]; rim = new bool[cells]; due = new int[cells]; }
             var g = new float[cells];
             var ground = new float[cells];
             for (int j = 0; j < cells; j++) ground[j] = g[j] = h[At(e, j)];
@@ -337,37 +338,50 @@ namespace Stabby.World
                 loose[j] = sea[At(e, j)] || fall < 1e-3f ? 0 : fall;
                 total += loose[j];
             }
-            for (int j = 0; j < cells; j++) { loose[j] *= amount / total; g[j] += loose[j]; }
+            for (int j = 0; j < cells; j++) { loose[j] *= amount / total; g[j] += loose[j]; sum[j] = 0; due[j] = 0; }
             float rest = Repose * c.CellMeters;
+            int x0 = 1, x1 = w - 2, y0 = 1, y1 = e.H - 2;
+            Span<int> off = stackalloc int[8];
+            Span<float> lip = stackalloc float[8], lean = stackalloc float[8];
+            for (int k = 0; k < 8; k++) { off[k] = Grid.DY[k] * w + Grid.DX[k]; lip[k] = rest * Grid.Dist[k]; }
             for (int pass = 0; pass < SlidePasses; pass++)
             {
                 float most = 0;
-                Array.Clear(sum, 0, cells);
-                for (int y = 1; y < e.H - 1; y++)
-                    for (int x = 1; x < w - 1; x++)
+                int next = pass + 1, nx0 = w, nx1 = 0, ny0 = e.H, ny1 = 0;
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
                     {
                         int j = y * w + x;
-                        if (loose[j] <= LevelM) continue;
+                        if (due[j] != pass || loose[j] <= LevelM) continue;
                         float over = 0, big = 0;
                         for (int k = 0; k < 8; k++)
                         {
-                            float d = g[j] - g[j + Grid.DY[k] * w + Grid.DX[k]] - rest * Grid.Dist[k];
+                            float d = g[j] - g[j + off[k]] - lip[k];
+                            lean[k] = d;
                             if (d > 0) { over += d; big = Math.Max(big, d); }
                         }
                         if (big <= LevelM) continue;
                         float slide = Math.Min(loose[j], 0.45f * big);
                         most = Math.Max(most, slide);
                         sum[j] -= slide;
+                        due[j] = next;
+                        nx0 = Math.Min(nx0, x); nx1 = Math.Max(nx1, x); ny0 = Math.Min(ny0, y); ny1 = Math.Max(ny1, y);
                         for (int k = 0; k < 8; k++)
-                        {
-                            int o = j + Grid.DY[k] * w + Grid.DX[k];
-                            float d = g[j] - g[o] - rest * Grid.Dist[k];
-                            if (d > 0) sum[o] += slide * d / over;
-                        }
+                            if (lean[k] > 0) sum[j + off[k]] += slide * lean[k] / over;
                     }
-                for (int j = 0; j < cells; j++)
-                    if (sum[j] != 0) { g[j] += sum[j]; loose[j] = Math.Max(0, loose[j] + sum[j]); }
+                for (int y = y0 - 1; y <= y1 + 1; y++)
+                    for (int x = x0 - 1; x <= x1 + 1; x++)
+                    {
+                        int j = y * w + x;
+                        if (sum[j] == 0) continue;
+                        g[j] += sum[j]; loose[j] = Math.Max(0, loose[j] + sum[j]); sum[j] = 0;
+                        int ax = Math.Max(1, x - 1), bx = Math.Min(w - 2, x + 1), ay = Math.Max(1, y - 1), by = Math.Min(e.H - 2, y + 1);
+                        for (int v = ay; v <= by; v++)
+                            for (int u = ax; u <= bx; u++) due[v * w + u] = next;
+                        nx0 = Math.Min(nx0, ax); nx1 = Math.Max(nx1, bx); ny0 = Math.Min(ny0, ay); ny1 = Math.Max(ny1, by);
+                    }
                 if (most < 0.1f) break;
+                x0 = nx0; x1 = nx1; y0 = ny0; y1 = ny1;
             }
         }
 
@@ -428,6 +442,9 @@ namespace Stabby.World
             live.Clear();
             Wake(b, src, rough, thick);
             for (int k = 0; k < 8; k++) Wake(b, src + Grid.DY[k] * w + Grid.DX[k], rough, thick);
+            Span<int> off = stackalloc int[8];
+            Span<float> run = stackalloc float[8], pull = stackalloc float[8];
+            for (int k = 0; k < 8; k++) { off[k] = Grid.DY[k] * w + Grid.DX[k]; run[k] = cm * Grid.Dist[k]; }
             int supply = (int)(amount / rate), limit = supply + RestPasses;
             for (int t = 0; t < limit; t++)
             {
@@ -438,16 +455,15 @@ namespace Stabby.World
                 {
                     int j = live[q];
                     float a = lava[j];
-                    if (a < 0.05f) continue;
-                    int x = j % w, y = j / w;
-                    if (x < 1 || y < 1 || x >= w - 1 || y >= b.H - 1) continue;
+                    if (a < 0.05f || rim[j]) continue;
                     float s = g[j] + a, down = 0, steep = 0, drop = 0;
+                    int phase = j * 7 + t * 13;
                     for (int k = 0; k < 8; k++)
                     {
-                        int o = j + Grid.DY[k] * w + Grid.DX[k];
-                        float d = s - g[o] - lava[o], gr = d / (cm * Grid.Dist[k]) * waver[(j * 7 + k * 31 + t * 13) & 1023];
-                        if (gr <= 0) continue;
-                        down += gr;
+                        int o = j + off[k];
+                        float d = s - g[o] - lava[o], gr = d / run[k] * waver[(phase + k * 31) & 1023];
+                        pull[k] = gr;
+                        down += Math.Max(gr, 0f);
                         if (gr > steep) { steep = gr; drop = d; }
                     }
                     float hold = yield[j] * (1f - HotDrop * flux[j] / (flux[j] + HotCells)), stress = a * steep;
@@ -457,9 +473,9 @@ namespace Stabby.World
                     moved += go; sum[j] -= go; flux[j] += go;
                     for (int k = 0; k < 8; k++)
                     {
-                        int o = j + Grid.DY[k] * w + Grid.DX[k];
-                        float gr = (s - g[o] - lava[o]) / (cm * Grid.Dist[k]) * waver[(j * 7 + k * 31 + t * 13) & 1023];
+                        float gr = pull[k];
                         if (gr <= 0) continue;
+                        int o = j + off[k];
                         if (!listed[o]) Wake(b, o, rough, thick);
                         sum[o] += go * gr / down;
                     }
@@ -485,7 +501,9 @@ namespace Stabby.World
             if (listed[j]) return;
             listed[j] = true;
             lava[j] = 0; flux[j] = 0; sum[j] = 0;
-            float x = j % b.W, y = j / b.W, u = b.Cell / SpreadM;
+            int col = j % b.W, row = j / b.W;
+            float x = col, y = row, u = b.Cell / SpreadM;
+            rim[j] = col < 1 || row < 1 || col >= b.W - 1 || row >= b.H - 1;
             yield[j] = thick * Math.Max(0.2f, 1f + 2f * YieldVary * Noise.Fbm(rough, x * u + 5.1f, y * u + 9.4f, 4));
             live.Add(j);
         }
