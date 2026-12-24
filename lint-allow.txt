@@ -28,7 +28,7 @@ DayNightSystem.linear converts sky colours on the main thread in Apply, because 
 WorldView.linear converts the Viewer ambient colours on the main thread in Begin, because SetGlobalColor passes gamma values through raw
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassGreen colour patches scale with the coat width w, a macro pattern
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmTone biome tone mottle is a macro pattern at the coat patch wavelength, like TmGrassGreen
-unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGroundPatch damp, dry, worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassPatch worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmFieldCell floor picks the 4 field texels for the border weights; callers pass the border-warped UV, so no straight line shows
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index texels for TmGroundAt, which passes the noise- and warp-displaced UV, so no straight line shows
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTone floor picks the 4 index texels for contact tone only; bilinear weights under an object base never show a line
@@ -122,8 +122,8 @@ WarpSystem.lists yields managed target lists the GC frees; nothing to release
 PoseWarpSystem debug pose key reads Input and moves the managed Camera
 ServerWarpSystem.Query handles one warp RPC per key press and matches the requesting player once
 WarpHud draws the debug lines with OnGUI, which runs once per frame and has no unmanaged form
+StartupOccupancy.Thread its own sampler thread has to keep its rhythm while every worker is busy, started once per launch and only in a startup capture
 ClientMapSystem.StartFinish->GeneratedWorld.SketchInBackground debt: client regenerates the sketch after chunk sync for regions and names; card: bake sketch outputs play needs
-MapFile.LoadOrGenerate->GeneratedWorld.SketchInBackground debt: loaded map regenerates the sketch for regions and names; card: bake sketch outputs play needs
 MapFile.LoadOrGenerate->WorldGenerator.Generate editor-only fallback when no current bake exists; builds throw MapFileException first
 Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key is stale; card: counted fallback in editor, error in builds
 TerrainLook.RockTones->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead

@@ -240,7 +240,7 @@ namespace Stabby.World
             for (int b = 0; b < nb; b++)
                 for (int v = 0; v < defs[b].Variants.Count && v < MaxVariants; v++)
                     kind[b * MaxVariants + v] = Relief.KindOf(defs[b], v);
-            System.Threading.Tasks.Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 Span<float> score = stackalloc float[MaxVariants];
                 for (int x = 0; x < n; x++)

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -72,7 +71,7 @@ namespace Stabby.World
             var cut = new double[n];
             var fill = new double[n];
             bool maps = kind != Uplift;
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 double cu = 0, fi = 0;
                 for (int i = y * n, end = i + n; i < end; i++)

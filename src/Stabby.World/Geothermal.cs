@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -41,7 +40,7 @@ namespace Stabby.World
                     cand.Add(x); cand.Add(z); cand.Add(radius);
                 }
                 int m = cand.Count / 3;
-                Parallel.For(0, m, q => ok[q] = calm == null || calm(cand[3 * q], cand[3 * q + 1], cand[3 * q + 2]));
+                Workers.For(0, m, q => ok[q] = calm == null || calm(cand[3 * q], cand[3 * q + 1], cand[3 * q + 2]));
                 for (int q = 0; q < m && g.Count < target; q++)
                 {
                     float x = cand[3 * q], z = cand[3 * q + 1], radius = cand[3 * q + 2];

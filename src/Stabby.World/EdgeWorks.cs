@@ -216,43 +216,66 @@ namespace Stabby.World
 
         public static float PadFall(TerrainDetail detail, float cm, ref FeatureEdit plot, float capM, float bank, float stepM)
         {
-            float start = plot.T;
+            float start = plot.T, least = bank > 0f ? float.MaxValue : capM;
             if (bank > 0f) plot.T = (capM + FeatureEdit.PadSlackM) / bank;
-            var at = new List<float>();
-            void Probe(in FeatureEdit e, float x, float z)
-            {
-                if (e.PadGap(x, z, out float top) > e.T) return;
-                at.Add(x); at.Add(z); at.Add(GroundAt(detail, cm, x, z) - top);
-            }
+            var fall = new PadFalls(plot, bank > 0f);
             for (float z = plot.MinZ; z <= plot.MaxZ; z += stepM)
-                for (float x = plot.MinX; x <= plot.MaxX; x += stepM) Probe(plot, x, z);
+                for (float x = plot.MinX; x <= plot.MaxX; x += stepM)
+                    if (fall.Probe(detail, cm, x, z) > least) return fall.Reach;
             for (int side = 0; side < 4; side++)
             {
                 var s = PadSide.Of(plot, side);
                 if (!s.Cut && !s.Fill) continue;
                 for (float t = s.Lo; t <= s.Hi; t += EdgeStepM)
-                    for (float off = 0.02f; off < plot.PadFaceRun; off += 0.5f * FeatureEdit.PadSteepM) Probe(plot, s.X(s.Reach + off, t), s.Z(s.Reach + off, t));
+                    for (float off = 0.02f; off < plot.PadFaceRun; off += 0.5f * FeatureEdit.PadSteepM)
+                        if (fall.Probe(detail, cm, s.X(s.Reach + off, t), s.Z(s.Reach + off, t)) > least) return fall.Reach;
             }
-            if (bank <= 0f) return Deepest(plot, at);
+            if (bank <= 0f) return fall.Reach;
             plot.T = start;
             for (int k = 0; k < PadFits; k++)
             {
-                float reach = Deepest(plot, at), need = (reach + FeatureEdit.PadSlackM) / bank;
+                float reach = fall.Within(plot.T), need = (reach + FeatureEdit.PadSlackM) / bank;
                 if (reach > capM || need <= plot.T * (1f + 1e-3f)) return reach;
                 plot.T = need;
             }
             return float.MaxValue;
         }
 
-        static float Deepest(in FeatureEdit plot, List<float> at)
+        struct PadFalls
         {
-            float reach = 0f;
-            FeatureEdit cut = plot, fill = plot;
-            cut.Kind = FeatureEdit.Carve;
-            fill.Kind = FeatureEdit.Add;
-            for (int i = 0; i < at.Count; i += 3)
-                if (Math.Abs(at[i + 2]) > reach && (at[i + 2] > 0f ? cut : fill).PadGap(at[i], at[i + 1], out _) <= plot.T) reach = Math.Abs(at[i + 2]);
-            return reach;
+            FeatureEdit cut, fill;
+            readonly List<float> kept;
+            public float Reach;
+
+            public PadFalls(in FeatureEdit plot, bool keep)
+            {
+                cut = fill = plot;
+                cut.Kind = FeatureEdit.Carve;
+                fill.Kind = FeatureEdit.Add;
+                kept = keep ? new List<float>() : null;
+                Reach = 0f;
+            }
+
+            public float Probe(TerrainDetail detail, float cm, float x, float z)
+            {
+                if (cut.PadGap(x, z, out float top) > cut.T) return Reach;
+                float gap = GroundAt(detail, cm, x, z) - top;
+                if (kept == null) Take(x, z, gap);
+                else { kept.Add(x); kept.Add(z); kept.Add(gap); }
+                return Reach;
+            }
+
+            void Take(float x, float z, float gap)
+            {
+                if (Math.Abs(gap) > Reach && (gap > 0f ? cut : fill).PadGap(x, z, out _) <= cut.T) Reach = Math.Abs(gap);
+            }
+
+            public float Within(float t)
+            {
+                (cut.T, fill.T, Reach) = (t, t, 0f);
+                for (int i = 0; i < kept.Count; i += 3) Take(kept[i], kept[i + 1], kept[i + 2]);
+                return Reach;
+            }
         }
 
         int CutScreeDef()
@@ -400,7 +423,7 @@ namespace Stabby.World
                 ulong slabSeed = slabRng.NextU64();
                 int block = SlabBlockDef();
                 var feet = new List<ObjectInstance>[solid.Length];
-                System.Threading.Tasks.Parallel.For(0, solid.Length, q =>
+                Workers.For(0, solid.Length, q =>
                 {
                     if (solid[q].Shape != FeatureEdit.Slabs) return;
                     var rng = new Rng(Rng.Mix(slabSeed + (ulong)q));

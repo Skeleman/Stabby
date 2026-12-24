@@ -82,6 +82,12 @@ public class RuntimeParityTests(ITestOutputHelper log)
         return output;
     }
 
+    static bool IsHashLine(string line)
+    {
+        var parts = line.Split(' ');
+        return parts.Length == 2 && parts[1].Length == 16 && parts[1].All(Uri.IsHexDigit);
+    }
+
     [Fact]
     public void UnityBuildGeneratesTheCliWorld()
     {
@@ -114,7 +120,9 @@ public class RuntimeParityTests(ITestOutputHelper log)
             var lib = Path.Combine(mono, "lib/mono/4.5");
             Run(monoExe, $"\"{Path.Combine(lib, "csc.exe")}\" -nologo -out:driver.exe -r:Stabby.World.dll -r:Stabby.Content.dll -r:\"{Path.Combine(lib, "Facades/netstandard.dll")}\" Driver.cs", work);
             var content = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
-            var unity = Run(monoExe, $"driver.exe \"{content}\" 128 3", work).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            var printed = Run(monoExe, $"driver.exe \"{content}\" 128 3", work).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            var unity = printed.Where(IsHashLine).ToList();
+            foreach (var l in printed.Where(l => !IsHashLine(l))) log.WriteLine("ignored: " + l);
             var cli = CoreClr(content, 128, 3);
             for (int i = 0; i < cli.Count; i++) log.WriteLine("cli " + cli[i] + " | unity " + (i < unity.Count ? unity[i] : "-"));
             Assert.Equal(cli, unity);

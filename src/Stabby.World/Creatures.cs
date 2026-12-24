@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -594,7 +593,7 @@ namespace Stabby.World
             int across = SitesAcross(w.Config.Size, w.Config.CellMeters);
             var held = Drinks(w, cells, lib, pools);
             var rows = new List<CreatureSpawn>[across * across];
-            Parallel.For(0, rows.Length, site => rows[site] = Rows(w, cells, lib, root, site, held));
+            Workers.For(0, rows.Length, site => rows[site] = Rows(w, cells, lib, root, site, held));
             var list = new List<CreatureSpawn>();
             foreach (var row in rows) list.AddRange(row);
             drinks = held;
@@ -826,7 +825,7 @@ namespace Stabby.World
             float limit = DrinkLimit(lib);
             ulong key = DrinkKey(w);
             var per = new List<DrinkSpot>[across * across];
-            Parallel.For(0, per.Length, site => per[site] = SiteDrinks(w, cells, key, site, limit));
+            Workers.For(0, per.Length, site => per[site] = SiteDrinks(w, cells, key, site, limit));
             var list = new DrinkSpotList { Start = new int[across * across + 1], Pools = pools ?? Array.Empty<float>() };
             var spots = new List<DrinkSpot>();
             var pooled = PoolSpots(w, cells, list.Pools, limit, key);

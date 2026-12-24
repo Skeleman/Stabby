@@ -404,11 +404,13 @@ namespace Stabby.World
             return dx * dx + dy * dy;
         }
 
-        public static float Near(WorldSketch s, float x, float z)
+        public static float Near(WorldSketch s, float x, float z) => Near(s?.Volcanoes, x, z);
+
+        public static float Near(List<VolcanoSketch> cones, float x, float z)
         {
             float best = float.MaxValue;
-            if (s == null) return best;
-            foreach (var v in s.Volcanoes)
+            if (cones == null) return best;
+            foreach (var v in cones)
                 best = Math.Min(best, (float)Math.Sqrt((v.X - x) * (v.X - x) + (v.Z - z) * (v.Z - z)) - v.Ro);
             return best;
         }

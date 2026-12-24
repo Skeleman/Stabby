@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -436,7 +435,7 @@ namespace Stabby.World
             {
                 found.AddRange(Discoveries());
                 var built = new ObjectInstance[across * across][];
-                Parallel.For(0, built.Length, c => built[c] = Built(c % across, c / across));
+                Workers.For(0, built.Length, c => built[c] = Built(c % across, c / across));
                 foreach (var b in built) found.AddRange(b);
             }
             finally { drafting.Value = false; }

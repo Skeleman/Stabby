@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 using Stabby.Viewer;
+using Stabby.World;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Jobs;
@@ -78,7 +78,7 @@ namespace Stabby.Game
         public void Add(IReadOnlyList<(MeshParts Part, int Id, bool Lean)> parts)
         {
             var plans = new Plan[parts.Count];
-            Parallel.For(0, parts.Count, i => plans[i] = PlanOf(parts[i].Part, parts[i].Lean));
+            Workers.For(0, parts.Count, i => plans[i] = PlanOf(parts[i].Part, parts[i].Lean));
             int vertex = Vertices.Length, narrow = Narrow.Length, wide = Wide.Length;
             for (int i = 0; i < parts.Count; i++)
             {
@@ -100,7 +100,7 @@ namespace Stabby.Game
             var dst = Vertices.AsArray().Reinterpret<uint>();
             var na = Narrow.AsArray();
             var wa = Wide.AsArray();
-            Parallel.For(0, parts.Count, i => Write(parts[i].Part, plans[i], dst, na, wa));
+            Workers.For(0, parts.Count, i => Write(parts[i].Part, plans[i], dst, na, wa));
         }
 
         static Plan PlanOf(MeshParts d, bool lean)

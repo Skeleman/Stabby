@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -16,10 +15,18 @@ namespace Stabby.World
         public float NodeZ(int j) => (J0 + j) * ObjectField.PoolStepM;
     }
 
+    struct PoolGround : IGroundHeight
+    {
+        public float[] Heights;
+        public int I0, J0, Nx;
+
+        public float HeightAt(float x, float z) => Heights[((int)Math.Round(z / ObjectField.PoolStepM) - J0) * Nx + (int)Math.Round(x / ObjectField.PoolStepM) - I0];
+    }
+
     public sealed partial class ObjectField
     {
-        public const float PoolStepM = 0.5f, PoolSlopeM = 1f, PoolPadM = 1f, PoolGapM = 0.04f, PoolMinDepthM = 0.05f;
-        public const int BogPool = -1, OasisPool = -4;
+        public const float PoolStepM = 0.5f, PoolSlopeM = PoolSlopeNodes * PoolStepM, PoolPadM = 1f, PoolGapM = 0.04f, PoolMinDepthM = 0.05f;
+        public const int BogPool = -1, OasisPool = -4, PoolSlopeNodes = 2;
         readonly object liquidLock = new object(), oasisLiquidLock = new object();
         LiquidPool[] liquidPools, oasisLiquidPools;
 
@@ -36,7 +43,7 @@ namespace Stabby.World
                 var oa = OasisPools();
                 int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water"));
                 var built = new LiquidPool[oa.Length / OasisStride];
-                Parallel.For(0, built.Length, e =>
+                Workers.For(0, built.Length, e =>
                 {
                     int at = e * OasisStride;
                     float top = oa[at + 5] + OasisHeadM;
@@ -78,7 +85,7 @@ namespace Stabby.World
                 jobs.Add(() => Pool(QuicksandPool, sand, q[at], q[at + 1], BogReach(q[at + 2], q[at + 3], top), q[at + 3], q[at + 4] - BogHeadM, top));
             }
             var built = new LiquidPool[jobs.Count];
-            Parallel.For(0, jobs.Count, k => built[k] = jobs[k]());
+            Workers.For(0, jobs.Count, k => built[k] = jobs[k]());
             var list = new List<LiquidPool>(built);
             list.AddRange(OasisLiquidPools());
             list.AddRange(CavePools());
@@ -101,7 +108,9 @@ namespace Stabby.World
             foreach (var f in edits)
                 if ((own == null || f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring) && f.MaxX >= x0 - PoolSlopeM && f.MinX <= x1 + PoolSlopeM && f.MaxZ >= z0 - PoolSlopeM && f.MinZ <= z1 + PoolSlopeM) near.Add(f);
             var list = new EditArray { Items = near.ToArray() };
-            var g = new DetailGround { Detail = detail };
+            int wide = nx + 2 * PoolSlopeNodes, tall = nz + 2 * PoolSlopeNodes;
+            var g = new PoolGround { Heights = new float[wide * tall], I0 = i0 - PoolSlopeNodes, J0 = j0 - PoolSlopeNodes, Nx = wide };
+            for (int k = 0; k < g.Heights.Length; k++) g.Heights[k] = detail.Sample((g.I0 + k % wide) * PoolStepM, (g.J0 + k / wide) * PoolStepM);
             p.Ground = new float[nx * nz];
             for (int j = 0; j < nz; j++)
                 for (int i = 0; i < nx; i++)

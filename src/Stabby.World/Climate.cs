@@ -75,7 +75,7 @@ namespace Stabby.World
         {
             var tmp = new float[n * n];
             var dst = new float[n * n];
-            System.Threading.Tasks.Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -84,7 +84,7 @@ namespace Stabby.World
                     tmp[y * n + x] = s / k;
                 }
             });
-            System.Threading.Tasks.Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {

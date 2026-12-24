@@ -104,7 +104,7 @@ Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in o
 | # | Row | Kind | 2048 | 4096 | Growth | Comes from | Copy? |
 |---|---|---|---|---|---|---|---|
 | 1 | Object meshes | GPU | 389 | 389 | x1 | object definitions, built in code | no |
-| 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Larger than the drawn terrain |
+| 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Measured before [the pool change](#spare-terrain-meshes) |
 | 3 | Drawn terrain meshes | GPU | 249 | 248 | x1 | Height, Offsets, edits | derived |
 | 4 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
 | 5 | Ground ids (`_StabbyForest`), one byte with mips | GPU | 5.6 | 22 | x4 | biome zones, Height slope, Sea mask | derived. 26% of tiles vary: tiles would be 1.3 and 4.8 plus mips, open until the pattern lookup settles |
@@ -127,6 +127,15 @@ Removed since the first measurement, at 2048 and 4096:
 | Beach (`TerrainLookData`), now 180 m tiles; 4.0% vary. Counted, seed 3 | native, and as much managed during load | 16.0 | 64.1 |
 | Forest colours (broad, needle, wet), now 180 m tiles, 3.4 and 12.6; 23% vary. The far shade's own two-byte copy (8.4 and 33.6) is gone, it reads the same tiles. Counted, seed 3 | GPU, managed | 13.4 and 5.0 | 54.2 and 21.0 |
 | Tones texture; the biome byte now also names the variant and a 128-entry table gives the tone | GPU, and as much managed during load | 16.8 | 67.1 |
+
+### Spare terrain meshes
+
+- **Cause:** loading filled the pool from a fixed table per 1000 ring nodes. About 250 of those meshes went to size classes 5 to 8. Seed 3 draws 480 to 577 meshes, nearly all in classes 1 to 4, and a small chunk may only take a mesh up to two classes larger. So the big ones sat unused while travel still made new small ones.
+- **Rule now:** nothing is made ahead. Each class keeps at most 16 spare meshes plus half as many as it has in use; past that a freed mesh is destroyed.
+- **Spare memory:** 350 MB at 2048 and 346 at 4096 before, measured. After: about 165 MB at most, simulated from a recorded 2048 travel trace, not measured yet.
+- **Counters:** the `terrain mesh pool` status line gives created and spare per class, MB spare and live, misses and destroyed. The travel table gives chunks applied, meshes made and destroyed per leg.
+
+`footprint-unity.sh` stops its capture when the world is not ready 4 minutes after the first wait line, or when Unity's private memory passes 1.5 times the last good run of that seed and size. It prints which. Good runs are recorded in `stabby-footprint-peaks.tsv` in the git common dir.
 
 ### The second EditGrid
 
@@ -244,7 +253,8 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Saving: about 32 MB at 2048 and 512 MB at 8192.
    - Risk: low, but a reload or warp must rebuild from the world rather than keep a stale copy.
 7. **Store sketch lists, stop the client sketch rebuild** (World, WorldFile)
-   - Change: save Ranges, Landmasses, Shores, Highlands, Caves and the landmark list (a few KB) in the file, and drop `SketchInBackground(true)`.
+   - Done for a world read from a map file: the crater and oasis pools, the only readers in play, take the stored volcanoes and mesas, and the sketch is built only if something asks for it.
+   - Left: a client without a map of its own rebuilds it after the chunk sync. Save Ranges, Landmasses, Shores, Highlands, Caves and the landmark list (a few KB) in the file, and drop `SketchInBackground(true)`.
    - Saving: a transient 120 MB at 2048 (1.9 GB at 8192), plus the sketch CPU time at load.
    - Risk: a file format bump, but no generator change.
 8. **Compact FeatureEdit payload** (World, GroundData)
@@ -326,7 +336,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 - Today a missing stored array silently falls back to a full generation-time rebuild. After the change it fails with an error, and the fix is to re-bake.
 
 **Current offenders (all at load, none per frame):**
-- `GeneratedWorld.SketchInBackground(true)`, called from the client map sync and map file load: a full `WorldSketch.Generate` on the client, about 120 MB transient at 2048.
+- `GeneratedWorld.SketchInBackground(true)`, called from the client map sync when the client has no map of its own: a full `WorldSketch.Generate` on the client, about 120 MB transient at 2048.
 - TerrainLook strata: `RockMass.Of(w).BandOffsets` runs when offsets are not passed in (215 MB at 2048 if it fires).
 - TerrainLook: `WaterQuery.BeachGrid` now reads the cached seaCells, so it no longer repeats CoastDistance.
 - TerrainLook.RockTones: `GeoFields.RockBlocks` when stored blocks are missing.

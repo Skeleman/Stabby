@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -40,7 +39,7 @@ namespace Stabby.World
             var x = px[level] = new float[m * m]; var y = py[level] = new float[m * m];
             var dx = ux[level] = new float[m * m]; var dy = uy[level] = new float[m * m];
             var st = stretch[level] = new float[m * m]; var wt = weight[level] = new float[m * m];
-            Parallel.For(0, m, iy =>
+            Workers.For(0, m, iy =>
             {
                 for (int ix = 0; ix < m; ix++)
                 {

@@ -439,7 +439,7 @@ namespace Stabby.Game
                     if (w == null || parts == null) return;
                     var objects = lib;
                     System.Func<ObjectField> make = () => parts.Objects(w, objects);
-                    fieldTask = entry == null ? GroundTasks.Start(make) : WorldStore.Objects(entry, make);
+                    fieldTask = entry == null ? Workers.Run("object field", make) : WorldStore.Objects(entry, make);
                     return;
                 }
                 if (!fieldTask.IsCompleted) return;
@@ -448,7 +448,7 @@ namespace Stabby.Game
                 fieldTask = null;
                 var field = Field;
                 var library = lib;
-                shapesTask = Task.Run(() => ColumnShapes.Of(library, field.Shapes));
+                shapesTask = Workers.Run("column shapes", () => ColumnShapes.Of(library, field.Shapes));
                 int across = Field.ChunksAcross;
                 regions = new UnsafeList<RegionColumns>(across * across, Allocator.Persistent);
                 regions.Resize(across * across, NativeArrayOptions.ClearMemory);
@@ -632,7 +632,7 @@ namespace Stabby.Game
             return started;
         }
 
-        static Task<Converted> StartConvert(ObjectField field, ColumnShapes table, int region) => GroundTasks.Start(() => Convert(field, table, region));
+        static Task<Converted> StartConvert(ObjectField field, ColumnShapes table, int region) => Workers.Run("column region", () => Convert(field, table, region));
 
         static Converted Convert(ObjectField field, ColumnShapes table, int index)
         {
