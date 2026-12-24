@@ -53,7 +53,7 @@ namespace Stabby.Game.Editor
                         cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * 2f - eye));
                     }
                 }
-                else if (v == 3) aimed = AimDenCliff(cam);
+                else if (v == 3) aimed = AimNearCliff(cam, ground, map);
                 else
                 {
                     var f = new Vector3(slopeFwd.x, 0, slopeFwd.z).normalized;
@@ -63,7 +63,6 @@ namespace Stabby.Game.Editor
                 }
                 if (!aimed) { lines.Add($"pack {name}: no view"); continue; }
                 for (var w = Settle(240); w.MoveNext();) yield return null;
-                for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"pack-{name}", 1280, 720);
                 var ms = new double[PackRounds];

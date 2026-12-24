@@ -43,7 +43,7 @@ namespace Stabby.Game.Editor
                 var cam = Camera.main;
                 if (GameStatus.TerrainBehind > 0) why[0] += dt;
                 if (!columns) why[1] += dt;
-                if (cam != null && !ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin)) why[2] += dt;
+                if (cam != null && !ObjectViewSystem.SettledAround(cam.transform.position, ReadyWithin)) why[2] += dt;
             }
         }
 
@@ -64,6 +64,7 @@ namespace Stabby.Game.Editor
 
         static void ExposedShot(Camera cam, string dir, string name, float ev)
         {
+            if (!RequireOpenEye(cam, name)) return;
             GameStatus.ToolFrame = Time.frameCount;
             var rt = new RenderTexture(1600, 900, 24);
             cam.targetTexture = rt;

@@ -22,14 +22,13 @@ STABBY_CAPTURE_ONLY=density STABBY_SEED=3 STABBY_OBJECT_DENSITY=1.5 \
 ```
 
 - Seeds: 3, 14, 12. Densities: 1, 1.5, 2.
-- Views: forest, settlement, canyon, nearcliff, mixed, far. Each view's pose is
-  pinned in `out/perf/density-poses-seed<S>.txt`. The first run writes it and
-  later runs reuse it, so every density measures the same camera.
+- Views: forest, settlement, canyon, nearcliff, mixed, far. Each view has a
+  line in `out/perf/density-poses-seed<S>.txt`; see "Pose files" below.
 - Settings: quality high, 1920x1080, FOV 60, D3D11, precipitation 0, cloud
   cover 0.45. Capture phase 1370, with twice the usual timeout.
 - Each view runs in this order:
-  1. Settle 240 frames, wait for `ObjectViewSystem.Pending` to reach 0, then
-     take a shot.
+  1. Settle 240 frames, wait until every object and plant around the eye is
+     drawn (`ObjectViewSystem.SettledAround`), then take a shot.
   2. Time 120 frames.
   3. Run `BenchSplit` 3 times and keep the median. Each run is 60 `cam.Render`
      calls (`render_submit_ms`) followed by a 1 px `ReadPixels` stall
@@ -39,6 +38,24 @@ STABBY_CAPTURE_ONLY=density STABBY_SEED=3 STABBY_OBJECT_DENSITY=1.5 \
   5. Repeat the render with sun shadows off and with `cullingMask 0`. The
      shadow columns are the difference between shadows on and shadows off.
 - Code: `unity/Assets/Game/Editor/GameCapture.DensityBench.cs`.
+
+### Pose files
+
+The density bench, the frame budget (`STABBY_BUDGET_POSES`) and the F7 key of
+a dev build (`STABBY_POSES`) read the same lines:
+`name mark x y z qx qy qz qw`.
+
+- `y` is `ground+21.9`, in metres above the ground at that point. A plain
+  number is a height above the sea and goes stale with the next generator
+  version.
+- Mark `1` uses the numbers as they are. Mark `rule` picks the view again from
+  the world in every run; the numbers are the last pick, for F7.
+- A view the bench finds no line for is picked once and written with mark `1`.
+- Every run prints the poses it used (`density pose`, `budget pose`). For a
+  main | branch pair, or to compare densities, give those lines with mark `1`
+  to all runs: the forest view is picked by its trees, so it can move.
+- An eye inside the ground or rock ends the run with one line that names the
+  pose, and no picture. F7 shows that line and stays where it is.
 
 ## Column health
 
@@ -213,7 +230,7 @@ bash tools/scripts/density-check.sh --compare-only out/perf/density.csv
 ```
 
 The check needs at least 10 GB free and at most 2 other batch editors. Rows go
-to `out/perf/density-check/density.csv`, with the poses pinned from
+to `out/perf/density-check/density.csv`, with the poses of
 `tools/perf/density-poses-seed3.txt`. It prints one table and exits 1 only on a
 count or ratio breach.
 

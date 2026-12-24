@@ -8,9 +8,12 @@ namespace Stabby.Game.Editor
     {
         const int PoseForestChunks = 24;
         const float PoseForestBackM = 48f, PoseForestUpM = 11f, PoseForestCellM = 40f, PoseForestClearM = 80f, PoseForestViewM = 200f;
-        const float PoseCanyonRimM = 120f, PoseCanyonFloorM = 6f, PoseCanyonSlopeM = 20f, PoseCanyonMinDepthM = 20f, PoseCanyonUpM = 8f, PoseCanyonLookM = 160f, PoseCanyonStepM = 20f, PoseCanyonPitch = 4f;
+        const float PoseCanyonRimM = 120f, PoseCanyonMinDepthM = 20f, PoseCanyonUpM = 8f, PoseCanyonLookM = 160f, PoseCanyonPitch = 4f;
+        const float PoseFarNearM = 2000f, PoseFarReachM = 8000f, PoseFarStepM = 40f, PoseFarPitch = 9f;
+        const float PoseWallReachM = 2000f, PoseWallHalfM = 12f, PoseWallMinRiseM = 8f;
+        const float PoseCliffRiseM = 40f, PoseCliffBackM = 50f, PoseCliffPitch = 12f;
 
-        static readonly HashSet<string> TerrainPickedViews = new HashSet<string> { "forest", "canyon" };
+        static readonly Vector2Int[] CanyonAxes = { new Vector2Int(0, 1), new Vector2Int(1, 0), new Vector2Int(1, 1), new Vector2Int(1, -1) };
 
         static readonly HashSet<int> NaturalShapes = new HashSet<int>
         {
@@ -107,44 +110,116 @@ namespace Stabby.Game.Editor
 
         static bool AimValleyCanyon(Camera cam, Ground ground, GeneratedWorld map)
         {
+            int n = map.Config.Size, r = Mathf.RoundToInt(PoseCanyonRimM / map.Config.CellMeters), cell = 0;
+            float cm = map.Config.CellMeters, longest = 0f;
+            var along = Vector2Int.zero;
+            float Rim(int i, int side, int reach)
+            {
+                float a = 0f, b = 0f;
+                for (int k = 1; k <= reach; k++) { a = Mathf.Max(a, map.HeightOf(i - side * k)); b = Mathf.Max(b, map.HeightOf(i + side * k)); }
+                return Mathf.Min(a, b);
+            }
+            foreach (var axis in CanyonAxes)
+            {
+                float cellM = axis.magnitude * cm;
+                int reach = (int)(PoseCanyonRimM / cellM), side = axis.x * n - axis.y;
+                for (int z = r + 1; z < n - r - 1; z += 2)
+                    for (int x = r + 1; x < n - r - 1; x += 2)
+                    {
+                        int i = z * n + x;
+                        float floor = map.HeightOf(i);
+                        if (map.Sea[i] || Rim(i, side, reach) < floor + PoseCanyonMinDepthM || map.Water.Lake(i) >= 0) continue;
+                        for (int sign = -1; sign <= 1; sign += 2)
+                        {
+                            int k = 1;
+                            for (; ; k++)
+                            {
+                                int px = x + sign * k * axis.x, pz = z + sign * k * axis.y;
+                                if (px <= r || pz <= r || px >= n - r - 1 || pz >= n - r - 1) break;
+                                int j = pz * n + px;
+                                if (map.Sea[j] || map.Water.Lake(j) >= 0) break;
+                                float h = map.HeightOf(j), rim = Rim(j, side, reach);
+                                if (h > floor + PoseCanyonUpM - 1f || rim < floor + PoseCanyonMinDepthM || rim <= h) break;
+                            }
+                            if (k * cellM <= longest) continue;
+                            longest = k * cellM;
+                            cell = i;
+                            along = axis * sign;
+                        }
+                    }
+            }
+            if (longest < PoseCanyonLookM) return false;
+            float eyeX = cell % n * cm, eyeZ = cell / n * cm;
+            cam.transform.SetPositionAndRotation(new Vector3(eyeX, ground.HeightAt(eyeX, eyeZ) + PoseCanyonUpM, eyeZ), Quaternion.LookRotation(new Vector3(along.x, 0, along.y)) * Quaternion.Euler(PoseCanyonPitch, 0, 0));
+            GameStatus.Lines["~aim valley canyon"] = $"{longest:F0} m of straight valley floor with walls at least {PoseCanyonMinDepthM:F0} m high on both sides, from {eyeX:F0},{eyeZ:F0}";
+            return true;
+        }
+
+        static bool AimFar(Camera cam, GeneratedWorld map)
+        {
+            int n = map.Config.Size, most = 0;
+            float cm = map.Config.CellMeters, heading = 0f;
+            var eye = PeakEye();
+            for (int a = 0; a < 16; a++)
+            {
+                int seen = 0;
+                for (int r = -2; r <= 2; r++)
+                {
+                    var d = Quaternion.Euler(0, a * 22.5f + r * 9f, 0) * Vector3.forward;
+                    float top = float.MinValue;
+                    for (float m = PoseFarStepM; m <= PoseFarReachM; m += PoseFarStepM)
+                    {
+                        int x = Mathf.RoundToInt((eye.x + d.x * m) / cm), z = Mathf.RoundToInt((eye.z + d.z * m) / cm);
+                        if (x < 0 || z < 0 || x >= n || z >= n) break;
+                        int i = z * n + x;
+                        float slope = (Mathf.Max(0f, map.HeightOf(i)) - eye.y) / m;
+                        if (slope < top) continue;
+                        top = slope;
+                        if (m >= PoseFarNearM && !CreaturePlan.Wet(map, i)) seen++;
+                    }
+                }
+                if (seen > most) { most = seen; heading = a * 22.5f; }
+            }
+            if (most == 0) return false;
+            cam.transform.SetPositionAndRotation(eye, Quaternion.Euler(PoseFarPitch, heading, 0f));
+            GameStatus.Lines["~aim far"] = $"heading {heading:F0}, {most} points of land seen between {PoseFarNearM / 1000f:F0} and {PoseFarReachM / 1000f:F0} km";
+            return true;
+        }
+
+        static bool AimNearCliff(Camera cam, Ground ground, GeneratedWorld map)
+        {
+            if (!FindWall(ground, map, PoseCliffRiseM, out var wall, out var down, out float rise)) return false;
+            var eye = wall + down * PoseCliffBackM;
+            cam.transform.SetPositionAndRotation(new Vector3(eye.x, ground.HeightAt(eye.x, eye.y) + DensityStreetEyeM, eye.y), Quaternion.LookRotation(new Vector3(-down.x, 0, -down.y)) * Quaternion.Euler(-PoseCliffPitch, 0, 0));
+            GameStatus.Lines["~aim near cliff"] = $"{rise:F0} m rise over {2f * PoseWallHalfM:F0} m at {wall.x:F0},{wall.y:F0}, {(wall - new Vector2(home.x, home.z)).magnitude:F0} m from home";
+            return true;
+        }
+
+        static bool FindWall(Ground ground, GeneratedWorld map, float enough, out Vector2 wall, out Vector2 down, out float rise)
+        {
             int n = map.Config.Size;
-            float cm = map.Config.CellMeters;
-            int r = Mathf.Max(3, Mathf.RoundToInt(PoseCanyonRimM / cm)), f = Mathf.Max(1, r / 4);
-            var found = new List<(float Depth, int Cell, int Axis)>();
-            for (int z = r; z < n - r; z += 2)
-                for (int x = r; x < n - r; x += 2)
+            float cm = map.Config.CellMeters, nearest = float.MaxValue;
+            wall = down = default;
+            rise = 0f;
+            for (int z = 8; z < n - 8; z += 2)
+                for (int x = 8; x < n - 8; x += 2)
                 {
                     int i = z * n + x;
                     if (map.Sea[i]) continue;
-                    float h = map.HeightOf(i);
-                    for (int a = 0; a < 2; a++)
-                    {
-                        int step = a == 0 ? 1 : n, along = a == 0 ? n : 1;
-                        float depth = Mathf.Min(map.HeightOf(i + step * r), map.HeightOf(i - step * r)) - h;
-                        if (depth < PoseCanyonMinDepthM) continue;
-                        float floor = Mathf.Max(Mathf.Abs(map.HeightOf(i + step * f) - h), Mathf.Abs(map.HeightOf(i - step * f) - h));
-                        float slope = Mathf.Abs(map.HeightOf(i + along * r) - map.HeightOf(i - along * r));
-                        if (floor <= PoseCanyonFloorM && slope <= PoseCanyonSlopeM) found.Add((depth, i, a));
-                    }
+                    var p = new Vector2(x * cm, z * cm);
+                    float away = (p - new Vector2(home.x, home.z)).magnitude;
+                    if (away > PoseWallReachM) continue;
+                    float gx = map.HeightOf(i + 1) - map.HeightOf(i - 1), gz = map.HeightOf(i + n) - map.HeightOf(i - n);
+                    if (gx * gx + gz * gz < 4f * cm * cm) continue;
+                    var d = -new Vector2(gx, gz).normalized;
+                    float r = ground.HeightAt(p.x - d.x * PoseWallHalfM, p.y - d.y * PoseWallHalfM) - ground.HeightAt(p.x + d.x * PoseWallHalfM, p.y + d.y * PoseWallHalfM);
+                    if (r < enough ? rise >= enough || r <= rise : away >= nearest) continue;
+                    if (r >= enough) nearest = away;
+                    wall = p;
+                    down = d;
+                    rise = r;
                 }
-            found.Sort((x, y) => y.Depth.CompareTo(x.Depth));
-            foreach (var c in found)
-            {
-                var p = new Vector2(c.Cell % n * cm, c.Cell / n * cm);
-                var eye = new Vector3(p.x, ground.HeightAt(p.x, p.y) + PoseCanyonUpM, p.y);
-                for (int sign = 1; sign >= -1; sign -= 2)
-                {
-                    var dir = (c.Axis == 0 ? new Vector2(0, 1) : new Vector2(1, 0)) * sign;
-                    bool clear = true;
-                    for (float m = PoseCanyonStepM; m <= PoseCanyonLookM && clear; m += PoseCanyonStepM)
-                        clear = ground.HeightAt(p.x + dir.x * m, p.y + dir.y * m) < eye.y - 1f;
-                    if (!clear) continue;
-                    cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(new Vector3(dir.x, 0, dir.y)) * Quaternion.Euler(PoseCanyonPitch, 0, 0));
-                    GameStatus.Lines["~aim valley canyon"] = $"valley {c.Depth:F0} m deep across {2 * r * cm:F0} m at {p.x:F0},{p.y:F0}, {found.Count} candidates";
-                    return true;
-                }
-            }
-            return false;
+            return rise >= PoseWallMinRiseM;
         }
     }
 }
