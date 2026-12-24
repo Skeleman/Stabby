@@ -846,7 +846,8 @@ half4 frag(Varyings i) : SV_Target
             float3 gc;
             float ga;
             float4 gk;
-            TmGroundTone(wp.xz, fp, ContactRock(), gc, ga, gk);
+            float gl;
+            TmGroundTone(wp.xz, fp, ContactRock(), gc, ga, gk, gl);
             float4 cwn = gk / max(dot(gk, 1), 1e-3);
             float surf = 1;
             [branch] if (_StabbyFieldUV.x > 0) surf = smoothstep(6, 2, ContactBed(wp.xz) - wp.y);

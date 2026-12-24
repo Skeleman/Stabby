@@ -33,7 +33,7 @@ unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmFieldCell floor picks the 4 field 
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index texels for TmGroundAt, which passes the noise- and warp-displaced UV, and for contact tone, whose bilinear weights under an object base never show a line
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmFleck fleck cells are a structural Voronoi lattice, warped by the caller
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmSwash swash ripples are wind-aligned waves warped by noise inside the phase
-unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWaterAbove waterline step is a height threshold softened by noise
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmShore step only skips the noise above 3 m, where the shore is already zero
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmMicro micro streaks are stretched along the slope direction
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmBorderValue value-noise lattice floor mirrors BiomeBorder.Warp in C#; its output is the warp itself
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallCrack crack fade follows the bed thickness of the wall strata, keyed by bed index
