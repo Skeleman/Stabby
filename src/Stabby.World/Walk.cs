@@ -17,6 +17,7 @@ namespace Stabby.World
     public static class Walk
     {
         public const float StepUp = 1.2f, Height = 1.8f, Radius = 0.4f, FallSpeed = 25f, Probe = 0.2f, Reach = 64f;
+        const int SlideSteps = 8, SlideHalvings = 2;
 
         internal struct Column
         {
@@ -106,6 +107,37 @@ namespace Stabby.World
             return true;
         }
 
+        struct Spot
+        {
+            public float X, Y, Z;
+        }
+
+        static bool Turn<TG, TE, TO>(TG g, TE e, TO o, float s, float x, float y, float z, float l, float ux, float uz, float t, float fall, out Spot to) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
+        {
+            float q = 1f / (1f + t * t), cos = (1f - t * t) * q, sin = 2f * t * q, vx = cos * ux - sin * uz, vz = cos * uz + sin * ux;
+            to = new Spot { X = x + l * cos * vx, Z = z + l * cos * vz };
+            return Try(g, e, o, s, y, to.X, to.Z, vx, vz, fall, out to.Y);
+        }
+
+        static bool Slide<TG, TE, TO>(TG g, TE e, TO o, float s, ref float x, ref float y, ref float z, float l, float ux, float uz, float fall) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
+        {
+            for (int k = 1; k < SlideSteps; k++)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float open = side * k / (float)SlideSteps, shut = side * (k - 1) / (float)SlideSteps;
+                    if (!Turn(g, e, o, s, x, y, z, l, ux, uz, open, fall, out var to)) continue;
+                    for (int h = 0; h < SlideHalvings; h++)
+                    {
+                        float t = 0.5f * (open + shut);
+                        if (Turn(g, e, o, s, x, y, z, l, ux, uz, t, fall, out var nearer)) { open = t; to = nearer; }
+                        else shut = t;
+                    }
+                    x = to.X; y = to.Y; z = to.Z;
+                    return true;
+                }
+            return false;
+        }
+
         public static bool Step<TG, TE>(TG g, TE e, float s, ref float x, ref float y, ref float z, float dx, float dz, float fall) where TG : struct, IGroundHeight where TE : struct, IEditList
             => Step(g, e, default(NoColumns), s, ref x, ref y, ref z, dx, dz, fall);
 
@@ -116,8 +148,7 @@ namespace Stabby.World
             {
                 float ux = dx / l, uz = dz / l;
                 if (Try(g, e, o, s, y, x + dx, z + dz, ux, uz, fall, out float ny)) { x += dx; z += dz; y = ny; return true; }
-                if (dx != 0 && Try(g, e, o, s, y, x + dx, z, Math.Sign(dx), 0, fall, out ny)) { x += dx; y = ny; return true; }
-                if (dz != 0 && Try(g, e, o, s, y, x, z + dz, 0, Math.Sign(dz), fall, out ny)) { z += dz; y = ny; return true; }
+                if (Slide(g, e, o, s, ref x, ref y, ref z, l, ux, uz, fall)) return true;
             }
             var c = At(g, e, x, z, s);
             float rest = Obstacles.Top(o, x, z, Radius, y - Reach, y + StepUp);

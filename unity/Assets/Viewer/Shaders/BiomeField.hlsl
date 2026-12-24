@@ -287,6 +287,19 @@ float3 TmBiomeRgb(float2 uv)
     return w.x * _StabbyBiomeColors[k.x].rgb + w.y * _StabbyBiomeColors[k.y].rgb + w.z * _StabbyBiomeColors[k.z].rgb + w.w * _StabbyBiomeColors[k.w].rgb;
 }
 
+float TmSeaDim(float h) { return 1 - saturate(-h * 0.5) * lerp(0.38, 0.55, saturate(-h / 30)); }
+
+float3 TmPlainGround(float2 uv, float h) { return ToLinear(h <= 0 ? _StabbyBiomeColors[0].rgb : TmBiomeRgb(uv)); }
+
+float4 TmCoats(float4 k, float shore, float j)
+{
+    k.y += 1 - saturate(dot(k, 1));
+    k = saturate(k * (1 + 0.2 * (1 - shore) * float4(j, -j, j * 0.3, -j)));
+    k /= max(dot(k, 1), 1e-3);
+    k *= k * k;
+    return k / max(dot(k, 1), 1e-6);
+}
+
 float TmTreadWorn(float grass, float litter)
 {
     return saturate(1.5 * (grass + litter));

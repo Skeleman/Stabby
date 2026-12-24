@@ -326,11 +326,20 @@ half4 frag(Varyings i) : SV_Target
             worn = TmTreadWorn(tmGrass, tmLitter);
             cover = lerp(cover, smoothstep(0.35, 0.75, cover + 0.3 * fine.x + 0.2 * wear.x), worn);
             rough = tmRough - 0.1 - 0.04 * cw;
-            float2 tq = float2(dot(i.xz, along) * 0.35, dot(i.xz, n2) * 1.8);
-            float3 tr = OrgDetail2(tq, 1, 3, 9.7, fp * 1.8);
+            float3 aw = TmDirWeights(along);
+            float2 tg2 = 0;
+            [unroll] for (int k = 0; k < 3; k++)
+            {
+                float2 dir = TmDir(k), side = float2(-dir.y, dir.x);
+                [branch] if (aw[k] > 0.02)
+                {
+                    float3 tr = OrgDetail2(float2(dot(i.xz, dir) * 0.35, dot(i.xz, side) * 1.8), 1, 3, 9.7 + 5.3 * k, fp * 1.8);
+                    tg2 += aw[k] * (tr.y * 0.35 * dir + tr.z * 1.8 * side);
+                }
+            }
             float3 pr = OrgDetail2(OrgWarp2(i.xz, 0.6, 0.4, 5.3), 1, 2, 4.1, fp);
             float mid = 1 - smoothstep(0.2, 1, lat / max(hw, 0.3));
-            grad2 = 0.08 * fine.yz + 0.06 * mid * (tr.y * 0.35 * along + tr.z * 1.8 * n2) + 0.05 * pr.yz * (0.4 + 0.6 * mid);
+            grad2 = 0.08 * fine.yz + 0.06 * mid * tg2 + 0.05 * pr.yz * (0.4 + 0.6 * mid);
         }
         else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
         [branch] if (pat > 1.5)

@@ -39,14 +39,13 @@ float3 ContactRock()
 static float2 contactRoad = 0;
 float3 GroundTone(float2 xz, float h)
 {
-    float3 coat = ToLinear(TmBiomeRgb(TmBiomeUV(xz, _StabbyFieldUV)));
     float3 gc;
     float ga;
     float4 gk;
     float gl;
     TmGroundTone(xz, 1, ContactRock(), gc, ga, gk, gl);
-    float3 g = lerp(coat * (1 - ga) + gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, h));
-    [branch] if (contactRoad.y > 0) g = TmRoadGround(contactRoad, g, coat, TmTreadWorn(gk.x, gl));
+    float3 g = (TmPlainGround(TmBiomeUV(xz, _StabbyFieldUV), h) * (1 - ga) + gc) * TmSeaDim(h);
+    [branch] if (contactRoad.y > 0) g = TmRoadGround(contactRoad, g, g, TmTreadWorn(TmCoats(gk, 1, 0).x, gl));
     return g;
 }
 float3 ContactColor(float2 xz, float h, float ice)
