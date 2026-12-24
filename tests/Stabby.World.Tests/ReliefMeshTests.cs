@@ -44,14 +44,14 @@ public class ReliefMeshTests
         return b;
     }
 
-    static float[] Banded(out ReliefWorld world)
+    internal static float[] Banded(out ReliefWorld world, int beds = 6)
     {
-        var t = new float[RockRelief.FormationFloats + 6 * RockRelief.BedFloats];
+        var t = new float[RockRelief.FormationFloats + beds * RockRelief.BedFloats];
         t[0] = 3f; t[1] = 1f;
         var sets = new[] { 200f, 20f, 85f, 0.5f, 210f, 110f, 80f, 0.5f, 220f, 0f, 0f, 0f };
         for (int i = 0; i < sets.Length; i++) t[RockRelief.HeadFloats + i] = sets[i];
         float at = 0f;
-        for (int k = 0; k < 6; k++)
+        for (int k = 0; k < beds; k++)
         {
             int p = RockRelief.FormationFloats + k * RockRelief.BedFloats;
             float thick = k % 2 == 0 ? 24f : 6f;

@@ -72,9 +72,9 @@ public class LodStitchTests
 
     const int Cells = 32;
 
-    static readonly ReliefWorld Rocks = new() { Size = 4, Side = 32, CellM = 64f, TexelM = 8f, TileM = 8f, DirX = 0.8f, DirZ = 0.6f, BodySeed = 77u };
+    static readonly float[] Fractures = ReliefMeshTests.Banded(out Rocks, 40);
+    static readonly ReliefWorld Rocks;
     static readonly ushort[] Body = [.. Enumerable.Range(0, 32 * 32).Select(q => (ushort)((q % 32 + 4) / 8))];
-    static readonly float[] Fractures = [3f, 0.4f, 0.3f, 12f, 20f, 85f, 0.5f, 16f, 110f, 80f, 0.5f, 14f, 0f, 5f, 0.5f];
 
     [Theory]
     [InlineData(1f, false)]
