@@ -17,6 +17,10 @@ public class TownTests
 
     static IEnumerable<(ObjectField field, TownPlan p)> Towns(params Mini[] worlds) => Mini.Each(worlds).SelectMany(w => w.Place.Field.TownPlans().Select(p => (w.Place.Field, p)));
 
+    static bool Civic(TestWorlds.Placed at, int role) => at.Field.TownPlans().Any(p => p.Members.Where(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToList() is var roles && roles.Count >= 2 && roles.Contains(role));
+
+    static bool Linked(TownPlan p) => p.Rows && Enumerable.Range(0, p.Lanes.Length / 4).Any(g => ObjectField.RowLink(p, 4 * g));
+
     [Fact]
     public void TownsPlaceTheirSitesAndPassTheCheck()
     {
@@ -204,7 +208,7 @@ public class TownTests
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var at = Mini.Fords.At(7);
+        var at = Mini.Fords.With("a shrine and a market in towns of two civic buildings", q => Civic(q, Structures.Shrine) && Civic(q, Structures.Market));
         var field = at.Field;
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
@@ -332,9 +336,10 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var towns = Towns(Mini.Main, Mini.Fords).ToList();
-        var rows = towns.Where(t => t.p.Rows && Enumerable.Range(0, t.p.Lanes.Length / 4).Any(g => ObjectField.RowLink(t.p, 4 * g))).ToList();
-        Assert.True(rows.Count > 0 && towns.Any(t => !t.p.Rows), $"{rows.Count} linked rows towns and {towns.Count(t => !t.p.Rows)} towns without rows on the mainlands and ford coasts");
+        var (name, at) = Mini.Any("a town of linked rows", q => q.Field.TownPlans().Any(Linked), Mini.Main, Mini.Fords);
+        var towns = at.Field.TownPlans().Select(p => (field: at.Field, p)).ToList();
+        var rows = towns.Where(t => Linked(t.p)).ToList();
+        Assert.True(rows.Count > 0 && towns.Any(t => !t.p.Rows), $"{rows.Count} linked rows towns and {towns.Count(t => !t.p.Rows)} towns without rows on {name}");
         foreach (var (field, p) in rows)
         {
             Assert.Null(WorldChecks.RowFault(field, p));

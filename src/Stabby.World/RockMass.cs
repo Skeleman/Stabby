@@ -75,7 +75,7 @@ namespace Stabby.World
         public const float ShoreStockLo = 0.4f, ShoreStockHi = 0.7f, StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float JointContrast = 0.18f;
+        public const float JointContrast = 0.18f, CrackLoss = 0.35f, CrackRoom = 0.9f;
         public const float StocksPerAge = 3f, AgeStrength = 0.4f, CoreShare = 0.25f, DikesNearHotspot = 4f, DikeChance = 0.6f, DikeReachM = 9000f, SwarmReach = 1.2f;
         public const int SwarmMin = 2, SwarmMax = 6;
         public const int MaxBodies = 512;
@@ -91,6 +91,7 @@ namespace Stabby.World
         readonly float[] joint;
         readonly int[] block;
         public readonly Blocks Blocks;
+        readonly FractureZones zones;
         readonly List<RockBody> bodies;
         readonly float[] off;
         readonly float norm;
@@ -237,6 +238,7 @@ namespace Stabby.World
             norm = Geology.Norm;
             off = lib.Offsets(grid);
             partings = Partings.Seed(grid.Seed);
+            zones = new FractureZones(grid.Seed, lib.Geology, grid.CellMeters);
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
             Blocks = shared ?? new Blocks(grid.Seed, n * grid.CellMeters, fineCm, list);
@@ -535,9 +537,34 @@ namespace Stabby.World
 
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 
-        public float Hardness(int i, float h) => Jointed(i, Massive(i, h, true));
+        public float Hardness(int i, float h) => Cracked(Jointed(i, Massive(i, h, true)), Fracture(i, h));
 
-        public float Bulk(int i, float h) => Jointed(i, Massive(i, h, false));
+        public float Sound(int i, float h) => Jointed(i, Massive(i, h, false));
+
+        public float Bulk(int i, float h, out FractureZone zone)
+        {
+            zone = Fracture(i, h);
+            return Cracked(Sound(i, h), zone);
+        }
+
+        public float Bulk(int i, float h) => Bulk(i, h, out _);
+
+        static float Cracked(float hard, in FractureZone zone) => hard + (zone.Mean - zone.Density) * Math.Min(CrackLoss * hard, CrackRoom * (1 - hard) / Math.Max(1e-3f, zone.Mean));
+
+        public FractureZone Fracture(int i, float h)
+        {
+            if (EruptedAt(i, h) == EruptionLayers.Ash) return default;
+            float half = (f - 1) * 0.5f + 0.5f;
+            return zones.At(FormationAt(i, h), (i % n * f + half) * fineCm, (i / n * f + half) * fineCm);
+        }
+
+        public bool NearestJoint(int i, float h, float ux, float uz, out float x, out float z) => zones.Nearest(FormationAt(i, h), ux, uz, out x, out z);
+
+        public float JointLean(int i, float h) => zones.Lean(FormationAt(i, h));
+
+        public float JointSlide(int i, float h, float fallX, float fallZ, out float dipX, out float dipZ) => zones.Slide(FormationAt(i, h), block[i], fallX, fallZ, out dipX, out dipZ);
+
+        public float JointSpacing(int i, float h) => FractureZones.Spacing(FormationAt(i, h));
 
         float Jointed(int i, float hard) => Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));
 

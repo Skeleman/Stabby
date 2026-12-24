@@ -4,6 +4,7 @@ namespace Stabby.World
 {
     public sealed class Plates
     {
+        const float BorderReach = 3f;
         public readonly float[] X, Y, Vx, Vy;
         public readonly float[] HotX, HotY, HotStrength;
         readonly uint warp, belt;
@@ -60,29 +61,23 @@ namespace Stabby.World
         {
             float wu = u + 0.12f * Noise.Fbm(warp, u * 3f, v * 3f, 3), wv = v + 0.12f * Noise.Fbm(warp ^ 0x5Bu, u * 3f, v * 3f, 3);
             int a = Nearest(wu, wv, out int b);
-            float nx = X[b] - X[a], ny = Y[b] - Y[a], len = Math.Max(1e-4f, (float)Math.Sqrt(nx * nx + ny * ny));
-            nx /= len; ny /= len;
-            float mx = 0.5f * (X[a] + X[b]), my = 0.5f * (Y[a] + Y[b]);
-            float dist = Math.Abs((wu - mx) * nx + (wv - my) * ny);
-            across = dist;
-            float along = -(wu - mx) * ny + (wv - my) * nx;
-            float conv = (Vx[a] - Vx[b]) * nx + (Vy[a] - Vy[b]) * ny;
-            float vary = Noise.Fbm(belt + (uint)(a * 31 + b), along * 6f, 0, 3), vary2 = Noise.Fbm(belt ^ 0x9Du, along * 9f, (float)(a + b), 2);
-            float lift = baseLift * (1 + 0.6f * Noise.Fbm(warp ^ 0x33u, u * 8f, v * 8f, 4));
-            squeeze = 0;
-            if (conv > 0)
-            {
-                float w = beltWidth * (1 + 0.45f * vary), d = dist / w;
-                squeeze = Math.Min(1f, conv) * (float)FMath.Exp(-d * d);
-                lift = Math.Max(lift, strength * squeeze * (1 + 0.4f * vary2));
-            }
-            else
-            {
-                float d = dist / riftWidth, s = Math.Min(1f, -conv);
-                lift *= 1 - rift * s * (float)FMath.Exp(-d * d);
-                float sh = (dist - 1.6f * riftWidth) / riftWidth;
-                lift += 0.5f * strength * s * (float)FMath.Exp(-sh * sh) * (1 + 0.4f * vary2) * 0.5f;
-            }
+            across = Border(a, b, wu, wv, out _);
+            float da = Far(a, wu, wv), db = Far(b, wu, wv), flat = baseLift * (1 + 0.6f * Noise.Fbm(warp ^ 0x33u, u * 8f, v * 8f, 4));
+            float sum = 0, lifts = 0, squeezes = 0;
+            for (int i = 0; i < X.Length; i++)
+                for (int j = i + 1; j < X.Length; j++)
+                {
+                    float di = Far(i, wu, wv), dj = Far(j, wu, wv);
+                    int near = di <= dj ? i : j, off = near == i ? j : i;
+                    float past = (Math.Max(di, dj) - (near == a ? db : da)) / riftWidth;
+                    if (past > BorderReach) continue;
+                    float w = (float)FMath.Exp(-past * past);
+                    sum += w;
+                    lifts += w * Lift(near, off, wu, wv, flat, out float s);
+                    squeezes += w * s;
+                }
+            squeeze = squeezes / sum;
+            float lift = lifts / sum;
             for (int k = 0; k < HotX.Length; k++)
             {
                 int p = Nearest(HotX[k], HotY[k], out _);
@@ -95,6 +90,33 @@ namespace Stabby.World
                 }
             }
             uplift = lift;
+        }
+
+        float Far(int k, float u, float v) => (float)Math.Sqrt((u - X[k]) * (u - X[k]) + (v - Y[k]) * (v - Y[k]));
+
+        float Border(int a, int b, float u, float v, out float along)
+        {
+            float nx = X[b] - X[a], ny = Y[b] - Y[a], len = Math.Max(1e-4f, (float)Math.Sqrt(nx * nx + ny * ny));
+            nx /= len; ny /= len;
+            float mx = u - 0.5f * (X[a] + X[b]), my = v - 0.5f * (Y[a] + Y[b]);
+            along = my * nx - mx * ny;
+            return Math.Abs(mx * nx + my * ny);
+        }
+
+        float Lift(int a, int b, float u, float v, float flat, out float squeeze)
+        {
+            float dist = Border(a, b, u, v, out float along), dx = X[b] - X[a], dy = Y[b] - Y[a];
+            float conv = ((Vx[a] - Vx[b]) * dx + (Vy[a] - Vy[b]) * dy) / Math.Max(1e-4f, (float)Math.Sqrt(dx * dx + dy * dy));
+            float vary2 = Noise.Fbm(belt ^ 0x9Du, (a < b ? along : -along) * 9f, (float)(a + b), 2);
+            squeeze = 0;
+            if (conv > 0)
+            {
+                float d = dist / (beltWidth * (1 + 0.45f * Noise.Fbm(belt + (uint)(a * 31 + b), along * 6f, 0, 3)));
+                squeeze = Math.Min(1f, conv) * (float)FMath.Exp(-d * d);
+                return Math.Max(flat, strength * squeeze * (1 + 0.4f * vary2));
+            }
+            float r = dist / riftWidth, sh = r - 1.6f, slip = Math.Min(1f, -conv);
+            return flat * (1 - rift * slip * (float)FMath.Exp(-r * r)) + 0.25f * strength * slip * (float)FMath.Exp(-sh * sh) * (1 + 0.4f * vary2);
         }
     }
 }

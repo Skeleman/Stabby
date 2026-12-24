@@ -283,7 +283,7 @@ namespace Stabby.World
             Volcanoes.Place(c, sketch, sea, h, rh => weather(c, rh, sea), biomes);
             Erosion.Run(c, sketch, materials, rocks, rock, sea, h, weather, sed, ledger);
             sed.Top = (float[])h.Clone();
-            Erosion.CarveLakes(c, sketch, sea, h);
+            Erosion.GradeFlats(c, sketch, sea, h);
             var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             Glacial.Raise(c, sketch, sea, h, raw);
             stage?.Invoke("erosion");

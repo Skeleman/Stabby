@@ -4,9 +4,15 @@ namespace Stabby.World
 {
     public enum Wind { FromWest, FromEast, FromSouth, FromNorth }
 
+    public struct ErosionStage
+    {
+        public float CellM, Years;
+        public ErosionStage(float cellM, float years) { CellM = cellM; Years = years; }
+    }
+
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 530;
+        public const int GeneratorVersion = 531;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -53,8 +59,10 @@ namespace Stabby.World
         public float RainoutMm = 2.4e7f, SeaRecharge = 0.25f, LandRecharge = 0.01f, UpwindMeters = 300f;
 
         public float ErosionRainMm = 450f;
-        public int ErosionSteps = 200;
-        public int ErosionSize = 512, FineSteps = 6;
+        public ErosionStage[] ErosionStages = { new ErosionStage(45f, 7.5e6f), new ErosionStage(22.5f, 2e6f), new ErosionStage(11.25f, 3e5f), new ErosionStage(5.625f, 2e5f) };
+        public int StepsIn(float years) => (int)Math.Round(years / TimeStepYears);
+        public int ErosionSteps { get { int sum = 0; foreach (var stage in ErosionStages) sum += StepsIn(stage.Years); return sum; } }
+        public float RecordYears = 3e5f;
         public float TimeStepYears = 5e4f, WaveCut = 1.4e-4f, WeatherCut = 1e-4f, UndercutRate = 0.1f, ExposureRate = 1e-2f;
         public float MaxUplift = 1.9e-3f;
         public float Erodibility = 3.0e-5f;

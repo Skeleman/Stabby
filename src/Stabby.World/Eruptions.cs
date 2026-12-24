@@ -256,10 +256,13 @@ namespace Stabby.World
             float thrown = Blast(e, g, px, py, rc / cm, ragged);
             Clamp(e, g);
             var afterBlast = (float[])g.Clone();
+            ErosionCost.Lap(ErosionCost.Lava);
             Fall(e, g, px, py, rc / cm, volume * e.Ash / area + thrown, ragged + 77u, r.Range(0.5f, 1.4f));
+            ErosionCost.Lap(ErosionCost.Ash);
             Record(e, afterBlast, g, EruptionLayers.Ash);
             var afterAsh = (float[])g.Clone();
             Pour(e, g, px, py, rc, volume * (1f - e.Ash), ref r);
+            ErosionCost.Lap(ErosionCost.Flows);
             Record(e, afterAsh, g, EruptionLayers.Lava);
             Blast(e, g, px, py, PitShare * rc / cm, ragged + 5u);
             Clamp(e, g);

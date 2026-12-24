@@ -123,7 +123,7 @@ int LedgerRun()
     {
         int k = int.Parse(part, CultureInfo.InvariantCulture);
         var c = c0.Clone();
-        c.TimeStepYears /= k; c.ErosionSteps *= k; c.FineSteps *= k;
+        c.TimeStepYears /= k;
         var sw = Stopwatch.StartNew();
         var w = WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves, new ErosionLedger());
         Say($"seed {c.Seed} at {c.Size}, time step 1/{k} ({c.ErosionSteps} steps of {c.TimeStepYears:F0} y), {sw.ElapsedMilliseconds} ms");
@@ -155,6 +155,11 @@ int GeologyRun()
     if (opts.TryGetValue("map", out var mapPath))
     {
         var back = WorldFile.Read(File.ReadAllBytes(mapPath), biomes, materials);
+        if (opts.ContainsKey("faces"))
+        {
+            FaceRelief.Print(back, Console.WriteLine);
+            return 0;
+        }
         if (opts.TryGetValue("wall", out var wallPose))
         {
             WallRelief.Print(back, wallPose, Console.WriteLine, opts.TryGetValue("png", out var wallPng) ? wallPng : null);
@@ -355,10 +360,21 @@ Checked Bake()
     var clock = args[0] == "bake-costs" ? new PartClock(objects.Objects.Select(o => o.Id), Console.Error.WriteLine) : null;
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
     var stages = new List<string>();
+    var held = new List<string>();
     long last = 0;
-    var w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
+    GeneratedWorld w = null!;
+    var cost = ErosionCost.Measure(() => w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s =>
+    {
+        long t = sw.ElapsedMilliseconds;
+        stages.Add($"{s} {t - last}");
+        last = t;
+        using var me = Process.GetCurrentProcess();
+        held.Add($"{s} {me.WorkingSet64 >> 20}/{me.PeakWorkingSet64 >> 20}");
+    }, objects, caves));
     long genMs = sw.ElapsedMilliseconds;
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
+    Console.WriteLine("stage MB held/peak: " + string.Join(", ", held));
+    foreach (var line in Ledger.Costs(cost)) Console.WriteLine(line);
     if (cliffs) Console.WriteLine($"cliff world {c.Size} cells of {c.CellMeters} m built in {genMs} ms\nSTABBY_CLIFF_POSES=" + CliffWorld.Poses());
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     clock?.Stage("unplaced checks");

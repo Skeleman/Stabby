@@ -60,7 +60,7 @@ public class DiscoveryTests
 
     void FeaturePassSitesStayValid()
     {
-        var places = Mini.Each(Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry, Mini.DryHills).ToList();
+        var places = Mini.Each(Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry, Mini.DryHills, Mini.Hotspot).ToList();
         foreach (var o in Objects.Objects)
             if (o.Placement.Discovery > 0 && !places.Exists(p => Has(p.Place, o.Id))) places.Add(Mini.Any("a " + o.Id, p => Has(p, o.Id), Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry, Mini.DryHills, Mini.Basin));
         var faults = new List<string>[places.Count];

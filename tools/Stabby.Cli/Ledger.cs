@@ -5,15 +5,27 @@ namespace Stabby.Cli;
 
 static class Ledger
 {
+    const float TallM = 60f;
+
     public static void Print(GeneratedWorld w, Action<string> o)
     {
         foreach (var line in w.Ledger.Report()) o(line);
         var stages = w.Ledger.Stages;
-        if (stages.Count == 2)
+        for (int k = 1; k < stages.Count; k++)
         {
-            var a = stages[0];
-            o($"  loose ground at {a.Name} stage end: {a.LooseM3 / 1e9:F4} km3 (deposited {a.Deposited / 1e9:F4}), at {stages[1].Name} stage end: {stages[1].LooseM3 / 1e9:F4} km3");
-            if (a.Size != stages[1].Size) o($"  upsample: coarse net {(a.Fill.Sum() - a.Cut.Sum() - a.Fill[ErosionLedger.Uplift]) / 1e9:F4} km3 without uplift, fine grid got {(stages[1].Fill[ErosionLedger.Upsample] - stages[1].Cut[ErosionLedger.Upsample]) / 1e9:F4} km3 with uplift ({(a.Fill.Sum() - a.Cut.Sum()) / 1e9:F4} coarse)");
+            ErosionLedger.Stage a = stages[k - 1], b = stages[k];
+            o($"  loose ground at {a.Name} end: {a.LooseM3 / 1e9:F4} km3 (deposited {a.Deposited / 1e9:F4}), at {b.Name} end: {b.LooseM3 / 1e9:F4} km3");
+            if (a.Size != b.Size) o($"  upsample: {a.Name} net {(a.Fill.Sum() - a.Cut.Sum()) / 1e9:F4} km3 with uplift, {b.Name} got {(b.Fill[ErosionLedger.Upsample] - b.Cut[ErosionLedger.Upsample]) / 1e9:F4} km3");
+        }
+    }
+
+    public static IEnumerable<string> Costs(List<ErosionCost.Stage> stages)
+    {
+        foreach (var s in stages)
+        {
+            var per = Enumerable.Range(1, ErosionCost.Kinds - 1).Select(k => $"{ErosionCost.Names[k]} {(s.Steps > 0 ? s.Ms(k) / s.Steps : 0).ToString("F1", CultureInfo.InvariantCulture)}");
+            double step = Enumerable.Range(1, ErosionCost.Kinds - 1).Sum(k => s.Ms(k));
+            yield return $"erosion {s.Name} {s.Size} at {s.CellM.ToString("F2", CultureInfo.InvariantCulture)} m: {s.Steps} steps in {step:F0} ms, setup {s.Ms(ErosionCost.Setup):F0} ms, heap peak {s.PeakBytes >> 20} MB, ms per step: {string.Join(", ", per)}";
         }
     }
 
@@ -42,8 +54,9 @@ static class Ledger
 
     public static string Landforms(GeneratedWorld w, float[] slope)
     {
-        int n = w.Config.Size, needles = 0, steep = 0, walls = 0, flats = 0, land = 0;
+        int n = w.Config.Size, needles = 0, steep = 0, walls = 0, flats = 0, land = 0, tall = 0;
         float cm = w.Config.CellMeters;
+        float Level(int j) => w.Sea[j] ? 0 : w.Height[j];
         for (int y = 1; y < n - 1; y++)
             for (int x = 1; x < n - 1; x++)
             {
@@ -53,6 +66,7 @@ static class Ledger
                 if (slope[i] >= 1) steep++;
                 if (slope[i] >= 2) walls++;
                 if (slope[i] < 0.05f) flats++;
+                if (w.Height[i] - Math.Min(Math.Min(Level(i - 1), Level(i + 1)), Math.Min(Level(i - n), Level(i + n))) > TallM) tall++;
                 bool needle = true;
                 for (int d = 0; d < 8 && needle; d++)
                 {
@@ -61,7 +75,7 @@ static class Ledger
                 }
                 if (needle) needles++;
             }
-        return $"needles {needles}, steep (>=1) {100.0 * steep / land:F2}%, walls (>=2) {100.0 * walls / land:F2}%, flats (<0.05) {100.0 * flats / land:F1}%, peak {w.Height.Max():F0} m";
+        return $"needles {needles}, steep (>=1) {100.0 * steep / land:F2}%, walls (>=2) {100.0 * walls / land:F2}%, flats (<0.05) {100.0 * flats / land:F1}%, peak {w.Height.Max():F0} m, {tall} cells fall more than {TallM:F0} m to the next";
     }
 
     public static IEnumerable<string> SlopeByRock(GeneratedWorld w, float[] slope)
