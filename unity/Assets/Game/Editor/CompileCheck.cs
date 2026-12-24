@@ -29,6 +29,7 @@ namespace Stabby.Game.Editor
                 EditorApplication.Exit(2);
                 return;
             }
+            if (TerrainViewSystem.CheckLevels() is string fault) Debug.LogError($"Stabby terrain error {fault}");
             CheckShaders();
             start = EditorApplication.timeSinceStartup;
             EditorApplication.update += Poll;
