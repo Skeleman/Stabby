@@ -8,7 +8,7 @@ namespace Stabby.World
     {
         public const int ObjectCheckChunks = 4, FreshLinkChunks = 2;
 
-        static void CheckObjects(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectField field, List<string> e)
+        static void CheckObjects(GeneratedWorld w, TerrainDetail detail, EditGrid grid, ObjectField field, bool baked, List<string> e)
         {
             var edits = grid.Edits;
             int across = field.ChunksAcross;
@@ -25,11 +25,12 @@ namespace Stabby.World
             var fresh = new string[4];
             ObjectInstance[] same = null, solid = null;
             ColumnRegion alone = null;
+            var rebuilt = field.Fresh();
             Workers.Invoke(
-                () => fresh[3] = FreshLinkFault(field, edits, span),
-                () => same = new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0),
-                () => solid = field.Fresh().Place(cx0, cz0, true),
-                () => alone = ColumnRegion.Build(field.Fresh(), c0),
+                () => fresh[3] = FreshLinkFault(field, rebuilt, edits, span),
+                () => same = (baked ? rebuilt : new ObjectField(w, detail, edits, w.Objects, field.Discoveries())).Place(cx0, cz0),
+                () => solid = rebuilt.Place(cx0, cz0, true),
+                () => alone = ColumnRegion.Build(rebuilt, c0),
                 () => Workers.For(0, picked.Count, k =>
                 {
                     placed[k] = field.Chunk(picked[k] % across, picked[k] / across);
@@ -51,10 +52,9 @@ namespace Stabby.World
                     if (f.Key < 0 || seen.Add(f.Key)) e.Add(f.Value);
         }
 
-        public static string FreshLinkFault(ObjectField field, FeatureEdit[] edits, float span, int limit = FreshLinkChunks)
+        public static string FreshLinkFault(ObjectField field, ObjectField fresh, FeatureEdit[] edits, float span, int limit = FreshLinkChunks)
         {
             int across = field.ChunksAcross;
-            var fresh = field.Fresh();
             var chunks = new List<int>();
             foreach (var f in edits)
             {
