@@ -50,12 +50,29 @@ namespace Stabby.World
             return b < 0 ? -1 : b * Biomes.MaxVariants + (w.Variant == null ? 0 : w.Variant[i]);
         }
 
+        public static int CellZone(GeneratedWorld w, int i)
+        {
+            int own = ZoneAt(w, i), n = w.Biome.Layout.N, m = w.Biome.Layout.M;
+            if (own < 0) return own;
+            float node = 1f / w.Biome.Layout.Stride, gx = i % n * node, gz = i / n * node;
+            int x0 = Math.Max(0, (int)(gx - WarpCells)), x1 = Math.Min(m - 1, (int)(gx + WarpCells) + 1);
+            int z0 = Math.Max(0, (int)(gz - WarpCells)), z1 = Math.Min(m - 1, (int)(gz + WarpCells) + 1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                    if (Only(w, z * m + x, own / Biomes.MaxVariants) != own)
+                    {
+                        int at = Zone(w, i % n * w.Config.CellMeters, i / n * w.Config.CellMeters);
+                        return at < 0 ? own : at;
+                    }
+            return own;
+        }
+
         public const int SlotBits = 5, CellCodes = Biomes.MaxVariants << SlotBits;
 
         public static int CellCode(GeneratedWorld w, int i)
         {
-            int b = w.Sea[i] || w.Biome == null ? -1 : w.Biome[i];
-            return b >= 0 ? CodeOf(ZoneAt(w, i)) : w.Sea[i] ? 0 : 1;
+            int z = w.Sea[i] || w.Biome == null ? -1 : CellZone(w, i);
+            return z >= 0 ? CodeOf(z) : w.Sea[i] ? 0 : 1;
         }
 
         public static int CodeOf(int zone) => 2 + zone / Biomes.MaxVariants | zone % Biomes.MaxVariants << SlotBits;
