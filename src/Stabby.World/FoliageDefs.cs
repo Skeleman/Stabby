@@ -46,6 +46,14 @@ namespace Stabby.World
 
         public float Allowed(float pixelsPerMetre, float quality) => QuadPixels / (pixelsPerMetre * Math.Max(quality, 0.1f));
 
+        public int HomeLevel(float sizeM, float pixels, int root)
+        {
+            float reach = Detail.Reach(sizeM, pixels, Detail.ReferencePixelsPerMetre);
+            int level = 0;
+            while (level < root && Detail.Reach(NearField.NodeStep(level + 1), QuadPixels, Detail.ReferencePixelsPerMetre) < reach) level++;
+            return level;
+        }
+
         public void ContactWindow(float pixelsPerMetre, float quality, int texels, out float radiusM, out float texelM)
         {
             float q = Math.Max(quality, 0.1f);

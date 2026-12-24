@@ -265,7 +265,7 @@ public class CreatureTests
         return land - 4f * Math.Max(0f, 1f - d * d);
     }, "temperate-forest", (x, _) => x > 540f, spanM: 720f, cellMeters: cellMeters, seed: seed);
 
-    static (Sandbox Box, float[] Pools, float[] Discs) HardSites(float cellMeters)
+    static (Sandbox Box, float[] Pools) HardSites(float cellMeters)
     {
         var lacks = new List<string>();
         for (ulong seed = 1; seed <= 32; seed++)
@@ -273,18 +273,16 @@ public class CreatureTests
             var box = Quarters(seed, cellMeters);
             var w = box.W;
             var brooks = new[] { new CaveBrook { End = CaveBrook.Spring, Points = new[] { 178f, NearField.Sample(box.Near, 178f, 60f), 60f, 3f, 0f, 0f } } };
-            float[] pools = CreaturePlan.Pools(null, brooks), discs = CreaturePlan.PoolDiscs(null, null, brooks);
+            var pools = CreaturePlan.Pools(null, brooks);
             var plan = CreaturePlan.Build(w, box.Near, Lib, pools);
-            var gated = new CreatureSites(w, Lib);
-            gated.Hold(discs);
+            int sites = CreaturePlan.SitesAcross(w.Config.Size, w.Config.CellMeters);
             var drinkers = plan.Where(s => s.Needs.Can(Drives.Drink)).ToList();
             var lack = new List<string>();
             if (!plan.Any(s => Enumerable.Range(0, HerdRoute.Points).Any(i => CreaturePlan.SiteAt(w, s.Route.X(i), s.Route.Z(i)) != CreaturePlan.SiteOf(s.Id)))) lack.Add("a route across a site border");
             if (!drinkers.GroupBy(s => (s.Needs.DrinkX, s.Needs.DrinkZ)).Any(g => g.Select(s => CreaturePlan.SiteOf(s.Id)).Distinct().Count() > 1)) lack.Add("two sites sharing a drink spot");
             if (!drinkers.Any(s => CreaturePlan.AtPool(w, box.Near, pools, s.Needs.DrinkX, s.Needs.DrinkZ, s.Needs.WaterX, s.Needs.WaterZ))) lack.Add("a herd drinking at the cave pool");
-            if (Enumerable.Range(0, gated.Across * gated.Across).All(site => plan.Any(s => CreaturePlan.SiteOf(s.Id) == site))) lack.Add("a site without herds");
-            if (plan.All(s => gated.Waits(CreaturePlan.SiteOf(s.Id)))) lack.Add("a herd in a site that needs no pool list");
-            if (lack.Count == 0) return (box, pools, discs);
+            if (Enumerable.Range(0, sites * sites).All(site => plan.Any(s => CreaturePlan.SiteOf(s.Id) == site))) lack.Add("a site without herds");
+            if (lack.Count == 0) return (box, pools);
             lacks.Add("seed " + seed + " lacks " + string.Join(", ", lack));
         }
         throw new Xunit.Sdk.XunitException("no sandbox seed up to 32 with cells of " + cellMeters + " m holds every hard case of the site planner: " + string.Join("; ", lacks));
@@ -315,7 +313,7 @@ public class CreatureTests
         for (int k = 0; k < want.Drinks.Length; k++) Assert.True(WorldChecks.Same(want.Drinks[k], got.Drinks[k]), what + ": drink spot " + k + " differs");
     }
 
-    static void HeldMatches(GeneratedWorld w, CreatureHeld held, List<CreatureSpawn> plan, DrinkSpotList drinks, ICollection<int> inner, byte state, string what)
+    static void HeldMatches(GeneratedWorld w, CreatureHeld held, List<CreatureSpawn> plan, DrinkSpotList drinks, ICollection<int> inner, string what)
     {
         int n = w.Config.Size, count = held.Across * held.Across;
         float cm = w.Config.CellMeters;
@@ -325,8 +323,8 @@ public class CreatureTests
             int site = held.Sites[slot];
             bool wanted = inner.Contains(site);
             Assert.True(slot == 0 || held.Sites[slot - 1] < site, what + ": held sites are not in rising order");
-            Assert.True(held.State[slot] == (wanted ? state : HeldSites.Ring), what + ": site " + site + " has state " + held.State[slot]);
-            SameRows(wanted && state == HeldSites.Planned ? RowsOf(plan, site) : none, new ArraySegment<CreatureSpawn>(held.Rows, held.RowStart[slot], held.RowStart[slot + 1] - held.RowStart[slot]), what + ", site " + site);
+            Assert.True(held.State[slot] == (wanted ? HeldSites.Planned : HeldSites.Ring), what + ": site " + site + " has state " + held.State[slot]);
+            SameRows(wanted ? RowsOf(plan, site) : none, new ArraySegment<CreatureSpawn>(held.Rows, held.RowStart[slot], held.RowStart[slot + 1] - held.RowStart[slot]), what + ", site " + site);
             SameSpots(drinks, site, new ArraySegment<DrinkSpot>(held.Drinks, held.DrinkStart[slot], held.DrinkStart[slot + 1] - held.DrinkStart[slot]), what + ", site " + site);
         }
         for (int cell = 0; cell < n * n; cell++)
@@ -344,7 +342,7 @@ public class CreatureTests
 
     static void SitesPlanAloneInAnyOrder(float cellMeters)
     {
-        var (box, pools, discs) = HardSites(cellMeters);
+        var (box, pools) = HardSites(cellMeters);
         var w = box.W;
         var cells = box.Near;
         var plan = CreaturePlan.Build(w, cells, Lib, pools, out var drinks);
@@ -376,53 +374,20 @@ public class CreatureTests
             SameSpots(drinks, site, spots, "site " + site + " read alone");
         }
 
-        var bare = CreaturePlan.Build(w, cells, Lib, null, out var banks);
-        var gated = new CreatureSites(w, Lib);
-        Assert.True(gated.Waits(0));
-        gated.Hold(discs);
-        var free = new List<int>();
-        int changed = 0;
-        for (int site = 0; site < count; site++)
+        var bare = CreaturePlan.Build(w, cells, Lib, null);
+        Assert.Contains(Enumerable.Range(0, count), site =>
         {
-            var with = RowsOf(plan, site);
-            var without = RowsOf(bare, site);
-            bool same = with.Count == without.Count && with.Zip(without).All(p => WorldChecks.Same(p.First, p.Second));
-            if (!same) changed++;
-            var rows = new List<CreatureSpawn>();
-            if (gated.Waits(site))
-            {
-                Assert.Throws<InvalidOperationException>(() => gated.Plan(cells, site, rows));
-                continue;
-            }
-            Assert.True(same, "site " + site + " does not wait for the pool list that changes its plan");
-            gated.Plan(cells, site, rows);
-            SameRows(with, rows, "site " + site + " planned before the pool list");
-            if (rows.Count > 0) free.Add(site);
-        }
-        Assert.True(changed > 0, "the pool list changes no site");
-        gated.Pools(cells, pools);
-        Assert.Equal(0, gated.Strays);
-        for (int site = 0; site < count; site++)
-        {
-            var rows = new List<CreatureSpawn>();
-            Assert.False(gated.Waits(site));
-            gated.Plan(cells, site, rows);
-            SameRows(RowsOf(plan, site), rows, "site " + site + " planned after the pool list");
-        }
+            var (with, without) = (RowsOf(plan, site), RowsOf(bare, site));
+            return with.Count != without.Count || with.Zip(without).Any(p => !WorldChecks.Same(p.First, p.Second));
+        });
+        var unready = new CreatureSites(w, Lib);
+        Assert.Throws<InvalidOperationException>(() => unready.Plan(cells, 0, new List<CreatureSpawn>()));
+        Assert.Empty(WorldChecks.Creatures(w, Lib, box.Detail, pools));
 
-        float[] elsewhere = { 630f, 630f, 1f };
-        var off = new CreatureSites(w, Lib);
-        off.Hold(elsewhere);
-        off.Pools(cells, pools);
-        Assert.Equal(1, off.Strays);
-        Assert.Equal("1 pool drink spots lie outside the sites their pools hold", Assert.Single(WorldChecks.Creatures(w, Lib, box.Detail, pools, null, elsewhere)));
-        Assert.Empty(WorldChecks.Creatures(w, Lib, box.Detail, pools, null, discs));
-
-        CreatureSites Ready(bool pooled)
+        CreatureSites Ready()
         {
             var sites = new CreatureSites(w, Lib);
-            sites.Hold(discs);
-            if (pooled) sites.Pools(cells, pools);
+            sites.Pools(cells, pools);
             return sites;
         }
         CreatureHeld Run(CreatureNear near, float[] players, float pad)
@@ -432,28 +397,26 @@ public class CreatureTests
             Assert.Equal(0, near.Left);
             return near.Take(cells);
         }
-        var lone = plan.First(s => CreaturePlan.SiteOf(s.Id) == free[0]);
+        var lone = plan[0];
+        int home = CreaturePlan.SiteOf(lone.Id);
         float[] edge = { lone.X, lone.Z }, middle = { 270f, 270f };
         var nine = Enumerable.Range(0, count).Where(site => site % across < 3 && site / across < 3).ToList();
-        var whole = new CreatureNear(w, Ready(true));
+        var whole = new CreatureNear(w, Ready());
         var small = Run(whole, edge, 0f);
-        HeldMatches(w, small, plan, drinks, new[] { free[0] }, HeldSites.Planned, "one site");
+        HeldMatches(w, small, plan, drinks, new[] { home }, "one site");
         Assert.InRange(small.Count, 9, count - across);
         var wide = Run(whole, middle, 200f);
-        HeldMatches(w, wide, plan, drinks, nine, HeldSites.Planned, "nine sites");
+        HeldMatches(w, wide, plan, drinks, nine, "nine sites");
         Assert.Equal(count, wide.Count);
         SameHeld(small, Run(whole, edge, 0f), "one site after nine");
 
-        var late = Ready(false);
-        var cut = new CreatureNear(w, late);
+        var cut = new CreatureNear(w, Ready());
         cut.Want(middle, 200f);
         for (int k = 0; k < 5; k++) Assert.True(cut.Next(cells));
-        SameHeld(small, Run(cut, edge, 0f), "one site before the pool list, after a cut run");
-        HeldMatches(w, Run(cut, middle, 200f), bare, banks, nine, HeldSites.Waits, "nine sites before the pool list");
-        late.Pools(cells, pools);
-        SameHeld(wide, Run(cut, middle, 200f), "nine sites once the pool list arrives");
+        SameHeld(small, Run(cut, edge, 0f), "one site after a cut run");
+        SameHeld(wide, Run(cut, middle, 200f), "nine sites after a cut run");
 
-        var pieces = new CreatureNear(w, Ready(true));
+        var pieces = new CreatureNear(w, Ready());
         CreatureHeld last;
         for (int guard = 0; !pieces.Piece(cells, middle, 200f, out last); guard++) Assert.True(guard < 1000, "pieces never finish");
         SameHeld(wide, last, "nine sites in pieces");

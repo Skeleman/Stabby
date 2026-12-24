@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchFlat = 0.1f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f;
-        const int BenchTilts = 3, RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
+        internal const int BenchTilts = 3, RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
 
         FeatureEdit[] benches;
         int[] benchStart, benchItems;
@@ -91,7 +91,7 @@ namespace Stabby.World
             into.AddRange(fit);
         }
 
-        static void Profile(float[] raw, bool[] want, float[] top, int r, float rise)
+        internal static void Profile(float[] raw, bool[] want, float[] top, int r, float rise)
         {
             Array.Copy(raw, top, raw.Length);
             for (int i = 0, n = want.Length; i < n;)

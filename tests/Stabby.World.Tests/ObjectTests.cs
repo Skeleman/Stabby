@@ -62,7 +62,8 @@ public class ObjectTests
         Assert.InRange(found[0].X, 90, 110);
         Assert.InRange(found[0].Y, 20, 22);
         int house = Objects.Objects.FindIndex(o => o.Parts.Any(p => p.Shape == ObjectPart.House));
-        Assert.Equal(Shelter.Template(Objects.Objects[house], 0), Shelter.Template(Objects.Objects[house], 0, shapes.Roofs[house]));
+        Assert.Equal(Objects.Objects.SelectMany(o => Enumerable.Range(0, Math.Max(1, o.Variants)).Select(v => Shelter.Template(o, v))), Shelter.Templates(Objects.Objects, shapes.Roofs, out int[] starts));
+        Assert.Equal(starts[house + 1] - starts[house], Objects.Objects[house].Variants);
         Assert.Contains(shapes.Roofs[house], r => r != null && r[0].Valid);
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "fire", Importance = 1 });

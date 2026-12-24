@@ -10,6 +10,7 @@ namespace Stabby.Game
         public float3 Camera;
         public float PixelsPerMetre, Quality, Impostor;
         public static float ImpostorScale = 1f, SmallShadowRadius;
+        public static int ToolLines;
         public float SmallShadow;
         public int Frame;
         public Detail.ShadowMap Shadows;
@@ -24,7 +25,7 @@ namespace Stabby.Game
             int frame = Time.frameCount;
             if (Shared.Data.Frame != frame || Shared.Data.PixelsPerMetre <= 0)
             {
-                GameSettings.UseLines(cam.pixelHeight);
+                GameSettings.UseLines(Lines(cam));
                 Shared.Data = new DetailView
                 {
                     Camera = cam.transform.position,
@@ -38,6 +39,8 @@ namespace Stabby.Game
             }
             return Shared.Data;
         }
+
+        public static int Lines(UnityEngine.Camera cam) => ToolLines > 0 ? ToolLines : cam.pixelHeight;
 
         public static void SetShadows(in Detail.ShadowMap map) => Shared.Data.Shadows = map;
 

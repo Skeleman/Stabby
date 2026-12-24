@@ -3,6 +3,7 @@
 
 static const float3 Luma = float3(0.2126, 0.7152, 0.0722);
 static const float2x2 Turn = float2x2(0.8, -0.6, 0.6, 0.8);
+static const float3 NoonSun = float3(-0.50652, 0.61566, 0.60365);
 float4 _StabbyEye;
 
 float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }

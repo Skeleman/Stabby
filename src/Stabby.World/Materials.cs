@@ -640,6 +640,43 @@ namespace Stabby.World
         public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3, 3, 2 };
         public const int KitColors = 55;
         public Dictionary<string, List<string>> Kit = new Dictionary<string, List<string>>();
+        public float KitLightnessCap;
+
+        static int[] KitBody(int slot) => slot == Structures.Timber ? new[] { 4 } : slot == Structures.Thatch ? new[] { 0, 1 } : new[] { 0 };
+
+        public void KitContrast(int style, LibraryMaterial stone, string where, List<string> errors)
+        {
+            var body = new List<LibraryMaterial>();
+            foreach (int slot in Structures.StyleKit(style))
+            {
+                if (slot == Structures.Stone) { if (stone != null) body.Add(stone); continue; }
+                if (Kit == null || !Kit.TryGetValue(KitNames[slot - 1], out var ids) || ids == null) continue;
+                foreach (int i in KitBody(slot))
+                    if (i < ids.Count && Find(ids[i]) is LibraryMaterial m) body.Add(m);
+            }
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            for (int a = 0; a < body.Count; a++)
+                for (int b = a + 1; b < body.Count; b++)
+                {
+                    if (stone != null && body[a] != stone && body[b] != stone) continue;
+                    double la = WorldChecks.Lab(body[a].Color)[0], lb = WorldChecks.Lab(body[b].Color)[0];
+                    if (Math.Abs(la - lb) > KitLightnessCap)
+                        errors.Add($"{where}: {body[a].Id} (L* {la.ToString("0.0", inv)}) and {body[b].Id} (L* {lb.ToString("0.0", inv)}) meet on one building and differ by more than kitLightnessCap {KitLightnessCap.ToString("0.#", inv)}");
+                }
+        }
+
+        public void StoneContrast(int shape, int variants, LibraryMaterial stone, string where, List<string> errors)
+        {
+            if (stone == null) return;
+            var seen = new bool[Structures.Styles];
+            for (int v = 0; v < variants; v++)
+            {
+                int s = Structures.StyleOf(shape, v);
+                if (s < 0 || s >= Structures.Styles || seen[s]) continue;
+                seen[s] = true;
+                KitContrast(s, stone, where + " in style " + Structures.StyleIds[s], errors);
+            }
+        }
 
         public List<LibraryMaterial> GroundTable()
         {
@@ -857,6 +894,9 @@ namespace Stabby.World
             if (lib.Kit != null)
                 foreach (var key in lib.Kit.Keys)
                     if (Array.IndexOf(KitNames, key) < 0) errors.Add($"kit: unknown kit material '{key}'");
+            if (!(lib.KitLightnessCap > 0 && lib.KitLightnessCap <= 100)) errors.Add("kitLightnessCap must be above 0 and at most 100");
+            else
+                for (int s = 0; s < Structures.Styles; s++) lib.KitContrast(s, null, "kit style " + Structures.StyleIds[s], errors);
             if (!(lib.OffsetAmplitudeM >= 0)) errors.Add("offsetAmplitudeM must be >= 0");
             if (!(lib.OffsetWavelengthM > 0)) errors.Add("offsetWavelengthM must be > 0");
             if (!(lib.TiltPerKm >= 0)) errors.Add("tiltPerKm must be >= 0");

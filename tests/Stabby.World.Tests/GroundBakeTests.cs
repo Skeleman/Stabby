@@ -57,7 +57,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             SurfaceDetail.RockTones(g.Detail.RockBlocks, w.Config.Size, materials, out _);
             w.Shed();
             var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);
-            field.LiquidPools();
+            CreaturePlan.Pools(g.Pools, g.Brooks);
             field.TownPlans();
             field.Roads();
             field.Discoveries();
@@ -92,6 +92,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(WaterQuery.BeachGrid(loaded), beach);
         loaded.Shore = shore;
         Assert.Equal(g.Write(), back.Write());
+        Assert.NotEmpty(g.Pools);
+        Assert.Equal(g.Pools, back.Pools);
         Assert.Equal(p.Edits.Length, back.Edits.Length);
         Assert.Equal(p.Roads, back.Roads);
         Assert.Equal(g.Field.Plans.Length, back.Field.Plans.Length);

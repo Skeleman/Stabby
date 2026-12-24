@@ -112,7 +112,6 @@ static class CreatureCost
         public GeneratedWorld W = null!;
         public CreatureLibrary Lib = null!;
         public float[] Pools = null!;
-        public float[] Discs = null!;
         public TerrainDetail Detail = null!;
         public Action<string> Say = null!;
 
@@ -283,11 +282,8 @@ static class CreatureCost
             float[] players = { px, pz };
             long open = Stopwatch.GetTimestamp();
             var nearSites = new CreatureSites(w, lib);
-            nearSites.Hold(Discs);
             var nearSet = new CreatureNear(w, nearSites);
             double openMs = Ms(Stopwatch.GetTimestamp() - open);
-            var first = Pieces(nearSet, cells, players, pad, out int firstPieces, out double firstMs, out double firstLong);
-            int planned = first.State.Count(s => s == HeldSites.Planned), waits = first.State.Count(s => s == HeldSites.Waits);
             long poolsAt = Stopwatch.GetTimestamp();
             nearSites.Pools(cells, Pools);
             double poolPieceMs = Ms(Stopwatch.GetTimestamp() - poolsAt);
@@ -335,7 +331,7 @@ static class CreatureCost
             int wetDiffer = 0;
             for (int i = 0; i < n * n; i++)
                 if (whole.WetCell(i) != CreaturePlan.Wet(w, i)) wetDiffer++;
-            var violations = Timed(out var checkTime, out _, () => WorldChecks.Creatures(w, lib, Detail, Pools, null, Discs));
+            var violations = Timed(out var checkTime, out _, () => WorldChecks.Creatures(w, lib, Detail, Pools));
             bool paths = forwardHash == planHash && scrambledHash == planHash && wholeHash == planHash && nearDiffer == 0 && wetDiffer == 0;
             Say($"creature cost: seed {w.Config.Seed} size {n}, cell {F(cm)} m, {across} x {across} sites of {F(siteM)} m, {Environment.ProcessorCount} threads");
             Say($"  drink scan: {drinkTime.Ms} ms wall, {drinkTime.Cpu} ms cpu, {drinks.Spots.Length} spots ({Pools.Length / CreaturePlan.PoolStride} pools); {Work(drinkWork)}");
@@ -355,7 +351,7 @@ static class CreatureCost
             Say($"  per site, one thread, forward: {F(forwardMs)} ms, slowest site {F(forwardSlow)} ms with its cold drink banks; pool spots {F(poolSpotMs)} ms; {(forwardHash == planHash ? "same hash" : "DIFFERENT")}");
             Say($"  per site, one thread, scrambled: {F(scrambledMs)} ms, slowest site {F(scrambledSlow)} ms; {(scrambledHash == planHash ? "same hash" : "DIFFERENT")}");
             Say($"  drink banks alone, one thread: {F(bankMs)} ms for {sites} sites, slowest {F(bankSlow)} ms");
-            Say($"  near first, pieces of {F(CreatureNear.PieceMs)} ms: {inner} sites wanted within {F(pad)} m, {held.Sites.Length} held with the drink ring; open {F(openMs)} ms; before the pool list {planned} planned and {waits} wait, {F(firstMs)} ms in {firstPieces} pieces, longest {F(firstLong)} ms; pool spots {F(poolPieceMs)} ms; after the pool list {F(lastMs)} ms in {lastPieces} pieces, longest {F(lastLong)} ms; {nearDiffer} rows differ from the whole plan");
+            Say($"  near first, pieces of {F(CreatureNear.PieceMs)} ms: {inner} sites wanted within {F(pad)} m, {held.Sites.Length} held with the drink ring; open {F(openMs)} ms; pool spots {F(poolPieceMs)} ms; planned in {F(lastMs)} ms in {lastPieces} pieces, longest {F(lastLong)} ms; {nearDiffer} rows differ from the whole plan");
             Say($"  near held: {held.Rows.Length} bodies, {held.Drinks.Length} drink spots, {held.Wet.Length} wet words, {Bytes(held)} bytes; the planner keeps drink banks of {bankSites} sites, {bankSpots} spots with the pool spots");
             Say($"  walk of {F(walkSteps * stride)} m from the start: {walkPlans} near sets planned in {F(walkMs)} ms and {walkPieces} pieces, slowest set {F(walkSlow)} ms, longest piece {F(walkLong)} ms, at most {walkBytes} bytes held");
             Say($"  whole world through pieces: {F(wholeMs)} ms in {wholePieces} pieces, longest {F(wholeLong)} ms, {Bytes(whole)} bytes held; {(wholeHash == planHash ? "same hash" : "DIFFERENT")}; wet differs on {wetDiffer} cells");
@@ -373,10 +369,9 @@ static class CreatureCost
         var g = w.Bake?.Ground ?? throw new InvalidOperationException(path + " holds no baked ground");
         var detail = Timed(out var detailTime, out _, () => new TerrainDetail(w, g.Detail));
         var field = Timed(out var fieldTime, out _, () => new ObjectField(w, detail, g.Edits, objects, g.Discoveries).Adopt(g.Field));
-        var pools = Timed(out var poolTime, out _, () => CreaturePlan.Pools(field, g.Brooks));
-        var discs = Timed(out var discTime, out _, () => CreaturePlan.PoolDiscs(g.Discoveries, objects, g.Brooks));
+        var pools = Timed(out var poolTime, out _, () => CreaturePlan.Pools(g.Pools, g.Brooks));
         say($"map {Path.GetFileName(path)}: generator {WorldConfig.GeneratorVersion}, read in {loadTime.Ms} ms, terrain detail in {detailTime.Ms} ms");
-        say($"  object field: {fieldTime.Ms} ms wall, {fieldTime.Cpu} ms cpu; liquid pools: {poolTime.Ms} ms wall, {poolTime.Cpu} ms cpu; pool discs: {discs.Length / 3} in {discTime.Ms} ms");
+        say($"  object field: {fieldTime.Ms} ms wall, {fieldTime.Cpu} ms cpu; creature pools from {g.Pools.Length} records: {poolTime.Ms} ms wall, {poolTime.Cpu} ms cpu");
         say("  liquid pools by kind (pools, nodes sampled, wet): " + string.Join(", ", field.LiquidPools().GroupBy(p => p.Kind).OrderBy(k => k.Key).Select(k => $"{k.Key}: {k.Count()}, {k.Sum(p => (long)p.Nx * p.Nz)}, {k.Count(p => p.WetCount > 0 && !p.Leaks)}")) + $"; {pools.Length / CreaturePlan.PoolStride} serve the plan");
         var bare = Timed(out var bareTime, out _, () => new ObjectField(w, detail, g.Edits, objects, g.Discoveries));
         var cold = bare.Adopt(g.Field);
@@ -398,6 +393,6 @@ static class CreatureCost
         long nodes = field.LiquidPools().Sum(p => (long)p.Nx * p.Nz);
         say($"  liquid pools by step on a second field made in {bareTime.Ms} ms before it adopts (ms wall / cpu): {string.Join(", ", split)}");
         say($"  baked, the list would hold {nodes * 5 + field.LiquidPools().Length * 61L} bytes (4 of ground and 1 of wet a node, 61 a pool); the plan's 4 floats a pool hold {pools.Length * 4} bytes");
-        return detail.View.Run(new Cost { W = w, Lib = lib, Pools = pools, Discs = discs, Detail = detail, Say = say });
+        return detail.View.Run(new Cost { W = w, Lib = lib, Pools = pools, Detail = detail, Say = say });
     }
 }

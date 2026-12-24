@@ -67,9 +67,10 @@ namespace Stabby.Game
         public BlobArray<ulong> LakeBits;
         public BlobArray<float> LakeLevel;
         public BlobArray<FeatureEdit> Edits;
-        public BlobArray<int> EditStart, EditItems;
+        public BlobArray<int> EditStart, EditItems, RoadStart, RoadItems;
         public BlobArray<float2> CaveLight;
         public BlobArray<RoadSegment> Roads;
+        public BlobArray<PoolRecord> Pools;
     }
 
     public struct Ground : IComponentData, IGroundHeight, IEditCells<GroundEdits>
@@ -91,6 +92,19 @@ namespace Stabby.Game
         }
 
         public GroundEdits Cell(float x, float z) => EditsNear(x, z, 0);
+
+        public int RoadCode(float x, float z)
+        {
+            ref var g = ref Blob.Value;
+            int c = EditGrid.CellOf(z, g.EditAcross) * g.EditAcross + EditGrid.CellOf(x, g.EditAcross);
+            var tone = new RoadTone(0);
+            for (int k = g.RoadStart[c]; k < g.RoadStart[c + 1]; k++)
+            {
+                int id = g.RoadItems[k];
+                tone.Add(id, g.Roads[id], x, z);
+            }
+            return tone.Code;
+        }
 
         public NearCells Cells => new NearCells { Blob = Blob };
 
@@ -220,7 +234,14 @@ namespace Stabby.Game
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
-            return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
+            ObjectField.RoadCells(roads, grid.Across, out int[] roadStart, out int[] roadItems);
+            var rc = b.Allocate(ref root.RoadStart, roadStart.Length);
+            for (int i = 0; i < roadStart.Length; i++) rc[i] = roadStart[i];
+            var ri = b.Allocate(ref root.RoadItems, roadItems.Length);
+            for (int i = 0; i < roadItems.Length; i++) ri[i] = roadItems[i];
+            var ps = b.Allocate(ref root.Pools, g.Pools.Length);
+            for (int i = 0; i < g.Pools.Length; i++) ps[i] = g.Pools[i];
+            return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Pools = g.Pools, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
         }
 
         public static BlobAssetReference<GroundData> Create(EntityManager em, BlobAssetReference<GroundData> blob)
@@ -283,6 +304,7 @@ namespace Stabby.Game
         public ObjectInstance[] Discoveries;
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
+        public PoolRecord[] Pools;
         public CaveGraph[] Caves;
         public FieldCaches Field;
         public ViewBake View;

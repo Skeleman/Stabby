@@ -11,8 +11,6 @@ namespace Stabby.Game
     {
         NativeArray<RoofTemplate> templates;
         NativeArray<int> starts;
-        System.Threading.Tasks.Task<RoofTemplate[]> build;
-        int[] buildStarts;
         NativeList<UnsafeList<ObjectInstance>> near = new NativeList<UnsafeList<ObjectInstance>>(4, Allocator.Persistent);
         ObjectColumnsSystem objects;
         public NativeList<Roof> Roofs = new NativeList<Roof>(256, Allocator.Persistent);
@@ -36,16 +34,8 @@ namespace Stabby.Game
             if (field == null) return;
             if (!templates.IsCreated)
             {
-                if (build == null)
-                {
-                    var defs = objects.Library.Objects;
-                    build = Workers.Run("roof shapes", () => Shelter.Templates(defs, out buildStarts));
-                }
-                else if (build.IsCompletedSuccessfully)
-                {
-                    templates = new NativeArray<RoofTemplate>(build.Result, Allocator.Persistent);
-                    starts = new NativeArray<int>(buildStarts, Allocator.Persistent);
-                }
+                templates = new NativeArray<RoofTemplate>(Shelter.Templates(objects.Library.Objects, field.Shapes.Roofs, out var first), Allocator.Persistent);
+                starts = new NativeArray<int>(first, Allocator.Persistent);
             }
             int across = field.ChunksAcross;
             float size = field.ChunkMeters;
@@ -57,7 +47,6 @@ namespace Stabby.Game
 
         public void Dispose()
         {
-            Owned.Release(build, _ => { });
             if (templates.IsCreated) templates.Dispose();
             if (starts.IsCreated) starts.Dispose();
             if (Roofs.IsCreated) Roofs.Dispose();
