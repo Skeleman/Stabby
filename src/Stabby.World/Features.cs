@@ -1052,6 +1052,12 @@ namespace Stabby.World
             return dist < R;
         }
 
+        public readonly float TorGap(float x, float y, float z)
+        {
+            Slab(x, y, z, out float dist);
+            return dist - R;
+        }
+
         bool Basin(float x, float y, float z, out float dist)
         {
             float dx = x - Ax, dz = z - Az, ay = Ay;

@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f;
+        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f, TorNear = 0.16f, BodySlack = 0.1f;
 
         struct Slopes
         {
@@ -64,10 +64,27 @@ namespace Stabby.World
                         slope.U = u;
                     }
                     else col.Slope = slope.Near + (slope.Far - slope.Near) * (u - slope.U) / (1f - slope.U);
-                    return -Walk.Density(e, col, y) - margin;
+                    return Math.Min(-Walk.Density(e, col, y) - margin, TorGap(e, x, y, z, margin) - TorNear);
                 }
             }
-            return y - g.HeightAt(x, z) - margin;
+            return Math.Min(y - g.HeightAt(x, z) - margin, TorGap(e, x, y, z, margin) - TorNear);
+        }
+
+        static float TorGap<TE>(TE e, float x, float y, float z, float reach) where TE : struct, IEditList
+        {
+            float gap = float.MaxValue;
+            for (int q = 0; q < e.Count; q++)
+            {
+                var f = e.At(q);
+                if (f.Shape == FeatureEdit.Tor && x >= f.MinX - reach && x <= f.MaxX + reach && y >= f.MinY - reach && y <= f.MaxY + reach && z >= f.MinZ - reach && z <= f.MaxZ + reach) gap = Math.Min(gap, f.TorGap(x, y, z));
+            }
+            return gap;
+        }
+
+        public static bool HidesBody(bool hidden, float x, float y, float z, float radius, float height, float near)
+        {
+            float dy = y - Math.Max(radius, Math.Min(height - radius, y));
+            return (float)Math.Sqrt(x * x + dy * dy + z * z) - radius < near + (hidden ? BodySlack : 0f);
         }
     }
 }
