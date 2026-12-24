@@ -28,6 +28,7 @@ public static class CliArgs
         ("grid", "--map file [--fingerprint file] [--features file] [--heights prefix] [--patch name,x,z,degrees,along,across,step;...] [--out prefix]",
             ["map", "fingerprint", "features", "heights", "patch", "out"]),
         ("creatures", "[--map file,file] [--seed 3] [--size 2048]", ["map", "seed", "size"]),
+        ("town-map", "[--map file] [--seed 3] [--size 2048] [--out dir] [--degrees 12]", ["map", "seed", "size", "out", "degrees"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
     ];

@@ -124,7 +124,7 @@ static class Render
             Line(img, n, scale, xs[k] + 0.5f, ys[k] + 0.5f, xs[k + 1] + 0.5f, ys[k + 1] + 0.5f, thick, c);
     }
 
-    static void Ring((int w, int h, uint[] px) img, int n, int scale, float cx, float cy, float r, float thick, uint c)
+    internal static void Ring((int w, int h, uint[] px) img, int n, int scale, float cx, float cy, float r, float thick, uint c)
     {
         const int Steps = 96;
         float px = cx + r, py = cy;
@@ -187,7 +187,7 @@ static class Render
         return img;
     }
 
-    static void Line((int w, int h, uint[] px) img, int n, int scale, float x0, float y0, float x1, float y1, float thick, uint c)
+    internal static void Line((int w, int h, uint[] px) img, int n, int scale, float x0, float y0, float x1, float y1, float thick, uint c)
     {
         float ax = x0 * scale, ay = (n - y0) * scale, bx = x1 * scale, by = (n - y1) * scale;
         float len = MathF.Max(1, MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)));
@@ -233,14 +233,40 @@ static class Render
         return Lerp(0x8A7466, 0xF2F2F2, Math.Min(1, (h - 1300) / 700));
     }
 
-    static uint Lerp(uint a, uint b, float t)
+    const string Glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789|-.,:()/%=+<>";
+    static readonly ushort[] GlyphBits =
+    [
+        0x2BED, 0x6BAE, 0x3923, 0x6B6E, 0x79A7, 0x79A4, 0x396B, 0x5BED, 0x7497, 0x126A, 0x5BAD, 0x4927, 0x5FED, 0x6B6D, 0x2B6A, 0x6BA4, 0x2B7B, 0x6BAD, 0x388E, 0x7492, 0x5B6F, 0x5B6A, 0x5BFD, 0x5AAD, 0x5A92, 0x72A7,
+        0x7B6F, 0x2C97, 0x62A7, 0x628E, 0x5BC9, 0x798E, 0x39EF, 0x7292, 0x7BEF, 0x7BCE, 0x2492, 0x01C0, 0x0002, 0x0014, 0x0410, 0x1491, 0x4494, 0x12A4, 0x52A5, 0x0E38, 0x05D0, 0x1511, 0x4454,
+    ];
+
+    internal static void Text((int w, int h, uint[] px) img, int left, int top, int scale, uint c, string text)
+    {
+        foreach (char raw in text)
+        {
+            int g = Glyphs.IndexOf(char.ToUpperInvariant(raw));
+            for (int b = 0; g >= 0 && b < 15; b++)
+            {
+                if ((GlyphBits[g] >> (14 - b) & 1) == 0) continue;
+                for (int y = 0; y < scale; y++)
+                    for (int x = 0; x < scale; x++)
+                    {
+                        int px = left + b % 3 * scale + x, py = top + b / 3 * scale + y;
+                        if (px >= 0 && py >= 0 && px < img.w && py < img.h) img.px[py * img.w + px] = c;
+                    }
+            }
+            left += 4 * scale;
+        }
+    }
+
+    internal static uint Lerp(uint a, uint b, float t)
     {
         t = Math.Clamp(t, 0, 1);
         uint ch(int s) => (uint)Math.Round(((a >> s) & 255) + (((b >> s) & 255) - (float)((a >> s) & 255)) * t);
         return (ch(16) << 16) | (ch(8) << 8) | ch(0);
     }
 
-    static uint Mul(uint c, float f)
+    internal static uint Mul(uint c, float f)
     {
         uint ch(int s) => (uint)Math.Clamp((int)(((c >> s) & 255) * f), 0, 255);
         return (ch(16) << 16) | (ch(8) << 8) | ch(0);
