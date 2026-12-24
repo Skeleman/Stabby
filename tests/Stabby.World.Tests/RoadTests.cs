@@ -128,6 +128,22 @@ public class RoadTests
     {
         MergedChecks.Step("BridgesRefuseDryAndOverlongSpans", BridgesRefuseDryAndOverlongSpans);
         MergedChecks.Step("BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing", BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing);
+        MergedChecks.Step("OnlyWaterWiderThanAnyCrossingPartsTheLand", OnlyWaterWiderThanAnyCrossingPartsTheLand);
+    }
+
+    static void OnlyWaterWiderThanAnyCrossingPartsTheLand()
+    {
+        const float span = 1200f, mid = 0.5f * span;
+        float reach = MathF.Max(ObjectField.TunnelMostM, TestWorlds.Objects.Roads.SpanM);
+        foreach (float wide in new[] { 0.5f * reach, 1.5f * reach })
+        {
+            bool Wet(float x) => MathF.Abs(x - mid) < 0.5f * wide;
+            var box = Sandbox.Ground((x, _) => Wet(x) ? -10f : 20f, "temperate-forest", (x, _) => Wet(x), spanM: span);
+            var field = new ObjectField(box.W, box.Detail, [], TestWorlds.Objects);
+            Assert.True(field.LandJoins(200f, 300f, 350f, 900f));
+            Assert.Equal(wide < reach, field.LandJoins(200f, 300f, span - 200f, 300f));
+            Assert.Equal(wide < reach, field.LandJoins(span - 200f, 900f, 200f, 300f));
+        }
     }
 
     void BridgesRefuseDryAndOverlongSpans()
