@@ -11,7 +11,7 @@ namespace Stabby.World
             return Creatures(w, lib, detail, CreaturePlan.Pools(w, detail));
         }
 
-        public const int CreatureSampleTile = 8;
+        public const int CreatureSampleTile = 8, CreatureOrderSites = 8;
         public const float CreatureSampleCellM = 22.5f;
 
         public static int[] CreatureSample(GeneratedWorld w)
@@ -104,6 +104,7 @@ namespace Stabby.World
             NeedsHold(w, cells, lib, a, pools, e);
             DrivesStayBounded(lib, a, e);
             DrinkSpotsHold(w, cells, lib, a, sites, chosen, pools, e);
+            SitesPlanAlone(w, cells, lib, bySite, chosen, pools, discs, e);
             if (discs != null && sites.Strays > 0) e.Add(sites.Strays + " pool drink spots lie outside the sites their pools hold");
             return e;
         }
@@ -200,6 +201,28 @@ namespace Stabby.World
                 }
             }
             if (done.Count >= 8 && drinkers * 10 < done.Count) e.Add("only " + drinkers + " of " + done.Count + " creature herds have water to drink");
+        }
+
+        static void SitesPlanAlone(GeneratedWorld w, NearArrays cells, CreatureLibrary lib, Dictionary<int, List<CreatureSpawn>> bySite, int[] chosen, float[] pools, float[] discs, List<string> e)
+        {
+            var held = new List<int>();
+            foreach (int site in chosen) if (bySite.ContainsKey(site)) held.Add(site);
+            int take = Math.Min(CreatureOrderSites, held.Count);
+            if (take == 0) return;
+            var fresh = new CreatureSites(w, lib);
+            if (discs != null) fresh.Hold(discs);
+            fresh.Pools(cells, pools);
+            var rows = new List<CreatureSpawn>();
+            for (int k = take - 1; k >= 0; k--)
+            {
+                int site = held[(int)((long)k * held.Count / take)];
+                var want = bySite[site];
+                rows.Clear();
+                fresh.Plan(cells, site, rows);
+                bool same = rows.Count == want.Count;
+                for (int i = 0; same && i < rows.Count; i++) same = Same(want[i], rows[i]);
+                if (!same) e.Add("creature site " + site + " planned alone on a fresh planner differs from its plan among the other sites");
+            }
         }
 
         static void DrinkSpotsHold(GeneratedWorld w, NearArrays cells, CreatureLibrary lib, List<CreatureSpawn> plan, CreatureSites sites, int[] chosen, float[] pools, List<string> e)

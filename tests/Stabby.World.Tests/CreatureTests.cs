@@ -258,19 +258,19 @@ public class CreatureTests
         }
     }
 
-    static Sandbox Quarters(ulong seed) => Sandbox.Ground((x, z) =>
+    static Sandbox Quarters(ulong seed, float cellMeters) => Sandbox.Ground((x, z) =>
     {
         float d = MathF.Sqrt((x - 360f) * (x - 360f) + (z - 360f) * (z - 360f)) / 80f;
         float land = x > 540f ? -10f : Math.Min(Sandbox.BaseM, -10f + (540f - x) / 45f * (Sandbox.BaseM + 10f));
         return land - 4f * Math.Max(0f, 1f - d * d);
-    }, "temperate-forest", (x, _) => x > 540f, spanM: 720f, seed: seed);
+    }, "temperate-forest", (x, _) => x > 540f, spanM: 720f, cellMeters: cellMeters, seed: seed);
 
-    static (Sandbox Box, float[] Pools, float[] Discs) HardSites()
+    static (Sandbox Box, float[] Pools, float[] Discs) HardSites(float cellMeters)
     {
         var lacks = new List<string>();
         for (ulong seed = 1; seed <= 32; seed++)
         {
-            var box = Quarters(seed);
+            var box = Quarters(seed, cellMeters);
             var w = box.W;
             var brooks = new[] { new CaveBrook { End = CaveBrook.Spring, Points = new[] { 178f, NearField.Sample(box.Near, 178f, 60f), 60f, 3f, 0f, 0f } } };
             float[] pools = CreaturePlan.Pools(null, brooks), discs = CreaturePlan.PoolDiscs(null, null, brooks);
@@ -287,7 +287,7 @@ public class CreatureTests
             if (lack.Count == 0) return (box, pools, discs);
             lacks.Add("seed " + seed + " lacks " + string.Join(", ", lack));
         }
-        throw new Xunit.Sdk.XunitException("no sandbox seed up to 32 holds every hard case of the site planner: " + string.Join("; ", lacks));
+        throw new Xunit.Sdk.XunitException("no sandbox seed up to 32 with cells of " + cellMeters + " m holds every hard case of the site planner: " + string.Join("; ", lacks));
     }
 
     static List<CreatureSpawn> RowsOf(List<CreatureSpawn> plan, int site) => plan.Where(s => CreaturePlan.SiteOf(s.Id) == site).ToList();
@@ -342,9 +342,9 @@ public class CreatureTests
         }
     }
 
-    static void SitesPlanAloneInAnyOrder()
+    static void SitesPlanAloneInAnyOrder(float cellMeters)
     {
-        var (box, pools, discs) = HardSites();
+        var (box, pools, discs) = HardSites(cellMeters);
         var w = box.W;
         var cells = box.Near;
         var plan = CreaturePlan.Build(w, cells, Lib, pools, out var drinks);
@@ -480,7 +480,7 @@ public class CreatureTests
         foreach (var s in plan) Assert.Equal(CreatureBody.Assemble(Lib.Bodies[s.Body], Lib, s.BodySeed).WalkSpeed, s.WalkSpeed);
         Assert.True(CreaturePlan.DespawnReach(deer) > CreaturePlan.SpawnReach(deer));
         Assert.InRange(CreaturePlan.SpawnReach(deer), 150f, 400f);
-        SitesPlanAloneInAnyOrder();
+        foreach (float cellMeters in new[] { Sandbox.CellMeters, Sandbox.CellMeters / 2, Sandbox.CellMeters * 4 }) SitesPlanAloneInAnyOrder(cellMeters);
     }
 
     [Fact]

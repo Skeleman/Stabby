@@ -26,7 +26,7 @@ namespace Stabby.Game.Editor
         {
             CreaturePlanSystem.Whole = true;
             float end = Time.realtimeSinceStartup + 600;
-            while (!CreaturePlanSystem.Ready && Time.realtimeSinceStartup < end) yield return null;
+            while (!CreaturePlanSystem.Ready && !CreaturePlanSystem.Failed && Time.realtimeSinceStartup < end) yield return null;
         }
 
         static void SetPlan(Unity.Entities.World server, BlobAssetReference<CreaturePlanData> plan)

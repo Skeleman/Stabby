@@ -87,6 +87,7 @@ namespace Stabby.Game
 
         public static int Planned { get; private set; }
         public static bool Ready { get; private set; }
+        public static bool Failed { get; private set; }
         public static float SpawnReach { get; private set; }
         public static float DespawnReach { get; private set; }
 
@@ -105,6 +106,7 @@ namespace Stabby.Game
             defs = ContentFiles.Biomes();
             Planned = 0;
             Ready = false;
+            Failed = false;
             whole = false;
             players = new NativeList<float2>(8, Allocator.Persistent);
             owners = new NativeList<int>(8, Allocator.Persistent);
@@ -144,7 +146,7 @@ namespace Stabby.Game
                     return;
                 }
                 if (!open.IsCompleted) return;
-                if (open.IsFaulted) { Debug.LogException(open.Exception); Enabled = false; return; }
+                if (open.IsFaulted) { Fail(open.Exception); return; }
                 tools = open.Result;
                 open = null;
                 bake = BlobBake<CreaturePlanData>.Start(tools.Empty);
@@ -154,9 +156,11 @@ namespace Stabby.Game
             }
             if (pools != null && pools.IsCompleted)
             {
-                if (pools.IsFaulted) Debug.LogException(pools.Exception);
-                else Note(pools.Result);
+                if (pools.IsFaulted) { Fail(pools.Exception); return; }
+                Note(pools.Result);
                 pools = null;
+                int strays = tools.Sites.Strays;
+                if (strays > 0) Debug.LogError($"creature plan: {strays} pool drink spots lie outside the sites their pools hold");
             }
             NoteFirst();
             if (!JobPoll.Done(watch)) return;
@@ -173,7 +177,7 @@ namespace Stabby.Game
             if (chain != null)
             {
                 if (!chain.IsCompleted) return;
-                if (chain.IsFaulted) { Debug.LogException(chain.Exception); Enabled = false; return; }
+                if (chain.IsFaulted) { Fail(chain.Exception); return; }
                 made = chain.Result;
                 chain = null;
                 if (made == null) return;
@@ -224,6 +228,14 @@ namespace Stabby.Game
             watched = true;
             watchedPad = pad;
             watchedPooled = pooled;
+        }
+
+        void Fail(System.Exception e)
+        {
+            Debug.LogException(e);
+            Failed = true;
+            Ready = false;
+            Enabled = false;
         }
 
         uint HostVersion()
