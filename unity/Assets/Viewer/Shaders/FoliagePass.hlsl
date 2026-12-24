@@ -50,6 +50,7 @@ half4 frag(Varyings i) : SV_Target
 {
     UNITY_SETUP_INSTANCE_ID(i);
     float4 fade = _Fade;
+    contactRoad = FadeCode(fade.y).yz;
     float dither = Bayer(i.positionCS.xy);
     clip(fade.x - dither);
     float size = max(fade.w, 0.1);

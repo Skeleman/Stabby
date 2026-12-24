@@ -21,7 +21,14 @@ namespace Stabby.Game
     public struct ObjectColor : IComponentData { public float4 Value; }
 
     [MaterialProperty("_Fade")]
-    public struct ObjectFade : IComponentData { public float4 Value; }
+    public struct ObjectFade : IComponentData
+    {
+        public float4 Value;
+
+        public static float Pack(float shadow, float road) => shadow + 2f * road;
+
+        public static float Road(float packed) => math.floor(0.5f * packed);
+    }
 
     [MaterialProperty("_Leaf")]
     public struct ObjectLeaf : IComponentData { public float4 Value; }
@@ -69,7 +76,7 @@ namespace Stabby.Game
         public quaternion Q;
         public float Size, Contact, Ground, Field;
         public ushort Def, Variant;
-        public byte Site;
+        public byte Site, Road;
     }
 
     public struct ObjectDefPart
@@ -821,7 +828,7 @@ namespace Stabby.Game
             if (foliage) EntityManager.AddComponentData(e, new ObjectImp());
             if (foliage) EntityManager.AddComponentData(e, new ObjectThin());
             EntityManager.AddComponentData(e, new ObjectColor { Value = new float4(1, 1, 1, 0) });
-            EntityManager.AddComponentData(e, new ObjectFade { Value = new float4(1, 1, 0, 0) });
+            EntityManager.AddComponentData(e, new ObjectFade { Value = new float4(1, ObjectFade.Pack(1, 0), 0, 0) });
             EntityManager.AddComponentData(e, new ObjectLod());
             EntityManager.AddComponentData(e, new ObjectLodState());
             EntityManager.AddChunkComponentData<ObjectLodChunk>(e);
@@ -847,6 +854,16 @@ namespace Stabby.Game
             finally { ListPool.Return(placed); }
         }
 
+        static int roadsLooked, roadsSkipped, roadsCoded;
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        static void CountRoads(int looked, int skipped, int coded)
+        {
+            System.Threading.Interlocked.Add(ref roadsLooked, looked);
+            System.Threading.Interlocked.Add(ref roadsSkipped, skipped);
+            System.Threading.Interlocked.Add(ref roadsCoded, coded);
+        }
+
         [ThreadStatic] static SortKey[] orderScratch;
 
         EntityArchetype lightArchetype;
@@ -870,7 +887,19 @@ namespace Stabby.Game
             }
             placed.RemoveRange(kept, placed.Count - kept);
             int n = 0;
-            for (int i = 0; i < placed.Count; i++) n += lib.Objects[placed[i].Def].Parts.Count;
+            float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                var o = placed[i];
+                n += lib.Objects[o.Def].Parts.Count;
+                float reach = 2f * math.max(field.Footprint(o.Def) * o.Size, ObjectField.RoadToneM);
+                x0 = math.min(x0, o.X - reach);
+                z0 = math.min(z0, o.Z - reach);
+                x1 = math.max(x1, o.X + reach);
+                z1 = math.max(z1, o.Z + reach);
+            }
+            bool roads = placed.Count > 0 && field.RoadsIn(x0, z0, x1, z1);
+            int coded = 0;
             var order = orderScratch == null || orderScratch.Length < n ? (orderScratch = new SortKey[math.max(n, 1024)]) : orderScratch;
             var objects = new NativeArray<ObjectSpawn>(placed.Count, Allocator.Persistent);
             var parts = new NativeArray<uint>(n, Allocator.Persistent);
@@ -881,14 +910,17 @@ namespace Stabby.Game
                 ObjectField.ContactEnds(lib, o, out float floorY, out float ceilY);
                 bool onField = false;
                 for (int p = 0; p < def.Parts.Count; p++) onField |= defPartTable[partBase[o.Def] + p].Ground == GroundField;
+                byte road = roads ? (byte)field.RoadCode(o.X, o.Z, field.Footprint(o.Def) * o.Size) : (byte)0;
+                if (road != 0) coded++;
                 objects[i] = new ObjectSpawn
                 {
-                    Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant,
+                    Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant, Road = road,
                     Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Site = onField ? (byte)(field.WeatherAt(o.X, o.Z) | (field.OnPad(o) ? SiteLevel : 0)) : (byte)0,
                 };
                 long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
             }
+            CountRoads(roads ? placed.Count : 0, roads ? 0 : placed.Count, coded);
             Array.Sort(order, 0, n);
             int distinct = 0;
             for (int i = 0; i < n; i++) if (i == 0 || order[i].Key != order[i - 1].Key) distinct++;
@@ -1367,7 +1399,7 @@ namespace Stabby.Game
                 Rb[w.E] = new RenderBounds { Value = Bounds[mesh] };
                 Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : w.Structure ? Structure : Material, Ids[m]);
                 Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), w.Structure ? SiteAlpha(c.w, s.Site) : c.w) };
-                Fade[w.E] = new ObjectFade { Value = new float4(1, shadow ? 1 : 0, ground, s.Contact) };
+                Fade[w.E] = new ObjectFade { Value = new float4(1, ObjectFade.Pack(shadow ? 1 : 0, s.Road), ground, s.Contact) };
                 if (w.Foliage)
                 {
                     var l = LeafBase[mesh];
@@ -1472,7 +1504,7 @@ namespace Stabby.Game
             if (!GameStatus.Live.ContainsKey("~objects view")) GameStatus.Live["~objects view"] = Status;
         }
 
-        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms";
+        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road";
     }
 
     [BurstCompile]
@@ -1637,7 +1669,7 @@ namespace Stabby.Game
                             meshOut[i] = mm;
                         }
                         var old = fades[i].Value;
-                        var f = new float4(r.Fade, r.Shadow, old.z, old.w);
+                        var f = new float4(r.Fade, ObjectFade.Pack(r.Shadow, ObjectFade.Road(old.y)), old.z, old.w);
                         if (math.any(old != f))
                         {
                             if (!fadeOut.IsCreated) fadeOut = chunk.GetNativeArray(ref Fade);
