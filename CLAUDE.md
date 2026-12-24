@@ -71,7 +71,11 @@
     only data a job has already prepared. Work too small to schedule is
     batched into a job once it grows. `tools/Stabby.Lint` rejects blocking
     waits, unchecked `Task.Result`, job `Complete` calls and main-thread
-    query loops in runtime Unity code unless `lint-allow.txt` gives a reason. Runtime game data is unmanaged
+    query loops in runtime Unity code unless `lint-allow.txt` gives a reason.
+    Managed background work starts only through `Workers`, one budget that
+    leaves the graphics thread its core; the lint rejects any other thread,
+    task or parallel loop start in game code unless `lint-allow.txt` gives a
+    reason. Runtime game data is unmanaged
     (ECS components, blobs, native containers) so Burst and jobs can use it;
     managed code stays at load and network boundaries and converts once.
 11. World objects have one definition in `content/objects.json`. Its kind
