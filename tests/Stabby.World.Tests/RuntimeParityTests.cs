@@ -14,6 +14,8 @@ public class RuntimeParityTests(ITestOutputHelper log)
 
     const string Driver = """
         using System;
+        using System.IO;
+        using System.Linq;
         using Stabby.Content;
         using Stabby.World;
         static class Driver
@@ -41,6 +43,7 @@ public class RuntimeParityTests(ITestOutputHelper log)
                 ViewBake.Bare(new TileAtlas(c.Size, c.CellMeters, view.WaterTable), view.Water, w.Height, detail.Arrays.Bare, out cover);
                 P("cover", H(cover));
                 foreach (var t in SurfaceTextures.All(materials, 8)) P("texture" + t.Name, H(SurfaceTextures.Compute(t)));
+                foreach (var g in MeshBake.Parts(w.Objects).GroupBy(p => p.part.Shape)) { var s = new MemoryStream(); MeshBake.Write(s, 0, MeshBake.Build(g.Take(1).ToList(), int.MaxValue), null); P("mesh" + g.Key, H(s.ToArray())); }
             }
         }
         """;
@@ -55,6 +58,13 @@ public class RuntimeParityTests(ITestOutputHelper log)
     static string H(float[] a) => H(Array.ConvertAll(a, v => (uint)BitConverter.SingleToInt32Bits(v)));
 
     static string H(byte[] a) => H(Array.ConvertAll(a, v => (uint)v));
+
+    static byte[] Packed((ObjectPart, ulong) part)
+    {
+        var s = new MemoryStream();
+        MeshBake.Write(s, 0, MeshBake.Build([part], int.MaxValue), null);
+        return s.ToArray();
+    }
 
     static List<string> CoreClr(string content, int size, ulong seed)
     {
@@ -76,6 +86,7 @@ public class RuntimeParityTests(ITestOutputHelper log)
             .. typeof(ViewBake).GetFields().Where(f => f.FieldType.IsArray).Select(f => "view" + f.Name + " " + (f.GetValue(view) is byte[] b ? H(b) : H((float[])f.GetValue(view)!))),
             "cover " + H(cover),
             .. SurfaceTextures.All(materials, 8).Select(t => "texture" + t.Name + " " + H(SurfaceTextures.Compute(t))),
+            .. MeshBake.Parts(w.Objects).GroupBy(p => p.part.Shape).Select(g => "mesh" + g.Key + " " + H(Packed(g.First()))),
         ];
     }
 
