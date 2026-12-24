@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
-    public static class ObjectFoliage
+    public static partial class ObjectFoliage
     {
         public const int CellsAcross = LeafCells.Across;
         public const int BroadLeaves = LeafCells.BroadLeaves, Needles = LeafCells.Needles, ShrubLeaves = LeafCells.ShrubLeaves, Reeds = LeafCells.Reeds, Fronds = LeafCells.Fronds, Blooms = LeafCells.Blooms;
@@ -239,13 +239,15 @@ namespace Stabby.World
             o.Tri(first, first + 2, first + 3);
         }
 
-        public static ObjectMesh Reed(ulong key, int lod)
+        public static ObjectMesh Reed(ulong key, int lod) => Grown(ObjectPart.Reed, key, 0, lod, (l, grow, keep) => Reed(key, l, grow));
+
+        static ObjectMesh Reed(ulong key, int lod, float grow)
         {
             int[] counts = { 9, 6, 3 }, rows = { 3, 2, 1 };
             lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
             var rng = new Rng(Rng.Mix(key ^ 0x4F1BBCDCBFA53E0BUL));
             var o = Out.Shared();
-            float grow = (float)Math.Sqrt(counts[0] / (float)counts[lod]), du = 1f / CellsAcross, e = 0.004f;
+            float du = 1f / CellsAcross, e = 0.004f;
             float u0 = (Reeds % CellsAcross) * du + e, v0 = (Reeds / CellsAcross) * du + e, span = du - 2 * e;
             int r = rows[lod];
             for (int c = 0; c < counts[0]; c++)
@@ -253,7 +255,7 @@ namespace Stabby.World
                 var face = Flat(ref rng);
                 var lean = Flat(ref rng) * rng.Range(0.04f, 0.2f);
                 var foot = new V(rng.Range(-0.14f, 0.14f), 0, rng.Range(-0.14f, 0.14f));
-                float h = rng.Range(0.7f, 1f), width = rng.Range(0.42f, 0.6f) * Math.Min(1.6f, grow), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
+                float h = rng.Range(0.7f, 1f), width = rng.Range(0.42f, 0.6f) * grow, phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
                 bool flip = rng.NextFloat() < 0.5f;
                 if (c >= counts[lod]) continue;
                 var right = new V(-face.Z, 0, face.X) * (0.5f * width * h);
@@ -279,13 +281,15 @@ namespace Stabby.World
             return o.Finish(1f);
         }
 
-        public static ObjectMesh Fern(ulong key, int lod)
+        public static ObjectMesh Fern(ulong key, int lod) => Grown(ObjectPart.Fern, key, 0, lod, (l, grow, keep) => Fern(key, l, grow));
+
+        static ObjectMesh Fern(ulong key, int lod, float grow)
         {
             int[] counts = { 16, 10, 5 }, rows = { 8, 4, 2 };
             lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
             var rng = new Rng(Rng.Mix(key ^ 0x2545F4914F6CDD1DUL));
             var o = Out.Shared();
-            float grow = (float)Math.Sqrt(counts[0] / (float)counts[lod]), du = 1f / CellsAcross, e = 0.004f;
+            float du = 1f / CellsAcross, e = 0.004f;
             float u0 = (Fronds % CellsAcross) * du + e, v0 = (Fronds / CellsAcross) * du + e, span = du - 2 * e;
             int r = rows[lod];
             float turn = rng.NextFloat();
@@ -294,7 +298,7 @@ namespace Stabby.World
                 var outward = Around(new V(1, 0, 0), turn + (c + rng.Range(-0.35f, 0.35f)) / counts[0]);
                 bool inner = c % 3 == 0;
                 float len = rng.Range(0.72f, 1f) * (inner ? 0.7f : 1f), rise = rng.Range(1.3f, 1.75f) * (inner ? 1.35f : 1f), droop = rng.Range(0.2f, 0.42f) * (inner ? 0.5f : 1f);
-                float width = rng.Range(0.2f, 0.26f) * Math.Min(1.6f, grow), tilt = rng.Range(-0.3f, 0.3f), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
+                float width = rng.Range(0.2f, 0.26f) * grow, tilt = rng.Range(-0.3f, 0.3f), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
                 bool flip = rng.NextFloat() < 0.5f;
                 if (c >= counts[lod]) continue;
                 var side = new V(-outward.Z, tilt, outward.X).Norm();
@@ -325,13 +329,15 @@ namespace Stabby.World
             return o.Finish(1f);
         }
 
-        public static ObjectMesh Wildflowers(ulong key, int lod)
+        public static ObjectMesh Wildflowers(ulong key, int lod) => Grown(ObjectPart.Wildflowers, key, 0, lod, (l, grow, keep) => Wildflowers(key, l, grow));
+
+        static ObjectMesh Wildflowers(ulong key, int lod, float grow)
         {
             int[] counts = { 9, 5, 3 }, rows = { 3, 2, 1 };
             lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
             var rng = new Rng(Rng.Mix(key ^ 0x9FB21C651E98DF25UL));
             var o = Out.Shared();
-            float grow = (float)Math.Sqrt(counts[0] / (float)counts[lod]), du = 1f / CellsAcross, e = 0.004f;
+            float du = 1f / CellsAcross, e = 0.004f;
             float u0 = (Blooms % CellsAcross) * du + e, v0 = (Blooms / CellsAcross) * du + e, span = du - 2 * e;
             int r = rows[lod];
             float turn = rng.NextFloat();
@@ -340,7 +346,7 @@ namespace Stabby.World
                 var face = Around(new V(1, 0, 0), turn + (c + rng.Range(-0.3f, 0.3f)) / counts[0]);
                 var lean = Flat(ref rng) * rng.Range(0.03f, 0.14f);
                 var foot = new V(rng.Range(-0.3f, 0.3f), 0, rng.Range(-0.3f, 0.3f));
-                float h = rng.Range(0.72f, 1f), width = rng.Range(0.75f, 1f) * Math.Min(1.3f, grow), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
+                float h = rng.Range(0.72f, 1f), width = rng.Range(0.75f, 1f) * grow, phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
                 bool flip = rng.NextFloat() < 0.5f;
                 if (c >= counts[lod]) continue;
                 var right = new V(-face.Z, 0, face.X) * (0.5f * width * h);
@@ -408,7 +414,9 @@ namespace Stabby.World
             }
         }
 
-        public static ObjectMesh Shrub(ulong key, int lod)
+        public static ObjectMesh Shrub(ulong key, int lod) => Grown(ObjectPart.Shrub, key, 0, lod, (l, grow, keep) => Shrub(key, l, grow, keep));
+
+        static ObjectMesh Shrub(ulong key, int lod, float grow, float keep)
         {
             var rng = new Rng(Rng.Mix(key ^ 0x6C8E9CF570932BD5UL));
             var limbs = new List<Limb>();
@@ -437,10 +445,10 @@ namespace Stabby.World
                 twig.Bare = true;
                 limbs.Insert(0, twig);
             }
-            return Leaves(key, lod, limbs, ShrubStyle);
+            return Leaves(key, lod, limbs, ShrubStyle, grow, keep);
         }
 
-        public static ObjectMesh Broadleaf(ulong key, int lod)
+        static ObjectMesh Broadleaf(ulong key, int lod, float grow, float keep)
         {
             var rng = new Rng(Rng.Mix(key ^ 0x9B05688C2B3E6C1FUL));
             var form = new Rng(Rng.Mix(key ^ 0x2545F4914F6CDD1DUL));
@@ -479,7 +487,7 @@ namespace Stabby.World
                 Twigs(ref rng, limbs, low, 2, 0.5f, 0.9f, 0.07f, 0.11f, 0.7f, new V(0, 0.1f, 0), 1.1f);
             }
             Flare(limbs, key, trunk, 1f, 4, 6);
-            return Leaves(key, lod, limbs, BroadleafStyle);
+            return Leaves(key, lod, limbs, BroadleafStyle, grow, keep);
         }
 
         static void Cluster(ref Rng rng, ref Rng form, List<Limb> limbs, Limb parent, float t, float rise, V heavy, float lean, float gappy, float size, V centre, int depth)
@@ -535,11 +543,11 @@ namespace Stabby.World
 
         public static ObjectMesh Broadleaf(ulong key, int lod, int shapeForm)
         {
-            if (shapeForm == ObjectPart.FormCanopy) return Canopy(key, lod);
-            return Broadleaf(key, lod);
+            if (shapeForm == ObjectPart.FormCanopy) return Grown(ObjectPart.Broadleaf, key, shapeForm, lod, (l, grow, keep) => Canopy(key, l, grow, keep));
+            return Grown(ObjectPart.Broadleaf, key, 0, lod, (l, grow, keep) => Broadleaf(key, l, grow, keep));
         }
 
-        static ObjectMesh Canopy(ulong key, int lod)
+        static ObjectMesh Canopy(ulong key, int lod, float grow, float keep)
         {
             var rng = Rng.Stream(key, "canopy-tree");
             var form = Rng.Stream(key, "canopy-form");
@@ -608,10 +616,12 @@ namespace Stabby.World
                 limbs.Add(stub);
             }
             Flare(limbs, key, trunk, 1.35f, 6, 8);
-            return Leaves(key, lod, limbs, CanopyStyle);
+            return Leaves(key, lod, limbs, CanopyStyle, grow, keep);
         }
 
-        public static ObjectMesh Conifer(ulong key, int lod, int shapeForm = 0)
+        public static ObjectMesh Conifer(ulong key, int lod, int shapeForm = 0) => Grown(ObjectPart.Conifer, key, shapeForm, lod, (l, grow, keep) => Conifer(key, l, shapeForm, grow, keep));
+
+        static ObjectMesh Conifer(ulong key, int lod, int shapeForm, float grow, float keep)
         {
             var rng = new Rng(Rng.Mix(key ^ 0xD1B54A32D192ED03UL));
             var form = new Rng(Rng.Mix(key ^ 0x9E6C63D0676A9A99UL));
@@ -643,11 +653,11 @@ namespace Stabby.World
                 int count = rng.Range(5, 8);
                 spin = Around(spin, rng.Range(0.1f, 0.4f));
                 bool deadWhorl = t < dead;
-                float keep = deadWhorl ? form.Range(2f, 4.5f) / count : 1f;
+                float alive = deadWhorl ? form.Range(2f, 4.5f) / count : 1f;
                 for (int k = 0; k < count; k++)
                 {
                     var dir = Around(spin, (k + rng.Range(-0.2f, 0.2f)) / count);
-                    if (deadWhorl && form.NextFloat() > keep) continue;
+                    if (deadWhorl && form.NextFloat() > alive) continue;
                     float droop = 0.35f + 0.25f * t;
                     float fill = form.NextFloat(), heft = 1f + lean * V.Dot(dir, heavy), lift = form.Range(0.05f, 0.35f) + 0.3f * t;
                     bool bare = deadWhorl || fill < gappy || skip < 0.2f;
@@ -691,10 +701,12 @@ namespace Stabby.World
                 }
             }
             Flare(limbs, key, trunk, tall ? 1.25f : 0.9f, tall ? 5 : 4, tall ? 7 : 5);
-            return Leaves(key, lod, limbs, tall ? TallStyle : ConiferStyle);
+            return Leaves(key, lod, limbs, tall ? TallStyle : ConiferStyle, grow, keep);
         }
 
-        public static ObjectMesh DatePalm(ulong key, int lod)
+        public static ObjectMesh DatePalm(ulong key, int lod) => Grown(ObjectPart.DatePalm, key, 0, lod, (l, grow, keep) => DatePalm(key, l, grow));
+
+        static ObjectMesh DatePalm(ulong key, int lod, float grow)
         {
             int[] pairs = { 14, 8, 4 }, trunkSides = { 7, 5, 4 }, ribSides = { 3, 0, 0 };
             lod = Math.Max(0, Math.Min(pairs.Length - 1, lod));
@@ -740,7 +752,6 @@ namespace Stabby.World
                 }
             var o = Out.Shared();
             foreach (var l in limbs) Tube(o, l, l.Depth == 0 ? trunkSides[lod] : ribSides[lod], false);
-            float grow = (float)Math.Sqrt(pairs[0] / (float)pairs[lod]);
             var nrm = new Rng(Rng.Mix(key ^ 0x2F7B6E1D93C4A580UL));
             var upY = new V(0, 1, 0);
             for (int f = 0; f < fronds.Count; f++)
@@ -760,8 +771,8 @@ namespace Stabby.World
                     {
                         var up = (across * s + dir * 0.55f + new V(0, -0.25f - 0.3f * t, 0)).Norm();
                         var face = V.Cross(up, dir).Norm();
-                        float size = len * 0.32f * shape * (0.85f + 0.3f * jig) * Math.Min(1.5f, grow);
-                        Card(o, at, up, face, size, 0.35f * Math.Min(1.6f, grow), Reeds, s > 0, top, crownH + 0.05f, crownV + 0.05f, l.Bend(t), phase, jig, 0.3f, wobble);
+                        float size = len * 0.32f * shape * (0.85f + 0.3f * jig) * grow;
+                        Card(o, at, up, face, size, 0.35f * grow, Reeds, s > 0, top, crownH + 0.05f, crownV + 0.05f, l.Bend(t), phase, jig, 0.3f, wobble);
                     }
                 }
             }
@@ -770,7 +781,7 @@ namespace Stabby.World
             return o.Finish(1f / Math.Max(0.5f, maxY + 0.05f));
         }
 
-        static ObjectMesh Leaves(ulong key, int lod, List<Limb> limbs, Style st)
+        static ObjectMesh Leaves(ulong key, int lod, List<Limb> limbs, Style st, float grow, float keep)
         {
             lod = Math.Max(0, Math.Min(st.Counts.Length - 1, lod));
             var weights = new float[limbs.Count];
@@ -808,9 +819,7 @@ namespace Stabby.World
             var nrm = new Rng(Rng.Mix(key ^ 0x5851F42D4C957F2DUL));
             var clump = new V[limbs.Count];
             for (int i = 0; i < limbs.Count; i++) clump[i] = Unit(ref nrm) * 0.3f;
-            float grow = (float)Math.Sqrt(st.Counts[0] / (float)st.Counts[lod]);
             int here = st.Counts[lod], next = lod + 1 < st.Counts.Length ? st.Counts[lod + 1] : here;
-            float keep = (float)Math.Sqrt(here / (float)next);
             o.Pin = true;
             for (int c = 0; c < st.Counts[0]; c++)
             {
