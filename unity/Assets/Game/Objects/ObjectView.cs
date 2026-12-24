@@ -197,7 +197,7 @@ namespace Stabby.Game
         bool settled;
         int recollects;
         float firstMaxMs, recollectMaxMs, partsWaitMax;
-        static int Collectors => WorkBudget.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? 0.5f : 0.25f, 0.25f);
+        static int Collectors => GameWorkers.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? 0.5f : 0.25f, 0.25f);
         NativeArray<ObjectDefLod> defLods;
         NativeArray<BatchMeshID> meshIdsNative;
         NativeArray<AABB> boundsNative;
@@ -454,8 +454,8 @@ namespace Stabby.Game
             meshShapes = shapes;
             meshSet = new MeshSet { Spans = new MeshSpan[shapes.Count * Stride], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
             var set = meshSet;
-            meshTask = Task.Run(() => BuildMeshes(set, shapes, parts, keys, impostors));
-            if (anyFoliage) atlasTask = Task.Run(() => LeafAtlas.Build());
+            meshTask = Workers.Run("object meshes", () => BuildMeshes(set, shapes, parts, keys, impostors));
+            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", () => LeafAtlas.Build());
             return true;
         }
 
@@ -475,7 +475,7 @@ namespace Stabby.Game
 
         static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
-        static Task<MeshSet> BuildBatch(MeshSet set, List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Task.Run(() =>
+        static Task<MeshSet> BuildBatch(MeshSet set, List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Workers.Run("object batch", () =>
         {
             var built = new ObjectMesh[bn * Lods];
             var missing = new List<int>();
@@ -483,7 +483,7 @@ namespace Stabby.Game
                 if (bake != null && bake.TryGet(parts[b0 + k], keys[b0 + k], out var lods)) Array.Copy(lods, 0, built, k * Lods, Lods);
                 else for (int l = 0; l < Lods; l++) missing.Add(k * Lods + l);
             if (missing.Count > 0)
-                Parallel.For(0, missing.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, WorkBudget.Workers <= 8 ? 0.5f : 1f, 0.25f) }, i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
+                Workers.For(0, missing.Count, GameWorkers.InFlight(GameStatus.WorldReady, GameWorkers.Count <= 7 ? 0.5f : 1f, 0.25f), i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
             var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Built = built };
             into.Fresh();
             try
@@ -561,7 +561,7 @@ namespace Stabby.Game
             var save = new List<(ulong, ObjectMesh[])>(count);
             void Fill(int from)
             {
-                int ahead = WorkBudget.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
+                int ahead = GameWorkers.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
                 most = Math.Max(most, ahead);
                 for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
             }
@@ -572,7 +572,7 @@ namespace Stabby.Game
                 for (int b = 0; b < batches; b++)
                 {
                     double w0 = clock.Elapsed.TotalSeconds;
-                    var built = await pending[b].ConfigureAwait(false);
+                    var built = await pending[b];
                     waited += clock.Elapsed.TotalSeconds - w0;
                     pending[b] = null;
                     Fill(b + 1);
@@ -595,7 +595,7 @@ namespace Stabby.Game
             {
                 set.DisposeLists();
                 while (set.Packs.TryDequeue(out var p)) p.Dispose();
-                foreach (var t in pending) t?.ContinueWith(x => { if (x.IsCompleted && x.Status == TaskStatus.RanToCompletion) x.Result.DisposeLists(); });
+                foreach (var t in pending) Owned.Release(t, x => x.DisposeLists());
                 throw;
             }
             return set;
@@ -1059,7 +1059,7 @@ namespace Stabby.Game
             trimAt = cam.xz;
             var f = field;
             float x = cam.x, z = cam.z;
-            trimTask = GroundTasks.Start(() => f.Trim(x, z, chunkKeep, fineKeep));
+            trimTask = Workers.Run("object trim", () => f.Trim(x, z, chunkKeep, fineKeep));
         }
 
         const float ShrinkAt = 2f;
@@ -1130,7 +1130,7 @@ namespace Stabby.Game
             chunkKeys[c].Dispose();
         }
 
-        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, FineEye at) => GroundTasks.Start(() => Collect(c, minBase, lights, at));
+        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, FineEye at) => Workers.Run("object chunk", () => Collect(c, minBase, lights, at));
 
         public const float StreamMs = 2.5f;
 

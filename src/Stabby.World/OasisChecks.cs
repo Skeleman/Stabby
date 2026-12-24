@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -36,7 +35,7 @@ namespace Stabby.World
                     for (int cx = x0; cx <= x1; cx++) wanted.Add(cz * across + cx);
             }
             var chunks = new List<int>(wanted);
-            Parallel.For(0, chunks.Count, k => field.Chunk(chunks[k] % across, chunks[k] / across));
+            Workers.For(0, chunks.Count, k => field.Chunk(chunks[k] % across, chunks[k] / across));
             for (int k = 0; k < b.Length; k += ObjectField.OasisStride)
             {
                 float x = b[k], z = b[k + 1], r = b[k + 2], level = b[k + 3];

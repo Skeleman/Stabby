@@ -62,7 +62,7 @@ namespace Stabby.Game
 
         public static Task<ObjectField> Objects(Entry e, Func<ObjectField> build)
         {
-            lock (entries) return e.Objects ??= GroundTasks.Start(build);
+            lock (entries) return e.Objects ??= Workers.Run("object field", build);
         }
 
         public static Entry Find(ulong[] sums)
@@ -139,7 +139,7 @@ namespace Stabby.Game
             var objects = ContentFiles.Objects(defs);
             GameStatus.Mark("content");
             string path = MapFile.PathFor(GameSettings.ActiveSeed, GameSettings.Size);
-            gen = Task.Run(() =>
+            gen = Workers.Run("map", () =>
             {
                 var sw = Stopwatch.StartNew();
                 var (w, source) = MapFile.LoadOrGenerate(path, MapGen.Config(GameSettings.ActiveSeed), defs, lib, true);
@@ -148,7 +148,7 @@ namespace Stabby.Game
                 var baked = w.Bake != null && w.Bake.Raised ? w.Bake : null;
                 if (baked == null) w.Bake = null;
                 var p = new Prepared { Map = w, Mound = baked != null ? baked.Mound : MapGen.RaiseMound(w) };
-                p.Fill = Task.Run(() =>
+                p.Fill = Workers.Run("ground fill", () =>
                 {
                     var g = Ground.Fill(w);
                     p.FillMs = sw.ElapsedMilliseconds;
@@ -159,7 +159,7 @@ namespace Stabby.Game
                 long sumsMs = sw.ElapsedMilliseconds;
                 p.Packed = baked != null ? Stored(w, baked) : Pack(w, sums);
                 if (baked != null) source += ", baked mound and chunks" + (baked.Ground != null && baked.Ground.Key == ContentFiles.BakeKey() ? " and ground" : "");
-                p.Fill.ContinueWith(_ => Shed(w));
+                Owned.Release(p.Fill, _ => Shed(w));
                 p.Source = $"{source}, checksums at {sumsMs} ms, deflated at {sw.ElapsedMilliseconds} ms, {sums.Length} chunks";
                 return p;
             });
@@ -195,7 +195,7 @@ namespace Stabby.Game
             var rows = new byte[a][];
             var lengths = new int[sums.Length];
             var pool = new ConcurrentBag<Buffers>();
-            Parallel.For(0, a, () => pool.TryTake(out var spare) ? spare : new Buffers(), (cy, _, u) =>
+            Workers.For(0, a, () => pool.TryTake(out var spare) ? spare : new Buffers(), (cy, _, u) =>
             {
                 u.Row.SetLength(0);
                 for (int cx = 0; cx < a; cx++) lengths[cy * a + cx] = ChunkZip.Deflate(u.Raw, WorldChunks.Pack(w, cx, cy, u.Raw, 0), u.Row);
@@ -344,7 +344,7 @@ namespace Stabby.Game
 
         protected override void OnUpdate()
         {
-            GroundTasks.Flush();
+            GameWorkers.Flush();
             var ecb = new EntityCommandBuffer(Allocator.Temp);
             int chunks = -1;
             foreach (var (info, e) in SystemAPI.Query<RefRO<WorldInfoRpc>>().WithAll<ReceiveRpcCommandRequest>().WithEntityAccess())
@@ -430,7 +430,7 @@ namespace Stabby.Game
             ulong s = hostSeed;
             bool empty = World.Name == GameSettings.FullStreamClient;
             string path = MapFile.PathFor(s, GameSettings.Size);
-            gen = Task.Run<(GeneratedWorld, ulong[], WorldStore.Entry)>(() =>
+            gen = Workers.Run<(GeneratedWorld, ulong[], WorldStore.Entry)>("map", () =>
             {
                 var local = borrow && !empty ? WorldStore.Local(path) : null;
                 if (local != null)
@@ -466,7 +466,7 @@ namespace Stabby.Game
             var defs = Defs;
             var lib = Materials;
             var objects = Objects;
-            finish = Task.Run<(int, GroundParts, WorldStore.Entry, GeneratedWorld)>(() =>
+            finish = Workers.Run<(int, GroundParts, WorldStore.Entry, GeneratedWorld)>("map finish", () =>
             {
                 int n = GameSettings.Size, a = WorldChunks.Across(n);
                 var got = new List<int>();
@@ -475,7 +475,7 @@ namespace Stabby.Game
                 if (w == null)
                 {
                     int differ = 0;
-                    Parallel.For(0, got.Count, () => pool.TryTake(out var spare) ? spare : new Buffers(), (j, _, u) =>
+                    Workers.For(0, got.Count, () => pool.TryTake(out var spare) ? spare : new Buffers(), (j, _, u) =>
                     {
                         int k = got[j], cx = k % a, cy = k / a, len = ChunkInbox.Length(slots[k]);
                         if (u.Packed.Length < len) u.Packed = new byte[len];
@@ -500,7 +500,7 @@ namespace Stabby.Game
                     w.Objects = objects;
                     w.Caves = ContentFiles.Caves();
                 }
-                Parallel.For(0, got.Count, () => pool.TryTake(out var spare) ? spare : new Buffers(), (j, _, u) =>
+                Workers.For(0, got.Count, () => pool.TryTake(out var spare) ? spare : new Buffers(), (j, _, u) =>
                 {
                     int k = got[j], cx = k % a, cy = k / a, len = ChunkInbox.Length(slots[k]);
                     if (u.Packed.Length < len) u.Packed = new byte[len];

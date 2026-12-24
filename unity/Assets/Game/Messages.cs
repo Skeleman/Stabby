@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Concurrent;
-using System.Threading;
 using System.Threading.Tasks;
 using Unity.Collections;
 using Unity.Entities;
@@ -263,7 +261,7 @@ namespace Stabby.Game
             var blob = result.Value;
             result.Dispose();
             var b = builder;
-            Task.Run(() => b.Dispose());
+            Workers.Run("blob free", () => b.Dispose());
             return blob;
         }
 
@@ -300,32 +298,8 @@ namespace Stabby.Game
         public static void Dispose(GroundParts parts, BlobAssetReference<GroundData> ground)
         {
             if (!ground.IsCreated) return;
-            if (parts != null && parts.Detail.Released) GroundTasks.Retire(ground);
+            if (parts != null && parts.Detail.Released) GameWorkers.Retire(ground);
             else ground.Dispose();
-        }
-    }
-
-    public static class GroundTasks
-    {
-        static int busy;
-        static readonly ConcurrentQueue<BlobAssetReference<GroundData>> retired = new ConcurrentQueue<BlobAssetReference<GroundData>>();
-
-        public static Task Start(Action f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { f(); } finally { Interlocked.Decrement(ref busy); } }); }
-
-        public static Task<T> Start<T>(Func<T> f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { return f(); } finally { Interlocked.Decrement(ref busy); } }); }
-
-        public static Task<T> Start<T>(Func<Task<T>> f) { Interlocked.Increment(ref busy); return Task.Run(async () => { try { return await f(); } finally { Interlocked.Decrement(ref busy); } }); }
-
-        public static void Retire(BlobAssetReference<GroundData> blob)
-        {
-            retired.Enqueue(blob);
-            Flush();
-        }
-
-        public static void Flush()
-        {
-            if (Volatile.Read(ref busy) > 0) return;
-            while (retired.TryDequeue(out var b)) if (b.IsCreated) b.Dispose();
         }
     }
 

@@ -55,7 +55,7 @@ namespace Stabby.Game
             PinnedHour = float.TryParse(pin, NumberStyles.Float, CultureInfo.InvariantCulture, out float h) ? h : (float?)null;
             string moon = System.Environment.GetEnvironmentVariable(PhaseVariable);
             PinnedPhase = float.TryParse(moon, NumberStyles.Float, CultureInfo.InvariantCulture, out float p) ? p : (float?)null;
-            load = Task.Run(ContentFiles.Sky);
+            load = Workers.Run("sky file", ContentFiles.Sky);
         }
 
         protected override void OnUpdate()

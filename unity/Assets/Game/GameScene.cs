@@ -39,7 +39,7 @@ namespace Stabby.Game
             warm.End(view);
             GameStatus.WorldReady = true;
             StartupOccupancy.Finish(ready ? "ready" : "ready timeout");
-            Debug.Log($"world ready t={now - builtAt:F1} after terrain built ({now:F1} s since start), {(ready ? "passed" : "timed out")}, mesh build wait {meshWait:F1} s; load frames {GameStatus.LoadFrames}, {GameStatus.LoadSlow} over 33 ms, {GameStatus.LoadStalls} over 100 ms; shader warm-up {warm.Materials} materials; {(GameStatus.Lines.TryGetValue(GameSettings.ViewClient, out var map) ? map : "")}; {(GameStatus.Lines.TryGetValue("terrain~prep", out var prep) ? prep : "")}; {(GameStatus.Lines.TryGetValue("terrain~ready", out var tr) ? tr : "")}");
+            Debug.Log($"world ready t={now - builtAt:F1} after terrain built ({now:F1} s since start), {(ready ? "passed" : "timed out")}, mesh build wait {meshWait:F1} s; load frames {GameStatus.LoadFrames}, {GameStatus.LoadSlow} over 33 ms, {GameStatus.LoadStalls} over 100 ms, longest {GameStatus.LoadWorst:F0} ms; shader warm-up {warm.Materials} materials; {(GameStatus.Lines.TryGetValue(GameSettings.ViewClient, out var map) ? map : "")}; {(GameStatus.Lines.TryGetValue("terrain~prep", out var prep) ? prep : "")}; {(GameStatus.Lines.TryGetValue("terrain~ready", out var tr) ? tr : "")}");
         }
 
         void OnGUI()

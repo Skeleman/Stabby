@@ -197,3 +197,4 @@ content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin
 src/Stabby.World/GenerationOnly.cs work
 src/Stabby.World/AreaGrid.cs core
+src/Stabby.World/Workers.cs all

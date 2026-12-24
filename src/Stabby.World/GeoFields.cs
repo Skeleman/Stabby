@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -36,7 +35,7 @@ namespace Stabby.World
             int n = c.Size, f = ToneBlock(n), m = n / f;
             var mass = RockMass.Of(w);
             var counts = new byte[m * m * KindCount];
-            Parallel.For(0, m, z =>
+            Workers.For(0, m, z =>
             {
                 for (int x = 0; x < m; x++)
                 {
@@ -72,7 +71,7 @@ namespace Stabby.World
                 dry[i] = !(w.Sea[i] || (hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
             toWater = WorldSketch.CoastDistance(n, dry);
             toSea = w.SeaCells();
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {

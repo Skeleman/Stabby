@@ -121,14 +121,14 @@ namespace Stabby.Game
             converting = StartConvert(field, missing.ToArray(), across, chunkMs);
         }
 
-        static async Task<List<(int chunk, ContactChunk table)>> StartConvert(ObjectField field, int[] list, int n, List<long> times)
+        static Task<List<(int chunk, ContactChunk table)>> StartConvert(ObjectField field, int[] list, int n, List<long> times) => Workers.Run("contact table", async () =>
         {
             var ms = new long[list.Length];
             var work = new Task<ContactChunk>[list.Length];
             for (int k = 0; k < list.Length; k++)
             {
                 int i = k, c = list[k];
-                work[k] = GroundTasks.Start(() =>
+                work[k] = Workers.Run("contact chunk", () =>
                 {
                     var sw = Stopwatch.StartNew();
                     var t = ObjectChunks.Contacts(field, c % n, c / n);
@@ -136,13 +136,13 @@ namespace Stabby.Game
                     return t;
                 });
             }
-            var tables = await Task.WhenAll(work).ConfigureAwait(false);
+            var tables = await Task.WhenAll(work);
             var made = new List<(int chunk, ContactChunk table)>(list.Length);
             for (int k = 0; k < list.Length; k++) made.Add((list[k], tables[k]));
             times.Clear();
             times.AddRange(ms);
             return made;
-        }
+        });
 
         void Schedule(ContactWindow w)
         {

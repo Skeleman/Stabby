@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -44,7 +43,7 @@ namespace Stabby.World
                 var oa = OasisPools();
                 int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water"));
                 var built = new LiquidPool[oa.Length / OasisStride];
-                Parallel.For(0, built.Length, e =>
+                Workers.For(0, built.Length, e =>
                 {
                     int at = e * OasisStride;
                     float top = oa[at + 5] + OasisHeadM;
@@ -86,7 +85,7 @@ namespace Stabby.World
                 jobs.Add(() => Pool(QuicksandPool, sand, q[at], q[at + 1], BogReach(q[at + 2], q[at + 3], top), q[at + 3], q[at + 4] - BogHeadM, top));
             }
             var built = new LiquidPool[jobs.Count];
-            Parallel.For(0, jobs.Count, k => built[k] = jobs[k]());
+            Workers.For(0, jobs.Count, k => built[k] = jobs[k]());
             var list = new List<LiquidPool>(built);
             list.AddRange(OasisLiquidPools());
             list.AddRange(CavePools());
