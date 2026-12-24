@@ -330,12 +330,6 @@ namespace Stabby.World
             float half = (f - 1) * 0.5f, area = f * f;
             foreach (var hl in s.Highlands)
                 cs.Highlands.Add(new HighlandSketch { Plateau = hl.Plateau, X = (hl.X - half) / f, Y = (hl.Y - half) / f, Radius = hl.Radius / f });
-            foreach (var lake in s.Lakes)
-            {
-                var cl = new LandmassSketch { X = (lake.X - half) / f, Y = (lake.Y - half) / f, Radius = lake.Radius / f, AxisX = lake.AxisX, AxisY = lake.AxisY };
-                foreach (var lobe in lake.Lobes) cl.Lobes.Add(new LobeSketch { X = (lobe.X - half) / f, Y = (lobe.Y - half) / f, Radius = lobe.Radius / f });
-                cs.Lakes.Add(cl);
-            }
             Workers.For(0, m, cy =>
             {
                 for (int cx = 0; cx < m; cx++)
@@ -432,19 +426,12 @@ namespace Stabby.World
             float area = c.CellMeters * c.CellMeters;
             var face = new float[n * n];
             var drift = last && ground != null ? new ShoreDrift(c, blocks, sea, s.Landmark) : null;
-            int carve = LakeStep(c);
             ErosionCost.Lap(ErosionCost.Setup);
             for (int step = 0; step < steps; step++)
             {
                 rock.Years = (done + step + 1) * dt;
                 bool rec = last && ground != null && done + step >= c.ErosionSteps - c.StepsIn(c.RecordYears), net = ground != null && !rec;
                 ledger?.Step(flux);
-                if (done + step == carve)
-                {
-                    CarveLakes(c, s, sea, h, ground);
-                    ledger?.Stamp(ErosionLedger.Lakes, h, sea, flux);
-                    ErosionCost.Lap(ErosionCost.Setup);
-                }
                 blocks.Waves(h, rec ? ground : null, done + step);
                 ledger?.Note(ErosionLedger.Waves, h, sea, flux);
                 ErosionCost.Lap(ErosionCost.Waves);
@@ -524,6 +511,13 @@ namespace Stabby.World
                 Breach(c, stack, recv, sea, src, h, plucked, null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 ledger?.Hand(ErosionLedger.Breach, ErosionLedger.Falls, plucked);
+                if (done + step == c.ErosionSteps - 1)
+                {
+                    ErosionCost.Lap(ErosionCost.Carry);
+                    CarveLakes(c, s, sea, h, pool, src, ground);
+                    ledger?.Stamp(ErosionLedger.Lakes, h, sea, flux);
+                    ErosionCost.Lap(ErosionCost.Setup);
+                }
                 Array.Copy(h, open, h.Length);
                 ErosionCost.Lap(ErosionCost.Carry);
                 long heaped = blocks.HeapTicks;
@@ -633,23 +627,15 @@ namespace Stabby.World
             return blocks;
         }
 
-        const float ShoreCells = 2f, LakeBasinDepth = 25f, FlatGrade = 0.05f, LakeCellM = 11.25f;
+        const float ShoreM = 22.5f, LakeBasinDepth = 25f, FlatGrade = 0.05f;
 
-        static int LakeStep(WorldConfig c)
-        {
-            int at = 0;
-            foreach (var stage in c.ErosionStages) if (stage.CellM > LakeCellM) at += c.StepsIn(stage.Years);
-            return Math.Min(at, c.ErosionSteps - 1);
-        }
-
-        static void CarveLakes(WorldConfig c, WorldSketch s, bool[] sea, float[] h, Sediment ground)
+        static void CarveLakes(WorldConfig c, WorldSketch s, bool[] sea, float[] h, float[] pool, float[] coast, Sediment ground)
         {
             int n = c.Size;
             if (s.Lakes.Count == 0) return;
             DrainPads(n, s.Landmark, sea, h);
-            var land = new bool[sea.Length];
-            for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
-            var coast = WorldSketch.CoastDistance(n, land);
+            WorldSketch.CoastDistance(n, sea, true, coast);
+            float shore = ShoreM / c.CellMeters;
             foreach (var lake in s.Lakes)
             {
                 int x0 = Math.Max(1, (int)(lake.X - 3 * lake.Radius)), x1 = Math.Min(n - 2, (int)(lake.X + 3 * lake.Radius));
@@ -659,19 +645,20 @@ namespace Stabby.World
                     for (int x = x0; x <= x1; x++)
                     {
                         float g = lake.Gap(x, y, 1);
-                        if (g >= 0 && g < ShoreCells && !sea[y * n + x]) level = Math.Min(level, h[y * n + x]);
+                        if (g >= 0 && g < shore && !sea[y * n + x]) level = Math.Min(level, h[y * n + x]);
                     }
                 if (level == float.MaxValue) continue;
                 for (int y = y0; y <= y1; y++)
                     for (int x = x0; x <= x1; x++)
                     {
                         int i = y * n + x;
-                        float g = Math.Max(lake.Gap(x, y, 1), ShoreCells - coast[i]);
+                        float g = Math.Max(lake.Gap(x, y, 1), shore - coast[i]);
                         if (g >= 0 || sea[i]) continue;
                         float bed = Math.Max(MinLandHeight, level - 1f - LakeBasinDepth * Math.Min(1f, -3f * g / lake.Radius));
                         if (bed >= h[i]) continue;
                         ground?.Strip(i, h[i] - bed);
                         h[i] = bed;
+                        pool[i] = float.MinValue;
                     }
             }
         }
