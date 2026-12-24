@@ -100,7 +100,7 @@ sealed class Sandbox
         return box;
     }
 
-    public static Sandbox Ridge(ulong seed = 1)
+    public static Sandbox Ridge(ulong seed = 1, float cellMeters = CellMeters)
     {
         const float mid = RidgeSpanM * 0.5f, rise = 50f, top = 10f, foot = 60f, side = 500f, pond = 90f, radius = 80f, depth = 4f, off = 240f;
         var caves = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
@@ -109,8 +109,8 @@ sealed class Sandbox
         {
             float px = MathF.Min(x, RidgeSpanM - x) - pond, pz = z - (mid - off), d = (px * px + pz * pz) / (radius * radius);
             return BaseM + rise * (1f - Grid.Smoothstep(top, foot, MathF.Abs(x - mid))) - depth * MathF.Max(0f, 1f - d);
-        }, "temperate-forest", (x, z) => z < CellMeters && MathF.Min(x, RidgeSpanM - x) < CellMeters, spanM: RidgeSpanM, seed: seed, caves: caves);
-        foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / CellMeters, Y = mid / CellMeters });
+        }, "temperate-forest", (x, z) => z < CellMeters && MathF.Min(x, RidgeSpanM - x) < CellMeters, spanM: RidgeSpanM, cellMeters: cellMeters, seed: seed, caves: caves);
+        foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / cellMeters, Y = mid / cellMeters });
         return box;
     }
 

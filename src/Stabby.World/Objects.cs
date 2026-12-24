@@ -274,6 +274,7 @@ namespace Stabby.World
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
             this.edits = Array.FindAll(solid, e => !e.Link);
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
+            rstep = w.Config.ReferenceStride; rn = w.Config.ReferenceLayout.M; rcm = w.Config.ReferenceCellMeters;
             IndexBenches(Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve));
             across = WorldChunks.Across(n);
             chunks = new PackedObjects[across * across];

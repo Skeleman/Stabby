@@ -119,6 +119,9 @@ public class RoadTests
         Assert.NotNull(field.BridgeFault(dry.X0, dry.Z0, dry.X1, dry.Z1, out _, out _, out _));
         float far = TestWorlds.Objects.Roads.SpanM + 10f;
         Assert.Equal("spans too far", field.BridgeFault(dry.X0, dry.Z0, dry.X0 + far, dry.Z0, out _, out _, out _));
+        var (fw, _, _, fine) = Mini.Fine.At(1);
+        float mid = fw.Config.Size * fw.Config.CellMeters * 0.5f, between = 1.5f * fw.Config.CellMeters;
+        Assert.Equal("is too short", fine.BridgeFault(mid, mid, mid + between, mid, out _, out _, out _));
     }
 
     void BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing()
@@ -156,6 +159,16 @@ public class RoadTests
         var p = Mini.Ridge.With("a road tunnel", p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
         var errors = new List<string>();
         WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, p.Roads, errors);
+        var fine = Sandbox.Ridge(1, 0.5f * Sandbox.CellMeters).Place;
+        WorldChecks.CheckRoads(fine.W, new EditGrid(fine.Edits, Sandbox.RidgeSpanM), fine.Field, errors);
+        WorldChecks.CheckTrails(fine.W, fine.Field, errors);
+        WorldChecks.CheckRoadTunnels(fine.W, fine.Detail, fine.Edits, fine.Graphs, fine.Roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
+        Assert.Contains(fine.Roads, s => s.Kind == RoadSegment.Tunnel);
+        foreach (var t in fine.Field.TownPlans())
+        {
+            float reach = t.Radius + ObjectField.RoadHalfM + (ObjectField.RoadOutCells + 1) * Sandbox.CellMeters;
+            Assert.Contains(fine.Roads, s => s.Kind != RoadSegment.Lane && (s.X0 - t.X) * (s.X0 - t.X) + (s.Z0 - t.Z) * (s.Z0 - t.Z) < reach * reach);
+        }
     }
 }
