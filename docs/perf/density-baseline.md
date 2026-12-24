@@ -56,6 +56,9 @@ a dev build (`STABBY_POSES`) read the same lines:
   to all runs: the forest view is picked by its trees, so it can move.
 - An eye inside the ground or rock ends the run with one line that names the
   pose, and no picture. F7 shows that line and stays where it is.
+- A line whose numbers are not all finite (`NaN` as a height in older files)
+  ends the run with one line that names the file, the line and the field. F7
+  shows that line. Write `ground+3` for the 3 m that `NaN` stood for.
 
 ## Column health
 
@@ -250,3 +253,30 @@ because sites draw on the same placement (756 vs 752).
 Batch mode cannot measure triangles: `UnityStats` and the `Triangles Count` profiler recorder both read 0 there.
 
 First live run (seed 3, this branch): 0 count or ratio breaches after the managed limit was set as above; one timing warning, a single 172 ms gpu-wait spike at 1x (limit 20).
+
+## Seed 3 at 1x, 2026-12-23
+
+Median of three runs at GeneratorVersion 497. These nine views now stand where
+a rule puts them, so this is a new measurement at new places. The old value is
+in brackets: the count behind the ceiling, from 2026-12-03 in the first five
+rows and from 2026-12-04 in the last four.
+
+| view | resident objects | object entities | ECS entities | EG chunks | EG instances | shadow instances | EG draws | shadow draws | batches |
+|---|---|---|---|---|---|---|---|---|---|
+| forest | 464,718 (384k) | 1,545 (168k) | 3,048 (170k) | 54 (4.95k) | 1,147 (45.9k) | 698 (20.5k) | 709 (4.09k) | 360 (1.99k) | 15 (201) |
+| settlement | 434,556 (370k) | 945 (206k) | 2,576 (207k) | 78 (6.11k) | 995 (42.8k) | 440 (21.0k) | 751 (4.27k) | 267 (2.16k) | 17 (215) |
+| canyon | 445,201 (375k) | 177 (176k) | 2,194 (178k) | 44 (4.87k) | 709 (37.5k) | 422 (16.9k) | 529 (4.14k) | 257 (1.96k) | 13 (225) |
+| nearcliff | 438,272 (372k) | 406 (178k) | 2,421 (180k) | 48 (5.11k) | 1,051 (12.3k) | 581 (6.34k) | 705 (2.55k) | 309 (1.36k) | 15 (224) |
+| far | 436,336 (378k) | 187 (168k) | 2,204 (170k) | 42 (4.72k) | 828 (37.0k) | 395 (16.6k) | 678 (4.26k) | 245 (2.01k) | 13 (226) |
+| town | 504,301 (410k) | 1,074 (416) | 3,089 (1.78k) | 120 (40) | 1,330 (810) | 540 (481) | 878 (594) | 316 (296) | 19 (10) |
+| cityhigh | 532,326 (411k) | 1,091 (447) | 3,108 (1.93k) | 62 (44) | 1,503 (871) | 906 (466) | 1,137 (706) | 589 (326) | 20 (12) |
+| landscape | 532,550 (413k) | 1,181 (433) | 3,196 (1.92k) | 62 (44) | 1,545 (896) | 1,054 (435) | 1,090 (725) | 665 (303) | 15 (10) |
+| landscapehigh | 532,550 (413k) | 1,181 (433) | 3,196 (1.92k) | 62 (44) | 1,574 (880) | 1,050 (424) | 1,123 (721) | 668 (301) | 15 (10) |
+
+In the first five rows only the resident objects compare with the old value:
+static objects became GPU instances later on 2026-12-03 and are no longer
+entities. mixed, foresthigh and river are pinned and keep their old values.
+
+The ceilings in `density-budgets.txt` are unchanged. 50 of the 108 per-view
+count lines are over them, `resident_objects` in all 12 views. Whether to raise
+them is still open.

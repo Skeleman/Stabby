@@ -82,8 +82,10 @@ namespace Stabby.World
             var s = Volatile.Read(ref sites[c]);
             if (s != null) return s;
             var gate = Volatile.Read(ref siteGates[c]) ?? Interlocked.CompareExchange(ref siteGates[c], new object(), null) ?? siteGates[c];
+            Fallbacks.Begin(Fallbacks.SiteWaitTicks);
             lock (gate)
             {
+                Fallbacks.End(Fallbacks.SiteWaitTicks);
                 s = sites[c];
                 if (s != null) return s;
                 var list = new List<ObjectInstance>();
@@ -224,6 +226,7 @@ namespace Stabby.World
             lock (footLock)
             {
                 if (siteFeet != null) return siteFeet;
+                Fallbacks.Begin(Fallbacks.FootTicks);
                 float span = ChunkMeters;
                 var bins = new List<float>[across * across];
                 var vaults = new List<FeatureEdit>();
@@ -240,6 +243,7 @@ namespace Stabby.World
                 }
                 var feet = new float[bins.Length][];
                 for (int k = 0; k < bins.Length; k++) feet[k] = bins[k]?.ToArray();
+                Fallbacks.End(Fallbacks.FootTicks);
                 return siteFeet = feet;
             }
         }

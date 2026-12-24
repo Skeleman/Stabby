@@ -40,6 +40,8 @@ namespace Stabby.World
             return h;
         }
 
+        public static float WaveBase(WorldConfig c, float metres) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-metres / c.WaveBaseMeters));
+
         public static float[] Offshore(int n, bool[] sea)
         {
             var d = WorldSketch.CoastDistance(n, sea);

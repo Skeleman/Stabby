@@ -42,7 +42,7 @@ namespace Stabby.World
                 {
                     var (_, nx, nz) = chunks[k][k < 2 || have <= WorkChunks ? i : (2 * i + 1) * have / (2 * WorkChunks)];
                     var counts = Fallbacks.Measure(() => MeshWorkChunk(detail, grid, nx, nz));
-                    for (int c = 0; c < Fallbacks.Kinds; c++) tally[$"work {w.Config.Seed} {WorkKinds[k]} {i} {Fallbacks.Names[c]}"] = (int)Math.Min(counts[c], int.MaxValue);
+                    for (int c = 0; c < Fallbacks.WorldKinds; c++) tally[$"work {w.Config.Seed} {WorkKinds[k]} {i} {Fallbacks.Names[c]}"] = (int)Math.Min(counts[c], int.MaxValue);
                 }
             }
         }

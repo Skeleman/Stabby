@@ -286,6 +286,7 @@ namespace Stabby.World
                 if (held < homes || joined < shared || held * metres < homes * run || score <= most) continue;
                 best = rows; most = score;
             }
+            Fallbacks.Add(Fallbacks.RowDraws, ReferenceEquals(best, plan));
             return best;
         }
 
