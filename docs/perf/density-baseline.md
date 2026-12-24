@@ -56,6 +56,9 @@ a dev build (`STABBY_POSES`) read the same lines:
   to all runs: the forest view is picked by its trees, so it can move.
 - An eye inside the ground or rock ends the run with one line that names the
   pose, and no picture. F7 shows that line and stays where it is.
+- A line whose numbers are not all finite (`NaN` as a height in older files)
+  ends the run with one line that names the file, the line and the field. F7
+  shows that line. Write `ground+3` for the 3 m that `NaN` stood for.
 
 ## Column health
 
