@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -34,14 +33,14 @@ namespace Stabby.World
                 rings.Add(ring); runs.Add(r * c.CellMeters);
                 reach = r;
             }
-            Parallel.For(0, n * n, i => climate[i] = diffuse[i] * (1 + FrostShare * Grid.Smoothstep(FrostWarmC, FrostColdC, temperatureC[i])));
+            Workers.For(0, n * n, i => climate[i] = diffuse[i] * (1 + FrostShare * Grid.Smoothstep(FrostWarmC, FrostColdC, temperatureC[i])));
         }
 
         public void Pass(float[] h, float[] hard, float[] flux, Sediment sed)
         {
             Array.Copy(h, src, h.Length);
             float most = c.ExposureRate * c.TimeStepYears, area = c.CellMeters * c.CellMeters;
-            Parallel.For(reach, n - reach, y =>
+            Workers.For(reach, n - reach, y =>
             {
                 for (int i = y * n + reach, end = y * n + n - reach; i < end; i++)
                 {

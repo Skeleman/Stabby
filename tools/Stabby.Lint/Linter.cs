@@ -13,6 +13,7 @@ public static class Linter
     const string GameDir = "unity/Assets/Game/";
     const string UnityDir = "unity/Assets/";
     public const string KitShader = "unity/Assets/Viewer/Shaders/ObjectPass.hlsl";
+    public const string WorkersFile = "src/Stabby.World/Workers.cs";
     const string KitFunction = "float3 Built(";
     static readonly Regex Colour = new(@"float3\(\s*[0-9.]+f?\s*,\s*[0-9.]+f?\s*,\s*[0-9.]+f?\s*\)");
     static readonly Regex DotWeights = new(@"dot\([^()]*,\s*$");
@@ -74,6 +75,8 @@ public static class Linter
             }
             if (file.StartsWith(UnityDir, StringComparison.Ordinal) && !file.Contains("/Editor/", StringComparison.Ordinal))
                 foreach (var p in BlockingProblems(file, root, allow, used)) problems.Add(p);
+            if (RunsInTheGame(file))
+                foreach (var p in ThreadProblems(file, root, allow, used)) problems.Add(p);
             if (IsDetailCode(file))
                 foreach (var p in MetreProblems(file, root, allow, used)) problems.Add(p);
             if (!file.StartsWith("tests/", StringComparison.Ordinal))
@@ -426,6 +429,49 @@ public static class Linter
             }
             yield return $"{file}:{line}: {acc} calls native engine code, unsafe on worker threads; use a managed version or list {key} in {AllowFile} with a reason";
         }
+    }
+
+    public static bool RunsInTheGame(string file) =>
+        file.StartsWith(UnityDir, StringComparison.Ordinal) && !file.Contains("/Editor/", StringComparison.Ordinal) ||
+        file.StartsWith("src/", StringComparison.Ordinal) && file != WorkersFile;
+
+    public static List<string> ThreadProblems(string file, string text, Dictionary<string, string> allow) =>
+        ThreadProblems(file, Parse(text).GetRoot(), allow, new HashSet<string>(StringComparer.Ordinal)).ToList();
+
+    static IEnumerable<string> ThreadProblems(string file, SyntaxNode root, Dictionary<string, string> allow, HashSet<string> used)
+    {
+        foreach (var node in root.DescendantNodes())
+        {
+            var start = ThreadStart(node);
+            if (start == null) continue;
+            string owner = node.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text ?? "";
+            string key = $"{owner}.{start}";
+            if (allow.ContainsKey(key)) { used.Add(key); continue; }
+            int line = node.GetLocation().GetLineSpan().StartLinePosition.Line + 1;
+            yield return $"{file}:{line}: {start} starts work outside the worker budget and can take the graphics thread's core; use Workers.Run, Workers.For or Workers.Invoke or list {key} in {AllowFile} with a reason";
+        }
+    }
+
+    static string? ThreadStart(SyntaxNode node)
+    {
+        if (node is BaseObjectCreationExpressionSyntax made)
+        {
+            var type = made is ObjectCreationExpressionSyntax full ? full.Type : (made.Parent?.Parent?.Parent as VariableDeclarationSyntax)?.Type;
+            string name = ((type as QualifiedNameSyntax)?.Right ?? type as SimpleNameSyntax)?.Identifier.Text ?? "";
+            return name is "Thread" or "Timer" or "Task" ? name : null;
+        }
+        if (node is not InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax m } call) return null;
+        string member = m.Name.Identifier.Text;
+        bool starts = LastName(m.Expression.ToString()) switch
+        {
+            "Task" => member == "Run",
+            "Parallel" => true,
+            "ThreadPool" => !member.StartsWith("Get", StringComparison.Ordinal),
+            "Stopwatch" => false,
+            _ => member is "StartNew" or "AsParallel" or "ConfigureAwait" ||
+                member == "ContinueWith" && !call.ArgumentList.ToString().Contains("ExecuteSynchronously", StringComparison.Ordinal),
+        };
+        return starts ? member : null;
     }
 
     public static List<string> ColourProblems(string file, string text)

@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -80,7 +79,7 @@ namespace Stabby.World
         public byte[] Grades(int n, float[] h, bool[] sea)
         {
             var g = new byte[h.Length];
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {

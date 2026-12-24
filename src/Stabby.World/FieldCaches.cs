@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -49,7 +48,7 @@ namespace Stabby.World
             var packs = new byte[count][];
             var raw = new int[count];
             var sums = new ulong[count];
-            Parallel.For(0, count, k =>
+            Workers.For(0, count, k =>
             {
                 int c = k < chunkCount ? k : fine[k - chunkCount] / tiles;
                 if (c % every != 0) { packs[k] = Array.Empty<byte>(); return; }

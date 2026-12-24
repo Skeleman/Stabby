@@ -25,6 +25,7 @@ switch (args.FirstOrDefault())
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
     case "known": return Known();
+    case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
         return 2;
@@ -213,6 +214,16 @@ Checked Gen()
     var m = Metrics(w, biomes, ms, violations);
     File.WriteAllText(Path.Combine(dir, "metrics.json"), JsonSerializer.Serialize(m, json));
     return new("gen", c.Size, true, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed}: {ms} ms, {m["lakes"]} lakes, {m["riverSegments"]} river reaches, {m["deltas"]} deltas ({m["distributaries"]} distributaries), {m["riverKm"]} km of river, peak {m["peakM"]} m, {{violations}} -> {dir}");
+}
+
+int ThreadTraceRun()
+{
+    if (!OperatingSystem.IsWindows() || !opts.TryGetValue("log", out var log))
+    {
+        CliArgs.TryParse(["thread-trace", "--help"], Console.WriteLine, out _, out _);
+        return 2;
+    }
+    return ThreadTrace.Run(log, Opt("name", "Stabby"), int.Parse(Opt("id", "0"), CultureInfo.InvariantCulture), double.Parse(Opt("minutes", "5"), CultureInfo.InvariantCulture));
 }
 
 Checked Bake()

@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -98,7 +97,7 @@ namespace Stabby.World
         public static uint[] Compute(SurfaceTexture t)
         {
             uint[] pixels = new uint[t.Length], scratch = new uint[t.Scratch];
-            t.Fill(() => pixels, () => scratch, (n, row) => Parallel.For(0, n, row));
+            t.Fill(() => pixels, () => scratch, (n, row) => Workers.For(0, n, row));
             return pixels;
         }
 

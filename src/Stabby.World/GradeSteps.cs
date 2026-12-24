@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -55,7 +54,7 @@ namespace Stabby.World
                 {
                     landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape));
                     var found = new List<ObjectInstance>[segs.Length];
-                    Parallel.For(0, segs.Length, k =>
+                    Workers.For(0, segs.Length, k =>
                     {
                         if (!Steppable(segs[k])) return;
                         var own = new List<ObjectInstance>();
