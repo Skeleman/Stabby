@@ -19,6 +19,8 @@ namespace Stabby.Viewer
         public int BedN;
         public uint FaciesSeed;
         public byte[] RockTone, RockMass, Wall;
+        public ushort[] JointAt;
+        public float[] JointTable;
         public byte[][] GroundIds;
         public ushort[] NoiseG, NoiseV;
         public bool NoiseRead;
@@ -127,7 +129,7 @@ namespace Stabby.Viewer
 
         public static float FadeScale = 1f;
 
-        static Texture2D strataTexture, bedTexture, patternTexture, forestTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
+        static Texture2D strataTexture, bedTexture, patternTexture, forestTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture, jointAt, jointTable, noiseG, noiseV;
 
         public static CanopyCover Canopy;
         public static int ForestBuilds;
@@ -252,6 +254,20 @@ namespace Stabby.Viewer
             wallTexture.Apply(false, true);
             Shader.SetGlobalTexture("_StabbyWallDetail", wallTexture);
             Shader.SetGlobalVectorArray("_StabbyWall", s.Walls);
+            int jointN = (int)math.round(math.sqrt(s.JointAt.Length)), jointRows = (s.JointTable.Length / 4 + 255) / 256;
+            if (jointAt != null) UnityEngine.Object.Destroy(jointAt);
+            jointAt = new Texture2D(jointN, jointN, TextureFormat.R16, false, true) { name = "JointAt", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+            jointAt.SetPixelData(s.JointAt, 0);
+            jointAt.Apply(false, true);
+            if (jointTable != null) UnityEngine.Object.Destroy(jointTable);
+            jointTable = new Texture2D(256, jointRows, TextureFormat.RGBAFloat, false, true) { name = "JointTable", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+            jointTable.SetPixelData(s.JointTable, 0);
+            jointTable.Apply(false, true);
+            Shader.SetGlobalTexture("_StabbyJointAt", jointAt);
+            Shader.SetGlobalTexture("_StabbyJointTable", jointTable);
+            Shader.SetGlobalVector("_StabbyJointCut", new Vector4(RockRelief.RunCells, RockRelief.Bend, 1f / RockRelief.BendCells, RockRelief.BlockCells));
+            Shader.SetGlobalFloat("_StabbyJointStep", RockRelief.Step);
+            Shader.SetGlobalVector("_StabbyJointFace", new Vector4(RockRelief.Bold, RockRelief.FaceTilt, RockRelief.FaceLo, jointN));
             yield return "strata tones";
             if (noiseG == null && s.NoiseG != null)
             {
@@ -702,6 +718,9 @@ namespace Stabby.Viewer
             float[] off = offsets;
             byte[] wall = null, rockTone = null, rockMass = null;
             byte[][] groundIds = null;
+            ushort[] jointAt = { 0 };
+            float[] jointRows = new float[4 * 256];
+            var rock = w.Bake?.Ground?.Detail;
             BeachCover beach = null;
             BareCover cover = null;
             int wallN = 0, rockN = w.Config.Size / GeoFields.ToneBlock(w.Config.Size);
@@ -712,6 +731,7 @@ namespace Stabby.Viewer
                 () => off ??= RockMass.Of(w).BandOffsets(lib.Offsets(w)),
                 () => rockTone = SurfaceDetail.RockTones(rockBlocks?.Length == rockN * rockN * GeoFields.KindCount ? rockBlocks : GeoFields.RockBlocks(w), w.Config.Size, lib, out rockMass),
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },
+                () => { if (rock?.RockBody?.Length > 0) jointRows = RockRelief.JointTable(ReliefWorld.Of(w, (int)math.round(math.sqrt(rock.RockBody.Length))), rock.RockBody, rock.RockFormation, RockDescriptor.Fractures(lib.Geology), out jointAt); },
                 () => groundIds = SurfaceDetail.GroundIds(w, edits, GroundMips),
                 () => beach = new BeachCover(water, view.Water),
                 () => cover = new BareCover(water, view.Water, w.Height, bare),
@@ -720,7 +740,7 @@ namespace Stabby.Viewer
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = ids.Length * BandStepM, BedTable = table, BedN = bn, FaciesSeed = Geology.FaciesSeed(w.Config.Seed),
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
-                Canopy = new CanopyCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CanopyTable), view.Canopy), GroundIds = groundIds, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = cover, WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Canopy = new CanopyCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CanopyTable), view.Canopy), GroundIds = groundIds, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, JointAt = jointAt, JointTable = jointRows, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = cover, WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
