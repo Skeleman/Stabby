@@ -35,8 +35,9 @@ namespace Stabby.Game
 
         public static float Below(in Roof r, float y) => y < r.Y - RoofDepthM ? 0 : 1 - math.smoothstep(r.Y + 0.4f, r.Y + 1.4f, y);
 
-        public static float At(EditGrid edits, float[] light, float ground, List<Roof> roofs, float3 p)
+        public static float At(EditGrid edits, BlobAssetReference<GroundData> light, float ground, List<Roof> roofs, float3 p)
         {
+            ref var reach = ref light.Value.CaveLight;
             var cell = edits.Cell(p.x, p.z);
             float dark = 0, cover = ground - p.y, inside = 0, sky = 0;
             bool covered = false, lit = false;
@@ -51,7 +52,7 @@ namespace Stabby.Game
                 for (int k = 0; k < cell.N; k++)
                 {
                     int f = cell.Ids[cell.Start + k];
-                    if (CaveLight.Lit(cell.Items[f])) Add(cell.Items[f], new float2(light[2 * f], light[2 * f + 1]), p, ref inside, ref sky);
+                    if (CaveLight.Lit(cell.Items[f])) Add(cell.Items[f], reach[f], p, ref inside, ref sky);
                 }
                 dark = Of(inside, sky, cover);
             }

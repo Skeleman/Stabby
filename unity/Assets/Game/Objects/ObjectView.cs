@@ -160,7 +160,7 @@ namespace Stabby.Game
         }
 
         ObjectField field;
-        float[] caveLight;
+        BlobAssetReference<GroundData> groundBlob;
         ObjectLibrary lib;
         float cm, worldM, span;
         int across;
@@ -358,9 +358,9 @@ namespace Stabby.Game
             var cols = World.GetExistingSystemManaged<ObjectColumnsSystem>();
             var client = World.GetExistingSystemManaged<ClientMapSystem>();
             var map = client?.Map;
-            if (cols?.Field == null || map == null || client.Parts == null) return false;
+            if (cols?.Field == null || map == null || client.Parts == null || !SystemAPI.TryGetSingleton<Ground>(out var ground)) return false;
             field = cols.Field;
-            caveLight = client.Parts.CaveLight;
+            groundBlob = ground.Blob;
             lib = field.Library;
             cm = map.Config.CellMeters;
             worldM = map.Config.Size * cm;
@@ -983,7 +983,7 @@ namespace Stabby.Game
                 {
                     var e = lights[i];
                     if (!e.Flame) continue;
-                    e.Dark = CaveDark.At(field.EditBins, caveLight, field.GroundDetail.Sample(e.Position.x, e.Position.z), roofs, e.Position);
+                    e.Dark = CaveDark.At(field.EditBins, groundBlob, field.GroundDetail.Sample(e.Position.x, e.Position.z), roofs, e.Position);
                     lights[i] = e;
                 }
             }
