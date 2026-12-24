@@ -90,15 +90,13 @@ namespace Stabby.World
             return default;
         }
 
-        public static RoofTemplate[] Templates(System.Collections.Generic.IReadOnlyList<ObjectDef> defs, out int[] start)
+        public static RoofTemplate[] Templates(System.Collections.Generic.IReadOnlyList<ObjectDef> defs, RoofTemplate[][][] built, out int[] start)
         {
             var s = new int[defs.Count + 1];
             for (int d = 0; d < defs.Count; d++) s[d + 1] = s[d] + System.Math.Max(1, defs[d].Variants);
             var all = new RoofTemplate[s[defs.Count]];
-            Workers.For(0, defs.Count, d =>
-            {
-                for (int v = s[d]; v < s[d + 1]; v++) all[v] = Template(defs[d], v - s[d]);
-            });
+            for (int d = 0; d < defs.Count; d++)
+                for (int v = s[d]; v < s[d + 1]; v++) all[v] = Template(defs[d], v - s[d], built[d]);
             start = s;
             return all;
         }
