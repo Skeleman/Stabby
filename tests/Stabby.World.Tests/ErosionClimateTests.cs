@@ -42,7 +42,7 @@ public class ErosionClimateTests
                     }
                 }
                 string at = $"{cell} m cells, grade {near} then {far}: {fell / 1e6:F2} Mm3 fell, {laid / 1e6:F2} piled, {loose / 1e6:F2} loose, steepest pile {steepest:F2}";
-                bool single = !Blocks.Clusters(cell), holds = !single && near > 1, walled = cell <= WorldChecks.WallCellM;
+                bool single = !Blocks.Clusters(cell), holds = !single && near > 1;
                 Assert.True((holds ? fell == 0 : fell > 1e6) && lost == 0, at);
                 Assert.True(Math.Abs(fell - laid - loose - fail.HeldM3) <= 1e-5 * fell, at);
                 Assert.True(steepest <= c.ReposeSlope + 0.01f, at);
@@ -59,18 +59,19 @@ public class ErosionClimateTests
                 }
                 at += $"; walls lost {cut / 1e6:F2} Mm3, {carried / 1e6:F2} carried, the tallest left in one cell {tallest:F0} m";
                 Assert.True(cut > 1e6 == single && sunk == 0 && Math.Abs(cut - carried) <= 1e-5 * cut, at);
-                Assert.True(tallest < ScarpM / 3 || !walled, at);
-                List<string> scarp = new(), ramp = new();
-                WorldChecks.CheckWalls(c, before, new CellBits(n * n), scarp);
+                Assert.True(tallest < ScarpM / 3 || !single, at);
+                List<string> scarp = new(), failed = new(), ramp = new();
+                WorldChecks.CheckWalls(c, rock, before, new CellBits(n * n), scarp);
+                WorldChecks.CheckWalls(c, rock, h, new CellBits(n * n), failed);
                 for (int i = 0; i < n * n; i++) before[i] = 40f * (i % n);
-                WorldChecks.CheckWalls(c, before, new CellBits(n * n), ramp);
+                WorldChecks.CheckWalls(c, rock, before, new CellBits(n * n), ramp);
                 List<string> stub = new(), needle = new();
                 Array.Clear(before, 0, n * n);
                 before[n * (n / 2) + n / 2] = (WorldChecks.NeedleCells - 0.5f) * cell;
-                WorldChecks.CheckWalls(c, before, new CellBits(n * n), stub);
+                WorldChecks.CheckWalls(c, rock, before, new CellBits(n * n), stub);
                 before[n * (n / 2) + n / 2] += cell;
-                WorldChecks.CheckWalls(c, before, new CellBits(n * n), needle);
-                Assert.True(scarp.Count == (walled ? 1 : 0) && ramp.Count == 0 && stub.Count == 0 && needle.Count == 1, at);
+                WorldChecks.CheckWalls(c, rock, before, new CellBits(n * n), needle);
+                Assert.True(scarp.Count == (single ? 1 : 0) && failed.Count == 0 && ramp.Count == 0 && stub.Count == 0 && needle.Count == 1, at + $"; the wall check finds {string.Join(" | ", scarp)} before and {string.Join(" | ", failed)} after the failure");
             }
         {
             const float Cell = 5.625f, HillM = 30f, HillGrade = 1.3f, Firm = 20f, Cracked = 0.2f;

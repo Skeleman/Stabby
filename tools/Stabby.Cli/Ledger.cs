@@ -5,6 +5,8 @@ namespace Stabby.Cli;
 
 static class Ledger
 {
+    const float TallM = 60f;
+
     public static void Print(GeneratedWorld w, Action<string> o)
     {
         foreach (var line in w.Ledger.Report()) o(line);
@@ -52,8 +54,9 @@ static class Ledger
 
     public static string Landforms(GeneratedWorld w, float[] slope)
     {
-        int n = w.Config.Size, needles = 0, steep = 0, walls = 0, flats = 0, land = 0;
+        int n = w.Config.Size, needles = 0, steep = 0, walls = 0, flats = 0, land = 0, tall = 0;
         float cm = w.Config.CellMeters;
+        float Level(int j) => w.Sea[j] ? 0 : w.Height[j];
         for (int y = 1; y < n - 1; y++)
             for (int x = 1; x < n - 1; x++)
             {
@@ -63,6 +66,7 @@ static class Ledger
                 if (slope[i] >= 1) steep++;
                 if (slope[i] >= 2) walls++;
                 if (slope[i] < 0.05f) flats++;
+                if (w.Height[i] - Math.Min(Math.Min(Level(i - 1), Level(i + 1)), Math.Min(Level(i - n), Level(i + n))) > TallM) tall++;
                 bool needle = true;
                 for (int d = 0; d < 8 && needle; d++)
                 {
@@ -71,7 +75,7 @@ static class Ledger
                 }
                 if (needle) needles++;
             }
-        return $"needles {needles}, steep (>=1) {100.0 * steep / land:F2}%, walls (>=2) {100.0 * walls / land:F2}%, flats (<0.05) {100.0 * flats / land:F1}%, peak {w.Height.Max():F0} m";
+        return $"needles {needles}, steep (>=1) {100.0 * steep / land:F2}%, walls (>=2) {100.0 * walls / land:F2}%, flats (<0.05) {100.0 * flats / land:F1}%, peak {w.Height.Max():F0} m, {tall} cells fall more than {TallM:F0} m to the next";
     }
 
     public static IEnumerable<string> SlopeByRock(GeneratedWorld w, float[] slope)

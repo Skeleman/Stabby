@@ -527,7 +527,7 @@ namespace Stabby.World
                 {
                     if (sea[i]) continue;
                     int j = Foot(h, i, out float drop, out float run);
-                    if (j >= 0 && drop >= MinDropM && Fails(h, i, j, drop, run, h[i] - 0.5f * drop, 0, out _, out _, out _)) (row ??= new List<(float, int)>()).Add((drop, i));
+                    if (j >= 0 && Fails(h, i, j, drop, run, 0, out _, out _, out _)) (row ??= new List<(float, int)>()).Add((drop, i));
                 }
                 rows[y] = row;
             });
@@ -538,10 +538,8 @@ namespace Stabby.World
             for (int w = 0; w < walls.Count; w++)
             {
                 int i = walls[w].At, j = Foot(h, i, out float drop, out float run);
-                if (j < 0 || drop < MinDropM) continue;
-                float low = Level(h, j), mid = low + 0.5f * drop;
-                if (!Fails(h, i, j, drop, run, mid, rock.Blocks.Draw(label[i], 0, 3), out float grade, out float dipX, out float dipY)) continue;
-                double volume = Wedge(h, i, j, low, grade, dipX, dipY, sed, walls) * c.CellMeters * c.CellMeters;
+                if (j < 0 || !Fails(h, i, j, drop, run, rock.Blocks.Draw(label[i], 0, 3), out float grade, out float dipX, out float dipY)) continue;
+                double volume = Wedge(h, i, j, Level(h, j), grade, dipX, dipY, sed, walls) * c.CellMeters * c.CellMeters;
                 if (sea[j]) { lost += volume; continue; }
                 flux[j] += (float)volume;
                 fall[j] += (float)volume;
@@ -549,14 +547,11 @@ namespace Stabby.World
             return lost;
         }
 
-        bool Fails(float[] h, int i, int j, float drop, float run, float mid, float draw, out float grade, out float dipX, out float dipY)
+        bool Fails(float[] h, int i, int j, float drop, float run, float draw, out float grade, out float dipX, out float dipY)
         {
             dipX = dipY = 0;
-            grade = c.MassRockSlope * (PlaneLo + (PlaneHi - PlaneLo) * draw);
-            if (drop <= grade * run * (1 - CrackLean) || RockMass.Hold(c, rock.Hardness(i, mid)) < c.StandHold) return false;
-            float lean = 1 - CrackLean * rock.Fracture(i, mid).Density;
-            if (drop <= grade * run * lean) return false;
-            if (drop > Stands(i, mid) * lean) return true;
+            if (!Steep(c, rock, i, h[i], drop, run, draw, out float mid, out grade, out float lean)) return false;
+            if (drop > Stands(c, rock, i, mid, slope[i], rock.Blocks.Draw(label[i], 0, 1)) * lean) return true;
             float flattest = rock.JointLean(i, mid);
             if (flattest <= 0 || drop * OffAxis <= flattest * run) return false;
             float fallX = 0, fallY = 0;
@@ -575,9 +570,24 @@ namespace Stabby.World
             fallY += nw + 2 * Level(h, i - n) + ne - sw - 2 * Level(h, i + n) - se;
         }
 
-        float Stands(int i, float h) => c.MassRockSlope * slope[i] * rock.JointSpacing(i, h) * (StandLo + (StandHi - StandLo) * rock.Blocks.Draw(label[i], 0, 1));
+        static bool Steep(WorldConfig c, RockMass rock, int i, float top, float drop, float run, float plane, out float mid, out float grade, out float lean)
+        {
+            mid = top - 0.5f * drop;
+            grade = c.MassRockSlope * (PlaneLo + (PlaneHi - PlaneLo) * plane);
+            lean = 1;
+            if (drop < MinDropM || drop <= grade * run * (1 - CrackLean) || RockMass.Hold(c, rock.Hardness(i, mid)) < c.StandHold) return false;
+            lean = 1 - CrackLean * rock.Fracture(i, mid).Density;
+            return drop > grade * run * lean;
+        }
 
-        int Foot(float[] h, int i, out float drop, out float run)
+        static float Stands(WorldConfig c, RockMass rock, int i, float mid, float slope, float strength) => c.MassRockSlope * slope * rock.JointSpacing(i, mid) * (StandLo + (StandHi - StandLo) * strength);
+
+        public static bool TooTall(WorldConfig c, RockMass rock, bool[] sea, float[] h, int i, out float drop) =>
+            Foot(h, sea, c.Size, c.CellMeters, i, out drop, out float run) >= 0 && Steep(c, rock, i, h[i], drop, run, 1, out float mid, out _, out float lean) && drop > Stands(c, rock, i, mid, Erosion.MostSlope(c), 1) * lean;
+
+        int Foot(float[] h, int i, out float drop, out float run) => Foot(h, sea, n, c.CellMeters, i, out drop, out run);
+
+        static int Foot(float[] h, bool[] sea, int n, float cell, int i, out float drop, out float run)
         {
             int at = -1, x = i % n, y = i / n;
             float best = 0;
@@ -586,7 +596,7 @@ namespace Stabby.World
             {
                 int nx = x + Grid.DX[d], ny = y + Grid.DY[d], j = ny * n + nx;
                 if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-                float l = c.CellMeters * (Grid.DX[d] != 0 && Grid.DY[d] != 0 ? 1.41421356f : 1f), v = h[i] - Level(h, j);
+                float l = cell * (Grid.DX[d] != 0 && Grid.DY[d] != 0 ? 1.41421356f : 1f), v = h[i] - (sea[j] ? 0 : h[j]);
                 if (v / l > best) { best = v / l; at = j; drop = v; run = l; }
             }
             return at;
@@ -594,7 +604,7 @@ namespace Stabby.World
 
         float Line(int k, float grade)
         {
-            if (stamp[k] == mark) return line[k];
+            if (stamp[k] >= mark) return line[k];
             int dx = k % n - footX, dy = k / n - footY, m = Math.Max(Math.Abs(dx), Math.Abs(dy)), px = Near(dx, m), py = Near(dy, m);
             float z = Line((footY + py) * n + footX + px, grade), hard = rock.Bulk(k, z, out var zone);
             float rise = Math.Min(grade * (1 - CrackLean * zone.Density), slope[k] * RockMass.SlopeFactor(c, hard));
@@ -609,7 +619,8 @@ namespace Stabby.World
             line ??= new float[n * n];
             stamp ??= new int[n * n];
             footX = j % n; footY = j / n;
-            stamp[j] = ++mark;
+            mark += 2;
+            stamp[j] = mark;
             line[j] = low;
             float least = low + Erosion.MinLandHeight;
             bool slide = dipX != 0 || dipY != 0;
@@ -619,14 +630,12 @@ namespace Stabby.World
             {
                 int k = open.Pop(), x = k % n, y = k / n, p = k, q = k;
                 if (sea[k] || h[k] <= least + 0.01f) continue;
-                bool met = stamp[k] == mark;
+                bool met = stamp[k] > mark;
                 float to = !slide ? Math.Max(least, Line(k, grade)) : label[k] == label[i] ? Math.Max(least, Rest(h, k, grade, dipX, dipY, out p, out q)) : h[k];
-                stamp[k] = mark;
-                if (h[k] <= to + 0.01f)
-                {
-                    if (!met && k != i) bared.Add((0, k));
-                    continue;
-                }
+                stamp[k] = mark + 1;
+                bool rests = h[k] <= to + 0.01f;
+                if (!met && (k != i || !rests)) bared.Add((0, k));
+                if (rests) continue;
                 if (slide && !met)
                 {
                     open.Push(k);

@@ -265,6 +265,8 @@ namespace Stabby.World
             thresholdM3 = c.AridThresholdM2 * c.ErosionRainMm / 1000f * dry * dry;
         }
 
+        public static float MostSlope(WorldConfig c) => c.MaxSlope * Math.Max(c.AridSlope, c.HumidSlope);
+
         const int RillPasses = 6;
         const float SpikeStep = 0.3f;
         public const float RillMaxCellM = 23f, RillSteepLo = 1f, RillSteepHi = 1.4f, RillCheckSlope = 0.7f, RillCheckShare = 0.005f;
