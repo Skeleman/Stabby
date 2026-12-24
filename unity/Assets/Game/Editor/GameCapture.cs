@@ -170,7 +170,7 @@ namespace Stabby.Game.Editor
                 return;
             }
             if (!EditorApplication.isPlaying) return;
-            if (playAt < 0) { playAt = EditorApplication.timeSinceStartup; DetailView.ToolLines = (int)Detail.ReferenceLines; }
+            if (playAt < 0) { playAt = EditorApplication.timeSinceStartup; DetailView.ToolLines = ShotLines; }
             if (!quiet) quiet = QuietBatchWarning();
             SpikeProbe.Tick();
             UploadWatch.Tick();
@@ -3417,7 +3417,9 @@ namespace Stabby.Game.Editor
             return false;
         }
 
-        static void Shot(Camera cam, string dir, string name, int w = 1600, int h = 900)
+        const int ShotLines = 900;
+
+        static void Shot(Camera cam, string dir, string name, int w = ShotLines * 16 / 9, int h = ShotLines)
         {
             RequirePinnedTime("capture " + name);
             if (dir != null && !RequireOpenEye(cam, name)) return;
