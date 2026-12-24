@@ -9,12 +9,28 @@ FrameBudget poses forest / river / near, seed 3 at 2048.
 
 Every terrain pixel runs the same front half, whatever it ends up being:
 
-- `TmCoatAt`: 5 coat-texture taps, plus a 1-3 octave warp and a 6th tap near snow.
-- `TmTone`, jitter noise `jn`, water level, forest and strata samples.
-- `TmGroundAt`: 4 index loads, 3-4 noise octaves, a border score per tap and
-  up to 4 material reads. Then `TmFallLine` and `TmGroundFar`.
-- Shore and sand noise (3 octaves), coat-weight sharpening, `TmGrowth`, the
-  `br` break noise, `TmFloorDepth` under forest, rock mix `m`.
+- Jitter noise `jn`, the water level, a strata sample and one jittered field
+  coordinate (`TmCoatUV`), which every reader of a ground field shares.
+- `TmGroundAt`: 4 index loads, 3-4 noise octaves and, well above water, 16
+  more loads for grounds whose borders roam.
+- Coat-weight sharpening, `TmGrowth`, the `br` break noise, rock mix `m`.
+
+The rest of the shared work runs only where it can change the pixel:
+
+| Work | Runs where |
+|---|---|
+| border scores, height block and up to 4 ground reads in `TmGroundAt` | the 4 cells name more than one ground; otherwise that one ground is read once |
+| `TmGroundFar` | the ground has a far profile |
+| biome colour and `TmTone` | the ground leaves some coat visible (`gd.a` below 1) |
+| `TmGroundPatch`, tone and grade | some ground shows (`m` below 1) |
+| `TmFallLine` | ground shows and its profile, or the coat, has runs |
+| worn and drift noise (`TmGrassPatch`) | the grass coat runs |
+| scree band (`scr`) and its wall field | near, on a blend of rock and ground |
+| sun shadow lookup and its jitter noise (`frag`) | inside the shadow distance |
+| wind gust on far grass (`frag`) | near the end of the grass reach, where grass turns into ground colour |
+
+The terrain debug keyword runs every part on every pixel, so each debug
+picture stays complete. Its frame cost says nothing about the shipped shader.
 
 Then the two halves:
 
@@ -24,8 +40,8 @@ Then the two halves:
 | Granular (soil, sand, gravel, scree) | Coat block: `TmCoatBump`, `TmSoil` / `TmSand` / `TmSnow` for every weight > 0.02, `TmFloorCover`, `TmLitter`, `TmMicro`, two fleck branches, `TmEarth` on banks. |
 | Cover (grass, moss, litter, snow) | The same coat block. `TmGrass` and `TmLitter` are the heaviest parts; `TmLitter` runs about 47 noise calls when forest cover > 0.01. |
 
-After both halves, every pixel runs tone, curvature and fall-line shading,
-and `TmWet` below 4.8 m above water.
+After both halves every pixel gets its tone and grade, and `TmWet` below 4.8 m
+above water.
 
 The rock and coat halves are separate `if`s, so a blend pixel (0.01 < m < 0.99)
 pays for both. In a wave that mixes rock and coat pixels, every lane pays for
@@ -36,9 +52,8 @@ Effects that keep their cost when their weight is near 0:
 - **Noise helpers are mostly fine.** `OrgLN2`/`OrgLN3` with a weight branch out
   at weight 0.
 - **Weight-1 calls always run.** Calls that pass weight 1 run even when the
-  term is faded by a factor outside the call: the `br` snow octaves, the
-  `TmCoatAt` warp octaves, the ground-index noise in `TmGroundAt`.
-  The coat and ground fades multiply the result, not the call.
+  term is faded by a factor outside the call, such as the ground-index noise
+  in `TmGroundAt`. The coat and ground fades multiply the result, not the call.
 - **Coat materials cost the same at any visible share.** Each runs fully at a
   weight of 0.02, which is barely visible.
 - **Fades shrink strength, not work.** `TmGroundFar`, the fall line and the
@@ -236,6 +251,70 @@ DXBC of the terrain pixel shader (temps / instructions / texture ops):
 reaches the peak, and rock alone is only 2 lower. Splitting into passes is not
 worth pursuing on this evidence; the saving comes from skipping work, not from
 occupancy.
+
+### Skipping work no pixel shows (b/coat-cost)
+
+Frame ms at 2160p on the desktop, seed 3 at 2048. Main 63281959 and the branch
+drawn in turns in one run: medians of three pairs, the whole run done twice.
+Two copies of the same shader differ by at most 0.07 ms.
+
+Far is the pose of that name in `tools/perf/density-poses-seed3.txt`. Spawn
+(11528, 11520, heading 0), far, low (far's place and heading, level) and forest
+edge (that file's forest pose, whose stored height is 27 m under the ground in
+this world) stand at eye height on the ground. Mountain top is at 13027.5, 1839,
+8325, heading -25, 7 degrees down.
+
+| View | Main | Branch | Saved | by lookup | by shared parts | by sun shadow and gust |
+|---|---|---|---|---|---|---|
+| spawn | 9.93 / 10.22 | 9.56 / 9.77 | 0.41 | 0.41 | 0 | 0.04 |
+| mountain top | 8.72 / 8.75 | 8.12 / 8.02 | 0.67 | 0.23 | 0.23 | 0.21 |
+| far | 12.29 / 12.27 | 11.22 / 11.29 | 1.02 | 0.86 | 0.11 | 0.05 |
+| far, low | 10.49 / 10.56 | 9.80 / 9.89 | 0.68 | 0.40 | 0.25 | 0.03 |
+| forest edge | 10.95 / 10.93 | 10.37 / 10.41 | 0.55 | 0.50 | 0.02 | 0.03 |
+
+The picture is the same. Six views without anything moving over the ground
+differ from main in 3 to 175 of 1.2 to 6.6 million bare ground pixels, all but
+a few by one level. Main against itself: 0 to 13.
+
+The cost was work shared by all ground, not one coat. Saved by turning a part
+off on main (a shader with extra switches, slower than main's own: read it as
+a ranking, not as ms to gain):
+
+| Part | Spawn | Mountain top | Far | Far, low | Forest edge |
+|---|---|---|---|---|---|
+| ground lookup | 1.31 | 1.15 | 1.91 | 1.51 | 1.39 |
+| of it blending four cells | 0.49 | 1.00 | 1.44 | 1.36 | 0.76 |
+| of it noise | 0.08 | 0.14 | 0.13 | 0.49 | 0 |
+| of it roaming borders | 0.13 | 0.27 | 0.37 | 0.38 | 0.28 |
+| of it stone heights | 0.02 | 0.03 | 0 | 0.20 | 0 |
+
+What is left, on the branch's own shader, in one run with the GPU to itself.
+The last two columns are shares of the frame: the desktop's far, low view, and
+the laptop's far view at 1080p on main c580724d, whose camera is close to it but
+not the same.
+
+| Turned off | Spawn | Far | Far, low | Desktop share | Laptop share |
+|---|---|---|---|---|---|
+| (whole frame) | 9.66 | 11.27 | 9.92 | | |
+| terrain | 0.31 | 3.18 | 4.84 | 49 % | 53 % |
+| surface detail | 2.25 | 5.61 | 4.42 | 45 % | 33 % |
+| foliage | 1.08 | 0 | -1.06 | | |
+| detail and foliage | 4.90 | 6.00 | 4.50 | | |
+| rock | 0 | 2.15 | 1.15 | 12 % | 5 % |
+| ground lookup | 0.55 | 1.47 | 0.97 | 10 % | 13 % |
+| all coats | 0.35 | 1.07 | 0.89 | 9 % | 14 % |
+| micro | 0.21 | 0.45 | 0.44 | 4 % | 5 % |
+| prelude | 0 | 0.36 | 0.14 | 1 % | 5 % |
+| coat bump | 0.17 | 0.19 | 0.29 | 3 % | 3 % |
+| litter | 0.47 | 0.16 | 0.07 | 1 % | 1 % |
+
+Grass in front of the ground is cheaper than the ground it hides: with foliage
+off, the far, low view takes 1 ms longer. At spawn hiding the terrain saves 3 %
+here and 30 % on the laptop. Why is open.
+
+The four index loads stay separate: a gather needs shader model 5 and one more
+sampler, and the near variant already uses all 16 that D3D11 allows. A new
+texture in this pass has to share a sampler.
 
 ## 7. Migration
 

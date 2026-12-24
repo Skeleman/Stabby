@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -10,6 +9,10 @@ namespace Stabby.World
         readonly object volcanoPoolLock = new object();
         LiquidPool[] volcanoPools;
         VolcanoSketch[] volcanoOwners;
+
+        List<VolcanoSketch> Cones => w.Cones ?? w.Sketch?.Volcanoes;
+
+        List<MesaSketch> MesaShapes => w.MesaShapes ?? w.Sketch?.Mesas;
 
         public LiquidPool[] VolcanoPools()
         {
@@ -31,11 +34,12 @@ namespace Stabby.World
         {
             var list = new List<LiquidPool>();
             var owners = new List<VolcanoSketch>();
-            if (w.Sketch != null)
+            var cones = Cones;
+            if (cones != null)
             {
                 int water = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("water")), lava = w.Materials == null ? 0 : Math.Max(0, w.Materials.Liquid("lava"));
                 var found = new List<(VolcanoSketch v, FeatureEdit e)>();
-                foreach (var v in w.Sketch.Volcanoes)
+                foreach (var v in cones)
                     foreach (var e in edits)
                     {
                         if (!Volcanoes.IsCrater(v, e)) continue;
@@ -43,7 +47,7 @@ namespace Stabby.World
                         break;
                     }
                 var built = new LiquidPool[found.Count];
-                Parallel.For(0, found.Count, k =>
+                Workers.For(0, found.Count, k =>
                 {
                     var (v, e) = found[k];
                     float bottom = e.Ay - e.H - e.R, top = e.Ay + e.H + e.R;
@@ -61,8 +65,9 @@ namespace Stabby.World
 
         public bool InCrater(float x, float z, float pad)
         {
-            if (w.Sketch == null) return false;
-            foreach (var v in w.Sketch.Volcanoes)
+            var cones = Cones;
+            if (cones == null) return false;
+            foreach (var v in cones)
             {
                 float gap = v.Rc * (1f + Volcanoes.CraterNoise) + pad;
                 if ((v.X - x) * (v.X - x) + (v.Z - z) * (v.Z - z) < gap * gap) return true;

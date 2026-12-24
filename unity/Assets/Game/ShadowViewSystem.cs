@@ -1,4 +1,5 @@
 using System.Threading.Tasks;
+using Stabby.Game.Urp;
 using Stabby.Viewer;
 using Stabby.World;
 using Unity.Entities;
@@ -29,9 +30,10 @@ namespace Stabby.Game
         protected override void OnCreate()
         {
             Map = default;
+            ShadowPin.Enable();
             FarRange = 0;
             ReachRange = 0;
-            spanTask = Task.Run(() =>
+            spanTask = Workers.Run("shadow spans", () =>
             {
                 var biomes = ContentFiles.Biomes();
                 var span = new Detail.ShadowSpan();
@@ -81,6 +83,8 @@ namespace Stabby.Game
             Shader.SetGlobalVector(SplitId, new Vector4(Map.Far0, Map.Far1, Map.Far2, Map.Range));
             Shader.SetGlobalVector(TexelId, new Vector4(Map.Texel0, Map.Texel1, Map.Texel2, Map.Texel3) * (Map.Texels / view.Quality));
         }
+
+        protected override void OnDestroy() => ShadowPin.Disable();
 
         static Detail.ShadowMap Build(UniversalRenderPipelineAsset asset, Camera cam, float ppm, float texels)
         {

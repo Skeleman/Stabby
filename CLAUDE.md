@@ -140,12 +140,15 @@
     it, or the change raises it with the reason in the commit message.
     A test not listed there has the default budget, 10 s
     (`tools/scripts/budget.sh`).
-    Feature tests run on `TestWorlds.Default` unless they need another seed
-    or size, and say why.
+    Feature tests run on a small authored world (`Sandbox` or `Mini`) unless
+    the fact is about what generation makes by itself, and say why.
     Expensive invariants belong in sweep check groups, not per-seed tests.
-    A check passes or fails by test results only. Going over budget is
-    logged and flagged for a fix card, never reruns a test and never
-    blocks a merge; only a hang (no test progress for 15 min) fails.
+    A check passes or fails by test results and new world violations. A
+    violation main already has for the same seed, size and content is
+    listed as known and does not fail. A failing test always fails. Going
+    over budget is logged and flagged for a fix card, never reruns a test
+    and never blocks a merge; only a hang (no test progress for 15 min)
+    fails.
 15. Any fixed limit that slows, drops or degrades work when hit counts how
     often it does. Each major system reports its work as counts (items checked per
     result), by kind of content. Each also reports its

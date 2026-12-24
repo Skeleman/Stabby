@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -17,7 +16,7 @@ namespace Stabby.World
             List<float[]> segs = null;
             List<int>[] bed = null;
             float[] bogs = null, sands = null;
-            Parallel.Invoke(() => bed = RiverBedCells(w, out segs), () => bogs = field.BogPools(), () => sands = field.QuicksandPools());
+            Workers.Invoke(() => bed = RiverBedCells(w, out segs), () => bogs = field.BogPools(), () => sands = field.QuicksandPools());
             var picked = ObjectChunks(w, edits, bogs, sands, across, span);
             if (picked.Count == 0) return;
             var placed = new ObjectInstance[picked.Count][];
@@ -26,12 +25,12 @@ namespace Stabby.World
             var fresh = new string[4];
             ObjectInstance[] same = null, solid = null;
             ColumnRegion alone = null;
-            Parallel.Invoke(
+            Workers.Invoke(
                 () => fresh[3] = FreshLinkFault(field, edits, span),
                 () => same = new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0),
                 () => solid = field.Fresh().Place(cx0, cz0, true),
                 () => alone = ColumnRegion.Build(field.Fresh(), c0),
-                () => Parallel.For(0, picked.Count, k =>
+                () => Workers.For(0, picked.Count, k =>
                 {
                     placed[k] = field.Chunk(picked[k] % across, picked[k] / across);
                     found[k] = ObjectFaults(w, detail, grid, field, bed, segs, bogs, sands, picked[k], placed[k]);
@@ -67,7 +66,7 @@ namespace Stabby.World
             }
             var kept = new ObjectInstance[chunks.Count][];
             var rebuilt = new ObjectInstance[chunks.Count][];
-            Parallel.For(0, 2 * chunks.Count, j =>
+            Workers.For(0, 2 * chunks.Count, j =>
             {
                 int k = j >> 1, c = chunks[k];
                 if ((j & 1) == 0) kept[k] = field.Chunk(c % across, c / across);
@@ -85,7 +84,7 @@ namespace Stabby.World
             int n = w.Config.Size, across = field.ChunksAcross, cx = c % across, cz = c / across;
             float cm = w.Config.CellMeters, span = WorldChunks.Size * cm;
             var found = new List<KeyValuePair<int, string>>();
-            var seen = new bool[13];
+            var seen = new bool[14];
             var idFaults = new List<string>();
             CheckObjectIds(field, a, c, idFaults);
             foreach (var m in idFaults) found.Add(new KeyValuePair<int, string>(-1, m));
@@ -106,12 +105,12 @@ namespace Stabby.World
                     if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, gx, gz, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
+                    if (!seen[13] && def.Placement.SoilNeed > 0 && !WaterQuery.Grows(w, gx, gz, ground)) Fail(13, " roots where the water washes the ground");
                     bool oasis = def.Placement.Oasis != null, cenote = def.Placement.PerCenote > 0 && field.CenoteFoot(o.X, o.Z, out cenoteFoot);
                     if (!seen[4] && !oasis)
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
-                        if (field.IsEdgeScree(o)) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Slabs);
                         ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
                     }
@@ -125,7 +124,7 @@ namespace Stabby.World
                         float bx = o.X - sands[k], bz = o.Z - sands[k + 1], reach = ObjectField.BogMargin(sands[k + 2]) + 0.5f * r;
                         if (bx * bx + bz * bz < reach * reach) Fail(12, $" stands in the quicksand margin at {sands[k]:F0},{sands[k + 1]:F0}");
                     }
-                    float foot = ground;
+                    float foot = field.StandAt(o.Def, o.X, o.Z);
                     if (oasis) foot = field.OasisFoot(o.X, o.Z);
                     if (cenote) foot = cenoteFoot;
                     bool scree = field.IsEdgeScree(o);
@@ -191,7 +190,7 @@ namespace Stabby.World
             {
                 int across = field.ChunksAcross;
                 var got = new ObjectInstance[chunks.Count][];
-                Parallel.For(0, chunks.Count, k => got[k] = Load(chunks[k] % across, chunks[k] / across));
+                Workers.For(0, chunks.Count, k => got[k] = Load(chunks[k] % across, chunks[k] / across));
                 for (int k = 0; k < chunks.Count; k++) seen[chunks[k]] = got[k];
             }
         }
@@ -242,6 +241,64 @@ namespace Stabby.World
                 Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
                 Add(p.WallM <= 0 ? "towns unwalled" : closed > 0 ? "towns part walled" : "towns ring walled", 1);
             }
+        }
+
+        public const string FoundKey = "found ";
+        public const float HighPeakM = 600f, HallPoolM = 60f;
+
+        static void TallyFound(IDictionary<string, int> tally, string what, bool found)
+        {
+            tally.TryGetValue(FoundKey + what, out int seeds);
+            tally[FoundKey + what] = seeds + (found ? 1 : 0);
+        }
+
+        public static void TallyFeatures(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, CaveGraph[] caves, RoadSegment[] roads, ObjectField field, IDictionary<string, int> tally)
+        {
+            void Add(string what, bool found) => TallyFound(tally, what, found);
+            var finds = new HashSet<int>();
+            foreach (var o in field.Discoveries()) finds.Add(w.Objects.Objects[o.Def].Placement.Discovery);
+            foreach (var m in Landmarks.All) if (m.Id > 0 && w.Objects.Objects.Any(d => d.Placement.Discovery == m.Id)) Add(m.Name, finds.Contains(m.Id));
+            var shapes = new HashSet<int>();
+            foreach (var x in edits) shapes.Add(x.Shape);
+            for (int s = 0; s < FeatureEdit.Shapes; s++) if (FeatureEdit.ShapeNames[s] != "") Add(FeatureEdit.ShapeNames[s], shapes.Contains(s));
+
+            var classes = new HashSet<string>();
+            foreach (var g in caves) classes.Add(g.Class);
+            if (w.Caves != null) foreach (var c in w.Caves.Classes) Add(c.Id + " cave", classes.Contains(c.Id));
+            Add("ice cave", caves.Any(g => g.Ice));
+            Add("obsidian cave", caves.Any(g => g.Obsidian));
+            Add("road tunnel", roads != null && roads.Any(s => s.Kind == RoadSegment.Tunnel));
+            var brooks = CaveBrooks.Build(w, detail, edits, caves);
+            Add("cave fall", brooks.Any(b => b.End == CaveBrook.Plunge));
+            Add("cave sink", brooks.Any(b => b.End == CaveBrook.Sink));
+            var pools = field.CavePools();
+            Add("cave pool", pools.Any(p => !field.LavaPool(p)));
+            Add("cave lava pool", pools.Any(field.LavaPool));
+            Add("hall pool", pools.Any(p => caves.Any(g => g.Nodes.Exists(n => n.Hall && (n.X - p.X) * (n.X - p.X) + (n.Z - p.Z) * (n.Z - p.Z) < HallPoolM * HallPoolM))));
+            bool lit = false;
+            for (int i = 0; i < field.CaveLightCount && !lit; i++) lit = field.CaveLightAt(i, out _);
+            Add("cave light", lit);
+
+            var towns = field.TownPlans();
+            for (int k = 0; k < TownPlan.Resources.Length; k++) Add(TownPlan.Resources[k] + " town", towns.Any(p => p.Resource == k));
+            Add("harbour town", towns.Any(p => p.HarbourArc != 0));
+            Add("craft quarter", towns.Any(p => p.CraftArc != 0));
+            Add("town rows", towns.Any(p => p.Rows));
+            Add("windmill", towns.Any(p => p.Works.Exists(o => o.Def == field.TownWindmill)));
+            Add("animal gin", towns.Any(p => p.Works.Exists(o => o.Def == field.TownGin)));
+            Add("toll house", field.TollHouses().Length > 0);
+
+            Add("bog pool", field.BogPools().Length > 0);
+            Add("quicksand", field.QuicksandPools().Length > 0);
+            Add("oasis", field.OasisPools().Length > 0);
+            Add("river delta", w.Water.Deltas.Count > 0);
+            Add("split fall", w.Water.Rivers.Exists(r => r.Falls.Exists(f => Hydrology.LipRuns(f).Count >= 4)));
+            Add("moraine", w.Sketch.Moraines.Count > 0);
+            Add("fresh lava", w.Erupted != null && w.Erupted.Exists(x => x.Fresh));
+            Add("old lava", w.Erupted != null && w.Erupted.Exists(x => !x.Fresh));
+            float peak = 0;
+            for (int i = 0; i < w.Height.Length; i++) peak = Math.Max(peak, w.Height[i]);
+            Add("peak above 600 m", peak > HighPeakM);
         }
 
         public static void TallyMines(GeneratedWorld w, ObjectField field, IDictionary<string, int> tally)
@@ -397,7 +454,11 @@ namespace Stabby.World
             }
             for (int k = 0; k < segs.Length; k++)
                 foreach (var g in field.GradeStepsOf(k))
+                {
                     if (g.Rise < ObjectField.StepRiseMin - 1e-4f || g.Rise > ObjectField.StepRiseMax + 1e-4f || (g.Spacing > 0 && g.Spacing < Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f)) { e.Add($"grade step at {g.X:F0},{g.Z:F0} rises {g.Rise:F2} m after {g.Spacing:F2} m"); return; }
+                    float off = field.ContactField(new ObjectInstance { Def = field.GradeStepDef(), X = g.X, Y = g.Top, Z = g.Z }) - (g.Top - g.Rise);
+                    if (Math.Abs(off) > ObjectField.StepGuessM) { e.Add($"grade step at {g.X:F0},{g.Z:F0} reads its foot {off:F2} m off the tread below it"); return; }
+                }
             string bench = BenchFault(w, grid, field, segs);
             if (bench != null) { e.Add(bench); return; }
             string edge = EdgeFault(grid, field);
@@ -527,6 +588,15 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var ground = new DetailGround { Detail = field.GroundDetail };
+            foreach (var f in grid.Edits)
+            {
+                if (!f.Tread || f.Kind != FeatureEdit.Carve) continue;
+                float x = 0.5f * (f.Ax + f.Bx), z = 0.5f * (f.Az + f.Bz), level = f.Ay;
+                var cell = grid.Cell(x, z);
+                for (int q = 0; q < cell.Count; q++) if (cell.At(q).Tread) level = cell.At(q).Lay(x, z, level);
+                float y = Walk.Surface(ground, cell, Features.LatticeStepM, x, z, f.MaxY, f.MinY);
+                if (Math.Abs(y - level) > PadFlatM) return $"step tread at {x:F0},{z:F0} lies {y - level:F2} m off its level";
+            }
             for (int k = 0; k < pads.Length; k++)
             {
                 var f = pads[k];

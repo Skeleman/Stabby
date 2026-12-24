@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.RegularExpressions;
 using Stabby.Content;
 
@@ -79,7 +80,7 @@ public class BiomeBorderTests
     [Fact]
     public void ColourAndPlacementAgree()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
+        var w = Mini.Main.Ground(1);
         int n = w.Config.Size, kinds = w.BiomeIds.Length, checkedQuads = 0;
         float cm = w.Config.CellMeters, scale = 1f / (n * cm), offset = 0.5f / n;
         var rng = Rng.Stream(TestWorlds.DefaultSeed, "biome-border-test");
@@ -123,9 +124,20 @@ public class BiomeBorderTests
     [Fact]
     public void VariantsVaryAndSurviveTheWorldFile()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed, TestWorlds.DefaultSize);
-        var zones = Enumerable.Range(0, w.Biome.Length).Where(i => w.Biome[i] >= 0).Select(i => w.Zones[BiomeBorder.ZoneAt(w, i)]).Distinct().ToArray();
+        var w = Mini.Main.Ground(1);
+        var zones = Enumerable.Range(0, w.Biome.Cells).Where(i => w.Biome[i] >= 0).Select(i => w.Zones[BiomeBorder.ZoneAt(w, i)]).Distinct().ToArray();
         Assert.True(zones.Count(z => z.Contains('/')) >= 2, string.Join(",", zones));
+        int slots = 1 << BiomeBorder.SlotBits;
+        Assert.InRange(w.Zones.Length / Biomes.MaxVariants + 2, 1, slots);
+        for (int i = 0; i < w.Biome.Cells; i++)
+        {
+            int c = BiomeBorder.CellCode(w, i), z = BiomeBorder.ZoneAt(w, i);
+            Assert.Equal(w.Sea[i] ? 0 : z < 0 ? 1 : 2 + w.Biome[i], c % slots);
+            Assert.Equal(w.Sea[i] || z < 0 ? 0 : z % Biomes.MaxVariants, c / slots);
+        }
+        var tones = TestWorlds.Surface.ZoneTones(w.Zones);
+        for (int z = 0; z < w.Zones.Length; z++)
+            Assert.Equal((byte)Math.Round(255 * Math.Clamp((TestWorlds.Surface.ToneOf(w.Zones[z]) ?? TestWorlds.Surface.ToneOf(Biomes.BiomeOf(w.Zones[z])))?.Mottle ?? 0f, 0f, 1f)), tones[4 * z + 3]);
         var loaded = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, w.Materials);
         Assert.Equal(w.Variant.Nodes, loaded.Variant.Nodes);
         Assert.Equal(w.Zones, loaded.Zones);
@@ -135,5 +147,28 @@ public class BiomeBorderTests
     public void VariantZonesLookDistinct()
     {
         Assert.Empty(WorldChecks.CheckZoneLooks(TestWorlds.Biomes, TestWorlds.Objects, TestWorlds.Surface));
+    }
+
+    [Fact]
+    public void KindsGivenTheSameSettingsLookAlike()
+    {
+        var p = TestWorlds.Default;
+        int n = p.W.Config.Size, reach = (int)Math.Round(Relief.BlendM / p.W.Config.CellMeters) + 2;
+        var same = (GeneratedWorld)typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(p.W, null)!;
+        same.Biomes = ContentLoader.LoadBiomes(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+        foreach (var d in same.Biomes)
+        {
+            d.ReliefKind = Relief.Rugged;
+            foreach (var v in d.Variants) v.ReliefKind = -1;
+        }
+        same.Variant = null;
+        same.Biome = new NodeGrid<int>(p.W.Biome.Layout);
+        for (int i = 0; i < n * n; i++)
+            same.Biome.Nodes[same.Biome.Layout.Nearest(i)] = p.W.Biome[i] < 0 ? -1 : i % n % reach < reach / 2 ? 0 : 1;
+        var table = Relief.KindTable(same);
+        for (int v = 0; v < Biomes.MaxVariants; v++) table[v] = Relief.Rolling;
+        var found = new List<string>();
+        WorldChecks.CheckReliefContrast(same, new TerrainDetail(same), table, found);
+        Assert.Contains(found, m => m.Contains("look alike"));
     }
 }

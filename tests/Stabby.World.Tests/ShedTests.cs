@@ -11,15 +11,52 @@ public class ShedTests
     [Fact]
     public void ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         var w = Released(p, out var detail);
         MergedChecks.Step("ShedWorldPlacesTheSameObjects", () => ShedWorldPlacesTheSameObjects(p, w, detail));
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
-        MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(p));
+        MergedChecks.Step("ShedWithoutCoastCacheTransformsOnce", () => ShedWithoutCoastCacheTransformsOnce(p));
+        MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(Sandbox.FedPond()));
+        MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p));
     }
 
-    static void SparseLakeLevelMatchesDenseMask(TestWorlds.Placed p)
+    static void RiverStartsMatchPerCellIndex(TestWorlds.Placed p)
+    {
+        var cells = p.Detail.Cells;
+        int n = cells.N, total = 0;
+        float cm = cells.CellMeters;
+        var lists = new List<int>[n * n];
+        for (int q = 0; q < cells.PieceCount; q++)
+        {
+            var r = cells.Piece(q);
+            float reach = NearField.Reach(Math.Max(r.Wa, r.Wb), cm) + 0.75f * cm + (r.Fr > 0 ? NearField.PoolReach(r.Fc, r.Fr) + r.Fs + r.Fb : 0);
+            int x0 = Math.Clamp((int)Math.Floor((Math.Min(r.Ax, r.Bx) - reach) / cm), 0, n - 1), x1 = Math.Clamp((int)Math.Ceiling((Math.Max(r.Ax, r.Bx) + reach) / cm), 0, n - 1);
+            int z0 = Math.Clamp((int)Math.Floor((Math.Min(r.Az, r.Bz) - reach) / cm), 0, n - 1), z1 = Math.Clamp((int)Math.Ceiling((Math.Max(r.Az, r.Bz) + reach) / cm), 0, n - 1);
+            for (int z = z0; z <= z1; z++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    NearField.Project(r, x * cm, z * cm, out float d, out _);
+                    if (d <= reach) { (lists[z * n + x] ??= new List<int>()).Add(q); total++; }
+                }
+        }
+        Assert.True(total > 0, "the test world has no river pieces");
+        for (int i = 0; i < n * n; i++)
+        {
+            NearField.PieceRange(cells, i, out int s0, out int s1);
+            var got = new List<int>();
+            for (int k = s0; k < s1; k++) got.Add(cells.PieceAt(k));
+            Assert.Equal(lists[i] ?? new List<int>(), got);
+            Assert.Equal(got.Count > 0, cells.HasPiece(i));
+        }
+        var river = Enumerable.Range(0, n * n).Where(i => lists[i] != null).ToList();
+        int side = CellMap.Side, across = (n + side - 1) / side;
+        Assert.Equal(river.Count, cells.PieceCells);
+        Assert.Equal(across * across, cells.PieceBins);
+        Assert.Equal(CellMap.Words * (1 + river.Select(i => i / n / side * across + i % n / side).Distinct().Count()), cells.PieceWords);
+    }
+
+    static void SparseLakeLevelMatchesDenseMask(Sandbox p)
     {
         var hy = p.W.Water;
         int n = p.W.Config.Size;
@@ -34,7 +71,7 @@ public class ShedTests
         Assert.True(cover.Count > 0, "the test world has no lake cover cells");
         var cells = p.Detail.Cells;
         for (int i = 0; i < n * n; i++) Assert.Equal(dense[i], NearField.LakeLevel(cells, i));
-        Assert.True(cells.LakeCount * 5L + cells.LakeBins * 4L < n * n * 4L / 8, $"sparse lake level holds {cells.LakeCount} cells");
+        Assert.True(cells.LakeCount * 4L + cells.LakeBins * 4L + cells.LakeWords * 12L < n * n * 4L / 8, $"sparse lake level holds {cells.LakeCount} cells");
     }
 
     static void ShedWorldPlacesTheSameObjects(TestWorlds.Placed p, GeneratedWorld w, TerrainDetail detail)
@@ -42,8 +79,8 @@ public class ShedTests
         var lib = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
         Assert.Contains(lib.Objects, d => d.Placement.RainMinMm > 0);
         float rain = p.W.Climate.PrecipitationMm.Nodes.Average();
-        foreach (var d in lib.Objects) if (d.Kind != ObjectLibrary.Structure) d.Placement.RainMinMm = rain;
-        var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites);
+        foreach (var d in lib.ScaleDensity(0.1f).Objects) if (d.Kind != ObjectLibrary.Structure) d.Placement.RainMinMm = rain;
+        var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites).Adopt(p.Field.CachesWithoutChunks());
         var shed = new ObjectField(w, detail, p.Edits, lib, p.Sites);
         int across = full.ChunksAcross;
         var ids = Enumerable.Range(0, across * across).Where(i => i % 2 == 0).ToArray();
@@ -59,6 +96,29 @@ public class ShedTests
                 if (a[k].Def != b[k].Def || a[k].X != b[k].X || a[k].Z != b[k].Z || a[k].Y != b[k].Y) { bad.Add($"chunk {id} object {k} differs after shedding"); break; }
         }
         Assert.True(bad.Count == 0, string.Join("\n", bad.Take(10)));
+    }
+
+    static void ShedWithoutCoastCacheTransformsOnce(TestWorlds.Placed p)
+    {
+        var w = Copy(p.W);
+        w.Water = Copy(p.W.Water);
+        typeof(GeneratedWorld).GetField("seaCells", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(w, null);
+        w.Shore = null;
+        int n = w.Config.Size;
+        var shed = Fallbacks.Measure(() =>
+        {
+            w.Shed();
+            for (int i = 0; i < n * n; i++) w.ShoreM(i);
+        });
+        Assert.Equal(1, shed[Fallbacks.CoastTransforms]);
+        var coast = WorldSketch.CoastDistance(n, w.Sea.Dense().Select(s => !s).ToArray());
+        for (int i = 0; i < n * n; i++) Assert.Equal(Math.Min(coast[i] * w.Config.CellMeters, WaterQuery.BeachFarM), w.ShoreM(i));
+        var derived = Fallbacks.Measure(() =>
+        {
+            WorldChunks.DeriveSea(w);
+            for (int i = 0; i < n * n; i++) w.ShoreM(i);
+        });
+        Assert.Equal(1, derived[Fallbacks.CoastTransforms]);
     }
 
     static GeneratedWorld Released(TestWorlds.Placed p, out TerrainDetail detail)
@@ -82,11 +142,11 @@ public class ShedTests
         Assert.Equal(a.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)), b.Select(s => (s.Body, s.X, s.Z, s.Needs.DrinkX)));
         GeoFields ga = new(p.W), gb = new(w);
         int n = w.Config.Size;
-        var coast = WorldSketch.CoastDistance(n, p.W.Sea.Select(s => !s).ToArray());
+        var coast = WorldSketch.CoastDistance(n, p.W.Sea.Dense().Select(s => !s).ToArray());
         float[] beachA = WaterQuery.BeachGrid(p.W), beachB = WaterQuery.BeachGrid(w);
         for (int i = 0; i < n * n; i++)
         {
-            Assert.Equal(WaterQuery.Beach(coast[i] * w.Config.CellMeters), beachA[i]);
+            Assert.Equal(WaterQuery.Beach(coast[i] * w.Config.CellMeters) * WaterQuery.Sand(p.W, i), beachA[i]);
             Assert.Equal(beachA[i], beachB[i]);
         }
         for (int y = 0; y < n; y += 3)

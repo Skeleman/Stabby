@@ -5,7 +5,7 @@ namespace Stabby.World.Tests;
 
 [Trait("Area", "Towns")]
 [Trait("Area", "Objects")]
-public class StructureTests : IClassFixture<DefaultWorldFixture>
+public class StructureTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
@@ -151,7 +151,7 @@ public class StructureTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void PlacedStructuresSitLevelOnTheirSeats()
     {
-        var (w, detail, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, detail, _, field) = Mini.Main.At(1);
         int seen = 0;
         var walls = new List<ObjectInstance>();
         var heads = new List<ObjectInstance>();
@@ -197,5 +197,7 @@ public class StructureTests : IClassFixture<DefaultWorldFixture>
     struct Flat : IGroundHeight
     {
         public float HeightAt(float x, float z) => 0;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 }

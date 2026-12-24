@@ -6,7 +6,7 @@ using Stabby.Cli;
 using Stabby.Content;
 using Stabby.World;
 
-var opts = ParseArgs(args.Skip(1).ToArray());
+if (!CliArgs.TryParse(args, Console.WriteLine, out var opts, out int refused)) return refused;
 var biomes = CacheContent.Biomes;
 var materials = CacheContent.Materials;
 var objects = CacheContent.Objects;
@@ -16,28 +16,80 @@ var json = new JsonSerializerOptions { WriteIndented = true, IncludeFields = tru
 
 switch (args.FirstOrDefault())
 {
-    case "gen": return Gen();
-    case "sweep": return Sweep();
-    case "bake": return Bake();
+    case "gen": return Report(Gen());
+    case "sweep": return Report(Sweep());
+    case "bake": return Report(Bake());
     case "compose": return Compose();
     case "ledger": return LedgerRun();
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "known": return Known();
+    case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
     default:
-        Console.WriteLine("usage: stabby gen --seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm]\n       stabby sweep [--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0]\n       stabby compose [--from 1] [--count 1] [--size 256] [--jobs 2]\n       stabby footprint [--seed 3] [--sizes 512,2048] [--top 40] [--out file] [--rows file]\n       stabby ledger [--seed 3] [--size 512] [--rates 1,2,4] [--maps 1] [--out dir]\n--rain stops after terrain and hydrology with uniform rainfall (no climate or biomes)");
         return 2;
+}
+
+int Report(Checked? r)
+{
+    if (r == null) return 2;
+    if (r.Found.Values.Any(f => f.Count > 0)) GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, true, true);
+    var main = MainList.Here(Console.WriteLine);
+    var job = MainList.Of(r.Command, r.Size, opts);
+    bool record = Opt("record", "0") != "0";
+    var v = Opt("known", "1") == "0" ? MainList.AllNew(r.Found, "") : record && r.AllGroups ? main.Record(job, r.Found) : main.Judge(job, r.Found);
+    string At(ulong seed) => r.Command == "sweep" ? $"seed {seed} size {r.Size}: " : "";
+    var known = v.Known.SelectMany(k => k.Value.Select(x => At(k.Key) + x)).Order().ToList();
+    var fresh = v.Fresh.SelectMany(k => k.Value.Select(x => At(k.Key) + x)).OrderBy(x => r.Command == "sweep" ? x : "").ToList();
+    if (v.Note != "") Console.WriteLine($"  {v.Note}{(fresh.Count > 0 ? "; every violation counts as new" : "")}");
+    foreach (var x in known.Take(record ? int.MaxValue : r.Show)) Console.WriteLine($"  known on main {v.Commit[..8]}: {x}");
+    Console.WriteLine(r.Summary.Replace("{violations}", $"{fresh.Count} violations{(known.Count > 0 ? $", {known.Count} known on main" : "")}"));
+    foreach (var x in fresh.Take(r.Show)) Console.WriteLine("  " + x);
+    return r.Sound && fresh.Count == 0 ? 0 : 1;
+}
+
+int Known()
+{
+    var all = MainList.Here(Console.WriteLine).Listed(Opt("refresh", "0") != "0");
+    Console.WriteLine($"known on main: {all.Sum(e => e.Violations.Length)} violations in {all.Count} worlds");
+    foreach (var e in all)
+        foreach (var x in e.Violations) Console.WriteLine($"  {e.Job.Command} seed {e.Seed} size {e.Job.Size}{string.Concat(e.Job.Options.Select(o => " " + o))} at {e.Commit[..8]}: {x}");
+    return 0;
 }
 
 int FootprintRun()
 {
-    ulong seed = ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture);
-    var reps = Opt("sizes", Opt("size", "512")).Split(',').Select(z => Footprint.Measure(Config(seed, int.Parse(z, CultureInfo.InvariantCulture)), biomes, materials, objects, caves)).ToList();
+    if (opts.TryGetValue("table", out var files))
+    {
+        var held = files.Split(',').SelectMany(File.ReadLines).Select(l => FootprintRow.Parse(l.Split('\t'))).OfType<FootprintRow>().ToList();
+        foreach (var l in FootprintLog.Table(held, int.Parse(Opt("top", "40"), CultureInfo.InvariantCulture))) Console.WriteLine(l);
+        return 0;
+    }
+    var worlds = Opt("worlds", string.Join(',', Opt("sizes", Opt("size", "512")).Split(',').Select(z => $"{Opt("seed", "3")}:{z}"))).Split(',').Select(x => x.Split(':')).ToList();
+    bool logged = opts.TryGetValue("log", out var log);
+    if (opts.TryGetValue("map", out var map))
+    {
+        Footprint.Print([Footprint.OfMap(map, biomes, materials)], Console.WriteLine, int.Parse(Opt("top", "20"), CultureInfo.InvariantCulture));
+        return 0;
+    }
+    Footprint.Report Of(string[] x) => Footprint.Measure(Config(ulong.Parse(x[0], CultureInfo.InvariantCulture), int.Parse(x[1], CultureInfo.InvariantCulture)), biomes, materials, objects, caves, !logged);
+    int jobs = int.Parse(Opt("jobs", "1"), CultureInfo.InvariantCulture);
+    var reps = new Footprint.Report[worlds.Count];
+    Parallel.For(0, worlds.Count, new ParallelOptions { MaxDegreeOfParallelism = jobs }, k => reps[k] = Of(worlds[k]));
     var lines = new List<string>();
-    Footprint.Print(reps, s => { Console.WriteLine(s); lines.Add(s); }, int.Parse(Opt("top", "40"), CultureInfo.InvariantCulture));
+    Footprint.Print(reps, s => { Console.WriteLine(s); lines.Add(s); }, int.Parse(Opt("top", logged ? "0" : "40"), CultureInfo.InvariantCulture));
     if (opts.TryGetValue("out", out var outPath)) File.WriteAllLines(outPath, lines);
-    if (opts.TryGetValue("rows", out var rowsPath)) File.WriteAllLines(rowsPath, reps.SelectMany(r => Footprint.Lines(r).Select(l => $"{r.Size}\t{l}")));
+    var rows = reps.SelectMany(Footprint.Rows).ToList();
+    if (opts.TryGetValue("rows", out var rowsPath)) File.WriteAllLines(rowsPath, rows.Select(r => r.Line));
+    if (!logged) return 0;
+    var (last, old) = FootprintLog.Last(log!);
+    foreach (var s in FootprintLog.Compare(old, rows)) Console.WriteLine(s);
+    var none = reps.SelectMany(r => r.Kinds.Keys).Distinct().Where(k => reps.All(r => r.Kinds.GetValueOrDefault(k) == 0)).Order(StringComparer.Ordinal).ToList();
+    Console.WriteLine($"FOOTPRINT: kinds in none of these worlds: {(none.Count == 0 ? "none" : string.Join(", ", none).Replace("found ", ""))}");
+    string stamp = $"{DateTime.Now:yyyy-MM-dd}-{Opt("label", "now")}";
+    FootprintLog.Append(log!, stamp, rows);
+    Console.WriteLine($"FOOTPRINT: {rows.Count} rows of {string.Join(", ", worlds.Select(x => string.Join(':', x)))} recorded as {stamp}, compared with {(last == "" ? "nothing" : last)}");
     return 0;
 }
 
@@ -95,7 +147,14 @@ int GeologyRun()
         }
         if (opts.TryGetValue("wall", out var wallPose))
         {
-            WallRelief.Print(back, wallPose, Console.WriteLine);
+            WallRelief.Print(back, wallPose, Console.WriteLine, opts.TryGetValue("png", out var wallPng) ? wallPng : null);
+            return 0;
+        }
+        if (opts.TryGetValue("mesh-view", out var viewPose))
+        {
+            float stepM = float.Parse(Opt("step", "1"), CultureInfo.InvariantCulture);
+            ReliefBench.View(back, viewPose, Opt("png", Path.Combine("out", "mesh-view.png")), stepM, float.Parse(Opt("relief-step", Opt("step", "1")), CultureInfo.InvariantCulture), Opt("relief", "1") != "0", Opt("edits", "1") != "0",
+                float.Parse(Opt("radius", "120"), CultureInfo.InvariantCulture), float.Parse(Opt("fov", "60"), CultureInfo.InvariantCulture), float.Parse(Opt("aim", "0"), CultureInfo.InvariantCulture), Console.WriteLine);
             return 0;
         }
         if (opts.TryGetValue("relief-bench", out var benchPose))
@@ -111,19 +170,6 @@ int GeologyRun()
                     Console.WriteLine(FormattableString.Invariant($"shape {e.Shape} kind {e.Kind} x {e.MinX:F0}-{e.MaxX:F0} y {e.MinY:F0}-{e.MaxY:F0} z {e.MinZ:F0}-{e.MaxZ:F0}"));
             return 0;
         }
-        if (opts.ContainsKey("scar-sizes"))
-        {
-            var sides = back.Bake.Ground.Edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve).Select(e => (side: Math.Max(e.MaxX - e.MinX, Math.Max(e.MaxY - e.MinY, e.MaxZ - e.MinZ)), bound: WorldChecks.ScarBound(e))).OrderBy(v => v.side).ToArray();
-            float At(double q) => sides.Length == 0 ? 0f : sides[Math.Min(sides.Length - 1, (int)(q * sides.Length))].side;
-            Console.WriteLine(FormattableString.Invariant($"scars {sides.Length}: over 30 m {sides.Count(v => v.side > 30f)}, over 50 m {sides.Count(v => v.side > 50f)}; p50/p90/p99/p99.9 {At(0.5):F0}/{At(0.9):F0}/{At(0.99):F0}/{At(0.999):F0} m; over bound {sides.Count(v => v.side > v.bound)}"));
-            if (opts.TryGetValue("scar-near", out var near))
-            {
-                var xz = near.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-                foreach (var e in back.Bake.Ground.Edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve && Math.Abs(0.5f * (e.MinX + e.MaxX) - xz[0]) < xz[2] && Math.Abs(0.5f * (e.MinZ + e.MaxZ) - xz[1]) < xz[2]).OrderByDescending(e => Math.Max(e.MaxX - e.MinX, Math.Max(e.MaxY - e.MinY, e.MaxZ - e.MinZ))).Take(6))
-                    Console.WriteLine(FormattableString.Invariant($"  scar at {0.5f * (e.MinX + e.MaxX):F0},{0.5f * (e.MinY + e.MaxY):F0},{0.5f * (e.MinZ + e.MaxZ):F0} box {e.MaxX - e.MinX:F0}x{e.MaxY - e.MinY:F0}x{e.MaxZ - e.MinZ:F0} size {e.Coarse:F1} thin {e.W:F1}"));
-            }
-            return 0;
-        }
         if (opts.TryGetValue("steep-chunks", out var steepArg))
         {
             WallRelief.Steep(back, steepArg, Console.WriteLine);
@@ -134,10 +180,25 @@ int GeologyRun()
             WallRelief.Find(back, avoid, Console.WriteLine);
             return 0;
         }
-        if (opts.TryGetValue("clusters", out var clusterAt))
+        if (opts.TryGetValue("probe", out var probe))
         {
-            WallRelief.Clusters(back, clusterAt, Console.WriteLine);
-            return 0;
+            var p = probe.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            float cm = back.Config.CellMeters;
+            int n = back.Config.Size, x = (int)(p[0] / cm), z = (int)(p[1] / cm), i = z * n + x;
+            float h = back.Height[i];
+            var rm = back.Rock ?? RockMass.Of(back);
+            int b = rm.Strongest(i, h);
+            Console.WriteLine($"probe cell {x},{z} h {h:F1} rock {rm.RockAt(i, h)} formation {rm.FormationAt(i, h)?.Id} body {(b >= 0 ? RockBody.KindNames[back.RockBodies[b].Kind] + " " + back.RockBodies[b].Rock + " hard " + back.RockBodies[b].Hard.ToString("F2", CultureInfo.InvariantCulture) : "none")} hardness {rm.Hardness(i, h):F2}");
+            for (int d = -3; d <= 3; d++) Console.WriteLine($"  h at {d} m below-step: rock {rm.RockAt(i, h - 40f * d)} at {h - 40f * d:F0}");
+        }
+        if (opts.TryGetValue("box", out var box))
+        {
+            var p = box.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            float cm = back.Config.CellMeters;
+            int n = back.Config.Size, x0 = (int)(p[0] / cm), z0 = (int)(p[1] / cm), x1 = (int)(p[2] / cm), z1 = (int)(p[3] / cm);
+            Console.WriteLine($"box {x0} {z0} {x1} {z1} {cm}");
+            for (int z = z0; z <= z1; z++)
+                Console.WriteLine(string.Join(" ", Enumerable.Range(x0, x1 - x0 + 1).Select(x => back.Height[z * n + x].ToString("F1", CultureInfo.InvariantCulture))));
         }
         if (opts.TryGetValue("line", out var line))
         {
@@ -152,127 +213,6 @@ int GeologyRun()
                 hs.Add(back.Height[cz * back.Config.Size + cx].ToString("F1", CultureInfo.InvariantCulture));
             }
             Console.WriteLine($"cell {cm} m: " + string.Join(" ", hs));
-            return 0;
-        }
-        if (opts.ContainsKey("boulders"))
-        {
-            var detail = new TerrainDetail(back);
-            var edits = back.Bake.Ground.Edits;
-            var scars = edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Carve).ToArray();
-            const float bin = 64f;
-            var grid = new Dictionary<(int, int), List<int>>();
-            for (int i = 0; i < scars.Length; i++)
-            {
-                var key = ((int)(scars[i].P / bin), (int)(scars[i].D / bin));
-                if (!grid.TryGetValue(key, out var l)) grid[key] = l = new List<int>();
-                l.Add(i);
-            }
-            var thins = new List<float>();
-            var spans = new List<float>();
-            var above = new List<float>();
-            var rises = new List<float>();
-            var riseShare = new List<float>();
-            var dist = new List<float>();
-            var beyond = new List<float>();
-            var past = new List<float>();
-            float repose = back.Config.ReposeSlope;
-            var per = new Dictionary<int, int>();
-            foreach (var b in edits)
-            {
-                if (b.Shape != FeatureEdit.Block || b.Kind != FeatureEdit.Add) continue;
-                RockSlabs.Shape(b, detail, out float thin, out float span, out float low, out float high, out float rise);
-                rises.Add(rise);
-                riseShare.Add(Math.Clamp(rise / Math.Max(1e-3f, thin), 0f, 2f));
-                float g = detail.Sample(b.P, b.D);
-                thins.Add(thin);
-                spans.Add(span);
-                above.Add(Math.Clamp((high - g) / Math.Max(1e-3f, high - low), 0f, 1f));
-                int best = -1;
-                float bd = float.MaxValue;
-                for (int ring = 0; ring <= 8 && best < 0; ring++)
-                    for (int gx = -ring; gx <= ring; gx++)
-                        for (int gz = -ring; gz <= ring; gz++)
-                        {
-                            if (Math.Max(Math.Abs(gx), Math.Abs(gz)) != ring) continue;
-                            if (!grid.TryGetValue(((int)(b.P / bin) + gx, (int)(b.D / bin) + gz), out var l)) continue;
-                            foreach (int i in l)
-                            {
-                                float dx = scars[i].P - b.P, dz = scars[i].D - b.D, d2 = dx * dx + dz * dz;
-                                if (d2 < bd) { bd = d2; best = i; }
-                            }
-                        }
-                dist.Add(best < 0 ? float.PositiveInfinity : (float)Math.Sqrt(bd));
-                if (best >= 0)
-                {
-                    float len = (float)Math.Sqrt(bd), ux = len > 0f ? (b.P - scars[best].P) / len : 0f, uz = len > 0f ? (b.D - scars[best].D) / len : 0f, foot = len, last = 0f;
-                    for (float t = 0f; t < len; t += 1f)
-                    {
-                        float x = scars[best].P + t * ux, z = scars[best].D + t * uz;
-                        float sx = (detail.Sample(x + 2f, z) - detail.Sample(x - 2f, z)) / 4f, sz = (detail.Sample(x, z + 2f) - detail.Sample(x, z - 2f)) / 4f;
-                        bool steep = sx * sx + sz * sz > repose * repose;
-                        if (!steep && foot >= len) foot = t;
-                        if (steep) last = t;
-                    }
-                    beyond.Add(len - Math.Min(foot, len));
-                    past.Add(len - last);
-                }
-                if (best >= 0) per[best] = per.GetValueOrDefault(best) + 1;
-            }
-            string Q(List<float> v)
-            {
-                var o = v.OrderBy(x => x).ToList();
-                return string.Join(" ", Enumerable.Range(0, 6).Select(k => (Name: "p10 p25 p50 p75 p90 p99".Split(' ')[k], At: (k < 5 ? (k == 0 ? 10 : k * 25 - (k == 4 ? 10 : 0)) : 99) / 100.0)).Select(p => $"{p.Name} {o[(int)(p.At * (o.Count - 1))]:F1}"));
-            }
-            Console.WriteLine($"boulders {thins.Count}, scars {scars.Length}, scars with pieces {per.Count}");
-            Console.WriteLine($"  shortest side m: {Q(thins)}");
-            Console.WriteLine($"  longest span m: {Q(spans)}");
-            Console.WriteLine($"  share of height above ground: {Q(above)}");
-            Console.WriteLine($"  top above local ground m: {Q(rises)}");
-            Console.WriteLine($"  top above local ground over shortest side: {Q(riseShare)}");
-            Console.WriteLine($"  distance to nearest scar m: {Q(dist)}");
-            Console.WriteLine($"  beyond first gentle ground m: {Q(beyond)}");
-            Console.WriteLine($"  beyond last steep ground m: {Q(past)}");
-            Console.WriteLine($"  pieces per scar with pieces: {Q(per.Values.Select(v => (float)v).ToList())}");
-            Console.WriteLine($"  longest span over 4 m: {spans.Count(v => v > 4f)}, over 8 m: {spans.Count(v => v > 8f)}");
-            if (opts.TryGetValue("focus", out var scarAt))
-            {
-                var sp = scarAt.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray();
-                foreach (var sc in scars.Where(e => (e.P - sp[0]) * (e.P - sp[0]) + (e.D - sp[1]) * (e.D - sp[1]) < 150f * 150f).OrderByDescending(e => e.W).Take(3))
-                {
-                    float gx = detail.Sample(sc.P + 4f, sc.D) - detail.Sample(sc.P - 4f, sc.D), gz = detail.Sample(sc.P, sc.D + 4f) - detail.Sample(sc.P, sc.D - 4f), gl = MathF.Sqrt(gx * gx + gz * gz);
-                    if (!(gl > 0f)) continue;
-                    float cx = sc.P - 40f * gx / gl, cz = sc.D - 40f * gz / gl, cy = Math.Max(sc.T, detail.Sample(cx, cz) + 2.5f);
-                    float dx = sc.P - cx, dy = sc.T - cy, dz = sc.D - cz, dl = MathF.Sqrt(dx * dx + dy * dy + dz * dz), yaw = MathF.Atan2(dx, dz), pitch = -MathF.Asin(dy / dl);
-                    Console.WriteLine($"  scar thin {sc.W:F1} R {sc.R:F2} F {sc.F:F2} at {sc.P:F0},{sc.T:F0},{sc.D:F0}: {cx:F0} {cy:F0} {cz:F0} {MathF.Cos(yaw / 2) * MathF.Sin(pitch / 2):F5} {MathF.Sin(yaw / 2) * MathF.Cos(pitch / 2):F5} {-MathF.Sin(yaw / 2) * MathF.Sin(pitch / 2):F5} {MathF.Cos(yaw / 2) * MathF.Cos(pitch / 2):F5}");
-                }
-            }
-            var fields = edits.Where(e => e.Shape == FeatureEdit.Block && e.Kind == FeatureEdit.Add).GroupBy(e => ((int)(e.P / 40f), (int)(e.D / 40f))).OrderByDescending(g => g.Count()).ToList();
-            var shown = new List<(float X, float Z)>();
-            foreach (var f in fields)
-            {
-                if (shown.Count >= 8) break;
-                float fx = f.Average(e => e.P), fz = f.Average(e => e.D);
-                if (opts.TryGetValue("focus", out var focus) && focus.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray() is var fp && (fp[0] - fx) * (fp[0] - fx) + (fp[1] - fz) * (fp[1] - fz) > 150f * 150f) continue;
-                if (shown.Any(p => (p.X - fx) * (p.X - fx) + (p.Z - fz) * (p.Z - fz) < 300f * 300f)) continue;
-                float gx = detail.Sample(fx + 2f, fz) - detail.Sample(fx - 2f, fz), gz = detail.Sample(fx, fz + 2f) - detail.Sample(fx, fz - 2f), gl = MathF.Sqrt(gx * gx + gz * gz);
-                if (!(gl > 0f)) continue;
-                float Slope(float x, float z) => MathF.Sqrt(MathF.Pow(detail.Sample(x + 2f, z) - detail.Sample(x - 2f, z), 2) + MathF.Pow(detail.Sample(x, z + 2f) - detail.Sample(x, z - 2f), 2)) / 4f;
-                float cx = 0f, cz = 0f, slope = float.MaxValue;
-                for (float far = 20f; far <= 60f; far += 5f)
-                    for (int turn = -2; turn <= 2; turn++)
-                    {
-                        float ux = gx / gl + 0.3f * turn * gz / gl, uz = gz / gl - 0.3f * turn * gx / gl, ul = MathF.Sqrt(ux * ux + uz * uz), x = fx - far * ux / ul, z = fz - far * uz / ul, sl = Slope(x, z);
-                        if (sl < slope) { slope = sl; cx = x; cz = z; }
-                    }
-                float cy = detail.Sample(cx, cz) + 2.5f, ty = detail.Sample(fx, fz) + 1f;
-                if (opts.TryGetValue("sun", out var sun) && sun.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray() is var sv && ((cx - fx) * sv[0] + (cz - fz) * sv[1]) / MathF.Sqrt((cx - fx) * (cx - fx) + (cz - fz) * (cz - fz)) < 0.5f) continue;
-                if (opts.TryGetValue("below", out var below) && ty > float.Parse(below, CultureInfo.InvariantCulture)) continue;
-                float dx = fx - cx, dy = ty - cy, dz = fz - cz, dl = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
-                float yaw = MathF.Atan2(dx, dz), pitch = -MathF.Asin(dy / dl);
-                float qx = MathF.Cos(yaw / 2) * MathF.Sin(pitch / 2), qy = MathF.Sin(yaw / 2) * MathF.Cos(pitch / 2), qz = -MathF.Sin(yaw / 2) * MathF.Sin(pitch / 2), qw = MathF.Cos(yaw / 2) * MathF.Cos(pitch / 2);
-                Console.WriteLine($"  field {f.Count()} pieces at {fx:F0},{fz:F0}; camera slope {slope:F2}: {cx:F0} {cy:F0} {cz:F0} {qx:F5} {qy:F5} {qz:F5} {qw:F5}");
-                shown.Add((fx, fz));
-            }
             return 0;
         }
         if (opts.TryGetValue("walls", out var wallArg))
@@ -301,9 +241,6 @@ int GeologyRun()
             Console.WriteLine($"edits within {r:F0} m of {pt}: {near.Count}");
             foreach (var g in near.GroupBy(e => (e.Kind, e.Shape)).OrderBy(g => g.Key.Shape))
                 Console.WriteLine($"  kind {g.Key.Kind} shape {g.Key.Shape}: {g.Count()}, y {g.Min(e => Math.Min(e.Ay, e.By)):F0}..{g.Max(e => Math.Max(e.Ay, e.By)):F0}, extent {g.Max(e => Math.Max(Math.Abs(e.Bx - e.Ax), Math.Abs(e.Bz - e.Az))):F0} m");
-            if (opts.ContainsKey("falls"))
-                foreach (var f in near.Where(e => e.Shape == FeatureEdit.Fall).Take(8))
-                    Console.WriteLine($"  fall at {f.Ax:F0},{f.Ay:F0},{f.Az:F0}");
         }
         return 0;
     }
@@ -318,7 +255,7 @@ int GeologyRun()
 int SectionsRun()
 {
     ulong seed = ulong.Parse(Opt("seed", "16"), CultureInfo.InvariantCulture);
-    var sizes = Opt("sizes", "512,1024,2048").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+    var sizes = Opt("sizes", $"512,1024,{WorldConfig.GameSize}").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
     var dir = Opt("out", Path.Combine("out", "sections", $"seed{seed}"));
     Directory.CreateDirectory(dir);
     var worlds = new GeneratedWorld[sizes.Length];
@@ -341,7 +278,7 @@ int SectionsRun()
     return 0;
 }
 
-int Gen()
+Checked Gen()
 {
     var c = Config(ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
     WorldSketch? sketch = null;
@@ -383,14 +320,24 @@ int Gen()
     WriteFloats(Path.Combine(dir, "uplift.f32"), w.Sketch.Uplift);
     var m = Metrics(w, biomes, ms, violations);
     File.WriteAllText(Path.Combine(dir, "metrics.json"), JsonSerializer.Serialize(m, json));
-    Console.WriteLine($"seed {c.Seed}: {ms} ms, {m["lakes"]} lakes, {m["riverSegments"]} river reaches, {m["deltas"]} deltas ({m["distributaries"]} distributaries), {m["riverKm"]} km of river, peak {m["peakM"]} m, {violations.Count} violations -> {dir}");
-    foreach (var v in violations.Take(10)) Console.WriteLine("  " + v);
-    return violations.Count == 0 ? 0 : 1;
+    return new("gen", c.Size, true, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed}: {ms} ms, {m["lakes"]} lakes, {m["riverSegments"]} river reaches, {m["deltas"]} deltas ({m["distributaries"]} distributaries), {m["riverKm"]} km of river, peak {m["peakM"]} m, {{violations}} -> {dir}");
 }
 
-int Bake()
+int ThreadTraceRun()
 {
-    var c = Config(ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
+    if (!OperatingSystem.IsWindows() || !opts.TryGetValue("log", out var log))
+    {
+        CliArgs.TryParse(["thread-trace", "--help"], Console.WriteLine, out _, out _);
+        return 2;
+    }
+    return ThreadTrace.Run(log, Opt("name", "Stabby"), int.Parse(Opt("id", "0"), CultureInfo.InvariantCulture), double.Parse(Opt("minutes", "5"), CultureInfo.InvariantCulture));
+}
+
+Checked Bake()
+{
+    ulong seed = ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture);
+    bool cliffs = opts.TryGetValue("cliffs", out var cliffM);
+    var c = cliffs ? CliffWorld.Config(seed, float.Parse(cliffM!, CultureInfo.InvariantCulture)) : Config(seed, int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
     float density = float.Parse(Opt("density", "1"), CultureInfo.InvariantCulture);
     objects.ScaleDensity(density);
     var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}{(density == 1f ? "" : "-d" + density.ToString("0.###", CultureInfo.InvariantCulture))}.stabbymap"));
@@ -400,7 +347,7 @@ int Bake()
     var held = new List<string>();
     long last = 0;
     GeneratedWorld w = null!;
-    var cost = ErosionCost.Measure(() => w = WorldGenerator.Generate(c, biomes, materials, sketch, s =>
+    var cost = ErosionCost.Measure(() => w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s =>
     {
         long t = sw.ElapsedMilliseconds;
         stages.Add($"{s} {t - last}");
@@ -412,6 +359,7 @@ int Bake()
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
     Console.WriteLine("stage MB held/peak: " + string.Join(", ", held));
     foreach (var line in Ledger.Costs(cost)) Console.WriteLine(line);
+    if (cliffs) Console.WriteLine($"cliff world {c.Size} cells of {c.CellMeters} m built in {genMs} ms\nSTABBY_CLIFF_POSES=" + CliffWorld.Poses());
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();
@@ -435,19 +383,29 @@ int Bake()
     violations.AddRange(WorldChecks.Run(played, ground.Edits, ground.Caves, ground.Discoveries, ground.Roads).Select(v => "baked: " + v));
     long checkMs = sw.ElapsedMilliseconds;
     sw.Restart();
-    var srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src", "Stabby.World");
-    var meshPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!, MeshBake.FileName);
-    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(srcDir, "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
-    File.WriteAllBytes(meshPath, meshBytes);
+    string srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src"), outDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(Path.Combine(srcDir, "Stabby.World"), "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
+    File.WriteAllBytes(Path.Combine(outDir, MeshBake.FileName), meshBytes);
     long meshMs = sw.ElapsedMilliseconds;
+    sw.Restart();
+    var textures = SurfaceTextures.All(materials);
+    var pixels = textures.Select(SurfaceTextures.Compute).ToList();
+    long fillMs = sw.ElapsedMilliseconds;
+    var texturePath = Path.Combine(outDir, SurfaceTextures.FileName);
+    ulong textureCode = SurfaceTextures.CodeKey(f => File.ReadAllBytes(Path.Combine(srcDir, f))), textureContent = WorldFile.ContentHash(files[1]);
+    using (var s = File.Create(texturePath)) SurfaceTextures.Write(s, textureCode, textureContent, textures, i => () => pixels[i]);
+    var stored = textures.Select(t => new uint[t.Length]).ToList();
+    sw.Restart();
+    bool same;
+    using (var s = File.OpenRead(texturePath)) same = SurfaceTextures.Read(s, textureCode, textureContent, textures, i => () => stored[i]);
+    long textureMs = sw.ElapsedMilliseconds;
+    same &= pixels.Zip(stored).All(p => p.First.AsSpan().SequenceEqual(p.Second));
     sw.Restart();
     var back = WorldFile.Read(File.ReadAllBytes(path), biomes, materials);
     long readMs = sw.ElapsedMilliseconds;
-    bool same = back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
+    same &= back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
-    Console.WriteLine($"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, baked world checked in {checkMs} ms, {violations.Count} violations -> {path}");
-    foreach (var v in violations.Take(10)) Console.WriteLine("  " + v);
-    return same && violations.Count == 0 ? 0 : 1;
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
 }
 
 void Poi(GeneratedWorld w, string path, int scale)
@@ -529,16 +487,15 @@ static void WriteFloats(string path, float[] v)
     File.WriteAllBytes(path, b);
 }
 
-int Sweep()
+Checked? Sweep()
 {
     string[] order = { "sketch", "erosion", "climate", "hydrology", "biomes", "checks" };
     ulong from = ulong.Parse(Opt("from", "1"), CultureInfo.InvariantCulture);
     int count = int.Parse(Opt("count", "100"), CultureInfo.InvariantCulture), size = int.Parse(Opt("size", "256"), CultureInfo.InvariantCulture);
     var seedList = Opt("seeds", "") is { Length: > 0 } sl ? sl.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(x => ulong.Parse(x, CultureInfo.InvariantCulture)).ToArray() : Enumerable.Range(0, count).Select(k => from + (ulong)k).ToArray();
     count = seedList.Length;
-    var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
     var times = new System.Collections.Concurrent.ConcurrentBag<(long, ulong, string)>();
-    var stages = new System.Collections.Concurrent.ConcurrentBag<(string, double, long)>();
+    var stages = new System.Collections.Concurrent.ConcurrentBag<(string, double, long, double)>();
     var checkTimes = new System.Collections.Concurrent.ConcurrentBag<long>();
     var perSeed = new System.Collections.Concurrent.ConcurrentDictionary<ulong, List<string>>();
     var par = new ParallelOptions { MaxDegreeOfParallelism = int.Parse(Opt("jobs", Environment.ProcessorCount.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture) };
@@ -548,12 +505,13 @@ int Sweep()
     if (groups != null)
     {
         var unknown = groups.Where(g => !WorldChecks.Groups.Contains(g)).ToArray();
-        if (unknown.Length > 0) { Console.WriteLine($"unknown check groups: {string.Join(",", unknown)} (known: {string.Join(",", WorldChecks.Groups)})"); return 2; }
+        if (unknown.Length > 0) { Console.WriteLine($"unknown check groups: {string.Join(",", unknown)} (known: {string.Join(",", WorldChecks.Groups)})"); return null; }
         groups.Add("core");
     }
-    var groupTimes = new System.Collections.Concurrent.ConcurrentBag<(string, double, ulong)>();
+    var groupTimes = new System.Collections.Concurrent.ConcurrentBag<(string, double, ulong, double)>();
     var tallies = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
     var unlinked = new System.Collections.Concurrent.ConcurrentBag<ulong>();
+    var holds = new System.Collections.Concurrent.ConcurrentBag<string>();
     bool cacheable = checks && !decoded && Opt("rain", "0") == "0" && Opt("plates", "1") != "0" && Opt("cache", "1") != "0";
     bool ledgered = checks && (groups == null || groups.Contains("erosion")), places = WorldChecks.Places(groups, creatures != null);
     int rockHits = 0, groundHits = 0;
@@ -567,6 +525,11 @@ int Sweep()
             Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.Normal;
         });
     }
+    static string Processor(IEnumerable<double> each)
+    {
+        var ms = each.Order().ToArray();
+        return $"processor median {ms[ms.Length / 2],8:F1} ms, max {ms[^1],8:F1} ms";
+    }
     static void Store(GeneratedWorld w, string name, CacheStage stage, params object[] rest)
     {
         var ledger = w.Ledger;
@@ -578,14 +541,15 @@ int Sweep()
     {
         var c = Config(seedList[k], size);
         var sw = Stopwatch.StartNew();
-        double last = 0;
+        var meter = CpuMeter.Current = new();
+        double last = 0, spun = 0;
         long bytes = GC.GetAllocatedBytesForCurrentThread();
         void Mark(string name)
         {
-            double now = sw.Elapsed.TotalMilliseconds;
+            double now = sw.Elapsed.TotalMilliseconds, cpu = 1000 * meter.Seconds;
             long b = GC.GetAllocatedBytesForCurrentThread();
-            stages.Add((name, now - last, b - bytes));
-            (last, bytes) = (now, b);
+            stages.Add((name, now - last, b - bytes, cpu - spun));
+            (last, bytes, spun) = (now, b, cpu);
         }
         var mine = new List<(string, double)>();
         void Note(string name) { double before = last; Mark(name); mine.Add((name, last - before)); }
@@ -620,46 +584,64 @@ int Sweep()
             genMs = sw.ElapsedMilliseconds;
         }
         if (!checks) return;
-        var spent = new Dictionary<string, double>();
+        var spent = new Dictionary<string, (double Wall, double Cpu)>();
+        (string? Group, double Wall, double Cpu) at = default;
+        void Enter(string? g)
+        {
+            double wall = sw.Elapsed.TotalMilliseconds, cpu = 1000 * meter.Seconds;
+            if (at.Group != null)
+            {
+                var was = spent.GetValueOrDefault(at.Group);
+                spent[at.Group] = (was.Wall + wall - at.Wall, was.Cpu + cpu - at.Cpu);
+            }
+            at = (g, wall, cpu);
+        }
         var counts = new Dictionary<string, int>();
-        var found = WorldChecks.Run(w, groups, spent, creatures, counts, detail, rock);
+        var found = WorldChecks.Run(w, groups, Enter, creatures, counts, detail, rock);
+        if (opts.ContainsKey("holds") && (detail ?? new TerrainDetail(w)).HasDunes) counts[WorldChecks.FoundKey + "dunes"] = 1;
+        if (opts.ContainsKey("holds")) holds.Add($"{c.Seed}:{size}\t{string.Join(", ", counts.Where(f => f.Value > 0 && f.Key.StartsWith(WorldChecks.FoundKey, StringComparison.Ordinal)).Select(f => f.Key[WorldChecks.FoundKey.Length..]).Order())}");
         foreach (var kv in counts) tallies.AddOrUpdate(kv.Key, kv.Value, (_, v) => v + kv.Value);
         if (counts.TryGetValue("mines", out int mn) && mn > counts["mines linked"] + counts["mines cut off"]) unlinked.Add(c.Seed);
-        foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value, c.Seed));
-        foreach (var v in found) failures.Add($"seed {c.Seed} size {size}: {v}");
+        foreach (var kv in spent) groupTimes.Add((kv.Key, kv.Value.Wall, c.Seed, kv.Value.Cpu));
         perSeed[c.Seed] = found;
         Mark("checks");
         checkTimes.Add(sw.ElapsedMilliseconds - genMs);
     })).Wait();
+    if (opts.TryGetValue("holds", out var holdsPath)) File.WriteAllLines(holdsPath, holds.Order(StringComparer.Ordinal));
     var t = times.OrderBy(x => x.Item1).ToArray();
     var ct = checkTimes.OrderBy(x => x).ToArray();
     string checkPart = ct.Length > 0 ? $", checks median {ct[ct.Length / 2]} ms, max {ct[^1]} ms" : "";
-    Console.WriteLine($"{count} seeds at {size}x{size}: median {t[t.Length / 2].Item1} ms, max {t[^1].Item1} ms (seed {t[^1].Item2}: {t[^1].Item3}){checkPart}, {failures.Count} violations{(cacheable ? $", world cache: {rockHits} rock and {groundHits} ground loads" : "")}");
+    string summary = $"{count} seeds at {size}x{size}: median {t[t.Length / 2].Item1} ms, max {t[^1].Item1} ms (seed {t[^1].Item2}: {t[^1].Item3}){checkPart}, {{violations}}{(cacheable ? $", world cache: {rockHits} rock and {groundHits} ground loads" : "")}";
     foreach (var g in stages.GroupBy(s => s.Item1).OrderBy(g => Array.IndexOf(order, g.Key)))
     {
         var ms = g.Select(s => s.Item2).OrderBy(x => x).ToArray();
-        Console.WriteLine($"  {g.Key,-10} median {ms[ms.Length / 2],7:F1} ms, max {ms[^1],7:F1} ms, {g.Average(s => s.Item3) / 1048576,7:F1} MB allocated");
+        Console.WriteLine($"  {g.Key,-10} median {ms[ms.Length / 2],7:F1} ms, max {ms[^1],7:F1} ms, {g.Average(s => s.Item3) / 1048576,7:F1} MB allocated, {Processor(g.Select(s => s.Item4))}");
     }
     if (checks) Console.WriteLine($"  check groups: {(groups == null ? "all" : string.Join(",", WorldChecks.Groups.Where(groups.Contains)))}");
     foreach (var g in groupTimes.GroupBy(s => s.Item1).OrderBy(g => g.Key == "features" ? -1 : Array.IndexOf(WorldChecks.Groups, g.Key)))
     {
         var ms = g.OrderBy(s => s.Item2).ToArray();
-        Console.WriteLine($"    {g.Key,-10} median {ms[ms.Length / 2].Item2,8:F1} ms, max {ms[^1].Item2,8:F1} ms (seed {ms[^1].Item3})");
+        Console.WriteLine($"    {g.Key,-10} median {ms[ms.Length / 2].Item2,8:F1} ms, max {ms[^1].Item2,8:F1} ms (seed {ms[^1].Item3}), {Processor(g.Select(s => s.Item4))}");
     }
     if (tallies.TryGetValue("mines", out int mines)) Console.WriteLine($"  mines: {tallies["mines linked"]}/{mines} linked to the road net, {tallies["mines cut off"]} cut off by water{(unlinked.IsEmpty ? "" : $", unlinked on dry land in seeds {string.Join(",", unlinked.OrderBy(x => x))}")}");
     if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {tallies["towns shaped by terrain"]}/{townCount} towns shaped by terrain, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns part walled")} partial, {tallies.GetValueOrDefault("towns unwalled")} none");
     if (tallies.TryGetValue("lighthouse towns", out int lightTowns)) Console.WriteLine($"  landmarks: {tallies["lighthouses"]}/{lightTowns} lighthouse towns lit on the shore");
+    var features = tallies.Where(f => f.Key.StartsWith(WorldChecks.FoundKey, StringComparison.Ordinal)).Select(f => (Name: f.Key[WorldChecks.FoundKey.Length..], Seeds: f.Value)).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
+    if (features.Length > 0)
+    {
+        Console.WriteLine($"  features found in N of {count} seeds: {string.Join(", ", features.Where(f => f.Seeds > 0).Select(f => $"{f.Name} {f.Seeds}"))}");
+        if (features.Any(f => f.Seeds == 0)) Console.WriteLine($"  WARN features found in none of {count} seeds: {string.Join(", ", features.Where(f => f.Seeds == 0).Select(f => f.Name))}");
+    }
     Console.WriteLine($"  fallbacks: {string.Join(", ", Enumerable.Range(0, Fallbacks.FallbackKinds).Select(k => $"{Fallbacks.Names[k]} {Fallbacks.Get(k)}"))}");
     WorkReport.Print(tallies, seedList, size, Opt("work-baseline", ""), Opt("work-out", ""), Opt("work-sets", ""));
-    foreach (var f in failures.OrderBy(x => x).Take(30)) Console.WriteLine("  " + f);
     var list = Opt("violations", "");
     if (list != "") File.WriteAllLines(list, perSeed.OrderBy(p => p.Key).SelectMany(p => p.Value.Select(v => $"seed {p.Key}: {v}")));
-    return failures.IsEmpty ? 0 : 1;
+    return new("sweep", size, true, groups == null, 30, new(perSeed), summary);
 }
 
 Dictionary<string, object> Metrics(GeneratedWorld w, List<BiomeDef> defs, long ms, List<string> violations)
 {
-    int n = w.Config.Size, land = w.Sea.Count(s => !s);
+    int n = w.Config.Size, land = w.Sea.Dense().Count(s => !s);
     float riverKm = w.Water.Rivers.Sum(r => (r.Cells.Count - 1) * w.Config.CellMeters) / 1000f;
     var shares = new Dictionary<string, float>();
     foreach (var d in defs) shares[d.Id] = 0;
@@ -716,17 +698,12 @@ void Errors(GeneratedWorld g, GeneratedWorld d)
     Field("rain mm", g.Climate.PrecipitationMm.Nodes, d.Climate.PrecipitationMm.Nodes, false);
     Exact("biome", g.Biome.Nodes, d.Biome.Nodes);
     Exact("lake id", Enumerable.Range(0, cells).Select(g.Water.Lake).ToArray(), Enumerable.Range(0, cells).Select(d.Water.Lake).ToArray());
-    Exact("sea", g.Sea, d.Sea);
+    Exact("sea", g.Sea.Dense(), d.Sea.Dense());
     Exact("river", Enumerable.Range(0, cells).Select(g.Water.River).ToArray(), Enumerable.Range(0, cells).Select(d.Water.River).ToArray());
 }
 
 string Opt(string key, string fallback) => opts.TryGetValue(key, out var v) ? v : fallback;
 
-static Dictionary<string, string> ParseArgs(string[] a)
-{
-    var d = new Dictionary<string, string>();
-    for (int i = 0; i + 1 < a.Length; i += 2) d[a[i].TrimStart('-')] = a[i + 1];
-    return d;
-}
-
 static void Save(string path, (int w, int h, uint[] px) img) => Png.Write(path, img.w, img.h, img.px);
+
+sealed record Checked(string Command, int Size, bool Sound, bool AllGroups, int Show, Dictionary<ulong, List<string>> Found, string Summary);

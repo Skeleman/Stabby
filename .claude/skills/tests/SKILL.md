@@ -46,8 +46,10 @@ Rules:
   worlds; copy the file it names. `STABBY_TEST_PREFETCH=1` builds the listed
   cold worlds up front; it is off by default.
 - Never search seeds for a feature. Test a rule by calling its deciding code
-  on hand-built input; when a test needs a feature only the pipeline makes,
-  add a `Want` (feature test, size) to `TestSeeds` and read its world with
+  on hand-built input; a feature only the pipeline makes comes from a box or a
+  small world (see Adding a case). A seed is only for a fact about what
+  generation makes by itself, with the reason in the commit message: add a
+  `Want` (feature test, size) to `TestSeeds` and read its world with
   `TestSeeds.Pin`; never hard-code a seed. Seeds resolve themselves:
   `seed-pins.txt` holds the first hit per Want for the current
   `GeneratorVersion`. Tests never scan: a stale or missing pin fails with a
@@ -82,6 +84,16 @@ Rules:
 - No `System.Random`, wall clock or file order dependence in tests.
 - Keep the suite under about a minute; a slow test is a bug.
 
+## Adding a case
+
+Extend an existing test with the same setup first: another assert, `InlineData`
+row or entry in its loop. Add a test method only when the case needs a different
+setup or area tag, and give the reason in the commit message. Its world is the
+first of these that can show the case: a `Sandbox` box (one shaped tile), a
+`Mini` world (a small island from an authored sketch; `Mini.With` names what the
+test needs and tries its four seeds), then a seed.
+A branch folds its own tests before it merges and reports its net count.
+
 ## Scope
 
 A test builds only what it asserts. Place solids only when it checks solids,
@@ -95,6 +107,7 @@ at merge.
 
 Every test has a budget (CLAUDE.md rule 14): 10 s, or the ceiling its line in
 `tools/scripts/time-budget.txt` gives (`test Class.Method seconds reason`).
+Processor time counts, or wall time without waits where that is smaller.
 Sweep check groups have a per-seed median and max in ms there too
 (`sweep size group median max reason`). `check.sh` runs `budget.sh`: a SLOW
 line (name, time, budget) at 1.5x a budget (unlisted tests: over 10 s) is

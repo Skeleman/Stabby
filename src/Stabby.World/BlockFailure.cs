@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -49,9 +48,9 @@ namespace Stabby.World
         int[] stamp;
         int mark, footX, footY;
 
-        public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope, bool[] pad, float[] crack)
+        public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope, bool[] pad, float[] crack = null)
         {
-            this.crack = crack;
+            this.crack = crack ?? new float[c.Size * c.Size];
             this.c = c; this.rock = rock; this.sea = sea; this.slope = slope; this.pad = pad;
             n = c.Size;
             bool parents = Blocks.Clusters(c.CellMeters);
@@ -60,9 +59,9 @@ namespace Stabby.World
             if (parents)
             {
                 up = new int[rock.Blocks.Count(false)];
-                Parallel.For(0, up.Length, k => up[k] = rock.Blocks.Parent(k));
+                Workers.For(0, up.Length, k => up[k] = rock.Blocks.Parent(k));
             }
-            Parallel.For(0, n * n, i => label[i] = up == null ? rock.Block(i) : up[rock.Block(i)]);
+            Workers.For(0, n * n, i => label[i] = up == null ? rock.Block(i) : up[rock.Block(i)]);
             start = new int[count + 1];
             for (int i = 0; i < n * n; i++) if (!sea[i]) start[label[i] + 1]++;
             for (int b = 0; b < count; b++) start[b + 1] += start[b];
@@ -99,7 +98,7 @@ namespace Stabby.World
                 return;
             }
             var d = WorldSketch.CoastDistance(n, sea, true, shore);
-            Parallel.For(0, count, b =>
+            Workers.For(0, count, b =>
             {
                 float least = float.MaxValue;
                 for (int k = start[b]; k < start[b + 1]; k++) if (!sea[cells[k]]) least = Math.Min(least, d[cells[k]]);
@@ -107,11 +106,11 @@ namespace Stabby.World
             });
         }
 
-        public void Edges(float[] h)
+        public void Edges(float[] h, bool[] sand = null)
         {
             var from = (float[])h.Clone();
             var raise = new float[n * n];
-            Parallel.For(1, n - 1, y =>
+            Workers.For(1, n - 1, y =>
             {
                 var sum = new float[9]; var num = new int[9]; var lab = new int[9]; var midX = new float[9]; var midY = new float[9];
                 for (int x = 1; x < n - 1; x++)
@@ -119,7 +118,7 @@ namespace Stabby.World
                     int i = y * n + x, kinds = 0;
                     bool wash = false, shore = sea[i];
                     for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; shore |= sea[j]; }
-                    if (sea[i] && wash) continue;
+                    if (sea[i] && wash || sand != null && sand[i]) continue;
                     float lo = float.MaxValue, hi = float.MinValue;
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
@@ -198,7 +197,7 @@ namespace Stabby.World
 
         public void Faces(float[] face)
         {
-            Parallel.For(1, n - 1, y =>
+            Workers.For(1, n - 1, y =>
             {
                 for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
                 {
@@ -235,15 +234,24 @@ namespace Stabby.World
             Array.Copy(sea, was, sea.Length);
             if (moved)
             {
-                Parallel.Invoke(() => WorldSketch.CoastDistance(n, sea, true, shore), () => Shelf(h));
+                Workers.Invoke(() => WorldSketch.CoastDistance(n, sea, true, shore), () => Shelf(h));
                 moved = false;
             }
             Array.Clear(spill, 0, count);
-            Parallel.For(0, count, b => Wave(b, h, sed, step));
+            Workers.For(0, count, b => Wave(b, h, sed, step));
             Floor(h, sed);
         }
 
-        float WaveBase(float d) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-d * c.CellMeters / c.WaveBaseMeters));
+        public void Shift() => moved = true;
+
+        public void Shed(ShoreDrift drift)
+        {
+            for (int b = 0; b < count; b++) if (spill[b] > 0) drift.Supply(front[b], ShoreDrift.CliffSand * spill[b] * c.CellMeters * c.CellMeters, Sediment.GravelGrade);
+        }
+
+        internal float WaveDepth(float metres) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-metres / c.WaveBaseMeters));
+
+        float WaveBase(float d) => WaveDepth(d * c.CellMeters);
 
         float SandRest(float d)
         {
@@ -283,18 +291,32 @@ namespace Stabby.World
         {
             Array.Clear(carry, 0, carry.Length);
             for (int b = 0; b < count; b++) if (spill[b] > 0) carry[front[b]] += ShelfSandShare * spill[b];
-            Parallel.For(0, shelf, k =>
+            Array.Clear(dep, 0, dep.Length);
+            Workers.For(0, shelf, k =>
             {
                 int i = order[k];
-                float to = WaveBase(off[i]);
-                if (h[i] <= to) return;
-                float cut = Math.Min(h[i] - to, c.FloorWearM * RockMass.Erodible(rock.Sound(i, h[i])));
+                if (h[i] > WaveBase(off[i])) dep[i] = c.FloorWearM * RockMass.Erodible(rock.Sound(i, h[i]));
+            });
+            Workers.For(0, shelf, k =>
+            {
+                int i = order[k];
+                if (dep[i] <= 0) return;
+                float rate = 4 * dep[i], all = 4;
+                for (int d = 0; d < 8; d++)
+                {
+                    float near = dep[i + Grid.DY[d] * n + Grid.DX[d]];
+                    if (near <= 0) continue;
+                    int share = d % 2 == 0 ? 2 : 1;
+                    rate += share * near;
+                    all += share;
+                }
+                float cut = Math.Min(h[i] - WaveBase(off[i]), rate / all);
                 sed?.Strip(i, cut);
                 h[i] -= cut;
                 carry[i] += ShelfSandShare * cut;
             });
             var room = dep;
-            Parallel.For(0, shelf, k => room[order[k]] = SandRest(off[order[k]]) - h[order[k]]);
+            Workers.For(0, shelf, k => room[order[k]] = SandRest(off[order[k]]) - h[order[k]]);
             for (int k = 0; k < shelf; k++)
             {
                 int i = order[k];
@@ -332,7 +354,7 @@ namespace Stabby.World
                     if (sea[j] && off[j] > off[i]) carry[j] += sand * (off[j] - off[i]) / fall;
                 }
             }
-            Parallel.For(0, shelf, k =>
+            Workers.For(0, shelf, k =>
             {
                 int i = order[k];
                 float got = SandRest(off[i]) - h[i] - room[i];
@@ -474,7 +496,7 @@ namespace Stabby.World
         public double Pass(float[] h, float[] src, float[] q, float[] power, int step, bool first, float[] flux, float[] fall, Sediment sed, float[] plucked = null)
         {
             Array.Copy(h, src, h.Length);
-            Parallel.For(0, count, b => fell[b] = (Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed)) + Take(b, plucked));
+            Workers.For(0, count, b => fell[b] = (Heap[b] ? 0 : Try(b, h, src, q, power, step, first, sed)) + Take(b, plucked));
             double lost = 0;
             HeldM3 = 0;
             long began = Stopwatch.GetTimestamp();
@@ -497,7 +519,7 @@ namespace Stabby.World
         {
             if (up != null) return 0;
             var rows = new List<(float Drop, int At)>[n];
-            Parallel.For(1, n - 1, y =>
+            Workers.For(1, n - 1, y =>
             {
                 List<(float, int)> row = null;
                 for (int i = y * n + 1; i < y * n + n - 1; i++)
@@ -616,7 +638,7 @@ namespace Stabby.World
 
         public void Share(float[] hard, float[] h)
         {
-            Parallel.For(0, count, b =>
+            Workers.For(0, count, b =>
             {
                 int a = start[b], e = start[b + 1];
                 float sum = 0, sound = 0;
@@ -638,7 +660,7 @@ namespace Stabby.World
         {
             Array.Copy(h, src, h.Length);
             float area = c.CellMeters * c.CellMeters, m2 = c.ErosionRainMm / 1000f, bed = StreamM2;
-            Parallel.For(0, count, b =>
+            Workers.For(0, count, b =>
             {
                 int a = start[b], e = start[b + 1];
                 if (a == e || sea[cells[a]] || Heap[b]) return;
@@ -834,7 +856,7 @@ namespace Stabby.World
             return list.ToArray();
         }
 
-        public void Standing(float[] h, float least, out int[] at, out float[] depth)
+        public void Standing(float[] h, float least, bool[] sand, out int[] at, out float[] depth)
         {
             var found = new List<(int Cell, float Cut)>();
             for (int b = 0; b < count; b++)
@@ -847,10 +869,10 @@ namespace Stabby.World
                     {
                         int x = i % n + Grid.DX[d], y = i / n + Grid.DY[d];
                         if (x < 0 || y < 0 || x >= n || y >= n) continue;
-                        bool wet = sea[y * n + x];
+                        bool front = sea[y * n + x] || sand != null && sand[y * n + x] && !sand[i];
                         float fall = (h[i] - Level(h, y * n + x)) / Grid.Dist[d];
                         if (fall > steepest) { steepest = fall; lip = i; }
-                        if (wet && (d & 1) == 0 && fall > highest) { highest = fall; shore = i; }
+                        if (front && (d & 1) == 0 && fall > highest) { highest = fall; shore = i; }
                     }
                 if (shore >= 0 && Notch[b] >= least) found.Add((shore, -Notch[b]));
                 if (lip >= 0 && cut[b] >= least) found.Add((lip, cut[b]));

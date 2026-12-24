@@ -8,7 +8,7 @@ public class TownWorksTests
     [Fact]
     public void RiverTownsGetAMillAndCoastTownsAQuay()
     {
-        var pin = TestSeeds.Pin(TestSeeds.RiverAndCoastTown);
+        var pin = Mini.Main.With("a river town and a coast town", p => p.Field.TownPlans().Any(t => t.Resource == TownPlan.River) && p.Field.TownPlans().Any(t => t.Resource == TownPlan.Coast));
         var (w, field) = (pin.W, pin.Field);
         var defs = w.Objects.Objects;
         var plans = field.TownPlans();
@@ -62,7 +62,7 @@ public class TownWorksTests
     public void DryFarmTownsGetAWindmillAndAdobeTownsAGin()
     {
         int windmills = 0, gins = 0;
-        foreach (var pin in new[] { TestSeeds.Pin(TestSeeds.Windmill), TestSeeds.Pin(TestSeeds.Gin) }.Distinct())
+        foreach (var pin in new[] { Mini.Farm.At(1), Mini.DryFarm.At(1) })
         {
             var (w, detail, field) = (pin.W, pin.Detail, pin.Field);
             var contacts = new List<ObjectColumn>();

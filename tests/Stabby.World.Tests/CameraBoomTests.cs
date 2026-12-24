@@ -10,6 +10,8 @@ public class CameraBoomTests(ITestOutputHelper output)
     struct Flat : IGroundHeight
     {
         public float HeightAt(float x, float z) => 10;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 
     struct OneRock : IColumnTable
@@ -60,6 +62,8 @@ public class CameraBoomTests(ITestOutputHelper output)
         public DetailGround G;
         public int[] Calls;
         public float HeightAt(float x, float z) { Calls[0]++; return G.HeightAt(x, z); }
+        public bool Relief(float x, float z, ref ReliefTile tile) => G.Relief(x, z, ref tile);
+        public bool Rock(float x, float z, ref ReliefTile tile) => G.Rock(x, z, ref tile);
     }
 
     static float PerSampleSlope<TG>(TG g, EditGrid grid, float px, float py, float pz, float bx, float by, float bz, float boom, float min, float margin, int samples) where TG : struct, IGroundHeight
@@ -91,11 +95,13 @@ public class CameraBoomTests(ITestOutputHelper output)
     {
         const float boom = 5.5f, min = 1.2f, margin = 0.5f, pitch = 20f * MathF.PI / 180f;
         const int samples = 48;
-        var p = TestWorlds.Default;
-        var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
-        var g = new Counted { G = new DetailGround { Detail = p.Detail }, Calls = new int[1] };
-        foreach (int shape in new[] { FeatureEdit.Block, FeatureEdit.Pad })
+        static bool Has(TestWorlds.Placed p, int shape) => p.Edits.Any(e => e.Shape == shape);
+        var rock = Mini.HotCaves.With("a cave edit", p => Has(p, FeatureEdit.Cave));
+        var town = Mini.Steps.With("a pad edit", p => Has(p, FeatureEdit.Pad));
+        foreach (var (shape, p) in new[] { (FeatureEdit.Cave, rock), (FeatureEdit.Pad, town) })
         {
+            var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
+            var g = new Counted { G = new DetailGround { Detail = p.Detail }, Calls = new int[1] };
             var spots = p.Edits.Where(e => e.Shape == shape).ToArray();
             Assert.NotEmpty(spots);
             int calls = 0, refCalls = 0, n = 0;

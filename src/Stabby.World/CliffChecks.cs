@@ -42,7 +42,7 @@ namespace Stabby.World
                     int j0 = Math.Max(0, (int)Math.Floor(c.MinZ / cm)), j1 = Math.Min(n - 1, (int)Math.Ceiling(c.MaxZ / cm));
                     for (int j = j0; j <= j1; j++)
                         for (int i = i0; i <= i1; i++)
-                            if (c.CliffFrame(i * cm, j * cm, out _, out _, out _) && Cliffs.Wet(w, c, j * n + i)) { e.Add(at + " stands in water"); return; }
+                            if (c.CliffFrame(i * cm, j * cm, out _, out _, out _) && Wet(w, c, j * n + i)) { e.Add(at + " stands in water"); return; }
                     for (int end = 0; end < 2; end++)
                     {
                         float x = end == 0 ? c.Ax : c.Bx, z = end == 0 ? c.Az : c.Bz, wd = end == 0 ? c.CliffWidthA : c.CliffWidthB, rim = end == 0 ? c.Ay : c.By, foot = end == 0 ? c.P : c.T;
@@ -75,6 +75,8 @@ namespace Stabby.World
                 }
             }
         }
+
+        static bool Wet(GeneratedWorld w, FeatureEdit c, int i) => !Features.Dry(w, i) && !(w.Sea[i] && Math.Min(c.P, c.T) < WaterQuery.SeaLevel);
 
         public static bool CliffMoves(FeatureEdit add, FeatureEdit carve, float x, float y, float z, float d)
         {

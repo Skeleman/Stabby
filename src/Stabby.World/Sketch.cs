@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -296,7 +295,7 @@ namespace Stabby.World
             var owner = new int[n * n];
             var plates = c.PlateUplift ? Plates.Generate(c) : null;
             uint spurs = Rng.Stream(c.Seed, "plate-coast").NextU32();
-            Parallel.For(3, n - 3, y =>
+            Workers.For(3, n - 3, y =>
             {
                 for (int x = 3; x < n - 3; x++)
                 {
@@ -832,7 +831,7 @@ namespace Stabby.World
                         Array.Copy(Ranges[k].Y, 0, ry[k], 1, Ranges[k].Y.Length);
                     }
             }
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {

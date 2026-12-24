@@ -7,8 +7,8 @@ namespace Stabby.World
 {
     public static class ErosionCost
     {
-        public const int Setup = 0, Fill = 1, Receivers = 2, Stack = 3, Rock = 4, River = 5, Waves = 6, Blocks = 7, Heaps = 8, Walls = 9, Faces = 10, Carry = 11, Soil = 12, Book = 13, Lava = 14, Ash = 15, Flows = 16, Kinds = 17;
-        public static readonly string[] Names = { "setup", "fill", "receivers", "stack", "rock", "river cut", "waves", "blocks", "heaps", "walls", "faces", "carry", "soil", "book", "lava", "ash fall", "lava flows" };
+        public const int Setup = 0, Fill = 1, Receivers = 2, Stack = 3, Rock = 4, River = 5, Waves = 6, Blocks = 7, Heaps = 8, Walls = 9, Faces = 10, Carry = 11, Soil = 12, Book = 13, Lava = 14, Ash = 15, Flows = 16, Drift = 17, Kinds = 18;
+        public static readonly string[] Names = { "setup", "fill", "receivers", "stack", "rock", "river cut", "waves", "blocks", "heaps", "walls", "faces", "carry", "soil", "book", "lava", "ash fall", "lava flows", "shore drift" };
 
         public sealed class Stage
         {

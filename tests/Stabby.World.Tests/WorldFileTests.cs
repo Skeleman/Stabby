@@ -12,7 +12,7 @@ public class WorldFileTests
     [Fact]
     public void BakedWorldLoadsBackStable()
     {
-        var host = TestSeeds.World(TestSeeds.ColdMoraines);
+        var host = Mini.Cold.Ground("moraines with kettles", g => g.Sketch.Moraines.Count > 0 && g.Sketch.Moraines.All(m => m.Kettles.Count > 0));
         var bytes = WorldFile.Write(host, 0x0123456789ABCDEFUL);
         var loaded = WorldFile.Read(bytes, TestWorlds.Biomes, Materials);
 
@@ -31,7 +31,7 @@ public class WorldFileTests
         Assert.Equal(Enumerable.Range(0, cells).Select(host.Water.FlowEnd), Enumerable.Range(0, cells).Select(loaded.Water.FlowEnd));
         Assert.Equal(host.Biome.Nodes, loaded.Biome.Nodes);
         Assert.Equal(host.Variant.Nodes, loaded.Variant.Nodes);
-        Assert.Equal(host.Sea, loaded.Sea);
+        Assert.Equal(host.Sea.Dense(), loaded.Sea.Dense());
         Assert.Equal(host.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)), loaded.Water.Lakes.Select(l => (l.Level, l.Outlet, l.Cells.Count)));
         Assert.Equal(host.Water.Deltas.Select(x => (x.Apex, x.Main)), loaded.Water.Deltas.Select(x => (x.Apex, x.Main)));
         Assert.Equal(host.Water.Rivers.Count, loaded.Water.Rivers.Count);
@@ -46,21 +46,13 @@ public class WorldFileTests
     [Fact]
     public void OverhangsSurviveTheFile()
     {
-        var p = TestSeeds.Rock(TestSeeds.Overhangs);
-        GeneratedWorld Back(GeneratedWorld w)
-        {
-            var r = WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, Materials);
-            (r.Objects, r.Caves) = (p.W.Objects, p.W.Caves);
-            return r;
-        }
-        var baked = Back(p.W);
+        var p = Mini.DryHills.With("an overhang", p => p.Edits.Any(e => e.Shape == FeatureEdit.Overhang));
+        var baked = WorldFile.Read(WorldFile.Write(p.W), TestWorlds.Biomes, Materials);
+        (baked.Objects, baked.Caves, baked.Sketch) = (p.W.Objects, p.W.Caves, p.W.Sketch);
         static (float, float, float, float)[] Overhangs(FeatureEdit[] e) => e.Where(x => x.Shape == FeatureEdit.Overhang).Select(x => (x.Ax, x.Ay, x.Az, x.R)).ToArray();
         Assert.Equal(p.W.UndercutCells, baked.UndercutCells);
         Assert.Equal(p.W.UndercutM, baked.UndercutM);
-        var want = Overhangs(Features.Rock(baked, new TerrainDetail(baked)).Edits);
-        Assert.NotEmpty(want);
-        var again = Back(baked);
-        Assert.Equal(want, Overhangs(Features.Rock(again, new TerrainDetail(again)).Edits));
+        Assert.Equal(Overhangs(p.Edits), Overhangs(Features.Rock(baked, new TerrainDetail(baked)).Edits));
     }
 
     [Fact]

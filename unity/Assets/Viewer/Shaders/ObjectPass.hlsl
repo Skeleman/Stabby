@@ -714,6 +714,8 @@ half4 frag(Varyings i) : SV_Target
     float4 base = _BaseColor;
     float wcode = base.a < -0.5 ? round(-0.25 * base.a) : 0;
     base.a += 4 * wcode;
+    bool level = wcode > 63.5;
+    wcode -= level ? 64 : 0;
     float wkind = floor(wcode / 16), wamt = (wcode - 16 * wkind) / 15;
     float wGrow = wkind == 1 ? wamt : 0, wDust = wkind == 2 ? wamt : 0, wSalt = wkind == 3 ? wamt : 0;
     float3 wp = i.positionWS;
@@ -811,7 +813,7 @@ half4 frag(Varyings i) : SV_Target
     }
     else if (base.a < 0.5)
     {
-        float off = SAMPLE_TEXTURE2D_LOD(_StabbyBiome, sampler_StabbyBiome, TmBiomeUV(wp.xz, _StabbyFieldUV), 0).g;
+        float off = TmStrataOff(TmBiomeUV(wp.xz, _StabbyFieldUV));
         float period = max(_StabbyStrataPeriod, 1);
         int3 cell = int3(floor(i.origin * 4.1));
         float h1 = OrgHash(cell), h2 = OrgHash(cell + int3(7, 3, 5));
@@ -919,7 +921,7 @@ half4 frag(Varyings i) : SV_Target
     {
         float bed = ContactBed(i.origin.xz);
         bedHere = ContactBed(wp.xz);
-        ground += (bedHere - bed) * smoothstep(6, 2, bed - fade.z);
+        ground += level ? 0 : (bedHere - bed) * smoothstep(6, 2, bed - fade.z);
         surface = smoothstep(2, 6, bed - fade.z) * smoothstep(bedHere - 0.6, bedHere - 0.2, wp.y);
         float3 deep = ContactObject(albedo, wp, ground, size, thick, hang, iceWrap > 0 ? 1 : 0);
         [branch] if (surface > 0) deep = lerp(deep, ContactObject(albedo, wp, bedHere, size, thick, 1, iceWrap > 0 ? 1 : 0), surface);

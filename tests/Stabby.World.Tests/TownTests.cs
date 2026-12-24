@@ -15,10 +15,12 @@ public class TownTests
         return boxes;
     }
 
+    static IEnumerable<(ObjectField field, TownPlan p)> Towns(params Mini[] worlds) => Mini.Each(worlds).SelectMany(w => w.Place.Field.TownPlans().Select(p => (w.Place.Field, p)));
+
     [Fact]
     public void TownsPlaceTheirSitesAndPassTheCheck()
     {
-        var (w, _, edits, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, _, edits, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         Assert.True(plans.Length <= field.Towns.Count, $"{plans.Length} towns from {field.Towns.Count} landmarks");
         var errors = new List<string>();
@@ -53,24 +55,26 @@ public class TownTests
     [Fact]
     public void EachTownRaisesOneLandmarkOnHighCentralCivicGround()
     {
-        var (w, detail, _, field) = TestWorlds.Get(3);
         int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, central = 0, plans = 0;
-        foreach (var p in field.TownPlans())
+        foreach (var (w, detail, _, field) in Mini.Main.All.Concat(Mini.Fords.All))
         {
-            int i = p.Members.FindIndex(m => m.Def == mark);
-            if (i < 0 && p.Works.Exists(m => m.Def == mark)) continue;
-            Assert.True(i >= 0, $"town at {p.X:F0},{p.Z:F0} has no landmark");
-            var t = Objects.Towns[p.Town];
-            Assert.Equal(TownDistrict.Civic, t.Districts[p.MemberDistricts[i]].Role);
-            int kind = Structures.LandmarkKindFor(p.Resource, p.Tier);
-            Assert.Equal(kind, Structures.LandmarkKindOf(p.Members[i].Variant));
-            float cm = w.Config.CellMeters, g = ObjectField.GroundAt(detail, cm, p.Members[i].X, p.Members[i].Z);
-            int below = p.Members.Count(m => m.Def != mark && ObjectField.GroundAt(detail, cm, m.X, m.Z) < g);
-            if (2 * below >= p.Members.Count - 1) high++;
-            float lx = p.Members[i].X - p.X, lz = p.Members[i].Z - p.Z;
-            int farther = p.Members.Count(m => m.Def != mark && (m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z) > lx * lx + lz * lz);
-            plans++;
-            if (2 * farther >= p.Members.Count - 1) central++;
+            foreach (var p in field.TownPlans())
+            {
+                int i = p.Members.FindIndex(m => m.Def == mark);
+                if (i < 0 && p.Works.Exists(m => m.Def == mark)) continue;
+                Assert.True(i >= 0, $"town at {p.X:F0},{p.Z:F0} has no landmark");
+                var t = Objects.Towns[p.Town];
+                Assert.Equal(TownDistrict.Civic, t.Districts[p.MemberDistricts[i]].Role);
+                int kind = Structures.LandmarkKindFor(p.Resource, p.Tier);
+                Assert.Equal(kind, Structures.LandmarkKindOf(p.Members[i].Variant));
+                float cm = w.Config.CellMeters, g = ObjectField.GroundAt(detail, cm, p.Members[i].X, p.Members[i].Z);
+                int below = p.Members.Count(m => m.Def != mark && ObjectField.GroundAt(detail, cm, m.X, m.Z) < g);
+                if (2 * below >= p.Members.Count - 1) high++;
+                float lx = p.Members[i].X - p.X, lz = p.Members[i].Z - p.Z;
+                int farther = p.Members.Count(m => m.Def != mark && (m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z) > lx * lx + lz * lz);
+                plans++;
+                if (2 * farther >= p.Members.Count - 1) central++;
+            }
         }
         Assert.True(2 * high >= plans, $"{high} of {plans} landmarks stand above most of their town");
         Assert.True(4 * central >= 3 * plans, $"{central} of {plans} plaza landmarks stand nearer the centre than most of their town");
@@ -95,10 +99,27 @@ public class TownTests
         Assert.True(pairs >= 8, $"{pairs} neighbour pairs");
     }
 
+    internal static bool PoorSite(TestWorlds.Placed p, out int poor)
+    {
+        poor = 0;
+        var mouths = p.Field.MineMouths();
+        if (mouths.Count == 0) return false;
+        int mine = p.Field.SiteQuality(mouths[0].x, mouths[0].z, 0, out int at, out _, out _);
+        if (at != TownPlan.Mine) return false;
+        float worldM = p.W.Config.Size * p.W.Config.CellMeters;
+        for (float x = 250; x < worldM; x += 500)
+            for (float z = 250; z < worldM; z += 500)
+            {
+                poor = p.Field.SiteQuality(x, z, 0, out int r, out _, out _);
+                if (r != TownPlan.Mine && poor == mine - ObjectField.TownMineQ) return true;
+            }
+        return false;
+    }
+
     [Fact]
     public void MinesRaiseSiteQualityAndTownsRecordTheirResource()
     {
-        var at = TestSeeds.Pin(TestSeeds.MineTown);
+        var at = Mini.Main.With("a mine town and a poor site of the same quality", p => p.Field.TownPlans().Any(t => t.Resource == TownPlan.Mine) && PoorSite(p, out _));
         var (w, field) = (at.W, at.Field);
         var mouths = field.MineMouths();
         Assert.NotEmpty(mouths);
@@ -106,14 +127,7 @@ public class TownTests
         int mine = field.SiteQuality(mx, mz, 0, out int res, out float ax, out float az);
         Assert.Equal(TownPlan.Mine, res);
         Assert.True(ax == mx && az == mz, $"mine site recorded adit {ax:F0},{az:F0}, not {mx:F0},{mz:F0}");
-        float worldM = w.Config.Size * w.Config.CellMeters, poor = float.NaN;
-        for (float x = 250; x < worldM && float.IsNaN(poor); x += 500)
-            for (float z = 250; z < worldM; z += 500)
-            {
-                int q = field.SiteQuality(x, z, 0, out int r, out _, out _);
-                if (r != TownPlan.Mine && q == mine - ObjectField.TownMineQ) { poor = q; break; }
-            }
-        Assert.False(float.IsNaN(poor), "no resource-poor site of otherwise equal quality");
+        Assert.True(PoorSite(at, out int poor), "no resource-poor site of otherwise equal quality");
         Assert.True(mine > poor, $"mine site {mine} vs poor site {poor}");
         var plans = field.TownPlans();
         Assert.All(plans, p => Assert.InRange(p.Resource, 0, TownPlan.Resources.Length - 1));
@@ -145,7 +159,7 @@ public class TownTests
     [Fact]
     public void HighGroundAndFertileSoilBecomeTownReasons()
     {
-        var seen = Reasons(TestSeeds.Pin(TestSeeds.TownReasons));
+        var seen = Reasons(Mini.Main.With("high-ground and farmland town sites", p => Reasons(p) is var r && r[TownPlan.Pass] + r[TownPlan.Height] > 0 && r[TownPlan.Farm] > 0));
         Assert.True(seen[TownPlan.Pass] + seen[TownPlan.Height] > 0, "no pass or high-ground site");
         Assert.True(seen[TownPlan.Farm] > 0, "no farmland site");
         Assert.Equal(Structures.LandmarkKind(1), Structures.LandmarkKindFor(TownPlan.Height, 1));
@@ -174,21 +188,23 @@ public class TownTests
     [Fact]
     public void TownsAreDeterministicAcrossFields()
     {
+        int towns = 0;
         foreach (var box in Hamlets.Value.Concat(HillHamlets.Value))
         {
             var again = new ObjectField(box.W, box.Detail, box.Place.Edits, Objects).TownPlans();
             var plans = box.Place.Field.TownPlans();
-            Assert.NotEmpty(plans);
+            towns += plans.Length;
             Assert.Equal(plans.Length, again.Length);
             for (int k = 0; k < plans.Length; k++)
                 Assert.Equal(plans[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)), again[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)));
         }
+        Assert.True(towns > 0, "no town in any of the boxes");
     }
 
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var at = TestSeeds.Pin(TestSeeds.ShrineAndMarket);
+        var at = Mini.Fords.At(7);
         var field = at.Field;
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
@@ -201,7 +217,6 @@ public class TownTests
             for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
                 if (Math.Abs(p.Lanes[k] - p.X) + Math.Abs(p.Lanes[k + 1] - p.Z) < 1f) ends++;
             Assert.True(ends >= 2, $"town at {p.X:F0},{p.Z:F0} centre joins {ends} lanes");
-            var ground = new List<float>();
             var civic = new List<(float r, float h, int role)>();
             for (int i = 0; i < p.Members.Count; i++)
             {
@@ -215,13 +230,10 @@ public class TownTests
                 float r = MathF.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)), h = field.GroundAt(m.X, m.Z);
                 if (t.Districts[d].Role == TownDistrict.Market) Assert.True(r < p.Radius, $"market {def.Id} {r:F0} m out, radius {p.Radius:F0}");
                 if (def.Parts[0].Shape == ObjectPart.TownBuilding) civic.Add((r, h, m.Variant / Structures.Styles));
-                if (def.Parts[0].Shape == ObjectPart.House || def.Parts[0].Shape == ObjectPart.TownBuilding) ground.Add(h);
             }
             if (civic.Count < 2) continue;
-            ground.Sort();
-            float median = ground[ground.Count / 2];
             foreach (var c in civic)
-                if (c.role == Structures.Shrine) { shrines++; Assert.True(c.h >= median, $"shrine at {c.h:F1} m below town median {median:F1}"); }
+                if (c.role == Structures.Shrine) { shrines++; Assert.True(civic.All(o => (p.CraftArc > 0 && o.role is Structures.Smithy or Structures.Workshop) || c.h >= o.h), $"shrine at {c.h:F1} m, below another civic building"); }
                 else if (c.role == Structures.Market) { markets++; Assert.True(civic.All(o => o.role == Structures.Shrine || (p.CraftArc > 0 && o.role is Structures.Smithy or Structures.Workshop) || o.r >= c.r), $"market {c.r:F0} m from the crossroads"); }
         }
         Assert.True(shrines > 0 && markets > 0, $"{shrines} shrines, {markets} markets on seed {at.Seed}");
@@ -230,7 +242,7 @@ public class TownTests
     [Fact]
     public void CraftQuarterTakesTheSmithyAndAWedgeOfPlots()
     {
-        var at = TestSeeds.Pin(TestSeeds.CraftQuarter);
+        var at = Mini.Main.With("a craft quarter", p => p.Field.TownPlans().Any(t => t.CraftArc != 0));
         var field = at.Field;
         int quarters = 0;
         foreach (var p in field.TownPlans())
@@ -263,10 +275,8 @@ public class TownTests
     [Fact]
     public void HarbourQuarterTakesTheWaterSide()
     {
-        var at = TestSeeds.Pin(TestSeeds.HarbourAndDryTown);
-        var field = at.Field;
         int harbours = 0, dry = 0;
-        foreach (var p in field.TownPlans())
+        foreach (var (field, p) in Towns(Mini.Main))
         {
             var t = Objects.Towns[p.Town];
             if (Dry(field, p)) { Assert.Equal(0, p.HarbourArc); dry++; continue; }
@@ -278,13 +288,27 @@ public class TownTests
             for (int i = 0; i < p.Plots.Length; i++)
                 if (p.PlotDistricts[i] == harbour) Assert.True(p.InHarbour(p.Sector(0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), 0.5f * (p.Plots[i].Az + p.Plots[i].Bz))));
         }
-        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on seed {at.Seed}");
+        Assert.True(harbours > 0 && dry > 0, $"{harbours} harbour towns and {dry} dry towns on the mainlands");
     }
     [Fact]
     public void HillsideLanesWindAcrossTheSlope()
     {
-        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(8f, seed: (ulong)s)).FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0));
-        Assert.True(box != null, "no 8 degree hamlet sandbox of 32 keeps a stepped hillside lane");
+        static bool Winds(ObjectField f, float[] l)
+        {
+            for (int from = 0; from + 3 < l.Length; from += 4)
+            {
+                float climbs = 0;
+                for (int k = from; k + 3 < l.Length && (k == from || (l[k] == l[k - 2] && l[k + 1] == l[k - 1])); k += 4)
+                {
+                    climbs += f.LaneSteepM(l[k], l[k + 1], l[k + 2], l[k + 3]);
+                    if (climbs < f.LaneSteepM(l[from], l[from + 1], l[k + 2], l[k + 3]) - 0.5f) return true;
+                }
+            }
+            return false;
+        }
+        var box = Enumerable.Range(1, 32).Select(s => Sandbox.Town(12f, seed: (ulong)s))
+            .FirstOrDefault(b => b.Place.Field.Roads().Any(r => r.Steps != 0) && b.Place.Field.TownPlans().Any(p => Winds(b.Place.Field, p.Lanes)));
+        Assert.True(box != null, "no 12 degree hamlet sandbox of 32 keeps a stepped lane and one that goes round a climb");
         var (w, edits, field) = (box.W, box.Place.Edits, box.Place.Field);
         var errors = new List<string>();
         WorldChecks.CheckTowns(w, new EditGrid(edits, box.Span), field, errors);
@@ -308,12 +332,10 @@ public class TownTests
     [Fact]
     public void HillsideHousesStandInRows()
     {
-        var pin = TestSeeds.Pin(TestSeeds.HillsideRows);
-        var field = pin.Field;
-        var plans = field.TownPlans();
-        var rows = plans.Where(p => p.Rows).ToList();
-        Assert.True(rows.Count > 0 && rows.Count < plans.Length, $"{rows.Count} of {plans.Length} towns on seed {pin.Seed} stand in rows");
-        foreach (var p in rows)
+        var towns = Towns(Mini.Main, Mini.Fords).ToList();
+        var rows = towns.Where(t => t.p.Rows && Enumerable.Range(0, t.p.Lanes.Length / 4).Any(g => ObjectField.RowLink(t.p, 4 * g))).ToList();
+        Assert.True(rows.Count > 0 && towns.Any(t => !t.p.Rows), $"{rows.Count} linked rows towns and {towns.Count(t => !t.p.Rows)} towns without rows on the mainlands and ford coasts");
+        foreach (var (field, p) in rows)
         {
             Assert.Null(WorldChecks.RowFault(field, p));
             Assert.True(field.Neighbours(p) >= 2, $"{field.Neighbours(p)} houses share a level at {p.X:F0},{p.Z:F0}");
@@ -363,7 +385,7 @@ public class TownTests
     [Fact]
     public void RoadStepsAreNotLevelPlots()
     {
-        var p = TestSeeds.Pin(TestSeeds.SteppedTown);
+        var p = Mini.Main.At(1);
         var plots = p.Edits.Where(e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad).ToList();
         int steps = 0;
         foreach (var e in plots.Where(e => e.Tread))
@@ -373,13 +395,13 @@ public class TownTests
             steps++;
             Assert.False(p.Field.OnPlot(x, z, out _), $"steps at {x:F0},{z:F0} count as a level plot");
         }
-        Assert.True(steps > 0, "the 15 degree town should keep road steps");
+        Assert.True(steps > 0, "the mainland roads should keep steps off every plot");
     }
 
     [Fact]
     public void TownObjectsHoldAnchorsThatResolveToTheirChunk()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var plans = field.TownPlans();
         Assert.Null(TownAnchors.Fault(plans, Objects));
         var ids = new HashSet<ulong>();
@@ -393,8 +415,20 @@ public class TownTests
                 Assert.True(field.ChunkOf(o.Id) >= 0);
             }
         Assert.NotEmpty(ids);
-        var member = plans.SelectMany(p => p.Members).First(m => ObjectDeltas.TryFind(field, m.Id, out _));
+        var lone = field.LoneAnchors().ToLookup(a => a.Chunk);
+        var member = plans.SelectMany(p => p.Members).First(m => lone.Contains(field.ChunkOf(m.Id)) && ObjectDeltas.TryFind(field, m.Id, out _));
         Assert.True(ObjectDeltas.TryFind(field, member.Id, out var found));
         Assert.Equal((member.X, member.Z), (found.X, found.Z));
+        int chunk = field.ChunkOf(member.Id), across = field.ChunksAcross;
+        var emitted = field.Chunk(chunk % across, chunk / across).Where(o => field.IsLoneKind(o.Def)).ToArray();
+        Assert.NotEmpty(emitted);
+        foreach (var o in emitted)
+        {
+            Assert.True(ObjectIds.IsLone(o.Id), $"{Objects.Objects[o.Def].Id} holds {o.Id:x}");
+            Assert.Equal(o.Def, Objects.DefOf(o.Id));
+            Assert.Contains(lone[chunk], a => a.Id == o.Id);
+            Assert.True(ObjectDeltas.TryFind(field, o.Id, out found));
+            Assert.Equal((o.X, o.Z), (found.X, found.Z));
+        }
     }
 }

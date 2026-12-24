@@ -23,7 +23,7 @@ namespace Stabby.World
             }
         }
 
-        public static void CheckWalls(WorldConfig c, float[] h, bool[] sea, List<string> e)
+        public static void CheckWalls(WorldConfig c, float[] h, CellBits sea, List<string> e)
         {
             if (c.CellMeters > WallCellM) return;
             int n = c.Size, land = 0, walls = 0, at = -1;

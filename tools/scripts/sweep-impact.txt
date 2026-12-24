@@ -15,6 +15,7 @@ src/Stabby.World/LiquidCodes.cs all
 src/Stabby.World/Hydrology.cs all
 src/Stabby.World/WaterBlock.cs all
 src/Stabby.World/CellMap.cs all
+src/Stabby.World/CellBits.cs all
 src/Stabby.World/NodeGrid.cs all
 src/Stabby.World/RiverDeltas.cs all
 src/Stabby.World/Biomes.cs all
@@ -45,6 +46,7 @@ src/Stabby.World/Relief.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/RockWeathering.cs surface,meshing,caves,sites,objects,roads
 src/Stabby.World/DuneChecks.cs surface,sites,roads
 src/Stabby.World/EditGrid.cs surface,meshing,work,caves,sites,objects,roads
+src/Stabby.World/MetreBins.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/LodStitch.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/SurfaceNets.cs surface,meshing,work,caves,sites,objects,roads
 src/Stabby.World/Simplify.cs surface,meshing,work,caves,sites,objects,roads
@@ -61,9 +63,6 @@ src/Stabby.World/Landforms.cs objects,surface,meshing
 src/Stabby.World/Cenotes.cs objects,surface,meshing,sites,roads
 src/Stabby.World/SeaStacks.cs objects,surface,meshing
 src/Stabby.World/SlotCanyons.cs objects,surface,meshing,sites,roads
-src/Stabby.World/RockSlabs.cs objects,surface,meshing,sites,roads
-src/Stabby.World/RockBlocks.cs objects,surface,meshing,sites,roads
-src/Stabby.World/Cliffs.cs objects,surface,meshing,sites,roads
 src/Stabby.World/CliffChecks.cs objects
 src/Stabby.World/LakeChecks.cs lakes
 src/Stabby.World/Object*.cs objects,sites,surface,roads
@@ -183,16 +182,20 @@ src/Stabby.World/Blocks.cs all
 src/Stabby.World/BlockFailure.cs all
 src/Stabby.World/FractureZones.cs all
 src/Stabby.World/Regolith.cs all
+src/Stabby.World/ShoreDrift.cs all
 src/Stabby.World/SparseBytes.cs all
+src/Stabby.World/TileAtlas.cs skin
 src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
 src/Stabby.World/StonePatterns.cs skin
+src/Stabby.World/SurfaceTextures.cs skin
 content/materials.json skin
 content/schemas/materials.schema.json skin
 src/Stabby.Content/ContentLoader.cs skin
 src/Stabby.World/GenerationOnly.cs work
 src/Stabby.World/AreaGrid.cs core
 src/Stabby.World/RockRelief.cs surface,meshing
+src/Stabby.World/Workers.cs all

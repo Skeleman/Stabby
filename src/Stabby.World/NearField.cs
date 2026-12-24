@@ -54,15 +54,19 @@ namespace Stabby.World
         float Offset(int i);
         float Hard(int i);
         float Bare(int i);
-        int PieceStart(int cell);
+        int PieceSlot(int bin);
+        ulong PieceBits(int word);
+        int PieceBase(int word);
+        int PieceEnd(int k);
         int PieceAt(int k);
         RiverPiece Piece(int p);
         int Dune(int i);
         DuneSpec DuneRegion(int r);
         uint Relief(int i);
         int LakeBins { get; }
-        int LakeStart(int b);
-        byte LakeLocal(int k);
+        int LakeSlot(int bin);
+        ulong LakeBits(int word);
+        int LakeBase(int word);
         float LakeValue(int k);
     }
 
@@ -428,7 +432,19 @@ namespace Stabby.World
             return k * n + i;
         }
 
-        public static void Index(List<RiverPiece> pieces, int n, float cm, out int[] start, out int[] items)
+        public static void PieceRange<T>(in T c, int cell, out int s0, out int s1) where T : struct, INearCells
+        {
+            s0 = s1 = 0;
+            CellMap.Place(c.N, cell, out int b, out int l);
+            int s = c.PieceSlot(b);
+            if (s == 0) return;
+            int k = CellMap.Rank(c.PieceBits(s + (l >> 6)), c.PieceBase(s + (l >> 6)), l);
+            if (k < 0) return;
+            s0 = k == 0 ? 0 : c.PieceEnd(k - 1);
+            s1 = c.PieceEnd(k);
+        }
+
+        public static void Index(List<RiverPiece> pieces, int n, float cm, out CellMap map, out int[] items)
         {
             var counts = new int[n * n + 1];
             var cells = new List<int>[pieces.Count];
@@ -448,13 +464,19 @@ namespace Stabby.World
                     }
                 cells[p] = l;
             }
-            for (int i = 0; i < n * n; i++) counts[i + 1] += counts[i];
-            start = counts;
-            items = new int[counts[n * n]];
+            var held = new List<int>();
+            for (int i = 0; i < n * n; i++) if (counts[i + 1] > 0) held.Add(i);
+            map = CellMap.Build(n, held, held);
+            int end = 0;
+            for (int k = 0; k < map.Count; k++)
+            {
+                int cell = map.Value[k];
+                map.Value[k] = end += counts[cell + 1];
+                counts[cell + 1] = map.Value[k] - counts[cell + 1];
+            }
+            items = new int[end];
             for (int p = 0; p < pieces.Count; p++)
-                foreach (int c in cells[p]) items[start[c]++] = p;
-            for (int i = n * n; i > 0; i--) start[i] = start[i - 1];
-            start[0] = 0;
+                foreach (int c in cells[p]) items[counts[c + 1]++] = p;
         }
 
         static float StageGradient(RiverPiece q)
@@ -531,7 +553,8 @@ namespace Stabby.World
         {
             h = c.Height(cell); top = h + Dunes.Top(c, cell); amp = c.Amp(cell);
             wlo = float.MaxValue; whi = float.MinValue;
-            for (int q = c.PieceStart(cell), e = c.PieceStart(cell + 1); q < e; q++)
+            PieceRange(c, cell, out int s0, out int s1);
+            for (int q = s0; q < s1; q++)
             {
                 var p = c.Piece(c.PieceAt(q));
                 wlo = Math.Min(wlo, Math.Min(Math.Min(p.Sa - p.Da * Deepest - p.Pa, p.Sb - p.Db * Deepest - p.Pb), 0.5f * Math.Min(Math.Min(p.Sa, p.Sb), Erosion.MinLandHeight)));
@@ -583,7 +606,7 @@ namespace Stabby.World
             int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
             float a = Math.Min(Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz), SeaShare * Math.Max(0, b));
 
-            int cell = CellOf(x, z, cm, n), s0 = c.PieceStart(cell), s1 = c.PieceStart(cell + 1);
+            PieceRange(c, CellOf(x, z, cm, n), out int s0, out int s1);
             float fade = 1f, f = Fade(cm);
             bool near = false, falls = false, isles = false;
             PieceMask mask = new PieceMask(s1 - s0), hold = mask;
@@ -627,8 +650,8 @@ namespace Stabby.World
                 float s = q.Sa + (q.Sb - q.Sa) * t, top = SmoothMax(h, s + Rise(w), 1f);
                 if (shore > 0) top += (Math.Max(h, Math.Min(top, lake - LakeGapM + Math.Max(0, s + LakeHoldK * (s - lake) - lake + LakeGapM) * (1 - Grid.Smoothstep(wb, wb + Math.Min(Bank(w), f), d)))) - top) * shore;
                 float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, el = (float)Math.Sqrt(ex * ex + ez * ez), along = el > 1e-3f ? ((x - q.Ax) * ex + (z - q.Az) * ez) / el : 0;
-                float cap = Grid.Smoothstep(0, f, Math.Max(along - el, -along)) * Math.Max(sea, shore), skirt = f - sea * (f - Math.Min(Bank(w), f));
-                raised = Math.Max(raised, h + (top - h) * (1 - Grid.Smoothstep(wb, wb + skirt, d)) * (falls ? 1 - Gorge(c, s0, s1, x, z, s, f) : 1) * Grid.Smoothstep(0, Erosion.MinLandHeight, s) * (1 - cap) * (1 - sea * (1 - Grid.Smoothstep(2 * Erosion.MinLandHeight, 4 * Erosion.MinLandHeight, s))));
+                float cap = Grid.Smoothstep(0, f, Math.Max(along - el, -along)) * Math.Max(sea, shore);
+                raised = Math.Max(raised, h + (top - h) * (1 - Grid.Smoothstep(wb, wb + f + (Math.Min(Bank(w), f) - f) * sea, d)) * (falls ? 1 - Gorge(c, s0, s1, x, z, s, f) : 1) * Grid.Smoothstep(0, Erosion.MinLandHeight, s) * (1 - cap) * (1 - sea * (1 - Grid.Smoothstep(2 * Erosion.MinLandHeight, 4 * Erosion.MinLandHeight, s))));
             }
             float cut = float.MaxValue, pool = float.MaxValue, bank = 1, off = 1, rim = 1, banked = 0, low = Math.Min(h, 0.5f * Erosion.MinLandHeight), land = low;
             Span<float> hs = stackalloc float[HoldCap], ha = stackalloc float[HoldCap], hm = stackalloc float[HoldCap], hp = stackalloc float[HoldCap];
@@ -1150,15 +1173,11 @@ namespace Stabby.World
         public static float LakeLevel<T>(T c, int i) where T : struct, INearCells
         {
             if (c.LakeBins == 0) return NoLake;
-            int n = c.N, b = CellMap.BinOf(n, i), lo = c.LakeStart(b), hi = c.LakeStart(b + 1) - 1;
-            byte l = CellMap.LocalOf(n, i);
-            while (lo <= hi)
-            {
-                int mid = (lo + hi) >> 1, m = c.LakeLocal(mid);
-                if (m == l) return c.LakeValue(mid);
-                if (m < l) lo = mid + 1; else hi = mid - 1;
-            }
-            return NoLake;
+            CellMap.Place(c.N, i, out int b, out int l);
+            int s = c.LakeSlot(b);
+            if (s == 0) return NoLake;
+            int k = CellMap.Rank(c.LakeBits(s + (l >> 6)), c.LakeBase(s + (l >> 6)), l);
+            return k < 0 ? NoLake : c.LakeValue(k);
         }
 
         static float LakeNear<T>(T c, int i00, int i10, int i01, int i11, float tx, float tz, out float level) where T : struct, INearCells
@@ -1189,23 +1208,30 @@ namespace Stabby.World
             float r0 = Hermite(h[0], h[1], h[2], h[3], tx), r1 = Hermite(h[4], h[5], h[6], h[7], tx);
             float r2 = Hermite(h[8], h[9], h[10], h[11], tx), r3 = Hermite(h[12], h[13], h[14], h[15], tx);
             float herm = Hermite(r0, r1, r2, r3, tz);
-            float g00x = 0.5f * (h[6] - h[4]), g10x = 0.5f * (h[7] - h[5]), g01x = 0.5f * (h[10] - h[8]), g11x = 0.5f * (h[11] - h[9]);
-            float g00z = 0.5f * (h[9] - h[1]), g10z = 0.5f * (h[10] - h[2]), g01z = 0.5f * (h[13] - h[5]), g11z = 0.5f * (h[14] - h[6]);
-            float gxs = Lerp2(g00x, g10x, g01x, g11x, tx, tz), gzs = Lerp2(g00z, g10z, g01z, g11z, tx, tz);
+            Span<float> bx = stackalloc float[4], bz = stackalloc float[4], ex = stackalloc float[4], ez = stackalloc float[4];
+            Spline(tx, bx, ex);
+            Spline(tz, bz, ez);
+            float gxs = 0, gzs = 0;
+            for (int j = 0; j < 4; j++)
+                for (int i = 0; i < 4; i++)
+                {
+                    gxs += ex[i] * bz[j] * h[j * 4 + i];
+                    gzs += bx[i] * ez[j] * h[j * 4 + i];
+                }
             float grade = (float)Math.Sqrt(gxs * gxs + gzs * gzs) / c.CellMeters;
             if (grade <= WallGradeLo) return herm;
             float w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade);
             float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, acc = 0;
             for (int j = 0; j < 4; j++)
             {
-                float dz = j - 1 - tz, bz = Edge(dz);
-                if (bz <= 0) continue;
+                float dz = j - 1 - tz, wz = Edge(dz);
+                if (wz <= 0) continue;
                 for (int i = 0; i < 4; i++)
                 {
                     float dx = i - 1 - tx, s = dx * ux + dz * uz, t = dz * ux - dx * uz;
-                    float k = bz * Edge(dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
+                    float k = wz * Edge(dx) * Bump(s / WallAcross) * Bump(t / WallAlong);
                     sum += k;
-                    acc += k * h[j * 4 + i];
+                    acc += k * (h[j * 4 + i] - gxs * dx - gzs * dz);
                 }
             }
             if (sum <= 1e-6f) return herm;
@@ -1220,7 +1246,20 @@ namespace Stabby.World
             return herm + w * (acc / sum - herm);
         }
 
-        const float WallGradeLo = 3f, WallGradeHi = 6f, WallAcross = 1f, WallAlong = 2f, WallMinWeight = 0.05f, WallEdge = 1.75f, WallNodeR = 0.35f;
+        static void Spline(float t, Span<float> value, Span<float> slope)
+        {
+            float u = 1 - t;
+            value[0] = u * u * u / 6;
+            value[3] = t * t * t / 6;
+            value[1] = (3 * t * t * t - 6 * t * t + 4) / 6;
+            value[2] = 1 - value[0] - value[1] - value[3];
+            slope[0] = -0.5f * u * u;
+            slope[3] = 0.5f * t * t;
+            slope[1] = 1.5f * t * t - 2 * t;
+            slope[2] = -slope[0] - slope[1] - slope[3];
+        }
+
+        const float WallGradeLo = 0.5f, WallGradeHi = 1.2f, WallAcross = 1f, WallAlong = 2f, WallMinWeight = 0.05f, WallEdge = 1.75f, WallNodeR = 0.35f;
 
         static float Edge(float d) => 1f - Grid.Smoothstep(WallEdge, 2f, Math.Abs(d));
 

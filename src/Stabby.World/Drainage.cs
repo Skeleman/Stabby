@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -73,7 +72,7 @@ namespace Stabby.World
 
         public static int[] Receivers(float[] surface, bool[] sea, int n, float cell, int[] recv)
         {
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {

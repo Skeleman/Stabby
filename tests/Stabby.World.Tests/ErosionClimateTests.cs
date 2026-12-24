@@ -61,9 +61,9 @@ public class ErosionClimateTests
                 Assert.True(cut > 1e6 == single && sunk == 0 && Math.Abs(cut - carried) <= 1e-5 * cut, at);
                 Assert.True(tallest < ScarpM / 3 || !walled, at);
                 List<string> scarp = new(), ramp = new();
-                WorldChecks.CheckWalls(c, before, new bool[n * n], scarp);
+                WorldChecks.CheckWalls(c, before, new CellBits(n * n), scarp);
                 for (int i = 0; i < n * n; i++) before[i] = 40f * (i % n);
-                WorldChecks.CheckWalls(c, before, new bool[n * n], ramp);
+                WorldChecks.CheckWalls(c, before, new CellBits(n * n), ramp);
                 Assert.True(scarp.Count == (walled ? 1 : 0) && ramp.Count == 0, at);
             }
     }

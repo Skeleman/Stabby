@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -20,7 +19,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 20, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, MoraineInts = 12, MaxMoraineFloats = 64, RockBodyInts = 17;
+        public const int Version = 21, HeaderBytes = 52, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, MoraineInts = 12, MaxMoraineFloats = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         static void Layers(List<byte> head, List<EruptionLayers> all)
@@ -94,6 +93,7 @@ namespace Stabby.World
             var head = new List<byte>(Magic);
             Int(head, Version); Int(head, WorldConfig.GeneratorVersion); Int(head, WorldChunks.Version); Long(head, contentHash);
             Long(head, c.Seed); Int(head, c.Size); Int(head, BitConverter.SingleToInt32Bits(c.CellMeters));
+            Int(head, w.Authored ? 1 : 0);
             Int(head, w.BiomeIds == null ? -1 : w.BiomeIds.Length);
             if (w.BiomeIds != null)
                 foreach (var id in w.BiomeIds) { var b = Encoding.UTF8.GetBytes(id); Int(head, b.Length); head.AddRange(b); }
@@ -148,7 +148,7 @@ namespace Stabby.World
             var packed = new byte[count][];
             var pool = new ConcurrentBag<byte[]>();
             packed[a * a] = WorldChunks.PackWater(w, out sums[a * a]);
-            Parallel.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
+            Workers.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
             {
                 int len = WorldChunks.Pack(w, k % a, k / a, u, 0);
                 sums[k] = WorldChunks.Checksum(u, len);
@@ -211,6 +211,8 @@ namespace Stabby.World
             var c = new WorldConfig { Seed = seed, Size = Next(data, ref o), CellMeters = BitConverter.Int32BitsToSingle(Next(data, ref o)) };
             if (c.Size < 1 || c.Size > MaxSize) throw new FormatException($"world file size {c.Size} outside 1..{MaxSize}");
             if (!(c.CellMeters > 0) || float.IsInfinity(c.CellMeters)) throw new FormatException($"world file cell size {c.CellMeters} is not a positive number");
+            int authored = Next(data, ref o);
+            if (authored != 0 && authored != 1) throw new FormatException($"world file authored flag {authored} is not 0 or 1");
             int ids = Next(data, ref o);
             if (ids < -1 || ids > MaxBiomes) throw new FormatException($"world file biome count {ids} outside -1..{MaxBiomes}");
             string[] biomeIds = null, zoneIds = null;
@@ -320,6 +322,7 @@ namespace Stabby.World
             if (groundLen < 0 || (long)o + groundLen != data.Length) throw new FormatException($"world file is {data.Length} bytes, header implies {(long)o + groundLen}");
             times?.Mark("table");
             var w = Empty(c, biomeIds, biomes, materials);
+            w.Authored = authored == 1;
             w.ZoneIds = zoneIds;
             w.Cones = cones;
             w.Erupted = erupted;
@@ -333,8 +336,8 @@ namespace Stabby.World
             var pool = new ConcurrentBag<byte[]>();
             try
             {
-                var water = Task.Run(() => WorldChunks.UnpackWater(w, data, bake.At[a * a], bake.Len[a * a]));
-                Parallel.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
+                var water = Workers.Run("world file", () => WorldChunks.UnpackWater(w, data, bake.At[a * a], bake.Len[a * a]));
+                Workers.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
                 {
                     int cx = k % a, cy = k / a, bytes = WorldChunks.Bytes(c, cx, cy);
                     ChunkZip.Inflate(data, bake.At[k], bake.Len[k], bytes, u);
@@ -354,8 +357,10 @@ namespace Stabby.World
             times?.Mark("chunks");
             var groundTimes = times == null ? null : new LoadTimes();
             int groundAt = o;
-            var ground = groundLen > 0 ? Task.Run(() => GroundBake.Read(data, groundAt, groundLen, groundTimes)) : null;
+            var ground = groundLen > 0 ? Workers.Run("ground file", () => GroundBake.Read(data, groundAt, groundLen, groundTimes)) : null;
             if (ground != null) bake.Ground = ground.GetAwaiter().GetResult();
+            if (bake.Ground != null && bake.Ground.Shore.N != c.Size) throw new FormatException("ground bake shore cells belong to another world size");
+            w.Shore = bake.Ground?.Shore;
             times?.Add("ground", groundTimes);
             w.Bake = bake;
             return w;
@@ -367,12 +372,11 @@ namespace Stabby.World
             var hy = Hydrology.Dry(c.Size);
             var w = new GeneratedWorld
             {
-                Config = c, Sea = new bool[cells], Height = new float[cells], Water = hy,
+                Config = c, Sea = new CellBits(cells), Height = new float[cells], Water = hy,
                 Climate = ClimateNodes.Empty(c),
                 Biome = biomeIds == null ? null : new NodeGrid<int>(c.ZoneLayout), BiomeIds = biomeIds, Biomes = biomes, Materials = materials,
-                Variant = biomeIds == null ? null : new NodeGrid<byte>(c.ZoneLayout), Rest = new byte[cells], Loose = new SparseBytes(c.Size, c.CellMeters), Ground = biomeIds == null ? null : new byte[cells],
+                Variant = biomeIds == null ? null : new NodeGrid<byte>(c.ZoneLayout), Rest = new SparseBytes(c.Size, c.CellMeters), Loose = new SparseBytes(c.Size, c.CellMeters), Ground = biomeIds == null ? null : new SparseBytes(c.Size, c.CellMeters, SurfaceDetail.NoGround),
             };
-            if (w.Ground != null) Array.Fill(w.Ground, SurfaceDetail.NoGround);
             return w;
         }
 

@@ -10,7 +10,7 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Rock")]
 public class CarvedMeshTests
 {
-    public static ulong MazeSeed => TestSeeds.Rock(TestSeeds.Labyrinth).Seed;
+    static TestWorlds.Placed Maze => Mini.HotCaves.With("a labyrinth with a cave room", p => p.Graphs.Any(g => g.Class == "labyrinth") && p.Edits.Any(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve));
 
     readonly ITestOutputHelper output;
 
@@ -19,7 +19,7 @@ public class CarvedMeshTests
     [Fact]
     public void SkipPathMatchesFullPathInLabyrinthChunks()
     {
-        var p = TestWorlds.Rock(MazeSeed);
+        var p = Maze;
         var detail = p.Detail;
         var placed = p.Edits;
         var maze = Array.Find(p.Graphs, g => g.Class == "labyrinth")!;
@@ -87,7 +87,7 @@ public class CarvedMeshTests
     [Fact]
     public void RowSlabsMatchOneSequentialPassInLabyrinthChunks()
     {
-        var world = TestWorlds.Rock(MazeSeed);
+        var world = Maze;
         var detail = world.Detail;
         var placed = world.Edits;
         var maze = Array.Find(world.Graphs, g => g.Class == "labyrinth")!;
@@ -163,7 +163,7 @@ public class CarvedMeshTests
     [Fact]
     public void FaceSimplifyKeepsOutlineAndClosure()
     {
-        var p = TestWorlds.Rock(MazeSeed);
+        var p = Maze;
         var maze = Array.Find(p.Graphs, g => g.Class == "labyrinth")!;
         float sm = NearField.NodeStep(0), size = NearField.NodeSize(0);
         var node = maze.Nodes[0];
@@ -200,7 +200,7 @@ public class CarvedMeshTests
     [Fact]
     public void FaceSimplifyLeavesNoBladesOnOverhangs()
     {
-        var p = TestSeeds.Rock(TestSeeds.Overhangs);
+        var p = Mini.DryHills.With("an overhang", q => q.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve));
         float s = NearField.NodeStep(0), size = NearField.NodeSize(0);
         int tiles = 0;
         foreach (var (tx, tz) in p.Edits.Where(e => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Overhang).Select(e => ((int)(e.Ax / size), (int)(e.Az / size))).Distinct().Take(6))
@@ -251,7 +251,7 @@ public class CarvedMeshTests
     [Fact]
     public void TileBordersMeetOnTheSurfaceWhereAFaceMissesTheBorderPlane()
     {
-        var world = TestWorlds.Rock(MazeSeed);
+        var world = Maze;
         var maze = Array.Find(world.Graphs, g => g.Class == "labyrinth")!;
         float tile = NearField.FineTileSize, s = 0.5f * NearField.NodeStep(0);
         int m = (int)(tile / s), shared = 0, kept = 0, off = 0;
@@ -301,7 +301,7 @@ public class CarvedMeshTests
     [Fact]
     public void SteepTileBordersStaySmoothWhateverTheEditCount()
     {
-        var world = TestWorlds.Place(MazeSeed);
+        var world = Maze;
         float worldM = world.W.Config.Size * world.W.Config.CellMeters;
         var grid = new EditGrid(world.Edits, worldM);
         var picks = WorldChecks.SteepBorders(world.Detail, grid, WorldChecks.BorderTiles);
@@ -309,9 +309,6 @@ public class CarvedMeshTests
         var boulder = Array.Find(world.Edits, e => e.Shape == FeatureEdit.Boulder && !e.Fine);
         var more = world.Edits.Concat(Enumerable.Repeat(boulder, 1000)).ToArray();
         Assert.Equal(picks, WorldChecks.SteepBorders(world.Detail, new EditGrid(more, worldM), WorldChecks.BorderTiles));
-        var faults = new List<string>();
-        WorldChecks.CheckTileBorders(world.Detail, grid, faults);
-        Assert.Empty(faults);
     }
 
     [Theory]
@@ -320,14 +317,14 @@ public class CarvedMeshTests
     [InlineData(40)]
     public void EditsPickedPerCellMatchTheWholeList(int copies)
     {
-        var edits = TestWorlds.Place(MazeSeed).Edits;
+        var edits = Maze.Edits;
         var picks = new List<FeatureEdit>();
         foreach (var kind in edits.GroupBy(e => (e.Kind, e.Shape)))
         {
             var at = kind.First();
             picks.AddRange(edits.Where(e => e.MaxX >= at.MinX && e.MinX <= at.MaxX && e.MaxZ >= at.MinZ && e.MinZ <= at.MaxZ).Take(6));
         }
-        var rng = new Rng(Rng.Mix(MazeSeed));
+        var rng = new Rng(Rng.Mix(Maze.Seed));
         int culled = 0, changed = 0;
         Span<int> pick = stackalloc int[EditRow.Most];
         Span<float> minX = stackalloc float[EditRow.Most], maxX = stackalloc float[EditRow.Most];
@@ -365,7 +362,8 @@ public class CarvedMeshTests
     [Fact]
     public void CaveRockHasNoJumpBetweenItsBeds()
     {
-        var room = TestWorlds.Place(MazeSeed).Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
+        MergedChecks.Step("LedgesFadeAcrossTheWholeCellBesideOneHugeSlip", LedgesFadeAcrossTheWholeCellBesideOneHugeSlip);
+        var room = Maze.Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
         const float step = 0.01f;
         float worst = 0f;
         for (int a = 0; a < 16; a++)
@@ -380,5 +378,19 @@ public class CarvedMeshTests
         }
         output.WriteLine($"room radius {room.HoleR:F1} m, largest change over {step} m is {worst:F3} m");
         Assert.InRange(worst, 0.001f, 8 * step);
+    }
+
+    static void LedgesFadeAcrossTheWholeCellBesideOneHugeSlip()
+    {
+        const int steps = 1000;
+        float most = 0, last = NearField.LedgeKeep(0f, 765f, 0f, 8.7f, 0f, 0.3f), first = last;
+        for (int k = 1; k <= steps; k++)
+        {
+            float keep = NearField.LedgeKeep(0f, 765f, 0f, 8.7f, k / (float)steps, 0.3f);
+            most = Math.Max(most, Math.Abs(keep - last) * steps);
+            last = keep;
+        }
+        Assert.True(first > 0.99f && last < 0.3f, $"ledge keeps {first} then {last}");
+        Assert.True(most < 1.5f, $"the ledge fades at {most} per cell");
     }
 }

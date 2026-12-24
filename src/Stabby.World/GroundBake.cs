@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -17,7 +16,8 @@ namespace Stabby.World
         public byte[] Wall;
         public byte[] Hard, Bare;
         public RiverPiece[] Pieces;
-        public int[] Start, Items;
+        public int[] PieceBins, PieceEnds, Items;
+        public byte[] PieceLocal;
         public ushort[] Dunes;
         public DuneSpec[] DuneSpecs;
         public uint[] Relief;
@@ -25,10 +25,11 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 36, Sections = 6, Stored = 3;
+        public const int Format = 39, Sections = 6, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
+        public CellMap Shore;
         public FeatureEdit[] Edits;
         public CaveGraph[] Caves;
         public ObjectInstance[] Discoveries;
@@ -46,13 +47,10 @@ namespace Stabby.World
             detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
             detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);
-            var rock = RockDescriptor.Build(w);
-            detail.Arrays.RockBody = rock.Body;
-            detail.Arrays.RockFormation = rock.Formation;
             detail.Arrays.Wall = WallDetail.Field(w, out _);
             var bake = new GroundBake
             {
-                Key = key, Detail = detail.Arrays, Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
+                Key = key, Detail = detail.Arrays, Shore = w.ShoreCells(), Edits = edits, Caves = caves, Discoveries = discoveries, Roads = roads,
                 Brooks = CaveBrooks.Build(w, detail, edits, caves),
                 NpcSites = Stabby.World.NpcSites.Build(w, detail, edits, caves),
                 Interiors = w.Objects != null ? Structures.Templates(w.Objects) : Array.Empty<InteriorTemplate>(),
@@ -74,14 +72,14 @@ namespace Stabby.World
         public byte[] Write()
         {
             var parts = new byte[Sections][];
-            Parallel.For(0, Sections, s =>
+            Workers.For(0, Sections, s =>
             {
                 var o = new Out(new MemoryStream());
                 switch (s)
                 {
                     case 0: o.Raw(Detail.Amp); break;
                     case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Hard); o.Raw(Detail.Bare); o.Raw(Detail.RockBlocks); o.Raw(Detail.Wall); o.Raw(Detail.RockBody); o.Raw(Detail.RockFormation); break;
-                    case 2: o.Raw(Detail.Start); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
+                    case 2: o.Raw(Detail.PieceBins); o.Raw(Detail.PieceLocal); o.Raw(Detail.PieceEnds); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); o.Raw(Field?.PlacedFine); break;
                     default: Rest(o); break;
@@ -89,7 +87,7 @@ namespace Stabby.World
                 parts[s] = o.ToArray();
             });
             var packed = new byte[Sections][];
-            Parallel.For(0, Sections, s =>
+            Workers.For(0, Sections, s =>
             {
                 if (s == Stored) { packed[s] = parts[s]; return; }
                 var m = new MemoryStream();
@@ -134,7 +132,7 @@ namespace Stabby.World
             ulong[] placedSum = null;
             try
             {
-                Parallel.For(0, Sections, s =>
+                Workers.For(0, Sections, s =>
                 {
                     if (s == Stored) { var i3 = new In(data, start[Stored], len[Stored]); placedPack = i3.Raw<byte>(); i3.End(); return; }
                     var b = new byte[raw[s]];
@@ -150,7 +148,7 @@ namespace Stabby.World
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
                         case 1: d.Offsets = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<byte>(); d.Wall = i.Raw<byte>(); d.RockBody = i.Raw<ushort>(); d.RockFormation = i.Raw<byte>(); break;
-                        case 2: d.Start = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
+                        case 2: d.PieceBins = i.Raw<int>(); d.PieceLocal = i.Raw<byte>(); d.PieceEnds = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); placedFine = i.Raw<int>(); break;
                         default: bake.Rest(i); break;
                     }
@@ -167,13 +165,14 @@ namespace Stabby.World
                 || (placedAt == null) != (placedFine == null) || placedAt != null && (bake.Field == null || !Increasing(placedFine) || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))
                 throw new FormatException("ground bake placed objects do not fit their chunk table");
             if (bake.Field != null) { bake.Field.PlacedPack = placedPack; bake.Field.PlacedAt = placedAt; bake.Field.PlacedRaw = placedRaw; bake.Field.PlacedSum = placedSum; bake.Field.PlacedFine = placedFine; }
-            if (d.Amp == null || d.Offsets == null || d.Start == null || d.Items == null || d.Hard == null || d.Bare == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null || bake.NpcSites == null || bake.Interiors == null)
+            if (d.Amp == null || d.Offsets == null || d.PieceBins == null || d.PieceLocal == null || d.PieceEnds == null || d.Items == null || d.Hard == null || d.Bare == null || d.Pieces == null || d.Dunes == null || d.DuneSpecs == null || d.Relief == null || bake.Edits == null || bake.Caves == null || bake.Roads == null || bake.Brooks == null || bake.NpcSites == null || bake.Interiors == null)
                 throw new FormatException("ground bake is missing a section");
             return bake;
         }
 
         void Rest(Out o)
         {
+            o.Int(Shore.N); o.Raw(Shore.Start); o.Raw(Shore.Local); o.Raw(Shore.Value);
             Write(o, Edits);
             o.Int(Caves.Length);
             foreach (var g in Caves)
@@ -215,8 +214,19 @@ namespace Stabby.World
             o.Raw(f.HotX); o.Raw(f.HotZ); o.Raw(f.HotR);
         }
 
+        static CellMap ReadShore(In i)
+        {
+            int n = i.Int();
+            int[] start = i.Raw<int>();
+            var local = i.Raw<byte>();
+            int[] bits = i.Raw<int>();
+            if (n <= 0 || n > 1 << 14 || !CellMap.Fits(n, start, local, bits)) throw new FormatException("ground bake shore cells do not fit their world");
+            return CellMap.Of(n, start, local, bits);
+        }
+
         void Rest(In i)
         {
+            Shore = ReadShore(i);
             Edits = ReadEdits(i);
             Caves = new CaveGraph[i.Count(4)];
             for (int k = 0; k < Caves.Length; k++)
@@ -292,8 +302,6 @@ namespace Stabby.World
                 o.Float(e.Ax); o.Float(e.Ay); o.Float(e.Az); o.Float(e.Bx); o.Float(e.By); o.Float(e.Bz); o.Float(e.R);
                 o.Float(e.W); o.Float(e.H); o.Float(e.P); o.Float(e.T); o.Float(e.D); o.Float(e.F); o.Float(e.N); o.Float(e.S); o.Float(e.Coarse); o.Float(e.Bed); o.Float(e.Above);
                 o.Bool(e.Fine); o.Bool(e.Ice); o.Bool(e.Obsidian); o.Bool(e.Link);
-                if (e.Shape == FeatureEdit.Block) { o.Long(e.TopLo); o.Long(e.TopHi); o.Long(e.BackLo); }
-                if (e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Fall) { o.Long(e.TopLo); o.Long(e.TopHi); o.Long(e.BackLo); o.Long(e.BackHi); o.Long(e.TiltLo); o.Long(e.TiltHi); o.Long(e.JointNear); o.Long(e.JointFar); o.Long(e.RiseNear); o.Long(e.RiseFar); o.Long(e.ChipLo); o.Long(e.ChipHi); o.Long(e.Worn); o.Float(e.Step); }
             }
         }
 
@@ -309,9 +317,6 @@ namespace Stabby.World
                     W = i.Float(), H = i.Float(), P = i.Float(), T = i.Float(), D = i.Float(), F = i.Float(), N = i.Float(), S = i.Float(), Coarse = i.Float(), Bed = i.Float(), Above = i.Float(),
                     Fine = i.Bool(), Ice = i.Bool(), Obsidian = i.Bool(), Link = i.Bool(),
                 };
-                if (edits[k].Shape == FeatureEdit.Block) { edits[k].TopLo = i.Long(); edits[k].TopHi = i.Long(); edits[k].BackLo = i.Long(); continue; }
-                if (edits[k].Shape != FeatureEdit.Slabs && edits[k].Shape != FeatureEdit.Fall) continue;
-                edits[k].TopLo = i.Long(); edits[k].TopHi = i.Long(); edits[k].BackLo = i.Long(); edits[k].BackHi = i.Long(); edits[k].TiltLo = i.Long(); edits[k].TiltHi = i.Long(); edits[k].JointNear = i.Long(); edits[k].JointFar = i.Long(); edits[k].RiseNear = i.Long(); edits[k].RiseFar = i.Long(); edits[k].ChipLo = i.Long(); edits[k].ChipHi = i.Long(); edits[k].Worn = i.Long(); edits[k].Step = i.Float();
             }
             return edits;
         }

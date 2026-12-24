@@ -84,8 +84,11 @@ static class TestWorlds
         public required ulong Seed;
         public required int Size;
         internal ObjectField? pass;
+        public void Deconstruct(out GeneratedWorld w, out TerrainDetail detail, out FeatureEdit[] edits, out ObjectField field) => (w, detail, edits, field) = (W, Detail, Edits, Field);
         internal object[]? Rock;
         public ObjectField Pass => pass ??= PassFor(Seed, Size);
+        Lazy<List<ObjectInstance>>? caveObjects;
+        public List<ObjectInstance> CaveObjects => WorldBudget.Await(LazyInitializer.EnsureInitialized(ref caveObjects, () => new Lazy<List<ObjectInstance>>(() => TestSeeds.CaveObjects(Edits, Field))));
     }
 
     public static WorldConfig Config(ulong seed, int size) => CacheContent.Config(seed, size);
@@ -141,8 +144,6 @@ static class TestWorlds
         return Note("generate", seed, size, clock, w);
     }
 
-    public static Rocked RockDefault => Rock(DefaultSeed, DefaultSize);
-
     public static Rocked Rock(ulong seed, int size = 256) =>
         WorldBudget.Keep(Probe(Rocks, (seed, size), "rock"), WorldBudget.Await(Rocks.GetOrAdd((seed, size), k => new Lazy<Rocked>(() => WorldBudget.Own(() => BuildRock(k))))));
 
@@ -171,8 +172,6 @@ static class TestWorlds
             return Note("rock", k.Item1, k.Item2, at, new Rocked { W = g, Detail = d, Stage = st, Seed = k.Item1, Size = k.Item2 });
         });
     });
-
-    public static Natured NaturalDefault => Natural(DefaultSeed, DefaultSize);
 
     public static Natured Natural(ulong seed, int size = 256) =>
         WorldBudget.Keep(Probe(Naturals, (seed, size), "natural"), NaturalFor((seed, size)));
@@ -235,7 +234,7 @@ static class TestWorlds
 
     static readonly string? WorldLog = Environment.GetEnvironmentVariable("STABBY_TEST_WAITLOG") is { Length: > 0 } p ? Path.Combine(Path.GetDirectoryName(p)!, "worlds.log") : null;
 
-    static T Note<T>(string what, ulong seed, int size, System.Diagnostics.Stopwatch clock, T v)
+    internal static T Note<T>(string what, object seed, int size, System.Diagnostics.Stopwatch clock, T v)
     {
         if (WorldLog != null) lock (WorldLog) File.AppendAllText(WorldLog, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{what} {seed} {size} {clock.Elapsed.TotalSeconds:F1}\n"));
         return v;
@@ -258,15 +257,4 @@ static class TestWorlds
         for (int i = 0; i < ids.Length; i++) map[ids[i]] = got[i];
         return map;
     }
-
-    public static (GeneratedWorld, TerrainDetail, FeatureEdit[], ObjectField) Get(ulong seed, int size = 256)
-    {
-        var p = Place(seed, size);
-        return (p.W, p.Detail, p.Edits, p.Field);
-    }
-}
-
-public sealed class DefaultWorldFixture
-{
-    public DefaultWorldFixture() { _ = TestWorlds.Default; }
 }

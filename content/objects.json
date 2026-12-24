@@ -85,7 +85,7 @@
     ],
     "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square", "tilled": "tilled-bed" }
   },
-  "retiredKeys": [],
+  "retiredKeys": [125],
   "objects": [
     {
       "id": "small-rock", "key": 1, "name": "Small rock", "kind": "static", "surface": "host", "variants": 6,
@@ -758,11 +758,6 @@
       "id": "town-wall", "key": 124, "name": "Town wall", "kind": "structure", "material": "fieldstone-grey", "variants": 10,
       "parts": [ { "id": "wall", "shape": "town-wall", "scale": [1, 1.5, 1.2] } ],
       "placement": { "perHectare": 0, "slopeMax": 0.4, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
-    },
-    {
-      "id": "fallen-slab", "key": 125, "name": "Fallen slab", "kind": "static", "surface": "host", "variants": 16,
-      "parts": [ { "id": "body", "shape": "rock-slab" } ],
-      "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 14, "sink": 0.2 }
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "curtainFadePixels": 6, "curtainFullPixels": 24, "lipPixels": 1.5, "swellFadePixels": 0.75, "swellFullPixels": 2.5, "shadowTexels": 1, "farShadePixels": 4, "swellFinePixels": 0.5 },

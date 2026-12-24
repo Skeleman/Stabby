@@ -5,7 +5,7 @@ namespace Stabby.World.Tests;
 
 [Trait("Area", "Towns")]
 [Trait("Area", "Discoveries")]
-public class InnTests : IClassFixture<DefaultWorldFixture>
+public class InnTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
@@ -207,7 +207,7 @@ public class InnTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void InnsPlaceLevelInTheTestWorld()
     {
-        var (w, detail, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, detail, _, field) = Mini.Main.At(1);
         int d = Objects.Objects.FindIndex(o => o.Id == "inn"), seen = 0;
         var seat = ObjectField.Seats(Objects.Objects[d]);
         int across = field.ChunksAcross;
@@ -225,5 +225,7 @@ public class InnTests : IClassFixture<DefaultWorldFixture>
     struct Flat : IGroundHeight
     {
         public float HeightAt(float x, float z) => 0;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 }

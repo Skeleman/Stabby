@@ -17,7 +17,9 @@ namespace Stabby.World
         public const float LavaBare = 0.1f, AshBare = 0.2f, LavaAged = 0.72f, AshAged = 0.95f;
         public const float DustM = 0.4f, BuryM = 2.5f, StandM = 170f, StandVary = 0.45f, StandFrom = 0.34f, StandFull = 0.44f;
 
-        public float CoverM(int x, int y, float h) => h - Tops[Start[(y - Y0) * W + x - X0]] * StepM;
+        public float BaseM(int x, int y) => Tops[Start[(y - Y0) * W + x - X0]] * StepM;
+
+        public float CoverM(int x, int y, float h) => h - BaseM(x, y);
 
         public static float Settled(GeneratedWorld w, float xm, float zm)
         {
@@ -64,12 +66,20 @@ namespace Stabby.World
             }
             return None;
         }
+
+        public static float Under(List<EruptionLayers> all, int x, int y, float h)
+        {
+            if (all == null) return h;
+            foreach (var e in all)
+                if (e.Inside(x, y) && e.KindAt(x, y, h) != None) h = e.BaseM(x, y);
+            return h;
+        }
     }
 
     public sealed class Eruptions
     {
         public const float LavaHardness = RockMass.BasaltHardness, AshHardness = 0.1f;
-        public const float Repose = 0.62f, ReachShare = 1.9f, MinReachM = 900f, SkinM = 0.3f, LevelM = 0.02f;
+        public const float Repose = 0.62f, ReachShare = 1.9f, MinReachM = 900f, SkinM = 0.3f, LevelM = 0.02f, FlowCellM = 11.25f;
         public const int BigStepsLo = 1, BigStepsHi = 4, OldLo = 1, OldHi = 3, SmallOldHi = 2, SmallStepsHi = 3;
         public const float BigVolume = 1.5f, SmallVolume = 1.15f, BigAshLo = 0.4f, BigAshHi = 0.62f, SmallAshLo = 0.82f, SmallAshHi = 0.95f;
         public const float YieldM = 10f, YieldVary = 0.7f, HotDrop = 0.82f, HotCells = 60f, RateLo = 14f, RateHi = 60f, FlankShare = 0.35f;
@@ -87,6 +97,14 @@ namespace Stabby.World
             public readonly List<float[]> Tops = new List<float[]>();
             public readonly List<byte> Kinds = new List<byte>();
             public bool Big => Volcanoes.Big(V);
+        }
+
+        sealed class Bed
+        {
+            public int W, H;
+            public float Cell;
+            public float[] Top;
+            public bool[] Land;
         }
 
         readonly WorldConfig c;
@@ -242,14 +260,7 @@ namespace Stabby.World
             ErosionCost.Lap(ErosionCost.Ash);
             Record(e, afterBlast, g, EruptionLayers.Ash);
             var afterAsh = (float[])g.Clone();
-            float left = volume * (1f - e.Ash) / area, mean = e.Big ? 6e6f / area : 2.2e5f / area;
-            float turn = 0;
-            for (int q = 0; left > 0.1f * mean && q < 90; q++)
-            {
-                float u = r.NextFloat(), amount = Math.Min(left, mean * (0.15f + 2.6f * u * u));
-                left -= amount;
-                turn = Flow(e, g, px, py, rc / cm, amount, ref r, turn);
-            }
+            Pour(e, g, px, py, rc, volume * (1f - e.Ash), ref r);
             ErosionCost.Lap(ErosionCost.Flows);
             Record(e, afterAsh, g, EruptionLayers.Lava);
             Blast(e, g, px, py, PitShare * rc / cm, ragged + 5u);
@@ -360,9 +371,44 @@ namespace Stabby.World
             }
         }
 
-        float Flow(Vent e, float[] g, float px, float py, float rc, float amount, ref Rng r, float turn)
+        void Pour(Vent e, float[] g, float px, float py, float rc, float volume, ref Rng r)
         {
-            int w = e.W, cells = w * e.H;
+            int f = Math.Max(1, (int)Math.Ceiling(FlowCellM / c.CellMeters - 0.01f));
+            var land = new bool[g.Length];
+            for (int j = 0; j < land.Length; j++) land[j] = !sea[At(e, j)];
+            var b = new Bed { W = e.W / f, H = e.H / f, Cell = c.CellMeters * f, Top = g, Land = land };
+            if (f > 1) b.Top = Erosion.Fold(g, land, e.W, e.H, f, out b.Land);
+            var bare = f > 1 ? (float[])b.Top.Clone() : null;
+            float half = (f - 1) * 0.5f, area = b.Cell * b.Cell, left = volume / area, mean = e.Big ? 6e6f / area : 2.2e5f / area, turn = 0;
+            for (int q = 0; left > 0.1f * mean && q < 90; q++)
+            {
+                float u = r.NextFloat(), amount = Math.Min(left, mean * (0.15f + 2.6f * u * u));
+                left -= amount;
+                turn = Flow(e, b, (px - half) / f, (py - half) / f, rc / b.Cell, amount, ref r, turn);
+            }
+            if (f > 1) Lay(g, land, e.W, b, bare, f);
+        }
+
+        static void Lay(float[] g, bool[] land, int w, Bed b, float[] bare, int f)
+        {
+            var lain = b.Top;
+            for (int j = 0; j < lain.Length; j++) lain[j] -= bare[j];
+            float half = (f - 1) * 0.5f;
+            for (int j = 0; j < g.Length; j++)
+            {
+                if (!land[j]) continue;
+                float x = Math.Max(0.5f, Math.Min(b.W - 1.5f, (j % w - half) / f)), y = Math.Max(0.5f, Math.Min(b.H - 1.5f, (j / w - half) / f));
+                float thick = Erosion.Spline(lain, b.W, b.H, x, y);
+                if (thick < 0.5f * SkinM) continue;
+                float d = thick + Math.Max(-thick, Math.Min(thick, Erosion.Spline(bare, b.W, b.H, x, y) - g[j]));
+                if (d >= SkinM) g[j] += d;
+            }
+        }
+
+        float Flow(Vent e, Bed b, float px, float py, float rc, float amount, ref Rng r, float turn)
+        {
+            var g = b.Top;
+            int w = b.W;
             bool flank = e.Big && r.NextFloat() < FlankShare;
             float side = turn + r.Range(-9f, 9f);
             side -= 64f * (float)Math.Floor(side / 64f);
@@ -374,14 +420,14 @@ namespace Stabby.World
             for (int dy = -2; dy <= 2; dy++)
                 for (int dx = -2; dx <= 2; dx++)
                 {
-                    int x = Math.Max(2, Math.Min(w - 3, sx + dx)), y = Math.Max(2, Math.Min(e.H - 3, sy + dy)), j = y * w + x;
+                    int x = Math.Max(2, Math.Min(w - 3, sx + dx)), y = Math.Max(2, Math.Min(b.H - 3, sy + dy)), j = y * w + x;
                     if (g[j] < best) { best = g[j]; src = j; }
                 }
             uint rough = r.NextU32();
-            float rate = Math.Min(r.Range(RateLo, RateHi), amount / 20f) * (e.Big ? 1f : 0.35f), thick = YieldM * (e.Big ? r.Range(0.6f, 1.7f) : r.Range(0.5f, 0.9f)), cm = c.CellMeters;
+            float rate = Math.Min(r.Range(RateLo, RateHi), amount / 20f) * (e.Big ? 1f : 0.35f), thick = YieldM * (e.Big ? r.Range(0.6f, 1.7f) : r.Range(0.5f, 0.9f)), cm = b.Cell;
             live.Clear();
-            Wake(e, src, rough, thick);
-            for (int k = 0; k < 8; k++) Wake(e, src + Grid.DY[k] * w + Grid.DX[k], rough, thick);
+            Wake(b, src, rough, thick);
+            for (int k = 0; k < 8; k++) Wake(b, src + Grid.DY[k] * w + Grid.DX[k], rough, thick);
             int supply = (int)(amount / rate), limit = supply + RestPasses;
             for (int t = 0; t < limit; t++)
             {
@@ -394,7 +440,7 @@ namespace Stabby.World
                     float a = lava[j];
                     if (a < 0.05f) continue;
                     int x = j % w, y = j / w;
-                    if (x < 1 || y < 1 || x >= w - 1 || y >= e.H - 1) continue;
+                    if (x < 1 || y < 1 || x >= w - 1 || y >= b.H - 1) continue;
                     float s = g[j] + a, down = 0, steep = 0, drop = 0;
                     for (int k = 0; k < 8; k++)
                     {
@@ -414,7 +460,7 @@ namespace Stabby.World
                         int o = j + Grid.DY[k] * w + Grid.DX[k];
                         float gr = (s - g[o] - lava[o]) / (cm * Grid.Dist[k]) * waver[(j * 7 + k * 31 + t * 13) & 1023];
                         if (gr <= 0) continue;
-                        if (!listed[o]) Wake(e, o, rough, thick);
+                        if (!listed[o]) Wake(b, o, rough, thick);
                         sum[o] += go * gr / down;
                     }
                 }
@@ -422,7 +468,7 @@ namespace Stabby.World
                 {
                     int j = live[q];
                     lava[j] += sum[j]; sum[j] = 0;
-                    if (sea[At(e, j)]) lava[j] = 0;
+                    if (!b.Land[j]) lava[j] = 0;
                 }
                 if (t >= supply && moved < 0.02f * rate) break;
             }
@@ -434,12 +480,12 @@ namespace Stabby.World
             return side;
         }
 
-        void Wake(Vent e, int j, uint rough, float thick)
+        void Wake(Bed b, int j, uint rough, float thick)
         {
             if (listed[j]) return;
             listed[j] = true;
             lava[j] = 0; flux[j] = 0; sum[j] = 0;
-            float x = j % e.W, y = j / e.W, u = c.CellMeters / SpreadM;
+            float x = j % b.W, y = j / b.W, u = b.Cell / SpreadM;
             yield[j] = thick * Math.Max(0.2f, 1f + 2f * YieldVary * Noise.Fbm(rough, x * u + 5.1f, y * u + 9.4f, 4));
             live.Add(j);
         }

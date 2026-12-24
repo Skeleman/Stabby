@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -225,7 +224,7 @@ namespace Stabby.World
         readonly float[][] density, zoneDensity;
         readonly float[] peak;
         readonly float[] footprint, spawnReach;
-        readonly bool[] fine, undergrowth;
+        readonly bool[] fine, grows;
         readonly float fineReach;
         readonly int fineSubs;
         readonly PackedObjects[] fineTiles;
@@ -236,10 +235,11 @@ namespace Stabby.World
         readonly bool[] canopy;
         readonly int[] chainHead;
         readonly ulong[] key;
-        readonly int[] blockStart, blockItems, bankSite, bankStart, bankItems;
+        readonly int[] bankSite, bankStart, bankItems;
         readonly FeatureEdit[] edits;
         readonly FeatureEdit[] solid, plots;
-        readonly List<float> pax = new List<float>(), paz = new List<float>(), pbx = new List<float>(), pbz = new List<float>(), phw = new List<float>(), psurf = new List<float>();
+        public readonly EditGrid EditBins;
+        public readonly RiverGrid Rivers;
         readonly PackedObjects[] chunks;
         byte[] pack;
         int[] packAt, packRaw, packFine;
@@ -259,9 +259,9 @@ namespace Stabby.World
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
-            benches = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve);
             this.edits = Array.FindAll(solid, e => !e.Link);
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
+            IndexBenches(Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve));
             across = WorldChunks.Across(n);
             chunks = new PackedObjects[across * across];
             chunkGates = new object[across * across];
@@ -298,10 +298,9 @@ namespace Stabby.World
             footprint = new float[defs];
             spawnReach = new float[defs];
             fine = new bool[defs];
-            undergrowth = new bool[defs];
+            grows = new bool[defs];
             key = new ulong[defs];
             chainHead = new int[defs];
-            float maxR = 0;
             for (int d = 0; d < defs; d++)
             {
                 var def = lib.Objects[d];
@@ -325,7 +324,7 @@ namespace Stabby.World
                 var kind = lib.KindOf(def);
                 spawnReach[d] = kind == null ? 0f : Detail.SimulationReach(2f * footprint[d] * def.Placement.SizeMaxM, kind.FadePixels);
                 fine[d] = kind != null && kind.Fine;
-                undergrowth[d] = def.Kind == "undergrowth";
+                grows[d] = def.Placement.SoilNeed > 0;
                 if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
                 key[d] = Key(def.Id);
                 if (def.Placement.Discovery > 0) siteFits[def.Placement.Discovery] = def.Placement.SiteFit;
@@ -333,55 +332,19 @@ namespace Stabby.World
                 canopy[d] = def.Parts.Exists(p => ObjectPart.IsCanopy(p.Shape));
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
-                maxR = Math.Max(maxR, footprint[d] * def.Placement.SizeMaxM + def.Placement.ClusterRadiusM);
             }
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(WorldChunks.Size * cm / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
             fineHeld = new int[across * across];
             BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
-            foreach (var r in w.Water.Rivers)
-                for (int k = 0; k + 1 < r.X.Count; k++)
-                {
-                    pax.Add(r.X[k] * cm); paz.Add(r.Y[k] * cm); pbx.Add(r.X[k + 1] * cm); pbz.Add(r.Y[k + 1] * cm);
-                    phw.Add(0.5f * Math.Max(r.Width[k], r.Width[k + 1])); psurf.Add(Math.Max(r.Surface[k], r.Surface[k + 1]));
-                }
-            blockStart = new int[n * n + 1];
-            for (int pass = 0; pass < 2; pass++)
-            {
-                var fill = pass == 1 ? blockStart : null;
-                int[] items = pass == 1 ? new int[blockStart[n * n]] : null;
-                for (int e = 0; e < solid.Length; e++)
-                {
-                    var f = solid[e];
-                    float ext = f.Crusts ? f.CrustExtent : 0f;
-                    Mark(Math.Min(f.MinX, f.Ax - ext) - maxR, Math.Min(f.MinZ, f.Az - ext) - maxR, Math.Max(f.MaxX, f.Ax + ext) + maxR, Math.Max(f.MaxZ, f.Az + ext) + maxR, ~e, fill, items);
-                }
-                for (int p = 0; p < pax.Count; p++)
-                {
-                    float pad = 2 * phw[p] + maxR + RiverClearM + BankReachM;
-                    Mark(Math.Min(pax[p], pbx[p]) - pad, Math.Min(paz[p], pbz[p]) - pad, Math.Max(pax[p], pbx[p]) + pad, Math.Max(paz[p], pbz[p]) + pad, p, fill, items);
-                }
-                if (pass == 0) for (int i = n * n; i > 0; i--) blockStart[i] = blockStart[i - 1];
-                if (pass == 0) { blockStart[0] = 0; for (int i = 1; i <= n * n; i++) blockStart[i] += blockStart[i - 1]; }
-                else { for (int i = n * n; i > 0; i--) blockStart[i] = blockStart[i - 1]; blockStart[0] = 0; blockItems = items; }
-            }
+            EditBins = new EditGrid(edits ?? Array.Empty<FeatureEdit>(), worldM);
+            Rivers = new RiverGrid(w.Water, cm, worldM);
             caveLit = ResolveCaveLights(out caveLitCells, out caveLitReach);
             InitTowns();
             InitSites();
         }
 
-        void Mark(float x0, float z0, float x1, float z1, int item, int[] fill, int[] items)
-        {
-            int a = Math.Max(0, (int)Math.Floor(x0 / cm)), b = Math.Min(n - 1, (int)Math.Ceiling(x1 / cm));
-            int c = Math.Max(0, (int)Math.Floor(z0 / cm)), d = Math.Min(n - 1, (int)Math.Ceiling(z1 / cm));
-            for (int gz = c; gz <= d; gz++)
-                for (int gx = a; gx <= b; gx++)
-                {
-                    int i = gz * n + gx;
-                    if (fill == null) blockStart[i]++;
-                    else items[fill[i]++] = item;
-                }
-        }
+        static bool Bulk(in FeatureEdit f) => f.Shape != FeatureEdit.Pad && f.Shape != FeatureEdit.Trail;
 
         static ulong Key(string id)
         {
@@ -404,6 +367,16 @@ namespace Stabby.World
             return false;
         }
         public float GroundAt(float x, float z) => GroundAt(detail, cm, x, z);
+
+        public float StandAt(int d, float x, float z)
+        {
+            float y = GroundAt(x, z);
+            var tile = new ReliefTile();
+            if (y <= 0f || seats[d] != null || lib.Objects[d].Placement.Cave > 0 || !detail.Wall(x, z, ref tile)) return y;
+            float reach = RockRelief.Most * tile.Lie.L;
+            return Walk.Surface(new DetailGround { Detail = detail, Walls = true }, default(NoEdits), NearField.NodeStep(0), x, z, y + reach + Walk.Probe, y - reach);
+        }
+
         public TerrainDetail GroundDetail => detail;
 
         public SiteFit SiteFitOf(int kind) => siteFits[kind];
@@ -673,7 +646,7 @@ namespace Stabby.World
             {
                 var parts = new List<ObjectInstance>[lib.Objects.Count];
                 var made = new int[parts.Length];
-                Parallel.For(0, parts.Length, d =>
+                Workers.For(0, parts.Length, d =>
                 {
                     var own = new List<ObjectInstance>();
                     int h = 0;
@@ -723,7 +696,7 @@ namespace Stabby.World
             if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Town(d, chunk, list, ref ordinal);
             if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) builder.Crops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
-            if ((d == CutScreeDef() || d == SlabBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
+            if (d == CutScreeDef() && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if (d == BridgeDef() || d == TollDef() || d == BarrierDef() || d == PadWorkDef() || d == StairDef() || d == GradeStepDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Works(d, chunk, list, ref ordinal);
@@ -1017,14 +990,15 @@ namespace Stabby.World
             float y = GroundAt(detail, cm, x, z);
             float hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
-            if (!Clear(i, gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
-            if (undergrowth[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;
+            if (!Clear(gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
+            if (grows[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
             bool padded = terraced && Plotted(d);
             if (slope < pl.SlopeMin || (slope > pl.SlopeMax && !padded)) return false;
+            y = StandAt(d, x, z);
             float nx = -gxs * pl.AlignToSlope, nz = -gzs * pl.AlignToSlope, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
             nx /= nl; nz /= nl;
             float ny = 1f / nl;
@@ -1138,46 +1112,40 @@ namespace Stabby.World
             return true;
         }
 
-        bool OffEdits(float x, float y, float z, float r, bool slabs = false)
+        bool OffEdits(float x, float y, float z, float r)
         {
-            int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
-            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
-                if (blockItems[k] < 0 && !solid[~blockItems[k]].Link && !(slabs && solid[~blockItems[k]].Shape == FeatureEdit.Slabs) && InPlan(solid[~blockItems[k]], x, y, z, r, 0)) return false;
-            return true;
-        }
-
-        bool Clear(int i, int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false)
-        {
-            if (!Ashore(gx, gz, y, bank)) return false;
-            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
+            foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
             {
-                int item = blockItems[k];
-                if (item < 0)
-                {
-                    if (shared) continue;
-                    var f = solid[~item];
-                    if (f.Link) continue;
-                    if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
-                    if (InPlan(f, x, y, z, r, site)) return false;
-                    if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
-                    continue;
-                }
-                if (!bank && InRiver(item, x, y, z, r)) return false;
+                ref var f = ref EditBins.Edits[e];
+                if (Bulk(f) && !f.Link && InPlan(f, x, y, z, r, 0)) return false;
             }
             return true;
         }
 
+        bool Clear(int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false)
+        {
+            if (!Ashore(gx, gz, y, bank)) return false;
+            if (!shared)
+                foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
+                {
+                    ref var f = ref EditBins.Edits[e];
+                    if (!Bulk(f) || f.Link) continue;
+                    if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
+                    if (InPlan(f, x, y, z, r, site)) return false;
+                    if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
+                }
+            return bank || OffRivers(x, y, z, r);
+        }
+
         bool InRiver(int item, float x, float y, float z, float r)
         {
-            float dist = Distance(item, x, z), hw = phw[item];
-            return dist < hw + r + RiverClearM || dist < 2 * hw + r + BankReachM && y < psurf[item] + ShoreClearM;
+            float dist = Rivers.Distance(item, x, z), hw = Rivers.Half[item];
+            return dist < hw + r + RiverClearM || dist < 2 * hw + r + BankReachM && y < Rivers.Surface[item] + ShoreClearM;
         }
 
         bool OffRivers(float x, float y, float z, float r)
         {
-            int i = Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f));
-            for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
-                if (blockItems[k] >= 0 && InRiver(blockItems[k], x, y, z, r)) return false;
+            foreach (int p in Rivers.Near(x, z, r)) if (InRiver(p, x, y, z, r)) return false;
             return true;
         }
 
@@ -1185,15 +1153,6 @@ namespace Stabby.World
         {
             ulong h = Rng.Mix(sinterStream ^ ((ulong)(uint)(int)Math.Floor(x * 16f) << 32 | (uint)(int)Math.Floor(z * 16f)));
             return (h >> 40) * (1f / 16777216f);
-        }
-
-        float Distance(int p, float x, float z)
-        {
-            float ax = pax[p], az = paz[p], bx = pbx[p] - ax, bz = pbz[p] - az;
-            float l2 = bx * bx + bz * bz;
-            float t = l2 > 0 ? Math.Max(0, Math.Min(1, ((x - ax) * bx + (z - az) * bz) / l2)) : 0;
-            float ex = x - ax - bx * t, ez = z - az - bz * t;
-            return (float)Math.Sqrt(ex * ex + ez * ez);
         }
 
         bool AnySolid(int d)
@@ -1373,20 +1332,6 @@ namespace Stabby.World
                     if (contact)
                         foreach (var c in shapes.Contacts[o.Def][pi][o.Variant]) AddLocal(o, p, c, rs, list);
                 }
-                else if (p.Shape == ObjectPart.RockSlab)
-                {
-                    ObjectMeshes.SlabForm(ObjectMeshes.Key(def.Id, pi, o.Variant), out _, out float deep);
-                    float wide = p.ScaleX * o.Size, rad = 0.45f * Math.Min(deep * p.ScaleZ, p.ScaleX) * o.Size;
-                    int count = Math.Max(1, (int)Math.Ceiling(0.5f * wide / rad));
-                    Rotate(o, 0, 1, 0, out _, out float up, out _);
-                    float half = 0.5f * tall * Math.Abs(up);
-                    for (int k = 0; k < count; k++)
-                    {
-                        float t = count > 1 ? (wide - 2f * rad) * ((float)k / (count - 1) - 0.5f) : 0f;
-                        Rotate(o, p.OffsetX * o.Size + t, p.OffsetY * o.Size + 0.5f * tall, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                        list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = cy + o.Y - half, Top = cy + o.Y + half });
-                    }
-                }
                 else if (p.Shape == ObjectPart.Log)
                 {
                     Rotate(o, p.OffsetX * o.Size, (p.OffsetY + 0.5f * p.ScaleY) * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
@@ -1441,12 +1386,6 @@ namespace Stabby.World
 
     public sealed class PartShapes
     {
-        static float SlabHigh(ulong key)
-        {
-            ObjectMeshes.SlabForm(key, out float high, out _);
-            return high;
-        }
-
         public float[][][] Heights;
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
@@ -1478,7 +1417,7 @@ namespace Stabby.World
                     for (int v = 0; v < def.Variants; v++)
                     {
                         ulong k = ObjectMeshes.Key(def.Id, p, v);
-                        s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : shape == ObjectPart.RockSlab ? SlabHigh(k) : 1f;
+                        s.Heights[d][p][v] = shape == ObjectPart.Rock ? ObjectMeshes.RockHeight(k) : 1f;
                         if (!built) continue;
                         var l = Structures.Layout(shape, k);
                         s.Columns[d][p][v] = l.Columns.ToArray();

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -254,7 +253,7 @@ namespace Stabby.World
             for (int i = 0; i < k; i++)
                 for (int c = start[i]; c < start[i + 1]; c++) owner[c] = i;
             var drawn = new DiscoveryTry[start[k]][];
-            Parallel.For(0, start[k], c =>
+            Workers.For(0, start[k], c =>
             {
                 int i = owner[c];
                 drawn[c] = CellDraws(defs[i], rs[i], c - start[i], cs[i], ss[i], DiscoveryInset * ss[i]);
@@ -263,7 +262,7 @@ namespace Stabby.World
             var kinds = new List<int>();
             for (int c = 0; c < drawn.Length; c++)
                 if (drawn[c] != null) { all.Add(drawn[c]); kinds.Add(owner[c]); }
-            Parallel.For(0, all.Count, c =>
+            Workers.For(0, all.Count, c =>
             {
                 int i = kinds[c];
                 for (int t = 0; t < DiscoveryTries; t++)
@@ -332,7 +331,7 @@ namespace Stabby.World
             var hot = Hotspots;
             var start = list.ToArray();
             var fields = new List<ObjectInstance>[hot.Count];
-            Parallel.For(0, hot.Count, h => fields[h] = Field(h, start));
+            Workers.For(0, hot.Count, h => fields[h] = Field(h, start));
             for (int h = 0; h < hot.Count; h++)
             {
                 var f = fields[h];
@@ -396,7 +395,7 @@ namespace Stabby.World
                 int p = pass;
                 for (int at = 0; at < FieldTries && bestScore < full; at += FitBatch)
                 {
-                    Parallel.For(at, Math.Min(FieldTries, at + FitBatch), c =>
+                    Workers.For(at, Math.Min(FieldTries, at + FitBatch), c =>
                     {
                         var trial = new Rng(Rng.Mix(siteRoot ^ hk ^ ((ulong)(p * FieldTries + c + 1) * 0xD1B54A32D192ED03UL)));
                         var site = centres[(int)(trial.NextU32() % (uint)centres.Count)];
@@ -676,42 +675,15 @@ namespace Stabby.World
 
         float Riverside(float x, float z)
         {
-            int gx = Cell(x), gz = Cell(z);
             float best = 0;
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int ax = gx + dx, az = gz + dz;
-                    if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int i = az * n + ax;
-                    for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
-                    {
-                        int item = blockItems[k];
-                        if (item < 0) continue;
-                        float near = 1 - (Distance(item, x, z) - phw[item]) / CampRiverM;
-                        best = Math.Max(best, Math.Min(1, near));
-                    }
-                }
+            foreach (int p in Rivers.Near(x, z, CampRiverM)) best = Math.Max(best, Math.Min(1, 1 - (Rivers.Distance(p, x, z) - Rivers.Half[p]) / CampRiverM));
             return best;
         }
 
-        public float RiverGap(float x, float z)
+        public float RiverGap(float x, float z, float reach)
         {
-            int gx = Cell(x), gz = Cell(z);
             float best = float.MaxValue;
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
-                {
-                    int ax = gx + dx, az = gz + dz;
-                    if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
-                    int i = az * n + ax;
-                    for (int k = blockStart[i]; k < blockStart[i + 1]; k++)
-                    {
-                        int item = blockItems[k];
-                        if (item < 0) continue;
-                        best = Math.Min(best, Distance(item, x, z) - phw[item]);
-                    }
-                }
+            foreach (int p in Rivers.Near(x, z, reach)) best = Math.Min(best, Rivers.Distance(p, x, z) - Rivers.Half[p]);
             return best;
         }
 
@@ -772,7 +744,7 @@ namespace Stabby.World
             for (int at = 0; at < points && found < stop; at += VentBatch)
             {
                 int from = at, count = Math.Min(VentBatch, points - at);
-                Parallel.For(0, count, q => masks[q] = VentGround(grid[2 * (from + q)], grid[2 * (from + q) + 1], vents));
+                Workers.For(0, count, q => masks[q] = VentGround(grid[2 * (from + q)], grid[2 * (from + q) + 1], vents));
                 for (int p = 0; p < count && found < stop; p++)
                 {
                     int mask = masks[p];
@@ -838,7 +810,7 @@ namespace Stabby.World
                 if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return 0;
                 relief = Math.Max(relief, Math.Abs(y - GroundAt(detail, cm, px, pz)));
             }
-            if (relief > Math.Max(SpringReliefM, VentReliefM) || RiverGap(x, z) < SpringRiverM || UnderMesa(x, z, 0) || !Ashore(Cell(x), Cell(z), y, false)) return 0;
+            if (relief > Math.Max(SpringReliefM, VentReliefM) || RiverGap(x, z, SpringRiverM) < SpringRiverM || UnderMesa(x, z, 0) || !Ashore(Cell(x), Cell(z), y, false)) return 0;
             float s = SlopeStepM, gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s), gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs), hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             for (int k = 0; k < vents.Length; k++)
@@ -852,9 +824,9 @@ namespace Stabby.World
 
         bool UnderMesa(float x, float z, float r)
         {
-            if (w.Sketch == null) return false;
-            foreach (var m in w.Sketch.Mesas) if (Mesas.Dist(m, x, z) - r < Mesas.Toe(m, BogSteadyM)) return true;
-            return Volcanoes.Near(w.Sketch, x, z) < r;
+            var mesas = MesaShapes;
+            if (mesas != null) foreach (var m in mesas) if (Mesas.Dist(m, x, z) - r < Mesas.Toe(m, BogSteadyM)) return true;
+            return Volcanoes.Near(Cones, x, z) < r;
         }
 
         int[] ventDefs;
@@ -945,7 +917,7 @@ namespace Stabby.World
                     float px = x + ux * rout, pz = z + uz * rout;
                     if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return "pool reaches past the world edge";
                     int i = Cell(pz) * n + Cell(px);
-                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverGap(px, pz) <= 0) return "pool stands in water";
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverGap(px, pz, 0) <= 0) return "pool stands in water";
                 }
                 foreach (var f in edits)
                     if (f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring && x + rout >= f.MinX && x - rout <= f.MaxX && z + rout >= f.MinZ && z - rout <= f.MaxZ) return "pool overlaps a terrain feature";
@@ -1156,7 +1128,7 @@ namespace Stabby.World
             {
                 if (relief > CampReliefM) return float.MinValue;
                 float woods = Woods(x, z);
-                return woods >= BurntWoodsMin && woods <= BurntWoodsMax && RiverGap(x, z) >= BurntRiverM ? ForestEdge(x, z) - 0.1f * relief : float.MinValue;
+                return woods >= BurntWoodsMin && woods <= BurntWoodsMax && RiverGap(x, z, BurntRiverM) >= BurntRiverM ? ForestEdge(x, z) - 0.1f * relief : float.MinValue;
             }
             if (kind == LostCamp) return relief <= CampReliefM ? ForestEdge(x, z) - 0.1f * relief : float.MinValue;
             if (kind == Hermit || kind == RangerHut)
@@ -1180,13 +1152,13 @@ namespace Stabby.World
             if (Pooled(kind))
             {
                 float draw = Hotspots.Heat(x, z);
-                if (!(draw > 0) || relief > (kind == Spring ? SpringReliefM : VentReliefM) || RiverGap(x, z) < SpringRiverM) return float.MinValue;
+                if (!(draw > 0) || relief > (kind == Spring ? SpringReliefM : VentReliefM) || RiverGap(x, z, SpringRiverM) < SpringRiverM) return float.MinValue;
                 return draw - 0.05f * relief;
             }
-            if (kind == Dungeon) return relief >= 1f && relief <= DungeonReliefM && RiverGap(x, z) >= DungeonRiverM ? -0.2f * rise - 0.1f * Math.Abs(relief - DungeonReliefAimM) : float.MinValue;
+            if (kind == Dungeon) return relief >= 1f && relief <= DungeonReliefM && RiverGap(x, z, DungeonRiverM) >= DungeonRiverM ? -0.2f * rise - 0.1f * Math.Abs(relief - DungeonReliefAimM) : float.MinValue;
             if (kind == Ruin) return relief <= RuinReliefM ? rise - 0.2f * relief : float.MinValue;
             if (kind == FairyRing) return relief <= FairyReliefM ? -0.2f * relief - Math.Abs(Woods(x, z) - FairyWoods) : float.MinValue;
-            if (kind == WolfDen) return RiverGap(x, z) >= DenRiverM ? 0.1f * rise - 0.1f * relief + denWoods : float.MinValue;
+            if (kind == WolfDen) return RiverGap(x, z, DenRiverM) >= DenRiverM ? 0.1f * rise - 0.1f * relief + denWoods : float.MinValue;
             if (kind == Hilltop || kind == SummitCairn) return rise >= HilltopRiseM ? rise : float.MinValue;
             return relief <= ClearingReliefM ? -relief : float.MinValue;
         }

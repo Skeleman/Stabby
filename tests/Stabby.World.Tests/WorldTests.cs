@@ -17,29 +17,43 @@ public class WorldTests
     static WorldConfig Cfg(ulong seed, int size = 256) =>
         new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
 
-    static GeneratedWorld Gen(ulong seed, int size = 256) => TestWorlds.World(seed, size);
-
     [Fact]
-    public void GameScaleWorldPlacesFeaturesAndPassesChecks()
+    public void DryHillsGrowRimLipsOverhangsAndCaves()
     {
-        var edits = TestSeeds.Pin(TestSeeds.Overhangs).Edits;
-        Assert.Contains(edits, e => e.Kind == FeatureEdit.Add);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Overhang);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.Cave);
-        Assert.Contains(edits, e => e.Shape == FeatureEdit.CaveRoom);
+        foreach (var (what, has) in new (string, Func<FeatureEdit, bool>)[]
+        {
+            ("added rock", e => e.Kind == FeatureEdit.Add), ("a rim lip", e => e.Shape == FeatureEdit.Lip), ("an overhang", e => e.Shape == FeatureEdit.Overhang),
+            ("a cave", e => e.Shape == FeatureEdit.Cave), ("a cave room", e => e.Shape == FeatureEdit.CaveRoom),
+        })
+            Mini.DryHills.Natural(what, p => p.Edits.Any(has));
     }
 
-    static readonly Lazy<ulong[]> Terrain = new(() => new[] { TestSeeds.ColdMoraines, TestSeeds.RiverDeltas, TestSeeds.HighPeaks }.Select(x => x.Seed).Distinct().ToArray());
+    static (int Windward, int Lee, double WindMm, double LeeMm) RainShadow(GeneratedWorld w)
+    {
+        int n = w.Config.Size, nw = 0, nl = 0;
+        double wind = 0, lee = 0;
+        for (int y = 1; y < n - 1; y++)
+            for (int x = 1; x < n - 1; x++)
+            {
+                int i = y * n + x;
+                if (w.Sea[i] || w.Height[i] < 200) continue;
+                float rise = w.Height[i + 1] - w.Height[i - 1];
+                if (rise > 20) { wind += w.Climate.PrecipitationMm[i]; nw++; }
+                else if (rise < -20) { lee += w.Climate.PrecipitationMm[i]; nl++; }
+            }
+        return (nw, nl, wind / Math.Max(1, nw), lee / Math.Max(1, nl));
+    }
 
     [Fact]
-    public void PinnedTerrainRaisesMorainesDeltasAndRainShadows()
+    public void MiniTerrainRaisesMorainesDeltasAndRainShadows()
     {
-        int moraines = 0, kettles = 0, wet = 0, deltas = 0, channels = 0, nw = 0, nl = 0;
-        double wind = 0, lee = 0;
+        int moraines = 0, kettles = 0, wet = 0, deltas = 0, channels = 0;
         var errors = new List<string>();
-        foreach (ulong s in Terrain.Value)
+        var cold = Mini.Cold.Ground("a moraine", g => g.Sketch.Moraines.Count > 0);
+        var coast = Mini.Coast.Ground("a delta with an islet", g => g.Water.Deltas.Any(d => d.Heads.Count > 0));
+        var peaks = Mini.Isle.Ground("windward and lee slopes", g => RainShadow(g) is { Windward: > 100, Lee: > 100 });
+        foreach (var (name, w) in new[] { ("cold", cold), ("coast", coast), ("isle", peaks) })
         {
-            var w = TestWorlds.World(s);
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             foreach (var m in w.Sketch.Moraines)
@@ -53,31 +67,21 @@ public class WorldTests
             }
             var e = new List<string>();
             WorldChecks.CheckDeltas(w, e);
-            foreach (var v in e) errors.Add($"seed {s}: {v}");
+            foreach (var v in e) errors.Add($"{name}: {v}");
             foreach (var d in w.Water.Deltas) { deltas++; channels += d.Heads.Count + 1; }
-            for (int y = 1; y < n - 1; y++)
-                for (int x = 1; x < n - 1; x++)
-                {
-                    int i = y * n + x;
-                    if (w.Sea[i] || w.Height[i] < 200) continue;
-                    float rise = w.Height[i + 1] - w.Height[i - 1];
-                    if (rise > 20) { wind += w.Climate.PrecipitationMm[i]; nw++; }
-                    else if (rise < -20) { lee += w.Climate.PrecipitationMm[i]; nl++; }
-                }
         }
-        string seeds = string.Join(",", Terrain.Value);
-        Assert.True(moraines >= 1 && kettles >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water in seeds {seeds}");
+        Assert.True(moraines >= 1 && kettles >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water");
         Assert.Empty(errors);
-        Assert.True(deltas >= 1 && channels >= 2 * deltas, $"{deltas} deltas with {channels} distributaries in seeds {seeds}");
-        Assert.True(nw > 100 && nl > 100, $"too few slope cells: {nw} windward, {nl} leeward");
-        Assert.True(wind / nw > 1.1 * lee / nl, $"windward {wind / nw:F0} mm vs leeward {lee / nl:F0} mm");
+        Assert.True(deltas >= 1 && channels >= 2 * deltas, $"{deltas} deltas with {channels} distributaries");
+        var rain = RainShadow(peaks);
+        Assert.True(rain.WindMm > 1.1 * rain.LeeMm, $"windward {rain.WindMm:F0} mm vs leeward {rain.LeeMm:F0} mm");
 
-        var broken = TestWorlds.Fresh(TestSeeds.RiverDeltas.Seed, 256);
+        var broken = Mini.Coast.Fresh(coast.Config.Seed);
         var hy = broken.Water;
         string before = string.Join(";", hy.Deltas.ConvertAll(d => d.Apex + ":" + string.Join(",", d.Heads) + "/" + string.Join(",", d.Branches)));
         WorldChunks.Relink(broken);
         Assert.Equal(before, string.Join(";", hy.Deltas.ConvertAll(d => d.Apex + ":" + string.Join(",", d.Heads) + "/" + string.Join(",", d.Branches))));
-        int cell = hy.Deltas[0].Heads[0];
+        int cell = hy.Deltas.First(d => d.Heads.Count > 0).Heads[0];
         broken.Height[cell] = broken.Surface(cell) + 2;
         var found = new List<string>();
         WorldChecks.CheckDeltas(broken, found);
@@ -87,7 +91,7 @@ public class WorldTests
     [Fact]
     public void SplitFallsKeepOrderedLipRunsInsideTheirSheet()
     {
-        var w = TestSeeds.World(TestSeeds.SplitFalls);
+        var w = Mini.Isle.Ground("a fall with four or more lip runs", g => g.Water.Rivers.Any(s => s.Falls.Any(f => Hydrology.LipRuns(f).Count >= 4)));
         var e = new List<string>();
         int split = 0;
         RiverFall bent = default;
@@ -124,13 +128,6 @@ public class WorldTests
         far.LipZ = 80;
         Assert.True(Hydrology.Overlaps(near, up));
         Assert.False(Hydrology.Overlaps(far, up));
-    }
-
-    [Fact]
-    public void DrySeedsGrowRimLips()
-    {
-        var p = TestSeeds.Rock(TestSeeds.RimLip);
-        Assert.Contains(p.Edits, e => e.Shape == FeatureEdit.Lip);
     }
 
     [Fact]
@@ -175,7 +172,7 @@ public class WorldTests
     [Fact]
     public void TerrainStageSkipsClimateAndBiomes()
     {
-        float span = Sandbox.Cells * Sandbox.CellMeters, mid = span * 0.5f;
+        const float span = Sandbox.SpanM; float mid = span * 0.5f;
         static float Edge(float x, float z, float span) => Math.Min(Math.Min(x, z), Math.Min(span - x, span - z));
         var w = Sandbox.Ground((x, z) => Edge(x, z, span) < Sandbox.CellMeters ? -10f : Sandbox.BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, null, (x, z) => Edge(x, z, span) < Sandbox.CellMeters, 1e5f, terrainOnly: true).W;
         Assert.Null(w.Biome);
@@ -203,19 +200,87 @@ public class WorldTests
     [Fact]
     public void WorldsHaveRiversLakesAndMountains()
     {
-        var w = TestWorlds.World(TestWorlds.DefaultSeed);
+        var w = Mini.Main.Ground(1);
         Assert.True(w.Water.Rivers.Count > 10, $"{w.Water.Rivers.Count} river reaches");
         Assert.True(w.Height.Max() > 300, $"peak {w.Height.Max()} m");
+        MergedChecks.Step("LowShoresHoldSandAndCliffsDoNot", () => LowShoresHoldSandAndCliffsDoNot(w));
+        MergedChecks.Step("TurfOnAWashedShoreIsCaught", () => TurfOnAWashedShoreIsCaught(w));
+        MergedChecks.Step("WaterTilesHoldEveryLevelAndBeach", () => WaterTilesHoldEveryLevelAndBeach(w));
+        foreach (var (grade, grows) in new[] { (0f, false), (Sediment.GravelGrade, false), (Sediment.SandGrade, false), (1f, true) })
+            MergedChecks.Step($"PlantsKeepOffWashedShoresAndGrowOnSilt at grade {grade}", () => PlantsKeepOffWashedShoresAndGrowOnSilt(grade, grows));
+    }
+
+    static void LowShoresHoldSandAndCliffsDoNot(GeneratedWorld w)
+    {
+        var beach = WaterQuery.BeachGrid(w);
+        int n = w.Config.Size, low = 0, sand = 0;
+        for (int i = n; i < n * n - n; i++)
+        {
+            if (w.Sea[i] || !Enumerable.Range(0, 8).Any(d => w.Sea[i + Grid.DY[d] * n + Grid.DX[d]])) continue;
+            if (w.Height[i] <= Erosion.MinLandHeight + 2) { low++; if (beach[i] > 0.5f) sand++; }
+            if (w.Height[i] >= 30) Assert.True(beach[i] <= 0.5f, $"cliff cell {i % n},{i / n} holds sand");
+        }
+        Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
+    }
+
+    static void WaterTilesHoldEveryLevelAndBeach(GeneratedWorld w)
+    {
+        int n = w.Config.Size;
+        float[] level = WaterQuery.LevelGrid(w), beach = WaterQuery.BeachGrid(w);
+        TilesHold(w, level, beach);
+        TilesHold(w, new float[level.Length], beach);
+    }
+
+    static void TilesHold(GeneratedWorld w, float[] level, float[] beach)
+    {
+        int n = w.Config.Size;
+        var tiles = new TileAtlas(n, w.Config.CellMeters, i => WaterQuery.ShoreTile(level[i], beach[i]));
+        var atlas = new (float Level, float Beach)[tiles.Side * tiles.Side];
+        tiles.Fill((at, i) => atlas[at] = (level[i], beach[i]));
+        int t = tiles.Tile, constant = 0;
+        for (int q = 0; q < tiles.Table.Length; q++)
+        {
+            float k = tiles.Table[q];
+            if (k < 0.5f) constant++;
+            for (int j = 0; j <= t; j++)
+                for (int i = 0; i <= t; i++)
+                {
+                    int cell = Math.Min(q / tiles.Across * t + j, n - 1) * n + Math.Min(q % tiles.Across * t + i, n - 1), s = (int)k - 1;
+                    var held = k < 0.5f ? (0, -k) : atlas[(s / tiles.Per * (t + 1) + j) * tiles.Side + s % tiles.Per * (t + 1) + i];
+                    Assert.True(held == (level[cell], beach[cell]), $"cell {cell % n},{cell / n} holds {held}, not {(level[cell], beach[cell])}");
+                }
+        }
+        Assert.True(constant > 0 && tiles.Held > 0, $"{constant} constant tiles, {tiles.Held} held");
+    }
+
+    static void TurfOnAWashedShoreIsCaught(GeneratedWorld w)
+    {
+        var table = w.Materials.GroundTable();
+        int n = w.Config.Size, turf = table.IndexOf(w.Materials.Find("herb-floor"));
+        var e = new List<string>();
+        WorldChecks.CheckShoreGround(w, w.Ground, e);
+        Assert.Empty(e);
+        var ground = w.Ground.Dense();
+        for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
+        WorldChecks.CheckShoreGround(w, SparseBytes.Of(ground, n, w.Config.CellMeters), e);
+        Assert.Single(e);
+    }
+
+    static void PlantsKeepOffWashedShoresAndGrowOnSilt(float grade, bool grows)
+    {
+        Assert.Equal(grows, WaterQuery.Wash(1.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
+        Assert.True(WaterQuery.Wash(3.2f, WaterQuery.BeachNearM, grade) <= 0.5f);
+        Assert.Equal(0, WaterQuery.Wash(1.2f, WaterQuery.BeachFarM, grade));
     }
 
     [Fact]
     public void ConditionalBiomesFollowTheirConditions()
     {
         float mid = 24 * 30f;
-        var w = Sandbox.Island(null, 2000f, cellMeters: 30f, rim: 1, seaTempC: 26f, land: (x, z) => 3f + Math.Max(0f, 1600f - 4f * (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)))).W;
+        var w = Sandbox.Island(null, 2000f, spanM: 1440f, cellMeters: 30f, rimM: 0f, seaTempC: 26f, land: (x, z) => 3f + Math.Max(0f, 1600f - 4f * (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)))).W;
         var c = w.Config;
         int n = c.Size, mangrove = World.Biomes.IndexOf(Biomes, "mangrove"), alpine = World.Biomes.IndexOf(Biomes, "alpine");
-        var coast = World.Biomes.Distance(n, w.Sea, c.CellMeters);
+        var coast = World.Biomes.Distance(n, w.Sea.Dense(), c.CellMeters);
         int m = 0;
         for (int i = 0; i < n * n; i++)
         {
@@ -329,11 +394,12 @@ public class WorldTests
         var json = File.ReadAllText(Path.Combine(root, "geology.json"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"cycles\": 16", "\"cycles\": 99"), "test"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"strength\": 0.85", "\"strength\": 1.5"), "test"));
-        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"dipDeg\": 18", "\"dipDeg\": 70"), "test"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"dipDeg\": 64", "\"dipDeg\": 95"), "test"));
         Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"granite\": \"granite-pluton\"", "\"granite\": \"no-such\""), "test"));
+        Assert.Throws<InvalidDataException>(() => ContentLoader.ParseGeology(json.Replace("\"layering\": 0.9", "\"layering\": 9"), "test"));
         var parsed = ContentLoader.ParseGeology(json, "test");
         Assert.All(parsed.Formations, f => Assert.Equal(1, f.Fractures.Count(x => x.Gentle)));
-        var w = TestWorlds.World(TestWorlds.DefaultSeed);
+        var w = Mini.Main.Ground(1);
         var lib = ContentLoader.LoadMaterials(root);
         var geo = new Geology(w.Config, lib);
         var g = new GeoSample();
@@ -355,7 +421,7 @@ public class WorldTests
             Assert.Equal(lib.Strata[s].ThicknessM / 0.5f, bands.Count(b => geo.Beds[b].Stratum == s), 2f * geo.Beds.Count);
         foreach (var f in geo.Formations)
             Assert.Equal(Math.Max(1, f.Cycles) * f.Members.Count, geo.Beds.Count(b => geo.Formations[b.Formation] == f));
-        var w = TestWorlds.World(TestWorlds.DefaultSeed);
+        var w = Mini.Main.Ground(1);
         var a = lib.Offsets(w);
         Assert.Equal(a, lib.Offsets(w));
         Assert.Contains(a, v => Math.Abs(v) > 1f);
@@ -372,6 +438,20 @@ public class WorldTests
         }
         Assert.Contains(Enumerable.Range(0, w.Height.Length), i => w.Biome[i] == boreal && forest[i * 4 + 1] > 128);
         Assert.Contains(Enumerable.Range(0, w.Height.Length), i => w.Biome[i] == Array.IndexOf(w.BiomeIds, "temperate-rain") && forest[i * 4 + 2] > 200);
+        int n = w.Config.Size;
+        var tiles = new TileAtlas(n, w.Config.CellMeters, i => SurfaceDetail.CanopyTile(forest, i));
+        Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
+        var held = new int[tiles.Side * tiles.Side];
+        tiles.Fill((at, i) => held[at] = SurfaceDetail.CanopyTile(forest, i));
+        var ids = SurfaceDetail.GroundIds(forest);
+        for (int i = 0; i < forest.Length / 4; i++)
+        {
+            int x = i % n, y = i / n;
+            float k = tiles.Table[y / tiles.Tile * tiles.Across + x / tiles.Tile];
+            int s = (int)k - 1;
+            Assert.Equal(SurfaceDetail.CanopyTile(forest, i), k < 0.5f ? (int)k : held[(s / tiles.Per * (tiles.Tile + 1) + y % tiles.Tile) * tiles.Side + s % tiles.Per * (tiles.Tile + 1) + x % tiles.Tile]);
+            Assert.Equal(forest[4 * i + 3], ids[i]);
+        }
     }
 
     [Fact]

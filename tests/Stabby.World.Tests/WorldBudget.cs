@@ -171,16 +171,15 @@ static class WorldBudget
             parked = false;
             lock (Gate) blocked--;
         }
-        var clock = Waited.Value;
-        clock?.Building(1);
-        try { return make(); }
-        finally { clock?.Building(-1); }
+        return make();
     }
 
     public static T Await<T>(Lazy<T> l)
     {
         if (l.IsValueCreated) return l.Value;
         var clock = Waited.Value;
+        var meter = CpuMeter.Current;
+        CpuMeter.Current = null;
         clock?.Enter();
         bool held = Inside.Value, was = parked;
         if (held)
@@ -194,6 +193,7 @@ static class WorldBudget
             if (held && parked) lock (Gate) { blocked--; }
             parked = was;
             clock?.Exit();
+            CpuMeter.Current = meter;
         }
     }
 
@@ -271,20 +271,28 @@ sealed class WaitLog : Xunit.Sdk.BeforeAfterTestAttribute
     public override void Before(System.Reflection.MethodInfo methodUnderTest)
     {
         WorldBudget.Waited.Value = new();
+        CpuMeter.Current = new();
         Needs.Begin(methodUnderTest);
     }
 
     public override void After(System.Reflection.MethodInfo methodUnderTest)
     {
+        double cpu = CpuMeter.Current?.Seconds ?? 0;
+        CpuMeter.Current = null;
         Needs.End(methodUnderTest);
-        var s = WorldBudget.Waited.Value?.Seconds ?? 0;
-        if (Path != null && s >= 0.5) lock (typeof(WaitLog)) File.AppendAllText(Path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"WAIT {methodUnderTest.DeclaringType!.Name}.{methodUnderTest.Name} {s:F1}\n"));
+        Write("WAIT", methodUnderTest, WorldBudget.Waited.Value?.Seconds ?? 0);
+        Write("CPU", methodUnderTest, cpu);
+    }
+
+    static void Write(string kind, System.Reflection.MethodInfo test, double s)
+    {
+        if (Path != null && s >= 0.5) lock (typeof(WaitLog)) File.AppendAllText(Path, string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{kind} {test.DeclaringType!.Name}.{test.Name} {s:F1}\n"));
     }
 }
 
 sealed class WaitClock
 {
-    int active, building, gate;
+    int active, gate;
     long start, total;
 
     public double Seconds => total / (double)System.Diagnostics.Stopwatch.Frequency;
@@ -293,8 +301,6 @@ sealed class WaitClock
 
     public void Exit() => Step(() => active--);
 
-    public void Building(int d) => Step(() => building += d);
-
     public void Gate(int d) => Step(() => gate += d);
 
     void Step(Action change)
@@ -302,7 +308,7 @@ sealed class WaitClock
         lock (this)
         {
             long now = System.Diagnostics.Stopwatch.GetTimestamp();
-            if ((active > 0 && building == 0) || gate > 0) total += now - start;
+            if (active > 0 || gate > 0) total += now - start;
             change();
             start = now;
         }

@@ -250,23 +250,11 @@ namespace Stabby.Viewer.Editor
             if (defs.Count != live.Defs.Count || defs.Where((d, k) => d.Id != live.Defs[k].Id).Any()) return "biome list changed: restart to see it";
             var pal = TerrainLook.Palette(lib, defs);
             Shader.SetGlobalVectorArray("_StabbyBiomeColors", pal);
-            var w = live.Map;
-            int n = w.Config.Size;
-            var tone = Shader.GetGlobalTexture("_StabbyTone");
-            if (lib.Surface != null && tone != null && tone.width == n) Upload(tone, lib.Surface.ToneWeights(w), n);
+            if (lib.Surface != null) Shader.SetGlobalVectorArray("_StabbyTones", TerrainLook.Tones(lib.Surface, live.Map.Zones));
             live.Defs = defs;
             live.Lib = lib;
             SceneView.RepaintAll();
             return "recoloured live view";
-        }
-
-        static void Upload(Texture dst, byte[] rgba, int n)
-        {
-            var t = new Texture2D(n, n, TextureFormat.RGBA32, false, true);
-            t.SetPixelData(rgba, 0);
-            t.Apply(false);
-            Graphics.CopyTexture(t, 0, 0, dst, 0, 0);
-            Object.DestroyImmediate(t);
         }
 
         static readonly int[] ReadModes = { 1, 53, 52, 5, 54, 50, 51, 57, 55, 56, 58, 59, 13, 7, 20, 21, 22, 23, 24, 25, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43 };
@@ -377,7 +365,7 @@ namespace Stabby.Viewer.Editor
             rows.Add(new Row("GPU biome slot (nearest texel): " + slot + " " + SlotName(defs, slot) + (best > 0.01f ? " (not terrain?)" : "")));
             rows.Add(new Row("Colour chain (GPU readback, linear):"));
             Step(rows, "1 palette coat in", reads[53], "_StabbyBiomeColors[slot], border lattice weights");
-            Step(rows, "2 tone rgb", reads[52], "_StabbyTone (materials.json tones)");
+            Step(rows, "2 tone rgb", reads[52], "_StabbyTones (materials.json tones)");
             rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "   tone weight {0:F3} (TmTone: mottle x noise)", reads[51].g)));
             Step(rows, "3 toned coat", reads[54], "lerp(palette, tone, weight)");
             rows.Add(new Row(string.Format(CultureInfo.InvariantCulture, "4 coat weights grass {0:F2} soil {1:F2} sand {2:F2} snow {3:F2} (ground index)", reads[50].r, reads[50].g, reads[50].b, reads[51].r)));

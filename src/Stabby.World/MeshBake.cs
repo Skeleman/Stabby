@@ -3,10 +3,35 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
+    public static class BakeFile
+    {
+        public const int Head = 16;
+
+        public static ulong CodeKey(string tag, IEnumerable<(string name, byte[] data)> sources)
+        {
+            var all = new List<byte[]> { Encoding.ASCII.GetBytes(tag) };
+            foreach (var (name, data) in sources.OrderBy(f => f.name, StringComparer.Ordinal)) { all.Add(Encoding.UTF8.GetBytes(name)); all.Add(data); }
+            return WorldFile.ContentHash(all.ToArray());
+        }
+
+        public static void WriteHead(BinaryWriter w, byte[] magic, int format, ulong code)
+        {
+            w.Write(magic);
+            w.Write(format);
+            w.Write(code);
+        }
+
+        public static ulong? Code(byte[] data, byte[] magic, int format, ulong? code)
+        {
+            if (data.Length < Head || !data.AsSpan(0, 4).SequenceEqual(magic) || BitConverter.ToInt32(data, 4) != format) return null;
+            ulong stored = BitConverter.ToUInt64(data, 8);
+            return code.HasValue && code.Value != stored ? (ulong?)null : stored;
+        }
+    }
+
     public sealed class MeshBake
     {
         public const int Format = 2, Lods = 3;
@@ -45,12 +70,7 @@ namespace Stabby.World
             return h;
         }
 
-        public static ulong CodeKey(IEnumerable<(string name, byte[] data)> sources)
-        {
-            var all = new List<byte[]> { Encoding.ASCII.GetBytes($"meshes {Format} lods {Lods}") };
-            foreach (var (name, data) in sources.OrderBy(f => f.name, StringComparer.Ordinal)) { all.Add(Encoding.UTF8.GetBytes(name)); all.Add(data); }
-            return WorldFile.ContentHash(all.ToArray());
-        }
+        public static ulong CodeKey(IEnumerable<(string name, byte[] data)> sources) => BakeFile.CodeKey($"meshes {Format} lods {Lods}", sources);
 
         public static List<(ObjectPart part, ulong key)> Parts(ObjectLibrary lib)
         {
@@ -67,7 +87,7 @@ namespace Stabby.World
             var parts = Parts(lib);
             var built = new ObjectMesh[parts.Count][];
             for (int k = 0; k < built.Length; k++) built[k] = new ObjectMesh[Lods];
-            Parallel.For(0, parts.Count * Lods, j => built[j / Lods][j % Lods] = ObjectMeshes.Build(parts[j / Lods].part, parts[j / Lods].key, j % Lods));
+            Workers.For(0, parts.Count * Lods, j => built[j / Lods][j % Lods] = ObjectMeshes.Build(parts[j / Lods].part, parts[j / Lods].key, j % Lods));
             return Write(code, parts.Select((p, k) => (PartKey(p.part, p.key), built[k])).ToList());
         }
 
@@ -75,9 +95,7 @@ namespace Stabby.World
         {
             var m = new MemoryStream();
             var w = new BinaryWriter(m);
-            w.Write(Magic);
-            w.Write(Format);
-            w.Write(code);
+            BakeFile.WriteHead(w, Magic, Format, code);
             w.Write(Lods);
             var seen = new HashSet<ulong>();
             var keep = parts.Where(p => p.lods != null && p.lods.Length == Lods && seen.Add(p.key)).ToList();
@@ -165,12 +183,8 @@ namespace Stabby.World
 
         public static MeshBake Read(byte[] data, ulong? code)
         {
-            if (data.Length < 24 || !data.AsSpan(0, 4).SequenceEqual(Magic)) return null;
-            int o = 4;
-            if (Int(data, ref o) != Format) return null;
-            ulong stored = BitConverter.ToUInt64(data, o);
-            o += 8;
-            if (code.HasValue && code.Value != stored) return null;
+            if (data.Length < 24 || !(BakeFile.Code(data, Magic, Format, code) is ulong stored)) return null;
+            int o = BakeFile.Head;
             if (Int(data, ref o) != Lods) return null;
             int count = Int(data, ref o);
             if (count < 0) return null;

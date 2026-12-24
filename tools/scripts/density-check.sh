@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Density budgets: density-check.sh [--seed S] [--repeat N] [--compare-only file.csv]. Bakes seed S (default 3)
-# at 2048 for 1x and 2x if missing, runs the density capture for both into out/perf/density-check (N rounds
+# at the game's size for 1x and 2x if missing, runs the density capture for both into out/perf/density-check (N rounds
 # alternating 1x and 2x, keeping the lowest _ms and _s value per view so GPU waits settle), then compares
 # the rows with tools/perf/density-budgets.txt. count lines are 1x ceilings (view * means every view),
 # ratio lines cap the mean per-view 2x/1x growth, time lines only warn. Exit 1 on a count or ratio breach,
@@ -9,7 +9,7 @@ set -u
 source_env() { set +u; source tools/scripts/env.sh; set -u; }
 cd "$(dirname "$0")/../.."
 source_env
-seed=3; csv=""; repeat=1
+seed=3; csv=""; repeat=1; size=$(sed -n -E 's/.*const int GameSize = ([0-9]+);.*/\1/p' src/Stabby.World/WorldConfig.cs)
 while [ $# -gt 0 ]; do
   case "$1" in
     --seed) seed="$2"; shift 2 ;;
@@ -30,9 +30,9 @@ if [ -z "$csv" ]; then
   rm -f "$dir/density.csv"
   [ -f "tools/perf/density-poses-seed$seed.txt" ] && cp "tools/perf/density-poses-seed$seed.txt" "$dir/"
   for d in 1 2; do
-    map="out/maps/seed$seed-2048$([ "$d" = 1 ] || echo "-d$d").stabbymap"
+    map="out/maps/seed$seed-$size$([ "$d" = 1 ] || echo "-d$d").stabbymap"
     if [ ! -f "$map" ]; then
-      dotnet run -c Release --project tools/Stabby.Cli -- bake --seed "$seed" --size 2048 --density "$d" > "out/unity/density-bake-$d.log" 2>&1 \
+      dotnet run -c Release --project tools/Stabby.Cli -- bake --seed "$seed" --size "$size" --density "$d" > "out/unity/density-bake-$d.log" 2>&1 \
         || { echo "density-check: bake seed $seed x$d failed, see out/unity/density-bake-$d.log"; exit 2; }
     fi
   done

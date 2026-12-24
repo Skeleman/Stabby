@@ -9,7 +9,7 @@ namespace Stabby.World
     {
         public static readonly string[] Types =
         {
-            "WorldSketch", "Erosion", "ErosionLedger", "ErosionCost", "Volcanoes", "Eruptions", "RockSlabs", "SeaStacks", "Cliffs",
+            "WorldSketch", "Erosion", "ErosionLedger", "ErosionCost", "Volcanoes", "Eruptions", "SeaStacks",
             "Mines", "Cenotes", "SlotCanyons", "BlockFailure", "RiverDeltas", "Geothermal",
         };
 
@@ -23,10 +23,10 @@ namespace Stabby.World
             "GeoFields.RockBlocks",
             "RockDescriptor.Build",
             "WallDetail.Field",
-            "WaterQuery.BeachGrid",
             "Features.Place",
             "GroundBake.Run",
             "TerrainDetail.new/1",
+            "ObjectField.BuildGradeSteps",
         };
 
         static readonly AsyncLocal<List<string>> scope = new AsyncLocal<List<string>>();

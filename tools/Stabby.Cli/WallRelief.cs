@@ -9,11 +9,13 @@ static class WallRelief
     {
         public TerrainDetail Detail;
         public float HeightAt(float x, float z) => Detail.Smooth(x, z);
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 
     internal const float HalfM = 60f, OutM = 80f, Coarse = 1f, Fine = 0.05f;
 
-    public static void Print(GeneratedWorld w, string pose, Action<string> say)
+    public static void Print(GeneratedWorld w, string pose, Action<string> say, string? png = null)
     {
         var p = pose.Replace(',', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
         float qx = p[3], qy = p[4], qz = p[5], qw = p[6];
@@ -22,7 +24,8 @@ static class WallRelief
         float worldM = w.Config.Size * w.Config.CellMeters;
         var edits = w.Bake.Ground.Edits;
         var grid = new EditGrid(edits, worldM);
-        var full = new DetailGround { Detail = detail };
+        var full = new DetailGround { Detail = detail, Walls = true };
+        var bare = new DetailGround { Detail = detail };
         var smooth = new SmoothGround { Detail = detail };
         float step = Features.LatticeStepM;
         float hx = 0f, hy = 0f, hz = 0f;
@@ -45,13 +48,20 @@ static class WallRelief
             {
                 float u = i - HalfM, y = hy + j - HalfM, bx = hx + u * tx, bz = hz + u * tz;
                 dEdit[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(full, grid.Cell(x, z), step, x, yy, z));
-                dNear[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(full, new NoEdits(), step, x, yy, z));
+                dNear[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(bare, grid.Cell(x, z), step, x, yy, z));
                 dGrid[j * n + i] = Depth(bx, y, bz, nx, nz, (x, yy, z) => Walk.Solid(smooth, new NoEdits(), step, x, yy, z));
             }
         });
         Report("grid only", dGrid, n, say);
         Report("grid+near", dNear, n, say);
         Report("full", dEdit, n, say);
+        var dRel = new float[n * n];
+        var dNf = new float[n * n];
+        for (int k = 0; k < n * n; k++) { dRel[k] = dEdit[k] - dNear[k]; dNf[k] = dNear[k] - dGrid[k]; }
+        Pattern("grid", dGrid, n, say, png == null ? null : png + "-grid.png");
+        Pattern("near-grid", dNf, n, say, png == null ? null : png + "-near.png");
+        Pattern("edits", dRel, n, say, png == null ? null : png + "-edits.png");
+        Pattern("full", dEdit, n, say, png == null ? null : png + "-full.png");
         int touched = 0, valid = 0;
         for (int k = 0; k < n * n; k++)
         {
@@ -66,18 +76,86 @@ static class WallRelief
         say($"edits in window: {near.Count}; by kind/shape: " + string.Join(" ", near.GroupBy(e => (e.Kind, e.Shape)).OrderBy(g => g.Key.Shape).Select(g => $"{g.Key.Kind}/{g.Key.Shape}:{g.Count()}")));
     }
 
-    public static void Clusters(GeneratedWorld w, string at, Action<string> say)
+    static void Pattern(string name, float[] raw, int n, Action<string> say, string? png)
     {
-        var a = at.Split(',').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        float r = a.Length > 2 ? a[2] : 400f, bin = 40f;
-        var scars = w.Bake.Ground.Edits.Where(e => e.Kind == FeatureEdit.Carve && (e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Block) && Math.Abs(0.5f * (e.Ax + e.Bx) - a[0]) <= r && Math.Abs(0.5f * (e.Az + e.Bz) - a[1]) <= r).ToList();
-        say($"carves within {r:F0} m: {scars.Count}; shapes " + string.Join(" ", scars.GroupBy(e => e.Shape).OrderBy(g => g.Key).Select(g => $"{g.Key}:{g.Count()}")));
-        foreach (var g in scars.GroupBy(e => ((int)(0.5f * (e.Ax + e.Bx) / bin), (int)(0.5f * (e.Az + e.Bz) / bin))).OrderByDescending(g => g.Count()).Take(6))
+        var box = Box(raw, n, 15);
+        var d = new float[n * n];
+        double sum = 0;
+        int c = 0;
+        for (int k = 0; k < n * n; k++) { d[k] = raw[k] - box[k]; if (!float.IsNaN(d[k])) { sum += d[k] * d[k]; c++; } }
+        float pv = (float)(sum / Math.Max(1, c));
+        if (c == 0 || pv < 1e-6f) { say($"  {name}: flat"); return; }
+        float best = 0f, bestT = 0f, med;
+        var all = new List<float>();
+        for (int t = 0; t < 180; t += 5)
         {
-            var sizes = g.Select(e => Math.Max(e.Bx - e.Ax, Math.Max(e.By - e.Ay, e.Bz - e.Az))).OrderBy(v => v).ToList();
-            var thins = g.Select(e => e.W).OrderBy(v => v).ToList();
-            say($"  bin {g.Key.Item1 * bin + bin / 2},{g.Key.Item2 * bin + bin / 2}: {g.Count()} carves, shapes {string.Join("/", g.Select(e => e.Shape).Distinct())}, y {g.Min(e => e.Ay):F0}..{g.Max(e => e.By):F0}, size min/med/max {sizes[0]:F1}/{sizes[sizes.Count / 2]:F1}/{sizes[^1]:F1}, thin med {thins[thins.Count / 2]:F1}, round F/W {string.Join(",", g.Where(e => e.Shape == FeatureEdit.Block).Take(8).Select(e => (e.F / Math.Max(0.01f, e.W)).ToString("F2", System.Globalization.CultureInfo.InvariantCulture)))}, planes {string.Join(",", g.Where(e => e.Shape == FeatureEdit.Block).Take(8).Select(e => e.N))}");
+            float r = Straight(d, n, t, 30, pv);
+            all.Add(r);
+            if (r > best) { best = r; bestT = t; }
         }
+        all.Sort();
+        med = all[all.Count / 2];
+        float r15 = Straight(d, n, (int)bestT, 15, pv), r60 = Straight(d, n, (int)bestT, 60, pv);
+        double a = (bestT + 90f) * Math.PI / 180.0;
+        say($"  {name}: rms {Math.Sqrt(pv):F2} m, straight at {bestT:F0} deg (0 level, 90 up): 15 m {r15:F2}, 30 m {best:F2}, 60 m {r60:F2}, median 30 m {med:F2}; repeat across it {Repeat(d, n, (float)Math.Cos(a), (float)Math.Sin(a))}, level {Repeat(d, n, 1f, 0f)}, up {Repeat(d, n, 0f, 1f)}");
+        if (png == null) return;
+        float sd = (float)Math.Sqrt(pv);
+        var rgb = new uint[n * n];
+        for (int j = 0; j < n; j++)
+            for (int i = 0; i < n; i++)
+            {
+                float v = d[j * n + i];
+                uint g = float.IsNaN(v) ? 0u : (uint)Math.Max(0, Math.Min(255, 128 + 50 * v / sd));
+                rgb[(n - 1 - j) * n + i] = float.IsNaN(v) ? 0x400000u : g << 16 | g << 8 | g;
+            }
+        Stabby.Cli.Png.Write(png, n, n, rgb);
+    }
+
+    static float Straight(float[] d, int n, int deg, int len, float pv)
+    {
+        double a = deg * Math.PI / 180.0, cx = Math.Cos(a), cy = Math.Sin(a), sum = 0;
+        int c = 0;
+        for (int j = 0; j < n; j += 2)
+            for (int i = 0; i < n; i += 2)
+            {
+                double m = 0;
+                bool ok = true;
+                for (int s = 0; s < len && ok; s++)
+                {
+                    int x = (int)Math.Round(i + (s - len / 2) * cx), y = (int)Math.Round(j + (s - len / 2) * cy);
+                    if (x < 0 || y < 0 || x >= n || y >= n || float.IsNaN(d[y * n + x])) ok = false; else m += d[y * n + x];
+                }
+                if (!ok) continue;
+                m /= len;
+                sum += m * m;
+                c++;
+            }
+        return c < 20 ? 0f : (float)(sum / c / pv);
+    }
+
+    static string Repeat(float[] d, int n, float cx, float cy)
+    {
+        var ac = new float[41];
+        for (int lag = 0; lag <= 40; lag++)
+        {
+            double s = 0, a = 0, b = 0;
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i < n; i++)
+                {
+                    int x = (int)Math.Round(i + lag * cx), y = (int)Math.Round(j + lag * cy);
+                    if (x < 0 || y < 0 || x >= n || y >= n) continue;
+                    float p = d[j * n + i], q = d[y * n + x];
+                    if (float.IsNaN(p) || float.IsNaN(q)) continue;
+                    s += p * q; a += p * p; b += q * q;
+                }
+            ac[lag] = a * b <= 0 ? 0f : (float)(s / Math.Sqrt(a * b));
+        }
+        int half = 1;
+        while (half < 40 && ac[half] > 0.5f) half++;
+        for (int lag = 2; lag < 40; lag++)
+            if (ac[lag] > ac[lag - 1] && ac[lag] >= ac[lag + 1] && ac[lag] > 0.15f && ac[lag - 1] < ac[lag] - 0.02f)
+                return $"half {half} m, peak {lag} m ({ac[lag]:F2})";
+        return $"half {half} m, no peak";
     }
 
     internal static float Depth(float bx, float y, float bz, float nx, float nz, Func<float, float, float, float> solid)
@@ -152,31 +230,46 @@ static class WallRelief
         var mass = RockMass.Of(w);
         int n = w.Config.Size;
         float cm = w.Config.CellMeters;
-        var found = new List<(float Drop, float X, float Z, float Ox, float Oz, float Rim, float Foot, string Id, bool Bedded)>();
+        var found = new List<(float Drop, float X, float Z, float Ox, float Oz, float Rim, float Foot, string Id)>();
         for (int j = 8; j < n - 8; j += 3)
             for (int i = 8; i < n - 8; i += 3)
             {
                 float x = i * cm, z = j * cm, h = detail.Smooth(x, z), gx = detail.Smooth(x + 2 * cm, z) - detail.Smooth(x - 2 * cm, z), gz = detail.Smooth(x, z + 2 * cm) - detail.Smooth(x, z - 2 * cm), g = (float)Math.Sqrt(gx * gx + gz * gz);
-                if (g < 4 * cm * 3f || w.Height[j * n + i] <= 0) continue;
+                if (g < 4 * cm * 1.5f || w.Height[j * n + i] <= 0) continue;
                 float ox = -gx / g, oz = -gz / g, rim = detail.Smooth(x - ox * 3 * cm, z - oz * 3 * cm), foot = detail.Smooth(x + ox * 3 * cm, z + oz * 3 * cm);
-                if (rim - foot < 120f) continue;
+                if (rim - foot < 40f) continue;
                 bool far = true;
                 for (int k = 0; k + 1 < a.Length; k += 2) far &= (x - a[k]) * (x - a[k]) + (z - a[k + 1]) * (z - a[k + 1]) > 1500f * 1500f;
                 if (!far) continue;
                 var f = mass.FormationAt(j * n + i, h);
-                if (f != null) found.Add((rim - foot, x, z, ox, oz, rim, foot, f.Id, f.Cycles > 0));
+                if (f != null) found.Add((rim - foot, x, z, ox, oz, rim, foot, f.Id));
             }
-        foreach (bool bed in new[] { false, true })
+        float Share(string id, float x, float z)
+        {
+            int own = 0, all = 0, r = (int)Math.Ceiling(HalfM / cm), ci = (int)(x / cm), cj = (int)(z / cm);
+            for (int b = Math.Max(1, cj - r); b <= Math.Min(n - 2, cj + r); b++)
+                for (int a = Math.Max(1, ci - r); a <= Math.Min(n - 2, ci + r); a++)
+                {
+                    int k = b * n + a;
+                    if (Features.Slope(w.Height[k + 1], w.Height[k - 1], w.Height[k + n], w.Height[k - n], cm) < RockRelief.GateLo) continue;
+                    all++;
+                    if (mass.FormationAt(k, w.Height[k])?.Id == id) own++;
+                }
+            return own / (float)Math.Max(1, all);
+        }
+        foreach (var rock in found.GroupBy(c => c.Id))
         {
             var picked = new List<(float X, float Z)>();
-            foreach (var c in found.Where(c => c.Bedded == bed).OrderByDescending(c => c.Drop))
+            foreach (var c in rock.OrderByDescending(c => c.Drop))
             {
-                if (picked.Any(q => (q.X - c.X) * (q.X - c.X) + (q.Z - c.Z) * (q.Z - c.Z) < 2000f * 2000f)) continue;
+                if (picked.Any(q => (q.X - c.X) * (q.X - c.X) + (q.Z - c.Z) * (q.Z - c.Z) < 1000f * 1000f)) continue;
+                float share = Share(c.Id, c.X, c.Z);
+                if (share < 0.8f) continue;
                 picked.Add((c.X, c.Z));
                 float ex = c.X + c.Ox * 140f, ez = c.Z + c.Oz * 140f, ey = Math.Max(detail.Smooth(ex, ez), 0f) + 20f, ty = c.Foot + 0.45f * (c.Rim - c.Foot);
                 float dx = c.X - ex, dy = ty - ey, dz = c.Z - ez, yaw = (float)Math.Atan2(dx, dz), pitch = -(float)Math.Atan2(dy, Math.Sqrt(dx * dx + dz * dz));
                 float cy = (float)Math.Cos(yaw / 2), sy = (float)Math.Sin(yaw / 2), cp = (float)Math.Cos(pitch / 2), sp = (float)Math.Sin(pitch / 2);
-                say(FormattableString.Invariant($"{(bed ? "bedded" : "massive")} {c.Id} drop {c.Drop:F0} pose {ex:F1} {ey:F1} {ez:F1} {sp * cy:F6} {cp * sy:F6} {-sp * sy:F6} {cp * cy:F6}"));
+                say(FormattableString.Invariant($"{c.Id} share {share:P0} drop {c.Drop:F0} pose {ex:F1} {ey:F1} {ez:F1} {sp * cy:F6} {cp * sy:F6} {-sp * sy:F6} {cp * cy:F6}"));
                 if (picked.Count == 4) break;
             }
         }

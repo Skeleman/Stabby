@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -22,7 +21,7 @@ namespace Stabby.World
             var sea = SeaOf(s.Land);
             var offshore = Offshore(n, sea);
             var drape = ClimateField.Blur(s.Uplift, n, Math.Max(1, (int)(c.ShelfMeters / c.CellMeters)));
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -51,7 +50,7 @@ namespace Stabby.World
             for (int pass = 0; pass < OffshoreBlurPasses; pass++)
             {
                 Array.Copy(d, src, d.Length);
-                Parallel.For(1, n - 1, y =>
+                Workers.For(1, n - 1, y =>
                 {
                     for (int x = 1; x < n - 1; x++)
                     {
@@ -104,6 +103,13 @@ namespace Stabby.World
                 if (at >= 0 && plan[at].F == f) plan[at] = (f, plan[at].Steps + c.StepsIn(stage.Years));
                 else plan.Add((f, c.StepsIn(stage.Years)));
             }
+            for (int at = plan.Count - 1, record = c.StepsIn(c.RecordYears); at > 0 && plan[at].Steps < record;)
+            {
+                int take = Math.Min(record - plan[at].Steps, plan[at - 1].Steps);
+                plan[at] = (plan[at].F, plan[at].Steps + take);
+                plan[at - 1] = (plan[at - 1].F, plan[at - 1].Steps - take);
+                if (plan[at - 1].Steps == 0) plan.RemoveAt(--at);
+            }
             return plan;
         }
 
@@ -144,24 +150,7 @@ namespace Stabby.World
             cc.Size = m;
             cc.CellMeters = c.CellMeters * f;
             var cs = Coarse(s, f, m);
-            var hc = new float[m * m];
-            Parallel.For(0, m, cy =>
-            {
-                for (int cx = 0; cx < m; cx++)
-                {
-                    int ci = cy * m + cx;
-                    bool land = cs.Land[ci];
-                    double sum = 0; int count = 0;
-                    for (int dy = 0; dy < f; dy++)
-                        for (int dx = 0; dx < f; dx++)
-                        {
-                            int i = (cy * f + dy) * n + cx * f + dx;
-                            if (s.Land[i] != land) continue;
-                            sum += h[i]; count++;
-                        }
-                    hc[ci] = (float)(sum / count);
-                }
-            });
+            var hc = Fold(h, s.Land, n, n, f, out _);
             var coarseRock = new RockMass(cc, f, bodies, lib, s.Structure, rock.Blocks);
             var coarseSea = SeaOf(cs.Land);
             return new Level
@@ -186,7 +175,7 @@ namespace Stabby.World
             Sediment loose = from.Ground, sed = to.Ground;
             bool[] land = to.S.Land, sea = to.Sea;
             float half = (f - 1) * 0.5f;
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 float v = Math.Max(0, Math.Min(m - 1, (y - half) / f));
                 int y0 = Math.Min(m - 2, (int)v);
@@ -205,7 +194,7 @@ namespace Stabby.World
                         if (sea[i]) h[i] = Math.Min(-1f, h[i] + Bilerp(floor, a, m, tx, ty));
                         continue;
                     }
-                    h[i] += Spline(change, m, u, v);
+                    h[i] += Spline(change, m, m, u, v);
                     float lie = Bilerp(loose.Depth, a, m, tx, ty);
                     if (lie > 0) sed?.Add(i, lie, Math.Max(0f, Bilerp(loose.Grain, a, m, tx, ty)) / lie);
                 }
@@ -214,12 +203,37 @@ namespace Stabby.World
             to.Lava.Enter(from.Lava, from.H, h, f);
         }
 
-        static float Spline(float[] v, int m, float x, float y)
+        internal static float[] Fold(float[] v, bool[] land, int w, int h, int f, out bool[] dry)
         {
-            int cx = Math.Max(1, Math.Min(m - 2, (int)(x + 0.5f))), cy = Math.Max(1, Math.Min(m - 2, (int)(y + 0.5f)));
+            int cw = w / f, ch = h / f;
+            var mean = new float[cw * ch];
+            var own = dry = new bool[cw * ch];
+            Workers.For(0, ch, cy =>
+            {
+                for (int cx = 0; cx < cw; cx++)
+                {
+                    double up = 0, down = 0;
+                    int count = 0, ci = cy * cw + cx;
+                    for (int dy = 0; dy < f; dy++)
+                        for (int dx = 0; dx < f; dx++)
+                        {
+                            int i = (cy * f + dy) * w + cx * f + dx;
+                            if (land[i]) { up += v[i]; count++; }
+                            else down += v[i];
+                        }
+                    own[ci] = 2 * count > f * f;
+                    mean[ci] = (float)(own[ci] ? up / count : down / (f * f - count));
+                }
+            });
+            return mean;
+        }
+
+        internal static float Spline(float[] v, int w, int h, float x, float y)
+        {
+            int cx = Math.Max(1, Math.Min(w - 2, (int)(x + 0.5f))), cy = Math.Max(1, Math.Min(h - 2, (int)(y + 0.5f)));
             float tx = x - cx, ty = y - cy, sum = 0;
             for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++) sum += v[(cy + dy) * m + cx + dx] * Bell(dx - tx) * Bell(dy - ty);
+                for (int dx = -1; dx <= 1; dx++) sum += v[(cy + dy) * w + cx + dx] * Bell(dx - tx) * Bell(dy - ty);
             return sum;
         }
 
@@ -268,7 +282,7 @@ namespace Stabby.World
             for (int pass = 0; pass < RillPasses; pass++)
             {
                 Array.Copy(h, src, h.Length);
-                Parallel.For(3, n - 3, y =>
+                Workers.For(3, n - 3, y =>
                 {
                     for (int x = 3; x < n - 3; x++)
                     {
@@ -316,7 +330,7 @@ namespace Stabby.World
             float half = (f - 1) * 0.5f, area = f * f;
             foreach (var hl in s.Highlands)
                 cs.Highlands.Add(new HighlandSketch { Plateau = hl.Plateau, X = (hl.X - half) / f, Y = (hl.Y - half) / f, Radius = hl.Radius / f });
-            Parallel.For(0, m, cy =>
+            Workers.For(0, m, cy =>
             {
                 for (int cx = 0; cx < m; cx++)
                 {
@@ -379,7 +393,7 @@ namespace Stabby.World
             var erod = new float[n * n];
             var diffuse = new float[n * n];
             var threshold = new float[n * n];
-            Parallel.For(0, n * n, i =>
+            Workers.For(0, n * n, i =>
             {
                 ClimateFactors(c, precipitationMm[i], climate.TemperatureC[i], out float ke, out float kd, out float ks, out float qc);
                 slope[i] = c.MaxSlope * ks;
@@ -411,6 +425,7 @@ namespace Stabby.World
             var regolith = ground != null ? new Regolith(c, rock, sea) : null;
             float area = c.CellMeters * c.CellMeters;
             var face = new float[n * n];
+            var drift = last && ground != null ? new ShoreDrift(c, blocks, sea, s.Landmark) : null;
             ErosionCost.Lap(ErosionCost.Setup);
             for (int step = 0; step < steps; step++)
             {
@@ -429,7 +444,7 @@ namespace Stabby.World
                 ErosionCost.Lap(ErosionCost.Stack);
 
                 var kf = src;
-                Parallel.For(0, n, y =>
+                Workers.For(0, n, y =>
                 {
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
@@ -449,7 +464,7 @@ namespace Stabby.World
                 ErosionCost.Lap(ErosionCost.Rock);
                 blocks.Share(hard, h);
                 ErosionCost.Lap(ErosionCost.Blocks);
-                Parallel.For(0, n * n, i =>
+                Workers.For(0, n * n, i =>
                 {
                     if (!sea[i] && recv[i] != i) kf[i] = rock.Softness(hard[i]) * run[i] * power[i] / Drainage.StepLength(n, i, recv[i], c.CellMeters);
                 });
@@ -508,7 +523,7 @@ namespace Stabby.World
                     ledger?.Out(ErosionLedger.Falls, true, lost);
                     ledger?.Drop(ErosionLedger.Falls, blocks.HeldM3);
                 }
-                Parallel.For(0, n * n, i =>
+                Workers.For(0, n * n, i =>
                 {
                     flux[i] += plucked[i];
                     plucked[i] = 0;
@@ -522,7 +537,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
                 Breach(c, stack, recv, sea, open, h, flux, rec ? ground : null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
-                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? ground : null, fall, low, q, stream, ledger);
+                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? ground : null, fall, low, q, stream, ledger, rec ? drift : null);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, ground.Scratch, h.Length);
                 ErosionCost.Lap(ErosionCost.Carry);
@@ -537,7 +552,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 ErosionCost.Lap(ErosionCost.Carry);
                 if (rec)
-                    Parallel.For(0, n * n, i =>
+                    Workers.For(0, n * n, i =>
                     {
                         if (sea[i]) return;
                         float dh = h[i] - ground.Scratch[i];
@@ -545,7 +560,7 @@ namespace Stabby.World
                         else ground.Strip(i, -dh);
                     });
                 var clamped = new double[n];
-                Parallel.For(0, n, y =>
+                Workers.For(0, n, y =>
                 {
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
@@ -558,7 +573,7 @@ namespace Stabby.World
                 ledger?.Drop(ErosionLedger.Clamp, clamped.Sum() * area);
                 ledger?.Note(ErosionLedger.Clamp, h, sea, flux);
                 if (net)
-                    Parallel.For(0, n * n, i =>
+                    Workers.For(0, n * n, i =>
                     {
                         if (sea[i]) return;
                         float dh = h[i] - ground.Scratch[i];
@@ -577,6 +592,14 @@ namespace Stabby.World
                 rock.Eruptions?.Erupt(done + step, h);
                 ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
                 ErosionCost.Lap(ErosionCost.Lava);
+                if (rec)
+                {
+                    blocks.Shed(drift);
+                    double sand = drift.Lay(h, ground, q);
+                    ledger?.Note(ErosionLedger.Drift, h, sea, flux);
+                    ledger?.Out(ErosionLedger.Drift, true, -sand);
+                    ErosionCost.Lap(ErosionCost.Drift);
+                }
                 ErosionCost.Step();
             }
             if (last && ground != null)
@@ -584,13 +607,14 @@ namespace Stabby.World
                 Array.Copy(h, open, h.Length);
                 var down = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, scratch), sea, n, c.CellMeters, scratch.Recv);
                 var order = Drainage.Stack(down, n, scratch);
-                blocks.Edges(h);
+                blocks.Edges(h, drift?.Beach);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
                 double breached = Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
                 ledger?.Drop(ErosionLedger.Breach, breached);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
+                ground.Beach = drift?.Beach;
                 ground.Falls = blocks.Shown(ground);
-                blocks.Standing(h, Overhangs.MinCutM, out ground.UndercutCells, out ground.UndercutM);
+                blocks.Standing(h, Overhangs.MinCutM, drift?.Beach, out ground.UndercutCells, out ground.UndercutM);
             }
             if (ground != null) ledger?.Loose(ground.Depth);
             return blocks;
@@ -660,11 +684,11 @@ namespace Stabby.World
             var lost = new double[n];
             float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
             var rate = hard;
-            Parallel.For(0, n * n, i => rate[i] = sea[i] ? 0 : Math.Min(MaxDiffuseRate, k * diffuse[i]) * RockMass.Erodible(hard[i]) * Math.Max(0, 1 - RockMass.Hold(c, hard[i]) / c.StandHold));
+            Workers.For(0, n * n, i => rate[i] = sea[i] ? 0 : Math.Min(MaxDiffuseRate, k * diffuse[i]) * RockMass.Erodible(hard[i]) * Math.Max(0, 1 - RockMass.Hold(c, hard[i]) / c.StandHold));
             for (int pass = 0, passes = c.PlateUplift ? Math.Max(1, (int)Math.Ceiling(Math.Min(k, MaxDiffuseRate) * c.PlateDiffusion / MaxDiffuseRate)) : 1; pass < passes; pass++)
             {
                 Array.Copy(h, src, h.Length);
-                Parallel.For(1, n - 1, y =>
+                Workers.For(1, n - 1, y =>
                 {
                     for (int x = 1; x < n - 1; x++)
                     {

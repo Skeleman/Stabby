@@ -8,7 +8,7 @@ public class RoadTests
     [Fact]
     public void RoadsLinkTownsAndPassTheCheck()
     {
-        var (w, _, edits, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (w, _, edits, field) = Mini.Main.At(1);
         int links = field.Roads().Count(s => s.Kind != RoadSegment.Lane);
         var errors = new List<string>();
         WorldChecks.CheckRoads(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
@@ -40,17 +40,39 @@ public class RoadTests
     [Fact]
     public void RoadsAreDeterministicAndMatchThePlacedWorld()
     {
-        var p = TestWorlds.Default;
+        var p = Mini.Main.At(1);
         var again = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Roads();
         Assert.Equal(p.Field.Roads(), again);
         Assert.Equal(p.Field.Roads(), p.Roads);
+        var open = again.Where(s => s.Kind != RoadSegment.Tunnel).ToArray();
+        int on = 0, off = 0;
+        for (int k = 0; k < open.Length; k += 5)
+            foreach (float d in new[] { 0f, 3f, 30f, 110f, 200f })
+            {
+                float x = open[k].X0 + d, z = open[k].Z0 - 0.5f * d;
+                float side = float.MaxValue;
+                bool hit = false;
+                foreach (var s in open)
+                {
+                    float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0;
+                    float t = Math.Clamp(((x - s.X0) * dx + (z - s.Z0) * dz) / Math.Max(1e-9f, dx * dx + dz * dz), 0f, 1f);
+                    float at = MathF.Sqrt(MathF.Pow(s.X0 + t * dx - x, 2) + MathF.Pow(s.Z0 + t * dz - z, 2));
+                    side = Math.Min(side, at);
+                    hit |= at < s.HalfWidth + 2f + ObjectField.RoadClearM - 0.01f;
+                }
+                float got = p.Field.RoadSide(x, z, out _, out _);
+                if (side < ObjectField.RoadSideReachM - 0.1f) Assert.Equal(side, got, 0.01f);
+                else if (side > ObjectField.RoadSideReachM + 0.1f) Assert.Equal(float.MaxValue, got);
+                if (hit) { Assert.True(p.Field.OnRoad(x, z, 2f)); on++; } else off++;
+            }
+        Assert.True(on > 0 && off > 0, $"{on} points on a road, {off} off it");
     }
 
     [Fact]
     public void RoadChunkFilterKeepsEveryObjectOnARoadAndOnlyRealObjects()
     {
-        var full = TestWorlds.Default.Field;
-        var near = full.Fresh(TestWorlds.Default.Edits, full.Discoveries());
+        var full = Mini.Main.At(1).Field;
+        var near = full.Fresh(Mini.Main.At(1).Edits, full.Discoveries());
         int all = 0, kept = 0, across = full.ChunksAcross;
         float span = full.ChunkMeters;
         var roadside = new bool[across * across];
@@ -92,7 +114,7 @@ public class RoadTests
 
     void BridgesRefuseDryAndOverlongSpans()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var dry = field.Roads().Where(s => s.Kind == RoadSegment.Dirt).OrderByDescending(s => (s.X1 - s.X0) * (s.X1 - s.X0) + (s.Z1 - s.Z0) * (s.Z1 - s.Z0)).First();
         Assert.NotNull(field.BridgeFault(dry.X0, dry.Z0, dry.X1, dry.Z1, out _, out _, out _));
         float far = TestWorlds.Objects.Roads.SpanM + 10f;
@@ -101,7 +123,7 @@ public class RoadTests
 
     void BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var segs = field.Roads();
         Assert.Null(ObjectField.CrowdedBridges(segs, ObjectField.BridgeCheckM));
         var a = new RoadSegment { X0 = 1000f, Z0 = 1000f, X1 = 1040f, Z1 = 1000f, Kind = RoadSegment.Bridge };
@@ -115,7 +137,7 @@ public class RoadTests
     [Fact]
     public void SteepPathsGetGradeStepsWithinRiseAndSpacingLimits()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         var segs = field.Roads();
         int steps = 0;
         for (int k = 0; k < segs.Length; k++)
@@ -129,14 +151,11 @@ public class RoadTests
     }
 
     [Fact]
-    [Trait("Tier", "T3")]
     public void RoadTunnelsAreWalkableAndMeetTheirRoads()
     {
-        var p = TestSeeds.Pin(TestSeeds.RoadTunnel);
-        var roads = p.Roads;
+        var p = Mini.Ridge.With("a road tunnel", p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
         var errors = new List<string>();
-        WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, roads, errors);
+        WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, p.Roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
-        Assert.True(roads.Any(s => s.Kind == RoadSegment.Tunnel), $"seed {p.Seed} at 1024 should bore a tunnel");
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -11,6 +10,7 @@ namespace Stabby.World
         public readonly float[] Depth, Grain, Scratch;
         public float[] Top;
         public Fall[] Falls = Array.Empty<Fall>();
+        public bool[] Beach;
         public int[] UndercutCells = Array.Empty<int>();
         public float[] UndercutM = Array.Empty<float>();
 
@@ -39,11 +39,11 @@ namespace Stabby.World
             Grain[i] *= k;
         }
 
-        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed, float[] fall, float[] low, float[] q, float stream, ErosionLedger ledger = null)
+        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed, float[] fall, float[] low, float[] q, float stream, ErosionLedger ledger = null, ShoreDrift drift = null)
         {
             silt.Mark(stack, recv, sea, pool, h);
             float area = c.CellMeters * c.CellMeters, most = c.DepositRateM * c.TimeStepYears;
-            Parallel.For(0, n * n, i =>
+            Workers.For(0, n * n, i =>
             {
                 low[i] = float.MaxValue;
                 int r = recv[i];
@@ -79,7 +79,11 @@ namespace Stabby.World
                     sed?.Add(i, dep, SiltGrade + (GravelGrade - SiltGrade) * Math.Min(1f, slope / c.SettleSlope));
                 }
                 if (!sea[r]) flux[r] += f;
-                else ledger?.Out(ErosionLedger.Transport, true, f);
+                else
+                {
+                    ledger?.Out(ErosionLedger.Transport, true, f);
+                    drift?.Supply(r, ShoreDrift.RiverSand * f, SandGrade + (GravelGrade - SandGrade) * Math.Min(1f, slope / c.SettleSlope));
+                }
             }
         }
 
@@ -106,13 +110,18 @@ namespace Stabby.World
         public byte[] Grades(int n, float[] h, bool[] sea)
         {
             var g = new byte[h.Length];
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
                     if (sea[i]) continue;
                     if (Top != null && (h[i] - Top[i] > RaisedM || Top[i] - h[i] > CarvedM)) continue;
+                    if (Beach != null && Beach[i] && Depth[i] >= MinRestM)
+                    {
+                        g[i] = (byte)(1 + Math.Round(254f * Math.Max(0f, Math.Min(1f, Grain[i] / Depth[i]))));
+                        continue;
+                    }
                     float d = 0, gr = 0;
                     int k = 0, m = 0;
                     for (int dy = Math.Max(0, y - SmoothCells); dy <= Math.Min(n - 1, y + SmoothCells); dy++)

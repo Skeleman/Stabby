@@ -14,7 +14,7 @@ namespace Stabby.Game.Editor
 
         static readonly HashSet<int> NaturalShapes = new HashSet<int>
         {
-            ObjectPart.Rock, ObjectPart.RockSlab, ObjectPart.Log, ObjectPart.Stump, ObjectPart.Shrub, ObjectPart.Broadleaf, ObjectPart.Conifer, ObjectPart.Reed,
+            ObjectPart.Rock, ObjectPart.Log, ObjectPart.Stump, ObjectPart.Shrub, ObjectPart.Broadleaf, ObjectPart.Conifer, ObjectPart.Reed,
             ObjectPart.Mushroom, ObjectPart.Fern, ObjectPart.Wildflowers, ObjectPart.FallenTree, ObjectPart.DatePalm, ObjectPart.AncientTree, ObjectPart.GreatMushroom
         };
 

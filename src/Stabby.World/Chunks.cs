@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -21,7 +20,7 @@ namespace Stabby.World
             var hi = new float[a * a];
             var hy = w.Water;
             bool grid = hy.LakeCells == null;
-            Parallel.For(0, a * a, k =>
+            Workers.For(0, a * a, k =>
             {
                 float l = float.MaxValue, h = float.MinValue;
                 int x0 = k % a * Size, y0 = k / a * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size);
@@ -52,7 +51,7 @@ namespace Stabby.World
             w.Water.LakeCells = null;
             int scale = FitHeights(w), a = Across(w.Config.Size);
             var pool = new ConcurrentBag<byte[]>();
-            Parallel.For(0, a * a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (k, _, buf) =>
+            Workers.For(0, a * a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (k, _, buf) =>
             {
                 QuantiseWater(w, k % a, k / a, ChunkCodes.Step(scale));
                 Pack(w, k % a, k / a, buf, 0);
@@ -90,7 +89,7 @@ namespace Stabby.World
             var sums = new ulong[a * a + 1];
             sums[a * a] = Checksum(WaterBlock.Write(w));
             var pool = new ConcurrentBag<byte[]>();
-            Parallel.For(0, a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (cy, _, buf) =>
+            Workers.For(0, a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (cy, _, buf) =>
             {
                 for (int cx = 0; cx < a; cx++) sums[cy * a + cx] = Checksum(buf, Pack(w, cx, cy, buf, 0));
                 return buf;
@@ -120,11 +119,8 @@ namespace Stabby.World
 
         public static void DeriveSea(GeneratedWorld w)
         {
-            int n = w.Config.Size;
-            Parallel.For(0, n, y =>
-            {
-                for (int i = y * n, e = i + n; i < e; i++) w.Sea[i] = SeaFromHeight(w, i);
-            });
+            w.Sea = CellBits.Of(w.Height.Length, i => SeaFromHeight(w, i));
+            w.SeaChanged();
         }
 
         public static int Count(int n) => Across(n) * Across(n) + 1;
@@ -255,10 +251,10 @@ namespace Stabby.World
                 {
                     ph = (ph + Get16(data, hp, cells, j)) & 0xFFFF;
                     w.Height[i] = (float)((low + ph) * step);
-                    if (w.Rest != null) w.Rest[i] = data[rp + j];
-                    if (w.Ground != null) w.Ground[i] = data[gp + j];
-                    if (w.Loose != null) w.Loose.Set(i, data[lp + j]);
                 }
+            if (w.Rest != null) w.Rest.Put(x0, y0, x1 - x0, y1 - y0, data, rp);
+            if (w.Ground != null) w.Ground.Put(x0, y0, x1 - x0, y1 - y0, data, gp);
+            if (w.Loose != null) w.Loose.Put(x0, y0, x1 - x0, y1 - y0, data, lp);
             var cl = c.ClimateLayout;
             Span(cl, x0, x1, y0, y1, out int jx0, out int jy0, out int cnx, out int cny);
             int cn = cnx * cny, k = 0;
@@ -286,7 +282,7 @@ namespace Stabby.World
 
         public static void Relink(GeneratedWorld w, LoadTimes times = null)
         {
-            Hydrology.Relink(w.Config, w.Height, w.Sea, w.Water, times);
+            Hydrology.Relink(w.Config, w.Height, w.Sea.Dense(), w.Water, times);
             WaterTint.Apply(w);
             times?.Mark("tint");
         }

@@ -108,8 +108,9 @@ static class FaceRelief
         o(Inv($"face relief rms across the wall: 25-100 m band {Math.Sqrt(f2 / Math.Max(1, c2)):F2} m, 100-400 m band {Math.Sqrt(w2 / Math.Max(1, c2)):F2} m"));
         o(Inv($"gullies {GullyM:F0} m deep or more: {1000.0 * gullies / (Math.Max(1, c2) * cm):F2} per km of face"));
 
-        var filled = Drainage.Fill(h, w.Sea, n, 1e-3f);
-        var recv = Drainage.Receivers(filled, w.Sea, n, cm);
+        var sea = w.Sea.Dense();
+        var filled = Drainage.Fill(h, sea, n, 1e-3f);
+        var recv = Drainage.Receivers(filled, sea, n, cm);
         var stack = Drainage.Stack(recv, n);
         var ones = new float[n * n];
         Array.Fill(ones, cm * cm);

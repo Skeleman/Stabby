@@ -119,6 +119,61 @@ public class SurfaceNetsTests
             Assert.True(uz * vx - ux * vz > 0, $"triangle {t / 3} faces down");
             Assert.True(f.Verts[a + 4] > 0.99f);
         }
+        const float midX = 24.3f, midZ = 24.1f, dirX = 0.8f, dirZ = 0.6f, floor = -0.1f;
+        var step = new FeatureEdit
+        {
+            Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = 0.25f, W = 3.2f, H = 1f, F = FeatureEdit.PadTread << 8,
+            Ax = midX - 14 * dirX, Ay = floor, Az = midZ - 14 * dirZ, Bx = midX + 14 * dirX, By = floor, Bz = midZ + 14 * dirZ,
+        };
+        float lip = step.W + step.T * MathF.Sqrt((0.5f - floor) / step.H), lean = step.T / (2 * MathF.Sqrt((0.5f - floor) * step.H));
+        float flankIn = 1 / MathF.Sqrt(1 + lean * lean), flankUp = lean * flankIn, half = MathF.Sqrt(2 + 2 * flankUp);
+        foreach (float s in new[] { 0.5f, 1f, 2f })
+        {
+            f = new NetsBuffers();
+            SurfaceNets.Edited(new FlatColumns(), new EditArray { Items = new[] { step } }, new NetsChunk { X0 = 0, Z0 = 0, Cells = (int)(48 / s), StepM = s }, ref f);
+            int onLip = 0;
+            foreach (int v in f.Tris.Distinct())
+            {
+                float x = f.Verts[6 * v] - midX, z = f.Verts[6 * v + 2] - midZ, along = x * dirX + z * dirZ, across = z * dirX - x * dirZ;
+                if (MathF.Abs(along) > 13 || MathF.Abs(f.Verts[6 * v + 1] - 0.5f) > 0.1f * s || MathF.Abs(MathF.Abs(across) - lip) > 0.1f * s) continue;
+                float up = f.Verts[6 * v + 4], inward = MathF.Sign(across) * (f.Verts[6 * v + 3] * dirZ - f.Verts[6 * v + 5] * dirX);
+                Assert.True((up * (1 + flankUp) + inward * flankIn) / half > 0.95f, $"the step edge at {along:F1} m, step {s}, is not lit half way between its two faces: up {up:F2}, inward {inward:F2}");
+                onLip++;
+            }
+            Assert.True(onLip > 20, $"{onLip} vertices on the step edge at step {s}");
+        }
+        var tread = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, F = FeatureEdit.PadTread << 8, R = 0.5f, T = 0.7f, W = 1.65f, H = 0.7f, Ax = 4, Ay = 58, Az = 8, Bx = 20, By = 58, Bz = 8 };
+        var fill = tread;
+        fill.Kind = FeatureEdit.Add;
+        var worn = new EditArray { Items = [FeatureEdit.TrailPiece(0, 8, 25, 8, 1.2f, 0.3f, 57, 59, 0.4f), tread, fill] };
+        const int rows = 80;
+        var flat = new Lie(1, 0, 0);
+        Span<float> d = stackalloc float[rows], hole = stackalloc float[rows], low = stackalloc float[rows], k = stackalloc float[rows], sink = stackalloc float[rows];
+        for (float x = -3; x < 28; x += 1.7f)
+            for (float z = -12; z < 26; z += 1.3f)
+            {
+                Features.EditColumn(worn, 58, flat, x, z, 1, -5, rows, d, hole, low, k, sink);
+                for (int t = 0; t < rows; t++) Assert.Equal(Features.Edit(worn, 58 - (t - 5), x, t - 5, z, lie: flat), d[t]);
+            }
+        Assert.True(Features.Edit(worn, 0.1f, 12, 57.9f, 8) > 0, "the groove wears a tread that lies on worn ground");
+    }
+
+    [Fact]
+    public void NearMeshFollowsJointedRock()
+    {
+        var box = Sandbox.Ground((x, _) => Sandbox.BaseM + x * 0.445f, "alpine", spanM: 2160f, cellMeters: 90f, seed: 11);
+        int n = box.Size, mid = n / 2 * n + n / 2, at = (int)(box.Span / 2) - 2 * WorldChecks.NearCells;
+        Assert.True(box.Near.Hard(mid) > 0.5f && box.Near.Bare(mid) > 0.9f, "the slope is not hard bare rock");
+        var cols = new DetailColumns { Detail = box.Detail, StepM = 1f };
+        var off = new List<string>();
+        for (int k = 0; k < 16; k++)
+        {
+            var f = new NetsBuffers();
+            SurfaceNets.Heightfield(cols, new NetsChunk { X0 = at + k % 4 * WorldChecks.NearCells, Z0 = at + k / 4 * WorldChecks.NearCells, Cells = WorldChecks.NearCells, StepM = 1f }, ref f);
+            for (int v = 0; v < f.Verts.Count; v += 6)
+                if (WorldChecks.MeshOff(box.Detail, f.Verts[v], f.Verts[v + 1], f.Verts[v + 2], out float h)) off.Add($"mesh {f.Verts[v + 1]:F2}, ground {h:F2} at {f.Verts[v]:F1},{f.Verts[v + 2]:F1}");
+        }
+        Assert.Empty(off);
     }
 
     [Fact]

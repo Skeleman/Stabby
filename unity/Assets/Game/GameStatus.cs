@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Stabby.Game
 {
@@ -14,7 +15,7 @@ namespace Stabby.Game
         static string failure;
         public static string Failure { get => failure; set { failure = value; if (value != null) UnityEngine.Debug.LogError("Stabby failure: " + value); } }
         public static int Frames, SlowFrames, LoadFrames, LoadSlow, LoadStalls;
-        public static float WorstMs, WorstPlayMs;
+        public static float WorstMs, WorstPlayMs, LoadWorst;
         public static string WorstWhy;
         public const int ToolSettleFrames = 10;
         public static bool AfterTool => UnityEngine.Time.frameCount - ToolFrame <= ToolSettleFrames;
@@ -36,6 +37,12 @@ namespace Stabby.Game
         {
             foreach (var kv in Live) Lines[kv.Key] = kv.Value();
             if (Frames > 0) Lines["~frames"] = $"frames {Frames}, worst {WorstMs:F0} ms ({WorstWhy}), {SlowFrames} over 33 ms, worst after terrain built {WorstPlayMs:F0} ms, {ToolFrames} capture frames left out";
+        }
+
+        public static string Report()
+        {
+            PutFrames();
+            return string.Join("\n", Lines.OrderBy(kv => kv.Key).Select(kv => kv.Value));
         }
     }
 

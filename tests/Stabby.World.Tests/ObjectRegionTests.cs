@@ -4,7 +4,7 @@ using Stabby.World;
 namespace Stabby.World.Tests;
 
 [Trait("Area", "Objects")]
-public class ObjectRegionTests : IClassFixture<DefaultWorldFixture>
+public class ObjectRegionTests
 {
     static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
     static readonly List<BiomeDef> Biomes = ContentLoader.LoadBiomes(Root);
@@ -13,12 +13,12 @@ public class ObjectRegionTests : IClassFixture<DefaultWorldFixture>
     [Fact]
     public void RegionsHoldTheirChunkColumnsAndCollideOnlyWhileResident()
     {
-        var (_, _, _, field) = TestWorlds.Get(TestWorlds.DefaultSeed);
+        var (_, _, _, field) = Mini.Main.At(1);
         int across = field.ChunksAcross;
         var regions = ColumnRegions.For(field);
         int at = Enumerable.Range(0, across * across).First(c => field.Sites(c % across, c / across).Length > 0);
         var best = ColumnRegion.Build(field, at);
-        Assert.All(best.Owners, id => Assert.Equal(at, ObjectIds.Chunk(id)));
+        Assert.All(best.Owners, id => Assert.Equal(at, field.ChunkOf(id)));
         Assert.Equal(best.Count, best.Starts[best.Grid.Cells]);
         Assert.True(best.Count > 0);
 

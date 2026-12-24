@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -15,7 +14,7 @@ namespace Stabby.World
     public sealed class WaterQuery
     {
         public const int None = 0, Sea = 1, Lake = 2, River = 3, Pool = 4, Brook = 5;
-        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f;
+        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f, SandLoGrade = 0.68f, SandHiGrade = 0.87f;
         public const int SlopeReach = 8;
         public const int LakeSwellSplit = 8, LakeSwellCells = 150;
         public const float LakeSwellFullCells = 600f;
@@ -352,6 +351,8 @@ namespace Stabby.World
             return px;
         }
 
+        public static int PlumeTile(byte[] px, int i) => px[4 * i] == 128 && px[4 * i + 1] == 128 && px[4 * i + 2] == 0 && px[4 * i + 3] == 0 ? 0 : 1;
+
         static byte ToByte(float v) => (byte)Math.Max(0, Math.Min(255, (int)(v * 255 + 0.5f)));
 
         public static int LakeOf(Hydrology hy, int i) => hy.Lake(i) >= 0 ? hy.Lake(i) : hy.Cover(i);
@@ -404,21 +405,35 @@ namespace Stabby.World
 
         public static float[] BeachGrid(GeneratedWorld w)
         {
-            GenerationOnly.Ran("WaterQuery.BeachGrid");
-            float cm = w.Config.CellMeters;
-            var d = w.SeaCells();
-            var b = new float[d.Length];
-            for (int i = 0; i < b.Length; i++) b[i] = Beach(d[i] * cm);
+            var b = new float[w.Sea.Length];
+            for (int i = 0; i < b.Length; i++) b[i] = Beach(w.ShoreM(i)) * Sand(w, i);
             return b;
         }
+
+        public static int ShoreTile(float level, float beach) => level != 0 ? 1 : beach == 0 ? 0 : beach == 1 ? -1 : 1;
+
+        public static float Sand(GeneratedWorld w, int i)
+        {
+            return w.Sea[i] ? 1 : Grid.Smoothstep(Sediment.GravelGrade, SandLoGrade, Grade(w, i)) * Washed(Grade(w, i));
+        }
+
+        static float Washed(float grade) => Grid.Smoothstep(Sediment.SiltGrade, SandHiGrade, grade);
+
+        public static float Wash(float height, float seaDistanceM, float grade) => Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(seaDistanceM) * Washed(grade);
+
+        static float Grade(GeneratedWorld w, int i) => w.Rest == null ? 0 : w.Rest[i] / 255f;
 
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
-            float grass = Growth(height - level, 0);
-            if (level <= SeaLevel && height < SandTopM)
-                grass *= 1f - Grid.Smoothstep(SandTopM, SandFloorM, height) * Beach(w.SeaDistanceM(y * w.Config.Size + x));
-            return grass >= 0.5f;
+            return Growth(height - level, 0) * (1f - Wash(w, x, y, height)) >= 0.5f;
+        }
+
+        public static float Wash(GeneratedWorld w, int x, int y, float height)
+        {
+            int i = y * w.Config.Size + x;
+            float wash = height < SandTopM ? Wash(height, w.ShoreM(i), Grade(w, i)) : 0;
+            return wash > 0 && LakeHeight(w, x, y) <= SeaLevel ? wash : 0;
         }
 
         public static float[] LevelGrid(GeneratedWorld w)
@@ -426,7 +441,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var level = new float[n * n];
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                     level[y * n + x] = Math.Max(0, LakeHeight(w, x, y));

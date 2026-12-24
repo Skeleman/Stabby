@@ -156,6 +156,8 @@ namespace Stabby.Game
 
         void Frames()
         {
+            int gc = System.GC.CollectionCount(0), gcs = gc - olderGc;
+            (olderGc, lastGc) = (lastGc, gc);
             if (++frames <= 10) return;
             GameStatus.Frames = frames - 10;
             float ms = UnityEngine.Time.unscaledDeltaTime * 1000f;
@@ -164,15 +166,14 @@ namespace Stabby.Game
             {
                 if (ms > GameStatus.WorstMs) { GameStatus.WorstMs = ms; GameStatus.WorstWhy = $"frame {frames - 10}, terrain {GameStatus.TerrainMs:F1} ms {GameStatus.TerrainStage}, {GameStatus.TerrainVertices} vertices, gc {System.GC.CollectionCount(0)}"; }
                 if (ms > 33f) GameStatus.SlowFrames++;
-                if (!GameStatus.WorldReady) { GameStatus.LoadFrames++; if (ms > 33f) GameStatus.LoadSlow++; if (ms > 100f) GameStatus.LoadStalls++; }
+                if (!GameStatus.WorldReady) { GameStatus.LoadFrames++; if (ms > 33f) GameStatus.LoadSlow++; if (ms > 100f) GameStatus.LoadStalls++; GameStatus.LoadWorst = Mathf.Max(GameStatus.LoadWorst, ms); }
+                GameWorkers.Frame(ms);
                 if (GameStatus.TerrainBuilt && ms > GameStatus.WorstPlayMs) GameStatus.WorstPlayMs = ms;
-                int gc = System.GC.CollectionCount(0);
-                if (GameStatus.WorldReady && ms > 250f) Hitch(ms, gc - lastGc);
-                lastGc = gc;
+                if (ms > (GameStatus.WorldReady ? 250f : 500f)) Hitch(ms, gcs);
             }
         }
 
-        int lastGc;
+        int lastGc, olderGc;
 
         void Hitch(float ms, int gcs)
         {

@@ -15,9 +15,11 @@ dotnet run --project tools/Stabby.Cli -c Release -- <command>
 | Command | Does |
 |---|---|
 | `gen --seed N [--size 512] [--out dir] [--scale k] [--sketch sketch.json] [--rain mm]` | One world into `out/seed<N>/` |
-| `bake --seed N [--size 512] [--out file] [--errors 1]` | Generates once and writes the world file `out/maps/seed<N>-<size>.stabbymap` that the game loads instead of generating; checks the decoded world too, `--errors 1` prints decoded-vs-generated error per layer |
+| `bake --seed N [--size 512] [--out file] [--errors 1]` | Generates once and writes the world file `out/maps/seed<N>-<size>.stabbymap` that the game loads instead of generating, and beside it the object meshes (`objects.stabbymeshes`) and ground textures (`surfaces.stabbytextures`), which depend on no seed; checks the decoded world too, `--errors 1` prints decoded-vs-generated error per layer |
 | `sweep [--from 1] [--count 100] [--size 256] [--rain mm] [--jobs N] [--checks 0] [--decoded 1]` | Runs `WorldChecks` on many seeds, prints per-stage time and allocation and any violations; `--jobs 1` for clean timings, `--checks 0` times generation alone, `--decoded 1` checks each world after a map file round trip |
+| `known [--refresh 1]` | Lists the violations main already has, by seed and size; `--refresh 1` reruns them on current main |
 | `scenarios [--out out/scenarios] [--scan 100]` | Generates each named acceptance scenario and writes a review sheet with the witness marked; `--scan` lists which seeds show each one |
+| `thread-trace --log file [--minutes 5] [--name Stabby] [--id N]` | Start it before the game, with the file the game is told to log to: it watches the game's threads from outside until the game closes or the minutes are over, then prints one line per frame of 0.5 s or more: what the main thread waited for and which worker threads had no core. Windows only; needs no admin rights and changes nothing |
 
 - `gen` writes `map.png`, `sketch.png`, `biomes.png`, `precipitation.png`,
   `sheet.png` (all of them side by side), `sketch.json` and `metrics.json`.
@@ -82,11 +84,11 @@ and review the new sheets.
 
 | Scenario | Seed | Seeds of 100 showing it |
 |---|---|---|---|
-| river-through-range | 49 | 1 |
-| river-by-highland | 8 | 7 |
-| lake-outlet-river | 3 | 100 |
-| cliff-meets-beach-or-valley | 5 | 100 |
-| narrow-channel | 4 | 51 |
+| river-through-range | 13 | 1 |
+| river-by-highland | 13 | 41 |
+| lake-outlet-river | 13 | 100 |
+| cliff-meets-beach-or-valley | 13 | 100 |
+| narrow-channel | 13 | 51 |
 | authored-dry-region | 11 + `content/scenarios/authored-dry-region.json` | authored |
 
 ## Sharing a world

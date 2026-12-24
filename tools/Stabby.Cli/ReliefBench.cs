@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Linq;
 using Stabby.World;
 
-static class ReliefBench
+static partial class ReliefBench
 {
     static readonly float[] RingM = { 87f, 173f, 346f };
 
@@ -46,14 +46,13 @@ static class ReliefBench
     static Setup Make(GeneratedWorld w)
     {
         var d = w.Bake.Ground.Detail;
-        var j = new Joints(w.Config.Seed);
         int side = (int)Math.Round(Math.Sqrt(d.RockBody.Length));
         float worldM = w.Config.Size * w.Config.CellMeters;
         return new Setup
         {
             Detail = new TerrainDetail(w),
             Grid = new EditGrid(w.Bake.Ground.Edits, worldM),
-            Rw = new ReliefWorld { Size = w.Config.Size, Side = side, CellM = w.Config.CellMeters, TexelM = worldM / side, DirX = j.DirX, DirZ = j.DirZ, BodySeed = j.BodySeed },
+            Rw = ReliefWorld.Of(w, side),
             Body = d.RockBody,
             Formation = d.RockFormation,
             Offsets = d.Offsets,
@@ -72,7 +71,7 @@ static class ReliefBench
     struct Timed
     {
         public int Level, Relief, Base, VertsBefore, VertsAfter;
-        public double MsBefore, MsAfter;
+        public double MsBefore, MsAfter, MsList;
         public float X0, Z0;
     }
 
@@ -88,6 +87,8 @@ static class ReliefBench
         var before = new EditArray { Items = meshed.ToArray() };
         var after = new EditArray { Items = relief.Concat(meshed).ToArray() };
         var t = new Timed { Level = level, Relief = relief.Length, Base = meshed.Count, X0 = x0, Z0 = z0 };
+        var into = new FeatureEdit[4096];
+        t.MsList = Best(reps, () => RockRelief.Chunk(cols, s, c.X0 - 1, c.Z0 - 1, c.Cells + 2, u.Rw, u.Body, u.Formation, u.Offsets, u.Fractures, into), out _);
         t.MsBefore = Best(reps, () => { var f = new NetsBuffers(); if (before.Count > 0) SurfaceNets.Edited(cols, before, c, ref f); else SurfaceNets.Heightfield(cols, c, ref f); return f.Verts.Count / 6; }, out t.VertsBefore);
         t.MsAfter = Best(reps, () => { var f = new NetsBuffers(); if (after.Count > 0) SurfaceNets.Edited(cols, after, c, ref f); else SurfaceNets.Heightfield(cols, c, ref f); return f.Verts.Count / 6; }, out t.VertsAfter);
         return t;
@@ -145,8 +146,8 @@ static class ReliefBench
     public static void Run(GeneratedWorld w, string pose, string? flat, float tileM, Action<string> say)
     {
         var u = Make(w);
-        u.Rw.TileM = tileM;
-        say($"edit tile {(tileM > 0f ? tileM : u.Rw.TexelM):F2} m");
+        if (tileM > 0f) u.Rw.TileM = tileM;
+        say($"edit tile {u.Rw.TileM:F2} m");
         int side = u.Rw.Side;
         long occupied = 0, rock = 0;
         var steepT = new bool[side * side];
@@ -179,7 +180,7 @@ static class ReliefBench
             for (int k = 0; k < calls; k++)
             {
                 float x = e.Ax + (k % 997) * (e.Bx - e.Ax) / 997f, z = e.Az + (k / 997 % 991) * (e.Bz - e.Az) / 991f;
-                acc += RockRelief.At(e, x, hy + (k & 63), z, 2.5f);
+                acc += RockRelief.At(e, x, hy + (k & 63), z, new Lie(2.5f, 2.29f, 0f), 0f);
             }
             say($"At: {sw.Elapsed.TotalMilliseconds * 1e6 / calls:F1} ns per sample ({acc:F0})");
         }
@@ -195,7 +196,7 @@ static class ReliefBench
                 var steep = lv.Where(t => t.Relief > 0).ToList();
                 var flatc = lv.Where(t => t.Relief == 0).ToList();
                 string Ms(IEnumerable<Timed> q, Func<Timed, double> m) => q.Any() ? $"{q.Average(m):F2}" : "-";
-                say($"  level {level}: {lv.Count} chunks, relief {steep.Count} (fast path before {steep.Count(t => t.Base == 0)}); steep ms before/after {Ms(steep, t => t.MsBefore)}/{Ms(steep, t => t.MsAfter)}, verts {Ms(steep, t => t.VertsBefore)}/{Ms(steep, t => t.VertsAfter)}; other ms {Ms(flatc, t => t.MsBefore)}/{Ms(flatc, t => t.MsAfter)}, mesh changed {flatc.Count(t => t.VertsBefore != t.VertsAfter)}");
+                say($"  level {level}: {lv.Count} chunks, relief {steep.Count} (fast path before {steep.Count(t => t.Base == 0)}); steep ms before/after {Ms(steep, t => t.MsBefore)}/{Ms(steep, t => t.MsAfter)}, verts {Ms(steep, t => t.VertsBefore)}/{Ms(steep, t => t.VertsAfter)}; other ms {Ms(flatc, t => t.MsBefore)}/{Ms(flatc, t => t.MsAfter)}, mesh changed {flatc.Count(t => t.VertsBefore != t.VertsAfter)}; tile list ms steep/other {(steep.Count > 0 ? steep.Average(t => t.MsList) : 0):F3}/{(flatc.Count > 0 ? flatc.Average(t => t.MsList) : 0):F3}");
             }
             var seen = new HashSet<(int, float, float)>();
             foreach (var c in Ring(hx, hz, most)) seen.Add(c);

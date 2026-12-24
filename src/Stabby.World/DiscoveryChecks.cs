@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -17,6 +16,10 @@ namespace Stabby.World
             if (missing > 0 || rebuilt.Length != placed.Length) e.Add($"kept sites: a field rebuilt from the placed edits keeps {rebuilt.Length} sites, the placed world keeps {placed.Length}, {missing} placed ones missing");
         }
 
+        const float DepthSlackM = 0.001f;
+
+        static string DepthFault(float level, float floor, float least, float most) => level - floor >= least - DepthSlackM && level - floor <= most + DepthSlackM ? null : $" is {level - floor:F2} m deep, outside {least:F2} to {most:F2} m";
+
         static void CheckBogs(GeneratedWorld w, ObjectField field, List<string> e)
         {
             var bogs = field.BogPools();
@@ -31,13 +34,15 @@ namespace Stabby.World
                 string at = $"bog pool at {x:F0},{z:F0}";
                 if (!Biomes.In(wet, w.Biome[Math.Min(n - 1, (int)(z / cm + 0.5f)) * n + Math.Min(n - 1, (int)(x / cm + 0.5f))])) { e.Add(at + " lies outside a bog biome"); return; }
                 if (!(bogs[k + 4] < bogs[k + 3] && bogs[k + 3] < bogs[k + 5])) { e.Add(at + " has its floor, surface and bank out of order"); return; }
+                var depth = DepthFault(bogs[k + 3], bogs[k + 4], ObjectField.BogMinDepthM, ObjectField.BogMaxDepthM);
+                if (depth != null) { e.Add(at + depth); return; }
                 for (int p = 0; p < 9; p++)
                 {
                     float ux = p == 0 ? 0 : (float)Math.Cos(p * Math.PI / 4), uz = p == 0 ? 0 : (float)Math.Sin(p * Math.PI / 4);
                     float px = x + ux * (r + ObjectField.BogLipM), pz = z + uz * (r + ObjectField.BogLipM);
                     if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) { e.Add(at + " reaches past the world edge"); return; }
                     int i = Math.Min(n - 1, (int)(pz / cm + 0.5f)) * n + Math.Min(n - 1, (int)(px / cm + 0.5f));
-                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz) <= 0) { e.Add(at + " stands in open water"); return; }
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz, 0) <= 0) { e.Add(at + " stands in open water"); return; }
                 }
             }
         }
@@ -55,13 +60,17 @@ namespace Stabby.World
                 float x = sands[k], z = sands[k + 1], r = sands[k + 2];
                 string at = $"quicksand at {x:F0},{z:F0}";
                 if (!(sands[k + 4] < sands[k + 3] && sands[k + 3] < sands[k + 5])) { e.Add(at + " has its floor, surface and bank out of order"); return; }
+                var depth = DepthFault(sands[k + 3], sands[k + 4], ObjectField.QuicksandMinDepthM, ObjectField.QuicksandMaxDepthM);
+                if (depth != null) { e.Add(at + depth); return; }
+                if (!(r >= ObjectField.QuicksandMinR && r <= ObjectField.QuicksandMaxR)) { e.Add(at + $" is {r:F2} m wide at the rim, outside its range"); return; }
+                if (!field.DampAt(x, z)) { e.Add(at + " lies away from fresh water"); return; }
                 for (int p = 0; p < 9; p++)
                 {
                     float ux = p == 0 ? 0 : (float)Math.Cos(p * Math.PI / 4), uz = p == 0 ? 0 : (float)Math.Sin(p * Math.PI / 4);
                     float px = x + ux * (r + ObjectField.BogLipM), pz = z + uz * (r + ObjectField.BogLipM);
                     if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) { e.Add(at + " reaches past the world edge"); return; }
                     int i = Math.Min(n - 1, (int)(pz / cm + 0.5f)) * n + Math.Min(n - 1, (int)(px / cm + 0.5f));
-                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz) <= 0) { e.Add(at + " stands in open water"); return; }
+                    if (w.Sea[i] || w.Water.Lake(i) >= 0 || field.RiverGap(px, pz, 0) <= 0) { e.Add(at + " stands in open water"); return; }
                     if (!field.SandAt(px, pz)) { e.Add(at + " lies off sand-coated ground"); return; }
                 }
                 float span = field.RimSpan(x, z, r);
@@ -195,10 +204,23 @@ namespace Stabby.World
             return SiteFitFault(field, s) ?? field.ContactFault(s, scratch);
         }
 
+        static bool FacesRoad(ObjectField field, ObjectInstance s)
+        {
+            float d = field.RoadSide(s.X, s.Z, out float rx, out float rz), yx = 2 * s.Qw * s.Qy, yz = 1 - 2 * s.Qy * s.Qy;
+            return yx * (rx - s.X) + yz * (rz - s.Z) > 0.5f * d;
+        }
+
+        public static List<string> Discoveries(GeneratedWorld w, ObjectField field)
+        {
+            var e = new List<string>();
+            CheckDiscoveries(w, field, e);
+            return e;
+        }
+
         static void CheckDiscoveries(GeneratedWorld w, ObjectField field, List<string> e)
         {
             var parts = new[] { new List<string>(), new List<string>(), new List<string>() };
-            Parallel.Invoke(
+            Workers.Invoke(
                 () => CheckBogs(w, field, parts[0]),
                 () => CheckOases(w, field, parts[1]),
                 () => CheckQuicksand(w, field, parts[2]),
@@ -237,6 +259,7 @@ namespace Stabby.World
                 if (def.Placement.Discovery == ObjectField.Ruin && field.Fitness(ObjectField.Ruin, s.X, s.Z) == float.MinValue) { e.Add(at + " stands on ground too broken for a ruin"); return; }
                 if (def.Placement.Discovery == ObjectField.FairyRing && field.Fitness(ObjectField.FairyRing, s.X, s.Z) == float.MinValue) { e.Add(at + " stands on ground too uneven for a fairy ring"); return; }
                 if (def.Placement.Discovery == ObjectField.WolfDen) { if (field.Fitness(ObjectField.WolfDen, s.X, s.Z) == float.MinValue) { e.Add(at + " stands on ground unfit for a wolf den"); return; } var df = field.DenFault(s); if (df != null) { e.Add(at + " " + df); return; } }
+                if ((def.Placement.Discovery == ObjectField.FallenTree || def.Placement.Discovery == ObjectField.AncientTree) && field.Fitness(def.Placement.Discovery, s.X, s.Z) == float.MinValue) { e.Add(at + " stands on broken ground or outside the woods"); return; }
                 if (def.Placement.Discovery == ObjectField.FallenTree) { var tf = field.TreeFault(s); if (tf != null) { e.Add(at + " " + tf); return; } }
                 if (def.Placement.Discovery == ObjectField.AncientTree) { var af = field.AncientFault(s); if (af != null) { e.Add(at + " " + af); return; } }
                 if (def.Placement.Discovery == ObjectField.Overlook) { var of = field.OverlookFault(s); if (of != null) { e.Add(at + " " + of); return; } }
@@ -257,7 +280,8 @@ namespace Stabby.World
                 if (def.Placement.Discovery == ObjectField.RangerHut) { var rh = field.RangerFault(s); if (rh != null) { e.Add(at + " " + rh); return; } }
                 if (def.Placement.Discovery == ObjectField.SummitCairn) { var sc = field.SummitFault(s); if (sc != null) { e.Add(at + " " + sc); return; } }
                 if (def.Placement.Discovery == ObjectField.Shrine && !field.SeatGrounded(s)) { e.Add(at + " has its seat buried or floating"); return; }
-                if (ObjectField.Pooled(def.Placement.Discovery)) { if (!(field.Hotspots.Heat(s.X, s.Z) > 0)) { e.Add(at + " lies outside every geothermal hotspot"); return; } var fault = field.VentFault(s); if (fault != null) { e.Add(at + " " + fault); return; } if (!field.InVentField(s, found)) { e.Add(at + $" has no other vent within {ObjectField.VentFieldM:F0} m in its hotspot"); return; } }
+                if (def.Placement.Discovery == ObjectField.Shrine && !FacesRoad(field, s)) { e.Add(at + " faces away from its road"); return; }
+                if (ObjectField.Pooled(def.Placement.Discovery)) { if (!(field.Hotspots.Heat(s.X, s.Z) > 0)) { e.Add(at + " lies outside every geothermal hotspot"); return; } if (!(field.RiverGap(s.X, s.Z, ObjectField.SpringRiverM) >= ObjectField.SpringRiverM)) { e.Add(at + " lies too close to a river"); return; } var fault = field.VentFault(s); if (fault != null) { e.Add(at + " " + fault); return; } if (!field.InVentField(s, found)) { e.Add(at + $" has no other vent within {ObjectField.VentFieldM:F0} m in its hotspot"); return; } }
                 if (def.Placement.Needs != null) { float need = field.NeedScore(s.Def, s.X, s.Z); if (need < ObjectField.NeedFloor) { e.Add(at + $" meets its declared needs only {need:F2} (floor {ObjectField.NeedFloor:F2})"); return; } }
                 float gap = 2 * ObjectField.DiscoveryInset * ObjectField.DiscoveryStep(worldM, def.Placement.SpacingM);
                 for (int b = a + 1; b < found.Length; b++)

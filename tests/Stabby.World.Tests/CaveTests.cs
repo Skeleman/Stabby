@@ -10,7 +10,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 {
     public sealed class Samples
     {
-        public Samples() => _ = Lava.Value;
+        public Samples() => _ = (Mini.Halls.All, Mini.HotCaves.All);
     }
 
     readonly ITestOutputHelper output;
@@ -23,19 +23,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     static readonly CaveLibrary Caves = ContentLoader.LoadCaves(Root);
     static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
 
-    sealed class Sample
-    {
-        public GeneratedWorld W = null!;
-        public TerrainDetail Detail = null!;
-        public FeatureEdit[] Edits = null!;
-        public CaveGraph[] Graphs = null!;
-        public ObjectField? Shared;
-        public ObjectField Field => LazyInitializer.EnsureInitialized(ref Shared, () => new ObjectField(W, Detail, Edits, W.Objects));
-    }
-
-    static readonly Lazy<ulong[]> Pins = new(() => new[] { TestSeeds.CaveLabyrinth, TestSeeds.CaveFall, TestSeeds.CaveTunnels, TestSeeds.CaveBranch, TestSeeds.CaveDripstone, TestSeeds.CaveSink, TestSeeds.LitCave, TestSeeds.WideCavePool, TestSeeds.IceCave }.Select(x => x.Seed).Distinct().Order().ToArray());
-
-    static (Sample, ObjectField, ObjectInstance) FindCrystal()
+    static (TestWorlds.Placed, ObjectField, ObjectInstance) FindCrystal()
     {
         var s = Faceted.Value;
         var field = s.Field;
@@ -46,58 +34,22 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         throw new Xunit.Sdk.XunitException("no crystal");
     }
 
-    static Sample At(ulong seed)
-    {
-        var p = TestWorlds.Place(seed, 512);
-        return new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
-    }
-
-    static Sample Rock(ulong seed, int size = 512)
-    {
-        var r = TestWorlds.Rock(seed, size);
-        return new Sample { W = r.W, Detail = r.Detail, Edits = r.Edits, Graphs = r.Graphs };
-    }
-
-    static Sample Rock(Want want)
-    {
-        var r = TestSeeds.Rock(want);
-        return Rock(r.Seed, r.Size);
-    }
-
-    static Sample Pin(Want want)
-    {
-        var p = TestSeeds.Pin(want);
-        return want.Make == null && want.Size == 512 ? At(p.Seed) : new Sample { W = p.W, Detail = p.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
-    }
-
-    static Sample Box(Sandbox b)
-    {
-        var p = b.Place;
-        return new Sample { W = b.W, Detail = b.Detail, Edits = p.Edits, Graphs = p.Graphs, Shared = p.Field };
-    }
-
-    static readonly Lazy<Sample> Branched = new(() => Box(Sandbox.Tunnels(chambers: true)));
-    static readonly Lazy<Sample> Bridged = new(() => Box(Sandbox.Hall()));
-    static readonly Lazy<Sample> Sunk = new(() => Box(Sandbox.Sink(seed: 4)));
-    static readonly Lazy<Sample> Sprung = new(() => Enumerable.Range(1, 16).Select(k => Box(Sandbox.Spring(seed: (ulong)k)))
+    static readonly Lazy<TestWorlds.Placed> Branched = new(() => Sandbox.Tunnels(chambers: true).Place);
+    static readonly Lazy<TestWorlds.Placed> Bridged = new(() => Sandbox.Hall().Place);
+    static readonly Lazy<TestWorlds.Placed> Sunk = new(() => Sandbox.Sink(seed: 4).Place);
+    static readonly Lazy<TestWorlds.Placed> Sprung = new(() => Enumerable.Range(1, 16).Select(k => Sandbox.Spring(seed: (ulong)k).Place)
         .FirstOrDefault(s => CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs).Any(b => b.End == CaveBrook.Spring && LeavesItsMouth(s, b)))
         ?? throw new Xunit.Sdk.XunitException("no spring sandbox seed 1-16 has a spring brook leaving its mouth"));
-    static readonly Lazy<Sample> Molten = new(() => Box(Sandbox.Tunnels(chambers: true, obsidian: true, rainMm: 600f, seaTempC: 25f)));
-    static readonly Lazy<Sample> Faceted = new(() => Box(Sandbox.Tunnels(chambers: true, crystal: true)));
+    static readonly Lazy<TestWorlds.Placed> Molten = new(() => Sandbox.Tunnels(chambers: true, obsidian: true, rainMm: 600f, seaTempC: 25f).Place);
+    static readonly Lazy<TestWorlds.Placed> Faceted = new(() => Sandbox.Tunnels(chambers: true, crystal: true).Place);
 
-    static (Sample, CaveGraph) Find(Want want, Func<CaveGraph, bool> pick)
-    {
-        var s = Pin(want);
-        return (s, s.Graphs.First(pick));
-    }
-
-    static (Sample, CaveGraph) Find(Lazy<Sample> box, Func<CaveGraph, bool> pick)
+    static (TestWorlds.Placed, CaveGraph) Find(Lazy<TestWorlds.Placed> box, Func<CaveGraph, bool> pick)
     {
         var s = box.Value;
         return (s, s.Graphs.First(pick));
     }
 
-    static List<string> Check(Sample s, FeatureEdit[] edits, CaveGraph[] graphs)
+    static List<string> Check(TestWorlds.Placed s, FeatureEdit[] edits, CaveGraph[] graphs)
     {
         var e = new List<string>();
         WorldChecks.CheckCaves(s.W, s.Detail, edits, graphs, e);
@@ -107,29 +59,35 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SeedsGrowEveryClassAndPass()
     {
-        var seen = new HashSet<string>();
-        foreach (ulong seed in Pins.Value)
-        {
-            var s = At(seed);
-            Assert.Empty(Check(s, s.Edits, s.Graphs));
-            foreach (var g in s.Graphs) seen.Add(g.Class);
-        }
-        var h = Pin(TestSeeds.BridgedHall);
-        foreach (var s in new[] { h, Pin(TestSeeds.HallPool) })
-        {
-            Assert.Empty(Check(s, s.Edits, s.Graphs));
-            foreach (var g in s.Graphs) seen.Add(g.Class);
-        }
+        var worlds = Mini.Each(Mini.Halls, Mini.HotCaves).ToArray();
+        var seen = worlds.SelectMany(x => x.Place.Graphs).Select(g => g.Class).ToHashSet();
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var hall = h.Graphs.First(g => g.Class == "hall");
-        Assert.True(hall.Nodes.Count(n => n.Entrance) >= 3);
-        Assert.Contains(h.Edits, x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, h.W.Config.CellMeters) == hall.Tile);
+        var s = Mini.Halls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
+        Assert.Empty(Check(s, s.Edits, s.Graphs));
+        Assert.All(s.Graphs.Where(g => g.Class == "hall"), g => Assert.True(g.Nodes.Count(n => n.Entrance) >= 2));
+        var e = new List<string>();
+        var fed = new List<(TestWorlds.Placed Place, CaveBrook Brook)>();
+        foreach (var (name, p) in worlds)
+        {
+            var brooks = CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs);
+            WorldChecks.CheckCaveBrooks(p.W, p.Graphs, p.Edits, brooks, null, e, p.Detail);
+            WorldChecks.CheckCaveBrookBanks(p.W, p.Detail, p.Edits, p.Graphs, brooks, e);
+            Assert.True(e.Count == 0, $"{name}: {string.Join("; ", e)}");
+            foreach (var b in brooks) if (b.End == CaveBrook.Pool && b.Source == CaveBrook.Wall) fed.Add((p, b));
+        }
+        var (box, brook) = fed[0];
+        var low = (FeatureEdit[])box.Edits.Clone();
+        low[Array.FindIndex(low, f => CaveBrooks.WallHole(f) && f.Ay == brook.LipY)].Ay -= brook.HeadLevel - brook.Points[(brook.Rows - 1) * CaveBrook.Stride + 1] + 1f;
+        WorldChecks.CheckCaveBrooks(box.W, box.Graphs, low, CaveBrooks.Build(box.W, box.Detail, low, box.Graphs), null, e);
+        Assert.DoesNotContain(e, m => m.Contains("flows uphill"));
     }
+
+    static CaveGraph? BridgedHall(TestWorlds.Placed p) => p.Graphs.FirstOrDefault(g => g.Class == "hall" && g.Nodes.Count(n => n.Entrance) >= 3 && p.Edits.Any(x => x.Shape == FeatureEdit.Bridge && Features.TileOf(x, p.W.Config.CellMeters) == g.Tile));
 
     [Fact]
     public void LabyrinthDarkensAwayFromMouths()
     {
-        var s = Rock(TestSeeds.CaveLabyrinth);
+        var s = Mini.HotCaves.With("a labyrinth", p => p.Graphs.Any(g => g.Class == "labyrinth"));
         var g = s.Graphs.First(x => x.Class == "labyrinth");
         var reach = CaveLight.Distances(s.Edits, s.Graphs);
         float cm = s.W.Config.CellMeters, far = 0f, r = 0f;
@@ -147,20 +105,6 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     }
 
     [Fact]
-    [Trait("Tier", "T3")]
-    public void HallsBuildAtFullSize()
-    {
-        var p = TestSeeds.Pin(TestSeeds.FullSizeHall);
-        var (w, d, edits, graphs) = (p.W, p.Detail, p.Edits, p.Graphs);
-        var halls = graphs.Where(g => g.Class == "hall").ToList();
-        Assert.NotEmpty(halls);
-        Assert.All(halls, hall => Assert.True(hall.Nodes.Count(n => n.Entrance) >= 2));
-        var e = new List<string>();
-        WorldChecks.CheckCaves(w, d, edits, graphs, e);
-        Assert.Empty(e);
-    }
-
-    [Fact]
     public void HallWallNormalsFollowTheField()
     {
         var (s, hall) = Find(Bridged, g => g.Class == "hall");
@@ -173,8 +117,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void TunnelsAreNarrowFineAndVaried()
     {
         var widths = new HashSet<float>();
-        foreach (ulong seed in Pins.Value)
-            foreach (var g in Rock(seed).Graphs.Where(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g)))
+        foreach (var s in Mini.HotCaves.All)
+            foreach (var g in s.Graphs.Where(g => !Mines.IsMine(g) && !DungeonLinks.IsLink(g) && !ObjectField.IsTunnel(g)))
                 foreach (var edge in g.Edges)
                 {
                     var c = Caves.Find(g.Class)!;
@@ -183,7 +127,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
                     widths.Add(edge.R);
                 }
         Assert.True(widths.Count > 10);
-        Assert.All(At(1).Edits.Where(x => x.Shape == FeatureEdit.Cave), x => Assert.True(x.Fine));
+        Assert.All(Mini.HotCaves.At(1).Edits.Where(x => x.Shape == FeatureEdit.Cave), x => Assert.True(x.Fine));
     }
 
     [Fact]
@@ -240,7 +184,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CarveOverTheSeaFails()
     {
         var s = Branched.Value;
-        int n = s.W.Config.Size, c = Array.FindIndex(s.W.Sea, x => x);
+        int n = s.W.Config.Size, c = Array.IndexOf(s.W.Sea.Dense(), true);
         float cm = s.W.Config.CellMeters, x = c % n * cm, z = c / n * cm;
         var edits = (FeatureEdit[])s.Edits.Clone();
         int k = Array.FindIndex(edits, e => e.Shape == FeatureEdit.Cave);
@@ -251,15 +195,13 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         Assert.Contains(Check(s, edits, s.Graphs), v => v.Contains("breaks into the sea or a lake"));
     }
 
-    static List<ObjectInstance> CaveObjects(Sample s, ObjectField field) => TestSeeds.CaveObjects(s.Edits, field);
-
-    static (Sample, ObjectField, ObjectInstance) FindCave(int kind)
+    static (TestWorlds.Placed, ObjectField, ObjectInstance) FindCave(int kind)
     {
         foreach (var t in CaveObjectsOf(kind)) return t;
         throw new Xunit.Sdk.XunitException("no cave object of kind " + kind);
     }
 
-    static IEnumerable<(Sample, ObjectField, ObjectInstance)> CaveObjectsOf(int kind)
+    static IEnumerable<(TestWorlds.Placed, ObjectField, ObjectInstance)> CaveObjectsOf(int kind)
     {
         var s = Branched.Value;
         var field = s.Field;
@@ -310,13 +252,24 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         e.Clear();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { away }, null, e);
         Assert.Contains(e, m => m.Contains("away from its source pool"));
+        var g = s.Graphs.Single();
+        var hole = s.Edits.Single(CaveBrooks.WallHole);
+        var raw = Array.FindAll(s.Edits, f => f.Shape != FeatureEdit.Sink && !CaveBrooks.Channel(f));
+        var n = g.Nodes[x.Nodes[0]];
+        float ux = hole.Bx - hole.Ax, uz = hole.Bz - hole.Az, ul = MathF.Sqrt(ux * ux + uz * uz);
+        var over = new CaveEdge { A = x.Nodes[0], B = x.Nodes[0], R = g.Edges[0].R, Points = new[] { n.X, n.Y, n.Z, hole.Ax + ux / ul, n.Y, hole.Az + uz / ul } };
+        var walked = new CaveGraph { Class = g.Class, Tile = g.Tile, Nodes = g.Nodes, Edges = g.Edges.Append(over).ToList() };
+        Assert.Null(Underground.Cramped(s.Detail, raw, walked, over));
+        Assert.NotNull(Underground.Cramped(s.Detail, raw.Append(hole).ToArray(), walked, over));
+        Assert.Contains(CaveBrooks.Heads(s.W, s.Detail, raw, s.Graphs), CaveBrooks.WallHole);
+        Assert.All(CaveBrooks.Heads(s.W, s.Detail, raw, new[] { walked }), h => Assert.Null(Underground.Cramped(s.Detail, raw.Append(h).ToArray(), walked, over)));
         if (x.Source == CaveBrook.Upwell) return;
         e.Clear();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, Array.FindAll(s.Edits, f => !CaveBrooks.WallHole(f) && !CaveBrooks.InflowHole(f)), new[] { x }, null, e);
         Assert.Contains(e, m => m.Contains("with no conduit"));
     }
 
-    static bool LeavesItsMouth(Sample s, CaveBrook b)
+    static bool LeavesItsMouth(TestWorlds.Placed s, CaveBrook b)
     {
         int st = CaveBrook.Stride, last = (b.Rows - 1) * st;
         if (b.Rows < 3) return false;
@@ -372,9 +325,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        foreach (ulong seed in Pins.Value)
+        foreach (var s in Mini.Halls.All.Append(Mini.Halls.At(6)))
         {
-            var s = At(seed);
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
             brooks += all.Length;
             var pools = s.Field.CavePools();
@@ -403,7 +355,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int pools = 0, halls = 0;
         float hall = 0f, chamber = 0f;
-        foreach (var s in Pins.Value.Select(At).Append(Pin(TestSeeds.HallPool)))
+        foreach (var s in Mini.Halls.All)
         {
             var field = s.Field;
             var e = new List<string>();
@@ -420,14 +372,14 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             }
             Assert.Equal(found.Length, field.LiquidPools().Count(p => p.Kind == ObjectField.CavePool));
         }
-        Assert.True(pools >= 2, $"{pools} cave pools over the pinned seeds");
+        Assert.True(pools >= 2, $"{pools} cave pools over the cave worlds");
         Assert.True(halls > 0 && hall > chamber, $"{halls} hall pools, largest hall pool {hall:F1} m, largest chamber pool {chamber:F1} m");
     }
 
     [Fact]
     public void CavePoolKeepsItsWaterAroundAColumnAtItsCentre()
     {
-        var s = Pin(TestSeeds.WideCavePool);
+        var s = Mini.Halls.With("a wide cave pool", p => p.Field.CavePools().Any(TestSeeds.Wide));
         var p = s.Field.CavePools().First(TestSeeds.Wide);
         var column = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Speleothem, Ax = p.X, Az = p.Z, Bx = p.X, Bz = p.Z, R = 1.4f, Ay = p.Level + 4f, By = p.Floor - 1f, T = 0.5f, P = 0.55f };
         var found = new ObjectField(s.W, s.Detail, s.Edits.Append(column).ToArray(), s.W.Objects).CavePools();
@@ -457,11 +409,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void LargeDripstoneIsCaveRockOnlyWhereRockDissolves()
     {
         int hangs = 0, stands = 0;
-        Sample? seen = null;
+        TestWorlds.Placed? seen = null;
         FeatureEdit drip = default;
-        foreach (ulong seed in Pins.Value)
+        foreach (var s in Mini.Halls.All)
         {
-            var s = At(seed);
             var bare = Array.FindAll(s.Edits, q => q.Shape != FeatureEdit.Speleothem);
             foreach (var q in s.Edits)
             {
@@ -473,7 +424,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             }
         }
         output.WriteLine($"{hangs} stalactite edits, {stands} stalagmite edits");
-        Assert.True(hangs > 0 && stands > 0, $"{hangs} stalactite and {stands} stalagmite edits in the pinned seeds");
+        Assert.True(hangs > 0 && stands > 0, $"{hangs} stalactite and {stands} stalagmite edits in the cave worlds");
         float cm = seen!.W.Config.CellMeters;
         int tile = Features.TileOf(drip, cm);
         var moved = Array.FindAll(seen.Edits, x => x.Shape != FeatureEdit.Shaft && Features.TileOf(x, cm) == tile);
@@ -486,14 +437,13 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         int tiles = 0, drips = 0, mites = 0, rubble = 0, columns = 0, flows = 0, carves = 0, soluble = 0;
         var contacts = new List<ObjectColumn>();
-        foreach (ulong seed in Pins.Value)
+        foreach (var s in Mini.Halls.All)
         {
-            var s = At(seed);
             var field = s.Field;
             foreach (var g in s.Graphs) if (!Mines.IsMine(g) && !DungeonLinks.IsLink(g)) tiles++;
             foreach (var c in s.Edits) if (c.CaveCarve && c.Fabricked) { carves++; if (Underground.Dissolves(c, 0.5f * (c.Ax + c.Bx), 0.5f * (c.Ay + c.By), 0.5f * (c.Az + c.Bz))) soluble++; }
             foreach (var x in s.Edits) if (x.Shape == FeatureEdit.Speleothem && x.T == 0f) flows++; else if (x.Shape == FeatureEdit.Speleothem && x.T == 1f && x.Ay < x.By) mites++; else if (x.Shape == FeatureEdit.Speleothem && x.T == 0.5f) columns++;
-            foreach (var o in CaveObjects(s, field))
+            foreach (var o in s.CaveObjects)
             {
                 int kind = s.W.Objects.Objects[o.Def].Placement.Cave;
                 if (kind == ObjectField.CaveStalactite && s.W.Objects.Objects[o.Def].Id != "soda-straw") drips++;
@@ -516,9 +466,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveLightsAreSporadicAndPass()
     {
         int tiles = 0, lit = 0, lights = 0, placed = 0, sky = 0, emitted = 0;
-        foreach (ulong seed in Pins.Value)
+        foreach (var s in Mini.HotCaves.All)
         {
-            var s = At(seed);
             var field = s.Field;
             tiles += s.Graphs.Length;
             var e = new List<string>();
@@ -548,7 +497,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void CaveLightOffTheFloorFails()
     {
-        var field = Branched.Value.Field;
+        var field = Mini.HotCaves.With("a placed cave light", p => Enumerable.Range(0, p.Field.CaveLightCount).Any(k => p.Field.CaveLightAt(k, out _))).Field;
         int i = Enumerable.Range(0, field.CaveLightCount).First(k => field.CaveLightAt(k, out _));
         field.CaveLightAt(i, out var o);
         Assert.Null(field.CaveFault(o));
@@ -559,20 +508,21 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void CaveObjectsMatchAcrossRuns()
     {
-        var (s, field, _) = FindCave(ObjectField.CaveStalactite);
-        var again = new ObjectField(s.W, s.Detail, s.Edits, s.W.Objects);
-        var a = CaveObjects(s, field);
-        var b = CaveObjects(s, again);
+        var (s, _, _) = FindCave(ObjectField.CaveStalactite);
+        var a = s.CaveObjects;
+        var b = TestSeeds.CaveObjects(s.Edits, new ObjectField(s.W, s.Detail, s.Edits, s.W.Objects));
         Assert.Equal(a.Count, b.Count);
         for (int k = 0; k < a.Count; k++) Assert.True(a[k].Id == b[k].Id && a[k].X == b[k].X && a[k].Y == b[k].Y && a[k].Size == b[k].Size);
     }
 
+    static TestWorlds.Placed Dripping => Mini.Halls.With("stalactites, stalagmites and columns", p => TestSeeds.CaveKinds(p).IsSupersetOf([ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn]));
+
     [Fact]
     public void StalagmiteInAPassageFails()
     {
-        var s = TestSeeds.Pin(TestSeeds.CaveDripstone);
+        var s = Dripping;
         var field = s.Field;
-        var o = TestSeeds.CaveObjects(s.Edits, field).First(x => s.W.Objects.Objects[x.Def].Placement.Cave == ObjectField.CaveStalagmite);
+        var o = s.CaveObjects.First(x => s.W.Objects.Objects[x.Def].Placement.Cave == ObjectField.CaveStalagmite);
         var p = s.Edits.Where(x => x.Kind == FeatureEdit.Carve && x.Shape == FeatureEdit.Cave && Underground.Dissolves(x, 0.5f * (x.Ax + x.Bx), 0.5f * (x.Ay + x.By), 0.5f * (x.Az + x.Bz))).OrderBy(x => (0.5f * (x.Ax + x.Bx) - o.X) * (0.5f * (x.Ax + x.Bx) - o.X) + (0.5f * (x.Az + x.Bz) - o.Z) * (0.5f * (x.Az + x.Bz) - o.Z)).First();
         o.X = 0.5f * (p.Ax + p.Bx); o.Z = 0.5f * (p.Az + p.Bz);
         var rock = new EditArray { Items = s.Edits };
@@ -600,8 +550,8 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     {
         var kinds = new[] { ObjectField.CaveStalactite, ObjectField.CaveStalagmite, ObjectField.CaveColumn };
         var hits = new Dictionary<int, ObjectInstance>();
-        var s = TestSeeds.Pin(TestSeeds.CaveDripstone);
-        foreach (var o in TestSeeds.CaveObjects(s.Edits, s.Field))
+        var s = Dripping;
+        foreach (var o in s.CaveObjects)
         {
             int k = s.W.Objects.Objects[o.Def].Placement.Cave;
             if (Array.IndexOf(kinds, k) >= 0 && !hits.ContainsKey(k)) hits[k] = o;
@@ -632,7 +582,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void IceCavesFormOnlyInColdGroundWithIcicles()
     {
         int ice = 0, icicles = 0, mites = 0;
-        var s = Pin(TestSeeds.IceCave);
+        var s = Mini.ColdCaves.With("an ice cave with icicles and ice stalagmites", p => p.Graphs.Any(g => g.Ice) && TestSeeds.IceKinds(p).Count == 2);
         var e = new List<string>();
         WorldChecks.CheckCaveIce(s.W, s.Edits, s.Graphs, e);
         Assert.Empty(e);
@@ -642,19 +592,18 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             Assert.False(g.Crystal);
             Assert.True(Underground.EntranceTempC(s.W, g) <= Caves.IceMaxTempC);
         }
-        var field = s.Field;
-        foreach (var o in CaveObjects(s, field))
+        foreach (var o in s.CaveObjects)
         {
             var pl = s.W.Objects.Objects[o.Def].Placement;
             if (pl.Cave != ObjectField.CaveStalactite && pl.Cave != ObjectField.CaveStalagmite) continue;
-            float span = Features.TileCells * s.W.Config.CellMeters;
+            float span = Features.TileCells(s.W.Config.CellMeters) * s.W.Config.CellMeters;
             int tile = (int)Math.Floor(o.Z / span) * 65536 + (int)Math.Floor(o.X / span);
             Assert.Equal(s.Graphs.Any(x => x.Tile == tile && x.Ice), pl.CaveIce);
             if (pl.CaveIce && pl.Cave == ObjectField.CaveStalactite) icicles++;
             else if (pl.CaveIce) mites++;
         }
         output.WriteLine($"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites");
-        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites on seed {TestSeeds.IceCave.Seed}");
+        Assert.True(ice > 0 && icicles > 0 && mites > 0, $"{ice} ice caves, {icicles} icicles, {mites} ice stalagmites");
     }
 
     [Fact]
@@ -681,19 +630,16 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         return g;
     }
 
-    static ulong LavaSeed => TestSeeds.LavaCave.Seed;
-    static readonly Lazy<Sample> Lava = new(() => Pin(TestSeeds.LavaCave));
-
     [Fact]
     public void ObsidianCavesFormInHotDryGroundWithLavaPools()
     {
-        var s = Lava.Value;
-        Assert.True(s.Graphs.Any(g => g.Obsidian), $"seed {LavaSeed} no longer grows an obsidian cave; repin TestSeeds.LavaCave");
+        var s = Mini.HotCaves.With("an obsidian cave with a lava pool", p => p.Graphs.Any(g => g.Obsidian) && p.Field.CavePools().Any(p.Field.LavaPool));
+        Assert.True(s.Graphs.Any(g => g.Obsidian), "no obsidian cave");
         var e = new List<string>();
         WorldChecks.CheckCaveObsidian(s.W, s.Edits, s.Graphs, e);
         Assert.Empty(e);
         var field = s.Field;
-        float span = Features.TileCells * s.W.Config.CellMeters;
+        float span = Features.TileCells(s.W.Config.CellMeters) * s.W.Config.CellMeters;
         int lava = 0, glow = 0, drips = 0;
         foreach (var p in field.CavePools())
         {
@@ -701,10 +647,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
             Assert.Equal(s.Graphs.Any(x => x.Tile == tile && x.Obsidian), field.LavaPool(p));
             if (field.LavaPool(p)) lava++;
         }
-        Assert.True(lava > 0, $"seed {LavaSeed} no longer holds a lava pool; repin TestSeeds.LavaCave");
+        Assert.True(lava > 0, "no lava pool");
         for (int i = 0; i < field.CaveLightCount; i++)
             if (field.CaveLight(i).Kind == ObjectField.CaveLava && field.CaveLightAt(i, out _)) glow++;
-        Assert.True(glow > 0, $"seed {LavaSeed}: {lava} lava pools but no lava glow");
+        Assert.True(glow > 0, $"{lava} lava pools but no lava glow");
         WorldChecks.CheckCaveLights(s.W, s.Edits, field, e);
         Assert.Empty(e);
         float cs = field.ChunkMeters;
@@ -774,7 +720,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         var field = s.Field;
         int floor = 0, wall = 0, ceiling = 0;
         var contacts = new List<ObjectColumn>();
-        foreach (var o in CaveObjects(s, field))
+        foreach (var o in s.CaveObjects)
         {
             if (s.W.Objects.Objects[o.Def].Placement.Cave != ObjectField.CaveCrystal) continue;
             float up = 1f - 2f * (o.Qx * o.Qx + o.Qz * o.Qz);

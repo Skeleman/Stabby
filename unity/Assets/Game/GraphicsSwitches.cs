@@ -7,8 +7,9 @@ namespace Stabby.Game
     public static class GraphicsSwitches
     {
         public static bool ShadowsOff { get; private set; }
+        public static float ReportSeconds { get; private set; }
         static float? renderScale;
-        static int? shadowRes;
+        static int? shadowRes, vsync;
         static UpscalingFilterSelection? filter;
         static bool hooked;
 
@@ -38,7 +39,13 @@ namespace Stabby.Game
                 shadowRes = asset.mainLightShadowmapResolution;
                 asset.mainLightShadowmapResolution = Mathf.Max(256, Mathf.ClosestPowerOfTwo((int)(shadowRes.Value * level.ShadowScale)));
             }
+            if (int.TryParse(Arg("vsync", "STABBY_VSYNC"), out int sync) && sync >= 0 && sync <= 4)
+            {
+                vsync = QualitySettings.vSyncCount;
+                QualitySettings.vSyncCount = sync;
+            }
             ShadowsOff = Arg("shadows", "STABBY_SHADOWS") == "off";
+            ReportSeconds = float.TryParse(Arg("report", "STABBY_REPORT"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var every) ? every : 0f;
             var off = (Arg("off", "STABBY_OFF") ?? "").Split(',');
             bool Off(string layer) => System.Array.IndexOf(off, layer) >= 0;
             if (Off("detail")) Shader.SetGlobalFloat("_StabbyDetailOff", 1);
@@ -49,6 +56,7 @@ namespace Stabby.Game
             if (Off("strata")) Shader.SetGlobalFloat("_StabbyWallStrataOff", 1);
             if (Off("grass")) GrassViewSystem.Paused = true;
             if (!hooked) { hooked = true; Application.quitting += Restore; }
+            Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}");
         }
 
         public static void Enforce(Light sun)
@@ -60,6 +68,7 @@ namespace Stabby.Game
 
         static void Restore()
         {
+            if (vsync != null) { QualitySettings.vSyncCount = vsync.Value; vsync = null; }
             var asset = UniversalRenderPipeline.asset;
             if (asset == null) return;
             if (renderScale != null) { asset.renderScale = renderScale.Value; asset.upscalingFilter = filter.Value; renderScale = null; }
@@ -69,13 +78,14 @@ namespace Stabby.Game
 
     public static class ReliefSwitch
     {
+        const int Rings = 3;
         static float? step;
 
         public static float StepM
         {
             get
             {
-                if (step == null) step = int.TryParse(GraphicsSwitches.Arg("relief", "STABBY_RELIEF"), out int rings) && rings > 0 ? NearField.NodeStep(rings - 1) : 0f;
+                if (step == null) step = GraphicsSwitches.Arg("relief", "STABBY_RELIEF") == "0" ? 0f : NearField.NodeStep(Rings - 1);
                 return step.Value;
             }
         }

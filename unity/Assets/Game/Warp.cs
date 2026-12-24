@@ -31,22 +31,22 @@ namespace Stabby.Game
 
         Task<List<Target>[]> lists;
         readonly int[] at = { -1, -1, -1, -1 };
+        int asked = -1;
+        bool back;
 
         protected override void OnCreate() => Enabled = World.Name == GameSettings.ViewClient;
 
         protected override void OnUpdate()
         {
-            var map = World.GetExistingSystemManaged<ClientMapSystem>();
-            var field = World.GetExistingSystemManaged<ObjectColumnsSystem>().Field;
-            var w = map.Map;
-            var parts = map.Parts;
-            if (lists == null && w != null && parts != null && field != null)
-                lists = GroundTasks.Start(() => new[] { Build(0, w, parts, field), Build(1, w, parts, field), Build(2, w, parts, field), Build(3, w, parts, field) });
             var kb = Keyboard.current;
             if (kb == null) return;
             int key = DebugKeys.Caves.Down(kb) ? 0 : DebugKeys.Features.Down(kb) ? 1 : DebugKeys.Biomes.Down(kb) ? 2 : DebugKeys.Towns.Down(kb) ? 3 : -1;
             bool go = DebugKeys.GoPos.Down(kb);
-            if (key < 0 && !go) return;
+            if (key >= 0) (asked, back) = (key, kb.shiftKey.isPressed);
+            if (go) asked = -1;
+            else if (asked < 0) return;
+            var map = World.GetExistingSystemManaged<ClientMapSystem>();
+            var w = map.Map;
             bool linked = SystemAPI.TryGetSingletonEntity<NetworkId>(out var conn);
             if (go)
             {
@@ -54,6 +54,17 @@ namespace Stabby.Game
                 else GoTo(w, conn);
                 return;
             }
+            var field = World.GetExistingSystemManaged<ObjectColumnsSystem>().Field;
+            var parts = map.Parts;
+            if (lists == null && w != null && parts != null && field != null)
+                lists = Workers.Run("warp lists", () => new[] { Build(0, w, parts, field), Build(1, w, parts, field), Build(2, w, parts, field), Build(3, w, parts, field) });
+            if (lists != null && !lists.IsCompleted)
+            {
+                WarpHud.Show("warp: looking for places");
+                return;
+            }
+            key = asked;
+            asked = -1;
             if (lists == null || !lists.IsCompletedSuccessfully || !linked)
             {
                 WarpHud.Show(lists != null && lists.IsFaulted ? "warp: index failed" : "warp: world not ready");
@@ -65,7 +76,6 @@ namespace Stabby.Game
                 WarpHud.Show($"warp: no {Kinds[key]}");
                 return;
             }
-            bool back = kb.shiftKey.isPressed;
             int n = list.Count;
             at[key] = at[key] < 0 ? (back ? n - 1 : 0) : (at[key] + (back ? n - 1 : 1)) % n;
             var tg = list[at[key]];
@@ -137,12 +147,12 @@ namespace Stabby.Game
                 int size = w.Config.Size, kinds = w.BiomeIds.Length;
                 float cm = w.Config.CellMeters;
                 var sum = new double3[kinds];
-                for (int i = 0; i < w.Biome.Length; i++)
+                for (int i = 0; i < w.Biome.Cells; i++)
                     if (Dry(w, i) && w.Biome[i] >= 0) sum[w.Biome[i]] += new double3(i % size, i / size, 1);
                 var best = new double[kinds];
                 var pick = new int[kinds];
                 for (int b = 0; b < kinds; b++) { best[b] = double.MaxValue; pick[b] = -1; if (sum[b].z > 0) sum[b] /= sum[b].z; }
-                for (int i = 0; i < w.Biome.Length; i++)
+                for (int i = 0; i < w.Biome.Cells; i++)
                 {
                     int b = w.Biome[i];
                     if (b < 0 || !Dry(w, i)) continue;

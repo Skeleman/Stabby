@@ -1,0 +1,85 @@
+using Stabby.Content;
+using Stabby.World;
+using Xunit;
+
+namespace Stabby.World.Tests;
+
+[Trait("Area", "Terrain")]
+public class ShoreDriftTests
+{
+    [Fact]
+    public void AWallBehindABeachIsASeaCliffAndASlopeIsNot()
+    {
+        const int n = 64, shore = 8;
+        List<string> Short(int beach, Func<int, int, float> behind)
+        {
+            var w = new GeneratedWorld { Config = new WorldConfig { Size = n, CellMeters = 11.25f }, Sketch = new WorldSketch(), Sea = CellBits.Of(n * n, i => i % n < shore), Height = new float[n * n] };
+            w.Sketch.Landmasses.Add(new LandmassSketch { X = n / 2, Y = n / 2 });
+            var island = new int[n * n];
+            for (int i = 0; i < n * n; i++)
+            {
+                int x = i % n - shore;
+                island[i] = x < 0 ? -1 : 0;
+                w.Height[i] = x < 0 ? -1 : x < beach ? 2 : behind(x - beach, i / n);
+            }
+            var e = new List<string>();
+            WorldChecks.CheckShores(w, island, e);
+            return e.FindAll(m => m.Contains("cliff cells"));
+        }
+        Func<int, int, float> Wall(int rows) => (x, y) => y >= 20 && y < 20 + rows ? 40 : 20;
+        Assert.Empty(Short(0, Wall(3)));
+        Assert.Empty(Short(8, Wall(3)));
+        Assert.Equal("landmass 0 has 2 cliff cells", Assert.Single(Short(8, Wall(2))));
+        Assert.Equal("landmass 0 has 0 cliff cells", Assert.Single(Short(9, Wall(n))));
+        Assert.Equal("landmass 0 has 0 cliff cells", Assert.Single(Short(4, (x, y) => 2 + 3.6f * (x + 1))));
+        Assert.Equal("landmass 0 has 0 cliff cells", Assert.Single(Short(4, (x, y) => 2)));
+    }
+
+    [Fact]
+    public void CreepAndWavesLeaveDryLandAndASmoothSeaFloor()
+    {
+        const int n = 96, shore = 16;
+        var c = new WorldConfig { Seed = 5, Size = n, CellMeters = 11.25f };
+        var sea = new bool[n * n]; var h = new float[n * n];
+        for (int i = 0; i < n * n; i++) { sea[i] = i % n >= shore; h[i] = sea[i] ? -1f : Erosion.MinLandHeight + 0.2f * (shore - 1 - i % n); }
+        MergedChecks.Step("CreepLeavesTheShoreAboveTheLeastLandHeight", () => CreepLeavesTheShoreAboveTheLeastLandHeight(c, sea, (float[])h.Clone()));
+        MergedChecks.Step("WavesWearASeaFloorWithoutRipples", () => WavesWearASeaFloorWithoutRipples(c, sea, h));
+    }
+
+    static void CreepLeavesTheShoreAboveTheLeastLandHeight(WorldConfig c, bool[] sea, float[] h)
+    {
+        var rate = new float[h.Length];
+        var soil = new Sediment(h.Length);
+        for (int i = 0; i < h.Length; i++)
+        {
+            rate[i] = 1f;
+            if (!sea[i]) soil.Add(i, 5f, 0f);
+        }
+        float before = h.Sum();
+        double gone = 0;
+        for (int step = 0; step < 6; step++) gone += new Regolith(c, null, sea).Creep(h, soil, rate);
+        Assert.True(h.Sum() < before && gone > 0, "nothing crept");
+        Assert.True(h.Where((v, i) => !sea[i]).Min() >= Erosion.MinLandHeight - 1e-4f, $"land at {h.Where((v, i) => !sea[i]).Min()} m");
+    }
+
+    static void WavesWearASeaFloorWithoutRipples(WorldConfig c, bool[] sea, float[] h)
+    {
+        int n = c.Size, cells = 0, bent = 0;
+        var rock = new RockMass(c, 1, new List<RockBody>(), ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)), null);
+        new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]).Waves(h, null, 0);
+        for (int y = 2; y < n - 2; y++)
+            for (int x = 24; x < n - 2; x++)
+            {
+                int i = y * n + x;
+                cells++;
+                if (Bend(h, i, 1) || Bend(h, i, n)) bent++;
+            }
+        Assert.True(bent <= 0.04f * cells, $"the worn floor ripples at {bent} of {cells} cells");
+    }
+
+    static bool Bend(float[] h, int i, int step)
+    {
+        float a = h[i - 2 * step] + h[i] - 2 * h[i - step], b = h[i - step] + h[i + step] - 2 * h[i], c = h[i] + h[i + 2 * step] - 2 * h[i + step];
+        return a * b < 0 && b * c < 0 && Math.Min(Math.Abs(b), Math.Min(Math.Abs(a), Math.Abs(c))) > 0.05f;
+    }
+}

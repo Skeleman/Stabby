@@ -69,7 +69,7 @@ namespace Stabby.Game
         public quaternion Q;
         public float Size, Contact, Ground, Field;
         public ushort Def, Variant;
-        public byte Weather;
+        public byte Site;
     }
 
     public struct ObjectDefPart
@@ -83,10 +83,10 @@ namespace Stabby.Game
     public partial class ObjectViewSystem : SystemBase
     {
         public const int Lods = MeshBake.Lods, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
-        internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2;
+        internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2, SiteLevel = 64;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
-        public static float WeatherAlpha(float a, int code) => code > 0 && a >= 0 && a < 0.5f ? a - 4 * code : a;
+        public static float SiteAlpha(float a, int code) => code > 0 && a >= 0 && a < 0.5f ? a - 4 * code : a;
 
         struct MeshSpan
         {
@@ -197,7 +197,7 @@ namespace Stabby.Game
         bool settled;
         int recollects;
         float firstMaxMs, recollectMaxMs, partsWaitMax;
-        static int Collectors => WorkBudget.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? 0.5f : 0.25f, 0.25f);
+        static int Collectors => GameWorkers.InFlight(GameStatus.WorldReady, GameStatus.TerrainBuilt ? 0.5f : 0.25f, 0.25f);
         NativeArray<ObjectDefLod> defLods;
         NativeArray<BatchMeshID> meshIdsNative;
         NativeArray<AABB> boundsNative;
@@ -455,8 +455,8 @@ namespace Stabby.Game
             meshShapes = shapes;
             meshSet = new MeshSet { Spans = new MeshSpan[shapes.Count * Stride], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
             var set = meshSet;
-            meshTask = Task.Run(() => BuildMeshes(set, shapes, parts, keys, impostors));
-            if (anyFoliage) atlasTask = Task.Run(() => LeafAtlas.Build());
+            meshTask = Workers.Run("object meshes", () => BuildMeshes(set, shapes, parts, keys, impostors));
+            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", () => LeafAtlas.Build());
             return true;
         }
 
@@ -476,7 +476,7 @@ namespace Stabby.Game
 
         static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
-        static Task<MeshSet> BuildBatch(MeshSet set, List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Task.Run(() =>
+        static Task<MeshSet> BuildBatch(MeshSet set, List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Workers.Run("object batch", () =>
         {
             var built = new ObjectMesh[bn * Lods];
             var missing = new List<int>();
@@ -484,7 +484,7 @@ namespace Stabby.Game
                 if (bake != null && bake.TryGet(parts[b0 + k], keys[b0 + k], out var lods)) Array.Copy(lods, 0, built, k * Lods, Lods);
                 else for (int l = 0; l < Lods; l++) missing.Add(k * Lods + l);
             if (missing.Count > 0)
-                Parallel.For(0, missing.Count, new ParallelOptions { MaxDegreeOfParallelism = WorkBudget.InFlight(GameStatus.WorldReady, WorkBudget.Workers <= 8 ? 0.5f : 1f, 0.25f) }, i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
+                Workers.For(0, missing.Count, GameWorkers.InFlight(GameStatus.WorldReady, GameWorkers.Count <= 7 ? 0.5f : 1f, 0.25f), i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
             var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Built = built };
             into.Fresh();
             try
@@ -562,7 +562,7 @@ namespace Stabby.Game
             var save = new List<(ulong, ObjectMesh[])>(count);
             void Fill(int from)
             {
-                int ahead = WorkBudget.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
+                int ahead = GameWorkers.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
                 most = Math.Max(most, ahead);
                 for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
             }
@@ -573,7 +573,7 @@ namespace Stabby.Game
                 for (int b = 0; b < batches; b++)
                 {
                     double w0 = clock.Elapsed.TotalSeconds;
-                    var built = await pending[b].ConfigureAwait(false);
+                    var built = await pending[b];
                     waited += clock.Elapsed.TotalSeconds - w0;
                     pending[b] = null;
                     Fill(b + 1);
@@ -596,7 +596,7 @@ namespace Stabby.Game
             {
                 set.DisposeLists();
                 while (set.Packs.TryDequeue(out var p)) p.Dispose();
-                foreach (var t in pending) t?.ContinueWith(x => { if (x.IsCompleted && x.Status == TaskStatus.RanToCompletion) x.Result.DisposeLists(); });
+                foreach (var t in pending) Owned.Release(t, x => x.DisposeLists());
                 throw;
             }
             return set;
@@ -885,7 +885,7 @@ namespace Stabby.Game
                 objects[i] = new ObjectSpawn
                 {
                     Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant,
-                    Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Weather = onField ? (byte)field.WeatherAt(o.X, o.Z) : (byte)0,
+                    Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Site = onField ? (byte)(field.WeatherAt(o.X, o.Z) | (field.OnPad(o) ? SiteLevel : 0)) : (byte)0,
                 };
                 long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
@@ -1060,7 +1060,7 @@ namespace Stabby.Game
             trimAt = cam.xz;
             var f = field;
             float x = cam.x, z = cam.z;
-            trimTask = GroundTasks.Start(() => f.Trim(x, z, chunkKeep, fineKeep));
+            trimTask = Workers.Run("object trim", () => f.Trim(x, z, chunkKeep, fineKeep));
         }
 
         const float ShrinkAt = 2f;
@@ -1133,7 +1133,7 @@ namespace Stabby.Game
             chunkKeys[c].Dispose();
         }
 
-        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, float3 at, float q) => GroundTasks.Start(() => Collect(c, minBase, lights, at, q));
+        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, float3 at, float q) => Workers.Run("object chunk", () => Collect(c, minBase, lights, at, q));
 
         public const float StreamMs = 2.5f;
 
@@ -1369,7 +1369,7 @@ namespace Stabby.Game
                 Ltw[w.E] = new LocalToWorld { Value = math.mul(float4x4.TRS(s.P, s.Q, new float3(1)), float4x4.TRS(dp.Offset * s.Size, quaternion.identity, scale)) };
                 Rb[w.E] = new RenderBounds { Value = Bounds[mesh] };
                 Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : w.Structure ? Structure : Material, Ids[m]);
-                Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), w.Structure ? WeatherAlpha(c.w, s.Weather) : c.w) };
+                Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), w.Structure ? SiteAlpha(c.w, s.Site) : c.w) };
                 Fade[w.E] = new ObjectFade { Value = new float4(1, shadow ? 1 : 0, ground, s.Contact) };
                 if (w.Foliage)
                 {

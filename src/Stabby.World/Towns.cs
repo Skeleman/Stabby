@@ -25,6 +25,7 @@ namespace Stabby.World
         internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
 
         public bool Rows { get; internal set; }
+        internal bool AllPlotted;
 
         public const int Rays = 16;
         public float[] Edge;
@@ -283,13 +284,16 @@ namespace Stabby.World
 
         public bool OnPad(int def) => Plotted(def) || def == TollDef();
 
-        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, bool always = false, TownPlan plan = null)
+        bool SeatPlot(in ObjectInstance o, out FeatureEdit plot, bool always = false, TownPlan plan = null) => SeatPlot(o, out plot, out _, always, plan);
+
+        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, out PlotFit fit, bool always = false, TownPlan plan = null)
         {
             plot = default;
+            fit = default;
             var seat = seats[o.Def];
             if (seat == null) return false;
-            SeatRange(detail, cm, seat, o, out float lo, out float hi);
-            if (!always && hi - lo <= PadMinM) return false;
+            SeatRange(detail, cm, seat, o, out fit.Lo, out fit.Hi);
+            if (!always && fit.Hi - fit.Lo <= PadMinM) return false;
             float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
@@ -307,8 +311,8 @@ namespace Stabby.World
                 Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
                 W = 0.5f * (b1 - b0) * o.Size + PadApronM,
             };
-            PlotRange(plan, plot, o, out float least, out float most);
-            plot.Ay = plot.By = Math.Max(hi - PadCapM, Math.Min(lo + PadCapM, Math.Max(least, Math.Min(most, 0.5f * (lo + hi)))));
+            PlotRange(plan, plot, o, out fit.Least, out fit.Most);
+            plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, 0.5f * (fit.Lo + fit.Hi)))));
             return true;
         }
 
@@ -466,8 +470,8 @@ namespace Stabby.World
             }
             if (mine) q += TownMineQ;
             bool water = false;
-            for (int p = 0; p < pax.Count && !river; p++)
-                if (Distance(p, x, z) - phw[p] < TownRiverM) { water = true; river = Millable(p); }
+            for (int p = 0; p < Rivers.Count && !river; p++)
+                if (Rivers.Distance(p, x, z) - Rivers.Half[p] < TownRiverM) { water = true; river = Millable(p); }
             if (water || WellGap(x, z) < TownRiverM) q++;
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0, fertile = NeedTerm(NeedFertile, x, z);
             bool coast = false;
@@ -578,17 +582,17 @@ namespace Stabby.World
             Quarters(p);
             SiteRoles(p);
             p.Plots = BuildingPlots(p);
-            DropUnplotted(p);
+            p.AllPlotted = !DropUnplotted(p);
             return p;
         }
 
         void Orient(float bx, float bz, float reach, ref float ux, ref float uz)
         {
             float dx = 0, dz = 0, best = float.MaxValue;
-            for (int p = 0; p < pax.Count; p++)
+            for (int p = 0; p < Rivers.Count; p++)
             {
-                float d = Distance(p, bx, bz) - phw[p];
-                if (d < reach && d < best) { best = d; dx = pbx[p] - pax[p]; dz = pbz[p] - paz[p]; }
+                float d = Rivers.Distance(p, bx, bz) - Rivers.Half[p];
+                if (d < reach && d < best) { best = d; dx = Rivers.Bx[p] - Rivers.Ax[p]; dz = Rivers.Bz[p] - Rivers.Az[p]; }
             }
             if (best == float.MaxValue)
             {
@@ -882,8 +886,8 @@ namespace Stabby.World
             int steps = Math.Max(1, (int)Math.Ceiling(r / TownOutlineStepM));
             float stepM = r / steps, inner = Math.Max(plan.PlazaM, plan.SquareM) + plan.LaneWidthM, relief = TownOutlineRelief * t.ReliefM, grade = TownOutlineGrade * stepM;
             var near = new List<int>();
-            for (int p = 0; p < pax.Count; p++)
-                if (Distance(p, plan.X, plan.Z) < r + 2 * phw[p] + BankReachM + RiverClearM) near.Add(p);
+            for (int p = 0; p < Rivers.Count; p++)
+                if (Rivers.Distance(p, plan.X, plan.Z) < r + 2 * Rivers.Half[p] + BankReachM + RiverClearM) near.Add(p);
             plan.Stops = 0;
             for (int k = 0; k < rays; k++)
             {
@@ -899,8 +903,8 @@ namespace Stabby.World
                     foreach (int p in near)
                     {
                         if (stop) break;
-                        float d = Distance(p, x, z);
-                        stop = d < phw[p] + RiverClearM || (d < 2 * phw[p] + BankReachM && g < psurf[p] + ShoreClearM);
+                        float d = Rivers.Distance(p, x, z);
+                        stop = d < Rivers.Half[p] + RiverClearM || (d < 2 * Rivers.Half[p] + BankReachM && g < Rivers.Surface[p] + ShoreClearM);
                     }
                     if (stop) { edge[k] = good; plan.Stops |= 1 << k; break; }
                     good = q * stepM; prev = g;
@@ -1621,7 +1625,7 @@ namespace Stabby.World
             float clear = 0.5f * t.LaneWidthM + t.SetbackM + TownPlazaLaneM * footprint[d] * lib.Objects[d].Placement.SizeMaxM;
             Facing(plan.X - x, plan.Z - z, out qa, out qb);
             if (plan.LaneGap(x, z, out _, out _) < clear || plan.GateGap(x, z) < clear) return false;
-            return Accept(d, x, z, fit, qa, qb, out var o, town: true, terraced: true) && (!Plotted(d) || SeatedLevel(o) || (SeatPlot(o, out var plot, plan: plan) && PlotFitsTown(plan, o, ref plot)));
+            return Accept(d, x, z, fit, qa, qb, out var o, town: true, terraced: true) && (!Plotted(d) || SeatedLevel(o) || (SeatPlot(o, out var plot, out var seat, plan: plan) && PlotFitsTown(plan, seat, ref plot)));
         }
 
         public bool LandmarkInnerFits(TownPlan plan, int d)
@@ -1781,10 +1785,10 @@ namespace Stabby.World
                     lo = Math.Min(lo, g); hi = Math.Max(hi, g);
                 }
             if (hi - lo > t.ReliefM) return float.MaxValue;
-            for (int p = 0; p < pax.Count; p++)
+            for (int p = 0; p < Rivers.Count; p++)
             {
-                float d = Distance(p, x, z) - 0.5f * radius;
-                if (d < phw[p] + RiverClearM || (d < 2 * phw[p] + BankReachM && lo < psurf[p] + ShoreClearM)) return float.MaxValue;
+                float d = Rivers.Distance(p, x, z) - 0.5f * radius;
+                if (d < Rivers.Half[p] + RiverClearM || (d < 2 * Rivers.Half[p] + BankReachM && lo < Rivers.Surface[p] + ShoreClearM)) return float.MaxValue;
             }
             float water = TownWater(x, z, t.WaterM);
             if (water > t.WaterM) return float.MaxValue;
@@ -1834,11 +1838,11 @@ namespace Stabby.World
         public float TownWater(float x, float z, float reach)
         {
             float best = WaterCells(x, z, reach, false);
-            for (int p = 0; p < pax.Count; p++)
+            for (int p = 0; p < Rivers.Count; p++)
             {
-                float ax = Math.Min(pax[p], pbx[p]), bx = Math.Max(pax[p], pbx[p]), az = Math.Min(paz[p], pbz[p]), bz = Math.Max(paz[p], pbz[p]);
+                float ax = Math.Min(Rivers.Ax[p], Rivers.Bx[p]), bx = Math.Max(Rivers.Ax[p], Rivers.Bx[p]), az = Math.Min(Rivers.Az[p], Rivers.Bz[p]), bz = Math.Max(Rivers.Az[p], Rivers.Bz[p]);
                 if (x < ax - reach || x > bx + reach || z < az - reach || z > bz + reach) continue;
-                best = Math.Min(best, Math.Max(0, Distance(p, x, z) - phw[p]));
+                best = Math.Min(best, Math.Max(0, Rivers.Distance(p, x, z) - Rivers.Half[p]));
             }
             return Math.Min(best, WellGap(x, z));
         }

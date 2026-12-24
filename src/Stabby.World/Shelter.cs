@@ -90,7 +90,7 @@ namespace Stabby.World
             var s = new int[defs.Count + 1];
             for (int d = 0; d < defs.Count; d++) s[d + 1] = s[d] + System.Math.Max(1, defs[d].Variants);
             var all = new RoofTemplate[s[defs.Count]];
-            System.Threading.Tasks.Parallel.For(0, defs.Count, d =>
+            Workers.For(0, defs.Count, d =>
             {
                 for (int v = s[d]; v < s[d + 1]; v++) all[v] = Template(defs[d], v - s[d]);
             });

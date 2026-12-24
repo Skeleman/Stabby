@@ -18,20 +18,22 @@ public class BuildMemoryTests
     [Fact]
     public void FragilePinsAreTheLateOrOnlyHits()
     {
-        var (late, lone, safe) = (TestSeeds.Labyrinth, TestSeeds.CaveRocks, TestSeeds.MineTown);
-        var found = new Dictionary<Want, ulong>(ReferenceEqualityComparer.Instance) { [late] = 50, [lone] = 3, [safe] = 4 };
+        var (late, lone) = (new Want("late", 256, _ => true), new Want("lone", 256, _ => true));
+        var found = new Dictionary<Want, ulong>(ReferenceEqualityComparer.Instance) { [late] = 50, [lone] = 3 };
         var hits = Enumerable.Range(1, 64).ToDictionary(i => (ulong)i, i => new HashSet<Want>(ReferenceEqualityComparer.Instance));
         hits[50].Add(late);
         hits[3].Add(lone);
-        hits[4].Add(safe);
-        hits[9].Add(safe);
         var all = hits.Keys.ToHashSet();
-        var lines = TestSeeds.Fragile(found, hits, new HashSet<Want>(ReferenceEqualityComparer.Instance), all, 256, 64).ToList();
+        List<string> Fragile() => TestSeeds.Fragile(found, hits, new HashSet<Want>(ReferenceEqualityComparer.Instance), all, 256, 64).ToList();
+        var lines = Fragile();
         Assert.Equal(2, lines.Count);
-        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin CaveRocks: seed 3 is the only one", StringComparison.Ordinal));
-        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin Labyrinth: seed 50 is in the last quarter of 1-64 at 256", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin lone: seed 3 is the only one", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.StartsWith("FRAGILE pin late: seed 50 is in the last quarter of 1-64 at 256", StringComparison.Ordinal));
         all.Remove(40);
-        Assert.Single(TestSeeds.Fragile(found, hits, new HashSet<Want>(ReferenceEqualityComparer.Instance), all, 256, 64));
+        Assert.Single(Fragile());
+        all.Add(40);
+        hits[9].Add(lone);
+        Assert.StartsWith("FRAGILE pin late", Assert.Single(Fragile()), StringComparison.Ordinal);
     }
 
     [Fact]

@@ -19,7 +19,7 @@ All colour below is view-time shader work; none of it changes generation.
   flags for shared coats, repeated hexes, soil fallbacks, inherited tones and
   green hues. Ping opens the JSON entry. Write saves the hex
   (`Stabby.Content.ColourEdit`) and recolours the live view through the palette
-  array and tone texture. A write changes content, so `BakeKey` changes too.
+  array and the tone table. A write changes content, so `BakeKey` changes too.
 - Capture: `STABBY_CAPTURE_ONLY=materialviewer` writes `mv-*.png` with the panel
   drawn beside the view.
 
@@ -30,9 +30,9 @@ All colour below is view-time shader work; none of it changes generation.
 | biome | `TerrainLook.cs:218` `PaletteSlot` | sea 0, no biome 1 (soil `NoBiomeSoil` 0x857560), else 2 + biome |
 | palette | `TerrainLook.cs:202` `Palette` | root tone's coat material colour, else biomes.json colour |
 | tint | `TerrainMaterials.hlsl:113` `TmBiomeRgb` | `_StabbyBiomeColors[slot]` of the 4 nearest cells, weighted by `TmBorderWeights` (86): the coat border rule, class weights cubed |
-| coat | `TerrainMaterials.hlsl:480` `TmCoatAt` | grass/soil/sand/snow weights from `CoatWeights` (`Materials.cs:135`); sea is sand, no biome or `CoatOf < 0` is soil |
+| coat | `TmGroundAt` (`gd.k`) | grass/soil/sand/snow weights of the winning ground materials; soil where none covers |
 | ground | `TmGroundAt` (`BiomeField.hlsl`, `TerrainLook.Ground`) | one ground-material index per cell, picked at generation from the biome rules in `surface.ground` and stored in the forest texture alpha; the 4 nearest indices are height-blended per pixel from `_StabbyGroundC/P/R/F` (64 materials). Replaces the palette colour and coat weights where a material covers. See ground-materials.md section 0 |
-| tone | `TerrainMaterials.hlsl:532` `TmTone` (4 texels at the border-warped UV, `TmBorderWeights` keyed by tone), applied at 1064 | zone tone x mottle x noise; zone falls back to its root (`Materials.cs:102`) |
+| tone | `TerrainMaterials.hlsl:532` `TmTone` (4 biome texels at the border-warped UV, `_StabbyTones` by biome and variant, `TmBorderWeights` keyed by tone), applied at 1064 | zone tone x mottle x noise; zone falls back to its root (`Materials.cs:102`) |
 | coats | `TerrainMaterials.hlsl:1142` | `TmGrass` 568, `TmSoil` 660, `TmSand` 741, `TmSnow` 774 |
 | rock, earth | 1119, 1129 | `TmRock` 264, `TmStoneCover` 998, `TmEarth` 836 |
 | patch | 1132, 1202 | `TmGroundPatch` 542; `albedo *= tf^2`, tf from land, patch and curvature |
@@ -48,7 +48,6 @@ Frequencies use the shared ladder `OrgF(k)`. Each octave fades by footprint:
 `OrgFade = saturate(2.5 - 2.5 * freq * fp * surface * OrgRefPx)` (`Organic.hlsl:139`),
 and `OrgRungW` gives the rung weights (mode 43).
 
-- Coat weights (`TmCoatAt`): value noise LN2 at OrgF(-6..-4) warp the coat borders; the two fine rungs fade.
 - Tone (`TmTone`): two-scale noise sets the mottle; its fine term fades at 3.1x the tone frequency.
 - Coat bump (`TmCoatBump`): fBm normal at `TmCoatF` = OrgF(-2), 3 octaves.
 - Rock relief (`TmRockRelief`), wall beds (`TmWallBeds`, `TmGroove`, `TmChip`, `TmWallCrack`): strata-aligned ridges and cracks on steep faces, faded per rung.
@@ -60,7 +59,7 @@ and `OrgRungW` gives the rung weights (mode 43).
 - Floor cover (`TmFloorCover`): canopy depth `fo` x LN2 at 0.42 and 1.1.
 - Swash (`TmSwash`): shore band LN2 at 0.06, 0.45 and 1.4.
 - Snow (`TmSnow`, `TmSnowLie`): coat weight w plus hollows.
-- Ground patch (`TmGroundPatch`): noise at three scales (0.055, 0.11, 0.31 x w) for dry, worn and wet.
+- Ground patch (`TmGroundPatch`): noise at 0.055 to 0.9 x w for wet and dry. On grass `TmGrassPatch` adds worn and drift at 0.6 to 5.3 x w.
 - Growth (`TmGrowth`): water height band; wet LN2 at 0.11 and 0.8.
 - Ground lists (`TmGround`): each layer's rule product is thresholded at 0.5 with a narrow smoothstep, pushed by LN2 at OrgF(-5) (two salts, one per layer, the third their negative) plus faded OrgF(-4) and OrgF(-1) rungs, so edges are hard and ragged. Mode 60 shows the ground colour.
 
@@ -69,6 +68,7 @@ Rock kinds (granite, limestone, sandstone, basalt, shale) are library materials;
 ## Probe bits
 
 `_StabbyTmProbe` disables terms for cost probes: 2 rock parallax, 4 rock relief,
-8 wall beds, 16 rock grain, 32 coats, 64 floor cover, 128 micro and fleck,
-256 floor, 512 jitter and tone, 1024 earth, 2048 stone and wet, 4096 grass
-blade, 8192 ground materials, 16384 coat bump, 32768 fewer parallax steps.
+8 wall beds, 16 rock grain, 32 coats, 64 litter, 128 micro and fleck,
+256 floor cover, 512 jitter and tone, 1024 earth, 2048 stone and wet, 4096
+grass blade, 8192 ground lookup, 16384 coat bump, 32768 fewer parallax steps.
+The editor's frame budget has a layer for each (`lookup` for 8192).

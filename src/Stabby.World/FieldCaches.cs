@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -21,11 +20,11 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public FieldCaches Caches(int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
+        public FieldCaches CachesWithoutChunks()
         {
             var roads = Roads();
             var hot = Hotspots;
-            var c = new FieldCaches
+            return new FieldCaches
             {
                 BogPools = BogPools(),
                 QuicksandPools = QuicksandPools(),
@@ -38,13 +37,18 @@ namespace Stabby.World
                 HotZ = hot.Z.ToArray(),
                 HotR = hot.R.ToArray(),
             };
+        }
+
+        public FieldCaches Caches(int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
+        {
+            var c = CachesWithoutChunks();
             int chunkCount = across * across, tiles = fineSubs * fineSubs;
             var fine = SpawnFineTiles(every, spawnX, spawnZ);
             int count = chunkCount + fine.Length;
             var packs = new byte[count][];
             var raw = new int[count];
             var sums = new ulong[count];
-            Parallel.For(0, count, k =>
+            Workers.For(0, count, k =>
             {
                 int c = k < chunkCount ? k : fine[k - chunkCount] / tiles;
                 if (c % every != 0) { packs[k] = Array.Empty<byte>(); return; }

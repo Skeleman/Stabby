@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -244,10 +243,10 @@ namespace Stabby.World
             float half = (f - 1) * 0.5f;
             Blocks = shared ?? new Blocks(grid.Seed, n * grid.CellMeters, fineCm, list);
             var own = new float[Blocks.Count(false)];
-            Parallel.For(0, own.Length, k => own[k] = Blocks.Hard(k));
+            Workers.For(0, own.Length, k => own[k] = Blocks.Hard(k));
             joint = new float[n * n];
             block = new int[n * n];
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -279,7 +278,7 @@ namespace Stabby.World
                 }
             }
             grain = new short[n * n * GrainFields];
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 var wx = new float[n]; var wy = new float[n];
                 float fy = y * f + half;
@@ -335,7 +334,7 @@ namespace Stabby.World
             rate = grid.PlateUpliftRate; plutonHard = grid.PlutonHardness; plutonFade = grid.PlutonFadeM;
             lift = new float[n * n]; fold = new float[n * n]; pluton = new float[n * n];
             float span = n * f;
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -467,7 +466,7 @@ namespace Stabby.World
             }
         }
 
-        public static float[] StructureOf(GeneratedWorld w) => w.Sketch?.Structure ?? (w.Config.PlateUplift ? WorldSketch.Generate(w.Config).Structure : null);
+        public static float[] StructureOf(GeneratedWorld w) => w.Sketch?.Structure ?? (w.Config.PlateUplift && !w.Authored ? WorldSketch.Generate(w.Config).Structure : null);
 
         public float RockZ(int i, float h) => h + Offset(i);
 
@@ -538,14 +537,14 @@ namespace Stabby.World
 
         public float Hardness(int x, int y, float h) => Hardness(y * n + x, h);
 
-        public float Hardness(int i, float h) => Cracked(Sound(i, h), Fracture(i, h));
+        public float Hardness(int i, float h) => Cracked(Jointed(i, Massive(i, h, true)), Fracture(i, h));
 
-        public float Sound(int i, float h) => Jointed(i, Massive(i, h, true));
+        public float Sound(int i, float h) => Jointed(i, Massive(i, h, false));
 
         public float Bulk(int i, float h, out FractureZone zone)
         {
             zone = Fracture(i, h);
-            return Cracked(Jointed(i, Massive(i, h, false)), zone);
+            return Cracked(Sound(i, h), zone);
         }
 
         public float Bulk(int i, float h) => Bulk(i, h, out _);
@@ -656,9 +655,9 @@ namespace Stabby.World
             uint swarm = Rng.Stream(c.Seed, "rock-veins").NextU32();
             var rain = w.Climate?.PrecipitationMm;
             var id = new int[side * side];
-            Parallel.For(0, side, z => { for (int x = 0; x < side; x++) id[z * side + x] = blocks.At((x + 0.5f) * tm, (z + 0.5f) * tm); });
+            Workers.For(0, side, z => { for (int x = 0; x < side; x++) id[z * side + x] = blocks.At((x + 0.5f) * tm, (z + 0.5f) * tm); });
             var px = new byte[side * side * 4];
-            Parallel.For(0, side, z =>
+            Workers.For(0, side, z =>
             {
                 for (int x = 0; x < side; x++)
                 {
@@ -683,7 +682,7 @@ namespace Stabby.World
         {
             var src = (byte[])px.Clone();
             int along = step == 1 ? 1 : side;
-            Parallel.For(0, side, r =>
+            Workers.For(0, side, r =>
             {
                 for (int i = 0; i < side; i++)
                 {

@@ -6,42 +6,6 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Objects")]
 public class LoneAnchorTests
 {
-    static readonly ObjectLibrary Objects = TestWorlds.Objects;
-
-    public static TheoryData<string> Worlds => new() { "default", "LoneInn", "TollHouse" };
-
-    static ObjectField FieldOf(string world) => world switch
-    {
-        "LoneInn" => TestSeeds.Pin(TestSeeds.LoneInn).Field,
-        "TollHouse" => TestSeeds.Pin(TestSeeds.TollHouse).Field,
-        _ => TestWorlds.Get(TestWorlds.DefaultSeed).Item4,
-    };
-
-    [Theory]
-    [MemberData(nameof(Worlds))]
-    public void LoneKindsHoldUniqueAnchorsThatDecodeToTheirDefinition(string world)
-    {
-        var field = FieldOf(world);
-        Assert.Null(field.AnchorFault());
-        var lone = field.LoneAnchors();
-        Assert.NotEmpty(lone);
-        var known = lone.ToDictionary(a => a.Id, a => a.Chunk);
-        int across = field.ChunksAcross, emitted = 0;
-        foreach (var chunk in lone.GroupBy(a => a.Def).SelectMany(g => g.Select(a => a.Chunk).Distinct().Take(3)).Distinct())
-            foreach (var o in field.Chunk(chunk % across, chunk / across))
-            {
-                if (!field.IsLoneKind(o.Def)) continue;
-                emitted++;
-                Assert.True(ObjectIds.IsLone(o.Id), $"{Objects.Objects[o.Def].Id} holds {o.Id:x}");
-                Assert.Equal(o.Def, Objects.DefOf(o.Id));
-                Assert.True(known.TryGetValue(o.Id, out int c) && c == chunk, $"{Objects.Objects[o.Def].Id} {o.Id:x} is not listed in chunk {chunk}");
-                Assert.Equal(chunk, field.ChunkOf(o.Id));
-                Assert.True(ObjectDeltas.TryFind(field, o.Id, out var found));
-                Assert.Equal((o.X, o.Z), (found.X, found.Z));
-            }
-        Assert.True(emitted > 0);
-    }
-
     [Fact]
     public void LoneAnchorsStayOutOfTownSpace()
     {

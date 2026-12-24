@@ -1,6 +1,4 @@
 using System;
-using System.Collections.Concurrent;
-using System.Threading;
 using System.Threading.Tasks;
 using Unity.Collections;
 using Unity.Entities;
@@ -59,13 +57,14 @@ namespace Stabby.Game
         public float CellMeters, Top;
         public BlobArray<float> Height, Amp, Offset, Layer;
         public BlobArray<byte> Hard, Bare;
-        public BlobArray<int> PieceStart, PieceItems;
+        public BlobArray<int> PieceSlot, PieceBase, PieceEnd, PieceItems;
+        public BlobArray<ulong> PieceBits;
         public BlobArray<RiverPiece> Pieces;
         public BlobArray<ushort> Dune;
         public BlobArray<DuneSpec> DuneSpecs;
         public BlobArray<uint> Relief;
-        public BlobArray<int> LakeStart;
-        public BlobArray<byte> LakeLocal;
+        public BlobArray<int> LakeSlot, LakeBase;
+        public BlobArray<ulong> LakeBits;
         public BlobArray<float> LakeLevel;
         public BlobArray<FeatureEdit> Edits;
         public BlobArray<int> EditStart, EditItems;
@@ -75,6 +74,7 @@ namespace Stabby.Game
         public BlobArray<byte> RockFormation;
         public BlobArray<float> RockFractures;
         public ReliefWorld Rock;
+        public bool Walls;
     }
 
     public struct Ground : IComponentData, IGroundHeight, IEditCells<GroundEdits>
@@ -103,6 +103,10 @@ namespace Stabby.Game
 
         public float Surface(float x, float z) => NearField.Sample(Cells, x, z);
 
+        public bool Relief(float x, float z, ref ReliefTile tile) => Blob.Value.Walls && Cells.Wall(x, z, ref tile);
+
+        public bool Rock(float x, float z, ref ReliefTile tile) => Blob.Value.Walls && Cells.Rock(x, z, ref tile);
+
         public void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(Cells, x0, z0, x1, z1, out lo, out hi);
 
         public struct NearCells : ICountedCells
@@ -126,18 +130,38 @@ namespace Stabby.Game
             public float Offset(int i) => Blob.Value.Offset[i];
             public float Hard(int i) => Blob.Value.Hard.Length == 0 ? NearField.NoHard : Blob.Value.Hard[i] * (1f / 255f);
             public float Bare(int i) => Blob.Value.Bare.Length == 0 ? 0 : Blob.Value.Bare[i] * (1f / 255f);
-            public int PieceStart(int cell) => Blob.Value.PieceStart[cell];
+            public int PieceSlot(int bin) => Blob.Value.PieceSlot[bin];
+            public ulong PieceBits(int word) => Blob.Value.PieceBits[word];
+            public int PieceBase(int word) => Blob.Value.PieceBase[word];
+            public int PieceEnd(int k) => Blob.Value.PieceEnd[k];
             public int PieceAt(int k) => Blob.Value.PieceItems[k];
             public RiverPiece Piece(int p) => Blob.Value.Pieces[p];
             public int Dune(int i) => Blob.Value.Dune.Length == 0 ? 0 : Blob.Value.Dune[i];
             public DuneSpec DuneRegion(int r) => Blob.Value.DuneSpecs[r];
             public uint Relief(int i) => Blob.Value.Relief.Length == 0 ? 0u : Blob.Value.Relief[i];
-            public int LakeBins => Blob.Value.LakeStart.Length;
-            public int LakeStart(int b) => Blob.Value.LakeStart[b];
-            public byte LakeLocal(int k) => Blob.Value.LakeLocal[k];
+            public int LakeBins => Blob.Value.LakeSlot.Length;
+            public int LakeSlot(int bin) => Blob.Value.LakeSlot[bin];
+            public ulong LakeBits(int word) => Blob.Value.LakeBits[word];
+            public int LakeBase(int word) => Blob.Value.LakeBase[word];
             public float LakeValue(int k) => Blob.Value.LakeLevel[k];
             public int PieceCount => Blob.Value.Pieces.Length;
             public int DuneCount => Blob.Value.Dune.Length;
+
+            public unsafe bool Wall(float x, float z, ref ReliefTile tile)
+            {
+                ref var g = ref Blob.Value;
+                return g.RockBody.Length > 0 && RockRelief.Under(new NearColumns<NearCells> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, g.Rock,
+                    new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length), new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length),
+                    new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length), new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length), ref tile);
+            }
+
+            public unsafe bool Rock(float x, float z, ref ReliefTile tile)
+            {
+                ref var g = ref Blob.Value;
+                return g.RockBody.Length > 0 && RockRelief.Read(new NearColumns<NearCells> { Cells = this, StepM = NearField.NodeStep(0) }, NearField.NodeStep(0), x, z, g.Rock,
+                    new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length), new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length),
+                    new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length), new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length), ref tile);
+            }
         }
 
         public static GroundParts Fill(GeneratedWorld w)
@@ -181,8 +205,13 @@ namespace Stabby.Game
             for (int i = 0; i < c.HardCount; i++) hard[i] = c.HardByte(i);
             var bare = b.Allocate(ref root.Bare, c.BareCount);
             for (int i = 0; i < c.BareCount; i++) bare[i] = c.BareByte(i);
-            var start = b.Allocate(ref root.PieceStart, nn + 1);
-            for (int i = 0; i <= nn; i++) start[i] = c.PieceStart(i);
+            var pieceSlot = b.Allocate(ref root.PieceSlot, c.PieceBins);
+            for (int i = 0; i < c.PieceBins; i++) pieceSlot[i] = c.PieceSlot(i);
+            var pieceBits = b.Allocate(ref root.PieceBits, c.PieceWords);
+            var pieceBase = b.Allocate(ref root.PieceBase, c.PieceWords);
+            for (int k = 0; k < c.PieceWords; k++) { pieceBits[k] = c.PieceBits(k); pieceBase[k] = c.PieceBase(k); }
+            var pieceEnd = b.Allocate(ref root.PieceEnd, c.PieceCells);
+            for (int k = 0; k < c.PieceCells; k++) pieceEnd[k] = c.PieceEnd(k);
             var items = b.Allocate(ref root.PieceItems, c.IndexLength);
             for (int k = 0; k < c.IndexLength; k++) items[k] = c.PieceAt(k);
             var pieces = b.Allocate(ref root.Pieces, c.PieceCount);
@@ -193,11 +222,13 @@ namespace Stabby.Game
             for (int r = 0; r < c.SpecCount; r++) specs[r] = c.DuneRegion(r);
             var relief = b.Allocate(ref root.Relief, c.ReliefCount);
             for (int i = 0; i < c.ReliefCount; i++) relief[i] = c.Relief(i);
-            var lakeStart = b.Allocate(ref root.LakeStart, c.LakeBins);
-            for (int i = 0; i < c.LakeBins; i++) lakeStart[i] = c.LakeStart(i);
-            var lakeLocal = b.Allocate(ref root.LakeLocal, c.LakeCount);
+            var lakeSlot = b.Allocate(ref root.LakeSlot, c.LakeBins);
+            for (int i = 0; i < c.LakeBins; i++) lakeSlot[i] = c.LakeSlot(i);
+            var lakeBits = b.Allocate(ref root.LakeBits, c.LakeWords);
+            var lakeBase = b.Allocate(ref root.LakeBase, c.LakeWords);
+            for (int k = 0; k < c.LakeWords; k++) { lakeBits[k] = c.LakeBits(k); lakeBase[k] = c.LakeBase(k); }
             var lake = b.Allocate(ref root.LakeLevel, c.LakeCount);
-            for (int k = 0; k < c.LakeCount; k++) { lakeLocal[k] = c.LakeLocal(k); lake[k] = c.LakeValue(k); }
+            for (int k = 0; k < c.LakeCount; k++) lake[k] = c.LakeValue(k);
             var e = b.Allocate(ref root.Edits, edits.Length);
             for (int i = 0; i < edits.Length; i++) e[i] = edits[i];
             EditGrid.Build(edits, n * c.CellMeters, out root.EditAcross, out var cellStart, out var cellItems);
@@ -218,8 +249,8 @@ namespace Stabby.Game
             var fractures = RockDescriptor.Fractures(w.Materials?.Geology);
             var rt = b.Allocate(ref root.RockFractures, fractures.Length);
             for (int i = 0; i < fractures.Length; i++) rt[i] = fractures[i];
-            var joints = new Joints(w.Config.Seed);
-            root.Rock = new ReliefWorld { Size = n, Side = side, CellM = c.CellMeters, TexelM = side == 0 ? 0 : n * c.CellMeters / side, TileM = c.CellMeters, DirX = joints.DirX, DirZ = joints.DirZ, BodySeed = joints.BodySeed };
+            root.Rock = ReliefWorld.Of(w, side);
+            root.Walls = ReliefSwitch.StepM > 0f;
             return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, Live = live, Blob = b, Rebuilt = rebuilt };
         }
 
@@ -263,7 +294,7 @@ namespace Stabby.Game
             var blob = result.Value;
             result.Dispose();
             var b = builder;
-            Task.Run(() => b.Dispose());
+            Workers.Run("blob free", () => b.Dispose());
             return blob;
         }
 
@@ -300,32 +331,8 @@ namespace Stabby.Game
         public static void Dispose(GroundParts parts, BlobAssetReference<GroundData> ground)
         {
             if (!ground.IsCreated) return;
-            if (parts != null && parts.Detail.Released) GroundTasks.Retire(ground);
+            if (parts != null && parts.Detail.Released) GameWorkers.Retire(ground);
             else ground.Dispose();
-        }
-    }
-
-    public static class GroundTasks
-    {
-        static int busy;
-        static readonly ConcurrentQueue<BlobAssetReference<GroundData>> retired = new ConcurrentQueue<BlobAssetReference<GroundData>>();
-
-        public static Task Start(Action f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { f(); } finally { Interlocked.Decrement(ref busy); } }); }
-
-        public static Task<T> Start<T>(Func<T> f) { Interlocked.Increment(ref busy); return Task.Run(() => { try { return f(); } finally { Interlocked.Decrement(ref busy); } }); }
-
-        public static Task<T> Start<T>(Func<Task<T>> f) { Interlocked.Increment(ref busy); return Task.Run(async () => { try { return await f(); } finally { Interlocked.Decrement(ref busy); } }); }
-
-        public static void Retire(BlobAssetReference<GroundData> blob)
-        {
-            retired.Enqueue(blob);
-            Flush();
-        }
-
-        public static void Flush()
-        {
-            if (Volatile.Read(ref busy) > 0) return;
-            while (retired.TryDequeue(out var b)) if (b.IsCreated) b.Dispose();
         }
     }
 
