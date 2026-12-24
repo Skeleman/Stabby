@@ -12,19 +12,25 @@ namespace Stabby.World
         public StreetClass Class;
     }
 
+    public struct TownSiteGround
+    {
+        public float ReachedM2, FlatM2, LandM2, PlotM2, EasyM2;
+    }
+
     public sealed class TownStreetPlan
     {
         public const byte Out = 0, Land = 1, Wet = 2, River = 3, Cliff = 4, Ford = 5;
+        public const byte NoPlot = 0, FlatPlot = 1, WalledPlot = 2;
 
-        public float X, Z, OriginX, OriginZ, CellM, WantedM2, BuiltM2;
+        public float X, Z, OriginX, OriginZ, CellM, WantedM2, BuiltM2, ReachedM2, FlatM2;
         public int Side, Quarters;
         public long RasterBytes;
         public float[] Height, Cost, Reach, QuarterDepth, Points, Nodes;
-        public byte[] Kind;
+        public byte[] Kind, Plot;
         public bool[] Extent;
         public short[] Quarter, Block, StreetQuarter;
         public int[] StreetStart;
-        public StreetClass[] SegClass;
+        public StreetClass[] SegClass, Role;
         public StreetEdge[] Edges;
 
         public int RasterCells => Side * Side;
@@ -51,11 +57,12 @@ namespace Stabby.World
         public byte[] Bytes()
         {
             var s = new Sink();
-            s.Put(X); s.Put(Z); s.Put(OriginX); s.Put(OriginZ); s.Put(CellM); s.Put(WantedM2); s.Put(BuiltM2); s.Put(Side); s.Put(Quarters);
+            s.Put(X); s.Put(Z); s.Put(OriginX); s.Put(OriginZ); s.Put(CellM); s.Put(WantedM2); s.Put(BuiltM2); s.Put(ReachedM2); s.Put(FlatM2); s.Put(Side); s.Put(Quarters);
             s.Put(Height, 4); s.Put(Cost, 4); s.Put(Reach, 4); s.Put(QuarterDepth, 4); s.Put(Points, 4); s.Put(Nodes, 4);
-            s.Put(Kind, 1); s.Put(Extent, 1); s.Put(Quarter, 2); s.Put(Block, 2); s.Put(StreetQuarter, 2); s.Put(StreetStart, 4);
+            s.Put(Kind, 1); s.Put(Plot, 1); s.Put(Extent, 1); s.Put(Quarter, 2); s.Put(Block, 2); s.Put(StreetQuarter, 2); s.Put(StreetStart, 4);
             s.Put(SegClass.Length);
             foreach (var c in SegClass) s.Put((byte)c);
+            foreach (var c in Role) s.Put((byte)c);
             s.Put(Edges.Length);
             foreach (var e in Edges)
             {
@@ -121,7 +128,7 @@ namespace Stabby.World
 
     public static partial class TownStreets
     {
-        public const float CellM = 4f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
+        public const float CellM = 4f, FineM = 2f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
         public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f;
         public const int MaxSide = 320, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
@@ -147,9 +154,17 @@ namespace Stabby.World
             return len > 0f ? rise / len : 0f;
         }
 
+        public static TownSiteGround Reach(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] arrivals, float capM = ObjectField.PadCapM)
+        {
+            var site = new Site(w, detail, rivers, key, x, z, buildings, capM);
+            site.Raster();
+            site.Mains(arrivals);
+            return site.Measure();
+        }
+
         public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1)
         {
-            var site = new Site(w, detail, rivers, key, x, z, buildings);
+            var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM);
             Fallbacks.Enter("towns/raster");
             site.Raster();
             Fallbacks.Leave("towns/raster");
@@ -165,20 +180,165 @@ namespace Stabby.World
             return site.Finish();
         }
 
+        internal static float[] Arc(TownStreetPlan p, int a, int b)
+        {
+            var at = new float[b - a + 1];
+            for (int i = a; i < b; i++) at[i - a + 1] = at[i - a] + p.SegmentM(i);
+            return at;
+        }
+
+        internal static int SegmentAt(float[] at, float s)
+        {
+            int lo = 0, hi = at.Length - 2;
+            while (lo < hi)
+            {
+                int mid = (lo + hi + 1) / 2;
+                if (at[mid] <= s) lo = mid; else hi = mid - 1;
+            }
+            return lo;
+        }
+
+        internal static float[] Bed(TerrainDetail detail, TownStreetPlan p, int a, float[] at, out float step)
+        {
+            float len = at[at.Length - 1];
+            int n = Math.Max(1, (int)Math.Round(len / ObjectField.BenchNodeM));
+            step = len / n;
+            var raw = new float[n + 1];
+            for (int k = 0; k <= n; k++)
+            {
+                float s = k == n ? len : k * step;
+                int i = SegmentAt(at, s), v = a + i;
+                float span = at[i + 1] - at[i], f = span > 0f ? Math.Max(0f, Math.Min(1f, (s - at[i]) / span)) : 0f;
+                raw[k] = detail.Sample(p.Points[2 * v] + (p.Points[2 * v + 2] - p.Points[2 * v]) * f, p.Points[2 * v + 1] + (p.Points[2 * v + 3] - p.Points[2 * v + 1]) * f);
+            }
+            return raw;
+        }
+
+        internal static int Slot(float[] at, int i, float step, int n) => step > 0f ? Math.Min(n - 1, (int)((at[i] + at[i + 1]) * 0.5f / step)) : 0;
+
+        internal static bool Fit(float[] raw, bool[] want, float[] top, bool[] bad, bool trail, float step)
+        {
+            float rise = (trail ? ObjectField.TrailGrade : ObjectField.RoadGrade) * step, cap = trail ? ObjectField.TrailBenchCapM : ObjectField.RoadBenchCapM;
+            ObjectField.Profile(raw, want, top, trail ? ObjectField.TrailBenchSmooth : ObjectField.RoadBenchSmooth, rise);
+            bool any = false;
+            for (int k = 0; k < want.Length; k++)
+            {
+                bad[k] = want[k] && (Math.Abs(top[k + 1] - top[k]) > rise * 1.0001f + 1e-4f || Math.Abs(top[k] - raw[k]) > cap || Math.Abs(top[k + 1] - raw[k + 1]) > cap);
+                any |= bad[k];
+            }
+            return any;
+        }
+
         static void Classify(TownStreetPlan p, TerrainDetail detail)
         {
+            p.Role = new StreetClass[p.Streets];
             for (int s = 0; s < p.Streets; s++)
             {
                 int a = p.StreetStart[s], b = p.StreetStart[s + 1] - 1;
+                if (b < a) continue;
+                p.Role[s] = p.SegClass[a];
+                if (b == a) continue;
+                float[] at = Arc(p, a, b), raw = Bed(detail, p, a, at, out float step), top = new float[raw.Length];
+                int n = raw.Length - 1;
+                bool[] road = new bool[n], lane = new bool[n], bridge = new bool[n], bad = new bool[n];
+                for (int i = a; i < b; i++)
+                    if (p.KindAt(i) == TownStreetPlan.Ford || p.KindAt(i + 1) == TownStreetPlan.Ford) bridge[Slot(at, i - a, step, n)] = true;
+                for (int k = 0; k < n; k++) road[k] = !bridge[k];
+                while (Fit(raw, road, top, bad, false, step))
+                    for (int k = 0; k < n; k++) road[k] &= !bad[k];
+                for (int k = 0; k < n; k++) lane[k] = !bridge[k] && !road[k];
+                while (Fit(raw, lane, top, bad, true, step))
+                    for (int k = 0; k < n; k++) lane[k] &= !bad[k];
                 for (int i = a; i < b; i++)
                 {
-                    if (p.KindAt(i) == TownStreetPlan.Ford || p.KindAt(i + 1) == TownStreetPlan.Ford) { p.SegClass[i] = StreetClass.Bridge; continue; }
-                    float g = WindowGrade(detail, p, a, b, i);
-                    if (g > ObjectField.TrailGrade) p.SegClass[i] = StreetClass.Stair;
-                    else if (g > ObjectField.RoadGrade) p.SegClass[i] = StreetClass.Lane;
+                    int k = Slot(at, i - a, step, n);
+                    if (bridge[k]) p.SegClass[i] = StreetClass.Bridge;
+                    else if (!road[k]) p.SegClass[i] = lane[k] ? StreetClass.Lane : StreetClass.Stair;
                 }
-                if (b > a) p.SegClass[b] = p.SegClass[b - 1];
+                p.SegClass[b] = p.SegClass[b - 1];
             }
+        }
+
+        static void Prune(TownStreetPlan p)
+        {
+            var served = new bool[p.Points.Length / 2];
+            var index = new StreetIndex(p);
+            for (int c = 0; c < p.RasterCells; c++)
+                if (p.Block[c] >= 0 && p.Quarter[c] >= 0) index.Near(c, p.Quarter[c], p.QuarterDepth[p.Quarter[c]] + TownStreetChecks.DepthSlackM, DepthLoM, served);
+            Graph(p, served);
+            int nodes = p.Nodes.Length / 2, count = p.Edges.Length, kept = 0;
+            var keep = new bool[count];
+            int[] shared = new int[nodes], up = new int[nodes], deg = new int[nodes];
+            for (int i = 0; i < nodes; i++) shared[i] = i;
+            for (int k = 0; k < count; k++)
+            {
+                var e = p.Edges[k];
+                if (e.Quarter >= 0) continue;
+                keep[k] = true;
+                shared[TownStreetChecks.Root(shared, e.A)] = TownStreetChecks.Root(shared, e.B);
+            }
+            var spare = new List<int>();
+            var added = new List<int>();
+            for (int q = 0; q < p.Quarters; q++)
+            {
+                Array.Copy(shared, up, nodes);
+                spare.Clear(); added.Clear();
+                for (int k = 0; k < count; k++)
+                {
+                    var e = p.Edges[k];
+                    if (e.Quarter != q) continue;
+                    if (!served[e.First]) { spare.Add(k); continue; }
+                    keep[k] = true;
+                    up[TownStreetChecks.Root(up, e.A)] = TownStreetChecks.Root(up, e.B);
+                }
+                if (spare.Count == 0) continue;
+                spare.Sort((x, y) => p.Edges[x].Length != p.Edges[y].Length ? p.Edges[x].Length.CompareTo(p.Edges[y].Length) : x.CompareTo(y));
+                foreach (int k in spare)
+                {
+                    int ra = TownStreetChecks.Root(up, p.Edges[k].A), rb = TownStreetChecks.Root(up, p.Edges[k].B);
+                    if (ra == rb) continue;
+                    up[ra] = rb;
+                    keep[k] = true;
+                    added.Add(k);
+                }
+                Array.Clear(deg, 0, nodes);
+                for (int k = 0; k < count; k++)
+                    if (keep[k] && (p.Edges[k].Quarter < 0 || p.Edges[k].Quarter == q)) { deg[p.Edges[k].A]++; deg[p.Edges[k].B]++; }
+                for (bool again = true; again;)
+                {
+                    again = false;
+                    foreach (int k in added)
+                    {
+                        if (!keep[k] || (deg[p.Edges[k].A] > 1 && deg[p.Edges[k].B] > 1)) continue;
+                        keep[k] = false;
+                        deg[p.Edges[k].A]--; deg[p.Edges[k].B]--;
+                        again = true;
+                    }
+                }
+            }
+            for (int k = 0; k < count; k++)
+                if (keep[k]) kept++;
+            if (kept == count) return;
+            var pts = new List<float>();
+            var cls = new List<StreetClass>();
+            var own = new List<short>();
+            var from = new List<int>();
+            for (int k = 0, s = 0; k < count; k++)
+            {
+                var e = p.Edges[k];
+                while (e.First >= p.StreetStart[s + 1]) s++;
+                if (!keep[k]) continue;
+                bool joined = k > 0 && keep[k - 1] && p.Edges[k - 1].First >= p.StreetStart[s] && p.Edges[k - 1].First + p.Edges[k - 1].Count - 1 == e.First;
+                if (joined) cls[cls.Count - 1] = p.SegClass[e.First];
+                else { from.Add(pts.Count / 2); own.Add(p.StreetQuarter[s]); }
+                for (int i = joined ? e.First + 1 : e.First; i < e.First + e.Count; i++)
+                {
+                    pts.Add(p.Points[2 * i]); pts.Add(p.Points[2 * i + 1]);
+                    cls.Add(p.SegClass[i < e.First + e.Count - 1 ? i : i - 1]);
+                }
+            }
+            from.Add(pts.Count / 2);
+            p.Points = pts.ToArray(); p.SegClass = cls.ToArray(); p.StreetQuarter = own.ToArray(); p.StreetStart = from.ToArray();
         }
 
         static long Weld(float x, float z) => ((long)BitConverter.SingleToInt32Bits(x) << 32) | (uint)BitConverter.SingleToInt32Bits(z);
@@ -193,7 +353,7 @@ namespace Stabby.World
             return id;
         }
 
-        static void Graph(TownStreetPlan p)
+        static void Graph(TownStreetPlan p, bool[] mark)
         {
             var ids = new Dictionary<long, int>();
             var nodes = new List<float>();
@@ -212,7 +372,7 @@ namespace Stabby.World
                 for (int i = a + 1; i <= b; i++)
                 {
                     len += p.SegmentM(i - 1);
-                    if (i < b && p.SegClass[i] == p.SegClass[i - 1] && !ids.ContainsKey(Weld(p.Points[2 * i], p.Points[2 * i + 1]))) continue;
+                    if (i < b && p.SegClass[i] == p.SegClass[i - 1] && (mark == null || mark[i] == mark[i - 1]) && !ids.ContainsKey(Weld(p.Points[2 * i], p.Points[2 * i + 1]))) continue;
                     edges.Add(new StreetEdge
                     {
                         A = Node(ids, nodes, p.Points[2 * from], p.Points[2 * from + 1]), B = Node(ids, nodes, p.Points[2 * i], p.Points[2 * i + 1]),
@@ -235,29 +395,34 @@ namespace Stabby.World
             readonly TerrainDetail detail;
             readonly RiverGrid rivers;
             readonly ulong streetKey, quarterKey;
-            readonly float cx, cz, ox, oz, wanted, nominal;
-            readonly int side, n;
+            readonly float cx, cz, ox, oz, wanted, nominal, capM, seatM;
+            readonly int side, n, fs;
             readonly int[] ring = new int[8];
-            readonly float[] height, gx, gz, cost, ma, mb, mc, t, tx, tz, t0, d, ddx, ddz, e, ex, ez;
-            readonly byte[] kind;
+            readonly float[] height, fine, span, gx, gz, cost, ma, mb, mc, t, tx, tz, t0, d, ddx, ddz, e, ex, ez;
+            readonly byte[] kind, plot;
             readonly bool[] pass, build, extent, mask, seen, inq, cut, dropped;
             readonly short[] quarter, block;
-            readonly int[] head;
+            readonly int[] head, comp;
             readonly MinHeap heap = new MinHeap();
             readonly List<float> pts = new List<float>(), sval = new List<float>(), along = new List<float>(), path = new List<float>(), leg = new List<float>(), split = new List<float>();
             readonly TownStreetPlan probe;
-            readonly List<int> starts = new List<int>(), next = new List<int>(), joinV = new List<int>(), touched = new List<int>(), part = new List<int>(), cross = new List<int>(), stub = new List<int>();
+            readonly List<int> starts = new List<int>(), next = new List<int>(), joinV = new List<int>(), touched = new List<int>(), part = new List<int>(), cross = new List<int>(), stub = new List<int>(), patch = new List<int>(), patchFirst = new List<int>();
+            readonly List<float> patchM2 = new List<float>();
+            readonly List<bool> patchIn = new List<bool>();
             readonly List<short> owner = new List<short>(), pown = new List<short>();
             readonly List<StreetClass> cls = new List<StreetClass>();
             float[] depth = Array.Empty<float>();
             long bytes;
-            int quarters, mains, arrived;
-            float built;
+            int quarters, mains, arrived, landCells, plotCells, easyCells;
+            float built, reached, flat;
             bool live;
 
-            public Site(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings)
+            public Site(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float capM)
             {
-                this.w = w; this.detail = detail; this.rivers = rivers;
+                this.w = w; this.detail = detail; this.rivers = rivers; this.capM = capM;
+                if (w.Objects != null)
+                    foreach (var o in w.Objects.Objects)
+                        if (o.Parts.Count > 0 && o.Parts[0].Shape == ObjectPart.House) seatM = Math.Max(seatM, o.Placement.SizeMaxM);
                 streetKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-streets").NextU64() ^ key);
                 quarterKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-quarters").NextU64() ^ key);
                 cx = x; cz = z;
@@ -269,16 +434,19 @@ namespace Stabby.World
                 n = side * side;
                 ox = x - side / 2 * CellM; oz = z - side / 2 * CellM;
                 for (int k = 0; k < 8; k++) ring[k] = Grid.DY[k] * side + Grid.DX[k];
+                fs = 2 * side + 1;
+                fine = new float[fs * fs]; bytes += 4L * fs * fs;
+                span = Floats(Inf);
                 height = Floats(0f); gx = Floats(0f); gz = Floats(0f); cost = Floats(Inf);
                 ma = Floats(1f); mb = Floats(0f); mc = Floats(1f);
                 t = Floats(Inf); tx = Floats(0f); tz = Floats(0f); t0 = Floats(Inf);
                 d = Floats(Inf); ddx = Floats(0f); ddz = Floats(0f);
                 e = Floats(Inf); ex = Floats(0f); ez = Floats(0f);
-                kind = new byte[n]; bytes += n;
+                kind = new byte[n]; plot = new byte[n]; bytes += 2L * n;
                 pass = Bools(); build = Bools(); extent = Bools(); mask = Bools(); seen = Bools(); inq = Bools(); cut = Bools(); dropped = Bools();
                 quarter = Shorts(); block = Shorts();
-                head = new int[n]; bytes += 4L * n;
-                for (int c = 0; c < n; c++) head[c] = -1;
+                head = new int[n]; comp = new int[n]; bytes += 8L * n;
+                for (int c = 0; c < n; c++) { head[c] = -1; comp[c] = -1; }
                 probe = new TownStreetPlan { OriginX = ox, OriginZ = oz, CellM = CellM, Side = side, Kind = kind, Points = Array.Empty<float>() };
             }
 
@@ -436,13 +604,21 @@ namespace Stabby.World
 
             public void Raster()
             {
-                float cm = w.Config.CellMeters, worldM = w.Config.Size * cm, half = side / 2 * CellM, rim = (side / 2 - 1.5f) * CellM;
+                float cm = w.Config.CellMeters, worldM = w.Config.Size * cm, half = side / 2 * CellM, rim = (side / 2 - 1.5f) * CellM, far = half + CellM;
+                for (int l = 0; l < fs; l++)
+                    for (int k = 0; k < fs; k++)
+                    {
+                        float x = ox + k * FineM, z = oz + l * FineM, dx = x - cx, dz = z - cz;
+                        bool inside = dx * dx + dz * dz <= far * far && x >= cm && z >= cm && x <= worldM - cm && z <= worldM - cm;
+                        fine[l * fs + k] = inside ? detail.Sample(x, z) : float.NaN;
+                    }
                 for (int c = 0; c < n; c++)
                 {
                     float x = Px(c), z = Pz(c), dx = x - cx, dz = z - cz;
                     bool inside = dx * dx + dz * dz <= half * half && x >= cm && z >= cm && x <= worldM - cm && z <= worldM - cm;
-                    height[c] = inside ? detail.Sample(x, z) : float.NaN;
+                    height[c] = inside ? fine[(2 * (c / side) + 1) * fs + 2 * (c % side) + 1] : float.NaN;
                 }
+                float easy = 2f * EdgeRule.WorkM, most = 2f * (capM - ObjectField.PlotCapSlackM);
                 float bend = ObjectField.RoadBend * ObjectField.RoadGrade, atGrade = 1f + bend * bend, climb = (atGrade * atGrade - 1f) / (ObjectField.RoadGrade * ObjectField.RoadGrade);
                 var frame = new Rng(Rng.Mix(streetKey ^ 0x9E3779B97F4A7C15UL));
                 float ux = 1f, uz = 0f;
@@ -465,9 +641,17 @@ namespace Stabby.World
                         if (float.IsNaN(east) || float.IsNaN(west) || float.IsNaN(south) || float.IsNaN(north)) continue;
                         float sx = (east - west) / (2f * CellM), sz = (south - north) / (2f * CellM), g2 = sx * sx + sz * sz;
                         byte water = Flooded(x, z, h) ? TownStreetPlan.Wet : Stream(x, z);
-                        kind[c] = water != TownStreetPlan.Land ? water : g2 > ObjectField.LaneStairGrade * ObjectField.LaneStairGrade ? TownStreetPlan.Cliff : TownStreetPlan.Land;
+                        kind[c] = water != TownStreetPlan.Land ? water : g2 > ObjectField.LaneStairGrade * ObjectField.LaneStairGrade || Face(i, j) ? TownStreetPlan.Cliff : TownStreetPlan.Land;
                         if (kind[c] != TownStreetPlan.Land && kind[c] != TownStreetPlan.Ford) continue;
                         bool ford = kind[c] == TownStreetPlan.Ford;
+                        if (!ford)
+                        {
+                            span[c] = Seat(x, z, sx, sz, g2);
+                            plot[c] = span[c] <= easy ? TownStreetPlan.FlatPlot : span[c] <= most ? TownStreetPlan.WalledPlot : TownStreetPlan.NoPlot;
+                            landCells++;
+                            if (plot[c] != TownStreetPlan.NoPlot) plotCells++;
+                            if (plot[c] == TownStreetPlan.FlatPlot) easyCells++;
+                        }
                         if (ford) { sx = 0f; sz = 0f; g2 = 0f; }
                         gx[c] = sx; gz[c] = sz;
                         float tilt = g2 / (ObjectField.SideFit * ObjectField.SideFit);
@@ -476,8 +660,50 @@ namespace Stabby.World
                         ma[c] = s2 * (1f + climb * sx * sx); mb[c] = s2 * climb * sx * sz; mc[c] = s2 * (1f + climb * sz * sz);
                         cost[c] = scale * (float)Math.Sqrt(1f + climb * g2);
                         pass[c] = true;
-                        build[c] = !ford && g2 <= ObjectField.RoadGrade * ObjectField.RoadGrade;
+                        build[c] = plot[c] != TownStreetPlan.NoPlot;
                     }
+            }
+
+            bool Face(int i, int j)
+            {
+                float lim = ObjectField.LaneStairGrade * ObjectField.LaneStairGrade;
+                for (int q = 0; q < 4; q++)
+                {
+                    int at = (2 * j + (q >> 1)) * fs + 2 * i + (q & 1);
+                    float h00 = fine[at], h10 = fine[at + 1], h01 = fine[at + fs], h11 = fine[at + fs + 1];
+                    float sx = (h10 + h11 - h00 - h01) / CellM, sz = (h01 + h11 - h00 - h10) / CellM;
+                    if (sx * sx + sz * sz > lim) return true;
+                }
+                return false;
+            }
+
+            float Fine(float x, float z)
+            {
+                float u = (x - ox) / FineM, v = (z - oz) / FineM;
+                int k = (int)Math.Floor(u), l = (int)Math.Floor(v);
+                if (k < 0 || l < 0 || k >= fs - 1 || l >= fs - 1) return float.NaN;
+                float fu = u - k, fv = v - l;
+                int at = l * fs + k;
+                return (fine[at] * (1f - fu) + fine[at + 1] * fu) * (1f - fv) + (fine[at + fs] * (1f - fu) + fine[at + fs + 1] * fu) * fv;
+            }
+
+            float Seat(float x, float z, float sx, float sz, float g2)
+            {
+                if (seatM <= 0f) return Inf;
+                float fx = 0f, fz = 1f, lo = Inf, hi = -Inf;
+                if (g2 > 1e-8f)
+                {
+                    float inv = 1f / (float)Math.Sqrt(g2);
+                    fx = sx * inv; fz = sz * inv;
+                }
+                float[] seat = Structures.HouseSeat;
+                for (int k = 0; k + 1 < seat.Length; k += 2)
+                {
+                    float a = seat[k] * seatM, b = seat[k + 1] * seatM, h = Fine(x - fz * a + fx * b, z + fx * a + fz * b);
+                    if (float.IsNaN(h)) return Inf;
+                    lo = Math.Min(lo, h); hi = Math.Max(hi, h);
+                }
+                return hi - lo;
             }
 
             float Update(float[] f, bool[] open, bool unit, int c, int j, out float ux, out float uz)
@@ -830,6 +1056,7 @@ namespace Stabby.World
                     return;
                 }
                 if (Length(path) < ShortM) return;
+                Ease(path);
                 int s = Commit(path, -1, StreetClass.Main, joined), a = starts[s], b = End(s) - 1;
                 sval[b] = joined < 0 ? 0f : sval[joined];
                 along[b] = joined < 0 ? 0f : along[joined];
@@ -934,34 +1161,213 @@ namespace Stabby.World
                 Mark(cb, bm);
             }
 
+            void Ease(List<float> p)
+            {
+                int m = p.Count / 2, reach = (int)(ObjectField.BenchNodeM / StepM);
+                for (int round = 0; round < ObjectField.RoadBenchSmooth; round++)
+                {
+                    split.Clear(); split.AddRange(p);
+                    for (int i = 1; i < m - 1; i++)
+                    {
+                        int r = Math.Min(reach, Math.Min(i, m - 1 - i));
+                        float x = 0f, z = 0f;
+                        for (int k = i - r; k <= i + r; k++) { x += split[2 * k]; z += split[2 * k + 1]; }
+                        x /= 2 * r + 1; z /= 2 * r + 1;
+                        int c = CellAt(x, z);
+                        if (c < 0 || !pass[c]) continue;
+                        p[2 * i] = x; p[2 * i + 1] = z;
+                    }
+                }
+            }
+
+            void Chamfer(float[] f)
+            {
+                float diag = CellM * 1.41421356f;
+                for (int j = 1; j < side - 1; j++)
+                    for (int i = 1; i < side - 1; i++)
+                    {
+                        int c = j * side + i;
+                        float v = Math.Min(Math.Min(f[c - 1], f[c - side]) + CellM, Math.Min(f[c - side - 1], f[c - side + 1]) + diag);
+                        if (v < f[c]) f[c] = v;
+                    }
+                for (int j = side - 2; j > 0; j--)
+                    for (int i = side - 2; i > 0; i--)
+                    {
+                        int c = j * side + i;
+                        float v = Math.Min(Math.Min(f[c + 1], f[c + side]) + CellM, Math.Min(f[c + side + 1], f[c + side - 1]) + diag);
+                        if (v < f[c]) f[c] = v;
+                    }
+            }
+
+            void Patches()
+            {
+                for (int c = 0; c < n; c++) ex[c] = build[c] ? 0f : Inf;
+                Chamfer(ex);
+                for (int c = 0; c < n; c++) ez[c] = kind[c] == TownStreetPlan.Out || ex[c] > DepthLoM ? 0f : Inf;
+                Chamfer(ez);
+                patchFirst.Add(0);
+                for (int c = 0; c < n; c++)
+                {
+                    if (comp[c] != -1 || !pass[c] || !(build[c] || ez[c] > DepthLoM)) continue;
+                    int id = patchM2.Count, cells = 0;
+                    touched.Clear(); touched.Add(c);
+                    comp[c] = id;
+                    for (int i = 0; i < touched.Count; i++)
+                    {
+                        int at = touched[i];
+                        if (build[at]) cells++;
+                        for (int k = 0; k < 8; k += 2)
+                        {
+                            int nb = at + ring[k];
+                            if (comp[nb] != -1 || !pass[nb] || !(build[nb] || ez[nb] > DepthLoM)) continue;
+                            comp[nb] = id;
+                            touched.Add(nb);
+                        }
+                    }
+                    if (cells * CellM * CellM < DepthLoM * LongLoM)
+                    {
+                        foreach (int at in touched) comp[at] = -2;
+                        continue;
+                    }
+                    patch.AddRange(touched);
+                    patchFirst.Add(patch.Count);
+                    patchM2.Add(cells * CellM * CellM);
+                    patchIn.Add(false);
+                }
+                touched.Clear();
+                for (int c = 0; c < n; c++) { ex[c] = 0f; ez[c] = 0f; }
+            }
+
+            void Accept()
+            {
+                int mid = side / 2;
+                for (int k = 0; k < 4; k++)
+                {
+                    int c = (mid - 1 + (k >> 1)) * side + mid - 1 + (k & 1);
+                    if (!pass[c]) continue;
+                    e[c] = 0f;
+                    heap.Push(0f, c);
+                }
+                for (int v = 0; v < pts.Count / 2; v++) Sow(e, ex, ez, pass, false, v, 0f);
+                for (bool more = true; more;)
+                {
+                    Relax(e, ex, ez, pass, false, Inf, null);
+                    more = false;
+                    for (int k = 0; k < patchM2.Count; k++)
+                    {
+                        if (patchIn[k]) continue;
+                        float best = Inf;
+                        for (int i = patchFirst[k]; i < patchFirst[k + 1]; i++) best = Math.Min(best, e[patch[i]]);
+                        if (!(best <= patchM2[k] / (2f * DepthLoM))) continue;
+                        patchIn[k] = true;
+                        more = true;
+                        reached += patchM2[k];
+                        for (int i = patchFirst[k]; i < patchFirst[k + 1]; i++)
+                        {
+                            int c = patch[i];
+                            if (plot[c] == TownStreetPlan.FlatPlot) flat += CellM * CellM;
+                            if (!(e[c] > 0f)) continue;
+                            e[c] = 0f; ex[c] = 0f; ez[c] = 0f;
+                            heap.Push(0f, c);
+                        }
+                    }
+                }
+                for (int c = 0; c < n; c++) { e[c] = Inf; ex[c] = 0f; ez[c] = 0f; }
+            }
+
+            public TownSiteGround Measure()
+            {
+                if (live)
+                {
+                    Patches();
+                    Accept();
+                }
+                float cell = CellM * CellM;
+                return new TownSiteGround { ReachedM2 = reached, FlatM2 = flat, LandM2 = landCells * cell, PlotM2 = plotCells * cell, EasyM2 = easyCells * cell };
+            }
+
+            float Late(int c)
+            {
+                float easy = 2f * EdgeRule.WorkM, most = 2f * (capM - ObjectField.PlotCapSlackM);
+                return t0[c] + StreetSide * Math.Min(d[c], SideCapM) + SideCapM * Math.Max(0f, Math.Min(1f, (span[c] - easy) / (most - easy)));
+            }
+
             public void Grow()
             {
                 if (!live) return;
                 for (int v = 0; v < pts.Count / 2; v++) Sow(d, ddx, ddz, pass, true, v, 0f);
                 Relax(d, ddx, ddz, pass, true, Inf, null);
+                Patches();
+                Accept();
                 int mid = side / 2;
                 for (int k = 0; k < 4; k++)
                 {
                     int c = (mid - 1 + (k >> 1)) * side + mid - 1 + (k & 1);
                     if (!pass[c] || float.IsPositiveInfinity(t0[c])) continue;
                     seen[c] = true;
-                    heap.Push(t0[c] + StreetSide * Math.Min(d[c], SideCapM), c);
+                    heap.Push(Late(c), c);
                 }
                 while (heap.Count > 0 && built < wanted)
                 {
                     int c = heap.Pop(out _);
-                    extent[c] = true;
-                    if (build[c]) built += CellM * CellM;
+                    if (comp[c] >= 0 && patchIn[comp[c]])
+                    {
+                        extent[c] = true;
+                        if (build[c]) built += CellM * CellM;
+                    }
                     for (int k = 0; k < 8; k += 2)
                     {
                         int nb = c + ring[k];
                         if (!pass[nb] || seen[nb] || float.IsPositiveInfinity(t0[nb])) continue;
                         seen[nb] = true;
-                        heap.Push(t0[nb] + StreetSide * Math.Min(d[nb], SideCapM), nb);
+                        heap.Push(Late(nb), nb);
                     }
                 }
                 heap.Clear();
-                Fallbacks.Add(Fallbacks.StreetRaster, built < wanted);
+                Array.Clear(seen, 0, n);
+                Connect();
+            }
+
+            void Connect()
+            {
+                for (int k = 0; k < patchM2.Count; k++)
+                {
+                    if (!patchIn[k]) continue;
+                    int cells = 0, grown = 0, from = -1;
+                    bool street = false;
+                    float sx = 0f, sz = 0f, best = Inf;
+                    for (int i = patchFirst[k]; i < patchFirst[k + 1]; i++)
+                    {
+                        int c = patch[i];
+                        if (!extent[c]) continue;
+                        cells++;
+                        if (build[c]) grown++;
+                        street |= head[c] >= 0;
+                        sx += Px(c); sz += Pz(c);
+                    }
+                    if (cells == 0 || street) continue;
+                    if (grown * CellM * CellM < DepthLoM * LongLoM)
+                    {
+                        for (int i = patchFirst[k]; i < patchFirst[k + 1]; i++)
+                        {
+                            int c = patch[i];
+                            if (!extent[c]) continue;
+                            extent[c] = false;
+                            if (build[c]) built -= CellM * CellM;
+                        }
+                        continue;
+                    }
+                    sx /= cells; sz /= cells;
+                    for (int i = patchFirst[k]; i < patchFirst[k + 1]; i++)
+                    {
+                        int c = patch[i];
+                        float dx = Px(c) - sx, dz = Pz(c) - sz, far = dx * dx + dz * dz;
+                        if (!extent[c] || !(far < best)) continue;
+                        best = far; from = c;
+                    }
+                    Lay(Px(from), Pz(from));
+                }
+                mains = starts.Count;
             }
         }
     }

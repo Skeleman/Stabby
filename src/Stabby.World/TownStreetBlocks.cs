@@ -231,7 +231,10 @@ namespace Stabby.World
             void Carve(int q, int[] cells, int a, int b, float longM, ulong qkey)
             {
                 float cap = depth[q];
-                int cutCap = MinCuts + (b - a) / CutCells;
+                int hills = 0;
+                for (int k = a; k < b; k++)
+                    if (Hill(cells[k])) hills++;
+                int cutCap = MinCuts + (b - a + hills) / CutCells;
                 for (int k = a; k < b; k++)
                 {
                     int c = cells[k], ci = c % side, cj = c / side;
@@ -263,15 +266,15 @@ namespace Stabby.World
                     for (int k = a; k < b; k++)
                     {
                         int c = cells[k];
-                        if (!build[c] || cut[c] || dropped[c] || !(d[c] > deep)) continue;
-                        deep = d[c]; p = c;
+                        if (!build[c] || cut[c] || dropped[c] || !(Deep(c) > deep)) continue;
+                        deep = Deep(c); p = c;
                     }
                     if (p < 0) break;
                     if (cuts >= cutCap)
                     {
                         Fallbacks.Add(Fallbacks.QuarterStreets);
                         for (int k = a; k < b; k++)
-                            if (d[cells[k]] > cap) dropped[cells[k]] = true;
+                            if (Deep(cells[k]) > cap) dropped[cells[k]] = true;
                         break;
                     }
                     if (!Divide(q, p, false))
@@ -282,7 +285,7 @@ namespace Stabby.World
                         {
                             int c = cells[k];
                             float dx = Px(c) - x, dz = Pz(c) - z;
-                            if (d[c] > cap && dx * dx + dz * dz <= cap * cap) dropped[c] = true;
+                            if (Deep(c) > cap && dx * dx + dz * dz <= cap * cap) dropped[c] = true;
                         }
                         continue;
                     }
@@ -330,6 +333,10 @@ namespace Stabby.World
                 part.Clear();
             }
 
+            bool Hill(int c) => c >= 0 && gx[c] * gx[c] + gz[c] * gz[c] > ObjectField.RoadGrade * ObjectField.RoadGrade;
+
+            float Deep(int c) => Hill(c) ? 2f * d[c] : d[c];
+
             bool Cut(int q, int p)
             {
                 float g2 = gx[p] * gx[p] + gz[p] * gz[p];
@@ -347,7 +354,22 @@ namespace Stabby.World
                 float ax = leg[0] - px, az = leg[1] - pz, al = (float)Math.Sqrt(ax * ax + az * az);
                 if (al < 1e-3f) return false;
                 ax /= al; az /= al;
-                touched.Clear(); touched.Add(p);
+                touched.Clear();
+                if (!Hill(p)) Beyond(q, p, px, pz, ax, az);
+                Smooth(leg, q, at);
+                if (Steep(leg))
+                {
+                    if (leg.Count == 2 * at + 2) return false;
+                    leg.RemoveRange(2 * at + 2, leg.Count - 2 * at - 2);
+                    if (Steep(leg)) return false;
+                }
+                Commit(leg, (short)q, StreetClass.Cross, j1);
+                return true;
+            }
+
+            void Beyond(int q, int p, float px, float pz, float ax, float az)
+            {
+                touched.Add(p);
                 e[p] = 0f; ex[p] = 0f; ez[p] = 0f;
                 heap.Push(0f, p);
                 See(e, ex, ez, inq, p, d[p] + 2f * JoinM, touched);
@@ -388,15 +410,6 @@ namespace Stabby.World
                 }
                 foreach (int c in touched) e[c] = Inf;
                 touched.Clear();
-                Smooth(leg, q, at);
-                if (Steep(leg))
-                {
-                    if (leg.Count == 2 * at + 2) return false;
-                    leg.RemoveRange(2 * at + 2, leg.Count - 2 * at - 2);
-                    if (Steep(leg)) return false;
-                }
-                Commit(leg, (short)q, StreetClass.Cross, j1);
-                return true;
             }
 
             void Smooth(List<float> p, int q, int at)
@@ -466,7 +479,7 @@ namespace Stabby.World
                             walk.Add(x0); walk.Add(z0);
                             return Loop;
                         }
-                        if (Val(d, inq, x, z) < KeepOff * depth[q])
+                        if (Val(d, inq, x, z) < KeepOff * depth[q] * (Hill(CellAt(x, z)) ? 0.5f : 1f))
                         {
                             if (Trace(d, ddx, ddz, inq, true, x, z, q, SnapM, float.NaN, float.NaN, out int join) != Snapped) return -1;
                             for (int k = 2; k < path.Count; k += 2) { walk.Add(path[k]); walk.Add(path[k + 1]); }
@@ -513,12 +526,13 @@ namespace Stabby.World
                 from[starts.Count] = pts.Count / 2;
                 var plan = new TownStreetPlan
                 {
-                    X = cx, Z = cz, OriginX = ox, OriginZ = oz, CellM = CellM, WantedM2 = wanted, BuiltM2 = built, Side = side, Quarters = quarters,
-                    Height = height, Cost = cost, Reach = t0, Kind = kind, Extent = extent, Quarter = quarter, Block = block, QuarterDepth = depth,
+                    X = cx, Z = cz, OriginX = ox, OriginZ = oz, CellM = CellM, WantedM2 = wanted, BuiltM2 = built, ReachedM2 = reached, FlatM2 = flat, Side = side, Quarters = quarters,
+                    Height = height, Cost = cost, Reach = t0, Kind = kind, Plot = plot, Extent = extent, Quarter = quarter, Block = block, QuarterDepth = depth,
                     Points = pts.ToArray(), SegClass = cls.ToArray(), StreetQuarter = owner.ToArray(), StreetStart = from
                 };
+                Prune(plan);
                 Classify(plan, detail);
-                Graph(plan);
+                Graph(plan, null);
                 plan.RasterBytes = bytes;
                 return plan;
             }

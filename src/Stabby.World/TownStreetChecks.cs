@@ -25,7 +25,7 @@ namespace Stabby.World
 
         static string Text(float v) => v.ToString("0.00", CultureInfo.InvariantCulture);
 
-        static int Root(int[] up, int i)
+        internal static int Root(int[] up, int i)
         {
             while (up[i] != i)
             {
@@ -64,28 +64,60 @@ namespace Stabby.World
                 {
                     byte kind = p.KindAt(i);
                     if (kind != TownStreetPlan.Land && kind != TownStreetPlan.Ford) Add(faults, "street " + s + " point " + (i - a) + " on ground kind " + kind);
-                    if (i == b) break;
-                    float g = TownStreets.WindowGrade(detail, p, a, b, i), cap = TownStreets.GradeCap(p.SegClass[i]);
+                    if (i == b || p.SegClass[i] != StreetClass.Stair) continue;
+                    float g = TownStreets.WindowGrade(detail, p, a, b, i), cap = TownStreets.GradeCap(StreetClass.Stair);
                     if (g > cap + GradeSlack) Add(faults, "street " + s + " " + p.SegClass[i] + " grade " + Text(g) + " over " + Text(cap));
+                }
+                if (b <= a) continue;
+                float[] at = TownStreets.Arc(p, a, b), raw = TownStreets.Bed(detail, p, a, at, out float step), top = new float[raw.Length];
+                int n = raw.Length - 1;
+                bool[] want = new bool[n], bad = new bool[n];
+                for (int tier = 0; tier < 2; tier++)
+                {
+                    for (int k = 0; k < n; k++)
+                    {
+                        var c = p.SegClass[a + TownStreets.SegmentAt(at, (k + 0.5f) * step)];
+                        want[k] = tier == 1 ? c == StreetClass.Lane : c != StreetClass.Lane && c != StreetClass.Stair && c != StreetClass.Bridge;
+                    }
+                    if (!TownStreets.Fit(raw, want, top, bad, tier == 1, step)) continue;
+                    for (int k = 0; k < n; k++)
+                        if (bad[k]) Add(faults, "street " + s + (tier == 1 ? " lane" : " road") + " bed at " + Text(k * step) + " m cannot be levelled");
                 }
             }
         }
 
-        static float Distance(TownStreetPlan p, int i, float x, float z)
-        {
-            float ax = p.Points[2 * i], az = p.Points[2 * i + 1], bx = p.Points[2 * i + 2] - ax, bz = p.Points[2 * i + 3] - az, l2 = bx * bx + bz * bz;
-            float at = l2 > 0f ? Math.Max(0f, Math.Min(1f, ((x - ax) * bx + (z - az) * bz) / l2)) : 0f, dx = ax + bx * at - x, dz = az + bz * at - z;
-            return (float)Math.Sqrt(dx * dx + dz * dz);
-        }
-
         static void Depths(TownStreetPlan p, List<string> faults)
         {
-            int n = p.RasterCells, side = p.Side;
-            var head = new int[n];
-            var next = new int[p.Points.Length / 2];
-            var own = new short[p.Points.Length / 2];
-            float longest = 0f;
-            for (int c = 0; c < n; c++) head[c] = -1;
+            var index = new StreetIndex(p);
+            for (int c = 0; c < p.RasterCells && faults.Count < MaxFaults; c++)
+            {
+                if (p.Block[c] < 0) continue;
+                int q = p.Quarter[c];
+                if (q < 0)
+                {
+                    Add(faults, "block cell " + c + " outside a quarter");
+                    continue;
+                }
+                float cap = p.QuarterDepth[q] + DepthSlackM, best = index.Near(c, q, cap, 0f, null);
+                if (best > cap) Add(faults, "quarter " + q + " block " + p.Block[c] + " cell " + c + " is " + Text(best) + " m from a street, cap " + Text(p.QuarterDepth[q]));
+            }
+        }
+    }
+
+    internal sealed class StreetIndex
+    {
+        readonly TownStreetPlan p;
+        readonly int[] head, next;
+        readonly short[] own;
+        readonly float longest;
+
+        public StreetIndex(TownStreetPlan p)
+        {
+            this.p = p;
+            head = new int[p.RasterCells];
+            next = new int[p.Points.Length / 2];
+            own = new short[p.Points.Length / 2];
+            for (int c = 0; c < head.Length; c++) head[c] = -1;
             for (int s = 0; s < p.Streets; s++)
                 for (int i = p.StreetStart[s]; i < p.StreetStart[s + 1] - 1; i++)
                 {
@@ -96,26 +128,33 @@ namespace Stabby.World
                     next[i] = head[c];
                     head[c] = i;
                 }
-            for (int c = 0; c < n && faults.Count < MaxFaults; c++)
-            {
-                if (p.Block[c] < 0) continue;
-                int q = p.Quarter[c], ci = c % side, cj = c / side;
-                if (q < 0)
-                {
-                    Add(faults, "block cell " + c + " outside a quarter");
-                    continue;
-                }
-                float cap = p.QuarterDepth[q] + DepthSlackM, x = p.OriginX + (ci + 0.5f) * p.CellM, z = p.OriginZ + (cj + 0.5f) * p.CellM, best = float.PositiveInfinity;
-                int reach = (int)Math.Ceiling((cap + longest * 0.5f) / p.CellM) + 1;
-                for (int j = Math.Max(0, cj - reach); j <= Math.Min(side - 1, cj + reach) && best > cap; j++)
-                    for (int i = Math.Max(0, ci - reach); i <= Math.Min(side - 1, ci + reach) && best > cap; i++)
-                        for (int k = head[j * side + i]; k >= 0 && best > cap; k = next[k])
-                        {
-                            if (own[k] != -1 && own[k] != q) continue;
-                            best = Math.Min(best, Distance(p, k, x, z));
-                        }
-                if (best > cap) Add(faults, "quarter " + q + " block " + p.Block[c] + " cell " + c + " is " + Text(best) + " m from a street, cap " + Text(p.QuarterDepth[q]));
-            }
+        }
+
+        float Distance(int i, float x, float z)
+        {
+            float ax = p.Points[2 * i], az = p.Points[2 * i + 1], bx = p.Points[2 * i + 2] - ax, bz = p.Points[2 * i + 3] - az, l2 = bx * bx + bz * bz;
+            float at = l2 > 0f ? Math.Max(0f, Math.Min(1f, ((x - ax) * bx + (z - az) * bz) / l2)) : 0f, dx = ax + bx * at - x, dz = az + bz * at - z;
+            return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        public float Near(int c, int q, float cap, float frontM, bool[] served)
+        {
+            int side = p.Side, ci = c % side, cj = c / side, nearest = -1;
+            float x = p.OriginX + (ci + 0.5f) * p.CellM, z = p.OriginZ + (cj + 0.5f) * p.CellM, best = float.PositiveInfinity;
+            int reach = (int)Math.Ceiling((cap + longest * 0.5f) / p.CellM) + 1;
+            bool all = served != null;
+            for (int j = Math.Max(0, cj - reach); j <= Math.Min(side - 1, cj + reach) && (all || best > cap); j++)
+                for (int i = Math.Max(0, ci - reach); i <= Math.Min(side - 1, ci + reach) && (all || best > cap); i++)
+                    for (int k = head[j * side + i]; k >= 0 && (all || best > cap); k = next[k])
+                    {
+                        if (own[k] != -1 && own[k] != q) continue;
+                        float at = Distance(k, x, z);
+                        if (all && at <= frontM) served[k] = true;
+                        if (!(at < best)) continue;
+                        best = at; nearest = k;
+                    }
+            if (all && nearest >= 0) served[nearest] = true;
+            return best;
         }
     }
 }

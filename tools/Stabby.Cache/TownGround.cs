@@ -5,6 +5,7 @@ namespace Stabby.Cache;
 public static class TownGround
 {
     public const float SpanM = 540f, BaseM = 40f, PondAtM = 90f, PondM = 80f, PondDepthM = 4f, ShoreBaseM = 5f, BeachGrade = 0.08f, RainMm = 800f;
+    public const float RoughAtM = 10f, RoughGrade = 0.3f, CliffAtM = 50f, CliffRunM = 12f, RampM = 30f;
     public const float LandFromDeg = 40f, LandArcDeg = 250f, PondDeg = 225f, PondClearM = 17f, Jitter = 0.6f;
 
     public static readonly (string Name, int Buildings, float[] Rings, int Arrivals, float SpanM, float PondAtM, float PondM, float ShoreM)[] Tiers =
@@ -22,12 +23,16 @@ public static class TownGround
         return (mid + dx * c + dz * s, mid - dx * s + dz * c);
     }
 
-    public static float Height(float x, float z, float spanM, float grade, float pondAtM, float pondM, float shoreM, float turn)
+    public static float Height(float x, float z, float spanM, float grade, float pondAtM, float pondM, float shoreM, float turn, float cliffM = 0f)
     {
         (x, z) = Turned(x, z, spanM, turn);
         float d = (float)Math.Sqrt((x - pondAtM) * (x - pondAtM) + (z - pondAtM) * (z - pondAtM)) / pondM;
         float h = (shoreM > 0f ? ShoreBaseM : BaseM) + Math.Max(0f, x - pondAtM - pondM) * grade - PondDepthM * Math.Max(0f, 1f - d * d);
-        return shoreM > 0f ? Math.Min(h, (spanM * 0.5f + shoreM - z) * BeachGrade) : h;
+        if (shoreM > 0f) h = Math.Min(h, (spanM * 0.5f + shoreM - z) * BeachGrade);
+        float u = spanM * 0.5f - RoughAtM - z;
+        if (cliffM <= 0f || u <= 0f) return h;
+        float face = Math.Clamp((u - CliffAtM) / CliffRunM, 0f, 1f), side = Math.Clamp(Math.Abs(x - spanM * 0.5f) / RampM - 1f, 0f, 1f);
+        return h + u * RoughGrade + cliffM * face * side;
     }
 
     public static bool Sea(float x, float z, float spanM, float shoreM, float turn) => Turned(x, z, spanM, turn).Z > spanM * 0.5f + shoreM;
