@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Stabby.Cache;
 using Stabby.Content;
 using Stabby.World;
@@ -89,17 +90,20 @@ public class ReliefMeshTests
                     if (near != all) differ++;
                 }
         Assert.True(cut > 100 && differ == 0, $"{differ} of {cut} cut points differ between the 8 nearest cells and all 27");
+        var shares = new List<float>();
         foreach (var (id, e, _, _, x0, z0) in CliffEdits(cellM))
         {
             var (deep, flat, rise) = Scars(e, x0, z0);
+            shares.Add(Seen(e, x0, z0));
             Assert.True(deep > 100 && 4 * flat < deep, $"{id}: {flat} of {deep} cut points lie a whole step under the wall");
             float edge = RockRelief.EdgeM * 255f / Math.Max(1UL, e.BackHi & 255UL), most = 0.01f;
             for (int o = 0; o < RockRelief.Octaves; o++) most += SteepestEdge * ApartM * Math.Max(e.Above / (1 << o) / edge, 2f * RockRelief.CrackGrade / RockRelief.WidthLo);
             Assert.True(rise < most, $"{id}: the cut wall jumps {rise:F3} m over {ApartM} m, at most {most:F3} m");
         }
+        Assert.True(shares.Min() > 0.05f && shares.Max() < 2f * shares.Min(), $"cuts deeper than {SeenM} m cover {100f * shares[0]:F1} % and {100f * shares[1]:F1} % of the granite and siltstone walls");
     }
 
-    const float ApartM = 0.02f, SteepestEdge = 2.54f;
+    const float SeenM = 0.01f, ApartM = 0.02f, SteepestEdge = 2.54f;
 
     static (int Deep, int Flat, float Rise) Scars(FeatureEdit e, float x0, float z0)
     {
@@ -126,13 +130,31 @@ public class ReliefMeshTests
         return (deep, flat, rise);
     }
 
+    static float Seen(FeatureEdit e, float x0, float z0)
+    {
+        e.Step = 0.25f;
+        e.TopLo = e.TopHi = e.RiseNear = e.RiseFar = e.ChipLo = e.ChipHi = 0UL;
+        ulong seed = e.JointNear;
+        int seen = 0;
+        for (int k = 0; k < 6000; k++)
+        {
+            if (k % 100 == 0) e.JointNear = Rng.Mix(seed + (ulong)k);
+            float x = x0 + k % 10 * 0.8f, y = 110f + k / 10 % 10 * 8f + k % 7;
+            var whole = e;
+            whole.Above = 0f;
+            if (RockRelief.At(whole, x, y, z0 + 4f + (y - 150f) / Face.L, Face, 0f) - RockRelief.At(e, x, y, z0 + 4f + (y - 150f) / Face.L, Face, 0f) >= SeenM) seen++;
+        }
+        return seen / 6000f;
+    }
+
     [Theory]
     [InlineData(11.25f)]
     [InlineData(5.625f)]
     public void EachCutPlaneLeansOnItsOwn(float cellM)
     {
         var into = new float[64 * RockRelief.BlockFloats];
-        int shared = 0, normals = 0, square = 0, flat = 0;
+        int shared = 0, normals = 0, square = 0, skew = 0;
+        var apart = new List<double>();
         foreach (var (id, e, rock, world, x0, z0) in CliffEdits(cellM))
         {
             var still = (float[])rock.Clone();
@@ -154,16 +176,25 @@ public class ReliefMeshTests
                         }
                     n = RockRelief.Found(plain, x, y, z, Face, o, into);
                     for (int b = 0; b < n; b++)
-                        for (int p = 0; p < 6; p++)
+                        for (int p = 0; p < 6; p += 2)
                         {
                             int w = b * RockRelief.BlockFloats + 3 + 4 * p;
                             square++;
-                            if ((into[w] != 0f ? 1 : 0) + (into[w + 1] != 0f ? 1 : 0) + (into[w + 2] != 0f ? 1 : 0) != 1) flat++;
+                            if (into[w] != -into[w + 4] || into[w + 1] != -into[w + 5] || into[w + 2] != -into[w + 6]) skew++;
+                            if (b > 0 && p < 4) apart.Add(Degrees(plain, into, w, w - RockRelief.BlockFloats));
                         }
                 }
         }
         Assert.True(normals > 1000 && shared == 0, $"{shared} of {normals} cut planes share a normal with another plane near the same point");
-        Assert.True(square > 1000 && flat == 0, $"{flat} of {square} planes lean although no fracture set spreads");
+        Assert.True(square > 1000 && skew == 0, $"{skew} of {square} opposite faces are not parallel although no fracture set spreads");
+        apart.Sort();
+        Assert.True(apart[0] > 0.0 && apart[apart.Count / 2] > 8.0, $"joint faces of neighbouring cuts turn {apart[0]:F2} degrees apart at least and {apart[apart.Count / 2]:F1} at the median");
+    }
+
+    static double Degrees(in FeatureEdit e, float[] t, int p, int q)
+    {
+        Vector3 size = new(e.T, e.S, e.Coarse), a = new Vector3(t[p], t[p + 1], t[p + 2]) / size, b = new Vector3(t[q], t[q + 1], t[q + 2]) / size;
+        return Math.Acos(Math.Clamp(Vector3.Dot(Vector3.Normalize(a), Vector3.Normalize(b)), -1f, 1f)) * 180.0 / Math.PI;
     }
 
     static float[] Banded(out ReliefWorld world)

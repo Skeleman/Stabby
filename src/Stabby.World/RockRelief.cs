@@ -160,12 +160,12 @@ namespace Stabby.World
         public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
         public const float GateLo = 1.3f, GateHi = 2f;
         public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 4.5f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 2f, CrackGrade = 0.35f, WidthLo = 0.4f;
-        public const int RangeSteps = 6, Octaves = 3, Visit = 2, BlockFloats = 27, KnotFloats = 27, WorkFloats = 9 + 18 + KnotFloats;
+        public const int RangeSteps = 6, Octaves = 3, Visit = 2, BlockFloats = 27, KnotFloats = 27, WorkFloats = 9 + 27 + KnotFloats;
         public const float SpreadBase = 0.25f, SpreadShare = 0.5f;
-        public const float CellShare = 2f, HalfLo = 0.2f, HalfHi = 0.3f, Tangent = 0.33f, TangentMost = 0.2f, MaskCells = 4f, MaskLo = -0.5f, MaskHi = 0.5f, CutShare = 0.7f, TwoShare = 0.35f, CrackShare = 0.35f;
+        public const float CellShare = 2f, HalfLo = 0.2f, HalfHi = 0.3f, CellReach = 0.5f, Tangent = 0.33f, TangentMost = 0.05f, TurnFlat = 0.5f, TurnTilt = 0.35f, MaskCells = 4f, MaskLo = -0.5f, MaskHi = 0.5f, CutShare = 0.7f, TwoShare = 0.35f, CrackShare = 0.35f;
         public const float FloorLo = 0.35f, FloorHi = 0.85f, FloorSide = 0.5f, FloorUpLo = -0.2f, FloorUpHi = 0.8f;
         public const float BedRunLo = 0.3f, BedRunHi = 0.7f, BedShift = 64f;
-        public const float EdgeM = 0.6f, WearShare = 0.5f, BorderM = 5f, FlatLo = 0.05f, FlatHi = 0.25f;
+        public const float EdgeM = 0.6f, BorderM = 5f, FlatLo = 0.05f, FlatHi = 0.25f;
         public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, RecessShare = 0.5f, ContactM = 1f, ShelfM = 4f, UnevenLo = 0.35f, UnevenSpread = 1.2f;
         public const float Depths = 2f - 1f / (1 << (Octaves - 1)), Most = Depths * PanelHi + LedgeM;
@@ -342,7 +342,7 @@ namespace Stabby.World
                 TopHi = Pack(Offset(rw, offsets, x0, z1), Offset(rw, offsets, x1, z1)),
                 JointNear = Rng.Mix((ulong)(uint)body * 0x100000001UL ^ rw.BodySeed),
                 BackLo = Pack(bed.SlopeX, bed.SlopeZ),
-                BackHi = Byte(1f - WearShare * f[2]) | Byte(SpreadBase + SpreadShare * bed.Spread) << 8 | (ulong)rw.FaciesSeed << 32,
+                BackHi = Byte(1f / (1f + f[2])) | Byte(SpreadBase + SpreadShare * bed.Spread) << 8 | (ulong)rw.FaciesSeed << 32,
                 TiltLo = Pack(SpreadBase + SpreadShare * a.Spread, SpreadBase + SpreadShare * b.Spread),
             };
             if (e.Bed > 0f)
@@ -617,15 +617,21 @@ namespace Stabby.World
             float per = (1 << o) / CellShare, cap = f.Cap / (1 << o), depth = 0f;
             float ua = f.A * per, ub = f.B * per, uc = f.C * per;
             int ia = First(ua, visit), ib = First(ub, visit), ic = First(uc, visit);
-            Span<float> part = work.Slice(0, 9), q = work.Slice(9, 18), knots = work.Slice(27, KnotFloats);
+            Span<float> part = work.Slice(0, 9), q = work.Slice(9, 27), knots = work.Slice(36, KnotFloats);
             q[3] = f.DA * per; q[4] = f.DB * per; q[5] = f.DC * per;
             q[6] = f.MA / per; q[7] = f.MB / per; q[8] = f.MC / per;
             q[9] = Lean(f.SA); q[10] = Lean(f.SB); q[11] = Lean(f.SC);
             int ka = Knots(ia, visit, part), kb = Knots(ib, visit, part.Slice(3)), kc = Knots(ic, visit, part.Slice(6)), drawn = 0;
             ulong dense = f.Key ^ MaskKey ^ (ulong)o << 61;
             bool record = into.Length > 0;
-            float widest = 2f * HalfHi / (1f - 2f * Math.Max(q[9], Math.Max(q[10], q[11])));
-            float ra = HalfHi + q[9] * widest, rb = HalfHi + q[10] * widest, rc = HalfHi + q[11] * widest;
+            for (int i = 0; i < 3; i++)
+            {
+                int j = (i + 1) % 3;
+                float r = q[6 + i] / q[6 + j], w = (i == 0 ? TurnFlat : TurnTilt) * Math.Min(r * r, 1f / (r * r));
+                q[18 + i] = w / r;
+                q[21 + j] = w * r;
+            }
+            float ra = Span(q, 0), rb = Span(q, 1), rc = Span(q, 2);
             for (int c = 0; c < visit; c++)
             {
                 if (!record && Far(uc, ic + c, rc)) continue;
@@ -656,6 +662,8 @@ namespace Stabby.World
         }
 
         static bool Far(float u, int i, float reach) => u - (i + 1) > reach || i - u > reach;
+
+        static float Span(Span<float> q, int a) => Math.Min(CellReach, HalfHi + (2f * q[9 + a] + q[18 + a] + q[21 + a]) * CellReach);
 
         static float Lean(float spread) => Math.Min(TangentMost, Tangent * spread);
 
@@ -713,13 +721,15 @@ namespace Stabby.World
             if (!record)
             {
                 float da = Math.Abs(q[0]), db = Math.Abs(q[1]), dc = Math.Abs(q[2]);
-                if (da - q[9] * (db + dc) > (q[0] > 0f ? q[12] : q[13]) || db - q[10] * (da + dc) > (q[1] > 0f ? q[14] : q[15]) || dc - q[11] * (da + db) > (q[2] > 0f ? q[16] : q[17])) return 0f;
+                if (da - (q[9] + q[18]) * db - (q[9] + q[21]) * dc > (q[0] > 0f ? q[12] : q[13]) || db - (q[10] + q[19]) * dc - (q[10] + q[22]) * da > (q[1] > 0f ? q[14] : q[15]) || dc - (q[11] + q[20]) * da - (q[11] + q[23]) * db > (q[2] > 0f ? q[16] : q[17])) return 0f;
             }
             ulong h2 = Rng.Mix(key + 2UL);
             bool crack = Unit(h2, 0) < CrackShare;
             int thin = Math.Min(2, (int)(3f * Unit(h2, 1)));
             float thinM = f.Half * (WidthLo + (1f - WidthLo) * Unit(h2, 2));
             if (crack) q[12 + 2 * thin] = q[13 + 2 * thin] = Math.Min(HalfHi, thinM / q[6 + thin]);
+            ulong turn = Rng.Mix(key + 7UL);
+            for (int i = 0; i < 3; i++) q[24 + i] = 2f * Unit(turn, i) - 1f;
             int at = found * BlockFloats;
             if (record)
             {
@@ -736,7 +746,7 @@ namespace Stabby.World
                 int a = p >> 1, b = (a + 1) % 3, c = (a + 2) % 3, shift = 32 * (p & 1);
                 float sign = (p & 1) == 0 ? 1f : -1f;
                 if (shift == 0) h = Rng.Mix(key + 3UL + (ulong)a);
-                float tb = q[9 + a] * ((h >> shift + 16 & 65535UL) * (2f / 65536f) - 1f), tc = q[9 + a] * ((h >> shift & 65535UL) * (2f / 65536f) - 1f);
+                float tb = q[9 + a] * ((h >> shift + 16 & 65535UL) * (2f / 65536f) - 1f) + sign * q[18 + a] * q[24 + a], tc = q[9 + a] * ((h >> shift & 65535UL) * (2f / 65536f) - 1f) - sign * q[21 + a] * q[24 + c];
                 float g = sign * q[a] + tb * q[b] + tc * q[c] - q[12 + p], nd = sign * q[3 + a] + tb * q[3 + b] + tc * q[3 + c];
                 if (g > 0f)
                 {
