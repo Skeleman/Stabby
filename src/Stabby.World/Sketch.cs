@@ -915,19 +915,31 @@ namespace Stabby.World
             var d = new float[n * n];
             for (int i = 0; i < d.Length; i++) d[i] = land[i] ? 1e9f : 0;
             for (int pass = 0; pass < 2; pass++)
-            {
-                int start = pass == 0 ? 0 : n * n - 1, step = pass == 0 ? 1 : -1;
-                for (int i = start; i >= 0 && i < n * n; i += step)
+                for (int row = 0; row < n; row++)
                 {
-                    int x = i % n, y = i / n;
-                    for (int k = 0; k < 8; k++)
+                    int y = pass == 0 ? row : n - 1 - row;
+                    bool inner = y > 0 && y < n - 1;
+                    for (int col = 0; col < n; col++)
                     {
-                        int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
-                        if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-                        d[i] = Math.Min(d[i], d[ny * n + nx] + Grid.Dist[k]);
+                        int x = pass == 0 ? col : n - 1 - col, i = y * n + x;
+                        float v = d[i];
+                        if (v == 0) continue;
+                        if (inner && x > 0 && x < n - 1)
+                        {
+                            float side = Math.Min(Math.Min(d[i + 1], d[i - 1]), Math.Min(d[i + n], d[i - n])) + Grid.Dist[0];
+                            float corner = Math.Min(Math.Min(d[i + n + 1], d[i + n - 1]), Math.Min(d[i - n + 1], d[i - n - 1])) + Grid.Dist[1];
+                            d[i] = Math.Min(v, Math.Min(side, corner));
+                            continue;
+                        }
+                        for (int k = 0; k < 8; k++)
+                        {
+                            int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
+                            if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+                            v = Math.Min(v, d[ny * n + nx] + Grid.Dist[k]);
+                        }
+                        d[i] = v;
                     }
                 }
-            }
             return d;
         }
     }

@@ -237,7 +237,9 @@ namespace Stabby.World
             float thrown = Blast(e, g, px, py, rc / cm, ragged);
             Clamp(e, g);
             var afterBlast = (float[])g.Clone();
+            ErosionCost.Lap(ErosionCost.Lava);
             Fall(e, g, px, py, rc / cm, volume * e.Ash / area + thrown, ragged + 77u, r.Range(0.5f, 1.4f));
+            ErosionCost.Lap(ErosionCost.Ash);
             Record(e, afterBlast, g, EruptionLayers.Ash);
             var afterAsh = (float[])g.Clone();
             float left = volume * (1f - e.Ash) / area, mean = e.Big ? 6e6f / area : 2.2e5f / area;
@@ -248,6 +250,7 @@ namespace Stabby.World
                 left -= amount;
                 turn = Flow(e, g, px, py, rc / cm, amount, ref r, turn);
             }
+            ErosionCost.Lap(ErosionCost.Flows);
             Record(e, afterAsh, g, EruptionLayers.Lava);
             Blast(e, g, px, py, PitShare * rc / cm, ragged + 5u);
             Clamp(e, g);

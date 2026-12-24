@@ -236,8 +236,7 @@ namespace Stabby.World
             {
                 var land = new bool[n * n];
                 for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
-                Array.Copy(WorldSketch.CoastDistance(n, land), shore, shore.Length);
-                Shelf(h);
+                Parallel.Invoke(() => Array.Copy(WorldSketch.CoastDistance(n, land), shore, shore.Length), () => Shelf(h));
                 moved = false;
             }
             Array.Clear(spill, 0, count);
@@ -256,12 +255,12 @@ namespace Stabby.World
         void Shelf(float[] h)
         {
             Array.Copy(Erosion.Offshore(n, sea), off, off.Length);
-            float most = c.ShelfMeters / c.CellMeters;
+            float most = c.ShelfMeters / c.CellMeters, deepest = -1f - c.WaveBaseM;
             var near = new List<int>();
             Array.Clear(norm, 0, norm.Length);
             for (int y = 1; y < n - 1; y++)
                 for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
-                    if (sea[i] && (off[i] <= most || h[i] > WaveBase(off[i]))) { near.Add(i); norm[i] = 4; }
+                    if (sea[i] && (off[i] <= most || h[i] > deepest && h[i] > WaveBase(off[i]))) { near.Add(i); norm[i] = 4; }
             order = near.ToArray();
             foreach (int i in order)
                 for (int d = 0; d < 8; d++)
