@@ -53,7 +53,6 @@ namespace Stabby.World
                 int o = f * RockRelief.FormationFloats, sets = Math.Min(RockRelief.MostSets, fm.Fractures.Count);
                 t[o] = sets;
                 t[o + 1] = fm.Layering;
-                t[o + 2] = fm.Weathering;
                 for (int k = 0; k < sets; k++)
                 {
                     var s = fm.Fractures[k];
@@ -157,30 +156,25 @@ namespace Stabby.World
 
     public static class RockRelief
     {
-        public const int MostSets = 3, HeadFloats = 3, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
+        public const int MostSets = 3, HeadFloats = 2, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
         public const float GateLo = 1.3f, GateHi = 2f;
-        public const float PanelShare = 0.25f, PanelLo = 0.5f, PanelHi = 4f, LedgeM = 4.5f, CrackM = 0.8f, CrackHalfM = 1.2f, CrackSteps = 2f, CrackGrade = 0.35f, WidthLo = 0.4f;
-        public const int RangeSteps = 6, Octaves = 3, Visit = 2, BlockFloats = 27, KnotFloats = 27, WorkFloats = 9 + 27 + KnotFloats;
-        public const float SpreadBase = 0.25f, SpreadShare = 0.5f;
-        public const float CellShare = 2f, HalfLo = 0.2f, HalfHi = 0.3f, CellReach = 0.5f, Tangent = 0.33f, TangentMost = 0.05f, TurnFlat = 0.5f, TurnTilt = 0.35f, MaskCells = 4f, MaskLo = -0.5f, MaskHi = 0.5f, CutShare = 0.7f, TwoShare = 0.35f, CrackShare = 0.35f;
-        public const float FloorLo = 0.35f, FloorHi = 0.85f, FloorSide = 0.5f, FloorUpLo = -0.2f, FloorUpHi = 0.8f;
+        public const int RangeSteps = 6;
         public const float BedRunLo = 0.3f, BedRunHi = 0.7f, BedShift = 64f;
-        public const float EdgeM = 0.6f, BorderM = 5f, FlatLo = 0.05f, FlatHi = 0.25f;
-        public const float FadeLo = 1.5f, FadeHi = 3f, Fixed = 256f;
+        public const float BorderM = 5f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, RecessShare = 0.5f, ContactM = 1f, ShelfM = 4f, UnevenLo = 0.35f, UnevenSpread = 1.2f;
-        public const float Depths = 2f - 1f / (1 << (Octaves - 1)), Most = Depths * PanelHi + LedgeM;
+        public const float LedgeM = 4.5f, Most = LedgeM;
         const int BordersAt = 16, OwnersAt = 24;
-        internal const ulong LedgeKey = 0x9E3779B97F4A7C15UL, CutKey = 0x8CB92BA72F3D8DD7UL, MaskKey = 0xD6E8FEB86659FD93UL, BlockKey = 0xA0761D6478BD642FUL;
+        internal const ulong LedgeKey = 0x9E3779B97F4A7C15UL, BlockKey = 0xA0761D6478BD642FUL;
 
         public static int Room(in FeatureEdit e, float slope, float s) => slope > GateLo ? (int)Math.Ceiling(Reach(e) * slope / s) + 1 : 0;
 
-        public static float Reach(in FeatureEdit e) => Depths * e.Above + (e.Bed > 0f ? LedgeM * (float)Math.Sqrt(e.Bed) * Steps(e) : 0f);
+        public static float Reach(in FeatureEdit e) => e.Bed > 0f ? LedgeM * (float)Math.Sqrt(e.Bed) * Steps(e) : 0f;
 
         static uint Slot(in FeatureEdit e, int c) => (uint)((c < 2 ? e.TiltHi : c < 4 ? e.JointFar : e.Worn) >> 32 * (c & 1));
 
         static float Steps(in FeatureEdit e)
         {
-            int under = (int)Math.Floor(Hi(e.TiltLo)) & 31, sum = 0;
+            int under = (int)Hi(e.TiltLo) & 31, sum = 0;
             for (int c = 0; c < MostContacts && under != 0; c++)
             {
                 uint slot = Slot(e, c);
@@ -203,7 +197,7 @@ namespace Stabby.World
         public static JointSet Set(uint bodySeed, float dirX, float dirZ, int body, float spacingM, float strikeDeg, float dipDeg, float spread, int index)
         {
             int use = 8 * index;
-            var j = new JointSet { SpacingM = spacingM, Spread = spread };
+            var j = new JointSet { SpacingM = spacingM };
             Strike(dirX, dirZ, strikeDeg + spread * Joints.StrikeSpreadDeg * (2f * Draw(bodySeed, body, use) - 1f), out j.X, out j.Z);
             float side = Draw(bodySeed, body, use + 1) < 0.5f ? -1f : 1f, jitter = spread * Joints.DipSpreadDeg * (2f * Draw(bodySeed, body, use + 2) - 1f);
             if (dipDeg < FractureDef.GentleDeg)
@@ -268,7 +262,7 @@ namespace Stabby.World
             if (t < 0 || u < 0 || t >= tiles || u >= tiles) return false;
             int at = Texel(rw, t, u, tm), fi = formation[at];
             if (fi == 255 || (fi + 1) * FormationFloats > fractures.Length) return false;
-            e = Edit(rw, body[at], fractures.Slice(fi * FormationFloats, FormationFloats), offsets, x0, z0, x0 + tm, z0 + tm, s);
+            e = Edit(rw, body[at], fractures.Slice(fi * FormationFloats, FormationFloats), offsets, x0, z0, x0 + tm, z0 + tm);
             e.BackHi |= (ulong)(uint)Borders(rw, body, formation, t, u, tiles, tm) << BordersAt;
             if (rw.BedsAt > 0 && e.Bed > 0f)
             {
@@ -313,10 +307,10 @@ namespace Stabby.World
                 }
         }
 
-        public static FeatureEdit Edit(in ReliefWorld rw, int body, ReadOnlySpan<float> f, ReadOnlySpan<float> offsets, float x0, float z0, float x1, float z1, float s)
+        public static FeatureEdit Edit(in ReliefWorld rw, int body, ReadOnlySpan<float> f, ReadOnlySpan<float> offsets, float x0, float z0, float x1, float z1)
         {
             int sets = (int)f[0];
-            JointSet a = default, b = default, bed = default;
+            JointSet a = default, bed = default;
             int steep = 0;
             for (int k = 0; k < sets; k++)
             {
@@ -324,26 +318,19 @@ namespace Stabby.World
                 var j = Set(rw.BodySeed, rw.DirX, rw.DirZ, body, f[p], f[p + 1], f[p + 2], f[p + 3], k);
                 if (f[p + 2] < FractureDef.GentleDeg) bed = j;
                 else if (steep++ == 0) a = j;
-                else b = j;
             }
             if (steep == 0) a = new JointSet { X = 1f, SpacingM = 20f };
-            if (steep < 2) b = new JointSet { X = -a.Z, Z = a.X, SpacingM = a.SpacingM };
-            if (bed.SpacingM <= 0f) bed.SpacingM = Math.Max(a.SpacingM, b.SpacingM);
-            float least = Math.Min(Math.Min(a.SpacingM, b.SpacingM), bed.SpacingM);
             var e = new FeatureEdit
             {
                 Kind = FeatureEdit.Add, Shape = FeatureEdit.Panels,
                 Ax = x0, Az = z0, Bx = x1, Bz = z1,
                 W = a.X, H = a.Z, P = a.Lean, T = Math.Max(1f, a.SpacingM),
-                D = b.X, F = b.Z, N = b.Lean, S = Math.Max(1f, b.SpacingM),
-                Coarse = Math.Max(1f, bed.SpacingM), Bed = f[1], Step = s,
-                Above = Math.Max(PanelLo, Math.Min(PanelHi, PanelShare * least)),
+                Bed = f[1],
                 TopLo = Pack(Offset(rw, offsets, x0, z0), Offset(rw, offsets, x1, z0)),
                 TopHi = Pack(Offset(rw, offsets, x0, z1), Offset(rw, offsets, x1, z1)),
                 JointNear = Rng.Mix((ulong)(uint)body * 0x100000001UL ^ rw.BodySeed),
                 BackLo = Pack(bed.SlopeX, bed.SlopeZ),
-                BackHi = Byte(1f / (1f + f[2])) | Byte(SpreadBase + SpreadShare * bed.Spread) << 8 | (ulong)rw.FaciesSeed << 32,
-                TiltLo = Pack(SpreadBase + SpreadShare * a.Spread, SpreadBase + SpreadShare * b.Spread),
+                BackHi = (ulong)rw.FaciesSeed << 32,
             };
             if (e.Bed > 0f)
             {
@@ -369,7 +356,7 @@ namespace Stabby.World
             while (k < count && Math.Max(beds[k * BedFloats], beds[k * BedFloats + 1]) < floor) k++;
             int first = k;
             if (first >= count) return 0;
-            e.TiltLo = Pack(floor + Lo(e.TiltLo), first * 32 + Step5(beds[first * BedFloats + 2]) + Hi(e.TiltLo));
+            e.TiltLo = Pack(floor, first * 32 + Step5(beds[first * BedFloats + 2]));
             for (; k < count - 1; k++)
             {
                 if (Math.Min(beds[k * BedFloats], beds[k * BedFloats + 1]) > hi) break;
@@ -421,11 +408,12 @@ namespace Stabby.World
             return Math.Max(0, Math.Min(4095, (int)Math.Round((at - floor) * ContactStep)));
         }
 
-        static float Ledges(in FeatureEdit e, float x, float z, float r, float u, float v, float along)
+        static float Ledges(in FeatureEdit e, float x, float y, float z)
         {
-            int head = (int)Math.Floor(Hi(e.TiltLo)), under = head & 31;
+            float u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az), r = Rock(e, x, y, z), along = (-e.H * x + e.W * z + e.P * y) / e.T;
+            int head = (int)Hi(e.TiltLo), under = head & 31;
             if (under == 0) return 0f;
-            float sum = 0f, t0 = r - (float)Math.Floor(Lo(e.TiltLo));
+            float sum = 0f, t0 = r - Lo(e.TiltLo);
             for (int c = 0; c < MostContacts; c++)
             {
                 uint slot = Slot(e, c);
@@ -446,7 +434,8 @@ namespace Stabby.World
                 float lip = 1f - FeatureEdit.Smooth(0f, LipM, side), recess = -RecessShare * (1f - FeatureEdit.Smooth(0f, RecessM, -side));
                 sum += Math.Abs(step) * run * (a + (b - a) * fa) * (recess + (lip - recess) * FeatureEdit.Smooth(-soft, soft, side));
             }
-            return Math.Max(-1f, Math.Min(1f, sum));
+            float gx = Blend(e.RiseNear, e.RiseFar, u, v) - Lo(e.BackLo), gz = Blend(e.ChipLo, e.ChipHi, u, v) - Hi(e.BackLo);
+            return LedgeM * (float)Math.Sqrt(e.Bed) / (float)Math.Sqrt(1f + gx * gx + gz * gz) * Math.Max(-1f, Math.Min(1f, sum));
         }
 
         static float Uneven(ulong key, int edge, int bed) => Math.Max(0f, Math.Min(1f, UnevenLo + UnevenSpread * Signed(key, edge, bed, 3)));
@@ -495,21 +484,12 @@ namespace Stabby.World
             return FeatureEdit.Smooth(0f, BorderM, (float)Math.Sqrt(near));
         }
 
-        static float Cut(float nx, float ny, float nz, in Lie lie, float nodes)
-        {
-            float dot = ny - nx * lie.X - nz * lie.Z;
-            float ax = nx + ny * lie.X, az = nz + ny * lie.Z, all = nx * nx + ny * ny + nz * nz, wide = 2f * nodes / (float)Math.Sqrt(Math.Max(1e-4f, (ax * ax + az * az) / all));
-            return FeatureEdit.Smooth(FlatLo, FlatHi, 1f - dot * dot / (all * lie.L * lie.L)) * FeatureEdit.Smooth(1f, 2f, wide);
-        }
-
         static float Offset(in ReliefWorld rw, ReadOnlySpan<float> offsets, float x, float z)
         {
             int n = rw.Size;
             int i = Math.Max(0, Math.Min(n - 1, (int)Math.Round(x / rw.CellM))), k = Math.Max(0, Math.Min(n - 1, (int)Math.Round(z / rw.CellM)));
             return offsets.Length == n * n ? offsets[k * n + i] : 0f;
         }
-
-        static ulong Byte(float v) => (ulong)Math.Round(255f * Math.Max(0f, Math.Min(1f, v)));
 
         static ulong Pack(float a, float b) => (ulong)(uint)(int)Math.Round(a * Fixed) | (ulong)(uint)(int)Math.Round(b * Fixed) << 32;
 
@@ -528,258 +508,17 @@ namespace Stabby.World
             float slope = lie.L;
             if (x < e.Ax || x >= e.Bx || z < e.Az || z >= e.Bz || slope <= GateLo) return 0f;
             float d = drop / slope, thin = (d - Features.Level(drop, slope)) * (1f - FeatureEdit.Smooth(Most, 2f * Most, d));
+            if (e.Bed <= 0f) return thin;
             float back = Math.Max(-Most, Math.Min(Most, d)) / slope;
-            float inland = Inland(e, x, z);
+            float g = FeatureEdit.Smooth(GateLo, GateHi, slope) * Inland(e, x, z);
+            if (g <= 0f) return thin;
             x -= lie.X * back;
             y += back;
             z -= lie.Z * back;
-            float g = FeatureEdit.Smooth(GateLo, GateHi, slope) * inland;
-            if (g <= 0f) return thin;
-            var f = Lay(e, x, y, z, lie);
-            float ledge = e.Bed > 0f ? LedgeM * (float)Math.Sqrt(e.Bed) * f.Level * Ledges(e, x, z, f.R, (x - e.Ax) / (e.Bx - e.Ax), (z - e.Az) / (e.Bz - e.Az), f.A) : 0f;
-            int found = 0;
-            return thin + g * (ledge - Cuts(e, ref f, lie, Span<float>.Empty, ref found));
-        }
-
-        public static float Depth(in FeatureEdit e, float x, float y, float z, in Lie lie, int octave, int visit)
-        {
-            var f = Lay(e, x, y, z, lie);
-            int found = 0;
-            Span<float> work = stackalloc float[WorkFloats];
-            return Octave(e, f, lie, octave, visit, work, Span<float>.Empty, ref found);
-        }
-
-        public static int Found(in FeatureEdit e, float x, float y, float z, in Lie lie, int octave, Span<float> into)
-        {
-            var f = Lay(e, x, y, z, lie);
-            int found = 0;
-            Span<float> work = stackalloc float[WorkFloats];
-            Octave(e, f, lie, octave, Visit, work, into, ref found);
-            return found;
-        }
-
-        struct Frame
-        {
-            public float A, B, C, DA, DB, DC, MA, MB, MC, SA, SB, SC, GX, GZ, R, Level, EdgeM, Half, Open, Cap, Step;
-            public ulong Key;
-        }
-
-        static Frame Lay(in FeatureEdit e, float x, float y, float z, in Lie lie)
-        {
-            float r = y, gx = -Lo(e.BackLo), gz = -Hi(e.BackLo);
-            if (e.Bed > 0f)
-            {
-                float u = (x - e.Ax) / (e.Bx - e.Ax), v = (z - e.Az) / (e.Bz - e.Az);
-                r = Rock(e, x, y, z);
-                gx += Blend(e.RiseNear, e.RiseFar, u, v);
-                gz += Blend(e.ChipLo, e.ChipHi, u, v);
-            }
-            float level = 1f / (float)Math.Sqrt(1f + gx * gx + gz * gz), inv = 1f / lie.L, half = Math.Max(CrackHalfM, CrackSteps * e.Step);
-            return new Frame
-            {
-                A = (-e.H * x + e.W * z + e.P * y) / e.T,
-                B = (-e.F * x + e.D * z + e.N * y) / e.S,
-                C = (r - Lo(e.BackLo) * x - Hi(e.BackLo) * z) / e.Coarse,
-                DA = (-e.H * lie.X + e.W * lie.Z - e.P) * inv / e.T,
-                DB = (-e.F * lie.X + e.D * lie.Z - e.N) * inv / e.S,
-                DC = (gx * lie.X + gz * lie.Z - 1f) * inv / e.Coarse,
-                MA = e.T, MB = e.S, MC = e.Coarse * level,
-                SA = Spread(Lo(e.TiltLo)), SB = Spread(Hi(e.TiltLo)), SC = Math.Max(0f, Math.Min(1f, ((float)(e.BackHi >> 8 & 255UL) - Byte(SpreadBase)) / (255f * SpreadShare))),
-                GX = gx, GZ = gz, R = r, Level = level,
-                EdgeM = EdgeM * 255f / (level * Math.Max(1f, e.BackHi & 255UL)),
-                Half = half, Open = Math.Min(CrackM, CrackGrade * half), Cap = e.Above, Step = e.Step, Key = e.JointNear ^ CutKey,
-            };
-        }
-
-        static float Spread(float packed) => Math.Max(0f, Math.Min(1f, (packed - (float)Math.Floor(packed) - SpreadBase) / SpreadShare));
-
-        static float Cuts(in FeatureEdit e, ref Frame f, in Lie lie, Span<float> into, ref int found)
-        {
-            float total = 0f, least = Math.Min(Math.Min(f.MA, f.MB), f.MC);
-            Span<float> work = stackalloc float[WorkFloats];
-            for (int o = 0; o < Octaves; o++)
-            {
-                float fade = FeatureEdit.Smooth(FadeLo * f.Step, FadeHi * f.Step, least / (1 << o));
-                if (fade <= 0f) break;
-                float t = fade * Octave(e, f, lie, o, Visit, work, into, ref found);
-                total += t;
-                f.A += f.DA * t;
-                f.B += f.DB * t;
-                f.C += f.DC * t;
-            }
-            return total;
-        }
-
-        static int First(float u, int visit) => (int)Math.Floor(u - 0.5f * (visit - 1));
-
-        static float Octave(in FeatureEdit e, in Frame f, in Lie lie, int o, int visit, Span<float> work, Span<float> into, ref int found)
-        {
-            float per = (1 << o) / CellShare, cap = f.Cap / (1 << o), depth = 0f;
-            float ua = f.A * per, ub = f.B * per, uc = f.C * per;
-            int ia = First(ua, visit), ib = First(ub, visit), ic = First(uc, visit);
-            Span<float> part = work.Slice(0, 9), q = work.Slice(9, 27), knots = work.Slice(36, KnotFloats);
-            q[3] = f.DA * per; q[4] = f.DB * per; q[5] = f.DC * per;
-            q[6] = f.MA / per; q[7] = f.MB / per; q[8] = f.MC / per;
-            q[9] = Lean(f.SA); q[10] = Lean(f.SB); q[11] = Lean(f.SC);
-            int ka = Knots(ia, visit, part), kb = Knots(ib, visit, part.Slice(3)), kc = Knots(ic, visit, part.Slice(6)), drawn = 0;
-            ulong dense = f.Key ^ MaskKey ^ (ulong)o << 61;
-            bool record = into.Length > 0;
-            for (int i = 0; i < 3; i++)
-            {
-                int j = (i + 1) % 3;
-                float r = q[6 + i] / q[6 + j], w = (i == 0 ? TurnFlat : TurnTilt) * Math.Min(r * r, 1f / (r * r));
-                q[18 + i] = w / r;
-                q[21 + j] = w * r;
-            }
-            float ra = Span(q, 0), rb = Span(q, 1), rc = Span(q, 2);
-            for (int c = 0; c < visit; c++)
-            {
-                if (!record && Far(uc, ic + c, rc)) continue;
-                for (int b = 0; b < visit; b++)
-                {
-                    if (!record && Far(ub, ib + b, rb)) continue;
-                    for (int a = 0; a < visit; a++)
-                    {
-                        if (!record && Far(ua, ia + a, ra)) continue;
-                        ulong cell = Rng.Mix(f.Key ^ (ulong)(uint)(ia + a) * 0x9E3779B1UL ^ (ulong)(uint)(ib + b) * 0x85EBCA77UL << 16 ^ (ulong)(uint)(ic + c) * 0xC2B2AE3DUL << 32 ^ (ulong)o << 61);
-                        float roll = Unit(cell, 0);
-                        for (int k = 0; k < 2; k++)
-                        {
-                            float odds = k == 0 ? 1f : TwoShare;
-                            if (roll >= CutShare * odds) break;
-                            ulong at0 = k == 0 ? cell : Rng.Mix(cell ^ BlockKey);
-                            float ca = ia + a + (at0 >> 28 & 16383UL) * (1f / 16384f), cb = ib + b + (at0 >> 14 & 16383UL) * (1f / 16384f), cc = ic + c + (at0 & 16383UL) * (1f / 16384f);
-                            if (!record && (Math.Abs(ua - ca) > ra || Math.Abs(ub - cb) > rb || Math.Abs(uc - cc) > rc)) continue;
-                            if (record && roll >= odds * Share(dense, ka, kb, kc, part[a], part[3 + b], part[6 + c], knots, ref drawn)) break;
-                            float cut = Block(e, f, lie, cell, k, ca, cb, cc, ua, ub, uc, per, cap, q, into, ref found);
-                            if (cut <= depth || !record && roll >= odds * Share(dense, ka, kb, kc, part[a], part[3 + b], part[6 + c], knots, ref drawn)) continue;
-                            depth = cut;
-                        }
-                    }
-                }
-            }
-            return depth;
-        }
-
-        static bool Far(float u, int i, float reach) => u - (i + 1) > reach || i - u > reach;
-
-        static float Span(Span<float> q, int a) => Math.Min(CellReach, HalfHi + (2f * q[9 + a] + q[18 + a] + q[21 + a]) * CellReach);
-
-        static float Lean(float spread) => Math.Min(TangentMost, Tangent * spread);
-
-        static int Knots(int i, int visit, Span<float> into)
-        {
-            int first = (int)Math.Floor((i + 0.5f) / MaskCells);
-            for (int n = 0; n < visit; n++)
-            {
-                float u = (i + n + 0.5f) / MaskCells;
-                int l = (int)Math.Floor(u);
-                into[n] = l - first + Ease(u - l);
-            }
-            return first;
-        }
-
-        static float Share(ulong key, int ka, int kb, int kc, float a, float b, float c, Span<float> knots, ref int drawn) =>
-            CutShare * Ease((Mask(key, ka, kb, kc, a, b, c, knots, ref drawn) - MaskLo) * (1f / (MaskHi - MaskLo)));
-
-        static float Mask(ulong key, int ka, int kb, int kc, float a, float b, float c, Span<float> knots, ref int drawn)
-        {
-            int la = (int)a, lb = (int)b, lc = (int)c;
-            a -= la;
-            b -= lb;
-            c -= lc;
-            float sum = 0f;
-            for (int n = 0; n < 8; n++)
-            {
-                int i = la + (n & 1), j = lb + (n >> 1 & 1), k = lc + (n >> 2), at = 9 * k + 3 * j + i;
-                if ((drawn >> at & 1) == 0)
-                {
-                    knots[at] = Signed(key, ka + i, kb + j, kc + k);
-                    drawn |= 1 << at;
-                }
-                sum += knots[at] * ((n & 1) == 0 ? 1f - a : a) * ((n & 2) == 0 ? 1f - b : b) * ((n & 4) == 0 ? 1f - c : c);
-            }
-            return sum;
-        }
-
-        static float Ease(float t)
-        {
-            t = Math.Max(0f, Math.Min(1f, t));
-            return t * t * (3f - 2f * t);
+            return thin + g * Ledges(e, x, y, z);
         }
 
         static float Unit(ulong h, int slot) => (h >> 43 - 21 * slot & 0x1FFFFFUL) * (1f / (1 << 21));
-
-        static float Half(float u) => HalfLo + (HalfHi - HalfLo) * u;
-
-        static float Block(in FeatureEdit e, in Frame f, in Lie lie, ulong cell, int index, float ca, float cb, float cc, float ua, float ub, float uc, float per, float cap, Span<float> q, Span<float> into, ref int found)
-        {
-            bool record = into.Length >= (found + 1) * BlockFloats;
-            ulong key = Rng.Mix(cell ^ (ulong)(index + 1) * BlockKey), h1 = Rng.Mix(key + 1UL);
-            q[0] = ua - ca; q[1] = ub - cb; q[2] = uc - cc;
-            for (int p = 0; p < 6; p++) q[12 + p] = Half((h1 >> 10 * p & 1023UL) * (1f / 1024f));
-            if (!record)
-            {
-                float da = Math.Abs(q[0]), db = Math.Abs(q[1]), dc = Math.Abs(q[2]);
-                if (da - (q[9] + q[18]) * db - (q[9] + q[21]) * dc > (q[0] > 0f ? q[12] : q[13]) || db - (q[10] + q[19]) * dc - (q[10] + q[22]) * da > (q[1] > 0f ? q[14] : q[15]) || dc - (q[11] + q[20]) * da - (q[11] + q[23]) * db > (q[2] > 0f ? q[16] : q[17])) return 0f;
-            }
-            ulong h2 = Rng.Mix(key + 2UL);
-            bool crack = Unit(h2, 0) < CrackShare;
-            int thin = Math.Min(2, (int)(3f * Unit(h2, 1)));
-            float thinM = f.Half * (WidthLo + (1f - WidthLo) * Unit(h2, 2));
-            if (crack) q[12 + 2 * thin] = q[13 + 2 * thin] = Math.Min(HalfHi, thinM / q[6 + thin]);
-            ulong turn = Rng.Mix(key + 7UL);
-            for (int i = 0; i < 3; i++) q[24 + i] = 2f * Unit(turn, i) - 1f;
-            int at = found * BlockFloats;
-            if (record)
-            {
-                into[at] = ca;
-                into[at + 1] = cb;
-                into[at + 2] = cc;
-                found++;
-            }
-            bool inside = true;
-            float exit = float.MaxValue, inner = float.MaxValue;
-            ulong h = 0UL;
-            for (int p = 0; p < 6; p++)
-            {
-                int a = p >> 1, b = (a + 1) % 3, c = (a + 2) % 3, shift = 32 * (p & 1);
-                float sign = (p & 1) == 0 ? 1f : -1f;
-                if (shift == 0) h = Rng.Mix(key + 3UL + (ulong)a);
-                float tb = q[9 + a] * ((h >> shift + 16 & 65535UL) * (2f / 65536f) - 1f) + sign * q[18 + a] * q[24 + a], tc = q[9 + a] * ((h >> shift & 65535UL) * (2f / 65536f) - 1f) - sign * q[21 + a] * q[24 + c];
-                float g = sign * q[a] + tb * q[b] + tc * q[c] - q[12 + p], nd = sign * q[3 + a] + tb * q[3 + b] + tc * q[3 + c];
-                if (g > 0f)
-                {
-                    if (!record) return 0f;
-                    inside = false;
-                }
-                if (nd > 0f) exit = Math.Min(exit, -g / nd);
-                inner = Math.Min(inner, -g * q[6 + a] / (float)Math.Sqrt(1f + tb * tb + tc * tc));
-                if (!record) continue;
-                int w = at + 3 + 4 * p;
-                into[w + a] = sign;
-                into[w + b] = tb;
-                into[w + c] = tc;
-                into[w + 3] = q[12 + p];
-            }
-            if (!inside) return 0f;
-            float limit = cap, edge = f.EdgeM;
-            if (crack)
-            {
-                limit = Math.Min(cap, f.Open);
-                edge = Math.Min(edge, 0.5f * thinM);
-            }
-            else
-            {
-                ulong floor = Rng.Mix(key + 6UL);
-                float ta = FloorSide * (2f * Unit(floor, 0) - 1f), tb = FloorSide * (2f * Unit(floor, 1) - 1f), tc = FloorUpLo + (FloorUpHi - FloorUpLo) * Unit(floor, 2);
-                float deep = FloorLo + (FloorHi - FloorLo) * (Unit(h2, 0) - CrackShare) * (1f / (1f - CrackShare));
-                limit = cap * Math.Max(0f, Math.Min(1f, deep + (ta * q[0] + tb * q[1] + tc * q[2]) * (1f / HalfHi)));
-            }
-            float weight = FeatureEdit.Smooth(0f, edge, inner);
-            if (crack) weight *= thin == 0 ? Cut(-e.H, e.P, e.W, lie, f.Half / f.Step) : thin == 1 ? Cut(-e.F, e.N, e.D, lie, f.Half / f.Step) : Cut(f.GX, 1f, f.GZ, lie, f.Half / f.Step);
-            return weight * Math.Min(exit, limit);
-        }
 
         static float Signed(ulong key, int a, int b, int c)
         {

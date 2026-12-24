@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public struct JointSet
     {
-        public float X, Z, Lean, SpacingM, Spread, SlopeX, SlopeZ;
+        public float X, Z, Lean, SpacingM, SlopeX, SlopeZ;
     }
 
     public sealed class Joints
