@@ -550,7 +550,7 @@ namespace Stabby.World
         bool Fails(float[] h, int i, int j, float drop, float run, float draw, out float grade, out float dipX, out float dipY)
         {
             dipX = dipY = 0;
-            if (!Steep(c, rock, i, h[i], drop, run, draw, out float mid, out grade, out float lean)) return false;
+            if (!Steep(c, rock, i, Level(h, j), drop, run, draw, out float mid, out grade, out float lean)) return false;
             if (drop > Stands(c, rock, i, mid, slope[i], rock.Blocks.Draw(label[i], 0, 1)) * lean) return true;
             float flattest = rock.JointLean(i, mid);
             if (flattest <= 0 || drop * OffAxis <= flattest * run) return false;
@@ -570,20 +570,20 @@ namespace Stabby.World
             fallY += nw + 2 * Level(h, i - n) + ne - sw - 2 * Level(h, i + n) - se;
         }
 
-        static bool Steep(WorldConfig c, RockMass rock, int i, float top, float drop, float run, float plane, out float mid, out float grade, out float lean)
+        static bool Steep(WorldConfig c, RockMass rock, int i, float low, float drop, float run, float plane, out float mid, out float grade, out float lean)
         {
-            mid = top - 0.5f * drop;
+            mid = low + 0.5f * drop;
             grade = c.MassRockSlope * (PlaneLo + (PlaneHi - PlaneLo) * plane);
             lean = 1;
             if (drop < MinDropM || drop <= grade * run * (1 - CrackLean) || RockMass.Hold(c, rock.Hardness(i, mid)) < c.StandHold) return false;
-            lean = 1 - CrackLean * rock.Fracture(i, mid).Density;
+            lean = 1 - CrackLean * rock.Fracture(i, low).Density;
             return drop > grade * run * lean;
         }
 
         static float Stands(WorldConfig c, RockMass rock, int i, float mid, float slope, float strength) => c.MassRockSlope * slope * rock.JointSpacing(i, mid) * (StandLo + (StandHi - StandLo) * strength);
 
         public static bool TooTall(WorldConfig c, RockMass rock, bool[] sea, float[] h, int i, out float drop) =>
-            Foot(h, sea, c.Size, c.CellMeters, i, out drop, out float run) >= 0 && Steep(c, rock, i, h[i], drop, run, 1, out float mid, out _, out float lean) && drop > Stands(c, rock, i, mid, Erosion.MostSlope(c), 1) * lean;
+            Foot(h, sea, c.Size, c.CellMeters, i, out drop, out float run) is var j && j >= 0 && Steep(c, rock, i, sea[j] ? 0 : h[j], drop, run, 1, out float mid, out _, out float lean) && drop > Stands(c, rock, i, mid, Erosion.MostSlope(c), 1) * lean;
 
         int Foot(float[] h, int i, out float drop, out float run) => Foot(h, sea, n, c.CellMeters, i, out drop, out run);
 
