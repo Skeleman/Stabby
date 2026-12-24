@@ -55,7 +55,7 @@ namespace Stabby.World
                         }
                     float a = 2f + 0.12f * (hi - lo);
                     a *= Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, amp[o]) * Math.Max(Grid.Smoothstep(0.5f, 0.5f + WetFadeCells, sea[o]), Grid.Smoothstep(SeaClearM, SeaRiseM, hc));
-                    if (reliefScale != null) a *= reliefScale[i];
+                    if (reliefScale != null) a *= reliefScale[o];
                     amp[o] = Math.Min(a, 40f);
                 }
             });
@@ -73,7 +73,7 @@ namespace Stabby.World
             n = w.Config.Size;
             cm = w.Config.CellMeters;
             int m = w.Config.ReferenceLayout.M;
-            if (stored.Amp.Length != m * m || stored.Offsets.Length != n * n || !CellMap.Fits(m, stored.PieceBins, stored.PieceLocal, stored.PieceEnds) || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || (stored.Dunes.Length != 0 && stored.Dunes.Length != n * n) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != n * n)
+            if (stored.Amp.Length != m * m || stored.Offsets.Length != n * n || !CellMap.Fits(m, stored.PieceBins, stored.PieceLocal, stored.PieceEnds) || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || (stored.Dunes.Length != 0 && stored.Dunes.Length != n * n) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != m * m)
                 || stored.Tints.Length != stored.Pieces.Length + stored.LakePieces.Length || !Array.TrueForAll(stored.Spans, p => p.Count > 0 && p.First >= 0 && p.First + p.Count <= stored.Tints.Length))
                 throw new FormatException($"stored terrain detail does not fit a {n}x{n} world");
             arrays = stored;
@@ -351,7 +351,7 @@ namespace Stabby.World
         readonly int[] items;
         readonly ushort[] dunes;
         readonly DuneSpec[] specs;
-        readonly uint[] relief;
+        readonly byte[] relief;
         readonly CellMap lake;
         readonly float[] levels;
         readonly int n;
@@ -361,14 +361,14 @@ namespace Stabby.World
         readonly float[] layering;
         public const float LayerStepM = 1f;
 
-        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float[] layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, CellMap pieceMap, int[] items, ushort[] dunes, DuneSpec[] specs, uint[] relief, CellMap lake, float[] levels)
+        public NearArrays(int n, float cm, uint seed, uint gully, uint rock, uint crag, uint river, uint parting, float[] layering, float jax, float jaz, float jbx, float jbz, float[] h, float[] amp, float[] off, byte[] hard, byte[] bare, RiverPiece[] pieces, CellMap pieceMap, int[] items, ushort[] dunes, DuneSpec[] specs, byte[] relief, CellMap lake, float[] levels)
         {
             this.n = n; this.cm = cm; this.seed = seed; this.gully = gully; this.rock = rock; this.crag = crag; this.river = river; this.parting = parting; this.layering = layering;
             this.jax = jax; this.jaz = jaz; this.jbx = jbx; this.jbz = jbz;
             this.h = h; this.amp = amp; this.off = off; this.hard = hard ?? Array.Empty<byte>(); this.bare = bare ?? Array.Empty<byte>();
             this.pieces = pieces; this.pieceMap = pieceMap; this.items = items;
             this.dunes = dunes ?? Array.Empty<ushort>(); this.specs = specs ?? Array.Empty<DuneSpec>();
-            this.relief = relief ?? Array.Empty<uint>();
+            this.relief = relief ?? Array.Empty<byte>();
             this.lake = lake; this.levels = levels;
         }
 
@@ -415,7 +415,7 @@ namespace Stabby.World
         public int Dune(int i) => dunes.Length == 0 ? 0 : dunes[i];
         public DuneSpec DuneRegion(int r) => specs[r];
         public int ReliefCount => relief.Length;
-        public uint Relief(int i) => relief.Length == 0 ? 0u : relief[i];
+        public int Relief(int i) => relief.Length == 0 ? 0 : relief[i];
         public int LakeBins => lake == null ? 0 : lake.Slot.Length;
         public int LakeWords => lake == null ? 0 : lake.Bits.Length;
         public int LakeCount => lake == null ? 0 : lake.Count;

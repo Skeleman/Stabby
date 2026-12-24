@@ -10,7 +10,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
 {
     public sealed class Samples
     {
-        public Samples() => _ = (Mini.Halls.All, Mini.HotCaves.All);
+        public Samples() => _ = (Mini.Halls.All, Mini.HotCaves.All, Mini.ReferenceHalls.All, Mini.ReferenceHotCaves.All);
     }
 
     readonly ITestOutputHelper output;
@@ -59,10 +59,10 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void SeedsGrowEveryClassAndPass()
     {
-        var worlds = Mini.Each(Mini.Halls, Mini.HotCaves).ToArray();
+        var worlds = Mini.Each(Mini.ReferenceHalls, Mini.ReferenceHotCaves).ToArray();
         var seen = worlds.SelectMany(x => x.Place.Graphs).Select(g => g.Class).ToHashSet();
         foreach (var c in Caves.Classes) Assert.Contains(c.Id, seen);
-        var s = Mini.Halls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
+        var s = Mini.ReferenceHalls.With("a hall cave with three mouths and a bridge", p => BridgedHall(p) != null);
         Assert.Empty(Check(s, s.Edits, s.Graphs));
         Assert.All(s.Graphs.Where(g => g.Class == "hall"), g => Assert.True(g.Nodes.Count(n => n.Entrance) >= 2));
         var e = new List<string>();
@@ -348,7 +348,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     public void CaveFallsDropIntoTheirShaftPools()
     {
         int falls = 0, brooks = 0;
-        foreach (var s in Mini.Halls.All)
+        foreach (var s in Mini.ReferenceHalls.All)
         {
             var all = CaveBrooks.Build(s.W, s.Detail, s.Edits, s.Graphs);
             brooks += all.Length;

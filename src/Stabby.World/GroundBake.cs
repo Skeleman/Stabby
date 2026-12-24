@@ -18,7 +18,7 @@ namespace Stabby.World
         public byte[] PieceLocal;
         public ushort[] Dunes;
         public DuneSpec[] DuneSpecs;
-        public uint[] Relief;
+        public byte[] Relief;
         public RiverPiece[] LakePieces;
         public RiverSpan[] Spans;
         public uint[] Tints;
@@ -26,7 +26,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 43, Sections = 10, Stored = 3;
+        public const int Format = 44, Sections = 10, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -195,7 +195,7 @@ namespace Stabby.World
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
                         case 1: d.Offsets = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<byte>(); d.Wall = i.Raw<byte>(); break;
-                        case 2: d.PieceBins = i.Raw<int>(); d.PieceLocal = i.Raw<byte>(); d.PieceEnds = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); d.LakePieces = i.Raw<RiverPiece>(); d.Spans = i.Raw<RiverSpan>(); d.Tints = i.Raw<uint>(); break;
+                        case 2: d.PieceBins = i.Raw<int>(); d.PieceLocal = i.Raw<byte>(); d.PieceEnds = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<byte>(); d.LakePieces = i.Raw<RiverPiece>(); d.Spans = i.Raw<RiverSpan>(); d.Tints = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); placedFine = i.Raw<int>(); break;
                         case 5: v.Key = i.Long(); v.Nodes = i.Raw<float>(); v.CanopyTable = i.Raw<float>(); v.PlumeTable = i.Raw<float>(); v.WaterTable = i.Raw<float>(); v.Plume = i.Raw<byte>(); break;
                         case 6: v.Canopy = i.Raw<byte>(); break;

@@ -17,7 +17,7 @@ test GeoFieldsTests.GeoFieldsAreDeterministicAndHoldEveryRockKind 3 builds the g
 test MineTests.NpcSitesStandClearInMines 20 builds npc sites in the mines and tunnel rooms of a small authored world and checks them
 test CreatureTests.HerdsCarryYoungLedByAnAdult 5 builds the shared creature pools once on a sandbox
 test NaturalObjectTests.LargeBouldersBecomeSolidEditsAndSmallOnesStayObjects 10 places boulders over a small authored world and splits large ones into solid edits
-test ObjectTests.BouldersLeaveNoFootGap 3 checks every boulder foot on a gently rolling island sandbox at 2048 cell size
+test ObjectTests.BouldersLeaveNoFootGap 3 checks every boulder foot on a gently rolling island sandbox at the game cell size
 test WorldFileTests.BakedWorldLoadsBackStable 14 bakes a small authored world, loads it back, re-encodes it stable and matches every field
 test GroundBakeTests.AdoptedCachesPlaceTheSameObjects 15 places every chunk of a hillside town sandbox fresh and unpacks it from adopted caches
 test GroundBakeTests.StoredGroundMatchesTheLiveStage 5 bakes a hillside town sandbox, writes a world file and loads it back

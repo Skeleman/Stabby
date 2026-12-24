@@ -29,18 +29,30 @@ if [ -z "$csv" ]; then
   mkdir -p "$dir" out/maps out/unity
   rm -f "$dir/density.csv"
   [ -f "tools/perf/density-poses-seed$seed.txt" ] && cp "tools/perf/density-poses-seed$seed.txt" "$dir/"
+  known="$(git rev-parse --git-common-dir)/stabby-known/run.log"
+  step() {
+    local label=$1 log=$2 t0=$SECONDS told=$SECONDS size=0 now pid rc; shift 2
+    echo "density-check: $label started"
+    "$@" > "$log" 2>&1 & pid=$!
+    while kill -0 $pid 2> /dev/null; do
+      sleep 5; now=$(( $(stat -c %s "$log" 2> /dev/null || echo 0) + $(stat -c %s "$known" 2> /dev/null || echo 0) ))
+      if [ $now != $size ] && [ $((SECONDS - told)) -ge 30 ]; then size=$now; told=$SECONDS; echo "density-check: $label $((SECONDS - t0)) s, logs at $((now / 1024)) KB"; fi
+    done
+    wait $pid; rc=$?
+    echo "density-check: $label ended after $((SECONDS - t0)) s (exit $rc)"
+    return $rc
+  }
   for d in 1 2; do
     map="out/maps/seed$seed-$size$([ "$d" = 1 ] || echo "-d$d").stabbymap"
-    if [ ! -f "$map" ]; then
-      dotnet run -c Release --project tools/Stabby.Cli -- bake --seed "$seed" --size "$size" --density "$d" > "out/unity/density-bake-$d.log" 2>&1 \
+    if [ -f "$map" ]; then echo "density-check: bake x$d skipped, $map exists"; else
+      step "bake x$d" "out/unity/density-bake-$d.log" dotnet run -c Release --project tools/Stabby.Cli -- bake --seed "$seed" --size "$size" --density "$d" \
         || { echo "density-check: bake seed $seed x$d failed, see out/unity/density-bake-$d.log"; exit 2; }
     fi
   done
   for round in $(seq 1 "$repeat"); do for d in 1 2; do
-    STABBY_CAPTURE_ONLY=density STABBY_SEED="$seed" STABBY_OBJECT_DENSITY="$d" STABBY_DENSITY_DIR="$(cygpath -w "$PWD/$dir")" \
-      timeout 1800 "$UNITY_EXE" -batchmode -projectPath unity -executeMethod Stabby.Game.Editor.GameCapture.Run \
-      -logFile "out/unity/density-$d.log" > /dev/null 2>&1 \
-      || { echo "density-check: capture seed $seed x$d failed ($?), see out/unity/density-$d.log"; exit 2; }
+    step "capture x$d round $round of $repeat" "out/unity/density-$d.log" env STABBY_LISTEN=local STABBY_CAPTURE_ONLY=density STABBY_SEED="$seed" STABBY_OBJECT_DENSITY="$d" \
+      STABBY_DENSITY_DIR="$(cygpath -w "$PWD/$dir")" timeout 1800 "$UNITY_EXE" -batchmode -projectPath unity -executeMethod Stabby.Game.Editor.GameCapture.Run -logFile - \
+      || { echo "density-check: capture seed $seed x$d failed, see out/unity/density-$d.log"; exit 2; }
   done; done
   csv="$dir/density.csv"
 fi
