@@ -669,7 +669,7 @@ namespace Stabby.Viewer
 
         static Vector4 PatternSlot(int[] slots, int kind, float layering) => new Vector4(kind < 0 ? 0 : (slots[kind] + 1) / 255f, layering, 0, 0);
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, ViewBake view, byte[] bare, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, ViewBake view, DetailArrays rock, float[] offsets = null, FeatureEdit[] edits = null)
         {
             var geo = lib.Geology;
             var ids = geo.BedBands(BandStepM);
@@ -720,7 +720,7 @@ namespace Stabby.Viewer
             byte[][] groundIds = null;
             ushort[] jointAt = { 0 };
             float[] jointRows = new float[4 * 256];
-            var rock = w.Bake?.Ground?.Detail;
+            byte[] bare = rock?.Bare, rockBlocks = rock?.RockBlocks, wallField = rock?.Wall;
             BeachCover beach = null;
             BareCover cover = null;
             int wallN = 0, rockN = w.Config.Size / GeoFields.ToneBlock(w.Config.Size);
