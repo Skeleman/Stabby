@@ -53,7 +53,7 @@ namespace Stabby.Game.Editor
                         cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * 2f - eye));
                     }
                 }
-                else if (v == 3) aimed = AimDenCliff(cam);
+                else if (v == 3) aimed = AimNearCliff(cam, ground, map);
                 else
                 {
                     var f = new Vector3(slopeFwd.x, 0, slopeFwd.z).normalized;

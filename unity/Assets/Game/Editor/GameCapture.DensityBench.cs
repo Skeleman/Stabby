@@ -45,14 +45,9 @@ namespace Stabby.Game.Editor
             if (string.IsNullOrEmpty(perf)) perf = Path.Combine(root, "out", "perf");
             Directory.CreateDirectory(perf);
             string posesPath = Path.Combine(perf, $"density-poses-seed{seed}.txt");
-            var poses = new Dictionary<string, float[]>();
-            if (File.Exists(posesPath))
-                foreach (var line in File.ReadAllLines(posesPath))
-                {
-                    var parts = line.Split(' ');
-                    if (parts.Length == 9) poses[parts[0]] = parts.Skip(1).Select(s => float.Parse(s, inv)).ToArray();
-                }
-            bool pinned = poses.Count > 0;
+            var poses = new Dictionary<string, ViewPose>();
+            foreach (var p in ViewPose.Read(posesPath)) poses[p.Name] = p;
+            int picked = 0;
             cam.fieldOfView = 60f;
             PrecipSystem.PinnedPrecip = 0f;
             PrecipSystem.PinnedCover = 0.45f;
@@ -61,29 +56,23 @@ namespace Stabby.Game.Editor
             string playable = StartupSeconds("~startup"), ready = StartupSeconds("~startup regions");
             var rows = new List<string>();
             var lines = new List<string>();
-            Vector3 baseEye = default, baseFwd = Vector3.forward;
-            bool haveBase = false;
             for (int v = 0; v < DensityViews.Length; v++)
             {
                 string name = DensityViews[v];
                 if (!DensityViewWanted(name)) continue;
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
-                bool aimed;
-                if (pinned && !TerrainPickedViews.Contains(name))
+                bool aimed = poses.TryGetValue(name, out var pose) && !pose.Rule;
+                if (aimed) cam.transform.SetPositionAndRotation(pose.Eye(ground), pose.Rotation);
+                else if (DensityAim(cam, name, ground, map, plans))
                 {
-                    if (poses.TryGetValue(name, out var p))
-                    {
-                        aimed = p[0] > 0;
-                        if (aimed) cam.transform.SetPositionAndRotation(new Vector3(p[1], p[2], p[3]), new Quaternion(p[4], p[5], p[6], p[7]));
-                    }
-                    else aimed = DensityAim(cam, name, ground, map, plans, ref baseEye, ref baseFwd, ref haveBase);
+                    aimed = true;
+                    poses[name] = pose = ViewPose.Of(name, pose.Rule, ground, cam.transform);
+                    lines.Add($"density pose {pose}");
+                    picked++;
                 }
-                else aimed = DensityAim(cam, name, ground, map, plans, ref baseEye, ref baseFwd, ref haveBase);
                 var at = cam.transform;
-                poses[name] = new[] { aimed ? 1f : 0f, at.position.x, at.position.y, at.position.z, at.rotation.x, at.rotation.y, at.rotation.z, at.rotation.w };
-                if (TerrainPickedViews.Contains(name)) lines.Add($"density pose {name} " + string.Join(" ", poses[name].Select(f => f.ToString("R", inv))));
                 if (!aimed) { rows.Add($"{seed},{density},{name},{GameSettings.GraphicsLevel},{DensityW},{DensityH},0" + new string(',', DensityHeader.Count(c => c == ',') - 6)); lines.Add($"density {name}: no view"); continue; }
-                for (var w = WarpProbe(cam, name, poses.TryGetValue("town", out var warpFrom) && name != "town" ? warpFrom : null); w.MoveNext();) yield return null;
+                for (var w = WarpProbe(cam, name, ground, name != "town" && poses.TryGetValue("town", out var warpFrom) ? warpFrom : (ViewPose?)null); w.MoveNext();) yield return null;
                 int recollects0 = ObjectViewSystem.Recollects;
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
@@ -219,8 +208,7 @@ namespace Stabby.Game.Editor
             }
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
-            bool wrote = !pinned && string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("STABBY_DENSITY_VIEWS"));
-            if (wrote) File.WriteAllLines(posesPath, poses.Select(p => p.Key + " " + string.Join(" ", p.Value.Select(f => f.ToString("R", inv)))));
+            if (picked > 0) File.WriteAllLines(posesPath, poses.Values.Select(p => p.ToString()));
             var placed = System.Threading.Tasks.Task.Run(() => PlacedTotal(field));
             while (!placed.IsCompleted) yield return null;
             string total = placed.IsFaulted ? "" : placed.Result.ToString();
@@ -228,11 +216,11 @@ namespace Stabby.Game.Editor
             if (File.Exists(csv) && File.ReadLines(csv).FirstOrDefault() != DensityHeader) File.Move(csv, Path.ChangeExtension(csv, $".old-{System.DateTime.Now:yyyyMMddHHmmss}.csv"));
             if (!File.Exists(csv)) File.WriteAllText(csv, DensityHeader + "\n");
             File.AppendAllLines(csv, rows.Select(r => r.Replace("PLACED", total)));
-            lines.Add($"density seed {seed} x{density}: placed {total}, playable {playable} s, spawn ready {ready} s, rows appended to {csv}{(pinned ? ", poses pinned" : wrote ? ", poses written" : ", poses not written")}");
+            lines.Add($"density seed {seed} x{density}: placed {total}, playable {playable} s, spawn ready {ready} s, rows appended to {csv}{(picked > 0 ? $", {picked} poses picked and written" : ", poses pinned")}");
             GameStatus.Lines["~density"] = string.Join("\n", lines);
         }
 
-        static bool DensityAim(Camera cam, string name, Ground ground, GeneratedWorld map, System.Threading.Tasks.Task<TownPlan[]> plans, ref Vector3 baseEye, ref Vector3 baseFwd, ref bool haveBase)
+        static bool DensityAim(Camera cam, string name, Ground ground, GeneratedWorld map, System.Threading.Tasks.Task<TownPlan[]> plans)
         {
             bool aimed;
             switch (name)
@@ -297,21 +285,18 @@ namespace Stabby.Game.Editor
                     break;
                 case "canyon":
                     aimed = AimValleyCanyon(cam, ground, map);
-                    if (aimed) { baseEye = cam.transform.position; baseFwd = cam.transform.forward; haveBase = true; }
+                    break;
+                case "far":
+                    aimed = AimFar(cam, map);
                     break;
                 case "nearcliff":
-                    aimed = AimDenCliff(cam);
+                    aimed = AimNearCliff(cam, ground, map);
                     break;
                 case "mixed":
                     aimed = AimMeadow(cam) || AimLake(cam);
                     break;
                 default:
-                    if (!haveBase) { baseEye = home + Vector3.up * 2f; baseFwd = Vector3.forward; }
-                    var f = new Vector3(baseFwd.x, 0, baseFwd.z).normalized;
-                    var high = baseEye + Vector3.up * 90f;
-                    high.y = Mathf.Max(high.y, ground.HeightAt(high.x, high.z) + 90f);
-                    cam.transform.SetPositionAndRotation(high, Quaternion.LookRotation(f) * Quaternion.Euler(9f, 0, 0));
-                    aimed = true;
+                    aimed = false;
                     break;
             }
             return aimed;

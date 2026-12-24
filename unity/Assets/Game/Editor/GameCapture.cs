@@ -3401,6 +3401,7 @@ namespace Stabby.Game.Editor
         static void Shot(Camera cam, string dir, string name, int w = 1600, int h = 900)
         {
             RequirePinnedTime("capture " + name);
+            if (dir != null && !RequireOpenEye(cam, name)) return;
             GameStatus.ToolFrame = Time.frameCount;
             var rt = new RenderTexture(w, h, 24);
             cam.targetTexture = rt;

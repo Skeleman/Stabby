@@ -64,6 +64,7 @@ namespace Stabby.Game.Editor
 
         static void ExposedShot(Camera cam, string dir, string name, float ev)
         {
+            if (!RequireOpenEye(cam, name)) return;
             GameStatus.ToolFrame = Time.frameCount;
             var rt = new RenderTexture(1600, 900, 24);
             cam.targetTexture = rt;

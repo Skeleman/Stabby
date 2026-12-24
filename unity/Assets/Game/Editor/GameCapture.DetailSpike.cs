@@ -242,23 +242,7 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~spike canyon aim"] = $"slot edit {at}, {chain.Count} segments, eye {eye.x:F0},{eye.y:F0},{eye.z:F0}";
                 return true;
             }
-            int n = map.Config.Size;
-            float cm = map.Config.CellMeters, bestRise = 0;
-            Vector2 pick = default, dn = default;
-            for (int z = 8; z < n - 8; z += 2)
-                for (int x = 8; x < n - 8; x += 2)
-                {
-                    int i = z * n + x;
-                    if (map.Sea[i]) continue;
-                    var p = new Vector2(x * cm, z * cm);
-                    if ((p - new Vector2(home.x, home.z)).sqrMagnitude > 2000f * 2000f) continue;
-                    float gx = map.HeightOf(i + 1) - map.HeightOf(i - 1), gz = map.HeightOf(i + n) - map.HeightOf(i - n);
-                    if (gx * gx + gz * gz < 4f * cm * cm) continue;
-                    var d = -new Vector2(gx, gz).normalized;
-                    float rise = ground.HeightAt(p.x - d.x * 12f, p.y - d.y * 12f) - ground.HeightAt(p.x + d.x * 12f, p.y + d.y * 12f);
-                    if (rise > bestRise) { bestRise = rise; pick = p; dn = d; }
-                }
-            if (bestRise < 8f) return false;
+            if (!FindWall(ground, map, float.MaxValue, out var pick, out var dn, out float bestRise)) return false;
             var side = new Vector2(-dn.y, dn.x);
             for (int i = 0; i < SpikeSlabCount; i++)
             {
