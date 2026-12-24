@@ -102,7 +102,7 @@ Shader "Stabby/Object"
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                o.positionCS = _Fade.y < 0.5 || CastProbeOff(1u) ? float4(0, 0, -2, 1) : cs;
+                o.positionCS = FadeCode(_Fade.y).x < 0.5 || CastProbeOff(1u) ? float4(0, 0, -2, 1) : cs;
                 return o;
             }
 
@@ -110,7 +110,7 @@ Shader "Stabby/Object"
             {
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
-                clip(min(fade.y - 0.5, fade.x - Bayer(i.positionCS.xy)));
+                clip(min(FadeCode(fade.y).x - 0.5, fade.x - Bayer(i.positionCS.xy)));
                 return 0;
             }
             ENDHLSL

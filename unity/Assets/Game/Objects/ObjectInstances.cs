@@ -461,7 +461,7 @@ namespace Stabby.Game
                     Put3x4(O2W, at, ltw);
                     Put3x4(W2O, at, math.inverse(ltw));
                     Put4(Color, at, new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), (info & MeshStructure) != 0 ? ObjectViewSystem.SiteAlpha(c.w, s.Site) : c.w));
-                    Put4(Fade, at, new float4(1, shadow ? 1 : 0, ground, s.Contact));
+                    Put4(Fade, at, new float4(1, ObjectFade.Pack(shadow ? 1 : 0, s.Road), ground, s.Contact));
                     if (foliage)
                     {
                         var l = Leaves[mesh];
@@ -523,7 +523,8 @@ namespace Stabby.Game
                         int span = sl.Mesh * ObjectViewSystem.Stride + r.Offset;
                         if (MeshIds[span] != BatchMeshID.Null) c = (span + 1) | (r.Shadow >= 0.5f && cast ? ShadowBit : 0);
                         int f = s * 4;
-                        if (Fade[f] != r.Fade || Fade[f + 1] != r.Shadow) { Fade[f] = r.Fade; Fade[f + 1] = r.Shadow; changed = true; }
+                        float y = ObjectFade.Pack(r.Shadow, ObjectFade.Road(Fade[f + 1]));
+                        if (Fade[f] != r.Fade || Fade[f + 1] != y) { Fade[f] = r.Fade; Fade[f + 1] = y; changed = true; }
                         if (foliage && Leaf[f + 3] != r.Wind) { Leaf[f + 3] = r.Wind; changed = true; }
                         if (r.HasImp && Imp[s] != r.Imp) { Imp[s] = r.Imp; changed = true; }
                         if (r.HasThin && Thin[s] != r.Thin) { Thin[s] = r.Thin; changed = true; }
