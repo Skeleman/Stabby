@@ -1,3 +1,4 @@
+using Stabby.World;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -142,7 +143,15 @@ namespace Stabby.Game
                 var eye = pivot + back * boom;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-back));
             }
-            if (local != Entity.Null) SetLocalHidden(local, PlayerControls.FirstPerson);
+            cam.nearClipPlane = !PlayerControls.FirstPerson && PlayerControls.BoomNow < 2f * PlayerControls.BoomMin ? PlayerControls.NearClipTight : PlayerControls.NearClip;
+            if (local != Entity.Null) SetLocalHidden(local, PlayerControls.FirstPerson || HidesBody(local, cam));
+        }
+
+        bool HidesBody(Entity e, Camera cam)
+        {
+            float3 eye = (float3)cam.transform.position - EntityManager.GetComponentData<LocalTransform>(e).Position;
+            float h = math.tan(0.5f * math.radians(cam.fieldOfView));
+            return CameraBoom.HidesBody(EntityManager.HasComponent<DisableRendering>(e), eye.x, eye.y, eye.z, 0.5f * Scale, 2f * Scale, cam.nearClipPlane * math.sqrt(1f + h * h * (1f + cam.aspect * cam.aspect)));
         }
 
         void SetLocalHidden(Entity e, bool hidden)

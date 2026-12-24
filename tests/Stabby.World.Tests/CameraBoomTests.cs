@@ -55,6 +55,29 @@ public class CameraBoomTests(ITestOutputHelper output)
         float b = Clear(default(NoColumns), Edits, 50, 12, 28, 0, 0.3f, 1);
         Assert.InRange(b, 1.5f, 11f);
         Assert.True(b < 14f);
+        b = Clear(default(NoColumns), Edits, 50, 16, 36.2f, 0, 0, 1);
+        Assert.True(Walk.Solid(new Flat(), Edits, Features.LatticeStepM, 50, 16, 36.2f + b) < 0, $"eye {b} m back is in the rock");
+        Assert.Equal(1.5f, Clear(default(NoColumns), Edits, 50, 16, 36.5f, 0, 0, -1));
+        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2, W = 4, H = 2, Ax = 46, Ay = 20, Az = 40, Bx = 54, By = 20, Bz = 40 };
+        var tor = new EditArray { Items = new[] { slab } };
+        b = Clear(default(NoColumns), tor, 50, 20, 24, 0, 0, 1);
+        Assert.InRange(slab.TorGap(50, 20, 24 + b), 0.15f, 0.25f);
+        b = Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, 1);
+        Assert.InRange(slab.TorGap(50, 20, 33.7f + b), 0.15f, 0.2f);
+        Assert.Equal(Clear(default(NoColumns), new EditArray { Items = [] }, 50, 20, 33.7f, 0, 0, -1), Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, -1));
+    }
+
+    [Fact]
+    public void BodyHidesOnlyWhenEyeIsNear()
+    {
+        const float radius = 0.45f, height = 1.8f, near = 0.16f;
+        bool Hides(bool hidden, float x, float y) => CameraBoom.HidesBody(hidden, x, y, 0, radius, height, near);
+        Assert.True(Hides(false, 0.1f, 1f));
+        Assert.True(Hides(false, 0, 1.9f));
+        Assert.False(Hides(false, 0, 2f));
+        Assert.False(Hides(false, 0.65f, 1f));
+        Assert.True(Hides(true, 0.65f, 1f));
+        Assert.False(Hides(true, 0.75f, 1f));
     }
 
     struct Counted : IGroundHeight
@@ -79,11 +102,13 @@ public class CameraBoomTests(ITestOutputHelper output)
             return y - g.HeightAt(x, z) - margin;
         }
         float prevT = 0, prevC = Clearance(px, py, pz);
-        if (prevC <= 0) return min;
+        float held = prevC <= 0 ? 0f : -1f;
         for (int k = 1; k <= samples; k++)
         {
             float t = boom * k / samples, c = Clearance(px + bx * t, py + by * t, pz + bz * t);
-            if (c <= 0) return Math.Max(min, prevT + (t - prevT) * prevC / (prevC - c));
+            if (held < 0 && c <= 0) held = prevT + (t - prevT) * prevC / (prevC - c);
+            if (held >= min || held >= 0 && c + margin <= CameraBoom.RockNear) return held;
+            if (held >= 0 && t >= min) return min;
             prevT = t;
             prevC = c;
         }

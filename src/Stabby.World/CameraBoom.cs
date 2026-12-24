@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f;
+        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f, TorNear = 0.16f, BodySlack = 0.1f;
         const float WallStep = 1f;
 
         struct Slopes
@@ -26,15 +26,15 @@ namespace Stabby.World
         {
             var slope = new Slopes { Near = new Lie(float.NaN, 0f, 0f), WallNear = new Lie(float.NaN, 0f, 0f), X = px, Z = pz, Dx = bx * boom, Dz = bz * boom, L = boom * (float)Math.Sqrt(bx * bx + bz * bz) };
             float prevT = 0, prevC = Clearance<TG, TC, TE>(g, edits, ref tiles, s, px, py, pz, 0f, margin, ref slope);
-            if (prevC <= 0) return min;
-            float first = prevC, exactU = 0f;
+            float held = prevC <= 0 ? 0f : -1f, first = prevC, exactU = 0f;
             for (int k = 1; k <= samples; k++)
             {
                 float t = boom * k / samples;
                 float x = px + bx * t, y = py + by * t, z = pz + bz * t;
                 float c = Clearance<TG, TC, TE>(g, edits, ref tiles, s, x, y, z, t / boom, margin, ref slope);
-                if (c <= 0)
+                if (held < 0 && c <= 0)
                 {
+                    float hitT = t, hitC = c;
                     for (int j = k - 1; slope.Rock && exactU < prevT / boom; j--)
                     {
                         prevT = boom * j / samples;
@@ -47,14 +47,20 @@ namespace Stabby.World
                             prevC = Clearance<TG, TC, TE>(g, edits, ref tiles, s, x, py + by * prevT, z, prevT / boom, margin, ref slope);
                         }
                         if (prevC > 0) break;
-                        t = prevT;
-                        c = prevC;
+                        hitT = prevT;
+                        hitC = prevC;
                     }
-                    t = prevT + (t - prevT) * prevC / (prevC - c);
-                    x = px + bx * t;
-                    z = pz + bz * t;
-                    if (slope.Rock && t > min && Walk.Solid(g, edits.Cell(x, z), ref tiles, s, x, py + by * t, z) >= 0f) t = prevT;
-                    return Math.Max(min, t);
+                    held = prevT + (hitT - prevT) * prevC / (prevC - hitC);
+                    x = px + bx * held;
+                    z = pz + bz * held;
+                    if (slope.Rock && Walk.Solid(g, edits.Cell(x, z), ref tiles, s, x, py + by * held, z) >= 0f) held = prevT;
+                    if (held >= min) return held;
+                }
+                if (held >= 0)
+                {
+                    if (c + margin <= RockNear) return held;
+                    if (t >= min) return min;
+                    continue;
                 }
                 if (t >= min && Obstacles.Top(o, x, z, ObjectRadius, y - margin, y + margin) > float.NegativeInfinity) return Math.Max(min, prevT);
                 prevT = t;
@@ -104,7 +110,7 @@ namespace Stabby.World
                     c.Slope = Exact(g, x, z, u, ref slope);
                     d = Walk.Density(e, tile, c, y);
                 }
-                if (c.Slope.L > RockRelief.GateLo) return -d - margin;
+                if (c.Slope.L > RockRelief.GateLo) return Math.Min(-d - margin, TorGap(e, x, y, z, margin) - TorNear);
             }
             for (int q = 0; q < e.Count; q++)
             {
@@ -127,10 +133,27 @@ namespace Stabby.World
                         slope.U = u;
                     }
                     else col.Slope = mid;
-                    return -Walk.Density(e, tile, col, y) - margin;
+                    return Math.Min(-Walk.Density(e, tile, col, y) - margin, TorGap(e, x, y, z, margin) - TorNear);
                 }
             }
-            return y - h - margin;
+            return Math.Min(y - h - margin, TorGap(e, x, y, z, margin) - TorNear);
+        }
+
+        static float TorGap<TE>(TE e, float x, float y, float z, float reach) where TE : struct, IEditList
+        {
+            float gap = float.MaxValue;
+            for (int q = 0; q < e.Count; q++)
+            {
+                var f = e.At(q);
+                if (f.Shape == FeatureEdit.Tor && x >= f.MinX - reach && x <= f.MaxX + reach && y >= f.MinY - reach && y <= f.MaxY + reach && z >= f.MinZ - reach && z <= f.MaxZ + reach) gap = Math.Min(gap, f.TorGap(x, y, z));
+            }
+            return gap;
+        }
+
+        public static bool HidesBody(bool hidden, float x, float y, float z, float radius, float height, float near)
+        {
+            float dy = y - Math.Max(radius, Math.Min(height - radius, y));
+            return (float)Math.Sqrt(x * x + dy * dy + z * z) - radius < near + (hidden ? BodySlack : 0f);
         }
     }
 }
