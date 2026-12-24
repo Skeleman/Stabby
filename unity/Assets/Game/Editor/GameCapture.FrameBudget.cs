@@ -71,6 +71,7 @@ namespace Stabby.Game.Editor
             var cases = new List<(float quads, int lines)>();
             float meshQuads = mesh?.QuadPixels ?? 0;
             int askedLines = BudgetH;
+            DetailView.ToolLines = BudgetH;
             string caseText = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_QUADS");
             if (!string.IsNullOrEmpty(caseText))
             {
@@ -172,6 +173,7 @@ namespace Stabby.Game.Editor
                 if (v == 5 && poses.Count == 0) PrecipSystem.PinnedCover = 0.45f;
             }
             BudgetH = askedLines;
+            DetailView.ToolLines = ShotLines;
             if (mesh != null) mesh.QuadPixels = meshQuads;
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
@@ -223,6 +225,7 @@ namespace Stabby.Game.Editor
         {
             mesh.QuadPixels = at.quads;
             BudgetH = at.lines;
+            DetailView.ToolLines = BudgetH;
             cam.fieldOfView = BudgetFov + BudgetFovNudge;
             for (var w = Settle(8); w.MoveNext();) yield return null;
             cam.fieldOfView = BudgetFov;

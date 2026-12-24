@@ -116,8 +116,8 @@ half4 frag(Varyings i) : SV_Target
         float moss = 0;
         [branch] if (above < 2.6 && _StabbyFoliageMossOff <= 0)
         {
-            float3 sideN = normalize(float3(n.x, 0, n.z) + 1e-4), ld = normalize(float3(l.direction.x, 0, l.direction.z) + 1e-4);
-            float shadeSide = 0.5 - 0.5 * dot(sideN, ld);
+            float3 sideN = normalize(float3(n.x, 0, n.z) + 1e-4);
+            float shadeSide = 0.5 - 0.5 * dot(sideN.xz, normalize(NoonSun.xz));
             float4 mn = OrgRP3(wp, OrgF(0), 0, 0), mf = OrgRP3(wp, OrgF(1), 17.3, 1);
             float reach = lerp(0.25, 1.6, shadeSide) + 0.45 * mn.x;
             moss = saturate((reach - above) * 3 + 0.5 * mf.x) * smoothstep(0.15, 0.6, shadeSide + 0.35 * mn.x) * (spruce ? 0.8 : lerp(1.3, 0.7, saturate(tone)));
@@ -141,15 +141,14 @@ half4 frag(Varyings i) : SV_Target
     float groundAo = lerp(0.6, 1, smoothstep(0, min(1.2, 0.5 * size), above));
     ao *= groundAo;
     float ndl = dot(n, l.direction);
-    float diffuse = lerp(saturate(ndl), saturate((ndl + 0.6) / 1.6), imp ? trans : leaf ? 1 : 0);
+    float leafy = imp ? trans : leaf ? 1 : 0;
+    float diffuse = lerp(saturate(ndl), saturate((ndl + 0.6) / 1.6), leafy);
     float3 ambient = CaveLit(HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5), sky);
     float vl = saturate(dot(-v, l.direction));
     float back = vl * vl * vl * 0.8 + saturate(-ndl) * 0.35;
-    float self = imp ? lerp(0.45, 1, ao * ao) : 1;
-    float3 direct = l.color * l.shadowAttenuation * self;
-    float3 glow = l.color * lerp(0.25, 1, l.shadowAttenuation) * lerp(0.4, 1, ao) * self * self;
-    float leafy = imp ? trans : leaf ? 1 : 0;
-    float3 sun = lerp(1, float3(1.1, 1.04, 0.86), leafy * saturate(ndl) * (imp ? 0.35 : 1)), cool = lerp(1, lerp(float3(0.84, 0.93, 1.06), 1, ao * ao), leafy);
-    float3 c = albedo * (direct * diffuse * lerp(0.6, 1, ao) * sun + (ambient * cool + LocalLights(wp, n, i.positionCS)) * (leaf && !imp ? lerp(0.3, 1.15, ao) : ao)) + albedo * float3(1.1, 1.2, 0.55) * 1.35 * glow * back * trans;
+    float3 direct = l.color * l.shadowAttenuation;
+    float3 glow = l.color * lerp(0.25, 1, l.shadowAttenuation) * lerp(0.4, 1, ao);
+    float3 sun = lerp(1, float3(1.1, 1.04, 0.86), leafy * saturate(ndl)), cool = lerp(1, lerp(float3(0.84, 0.93, 1.06), 1, ao * ao), leafy);
+    float3 c = albedo * (direct * diffuse * lerp(0.6, 1, ao) * sun + (ambient * cool + LocalLights(wp, n, i.positionCS)) * lerp(ao, lerp(0.3, 1.15, ao), leafy)) + albedo * float3(1.1, 1.2, 0.55) * 1.35 * glow * back * trans;
     return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.fog), 1);
 }

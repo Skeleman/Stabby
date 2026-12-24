@@ -452,6 +452,14 @@ namespace Stabby.World
 
         public static float SimulationReach(float sizeM, float pixels) => Reach(sizeM, pixels, ReferencePixelsPerMetre);
 
+        public const int ImpostorGutter = 4;
+
+        public static float RenderedPixels(float lines, float renderScale, float quality) =>
+            lines * renderScale / (ReferenceLines * Math.Max(quality, 0.1f));
+
+        public static int ImpostorCell(float switchPixels, float rendered) =>
+            (int)Math.Ceiling(switchPixels * rendered) + ImpostorGutter;
+
         public struct Thresholds
         {
             public float Near, Mid, Far;

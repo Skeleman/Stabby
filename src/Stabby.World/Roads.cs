@@ -14,6 +14,38 @@ namespace Stabby.World
         public float Distance(float x, float z) => (float)Math.Sqrt(ObjectField.PointSegment2(x, z, X0, Z0, X1, Z1));
     }
 
+    public struct RoadTone
+    {
+        readonly float reach;
+        float near;
+        int cls, id;
+
+        public RoadTone(float r)
+        {
+            reach = near = 2f * Math.Max(r, ObjectField.RoadToneM);
+            cls = id = 0;
+        }
+
+        public void Add(int k, in RoadSegment s, float x, float z)
+        {
+            if (s.Kind == RoadSegment.Tunnel || s.Kind == RoadSegment.Bridge) return;
+            float d = s.Distance(x, z) - s.HalfWidth;
+            if (d > near || (d == near && k >= id)) return;
+            near = d;
+            id = k;
+            cls = ObjectField.RoadClass(s);
+        }
+
+        public readonly int Code
+        {
+            get
+            {
+                int share = (int)Math.Round(ObjectField.RoadShares * (1f - Grid.Smoothstep(0f, reach, near)));
+                return share == 0 ? 0 : cls * ObjectField.RoadCodeStep + share;
+            }
+        }
+    }
+
     public sealed partial class ObjectField
     {
         public const int RoadLinks = 2, RoadMarginCells = 12;
@@ -67,20 +99,12 @@ namespace Stabby.World
         public int RoadCode(float x, float z, float r)
         {
             var segs = builder.Roads();
-            float reach = 2f * Math.Max(r, RoadToneM), near = reach;
-            int cls = 0;
-            foreach (int k in RoadsNear(x, z, reach))
-            {
-                var s = segs[k];
-                if (s.Kind == RoadSegment.Tunnel || s.Kind == RoadSegment.Bridge) continue;
-                float d = s.Distance(x, z) - s.HalfWidth;
-                if (d >= near) continue;
-                near = d;
-                cls = RoadClass(s);
-            }
-            int share = (int)Math.Round(RoadShares * (1f - Grid.Smoothstep(0f, reach, near)));
-            return share == 0 ? 0 : cls * RoadCodeStep + share;
+            var tone = new RoadTone(r);
+            foreach (int k in RoadsNear(x, z, 2f * Math.Max(r, RoadToneM))) tone.Add(k, segs[k], x, z);
+            return tone.Code;
         }
+
+        public static void RoadCells(RoadSegment[] segs, int across, out int[] start, out int[] items) => MetreBins.Build(segs.Length, k => RoadBox(segs[k], 2f * RoadToneM), across, out start, out items);
 
         public static bool TrailLandmark(int kind) => kind == Ruin || kind == Monument || kind == Overlook || kind == Hilltop || kind == Hermit || kind == Dungeon || kind == SaltTower;
 
@@ -1444,7 +1468,11 @@ namespace Stabby.World
             px.Clear(); px.AddRange(sx); pz.Clear(); pz.AddRange(sz);
         }
 
-        static MetreBox RoadBox(in RoadSegment s) => new MetreBox { X0 = Math.Min(s.X0, s.X1) - s.HalfWidth, Z0 = Math.Min(s.Z0, s.Z1) - s.HalfWidth, X1 = Math.Max(s.X0, s.X1) + s.HalfWidth, Z1 = Math.Max(s.Z0, s.Z1) + s.HalfWidth };
+        static MetreBox RoadBox(in RoadSegment s, float pad = 0f)
+        {
+            pad += s.HalfWidth;
+            return new MetreBox { X0 = Math.Min(s.X0, s.X1) - pad, Z0 = Math.Min(s.Z0, s.Z1) - pad, X1 = Math.Max(s.X0, s.X1) + pad, Z1 = Math.Max(s.Z0, s.Z1) + pad };
+        }
 
         void IndexRoads(RoadSegment[] segs)
         {

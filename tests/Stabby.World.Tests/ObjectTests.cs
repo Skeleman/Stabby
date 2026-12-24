@@ -62,7 +62,8 @@ public class ObjectTests
         Assert.InRange(found[0].X, 90, 110);
         Assert.InRange(found[0].Y, 20, 22);
         int house = Objects.Objects.FindIndex(o => o.Parts.Any(p => p.Shape == ObjectPart.House));
-        Assert.Equal(Shelter.Template(Objects.Objects[house], 0), Shelter.Template(Objects.Objects[house], 0, shapes.Roofs[house]));
+        Assert.Equal(Objects.Objects.SelectMany(o => Enumerable.Range(0, Math.Max(1, o.Variants)).Select(v => Shelter.Template(o, v))), Shelter.Templates(Objects.Objects, shapes.Roofs, out int[] starts));
+        Assert.Equal(starts[house + 1] - starts[house], Objects.Objects[house].Variants);
         Assert.Contains(shapes.Roofs[house], r => r != null && r[0].Valid);
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "fire", Importance = 1 });
@@ -102,9 +103,47 @@ public class ObjectTests
         var shapes = PartShapes.Of(Objects);
         var scratch = new List<ObjectColumn>();
         var faults = new List<string>();
+        int cuts = 0;
+        float off = 0f;
+        static float Sq(float v) => v * v;
         for (int d = 0; d < Objects.Objects.Count; d++)
         {
             var def = Objects.Objects[d];
+            for (int p = 0; p < def.Parts.Count; p++)
+            {
+                var part = def.Parts[p];
+                if (part.Shape != ObjectPart.Rock) continue;
+                for (int v = 0; v < def.Variants; v++)
+                    foreach (float slope in def.Placement.Cave != 0 ? new[] { 0f } : new[] { 0f, 0.3f, 0.6f, 0.9f })
+                    {
+                        var pl = def.Placement;
+                        float r = def.FootprintRadius(), tilt = 0.5f * MathF.Atan(slope * pl.AlignToSlope);
+                        var o = new ObjectInstance { Def = d, Variant = v, Y = -pl.Sink - slope * r * 0.5f * (1 - pl.AlignToSlope), Qz = MathF.Sin(tilt), Qw = MathF.Cos(tilt), Size = 1 };
+                        scratch.Clear();
+                        ObjectField.AddPart(Objects, shapes, o, p, scratch, true);
+                        var b = scratch[0];
+                        var c = ObjectField.RockOutline(pl, r, o, b);
+                        var mesh = ObjectMeshes.Build(part, ObjectMeshes.Key(def.Id, p, v), 1);
+                        float lo = float.MaxValue, hi = float.MinValue, near = float.MaxValue, far = float.MinValue;
+                        (float X, float Up, float Z) At(int k)
+                        {
+                            k = mesh.Indices[k] * 3;
+                            ObjectField.Rotate(o, part.OffsetX + mesh.Positions[k] * part.ScaleX, part.OffsetY + mesh.Positions[k + 1] * part.ScaleY, part.OffsetZ + mesh.Positions[k + 2] * part.ScaleZ, out float x, out float y, out float z);
+                            return (x, y + o.Y - slope * x, z);
+                        }
+                        for (int t = 0; t < mesh.Indices.Length; t++)
+                        {
+                            var e = At(t);
+                            var f = At(t % 3 == 2 ? t - 2 : t + 1);
+                            if (e.Up * f.Up >= 0) continue;
+                            float w = e.Up / (e.Up - f.Up), x = e.X + (f.X - e.X) * w, z = e.Z + (f.Z - e.Z) * w;
+                            lo = Math.Min(lo, x); hi = Math.Max(hi, x); near = Math.Min(near, z); far = Math.Max(far, z);
+                        }
+                        if (hi <= lo) continue;
+                        cuts++;
+                        off += Sq((c.X - 0.5f * (lo + hi)) / b.R) + Sq((c.R - 0.25f * (hi - lo + far - near)) / b.R);
+                    }
+            }
             if (def.Kind != ObjectLibrary.Structure || def.Placement.Cave != 0 || (ObjectPart.IsFixture(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PostLantern)) continue;
             for (int v = 0; v < def.Variants; v++)
             {
@@ -113,6 +152,7 @@ public class ObjectTests
             }
         }
         Assert.True(faults.Count == 0, $"{faults.Count} faults " + string.Join(" | ", faults.GroupBy(f => f.Split('/')[0]).Select(g => g.First())));
+        Assert.True(off < 0.0625f * cuts, $"rock contact discs lie {MathF.Sqrt(off / cuts):0.00} radii off the outline");
     }
 
     static void Matches(JsonElement schema, JsonElement data)

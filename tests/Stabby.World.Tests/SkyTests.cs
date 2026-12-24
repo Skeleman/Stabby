@@ -57,6 +57,9 @@ public class SkyTests
         Assert.Equal(0.62f, s.Sky.R, 5);
         Assert.Equal(0.62f * 0.45f, s.AmbientSky.R, 5);
         Assert.Equal(0.88f, s.Light.B, 5);
+        SkyDef.Toward(Sky.Sun, 12 - Sky.Sun.HourOffset, out float x, out float up, out float z);
+        string F(float v) => v.ToString("F5", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains($"float3 NoonSun = float3({F(x)}, {F(up)}, {F(z)});", File.ReadAllText(Path.Combine(Root, "..", "unity", "Assets", "Viewer", "Shaders", "Common.hlsl")));
     }
 
     [Fact]
