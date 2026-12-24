@@ -1,6 +1,6 @@
 # Stabby shaping audit (main, read-only), against rule 12-11: landforms from rock placement + erosion
 
-Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > RockMass.Place > Erosion.Run > CarveLakes > Glacial.Raise > Hydrology.Build (deltas, beds) > Quantise; runtime NearField.Sample adds Relief, Detail, Fine, Dunes, river and falls shaping; FeatureEdits add or carve SDF shapes.
+Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > RockMass.Place > Erosion.Run (CarveLakes inside, at LakeStep) > GradeFlats > Glacial.Raise > Hydrology.Build (deltas, beds) > Quantise; runtime NearField.Sample adds Relief, Detail, Fine, Dunes, river and falls shaping; FeatureEdits add or carve SDF shapes.
 
 ## (a) Fights erosion: remove
 - NearField.cs:590-594 + Detail.cs:40-57: macro Fbm noise added to final sampled height, amplitude 2 m + 0.12 x local relief (up to 40 m) x reliefScale. It boosts relief after erosion. Natural source: incision and block failure at finer grid scale.
@@ -19,7 +19,7 @@ Paths relative to src/Stabby.World. Pipeline: Sketch > SeaOf > InitialHeight > R
 - Erosion.cs:45-49 valley corridor floor clamp (ValleyRun x CorridorGradient). Process: fluvial and glacial incision along weak rock.
 - Erosion.cs sea receiver base level = Bluff x h, so streams hang at firm sea cliffs. Process: wave cliff retreat faster than stream incision.
 - Erosion.cs Diffuse wall = Bluff x src, so firm sea cliffs block diffusion to the sea. Process: wave undercut and removal of talus.
-- Erosion.cs:539-563 CarveLakes: sketch lakes carved after erosion (level - 1 to 25 m, LakeBasinDepth). Process: glacial scour, tectonic basin or landslide damming.
+- Erosion.cs:636-677 CarveLakes: sketch lake basins (level - 1 to 25 m, LakeBasinDepth) are cut inside the run, at the step where a 2048 world enters its 11.25 m stage (LakeStep), and every later step works on them; nothing is carved after the last erosion process. GradeFlats (Erosion.cs:679-686) still lifts cells within 0.05 m of the fill after the run. Process: glacial scour, tectonic basin or landslide damming.
 - Sketch.cs:836-841 corridor and lake cuts into the uplift field (CorridorDepth, LakeDepth). Process: rock placement (weak bands, faults) so that erosion finds them.
 - Sketch.cs:842-843 coast taper of uplift, cut to a 2-cell ramp 12-18 (the uplift-scaled ramp up to 2.5 km is gone). Process: tectonic margin plus wave erosion (borderline (d)).
 - Sketch.cs:226-255 BuildShores/BuildPlateaus Cliff/Beach/Plateau masks. Cliff/Beach only place rock (and gate the coast cliff feature in Cliffs.cs); Plateau drives the valley terms above. Process: rock hardness and strata placement.
