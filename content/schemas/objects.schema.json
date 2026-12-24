@@ -126,7 +126,8 @@
           "shadowedPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 },
           "unshadowedPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 },
           "glowPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 },
-          "importance": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 }
+          "importance": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+          "flame": { "type": "boolean" }
         }
       }
     },

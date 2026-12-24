@@ -33,7 +33,7 @@ public class DungeonLinkTests
         int Tile(FeatureEdit x) => Features.TileOf(x, w.Config.CellMeters);
         var bored = graphs.Where(ObjectField.IsTunnel).Select(g => g.Tile).ToHashSet();
         var carved = edits.Where(x => !x.Link && x.CaveCarve).Select(Tile).ToHashSet();
-        var dark = CaveLight.Distances(edits, graphs);
+        var dark = CaveLight.Distances(edits, graphs, w.Objects, sites);
         int unlit = 0;
         for (int q = 0; q < edits.Length; q++)
             if (edits[q].Link && CaveLight.Lit(edits[q]) && !bored.Contains(Tile(edits[q])) && !carved.Contains(Tile(edits[q])))

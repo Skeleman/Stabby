@@ -3,8 +3,8 @@
   "lightBudget": { "shadowed": 2, "unshadowed": 12, "glow": 48 },
   "lights": [
     { "id": "point", "shadowedPixels": 432, "unshadowedPixels": 108, "glowPixels": 10.8, "importance": 1 },
-    { "id": "fire", "shadowedPixels": 324, "unshadowedPixels": 81, "glowPixels": 8.1, "importance": 1.6 },
-    { "id": "candle", "shadowedPixels": 648, "unshadowedPixels": 162, "glowPixels": 16.2, "importance": 0.5 },
+    { "id": "fire", "shadowedPixels": 324, "unshadowedPixels": 81, "glowPixels": 8.1, "importance": 1.6, "flame": true },
+    { "id": "candle", "shadowedPixels": 648, "unshadowedPixels": 162, "glowPixels": 16.2, "importance": 0.5, "flame": true },
     { "id": "cave-glow", "shadowedPixels": 1080, "unshadowedPixels": 140, "glowPixels": 12, "importance": 0.8 }
   ],
   "kinds": [

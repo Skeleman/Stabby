@@ -38,6 +38,7 @@ public class ObjectTests
         Assert.NotNull(pit.Light);
         Assert.Equal("fire", pit.Light.Category);
         Assert.NotNull(Objects.LightNamed("fire"));
+        Assert.True(Objects.LightNamed("fire").Flame && !Objects.LightNamed("cave-glow").Flame);
         Assert.True(pit.Light.Intensity > 0 && pit.Light.RangeM > 0 && pit.Light.Flicker is > 0 and <= 1 && pit.Light.FlickerHz > 0);
         Assert.Equal(Materials.Find("ember-core")!.Color, pit.Light.Color);
         Assert.Same(pit, Objects.EmitterFor(ObjectPart.FirePit));
@@ -60,6 +61,9 @@ public class ObjectTests
         Assert.Single(found);
         Assert.InRange(found[0].X, 90, 110);
         Assert.InRange(found[0].Y, 20, 22);
+        int house = Objects.Objects.FindIndex(o => o.Parts.Any(p => p.Shape == ObjectPart.House));
+        Assert.Equal(Shelter.Template(Objects.Objects[house], 0), Shelter.Template(Objects.Objects[house], 0, shapes.Roofs[house]));
+        Assert.Contains(shapes.Roofs[house], r => r != null && r[0].Valid);
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "fire", Importance = 1 });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
@@ -1010,6 +1014,7 @@ public class ObjectTests
             }
         Assert.Equal(bytes, Stored(read, bake));
         Assert.All(typeof(PartShape).GetFields().Where(f => f.FieldType.IsArray), f => Assert.Contains(parts, p => f.GetValue(new PartShape(p.part.Shape, p.key)) is Array { Length: > 0 }));
+        Assert.Contains(parts, p => new PartShape(p.part.Shape, p.key).Roof.Valid);
         SameShapes(bake, 0);
         SameShapes(null, parts.Count);
 

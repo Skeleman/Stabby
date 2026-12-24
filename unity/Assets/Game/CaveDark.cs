@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Stabby.World;
 using Unity.Burst;
 using Unity.Collections;
@@ -11,16 +12,16 @@ namespace Stabby.Game
 {
     public static class CaveDark
     {
-        public const float SkyReach = 1.4f, SkyFall = 0.7f, RoofDark = 0.8f, RoofDepthM = 16f;
+        public const float SkyReach = 1.4f, RoofDark = 0.8f, RoofDepthM = 16f;
 
         public static void Add(in FeatureEdit e, float2 light, float3 p, ref float inside, ref float lit)
         {
             float3 a = new float3(e.Ax, e.Ay, e.Az), ab = new float3(e.Bx, e.By, e.Bz) - a, ap = p - a;
             float ll = math.dot(ab, ab), t = ll > 0 ? math.saturate(math.dot(ap, ab) / ll) : 0;
-            float d = math.length(ap - t * ab) / e.R;
+            float d = (e.VaultCarve ? e.SlabGap(p.x, p.y, p.z) : math.length(ap - t * ab)) / e.R;
             if (d >= SkyReach) return;
             inside = math.max(inside, 1 - math.smoothstep(1f, SkyReach, d));
-            lit = math.max(lit, math.exp(-math.lerp(light.x, light.y, t) / (SkyFall * e.R)));
+            lit = math.max(lit, math.exp(-math.lerp(light.x, light.y, t) / CaveLight.Fall(e)));
         }
 
         public static float Of(float inside, float lit, float cover) => inside * math.smoothstep(0.5f, 3f, cover) * (1 - lit);
@@ -33,6 +34,31 @@ namespace Stabby.Game
         }
 
         public static float Below(in Roof r, float y) => y < r.Y - RoofDepthM ? 0 : 1 - math.smoothstep(r.Y + 0.4f, r.Y + 1.4f, y);
+
+        public static float At(EditGrid edits, BlobAssetReference<GroundData> light, float ground, List<Roof> roofs, float3 p)
+        {
+            ref var reach = ref light.Value.CaveLight;
+            var cell = edits.Cell(p.x, p.z);
+            float dark = 0, cover = ground - p.y, inside = 0, sky = 0;
+            bool covered = false, lit = false;
+            for (int k = 0; k < cell.N; k++)
+            {
+                ref var e = ref cell.Items[cell.Ids[cell.Start + k]];
+                lit |= CaveLight.Lit(e);
+                covered |= p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ;
+            }
+            if (covered && lit && cover > 0.5f)
+            {
+                for (int k = 0; k < cell.N; k++)
+                {
+                    int f = cell.Ids[cell.Start + k];
+                    if (CaveLight.Lit(cell.Items[f])) Add(cell.Items[f], reach[f], p, ref inside, ref sky);
+                }
+                dark = Of(inside, sky, cover);
+            }
+            for (int k = 0; k < roofs.Count; k++) dark = math.max(dark, Under(roofs[k], p.x, p.z) * Below(roofs[k], p.y));
+            return dark;
+        }
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]

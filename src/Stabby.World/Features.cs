@@ -20,6 +20,8 @@ namespace Stabby.World
 
         public readonly bool CaveCarve => Kind == Carve && IsCaveCarve(Shape);
 
+        public readonly bool VaultCarve => Kind == Carve && Shape == Vault;
+
         public readonly bool RoundsFar => Kind == Add && Shape == Boulder;
 
         public readonly bool Flanks => Kind == Add && W <= 0f && Shape != Spring && Shape != Butte && Shape != SeaStack && Shape != Cenote && Shape != SlotCanyon && Shape != Cliff && Shape != Slabs && Shape != Fall && Shape != Pad && Shape != Trail;
@@ -833,7 +835,7 @@ namespace Stabby.World
             return p + Flare * (1f - b * b) + D * band * (1f - b);
         }
 
-        uint Seed => (uint)(S * 16777216f) * 0x9E3779B1u + 0x632BE5ABu;
+        readonly uint Seed => (uint)(S * 16777216f) * 0x9E3779B1u + 0x632BE5ABu;
 
         public const float TrailPieceM = 8f, TrailDepthMin = 0.06f, TrailDepthMax = 0.2f, TrailCore = 0.55f, TrailWobbleM = 0.3f, TrailBandM = 1f;
 
@@ -856,7 +858,7 @@ namespace Stabby.World
             return depth * (1f - Smooth(T, W, lat));
         }
 
-        float Lump(float x, float y, float z)
+        readonly float Lump(float x, float y, float z)
         {
             float k = 1f / (Wave * (Shape == Arch ? F : R));
             uint seed = Seed;
@@ -1023,7 +1025,13 @@ namespace Stabby.World
             return dist < R;
         }
 
-        bool Slab(float x, float y, float z, out float dist)
+        public readonly float SlabGap(float x, float y, float z)
+        {
+            Slab(x, y, z, out float dist);
+            return dist;
+        }
+
+        readonly bool Slab(float x, float y, float z, out float dist)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
             float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
