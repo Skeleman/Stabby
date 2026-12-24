@@ -793,7 +793,7 @@ public class ObjectTests
         var (w, _, edits, _) = Mini.Isle.With("an arched stack", p => p.Edits.Any(e => e.Shape == FeatureEdit.SeaStack && e.P > 0f));
         int n = w.Config.Size, tall = 0, arches = 0;
         float cm = w.Config.CellMeters;
-        var ground = SurfaceDetail.GroundIds(w, edits, 0)[0];
+        var ground = SurfaceDetail.GroundIds(w, edits, 0)[0].Select(SurfaceDetail.GroundKind).ToArray();
         byte coatSand = w.Materials.Surface.CoatGround(w.Materials)[SurfaceDetail.Sand];
         foreach (var e in edits)
         {

@@ -118,6 +118,7 @@ public class BiomeBorderTests
         }
         Assert.Matches(new Regex(@"\(1\.0 / " + Regex.Escape(BiomeBorder.WarpWavelengthCells.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)) + @"\)"), hlsl);
         Assert.Contains("2 * offset * " + BiomeBorder.WarpCells.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture) + " *", hlsl);
+        Assert.Contains($"float cd = {SurfaceDetail.GroundWarpM:0} * cu.x;", hlsl);
     }
 
     [Fact]

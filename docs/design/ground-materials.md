@@ -19,10 +19,13 @@ The per-biome lists are now rules, not layers. Sections 1-3 describe the old
   on slope, height above water, forest, altitude and rest grade, jittered by
   the "ground" stream. The last passing rule wins, so content order is the
   priority. The index is a rank in `MaterialLibrary.GroundTable` (materials
-  with a `ground` profile, max 64); 255 means no material, so the biome coat
+  with a `ground` profile, max 63); 255 means no material, so the biome coat
   shows. It is stored in the chunk after the rest byte.
 - The forest texture alpha carries the index, with three 2x2-majority mips
-  built when the look loads.
+  built when the look loads. Each texel is a code: bits 0-5 the index (63 =
+  none), bit 6 the wander flag, set where a material with `warp` lies within
+  40 m (`SurfaceDetail.FlagWarp`). `TmGroundTaps` and `SurfaceDetail.GroundKind`
+  give back the index, 255 for none.
 - `TmGroundAt` (`BiomeField.hlsl`) loads the 4 nearest indices at the mip
   that fits the footprint. Each material scores its bilinear weight, plus
   shared 50/18/1 m noise, plus its profile `height`. The highest score wins
