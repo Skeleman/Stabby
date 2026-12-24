@@ -25,6 +25,7 @@ switch (args.FirstOrDefault())
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "grid": return GridTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Opt("map", "")), biomes, materials).ReadyToPlace(objects, caves));
     case "creatures": return CreaturesRun();
     case "town-map": return TownMapRun();
     case "known": return Known();
@@ -288,8 +289,8 @@ Checked Bake()
     long checkMs = sw.ElapsedMilliseconds;
     clock?.Stage("baked checks");
     sw.Restart();
-    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(sources));
-    File.WriteAllBytes(Path.Combine(outDir, MeshBake.FileName), meshBytes);
+    var meshPath = Path.Combine(outDir, MeshBake.FileName);
+    using (var s = File.Create(meshPath)) MeshBake.Write(s, MeshBake.CodeKey(sources), MeshBake.Build(MeshBake.Parts(objects), int.MaxValue), null);
     long meshMs = sw.ElapsedMilliseconds;
     clock?.Stage("object meshes");
     sw.Restart();
@@ -315,7 +316,7 @@ Checked Bake()
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
     clock?.Stage("compare");
     clock?.Print(Console.WriteLine);
-    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {new FileInfo(meshPath).Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
 }
 
 void Poi(GeneratedWorld w, string path, int scale)

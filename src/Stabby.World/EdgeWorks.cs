@@ -449,7 +449,7 @@ namespace Stabby.World
         ObjectInstance[][] ByChunk(List<ObjectInstance> all)
         {
             var lists = new List<ObjectInstance>[across * across];
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             foreach (var o in all)
             {
                 if (o.X < 0 || o.Z < 0 || o.X >= worldM || o.Z >= worldM) continue;
@@ -824,7 +824,7 @@ namespace Stabby.World
         public bool IsEdgeScree(in ObjectInstance o)
         {
             EdgeWorks();
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var bin = edgeScree[Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span))];
             if (bin == null) return false;
             foreach (var m in bin)

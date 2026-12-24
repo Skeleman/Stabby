@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 497;
+        public const int GeneratorVersion = 500;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -16,14 +16,22 @@ namespace Stabby.World
         public float CellMeters = MapMeters / 512;
         public static float CellMetersFor(int size) => MapMeters / size;
 
-        public const float ZoneMeters = 45f, ClimateMeters = 45f, LookMeters = 45f;
+        public const float ZoneMeters = 45f, ClimateMeters = 45f, LookMeters = 45f, ReferenceMeters = 11.25f;
         public static int StrideFor(float cellMeters, float meters, int least = 1) => Math.Max(least, (int)Math.Floor(meters / cellMeters + 0.5f));
         public int ZoneStride => StrideFor(CellMeters, ZoneMeters);
         public int ClimateStride => StrideFor(CellMeters, ClimateMeters);
         public int LookStride => StrideFor(CellMeters, LookMeters);
+        public static int ReferenceStrideFor(float cellMeters) => StrideFor(cellMeters, ReferenceMeters);
+        public int ReferenceStride => ReferenceStrideFor(CellMeters);
+        public float ReferenceCellMeters => CellMeters * ReferenceStride;
+        public const float ObjectTileMeters = 720f;
+        public const int ObjectTileLeast = 64;
+        public static int ObjectTileFor(float cellMeters) => StrideFor(cellMeters, ObjectTileMeters, ObjectTileLeast);
+        public int ObjectTile => ObjectTileFor(CellMeters);
         public NodeLayout ZoneLayout => new NodeLayout(Size, ZoneStride);
         public NodeLayout ClimateLayout => new NodeLayout(Size, ClimateStride);
         public NodeLayout LookLayout => new NodeLayout(Size, LookStride);
+        public NodeLayout ReferenceLayout => new NodeLayout(Size, ReferenceStride);
 
         public int Landmasses = 2;
         public float MainIslandRadius = 0.26f, SecondIslandScale = 0.71f;

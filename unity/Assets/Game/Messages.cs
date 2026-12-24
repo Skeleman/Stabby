@@ -173,9 +173,10 @@ namespace Stabby.Game
             root.CellMeters = c.CellMeters;
             root.Top = (n - 1) * c.CellMeters;
             var h = b.Allocate(ref root.Height, nn);
-            var a = b.Allocate(ref root.Amp, nn);
+            var a = b.Allocate(ref root.Amp, c.AmpCount);
             var o = b.Allocate(ref root.Offset, nn);
-            for (int i = 0; i < nn; i++) { h[i] = c.Height(i); a[i] = c.Amp(i); o[i] = c.Offset(i); }
+            for (int i = 0; i < nn; i++) { h[i] = c.Height(i); o[i] = c.Offset(i); }
+            for (int i = 0; i < c.AmpCount; i++) a[i] = c.Amp(i);
             var layer = b.Allocate(ref root.Layer, c.LayerCount);
             for (int k = 0; k < c.LayerCount; k++) layer[k] = c.LayerAt(k);
             var hard = b.Allocate(ref root.Hard, c.HardCount);
@@ -208,17 +209,18 @@ namespace Stabby.Game
             for (int k = 0; k < c.LakeCount; k++) lake[k] = c.LakeValue(k);
             var e = b.Allocate(ref root.Edits, edits.Length);
             for (int i = 0; i < edits.Length; i++) e[i] = edits[i];
-            EditGrid.Build(edits, n * c.CellMeters, out root.EditAcross, out var cellStart, out var cellItems);
-            var es = b.Allocate(ref root.EditStart, cellStart.Length);
-            for (int i = 0; i < cellStart.Length; i++) es[i] = cellStart[i];
-            var ei = b.Allocate(ref root.EditItems, cellItems.Length);
-            for (int i = 0; i < cellItems.Length; i++) ei[i] = cellItems[i];
+            var grid = new EditGrid(edits, n * c.CellMeters);
+            root.EditAcross = grid.Across;
+            var es = b.Allocate(ref root.EditStart, grid.Start.Length);
+            for (int i = 0; i < grid.Start.Length; i++) es[i] = grid.Start[i];
+            var ei = b.Allocate(ref root.EditItems, grid.Items.Length);
+            for (int i = 0; i < grid.Items.Length; i++) ei[i] = grid.Items[i];
             var dark = CaveLight.Distances(edits, g.Caves);
             var cl = b.Allocate(ref root.CaveLight, edits.Length);
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
-            return new GroundParts { Detail = detail, Edits = edits, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
+            return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
         }
 
         public static BlobAssetReference<GroundData> Create(EntityManager em, BlobAssetReference<GroundData> blob)
@@ -277,7 +279,7 @@ namespace Stabby.Game
     public sealed class GroundParts
     {
         public TerrainDetail Detail;
-        public FeatureEdit[] Edits;
+        public EditGrid Grid;
         public ObjectInstance[] Discoveries;
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
@@ -287,7 +289,9 @@ namespace Stabby.Game
         public ObjectField Live;
         public bool Rebuilt;
 
-        public ObjectField Objects(GeneratedWorld w, ObjectLibrary lib) => Live != null ? Live.Fresh(Edits, Discoveries) : new ObjectField(w, Detail, Edits, lib, Discoveries).Adopt(Field);
+        public FeatureEdit[] Edits => Grid.Edits;
+
+        public ObjectField Objects(GeneratedWorld w, ObjectLibrary lib) => Live != null ? Live.Fresh(Grid, Discoveries) : new ObjectField(w, Detail, Grid, lib, Discoveries, Stabby.Viewer.MapFile.MeshShapes(lib)).Adopt(Field);
         public BlobBuilder Blob;
 
         public void Release(GeneratedWorld w, BlobAssetReference<GroundData> ground)

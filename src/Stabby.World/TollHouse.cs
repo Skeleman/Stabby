@@ -145,7 +145,7 @@ namespace Stabby.World
                 }
                 var bins = new ObjectInstance[across * across][];
                 var cells = new HashSet<long>();
-                float span = WorldChunks.Size * cm;
+                float span = ChunkMeters;
                 foreach (var o in Concat(list, gates))
                 {
                     int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));

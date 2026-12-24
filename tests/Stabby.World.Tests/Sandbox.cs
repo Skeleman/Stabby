@@ -56,14 +56,14 @@ sealed class Sandbox
         return Ground((x, z) => BaseM + amplitudeM * (float)(Math.Sin(x * k) * Math.Cos(z * k * 0.7f)), biome, spanM: spanM, seed: seed);
     }
 
-    public static Sandbox Pond(float radiusM = 80f, float depthM = 4f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1)
+    public static Sandbox Pond(float radiusM = 80f, float depthM = 4f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, float cellMeters = CellMeters)
     {
         float mid = spanM * 0.5f;
         return Ground((x, z) =>
         {
             float d = (float)Math.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) / radiusM;
             return BaseM - depthM * Math.Max(0f, 1f - d * d);
-        }, biome, spanM: spanM, seed: seed);
+        }, biome, spanM: spanM, cellMeters: cellMeters, seed: seed);
     }
 
     public static Sandbox FedPond(float rainMm = 2e4f, string biome = "temperate-forest", ulong seed = 1)
@@ -103,7 +103,7 @@ sealed class Sandbox
         return box;
     }
 
-    public static Sandbox Ridge(ulong seed = 1)
+    public static Sandbox Ridge(ulong seed = 1, float cellMeters = CellMeters)
     {
         const float mid = RidgeSpanM * 0.5f, rise = 50f, top = 10f, foot = 60f, side = 500f, pond = 90f, radius = 80f, depth = 4f, off = 240f;
         var caves = ContentLoader.LoadCaves(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
@@ -112,8 +112,8 @@ sealed class Sandbox
         {
             float px = MathF.Min(x, RidgeSpanM - x) - pond, pz = z - (mid - off), d = (px * px + pz * pz) / (radius * radius);
             return BaseM + rise * (1f - Grid.Smoothstep(top, foot, MathF.Abs(x - mid))) - depth * MathF.Max(0f, 1f - d);
-        }, "temperate-forest", (x, z) => z < CellMeters && MathF.Min(x, RidgeSpanM - x) < CellMeters, spanM: RidgeSpanM, seed: seed, caves: caves);
-        foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / CellMeters, Y = mid / CellMeters });
+        }, "temperate-forest", (x, z) => z < CellMeters && MathF.Min(x, RidgeSpanM - x) < CellMeters, spanM: RidgeSpanM, cellMeters: cellMeters, seed: seed, caves: caves);
+        foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / cellMeters, Y = mid / cellMeters });
         return box;
     }
 
@@ -185,10 +185,10 @@ sealed class Sandbox
         }, biome, (x, z) => Edge(x, z) < cellMeters, rainMm, spanM, cellMeters, seed, seaTempC, regions, terrainOnly, caves);
     }
 
-    public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, bool terrainOnly = false)
+    public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, bool terrainOnly = false, float cellMeters = CellMeters)
     {
         float mid = spanM * 0.5f;
-        return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < CellMeters, rainMm, spanM, seed: seed, terrainOnly: terrainOnly);
+        return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < CellMeters, rainMm, spanM, cellMeters, seed, terrainOnly: terrainOnly);
     }
 
     public const float CliffX = 60f, FootM = 20f, PlateauM = 220f;
