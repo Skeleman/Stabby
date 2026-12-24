@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Stabby.World;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -78,11 +79,10 @@ namespace Stabby.Game
                     verifyStats[TerrainNodesJob.Levels + l]++;
                     verifyStats[TerrainNodesJob.Vertices] += nd.Vertices;
                     int mask = StitchMask(key, l);
-                    bool thin = Fine(key, l);
-                    float e = thin ? TerrainTree.Step(0) / job.Allowed : l < TerrainTree.Root ? TerrainTree.Step(l + 1) / job.Allowed : 0;
+                    float e = l < TerrainTree.Root ? TerrainTree.Step(l + 1) / job.Allowed : 0;
                     if (mask != nd.Stitch || e != nd.MorphEnd)
                     {
-                        var value = new float4(mask, TerrainNodesJob.MorphStart * e, e, thin ? TerrainTree.FineStep : TerrainTree.Step(l));
+                        var value = new float4(mask, TerrainNodesJob.MorphStart * e, e, TerrainTree.Step(l));
                         verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Entity, Kind = 1, Value = value }));
                         verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Caster, Kind = 1, Value = value }));
                         (stitch, end) = (mask, e);
@@ -117,7 +117,7 @@ namespace Stabby.Game
             if (!evicts.SetEquals(verifyEvicts)) Miss($"evicts job {evicts.Count} old {verifyEvicts.Count}");
             foreach (int s in new[] { TerrainNodesJob.Sunk, TerrainNodesJob.Vertices, TerrainNodesJob.Casting, TerrainNodesJob.CastVertices, TerrainNodesJob.Shadows })
                 if (nodeStats[s] != verifyStats[s]) Miss($"stat {s} job {nodeStats[s]} old {verifyStats[s]}");
-            for (int l = 0; l < TerrainTree.Levels; l++)
+            for (int l = -1; l < TerrainTree.Levels; l++)
                 if (nodeStats[TerrainNodesJob.Levels + l] != verifyStats[TerrainNodesJob.Levels + l]) Miss($"level {l}");
             var hidden = new HashSet<Entity>();
             foreach (int key in verifyEvicts) { var nd = nodes[key]; hidden.Add(nd.Entity); hidden.Add(nd.Caster); }
@@ -142,27 +142,21 @@ namespace Stabby.Game
             GameStatus.Lines["terrain~verify"] = $"terrain nodes job verify: {verifyFrames} frames, {verifyKeys} node checks, {verifyWriteCount} writes, {verifyMismatches} mismatches{verifyFirst}";
         }
 
-        bool FineAt(float x, float z)
-        {
-            int k = tree.At(x, z, 0);
-            return k >= 0 && fine.Contains(k);
-        }
-
         bool InTree(int key)
         {
             int parent = tree.Parent(key);
             return parent < 0 || split.Contains(parent);
         }
 
-        int DrawnLevel(float x, float z)
+        int DrawnLevel(float x, float z, int none)
         {
-            for (int l = TerrainTree.Root; l >= 0; l--)
+            for (int l = TerrainTree.Root; l >= -1; l--)
             {
                 int key = tree.At(x, z, l);
-                if (key < 0) return -1;
+                if (key < 0) return none;
                 if (verifyDrawn.Contains(key)) return l;
             }
-            return -1;
+            return none;
         }
 
         int StitchMask(int key, int l)
@@ -171,27 +165,23 @@ namespace Stabby.Game
             float s = TerrainTree.Size(l), x0 = c.x * s, z0 = c.y * s, x1 = x0 + s, z1 = z0 + s, o = 0.5f;
             float xa = x0 + 0.25f * s, xb = x0 + 0.75f * s, za = z0 + 0.25f * s, zb = z0 + 0.75f * s;
             int mask = 0;
-            bool thin = Fine(key, l);
-            mask |= Edge(x0 - o, za, x0 - o, zb, l, 1, thin);
-            mask |= Edge(x1 + o, za, x1 + o, zb, l, 2, thin);
-            mask |= Edge(xa, z0 - o, xb, z0 - o, l, 4, thin);
-            mask |= Edge(xa, z1 + o, xb, z1 + o, l, 8, thin);
+            mask |= Edge(x0 - o, za, x0 - o, zb, l, 1);
+            mask |= Edge(x1 + o, za, x1 + o, zb, l, 2);
+            mask |= Edge(xa, z0 - o, xb, z0 - o, l, 4);
+            mask |= Edge(xa, z1 + o, xb, z1 + o, l, 8);
             for (int q = 0; q < 4; q++)
             {
                 float xo = (q & 1) == 0 ? x0 - o : x1 + o, xi = (q & 1) == 0 ? x0 + o : x1 - o;
                 float zo = (q & 2) == 0 ? z0 - o : z1 + o, zi = (q & 2) == 0 ? z0 + o : z1 - o;
-                mask |= Edge(xo, zi, xi, zo, l, 16 << q, thin) | Edge(xo, zo, xo, zo, l, 16 << q, thin);
+                mask |= Edge(xo, zi, xi, zo, l, 16 << q) | Edge(xo, zo, xo, zo, l, 16 << q);
             }
             return mask;
         }
 
-        int Edge(float xa, float za, float xb, float zb, int l, int bit, bool thin)
+        int Edge(float xa, float za, float xb, float zb, int l, int bit)
         {
-            int a = DrawnLevel(xa, za), b = DrawnLevel(xb, zb), mask = 0;
-            bool fa = a == 0 && FineAt(xa, za), fb = b == 0 && FineAt(xb, zb);
-            if (a > l || b > l || thin && (a == 0 && !fa || b == 0 && !fb)) mask |= bit;
-            if ((a >= 0 && a < l) || (b >= 0 && b < l) || l == 0 && !thin && (fa || fb)) mask |= bit << 8;
-            return mask;
+            int a = DrawnLevel(xa, za, l), b = DrawnLevel(xb, zb, l);
+            return (a > l || b > l ? bit : 0) | (a < l || b < l ? bit << 8 : 0);
         }
 
         bool Resolved(MinMaxAABB nb, float3 eye, bool was)
@@ -211,6 +201,59 @@ namespace Stabby.Game
                 if (math.length(math.max(0, math.max(nb.Min + shift - eye, eye - nb.Max - shift))) < reach) return true;
             }
             return false;
+        }
+
+        public static string CheckLevels()
+        {
+            const int side = 1 << TerrainTree.Root, from = 116, to = 140;
+            var dim = new NativeArray<int>(TerrainTree.Levels, Allocator.Temp);
+            var offset = new NativeArray<int>(TerrainTree.Levels + 1, Allocator.Temp);
+            for (int l = 0; l < TerrainTree.Levels; l++)
+            {
+                dim[l] = side >> l;
+                offset[l + 1] = offset[l] + dim[l] * dim[l];
+            }
+            var marks = new NativeHashSet<int>(1024, Allocator.Temp);
+            var planes = new NativeArray<float4>(1, Allocator.Temp);
+            var flat = new TerrainTree { Offset = offset, Dim = dim, Range = new NativeArray<float2>(offset[TerrainTree.Levels], Allocator.Temp), Fine = marks, Top = side * TerrainTree.Size(0), Deep = -1 };
+            float allowed = new TerrainViewDef().Allowed(Detail.ReferencePixelsPerMetre, 1), reach = TerrainTree.Step(0) / allowed, size = TerrainTree.Size(0), mid = side / 2 * size;
+            float3 far = new float3(from * size - 1.2f * reach, 2, mid), near = new float3(mid + 8, 2, mid - 16);
+            int[] Levels(float3 eye)
+            {
+                planes[0] = new float4(1, 0, 0, -eye.x);
+                var leaves = new NativeList<TerrainLeaf>(4096, Allocator.Temp);
+                new TerrainSelectJob { Tree = flat, Split = new NativeHashSet<int>(4096, Allocator.Temp), Leaves = leaves, Eye = eye, Allowed = allowed, Planes = planes }.Execute();
+                var map = new int[side * side];
+                foreach (var leaf in leaves)
+                {
+                    int l = flat.Level(leaf.Key), n = 1 << math.max(l, 0);
+                    var c = flat.Cell(leaf.Key, l) * n;
+                    for (int k = 0; k < n * n; k++) map[(c.y + k / n) * side + c.x + k % n] = l;
+                }
+                return map;
+            }
+            var unmarked = Levels(far);
+            for (int z = from; z < to; z++)
+                for (int x = from; x < to; x++) marks.Add(flat.Key(0, x, z));
+            foreach (var eye in new[] { far, near })
+            {
+                var map = Levels(eye);
+                string at = eye.x == far.x ? "far eye" : "near eye";
+                for (int k = 0; k < map.Length; k++)
+                {
+                    int x = k % side, z = k / side;
+                    bool fine = marks.Contains(k) && flat.Distance(k, eye) < reach;
+                    if (fine != map[k] < 0) return $"{at}: node {x},{z} at level {map[k]}";
+                    if (eye.x == far.x && map[k] != unmarked[k]) return $"{at}: a mark moves node {x},{z} from level {unmarked[k]} to {map[k]}";
+                    for (int q = 0; q < 4; q++)
+                    {
+                        int nx = x + (q < 3 ? q - 1 : 1), nz = z + (q < 3 ? 1 : 0);
+                        if (nx < 0 || nx >= side || nz >= side) continue;
+                        if (math.abs(map[k] - map[nz * side + nx]) > 1) return $"{at}: node {x},{z} at level {map[k]} beside {nx},{nz} at level {map[nz * side + nx]}";
+                    }
+                }
+            }
+            return null;
         }
     }
 }
