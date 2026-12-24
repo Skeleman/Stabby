@@ -68,6 +68,8 @@ namespace Stabby.World
 
         public static List<string> Run(GeneratedWorld w, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads) => Run(w, null, null, null, null, edits, caves, sites, roads, null, null);
 
+        public static List<string> Run(GeneratedWorld w, Action<string> enter, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads) => Run(w, null, enter, null, null, edits, caves, sites, roads, null, null);
+
         public static bool Places(ICollection<string> groups, bool creatures) => Places(g => groups == null || groups.Contains(g), creatures);
 
         static bool Places(Func<string, bool> has, bool creatures) => has("surface") || has("meshing") || has("work") || has("caves") || has("sites") || has("roads") || has("objects") || (creatures && has("creatures"));

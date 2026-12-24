@@ -94,7 +94,11 @@ namespace Stabby.World
                     for (int q = 0; q < v.Length; q++) v[q] = r.NextFloat();
                     int cell = cells[Math.Min(cells.Count - 1, (int)(v[0] * cells.Count))];
                     var b = Shape((cell % n + v[1] - 0.5f) * cm, (cell / n + v[11] - 0.5f) * cm, v, MinRoM, MaxRoM);
-                    if (!Site(c, s, sea, h, open, b, CoastPadM) || !StaysOpen(c, s, sea, h, coned, weather, biomes, b)) continue;
+                    if (!Site(c, s, sea, h, open, b, CoastPadM)) continue;
+                    Fallbacks.Enter("volcanoes stay open");
+                    bool stays = StaysOpen(c, s, sea, h, coned, weather, biomes, b);
+                    Fallbacks.Leave("volcanoes stay open");
+                    if (!stays) continue;
                     s.Volcanoes.Add(b);
                     break;
                 }

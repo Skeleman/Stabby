@@ -26,6 +26,7 @@ namespace Stabby.World
             var list = new List<float>();
             var wet = Biomes.Mask(w, Biomes.BogPool);
             if (w.Biome == null || !Biomes.Any(wet)) return list.ToArray();
+            Fallbacks.Enter("lazy/bogs");
             var keep = SoftKeep();
             ulong stream = Rng.Stream(w.Config.Seed, "bog-pools").NextU64();
             int cells = (int)Math.Ceiling(worldM / BogCellM);
@@ -42,6 +43,7 @@ namespace Stabby.World
                         BogAt(x, z, r, depth, wet, keep, list);
                     }
                 }
+            Fallbacks.Leave("lazy/bogs", list.Count / BogStride);
             return list.ToArray();
         }
 

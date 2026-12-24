@@ -60,6 +60,7 @@ namespace Stabby.World
         {
             var list = new List<float>();
             if (w.Materials == null || w.Biome == null) return list.ToArray();
+            Fallbacks.Enter("lazy/quicksand");
             var keep = SoftKeep();
             var bogs = BogPools();
             for (int k = 0; k < bogs.Length; k += BogStride) { keep.Add(bogs[k]); keep.Add(bogs[k + 1]); keep.Add(BogReach(bogs[k + 2], bogs[k + 3], bogs[k + 5] + BogHeadM)); }
@@ -92,6 +93,7 @@ namespace Stabby.World
             Workers.For(0, fits.Length, t => fits[t] = DampAt(tries[4 * t], tries[4 * t + 1]) && SandRing(tries[4 * t], tries[4 * t + 1], tries[4 * t + 2]));
             for (int t = 0; t < fits.Length; t++)
                 if (fits[t]) SoftAt(QuicksandPool, tries[4 * t], tries[4 * t + 1], tries[4 * t + 2], tries[4 * t + 3], c => true, QuicksandRiverM, QuicksandSteadyM, QuicksandDipM, true, keep, list);
+            Fallbacks.Leave("lazy/quicksand", list.Count / BogStride);
             return list.ToArray();
         }
 

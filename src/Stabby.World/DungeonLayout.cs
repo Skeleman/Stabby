@@ -50,6 +50,7 @@ namespace Stabby.World
             int target = rng.Range(DungeonRoomsMin, DungeonRoomsMax);
             for (int t = 0; t < DungeonTries && ri.Count < target; t++)
             {
+                Fallbacks.Add(Fallbacks.DungeonDraws);
                 int r = rng.Range(0, ri.Count), d = rng.Range(0, 4), len = rng.Range(1, 4);
                 if ((open[r] & (1 << d)) != 0) continue;
                 int dx = RoomDx[d], dz = RoomDz[d], ni = ri[r] + (len + 3) * dx, nj = rj[r] + (len + 3) * dz;
@@ -70,6 +71,8 @@ namespace Stabby.World
                 open[r] |= 1 << d;
                 ri.Add(ni); rj.Add(nj); open.Add(1 << ((d + 2) & 3));
             }
+            Fallbacks.Add(Fallbacks.DungeonTries, ri.Count < target);
+            Fallbacks.Add(Fallbacks.DungeonRooms, ri.Count);
             for (int r = 0; r < ri.Count; r++)
                 for (int d = 0; d < 4; d++)
                 {

@@ -268,6 +268,7 @@ namespace Stabby.World
 
         ObjectField(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, bool natural)
         {
+            Fallbacks.Enter("field");
             this.natural = natural;
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
@@ -294,13 +295,19 @@ namespace Stabby.World
             oasisStream = Rng.Stream(w.Config.Seed, "objects-oasis").NextU64();
             cenoteStream = Rng.Stream(w.Config.Seed, "objects-cenote").NextU64();
             stepStream = Rng.Stream(w.Config.Seed, "objects-grade-step").NextU64();
+            Fallbacks.Enter("field/cave carves");
             caveCarves = CaveCarves(solid);
+            Fallbacks.Leave("field/cave carves", caveCarves.Length);
+            Fallbacks.Enter("field/cave lights");
             caveLights = PlanCaveLights(w, this.edits, Rng.Stream(w.Config.Seed, "objects-cave-lights").NextU64());
+            Fallbacks.Leave("field/cave lights");
             contrast = w.Config.StrataContrast > 0 ? w.Config.StrataContrast : 1f;
             int defs = lib.Objects.Count, biomes = w.BiomeIds == null ? 0 : w.BiomeIds.Length;
             keyOf = new int[defs];
             for (int d = 0; d < defs; d++) keyOf[d] = lib.Objects[d].Key;
+            Fallbacks.Enter("field/part shapes");
             shapes = PartShapes.Of(lib);
+            Fallbacks.Leave("field/part shapes");
             seats = new float[defs][];
             rooted = new bool[defs];
             canopy = new bool[defs];
@@ -314,6 +321,7 @@ namespace Stabby.World
             grows = new bool[defs];
             key = new ulong[defs];
             chainHead = new int[defs];
+            Fallbacks.Enter("field/def tables");
             for (int d = 0; d < defs; d++)
             {
                 var def = lib.Objects[d];
@@ -346,15 +354,29 @@ namespace Stabby.World
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
             }
+            Fallbacks.Leave("field/def tables", defs);
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(WorldChunks.Size * cm / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
             fineHeld = new int[across * across];
+            Fallbacks.Enter("field/bank index");
             BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
+            Fallbacks.Leave("field/bank index");
+            Fallbacks.Enter("field/edit grid");
             EditBins = new EditGrid(edits ?? Array.Empty<FeatureEdit>(), worldM);
+            Fallbacks.Leave("field/edit grid");
+            Fallbacks.Enter("field/river grid");
             Rivers = new RiverGrid(w.Water, cm, worldM);
+            Fallbacks.Leave("field/river grid");
+            Fallbacks.Enter("field/cave lights");
             caveLit = ResolveCaveLights(out caveLitCells, out caveLitReach);
+            Fallbacks.Leave("field/cave lights");
+            Fallbacks.Enter("field/towns init");
             InitTowns();
+            Fallbacks.Leave("field/towns init");
+            Fallbacks.Enter("field/sites init");
             InitSites();
+            Fallbacks.Leave("field/sites init");
+            Fallbacks.Leave("field");
         }
 
         static bool Bulk(in FeatureEdit f) => f.Shape != FeatureEdit.Pad && f.Shape != FeatureEdit.Trail;
@@ -653,7 +675,9 @@ namespace Stabby.World
             if (onlyDef >= 0)
             {
                 int h = 0;
+                Fallbacks.Begin(Fallbacks.BakeKinds + onlyDef);
                 PlaceDef(onlyDef, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref h);
+                Fallbacks.End(Fallbacks.BakeKinds + onlyDef);
                 return;
             }
             if (spread)
@@ -664,7 +688,9 @@ namespace Stabby.World
                 {
                     var own = new List<ObjectInstance>();
                     int h = 0;
+                    Fallbacks.Begin(Fallbacks.BakeKinds + d);
                     PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, own, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref h);
+                    Fallbacks.End(Fallbacks.BakeKinds + d);
                     parts[d] = own;
                     made[d] = h;
                 });
@@ -677,7 +703,12 @@ namespace Stabby.World
                 }
             }
             int heads = 0;
-            for (int d = 0; d < lib.Objects.Count; d++) PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref heads);
+            for (int d = 0; d < lib.Objects.Count; d++)
+            {
+                Fallbacks.Begin(Fallbacks.BakeKinds + d);
+                PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref heads);
+                Fallbacks.End(Fallbacks.BakeKinds + d);
+            }
         }
 
         void PlaceDef(int d, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, SiteIndex near, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly, bool builtOnly, int stageDef, bool nearRoads, int part, int sub, ref int heads)

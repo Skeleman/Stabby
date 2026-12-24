@@ -324,11 +324,15 @@ namespace Stabby.World
             float s = Features.LatticeStepM, foot = footprint[d];
             var seenX = caveSeenX ?? (caveSeenX = new List<float>());
             var seenZ = caveSeenZ ?? (caveSeenZ = new List<float>());
+            Fallbacks.Add(Fallbacks.CaveEmits);
+            Fallbacks.Add(Fallbacks.CaveScanned, caveCarves.Length);
+            Fallbacks.Begin(Fallbacks.CaveTicks);
             foreach (int e in caveCarves)
             {
                 var c = solid[e];
                 if (c.Shape == FeatureEdit.Mine || (c.Link && kind != CaveStalactite && kind != CaveRubble)) continue;
                 if (c.MaxX < x0 || c.MinX >= x0 + sx || c.MaxZ < z0 || c.MinZ >= z0 + sz) continue;
+                Fallbacks.Add(Fallbacks.CaveKept);
                 if (pl.CaveIce ? !c.Ice : c.Ice && (kind == CaveStalactite || kind == CaveStalagmite)) continue;
                 if (c.Obsidian && Dripstone(kind)) continue;
                 float ex = c.Bx - c.Ax, ez = c.Bz - c.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -417,6 +421,7 @@ namespace Stabby.World
                     }
                 }
             }
+            Fallbacks.End(Fallbacks.CaveTicks);
         }
 
         static bool Loose(int kind) => kind == CaveRubble || kind == CaveStalagmite;
