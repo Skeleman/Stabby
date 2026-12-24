@@ -147,10 +147,18 @@ public class ErosionClimateTests
                     carried += flux[i];
                     if (before[i] == h[i]) continue;
                     cut += (before[i] - h[i]) * Cell * Cell;
-                    float foot = h[ax >= az ? i + sx : i + sz * n];
-                    foot += Math.Min(ax, az) / far * (h[i + sz * n + sx] - foot);
+                    float skew = Math.Min(ax, az) / far, sum = 0, all = 0, off = float.MaxValue;
+                    for (int part = 0; part < 2; part++)
+                        for (int o = -1; o <= 2; o++)
+                        {
+                            float w = 1.5f - Math.Abs(o - skew);
+                            if (w <= 0 || (o < 0 || o >= skew + 1) != (part == 1)) continue;
+                            sum += w * (h[ax >= az ? i + sx + o * sz * n : i + sz * n + o * sx] + grade * Cell * (far + o * Math.Min(ax, az)));
+                            all += w;
+                            if (part == 1 || o == 1 || skew == 0) off = Math.Min(off, Math.Abs(h[i] - sum / all));
+                        }
                     under = Math.Max(under, low + grade * Cell * ((at % n - i % n) * dipX + (at / n - i / n) * dipZ) - h[i]);
-                    rest = Math.Max(rest, Math.Abs(h[i] - foot - grade * Cell / far));
+                    rest = Math.Max(rest, off);
                 }
                 string hill = $"hill facing {fx:F2},{fz:F2} on joints dipping {dipX:F2},{dipZ:F2} at grade {grade:F2}: {cut:F0} m3 cut, {carried:F0} carried" + (faces ? $", at most {under:F2} m under the joint plane through the hill's foot and at most {rest:F3} m off the joint grade above the ground down the dip" : "");
                 Assert.True(sunk == 0 && Math.Abs(cut - carried) <= 1e-4 * cut, hill);

@@ -9,7 +9,7 @@ namespace Stabby.World
         public const float StreamM2 = 4e4f;
         const float MinDropM = 6f, ScanM = 4f, SoftFaceM = 12f, MinWidthM = 25f;
         public const float StandHi = 3f, TopSlender = 0.4f, TopLedge = 0.35f;
-        const float StandLo = 1.4f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, JointPull = 0.7f, TopShare = 0.65f, RigidHold = 0.2f, DrainGrade = 0.03f, PlaneLo = 1.3f, PlaneHi = 1.45f, CrackLean = 0.4f, OffAxis = 1.0823922f;
+        const float StandLo = 1.4f, JointLo = 0.4f, JointHi = 1f, BedGrade = 0.3f, SeatLoss = 0.4f, JointPull = 0.7f, TopShare = 0.65f, RigidHold = 0.2f, DrainGrade = 0.03f, PlaneLo = 1.3f, PlaneHi = 1.45f, CrackLean = 0.4f, OffAxis = 1.0823922f, RestWide = 1.5f;
         const float PileHeightShare = 0.35f;
         const int ScanMax = 48;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
@@ -609,7 +609,7 @@ namespace Stabby.World
             Fall(h, i, ref fallX, ref fallY);
             Fall(h, j, ref fallX, ref fallY);
             grade = rock.JointSlide(i, mid, fallX, fallY, out dipX, out dipY);
-            return grade > 0 && h[i] > Rest(h, i, grade, dipX, dipY, out _, out _) + 0.01f;
+            return grade > 0 && h[i] > Rest(h, i, grade, dipX, dipY, stackalloc int[4]) + 0.01f;
         }
 
         void Fall(float[] h, int i, ref float fallX, ref float fallY)
@@ -676,13 +676,15 @@ namespace Stabby.World
             float least = low + Erosion.MinLandHeight;
             bool slide = dipX != 0 || dipY != 0;
             double sum = 0;
+            Span<int> under = stackalloc int[4];
             open.Push(i);
             while (open.Count > 0)
             {
-                int k = open.Pop(), x = k % n, y = k / n, p = k, q = k;
+                int k = open.Pop(), x = k % n, y = k / n;
+                under.Fill(k);
                 if (sea[k] || h[k] <= least + 0.01f) continue;
                 bool met = stamp[k] > mark;
-                float to = !slide ? Math.Max(least, Line(k, grade)) : label[k] == label[i] ? Math.Max(least, Rest(h, k, grade, dipX, dipY, out p, out q)) : h[k];
+                float to = !slide ? Math.Max(least, Line(k, grade)) : label[k] == label[i] ? Math.Max(least, Rest(h, k, grade, dipX, dipY, under)) : h[k];
                 stamp[k] = mark + 1;
                 bool rests = h[k] <= to + 0.01f;
                 if (!met && (k != i || !rests)) bared.Add((0, k));
@@ -690,8 +692,7 @@ namespace Stabby.World
                 if (slide && !met)
                 {
                     open.Push(k);
-                    open.Push(p);
-                    open.Push(q);
+                    foreach (int q in under) if (q != k) open.Push(q);
                     continue;
                 }
                 sum += h[k] - to;
@@ -706,17 +707,28 @@ namespace Stabby.World
             return sum;
         }
 
-        float Rest(float[] h, int k, float grade, float dipX, float dipY, out int p, out int q)
+        float Rest(float[] h, int k, float grade, float dipX, float dipY, Span<int> at)
         {
             int x = k % n, y = k / n, sx = dipX > 0 ? 1 : -1, sy = dipY > 0 ? 1 : -1;
-            float ax = Math.Abs(dipX), ay = Math.Abs(dipY), far = Math.Max(ax, ay), side = Math.Min(ax, ay) / far;
-            int px = ax >= ay ? x + sx : x, py = ax >= ay ? y : y + sy, qx = x + sx, qy = y + sy;
-            p = q = k;
-            if (px < 0 || py < 0 || px >= n || py >= n || side > 0 && (qx < 0 || qy < 0 || qx >= n || qy >= n)) return h[k];
-            p = q = py * n + px;
-            float foot = Level(h, p);
-            if (side > 0) foot += side * (Level(h, q = qy * n + qx) - foot);
-            return foot + grade * c.CellMeters / far;
+            float ax = Math.Abs(dipX), ay = Math.Abs(dipY), far = Math.Max(ax, ay), near = Math.Min(ax, ay), side = near / far, sum = 0, all = 0;
+            at.Fill(k);
+            for (int o = -1; o <= 2; o++)
+            {
+                float w = RestWide - Math.Abs(o - side);
+                if (w <= 0) continue;
+                int qx = ax >= ay ? x + sx : x + o * sx, qy = ax >= ay ? y + o * sy : y + sy, q = qy * n + qx;
+                bool beside = o < 0 || o >= side + 1;
+                if (qx < 0 || qy < 0 || qx >= n || qy >= n)
+                {
+                    if (beside) continue;
+                    return h[k];
+                }
+                if (beside && label[q] != label[k]) continue;
+                at[o + 1] = q;
+                sum += w * (Level(h, q) + grade * c.CellMeters * (far + o * near));
+                all += w;
+            }
+            return sum / all;
         }
 
         float Take(int b, float[] plucked)
