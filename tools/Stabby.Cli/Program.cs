@@ -25,6 +25,7 @@ switch (args.FirstOrDefault())
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "creatures": return CreaturesRun();
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
@@ -134,6 +135,14 @@ int LedgerRun()
     File.WriteAllLines(Path.Combine(dir, "ledger.txt"), lines);
     Console.WriteLine($"-> {dir}");
     return 0;
+}
+
+int CreaturesRun()
+{
+    int bad = 0;
+    foreach (string map in Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", "2048")}.stabbymap").Split(','))
+        bad += CreatureCost.Run(map, biomes, materials, objects, caves, creatures, Console.WriteLine);
+    return bad;
 }
 
 int GeologyRun()

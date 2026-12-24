@@ -102,7 +102,8 @@ namespace Stabby.Game.Editor
             var lib = Stabby.Viewer.ContentFiles.Creatures(Stabby.Viewer.ContentFiles.Biomes());
             int deer = lib.Bodies.FindIndex(b => b.Id == "deer");
             for (int k = 0; k < 3600 && CreatureBuildSystem.Count == 0; k++) yield return null;
-            var planRef = PlanOf(sem);
+            for (var w = WholePlan(); w.MoveNext();) yield return null;
+            var planRef = CreaturePlanSystem.Ready ? PlanOf(sem) : default;
             if (!planRef.IsCreated || !FirstPlayer(sem, out float2 from) || !PlanYoung(planRef, deer, from, server.Time.ElapsedTime, out int young, out int herd))
             {
                 GameStatus.Lines["~young"] = $"young: no planned deer young (deer body {deer})";

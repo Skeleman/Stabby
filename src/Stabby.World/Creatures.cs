@@ -488,8 +488,16 @@ namespace Stabby.World
     public struct WorldWet : IWetCells, IHerdGround
     {
         public GeneratedWorld World;
+        public int Read;
 
-        public bool WetCell(int cell) => CreaturePlan.Wet(World, cell);
+        public bool WetCell(int cell)
+        {
+            Count(ref Read);
+            return CreaturePlan.Wet(World, cell);
+        }
+
+        [System.Diagnostics.Conditional("STABBY_COUNTERS")]
+        static void Count(ref int read) => read++;
 
         public bool Blocked(float x, float z) => HerdMind.OffMap(World.Config.Size, World.Config.CellMeters, x, z, out int c) || CreaturePlan.Wet(World, c);
 
@@ -498,7 +506,8 @@ namespace Stabby.World
 
     public static class CreaturePlan
     {
-        public const int SiteCells = 16, Tries = 16, MaxHerd = 16, MaxBodies = 16;
+        public const int Tries = 16, MaxHerd = 16, MaxBodies = 16;
+        public const float SiteM = 180f, StepM = 11.25f;
         public const float HerdSpread = 4f, EdgeM = 4f, RiverCost = 30f;
         public const int PoolStride = 4;
         public const float PoolStandM = 0.75f, PoolRiseM = 1.5f, PoolDipM = 0.3f;
@@ -511,7 +520,19 @@ namespace Stabby.World
 
         public static float DespawnReach(CreatureDef def) => SpawnReach(def) / (1f - Detail.Hysteresis);
 
-        public static int SitesAcross(int size) => (size + SiteCells - 1) / SiteCells;
+        public static int Step(float cellMeters) => WorldConfig.StrideFor(cellMeters, StepM);
+
+        public static int SiteCells(float cellMeters)
+        {
+            int step = Step(cellMeters);
+            return step * WorldConfig.StrideFor(cellMeters * step, SiteM);
+        }
+
+        public static int SitesAcross(int size, float cellMeters)
+        {
+            int span = SiteCells(cellMeters);
+            return (size + span - 1) / span;
+        }
 
         public static int SiteOf(int id) => id >> 8;
 
@@ -568,19 +589,31 @@ namespace Stabby.World
 
         public static List<CreatureSpawn> Build<T>(GeneratedWorld w, T cells, CreatureLibrary lib, float[] pools, out DrinkSpotList drinks) where T : struct, INearCells
         {
-            var list = new List<CreatureSpawn>();
             ulong root = Root(w);
-            int across = SitesAcross(w.Config.Size);
-            drinks = Drinks(w, cells, lib, pools);
-            for (int s = 0; s < across * across; s++) Site(w, cells, lib, root, s, drinks, list);
+            int across = SitesAcross(w.Config.Size, w.Config.CellMeters);
+            var held = Drinks(w, cells, lib, pools);
+            var rows = new List<CreatureSpawn>[across * across];
+            Workers.For(0, rows.Length, site => rows[site] = Rows(w, cells, lib, root, site, held));
+            var list = new List<CreatureSpawn>();
+            foreach (var row in rows) list.AddRange(row);
+            drinks = held;
             return list;
         }
 
-        public static void Site<T>(GeneratedWorld w, T cells, CreatureLibrary lib, ulong root, int site, DrinkSpotList drinks, List<CreatureSpawn> list) where T : struct, INearCells
+        static List<CreatureSpawn> Rows<T>(GeneratedWorld w, T cells, CreatureLibrary lib, ulong root, int site, DrinkSpotList drinks) where T : struct, INearCells
         {
-            int n = w.Config.Size, across = SitesAcross(n);
-            int sx = site % across * SiteCells, sz = site / across * SiteCells;
+            var rows = new List<CreatureSpawn>();
+            Site(w, cells, lib, root, site, ref drinks, rows);
+            return rows;
+        }
+
+        public static void Site<T, TS>(GeneratedWorld w, T cells, CreatureLibrary lib, ulong root, int site, ref TS drinks, List<CreatureSpawn> list) where T : struct, INearCells where TS : struct, IDrinkSpots
+        {
+            int n = w.Config.Size;
             float cm = w.Config.CellMeters;
+            int span = SiteCells(cm), across = SitesAcross(n, cm);
+            int sx = site % across * span, sz = site / across * span;
+            int tries = 0;
             for (int b = 0; b < lib.Bodies.Count; b++)
             {
                 var def = lib.Bodies[b];
@@ -589,17 +622,19 @@ namespace Stabby.World
                 int cell = -1;
                 for (int t = 0; t < Tries && cell < 0; t++)
                 {
-                    int x = sx + rng.Range(0, SiteCells), z = sz + rng.Range(0, SiteCells);
+                    tries++;
+                    int x = sx + rng.Range(0, span), z = sz + rng.Range(0, span);
                     if (x < n && z < n && Habitable(w, cells, def, x, z)) cell = z * n + x;
                 }
                 if (cell < 0) continue;
-                if (!DrinkNear(w, def, cell, drinks))
+                if (!DrinkNear(w, def, cell, ref drinks))
                 {
                     var side = new Rng(Rng.Mix(root ^ (ulong)site * 0xD6E8FEB86659FD93UL ^ (ulong)(b + 1) * 0x9E3779B97F4A7C15UL));
                     for (int t = 0; t < Tries; t++)
                     {
-                        int x = sx + side.Range(0, SiteCells), z = sz + side.Range(0, SiteCells);
-                        if (x < n && z < n && Habitable(w, cells, def, x, z) && DrinkNear(w, def, z * n + x, drinks)) { cell = z * n + x; break; }
+                        tries++;
+                        int x = sx + side.Range(0, span), z = sz + side.Range(0, span);
+                        if (x < n && z < n && Habitable(w, cells, def, x, z) && DrinkNear(w, def, z * n + x, ref drinks)) { cell = z * n + x; break; }
                     }
                 }
                 float cx = (cell % n + 0.5f) * cm, cz = (cell / n + 0.5f) * cm;
@@ -607,7 +642,7 @@ namespace Stabby.World
                 ulong herdSeed = HerdSeed(root, HerdOf(site << 8 | b << 4));
                 float heading = rng.Range(0f, 6.2831853f);
                 var route = Route(w, cells, def, herdSeed, cell, cx, cz);
-                var needs = Needs(w, cells, def, cell, drinks);
+                var needs = Needs(w, cells, def, cell, ref drinks);
                 float grade = Footing.Grade(def.MaxSlope);
                 int first = list.Count;
                 for (int k = 0; k < count; k++)
@@ -626,6 +661,7 @@ namespace Stabby.World
                 }
                 Young(cells, def, herdSeed, cx, cz, grade, list, first);
             }
+            Fallbacks.Add(Fallbacks.HomeTries, tries);
         }
 
         public const float YoungNearMin = 1.5f, YoungNearMax = 3f;
@@ -668,14 +704,15 @@ namespace Stabby.World
             var route = new HerdRoute { Speed = def.WalkSpeed * HerdRoute.GrazeRatio, Dwell = rng.Range(HerdRoute.DwellMin, HerdRoute.DwellMax), Phase = rng.NextFloat() };
             route.Set(0, cx, cz);
             var wet = new WorldWet { World = w };
-            int hx = cell % n, hz = cell / n;
+            int hx = cell % n, hz = cell / n, tries = 0, step = Step(cm);
             for (int k = 1; k < HerdRoute.Points; k++)
             {
                 float px = route.X(k - 1), pz = route.Z(k - 1);
                 route.Set(k, px, pz);
                 for (int t = 0; t < Tries; t++)
                 {
-                    int x = hx + rng.Range(-HerdRoute.Cells, HerdRoute.Cells + 1), z = hz + rng.Range(-HerdRoute.Cells, HerdRoute.Cells + 1);
+                    tries++;
+                    int x = hx + rng.Range(-HerdRoute.Cells, HerdRoute.Cells + 1) * step, z = hz + rng.Range(-HerdRoute.Cells, HerdRoute.Cells + 1) * step;
                     float wx = (x + 0.5f) * cm, wz = (z + 0.5f) * cm;
                     if (wx == px && wz == pz || !Habitable(w, cells, def, x, z)) continue;
                     if (HerdMind.CrossesWet(ref wet, n, cm, px, pz, wx, wz)) continue;
@@ -690,10 +727,22 @@ namespace Stabby.World
                 bool back = !HerdMind.CrossesWet(ref wet, n, cm, route.X1, route.Z1, cx, cz);
                 for (int k = 1; k <= last; k++) route.Set(k, back ? route.X1 : cx, back ? route.Z1 : cz);
             }
+            Fallbacks.Add(Fallbacks.RouteTries, tries);
+            Fallbacks.Add(Fallbacks.RouteWetCells, wet.Read);
             return route;
         }
 
-        public static float DrinkReach(float cellMeters) => (NeedM + cellMeters) * 1.4f;
+        public static float DrinkReach(float cellMeters) => (NeedM + cellMeters * Step(cellMeters)) * 1.4f;
+
+        public static float RouteReach(float cellMeters) => (HerdRoute.Cells + 1) * cellMeters * Step(cellMeters) * 1.5f;
+
+        public static float WantReach(float despawn, float cellMeters) => despawn + HerdSpread + RouteReach(cellMeters);
+
+        public static void SiteRange(float at, float pad, float siteMeters, int across, out int from, out int to)
+        {
+            from = Math.Max(0, (int)((at - pad) / siteMeters));
+            to = Math.Min(across - 1, (int)((at + pad) / siteMeters));
+        }
 
         public static float[] Pools(GeneratedWorld w, TerrainDetail detail)
         {
@@ -729,24 +778,61 @@ namespace Stabby.World
             return o.ToArray();
         }
 
-        public static DrinkSpotList Drinks<T>(GeneratedWorld w, T cells, CreatureLibrary lib, float[] pools) where T : struct, INearCells
+        public static float[] PoolDiscs(IReadOnlyList<ObjectInstance> discoveries, ObjectLibrary objects, CaveBrook[] brooks)
         {
-            int n = w.Config.Size, across = SitesAcross(n);
+            var o = new List<float>();
+            var local = new List<float>();
+            for (int d = 0; discoveries != null && objects != null && d < discoveries.Count; d++)
+            {
+                var at = discoveries[d];
+                var def = objects.Objects[at.Def];
+                int kind = def.Placement.Discovery;
+                if (kind != ObjectField.Spring && kind != ObjectField.MudPot) continue;
+                local.Clear();
+                ObjectField.LocalPools(kind, ObjectMeshes.Key(def.Id, 0, at.Variant), local);
+                float u = Structures.SpringU * at.Size, reach = 0;
+                for (int k = 0; k < local.Count; k += Structures.PoolStride)
+                    reach = Math.Max(reach, (float)Math.Sqrt(local[k] * local[k] + local[k + 1] * local[k + 1]) * u + 1.41421356f * (FeatureEdit.OutlineMax * local[k + 3] * u + ObjectField.PoolPadM + ObjectField.PoolStepM));
+                o.Add(at.X); o.Add(at.Z); o.Add(reach + ObjectField.PoolStepM + PoolStandM);
+            }
+            if (brooks != null)
+                foreach (var b in brooks)
+                {
+                    if (b.End != CaveBrook.Spring || b.Points == null || b.Points.Length < CaveBrook.Stride) continue;
+                    int last = b.Points.Length - CaveBrook.Stride;
+                    o.Add(b.Points[last]); o.Add(b.Points[last + 2]); o.Add(b.Points[last + 3] + PoolStandM);
+                }
+            return o.ToArray();
+        }
+
+        public static float DrinkLimit(CreatureLibrary lib)
+        {
             float top = 0;
             foreach (var def in lib.Bodies) top = Math.Max(top, Footing.Grade(def.MaxSlope));
-            float limit = 4 * Footing.FeelM * Footing.FeelM * top * top;
-            ulong key = Rng.Stream(w.Config.Seed, "drink-spots").NextU64();
+            return 4 * Footing.FeelM * Footing.FeelM * top * top;
+        }
+
+        public static ulong DrinkKey(GeneratedWorld w) => Rng.Stream(w.Config.Seed, "drink-spots").NextU64();
+
+        public static int SiteAt(GeneratedWorld w, float x, float z)
+        {
+            int n = w.Config.Size, span = SiteCells(w.Config.CellMeters);
+            HerdMind.OffMap(n, w.Config.CellMeters, x, z, out int c);
+            return c % n / span + c / n / span * SitesAcross(n, w.Config.CellMeters);
+        }
+
+        public static DrinkSpotList Drinks<T>(GeneratedWorld w, T cells, CreatureLibrary lib, float[] pools) where T : struct, INearCells
+        {
+            int n = w.Config.Size, across = SitesAcross(n, w.Config.CellMeters);
+            float limit = DrinkLimit(lib);
+            ulong key = DrinkKey(w);
             var per = new List<DrinkSpot>[across * across];
             Workers.For(0, per.Length, site => per[site] = SiteDrinks(w, cells, key, site, limit));
             var list = new DrinkSpotList { Start = new int[across * across + 1], Pools = pools ?? Array.Empty<float>() };
             var spots = new List<DrinkSpot>();
             var pooled = PoolSpots(w, cells, list.Pools, limit, key);
             var order = new long[pooled.Count];
-            for (int k = 0; k < order.Length; k++)
-            {
-                HerdMind.OffMap(n, w.Config.CellMeters, pooled[k].X, pooled[k].Z, out int c);
-                order[k] = ((long)(c % n / SiteCells + c / n / SiteCells * across) << 32) + k;
-            }
+            for (int k = 0; k < order.Length; k++) order[k] = ((long)SiteAt(w, pooled[k].X, pooled[k].Z) << 32) + k;
             Array.Sort(order);
             int next = 0;
             for (int site = 0; site < per.Length; site++)
@@ -760,43 +846,79 @@ namespace Stabby.World
             return list;
         }
 
-        static List<DrinkSpot> SiteDrinks<T>(GeneratedWorld w, T cells, ulong key, int site, float limit) where T : struct, INearCells
+        internal static List<DrinkSpot> SiteDrinks<T>(GeneratedWorld w, T cells, ulong key, int site, float limit) where T : struct, INearCells
         {
-            int n = w.Config.Size, across = SitesAcross(n);
+            int n = w.Config.Size;
             float cm = w.Config.CellMeters;
+            int step = Step(cm), span = SiteCells(cm), across = SitesAcross(n, cm);
             var spots = new List<DrinkSpot>();
+            int sx = site % across * span, sz = site / across * span;
+            int visited = 0, found = 0, samples = 0;
+            List<long> edges = null;
+            BankEdges(w, w.Water.LakeCells, true, sx, sz, span, step, ref edges, ref visited);
+            BankEdges(w, w.Water.RiverCells, false, sx, sz, span, step, ref edges, ref visited);
+            Fallbacks.Add(Fallbacks.DrinkCells, visited);
+            if (edges == null) return spots;
+            edges.Sort();
             var rng = new Rng(Rng.Mix(key ^ (ulong)(site + 1) * 0x9E3779B97F4A7C15UL));
-            int sx = site % across * SiteCells, sz = site / across * SiteCells;
-            for (int z = Math.Max(1, sz); z < Math.Min(n - 1, sz + SiteCells); z++)
-                for (int x = Math.Max(1, sx); x < Math.Min(n - 1, sx + SiteCells); x++)
+            for (int e = 0; e < edges.Count; e++)
+            {
+                if (e > 0 && edges[e] == edges[e - 1]) continue;
+                found++;
+                int i = (int)(edges[e] >> 2), k = (int)(edges[e] & 3), x = i % n, z = i / n;
+                int ex = k == 0 ? 1 : k == 1 ? -1 : 0, ez = k == 2 ? 1 : k == 3 ? -1 : 0;
+                int j = i + ez * n + ex;
+                float px = (x + 0.5f) * cm, pz = (z + 0.5f) * cm;
+                float side = rng.Range(-0.3f, 0.3f) * cm, bx = px - ez * side, bz = pz + ex * side;
+                float steep = float.MaxValue, qx = 0, qz = 0;
+                for (float t = cm * 0.5f - 1; t >= cm * 0.5f - EdgeM && t > 0.01f - cm * 0.5f; t -= 0.5f)
                 {
-                    int i = z * n + x;
-                    if (Wet(w, i)) continue;
-                    float px = (x + 0.5f) * cm, pz = (z + 0.5f) * cm;
-                    for (int k = 0; k < 4; k++)
-                    {
-                        int ex = k == 0 ? 1 : k == 1 ? -1 : 0, ez = k == 2 ? 1 : k == 3 ? -1 : 0;
-                        int j = i + ez * n + ex;
-                        if (!Drinkable(w, j)) continue;
-                        float side = rng.Range(-0.3f, 0.3f) * cm, bx = px - ez * side, bz = pz + ex * side;
-                        float steep = float.MaxValue, qx = 0, qz = 0;
-                        for (float t = cm * 0.5f - 1; t >= cm * 0.5f - EdgeM && t > 0.01f - cm * 0.5f; t -= 0.5f)
-                        {
-                            float tx = bx + ex * t, tz = bz + ez * t, slope = Footing.SlopeSq(cells, tx, tz);
-                            if (slope < steep) { steep = slope; qx = tx; qz = tz; }
-                        }
-                        if (!(steep <= limit)) continue;
-                        float rise = Math.Max(0, NearField.Sample(cells, qx, qz) - w.Surface(j));
-                        spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = ex, WaterZ = ez, Steep = steep, Cost = rise * 20 + (w.Water.Lake(j) >= 0 ? 0 : RiverCost) });
-                    }
+                    samples++;
+                    float tx = bx + ex * t, tz = bz + ez * t, slope = Footing.SlopeSq(cells, tx, tz);
+                    if (slope < steep) { steep = slope; qx = tx; qz = tz; }
                 }
+                if (!(steep <= limit)) continue;
+                float rise = Math.Max(0, NearField.Sample(cells, qx, qz) - w.Surface(j));
+                spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = ex, WaterZ = ez, Steep = steep, Cost = rise * 20 + (w.Water.Lake(j) >= 0 ? 0 : RiverCost) });
+            }
+            Fallbacks.Add(Fallbacks.BankEdges, found);
+            Fallbacks.Add(Fallbacks.BankSamples, samples);
             return spots;
         }
 
-        static List<DrinkSpot> PoolSpots<T>(GeneratedWorld w, T cells, float[] pools, float limit, ulong key) where T : struct, INearCells
+        static void BankEdges(GeneratedWorld w, CellMap map, bool lake, int sx, int sz, int span, int step, ref List<long> edges, ref int visited)
+        {
+            int n = w.Config.Size;
+            int x0 = Math.Max(0, sx - 1), z0 = Math.Max(0, sz - 1), x1 = Math.Min(n - 1, sx + span), z1 = Math.Min(n - 1, sz + span);
+            int lx = Math.Max(1, sx), lz = Math.Max(1, sz), hx = Math.Min(n - 1, sx + span), hz = Math.Min(n - 1, sz + span);
+            for (int bz = z0 >> CellMap.Shift; bz <= z1 >> CellMap.Shift; bz++)
+                for (int bx = x0 >> CellMap.Shift; bx <= x1 >> CellMap.Shift; bx++)
+                {
+                    int bin = bz * map.Across + bx;
+                    for (int e = map.Start[bin]; e < map.Start[bin + 1]; e++)
+                    {
+                        int jx = (bx << CellMap.Shift) + (map.Local[e] & CellMap.Mask), jz = (bz << CellMap.Shift) + (map.Local[e] >> CellMap.Shift);
+                        if (jx < x0 || jx > x1 || jz < z0 || jz > z1) continue;
+                        visited++;
+                        int j = jz * n + jx;
+                        if (w.Sea[j] || (lake && map.Value[e] < 0)) continue;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            int ex = k == 0 ? 1 : k == 1 ? -1 : 0, ez = k == 2 ? 1 : k == 3 ? -1 : 0;
+                            int x = jx - ex, z = jz - ez;
+                            if (x < lx || x >= hx || z < lz || z >= hz || (ex != 0 ? z : x) % step != 0) continue;
+                            int i = z * n + x;
+                            if (Wet(w, i)) continue;
+                            (edges ??= new List<long>()).Add((long)i << 2 | (long)k);
+                        }
+                    }
+                }
+        }
+
+        internal static List<DrinkSpot> PoolSpots<T>(GeneratedWorld w, T cells, float[] pools, float limit, ulong key) where T : struct, INearCells
         {
             var spots = new List<DrinkSpot>();
-            float cm = w.Config.CellMeters;
+            float cm = w.Config.CellMeters, apart = cm * Step(cm);
             var rng = new Rng(Rng.Mix(key ^ 0xD1B54A32D192ED03UL));
             for (int k = 0; k < pools.Length; k += PoolStride)
             {
@@ -812,7 +934,7 @@ namespace Stabby.World
                 }
                 if (!(steep <= limit)) continue;
                 bool crowded = false;
-                foreach (var s in spots) crowded |= (s.X - qx) * (s.X - qx) + (s.Z - qz) * (s.Z - qz) < cm * cm;
+                foreach (var s in spots) crowded |= (s.X - qx) * (s.X - qx) + (s.Z - qz) * (s.Z - qz) < apart * apart;
                 if (crowded) continue;
                 float rise = Math.Max(0, NearField.Sample(cells, qx, qz) - pools[k + 3]);
                 spots.Add(new DrinkSpot { X = qx, Z = qz, WaterX = wx, WaterZ = wz, Steep = steep, Cost = rise * 20 + RiverCost });
@@ -867,15 +989,18 @@ namespace Stabby.World
             return surface == null || w.Biome == null || surface.CoatOf(w.BiomeIds[w.Biome[i]]) == 0;
         }
 
-        static bool DrinkNear(GeneratedWorld w, CreatureDef def, int cell, DrinkSpotList drinks)
+        static bool DrinkNear<TS>(GeneratedWorld w, CreatureDef def, int cell, ref TS drinks) where TS : struct, IDrinkSpots
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var wet = new WorldWet { World = w };
-            return DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, (cell % n + 0.5f) * cm, (cell / n + 0.5f) * cm, Footing.Grade(def.MaxSlope), DrinkReach(cm)) >= 0;
+            bool near = DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, (cell % n + 0.5f) * cm, (cell / n + 0.5f) * cm, Footing.Grade(def.MaxSlope), DrinkReach(cm), out _);
+            Fallbacks.Add(Fallbacks.DrinkLookups);
+            Fallbacks.Add(Fallbacks.DrinkWetCells, wet.Read);
+            return near;
         }
 
-        public static HerdNeeds Needs<T>(GeneratedWorld w, T cells, CreatureDef def, int cell, DrinkSpotList drinks) where T : struct, INearCells
+        public static HerdNeeds Needs<T, TS>(GeneratedWorld w, T cells, CreatureDef def, int cell, ref TS drinks) where T : struct, INearCells where TS : struct, IDrinkSpots
         {
             int n = w.Config.Size, hx = cell % n, hz = cell / n;
             float cm = w.Config.CellMeters, cx = (hx + 0.5f) * cm, cz = (hz + 0.5f) * cm;
@@ -883,17 +1008,20 @@ namespace Stabby.World
             var wet = new WorldWet { World = w };
             var needs = new HerdNeeds();
             float graze = float.MaxValue, bed = float.MaxValue;
-            int reachCells = CellsFor(NeedM, cm), bedCells = CellsFor(BedM, cm);
+            int step = Step(cm), seen = 0, checks = 0;
+            float sm = cm * step;
+            int reachCells = CellsFor(NeedM, sm), bedCells = CellsFor(BedM, sm);
             var surface = w.Materials?.Surface;
             var cover = new bool[w.BiomeIds?.Length ?? 0];
             for (int b = 0; b < cover.Length; b++) cover[b] = surface == null || surface.CoatOf(w.BiomeIds[b]) == 0;
-            for (int ring = 0; ring <= reachCells && !(ring > bedCells && ring * cm * ring * cm > graze); ring++)
+            for (int ring = 0; ring <= reachCells && !(ring > bedCells && ring * sm * ring * sm > graze); ring++)
                 for (int dz = -ring; dz <= ring; dz++)
                     for (int dx = -ring; dx <= ring; dx += Math.Abs(dz) == ring ? 1 : 2 * ring)
                     {
-                        int x = hx + dx, z = hz + dz;
-                        if (x <= 0 || z <= 0 || x >= n - 1 || z >= n - 1) continue;
+                        int x = hx + dx * step, z = hz + dz * step;
+                        if (x < step || z < step || x >= n - step || z >= n - step) continue;
                         int i = z * n + x;
+                        seen++;
                         if (Wet(w, i)) continue;
                         float px = (x + 0.5f) * cm, pz = (z + 0.5f) * cm;
                         float far = (px - cx) * (px - cx) + (pz - cz) * (pz - cz);
@@ -902,19 +1030,24 @@ namespace Stabby.World
                         float bedScore = float.MaxValue;
                         if (near)
                         {
-                            float gx = cells.Height(i + 1) - cells.Height(i - 1), gz = cells.Height(i + n) - cells.Height(i - n);
-                            bedScore = (gx * gx + gz * gz) / (cm * cm) * 1e6f + far;
+                            float gx = cells.Height(i + step) - cells.Height(i - step), gz = cells.Height(i + step * n) - cells.Height(i - step * n);
+                            bedScore = (gx * gx + gz * gz) / (sm * sm) * 1e6f + far;
                         }
-                        if ((grazeHere || bedScore < bed) && Habitable(w, cells, def, x, z) && !HerdMind.CrossesWet(ref wet, n, cm, cx, cz, px, pz))
-                        {
-                            if (grazeHere) { graze = far; needs.GrazeX = px; needs.GrazeZ = pz; needs.Has |= HerdNeeds.HasGraze; }
-                            if (bedScore < bed) { bed = bedScore; needs.BedX = px; needs.BedZ = pz; needs.Has |= HerdNeeds.HasBed; }
-                        }
+                        if (!grazeHere && !(bedScore < bed)) continue;
+                        checks++;
+                        if (!Habitable(w, cells, def, x, z) || HerdMind.CrossesWet(ref wet, n, cm, cx, cz, px, pz)) continue;
+                        if (grazeHere) { graze = far; needs.GrazeX = px; needs.GrazeZ = pz; needs.Has |= HerdNeeds.HasGraze; }
+                        if (bedScore < bed) { bed = bedScore; needs.BedX = px; needs.BedZ = pz; needs.Has |= HerdNeeds.HasBed; }
                     }
-            int found = DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, cx, cz, grade, DrinkReach(cm));
-            if (found >= 0)
+            int lines = wet.Read;
+            bool found = DrinkSpotList.Nearest(ref drinks, ref wet, n, cm, cx, cz, grade, DrinkReach(cm), out var d);
+            Fallbacks.Add(Fallbacks.NeedCells, seen);
+            Fallbacks.Add(Fallbacks.NeedChecks, checks);
+            Fallbacks.Add(Fallbacks.NeedWetCells, lines);
+            Fallbacks.Add(Fallbacks.DrinkLookups);
+            Fallbacks.Add(Fallbacks.DrinkWetCells, wet.Read - lines);
+            if (found)
             {
-                var d = drinks.Spots[found];
                 needs.DrinkX = d.X; needs.DrinkZ = d.Z; needs.WaterX = d.WaterX; needs.WaterZ = d.WaterZ; needs.Has |= HerdNeeds.HasDrink;
             }
             return needs;
@@ -933,14 +1066,15 @@ namespace Stabby.World
         public static bool Habitable<T>(GeneratedWorld w, T cells, CreatureDef def, int x, int z) where T : struct, INearCells
         {
             int n = w.Config.Size;
-            if (x <= 0 || z <= 0 || x >= n - 1 || z >= n - 1) return false;
+            float cm = w.Config.CellMeters;
+            int step = Step(cm);
+            if (x < step || z < step || x >= n - step || z >= n - step) return false;
             int i = z * n + x;
             if (Wet(w, i)) return false;
             if (w.Biome == null || !def.Biomes.Contains(w.BiomeIds[w.Biome[i]])) return false;
-            float cm = w.Config.CellMeters;
-            float grade = Footing.Grade(def.MaxSlope);
-            float gx = cells.Height(i + 1) - cells.Height(i - 1), gz = cells.Height(i + n) - cells.Height(i - n);
-            return gx * gx + gz * gz <= 4 * grade * grade * cm * cm && !Footing.SteepAt(cells, (x + 0.5f) * cm, (z + 0.5f) * cm, grade);
+            float grade = Footing.Grade(def.MaxSlope), sm = cm * step;
+            float gx = cells.Height(i + step) - cells.Height(i - step), gz = cells.Height(i + step * n) - cells.Height(i - step * n);
+            return gx * gx + gz * gz <= 4 * grade * grade * sm * sm && !Footing.SteepAt(cells, (x + 0.5f) * cm, (z + 0.5f) * cm, grade);
         }
     }
 }
