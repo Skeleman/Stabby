@@ -14,6 +14,10 @@ public class FineGridTests
         float cm = Mini.Fine.CellMeters;
         for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
         foreach (var m in new[] { Mini.Cliffs, Mini.FineCliffs }) Assert.Empty(WorldChecks.Run(m.Ground(1), WorldChecks.Unplaced, null));
+        var fine = Mini.FineCliffs.Ground(1);
+        float ripple = WorldChecks.WallRipple(fine, new TerrainDetail(fine), out float plain, out float rippleM, out int steep);
+        Assert.Null(WorldChecks.RippleFault(ripple, plain, rippleM, steep));
+        Assert.NotNull(WorldChecks.RippleFault(0.054f, 0.045f, 0.42f, 1000));
         var p = Sandbox.Inlet(1, cm).Place;
         var failures = new List<string>();
         WorldChecks.CheckTiles(p.Edits, cm, failures);
