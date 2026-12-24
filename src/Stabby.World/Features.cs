@@ -1418,7 +1418,7 @@ namespace Stabby.World
 
         public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false) where TEdits : struct, IEditList
         {
-            float hole = float.MaxValue, low = float.MaxValue, k = 0f, sink = 0f;
+            float hole = float.MaxValue, low = float.MaxValue, laid = float.MinValue, k = 0f, sink = 0f;
             int owner = 0;
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
@@ -1429,7 +1429,7 @@ namespace Stabby.World
                     if (e.Contains(x, y, z)) sink = Math.Max(sink, e.Groove(x, z));
                     continue;
                 }
-                if (sink > 0f) Resolve(ref d, ref hole, ref low, ref k, ref sink);
+                if (sink > 0f) Resolve(ref d, ref hole, ref low, ref laid, ref k, ref sink);
                 if (hole == float.MaxValue && e.Beyond(x, z, d)) continue;
                 if (!e.Reach(x, y, z, out float dist, out float floor) && !e.Flank(dist))
                 {
@@ -1438,35 +1438,45 @@ namespace Stabby.World
                 }
                 if (e.Kind == FeatureEdit.Add)
                 {
-                    Fill(e.R - dist, ref d, ref hole, ref low, ref k);
+                    Fill(e.R - dist, ref d, ref hole, ref low, ref laid, ref k, ref owner);
                 }
                 else
                 {
                     float c = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole;
-                    hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, c, e.CutJoin(k, kc)) - e.FinClose(edits.At(owner), was, c, x, y, z) : c;
-                    if (c < was) owner = q;
+                    Dig(edits, q, e, c, e.CutJoin(k, kc), x, y, z, ref hole, ref laid, ref owner);
                     low = Math.Min(low, floor < float.MaxValue ? e.Hole(floor) : c);
                     k = e.CutBlend(was, c, k, kc);
                 }
             }
-            Resolve(ref d, ref hole, ref low, ref k, ref sink);
+            Resolve(ref d, ref hole, ref low, ref laid, ref k, ref sink);
             return d;
         }
 
-        static void Resolve(ref float d, ref float hole, ref float low, ref float k, ref float sink)
+        static void Resolve(ref float d, ref float hole, ref float low, ref float laid, ref float k, ref float sink)
         {
-            d = (hole < float.MaxValue ? FeatureEdit.Cut(d, Math.Max(hole, low), k) : d) - sink;
+            d = (hole < float.MaxValue ? Math.Max(laid, FeatureEdit.Cut(d, Math.Max(hole, low), k)) : d) - sink;
             hole = low = float.MaxValue;
+            laid = float.MinValue;
             k = sink = 0f;
         }
 
-        static void Fill(float rock, ref float d, ref float hole, ref float low, ref float k)
+        static void Dig<TEdits>(TEdits edits, int q, in FeatureEdit e, float cut, float join, float x, float y, float z, ref float hole, ref float laid, ref int owner) where TEdits : struct, IEditList
+        {
+            float fin = hole < float.MaxValue && owner >= 0 ? e.FinClose(edits.At(owner), hole, cut, x, y, z) : 0f;
+            if (cut < hole) owner = q;
+            hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, cut, join) - fin : cut;
+            laid = FeatureEdit.Cut(laid, cut, join) - fin;
+        }
+
+        static void Fill(float rock, ref float d, ref float hole, ref float low, ref float laid, ref float k, ref int owner)
         {
             d = Math.Max(d, rock);
             if (hole == float.MaxValue) return;
             k *= 1f - FeatureEdit.Smooth(0f, 1f, rock - Math.Max(hole, low));
+            if (rock > hole) owner = -1;
             hole = Math.Max(hole, rock);
             low = Math.Max(low, rock);
+            laid = Math.Max(laid, rock);
         }
 
         public const int ColumnBlock = 32;
@@ -1480,6 +1490,8 @@ namespace Stabby.World
                 k[t] = sink[t] = 0f;
             }
             Span<int> owner = stackalloc int[n];
+            Span<float> laid = stackalloc float[n];
+            laid.Fill(float.MinValue);
             var wave = new FeatureEdit.SlabWave();
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
@@ -1499,25 +1511,24 @@ namespace Stabby.World
                         if (e.Contains(x, y, z)) sink[t] = Math.Max(sink[t], e.Groove(x, z));
                         continue;
                     }
-                    if (sink[t] > 0f) Resolve(ref d[t], ref hole[t], ref low[t], ref k[t], ref sink[t]);
+                    if (sink[t] > 0f) Resolve(ref d[t], ref hole[t], ref low[t], ref laid[t], ref k[t], ref sink[t]);
                     if (hole[t] == float.MaxValue && e.Beyond(x, z, d[t])) continue;
                     float dist, floor = float.MaxValue;
                     if (e.Shape == FeatureEdit.Slabs ? !e.SlabReach(ref slab, y, out dist) : !e.Reach(c, ref rn, x, y, z, out dist, out floor) && !e.Flank(dist)) continue;
                     if (e.Kind == FeatureEdit.Add)
                     {
-                        Fill(e.R - dist, ref d[t], ref hole[t], ref low[t], ref k[t]);
+                        Fill(e.R - dist, ref d[t], ref hole[t], ref low[t], ref laid[t], ref k[t], ref owner[t]);
                     }
                     else
                     {
                         float cut = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole[t];
-                        hole[t] = hole[t] < float.MaxValue ? FeatureEdit.Cut(hole[t], cut, e.CutJoin(k[t], kc)) - e.FinClose(edits.At(owner[t]), was, cut, x, y, z) : cut;
-                        if (cut < was) owner[t] = q;
+                        Dig(edits, q, e, cut, e.CutJoin(k[t], kc), x, y, z, ref hole[t], ref laid[t], ref owner[t]);
                         low[t] = Math.Min(low[t], floor < float.MaxValue ? e.Hole(floor) : cut);
                         k[t] = e.CutBlend(was, cut, k[t], kc);
                     }
                 }
             }
-            for (int t = 0; t < n; t++) Resolve(ref d[t], ref hole[t], ref low[t], ref k[t], ref sink[t]);
+            for (int t = 0; t < n; t++) Resolve(ref d[t], ref hole[t], ref low[t], ref laid[t], ref k[t], ref sink[t]);
         }
 
         public static float Level<TCols>(TCols columns, float d, int i, int k, float s) where TCols : struct, IColumnField
