@@ -34,7 +34,7 @@ namespace Stabby.Game.Editor
                 var pools = new List<float>();
                 field.SpringPoolsAt(pick, pools);
                 var c = new Vector3(pools[0], pools[4], pools[1]);
-                float h = WaterGeometry.ColumnPerRadius * pools[2];
+                float h = TerrainViewSystem.ColumnPerRadius * pools[2];
                 Structures.GeyserCycle(field.VentSeed(pick), out float interval, out float duration, out float offset);
                 TerrainViewSystem.ClockOverride = offset + 0.4 * duration;
                 for (var e = ShowHour(NightHour); e.MoveNext();) yield return null;

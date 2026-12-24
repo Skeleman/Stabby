@@ -117,18 +117,17 @@ namespace Stabby.Game.Editor
             }
             else GameStatus.Lines["~waterplay sea"] = "no beach";
 
-            var f = default(FallCurtain);
+            var f = default(WaterFall);
             bool found = false;
-            foreach (var l in NearField.Lines(map))
-                for (int k = 1; k < l.X.Length; k++)
-                    if (WaterGeometry.FallAt(l, k, out var c, out _) && c.Drop >= 3f && (!found || c.Discharge > f.Discharge)) { f = c; found = true; }
+            foreach (var c in Falls(map))
+                if (c.Drop >= 3f && (!found || c.Discharge > f.Discharge)) { f = c; found = true; }
             if (found)
             {
                 var fd = new Vector3(f.DirX, 0, f.DirZ);
                 var lip = new Vector3(f.LipX, f.LipY, f.LipZ);
                 if (ground.HeightAt(lip.x + fd.x * 8f, lip.z + fd.z * 8f) > ground.HeightAt(lip.x - fd.x * 8f, lip.z - fd.z * 8f)) fd = -fd;
                 var fside = new Vector3(-fd.z, 0, fd.x);
-                var foot = new Vector3(f.BaseX, f.BaseY, f.BaseZ);
+                var foot = Foot(f);
                 float h = f.Drop, wd = f.Width;
                 var look = foot + Vector3.up * (0.35f * h);
                 var eye = look;

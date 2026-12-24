@@ -65,7 +65,19 @@ namespace Stabby.Game
         public BlobArray<uint> Relief;
         public BlobArray<int> LakeSlot, LakeBase;
         public BlobArray<ulong> LakeBits;
-        public BlobArray<float> LakeLevel;
+        public BlobArray<ushort> LakeIds;
+        public BlobArray<WaterLake> Lakes;
+        public BlobArray<LakeInflow> Inflows;
+        public BlobArray<RiverPiece> LakePieces;
+        public BlobArray<uint> Tints;
+        public BlobArray<WaterLine> Lines;
+        public BlobArray<WaterSpan> Spans;
+        public BlobArray<WaterRun> Runs;
+        public BlobArray<WaterFall> Falls;
+        public BlobArray<float> FallRuns;
+        public BlobArray<int> SeaCells;
+        public BlobArray<WaterBrook> Brooks;
+        public BlobArray<WaterBrookRow> BrookRows;
         public BlobArray<FeatureEdit> Edits;
         public BlobArray<int> EditStart, EditItems, RoadStart, RoadItems;
         public BlobArray<float2> CaveLight;
@@ -116,7 +128,7 @@ namespace Stabby.Game
 
         public void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(Cells, x0, z0, x1, z1, out lo, out hi);
 
-        public struct NearCells : ICountedCells
+        public struct NearCells : ICountedCells, IWaterCells
         {
             public BlobAssetReference<GroundData> Blob;
             public int N => Blob.Value.N;
@@ -150,7 +162,24 @@ namespace Stabby.Game
             public int LakeSlot(int bin) => Blob.Value.LakeSlot[bin];
             public ulong LakeBits(int word) => Blob.Value.LakeBits[word];
             public int LakeBase(int word) => Blob.Value.LakeBase[word];
-            public float LakeValue(int k) => Blob.Value.LakeLevel[k];
+            public int LakeAt(int k) => Blob.Value.LakeIds[k];
+            public float LakeValue(int k) => Blob.Value.Lakes[Blob.Value.LakeIds[k]].Level;
+            public int LakeCount => Blob.Value.Lakes.Length;
+            public WaterLake Lake(int id) => Blob.Value.Lakes[id];
+            public LakeInflow Inflow(int i) => Blob.Value.Inflows[i];
+            public int RunCount => Blob.Value.Runs.Length;
+            public WaterRun Run(int r) => Blob.Value.Runs[r];
+            public WaterLine Line(int l) => Blob.Value.Lines[l];
+            public WaterSpan Span(int s) => Blob.Value.Spans[s];
+            public RiverPiece LakePiece(int i) => Blob.Value.LakePieces[i];
+            public uint Tint(int p) => Blob.Value.Tints[p];
+            public WaterFall Fall(int f) => Blob.Value.Falls[f];
+            public float FallRun(int i) => Blob.Value.FallRuns[i];
+            public int SeaCount => Blob.Value.SeaCells.Length;
+            public int SeaCell(int i) => Blob.Value.SeaCells[i];
+            public int BrookCount => Blob.Value.Brooks.Length;
+            public WaterBrook Brook(int b) => Blob.Value.Brooks[b];
+            public WaterBrookRow BrookRow(int i) => Blob.Value.BrookRows[i];
             public int PieceCount => Blob.Value.Pieces.Length;
             public int DuneCount => Blob.Value.Dune.Length;
         }
@@ -219,8 +248,21 @@ namespace Stabby.Game
             var lakeBits = b.Allocate(ref root.LakeBits, c.LakeWords);
             var lakeBase = b.Allocate(ref root.LakeBase, c.LakeWords);
             for (int k = 0; k < c.LakeWords; k++) { lakeBits[k] = c.LakeBits(k); lakeBase[k] = c.LakeBase(k); }
-            var lake = b.Allocate(ref root.LakeLevel, c.LakeCount);
-            for (int k = 0; k < c.LakeCount; k++) lake[k] = c.LakeValue(k);
+            var lake = b.Allocate(ref root.LakeIds, c.LakeCount);
+            for (int k = 0; k < c.LakeCount; k++) lake[k] = (ushort)c.LakeAt(k);
+            var water = WaterParts.Of(w, detail.Arrays, g.Brooks);
+            Store(ref b, ref root.Lakes, water.Lakes);
+            Store(ref b, ref root.Inflows, water.Inflows);
+            Store(ref b, ref root.LakePieces, detail.Arrays.LakePieces);
+            Store(ref b, ref root.Tints, detail.Arrays.Tints);
+            Store(ref b, ref root.Lines, water.Lines);
+            Store(ref b, ref root.Spans, water.Spans);
+            Store(ref b, ref root.Runs, water.Runs);
+            Store(ref b, ref root.Falls, water.Falls);
+            Store(ref b, ref root.FallRuns, water.FallRuns);
+            Store(ref b, ref root.SeaCells, water.SeaCells);
+            Store(ref b, ref root.Brooks, water.Brooks);
+            Store(ref b, ref root.BrookRows, water.BrookRows);
             var e = b.Allocate(ref root.Edits, edits.Length);
             for (int i = 0; i < edits.Length; i++) e[i] = edits[i];
             var grid = new EditGrid(edits, n * c.CellMeters);
@@ -239,9 +281,14 @@ namespace Stabby.Game
             for (int i = 0; i < roadStart.Length; i++) rc[i] = roadStart[i];
             var ri = b.Allocate(ref root.RoadItems, roadItems.Length);
             for (int i = 0; i < roadItems.Length; i++) ri[i] = roadItems[i];
-            var ps = b.Allocate(ref root.Pools, g.Pools.Length);
-            for (int i = 0; i < g.Pools.Length; i++) ps[i] = g.Pools[i];
-            return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Pools = g.Pools, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
+            Store(ref b, ref root.Pools, g.Pools);
+            return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Water = water, Pools = g.Pools, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
+        }
+
+        static void Store<T>(ref BlobBuilder b, ref BlobArray<T> to, T[] from) where T : unmanaged
+        {
+            var a = b.Allocate(ref to, from.Length);
+            for (int i = 0; i < from.Length; i++) a[i] = from[i];
         }
 
         public static BlobAssetReference<GroundData> Create(EntityManager em, BlobAssetReference<GroundData> blob)
@@ -304,6 +351,7 @@ namespace Stabby.Game
         public ObjectInstance[] Discoveries;
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
+        public WaterParts Water;
         public PoolRecord[] Pools;
         public CaveGraph[] Caves;
         public FieldCaches Field;
@@ -321,6 +369,7 @@ namespace Stabby.Game
             if (Detail.Released || !ground.IsCreated) return;
             Detail.Release(w, new Ground.NearCells { Blob = ground });
             View = null;
+            Water = null;
         }
     }
 

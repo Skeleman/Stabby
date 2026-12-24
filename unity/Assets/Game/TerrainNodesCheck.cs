@@ -62,6 +62,9 @@ namespace Stabby.Game
                 bool show = want && !(HideSunk && tree.Sunk(key));
                 verifyStats[TerrainNodesJob.Sunk] += want && !show ? 1 : 0;
                 if (show != (nd.Drawn != 0)) verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Entity, Kind = 0, Value = show ? 1 : 0 }));
+                int wet = want && nd.HasWater ? 1 : 0;
+                for (int k = 0; k < TerrainNode.Waters && wet != nd.Wet; k++)
+                    if (nd.Water(k) != Entity.Null) verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Water(k), Kind = 0, Value = wet }));
                 MinMaxAABB nb = tree.Box(key);
                 int cast = show && CastsNear(nb, eye, job.Reach, floor, job.Upsun, job.TanE) && Resolved(nb, eye, nd.Cast != 0) ? 1 : 0;
                 if (cast != nd.Cast)
@@ -120,7 +123,7 @@ namespace Stabby.Game
             for (int l = -1; l < TerrainTree.Levels; l++)
                 if (nodeStats[TerrainNodesJob.Levels + l] != verifyStats[TerrainNodesJob.Levels + l]) Miss($"level {l}");
             var hidden = new HashSet<Entity>();
-            foreach (int key in verifyEvicts) { var nd = nodes[key]; hidden.Add(nd.Entity); hidden.Add(nd.Caster); }
+            foreach (int key in verifyEvicts) { var nd = nodes[key]; hidden.Add(nd.Entity); hidden.Add(nd.Caster); for (int k = 0; k < TerrainNode.Waters; k++) hidden.Add(nd.Water(k)); }
             var got = new List<string>();
             int hides = 0;
             for (int i = 0; i < nodeWrites.Length; i++)

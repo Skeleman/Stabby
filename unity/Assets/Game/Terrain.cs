@@ -169,10 +169,14 @@ namespace Stabby.Game
 
     struct TerrainNode
     {
-        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier;
+        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Wet;
         public float MorphEnd;
-        public Entity Entity, Caster;
+        public Entity Entity, Caster, Lake, River, Mist;
         public BatchMeshID Mesh;
+
+        public const int Waters = 3;
+        public Entity Water(int k) => k == 0 ? Lake : k == 1 ? River : Mist;
+        public bool HasWater => Lake != Entity.Null || River != Entity.Null || Mist != Entity.Null;
     }
 
     struct TerrainLeaf : IComparable<TerrainLeaf>
@@ -219,7 +223,7 @@ namespace Stabby.Game
         public static float Size(int l) => NearField.NodeSize(math.max(l, 0));
         int First(int l) => Offset[l < 0 ? Levels : l];
         int Side(int l) => Dim[math.max(l, 0)];
-        int Plain(int key) => key < Offset[Levels] ? key : key - Offset[Levels];
+        public int Plain(int key) => key < Offset[Levels] ? key : key - Offset[Levels];
         public int Key(int l, int ix, int iz) => First(l) + iz * Side(l) + ix;
         public bool Sunk(int key) => Range[Plain(key)].y < Deep;
 
@@ -1306,7 +1310,8 @@ namespace Stabby.Game
     {
         public TerrainTree Tree;
         public NativeHashSet<int> Split;
-        public NativeList<TerrainLeaf> Leaves;
+        public NativeList<TerrainLeaf> Leaves, Homes;
+        [ReadOnly] public BlobAssetReference<TerrainLookData> Look;
         public float3 Eye;
         public float Allowed;
         [ReadOnly] public NativeArray<float4> Planes;
@@ -1357,6 +1362,17 @@ namespace Stabby.Game
                 }
             }
             Leaves.Sort();
+            if (!Look.IsCreated) return;
+            Homes.Clear();
+            foreach (int key in Split)
+                if (WaterItem.HomeAt(ref Look.Value.WaterItems, key)) Homes.Add(Leaf(key));
+            Homes.Sort();
+        }
+
+        TerrainLeaf Leaf(int key)
+        {
+            bool off = Offscreen(Tree.Box(key));
+            return new TerrainLeaf { Key = key, Dist = Tree.Distance(key, Eye) * (off ? OffscreenOrder : 1f), Offscreen = off };
         }
 
         bool Balance(float x, float z, int l)
@@ -1402,11 +1418,7 @@ namespace Stabby.Game
                 int key = stack[stack.Length - 1];
                 stack.RemoveAt(stack.Length - 1);
                 if (Split.Contains(key)) PushChildren(ref stack, key);
-                else
-                {
-                    bool off = Offscreen(Tree.Box(key));
-                    Leaves.Add(new TerrainLeaf { Key = key, Dist = Tree.Distance(key, Eye) * (off ? OffscreenOrder : 1f), Offscreen = off });
-                }
+                else Leaves.Add(Leaf(key));
             }
         }
     }
@@ -1577,13 +1589,14 @@ namespace Stabby.Game
                 bool want = Drawn.Contains(key);
                 if (!want && !InTree(key))
                 {
-                    if (Evicts.Length >= EvictBudget && (nd.Drawn != 0 || nd.Cast != 0))
+                    if (Evicts.Length >= EvictBudget && (nd.Drawn != 0 || nd.Cast != 0 || nd.Wet != 0))
                     {
                         if (nd.Drawn != 0) Show(nd.Entity, 0);
                         if (nd.Cast != 0) Show(nd.Caster, 0);
                         Stats[Hidden] += nd.Drawn + nd.Cast;
                         nd.Drawn = 0;
                         nd.Cast = 0;
+                        Stats[Hidden] += Wet(ref nd, false);
                         Nodes[key] = nd;
                     }
                     Evicts.Add(key);
@@ -1596,6 +1609,7 @@ namespace Stabby.Game
                     nd.Drawn = show ? 1 : 0;
                     Show(nd.Entity, nd.Drawn);
                 }
+                Wet(ref nd, want && nd.HasWater);
                 MinMaxAABB nb = Tree.Box(key);
                 int level = Tree.Level(key);
                 int cast = show && (CastMask >> math.max(level, 0) & 1) != 0 && CastsNear(nb, floor) && Resolved(nb, nd.Cast != 0) ? 1 : 0;
@@ -1634,6 +1648,16 @@ namespace Stabby.Game
         }
 
         void Show(Entity e, int on) => Writes.Add(new TerrainWrite { Entity = e, Kind = 0, Value = on });
+
+        int Wet(ref TerrainNode nd, bool on)
+        {
+            int wet = on ? 1 : 0, before = Writes.Length;
+            if (nd.Wet == wet) return 0;
+            nd.Wet = wet;
+            for (int k = 0; k < TerrainNode.Waters; k++)
+                if (nd.Water(k) != Entity.Null) Show(nd.Water(k), wet);
+            return Writes.Length - before;
+        }
 
         bool InTree(int key)
         {
@@ -1703,8 +1727,6 @@ namespace Stabby.Game
     public partial class TerrainViewSystem : SystemBase
     {
         TerrainViewDef quads = new TerrainViewDef();
-        const int LakeCells = 32;
-        const int LakeBatch = 256;
         const float SunkClarities = 10f;
         static readonly float NearGroundM = TerrainTree.Size(0);
         public float ApplyMs = 4f;
@@ -1715,21 +1737,7 @@ namespace Stabby.Game
         public static int ChunksApplied, NativeAllocs, MeshesMade, MeshesDestroyed;
         public static int JumpFrames, JumpMax, JumpNow, HeldFrames, HeldMax, HeldNow, WantsRequested;
         float viewPpm = 1000, viewQuality = 1;
-        GeneratedWorld lakeWorld;
-        float swellAmp, swellFinePx;
-        int2[] swellCell;
-        Entity[] swellEntity;
-        Mesh[] swellMesh;
-        BatchMeshID[] swellId;
-        NativeList<LakeBlock> lakeBlocks;
-        NativeList<int> swellFlips;
-        JobHandle swellHandle;
-        bool swellScheduled;
-        Task<StaticPack> swelling;
-        StaticPack swellPack;
-        readonly List<(Mesh Mesh, BatchMeshID Id)> swellRetire = new List<(Mesh, BatchMeshID)>();
-        readonly MeshPool swellPool = new MeshPool(), waterPool = new MeshPool();
-        int swellBehind, swellRebuilds;
+        readonly MeshPool waterPool = new MeshPool();
 
         sealed class Prepared
         {
@@ -1784,8 +1792,6 @@ namespace Stabby.Game
             public readonly List<(BatchMaterialID Mat, float Pad, bool Cast)> Kinds = new List<(BatchMaterialID, float, bool)>();
             public MeshBatch Batch;
             public LoadTimes Times;
-            public readonly Dictionary<int, int> Swells = new Dictionary<int, int>();
-            public readonly List<(int2 Cell, bool Fine, float3 Lo, float3 Hi)> SwellBlocks = new List<(int2, bool, float3, float3)>();
 
             readonly List<(MeshParts, int, bool)> queued = new List<(MeshParts, int, bool)>();
 
@@ -1832,7 +1838,7 @@ namespace Stabby.Game
         NativeHashMap<int, TerrainNode> nodes;
         NativeHashSet<int> split, drawn, drawNext;
         NativeHashSet<int2> fineTiles;
-        NativeList<TerrainLeaf> leaves;
+        NativeList<TerrainLeaf> leaves, homes;
         readonly HashSet<int> eyeChain = new();
         NativeList<int> roots;
         NativeList<Entity> spare;
@@ -1862,7 +1868,7 @@ namespace Stabby.Game
         readonly List<int> builtKeys = new List<int>();
         readonly List<Pending> pending = new List<Pending>(), buffers = new List<Pending>();
         readonly List<Mesh> statics = new List<Mesh>();
-        int shownDrawn, shownSunk, shownWanted, shownBehind, shownVertices, shownCasting, shownCast;
+        int shownDrawn, shownSunk, shownWanted, shownBehind, waterBehind, shownVertices, shownCasting, shownCast;
         readonly int[] shownLevels = new int[TerrainTree.Levels + 1], castLevels = new int[TerrainTree.Levels + 1];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
@@ -1923,7 +1929,6 @@ namespace Stabby.Game
                 double ts = frame.Elapsed.TotalMilliseconds;
                 lodRequests = lodDraw = lodNodes = 0;
                 Lods();
-                Swells();
                 double lm = frame.Elapsed.TotalMilliseconds - ts + lodApply;
                 loadPart = null;
                 (partUpload, partCollect, partRoots, partStatics, partClock, partLods) = (tu, tc - tu, tr - tc, tw - tr, ts - tw, lm);
@@ -2047,14 +2052,8 @@ namespace Stabby.Game
             seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
             hasMist = scene != null && scene.MistMaterial != null;
             if (hasMist) mistMaterial = graphics.RegisterMaterial(scene.MistMaterial);
-            BatchMaterialID wm = waterMaterial, sm = seaMaterial, mm = mistMaterial;
-            bool lean = wm != material, mist = hasMist;
-            var cam = Camera.main;
-            float3 eye = cam != null ? (float3)cam.transform.position : new float3(float.MaxValue);
-            float ppm = cam != null ? viewPpm : Detail.ReferencePixelsPerMetre;
-            lakeWorld = world;
-            float amp = swellAmp = WaterSwell.PeakAmplitude(WaterSwell.Lake);
-            float finePx = swellFinePx = quads.SwellFinePixels;
+            var sm = seaMaterial;
+            bool lean = waterMaterial != material;
             since.Restart();
             began = UnityEngine.Time.realtimeSinceStartup;
             GameStatus.Mark("terrain");
@@ -2065,68 +2064,18 @@ namespace Stabby.Game
             fieldHandle = new TerrainFieldJob { Cells = ground.Cells, Res = res, Tc = ViewBake.FieldCells(n), Near = parts.View == null, Heights = fieldHeights }.Schedule(res, 4);
             fieldScheduled = true;
             JobHandle.ScheduleBatchedJobs();
-            var sources = new WaterSources { Pools = parts.Pools, Discoveries = parts.Discoveries, Library = map.Objects, View = quads, Steam = mist };
+            var sources = new WaterSources { Pools = parts.Pools, Discoveries = parts.Discoveries, Library = map.Objects, View = quads, Steam = hasMist, Water = parts.Water };
             preparing = Workers.Run("terrain", () => Prepare(world, parts.Detail, defs, materials, parts.Edits, parts.View, sources));
-            packing = Workers.Run("water", () => Water(world, parts.Detail, parts.Brooks, wm, sm, mm, lean, mist, eye, ppm, amp, finePx));
+            packing = Workers.Run("water", () => Sea(world, sm, lean));
         }
 
-        static StaticPack Water(GeneratedWorld world, TerrainDetail detail, CaveBrook[] brooks, BatchMaterialID wm, BatchMaterialID sm, BatchMaterialID mm, bool lean, bool mist, float3 eye, float ppm, float amp, float finePx)
+        static StaticPack Sea(GeneratedWorld world, BatchMaterialID material, bool lean)
         {
-            int n = world.Config.Size;
             var t = new LoadTimes();
-            var mists = new List<MeshParts>();
-            var blocks = new List<int2>();
-            for (int cy = 0; cy < n; cy += LakeCells)
-                for (int cx = 0; cx < n; cx += LakeCells)
-                    if (HasLand(world, cx, cy)) blocks.Add(new int2(cx, cy));
-            var pack = Pack(sp =>
-            {
-                List<MeshParts> rivers = null;
-                MeshParts sea = null;
-                Workers.Invoke(() => Lakes(world, blocks, sp, wm, lean, eye, ppm, amp, finePx, t), () =>
-                {
-                    rivers = WaterGeometry.Rivers(world, detail, mists);
-                    t.Mark("rivers");
-                    rivers.AddRange(WaterGeometry.CaveBrooks(world, brooks, mists));
-                    sea = WaterGeometry.Sea(n, world.Config.CellMeters);
-                    if (!mist) mists.Clear();
-                    t.Mark("brooks sea");
-                });
-                foreach (var part in rivers) sp.Add(part, wm, 0, Casts(part), lean);
-                foreach (var part in mists) sp.Add(part, mm, WaterGeometry.MistPad, true);
-                sp.Add(sea, sm, 0, Casts(sea), lean);
-            });
-            t.Mark("pack");
+            var pack = Pack(sp => sp.Add(WaterGeometry.Sea(world.Config.Size, world.Config.CellMeters), material, 0, false, lean));
+            t.Mark("sea");
             pack.Times = t;
             return pack;
-        }
-
-        static void Lakes(GeneratedWorld world, List<int2> blocks, StaticPack sp, BatchMaterialID wm, bool lean, float3 eye, float ppm, float amp, float finePx, LoadTimes t)
-        {
-            for (int b0 = 0; b0 < blocks.Count; b0 += LakeBatch)
-            {
-                int b = b0;
-                var lakes = new MeshParts[Math.Min(LakeBatch, blocks.Count - b)];
-                var swells = new (bool Swelling, bool Fine, float3 Lo, float3 Hi)[lakes.Length];
-                Workers.For(0, lakes.Length, k =>
-                {
-                    lakes[k] = LakeBlockPart(world, blocks[b + k], eye, ppm, amp, finePx, out bool swelling, out bool fine, out float3 lo, out float3 hi);
-                    swells[k] = (swelling, fine, lo, hi);
-                });
-                WaterGeometry.ShareLakeConstants(lakes);
-                for (int k = 0; k < lakes.Length; k++)
-                {
-                    if (lakes[k] == null) continue;
-                    if (swells[k].Swelling)
-                    {
-                        sp.Swells[sp.Kinds.Count] = sp.SwellBlocks.Count;
-                        sp.SwellBlocks.Add((blocks[b + k], swells[k].Fine, swells[k].Lo, swells[k].Hi));
-                    }
-                    sp.Add(lakes[k], wm, 0, Casts(lakes[k]), lean);
-                }
-                sp.Flush();
-            }
-            t.Mark("lakes");
         }
 
         static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits, ViewBake stored, WaterSources sources)
@@ -2196,15 +2145,6 @@ namespace Stabby.Game
         static bool SameOffsets(MaterialLibrary a, MaterialLibrary b) =>
             a != null && a.Strata.Count > 0 && a.OffsetAmplitudeM == b.OffsetAmplitudeM && a.OffsetWavelengthM == b.OffsetWavelengthM && a.TiltPerKm == b.TiltPerKm && a.FaultSpacingM == b.FaultSpacingM && a.FaultThrowM == b.FaultThrowM && a.FaultWanderM == b.FaultWanderM && a.FaultZoneM == b.FaultZoneM && a.BlockDipPerKm == b.BlockDipPerKm;
 
-        static bool HasLand(GeneratedWorld w, int cx, int cy)
-        {
-            int n = w.Config.Size;
-            for (int y = cy; y <= math.min(cy + LakeCells, n - 1); y++)
-                for (int x = cx; x <= math.min(cx + LakeCells, n - 1); x++)
-                    if (!w.Sea[y * n + x]) return true;
-            return false;
-        }
-
         void ReleaseDetail()
         {
             if (preparing != null || packing != null) return;
@@ -2250,6 +2190,7 @@ namespace Stabby.Game
             drawStats = new NativeArray<int>(TerrainDrawJob.StatCount, Allocator.Persistent);
             drawWants = new NativeList<int>(16, Allocator.Persistent);
             leaves = new NativeList<TerrainLeaf>(1024, Allocator.Persistent);
+            homes = new NativeList<TerrainLeaf>(64, Allocator.Persistent);
             planes = new NativeArray<float4>(6, Allocator.Persistent);
             roots = new NativeList<int>(16, Allocator.Persistent);
             spare = new NativeList<Entity>(SpareBatch, Allocator.Persistent);
@@ -2507,6 +2448,8 @@ namespace Stabby.Game
             built++;
             nd.Pending = 0;
             nd.Built = 1;
+            nd.Wet = 0;
+            nd.Lake = nd.River = nd.Mist = Entity.Null;
             drawSteady = false;
             MinMaxAABB box = tree.Bounds(p.Key);
             if (math.any(lo < box.Min - 0.01f) || math.any(hi > box.Max + 0.01f)) UnityEngine.Debug.LogWarning($"terrain node L{l} {c} mesh {lo}..{hi} outside bounds {box.Min}..{box.Max}");
@@ -2648,7 +2591,6 @@ namespace Stabby.Game
                 packing = null;
                 ReleaseDetail();
                 readyTimes.Add("water", water.Times);
-                SwellSetup(water);
             }
             if (!PumpStatics(water)) return;
             readyTimes.Mark("statics");
@@ -2671,14 +2613,14 @@ namespace Stabby.Game
             return new Vector3(col.x, col.y, col.z);
         }
 
-        static StaticPack Pack(Action<StaticPack> fill, MeshPool pool = null)
+        static StaticPack Pack(Action<StaticPack> fill)
         {
             var sp = new StaticPack();
             try
             {
                 fill(sp);
                 sp.Flush();
-                sp.Batch = new MeshBatch(sp.Pack, pool);
+                sp.Batch = new MeshBatch(sp.Pack);
             }
             catch
             {
@@ -2688,14 +2630,6 @@ namespace Stabby.Game
             return sp;
         }
 
-        static bool Casts(MeshParts part)
-        {
-            if (part?.Uv4 == null) return false;
-            for (int i = 0; i < part.Uv4.Length; i++)
-                if (part.Uv4[i].x > 0.5f) return true;
-            return false;
-        }
-
         bool PumpStatics(StaticPack sp)
         {
             if (!sp.Batch.Pump(pumped, pumpedIds)) return sp.Batch.Done;
@@ -2703,21 +2637,12 @@ namespace Stabby.Game
             var protos = new Entity[pumped.Count];
             var infos = new MaterialMeshInfo[pumped.Count];
             var boxes = new AABB[pumped.Count];
-            var blockOf = new int[pumped.Count];
             for (int i = 0; i < pumped.Count; i++)
             {
                 var mesh = pumped[i];
                 var kind = sp.Kinds[pumpedIds[i]];
                 var id = graphics.RegisterMesh(mesh);
-                blockOf[i] = -1;
-                if (sp.Swells.TryGetValue(pumpedIds[i], out int sb))
-                {
-                    blockOf[i] = sb;
-                    swellMesh[sb] = mesh;
-                    swellId[sb] = id;
-                    MeshesMade++;
-                }
-                else statics.Add(mesh);
+                statics.Add(mesh);
                 frameVertices += mesh.vertexCount;
                 var key = (kind.Mat, kind.Cast);
                 if (!staticPrototypes.TryGetValue(key, out var proto))
@@ -2739,10 +2664,7 @@ namespace Stabby.Game
                 using var made = em.Instantiate(proto, n, Allocator.Temp);
                 for (int i = 0, k = 0; i < protos.Length; i++)
                     if (protos[i] == proto)
-                    {
-                        if (blockOf[i] >= 0) swellEntity[blockOf[i]] = made[k];
                         Queue(new TerrainWrite { Entity = made[k++], Kind = 2, Mesh = infos[i], Box = boxes[i] });
-                    }
             }
             return sp.Batch.Done;
         }
@@ -2782,6 +2704,14 @@ namespace Stabby.Game
                 if (nd.Pending == 0 && pending.Count < buildBudget) Request(key);
             }
             if (behind == 0) startupDone = true;
+            int homesBehind = 0;
+            for (int k = 0; k < homes.Length; k++)
+            {
+                var nd = Node(homes[k].Key);
+                if (nd.Built != 0) continue;
+                if (!homes[k].Offscreen) homesBehind++;
+                if (nd.Pending == 0 && pending.Count < buildBudget) Request(homes[k].Key);
+            }
             if (pending.Count < buildBudget)
                 foreach (int key in split)
                 {
@@ -2810,10 +2740,10 @@ namespace Stabby.Game
             nodesHandle = job.Schedule(walked);
             nodesScheduled = true;
             (lodRequests, lodDraw, lodNodes) = (t1 - t0, t2 - t1, frame.Elapsed.TotalMilliseconds - t2);
-            GameStatus.TerrainBehind = behind + swellBehind;
-            GameStatus.TerrainViewBehind = viewBehind;
+            GameStatus.TerrainBehind = behind + homesBehind;
+            GameStatus.TerrainViewBehind = viewBehind + homesBehind;
             GameStatus.TerrainNearBehind = nearBehind;
-            (shownWanted, shownBehind) = (leaves.Length, behind);
+            (shownWanted, shownBehind, waterBehind) = (leaves.Length, behind, homesBehind);
             if (!GameStatus.Live.ContainsKey("terrain")) GameStatus.Live["terrain"] = Status;
             if (!GameStatus.Live.ContainsKey("terrain~pool")) GameStatus.Live["terrain~pool"] = PoolStatus;
             if (!GameStatus.Live.ContainsKey("terrain~water")) GameStatus.Live["terrain~water"] = WaterStatus;
@@ -2880,11 +2810,14 @@ namespace Stabby.Game
                     continue;
                 }
                 var nd = nodes[key];
-                if (nd.Drawn == 0 && nd.Cast == 0) continue;
+                if (nd.Drawn == 0 && nd.Cast == 0 && nd.Wet == 0) continue;
                 if (nd.Drawn != 0) Show(nd.Entity, false);
                 if (nd.Cast != 0) Show(nd.Caster, false);
+                for (int k = 0; k < TerrainNode.Waters && nd.Wet != 0; k++)
+                    if (nd.Water(k) != Entity.Null) Show(nd.Water(k), false);
                 nd.Drawn = 0;
                 nd.Cast = 0;
+                nd.Wet = 0;
                 nodes[key] = nd;
             }
             int sunk = nodeStats[TerrainNodesJob.Sunk], jumps = drawStats[TerrainDrawJob.Jumps], held = drawStats[TerrainDrawJob.Held];
@@ -2899,7 +2832,7 @@ namespace Stabby.Game
 
         bool LodCurrent(Camera cam) => selected && math.distancesq(cam.transform.position, lodEye) < 0.0001f && math.abs(math.dot(((quaternion)cam.transform.rotation).value, lodTurn.value)) > 0.999999f && cam.fieldOfView == lodFov;
 
-        public bool Settled(Camera cam) => upload == null && fielding == null && rootsReady && !lodScheduled && LodCurrent(cam) && shownBehind == 0 && swellBehind == 0 && drawSteady;
+        public bool Settled(Camera cam) => upload == null && fielding == null && rootsReady && !lodScheduled && LodCurrent(cam) && shownBehind == 0 && waterBehind == 0 && drawSteady;
 
         void ScheduleLods(Camera cam)
         {
@@ -2910,7 +2843,7 @@ namespace Stabby.Game
             float allowed = Allowed(cam);
             GeometryUtility.CalculateFrustumPlanes(cam, frustum);
             for (int p = 0; p < 6; p++) planes[p] = new float4(frustum[p].normal, frustum[p].distance);
-            lodHandle = new TerrainSelectJob { Tree = tree, Split = split, Leaves = leaves, Eye = lodEye, Allowed = allowed, Planes = planes }.Schedule(nodesHandle);
+            lodHandle = new TerrainSelectJob { Tree = tree, Split = split, Leaves = leaves, Homes = homes, Look = look, Eye = lodEye, Allowed = allowed, Planes = planes }.Schedule(nodesHandle);
             lodScheduled = true;
             drawSteady = false;
         }
@@ -3043,10 +2976,6 @@ namespace Stabby.Game
             if (GameStatus.Live.Remove("terrain~water")) GameStatus.Lines["terrain~water"] = WaterStatus();
             if (lodScheduled) JobPoll.Teardown(lodHandle);
             if (nodesScheduled) JobPoll.Teardown(nodesHandle);
-            if (swellScheduled) JobPoll.Teardown(swellHandle);
-            Owned.Release(swelling, sp => sp.Dispose());
-            swellPack?.Dispose();
-            SwellTeardown();
             if (writes.IsCreated) writes.Dispose();
             foreach (var p in pending)
             {
@@ -3086,6 +3015,7 @@ namespace Stabby.Game
             if (drawStats.IsCreated) drawStats.Dispose();
             if (drawWants.IsCreated) drawWants.Dispose();
             if (leaves.IsCreated) leaves.Dispose();
+            if (homes.IsCreated) homes.Dispose();
             if (planes.IsCreated) planes.Dispose();
             if (roots.IsCreated) roots.Dispose();
             if (look.IsCreated) look.Dispose();

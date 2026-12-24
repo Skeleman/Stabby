@@ -72,6 +72,25 @@ namespace Stabby.World
         public bool Touches(float x0, float z0, float x1, float z1) => x1 >= X0 && x0 < X1 && z1 >= Z0 && z0 < Z1;
     }
 
+    public struct WaterWalk
+    {
+        int at;
+        WaterSpan span;
+
+        public WaterWalk(int first) { at = first; span = default; }
+
+        public int Id<TWater>(TWater w, int piece) where TWater : struct, IWaterCells
+        {
+            if (span.Count == 0) span = w.Span(at);
+            while (piece >= span.Knot + span.Count) span = w.Span(++at);
+            return span.First + piece - span.Knot;
+        }
+
+        public RiverPiece Piece<T, TWater>(T g, TWater w, int piece) where T : struct, ICountedCells where TWater : struct, IWaterCells => At(g, w, Id(w, piece));
+
+        public static RiverPiece At<T, TWater>(T g, TWater w, int id) where T : struct, ICountedCells where TWater : struct, IWaterCells => id < g.PieceCount ? g.Piece(id) : w.LakePiece(id - g.PieceCount);
+    }
+
     struct WaterKnot
     {
         public float X, Z, S, W, D, Along, Slope, Current;
@@ -380,14 +399,12 @@ namespace Stabby.World
 
         static void Load<T, TWater>(T g, TWater w, in WaterRun run, in WaterLine line, float nextAlong, int from, Span<WaterKnot> knots) where T : struct, ICountedCells where TWater : struct, IWaterCells
         {
-            int last = line.Knots - 1, to = Math.Min(run.Knot + run.Count + KnotsAfter, last), at = line.Span, carved = g.PieceCount, end = run.Knot + run.Count;
-            var span = w.Span(at);
+            int last = line.Knots - 1, to = Math.Min(run.Knot + run.Count + KnotsAfter, last), end = run.Knot + run.Count;
+            var walk = new WaterWalk(line.Span);
             for (int k = from; k <= to; k++)
             {
-                int a = Math.Min(k, last - 1);
-                while (a >= span.Knot + span.Count) span = w.Span(++at);
-                int id = span.First + a - span.Knot;
-                var p = id < carved ? g.Piece(id) : w.LakePiece(id - carved);
+                int id = walk.Id(w, Math.Min(k, last - 1));
+                var p = WaterWalk.At(g, w, id);
                 var q = new WaterKnot { Mix = WaterMix.Unpack(w.Tint(id)) };
                 if (k < last) { q.X = p.Ax; q.Z = p.Az; q.S = p.Sa; q.W = p.Wa; q.D = p.Da; }
                 else { q.X = p.Bx; q.Z = p.Bz; q.S = p.Sb; q.W = p.Wb; q.D = p.Db; }

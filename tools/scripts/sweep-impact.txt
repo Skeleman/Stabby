@@ -155,6 +155,9 @@ src/Stabby.World/Creature*.cs creatures
 content/creatures.json creatures
 src/Stabby.World/WaterSwell.cs core
 src/Stabby.World/WaterQuery.cs core
+src/Stabby.World/LakeSheet.cs core
+src/Stabby.World/WaterMesh.cs core
+src/Stabby.World/WaterParts.cs core
 src/Stabby.World/WorldFile.cs core
 src/Stabby.World/LoadTimes.cs core
 src/Stabby.World/Fallbacks.cs meshing,work
