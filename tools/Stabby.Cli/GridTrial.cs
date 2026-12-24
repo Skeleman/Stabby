@@ -147,7 +147,7 @@ static class GridTrial
         Line("objects", Sum(coarse));
         Line("objects-with-fine", Sum(fine));
         var tiles = new List<float>();
-        float least = 0.5f * MathF.Max(w.Config.CellMeters, 11.25f);
+        float least = field.SpawnTileLeast;
         for (int def = 0; def < w.Objects.Objects.Count; def++)
             foreach (float scale in ViewScales)
                 tiles.Add(field.SpawnTile(def, field.SpawnReach(def) * scale, least));
@@ -158,6 +158,7 @@ static class GridTrial
         for (int s = 0; s < GroundBake.Sections; s++) Line("bake." + sections[s], s == GroundBake.Stored ? Sum(f.PlacedPack) : BitConverter.ToUInt64(bake, 16 + s * 16 + 8));
 
         File.WriteAllText(path, string.Join("\n", lines) + "\n");
+        Console.WriteLine("bake bytes raw/packed: " + string.Join(", ", Enumerable.Range(0, GroundBake.Sections).Select(s => $"{sections[s]} {BitConverter.ToInt32(bake, 16 + s * 16)}/{BitConverter.ToInt32(bake, 16 + s * 16 + 4)}")));
         Console.WriteLine($"{lines.Count} lines to {path}: {rivers.Count} rivers, {d.Pieces.Length} pieces, {g.Edits.Length} edits, {g.Roads.Length} road segments, {counts[0]} objects in {across * across} chunks, {counts[1]} with fine, {lattice.Count + along.Count + shores.Count + lakes.Count} sample points, {field.ChunkComputes} chunks computed instead of read");
     }
 
@@ -297,13 +298,17 @@ static class GridTrial
         foreach (var t in field.TownPlans()) Row("town members", string.Create(CultureInfo.InvariantCulture, $"{TownPlan.Resources[t.Resource]} tier {t.Tier} at {t.X:0} {t.Z:0} radius {t.Radius:0}"), t.Members.Count);
         int across = (int)MathF.Round(w.Config.Size * w.Config.CellMeters / field.ChunkMeters);
         var counts = new int[w.Objects.Objects.Count];
+        int full = 0;
         Parallel.For(0, across * across, c =>
         {
-            foreach (var o in field.Chunk(c % across, c / across)) System.Threading.Interlocked.Increment(ref counts[o.Def]);
+            int any = 0;
+            foreach (var o in field.Chunk(c % across, c / across)) { System.Threading.Interlocked.Increment(ref counts[o.Def]); any = 1; }
+            System.Threading.Interlocked.Add(ref full, any);
         });
         for (int d = 0; d < counts.Length; d++) if (counts[d] > 0) Row("placed", Id(d), counts[d]);
         Row("sizes", "objects", counts.Sum(k => (double)k));
         Row("sizes", "object tiles", across * across);
+        Row("sizes", "object tiles occupied %", 100.0 * full / Math.Max(1, across * across));
         Row("check", "chunks computed instead of read", field.ChunkComputes);
         File.WriteAllText(path, string.Join("\n", rows) + "\n");
         Console.WriteLine($"{rows.Count} rows to {path}");

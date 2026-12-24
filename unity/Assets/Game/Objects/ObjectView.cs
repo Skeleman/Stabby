@@ -353,7 +353,7 @@ namespace Stabby.Game
             lib = field.Library;
             cm = map.Config.CellMeters;
             worldM = map.Config.Size * cm;
-            span = WorldChunks.Size * cm;
+            span = field.ChunkMeters;
             across = field.ChunksAcross;
             loaded = new NativeArray<bool>(across * across, Allocator.Persistent);
             chunkObjects = new NativeArray<ObjectSpawn>[across * across];
@@ -369,7 +369,7 @@ namespace Stabby.Game
             blockedSince = new float[across * across];
             blockedFrame = new int[across * across];
             for (int i = 0; i < blockedSince.Length; i++) blockedSince[i] = -1f;
-            float minTile = cm * 0.5f;
+            float minTile = field.SpawnTileLeast;
             int defs = lib.Objects.Count, count = 0;
             meshBase = new int[defs][];
             partBase = new int[defs];

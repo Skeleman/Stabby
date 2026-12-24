@@ -54,7 +54,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             field.TownPlans();
             field.Roads();
             field.Discoveries();
-            int a = WorldChunks.Across(w.Config.Size);
+            int a = field.ChunksAcross;
             for (int k = 0; k < a * a; k++)
                 foreach (var o in field.Chunk(k % a, k / a))
                 {
@@ -111,7 +111,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var w = p.W;
         var fresh = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries);
         var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
-        int a = WorldChunks.Across(w.Config.Size);
+        int a = fresh.ChunksAcross;
         for (int k = 0; k < a * a; k++)
         {
             var (want, got) = (fresh.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a));
@@ -155,7 +155,6 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var (p, g, detail, _) = Baked.Value;
         var w = p.W;
         int k = Array.FindIndex(g.Field.PlacedRaw, r => r > 0);
-        int a = WorldChunks.Across(w.Config.Size);
         var bad = (byte[])g.Field.PlacedPack.Clone();
         bad[(g.Field.PlacedAt[k] + g.Field.PlacedAt[k + 1]) / 2] ^= 0x5a;
         var f = g.Field;
@@ -167,12 +166,13 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         };
         var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(corrupt);
         var packed = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
+        int a = packed.ChunksAcross;
         Near(packed.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a), adopted.ChunkMeters);
         Assert.Equal(0, packed.ChunkComputes);
         Assert.Equal(1, adopted.ChunkComputes);
     }
 
-    static float SpawnX(GeneratedWorld w) => 0.5f * WorldChunks.Size * w.Config.CellMeters;
+    static float SpawnX(GeneratedWorld w) => 0.5f * w.Config.ObjectTile * w.Config.CellMeters;
 
     static void Near(ObjectInstance[] want, ObjectInstance[] got, float span)
     {

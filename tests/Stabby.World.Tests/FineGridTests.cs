@@ -14,6 +14,7 @@ public class FineGridTests
         float cm = Mini.Fine.CellMeters;
         for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
         var p = Sandbox.Inlet(1, cm).Place;
+        Assert.Equal(WorldConfig.ObjectTileMeters, p.Field.ChunkMeters);
         var near = p.Detail.Cells;
         int across = NodeLayout.Across(near.N, WorldConfig.ReferenceStrideFor(cm));
         Assert.Equal(across * across, near.AmpCount);
@@ -31,6 +32,13 @@ public class FineGridTests
         var still = pond.W.Water.Lakes.SelectMany(l => l.Cells).Where(i => !pond.Detail.Cells.HasPiece(i)).ToList();
         Assert.NotEmpty(still);
         Assert.All(still, i => Assert.Equal(pond.W.Height[i], pond.Detail.HeightAt(i % pond.Detail.Size, i / pond.Detail.Size)));
+        static int Reeds(ObjectField f)
+        {
+            int a = f.ChunksAcross, d = TestWorlds.Objects.Objects.FindIndex(o => o.Id == "reeds");
+            return Enumerable.Range(0, a * a).Sum(c => f.ChunkOf(c % a, c / a, d).Length);
+        }
+        int reeds = Reeds(Sandbox.Pond().Place.Field);
+        Assert.InRange(Reeds(pond.Place.Field), reeds * 2 / 3, reeds * 3 / 2);
         var failures = new List<string>();
         WorldChecks.CheckTiles(p.Edits, cm, failures);
         var missing = new HashSet<int> { FeatureEdit.Arch, FeatureEdit.Cave, FeatureEdit.Tor, FeatureEdit.Mine, FeatureEdit.Butte, FeatureEdit.Cenote, FeatureEdit.SeaStack };

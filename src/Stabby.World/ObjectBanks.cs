@@ -31,7 +31,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        static void BankIndex(TerrainDetail detail, ObjectLibrary lib, int across, float cm, out int[] site, out int[] start, out int[] items)
+        static void BankIndex(TerrainDetail detail, ObjectLibrary lib, int across, float span, out int[] site, out int[] start, out int[] items)
         {
             site = new int[lib.Objects.Count];
             float reach = 0;
@@ -42,7 +42,6 @@ namespace Stabby.World
                 if (site[d] >= 0) reach = Math.Max(reach, pl.ClusterRadiusM);
             }
             var c = detail.View;
-            float span = WorldChunks.Size * cm;
             start = new int[across * across + 1];
             items = null;
             for (int pass = 0; pass < 2; pass++)
@@ -143,15 +142,15 @@ namespace Stabby.World
 
         bool LakeSite(float x, float z, float ground)
         {
-            int lake = MarginLake(Cell(x), Cell(z));
+            int lake = MarginLake(RoadCell(x) * rstep, RoadCell(z) * rstep);
             return lake >= 0 && BankSites.InBand(BankSites.Reed, ground - w.Water.Lakes[lake].Level);
         }
 
         int MarginLake(int gx, int gz)
         {
             int own = w.Water.Lake(gz * n + gx), found = -1;
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -rstep; dz <= rstep; dz++)
+                for (int dx = -rstep; dx <= rstep; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
@@ -163,19 +162,19 @@ namespace Stabby.World
 
         void LakeReeds(int d, ObjectPlacement pl, int chunk, float x0, float z0, float sx, float sz, ref int ordinal, SiteIndex near, List<ObjectInstance> list, bool nearRoads)
         {
-            int gx0 = Math.Max(0, (int)Math.Floor(x0 / cm)), gx1 = Math.Min(n - 1, (int)Math.Ceiling((x0 + sx) / cm));
-            int gz0 = Math.Max(0, (int)Math.Floor(z0 / cm)), gz1 = Math.Min(n - 1, (int)Math.Ceiling((z0 + sz) / cm));
-            float expected = BankSites.LakeShare * pl.PerHundredM * cm / 100f / pl.ClusterCount;
-            for (int gz = gz0; gz <= gz1; gz++)
-                for (int gx = gx0; gx <= gx1; gx++)
+            int rx0 = Math.Max(0, (int)Math.Floor(x0 / rcm)), rx1 = Math.Min(rn - 1, (int)Math.Ceiling((x0 + sx) / rcm));
+            int rz0 = Math.Max(0, (int)Math.Floor(z0 / rcm)), rz1 = Math.Min(rn - 1, (int)Math.Ceiling((z0 + sz) / rcm));
+            float expected = BankSites.LakeShare * pl.PerHundredM * rcm / 100f / pl.ClusterCount;
+            for (int rz = rz0; rz <= rz1; rz++)
+                for (int rx = rx0; rx <= rx1; rx++)
                 {
-                    int i = gz * n + gx;
+                    int gx = rx * rstep, gz = rz * rstep, i = gz * n + gx;
                     if (w.Sea[i] || MarginLake(gx, gz) < 0) continue;
                     var rng = new Rng(Rng.Mix(lakeReedStream ^ key[d] ^ Rng.Mix((ulong)i + 1)));
                     int clusters = (int)expected + (rng.NextFloat() < expected - (int)expected ? 1 : 0);
                     for (int k = 0; k < clusters; k++)
                     {
-                        float ax = (gx + rng.Range(-0.5f, 0.5f)) * cm, az = (gz + rng.Range(-0.5f, 0.5f)) * cm;
+                        float ax = (rx + rng.Range(-0.5f, 0.5f)) * rcm, az = (rz + rng.Range(-0.5f, 0.5f)) * rcm;
                         Members(d, BankSites.Reed, pl, ref rng, ax, az, 0, 0, chunk, x0, z0, sx, sz, ref ordinal, near, list, nearRoads);
                     }
                 }

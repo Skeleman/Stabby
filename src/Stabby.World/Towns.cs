@@ -223,7 +223,7 @@ namespace Stabby.World
                 if (townPlans != null) return townPlans;
                 var plans = new List<TownPlan>();
                 var byChunk = new Dictionary<int, List<ObjectInstance>>();
-                float span = WorldChunks.Size * cm;
+                float span = ChunkMeters;
                 if (lib.Towns.Count > 0)
                 {
                     var marks = LandmarkTowns();

@@ -1041,7 +1041,7 @@ namespace Stabby.World
 
         bool ClearOfBuilt(ObjectInstance o)
         {
-            float r = SiteRadius(o), span = WorldChunks.Size * cm;
+            float r = SiteRadius(o), span = ChunkMeters;
             int reach = (int)Math.Ceiling((r + siteReach) / span);
             int cx = (int)(o.X / span), cz = (int)(o.Z / span);
             for (int z = Math.Max(0, cz - reach); z <= Math.Min(across - 1, cz + reach); z++)

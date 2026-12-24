@@ -1174,8 +1174,7 @@ namespace Stabby.Game.Editor
             {
                 var field = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
                 if (field == null) continue;
-                var map = w.GetExistingSystemManaged<ClientMapSystem>().Map;
-                float span = WorldChunks.Size * map.Config.CellMeters, best = float.MaxValue;
+                float span = field.ChunkMeters, best = float.MaxValue;
                 int n = field.ChunksAcross;
                 ObjectInstance pick = default;
                 bool found = false;
@@ -1831,8 +1830,7 @@ namespace Stabby.Game.Editor
             {
                 var field = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
                 if (field == null) continue;
-                var map = w.GetExistingSystemManaged<ClientMapSystem>().Map;
-                float span = WorldChunks.Size * map.Config.CellMeters, best = float.MaxValue;
+                float span = field.ChunkMeters, best = float.MaxValue;
                 int n = field.ChunksAcross;
                 var near = new System.Collections.Generic.List<ObjectInstance>();
                 var trees = new System.Collections.Generic.List<ObjectInstance>();
@@ -2420,7 +2418,7 @@ namespace Stabby.Game.Editor
                 var field = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
                 if (field == null) continue;
                 var c = cam.transform.position;
-                float span = WorldChunks.Size * w.GetExistingSystemManaged<ClientMapSystem>().Map.Config.CellMeters;
+                float span = field.ChunkMeters;
                 for (int cz = 0; cz < field.ChunksAcross; cz++)
                     for (int cx = 0; cx < field.ChunksAcross; cx++)
                     {
@@ -2683,7 +2681,7 @@ namespace Stabby.Game.Editor
                 var map = w.GetExistingSystemManaged<ClientMapSystem>().Map;
                 var ground = w.EntityManager.CreateEntityQuery(typeof(Ground)).GetSingleton<Ground>();
                 int b = System.Array.IndexOf(map.BiomeIds, id), n = map.Config.Size, across = field.ChunksAcross;
-                float cm = map.Config.CellMeters, span = WorldChunks.Size * cm;
+                float cm = map.Config.CellMeters, span = field.ChunkMeters;
                 var trees = new System.Collections.Generic.List<Vector2>();
                 int ncx = (int)(near.x / span), ncz = (int)(near.z / span);
                 for (int cz = Mathf.Max(0, ncz - 1); cz <= Mathf.Min(across - 1, ncz + 1); cz++)
@@ -2899,8 +2897,7 @@ namespace Stabby.Game.Editor
                 if (w.Name == GameSettings.ViewClient)
                 {
                     field = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field;
-                    var map = w.GetExistingSystemManaged<ClientMapSystem>()?.Map;
-                    if (map != null) span = WorldChunks.Size * map.Config.CellMeters;
+                    if (field != null) span = field.ChunkMeters;
                 }
             if (field == null || span <= 0) { GameStatus.Lines["~bank details"] = "no object field"; yield break; }
             int across = field.ChunksAcross, hx = (int)(home.x / span), hz = (int)(home.z / span);

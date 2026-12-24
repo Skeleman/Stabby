@@ -69,7 +69,7 @@ namespace Stabby.World
                 siteBox[d] = box;
             }
             float pad = siteReach + SiteMarginM + SiteBandM + natural;
-            siteChunks = siteReach > 0 ? (int)Math.Ceiling(pad / (WorldChunks.Size * cm)) : -1;
+            siteChunks = siteReach > 0 ? (int)Math.Ceiling(pad / ChunkMeters) : -1;
         }
 
         public bool IsSite(int def) => siteBox[def] != null;
@@ -165,7 +165,7 @@ namespace Stabby.World
         bool OnDiscovery(ObjectInstance o, bool shared)
         {
             if (siteBox[o.Def] == null) return false;
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var bins = Volatile.Read(ref shared ? ref findBins : ref discoveryBins);
             if (bins == null)
             {
@@ -199,7 +199,7 @@ namespace Stabby.World
 
         bool InSiteFoot(FeatureEdit e, float x0, float z0)
         {
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var feet = SiteFeet()[(int)(z0 / span + 0.5f) * across + (int)(x0 / span + 0.5f)];
             if (feet == null) return false;
             for (int k = 0; k < feet.Length; k += 4)
@@ -224,7 +224,7 @@ namespace Stabby.World
             lock (footLock)
             {
                 if (siteFeet != null) return siteFeet;
-                float span = WorldChunks.Size * cm;
+                float span = ChunkMeters;
                 var bins = new List<float>[across * across];
                 var vaults = new List<FeatureEdit>();
                 foreach (var o in builder.Finds())

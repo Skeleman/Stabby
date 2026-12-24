@@ -24,6 +24,10 @@ namespace Stabby.World
         public static int ReferenceStrideFor(float cellMeters) => StrideFor(cellMeters, ReferenceMeters);
         public int ReferenceStride => ReferenceStrideFor(CellMeters);
         public float ReferenceCellMeters => CellMeters * ReferenceStride;
+        public const float ObjectTileMeters = 720f;
+        public const int ObjectTileLeast = 64;
+        public static int ObjectTileFor(float cellMeters) => StrideFor(cellMeters, ObjectTileMeters, ObjectTileLeast);
+        public int ObjectTile => ObjectTileFor(CellMeters);
         public NodeLayout ZoneLayout => new NodeLayout(Size, ZoneStride);
         public NodeLayout ClimateLayout => new NodeLayout(Size, ClimateStride);
         public NodeLayout LookLayout => new NodeLayout(Size, LookStride);

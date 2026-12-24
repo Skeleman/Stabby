@@ -23,10 +23,14 @@ The top two bits choose the space, so ids from two spaces can never be equal.
 
 ### Scatter: `chunk 16 | key 14 | ordinal 32`
 
-- chunk: `ChunksAcross^2`. It is 1024 at 2048 and 16384 at 8192, so 16 bits leave 4x room.
+- chunk: `ChunksAcross^2`. An object tile is 64 cells up to 2048 and 720 m from there on
+  (`WorldConfig.ObjectTile`), so the count is 1024 at 2048, 4096 and 8192 and 16 bits leave 64x room.
+  The grid sync chunk (`WorldChunks.Size`) stays 64 x 64 cells at every size.
+- An id is stable for one generator version and one map size. Another size has other land, so
+  other ordinals; from 2048 up the tiles themselves are the same 720 m squares.
 - key: the def key from `objects.json` (section 2), capped at 16383.
 - ordinal: per (chunk, def), in placement order. Fine tiles add `sub << 20`, and sub runs up to subs^2 (4096).
-  - The largest measured low 20 bits is 90,433 (seed 13 at 256, where a chunk is 64 cells x 90 m = 5.76 km; at 2048 it is 64 x 11.25 m = 720 m).
+  - The largest measured low 20 bits is 90,433 (seed 13 at 256, where a tile is 64 cells x 90 m = 5.76 km; from 2048 up it is 720 m).
   - The ordinal feeds placement draws, so it keeps all 32 bits of the old layout; that is why chunk and key are narrower than first planned.
 - `ObjectIds.Make` throws if chunk or key overflows.
 

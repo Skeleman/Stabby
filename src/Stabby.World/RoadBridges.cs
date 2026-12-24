@@ -328,7 +328,7 @@ namespace Stabby.World
                 var bins = new ObjectInstance[across * across][];
                 int d = BridgeDef();
                 var def = lib.Objects[d];
-                float span = WorldChunks.Size * cm, size = def.Placement.SizeMinM;
+                float span = ChunkMeters, size = def.Placement.SizeMinM;
                 var rng = Rng.Stream(w.Config.Seed, "road-bridges");
                 var lists = new List<ObjectInstance>[across * across];
                 int site = 0;

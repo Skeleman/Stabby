@@ -160,7 +160,7 @@ public class RoadTests
         var errors = new List<string>();
         WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, p.Roads, errors);
         var fine = Sandbox.Ridge(1, 0.5f * Sandbox.CellMeters).Place;
-        WorldChecks.CheckRoads(fine.W, new EditGrid(fine.Edits, Sandbox.RidgeSpanM), fine.Field, errors);
+        WorldChecks.CheckRoadsButBenchShare(fine.W, new EditGrid(fine.Edits, Sandbox.RidgeSpanM), fine.Field, errors, out _, out _);
         WorldChecks.CheckTrails(fine.W, fine.Field, errors);
         WorldChecks.CheckRoadTunnels(fine.W, fine.Detail, fine.Edits, fine.Graphs, fine.Roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));

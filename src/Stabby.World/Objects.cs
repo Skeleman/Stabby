@@ -226,7 +226,7 @@ namespace Stabby.World
         readonly TerrainDetail detail;
         readonly ObjectLibrary lib;
         readonly int[] keyOf;
-        readonly int n, across;
+        readonly int n, across, objectTile;
         readonly float cm, worldM, contrast;
         readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, stepStream;
         readonly int[] caveCarves;
@@ -276,7 +276,8 @@ namespace Stabby.World
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
             rstep = w.Config.ReferenceStride; rn = w.Config.ReferenceLayout.M; rcm = w.Config.ReferenceCellMeters;
             IndexBenches(Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve));
-            across = WorldChunks.Across(n);
+            objectTile = w.Config.ObjectTile;
+            across = (n + objectTile - 1) / objectTile;
             chunks = new PackedObjects[across * across];
             chunkGates = new object[across * across];
             stream = Rng.Stream(w.Config.Seed, "objects").NextU64();
@@ -347,10 +348,10 @@ namespace Stabby.World
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
             }
-            fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(WorldChunks.Size * cm / fineReach))) : 1;
+            fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(ChunkMeters / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
             fineHeld = new int[across * across];
-            BankIndex(detail, lib, across, cm, out bankSite, out bankStart, out bankItems);
+            BankIndex(detail, lib, across, ChunkMeters, out bankSite, out bankStart, out bankItems);
             EditBins = new EditGrid(edits ?? Array.Empty<FeatureEdit>(), worldM);
             Rivers = new RiverGrid(w.Water, cm, worldM);
             caveLit = ResolveCaveLights(out caveLitCells, out caveLitReach);
@@ -425,7 +426,8 @@ namespace Stabby.World
             return t;
         }
 
-        public float ChunkMeters => WorldChunks.Size * cm;
+        public float ChunkMeters => objectTile * cm;
+        public float SpawnTileLeast => 0.5f * rcm;
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
         public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);
         public void LushOf(ObjectInstance o, List<ObjectColumn> list) => AddLush(lib, shapes, o, list);
@@ -535,10 +537,10 @@ namespace Stabby.World
             list.Clear();
             Packed(cx, cz).AddTo(list);
             if (fineReach <= 0 || minReach > fineReach) return;
-            float sub = WorldChunks.Size * cm / fineSubs;
+            float sub = ChunkMeters / fineSubs;
             for (int s = 0; s < fineSubs * fineSubs; s++)
             {
-                float x0 = cx * WorldChunks.Size * cm + (s % fineSubs) * sub, z0 = cz * WorldChunks.Size * cm + (s / fineSubs) * sub;
+                float x0 = cx * objectTile * cm + (s % fineSubs) * sub, z0 = cz * objectTile * cm + (s / fineSubs) * sub;
                 float dx = Math.Max(0, Math.Max(x0 - eyeX, eyeX - x0 - sub)), dz = Math.Max(0, Math.Max(z0 - eyeZ, eyeZ - z0 - sub));
                 if (dx * dx + dz * dz <= fineLimit * fineLimit) FinePacked(cx, cz, s).AddTo(list);
             }
@@ -573,7 +575,7 @@ namespace Stabby.World
             if (fineReach <= 0 || float.IsNaN(spawnX) || float.IsNaN(spawnZ)) return near.ToArray();
             float top = 1f;
             foreach (var l in lib.Quality.Levels) top = Math.Max(top, l.Scale);
-            float span = WorldChunks.Size * cm, sub = span / fineSubs, keep = (top + FineSlackShare) * fineReach + sub;
+            float span = ChunkMeters, sub = span / fineSubs, keep = (top + FineSlackShare) * fineReach + sub;
             for (int t = 0; t < fineTiles.Length; t++)
             {
                 int c = t / (fineSubs * fineSubs), s = t % (fineSubs * fineSubs);
@@ -589,7 +591,7 @@ namespace Stabby.World
         public int Trim(float eyeX, float eyeZ, float chunkKeep, float fineKeep)
         {
             int dropped = 0;
-            float span = WorldChunks.Size * cm, sub = span / fineSubs;
+            float span = ChunkMeters, sub = span / fineSubs;
             for (int c = 0; c < chunks.Length; c++)
             {
                 float x0 = (c % across) * span, z0 = (c / across) * span;
@@ -637,7 +639,7 @@ namespace Stabby.World
                 for (int s = 0; s < fineSubs * fineSubs; s++) PlaceInto(cx, cz, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, FinePart, s);
                 return;
             }
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             float x0 = cx * span, z0 = cz * span;
             if (sub >= 0)
             {
@@ -895,8 +897,8 @@ namespace Stabby.World
             if (w.Sea[i]) return true;
             if (w.Water == null) return false;
             float g = GroundAt(detail, cm, x, z);
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -rstep; dz <= rstep; dz++)
+                for (int dx = -rstep; dx <= rstep; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
@@ -937,13 +939,13 @@ namespace Stabby.World
             for (int dz = -1; dz <= 1; dz++)
                 for (int dx = -1; dx <= 1; dx++)
                 {
-                    int ax = Math.Max(0, Math.Min(n - 1, gx + dx)), az = Math.Max(0, Math.Min(n - 1, gz + dz));
+                    int ax = Math.Max(0, Math.Min(n - 1, gx + dx * rstep)), az = Math.Max(0, Math.Min(n - 1, gz + dz * rstep));
                     span = Math.Max(span, Math.Abs(detail.Height(az * n + ax) - h0));
                 }
             float r = pl.FootReachM;
-            if (span / cm * r * 1.5f + detail.Amplitude(gz * n + gx) < pl.FootRiseM) return false;
-            float gxs = detail.Height(gz * n + Math.Min(n - 1, gx + 1)) - detail.Height(gz * n + Math.Max(0, gx - 1));
-            float gzs = detail.Height(Math.Min(n - 1, gz + 1) * n + gx) - detail.Height(Math.Max(0, gz - 1) * n + gx);
+            if (span / rcm * r * 1.5f + detail.Amplitude(gz * n + gx) < pl.FootRiseM) return false;
+            float gxs = detail.Height(gz * n + Math.Min(n - 1, gx + rstep)) - detail.Height(gz * n + Math.Max(0, gx - rstep));
+            float gzs = detail.Height(Math.Min(n - 1, gz + rstep) * n + gx) - detail.Height(Math.Max(0, gz - rstep) * n + gx);
             float gl = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
             float y = GroundAt(detail, cm, x, z), diag = r * 0.70710678f, best = 0, below = 0;
             if (gl > 1e-3f && GroundAt(detail, cm, x + gxs / gl * r, z + gzs / gl * r) - y < 0.4f * pl.FootRiseM) return false;
@@ -1113,8 +1115,8 @@ namespace Stabby.World
 
         bool Ashore(int gx, int gz, float y, bool bank)
         {
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
+            for (int dz = -rstep; dz <= rstep; dz++)
+                for (int dx = -rstep; dx <= rstep; dx++)
                 {
                     int ax = gx + dx, az = gz + dz;
                     if (ax < 0 || az < 0 || ax >= n || az >= n) continue;
