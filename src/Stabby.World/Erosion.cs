@@ -413,6 +413,7 @@ namespace Stabby.World
             ledger?.Note(ErosionLedger.Waves, h, sea, null);
             var exposure = new ExposureLoss(c, sea, diffuse, climate.TemperatureC);
             float stream = BlockFailure.StreamM2 * c.ErosionRainMm / 1000;
+            float spread = Math.Max(1f, c.ErosionStages[0].CellM / c.CellMeters);
             float dt = c.TimeStepYears, rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
             var scratch = new DrainageScratch(n);
             var src = new float[n * n];
@@ -458,7 +459,8 @@ namespace Stabby.World
                         h[i] += lift;
                         int r = recv[i];
                         if (r == i) continue;
-                        power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * q[i], q[i] - threshold[i]), c.AreaExponent);
+                        float sheet = Math.Min(Math.Max(q[i], stream), q[i] * spread);
+                        power[i] = erod[i] * dt * (float)FMath.Pow(Math.Max(c.ThresholdFloor * sheet, sheet - threshold[i]), c.AreaExponent);
                     }
                 });
                 ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
