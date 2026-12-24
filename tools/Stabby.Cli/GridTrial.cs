@@ -277,6 +277,7 @@ static class GridTrial
         var held = ground.Detail;
         Row("sizes", "river pieces", held.Pieces.Length);
         Row("sizes", "piece index bytes", 4.0 * held.PieceBins.Length + held.PieceLocal.Length + 4.0 * held.PieceEnds.Length + 4.0 * held.Items.Length);
+        Row("sizes", "piece index occupied %", 100.0 * held.PieceEnds.Length / Math.Max(1.0, (double)w.Config.ReferenceLayout.M * w.Config.ReferenceLayout.M));
         Row("sizes", "detail strength bytes", 4.0 * held.Amp.Length);
         Row("sizes", "detail strength occupied %", 100.0 * held.Amp.Count(a => a != 0) / Math.Max(1, held.Amp.Length));
         Row("world", "volcanoes", w.Cones?.Count ?? 0);

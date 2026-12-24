@@ -34,7 +34,7 @@ namespace Stabby.World
                 () => offsets = strata ? RockMass.Of(w).BandOffsets() : new float[n * n],
                 () => hard = strata ? Hard(w) : Array.Empty<byte>(),
                 () => bare = strata ? Bare(w) : Array.Empty<byte>(),
-                () => { pieces = NearField.Pieces(w, lineStarts); NearField.Index(pieces, n, cm, out index, out items); });
+                () => { pieces = NearField.Pieces(w, lineStarts); NearField.Index(pieces, w.Config.ReferenceLayout.M, w.Config.ReferenceCellMeters, out index, out items); });
             var relief = Relief.Build(w, out var reliefScale);
             float soft = w.Config.SoftRockSlope * cm;
             Workers.For(0, n, y =>
@@ -70,7 +70,7 @@ namespace Stabby.World
         {
             n = w.Config.Size;
             cm = w.Config.CellMeters;
-            if (stored.Amp.Length != n * n || stored.Offsets.Length != n * n || !CellMap.Fits(n, stored.PieceBins, stored.PieceLocal, stored.PieceEnds) || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || (stored.Dunes.Length != 0 && stored.Dunes.Length != n * n) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != n * n))
+            if (stored.Amp.Length != n * n || stored.Offsets.Length != n * n || !CellMap.Fits(w.Config.ReferenceLayout.M, stored.PieceBins, stored.PieceLocal, stored.PieceEnds) || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || (stored.Dunes.Length != 0 && stored.Dunes.Length != n * n) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != n * n))
                 throw new FormatException($"stored terrain detail does not fit a {n}x{n} world");
             arrays = stored;
             cells = Near(w, stored);
@@ -97,7 +97,7 @@ namespace Stabby.World
         {
             var j = new Joints(w.Config.Seed);
             return new NearArrays(w.Config.Size, w.Config.CellMeters, Rng.Stream(w.Config.Seed, "detail").NextU32(), Rng.Stream(w.Config.Seed, "near-gully").NextU32(), Rng.Stream(w.Config.Seed, "near-rock").NextU32(), Rng.Stream(w.Config.Seed, "near-crag").NextU32(), Rng.Stream(w.Config.Seed, "near-river").NextU32(), Partings.Seed(w.Config.Seed), w.Materials?.Geology?.LayeringBands(NearArrays.LayerStepM) ?? new float[1],
-                j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, CellMap.Of(w.Config.Size, a.PieceBins, a.PieceLocal, a.PieceEnds), a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w));
+                j.DirX[0], j.DirZ[0], j.DirX[1], j.DirZ[1], w.Height, a.Amp, a.Offsets, a.Hard, a.Bare, a.Pieces, CellMap.Of(w.Config.ReferenceLayout.M, a.PieceBins, a.PieceLocal, a.PieceEnds), a.Items, a.Dunes, a.DuneSpecs, a.Relief, LakeLevels(w));
         }
 
         static byte[] Hard(GeneratedWorld w)
@@ -386,7 +386,7 @@ namespace Stabby.World
         public ulong PieceBits(int word) => pieceMap.Bits[word];
         public int PieceBase(int word) => pieceMap.Base[word];
         public int PieceEnd(int k) => pieceMap.Value[k];
-        public bool HasPiece(int cell) => pieceMap.Has(cell);
+        public bool HasPiece(int cell) => pieceMap.Has(NodeLayout.Nearest(n, WorldConfig.ReferenceStrideFor(cm), cell));
         public int PieceAt(int k) => items[k];
         public RiverPiece Piece(int p) => pieces[p];
         public int DuneCount => dunes.Length;

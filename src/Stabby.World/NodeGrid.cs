@@ -10,18 +10,22 @@ namespace Stabby.World
         {
             N = n;
             Stride = Math.Max(1, stride);
-            M = (n - 1) / Stride + 1;
+            M = Across(n, Stride);
         }
 
         public int Cells => N * N;
 
         public int Count => M * M;
 
-        public int Nearest(int i)
+        public int Nearest(int i) => Nearest(N, Stride, i);
+
+        public static int Across(int n, int stride) => (n - 1) / stride + 1;
+
+        public static int Nearest(int n, int stride, int i)
         {
-            if (Stride == 1) return i;
-            int x = i % N, y = i / N, h = Stride >> 1;
-            return Math.Min((y + h) / Stride, M - 1) * M + Math.Min((x + h) / Stride, M - 1);
+            if (stride == 1) return i;
+            int m = Across(n, stride), x = i % n, y = i / n, h = stride >> 1;
+            return Math.Min((y + h) / stride, m - 1) * m + Math.Min((x + h) / stride, m - 1);
         }
 
         public static int First(int cell, int stride) => (cell + stride - 1) / stride;

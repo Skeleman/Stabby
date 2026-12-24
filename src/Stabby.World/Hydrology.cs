@@ -314,7 +314,8 @@ namespace Stabby.World
             var joins = new HashSet<int>();
             foreach (var lake in hy.Lakes)
                 if (lake.Outlet >= 0 && lake.Outflow >= cfg.RiverMinDischarge) joins.Add(hy.Receiver[lake.Outlet]);
-            foreach (var seg in hy.Rivers) FindFalls(cfg, seg, sea, hy, joins);
+            var spill = NearField.Spills(hy);
+            foreach (var seg in hy.Rivers) FindFalls(cfg, seg, sea, hy, joins, spill);
         }
 
         static void Add(WorldConfig c, RiverSegment seg, Hydrology hy, int i)
@@ -354,7 +355,7 @@ namespace Stabby.World
                         int o = ny * n + nx;
                         if (sea[o] || hy.LakeId[o] >= 0 || hy.LakeCover[o] >= 0 || h[o] >= lake.Level) continue;
                         if (into[o] == lake.Id) wing[o] = 0;
-                        else if (into[o] < 0 && !hy.IsRiver[o] && open && wing[i] < CoverWingCells) wing[o] = wing[i] + 1;
+                        else if (into[o] < 0 && !hy.IsRiver[o] && open && wing[i] < CoverWingCells * c.ReferenceStride) wing[o] = wing[i] + 1;
                         else continue;
                         hy.LakeCover[o] = lake.Id;
                         queue.Add(o);
@@ -375,11 +376,11 @@ namespace Stabby.World
             return s.Surface[k] - c.RiverStageFraction * Math.Max(0, s.Surface[k] - bed);
         }
 
-        public static float ReachCells(WorldConfig c, float width) => Math.Max(c.MeanderMaxCells, c.MeanderReachHalfWidths * 0.5f * width / c.CellMeters);
+        public static float ReachCells(WorldConfig c, float width) => Math.Max(c.MeanderMaxCells * c.ReferenceStride, c.MeanderReachHalfWidths * 0.5f * width / c.CellMeters);
 
         static void Shape(WorldConfig c, RiverSegment seg, uint seed, uint wobble)
         {
-            int n = c.Size, count = seg.Cells.Count;
+            int n = c.Size, count = seg.Cells.Count, stride = c.ReferenceStride;
             var along = new float[count];
             for (int k = 1; k < count; k++)
             {
@@ -392,12 +393,12 @@ namespace Stabby.World
             var flats = new float[count];
             for (int k = 0; k < count; k++)
             {
-                int lo = Math.Max(0, k - SlopeReach), hi = Math.Min(count - 1, k + SlopeReach);
+                int lo = Math.Max(0, k - SlopeReach * stride), hi = Math.Min(count - 1, k + SlopeReach * stride);
                 float run = (along[hi] - along[lo]) * c.CellMeters;
                 float slope = run > 0 ? Math.Max(0, seg.Surface[lo] - seg.Surface[hi]) / run : 0;
                 flats[k] = 1f - Grid.Smoothstep(0, c.RiverFlatSlope, slope);
                 float width = c.RiverWidthAtUnitFlow * (float)FMath.Pow(seg.Discharge[k], c.RiverWidthExponent) * (1f + c.RiverLowlandWiden * flats[k]);
-                float swell = along[k] * c.CellMeters / Math.Max(c.CellMeters, c.RiverWobbleWavelengthWidths * width);
+                float swell = along[k] * c.CellMeters / Math.Max(c.ReferenceCellMeters, c.RiverWobbleWavelengthWidths * width);
                 width *= 1f + c.RiverWidthWobble * Math.Max(-1f, Math.Min(1f, Noise.Gradient(wobble, swell, lane)));
                 seg.Width.Add(width);
                 float depth = Math.Min(c.RiverDepthMin + c.RiverDepthAtUnitFlow * (float)FMath.Pow(seg.Discharge[k], c.RiverDepthExponent), c.RiverDepthPerWidth * width);
@@ -407,7 +408,7 @@ namespace Stabby.World
             var sy = new float[count];
             for (int k = 0; k < count; k++)
             {
-                int r = Math.Min(Math.Min(k, count - 1 - k), Math.Max(SmoothMinCells, Math.Min(SmoothMaxCells, (int)(c.RiverSmoothWidths * seg.Width[k] / c.CellMeters))));
+                int r = Math.Min(Math.Min(k, count - 1 - k), Math.Max(SmoothMinCells * stride, Math.Min(SmoothMaxCells * stride, (int)(c.RiverSmoothWidths * seg.Width[k] / c.CellMeters))));
                 float wx = 0, wy = 0, ws = 0;
                 for (int d = -r; d <= r; d++)
                 {
@@ -421,15 +422,15 @@ namespace Stabby.World
             for (int k = 0; k < count; k++)
             {
                 float width = seg.Width[k];
-                int p = Math.Max(0, k - 2), q = Math.Min(count - 1, k + 2);
+                int p = Math.Max(0, k - 2 * stride), q = Math.Min(count - 1, k + 2 * stride);
                 float dx = sx[q] - sx[p], dy = sy[q] - sy[p], len = (float)Math.Sqrt(dx * dx + dy * dy);
-                float wave = Math.Max(c.MeanderMinWavelengthCells, c.MeanderWavelengthWidths * width / c.CellMeters);
+                float wave = Math.Max(c.MeanderMinWavelengthCells * stride, c.MeanderWavelengthWidths * width / c.CellMeters);
                 if (k > 0) phase += (along[k] - along[k - 1]) / wave;
-                float taper = Grid.Smoothstep(0, MeanderTaperCells, along[k]) * Grid.Smoothstep(0, MeanderTaperCells, total - along[k]);
+                float taper = Grid.Smoothstep(0, MeanderTaperCells * stride, along[k]) * Grid.Smoothstep(0, MeanderTaperCells * stride, total - along[k]);
                 float reach = ReachCells(c, width);
                 float amp = Math.Min(Math.Min(reach, wave * 0.25f), c.MeanderWidths * width / c.CellMeters) * flats[k] * taper;
                 float o = len > 0 ? amp * Math.Max(-1f, Math.Min(1f, Noise.Gradient(seed, phase, lane))) / len : 0;
-                float jit = along[k] * c.CellMeters / Math.Max(c.CellMeters, c.RiverJitterWavelengthWidths * width);
+                float jit = along[k] * c.CellMeters / Math.Max(c.ReferenceCellMeters, c.RiverJitterWavelengthWidths * width);
                 o += len > 0 ? c.RiverJitterWidths * width / c.CellMeters * taper * Math.Max(-1f, Math.Min(1f, Noise.Gradient(wobble, jit, lane + 37.1f))) / len : 0;
                 int cell = seg.Cells[k];
                 float ox = sx[k] - dy * o - cell % n, oy = sy[k] + dx * o - cell / n, off = (float)Math.Sqrt(ox * ox + oy * oy);
@@ -459,17 +460,22 @@ namespace Stabby.World
         const float FallStepFraction = 0.5f, FallPoolBaseM = 1.5f, FallPoolScale = 0.9f, FallPoolWidths = 0.75f, FallPoolMaxM = 15f, FallLipT = 0.5f, FallLipStepT = 0.125f;
         const int FallSpanCells = 2;
 
-        static void FindFalls(WorldConfig c, RiverSegment seg, bool[] sea, Hydrology hy, HashSet<int> joins)
+        public static bool Knot(WorldConfig c, RiverSegment seg, Dictionary<int, Lake> spill, int k) => k % c.ReferenceStride == 0 || k == seg.Cells.Count - 1 || spill.ContainsKey(seg.Cells[k]);
+
+        static void FindFalls(WorldConfig c, RiverSegment seg, bool[] sea, Hydrology hy, HashSet<int> joins, Dictionary<int, Lake> spill)
         {
-            int count = seg.Cells.Count;
+            var at = new List<int>();
+            for (int k = 0; k < seg.Cells.Count; k++)
+                if (Knot(c, seg, spill, k)) at.Add(k);
+            int count = at.Count;
             float cm = c.CellMeters, step = FallStepFraction * FallMinDrop;
             var stage = new float[count];
-            for (int k = 0; k < count; k++) stage[k] = Stage(c, seg, k);
+            for (int k = 0; k < count; k++) stage[k] = Stage(c, seg, at[k]);
             for (int k = 0; k + 1 < count; k++)
             {
                 if (stage[k] - stage[k + 1] < step) continue;
                 int e = k + 1, big = k;
-                while (e + 1 < count && e - k < FallSpanCells && !joins.Contains(seg.Cells[e]) && stage[e] - stage[e + 1] >= step)
+                while (e + 1 < count && e - k < FallSpanCells && !joins.Contains(seg.Cells[at[e]]) && stage[e] - stage[e + 1] >= step)
                 {
                     if (stage[e] - stage[e + 1] > stage[big] - stage[big + 1]) big = e;
                     e++;
@@ -477,19 +483,20 @@ namespace Stabby.World
                 float drop = stage[k] - stage[e];
                 if (drop >= FallMinDrop)
                 {
-                    float dx = seg.X[big + 1] - seg.X[big], dz = seg.Y[big + 1] - seg.Y[big], len = (float)Math.Sqrt(dx * dx + dz * dz);
+                    int u = at[big], v = at[big + 1];
+                    float dx = seg.X[v] - seg.X[u], dz = seg.Y[v] - seg.Y[u], len = (float)Math.Sqrt(dx * dx + dz * dz);
                     if (len > 0) { dx /= len; dz /= len; } else { dx = 1; dz = 0; }
                     float lx = 0, lz = 0, t = FallLipT;
                     for (; t >= 0; t -= FallLipStepT)
                     {
-                        lx = (seg.X[big] + t * (seg.X[big + 1] - seg.X[big])) * cm; lz = (seg.Y[big] + t * (seg.Y[big + 1] - seg.Y[big])) * cm;
+                        lx = (seg.X[u] + t * (seg.X[v] - seg.X[u])) * cm; lz = (seg.Y[u] + t * (seg.Y[v] - seg.Y[u])) * cm;
                         if (!Wet(c, sea, hy, lx, lz)) break;
                     }
                     float baseY = stage[e], bx = lx + dx * FallBaseOffsetM, bz = lz + dz * FallBaseOffsetM;
                     if (Wet(c, sea, hy, bx, bz)) baseY = Math.Max(baseY, hy.WaterSurface[CellAt(c, bx, bz)]);
-                    if (t >= 0) baseY = PoolWater(c, sea, hy, MakeFall(seg, big, lx, lz, stage[k], bx, bz, baseY, dx, dz));
+                    if (t >= 0) baseY = PoolWater(c, sea, hy, MakeFall(seg, u, lx, lz, stage[k], bx, bz, baseY, dx, dz));
                     if (t < 0 || stage[k] - baseY < FallMinDrop || InJunction(c, seg, hy, lx, lz, stage[k], stage[k] - baseY)) { k = e - 1; continue; }
-                    var fall = MakeFall(seg, big, lx, lz, stage[k], bx, bz, baseY, dx, dz);
+                    var fall = MakeFall(seg, u, lx, lz, stage[k], bx, bz, baseY, dx, dz);
                     while (seg.Falls.Count > 0 && Overlaps(fall, seg.Falls[seg.Falls.Count - 1]))
                     {
                         var a = seg.Falls[seg.Falls.Count - 1];
@@ -572,7 +579,7 @@ namespace Stabby.World
                     if (roll >= ShelfChance + (1 - ShelfChance) * Math.Min(1f, (f.Drop - ShelfMinDrop) / ShelfSureDropM)) continue;
                     float r = PlungePool(f.Drop, f.Discharge, f.Width, 0, f.PoolRadius, float.MaxValue, out float centre);
                     float reach = NearField.PoolReach(centre, r);
-                    if (Crowded(c, hy, seg, i, half + reach) || Upstream(c, seg, i) < ShelfFlare * half + 2 * c.CellMeters) continue;
+                    if (Crowded(c, hy, seg, i, half + reach) || Upstream(c, seg, i) < ShelfFlare * half + 2 * c.ReferenceCellMeters) continue;
                     int steps = (int)Math.Ceiling(half / ShelfStepM), count = 2 * steps + 1;
                     var pts = new float[2 * count];
                     bool ok = true;
@@ -679,7 +686,7 @@ namespace Stabby.World
 
         static float Upstream(WorldConfig c, RiverSegment seg, int fall)
         {
-            int from = fall > 0 ? seg.Falls[fall - 1].K + 1 : 0;
+            int from = fall > 0 ? seg.Falls[fall - 1].K + c.ReferenceStride : 0;
             float run = 0;
             for (int k = from; k < seg.Falls[fall].K; k++)
             {
@@ -743,9 +750,9 @@ namespace Stabby.World
 
         public static bool NearSea(WorldConfig c, CellBits sea, float x, float z)
         {
-            int n = c.Size, i = CellAt(c, x, z), cx = i % n, cz = i / n;
-            for (int dz = -FallCoastCells; dz <= FallCoastCells; dz++)
-                for (int dx = -FallCoastCells; dx <= FallCoastCells; dx++)
+            int n = c.Size, i = CellAt(c, x, z), cx = i % n, cz = i / n, r = FallCoastCells * c.ReferenceStride;
+            for (int dz = -r; dz <= r; dz++)
+                for (int dx = -r; dx <= r; dx++)
                 {
                     int px = cx + dx, pz = cz + dz;
                     if (px >= 0 && px < n && pz >= 0 && pz < n && sea[pz * n + px]) return true;

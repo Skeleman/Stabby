@@ -16,9 +16,8 @@ namespace Stabby.World
         public static bool Nearest<T>(T c, float x, float z, out RiverPiece q, out float d, out float t) where T : struct, INearCells
         {
             q = default; d = 0; t = 0;
-            int cell = NearField.CellOf(x, z, c.CellMeters, c.N);
             float best = float.MaxValue;
-            NearField.PieceRange(c, cell, out int s0, out int s1);
+            NearField.PieceRange(c, x, z, out int s0, out int s1);
             for (int k = s0; k < s1; k++)
             {
                 var p = c.Piece(c.PieceAt(k));

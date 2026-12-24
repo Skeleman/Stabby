@@ -123,6 +123,7 @@ namespace Stabby.World
                 var tint = new[] { new List<float>(), new List<float>(), new List<float>() };
                 for (int k = 0; k < count; k++)
                 {
+                    if (!Hydrology.Knot(w.Config, r, spill, k)) continue;
                     px.Add(r.X[k] * cm); pz.Add(r.Y[k] * cm); ps.Add(Hydrology.Stage(w.Config, r, k)); pw.Add(r.Width[k] * 0.5f); pd.Add(r.Depth[k]);
                     var m = k < r.Mix.Count ? r.Mix[k] : default;
                     for (int t = 0; t < tint.Length; t++) tint[t].Add(m[t]);
@@ -148,7 +149,7 @@ namespace Stabby.World
                 Bends(line);
                 var coast = new bool[px.Count];
                 for (int k = 0; k < px.Count; k++) coast[k] = Hydrology.NearSea(w.Config, w.Sea, line.X[k], line.Z[k]);
-                Steps(line, cm, coast, ref rng);
+                Steps(line, w.Config.ReferenceCellMeters, coast, ref rng);
                 for (int k = 0; k < px.Count; k++)
                     if (!w.Sea[CellOf(line.X[k], line.Z[k], cm, w.Config.Size)]) line.S[k] = Math.Max(line.S[k], 0.5f * Erosion.MinLandHeight);
                 lines.Add(line);
@@ -433,8 +434,20 @@ namespace Stabby.World
 
         public static void PieceRange<T>(in T c, int cell, out int s0, out int s1) where T : struct, INearCells
         {
+            int stride = WorldConfig.ReferenceStrideFor(c.CellMeters);
+            NodeRange(c, NodeLayout.Across(c.N, stride), NodeLayout.Nearest(c.N, stride, cell), out s0, out s1);
+        }
+
+        public static void PieceRange<T>(in T c, float x, float z, out int s0, out int s1) where T : struct, INearCells
+        {
+            int stride = WorldConfig.ReferenceStrideFor(c.CellMeters), m = NodeLayout.Across(c.N, stride);
+            NodeRange(c, m, CellOf(x, z, c.CellMeters * stride, m), out s0, out s1);
+        }
+
+        static void NodeRange<T>(in T c, int m, int node, out int s0, out int s1) where T : struct, INearCells
+        {
             s0 = s1 = 0;
-            CellMap.Place(c.N, cell, out int b, out int l);
+            CellMap.Place(m, node, out int b, out int l);
             int s = c.PieceSlot(b);
             if (s == 0) return;
             int k = CellMap.Rank(c.PieceBits(s + (l >> 6)), c.PieceBase(s + (l >> 6)), l);
@@ -605,7 +618,7 @@ namespace Stabby.World
             int i00 = az * n + ax, i10 = az * n + bx, i01 = bz * n + ax, i11 = bz * n + bx;
             float a = Math.Min(Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz), SeaShare * Math.Max(0, b));
 
-            PieceRange(c, CellOf(x, z, cm, n), out int s0, out int s1);
+            PieceRange(c, x, z, out int s0, out int s1);
             float fade = 1f, f = Fade(cm);
             bool near = false, falls = false, isles = false;
             PieceMask mask = new PieceMask(s1 - s0), hold = mask;
