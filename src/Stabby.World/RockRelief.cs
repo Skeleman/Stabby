@@ -159,7 +159,7 @@ namespace Stabby.World
         public const float BorderM = 5f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, ContactM = 0.6f, CeilingM = 1.5f;
         public const float BridgeStrength = 0.5f, BridgeStep = 0.2f, BridgeLo = 2.5f, BridgeHi = 4f, CarryShare = 0.35f, LipShare = 0.6f, StandShare = 0.85f;
-        public const float PrismLo = 3f, PrismHi = 11f, PrismSpacing = 0.35f, SideM = 1f, SideStep = 1.25f, SideShare = 0.6f, ProudM = 1.6f, ProudShare = 0.13f, FaceTilt = 2f, FaceLo = 0.35f, RunCells = 4f, BlockCells = 2f, Step = 0.8f, Bend = 1.2f, BendCells = 2f, Bold = 1f, Joined = 3f, HeldLo = 0.5f, HeldHi = 0.85f, FallSpare = 0.55f;
+        public const float PrismLo = 3f, PrismHi = 11f, PrismSpacing = 0.35f, SideM = 1f, SideStep = 1.25f, SideShare = 0.6f, ProudM = 1.6f, ProudShare = 0.13f, FaceTilt = 2f, FaceLo = 0.35f, RunCells = 4f, BlockCells = 2f, Step = 0.8f, Bend = 1.2f, BendCells = 2f, Bold = 1f, Skew = 0.45f, Joined = 3f, HeldLo = 0.5f, HeldHi = 0.85f, FallSpare = 0.55f;
         public const float LedgeM = 4.5f, Most = 5.2f, MostDrop = 60f;
         const int BordersAt = 16, OwnersAt = 24, MostPrisms = 6;
         const float RoomSteps = 32f, DropSteps = 4f;
@@ -354,7 +354,7 @@ namespace Stabby.World
                     rows.Add(e.JointNear);
                     rows.Add(Lo(e.BackLo));
                     rows.Add(Hi(e.BackLo));
-                    rows.Add(0f);
+                    rows.Add(Skew * (1f - e.Bed));
                     rows.Add(0f);
                 }
                 at[k] = (ushort)Math.Min(ushort.MaxValue, slot);
@@ -581,7 +581,7 @@ namespace Stabby.World
                 int q = ia + k - 1;
                 uint h = Noise.Hash(key, q, 0);
                 for (int j = 0; j < Joined && (h & 1u) != 0u; j++) h = Noise.Hash(key, --q, 0);
-                float at = q + 0.1f + 0.8f * Unit(h, 0), proud = Face(key ^ FaceKey, q, bed + Unit(h, 1), a - at, rise);
+                float at = q + 0.1f + 0.8f * Unit(h, 0), proud = Face(key ^ FaceKey, q, bed + Unit(h, 1) + Skew * (1f - e.Bed) * ((h >> 1 & 0xFFu) * (2f / 255f) - 1f) * (a - at), a - at, rise);
                 w *= w;
                 sum += w;
                 float along = c * at, down = c * b;
