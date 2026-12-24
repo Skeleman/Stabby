@@ -162,9 +162,9 @@ namespace Stabby.World
         public const float BorderM = 5f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, ContactM = 0.6f, CeilingM = 1.5f;
         public const float BridgeStrength = 0.5f, BridgeStep = 0.2f, BridgeLo = 2.5f, BridgeHi = 4f, CarryShare = 0.35f, LipShare = 0.6f, StandShare = 0.85f;
-        public const float PrismLo = 5f, PrismHi = 22f, PrismSpacing = 0.8f, SideM = 1.5f, FallLo = 9f, FallHi = 28f, FallSpacing = 2.5f, FallChance = 0.5f, FallShare = 0.92f, FallWorn = 0.35f, FallDepth = 0.25f, FootSlope = 0.5f;
+        public const float PrismLo = 4f, PrismHi = 11f, PrismSpacing = 0.5f, SideM = 1.5f, FallLo = 7f, FallHi = 20f, FallSpacing = 1.3f, FallQuiet = 0.12f, FallBroken = 0.9f, FootTilt = 0.9f, FallShare = 0.92f, FallWorn = 0.35f, FallDepth = 0.4f, FootSlope = 0.5f;
         public const float LedgeM = 4.5f, Most = LedgeM;
-        const int BordersAt = 16, OwnersAt = 24, MostPrisms = 4;
+        const int BordersAt = 16, OwnersAt = 24, MostPrisms = 4, FallZone = -1;
         const float RoomSteps = 32f;
         internal const ulong LedgeKey = 0x9E3779B97F4A7C15UL, BlockKey = 0xA0761D6478BD642FUL;
 
@@ -436,7 +436,7 @@ namespace Stabby.World
         struct Prism
         {
             public ulong Key;
-            public float W, Off, Band;
+            public float W, Off, Band, Chance;
         }
 
         static int Shelves(in FeatureEdit e, float x, float z, float slope, Span<Shelf> into)
@@ -510,11 +510,11 @@ namespace Stabby.World
                 if ((h & 1UL) != 0UL) h = Cell(e, --qa, qb);
                 float ca = (qa + 0.2f + 0.6f * Unit(h, 0)) * c, cb = (qb + 0.2f + 0.6f * Unit(h, 1)) * c;
                 ulong own = Rng.Mix(h ^ BlockKey);
-                float lean = 0.3f + 0.9f * Part(own, 0), tx = gx * lean + 0.24f * Part(own, 1) - 0.12f, tz = gz * lean + 0.24f * Part(own, 2) - 0.12f;
+                float lean = 0.3f + 0.9f * Part(own, 0), tx = gx * lean + FootTilt * (Part(own, 1) - 0.5f), tz = gz * lean + FootTilt * (Part(own, 2) - 0.5f);
                 float steep = (float)Math.Sqrt(tx * tx + tz * tz), keep = steep > FootSlope ? FootSlope / steep : 1f;
                 w *= w;
                 sum += w;
-                into[count++] = new Prism { Key = own, W = w, Band = band * (0.7f + 0.6f * Part(own, 3)), Off = keep * (tx * (x - e.W * ca + e.H * cb) + tz * (z - e.H * ca - e.W * cb)) };
+                into[count++] = new Prism { Key = own, W = w, Band = band * (0.6f + 1.2f * Part(own, 3) * Part(own, 3)), Chance = FallQuiet + (FallBroken - FallQuiet) * Geology.Run((uint)(e.BackHi >> 32), FallZone, e.W * ca - e.H * cb, e.H * ca + e.W * cb), Off = keep * (tx * (x - e.W * ca + e.H * cb) + tz * (z - e.H * ca - e.W * cb)) };
             }
             for (int k = 0; k < count; k++) into[k].W /= sum;
             return count;
@@ -532,7 +532,7 @@ namespace Stabby.World
             for (int k = top - 1; k <= top; k++)
             {
                 ulong h = Rng.Mix(p.Key ^ (ulong)(uint)k * LedgeKey);
-                if (Part(h, 0) >= FallChance) continue;
+                if (Part(h, 0) >= p.Chance) continue;
                 float age = Part(h, 3), t = y - (k + 0.2f + 0.6f * Part(h, 1)) * p.Band, stand = FallShare - FallWorn * age;
                 float deep = Math.Min(cap * (0.3f + 0.7f * Part(h, 2)) * (1f - 0.4f * age), stand * 1.1f * p.Band / slope);
                 cut = Math.Max(cut, t >= 0f ? deep - stand * t / slope : deep * (1f + t / Math.Min(0.5f + 2f * age, 0.2f * p.Band)));
