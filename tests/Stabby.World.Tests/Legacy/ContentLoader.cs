@@ -770,6 +770,7 @@ public static class ContentLoader
         public float UnshadowedPixels { get; set; }
         public float GlowPixels { get; set; }
         public float Importance { get; set; }
+        public bool Flame { get; set; }
     }
 
     sealed class BudgetEntry
@@ -938,7 +939,7 @@ public static class ContentLoader
         bool Rust(string id) => materials.Find(id ?? "")?.Rust ?? false;
         int Pattern(string id) => materials.Find(id ?? "")?.GlowPattern ?? 0;
         foreach (var l in file.Lights)
-            lib.Lights.Add(new LightKind { Id = l.Id, ShadowedPixels = l.ShadowedPixels, UnshadowedPixels = l.UnshadowedPixels, GlowPixels = l.GlowPixels, Importance = l.Importance });
+            lib.Lights.Add(new LightKind { Id = l.Id, ShadowedPixels = l.ShadowedPixels, UnshadowedPixels = l.UnshadowedPixels, GlowPixels = l.GlowPixels, Importance = l.Importance, Flame = l.Flame });
         lib.LightCaps = new LightBudget.Caps(file.LightBudget.Shadowed, file.LightBudget.Unshadowed, file.LightBudget.Glow);
         foreach (var k in file.Kinds)
             lib.Kinds.Add(new ObjectKind

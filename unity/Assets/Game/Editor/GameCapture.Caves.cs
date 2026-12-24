@@ -305,7 +305,7 @@ namespace Stabby.Game.Editor
             Shot(cam, dir, "caves-labyrinth-entrance");
             lines.Add(CollisionBench(ground, cols, lab, home));
 
-            var reach = CaveLight.Distances(edits, graphs);
+            var reach = CaveLight.Distances(edits, graphs, map.Objects, null);
             int deep = -1;
             for (int q = 0; q < edits.Length; q++)
                 if (CaveLight.Lit(edits[q]) && edits[q].Shape == FeatureEdit.Cave && Features.TileOf(edits[q], map.Config.CellMeters) == lab.Tile && reach[2 * q] < CaveLight.Unlit && (deep < 0 || Mathf.Min(reach[2 * q], reach[2 * q + 1]) > Mathf.Min(reach[2 * deep], reach[2 * deep + 1])))

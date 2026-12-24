@@ -460,6 +460,26 @@ namespace Stabby.World
         public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, o, list);
         public void LushOf(ObjectInstance o, List<ObjectColumn> list) => AddLush(lib, shapes, o, list);
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);
+
+        public void RoofsNear(float x0, float z0, float x1, float z1, List<ObjectInstance> scratch, List<Roof> roofs)
+        {
+            roofs.Clear();
+            float size = ChunkMeters;
+            int cx1 = Math.Min(across - 1, (int)Math.Floor(x1 / size)), cz1 = Math.Min(across - 1, (int)Math.Floor(z1 / size));
+            for (int cz = Math.Max(0, (int)Math.Floor(z0 / size)); cz <= cz1; cz++)
+                for (int cx = Math.Max(0, (int)Math.Floor(x0 / size)); cx <= cx1; cx++)
+                {
+                    SolidInto(cx, cz, scratch);
+                    foreach (var o in scratch)
+                    {
+                        if (o.Def < 0 || o.Def >= lib.Objects.Count || o.X < x0 || o.X > x1 || o.Z < z0 || o.Z > z1 || !AnySolid(o.Def)) continue;
+                        var def = lib.Objects[o.Def];
+                        var t = Shelter.Template(def, Math.Min(Math.Max(o.Variant, 0), Math.Max(1, def.Variants) - 1), shapes.Roofs[o.Def]);
+                        if (t.Valid) roofs.Add(Shelter.Place(t, o));
+                    }
+                }
+        }
+
         public void PartContactsOf(ObjectInstance o, int part, List<ObjectColumn> list) => AddPart(lib, shapes, o, part, list, true);
 
         public int ChunkComputes => chunkComputes;
@@ -1458,6 +1478,7 @@ namespace Stabby.World
         public readonly float[] Seat;
         public readonly ObjectColumn[] Columns, Contacts, Grounds, Lush;
         public readonly StructureLight[] Lights;
+        public readonly RoofTemplate Roof;
 
         public PartShape(int shape, ulong key)
         {
@@ -1473,6 +1494,7 @@ namespace Stabby.World
             Grounds = grounds.ToArray();
             if (l.Lush.Count > 0) Lush = l.Lush.ToArray();
             if (l.Lights.Count > 0) Lights = l.Lights.ToArray();
+            Roof = l.Roof;
         }
 
         internal PartShape(GroundBake.In i)
@@ -1481,6 +1503,7 @@ namespace Stabby.World
             Seat = i.Raw<float>();
             Columns = i.Raw<ObjectColumn>(); Contacts = i.Raw<ObjectColumn>(); Grounds = i.Raw<ObjectColumn>(); Lush = i.Raw<ObjectColumn>();
             Lights = i.Raw<StructureLight>();
+            if (i.Bool()) Roof = new RoofTemplate { OffsetX = i.Float(), OffsetZ = i.Float(), Hx = i.Float(), Hz = i.Float(), Y = i.Float(), Round = i.Bool(), Valid = true };
         }
 
         internal void Write(GroundBake.Out o)
@@ -1489,6 +1512,8 @@ namespace Stabby.World
             o.Raw(Seat);
             o.Raw(Columns); o.Raw(Contacts); o.Raw(Grounds); o.Raw(Lush);
             o.Raw(Lights);
+            o.Bool(Roof.Valid);
+            if (Roof.Valid) { o.Float(Roof.OffsetX); o.Float(Roof.OffsetZ); o.Float(Roof.Hx); o.Float(Roof.Hz); o.Float(Roof.Y); o.Bool(Roof.Round); }
         }
     }
 
@@ -1497,13 +1522,14 @@ namespace Stabby.World
         public float[][][] Heights, Seats;
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public StructureLight[][][][] Lights;
+        public RoofTemplate[][][] Roofs;
 
         public static PartShapes Of(ObjectLibrary lib) => Of(lib, (part, key) => new PartShape(part.Shape, key));
 
         public static PartShapes Of(ObjectLibrary lib, Func<ObjectPart, ulong, PartShape> of)
         {
             int n = lib.Objects.Count;
-            var s = new PartShapes { Heights = new float[n][][], Seats = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][] };
+            var s = new PartShapes { Heights = new float[n][][], Seats = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][], Roofs = new RoofTemplate[n][][] };
             for (int d = 0; d < n; d++)
             {
                 var def = lib.Objects[d];
@@ -1514,6 +1540,7 @@ namespace Stabby.World
                 s.Lush[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Grounds[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lights[d] = new StructureLight[def.Parts.Count][][];
+                s.Roofs[d] = new RoofTemplate[def.Parts.Count][];
                 for (int p = 0; p < def.Parts.Count; p++)
                 {
                     s.Heights[d][p] = new float[def.Variants];
@@ -1527,6 +1554,7 @@ namespace Stabby.World
                         Keep(ref s.Grounds[d][p], shape.Grounds);
                         Keep(ref s.Lush[d][p], shape.Lush);
                         Keep(ref s.Lights[d][p], shape.Lights);
+                        if (ObjectPart.IsStructure(def.Parts[p].Shape)) (s.Roofs[d][p] ??= new RoofTemplate[def.Variants])[v] = shape.Roof;
 
                         void Keep<T>(ref T[][] all, T[] one)
                         {

@@ -177,6 +177,14 @@ namespace Stabby.World
 
         static float Score(in Slot s, int tier) => s.Pixels * s.Importance * (s.Previous <= tier ? Stickiness : 1f);
 
+        public static float Flame(float sun, float dark) => 1f - sun * (1f - dark);
+
+        public static void Fade(ref Slot s, float gain)
+        {
+            s.Importance *= gain;
+            if (!(gain > 0f)) s.Wanted = Detail.LightEmissive;
+        }
+
         public static Counts Step<T>(ref T slots, float dt) where T : struct, ISlots
         {
             float rate = Math.Max(dt, 0f) / Detail.CrossfadeSeconds;

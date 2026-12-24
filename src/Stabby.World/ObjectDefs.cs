@@ -33,6 +33,7 @@ namespace Stabby.World
     {
         public string Id;
         public float ShadowedPixels = 432f, UnshadowedPixels = 108f, GlowPixels = 10.8f, Importance = 1f;
+        public bool Flame;
 
         public Detail.Thresholds Thresholds() => new Detail.Thresholds(ShadowedPixels, UnshadowedPixels, GlowPixels);
     }
