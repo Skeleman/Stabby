@@ -25,6 +25,7 @@ switch (args.FirstOrDefault())
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "grid": return GridTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Opt("map", "")), biomes, materials).ReadyToPlace(objects, caves));
     case "creatures": return CreaturesRun();
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
@@ -271,8 +272,11 @@ Checked Bake()
     clock?.Stage("ground bake");
     long groundMs = sw.ElapsedMilliseconds + decodeMs;
     sw.Restart();
+    string srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src"), outDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+    var sources = Directory.GetFiles(Path.Combine(srcDir, "Stabby.World"), "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f))).ToList();
+    ground.View.Key = ViewBake.KeyOf(ground.Key, sources);
     var bytes = WorldFile.Write(played, hash, mound, ground);
-    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+    Directory.CreateDirectory(outDir);
     File.WriteAllBytes(path, bytes);
     long saveMs = sw.ElapsedMilliseconds;
     clock?.Stage("save");
@@ -281,8 +285,7 @@ Checked Bake()
     long checkMs = sw.ElapsedMilliseconds;
     clock?.Stage("baked checks");
     sw.Restart();
-    string srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src"), outDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
-    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(Path.Combine(srcDir, "Stabby.World"), "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
+    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(sources));
     File.WriteAllBytes(Path.Combine(outDir, MeshBake.FileName), meshBytes);
     long meshMs = sw.ElapsedMilliseconds;
     clock?.Stage("object meshes");

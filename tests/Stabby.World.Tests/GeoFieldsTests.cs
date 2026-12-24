@@ -25,6 +25,13 @@ public class GeoFieldsTests
             Assert.True(counts[k] > 0 || k == (int)RockKind.Basalt && !volcanic, $"kinds {string.Join(",", counts)}, volcanic {volcanic}");
         Assert.All(a.Fertility, f => Assert.InRange(f, 0f, 1f));
         Assert.Contains(land, i => a.Fertility[i] > 0.5f);
+        int n = w.Config.Size;
+        byte[] Mirrored(byte[] v, int per) => Enumerable.Range(0, v.Length).Select(i => v[(i / (n * per) * n + n - 1 - i / per % n) * per + i % per]).ToArray();
+        var blocks = GeoFields.RockBlocks(w);
+        var tones = SurfaceDetail.RockTones(blocks, n, w.Materials, out var mass);
+        Assert.Equal(Mirrored(tones, 4), SurfaceDetail.RockTones(Mirrored(blocks, GeoFields.KindCount), n, w.Materials, out var turned));
+        Assert.Equal(Mirrored(mass, 2), turned);
+        Assert.Contains(mass, v => v > 0);
     }
 }
 

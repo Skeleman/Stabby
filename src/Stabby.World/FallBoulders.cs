@@ -44,7 +44,7 @@ namespace Stabby.World
         bool PlaceFall(int d, Fall f, float px, float pz, float reach, float qa, float qb, int variant, float sink, List<FeatureEdit> list)
         {
             if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return false;
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             int cx = (int)(px / span), cz = (int)(pz / span);
             float x0 = cx * span, z0 = cz * span, sx = Math.Min(span, worldM - x0), sz = Math.Min(span, worldM - z0);
             if (Cleared(SitesNear(cx, cz), px, pz, reach * BoulderReach) || OnTread(px, pz, reach * BoulderReach)) return false;

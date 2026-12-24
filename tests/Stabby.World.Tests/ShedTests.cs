@@ -18,14 +18,25 @@ public class ShedTests
         MergedChecks.Step("PackRefusesAShedWorld", () => PackRefusesAShedWorld(w));
         MergedChecks.Step("ShedWithoutCoastCacheTransformsOnce", () => ShedWithoutCoastCacheTransformsOnce(p));
         MergedChecks.Step("SparseLakeLevelMatchesDenseMask", () => SparseLakeLevelMatchesDenseMask(Sandbox.FedPond()));
-        MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p));
+        MergedChecks.Step("RiverStartsMatchPerCellIndex", () => RiverStartsMatchPerCellIndex(p.Detail.Cells));
+        MergedChecks.Step("FineRiverKeepsReferenceSpacing", () =>
+        {
+            TerrainDetail game = Sandbox.River().Detail, fine = Sandbox.River(cellMeters: WorldConfig.CellMetersFor(4096)).Detail;
+            RiverStartsMatchPerCellIndex(fine.Cells);
+            static float Mean(NearArrays c)
+            {
+                double sum = 0;
+                for (int i = 0; i < c.PieceCount; i++) { var q = c.Piece(i); sum += Math.Sqrt((q.Bx - q.Ax) * (q.Bx - q.Ax) + (q.Bz - q.Az) * (q.Bz - q.Az)); }
+                return (float)(sum / c.PieceCount);
+            }
+            Assert.InRange(Mean(fine.Cells) / Mean(game.Cells), 0.75f, 1.33f);
+        });
     }
 
-    static void RiverStartsMatchPerCellIndex(TestWorlds.Placed p)
+    static void RiverStartsMatchPerCellIndex(NearArrays cells)
     {
-        var cells = p.Detail.Cells;
-        int n = cells.N, total = 0;
-        float cm = cells.CellMeters;
+        int size = cells.N, stride = WorldConfig.ReferenceStrideFor(cells.CellMeters), n = NodeLayout.Across(size, stride), total = 0;
+        float cm = cells.CellMeters * stride;
         var lists = new List<int>[n * n];
         for (int q = 0; q < cells.PieceCount; q++)
         {
@@ -41,13 +52,15 @@ public class ShedTests
                 }
         }
         Assert.True(total > 0, "the test world has no river pieces");
-        for (int i = 0; i < n * n; i++)
+        for (int i = 0; i < size * size; i++)
         {
             NearField.PieceRange(cells, i, out int s0, out int s1);
             var got = new List<int>();
             for (int k = s0; k < s1; k++) got.Add(cells.PieceAt(k));
-            Assert.Equal(lists[i] ?? new List<int>(), got);
+            Assert.Equal(lists[NodeLayout.Nearest(size, stride, i)] ?? new List<int>(), got);
             Assert.Equal(got.Count > 0, cells.HasPiece(i));
+            NearField.PieceRange(cells, i % size * cells.CellMeters, i / size * cells.CellMeters, out int p0, out int p1);
+            Assert.Equal((s0, s1), (p0, p1));
         }
         var river = Enumerable.Range(0, n * n).Where(i => lists[i] != null).ToList();
         int side = CellMap.Side, across = (n + side - 1) / side;

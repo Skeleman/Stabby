@@ -20,6 +20,7 @@ public class RuntimeParityTests(ITestOutputHelper log)
         {
             static ulong H(uint[] a) { ulong h = 14695981039346656037UL; foreach (var v in a) { h ^= v; h *= 1099511628211UL; } return h; }
             static ulong H(float[] a) { return H(Array.ConvertAll(a, v => (uint)BitConverter.SingleToInt32Bits(v))); }
+            static ulong H(byte[] a) { return H(Array.ConvertAll(a, v => (uint)v)); }
             static void P(string s, ulong h) { Console.WriteLine(s + " " + h.ToString("x16")); }
             static void Main(string[] args)
             {
@@ -32,6 +33,13 @@ public class RuntimeParityTests(ITestOutputHelper log)
                 P("initial-height", H(h));
                 var w = WorldGenerator.Generate(c, biomes, materials);
                 P("output", w.OutputFingerprint()); P("full", w.Fingerprint());
+                w.Objects = ContentLoader.LoadObjects(args[0]);
+                var detail = new TerrainDetail(w);
+                var view = ViewBake.Of(w, detail, new FeatureEdit[0]);
+                foreach (var f in typeof(ViewBake).GetFields()) if (f.FieldType.IsArray) { var a = f.GetValue(view); P("view" + f.Name, a is byte[] ? H((byte[])a) : H((float[])a)); }
+                byte[] cover;
+                ViewBake.Bare(new TileAtlas(c.Size, c.CellMeters, view.WaterTable), view.Water, w.Height, detail.Arrays.Bare, out cover);
+                P("cover", H(cover));
                 foreach (var t in SurfaceTextures.All(materials, 8)) P("texture" + t.Name, H(SurfaceTextures.Compute(t)));
             }
         }
@@ -46,18 +54,27 @@ public class RuntimeParityTests(ITestOutputHelper log)
 
     static string H(float[] a) => H(Array.ConvertAll(a, v => (uint)BitConverter.SingleToInt32Bits(v)));
 
+    static string H(byte[] a) => H(Array.ConvertAll(a, v => (uint)v));
+
     static List<string> CoreClr(string content, int size, ulong seed)
     {
         var c = new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) };
         var sk = WorldSketch.Generate(c);
         var materials = ContentLoader.LoadMaterials(content);
         var w = WorldBudget.Generate(c, ContentLoader.LoadBiomes(content), materials);
+        var (output, full) = (w.OutputFingerprint(), w.Fingerprint());
+        w.Objects = ContentLoader.LoadObjects(content);
+        var detail = new TerrainDetail(w);
+        var view = ViewBake.Of(w, detail, []);
+        ViewBake.Bare(new TileAtlas(c.Size, c.CellMeters, view.WaterTable), view.Water, w.Height, detail.Arrays.Bare, out var cover);
         return
         [
             "sketch-uplift " + H(sk.Uplift), "sketch-valley " + H(sk.Valley), "sketch-cliff " + H(sk.Cliff), "sketch-coast " + H(sk.Coast),
             "initial-height " + H(Erosion.InitialHeight(c, sk)),
-            "output " + w.OutputFingerprint().ToString("x16", CultureInfo.InvariantCulture),
-            "full " + w.Fingerprint().ToString("x16", CultureInfo.InvariantCulture),
+            "output " + output.ToString("x16", CultureInfo.InvariantCulture),
+            "full " + full.ToString("x16", CultureInfo.InvariantCulture),
+            .. typeof(ViewBake).GetFields().Where(f => f.FieldType.IsArray).Select(f => "view" + f.Name + " " + (f.GetValue(view) is byte[] b ? H(b) : H((float[])f.GetValue(view)!))),
+            "cover " + H(cover),
             .. SurfaceTextures.All(materials, 8).Select(t => "texture" + t.Name + " " + H(SurfaceTextures.Compute(t))),
         ];
     }

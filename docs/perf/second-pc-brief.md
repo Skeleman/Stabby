@@ -40,6 +40,9 @@ Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the en
 `STABBY_CAPTURE_ONLY=framebudget` draws each pose with one layer on and off in turns and writes the differences to `out/unity/game/stats.txt`.
 - `STABBY_BUDGET_LAYERS=terrain,detail,foliage,detailfoliage`: only these layers. `detailfoliage` turns surface detail and foliage off together. With only foliage off, the ground behind it is shaded in full instead, so the two single savings add up to less than this one (spawn: 2.25 and 1.08 ms, together 4.90). `lookup` turns off only the search for the ground under a pixel.
 - `STABBY_BUDGET_LINES=1080`: picture height. `STABBY_BUDGET_POSES=<file>`: poses in the format of tools/perf/density-poses-seed3.txt ("Pose files" in density-baseline.md); a height of `ground+3` stands 3 m above the ground.
+- `STABBY_BUDGET_QUADS=5.4,10.8,21.6@2160`: draws every pose of `STABBY_BUDGET_POSES` once per entry, with the ground mesh built for triangles of that many pixels (`quadPixels` in content/objects.json) and, after `@`, another picture height.
+- `STABBY_BUDGET_GPU=1`: every row also gives the GPU time of the opaque and the depth pass with and without the layer. The row `priming` runs only when named and turns off the depth pass that lets the ground shader skip hidden pixels.
+- `STABBY_BUDGET_BLOCKS=1`: counts how often the GPU shades a ground pixel, which is more than once where small triangles share a block of 2x2 pixels. `dump` also writes, next to the pictures, the triangle, mesh level, slant and place of the ground at every pixel (`BlockPixel` in Editor/TerrainBlocks.shader).
 - `STABBY_TM_PROBE=<sum of bits>`: keeps parts of the ground shader off for the whole run. The bits are in docs/design/terrain-colour.md.
 
 ## 3. Traversal hitches

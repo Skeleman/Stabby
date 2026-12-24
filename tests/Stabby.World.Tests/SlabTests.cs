@@ -80,7 +80,7 @@ public class SlabTests
     static List<(ObjectInstance Block, FeatureEdit[] Slabs)> FallenBlocks(TestWorlds.Placed p)
     {
         var slabs = p.Edits.Where(e => e.Shape == FeatureEdit.Slabs).ToArray();
-        float span = WorldChunks.Size * p.W.Config.CellMeters;
+        float span = p.Field.ChunkMeters;
         var fallen = new List<(ObjectInstance, FeatureEdit[])>();
         foreach (var (cx, cz) in slabs.Select(e => ((int)(e.Ax / span), (int)(e.Az / span))).Distinct())
             foreach (var o in p.Field.Chunk(cx, cz))

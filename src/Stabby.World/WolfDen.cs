@@ -104,7 +104,7 @@ namespace Stabby.World
 
         FeatureEdit[][] BinRocks(FeatureEdit[] all)
         {
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var lists = new List<FeatureEdit>[across * across];
             foreach (var e in all ?? Array.Empty<FeatureEdit>())
             {
@@ -139,7 +139,7 @@ namespace Stabby.World
         {
             qa = 1; qb = 0;
             var bins = Rocks();
-            float span = WorldChunks.Size * cm, rear = DenHollowU * Structures.WolfU * size;
+            float span = ChunkMeters, rear = DenHollowU * Structures.WolfU * size;
             var near = new List<(float D, FeatureEdit E)>();
             for (int cz = RockChunk(z0, span); cz <= RockChunk(z1, span); cz++)
                 for (int cx = RockChunk(x0, span); cx <= RockChunk(x1, span); cx++)
@@ -194,7 +194,7 @@ namespace Stabby.World
         {
             rock = default;
             DenRearPoint(o, out float px, out float pz, out _, out _);
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var bins = Rocks();
             int cx = RockChunk(px, span), cz = RockChunk(pz, span);
             for (int z = Math.Max(0, cz - 1); z <= Math.Min(across - 1, cz + 1); z++)
@@ -207,7 +207,7 @@ namespace Stabby.World
         string DenRockFault(int d, float size, float ox, float oz, float bx, float bz)
         {
             float rear = DenHollowU * Structures.WolfU * size, px = ox + bx * rear, pz = oz + bz * rear, r = footprint[d] * size;
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var bins = Rocks();
             int reach = (int)Math.Ceiling((r + rear) / span) + 1, cx = RockChunk(ox, span), cz = RockChunk(oz, span);
             bool leans = false;

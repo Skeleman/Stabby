@@ -189,7 +189,7 @@ namespace Stabby.Game
         bool[] foliageMesh, shadowMesh, structureMesh;
         NativeArray<float4> colorNative, leafNative;
         NativeArray<bool> shadowNative;
-        Task<LeafAtlas.Pixels> atlasTask;
+        Task<(SurfaceBake.Pixels Pixels, string How)> atlasTask;
         Texture2D atlas;
         RenderTexture impA, impB;
         readonly List<Task<ChunkParts>> chunkTasks = new List<Task<ChunkParts>>();
@@ -329,6 +329,7 @@ namespace Stabby.Game
             if (material != null) UnityEngine.Object.Destroy(material);
             if (structureMaterial != null) UnityEngine.Object.Destroy(structureMaterial);
             if (foliageMaterial != null) UnityEngine.Object.Destroy(foliageMaterial);
+            Owned.Release(atlasTask, leaves => leaves.Pixels.Free());
             if (atlas != null) UnityEngine.Object.Destroy(atlas);
             if (impA != null) { impA.Release(); UnityEngine.Object.Destroy(impA); }
             if (impB != null) { impB.Release(); UnityEngine.Object.Destroy(impB); }
@@ -363,7 +364,7 @@ namespace Stabby.Game
             lib = field.Library;
             cm = map.Config.CellMeters;
             worldM = map.Config.Size * cm;
-            span = WorldChunks.Size * cm;
+            span = field.ChunkMeters;
             across = field.ChunksAcross;
             loaded = new NativeArray<bool>(across * across, Allocator.Persistent);
             chunkObjects = new NativeArray<ObjectSpawn>[across * across];
@@ -379,7 +380,7 @@ namespace Stabby.Game
             blockedSince = new float[across * across];
             blockedFrame = new int[across * across];
             for (int i = 0; i < blockedSince.Length; i++) blockedSince[i] = -1f;
-            float minTile = cm * 0.5f;
+            float minTile = field.SpawnTileLeast;
             int defs = lib.Objects.Count, count = 0;
             meshBase = new int[defs][];
             partBase = new int[defs];
@@ -465,7 +466,7 @@ namespace Stabby.Game
             meshSet = new MeshSet { Spans = new MeshSpan[shapes.Count * Stride], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
             var set = meshSet;
             meshTask = Workers.Run("object meshes", () => BuildMeshes(set, shapes, parts, keys, impostors));
-            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", () => LeafAtlas.Build());
+            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", SurfaceBake.ReadLeaves);
             return true;
         }
 
@@ -785,7 +786,7 @@ namespace Stabby.Game
             {
                 if (!atlasTask.IsCompleted) { PendingWhy = 1024; return false; }
                 if (atlasTask.IsFaulted) { GameStatus.Failure = atlasTask.Exception.ToString(); atlasTask = null; return false; }
-                atlas = LeafAtlas.Create(atlasTask.Result);
+                atlas = SurfaceBake.UploadLeaves(atlasTask.Result);
                 atlasTask = null;
             }
             meshesDone = true;

@@ -12,15 +12,15 @@ namespace Stabby.World
     public sealed class SurfaceTexture
     {
         public string Name;
-        public int Size, Slices, Scratch;
+        public int Size, Slices, Scratch, Words = 1;
         public Action<PixelSpan, PixelSpan, Action<int, Action<int>>> Fill;
 
-        public int Length => Slices > 0 ? Slices * RockPatterns.ChainLength(Size) : Size * Size;
+        public int Length => Words * (Slices > 0 ? Slices * RockPatterns.ChainLength(Size) : Size * Size);
     }
 
     public static class SurfaceTextures
     {
-        public const int Format = 1, RockSlots = 8;
+        public const int Format = 2, RockSlots = 8;
         public const string FileName = "surfaces.stabbytextures";
         const int Block = 1 << 16;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'T' };
@@ -28,10 +28,20 @@ namespace Stabby.World
         public static readonly string[] CodeFiles =
         {
             "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
-            "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
+            "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.World/LeafAtlas.cs", "Stabby.World/NoiseTextures.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
         };
 
-        public static List<SurfaceTexture> All(MaterialLibrary lib, int shrink = 1)
+        public static List<SurfaceTexture> All(MaterialLibrary lib, int shrink = 1) => Ground(lib, shrink).Concat(Shared(shrink)).ToList();
+
+        public static List<SurfaceTexture> Shared(int shrink = 1) => Noise().Prepend(Leaves(shrink)).ToList();
+
+        public static SurfaceTexture Leaves(int shrink = 1) => new SurfaceTexture { Name = "_LeafAtlas", Size = LeafAtlas.Size / shrink, Slices = 1, Fill = (pixels, _, _) => LeafAtlas.Fill(LeafAtlas.Size / shrink, pixels()) };
+
+        public static SurfaceTexture[] Noise() => new[] { Halves("_StabbyNoiseG", NoiseTextures.Gradient), Halves("_StabbyNoiseV", NoiseTextures.Value) };
+
+        static SurfaceTexture Halves(string name, Func<float[]> of) => new SurfaceTexture { Name = name, Size = NoiseTextures.Side, Slices = 1, Words = 2, Fill = (pixels, _, _) => NoiseTextures.HalfChain(of(), MemoryMarshal.Cast<uint, ushort>(pixels())) };
+
+        public static List<SurfaceTexture> Ground(MaterialLibrary lib, int shrink = 1)
         {
             int detail = RockPatterns.Size / shrink, rock = RockPatterns.CompositeSize / shrink, stone = StonePatterns.Size / shrink;
             var table = lib.GroundTable();
@@ -96,9 +106,23 @@ namespace Stabby.World
 
         public static uint[] Compute(SurfaceTexture t)
         {
-            uint[] pixels = new uint[t.Length], scratch = new uint[t.Scratch];
-            t.Fill(() => pixels, () => scratch, (n, row) => Workers.For(0, n, row));
+            var pixels = new uint[t.Length];
+            Compute(t, () => pixels);
             return pixels;
+        }
+
+        static void Compute(SurfaceTexture t, PixelSpan pixels)
+        {
+            var scratch = new uint[t.Scratch];
+            t.Fill(pixels, () => scratch, (n, row) => Workers.For(0, n, row));
+        }
+
+        public static bool Held(bool read, IReadOnlyList<SurfaceTexture> all, Func<int, PixelSpan> into)
+        {
+            if (read) return true;
+            Fallbacks.Add(Fallbacks.TextureComputed, all.Count);
+            for (int i = 0; i < all.Count; i++) Compute(all[i], into(i));
+            return false;
         }
 
         public static ulong CodeKey(Func<string, byte[]> read) => BakeFile.CodeKey($"textures {Format}", CodeFiles.Select(f => (f, read(f))));

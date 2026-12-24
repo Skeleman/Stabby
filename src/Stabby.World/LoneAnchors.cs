@@ -22,7 +22,7 @@ namespace Stabby.World
 
         int ChunkAt(float x, float z)
         {
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             return Math.Min(across - 1, (int)(z / span)) * across + Math.Min(across - 1, (int)(x / span));
         }
 

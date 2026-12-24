@@ -334,7 +334,7 @@ namespace Stabby.World
             var vaults = new List<FeatureEdit>();
             var bare = new List<bool>();
             DungeonEditsOf(o, vaults, bare);
-            float span = WorldChunks.Size * cm, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span;
+            float span = ChunkMeters, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span;
             for (int q = 0; q < vaults.Count; q++)
             {
                 var b = vaults[q];

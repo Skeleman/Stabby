@@ -6,13 +6,13 @@ namespace Stabby.World
 {
     public static class Fallbacks
     {
-        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, FallbackKinds = 11, MeshFallbackKinds = 5;
-        public const int MeshPoints = 11, EditChecks = 12, CoastTransforms = 13, WorldKinds = 14;
-        public const int DrinkCells = 14, BankEdges = 15, BankSamples = 16, HomeTries = 17, RouteTries = 18, RouteWetCells = 19, NeedCells = 20, NeedChecks = 21, NeedWetCells = 22, DrinkLookups = 23, DrinkWetCells = 24, Kinds = 25;
+        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, ViewRebuilt = 11, TextureComputed = 12, FallbackKinds = 13, MeshFallbackKinds = 5;
+        public const int MeshPoints = 13, EditChecks = 14, CoastTransforms = 15, WorldKinds = 16;
+        public const int DrinkCells = 16, BankEdges = 17, BankSamples = 18, HomeTries = 19, RouteTries = 20, RouteWetCells = 21, NeedCells = 22, NeedChecks = 23, NeedWetCells = 24, DrinkLookups = 25, DrinkWetCells = 26, Kinds = 27;
         static readonly long[] runs = new long[Kinds];
         static readonly AsyncLocal<long[]> scope = new AsyncLocal<long[]>();
 
-        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "mesh-points", "edit-checks", "coast-transforms", "drink-cells", "bank-edges", "bank-samples", "home-tries", "route-tries", "route-wet-cells", "need-cells", "need-checks", "need-wet-cells", "drink-lookups", "drink-wet-cells" };
+        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "view-rebuilt", "texture-computed", "mesh-points", "edit-checks", "coast-transforms", "drink-cells", "bank-edges", "bank-samples", "home-tries", "route-tries", "route-wet-cells", "need-cells", "need-checks", "need-wet-cells", "drink-lookups", "drink-wet-cells" };
 
         [Conditional("STABBY_COUNTERS")]
         public static void Add(int kind) => Add(kind, 1);

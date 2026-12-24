@@ -5,7 +5,7 @@
 dotnet build -c Release -v q > out/unity/play-build.log 2>&1
 rm -rf play; mkdir -p play/out/maps
 size=$(sed -n -E 's/.*const int GameSize = ([0-9]+);.*/\1/p' src/Stabby.World/WorldConfig.cs)
-dotnet run --project tools/Stabby.Cli -c Release --no-build -- bake --seed 3 --size $size --out play/out/maps/seed3-$size.stabbymap | tail -1
+dotnet run --project tools/Stabby.Cli -c Release --no-build -- bake --seed 3 --size $size --known 0 --out play/out/maps/seed3-$size.stabbymap | grep "^seed "
 cp -r content play/content
 log=out/unity/build.log; rm -f $log; size=0; told=$SECONDS
 "$UNITY_EXE" -batchmode -projectPath unity -executeMethod Stabby.Game.Editor.BuildGame.Windows -logFile $log > /dev/null 2>&1 & pid=$!

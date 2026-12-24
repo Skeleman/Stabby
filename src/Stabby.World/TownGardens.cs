@@ -411,7 +411,7 @@ namespace Stabby.World
         public bool IsSown(in ObjectInstance o)
         {
             if (!IsCrop(o.Def)) return false;
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var bin = Crops()[Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span))];
             if (bin == null) return false;
             foreach (var m in bin)

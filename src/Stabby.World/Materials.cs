@@ -185,7 +185,7 @@ namespace Stabby.World
 
         const int StackLandCells = 48;
 
-        public static void StackGround(GeneratedWorld w, FeatureEdit[] edits, byte[] px)
+        static void StackGround(GeneratedWorld w, FeatureEdit[] edits, byte[] ids)
         {
             var lib = w.Materials;
             if (edits == null || w.Biome == null || lib?.Surface == null) return;
@@ -222,7 +222,7 @@ namespace Stabby.World
                         if (qx * qx + qz * qz > (reach + 1.5f * cm) * (reach + 1.5f * cm)) continue;
                         int i = z * n + x;
                         if (!w.Sea[i]) continue;
-                        px[i * 4 + 3] = coat[k];
+                        ids[i] = coat[k];
                     }
             }
         }
@@ -302,7 +302,6 @@ namespace Stabby.World
                                 }
                             px[i * 4 + c] = (byte)Math.Round(Saturate(s / wsum) * 255f);
                         }
-                        px[i * 4 + 3] = w.Ground != null ? w.Ground[i] : NoGround;
                     }
                 return raw;
             }, _ => { });
@@ -407,45 +406,77 @@ namespace Stabby.World
 
         public static int CanopyTile(byte[] forest, int i) => -(forest[4 * i] | forest[4 * i + 1] << 8 | forest[4 * i + 2] << 16);
 
-        public static byte[] GroundIds(byte[] forest)
+        public static byte[][] GroundIds(GeneratedWorld w, FeatureEdit[] edits, int mips)
         {
-            var ids = new byte[forest.Length / 4];
-            Workers.For(0, 64, t =>
-            {
-                for (int i = (int)((long)ids.Length * t / 64), end = (int)((long)ids.Length * (t + 1) / 64); i < end; i++) ids[i] = forest[4 * i + 3];
-            });
-            return ids;
+            int n = w.Config.Size;
+            var ids = (w.Ground ?? new SparseBytes(n, w.Config.CellMeters, NoGround)).Dense();
+            StackGround(w, edits, ids);
+            var levels = new List<byte[]> { ids };
+            for (int m = n; levels.Count <= mips && m > 1; m /= 2) levels.Add(GroundMip(levels[levels.Count - 1], m));
+            return levels.ToArray();
         }
 
-        public static byte[] GroundMip(byte[] px, int n)
+        static byte[] GroundMip(byte[] ids, int n)
         {
-            int h = Math.Max(n / 2, 1);
-            var o = new byte[h * h * 4];
-            var k = new byte[4];
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < h; x++)
+            int h = n / 2;
+            var o = new byte[h * h];
+            Workers.For(0, h, y =>
+            {
+                for (int x = 0, i = 2 * y * n; x < h; x++, i += 2)
                 {
-                    int j = (y * h + x) * 4;
-                    for (int c = 0; c < 4; c++)
-                    {
-                        int s = 0;
-                        for (int q = 0; q < 4; q++)
-                        {
-                            int i = ((Math.Min(2 * y + (q >> 1), n - 1)) * n + Math.Min(2 * x + (q & 1), n - 1)) * 4 + c;
-                            if (c < 3) s += px[i]; else k[q] = px[i];
-                        }
-                        if (c < 3) o[j + c] = (byte)((s + 2) >> 2);
-                    }
-                    int best = 0, bc = 0;
-                    for (int q = 0; q < 4; q++)
-                    {
-                        int cnt = 0;
-                        for (int r = 0; r < 4; r++) if (k[r] == k[q]) cnt++;
-                        if (cnt > bc) { bc = cnt; best = q; }
-                    }
-                    o[j + 3] = k[best];
+                    byte a = ids[i], b = ids[i + 1], c = ids[i + n], d = ids[i + n + 1];
+                    o[y * h + x] = a == b || a == c || a == d ? a : b == c || b == d ? b : c == d ? c : a;
                 }
+            });
             return o;
+        }
+
+        public static byte[] RockTones(byte[] blocks, int size, MaterialLibrary lib, out byte[] mass)
+        {
+            const int kinds = GeoFields.KindCount;
+            int f = GeoFields.ToneBlock(size), m = size / f;
+            var tone = new float[3 * kinds];
+            for (int k = 0; k < kinds; k++)
+                for (int c = 0; c < 3; c++) tone[3 * k + c] = (float)Linear(lib.RockMaterial((RockKind)k).Color >> (16 - 8 * c) & 255);
+            var px = new byte[4 * m * m];
+            var share = mass = new byte[2 * m * m];
+            float inv = 1f / (f * f);
+            byte Unit(float v) => (byte)Math.Round(Math.Min(1f, v * inv) * 255f);
+            Workers.For(0, m, z =>
+            {
+                for (int x = 0; x < m; x++)
+                {
+                    int p = z * m + x, at = p * kinds, all = 0;
+                    bool same = x > 0;
+                    for (int k = at; k < at + kinds; k++)
+                    {
+                        same = same && blocks[k] == blocks[k - kinds];
+                        all += blocks[k];
+                    }
+                    if (same)
+                    {
+                        for (int k = 4 * p; k < 4 * p + 4; k++) px[k] = px[k - 4];
+                        for (int k = 2 * p; k < 2 * p + 2; k++) share[k] = share[k - 2];
+                        continue;
+                    }
+                    for (int c = 0; c < 3; c++)
+                    {
+                        float s = 0;
+                        for (int k = 0; k < kinds; k++) s += tone[3 * k + c] * blocks[at + k];
+                        px[4 * p + c] = Unit(s);
+                    }
+                    px[4 * p + 3] = Unit(all);
+                    share[2 * p] = Unit(blocks[at + (int)RockKind.Granite]);
+                    share[2 * p + 1] = Unit(blocks[at + (int)RockKind.Basalt]);
+                }
+            });
+            return px;
+        }
+
+        public static double Linear(uint channel)
+        {
+            double v = channel / 255.0;
+            return v <= 0.04045 ? v / 12.92 : FMath.Pow((v + 0.055) / 1.055, 2.4);
         }
 
         static float Saturate(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
