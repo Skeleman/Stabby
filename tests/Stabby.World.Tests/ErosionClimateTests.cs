@@ -64,7 +64,13 @@ public class ErosionClimateTests
                 WorldChecks.CheckWalls(c, before, new CellBits(n * n), scarp);
                 for (int i = 0; i < n * n; i++) before[i] = 40f * (i % n);
                 WorldChecks.CheckWalls(c, before, new CellBits(n * n), ramp);
-                Assert.True(scarp.Count == (walled ? 1 : 0) && ramp.Count == 0, at);
+                List<string> stub = new(), needle = new();
+                Array.Clear(before, 0, n * n);
+                before[n * (n / 2) + n / 2] = (WorldChecks.NeedleCells - 0.5f) * cell;
+                WorldChecks.CheckWalls(c, before, new CellBits(n * n), stub);
+                before[n * (n / 2) + n / 2] += cell;
+                WorldChecks.CheckWalls(c, before, new CellBits(n * n), needle);
+                Assert.True(scarp.Count == (walled ? 1 : 0) && ramp.Count == 0 && stub.Count == 0 && needle.Count == 1, at);
             }
     }
 
