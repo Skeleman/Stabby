@@ -36,7 +36,7 @@ namespace Stabby.World
             var used = new bool[(2 * DungeonSpanI + 1) * (DungeonSpanJ + 1)];
             var plan = new List<DungeonPiece>
             {
-                new DungeonPiece { Shape = ObjectPart.DungeonDoor, Z = DungeonZ0, C = 1, Scale = 1 },
+                DungeonGate,
                 new DungeonPiece { Shape = ObjectPart.DungeonPillar, X = -1.9f, Z = DungeonZ0 - 2.9f, C = 1, Scale = 0.8f },
                 new DungeonPiece { Shape = ObjectPart.DungeonPillar, X = 1.9f, Z = DungeonZ0 - 2.9f, C = 1, Scale = 0.8f },
                 new DungeonPiece { Shape = ObjectPart.DungeonStairs, Y = -KitStoreyM, Z = DungeonZ0 + 1.5f * KitCellM, C = -1, Scale = 1 },
@@ -154,6 +154,17 @@ namespace Stabby.World
                     l.Pieces[i] = q;
                 }
             }
+        }
+
+        static DungeonPiece DungeonGate => new DungeonPiece { Shape = ObjectPart.DungeonDoor, Z = DungeonZ0, C = 1, Scale = 1 };
+
+        public static void DungeonEntrance(out float x, out float y, out float z)
+        {
+            var xyz = new List<float>(6);
+            DungeonPortals(DungeonGate, xyz);
+            x = xyz[0];
+            y = xyz[1];
+            z = xyz[2];
         }
 
         public static void DungeonPortals(in DungeonPiece p, List<float> xyz)

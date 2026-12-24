@@ -214,7 +214,7 @@ namespace Stabby.Game
             for (int i = 0; i < cellStart.Length; i++) es[i] = cellStart[i];
             var ei = b.Allocate(ref root.EditItems, cellItems.Length);
             for (int i = 0; i < cellItems.Length; i++) ei[i] = cellItems[i];
-            var dark = CaveLight.Distances(edits, g.Caves);
+            var dark = CaveLight.Distances(edits, g.Caves, w.Objects, g.Discoveries);
             var cl = b.Allocate(ref root.CaveLight, edits.Length);
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);

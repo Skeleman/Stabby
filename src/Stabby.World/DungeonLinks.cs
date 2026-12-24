@@ -125,6 +125,16 @@ namespace Stabby.World
 
         public static bool IsDungeon(ObjectLibrary lib, ObjectInstance o) => lib.Objects[o.Def].Placement.Discovery == Dungeon;
 
+        public static void EntranceOf(ObjectInstance o, out float x, out float y, out float z)
+        {
+            Structures.DungeonEntrance(out float lx, out float ly, out float lz);
+            float u = o.Size / Structures.DungeonM;
+            Rotate(o, lx * u, ly * u, lz * u, out x, out y, out z);
+            x += o.X;
+            y += o.Y;
+            z += o.Z;
+        }
+
         public static bool BreachOf(ObjectLibrary lib, ObjectInstance o, out CaveNode m)
         {
             m = null;
