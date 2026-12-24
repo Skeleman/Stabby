@@ -164,7 +164,7 @@ namespace Stabby.Game
     public static class PlayerControls
     {
         public const float MouseDegPerCount = 0.12f, StickDegPerSecond = 170f, MinPitch = -80f, MaxPitch = 80f;
-        public const float Boom = 5.5f, BoomMin = 1.2f, BoomMargin = 0.5f, BoomEaseOut = 3f, Lift = 2f, EyeHeight = 1.6f;
+        public const float Boom = 5.5f, BoomMin = 1.2f, BoomMargin = 0.5f, BoomEaseOut = 3f, Lift = 2f, EyeHeight = 1.6f, NearClip = 0.5f, NearClipTight = 0.1f;
         const int BoomSamples = 48;
         public static float Yaw, Pitch = 20f, BoomNow = Boom;
         public static bool FirstPerson, SprintOn, Released, Scripted, ScriptSprint, ScriptJump, ScriptSprintPress;

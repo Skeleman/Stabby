@@ -53,6 +53,9 @@ public class CameraBoomTests(ITestOutputHelper output)
         float b = Clear(default(NoColumns), Edits, 50, 12, 28, 0, 0.3f, 1);
         Assert.InRange(b, 1.5f, 11f);
         Assert.True(b < 14f);
+        b = Clear(default(NoColumns), Edits, 50, 16, 36.2f, 0, 0, 1);
+        Assert.True(Walk.Solid(new Flat(), Edits, Features.LatticeStepM, 50, 16, 36.2f + b) < 0, $"eye {b} m back is in the rock");
+        Assert.Equal(1.5f, Clear(default(NoColumns), Edits, 50, 16, 36.5f, 0, 0, -1));
     }
 
     struct Counted : IGroundHeight
@@ -75,11 +78,13 @@ public class CameraBoomTests(ITestOutputHelper output)
             return y - g.HeightAt(x, z) - margin;
         }
         float prevT = 0, prevC = Clearance(px, py, pz);
-        if (prevC <= 0) return min;
+        float held = prevC <= 0 ? 0f : -1f;
         for (int k = 1; k <= samples; k++)
         {
             float t = boom * k / samples, c = Clearance(px + bx * t, py + by * t, pz + bz * t);
-            if (c <= 0) return Math.Max(min, prevT + (t - prevT) * prevC / (prevC - c));
+            if (held < 0 && c <= 0) held = prevT + (t - prevT) * prevC / (prevC - c);
+            if (held >= min || held >= 0 && c + margin <= CameraBoom.RockNear) return held;
+            if (held >= 0 && t >= min) return min;
             prevT = t;
             prevC = c;
         }

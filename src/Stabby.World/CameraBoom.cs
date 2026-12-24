@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f;
+        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f;
 
         struct Slopes
         {
@@ -16,13 +16,23 @@ namespace Stabby.World
         {
             var slope = new Slopes { Near = float.NaN, X = px, Z = pz, Dx = bx * boom, Dz = bz * boom };
             float prevT = 0, prevC = Clearance<TG, TC, TE>(g, edits, s, px, py, pz, 0f, margin, ref slope);
-            if (prevC <= 0) return min;
+            float held = prevC <= 0 ? 0f : -1f;
             for (int k = 1; k <= samples; k++)
             {
                 float t = boom * k / samples;
                 float x = px + bx * t, y = py + by * t, z = pz + bz * t;
                 float c = Clearance<TG, TC, TE>(g, edits, s, x, y, z, t / boom, margin, ref slope);
-                if (c <= 0) return Math.Max(min, prevT + (t - prevT) * prevC / (prevC - c));
+                if (held < 0 && c <= 0)
+                {
+                    held = prevT + (t - prevT) * prevC / (prevC - c);
+                    if (held >= min) return held;
+                }
+                if (held >= 0)
+                {
+                    if (c + margin <= RockNear) return held;
+                    if (t >= min) return min;
+                    continue;
+                }
                 if (t >= min && Obstacles.Top(o, x, z, ObjectRadius, y - margin, y + margin) > float.NegativeInfinity) return Math.Max(min, prevT);
                 prevT = t;
                 prevC = c;
