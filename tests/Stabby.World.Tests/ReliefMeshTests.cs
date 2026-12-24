@@ -30,6 +30,9 @@ public class ReliefMeshTests
     static readonly ushort[] Body = Enumerable.Range(0, 32 * 32).Select(q => (ushort)(q % 32 / 8)).ToArray();
     static readonly float[] Fractures = { 3f, 0.4f, 12f, 20f, 85f, 0.5f, 16f, 110f, 80f, 0.5f, 14f, 0f, 5f, 0.5f };
 
+    static readonly float[] Fall = { 24f, 40f, 125f, 0.2f, 0.1f, 0.1f, 0.995f, 13f, 19f, 2.8f, 0.6f };
+    static readonly int[] FallTiles = Enumerable.Range(2, 6).SelectMany(u => new[] { u * 32, 20 }).ToArray();
+
     static NetsBuffers Mesh(float grade, float s, int cx, int cz) => Mesh(grade, s, cx, cz, World, Fractures, new float[16]);
 
     static NetsBuffers Mesh(float grade, float s, int cx, int cz, in ReliefWorld world, float[] rock, float[] offsets)
@@ -37,7 +40,7 @@ public class ReliefMeshTests
         var columns = new Wall { Grade = grade, StepM = s };
         var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = s };
         var into = new FeatureEdit[1024];
-        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, world, Body, new byte[32 * 32], offsets, rock, into);
+        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, world, new RockData(Body, new byte[32 * 32], offsets, rock, Fall, FallTiles), into);
         var b = new NetsBuffers();
         if (n == 0) SurfaceNets.Heightfield(columns, c, ref b);
         else SurfaceNets.Edited(columns, new EditArray { Items = into.Take(n).ToArray() }, c, ref b);
@@ -133,8 +136,8 @@ public class ReliefMeshTests
         public float[] Fractures, Offsets;
 
         public float HeightAt(float x, float z) => Columns.At(x, z);
-        public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, Body, new byte[32 * 32], Offsets, Fractures, ref tile);
-        public bool Rock(float x, float z, ref ReliefTile tile) => RockRelief.Read(Columns, 1f, x, z, World, Body, new byte[32 * 32], Offsets, Fractures, ref tile);
+        public bool Relief(float x, float z, ref ReliefTile tile) => RockRelief.Under(Columns, 1f, x, z, World, new RockData(Body, new byte[32 * 32], Offsets, Fractures, Fall, FallTiles), ref tile);
+        public bool Rock(float x, float z, ref ReliefTile tile) => RockRelief.Read(Columns, 1f, x, z, World, new RockData(Body, new byte[32 * 32], Offsets, Fractures, Fall, FallTiles), ref tile);
     }
 
     struct Unedited : IEditCells<NoEdits>
@@ -269,7 +272,7 @@ public class ReliefMeshTests
             {
                 var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = 1f };
                 var into = new FeatureEdit[1024];
-                int n = RockRelief.Coarser(columns, c, World, Body, new byte[32 * 32], new float[16], Fractures, into);
+                int n = RockRelief.Coarser(columns, c, World, new RockData(Body, new byte[32 * 32], new float[16], Fractures, Fall, FallTiles), into);
                 var near = new EditArray { Items = into.Take(n).ToArray() };
                 var fine = Mesh(grade, 1f, cx, cz);
                 for (int v = 0; v < fine.Verts.Count; v += 6)

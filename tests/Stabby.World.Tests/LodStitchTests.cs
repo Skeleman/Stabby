@@ -149,8 +149,8 @@ public class LodStitchTests
             if (relief)
             {
                 var into = new FeatureEdit[512];
-                own = new() { Items = into[..RockRelief.Chunk(ground, s, c.X0 - 1, c.Z0 - 1, Cells + 2, Rocks, Body, new byte[32 * 32], new float[16], Fractures, into)] };
-                near = new() { Items = into[..RockRelief.Coarser(far, c, Rocks, Body, new byte[32 * 32], new float[16], Fractures, into)] };
+                own = new() { Items = into[..RockRelief.Chunk(ground, s, c.X0 - 1, c.Z0 - 1, Cells + 2, Rocks, new RockData(Body, new byte[32 * 32], new float[16], Fractures), into)] };
+                near = new() { Items = into[..RockRelief.Coarser(far, c, Rocks, new RockData(Body, new byte[32 * 32], new float[16], Fractures), into)] };
             }
             if (rocks || relief) SurfaceNets.Edited(ground, own, c, ref b);
             else SurfaceNets.Heightfield(ground, c, ref b);

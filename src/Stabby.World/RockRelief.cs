@@ -127,16 +127,13 @@ namespace Stabby.World
     public sealed class WallRock
     {
         readonly ReliefWorld world;
-        readonly ushort[] body;
-        readonly byte[] formation;
-        readonly float[] offsets, fractures;
+        readonly DetailArrays arrays;
+        readonly float[] fractures;
 
-        public WallRock(in ReliefWorld world, ushort[] body, byte[] formation, float[] offsets, float[] fractures)
+        WallRock(in ReliefWorld world, DetailArrays arrays, float[] fractures)
         {
             this.world = world;
-            this.body = body;
-            this.formation = formation;
-            this.offsets = offsets;
+            this.arrays = arrays;
             this.fractures = fractures;
         }
 
@@ -144,27 +141,27 @@ namespace Stabby.World
         {
             if (d.RockBody == null || d.RockBody.Length == 0) return null;
             var lib = w.Materials?.Geology;
-            return new WallRock(ReliefWorld.Of(w, (int)Math.Round(Math.Sqrt(d.RockBody.Length))), d.RockBody, d.RockFormation, d.Offsets, RockDescriptor.Fractures(lib));
+            return new WallRock(ReliefWorld.Of(w, (int)Math.Round(Math.Sqrt(d.RockBody.Length))), d, RockDescriptor.Fractures(lib));
         }
 
         public bool Under<TCols>(TCols columns, float s, float x, float z, ref ReliefTile tile) where TCols : struct, IColumnField
-            => RockRelief.Under(columns, s, x, z, world, body, formation, offsets, fractures, ref tile);
+            => RockRelief.Under(columns, s, x, z, world, arrays.Rock(fractures), ref tile);
 
         public bool Read<TCols>(TCols columns, float s, float x, float z, ref ReliefTile tile) where TCols : struct, IColumnField
-            => RockRelief.Read(columns, s, x, z, world, body, formation, offsets, fractures, ref tile);
+            => RockRelief.Read(columns, s, x, z, world, arrays.Rock(fractures), ref tile);
     }
 
     public static class RockRelief
     {
         public const int MostSets = 3, HeadFloats = 2, FormationFloats = HeadFloats + 4 * MostSets, BedFloats = 4, MostContacts = 6;
-        public const float GateLo = 1.3f, GateHi = 2f;
+        public const float GateLo = 1.3f, GateHi = 2f, FallGate = 1.5f;
         public const int RangeSteps = 6;
         public const float BorderM = 5f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, ContactM = 0.6f, CeilingM = 1.5f;
         public const float BridgeStrength = 0.5f, BridgeStep = 0.2f, BridgeLo = 2.5f, BridgeHi = 4f, CarryShare = 0.35f, LipShare = 0.6f, StandShare = 0.85f;
-        public const float PrismLo = 4f, PrismHi = 11f, PrismSpacing = 0.5f, SideM = 1.5f, FallLo = 7f, FallHi = 20f, FallSpacing = 1.3f, FallQuiet = 0.12f, FallBroken = 0.9f, FootTilt = 0.9f, FallShare = 0.92f, FallWorn = 0.35f, FallDepth = 0.4f, FootSlope = 0.5f;
+        public const float PrismLo = 4f, PrismHi = 11f, PrismSpacing = 0.5f, SideM = 1.5f, ProudM = 0.9f, ProudShare = 0.07f, FallSpare = 0.55f, FallSideM = 0.8f, FallEdgeM = 3.5f;
         public const float LedgeM = 4.5f, Most = LedgeM;
-        const int BordersAt = 16, OwnersAt = 24, MostPrisms = 4, FallZone = -1;
+        const int BordersAt = 16, OwnersAt = 24, MostPrisms = 4;
         const float RoomSteps = 32f;
         internal const ulong LedgeKey = 0x9E3779B97F4A7C15UL, BlockKey = 0xA0761D6478BD642FUL;
 
@@ -185,7 +182,7 @@ namespace Stabby.World
         static ulong Bounds(in FeatureEdit e)
         {
             int under = (int)Hi(e.TiltLo) & 31;
-            float cut = Math.Min(Most, FallDepth * e.T), lip = 0f, bed = LedgeM * (float)Math.Sqrt(e.Bed);
+            float cut = Proud(e) + FallDeep(e), lip = 0f, bed = LedgeM * (float)Math.Sqrt(e.Bed);
             for (int c = 0; c < MostContacts && under != 0; c++)
             {
                 uint slot = Slot(e, c);
@@ -231,11 +228,11 @@ namespace Stabby.World
             return j;
         }
 
-        public static int Coarser<TCols>(TCols coarse, in NetsChunk c, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, Span<FeatureEdit> into)
+        public static int Coarser<TCols>(TCols coarse, in NetsChunk c, in ReliefWorld rw, in RockData rock, Span<FeatureEdit> into)
             where TCols : struct, IColumnField
-            => Chunk(coarse, 2 * c.StepM, c.X0 / 2 - 5, c.Z0 / 2 - 5, c.Cells / 2 + 10, rw, body, formation, offsets, fractures, into);
+            => Chunk(coarse, 2 * c.StepM, c.X0 / 2 - 5, c.Z0 / 2 - 5, c.Cells / 2 + 10, rw, rock, into);
 
-        public static int Chunk<TCols>(TCols columns, float s, int x0, int z0, int cells, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, Span<FeatureEdit> into)
+        public static int Chunk<TCols>(TCols columns, float s, int x0, int z0, int cells, in ReliefWorld rw, in RockData rock, Span<FeatureEdit> into)
             where TCols : struct, IColumnField
         {
             float xa = x0 * s, za = z0 * s, xb = (x0 + cells) * s, zb = (z0 + cells) * s, tm = TileM(rw);
@@ -260,7 +257,7 @@ namespace Stabby.World
                             if (!steep) steep = Features.Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s) >= GateLo;
                         }
                     if (!steep) continue;
-                    if (!Tile(columns, s, t, u, rw, body, formation, offsets, fractures, out var e)) continue;
+                    if (!Tile(columns, s, t, u, rw, rock, out var e)) continue;
                     e.Ay = lo - Most;
                     e.By = hi + Most;
                     into[count++] = e;
@@ -270,33 +267,34 @@ namespace Stabby.World
 
         static float TileM(in ReliefWorld rw) => rw.TileM > 0f ? rw.TileM : rw.TexelM;
 
-        static bool Tile<TCols>(TCols columns, float s, int t, int u, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, out FeatureEdit e)
+        static bool Tile<TCols>(TCols columns, float s, int t, int u, in ReliefWorld rw, in RockData rock, out FeatureEdit e)
             where TCols : struct, IColumnField
         {
             e = default;
             float tm = TileM(rw), x0 = t * tm, z0 = u * tm;
             int tiles = (int)Math.Round(rw.Side * rw.TexelM / tm);
             if (t < 0 || u < 0 || t >= tiles || u >= tiles) return false;
-            int at = Texel(rw, t, u, tm), fi = formation[at];
-            if (fi == 255 || (fi + 1) * FormationFloats > fractures.Length) return false;
-            e = Edit(rw, body[at], fractures.Slice(fi * FormationFloats, FormationFloats), offsets, x0, z0, x0 + tm, z0 + tm);
-            e.BackHi |= (ulong)(uint)Borders(rw, body, formation, t, u, tiles, tm) << BordersAt;
+            int at = Texel(rw, t, u, tm), fi = rock.Formation[at];
+            if (fi == 255 || (fi + 1) * FormationFloats > rock.Fractures.Length) return false;
+            e = Edit(rw, rock.Body[at], rock.Fractures.Slice(fi * FormationFloats, FormationFloats), rock.Offsets, x0, z0, x0 + tm, z0 + tm);
+            e.BackHi |= (ulong)(uint)Borders(rw, rock.Body, rock.Formation, t, u, tiles, tm) << BordersAt;
+            Falls(ref e, rock, t, u, tiles);
             if (rw.BedsAt > 0 && e.Bed > 0f)
             {
                 Range(columns, s, x0, z0, tm, out float lo, out float hi);
-                Contacts(ref e, rw, fractures.Slice(rw.BedsAt), lo, hi);
+                Contacts(ref e, rw, rock.Fractures.Slice(rw.BedsAt), lo, hi);
             }
             return true;
         }
 
-        public static bool Under<TCols>(TCols columns, float s, float x, float z, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, ref ReliefTile tile)
+        public static bool Under<TCols>(TCols columns, float s, float x, float z, in ReliefWorld rw, in RockData rock, ref ReliefTile tile)
             where TCols : struct, IColumnField
         {
             tile.Lie = Lie.Of(columns.At(x + s, z), columns.At(x - s, z), columns.At(x, z + s), columns.At(x, z - s), s);
-            return tile.Lie.L > GateLo && Read(columns, s, x, z, rw, body, formation, offsets, fractures, ref tile);
+            return tile.Lie.L > GateLo && Read(columns, s, x, z, rw, rock, ref tile);
         }
 
-        public static bool Read<TCols>(TCols columns, float s, float x, float z, in ReliefWorld rw, ReadOnlySpan<ushort> body, ReadOnlySpan<byte> formation, ReadOnlySpan<float> offsets, ReadOnlySpan<float> fractures, ref ReliefTile tile)
+        public static bool Read<TCols>(TCols columns, float s, float x, float z, in ReliefWorld rw, in RockData rock, ref ReliefTile tile)
             where TCols : struct, IColumnField
         {
             float tm = TileM(rw);
@@ -306,7 +304,7 @@ namespace Stabby.World
             tile.T = t;
             tile.U = u;
             tile.Read = true;
-            tile.Rock = Tile(columns, s, t, u, rw, body, formation, offsets, fractures, out tile.Edit);
+            tile.Rock = Tile(columns, s, t, u, rw, rock, out tile.Edit);
             return tile.Rock;
         }
 
@@ -341,7 +339,7 @@ namespace Stabby.World
             {
                 Kind = FeatureEdit.Add, Shape = FeatureEdit.Panels,
                 Ax = x0, Az = z0, Bx = x1, Bz = z1,
-                W = a.X, H = a.Z, P = a.Lean, T = Math.Max(1f, a.SpacingM),
+                W = a.X, H = a.Z, T = Math.Max(1f, a.SpacingM),
                 Bed = f[1],
                 TopLo = Pack(Offset(rw, offsets, x0, z0), Offset(rw, offsets, x1, z0)),
                 TopHi = Pack(Offset(rw, offsets, x0, z1), Offset(rw, offsets, x1, z1)),
@@ -401,7 +399,7 @@ namespace Stabby.World
 
         static int Off5(int steps) => Math.Max(-16, Math.Min(15, steps)) + 16;
 
-        static int Contact(in ReliefWorld rw, ReadOnlySpan<float> beds, int k, float x, float z, float floor)
+        internal static int Contact(in ReliefWorld rw, ReadOnlySpan<float> beds, int k, float x, float z, float floor)
         {
             int p = k * BedFloats;
             float top = beds[p], pinched = beds[p + 1], at = top;
@@ -436,7 +434,7 @@ namespace Stabby.World
         struct Prism
         {
             public ulong Key;
-            public float W, Off, Band, Chance;
+            public float W;
         }
 
         static int Shelves(in FeatureEdit e, float x, float z, float slope, Span<Shelf> into)
@@ -500,21 +498,17 @@ namespace Stabby.World
                 far[k] = c * (float)Math.Sqrt(da * da + db * db);
                 near = Math.Min(near, far[k]);
             }
-            float sum = 0f, band = Math.Max(FallLo, Math.Min(FallHi, FallSpacing * e.T)), gx = Lo(e.BackLo), gz = Hi(e.BackLo);
+            float sum = 0f;
             for (int k = 0; k < 9 && count < MostPrisms; k++)
             {
                 float w = near + SideM - far[k];
                 if (w <= 0f) continue;
                 int qa = ia + k % 3 - 1, qb = ib + k / 3 - 1;
                 ulong h = Cell(e, qa, qb);
-                if ((h & 1UL) != 0UL) h = Cell(e, --qa, qb);
-                float ca = (qa + 0.2f + 0.6f * Unit(h, 0)) * c, cb = (qb + 0.2f + 0.6f * Unit(h, 1)) * c;
-                ulong own = Rng.Mix(h ^ BlockKey);
-                float lean = 0.3f + 0.9f * Part(own, 0), tx = gx * lean + FootTilt * (Part(own, 1) - 0.5f), tz = gz * lean + FootTilt * (Part(own, 2) - 0.5f);
-                float steep = (float)Math.Sqrt(tx * tx + tz * tz), keep = steep > FootSlope ? FootSlope / steep : 1f;
+                if ((h & 1UL) != 0UL) h = Cell(e, qa - 1, qb);
                 w *= w;
                 sum += w;
-                into[count++] = new Prism { Key = own, W = w, Band = band * (0.6f + 1.2f * Part(own, 3) * Part(own, 3)), Chance = FallQuiet + (FallBroken - FallQuiet) * Geology.Run((uint)(e.BackHi >> 32), FallZone, e.W * ca - e.H * cb, e.H * ca + e.W * cb), Off = keep * (tx * (x - e.W * ca + e.H * cb) + tz * (z - e.H * ca - e.W * cb)) };
+                into[count++] = new Prism { Key = Rng.Mix(h ^ BlockKey), W = w };
             }
             for (int k = 0; k < count; k++) into[k].W /= sum;
             return count;
@@ -524,20 +518,57 @@ namespace Stabby.World
 
         static float Part(ulong h, int k) => (h >> 16 * k & 65535UL) * (1f / 65536f);
 
-        static float Fall(in Prism p, float cap, float slope, float y)
+        static float Proud(in FeatureEdit e) => Math.Min(ProudM, ProudShare * e.T);
+
+        static float FallDeep(in FeatureEdit e) => ((int)e.N & 255) / RoomSteps;
+
+        static void Falls(ref FeatureEdit e, in RockData rock, int t, int u, int tiles)
         {
-            y -= p.Off;
-            int top = (int)Math.Floor(y / p.Band);
-            float cut = 0f;
-            for (int k = top - 1; k <= top; k++)
+            int id = RockFalls.At(rock.FallTiles, u * tiles + t);
+            if (id < 0) return;
+            var f = rock.Falls.Slice(id * RockFalls.Floats, RockFalls.Floats);
+            float x = e.Ax - f[0], z = e.Az - f[1], side = x * f[5] + z * f[6];
+            int lone = 0;
+            for (int k = 0, bit = 0; k < 9; k++)
             {
-                ulong h = Rng.Mix(p.Key ^ (ulong)(uint)k * LedgeKey);
-                if (Part(h, 0) >= p.Chance) continue;
-                float age = Part(h, 3), t = y - (k + 0.2f + 0.6f * Part(h, 1)) * p.Band, stand = FallShare - FallWorn * age;
-                float deep = Math.Min(cap * (0.3f + 0.7f * Part(h, 2)) * (1f - 0.4f * age), stand * 1.1f * p.Band / slope);
-                cut = Math.Max(cut, t >= 0f ? deep - stand * t / slope : deep * (1f + t / Math.Min(0.5f + 2f * age, 0.2f * p.Band)));
+                if (k == 4) continue;
+                int a = t + k % 3 - 1, b = u + k / 3 - 1;
+                if (a >= 0 && b >= 0 && a < tiles && b < tiles && RockFalls.At(rock.FallTiles, b * tiles + a) != id) lone |= 1 << bit;
+                bit++;
             }
-            return cut;
+            e.D = f[2] + x * f[3] + z * f[4];
+            e.F = Pair(f[3] * 512f, f[4] * 512f);
+            e.N = Math.Min(255, (int)Math.Ceiling(Math.Min(f[9], Most) * RoomSteps)) + 256 * Math.Min(255, (int)Math.Round(f[10] * 128f)) + 65536 * lone;
+            e.S = Pair((side + f[7]) * 16f, (f[8] - side) * 16f);
+            e.P = Pair(f[5] * 2047f, f[6] * 2047f);
+            e.BackHi = e.BackHi & ~65535UL | Bounds(e);
+        }
+
+        static float Pair(float a, float b) => Half(a) + 4096 * Half(b);
+
+        static int Half(float a) => Math.Max(0, Math.Min(4095, (int)Math.Round(a) + 2048));
+
+        static void Split(float pair, float unit, out float a, out float b)
+        {
+            int v = (int)pair;
+            a = ((v & 4095) - 2048) * unit;
+            b = ((v >> 12) - 2048) * unit;
+        }
+
+        static float Fallen(in FeatureEdit e, float x, float z, out float foot, out float rise)
+        {
+            int v = (int)e.N;
+            foot = rise = 0f;
+            if (v == 0) return 0f;
+            float dx = x - e.Ax, dz = z - e.Az;
+            Split(e.F, 1f / 512f, out float gx, out float gz);
+            Split(e.S, 1f / 16f, out float left, out float right);
+            Split(e.P, 1f / 2047f, out float nx, out float nz);
+            float side = dx * nx + dz * nz, within = Math.Min(left + side, right - side);
+            if (within <= 0f) return 0f;
+            foot = e.D + gx * dx + gz * dz;
+            rise = (v >> 8 & 255) / 128f;
+            return FallDeep(e) * Math.Min(1f, within / FallSideM) * Within(e, v >> 16, FallEdgeM, x, z);
         }
 
         static float Broken(ReadOnlySpan<Prism> prisms, int count, int bed)
@@ -576,11 +607,12 @@ namespace Stabby.World
         static int Texel(in ReliefWorld rw, int t, int u, float tm)
             => Math.Min(rw.Side - 1, (int)((u + 0.5f) * tm / rw.TexelM)) * rw.Side + Math.Min(rw.Side - 1, (int)((t + 0.5f) * tm / rw.TexelM));
 
-        static float Inland(in FeatureEdit e, float x, float z)
+        static float Inland(in FeatureEdit e, float x, float z) => Within(e, (int)(e.BackHi >> BordersAt & 255UL), BorderM, x, z);
+
+        static float Within(in FeatureEdit e, int bits, float reach, float x, float z)
         {
-            int bits = (int)(e.BackHi >> BordersAt & 255UL);
             if (bits == 0) return 1f;
-            float near = BorderM * BorderM;
+            float near = reach * reach;
             for (int k = 0, bit = 0; k < 9; k++)
             {
                 if (k == 4) continue;
@@ -588,7 +620,7 @@ namespace Stabby.World
                 float dx = k % 3 == 0 ? x - e.Ax : k % 3 == 2 ? e.Bx - x : 0f, dz = k / 3 == 0 ? z - e.Az : k / 3 == 2 ? e.Bz - z : 0f;
                 near = Math.Min(near, dx * dx + dz * dz);
             }
-            return FeatureEdit.Smooth(0f, BorderM, (float)Math.Sqrt(near));
+            return FeatureEdit.Smooth(0f, reach, (float)Math.Sqrt(near));
         }
 
         static float Offset(in ReliefWorld rw, ReadOnlySpan<float> offsets, float x, float z)
@@ -631,7 +663,7 @@ namespace Stabby.World
                 if (drop > Features.SlopeFullM) into[t] += (d - Features.Level(drop, slope)) * (1f - FeatureEdit.Smooth(Most, 2f * Most, d));
             }
             if (!near) return;
-            float g = FeatureEdit.Smooth(GateLo, GateHi, slope) * Inland(e, x, z);
+            float inland = Inland(e, x, z), g = FeatureEdit.Smooth(GateLo, GateHi, slope) * inland;
             if (g <= 0f) return;
             Span<Prism> prisms = stackalloc Prism[MostPrisms];
             Span<Shelf> shelves = stackalloc Shelf[MostContacts];
@@ -643,12 +675,17 @@ namespace Stabby.World
                 shelves[c].Lip *= held;
                 shelves[c].Recess *= held;
             }
-            float cap = Math.Min(Most, FallDepth * e.T), rock = beds > 0 ? Rock(e, x, 0f, z) - Lo(e.TiltLo) : 0f;
+            float fall = Fallen(e, x, z, out float foot, out float rise), own = 0f, proud = 0f, rock = beds > 0 ? Rock(e, x, 0f, z) - Lo(e.TiltLo) : 0f;
+            for (int k = 0; k < blocks; k++)
+            {
+                own += prisms[k].W * (1f - (1f - FallSpare) * Part(prisms[k].Key, 1));
+                proud += prisms[k].W * Proud(e) * Part(prisms[k].Key, 2);
+            }
+            fall *= own * FeatureEdit.Smooth(GateLo, FallGate, slope) * inland;
             for (int t = 0; t < into.Length; t++)
             {
-                float y = y0 + t * s, cut = 0f, add = 0f;
+                float y = y0 + t * s, gone = y > foot ? Math.Min(fall, rise * (y - foot)) : 0f, cut = 0f, add = 0f;
                 if (y < lo || y > hi) continue;
-                for (int k = 0; k < blocks; k++) cut += prisms[k].W * Fall(prisms[k], cap, slope, y);
                 for (int c = 0; c < beds; c++)
                 {
                     ref var b = ref shelves[c];
@@ -661,7 +698,7 @@ namespace Stabby.World
                         add += over * b.Lip * Math.Max(0f, Math.Min(1f, 1f - up / b.Up)) - (1f - over) * b.Recess * Math.Max(0f, Math.Min(1f, 1f + up / b.Down));
                     }
                 }
-                into[t] += g * (add - cut);
+                into[t] += g * (add - Math.Max(proud, cut - gone)) - gone;
             }
         }
 

@@ -38,6 +38,7 @@ namespace Stabby.World
                 () => { pieces = NearField.Pieces(w, lineStarts, order); NearField.Index(pieces, w.Config.ReferenceLayout.M, w.Config.ReferenceCellMeters, out index, out items); });
             var relief = Relief.Build(w, out var reliefScale);
             var rock = RockDescriptor.Build(w);
+            RockFalls.Build(w, ReliefWorld.Of(w, rock.Side), rock.Body, rock.Formation, offsets, out var falls, out var fallTiles);
             int stride = w.Config.ReferenceStride, m = w.Config.ReferenceLayout.M;
             float soft = w.Config.SoftRockSlope * cm * stride;
             Workers.For(0, m, t =>
@@ -63,7 +64,7 @@ namespace Stabby.World
             Dunes.Build(w, index, out var dunes, out var specs);
             if (dunes.Length == n * n)
                 for (int o = 0; o < amp.Length; o++) amp[o] *= 1 - (dunes[o / m * stride * n + o % m * stride] & 255) / 255f;
-            arrays = new DetailArrays { Amp = amp, Offsets = offsets, Hard = hard, Bare = bare, Pieces = pieces.ToArray(), PieceBins = index.Start, PieceLocal = index.Local, PieceEnds = index.Value, Items = items, Dunes = dunes, DuneSpecs = specs, Relief = relief, RockBody = rock.Body, RockFormation = rock.Formation, LakePieces = order.Under.ToArray(), Tints = order.Tints.ToArray(), Spans = order.Spans.ToArray() };
+            arrays = new DetailArrays { Amp = amp, Offsets = offsets, Hard = hard, Bare = bare, Pieces = pieces.ToArray(), PieceBins = index.Start, PieceLocal = index.Local, PieceEnds = index.Value, Items = items, Dunes = dunes, DuneSpecs = specs, Relief = relief, RockBody = rock.Body, RockFormation = rock.Formation, RockFalls = falls, RockFallTiles = fallTiles, LakePieces = order.Under.ToArray(), Tints = order.Tints.ToArray(), Spans = order.Spans.ToArray() };
             starts = lineStarts.ToArray();
             cells = Near(w, arrays);
             view = new NearView<NearArrays>(cells);

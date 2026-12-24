@@ -22,6 +22,7 @@ namespace Stabby.World
             "RockMass.Of",
             "GeoFields.RockBlocks",
             "RockDescriptor.Build",
+            "RockFalls.Build",
             "WallDetail.Field",
             "Features.Place",
             "GroundBake.Run",

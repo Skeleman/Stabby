@@ -13,6 +13,8 @@ namespace Stabby.World
         public byte[] RockBlocks;
         public ushort[] RockBody;
         public byte[] RockFormation;
+        public float[] RockFalls;
+        public int[] RockFallTiles;
         public byte[] Wall;
         public byte[] Hard, Bare;
         public RiverPiece[] Pieces;
@@ -24,6 +26,8 @@ namespace Stabby.World
         public RiverPiece[] LakePieces;
         public RiverSpan[] Spans;
         public uint[] Tints;
+
+        public RockData Rock(float[] fractures) => new RockData(RockBody, RockFormation, Offsets, fractures, RockFalls, RockFallTiles);
     }
 
     public sealed class GroundBake
@@ -122,7 +126,7 @@ namespace Stabby.World
                 switch (s)
                 {
                     case 0: o.Raw(Detail.Amp); break;
-                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Hard); o.Raw(Detail.Bare); o.Raw(Detail.RockBlocks); o.Raw(Detail.Wall); o.Raw(Detail.RockBody); o.Raw(Detail.RockFormation); break;
+                    case 1: o.Raw(Detail.Offsets); o.Raw(Detail.Hard); o.Raw(Detail.Bare); o.Raw(Detail.RockBlocks); o.Raw(Detail.Wall); o.Raw(Detail.RockBody); o.Raw(Detail.RockFormation); o.Raw(Detail.RockFalls); o.Raw(Detail.RockFallTiles); break;
                     case 2: o.Raw(Detail.PieceBins); o.Raw(Detail.PieceLocal); o.Raw(Detail.PieceEnds); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); o.Raw(Detail.LakePieces); o.Raw(Detail.Spans); o.Raw(Detail.Tints); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); o.Raw(Field?.PlacedFine); break;
@@ -196,7 +200,7 @@ namespace Stabby.World
                     switch (s)
                     {
                         case 0: d.Amp = i.Raw<float>(); break;
-                        case 1: d.Offsets = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<byte>(); d.Wall = i.Raw<byte>(); d.RockBody = i.Raw<ushort>(); d.RockFormation = i.Raw<byte>(); break;
+                        case 1: d.Offsets = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<byte>(); d.Wall = i.Raw<byte>(); d.RockBody = i.Raw<ushort>(); d.RockFormation = i.Raw<byte>(); d.RockFalls = i.Raw<float>(); d.RockFallTiles = i.Raw<int>(); break;
                         case 2: d.PieceBins = i.Raw<int>(); d.PieceLocal = i.Raw<byte>(); d.PieceEnds = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<byte>(); d.LakePieces = i.Raw<RiverPiece>(); d.Spans = i.Raw<RiverSpan>(); d.Tints = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); placedFine = i.Raw<int>(); break;
                         case 5: v.Key = i.Long(); v.Nodes = i.Raw<float>(); v.CanopyTable = i.Raw<float>(); v.PlumeTable = i.Raw<float>(); v.WaterTable = i.Raw<float>(); v.Plume = i.Raw<byte>(); break;

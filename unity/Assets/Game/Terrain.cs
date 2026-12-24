@@ -723,13 +723,10 @@ namespace Stabby.Game
         {
             int tiles = (int)math.ceil((chunk.Cells + 20) * chunk.StepM / g.Rock.TileM) + 2;
             var into = new NativeArray<FeatureEdit>(tiles * tiles, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            var body = new ReadOnlySpan<ushort>(g.RockBody.GetUnsafePtr(), g.RockBody.Length);
-            var formation = new ReadOnlySpan<byte>(g.RockFormation.GetUnsafePtr(), g.RockFormation.Length);
-            var offsets = new ReadOnlySpan<float>(g.Offset.GetUnsafePtr(), g.Offset.Length);
-            var fractures = new ReadOnlySpan<float>(g.RockFractures.GetUnsafePtr(), g.RockFractures.Length);
+            var rock = g.RockRead();
             var span = new Span<FeatureEdit>(into.GetUnsafePtr(), into.Length);
-            int n = coarser ? RockRelief.Coarser(cols, chunk, g.Rock, body, formation, offsets, fractures, span)
-                : RockRelief.Chunk(cols, chunk.StepM, chunk.X0 - 1, chunk.Z0 - 1, chunk.Cells + 2, g.Rock, body, formation, offsets, fractures, span);
+            int n = coarser ? RockRelief.Coarser(cols, chunk, g.Rock, rock, span)
+                : RockRelief.Chunk(cols, chunk.StepM, chunk.X0 - 1, chunk.Z0 - 1, chunk.Cells + 2, g.Rock, rock, span);
             for (int k = 0; k < n; k++) { edits.Add(into[k]); light.Add(default); }
             into.Dispose();
         }
