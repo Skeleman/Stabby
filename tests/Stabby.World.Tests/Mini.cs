@@ -24,6 +24,8 @@ sealed class Mini
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
     public static readonly Mini HotCaves = Box("hot-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "steppe", 450f, 25f, 1f));
+    public static readonly Mini ReferenceHalls = Box("reference-halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s, cellMeters: WorldConfig.ReferenceMeters), WorldConfig.ReferenceMeters);
+    public static readonly Mini ReferenceHotCaves = Box("reference-hot-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "steppe", 450f, 25f, 1f, WorldConfig.ReferenceMeters), WorldConfig.ReferenceMeters);
     public static readonly Mini ColdCaves = Box("cold-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "tundra", 1200f, -4f));
     public static readonly Mini Hotspot = Box("hotspot", Sandbox.VentSpanM, s => Sandbox.Vents(s));
     public static readonly Mini Ridge = Box("ridge", Sandbox.RidgeSpanM, s => Sandbox.Ridge(s));
@@ -44,7 +46,7 @@ sealed class Mini
 
     static Mini Walls(float cellMeters) => new($"cliffs-{cellMeters}", CliffWorld.Cells(cellMeters), (_, seed) => CliffWorld.Build(CliffWorld.Config(seed, cellMeters), TestWorlds.Biomes, TestWorlds.Materials, TestWorlds.Objects, TestWorlds.Caves), cellMeters);
 
-    static Mini Box(string name, float spanM, Func<ulong, Sandbox> box) => new(name, (int)MathF.Round(spanM / Sandbox.CellMeters), (_, seed) => box(seed).W, Sandbox.CellMeters);
+    static Mini Box(string name, float spanM, Func<ulong, Sandbox> box, float cellMeters = Sandbox.CellMeters) => new(name, (int)MathF.Round(spanM / cellMeters), (_, seed) => box(seed).W, cellMeters);
 
     public float Span => Cells * CellMeters;
 

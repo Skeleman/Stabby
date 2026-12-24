@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using Stabby.World;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -10,75 +11,103 @@ namespace Stabby.Game.Editor
     public static partial class GameCapture
     {
         const int BudgetPairs = 3;
-        static readonly int BudgetH = int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LINES"), out int lines) && lines >= 360 ? lines : 2160, BudgetW = BudgetH * 16 / 9;
+        const float BudgetFov = 60f, BudgetFovNudge = 0.02f;
+        static int BudgetH = int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LINES"), out int lines) && lines >= 360 ? lines : 2160;
+        static int BudgetW => BudgetH * 16 / 9;
 
         static readonly string[] BudgetLayers = { "strata", "clouds", "foliage", "impostors", "grass", "water" };
         static readonly string[] FoliageLayers = { "wind", "limb", "foliageshadow", "shadowclip", "smallshadow", "impearly" };
-        static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "a2m", "leafcards" };
+        static readonly string[] FoliagePixelLayers = { "bark", "moss", "lichen", "leafdetail", "leafcards" };
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "detailfoliage", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "lookup", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
         static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
+        static readonly string[] AskedLayers = { "priming" };
         static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
         static int budgetCastProbe;
-        static readonly string[] StatNames = { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" };
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
         {
             GameStatus.HoldCamera = true;
             Ground ground = default;
             GeneratedWorld map = null;
+            ObjectField field = null;
+            TerrainViewDef mesh = null;
             foreach (var w in Unity.Entities.World.All)
             {
                 if (w.Name != GameSettings.ViewClient) continue;
-                map = w.GetExistingSystemManaged<ClientMapSystem>()?.Map;
+                var sync = w.GetExistingSystemManaged<ClientMapSystem>();
+                map = sync?.Map;
+                mesh = sync?.Objects?.Terrain;
+                field = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field;
                 var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
                 if (q.CalculateEntityCount() == 1) ground = q.GetSingleton<Ground>();
             }
-            if (map == null || !ground.Blob.IsCreated) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: no map or ground"; yield break; }
-            cam.fieldOfView = 60f;
+            if (map == null || field == null || !ground.Blob.IsCreated) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: no map, field or ground"; yield break; }
+            cam.fieldOfView = BudgetFov;
             PrecipSystem.PinnedPrecip = 0f;
             PrecipSystem.PinnedCover = 0.45f;
             int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_TM_PROBE"), out budgetTmProbe);
             Shader.SetGlobalFloat("_StabbyTmProbe", budgetTmProbe);
             var lines = new List<string>();
+            budgetLines = lines; budgetView = -1;
             var peak = PeakEye();
             string[] views = { "meadow", "forest", "canyon", "lake", "vista", "overcast" };
-            var poses = new Dictionary<string, float[]>();
+            var poses = new List<ViewPose>();
+            System.Threading.Tasks.Task<TownPlan[]> plans = null;
             string posePath = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_POSES");
             if (!string.IsNullOrEmpty(posePath))
             {
-                var inv = System.Globalization.CultureInfo.InvariantCulture;
-                foreach (var line in System.IO.File.ReadAllLines(posePath))
+                poses = ViewPose.Read(posePath, out var bad);
+                if (bad != null) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: " + bad; yield break; }
+                if (poses.Count == 0) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: no pose in " + posePath; yield break; }
+                views = poses.ConvertAll(q => q.Name).ToArray();
+                if (poses.Exists(q => q.Rule))
                 {
-                    var f = line.Split(' ');
-                    if (f.Length != 9) continue;
-                    var n = new float[8];
-                    for (int i = 0; i < 8; i++) n[i] = float.Parse(f[i + 1], inv);
-                    if (float.IsNaN(n[2])) n[2] = GroundHeight(n[1], n[3]) + BudgetEyeM;
-                    poses[f[0]] = n;
+                    plans = System.Threading.Tasks.Task.Run(() => field.TownPlans());
+                    while (!plans.IsCompleted) yield return null;
                 }
-                views = new List<string>(poses.Keys).ToArray();
             }
+            var cases = new List<(float quads, int lines)>();
+            float meshQuads = mesh?.QuadPixels ?? 0;
+            int askedLines = BudgetH;
+            DetailView.ToolLines = BudgetH;
+            string caseText = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_QUADS");
+            if (!string.IsNullOrEmpty(caseText))
+            {
+                if (!BudgetCases(caseText, cases) || mesh == null || poses.Count == 0) { GameStatus.Lines["~budget"] = GameStatus.Failure = $"budget: STABBY_BUDGET_QUADS={caseText} must be terrain quad sizes from 1 to 100 pixels, written 10.8 or 10.8@810 for 810 lines, and needs STABBY_BUDGET_POSES"; yield break; }
+                var names = new List<string>();
+                var each = new List<ViewPose>();
+                foreach (var pose in poses)
+                    foreach (var (quads, rows) in cases)
+                    {
+                        names.Add($"{pose.Name}-q{quads.ToString(System.Globalization.CultureInfo.InvariantCulture)}{(rows == askedLines ? "" : "-" + rows)}");
+                        each.Add(pose);
+                    }
+                (views, poses) = (names.ToArray(), each);
+            }
+            bool gpuRows = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_GPU") == "1";
+            string blocks = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_BLOCKS");
+            budgetViews = views;
+            budgetPoses = poses.Count > 0;
             for (int v = 0; v < views.Length; v++)
             {
-                string name = views[v];
+                string name = views[v], pose = poses.Count > 0 ? poses[v].Name : name;
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed = true;
-                if (poses.TryGetValue(name, out var pose))
-                {
-                    aimed = pose[0] > 0;
-                    cam.transform.SetPositionAndRotation(new Vector3(pose[1], pose[2], pose[3]), new Quaternion(pose[4], pose[5], pose[6], pose[7]));
-                }
+                bool rule = poses.Count > 0 && poses[v].Rule;
+                if (rule) aimed = DensityAim(cam, pose, ground, map, plans);
+                else if (poses.Count > 0) cam.transform.SetPositionAndRotation(poses[v].Eye(ground), poses[v].Rotation);
                 else if (v == 0) aimed = AimMeadow(cam);
                 else if (v == 1) { aimed = AimBiome(cam, "temperate-forest") && AimForest(cam, "temperate-forest", 2); cam.transform.rotation = Quaternion.Euler(4f, cam.transform.eulerAngles.y, 0f); }
-                else if (v == 2) aimed = AimSpikeCanyon(cam, ground, map, new List<Vector4>());
+                else if (v == 2) aimed = AimValleyCanyon(cam, ground, map);
                 else if (v == 3) aimed = AimLake(cam);
                 else if (v == 4) { for (var w = SkyView(cam, null, lines, peak, PinnedMidday, SkyDef.FullMoon, name, false, 90f, 0.12f); w.MoveNext();) yield return null; }
                 else { PrecipSystem.PinnedCover = 0.9f; for (var w = DeckView(cam, null, lines, name); w.MoveNext();) yield return null; }
                 if (!aimed) { lines.Add($"budget {name}: no view"); continue; }
-                if (v < 4 || poses.Count > 0) for (var w = Settle(240); w.MoveNext();) yield return null;
-                for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
+                lines.Add($"budget pose {ViewPose.Of(pose, rule, ground, cam.transform)}");
+                if (cases.Count > 0) for (var w = BudgetMesh(cam, mesh, cases[v % cases.Count]); w.MoveNext();) yield return null;
+                for (var w = Settle(v < 4 || poses.Count > 0 ? 240 : 0); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"budget-{name}");
                 Shot(cam, dir, $"budget-{name}-1080", 1920, 1080);
@@ -90,15 +119,8 @@ namespace Stabby.Game.Editor
                 var baseMs = new List<double>();
                 var parts = new List<string>();
                 double sum = 0;
-                var layers = new List<string>(BudgetLayers);
-                if (v == 5 && poses.Count == 0) layers.Add("deckfog");
-                layers.AddRange(BaseLayers);
-                layers.AddRange(FoliageLayers);
-                layers.AddRange(FoliagePixelLayers);
-                layers.AddRange(System.Array.FindAll(TerrainLayers, l => l.Length > 0));
-                layers.AddRange(ShadowLayers);
-                string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
-                if (!string.IsNullOrEmpty(only)) layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
+                var layers = BudgetLayerNames(v, poses.Count > 0);
+                budgetView = v; budgetName = name; budgetLayersNow = layers; budgetParts = parts; budgetBase = baseMs; budgetSum = 0; budgetEyeNow = p;
                 foreach (var layer in layers)
                 {
                     var on = new double[BudgetPairs];
@@ -134,21 +156,117 @@ namespace Stabby.Game.Editor
                     System.Array.Sort(off);
                     double d = on[BudgetPairs / 2] - off[BudgetPairs / 2];
                     if (System.Array.IndexOf(BudgetLayers, layer) >= 0 && layer != "impostors") sum += d;
-                    parts.Add($"{layer} {d:F2} (on {on[BudgetPairs / 2]:F2}, off {off[BudgetPairs / 2]:F2})");
+                    var gpu = new string[1];
+                    if (gpuRows) for (var w = GpuRow(cam, layer, gpu); w.MoveNext();) yield return w.Current;
+                    parts.Add($"{layer} {d:F2} (on {on[BudgetPairs / 2]:F2}, off {off[BudgetPairs / 2]:F2}{gpu[0]})");
+                    budgetSum = sum;
+                    Progress();
                 }
                 var split = new string[1];
                 for (var w = BudgetExtras(cam, split); w.MoveNext();) yield return w.Current;
-                if (baseMs.Count == 0) baseMs.Add(0);
-                baseMs.Sort();
-                double med = baseMs[baseMs.Count / 2];
-                lines.Add($"budget {name} {BudgetH}p: base {med:F2} ms ({baseMs[0]:F2}-{baseMs[baseMs.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base), {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}, {(GameStatus.Live.TryGetValue("terrain", out var terrain) ? terrain() : "no terrain")}");
+                lines.Add(BudgetHead(name, baseMs, parts, sum) + $", {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}, {(GameStatus.Live.TryGetValue("terrain", out var terrain) ? terrain() : "no terrain")}");
+                if (!string.IsNullOrEmpty(blocks)) lines.Add($"budget {name} {TerrainBlocks(cam, blocks == "dump" && BudgetH == askedLines ? Path.Combine(dir, "blocks-" + name) : null)}");
+                budgetView = -1;
+                budgetDone = v + 1;
                 GameStatus.Lines["~budget"] = string.Join("\n", lines);
+                Progress();
                 if (v == 5 && poses.Count == 0) PrecipSystem.PinnedCover = 0.45f;
             }
+            BudgetH = askedLines;
+            DetailView.ToolLines = ShotLines;
+            if (mesh != null) mesh.QuadPixels = meshQuads;
             for (var w = ShowHour(PinnedMidday); w.MoveNext();) yield return null;
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
+            lines.Add(BudgetMissing());
             GameStatus.Lines["~budget"] = string.Join("\n", lines);
+        }
+
+        static List<string> budgetLines, budgetLayersNow, budgetParts;
+        static List<double> budgetBase;
+        static string[] budgetViews;
+        static string budgetName;
+        static bool budgetPoses;
+        static int budgetView = -1, budgetDone;
+        static double budgetSum;
+        static Vector3 budgetEyeNow;
+
+        static List<string> BudgetLayerNames(int v, bool posed)
+        {
+            var layers = new List<string>(BudgetLayers);
+            if (v == 5 && !posed) layers.Add("deckfog");
+            layers.AddRange(BaseLayers);
+            layers.AddRange(FoliageLayers);
+            layers.AddRange(FoliagePixelLayers);
+            layers.AddRange(System.Array.FindAll(TerrainLayers, l => l.Length > 0));
+            layers.AddRange(ShadowLayers);
+            string only = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LAYERS");
+            if (string.IsNullOrEmpty(only)) return layers;
+            layers.AddRange(AskedLayers);
+            layers.RemoveAll(l => System.Array.IndexOf(only.Split(','), l) < 0);
+            return layers;
+        }
+
+        static bool BudgetCases(string text, List<(float quads, int lines)> into)
+        {
+            var culture = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var word in text.Split(','))
+            {
+                var p = word.Split('@');
+                int rows = BudgetH;
+                if (p.Length > 2 || !float.TryParse(p[0], System.Globalization.NumberStyles.Float, culture, out float quads) || !(quads >= 1 && quads <= 100)) return false;
+                if (p.Length == 2 && (!int.TryParse(p[1], System.Globalization.NumberStyles.Integer, culture, out rows) || rows < 360)) return false;
+                into.Add((quads, rows));
+            }
+            return true;
+        }
+
+        static System.Collections.IEnumerator BudgetMesh(Camera cam, TerrainViewDef mesh, (float quads, int lines) at)
+        {
+            mesh.QuadPixels = at.quads;
+            BudgetH = at.lines;
+            DetailView.ToolLines = BudgetH;
+            cam.fieldOfView = BudgetFov + BudgetFovNudge;
+            for (var w = Settle(8); w.MoveNext();) yield return null;
+            cam.fieldOfView = BudgetFov;
+        }
+
+        static string BudgetHead(string name, List<double> baseMs, List<string> parts, double sum)
+        {
+            var all = new List<double>(baseMs);
+            if (all.Count == 0) all.Add(0);
+            all.Sort();
+            double med = all[all.Count / 2];
+            return $"budget {name} {BudgetH}p: base {med:F2} ms ({all[0]:F2}-{all[all.Count - 1]:F2}), deltas {string.Join(", ", parts)}, sum {sum:F2} ({100 * sum / System.Math.Max(med, 0.01):F0}% of base)";
+        }
+
+        static string BudgetMissing()
+        {
+            int rows = 0;
+            var who = new List<string>();
+            int first = budgetDone;
+            if (budgetView >= 0)
+            {
+                var left = budgetLayersNow.FindAll(l => !budgetParts.Exists(x => x.StartsWith(l + " ")));
+                rows += left.Count + 1;
+                who.Add($"{budgetName}: {(left.Count > 0 ? string.Join("/", left) + " and " : "")}extras");
+                first = budgetView + 1;
+            }
+            for (int v = first; budgetViews != null && v < budgetViews.Length; v++)
+            {
+                int n = BudgetLayerNames(v, budgetPoses).Count + 1;
+                rows += n;
+                who.Add($"{budgetViews[v]}: all {n}");
+            }
+            return rows == 0 ? "budget not measured: 0 rows" : $"budget not measured: {rows} rows ({string.Join("; ", who)})";
+        }
+
+        public static void BudgetPartial()
+        {
+            if (budgetLines == null) return;
+            if (budgetView >= 0 && budgetParts.Count > 0) budgetLines.Add(BudgetHead(budgetName, budgetBase, budgetParts, budgetSum) + $", partial: timed out, eye {budgetEyeNow.x:F0},{budgetEyeNow.y:F0},{budgetEyeNow.z:F0}");
+            budgetLines.Add(BudgetMissing());
+            GameStatus.Lines["~budget"] = string.Join("\n", budgetLines);
         }
 
         static int? budgetMask;
@@ -156,13 +274,37 @@ namespace Stabby.Game.Editor
         static int? budgetCascades, budgetShadowRes;
         static CameraClearFlags? budgetClear;
         static bool? budgetPost, budgetHdr;
+        static DepthPrimingMode? budgetPriming;
         static (CameraOverrideOption, CameraOverrideOption)? budgetCopies;
-
-        const float BudgetEyeM = 3f;
 
         static System.Collections.IEnumerator GpuPasses(Camera cam, string[] into)
         {
-            if (!SystemInfo.supportsGpuRecorder) { into[0] = "no gpu recorder"; yield break; }
+            var ms = new List<(string name, double ms, int n)>();
+            for (var w = GpuMarkers(cam, 40, ms); w.MoveNext();) yield return w.Current;
+            into[0] = !SystemInfo.supportsGpuRecorder ? "no gpu recorder" : $"{budgetMarkers} gpu markers, " + string.Join(", ", ms.FindAll(m => m.ms >= 0.05).ConvertAll(m => $"{m.name} {m.ms:F2} ({m.n})"));
+        }
+
+        static System.Collections.IEnumerator GpuRow(Camera cam, string layer, string[] into)
+        {
+            var ms = new List<(string name, double ms, int n)>();
+            var sum = new double[2, 2];
+            foreach (bool off in new[] { false, true, true, false })
+            {
+                BudgetLayer(cam, layer, off);
+                for (var w = GpuMarkers(cam, 24, ms); w.MoveNext();) yield return w.Current;
+                for (int p = 0; p < 2; p++) sum[p, off ? 1 : 0] += 0.5 * ms.Find(m => m.name == GpuRowPasses[p]).ms;
+            }
+            BudgetLayer(cam, layer, false);
+            into[0] = $", gpu saves {sum[0, 0] + sum[1, 0] - sum[0, 1] - sum[1, 1]:F3}: opaque on {sum[0, 0]:F3} off {sum[0, 1]:F3}, prepass on {sum[1, 0]:F3} off {sum[1, 1]:F3}";
+        }
+
+        static readonly string[] GpuRowPasses = { "DrawOpaqueObjects", "DepthPrepass" };
+        static int budgetMarkers;
+
+        static System.Collections.IEnumerator GpuMarkers(Camera cam, int frames, List<(string name, double ms, int n)> into)
+        {
+            into.Clear();
+            if (!SystemInfo.supportsGpuRecorder) yield break;
             bool prof = UnityEngine.Profiling.Profiler.enabled;
             UnityEngine.Profiling.Profiler.enabled = true;
             var rt = new RenderTexture(BudgetW, BudgetH, 24);
@@ -179,13 +321,11 @@ namespace Stabby.Game.Editor
                 if ((d.Flags & Unity.Profiling.LowLevel.MarkerFlags.SampleGPU) == 0) continue;
                 recs.Add((d.Name, ProfilerRecorder.StartNew(d.Category, d.Name, 64, ProfilerRecorderOptions.GpuRecorder | ProfilerRecorderOptions.SumAllSamplesInFrame)));
             }
-            const int frames = 40;
             for (int k = 0; k < frames + 8; k++)
             {
                 if (k < frames) { cam.targetTexture = rt; cam.Render(); cam.targetTexture = null; }
                 yield return null;
             }
-            var ms = new List<(string name, double ms, int n)>();
             foreach (var (name, rec) in recs)
             {
                 var v = new List<double>();
@@ -193,12 +333,12 @@ namespace Stabby.Game.Editor
                 rec.Dispose();
                 if (v.Count == 0) continue;
                 v.Sort();
-                ms.Add((name, v[v.Count / 2], v.Count));
+                into.Add((name, v[v.Count / 2], v.Count));
             }
             UnityEngine.Profiling.Profiler.enabled = prof;
             Object.DestroyImmediate(rt);
-            ms.Sort((a, b) => b.ms.CompareTo(a.ms));
-            into[0] = $"{recs.Count} gpu markers, " + string.Join(", ", ms.FindAll(m => m.ms >= 0.05).ConvertAll(m => $"{m.name} {m.ms:F2} ({m.n})"));
+            into.Sort((a, b) => b.ms.CompareTo(a.ms));
+            budgetMarkers = recs.Count;
         }
 
         static Light BudgetSun() => RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
@@ -258,31 +398,7 @@ namespace Stabby.Game.Editor
             empty.Sort();
             var f = full[BudgetPairs / 2];
             var e = empty[BudgetPairs / 2];
-            var recs = new List<ProfilerRecorder>();
-            foreach (var n in StatNames) recs.Add(ProfilerRecorder.StartNew(ProfilerCategory.Render, n));
-            bool prof = UnityEngine.Profiling.Profiler.enabled;
-            UnityEngine.Profiling.Profiler.enabled = true;
-            var rt = new RenderTexture(BudgetW, BudgetH, 24);
-            var stats = new long[StatNames.Length, 2];
-            var ed = new int[5];
-            for (int k = 0; k < 8; k++)
-            {
-                bool none = (k & 1) == 1;
-                if (none) cam.cullingMask = 0;
-                cam.targetTexture = rt;
-                cam.Render();
-                cam.targetTexture = null;
-                cam.cullingMask = mask;
-                if (!none) ed = new[] { UnityEditor.UnityStats.drawCalls, 0, UnityEditor.UnityStats.setPassCalls, UnityEditor.UnityStats.triangles, UnityEditor.UnityStats.shadowCasters };
-                yield return null;
-                if (k >= 4) for (int i = 0; i < StatNames.Length; i++) stats[i, none ? 1 : 0] = recs[i].LastValue;
-            }
-            UnityEngine.Profiling.Profiler.enabled = prof;
-            Object.DestroyImmediate(rt);
-            foreach (var r in recs) r.Dispose();
-            var st = new List<string>();
-            for (int i = 0; i < StatNames.Length; i++) st.Add($"{StatNames[i].Replace(" Count", "").ToLowerInvariant()} {stats[i, 0]} (no view {stats[i, 1]})");
-            into[0] = $"split total {f.Item1:F2} = render call {f.Item2:F2} + readback wait {f.Item3:F2}; empty frame {e.Item1:F2} (render {e.Item2:F2}, readback {e.Item3:F2}); recorder {string.Join(", ", st)}; UnityStats draws {ed[0]}, setpass {ed[2]}, tris {ed[3]}, shadow casters {ed[4]}; shadows {(sun != null ? sun.shadows.ToString() : "no sun")} dist {asset.shadowDistance:F0} m cascades {asset.shadowCascadeCount} res {asset.mainLightShadowmapResolution} soft {asset.supportsSoftShadows}, msaa {asset.msaaSampleCount}, scale {asset.renderScale:F2}, hdr {cam.allowHDR && asset.supportsHDR}, post {data.renderPostProcessing}, depth tex {data.requiresDepthTexture}, opaque tex {data.requiresColorTexture}";
+            into[0] = $"split total {f.Item1:F2} = render call {f.Item2:F2} + readback wait {f.Item3:F2}; empty frame {e.Item1:F2} (render {e.Item2:F2}, readback {e.Item3:F2}); shadows {(sun != null ? sun.shadows.ToString() : "no sun")} dist {asset.shadowDistance:F0} m cascades {asset.shadowCascadeCount} res {asset.mainLightShadowmapResolution} soft {asset.supportsSoftShadows}, msaa {asset.msaaSampleCount}, scale {asset.renderScale:F2}, hdr {cam.allowHDR && asset.supportsHDR}, post {data.renderPostProcessing}, depth tex {data.requiresDepthTexture}, opaque tex {data.requiresColorTexture}";
         }
 
         static void BudgetLayer(Camera cam, string layer, bool off)
@@ -305,10 +421,6 @@ namespace Stabby.Game.Editor
                 case "lichen": Shader.SetGlobalFloat("_StabbyFoliageLichenOff", f); break;
                 case "leafdetail": Shader.SetGlobalFloat("_StabbyFoliageLeafDetailOff", f); break;
                 case "leafcards": Shader.SetGlobalFloat("_StabbyFoliageLeafOff", f); break;
-                case "a2m":
-                    foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
-                        if (m.shader != null && m.shader.name == "Stabby/Foliage") m.SetFloat("_A2M", off ? 0 : 1);
-                    break;
                 case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
                 case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
@@ -393,6 +505,13 @@ namespace Stabby.Game.Editor
                         var data = cam.GetUniversalAdditionalCameraData();
                         if (off && budgetCopies == null) { budgetCopies = (data.requiresDepthOption, data.requiresColorOption); data.requiresDepthOption = CameraOverrideOption.Off; data.requiresColorOption = CameraOverrideOption.Off; }
                         if (!off && budgetCopies != null) { (data.requiresDepthOption, data.requiresColorOption) = budgetCopies.Value; budgetCopies = null; }
+                        break;
+                    }
+                case "priming":
+                    {
+                        if (!(cam.GetUniversalAdditionalCameraData().scriptableRenderer is UniversalRenderer renderer)) break;
+                        if (off && budgetPriming == null) { budgetPriming = renderer.depthPrimingMode; renderer.depthPrimingMode = DepthPrimingMode.Disabled; }
+                        if (!off && budgetPriming != null) { renderer.depthPrimingMode = budgetPriming.Value; budgetPriming = null; }
                         break;
                     }
                 case "foliage":

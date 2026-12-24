@@ -38,6 +38,7 @@ public class ObjectTests
         Assert.NotNull(pit.Light);
         Assert.Equal("fire", pit.Light.Category);
         Assert.NotNull(Objects.LightNamed("fire"));
+        Assert.True(Objects.LightNamed("fire").Flame && !Objects.LightNamed("cave-glow").Flame);
         Assert.True(pit.Light.Intensity > 0 && pit.Light.RangeM > 0 && pit.Light.Flicker is > 0 and <= 1 && pit.Light.FlickerHz > 0);
         Assert.Equal(Materials.Find("ember-core")!.Color, pit.Light.Color);
         Assert.Same(pit, Objects.EmitterFor(ObjectPart.FirePit));
@@ -60,6 +61,10 @@ public class ObjectTests
         Assert.Single(found);
         Assert.InRange(found[0].X, 90, 110);
         Assert.InRange(found[0].Y, 20, 22);
+        int house = Objects.Objects.FindIndex(o => o.Parts.Any(p => p.Shape == ObjectPart.House));
+        Assert.Equal(Objects.Objects.SelectMany(o => Enumerable.Range(0, Math.Max(1, o.Variants)).Select(v => Shelter.Template(o, v))), Shelter.Templates(Objects.Objects, shapes.Roofs, out int[] starts));
+        Assert.Equal(starts[house + 1] - starts[house], Objects.Objects[house].Variants);
+        Assert.Contains(shapes.Roofs[house], r => r != null && r[0].Valid);
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "fire", Importance = 1 });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
@@ -98,9 +103,47 @@ public class ObjectTests
         var shapes = PartShapes.Of(Objects);
         var scratch = new List<ObjectColumn>();
         var faults = new List<string>();
+        int cuts = 0;
+        float off = 0f;
+        static float Sq(float v) => v * v;
         for (int d = 0; d < Objects.Objects.Count; d++)
         {
             var def = Objects.Objects[d];
+            for (int p = 0; p < def.Parts.Count; p++)
+            {
+                var part = def.Parts[p];
+                if (part.Shape != ObjectPart.Rock) continue;
+                for (int v = 0; v < def.Variants; v++)
+                    foreach (float slope in def.Placement.Cave != 0 ? new[] { 0f } : new[] { 0f, 0.3f, 0.6f, 0.9f })
+                    {
+                        var pl = def.Placement;
+                        float r = def.FootprintRadius(), tilt = 0.5f * MathF.Atan(slope * pl.AlignToSlope);
+                        var o = new ObjectInstance { Def = d, Variant = v, Y = -pl.Sink - slope * r * 0.5f * (1 - pl.AlignToSlope), Qz = MathF.Sin(tilt), Qw = MathF.Cos(tilt), Size = 1 };
+                        scratch.Clear();
+                        ObjectField.AddPart(Objects, shapes, o, p, scratch, true);
+                        var b = scratch[0];
+                        var c = ObjectField.RockOutline(pl, r, o, b);
+                        var mesh = ObjectMeshes.Build(part, ObjectMeshes.Key(def.Id, p, v), 1);
+                        float lo = float.MaxValue, hi = float.MinValue, near = float.MaxValue, far = float.MinValue;
+                        (float X, float Up, float Z) At(int k)
+                        {
+                            k = mesh.Indices[k] * 3;
+                            ObjectField.Rotate(o, part.OffsetX + mesh.Positions[k] * part.ScaleX, part.OffsetY + mesh.Positions[k + 1] * part.ScaleY, part.OffsetZ + mesh.Positions[k + 2] * part.ScaleZ, out float x, out float y, out float z);
+                            return (x, y + o.Y - slope * x, z);
+                        }
+                        for (int t = 0; t < mesh.Indices.Length; t++)
+                        {
+                            var e = At(t);
+                            var f = At(t % 3 == 2 ? t - 2 : t + 1);
+                            if (e.Up * f.Up >= 0) continue;
+                            float w = e.Up / (e.Up - f.Up), x = e.X + (f.X - e.X) * w, z = e.Z + (f.Z - e.Z) * w;
+                            lo = Math.Min(lo, x); hi = Math.Max(hi, x); near = Math.Min(near, z); far = Math.Max(far, z);
+                        }
+                        if (hi <= lo) continue;
+                        cuts++;
+                        off += Sq((c.X - 0.5f * (lo + hi)) / b.R) + Sq((c.R - 0.25f * (hi - lo + far - near)) / b.R);
+                    }
+            }
             if (def.Kind != ObjectLibrary.Structure || def.Placement.Cave != 0 || (ObjectPart.IsFixture(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PostLantern)) continue;
             for (int v = 0; v < def.Variants; v++)
             {
@@ -109,6 +152,7 @@ public class ObjectTests
             }
         }
         Assert.True(faults.Count == 0, $"{faults.Count} faults " + string.Join(" | ", faults.GroupBy(f => f.Split('/')[0]).Select(g => g.First())));
+        Assert.True(off < 0.0625f * cuts, $"rock contact discs lie {MathF.Sqrt(off / cuts):0.00} radii off the outline");
     }
 
     static void Matches(JsonElement schema, JsonElement data)
@@ -154,15 +198,19 @@ public class ObjectTests
         Matches(foliage.GetProperty("properties").GetProperty("grass"), fd.GetProperty("grass"));
         Assert.Equal(fd.GetProperty("wind").GetProperty("gustScaleM").GetSingle(), Objects.Foliage.Wind.GustScaleM);
         Assert.Equal(fd.GetProperty("grass").GetProperty("reachPixels").GetSingle(), Objects.Foliage.Grass.ReachPixels);
+        Assert.Equal(fd.GetProperty("grass").GetProperty("tuft").EnumerateArray().Select(v => v.GetSingle()), Objects.Foliage.Grass.Tuft);
+        Assert.Equal(fd.GetProperty("grass").GetProperty("spreadM").GetSingle(), Objects.Foliage.Grass.SpreadM);
         Assert.Equal(100.2f, Objects.Foliage.Grass.ReachAt(Objects.Foliage.Grass.ReachPixels, Detail.ReferencePixelsPerMetre), 1);
         Assert.Equal(data.RootElement.GetProperty("terrain").GetProperty("quadPixels").GetSingle(), Objects.Terrain.QuadPixels);
         Assert.True(Objects.Foliage.Grass.NearPixels > Objects.Foliage.Grass.ReachPixels);
         var bad = new FoliageDef();
         bad.Grass.NearPixels = 5;
+        bad.Grass.Tuft = new[] { 3f, 4f, 4f };
+        bad.Grass.SpreadM = 0.6f;
         bad.Wind.GustScaleM = 0;
         var errors = new List<string>();
         bad.Validate(errors);
-        Assert.Equal(2, errors.Count);
+        Assert.Equal(4, errors.Count);
     }
 
     [Fact]
@@ -587,10 +635,15 @@ public class ObjectTests
     [Fact]
     public void FoliageMeshesFitUnitBoundsAndCarryLeafAndWindData()
     {
+        string F(float v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Contains($"return {F(ObjectFoliage.CutBase)} + {F(ObjectFoliage.CutRise)} * saturate((ao - {F(ObjectFoliage.CutFrom)}) * {F(ObjectFoliage.CutSlope)}) * ({F(ObjectFoliage.CutFlat)} + {F(ObjectFoliage.CutVary)} * j);",
+            File.ReadAllText(Path.Combine(Root, "..", "unity", "Assets", "Game", "Resources", "Foliage.shader")));
         for (int shape = ObjectPart.Shrub; shape <= ObjectPart.Conifer; shape++)
             for (int lod = 0; lod < 3; lod++)
             {
                 var m = ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), lod);
+                float cover = ObjectFoliage.Cover(m) / ObjectFoliage.Cover(ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), 0));
+                Assert.True(cover > 0.9f && cover < 1.1f, $"shape {shape} level {lod} shows {cover:F2} of the full plant's cover");
                 Assert.Equal(4 * m.VertexCount, m.Uvs.Length);
                 Assert.Equal(4 * m.VertexCount, m.Winds.Length);
                 float maxY = 0, maxR = 0;
@@ -795,10 +848,7 @@ public class ObjectTests
         var (w, _, edits, _) = Mini.Isle.With("an arched stack", p => p.Edits.Any(e => e.Shape == FeatureEdit.SeaStack && e.P > 0f));
         int n = w.Config.Size, tall = 0, arches = 0;
         float cm = w.Config.CellMeters;
-        var ground = w.Ground.Dense();
-        var px = new byte[ground.Length * 4];
-        for (int i = 0; i < ground.Length; i++) px[i * 4 + 3] = ground[i];
-        SurfaceDetail.StackGround(w, edits, px);
+        var ground = SurfaceDetail.GroundIds(w, edits, 0)[0].Select(SurfaceDetail.GroundKind).ToArray();
         byte coatSand = w.Materials.Surface.CoatGround(w.Materials)[SurfaceDetail.Sand];
         foreach (var e in edits)
         {
@@ -810,7 +860,7 @@ public class ObjectTests
             if (e.By >= SeaStacks.MinRise) tall++;
             if (e.D >= 4f && e.P <= 0f) Assert.False(e.StackOpen(mx, 0.5f * e.By, mz), "stack core is solid");
             Assert.True(e.StackOpen(mx, e.By + e.F + FeatureEdit.StackBand + 1f, mz), "nothing stands above the stack top");
-            Assert.NotEqual(coatSand, px[((int)(mz / cm) * n + (int)(mx / cm)) * 4 + 3]);
+            Assert.NotEqual(coatSand, ground[(int)(mz / cm) * n + (int)(mx / cm)]);
             if (e.P <= 0f) continue;
             arches++;
             Assert.True(SeaStacks.Offshore(w, mx, mz, SeaStacks.ArchReach(e)), "arch stands clear of the cliff");
@@ -958,35 +1008,84 @@ public class ObjectTests
     [Fact]
     public void MeshBakeReadsBackWhatWasBuiltAndRejectsOtherCode()
     {
-        var parts = MeshBake.Parts(Objects).Take(12).ToList();
-        var built = parts.Select(p => (MeshBake.PartKey(p.part, p.key), Enumerable.Range(0, MeshBake.Lods).Select(l => ObjectMeshes.Build(p.part, p.key, l)).ToArray())).ToList();
-        var bytes = MeshBake.Write(7, built);
-        Assert.Null(MeshBake.Read(bytes, 8));
-        var back = MeshBake.Read(bytes, 7)!;
-        foreach (var (p, (_, lods)) in parts.Zip(built))
+        static byte[] Woven(ObjectMesh m)
         {
-            Assert.True(back.TryGet(p.part, p.key, out var got));
+            var s = new MemoryStream();
+            using var w = new BinaryWriter(s);
+            for (int v = 0; v < m.VertexCount; v++)
+            {
+                foreach (var a in new[] { m.Positions, m.Normals }) for (int c = 0; c < 3; c++) w.Write(a[3 * v + c]);
+                foreach (var a in new[] { m.Tones, m.Uvs, m.Uvs == null ? null : m.Winds }) for (int c = 0; a != null && c < 4; c++) w.Write(a[4 * v + c]);
+                for (int c = 0; m.Uvs != null && c < 4; c++) w.Write(NoiseTextures.ToHalf(m.Pivots[4 * v + c]));
+            }
+            foreach (int i in m.Indices) if (m.VertexCount > 65535) w.Write(i); else w.Write((ushort)i);
+            return s.ToArray();
+        }
+        static byte[] Slice(MeshBake? bake, PackedPart p, int l)
+        {
+            var bytes = new byte[p.Lods[l].Bytes];
+            Assert.True(MeshBake.Read(bake, p, l, bytes.AsSpan(0, (int)p.Lods[l].VertexBytes), bytes.AsSpan((int)p.Lods[l].VertexBytes)));
+            return bytes;
+        }
+        static byte[] Stored(IEnumerable<PackedPart> rows, MeshBake? old)
+        {
+            var s = new MemoryStream();
+            MeshBake.Write(s, 7, rows, old);
+            return s.ToArray();
+        }
+        static (PackedPart[] held, long rebuilt) Held(MeshBake? bake, List<(ObjectPart, ulong)> parts)
+        {
+            PackedPart[] held = [];
+            long rebuilt = Fallbacks.Measure(() => held = MeshBake.Held(bake, parts, int.MaxValue))[Fallbacks.MeshRebuilt];
+            return (held, rebuilt);
+        }
+        var few = new ObjectLibrary { Objects = Objects.Objects.Where(o => o.Id is "small-rock" or "fallen-slab" or "wildflowers-yellow" or "market-stall" or "great-mushroom").ToList() };
+        void SameShapes(MeshBake? file, long missing)
+        {
+            var got = new PartShapes();
+            Assert.Equal(missing, Fallbacks.Measure(() => got = MeshBake.Shapes(file, few))[Fallbacks.ShapeRebuilt]);
+            Assert.All(typeof(PartShapes).GetFields(), f => Assert.Equal(f.GetValue(PartShapes.Of(few)), f.GetValue(got)));
+        }
+        var parts = MeshBake.Parts(few);
+        var (built, rebuilt) = Held(null, parts);
+        Assert.Equal(parts.Count, rebuilt);
+        Assert.Equal([0, 1, 2], built.Select(p => p.Lods[0].Uvs).Distinct().Order());
+        var bytes = Stored(built, null);
+        Assert.Null(MeshBake.Open(new MemoryStream(bytes), 8));
+        Assert.Null(MeshBake.Open(new MemoryStream(bytes[..^1]), 7));
+        using var bake = MeshBake.Open(new MemoryStream(bytes), 7)!;
+        var (read, missed) = Held(bake, parts);
+        Assert.Equal(0, missed);
+        for (int k = 0; k < parts.Count; k++)
             for (int l = 0; l < MeshBake.Lods; l++)
             {
-                var pos = lods[l].Positions;
-                Assert.Equal(pos.Length, got[l].Positions.Length);
-                for (int c = 0; c < 3; c++)
-                {
-                    var axis = pos.Where((_, i) => i % 3 == c).ToArray();
-                    float tol = (axis.Max() - axis.Min()) / 65535f + 1e-6f;
-                    for (int i = c; i < pos.Length; i += 3) Assert.InRange(got[l].Positions[i] - pos[i], -tol, tol);
-                }
-                var nrm = lods[l].Normals;
-                for (int i = 0; i < nrm.Length; i += 3)
-                    Assert.True(nrm[i] * got[l].Normals[i] + nrm[i + 1] * got[l].Normals[i + 1] + nrm[i + 2] * got[l].Normals[i + 2] > 0.99999f);
-                Assert.Equal(lods[l].Indices, got[l].Indices);
-                Assert.Equal(lods[l].Tones, got[l].Tones);
-                Assert.Equal(lods[l].Uvs, got[l].Uvs);
-                Assert.Equal(lods[l].Pivots, got[l].Pivots);
+                var woven = Woven(ObjectMeshes.Build(parts[k].part, parts[k].key, l));
+                Assert.Equal(woven, Slice(null, built[k], l));
+                Assert.Equal(woven, Slice(bake, read[k], l));
             }
-        }
+        Assert.Equal(bytes, Stored(read, bake));
+        Assert.All(typeof(PartShape).GetFields().Where(f => f.FieldType.IsArray), f => Assert.Contains(parts, p => f.GetValue(new PartShape(p.part.Shape, p.key)) is Array { Length: > 0 }));
+        Assert.Contains(parts, p => new PartShape(p.part.Shape, p.key).Roof.Valid);
+        SameShapes(bake, 0);
+        SameShapes(null, parts.Count);
+
+        using var less = MeshBake.Open(new MemoryStream(Stored(built.Skip(1), null)), 7)!;
+        var (mended, one) = Held(less, parts);
+        Assert.Equal(1, one);
+        Assert.Equal(bytes, Stored(mended, less));
+        SameShapes(less, 1);
         var moved = new ObjectPart { Shape = parts[0].part.Shape, ScaleX = parts[0].part.ScaleX + 1, ScaleY = parts[0].part.ScaleY, ScaleZ = parts[0].part.ScaleZ };
-        Assert.False(back.TryGet(moved, parts[0].key, out _));
+        Assert.Equal(1, Held(bake, [(moved, parts[0].key)]).rebuilt);
+
+        var torn = new MemoryStream();
+        torn.Write(bytes);
+        torn.Position = 0;
+        using var cut = MeshBake.Open(torn, 7)!;
+        torn.SetLength(bytes.Length - 1);
+        var last = Held(cut, parts).held[^1];
+        Assert.False(MeshBake.Read(cut, last, MeshBake.Lods - 1, new byte[last.Lods[^1].VertexBytes], new byte[last.Lods[^1].IndexBytes]));
+        torn.SetLength(BakeFile.Head);
+        SameShapes(cut, parts.Count);
     }
 
     [Fact]

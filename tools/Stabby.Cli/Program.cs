@@ -19,11 +19,15 @@ switch (args.FirstOrDefault())
     case "gen": return Report(Gen());
     case "sweep": return Report(Sweep());
     case "bake": return Report(Bake());
+    case "bake-costs": return Report(Bake());
     case "compose": return Compose();
     case "ledger": return LedgerRun();
     case "sections": return SectionsRun();
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
+    case "grid": return GridTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Opt("map", "")), biomes, materials).ReadyToPlace(objects, caves));
+    case "creatures": return CreaturesRun();
+    case "town-map": return TownMapRun();
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
@@ -134,6 +138,17 @@ int LedgerRun()
     Console.WriteLine($"-> {dir}");
     return 0;
 }
+
+int CreaturesRun()
+{
+    int bad = 0;
+    foreach (string map in Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", WorldConfig.GameSize.ToString(CultureInfo.InvariantCulture))}.stabbymap").Split(','))
+        bad += CreatureCost.Run(map, biomes, materials, objects, caves, creatures, Console.WriteLine);
+    return bad;
+}
+
+int TownMapRun() =>
+    TownMap.Run(Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", WorldConfig.GameSize.ToString(CultureInfo.InvariantCulture))}.stabbymap"), Opt("out", Path.Combine("out", "shots", "town-streets")), float.Parse(Opt("degrees", "12"), CultureInfo.InvariantCulture), biomes, materials, objects, caves, Console.WriteLine);
 
 int GeologyRun()
 {
@@ -255,7 +270,7 @@ int GeologyRun()
 int SectionsRun()
 {
     ulong seed = ulong.Parse(Opt("seed", "16"), CultureInfo.InvariantCulture);
-    var sizes = Opt("sizes", $"512,1024,{WorldConfig.GameSize}").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+    var sizes = Opt("sizes", "512,1024,2048").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
     var dir = Opt("out", Path.Combine("out", "sections", $"seed{seed}"));
     Directory.CreateDirectory(dir);
     var worlds = new GeneratedWorld[sizes.Length];
@@ -342,6 +357,7 @@ Checked Bake()
     objects.ScaleDensity(density);
     var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}{(density == 1f ? "" : "-d" + density.ToString("0.###", CultureInfo.InvariantCulture))}.stabbymap"));
     var sw = Stopwatch.StartNew();
+    var clock = args[0] == "bake-costs" ? new PartClock(objects.Objects.Select(o => o.Id), Console.Error.WriteLine) : null;
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
     var stages = new List<string>();
     var held = new List<string>();
@@ -361,36 +377,48 @@ Checked Bake()
     foreach (var line in Ledger.Costs(cost)) Console.WriteLine(line);
     if (cliffs) Console.WriteLine($"cliff world {c.Size} cells of {c.CellMeters} m built in {genMs} ms\nSTABBY_CLIFF_POSES=" + CliffWorld.Poses());
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
+    clock?.Stage("unplaced checks");
     sw.Restart();
     var files = ContentBytes();
     ulong hash = WorldFile.ContentHash(files[0], files[1], files[5]);
     var raised = WorldFile.Read(WorldFile.Write(w), biomes, materials);
     long decodeMs = sw.ElapsedMilliseconds;
+    clock?.Stage("write and decode");
     if (opts.ContainsKey("errors")) Errors(w, raised);
     raised.ReadyToPlace(objects, caves);
+    clock?.Stage("ready to place");
     sw.Restart();
     int mound = Mound.Raise(raised);
+    clock?.Stage("mound");
     var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), biomes, materials).ReadyToPlace(objects, caves);
+    clock?.Stage("mound write, decode, ready to place");
     float cm = played.Config.CellMeters, spawnX = mound >= 0 ? mound % played.Config.Size * cm : float.NaN, spawnZ = mound >= 0 ? mound / played.Config.Size * cm : float.NaN;
-    var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out _, spawnX: spawnX, spawnZ: spawnZ);
+    var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out var detail, out _, out var baked, spawnX: spawnX, spawnZ: spawnZ);
+    clock?.Stage("ground bake");
     long groundMs = sw.ElapsedMilliseconds + decodeMs;
     sw.Restart();
+    string srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src"), outDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
+    var sources = Directory.GetFiles(Path.Combine(srcDir, "Stabby.World"), "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f))).ToList();
+    ground.View.Key = ViewBake.KeyOf(ground.Key, sources);
     var bytes = WorldFile.Write(played, hash, mound, ground);
-    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
+    Directory.CreateDirectory(outDir);
     File.WriteAllBytes(path, bytes);
     long saveMs = sw.ElapsedMilliseconds;
+    clock?.Stage("save");
     sw.Restart();
-    violations.AddRange(WorldChecks.Run(played, ground.Edits, ground.Caves, ground.Discoveries, ground.Roads).Select(v => "baked: " + v));
+    violations.AddRange(WorldChecks.Run(played, clock == null ? null : clock.Check, ground.Edits, ground.Caves, ground.Discoveries, ground.Roads, detail, baked).Select(v => "baked: " + v));
     long checkMs = sw.ElapsedMilliseconds;
+    clock?.Stage("baked checks");
     sw.Restart();
-    string srcDir = Path.Combine(ContentLoader.FindContentRoot(AppContext.BaseDirectory), "..", "src"), outDir = Path.GetDirectoryName(Path.GetFullPath(path))!;
-    var meshBytes = MeshBake.Build(objects, MeshBake.CodeKey(Directory.GetFiles(Path.Combine(srcDir, "Stabby.World"), "*.cs").Select(f => (Path.GetFileName(f), File.ReadAllBytes(f)))));
-    File.WriteAllBytes(Path.Combine(outDir, MeshBake.FileName), meshBytes);
+    var meshPath = Path.Combine(outDir, MeshBake.FileName);
+    using (var s = File.Create(meshPath)) MeshBake.Write(s, MeshBake.CodeKey(sources), MeshBake.Build(MeshBake.Parts(objects), int.MaxValue), null);
     long meshMs = sw.ElapsedMilliseconds;
+    clock?.Stage("object meshes");
     sw.Restart();
     var textures = SurfaceTextures.All(materials);
     var pixels = textures.Select(SurfaceTextures.Compute).ToList();
     long fillMs = sw.ElapsedMilliseconds;
+    clock?.Stage("surface textures");
     var texturePath = Path.Combine(outDir, SurfaceTextures.FileName);
     ulong textureCode = SurfaceTextures.CodeKey(f => File.ReadAllBytes(Path.Combine(srcDir, f))), textureContent = WorldFile.ContentHash(files[1]);
     using (var s = File.Create(texturePath)) SurfaceTextures.Write(s, textureCode, textureContent, textures, i => () => pixels[i]);
@@ -399,13 +427,17 @@ Checked Bake()
     bool same;
     using (var s = File.OpenRead(texturePath)) same = SurfaceTextures.Read(s, textureCode, textureContent, textures, i => () => stored[i]);
     long textureMs = sw.ElapsedMilliseconds;
+    clock?.Stage("texture file");
     same &= pixels.Zip(stored).All(p => p.First.AsSpan().SequenceEqual(p.Second));
     sw.Restart();
     var back = WorldFile.Read(File.ReadAllBytes(path), biomes, materials);
     long readMs = sw.ElapsedMilliseconds;
+    clock?.Stage("read back");
     same &= back.Bake.Sums.SequenceEqual(WorldChunks.Checksums(played)) && back.Bake.Mound == mound && back.Bake.Ground != null
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
-    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {meshBytes.Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
+    clock?.Stage("compare");
+    clock?.Print(Console.WriteLine);
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {new FileInfo(meshPath).Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
 }
 
 void Poi(GeneratedWorld w, string path, int scale)

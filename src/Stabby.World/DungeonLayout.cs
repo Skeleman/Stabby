@@ -36,7 +36,7 @@ namespace Stabby.World
             var used = new bool[(2 * DungeonSpanI + 1) * (DungeonSpanJ + 1)];
             var plan = new List<DungeonPiece>
             {
-                new DungeonPiece { Shape = ObjectPart.DungeonDoor, Z = DungeonZ0, C = 1, Scale = 1 },
+                DungeonGate,
                 new DungeonPiece { Shape = ObjectPart.DungeonPillar, X = -1.9f, Z = DungeonZ0 - 2.9f, C = 1, Scale = 0.8f },
                 new DungeonPiece { Shape = ObjectPart.DungeonPillar, X = 1.9f, Z = DungeonZ0 - 2.9f, C = 1, Scale = 0.8f },
                 new DungeonPiece { Shape = ObjectPart.DungeonStairs, Y = -KitStoreyM, Z = DungeonZ0 + 1.5f * KitCellM, C = -1, Scale = 1 },
@@ -50,6 +50,7 @@ namespace Stabby.World
             int target = rng.Range(DungeonRoomsMin, DungeonRoomsMax);
             for (int t = 0; t < DungeonTries && ri.Count < target; t++)
             {
+                Fallbacks.Add(Fallbacks.DungeonDraws);
                 int r = rng.Range(0, ri.Count), d = rng.Range(0, 4), len = rng.Range(1, 4);
                 if ((open[r] & (1 << d)) != 0) continue;
                 int dx = RoomDx[d], dz = RoomDz[d], ni = ri[r] + (len + 3) * dx, nj = rj[r] + (len + 3) * dz;
@@ -70,6 +71,8 @@ namespace Stabby.World
                 open[r] |= 1 << d;
                 ri.Add(ni); rj.Add(nj); open.Add(1 << ((d + 2) & 3));
             }
+            Fallbacks.Add(Fallbacks.DungeonTries, ri.Count < target);
+            Fallbacks.Add(Fallbacks.DungeonRooms, ri.Count);
             for (int r = 0; r < ri.Count; r++)
                 for (int d = 0; d < 4; d++)
                 {
@@ -151,6 +154,17 @@ namespace Stabby.World
                     l.Pieces[i] = q;
                 }
             }
+        }
+
+        static DungeonPiece DungeonGate => new DungeonPiece { Shape = ObjectPart.DungeonDoor, Z = DungeonZ0, C = 1, Scale = 1 };
+
+        public static void DungeonEntrance(out float x, out float y, out float z)
+        {
+            var xyz = new List<float>(6);
+            DungeonPortals(DungeonGate, xyz);
+            x = xyz[0];
+            y = xyz[1];
+            z = xyz[2];
         }
 
         public static void DungeonPortals(in DungeonPiece p, List<float> xyz)
@@ -331,7 +345,7 @@ namespace Stabby.World
             var vaults = new List<FeatureEdit>();
             var bare = new List<bool>();
             DungeonEditsOf(o, vaults, bare);
-            float span = WorldChunks.Size * cm, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span;
+            float span = ChunkMeters, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span;
             for (int q = 0; q < vaults.Count; q++)
             {
                 var b = vaults[q];

@@ -416,34 +416,17 @@ namespace Stabby.Game
         }
     }
 
-    [BurstCompile]
-    struct MeshBoundsJob : IJobParallelFor
-    {
-        [ReadOnly] public NativeArray<float> Vertices;
-        [ReadOnly] public NativeArray<MeshPiece> Pieces;
-        public int First;
-        [WriteOnly] public NativeArray<Bounds> Boxes;
-
-        public void Execute(int i) => Boxes[i] = MeshFillJob.Box(Vertices, Pieces[First + i]);
-    }
-
     public sealed class MeshBatch : IDisposable
     {
         readonly MeshPack pack;
         readonly List<Mesh> made = new List<Mesh>();
         JobSlot slot;
         Mesh.MeshDataArray data;
-        NativeArray<Bounds> boxes;
-        readonly MeshPool pool;
         int next, first, count;
         long bytes;
         public bool Blocked { get; private set; }
 
-        public MeshBatch(MeshPack pack, MeshPool pool = null)
-        {
-            this.pack = pack;
-            this.pool = pool;
-        }
+        public MeshBatch(MeshPack pack) { this.pack = pack; }
 
         public bool Done => next >= pack.Count && !slot.Busy;
 
@@ -452,33 +435,20 @@ namespace Stabby.Game
             meshes.Clear();
             ids.Clear();
             bool got = false;
-            Blocked = slot.Busy && (wait || slot.Done) && !MeshBudget.Take(bytes, NewMeshes());
+            Blocked = slot.Busy && (wait || slot.Done) && !MeshBudget.Take(bytes, count);
             if (slot.Busy && (wait || slot.Done) && !Blocked)
             {
                 slot.Finish();
-                if (pool != null)
+                for (int i = 0; i < count; i++)
                 {
-                    for (int i = 0; i < count; i++)
-                    {
-                        var p = pack.Pieces[first + i];
-                        made.Add(pool.Fill(pack, p, boxes[i], pack.Names[first + i]));
-                        ids.Add(p.Id);
-                    }
-                    boxes.Dispose();
+                    made.Add(new Mesh { name = pack.Names[first + i] });
+                    ids.Add(pack.Pieces[first + i].Id);
                 }
-                else
+                Mesh.ApplyAndDisposeWritableMeshData(data, made);
+                foreach (var m in made)
                 {
-                    for (int i = 0; i < count; i++)
-                    {
-                        made.Add(new Mesh { name = pack.Names[first + i] });
-                        ids.Add(pack.Pieces[first + i].Id);
-                    }
-                    Mesh.ApplyAndDisposeWritableMeshData(data, made);
-                    foreach (var m in made)
-                    {
-                        m.bounds = m.GetSubMesh(0).bounds;
-                        m.UploadMeshData(true);
-                    }
+                    m.bounds = m.GetSubMesh(0).bounds;
+                    m.UploadMeshData(true);
                 }
                 meshes.AddRange(made);
                 made.Clear();
@@ -486,15 +456,6 @@ namespace Stabby.Game
             }
             if (!slot.Busy && next < pack.Count) Schedule();
             return got;
-        }
-
-        int NewMeshes()
-        {
-            if (pool == null) return count;
-            int n = 0;
-            for (int i = 0; i < count; i++)
-                if (!pool.Fits(pack, pack.Pieces[first + i])) n++;
-            return n;
         }
 
         void Schedule()
@@ -505,12 +466,6 @@ namespace Stabby.Game
             while (next < pieces.Length && (next == first || (bytes + MeshPool.Cost(pieces[next]) <= MeshBudget.Limit && next - first < MeshBudget.Meshes)))
                 bytes += MeshPool.Cost(pieces[next++]);
             count = next - first;
-            if (pool != null)
-            {
-                boxes = new NativeArray<Bounds>(count, Allocator.Persistent);
-                slot.Start(new MeshBoundsJob { Vertices = pack.Vertices.AsArray(), Pieces = pieces.AsArray(), First = first, Boxes = boxes }.Schedule(count, 4));
-                return;
-            }
             data = Mesh.AllocateWritableMeshData(count);
             slot.Start(new MeshFillJob
             {
@@ -522,8 +477,7 @@ namespace Stabby.Game
         {
             if (!slot.Busy) return;
             slot.Finish();
-            if (pool != null) boxes.Dispose();
-            else data.Dispose();
+            data.Dispose();
         }
     }
 }

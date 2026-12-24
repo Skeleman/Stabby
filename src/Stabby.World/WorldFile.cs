@@ -360,6 +360,7 @@ namespace Stabby.World
             var ground = groundLen > 0 ? Workers.Run("ground file", () => GroundBake.Read(data, groundAt, groundLen, groundTimes)) : null;
             if (ground != null) bake.Ground = ground.GetAwaiter().GetResult();
             if (bake.Ground != null && bake.Ground.Shore.N != c.Size) throw new FormatException("ground bake shore cells belong to another world size");
+            if (bake.Ground?.View != null && !bake.Ground.View.Fits(c)) throw new FormatException("ground bake view fields belong to another world size");
             w.Shore = bake.Ground?.Shore;
             times?.Add("ground", groundTimes);
             w.Bake = bake;

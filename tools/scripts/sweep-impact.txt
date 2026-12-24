@@ -72,6 +72,7 @@ src/Stabby.World/BiomeBorder.cs objects,sites,surface,roads
 src/Stabby.World/CaveObjects.cs objects,sites,surface,caves,roads
 src/Stabby.World/Towns.cs objects,sites,roads
 src/Stabby.World/TownAnchors.cs objects,sites,roads
+src/Stabby.World/TownStreet*.cs work
 src/Stabby.World/LoneAnchors.cs objects,sites,roads,caves
 src/Stabby.World/AreaStatic.cs objects,sites,roads
 src/Stabby.World/HouseRows.cs objects,sites,roads
@@ -153,6 +154,9 @@ src/Stabby.World/Creature*.cs creatures
 content/creatures.json creatures
 src/Stabby.World/WaterSwell.cs core
 src/Stabby.World/WaterQuery.cs core
+src/Stabby.World/LakeSheet.cs core
+src/Stabby.World/WaterMesh.cs core
+src/Stabby.World/WaterParts.cs core
 src/Stabby.World/WorldFile.cs core
 src/Stabby.World/LoadTimes.cs core
 src/Stabby.World/Fallbacks.cs meshing,work
@@ -161,6 +165,7 @@ src/Stabby.World/ChunkZip.cs core
 src/Stabby.World/ChunkCodes.cs core
 src/Stabby.World/Mound.cs core
 src/Stabby.World/GroundBake.cs surface,meshing,caves,sites,objects,roads
+src/Stabby.World/ViewBake.cs surface
 src/Stabby.World/FieldCaches.cs objects,sites,roads
 src/Stabby.World/PlacedPack.cs objects
 src/Stabby.World/Sky.cs core
@@ -188,6 +193,7 @@ src/Stabby.World/TileAtlas.cs skin
 src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
+src/Stabby.World/LeafAtlas.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
 src/Stabby.World/StonePatterns.cs skin

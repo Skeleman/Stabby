@@ -45,13 +45,15 @@ public class RoadTests
         Assert.Equal(p.Field.Roads(), again);
         Assert.Equal(p.Field.Roads(), p.Roads);
         var open = again.Where(s => s.Kind != RoadSegment.Tunnel).ToArray();
-        int on = 0, off = 0;
+        int on = 0, off = 0, toned = 0, across = EditGrid.CellsAcross(p.W.Config.Size * p.W.Config.CellMeters);
+        ObjectField.RoadCells(p.Roads, across, out int[] cells, out int[] ids);
         for (int k = 0; k < open.Length; k += 5)
             foreach (float d in new[] { 0f, 3f, 30f, 110f, 200f })
             {
                 float x = open[k].X0 + d, z = open[k].Z0 - 0.5f * d;
                 float side = float.MaxValue;
                 bool hit = false;
+                var edge = new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MaxValue };
                 foreach (var s in open)
                 {
                     float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0;
@@ -59,13 +61,29 @@ public class RoadTests
                     float at = MathF.Sqrt(MathF.Pow(s.X0 + t * dx - x, 2) + MathF.Pow(s.Z0 + t * dz - z, 2));
                     side = Math.Min(side, at);
                     hit |= at < s.HalfWidth + 2f + ObjectField.RoadClearM - 0.01f;
+                    if (s.Kind != RoadSegment.Bridge) edge[ObjectField.RoadClass(s)] = Math.Min(edge[ObjectField.RoadClass(s)], at - s.HalfWidth);
+                }
+                int c = EditGrid.CellOf(z, across) * across + EditGrid.CellOf(x, across);
+                var tone = new RoadTone(0);
+                foreach (int id in ids[cells[c]..cells[c + 1]]) tone.Add(id, p.Roads[id], x, z);
+                Assert.Equal(p.Field.RoadCode(x, z, 0f), tone.Code);
+                int code = p.Field.RoadCode(x, z, 2f), cls = Array.IndexOf(edge, edge.Min());
+                float share = ObjectField.RoadShares * (1f - Grid.Smoothstep(0f, 4f, edge[cls]));
+                Assert.InRange(code % ObjectField.RoadCodeStep - share, -0.51f, 0.51f);
+                Assert.Equal(code == 0, code % ObjectField.RoadCodeStep == 0);
+                if (code != 0)
+                {
+                    Assert.True(p.Field.RoadsIn(x - 4f, z - 4f, x + 4f, z + 4f));
+                    if (edge.Count(e => e < edge[cls] + 0.01f) == 1) Assert.Equal(cls, code / ObjectField.RoadCodeStep);
+                    toned++;
                 }
                 float got = p.Field.RoadSide(x, z, out _, out _);
                 if (side < ObjectField.RoadSideReachM - 0.1f) Assert.Equal(side, got, 0.01f);
                 else if (side > ObjectField.RoadSideReachM + 0.1f) Assert.Equal(float.MaxValue, got);
                 if (hit) { Assert.True(p.Field.OnRoad(x, z, 2f)); on++; } else off++;
             }
-        Assert.True(on > 0 && off > 0, $"{on} points on a road, {off} off it");
+        Assert.True(on > 0 && off > 0 && toned > 0 && toned < on + off, $"{on} points on a road, {off} off it, {toned} with a road tone");
+        Assert.Equal(0, p.Field.RoadCode(-850f, -850f, 2f));
     }
 
     [Fact]
@@ -119,6 +137,9 @@ public class RoadTests
         Assert.NotNull(field.BridgeFault(dry.X0, dry.Z0, dry.X1, dry.Z1, out _, out _, out _));
         float far = TestWorlds.Objects.Roads.SpanM + 10f;
         Assert.Equal("spans too far", field.BridgeFault(dry.X0, dry.Z0, dry.X0 + far, dry.Z0, out _, out _, out _));
+        var (fw, _, _, fine) = Mini.Fine.At(1);
+        float mid = fw.Config.Size * fw.Config.CellMeters * 0.5f, between = 1.5f * fw.Config.CellMeters;
+        Assert.Equal("is too short", fine.BridgeFault(mid, mid, mid + between, mid, out _, out _, out _));
     }
 
     void BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing()
@@ -156,6 +177,16 @@ public class RoadTests
         var p = Mini.Ridge.With("a road tunnel", p => p.Roads.Any(s => s.Kind == RoadSegment.Tunnel));
         var errors = new List<string>();
         WorldChecks.CheckRoadTunnels(p.W, p.Detail, p.Edits, p.Graphs, p.Roads, errors);
+        var fine = Sandbox.Ridge(1, 0.5f * Sandbox.CellMeters).Place;
+        WorldChecks.CheckRoadsButBenchShare(fine.W, new EditGrid(fine.Edits, Sandbox.RidgeSpanM), fine.Field, errors, out _, out _);
+        WorldChecks.CheckTrails(fine.W, fine.Field, errors);
+        WorldChecks.CheckRoadTunnels(fine.W, fine.Detail, fine.Edits, fine.Graphs, fine.Roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
+        Assert.Contains(fine.Roads, s => s.Kind == RoadSegment.Tunnel);
+        foreach (var t in fine.Field.TownPlans())
+        {
+            float reach = t.Radius + ObjectField.RoadHalfM + (ObjectField.RoadOutCells + 1) * fine.W.Config.ReferenceCellMeters;
+            Assert.Contains(fine.Roads, s => s.Kind != RoadSegment.Lane && (s.X0 - t.X) * (s.X0 - t.X) + (s.Z0 - t.Z) * (s.Z0 - t.Z) < reach * reach);
+        }
     }
 }

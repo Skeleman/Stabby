@@ -8,6 +8,7 @@ namespace Stabby.Game
     {
         public static bool ShadowsOff { get; private set; }
         public static float ReportSeconds { get; private set; }
+        public static float RenderScale => UniversalRenderPipeline.asset != null ? UniversalRenderPipeline.asset.renderScale : 1f;
         static float? renderScale;
         static int? shadowRes, vsync;
         static UpscalingFilterSelection? filter;

@@ -373,6 +373,7 @@ namespace Stabby.Content
                 FaultWanderM = root.Float("faultWanderM", 0),
                 FaultZoneM = root.Float("faultZoneM", 0),
                 BlockDipPerKm = root.Float("blockDipPerKm", 0),
+                KitLightnessCap = root.Float("kitLightnessCap", 0),
             };
             var surface = root.Object("surface");
             lib.Surface = surface == null ? null : Surface(surface);
@@ -651,7 +652,7 @@ namespace Stabby.Content
                 lib.Lights.Add(new LightKind
                 {
                     Id = l.String("id", ""), ShadowedPixels = l.Float("shadowedPixels", 0), UnshadowedPixels = l.Float("unshadowedPixels", 0), GlowPixels = l.Float("glowPixels", 0),
-                    Importance = l.Float("importance", 0),
+                    Importance = l.Float("importance", 0), Flame = l.Bool("flame", false),
                 });
                 l.End();
             }
@@ -792,7 +793,7 @@ namespace Stabby.Content
                     SteamFadePixels = terrain.Float("steamFadePixels", t0.SteamFadePixels), SteamFullPixels = terrain.Float("steamFullPixels", t0.SteamFullPixels),
                     ColumnFadePixels = terrain.Float("columnFadePixels", t0.ColumnFadePixels), ColumnFullPixels = terrain.Float("columnFullPixels", t0.ColumnFullPixels),
                     ShadowTexels = terrain.Float("shadowTexels", t0.ShadowTexels), FarShadePixels = terrain.Float("farShadePixels", t0.FarShadePixels),
-                    SwellFinePixels = terrain.Float("swellFinePixels", t0.SwellFinePixels),
+                    RiverPixels = terrain.Float("riverPixels", t0.RiverPixels),
                     CurtainFadePixels = terrain.Float("curtainFadePixels", t0.CurtainFadePixels), CurtainFullPixels = terrain.Float("curtainFullPixels", t0.CurtainFullPixels),
                     LipPixels = terrain.Float("lipPixels", t0.LipPixels), SwellFadePixels = terrain.Float("swellFadePixels", t0.SwellFadePixels), SwellFullPixels = terrain.Float("swellFullPixels", t0.SwellFullPixels),
                 };
@@ -1104,6 +1105,7 @@ namespace Stabby.Content
                     Rust = color ? Rust(p, "material", materials) : def.Rust,
                     HasLeafColor = leaf, LeafColor = leaf ? Material(p, "leafMaterial", id + ".parts." + pid, materials, errors) : 0, Trim = trim,
                 };
+                materials?.StoneContrast(part.Shape, def.Variants, materials.Find(color ? p.String("material", "") : style != null ? style.Stone : o.String("material", "")), id, errors);
                 string ends = p.String("ends", "auto");
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, ends);
                 if (part.Ends < 0) errors.Add(id + ": part " + pid + " has unknown ends \"" + ends + "\"");
@@ -1186,6 +1188,7 @@ namespace Stabby.Content
                 Translucency = g.Float("translucency", d.Translucency), CoatMin = g.Float("coatMin", d.CoatMin),
                 SlopeMax = g.Float("slopeMax", d.SlopeMax), MaxBlades = g.Int("maxBlades", d.MaxBlades),
                 ClumpM = g.Float("clumpM", d.ClumpM), Clump = g.Float("clump", d.Clump), ClumpPixels = g.Float("clumpPixels", d.ClumpPixels),
+                Tuft = g.Floats("tuft", d.Tuft), SpreadM = g.Float("spreadM", d.SpreadM),
             };
             g.End();
             return r;

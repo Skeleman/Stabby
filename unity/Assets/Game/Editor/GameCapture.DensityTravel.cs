@@ -64,7 +64,6 @@ namespace Stabby.Game.Editor
             var route = new List<Vector2> { from, from + dir * LeaveM };
             TravelPose(cam, server, route, 0);
             for (var w = Settle(120); w.MoveNext();) yield return null;
-            for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
             for (var w = Settle(60); w.MoveNext();) yield return null;
             var frames = new List<double>();
             var loads = new List<double>();
@@ -113,7 +112,6 @@ namespace Stabby.Game.Editor
             for (int i = 1; i < route.Count; i++) length += Vector2.Distance(route[i - 1], route[i]);
             TravelPose(cam, server, route, 0);
             for (var w = Settle(120); w.MoveNext();) yield return null;
-            for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
             for (var w = Settle(60); w.MoveNext();) yield return null;
             var frames = new List<double>();
             var loads = new List<double>();

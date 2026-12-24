@@ -14,6 +14,8 @@ namespace Stabby.World
 
         List<MesaSketch> MesaShapes => w.MesaShapes ?? w.Sketch?.Mesas;
 
+        List<MoraineSketch> MoraineShapes => w.MoraineShapes ?? w.Sketch?.Moraines;
+
         public LiquidPool[] VolcanoPools()
         {
             lock (volcanoPoolLock)

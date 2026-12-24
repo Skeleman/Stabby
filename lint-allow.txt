@@ -18,7 +18,7 @@ CreatureBuildSystem applies creature Meshes filled in Burst jobs and registers t
 CreatureBuildSystem.ToEntityArray copies each pending arrival once, claimed on copy; STABBY_RETIER_VERIFY copies retier asks for its check only
 CreatureBuildSystem.ToComponentDataArray reads each pending arrival's state once, claimed on copy, and each vanished ghost's rig once before its rig is released
 CreaturePrefabSystem GhostPrefabCreation is managed and runs once
-CreaturePlanSystem plans herds from the managed map in a task and converts the plan to a blob once
+CreaturePlanSystem plans the herd sites near its players from the managed map in tasks and converts each near set to a blob once
 CreatureDrawSystem locks managed GraphicsBuffers for a Burst pack job and issues indirect draws
 DrawSubmitSystem unlocks the GraphicsBuffers that creature jobs filled and submits their draws last in presentation
 PlayerControls.Read clamps the unitless input vector to length 1, not a distance
@@ -32,11 +32,10 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmPatch floor picks the cell o
 shared:unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmHash bit-matches Noise.Hash so the drawn facies match the geology the CPU eroded
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassPatch worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmFieldCell floor picks the 4 field texels for the border weights; callers pass the border-warped UV, so no straight line shows
-unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index texels for TmGroundAt, which passes the noise- and warp-displaced UV, so no straight line shows
-unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTone floor picks the 4 index texels for contact tone only; bilinear weights under an object base never show a line
+unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index texels for TmGroundAt, which passes the noise- and warp-displaced UV, and for contact tone, whose bilinear weights under an object base never show a line
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmFleck fleck cells are a structural Voronoi lattice, warped by the caller
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmSwash swash ripples are wind-aligned waves warped by noise inside the phase
-unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWaterAbove waterline step is a height threshold softened by noise
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmShore step only skips the noise above 3 m, where the shore is already zero
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmMicro micro streaks are stretched along the slope direction
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmBorderValue value-noise lattice floor mirrors BiomeBorder.Warp in C#; its output is the warp itself
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallCrack crack fade follows the bed thickness of the wall strata, keyed by bed index
@@ -72,7 +71,6 @@ StartupOccupancy.Sleep its own sampler thread sleeps between samples, started on
 DayNightSystem.load yields a managed SkyDef the GC frees; nothing to release
 LightPresenterSystem.capsTask yields a LightBudget.Caps value; nothing to release
 ObjectColumnsSystem.fieldTask yields the managed ObjectField the GC frees; nothing to release
-ObjectViewSystem.atlasTask yields managed Color32 mips the GC frees; nothing to release
 ObjectViewSystem.trimTask yields an int count of dropped tiles; nothing to release
 ObjectViewSystem.TrimField re-trims after the eye moves a quarter of the fine keep range, which already derives from screen-size reach
 ShadowViewSystem.spanTask yields a ShadowSpan value and a float; nothing to release
@@ -110,7 +108,6 @@ SpringReliefM spring relief is shared with pooled vent placement, not one landma
 VentReliefM vent relief is shared by pooled hotspot vents, not one landmark's site fit
 WatchReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
 TerrainViewSystem.Lods counts unbuilt leaves within one finest node of the eye for the world-ready gate; that is ground the player stands on, not a screen-size LOD choice
-TerrainViewSystem.swellPool holds meshes and GPU buffers, no job or task; SwellTeardown disposes it from OnDestroy
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallSet joint planes are a structural lattice of warped 120 m cells, like the stone joint cells; plane wobble runs in plane-local coordinates
 unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtUV floor picks the noise tile cell for the 3D slice offset; the texture lattice is smooth across it, so no line shows
 unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise3 floor picks the z slice pair, blended with a quintic like OrgNoise3, so no line shows
@@ -128,12 +125,20 @@ StartupOccupancy.Thread its own sampler thread has to keep its rhythm while ever
 ClientMapSystem.StartFinish->GeneratedWorld.SketchInBackground debt: client regenerates the sketch after chunk sync for regions and names; card: bake sketch outputs play needs
 MapFile.LoadOrGenerate->WorldGenerator.Generate editor-only fallback when no current bake exists; builds throw MapFileException first
 Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key is stale; card: counted fallback in editor, error in builds
-TerrainLook.RockTones->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
+TerrainLook.Strata->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
 TerrainLook.Strata->RockMass.Of debt: rebuilds band offsets when the caller passes none (the 12-20 load stall); card: fail and re-bake instead
 TerrainLook.Strata->WallDetail.Field debt: rebuilds the wall field when the bake lacks it; card: fail and re-bake instead
+TerrainViewSystem.Prepare->ViewBake.Rebuilt debt: rebuilds the look fields when the stored view key is stale or a client has none; card: counted fallback in editor, error in builds
 WorldView.Build->WorldGenerator.Generate viewer scene generates when started without a map path
 WorldView.Prepare->TerrainDetail.new/1 debt: viewer builds near arrays at load instead of reading the baked ground detail; card: use stored detail
+WorldView.Prepare->ViewBake.Look debt: viewer builds the look fields at load instead of reading the baked ground; card: use stored detail
 rule5:Detail.PixelsPerMetreAt:trig converts the camera FOV to pixels per metre for runtime screen size; not a generation path
+rule5:Canvas.Leaf:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.Blooms:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.Frond:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.Needles:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.OakCluster:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.ShrubLeaves:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
 rule5:NoiseTextures.Gradient:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
 rule5:NoiseTextures.Value:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
 rule5:StonePatterns.PSeed:literal-seed PSeed is the parameter slot holding the material id hash; stone beds are shared patterns, the same for every world by design (rule 11)

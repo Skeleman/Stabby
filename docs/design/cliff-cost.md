@@ -14,8 +14,9 @@ counts below are static compiled counts instead. Pose file for a later run:
 poses, and `slabN/E/S/W` at the RES-22 cliff spot 6263,7866, ground + 3 m).
 Run it with `STABBY_CAPTURE_ONLY=framebudget STABBY_BUDGET_POSES=<file>`
 and the layers `terrain,detail,strata,walldetail,parallax,parallax2,relief,
-wallbeds,rocknoise,micro,shadows` under `slot.sh --alone=gpu`. The canyon and
-nearcliff poses were stale once (issue #1); check their shots first.
+wallbeds,rocknoise,micro,shadows` under `slot.sh --alone=gpu`. `canyon` and
+`nearcliff` are picked from the world again in every run; the four slab poses
+are a fixed place, so check their shots first.
 
 Static counts: `tools/perf/shader-stats.py` compiles `VertexLit.shader`
 pass 0 with fxc (`d3dcompiler_47`, ps_5_0, O3) outside Unity and reads the

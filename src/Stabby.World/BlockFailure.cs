@@ -266,9 +266,7 @@ namespace Stabby.World
             for (int b = 0; b < count; b++) if (spill[b] > 0) drift.Supply(front[b], ShoreDrift.CliffSand * spill[b] * c.CellMeters * c.CellMeters, Sediment.GravelGrade);
         }
 
-        internal float WaveDepth(float metres) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-metres / c.WaveBaseMeters));
-
-        float WaveBase(float d) => WaveDepth(d * c.CellMeters);
+        float WaveBase(float d) => Erosion.WaveBase(c, d * c.CellMeters);
 
         float SandRest(float d)
         {

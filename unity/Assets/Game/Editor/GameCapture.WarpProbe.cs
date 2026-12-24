@@ -12,15 +12,15 @@ namespace Stabby.Game.Editor
         const double WarpHitchMs = 100.0;
         const float WarpProfileS = 5f;
 
-        static System.Collections.IEnumerator WarpProbe(Camera cam, string name, float[] from)
+        static System.Collections.IEnumerator WarpProbe(Camera cam, string name, Ground ground, ViewPose? from)
         {
             if (!float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_WARP_PROBE"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float secs) || secs <= 0f) yield break;
             var target = cam.transform;
             Vector3 toPos = target.position;
             Quaternion toRot = target.rotation;
-            if (from != null)
+            if (from is ViewPose far)
             {
-                cam.transform.SetPositionAndRotation(new Vector3(from[1], from[2], from[3]), new Quaternion(from[4], from[5], from[6], from[7]));
+                cam.transform.SetPositionAndRotation(far.Eye(ground), far.Rotation);
                 float w0 = Time.realtimeSinceStartup;
                 while (Time.realtimeSinceStartup - w0 < 3f || (!ObjectViewSystem.ReadyAround(cam.transform.position, 2f) && Time.realtimeSinceStartup - w0 < 40f)) yield return null;
                 Debug.Log($"[warp] {name}: waited {Time.realtimeSinceStartup - w0:F1} s at the far pose, ready {ObjectViewSystem.ReadyAround(cam.transform.position, 2f)}");

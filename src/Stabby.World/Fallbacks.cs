@@ -6,12 +6,13 @@ namespace Stabby.World
 {
     public static class Fallbacks
     {
-        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, BedContactsFull = 11, FallbackKinds = 12, MeshFallbackKinds = 5;
-        public const int MeshPoints = 12, EditChecks = 13, CoastTransforms = 14, Kinds = 15;
+        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, ViewRebuilt = 11, TextureComputed = 12, MeshRebuilt = 13, ShapeRebuilt = 14, BedContactsFull = 15, FallbackKinds = 16, MeshFallbackKinds = 5;
+        public const int MeshPoints = 16, EditChecks = 17, CoastTransforms = 18, WorldKinds = 19;
+        public const int DrinkCells = 19, BankEdges = 20, BankSamples = 21, HomeTries = 22, RouteTries = 23, RouteWetCells = 24, NeedCells = 25, NeedChecks = 26, NeedWetCells = 27, DrinkLookups = 28, DrinkWetCells = 29, Kinds = 30;
         static readonly long[] runs = new long[Kinds];
         static readonly AsyncLocal<long[]> scope = new AsyncLocal<long[]>();
 
-        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "bed-contacts-full", "mesh-points", "edit-checks", "coast-transforms" };
+        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "view-rebuilt", "texture-computed", "mesh-rebuilt", "shape-rebuilt", "bed-contacts-full", "mesh-points", "edit-checks", "coast-transforms", "drink-cells", "bank-edges", "bank-samples", "home-tries", "route-tries", "route-wet-cells", "need-cells", "need-checks", "need-wet-cells", "drink-lookups", "drink-wet-cells" };
 
         [Conditional("STABBY_COUNTERS")]
         public static void Add(int kind) => Add(kind, 1);
@@ -28,7 +29,7 @@ namespace Stabby.World
 
         public static long[] Measure(Action run)
         {
-            var tally = new long[Kinds];
+            var tally = new long[BakeKinds];
             var outer = scope.Value;
             scope.Value = tally;
             try { run(); }
@@ -40,6 +41,94 @@ namespace Stabby.World
         public static void Clear()
         {
             for (int k = 0; k < Kinds; k++) Interlocked.Exchange(ref runs[k], 0);
+        }
+
+        public const int TownTries = Kinds, TownSpots = Kinds + 1, RowDraws = Kinds + 2, TunnelTries = Kinds + 3, TrailMineTargets = Kinds + 4, BridgeTries = Kinds + 5, DungeonTries = Kinds + 6;
+        public const int StreetRaster = Kinds + 7, StreetArrivals = Kinds + 8, StreetTries = Kinds + 9, QuarterStreets = Kinds + 10, TownQuarters = Kinds + 11, LimitKinds = 12;
+        public const int TownScored = Kinds + 12, TownLaid = Kinds + 13, RoadSearches = Kinds + 14, RoadCells = Kinds + 15, MineHeads = Kinds + 16, MineSearches = Kinds + 17, DungeonDraws = Kinds + 18, DungeonRooms = Kinds + 19;
+        public const int CaveEmits = Kinds + 20, CaveScanned = Kinds + 21, CaveKept = Kinds + 22, CaveTicks = Kinds + 23, FindEmits = Kinds + 24, FindScanned = Kinds + 25, FindKept = Kinds + 26, FindTicks = Kinds + 27;
+        public const int CenoteEmits = Kinds + 28, CenoteScanned = Kinds + 29, CenoteKept = Kinds + 30, CenoteTicks = Kinds + 31, PlaceTicks = Kinds + 32, PackTicks = Kinds + 33, EdgeTicks = Kinds + 34;
+        public const int EdgeBuilds = Kinds + 35, PlanWaitTicks = Kinds + 36, StairTicks = Kinds + 37, StepTicks = Kinds + 38, BridgeTicks = Kinds + 39, FootTicks = Kinds + 40, SiteWaitTicks = Kinds + 41, LongestTicks = Kinds + 42, BakeKinds = Kinds + 43;
+
+        public static readonly string[] BakeNames = { "town-tries", "town-spots", "row-draws", "tunnel-tries", "trail-mine-targets", "bridge-tries", "dungeon-tries", "street-raster", "street-arrivals", "street-tries", "quarter-streets", "town-quarters", "town-scored", "town-laid", "road-searches", "road-cells", "mine-heads", "mine-searches", "dungeon-draws", "dungeon-rooms", "cave-emits", "cave-scanned", "cave-kept", "cave-ticks", "find-emits", "find-scanned", "find-kept", "find-ticks", "cenote-emits", "cenote-scanned", "cenote-kept", "cenote-ticks", "place-ticks", "pack-ticks", "edge-works-ticks", "edge-works-builds", "plan-wait-ticks", "stair-plan-ticks", "step-plan-ticks", "bridge-plan-ticks", "foot-plan-ticks", "site-wait-ticks", "place-longest-ticks" };
+
+        public abstract class Parts
+        {
+            public readonly long[] Counts;
+
+            protected Parts(int more) { Counts = new long[BakeKinds + more]; }
+
+            public abstract void Enter(string part, long level);
+
+            public abstract void Leave(string part, long level);
+
+            public abstract void Stage(string name);
+        }
+
+        static readonly AsyncLocal<Parts> parts = new AsyncLocal<Parts>();
+        [ThreadStatic] static long[] began;
+
+        public static void Watch(Parts by)
+        {
+            parts.Value = by;
+            scope.Value = by?.Counts;
+        }
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Enter(string part) => parts.Value?.Enter(part, 0);
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Enter(string part, long level) => parts.Value?.Enter(part, level);
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Leave(string part) => parts.Value?.Leave(part, 0);
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Leave(string part, long level) => parts.Value?.Leave(part, level);
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Add(int kind, bool hit)
+        {
+            if (hit) Add(kind, 1);
+        }
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Begin(int kind)
+        {
+            var mine = scope.Value;
+            if (mine == null || kind >= mine.Length) return;
+            if (began == null || began.Length < mine.Length) Array.Resize(ref began, mine.Length);
+            began[kind] = Stopwatch.GetTimestamp();
+        }
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void End(int kind)
+        {
+            var mine = scope.Value;
+            if (mine != null && began != null && kind < mine.Length && kind < began.Length) Interlocked.Add(ref mine[kind], Stopwatch.GetTimestamp() - began[kind]);
+        }
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void End(int kind, int longest)
+        {
+            var mine = scope.Value;
+            if (mine == null || began == null || kind >= mine.Length || kind >= began.Length) return;
+            long took = Stopwatch.GetTimestamp() - began[kind], seen;
+            Interlocked.Add(ref mine[kind], took);
+            while (took > (seen = Interlocked.Read(ref mine[longest])) && Interlocked.CompareExchange(ref mine[longest], took, seen) != seen) { }
+        }
+
+        [Conditional("STABBY_COUNTERS")]
+        public static void Staged(ref Action<string> stage)
+        {
+            var by = parts.Value;
+            if (by == null) return;
+            var inner = stage;
+            stage = name =>
+            {
+                by.Stage(name);
+                inner?.Invoke(name);
+            };
         }
     }
 }

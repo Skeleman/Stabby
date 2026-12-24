@@ -43,13 +43,16 @@ namespace Stabby.World
         {
             var segs = Roads();
             if (stairBins != null) return;
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
             lock (roadLock)
             {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
                 if (stairBins != null) return;
+                Fallbacks.Begin(Fallbacks.StairTicks);
                 var treads = new List<ObjectInstance>[across * across];
                 var walls = new List<ObjectInstance>[across * across];
                 int d = StairDef(), wall = PadWorkDef();
-                float span = WorldChunks.Size * cm;
+                float span = ChunkMeters;
                 void Put(List<ObjectInstance>[] lists, ObjectInstance o)
                 {
                     if (o.X < 0 || o.Z < 0 || o.X >= worldM || o.Z >= worldM) return;
@@ -68,6 +71,7 @@ namespace Stabby.World
                 }
                 stairWallBins = wallBins;
                 stairBins = treadBins;
+                Fallbacks.End(Fallbacks.StairTicks);
             }
         }
 

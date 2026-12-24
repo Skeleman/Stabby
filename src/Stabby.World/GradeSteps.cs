@@ -43,13 +43,16 @@ namespace Stabby.World
         {
             var segs = Roads();
             if (stepBins != null) return;
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
             lock (roadLock)
             {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
                 if (stepBins != null) return;
+                Fallbacks.Begin(Fallbacks.StepTicks);
                 GenerationOnly.Ran("ObjectField.BuildGradeSteps");
                 var lists = new List<ObjectInstance>[across * across];
                 int d = GradeStepDef();
-                float span = WorldChunks.Size * cm;
+                float span = ChunkMeters;
                 if (d >= 0)
                 {
                     landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape));
@@ -75,6 +78,7 @@ namespace Stabby.World
                 var bins = new ObjectInstance[across * across][];
                 for (int c = 0; c < lists.Length; c++) if (lists[c] != null) bins[c] = lists[c].ToArray();
                 stepBins = bins;
+                Fallbacks.End(Fallbacks.StepTicks);
             }
         }
 

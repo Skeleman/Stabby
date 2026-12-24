@@ -221,12 +221,13 @@ namespace Stabby.World
             lock (townLock)
             {
                 if (townPlans != null) return townPlans;
+                Fallbacks.Enter("towns");
                 var plans = new List<TownPlan>();
-                var byChunk = new Dictionary<int, List<ObjectInstance>>();
-                float span = WorldChunks.Size * cm;
                 if (lib.Towns.Count > 0)
                 {
+                    Fallbacks.Enter("towns/landmarks");
                     var marks = LandmarkTowns();
+                    Fallbacks.Leave("towns/landmarks", marks.Count);
                     ulong root = Rng.Stream(w.Config.Seed, "towns").NextU64(), laneRoot = Rng.Stream(w.Config.Seed, "town-lanes").NextU64();
                     var hub = new int[marks.Count];
                     var order = new List<(int q, int k)>();
@@ -249,30 +250,49 @@ namespace Stabby.World
                     foreach (var (_, k) in order)
                     {
                         TownPlan Sited(float slope) => PlanTown(k, marks[k].X * cm, marks[k].Y * cm, hub[k], marks.Count, tiers, used, new Rng(Rng.Mix(root ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), new Rng(Rng.Mix(laneRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL))), plans, slope);
+                        Fallbacks.Enter("towns/site");
                         float slope = TerraceSlope(k);
                         var plan = Sited(slope);
                         if (plan == null && slope > 0f) plan = Sited(0f);
+                        Fallbacks.Leave("towns/site");
                         if (plan == null) continue;
                         EmptyQuarters(plan);
                         SiteQuality(plan.X, plan.Z, hub[k], out plan.Resource, out plan.MineX, out plan.MineZ);
+                        Fallbacks.Enter("towns/districts");
                         TownDistricts(plan);
+                        Fallbacks.Leave("towns/districts");
+                        Fallbacks.Enter("towns/works");
                         TownWorks(plan, plans);
+                        Fallbacks.Leave("towns/works");
+                        Fallbacks.Enter("towns/gardens");
                         TownGardens(plan);
+                        Fallbacks.Leave("towns/gardens");
+                        Fallbacks.Enter("towns/anchors");
                         TownAnchors.Assign(plan, lib);
+                        Fallbacks.Leave("towns/anchors");
                         plans.Add(plan);
-                        foreach (var o in Concat(plan.Members, plan.Works))
-                        {
-                            int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
-                            if (!byChunk.TryGetValue(c, out var bin)) byChunk[c] = bin = new List<ObjectInstance>();
-                            bin.Add(o);
-                        }
                     }
                 }
-                townChunks = byChunk;
                 RankPeoples(plans);
                 plans.Sort((a, b) => a.Landmark.CompareTo(b.Landmark));
+                townChunks = BinTowns(plans);
+                Fallbacks.Leave("towns", plans.Count);
                 return townPlans = plans.ToArray();
             }
+        }
+
+        Dictionary<int, List<ObjectInstance>> BinTowns(IReadOnlyList<TownPlan> plans)
+        {
+            float span = ChunkMeters;
+            var byChunk = new Dictionary<int, List<ObjectInstance>>();
+            foreach (var p in plans)
+                foreach (var o in Concat(p.Members, p.Works))
+                {
+                    int c = Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span));
+                    if (!byChunk.TryGetValue(c, out var bin)) byChunk[c] = bin = new List<ObjectInstance>();
+                    bin.Add(o);
+                }
+            return byChunk;
         }
 
         public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadClearM = 0.2f, PadProbeM = 0.25f;
@@ -549,6 +569,7 @@ namespace Stabby.World
                     float score = TownScore(t, at[k].x, at[k].z, radius, placed, slope);
                     if (score < float.MaxValue) spots.Add((k >= offsets.Count ? score - WellPullM : score, k));
                 }
+                Fallbacks.Add(Fallbacks.TownScored, at.Count);
                 spots.Sort((a, b) => a.score != b.score ? a.score.CompareTo(b.score) : a.k.CompareTo(b.k));
                 TownPlan best = null;
                 int tried = 0;
@@ -567,6 +588,9 @@ namespace Stabby.World
                     if (plan == null) continue;
                     if (Fits(plan) && Fits(Settle(plan))) best = plan;
                 }
+                Fallbacks.Add(Fallbacks.TownLaid, tried);
+                Fallbacks.Add(Fallbacks.TownSpots, best == null && tried >= TownSpots);
+                Fallbacks.Add(Fallbacks.TownTries, best == null && tried < TownSpots);
                 if (best == null) continue;
                 float px = best.X, pz = best.Z;
                 best = Rowed(best, draw => { var rows = LayTown(ti, t, landmark, layout, px, pz, radius, hub, rng, lanes, draw); return rows != null && Fits(rows) ? Settle(rows) : rows; }, Fits);
@@ -1767,9 +1791,10 @@ namespace Stabby.World
             int b = w.Biome[Cell(z) * n + Cell(x)];
             if (b < 0 || !t.Biomes.Contains(w.BiomeIds[b])) return float.MaxValue;
             if (detail.DuneNear(x - radius, z - radius, x + radius, z + radius)) return float.MaxValue;
-            if (Volcanoes.Near(w.Sketch, x, z) < radius) return float.MaxValue;
-            if (w.Sketch != null)
-                foreach (var m in w.Sketch.Moraines)
+            if (Volcanoes.Near(Cones, x, z) < radius) return float.MaxValue;
+            var moraines = MoraineShapes;
+            if (moraines != null)
+                foreach (var m in moraines)
                     if (Glacial.CrestGap(m, x, z) < radius + m.W) return float.MaxValue;
             float y0 = GroundAt(detail, cm, x, z), lo = y0, hi = y0;
             for (int ring = 1; ring <= 2; ring++)

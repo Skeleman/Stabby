@@ -120,7 +120,7 @@ namespace Stabby.World
             int i = y * n + x;
             if (!Biomes.In(desert, w.Biome[i]) || w.Sea[i] || h[i] <= 1f) return true;
             if (w.Water != null && w.Water.Lake(i) >= 0) return true;
-            if (pieces != null && pieces.Has(i)) return true;
+            if (pieces != null && pieces.Has(NodeLayout.Nearest(n, w.Config.ReferenceStride, i))) return true;
             for (int k = 0; k < 8; k++)
             {
                 int j = (y + Grid.DY[k]) * n + x + Grid.DX[k];

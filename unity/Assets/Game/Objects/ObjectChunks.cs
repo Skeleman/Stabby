@@ -13,7 +13,7 @@ namespace Stabby.Game
     public struct ContactStamp
     {
         public float X, Z, R;
-        public byte Built, Channel;
+        public byte Channel;
         public ulong Id;
     }
 
@@ -115,13 +115,12 @@ namespace Stabby.Game
             {
                 columns.Clear();
                 field.ContactsOf(o, columns);
-                bool built = field.Library.Objects[o.Def].Kind == ObjectLibrary.Structure;
                 float foot = ObjectField.StampFoot(field.Library, o);
                 foreach (var c in columns)
                 {
                     int sides = ObjectField.StampSides(field.Library, o, c);
                     if ((sides & ObjectField.StampFloor) != 0)
-                        chunk.Stamps.Add(new ContactStamp { X = c.X, Z = c.Z, R = Math.Max(c.R, foot), Built = (byte)(built ? 1 : 0), Channel = (byte)ObjectField.StampChannel(field.Library, o, c), Id = o.Id });
+                        chunk.Stamps.Add(new ContactStamp { X = c.X, Z = c.Z, R = Math.Max(c.R, foot), Channel = (byte)ObjectField.StampChannel(field.Library, o, c), Id = o.Id });
                     if ((sides & ObjectField.StampCeiling) != 0)
                         chunk.Stamps.Add(new ContactStamp { X = c.X, Z = c.Z, R = c.R, Channel = 3, Id = o.Id });
                 }
@@ -189,7 +188,7 @@ namespace Stabby.Game
                     {
                         var st = c.Stamps[s];
                         if (Gone.Contains(st.Id)) continue;
-                        Stamp(st.X, st.Z, st.R, st.Built != 0, st.Channel);
+                        Stamp(st.X, st.Z, st.R, st.Channel);
                         count++;
                     }
                     for (int s = 0; s < c.Rings.Length; s++)
@@ -201,11 +200,11 @@ namespace Stabby.Game
             Columns.Value = count;
         }
 
-        void Stamp(float x, float z, float r, bool built, int channel)
+        void Stamp(float x, float z, float r, int channel)
         {
             double x0 = Window.X0, z0 = Window.Z0, texelM = Window.TexelM, xd = x, zd = z, rd = r;
-            float pad = built ? (float)math.clamp(0.25 + (double)0.35f * rd, 0.25, (double)0.9f) : (float)math.clamp((double)0.12f + (double)0.12f * rd, (double)0.12f, (double)0.35f);
-            float outer = (float)(rd + pad), soft = (float)(pad + (built ? (double)0.3f : 0.25) * rd);
+            float pad = (float)math.min(math.min((double)0.12f + rd, 0.25 + (double)0.35f * rd), (double)0.9f);
+            float outer = (float)(rd + pad), soft = (float)(pad + (double)0.3f * rd);
             int ia = math.max(0, (int)((xd - outer - x0) / texelM)), ib = math.min(Res - 1, (int)((xd + outer - x0) / texelM) + 1);
             int ja = math.max(0, (int)((zd - outer - z0) / texelM)), jb = math.min(Res - 1, (int)((zd + outer - z0) / texelM) + 1);
             for (int j = ja; j <= jb; j++)

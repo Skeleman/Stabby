@@ -43,6 +43,7 @@ public class ShoreDriftTests
         var sea = new bool[n * n]; var h = new float[n * n];
         for (int i = 0; i < n * n; i++) { sea[i] = i % n >= shore; h[i] = sea[i] ? -1f : Erosion.MinLandHeight + 0.2f * (shore - 1 - i % n); }
         MergedChecks.Step("CreepLeavesTheShoreAboveTheLeastLandHeight", () => CreepLeavesTheShoreAboveTheLeastLandHeight(c, sea, (float[])h.Clone()));
+        MergedChecks.Step("AShelfAtRestIsNoTerraceAndAFlatOneIs", () => AShelfAtRestIsNoTerraceAndAFlatOneIs(c, sea, h));
         MergedChecks.Step("WavesWearASeaFloorWithoutRipples", () => WavesWearASeaFloorWithoutRipples(c, sea, h));
     }
 
@@ -60,6 +61,21 @@ public class ShoreDriftTests
         for (int step = 0; step < 6; step++) gone += new Regolith(c, null, sea).Creep(h, soil, rate);
         Assert.True(h.Sum() < before && gone > 0, "nothing crept");
         Assert.True(h.Where((v, i) => !sea[i]).Min() >= Erosion.MinLandHeight - 1e-4f, $"land at {h.Where((v, i) => !sea[i]).Min()} m");
+    }
+
+    static void AShelfAtRestIsNoTerraceAndAFlatOneIs(WorldConfig c, bool[] sea, float[] flat)
+    {
+        int n = c.Size;
+        var off = Erosion.Offshore(n, sea);
+        List<string> Faults(Func<int, float> height)
+        {
+            var w = new GeneratedWorld { Config = c, Sketch = new WorldSketch { Beach = Enumerable.Repeat(1f, n * n).ToArray() }, Sea = CellBits.Of(n * n, i => sea[i]), Height = Enumerable.Range(0, n * n).Select(height).ToArray() };
+            var e = new List<string>();
+            WorldChecks.CheckBeachTerrace(w, off, e);
+            return e;
+        }
+        Assert.Empty(Faults(i => sea[i] ? Erosion.WaveBase(c, off[i] * c.CellMeters) : flat[i]));
+        Assert.Matches(@"^beach seabed sits on the -1 m terrace at (\d+) of \1 near-shore cells$", Assert.Single(Faults(i => flat[i])));
     }
 
     static void WavesWearASeaFloorWithoutRipples(WorldConfig c, bool[] sea, float[] h)

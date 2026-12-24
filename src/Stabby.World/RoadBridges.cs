@@ -66,9 +66,9 @@ namespace Stabby.World
         bool BridgeOk(int a, int b)
         {
             bridgeSeen ??= new Dictionary<long, bool>();
-            long key = (long)a * n * n + b;
+            long key = (long)a * rn * rn + b;
             if (bridgeSeen.TryGetValue(key, out bool ok)) return ok;
-            ok = BridgeFault(a % n * cm, a / n * cm, b % n * cm, b / n * cm, out _, out _, out _, true) == null;
+            ok = BridgeFault(a % rn * rcm, a / rn * rcm, b % rn * rcm, b / rn * rcm, out _, out _, out _, true) == null;
             bridgeSeen[key] = ok;
             return ok;
         }
@@ -78,20 +78,20 @@ namespace Stabby.World
             for (int k = 1; k <= BridgeLookCells; k++)
             {
                 int x = cx + k * dx, z = cz + k * dz;
-                if (x < 0 || z < 0 || x >= n || z >= n) return false;
-                if (WideRiver(z * n + x)) return true;
+                if (x < 0 || z < 0 || x >= rn || z >= rn) return false;
+                if (WideRiver(z * rn + x)) return true;
             }
             return false;
         }
 
         bool WideRiver(int i)
         {
-            int gx = i % n, gz = i / n;
-            foreach (int p in Rivers.Near(gx * cm, gz * cm, cm + BridgeSeekM))
+            int gx = i % rn, gz = i / rn;
+            foreach (int p in Rivers.Near(gx * rcm, gz * rcm, rcm + BridgeSeekM))
             {
                 if (Rivers.Half[p] <= FordHalfM) continue;
                 var b = Rivers.Box(p, Rivers.BankPad(p) + BridgeSeekM);
-                if (Math.Floor(b.X0 / cm) <= gx && Math.Ceiling(b.X1 / cm) >= gx && Math.Floor(b.Z0 / cm) <= gz && Math.Ceiling(b.Z1 / cm) >= gz) return true;
+                if (Math.Floor(b.X0 / rcm) <= gx && Math.Ceiling(b.X1 / rcm) >= gx && Math.Floor(b.Z0 / rcm) <= gz && Math.Ceiling(b.Z1 / rcm) >= gz) return true;
             }
             return false;
         }
@@ -153,7 +153,7 @@ namespace Stabby.World
             if (BridgeDef() < 0) return "has no bridge kind";
             float dx = x1 - x0, dz = z1 - z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
             if (len > lib.Roads.SpanM) return "spans too far";
-            if (len < cm) return "is too short";
+            if (len < rcm) return "is too short";
             if (OverWork(x0, z0, x1, z1, len)) return "passes over a town work";
             string a = Abutment(x0, z0, out h0);
             if (a != null) return "abutment " + a;
@@ -177,7 +177,7 @@ namespace Stabby.World
             }
             if (!wet) return "spans no water";
             if (need > most) return "cannot clear the water";
-            int steps = Math.Max(1, (int)Math.Ceiling(len / cm));
+            int steps = Math.Max(1, (int)Math.Ceiling(len / rcm));
             if (quick)
                 for (int k = 0; k < steps; k++)
                 {
@@ -322,13 +322,16 @@ namespace Stabby.World
             var segs = Roads();
             var found = bridgeBins;
             if (found != null) return found;
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
             lock (roadLock)
             {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
                 if (bridgeBins != null) return bridgeBins;
+                Fallbacks.Begin(Fallbacks.BridgeTicks);
                 var bins = new ObjectInstance[across * across][];
                 int d = BridgeDef();
                 var def = lib.Objects[d];
-                float span = WorldChunks.Size * cm, size = def.Placement.SizeMinM;
+                float span = ChunkMeters, size = def.Placement.SizeMinM;
                 var rng = Rng.Stream(w.Config.Seed, "road-bridges");
                 var lists = new List<ObjectInstance>[across * across];
                 int site = 0;
@@ -359,6 +362,7 @@ namespace Stabby.World
                 }
                 for (int c = 0; c < lists.Length; c++) if (lists[c] != null) bins[c] = lists[c].ToArray();
                 bridgeBins = bins;
+                Fallbacks.End(Fallbacks.BridgeTicks);
                 return bins;
             }
         }

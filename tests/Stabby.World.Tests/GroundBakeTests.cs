@@ -17,6 +17,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
     {
         var p = HillTownByBogs().Place;
         var g = GroundBake.Run(p.W, 77, true, out var detail, 1, SpawnX(p.W), SpawnX(p.W));
+        g.View.Key = 78;
         return (p, g, detail, WorldFile.Write(p.W, 9, 5, g));
     });
 
@@ -48,13 +49,19 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             w.SketchOnDemand(true);
             var g = w.Bake.Ground;
             var detail = new TerrainDetail(w, g.Detail);
+            var view = ViewBake.Held(g.View, 78);
+            var water = new TileAtlas(w.Config.Size, w.Config.CellMeters, view.WaterTable);
+            ViewBake.Beach(water, view.Water, out _);
+            ViewBake.Bare(water, view.Water, w.Height, g.Detail.Bare, out _);
+            SurfaceDetail.GroundIds(w, g.Edits, 3);
+            SurfaceDetail.RockTones(g.Detail.RockBlocks, w.Config.Size, materials, out _);
             w.Shed();
             var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);
-            field.LiquidPools();
+            CreaturePlan.Pools(g.Pools, g.Brooks);
             field.TownPlans();
             field.Roads();
             field.Discoveries();
-            int a = WorldChunks.Across(w.Config.Size);
+            int a = field.ChunksAcross;
             for (int k = 0; k < a * a; k++)
                 foreach (var o in field.Chunk(k % a, k / a))
                 {
@@ -85,6 +92,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(WaterQuery.BeachGrid(loaded), beach);
         loaded.Shore = shore;
         Assert.Equal(g.Write(), back.Write());
+        Assert.NotEmpty(g.Pools);
+        Assert.Equal(g.Pools, back.Pools);
         Assert.Equal(p.Edits.Length, back.Edits.Length);
         Assert.Equal(p.Roads, back.Roads);
         Assert.Equal(g.Field.Plans.Length, back.Field.Plans.Length);
@@ -96,12 +105,43 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(g.Field.Plans[t].PlotDistricts, back.Field.Plans[t].PlotDistricts);
         }
         var stored = new TerrainDetail(loaded, back.Detail);
-        for (int i = 0; i < p.W.Height.Length; i++)
-        {
-            Assert.Equal(detail.Cells.Amp(i), stored.Cells.Amp(i));
-            Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
-        }
+        Assert.Equal(detail.Cells.AmpCount, stored.Cells.AmpCount);
+        for (int i = 0; i < detail.Cells.AmpCount; i++) Assert.Equal(detail.Cells.Amp(i), stored.Cells.Amp(i));
+        for (int i = 0; i < p.W.Height.Length; i++) Assert.Equal(detail.Cells.Offset(i), stored.Cells.Offset(i));
         Assert.Equal(detail.Cells.PieceCount, stored.Cells.PieceCount);
+        (loaded.Objects, loaded.Sea) = (p.W.Objects, p.W.Sea);
+        Assert.Same(back.View, ViewBake.Held(back.View, 78));
+        Assert.Same(back.View, ViewBake.Held(back.View, null));
+        Assert.Null(ViewBake.Held(back.View, 79));
+        var again = back.View;
+        var counts = Fallbacks.Measure(() => again = ViewBake.Rebuilt(loaded, stored, back.Edits));
+        Assert.Equal(1, counts[Fallbacks.ViewRebuilt]);
+        Assert.Null(again.Field);
+        foreach (var f in typeof(ViewBake).GetFields().Where(f => f.FieldType.IsArray))
+        {
+            Assert.True(f.GetValue(back.View) is Array { Length: > 0 }, $"{f.Name} is not stored");
+            if (f.GetValue(again) is { } rebuilt) Assert.Equal(rebuilt, f.GetValue(back.View));
+        }
+        int n = loaded.Config.Size;
+        var level = WaterQuery.LevelGrid(loaded);
+        var water = new TileAtlas(n, loaded.Config.CellMeters, back.View.WaterTable);
+        foreach (var bare in new[] { back.Detail.Bare, null, Enumerable.Range(0, n * n).Select(i => (byte)(i / n < n / 2 ? 255 : i % n < n / 2 ? 128 : i)).ToArray() })
+        {
+            byte Shown(int i) => level[i] > loaded.Height[i] ? (byte)0 : bare?[i] ?? 255;
+            Assert.Contains(Enumerable.Range(0, n * n), i => Shown(i) != (bare?[i] ?? 255));
+            var cover = new TileAtlas(n, loaded.Config.CellMeters, i => Shown(i) switch { 255 => 0, 0 => -1, _ => 1 });
+            var shown = new byte[cover.Side * cover.Side];
+            cover.Fill((at, i) => shown[at] = Shown(i));
+            Assert.Equal(cover.Table, ViewBake.Bare(water, back.View.Water, loaded.Height, bare, out var held).Table);
+            Assert.Equal(shown, held);
+        }
+        int res = ViewBake.FieldRes(loaded.Config.Size);
+        float tc = ViewBake.FieldCells(loaded.Config.Size);
+        var (field, want) = (new float[res * res], new float[res * res]);
+        Workers.For(0, res * res, i => (field[i], want[i]) = (ViewBake.FieldHeight(stored.Cells, i % res, i / res, tc, false), ViewBake.FieldHeight(stored.Cells, i % res, i / res, tc, true)));
+        Assert.False(want.AsSpan().SequenceEqual(field));
+        ViewBake.FieldTiles(loaded.Config, back.View.FieldTable).Fill((at, i) => field[i] = back.View.Field[at]);
+        Assert.True(want.AsSpan().SequenceEqual(field), "field heights read from the bake differ from the sampled ones");
     }
 
     [Fact]
@@ -110,8 +150,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var (p, g, detail, _) = Baked.Value;
         var w = p.W;
         var fresh = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries);
-        var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
-        int a = WorldChunks.Across(w.Config.Size);
+        var adopted = new ObjectField(w, detail, new EditGrid(g.Edits, w.Config.Size * w.Config.CellMeters), w.Objects, g.Discoveries, PartShapes.Of(w.Objects)).Adopt(g.Field);
+        int a = fresh.ChunksAcross;
         for (int k = 0; k < a * a; k++)
         {
             var (want, got) = (fresh.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a));
@@ -155,7 +195,6 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var (p, g, detail, _) = Baked.Value;
         var w = p.W;
         int k = Array.FindIndex(g.Field.PlacedRaw, r => r > 0);
-        int a = WorldChunks.Across(w.Config.Size);
         var bad = (byte[])g.Field.PlacedPack.Clone();
         bad[(g.Field.PlacedAt[k] + g.Field.PlacedAt[k + 1]) / 2] ^= 0x5a;
         var f = g.Field;
@@ -167,12 +206,13 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         };
         var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(corrupt);
         var packed = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(g.Field);
+        int a = packed.ChunksAcross;
         Near(packed.Chunk(k % a, k / a), adopted.Chunk(k % a, k / a), adopted.ChunkMeters);
         Assert.Equal(0, packed.ChunkComputes);
         Assert.Equal(1, adopted.ChunkComputes);
     }
 
-    static float SpawnX(GeneratedWorld w) => 0.5f * WorldChunks.Size * w.Config.CellMeters;
+    static float SpawnX(GeneratedWorld w) => 0.5f * w.Config.ObjectTile * w.Config.CellMeters;
 
     static void Near(ObjectInstance[] want, ObjectInstance[] got, float span)
     {
@@ -224,6 +264,7 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             foreach (var f in Fields(t)) Walk(f.FieldType);
         }
         Walk(typeof(GroundBake));
+        Walk(typeof(PartShape));
         Assert.Empty(padded);
     }
 }

@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.InteropServices;
 using Stabby.World;
 using Xunit;
 
@@ -30,7 +31,7 @@ public class NoiseTexturesTests
     [Fact]
     public void HalfChainHoldsEveryMip()
     {
-        var h = NoiseTextures.GradientHalf();
+        var h = MemoryMarshal.Cast<uint, ushort>(SurfaceTextures.Compute(SurfaceTextures.Noise()[0]));
         Assert.Equal(NoiseTextures.MipOffset(NoiseTextures.Mips), h.Length);
         var f = NoiseTextures.Gradient();
         for (int i = 0; i < 4096; i += 7) Assert.True(Math.Abs(NoiseTextures.FromHalf(h[i]) - f[i]) < 2e-3f * Math.Max(1, Math.Abs(f[i])));

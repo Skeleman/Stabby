@@ -66,6 +66,8 @@ namespace Stabby.World
             return d;
         }
 
+        public static float WaveBase(WorldConfig c, float metres) => -1f - c.WaveBaseM * (1 - (float)FMath.Exp(-metres / c.WaveBaseMeters));
+
         static float Seabed(WorldConfig c, float d, float uplift)
         {
             float shelf = c.ShelfMeters;

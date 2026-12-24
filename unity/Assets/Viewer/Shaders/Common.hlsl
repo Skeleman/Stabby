@@ -3,6 +3,7 @@
 
 static const float3 Luma = float3(0.2126, 0.7152, 0.0722);
 static const float2x2 Turn = float2x2(0.8, -0.6, 0.6, 0.8);
+static const float3 NoonSun = float3(-0.50652, 0.61566, 0.60365);
 float4 _StabbyEye;
 
 float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
@@ -15,6 +16,12 @@ float Bayer(float2 p)
 }
 
 float ScreenPx(float size, float dist, float focal) { return size / max(dist, 0.01) * focal; }
+
+float3 FadeCode(float y)
+{
+    float c = floor(0.5 * y), k = floor(c / 16);
+    return float3(y - 2 * c, k, (c - 16 * k) / 15);
+}
 
 float4 _StabbySky, _StabbyGround;
 

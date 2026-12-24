@@ -128,24 +128,13 @@ namespace Stabby.World
             if (inside && LakeHeight(w, ix, iz) != float.MinValue)
             {
                 float u = fx + 0.5f - ix, v = fz + 0.5f - iz;
-                Corner(ix, iz, out float h00, out float s00, out int l00);
-                Corner(ix + 1, iz, out float h10, out float s10, out _);
-                Corner(ix, iz + 1, out float h01, out float s01, out _);
-                Corner(ix + 1, iz + 1, out float h11, out float s11, out _);
+                var lakes = new WorldLakes(w);
+                LakeCorner c00 = LakeSheet.Corner(lakes, ix, iz), c10 = LakeSheet.Corner(lakes, ix + 1, iz), c01 = LakeSheet.Corner(lakes, ix, iz + 1), c11 = LakeSheet.Corner(lakes, ix + 1, iz + 1);
                 s.Kind = Lake;
-                s.Liquid = Math.Max(l00, 0);
-                if (LakeSwell(w, ix, iz) > 0)
-                {
-                    s.Surface = Bilinear(h00, h10, h01, h11, u, v);
-                    factor = Bilinear(s00, s10, s01, s11, u, v);
-                    spacing = cm / LakeSwellSplit;
-                }
-                else
-                {
-                    s.Surface = u + v <= 1 ? h00 + u * (h10 - h00) + v * (h01 - h00) : h11 + (1 - u) * (h01 - h11) + (1 - v) * (h10 - h11);
-                    factor = 0;
-                    spacing = 0;
-                }
+                s.Liquid = Math.Max(c00.Liquid, 0);
+                s.Surface = Bilinear(c00.Height, c10.Height, c01.Height, c11.Height, u, v);
+                factor = Bilinear(c00.Swell, c10.Swell, c01.Swell, c11.Swell, u, v);
+                spacing = cm / LakeSwellSplit;
             }
             else if (!inside || w.Sea[iz * n + ix])
             {
@@ -171,28 +160,6 @@ namespace Stabby.World
             s.Surface += s.Swell;
             s.Depth += s.Swell;
             return s;
-        }
-
-        void Corner(int X, int Y, out float height, out float swell, out int liquid)
-        {
-            int n = w.Config.Size, count = 0;
-            float h = 0;
-            swell = 1;
-            liquid = -1;
-            for (int j = Y - 1; j <= Y; j++)
-                for (int i = X - 1; i <= X; i++)
-                {
-                    if (i < 0 || j < 0 || i >= n || j >= n) { swell = 0; continue; }
-                    float ch = LakeHeight(w, i, j);
-                    swell = Math.Min(swell, ch == float.MinValue ? 0 : LakeSwell(w, i, j));
-                    if (ch == float.MinValue) continue;
-                    int id = LakeAt(w, i, j);
-                    if (id < 0) continue;
-                    h += ch;
-                    count++;
-                    if (liquid < 0) liquid = w.Water.Lakes[id].Liquid;
-                }
-            height = h / Math.Max(count, 1);
         }
 
         WaterSample RiverAt(int r, int k, float x, float z)
@@ -304,7 +271,7 @@ namespace Stabby.World
                 int k = 0;
                 while (k < r.Cells.Count - 1 && !w.Sea[r.Cells[k]]) k++;
                 if (k == 0) continue;
-                int j = Math.Max(0, k - PlumeDirCells), u = k - 1;
+                int j = Math.Max(0, k - PlumeDirCells * w.Config.ReferenceStride), u = k - 1;
                 float dx = (r.X[k] - r.X[j]) * cm, dz = (r.Y[k] - r.Y[j]) * cm, len = Len(dx, dz);
                 if (len < 1e-3f) continue;
                 float slope = Math.Max(0, r.Surface[j] - r.Surface[k]) / len;
@@ -357,43 +324,15 @@ namespace Stabby.World
 
         public static int LakeOf(Hydrology hy, int i) => hy.Lake(i) >= 0 ? hy.Lake(i) : hy.Cover(i);
 
-        public static int LakeAt(GeneratedWorld world, int x, int y)
-        {
-            int n = world.Config.Size, id = LakeOf(world.Water, y * n + x);
-            for (int k = 0; k < 8 && id < 0; k++)
-            {
-                int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
-                if (nx >= 0 && ny >= 0 && nx < n && ny < n) id = LakeOf(world.Water, ny * n + nx);
-            }
-            return id;
-        }
+        public static float LakeReferenceCells(WorldConfig c, Lake l) => l.Cells.Count / (float)(c.ReferenceStride * c.ReferenceStride);
 
-        public static float LakeSwell(GeneratedWorld world, int x, int y)
+        public static float LakeSwell(WorldConfig c, Lake l)
         {
-            int id = LakeOf(world.Water, y * world.Config.Size + x);
-            if (id < 0) return 0;
-            int size = world.Water.Lakes[id].Cells.Count;
+            float size = LakeReferenceCells(c, l);
             return size < LakeSwellCells ? 0 : Math.Min(1, (float)Math.Sqrt(size / LakeSwellFullCells));
         }
 
-        public static float LakeHeight(GeneratedWorld world, int x, int y)
-        {
-            int n = world.Config.Size, c = y * n + x;
-            var hy = world.Water;
-            if (world.Sea[c]) return float.MinValue;
-            if (hy.Lake(c) >= 0) return Math.Max(world.Surface(c), world.HeightOf(c)) + LakeLift;
-            int own = LakeOf(hy, c);
-            if (own >= 0) return hy.Lakes[own].Level + LakeLift;
-            float h = float.MinValue;
-            for (int k = 0; k < 8; k++)
-            {
-                int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
-                if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-                int o = ny * n + nx, id = LakeOf(hy, o);
-                if (!world.Sea[o] && id >= 0 && world.HeightOf(c) >= hy.Lakes[id].Level) h = Math.Max(h, hy.Lakes[id].Level + LakeLift);
-            }
-            return h;
-        }
+        public static float LakeHeight(GeneratedWorld world, int x, int y) => LakeSheet.Height(new WorldLakes(world), x, y);
 
         public static float Growth(float aboveWater, float jitter)
         {

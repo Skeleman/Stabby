@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using Stabby.World;
 using Unity.Burst;
@@ -21,7 +22,14 @@ namespace Stabby.Game
     public struct ObjectColor : IComponentData { public float4 Value; }
 
     [MaterialProperty("_Fade")]
-    public struct ObjectFade : IComponentData { public float4 Value; }
+    public struct ObjectFade : IComponentData
+    {
+        public float4 Value;
+
+        public static float Pack(float shadow, float road) => shadow + 2f * road;
+
+        public static float Road(float packed) => math.floor(0.5f * packed);
+    }
 
     [MaterialProperty("_Leaf")]
     public struct ObjectLeaf : IComponentData { public float4 Value; }
@@ -69,7 +77,7 @@ namespace Stabby.Game
         public quaternion Q;
         public float Size, Contact, Ground, Field;
         public ushort Def, Variant;
-        public byte Site;
+        public byte Site, Road;
     }
 
     public struct ObjectDefPart
@@ -82,7 +90,7 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class ObjectViewSystem : SystemBase
     {
-        public const int Lods = MeshBake.Lods, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
+        public const int Lods = MeshBake.Lods, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 6, ImpAtlas = 4096;
         internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2, SiteLevel = 64;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
@@ -102,17 +110,18 @@ namespace Stabby.Game
             public MeshSpan[] Spans;
             public AABB[] Bounds;
             public Vector4[] Centers;
+            public float[] Pixels;
             public int[] Slots;
             public int SlotCount;
-            public ObjectMesh[] Built;
+            public PackedPart[] Parts;
             public MeshPack Pack;
             public readonly ConcurrentQueue<MeshPack> Packs = new ConcurrentQueue<MeshPack>();
 
-            public void Fresh()
+            public void Fresh(int floats, int narrow, int wide)
             {
-                Vertices = new NativeList<float>(1 << 18, Allocator.Persistent);
-                Narrow = new NativeList<ushort>(1 << 16, Allocator.Persistent);
-                Wide = new NativeList<int>(0, Allocator.Persistent);
+                Vertices = new NativeList<float>(floats, Allocator.Persistent);
+                Narrow = new NativeList<ushort>(narrow, Allocator.Persistent);
+                Wide = new NativeList<int>(wide, Allocator.Persistent);
             }
 
             public void DisposeLists()
@@ -136,7 +145,7 @@ namespace Stabby.Game
         {
             public int Chunk;
             public float Base, Ms;
-            public float3 At;
+            public FineEye At;
             public NativeArray<long> Keys;
             public NativeArray<int3> Ranges;
             public NativeArray<ObjectSpawn> Objects;
@@ -153,6 +162,7 @@ namespace Stabby.Game
         }
 
         ObjectField field;
+        BlobAssetReference<GroundData> groundBlob;
         ObjectLibrary lib;
         float cm, worldM, span;
         int across;
@@ -181,14 +191,16 @@ namespace Stabby.Game
         bool[] foliageMesh, shadowMesh, structureMesh;
         NativeArray<float4> colorNative, leafNative;
         NativeArray<bool> shadowNative;
-        Task<LeafAtlas.Pixels> atlasTask;
+        Task<(SurfaceBake.Pixels Pixels, string How)> atlasTask;
         Texture2D atlas;
         RenderTexture impA, impB;
+        int impCols, impCell;
+        float impNeed;
         readonly List<Task<ChunkParts>> chunkTasks = new List<Task<ChunkParts>>();
         NativeArray<bool> collectingChunk;
         NativeArray<float> heldBase, baseReachNative;
         float[] blockedSince;
-        NativeArray<float3> fineAt;
+        NativeArray<FineEye> fineAt;
         NativeList<SortKey> pickBest, pickShrink;
         NativeList<int> unloads;
         JobHandle chunkScan;
@@ -231,9 +243,10 @@ namespace Stabby.Game
         public static int Pending { get; private set; } = 1;
         public static int PendingWhy { get; private set; }
         int why;
-        static float3 readyAt;
-        static int readyFrame = -1;
+        static float3 readyAt, settledAt;
+        static int readyFrame = -1, settledFrame = -1;
         public static bool ReadyAround(float3 p, float within) => readyFrame >= UnityEngine.Time.frameCount - 2 && math.distance(readyAt, p) <= within;
+        public static bool SettledAround(float3 p, float within) => ReadyAround(p, within) && settledFrame >= UnityEngine.Time.frameCount - 2 && math.distance(settledAt, p) <= within;
         public static int LiveEntities { get; private set; }
         public static int LiveInstances { get; private set; }
         public static int LiveObjects => LiveEntities + LiveInstances;
@@ -320,9 +333,10 @@ namespace Stabby.Game
             if (material != null) UnityEngine.Object.Destroy(material);
             if (structureMaterial != null) UnityEngine.Object.Destroy(structureMaterial);
             if (foliageMaterial != null) UnityEngine.Object.Destroy(foliageMaterial);
+            Owned.Release(atlasTask, leaves => leaves.Pixels.Free());
             if (atlas != null) UnityEngine.Object.Destroy(atlas);
-            if (impA != null) { impA.Release(); UnityEngine.Object.Destroy(impA); }
-            if (impB != null) { impB.Release(); UnityEngine.Object.Destroy(impB); }
+            Drop(impA);
+            Drop(impB);
         }
 
         public const float GlowBase = 0.05f, GlowSpan = 0.2f, GlowPatternStep = 0.22f, IceBase = 0.48f, IceSpan = 0.015f, OwnStone = 0.0125f, OwnStoneKeepHue = 0.019f, OwnStoneRust = 0.022f;
@@ -346,13 +360,15 @@ namespace Stabby.Game
         bool Prepare()
         {
             var cols = World.GetExistingSystemManaged<ObjectColumnsSystem>();
-            var map = World.GetExistingSystemManaged<ClientMapSystem>()?.Map;
-            if (cols?.Field == null || map == null) return false;
+            var client = World.GetExistingSystemManaged<ClientMapSystem>();
+            var map = client?.Map;
+            if (cols?.Field == null || map == null || client.Parts == null || !SystemAPI.TryGetSingleton<Ground>(out var ground)) return false;
             field = cols.Field;
+            groundBlob = ground.Blob;
             lib = field.Library;
             cm = map.Config.CellMeters;
             worldM = map.Config.Size * cm;
-            span = WorldChunks.Size * cm;
+            span = field.ChunkMeters;
             across = field.ChunksAcross;
             loaded = new NativeArray<bool>(across * across, Allocator.Persistent);
             chunkObjects = new NativeArray<ObjectSpawn>[across * across];
@@ -361,14 +377,14 @@ namespace Stabby.Game
             chunkLights = new List<Entity>[across * across];
             collectingChunk = new NativeArray<bool>(across * across, Allocator.Persistent);
             heldBase = new NativeArray<float>(across * across, Allocator.Persistent);
-            fineAt = new NativeArray<float3>(across * across, Allocator.Persistent);
+            fineAt = new NativeArray<FineEye>(across * across, Allocator.Persistent);
             pickBest = new NativeList<SortKey>(64, Allocator.Persistent);
             pickShrink = new NativeList<SortKey>(64, Allocator.Persistent);
             unloads = new NativeList<int>(16, Allocator.Persistent);
             blockedSince = new float[across * across];
             blockedFrame = new int[across * across];
             for (int i = 0; i < blockedSince.Length; i++) blockedSince[i] = -1f;
-            float minTile = cm * 0.5f;
+            float minTile = field.SpawnTileLeast;
             int defs = lib.Objects.Count, count = 0;
             meshBase = new int[defs][];
             partBase = new int[defs];
@@ -408,9 +424,7 @@ namespace Stabby.Game
                 rules[d] = kind.Rule();
                 baseReach[d] = field.SpawnReach(d);
                 reach[d] = baseReach[d] * GameSettings.GraphicsScale;
-                float t = span;
-                while (t > reach[d] / 3f && t * 0.5f >= minTile) t *= 0.5f;
-                tile[d] = t;
+                tile[d] = field.SpawnTile(d, reach[d], minTile);
             }
             tileNative = new NativeArray<float>(tile, Allocator.Persistent);
             baseReachNative = new NativeArray<float>(baseReach, Allocator.Persistent);
@@ -437,26 +451,19 @@ namespace Stabby.Game
         {
             var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
             if (lib == null) return false;
-            var shapes = new List<int>();
-            var keys = new List<ulong>();
-            var parts = new List<ObjectPart>();
-            var impostors = new List<bool>();
+            var parts = MeshBake.Parts(lib);
+            var impostors = new List<float>(parts.Count);
             foreach (var def in lib.Objects)
             {
                 var kind = lib.KindOf(def);
-                for (int p = 0; p < def.Parts.Count; p++)
-                    for (int v = 0; v < def.Variants; v++)
-                    {
-                        shapes.Add(def.Parts[p].Shape); parts.Add(def.Parts[p]); keys.Add(ObjectMeshes.Key(def.Id, p, v));
-                        impostors.Add(kind.ImpostorPixels > 0 && ObjectPart.IsFoliage(def.Parts[p].Shape));
-                        anyFoliage |= ObjectPart.IsFoliage(def.Parts[p].Shape);
-                    }
+                foreach (var part in def.Parts)
+                    for (int v = 0; v < def.Variants; v++) impostors.Add(ObjectPart.IsFoliage(part.Shape) ? kind.ImpostorPixels : 0f);
             }
-            meshShapes = shapes;
-            meshSet = new MeshSet { Spans = new MeshSpan[shapes.Count * Stride], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
-            var set = meshSet;
-            meshTask = Workers.Run("object meshes", () => BuildMeshes(set, shapes, parts, keys, impostors));
-            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", () => LeafAtlas.Build());
+            meshShapes = parts.ConvertAll(p => p.part.Shape);
+            anyFoliage = meshShapes.Exists(ObjectPart.IsFoliage);
+            var set = meshSet = new MeshSet { Spans = new MeshSpan[parts.Count * Stride], Bounds = new AABB[parts.Count], Centers = new Vector4[parts.Count], Pixels = new float[parts.Count], Slots = new int[parts.Count] };
+            meshTask = Workers.Run("object meshes", () => BuildMeshes(set, parts, impostors));
+            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", SurfaceBake.ReadLeaves);
             return true;
         }
 
@@ -472,73 +479,53 @@ namespace Stabby.Game
         };
         static readonly int[] Quad = { 0, 1, 2, 0, 2, 3 };
 
-        static int Floats(int uvs) => uvs == 2 ? 16 : 6 + 4 * uvs;
-
         static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
-        static Task<MeshSet> BuildBatch(MeshSet set, List<ObjectPart> parts, List<ulong> keys, int b0, int bn, MeshBake bake) => Workers.Run("object batch", () =>
+        static Task<MeshSet> BuildBatch(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<float> impostors, int from, ulong? code) => Workers.Run("object batch", () =>
         {
-            var built = new ObjectMesh[bn * Lods];
-            var missing = new List<int>();
-            for (int k = 0; k < bn; k++)
-                if (bake != null && bake.TryGet(parts[b0 + k], keys[b0 + k], out var lods)) Array.Copy(lods, 0, built, k * Lods, Lods);
-                else for (int l = 0; l < Lods; l++) missing.Add(k * Lods + l);
-            if (missing.Count > 0)
-                Workers.For(0, missing.Count, GameWorkers.InFlight(GameStatus.WorldReady, GameWorkers.Count <= 7 ? 0.5f : 1f, 0.25f), i => built[missing[i]] = ObjectMeshes.Build(parts[b0 + missing[i] / Lods], keys[b0 + missing[i] / Lods], missing[i] % Lods));
-            var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Built = built };
-            into.Fresh();
+            int most = GameWorkers.InFlight(GameStatus.WorldReady, GameWorkers.Count <= 7 ? 0.5f : 1f, 0.25f);
+            using var bake = Stabby.Viewer.MapFile.OpenMeshBake(code);
+            return Batch(set, MeshBake.Held(bake, parts, most), impostors, from, bake) ?? Batch(set, MeshBake.Held(null, parts, most), impostors, from, null);
+        });
+
+        static MeshSet Batch(MeshSet set, PackedPart[] held, List<float> impostors, int from, MeshBake bake)
+        {
+            int floats = 0, narrow = 0, wide = 0;
+            void Room(int vertices, int uvs, int indices)
+            {
+                floats += vertices * MeshBake.Floats(uvs);
+                if (vertices > 65535) wide += indices;
+                else narrow += indices;
+            }
+            for (int k = 0; k < held.Length; k++)
+            {
+                foreach (var l in held[k].Lods) Room(l.Vertices, l.Uvs, l.Indices);
+                if (impostors[from + k] <= 0) continue;
+                var last = held[k].Lods[Lods - 1];
+                Room(4, 2, Quad.Length);
+                Room(last.Vertices + 4, 2, last.Indices + Quad.Length);
+            }
+            var into = new MeshSet { Spans = set.Spans, Bounds = set.Bounds, Centers = set.Centers, Slots = set.Slots, Parts = held };
+            into.Fresh(floats, narrow, wide);
             try
             {
-                for (int k = b0; k < b0 + bn; k++)
+                for (int k = 0; k < held.Length; k++)
                 {
-                for (int l = 0; l < Lods; l++)
-                {
-                    var m = built[(k - b0) * Lods + l];
-                    int vc = m.VertexCount, at = k * Stride + l;
-                    float[] p = m.Positions, q = m.Normals;
-                    Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity, mid = Vector3.zero;
-                    for (int v = 0; v < vc; v++)
+                    var row = held[k];
+                    for (int l = 0; l < Lods; l++)
                     {
-                        var pv = new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]);
-                        lo = Vector3.Min(lo, pv); hi = Vector3.Max(hi, pv); mid += pv;
+                        var lod = row.Lods[l];
+                        int at = (from + k) * Stride + l;
+                        Begin(into, at, into.Vertices.Length, lod.Vertices, lod.Uvs);
+                        var vertices = Grown(into.Vertices, lod.Vertices * lod.Floats);
+                        var indices = lod.Wide ? Grown(into.Wide, lod.Indices) : Grown(into.Narrow, lod.Indices);
+                        End(into, at);
+                        if (MeshBake.Read(bake, row, l, vertices, indices)) continue;
+                        into.DisposeLists();
+                        return null;
                     }
-                    mid /= Mathf.Max(1, vc);
-                    float outward = 0;
-                    for (int v = 0; v < vc; v++) outward += Vector3.Dot(new Vector3(q[3 * v], q[3 * v + 1], q[3 * v + 2]), new Vector3(p[3 * v], p[3 * v + 1], p[3 * v + 2]) - mid);
-                    var idx = m.Indices;
-                    int uvs = m.Uvs != null ? 2 : m.Tones != null ? 1 : 0;
-                    bool flip = m.Uvs == null && outward < 0;
-                    if (flip) idx = (int[])idx.Clone();
-                    if (flip) for (int t = 0; t < idx.Length; t += 3) (idx[t + 1], idx[t + 2]) = (idx[t + 2], idx[t + 1]);
-                    int f = Floats(uvs), start = into.Vertices.Length;
-                    into.Vertices.ResizeUninitialized(start + vc * f);
-                    var dst = into.Vertices.AsArray();
-                    for (int v = 0; v < vc; v++)
-                    {
-                        int o = start + v * f;
-                        for (int c = 0; c < 3; c++)
-                        {
-                            dst[o + c] = p[3 * v + c];
-                            dst[o + 3 + c] = flip ? -q[3 * v + c] : q[3 * v + c];
-                        }
-                        if (uvs == 2)
-                        {
-                            for (int c = 0; c < 4; c++) { dst[o + 6 + c] = m.Uvs[4 * v + c]; dst[o + 10 + c] = m.Winds[4 * v + c]; }
-                            var pv = m.Pivots;
-                            dst[o + 14] = pv != null ? Halves(pv[4 * v], pv[4 * v + 1]) : Halves(p[3 * v], p[3 * v + 1]);
-                            dst[o + 15] = pv != null ? Halves(pv[4 * v + 2], pv[4 * v + 3]) : Halves(p[3 * v + 2], 1);
-                        }
-                        else if (uvs == 1)
-                        {
-                            for (int c = 0; c < 4; c++) dst[o + 6 + c] = m.Tones[4 * v + c];
-                        }
-                    }
-                    Begin(into, at, start, vc, uvs);
-                    foreach (var i in idx) Push(into, at, i);
-                    End(into, at);
-                    if (l == 0) into.Bounds[k] = new AABB { Center = (lo + hi) * 0.5f, Extents = (hi - lo) * (m.Uvs != null ? 0.56f : 0.5f) };
-                }
-                    into.Slots[k] = -1;
+                    into.Bounds[from + k] = new AABB { Center = new float3(row.X, row.Y, row.Z), Extents = new float3(row.HalfX, row.HalfY, row.HalfZ) * (row.Lods[0].Uvs == 2 ? 1.12f : 1f) };
+                    into.Slots[from + k] = -1;
                 }
             }
             catch
@@ -547,24 +534,29 @@ namespace Stabby.Game
                 throw;
             }
             return into;
-        });
+        }
 
-        static async Task<MeshSet> BuildMeshes(MeshSet set, List<int> shapes, List<ObjectPart> parts, List<ulong> keys, List<bool> impostors)
+        static Span<byte> Grown<T>(NativeList<T> list, int by) where T : unmanaged
+        {
+            int start = list.Length;
+            list.ResizeUninitialized(start + by);
+            return MemoryMarshal.AsBytes(list.AsArray().AsSpan().Slice(start));
+        }
+
+        static async Task<MeshSet> BuildMeshes(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<float> impostors)
         {
             const int batch = 128;
-            int count = shapes.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
+            int count = parts.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
             var pending = new Task<MeshSet>[batches];
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            double waited = 0, loadS = 0;
-            var bake = Stabby.Viewer.MapFile.LoadMeshBake(Stabby.Viewer.MapFile.MeshCodeKey());
-            loadS = clock.Elapsed.TotalSeconds;
-            int baked = bake?.Count ?? 0, rebuilt = 0;
-            var save = new List<(ulong, ObjectMesh[])>(count);
+            double waited = 0;
+            var code = Stabby.Viewer.MapFile.MeshCodeKey();
+            var held = new List<PackedPart>(count);
             void Fill(int from)
             {
                 int ahead = GameWorkers.InFlight(GameStatus.WorldReady, 0.17f, 0.01f);
                 most = Math.Max(most, ahead);
-                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts, keys, next * batch, Math.Min(batch, count - next * batch), bake);
+                for (; next < batches && next - from < ahead; next++) pending[next] = BuildBatch(set, parts.GetRange(next * batch, Math.Min(batch, count - next * batch)), impostors, next * batch, code);
             }
             for (int i = 0; i < set.Spans.Length; i++) set.Spans[i].Uvs = -1;
             Fill(0);
@@ -577,20 +569,15 @@ namespace Stabby.Game
                     waited += clock.Elapsed.TotalSeconds - w0;
                     pending[b] = null;
                     Fill(b + 1);
-                    int b0 = b * batch, bn = Math.Min(batch, count - b0);
                     set.Vertices = built.Vertices; set.Narrow = built.Narrow; set.Wide = built.Wide;
-                    for (int k = b0; k < b0 + bn; k++)
-                    {
-                        var lodsK = new ObjectMesh[Lods];
-                        Array.Copy(built.Built, (k - b0) * Lods, lodsK, 0, Lods);
-                        if (bake == null || !bake.Has(parts[k], keys[k])) rebuilt++;
-                        save.Add((MeshBake.PartKey(parts[k], keys[k]), lodsK));
-                        if (impostors[k] && set.Spans[k * Stride].Uvs > 0) Impostor(set, k);
-                    }
-                    set.Packs.Enqueue(Pack(set, b0 * Stride, (b0 + bn) * Stride));
+                    int b0 = held.Count;
+                    held.AddRange(built.Parts);
+                    for (int k = b0; k < held.Count; k++) if (impostors[k] > 0 && set.Spans[k * Stride].Uvs > 0) Impostor(set, k, held[k], impostors[k]);
+                    set.Packs.Enqueue(Pack(set, b0 * Stride, held.Count * Stride));
                 }
-                Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on builds, {loadS:F1} s loading bake of {baked}, {rebuilt} rebuilt), up to {most} batches ahead, {Environment.ProcessorCount} cores");
-                if (rebuilt > 0) Stabby.Viewer.MapFile.SaveMeshBake(MeshBake.Write(Stabby.Viewer.MapFile.MeshCodeKey() ?? bake?.Code ?? 0, save));
+                int rebuilt = held.FindAll(p => p.Built).Count;
+                Debug.Log($"object meshes built: {count} parts in {batches} batches, {clock.Elapsed.TotalSeconds:F1} s ({waited:F1} s waiting on batches), {rebuilt} rebuilt, up to {most} batches ahead, {Environment.ProcessorCount} cores");
+                if (rebuilt > 0) Stabby.Viewer.MapFile.SaveMeshBake(code, held);
             }
             catch
             {
@@ -621,28 +608,20 @@ namespace Stabby.Game
             s.IndexCount = (s.Wide ? set.Wide.Length : set.Narrow.Length) - s.Index;
         }
 
-        static Vector3 Position(NativeArray<float> src, int o) => new Vector3(src[o], src[o + 1], src[o + 2]);
-
-        static void Impostor(MeshSet set, int k)
+        static void Impostor(MeshSet set, int k, PackedPart row, float pixels)
         {
-            var l0 = set.Spans[k * Stride];
-            var src = set.Vertices.AsArray();
-            int f0 = Floats(l0.Uvs);
-            Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
-            for (int v = 0; v < l0.VertexCount; v++) { var p = Position(src, l0.Vertex + v * f0); lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
-            var c = (lo + hi) * 0.5f;
-            float r = 0;
-            for (int v = 0; v < l0.VertexCount; v++) r = Mathf.Max(r, (Position(src, l0.Vertex + v * f0) - c).magnitude);
-            float s = 2f * r * 1.02f;
+            var c = new Vector3(row.X, row.Y, row.Z);
+            float s = 2f * row.Reach * 1.02f;
             int slot = set.SlotCount++;
             set.Slots[k] = slot;
+            set.Pixels[k] = pixels * s;
             var center = new Vector4(c.x, c.y, c.z, s);
             set.Centers[k] = center;
             var b = set.Bounds[k];
             b.Extents = math.max(b.Extents, new float3(0.5f * s, 0.5f * s, 0.5f * s));
             b.Center = c;
             set.Bounds[k] = b;
-            int f = Floats(2), at = k * Stride + Lods, quad = set.Vertices.Length;
+            int f = MeshBake.Floats(2), at = k * Stride + Lods, quad = set.Vertices.Length;
             set.Vertices.ResizeUninitialized(quad + 4 * f);
             var dst = set.Vertices.AsArray();
             for (int v = 0; v < 4; v++)
@@ -684,21 +663,33 @@ namespace Stabby.Game
                 if (s.Uvs < 0) continue;
                 pack.Add("Object " + i, new MeshPiece
                 {
-                    Id = i, Vertex = s.Vertex, VertexCount = s.VertexCount, Floats = Floats(s.Uvs), Index = s.Index, IndexCount = s.IndexCount, Attr = attr[s.Uvs], AttrCount = Layouts[s.Uvs].Length, Wide = s.Wide,
+                    Id = i, Vertex = s.Vertex, VertexCount = s.VertexCount, Floats = MeshBake.Floats(s.Uvs), Index = s.Index, IndexCount = s.IndexCount, Attr = attr[s.Uvs], AttrCount = Layouts[s.Uvs].Length, Wide = s.Wide,
                 });
             }
             return pack;
         }
 
-        void Bake(CommandBuffer cmd)
+        void SizeImpostors(Camera cam, in DetailView view)
         {
-            int frames = ImpGrid * ImpGrid, cols = (int)math.ceil(math.sqrt(meshSet.SlotCount * frames));
-            int cell = math.min(ImpCell, ImpAtlas / cols), size = cols * cell;
-            float fill = (cell - 4f) / cell;
+            if (impNeed <= 0) return;
+            float rendered = Detail.RenderedPixels(DetailView.Lines(cam), GraphicsSwitches.RenderScale, view.Quality);
+            int cell = math.min(ImpAtlas / impCols, Detail.ImpostorCell(impNeed, rendered));
+            if (cell != impCell) Bake(cell, rendered);
+        }
+
+        void Bake(int cell, float rendered)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            int frames = ImpGrid * ImpGrid, cols = impCols, size = cols * cell;
+            float fill = (cell - (float)Detail.ImpostorGutter) / cell;
+            Drop(impA);
+            Drop(impB);
+            impCell = cell;
             impA = Target(size, "Stabby impostor albedo");
             impB = Target(size, "Stabby impostor normal");
             var depth = new RenderTexture(size, size, 24, RenderTextureFormat.Depth) { name = "Stabby impostor depth" };
             depth.Create();
+            using var cmd = new CommandBuffer { name = "Stabby impostor bake" };
             cmd.SetRenderTarget(new RenderTargetIdentifier[] { impA, impB }, depth.depthBuffer);
             cmd.ClearRenderTarget(true, true, Color.clear);
             cmd.SetGlobalVector("_StabbyBakeGrid", new Vector4(cols, fill, ImpGrid, 0));
@@ -717,11 +708,18 @@ namespace Stabby.Game
             cmd.GenerateMips(impA);
             cmd.GenerateMips(impB);
             Graphics.ExecuteCommandBuffer(cmd);
-            depth.Release();
-            UnityEngine.Object.Destroy(depth);
+            CountBake(cell, rendered, depth, Since(t0));
+            Drop(depth);
             foliageMaterial.SetTexture("_ImpA", impA);
             foliageMaterial.SetTexture("_ImpB", impB);
             foliageMaterial.SetVector("_ImpGrid", new Vector4(cols, fill, ImpGrid, 0));
+        }
+
+        static void Drop(RenderTexture rt)
+        {
+            if (rt == null) return;
+            rt.Release();
+            UnityEngine.Object.Destroy(rt);
         }
 
         static RenderTexture Target(int size, string name)
@@ -776,7 +774,7 @@ namespace Stabby.Game
             {
                 if (!atlasTask.IsCompleted) { PendingWhy = 1024; return false; }
                 if (atlasTask.IsFaulted) { GameStatus.Failure = atlasTask.Exception.ToString(); atlasTask = null; return false; }
-                atlas = LeafAtlas.Create(atlasTask.Result);
+                atlas = SurfaceBake.UploadLeaves(atlasTask.Result);
                 atlasTask = null;
             }
             meshesDone = true;
@@ -797,11 +795,8 @@ namespace Stabby.Game
             {
                 foliageMaterial = new Material(Shader.Find("Stabby/Foliage")) { name = "Stabby foliage", enableInstancing = true };
                 foliageMaterial.SetTexture("_LeafAtlas", atlas);
-                if (meshSet.SlotCount > 0)
-                {
-                    using var cmd = new CommandBuffer { name = "Stabby impostor bake" };
-                    Bake(cmd);
-                }
+                impCols = (int)math.ceil(math.sqrt(meshSet.SlotCount * ImpGrid * ImpGrid));
+                for (int k = 0; k < meshSet.Slots.Length; k++) if (meshSet.Slots[k] >= 0) impNeed = math.max(impNeed, meshSet.Pixels[k]);
                 foliageMaterialId = graphics.RegisterMaterial(foliageMaterial);
                 castFoliagePrefab = Prefab(ShadowCastingMode.On, foliageMaterialId, true);
                 flatFoliagePrefab = Prefab(ShadowCastingMode.Off, foliageMaterialId, true);
@@ -822,7 +817,7 @@ namespace Stabby.Game
             if (foliage) EntityManager.AddComponentData(e, new ObjectImp());
             if (foliage) EntityManager.AddComponentData(e, new ObjectThin());
             EntityManager.AddComponentData(e, new ObjectColor { Value = new float4(1, 1, 1, 0) });
-            EntityManager.AddComponentData(e, new ObjectFade { Value = new float4(1, 1, 0, 0) });
+            EntityManager.AddComponentData(e, new ObjectFade { Value = new float4(1, ObjectFade.Pack(1, 0), 0, 0) });
             EntityManager.AddComponentData(e, new ObjectLod());
             EntityManager.AddComponentData(e, new ObjectLodState());
             EntityManager.AddChunkComponentData<ObjectLodChunk>(e);
@@ -834,13 +829,13 @@ namespace Stabby.Game
 
         [System.ThreadStatic] static List<StructureLight> anchorScratch;
 
-        ChunkParts Collect(int c, float minBase, bool lights, float3 at, float q)
+        ChunkParts Collect(int c, float minBase, bool lights, FineEye at)
         {
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             var placed = ListPool.Rent<ObjectInstance>();
             try
             {
-                var r = Collect(c, placed, minBase, lights, at, q);
+                var r = Collect(c, placed, minBase, lights, at);
                 r.Ms = Since(t0);
                 r.At = at;
                 return r;
@@ -848,14 +843,41 @@ namespace Stabby.Game
             finally { ListPool.Return(placed); }
         }
 
+        static int impSlots, impCapped, impPixels, impBakes;
+        static long impBytes, impDepth;
+        static float impMs;
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        void CountBake(int cell, float rendered, RenderTexture depth, float ms)
+        {
+            impSlots = meshSet.SlotCount;
+            impPixels = cell;
+            impCapped = 0;
+            for (int k = 0; k < meshSet.Slots.Length; k++) if (meshSet.Slots[k] >= 0 && Detail.ImpostorCell(meshSet.Pixels[k], rendered) > cell) impCapped++;
+            impBytes = UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(impA) + UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(impB);
+            impDepth = UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(depth);
+            impBakes++;
+            impMs = ms;
+        }
+
+        static int roadsLooked, roadsSkipped, roadsCoded;
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        static void CountRoads(int looked, int skipped, int coded)
+        {
+            System.Threading.Interlocked.Add(ref roadsLooked, looked);
+            System.Threading.Interlocked.Add(ref roadsSkipped, skipped);
+            System.Threading.Interlocked.Add(ref roadsCoded, coded);
+        }
+
         [ThreadStatic] static SortKey[] orderScratch;
 
         EntityArchetype lightArchetype;
 
-        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, float3 eye, float q)
+        ChunkParts Collect(int c, List<ObjectInstance> placed, float minBase, bool lights, FineEye eye)
         {
             int cx = c % across, cz = c / across;
-            field.PlaceInto(cx, cz, placed, minBase, eye.x, eye.z, field.FineReach * q + FineSlack);
+            field.PlaceInto(cx, cz, placed, minBase, eye.X, eye.Z, field.FineLimit(eye, field.FineReach));
             var emitters = lights ? LightsIn(placed) : null;
             int kept = 0;
             for (int i = 0; i < placed.Count; i++)
@@ -865,13 +887,25 @@ namespace Stabby.Game
                 if (field.Fine(o.Def))
                 {
                     float t = tile[o.Def];
-                    if (RectDistance(eye, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t) > baseReach[o.Def] * q + FineSlack) continue;
+                    if (!field.FineHeld(eye, o.Def, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t)) continue;
                 }
                 placed[kept++] = o;
             }
             placed.RemoveRange(kept, placed.Count - kept);
             int n = 0;
-            for (int i = 0; i < placed.Count; i++) n += lib.Objects[placed[i].Def].Parts.Count;
+            float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+            for (int i = 0; i < placed.Count; i++)
+            {
+                var o = placed[i];
+                n += lib.Objects[o.Def].Parts.Count;
+                float reach = 2f * math.max(field.Footprint(o.Def) * o.Size, ObjectField.RoadToneM);
+                x0 = math.min(x0, o.X - reach);
+                z0 = math.min(z0, o.Z - reach);
+                x1 = math.max(x1, o.X + reach);
+                z1 = math.max(z1, o.Z + reach);
+            }
+            bool roads = placed.Count > 0 && field.RoadsIn(x0, z0, x1, z1);
+            int coded = 0;
             var order = orderScratch == null || orderScratch.Length < n ? (orderScratch = new SortKey[math.max(n, 1024)]) : orderScratch;
             var objects = new NativeArray<ObjectSpawn>(placed.Count, Allocator.Persistent);
             var parts = new NativeArray<uint>(n, Allocator.Persistent);
@@ -882,14 +916,17 @@ namespace Stabby.Game
                 ObjectField.ContactEnds(lib, o, out float floorY, out float ceilY);
                 bool onField = false;
                 for (int p = 0; p < def.Parts.Count; p++) onField |= defPartTable[partBase[o.Def] + p].Ground == GroundField;
+                byte road = roads ? (byte)field.RoadCode(o.X, o.Z, field.Footprint(o.Def) * o.Size) : (byte)0;
+                if (road != 0) coded++;
                 objects[i] = new ObjectSpawn
                 {
-                    Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant,
+                    Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant, Road = road,
                     Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Site = onField ? (byte)(field.WeatherAt(o.X, o.Z) | (field.OnPad(o) ? SiteLevel : 0)) : (byte)0,
                 };
                 long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
             }
+            CountRoads(roads ? placed.Count : 0, roads ? 0 : placed.Count, coded);
             Array.Sort(order, 0, n);
             int distinct = 0;
             for (int i = 0; i < n; i++) if (i == 0 || order[i].Key != order[i - 1].Key) distinct++;
@@ -908,6 +945,7 @@ namespace Stabby.Game
         {
             List<LightEmitter> lights = null;
             var anchors = anchorScratch ??= new List<StructureLight>();
+            float2 lo = float.MaxValue, hi = float.MinValue;
             foreach (var o in placed)
             {
                 anchors.Clear();
@@ -927,9 +965,35 @@ namespace Stabby.Game
                     e.ConeDeg = light.ConeDeg;
                     e.Phase = ((o.Id + (ulong)k) * 0x9E3779B97F4A7C15UL >> 40) / 16777216f;
                     (lights ??= new List<LightEmitter>()).Add(e);
+                    if (!e.Flame) continue;
+                    lo = math.min(lo, e.Position.xz);
+                    hi = math.max(hi, e.Position.xz);
                 }
             }
+            if (lo.x <= hi.x) Shade(lights, lo - ShelterSystem.RoofReachM, hi + ShelterSystem.RoofReachM);
             return lights;
+        }
+
+        void Shade(List<LightEmitter> lights, float2 lo, float2 hi)
+        {
+            var near = ListPool.Rent<ObjectInstance>();
+            var roofs = ListPool.Rent<Roof>();
+            try
+            {
+                field.RoofsNear(lo.x, lo.y, hi.x, hi.y, near, roofs);
+                for (int i = 0; i < lights.Count; i++)
+                {
+                    var e = lights[i];
+                    if (!e.Flame) continue;
+                    e.Dark = CaveDark.At(field.EditBins, groundBlob, field.GroundDetail.Sample(e.Position.x, e.Position.z), roofs, e.Position);
+                    lights[i] = e;
+                }
+            }
+            finally
+            {
+                ListPool.Return(near);
+                ListPool.Return(roofs);
+            }
         }
 
         void DestroyLights(List<Entity> lights)
@@ -1031,7 +1095,7 @@ namespace Stabby.Game
                     if (collectingChunk[pick]) continue;
                     collectingChunk[pick] = true;
                     float minBase = Need(RectDistance(cam, (pick % across) * span, (pick / across) * span, span), q);
-                    chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], cam, q));
+                    chunkTasks.Add(StartCollect(pick, minBase, !loaded[pick], new FineEye(cam.x, cam.z, q)));
                 }
             }
             pickBest.Clear();
@@ -1040,7 +1104,7 @@ namespace Stabby.Game
             Pending = 0;
             scanQ = q;
             scanRing = ring;
-            TrimField(cam, ring * UnloadReach, (field.FineReach * q + FineSlack) * UnloadReach);
+            TrimField(cam, ring * UnloadReach, (field.FineReach * q + field.FineSlack) * UnloadReach);
         }
 
         Task<int> trimTask;
@@ -1069,7 +1133,7 @@ namespace Stabby.Game
 
         JobHandle ScanChunks(float3 cam) => new ChunkScanJob
         {
-            Cam = cam, Q = scanQ, Ring = scanRing, Span = span, Across = across, FineReach = field.FineReach, FineSlack = FineSlack,
+            Cam = cam, Q = scanQ, Ring = scanRing, Span = span, Across = across, FineReach = field.FineReach,
             Loaded = loaded, Collecting = collectingChunk, FineAt = fineAt, BaseReach = baseReachNative, Held = heldBase, Best = pickBest, Shrink = pickShrink, Unload = unloads,
         }.Schedule();
 
@@ -1077,10 +1141,10 @@ namespace Stabby.Game
         struct ChunkScanJob : IJob
         {
             public float3 Cam;
-            public float Q, Ring, Span, FineReach, FineSlack;
+            public float Q, Ring, Span, FineReach;
             public int Across;
             [ReadOnly] public NativeArray<bool> Loaded, Collecting;
-            [ReadOnly] public NativeArray<float3> FineAt;
+            [ReadOnly] public NativeArray<FineEye> FineAt;
             [ReadOnly] public NativeArray<float> BaseReach;
             public NativeArray<float> Held;
             public NativeList<SortKey> Best, Shrink;
@@ -1103,7 +1167,7 @@ namespace Stabby.Game
                     bool grows = math.max(0f, d - Span) / Q < held;
                     if ((grows || want > held * ShrinkAt) && Same(held, want)) held = Held[c] = want;
                     grows = math.max(0f, d - Span) / Q < held;
-                    bool stale = held <= FineReach && math.distance(Cam.xz, FineAt[c].xz) > 0.5f * FineSlack;
+                    bool stale = held <= FineReach && FineAt[c].Stale(new FineEye(Cam.x, Cam.z, Q), FineReach);
                     if (grows || stale) { if (d < Ring) Best.Add(key); }
                     else if (want > held * ShrinkAt) Shrink.Add(key);
                 }
@@ -1119,8 +1183,6 @@ namespace Stabby.Game
             }
         }
 
-        float FineSlack => ObjectField.FineSlackShare * field.FineReach;
-
         float Need(float dist, float q) => math.max(0f, dist - span) / (q * UnloadReach);
 
         void DropParts(int c)
@@ -1133,7 +1195,7 @@ namespace Stabby.Game
             chunkKeys[c].Dispose();
         }
 
-        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, float3 at, float q) => Workers.Run("object chunk", () => Collect(c, minBase, lights, at, q));
+        Task<ChunkParts> StartCollect(int c, float minBase, bool lights, FineEye at) => Workers.Run("object chunk", () => Collect(c, minBase, lights, at));
 
         public const float StreamMs = 2.5f;
 
@@ -1164,7 +1226,7 @@ namespace Stabby.Game
         {
             int waiting = 0, frame = UnityEngine.Time.frameCount;
             farBlocked = 0;
-            float nearReady = field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack;
+            float nearReady = field.FineReach * math.max(reachQuality, 1e-3f) + field.FineSlack;
             float now = UnityEngine.Time.realtimeSinceStartup;
             bool watch = settled && !GameStatus.AfterTool;
             writes = new NativeList<SpawnWrite>(256, Allocator.TempJob);
@@ -1174,8 +1236,8 @@ namespace Stabby.Game
                 if (spawned.Contains(key)) continue;
                 int d = (int)(key >> 40), tx = (int)((key >> 20) & 0xFFFFF), tz = (int)(key & 0xFFFFF);
                 float t = tile[d];
-                int c = math.min(across - 1, (int)(tz * t / span)) * across + math.min(across - 1, (int)(tx * t / span));
-                if (!loaded[c] || baseReach[d] < heldBase[c])
+                int c = math.min(across - 1, (int)((tz + 0.5f) * t / span)) * across + math.min(across - 1, (int)((tx + 0.5f) * t / span));
+                if (!loaded[c] || baseReach[d] < heldBase[c] || field.Fine(d) && !field.FineHeld(fineAt[c], d, tx * t, tz * t, t))
                 {
                     waiting++;
                     why |= 8;
@@ -1370,7 +1432,7 @@ namespace Stabby.Game
                 Rb[w.E] = new RenderBounds { Value = Bounds[mesh] };
                 Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : w.Structure ? Structure : Material, Ids[m]);
                 Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), w.Structure ? SiteAlpha(c.w, s.Site) : c.w) };
-                Fade[w.E] = new ObjectFade { Value = new float4(1, shadow ? 1 : 0, ground, s.Contact) };
+                Fade[w.E] = new ObjectFade { Value = new float4(1, ObjectFade.Pack(shadow ? 1 : 0, s.Road), ground, s.Contact) };
                 if (w.Foliage)
                 {
                     var l = LeafBase[mesh];
@@ -1444,7 +1506,7 @@ namespace Stabby.Game
             if (waiting > farBlocked) Pending = 1;
             if (instances != null)
             {
-                using (InstancesMarker.Auto()) instances.Update(view, field.FineReach * math.max(reachQuality, 1e-3f) + FineSlack);
+                using (InstancesMarker.Auto()) instances.Update(view, field.FineReach * math.max(reachQuality, 1e-3f) + field.FineSlack);
                 LiveInstances = instances.Live;
                 InstanceDraws = instances.Draws;
                 InstancesVisible = instances.Visible;
@@ -1453,6 +1515,7 @@ namespace Stabby.Game
             }
             if (waiting == 0 && GameStatus.TerrainBuilt) settled = true;
             if (Pending == 0) { readyAt = scanAt; readyFrame = UnityEngine.Time.frameCount; }
+            if (waiting == 0 && (instances == null || instances.Whole)) { settledAt = instances?.ShownAt ?? scanAt; settledFrame = UnityEngine.Time.frameCount; }
             PendingWhy = why;
             scanAt = pos;
             scan = Scan(pos);
@@ -1471,10 +1534,11 @@ namespace Stabby.Game
             libShared = lib;
             LastMs = Since(t0);
             if (GameStatus.TerrainBuilt && !GameStatus.AfterTool) worstUpdate = math.max(worstUpdate, LastMs);
+            SizeImpostors(cam, view);
             if (!GameStatus.Live.ContainsKey("~objects view")) GameStatus.Live["~objects view"] = Status;
         }
 
-        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms";
+        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road; impostors {impSlots} with {ImpGrid * ImpGrid} views of {impPixels} px each, {impCapped} of them capped by the {ImpAtlas} px atlas, {impBytes / 1048576f:F1} MB and {impDepth / 1048576f:F1} MB of depth while baking, {impBakes} bakes, last {impMs:F1} ms";
     }
 
     [BurstCompile]
@@ -1639,7 +1703,7 @@ namespace Stabby.Game
                             meshOut[i] = mm;
                         }
                         var old = fades[i].Value;
-                        var f = new float4(r.Fade, r.Shadow, old.z, old.w);
+                        var f = new float4(r.Fade, ObjectFade.Pack(r.Shadow, ObjectFade.Road(old.y)), old.z, old.w);
                         if (math.any(old != f))
                         {
                             if (!fadeOut.IsCreated) fadeOut = chunk.GetNativeArray(ref Fade);

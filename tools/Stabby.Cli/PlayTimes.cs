@@ -54,6 +54,7 @@ static class PlayTimes
         public Played(NearArrays c, T heights) { C = c; this.heights = heights; }
         public float Height(int i) => heights.Get(i);
         public int N => C.N;
+        public int LakeAt(int k) => C.LakeAt(k);
         public float CellMeters => C.CellMeters;
         public uint Seed => C.Seed;
         public uint GullySeed => C.GullySeed;
@@ -78,7 +79,7 @@ static class PlayTimes
         public RiverPiece Piece(int p) => C.Piece(p);
         public int Dune(int i) => C.Dune(i);
         public DuneSpec DuneRegion(int r) => C.DuneRegion(r);
-        public uint Relief(int i) => C.Relief(i);
+        public int Relief(int i) => C.Relief(i);
         public int LakeBins => C.LakeBins;
         public int LakeSlot(int bin) => C.LakeSlot(bin);
         public ulong LakeBits(int word) => C.LakeBits(word);

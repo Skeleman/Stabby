@@ -225,6 +225,7 @@ half4 frag(Varyings i) : SV_Target
         m.albedo = a * (1 - 0.1 * crack);
         tmRough = lerp(lerp(tmRough, _StabbySinterB.w, crust), 0.2, 0.7 * outlet);
         tmGrass *= 1 - bleach;
+        tmLitter *= 1 - bleach;
         n = normalize(n - grad);
     }
     [branch] if (i.sinter < -0.01)
@@ -267,6 +268,7 @@ half4 frag(Varyings i) : SV_Target
         m.albedo = lerp(m.albedo, a, cover);
         tmRough = lerp(tmRough, lerp(0.8, _StabbyPeatWet.w, wet), cover);
         tmGrass *= 1 - cover;
+        tmLitter *= 1 - cover;
         n = normalize(n - grad * cover);
     }
     [branch] if (i.peat.x > 0.01 && i.peat.y > 0.5)
@@ -317,15 +319,12 @@ half4 frag(Varyings i) : SV_Target
             grad2 -= n2 * (0.42 * rb.w * ff * s * (1 - s) * sign(fx) / rd.y * saturate(0.8 + 0.4 * wear.x));
         }
         float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
-        float3 ground, a;
-        float rough;
+        float3 sv = 0;
+        float worn = 0, rough;
         [branch] if (pat < 0.5)
         {
-            float worn = saturate(1.5 * tmGrass);
-            float3 tone = lerp(tmCoat, ra.rgb, worn);
+            worn = TmTreadWorn(tmGrass, tmLitter);
             cover = lerp(cover, smoothstep(0.35, 0.75, cover + 0.3 * fine.x + 0.2 * wear.x), worn);
-            ground = lerp(m.albedo, tone, max(worn, 0.55)) * (0.86 + 0.035 * fine.x);
-            a = ground;
             rough = tmRough - 0.1 - 0.04 * cw;
             float2 tq = float2(dot(i.xz, along) * 0.35, dot(i.xz, n2) * 1.8);
             float3 tr = OrgDetail2(tq, 1, 3, 9.7, fp * 1.8);
@@ -333,13 +332,7 @@ half4 frag(Varyings i) : SV_Target
             float mid = 1 - smoothstep(0.2, 1, lat / max(hw, 0.3));
             grad2 = 0.08 * fine.yz + 0.06 * mid * (tr.y * 0.35 * along + tr.z * 1.8 * n2) + 0.05 * pr.yz * (0.4 + 0.6 * mid);
         }
-        else
-        {
-            ground = ra.rgb * (0.9 + 0.12 * ra.w * wear.x + 0.06 * fine.x);
-            ground = lerp(ground, rb.rgb, 0.35 * ra.w * smoothstep(0.15, 0.75, wear.x));
-            a = lerp(ground, rb.rgb * (0.92 + 0.08 * fine.x), rut) * (1 + 0.12 * cw);
-            rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
-        }
+        else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
         [branch] if (pat > 1.5)
         {
             float sc = rc.w * OrgRungW(pat > 3.5 ? -1 : 0, fp) * smoothstep(-0.45, 0.05, wear.x + 0.25 - 0.5 * rut);
@@ -353,13 +346,12 @@ half4 frag(Varyings i) : SV_Target
                 float hx = RoadStone(i.xz + float2(e, 0), pat, along, basis, idx);
                 float hz = RoadStone(i.xz + float2(0, e), pat, along, basis, idz);
                 float depth = pat > 3.5 ? 0.012 : 0.03;
-                float3 stone = rc.rgb * (0.84 + 0.28 * id + 0.06 * fine.x);
-                float3 joint = lerp(stone * 0.72, ground * 0.8, 0.5);
-                a = lerp(a, lerp(joint, stone, smoothstep(0.05, 0.5, h0)), sc);
+                sv = float3(id, h0, sc);
                 grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
         }
+        float3 a = TmRoadTone(ra, rb, rc, pat, m.albedo, tmCoat, worn, float2(wear.x, fine.x), rut, cw, sv);
         float3 grad = float3(grad2.x, 0, grad2.y);
         grad -= n * dot(grad, n);
         [branch] if (i.sky.w > 0.01)

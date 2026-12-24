@@ -41,6 +41,7 @@ struct Varyings
     float3 origin : TEXCOORD7;
     float3 grain : TEXCOORD8;
     nointerpolation float2 seed : TEXCOORD9;
+    float3 ground : TEXCOORD10;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -71,6 +72,16 @@ Varyings vert(Attributes i)
     o.seed = float2(frac(i.tone.w), OrgHash(int3(floor(m._m03_m13_m23 * 16))));
     o.origin = m._m03_m13_m23;
     o.grain = mul((float3x3)m, float3(i.tone.y, sqrt(saturate(1 - i.tone.y * i.tone.y - i.tone.z * i.tone.z)), i.tone.z));
+    o.ground = 0;
+#ifndef STABBY_DEPTH_CLIPS
+    [branch] if (_StabbyFieldUV.z > 0)
+    {
+        float4 fade = _Fade;
+        contactRoad = FadeCode(fade.y).yz;
+        o.ground = GroundTone(p.positionWS.xz, fade.z);
+        [branch] if (_StabbyFieldUV.x > 0) o.ground = BounceGround(o.ground, p.positionWS.xz, fade.z);
+    }
+#endif
     return o;
 }
 
@@ -337,7 +348,7 @@ float4 WeatherCoat(float4 cwn, float grow, float dust)
 
 float3 WeatherTilt(float3 n, float3 wp, float ground, float grow)
 {
-    float foot = smoothstep(2.6, 0.3, wp.y - ground), shade = smoothstep(0.15, -0.25, dot(n, GetMainLight().direction));
+    float foot = smoothstep(2.6, 0.3, wp.y - ground), shade = smoothstep(0.15, -0.25, dot(n, NoonSun));
     return normalize(n + float3(0, grow * (1.6 * foot + 1.1 * shade), 0));
 }
 
@@ -359,7 +370,7 @@ float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp
     n = normalize(n - g);
     albedo = lerp(albedo, float3(0.66, 0.65, 0.61) * (0.9 + 0.12 * f3 * b.x), 0.75 * crust);
     tmRough = lerp(tmRough, LookRough() + _StabbyLook.w, crust);
-    float sun = saturate(dot(n, GetMainLight().direction));
+    float sun = saturate(dot(n, NoonSun));
     float bleach = dust * (0.25 + 0.2 * sun) * (1 - crust);
     return lerp(albedo, dot(albedo, Luma) * 1.12 * float3(1.03, 1, 0.94), bleach);
 }
@@ -409,9 +420,8 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         a = lerp(_StabbyKit[10].rgb, _StabbyKit[11].rgb, patch) * (0.88 + 0.22 * h4) * (1 + 0.5 * str2);
         float seam = smoothstep(0.06, 0.0, min(bf, 1 - bf) + 0.03 * n2.x) * fc;
         a *= (1 - 0.3 * seam) * (1 - 0.45 * lip) * (1 - 0.2 * smoothstep(hem * 1.6 + 0.01, hem, d) * face);
-        Light ml = GetMainLight();
         float4 mn = OrgRP3(q, OrgF(0), sd + 5.7, 0);
-        float moss = smoothstep(0.1, -0.2, dot(n, ml.direction)) * smoothstep(0.25, 0.75, 0.8 * mn.x + 0.35 * lip + 0.2 * (1 - open)) * fm;
+        float moss = smoothstep(0.1, -0.2, dot(n, NoonSun)) * smoothstep(0.25, 0.75, 0.8 * mn.x + 0.35 * lip + 0.2 * (1 - open)) * fm;
         a = lerp(a, _StabbyKit[12].rgb * (0.8 + 0.3 * n2.x * fb), 0.6 * moss);
         float4 st = OrgRP3(q, OrgF(4), sk, 4);
         float fe = OrgRungW(4, fp);
@@ -705,6 +715,7 @@ half4 frag(Varyings i) : SV_Target
     UNITY_SETUP_INSTANCE_ID(i);
     float4 fade = _Fade;
     clip(fade.x - Bayer(i.positionCS.xy));
+    contactRoad = FadeCode(fade.y).yz;
     draped = i.tone.w > 63.5;
     i.tone.w -= draped ? 64 : 0;
     bool mossy = i.tone.w > 31.5;
@@ -835,7 +846,8 @@ half4 frag(Varyings i) : SV_Target
             float3 gc;
             float ga;
             float4 gk;
-            TmGroundTone(wp.xz, fp, ContactRock(), gc, ga, gk);
+            float gl;
+            TmGroundTone(wp.xz, fp, ContactRock(), gc, ga, gk, gl);
             float4 cwn = gk / max(dot(gk, 1), 1e-3);
             float surf = 1;
             [branch] if (_StabbyFieldUV.x > 0) surf = smoothstep(6, 2, ContactBed(wp.xz) - wp.y);
@@ -938,14 +950,7 @@ half4 frag(Varyings i) : SV_Target
     float sky = CaveSky(wp + n * 0.75);
     l.color *= sky;
     float3 bounce = _StabbyGround.rgb;
-    [branch] if (_StabbyFieldUV.z > 0)
-    {
-        float3 gc = ToLinear(TmBiomeRgb(TmBiomeUV(wp.xz, _StabbyFieldUV)));
-        gc = lerp(gc, ToLinear(_StabbySand.rgb), smoothstep(6, 2, fade.z));
-        [branch] if (_StabbyFieldUV.x > 0) gc = BounceGround(gc, wp.xz, fade.z);
-        float3 lit = gc * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
-        bounce = lerp(_StabbyGround.rgb, lit, smoothstep(2.5 * size + 2, 0, above));
-    }
+    [branch] if (_StabbyFieldUV.z > 0) bounce = lerp(_StabbyGround.rgb, i.ground * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb), smoothstep(2.5 * size + 2, 0, above));
     [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
     float3 ambient = CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5), sky) * lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5)) * (1 - 0.55 * occ);
     float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;

@@ -20,6 +20,7 @@ public static class ContentLoader
         public float FaultWanderM { get; set; }
         public float FaultZoneM { get; set; }
         public float BlockDipPerKm { get; set; }
+        public float KitLightnessCap { get; set; }
         public SurfaceEntry? Surface { get; set; }
         public List<LiquidEntry> Liquids { get; set; } = new();
         public SinterEntry? Sinter { get; set; }
@@ -430,7 +431,7 @@ public static class ContentLoader
             throw new InvalidDataException($"{path}: schemaVersion {file.SchemaVersion}, expected {MaterialSchemaVersion}");
         var lib = new MaterialLibrary
         {
-            OffsetAmplitudeM = file.OffsetAmplitudeM, OffsetWavelengthM = file.OffsetWavelengthM, TiltPerKm = file.TiltPerKm, FaultSpacingM = file.FaultSpacingM, FaultThrowM = file.FaultThrowM, FaultWanderM = file.FaultWanderM, FaultZoneM = file.FaultZoneM, BlockDipPerKm = file.BlockDipPerKm,
+            KitLightnessCap = file.KitLightnessCap, OffsetAmplitudeM = file.OffsetAmplitudeM, OffsetWavelengthM = file.OffsetWavelengthM, TiltPerKm = file.TiltPerKm, FaultSpacingM = file.FaultSpacingM, FaultThrowM = file.FaultThrowM, FaultWanderM = file.FaultWanderM, FaultZoneM = file.FaultZoneM, BlockDipPerKm = file.BlockDipPerKm,
             Surface = file.Surface == null ? null! : Surface(file.Surface),
             Liquids = file.Liquids.Select(l => Liquid(l, path)).ToList(),
             Sinter = file.Sinter == null ? null! : new SinterDef
@@ -708,7 +709,7 @@ public static class ContentLoader
         public float ColumnFullPixels { get; set; } = new TerrainViewDef().ColumnFullPixels;
         public float ShadowTexels { get; set; } = new TerrainViewDef().ShadowTexels;
         public float FarShadePixels { get; set; } = new TerrainViewDef().FarShadePixels;
-        public float SwellFinePixels { get; set; } = new TerrainViewDef().SwellFinePixels;
+        public float RiverPixels { get; set; } = new TerrainViewDef().RiverPixels;
         public float CurtainFadePixels { get; set; } = new TerrainViewDef().CurtainFadePixels;
         public float CurtainFullPixels { get; set; } = new TerrainViewDef().CurtainFullPixels;
         public float LipPixels { get; set; } = new TerrainViewDef().LipPixels;
@@ -760,6 +761,8 @@ public static class ContentLoader
         public float ClumpM { get; set; } = D.ClumpM;
         public float Clump { get; set; } = D.Clump;
         public float ClumpPixels { get; set; } = D.ClumpPixels;
+        public float[] Tuft { get; set; } = D.Tuft;
+        public float SpreadM { get; set; } = D.SpreadM;
     }
 
     sealed class LightEntry
@@ -769,6 +772,7 @@ public static class ContentLoader
         public float UnshadowedPixels { get; set; }
         public float GlowPixels { get; set; }
         public float Importance { get; set; }
+        public bool Flame { get; set; }
     }
 
     sealed class BudgetEntry
@@ -937,7 +941,7 @@ public static class ContentLoader
         bool Rust(string id) => materials.Find(id ?? "")?.Rust ?? false;
         int Pattern(string id) => materials.Find(id ?? "")?.GlowPattern ?? 0;
         foreach (var l in file.Lights)
-            lib.Lights.Add(new LightKind { Id = l.Id, ShadowedPixels = l.ShadowedPixels, UnshadowedPixels = l.UnshadowedPixels, GlowPixels = l.GlowPixels, Importance = l.Importance });
+            lib.Lights.Add(new LightKind { Id = l.Id, ShadowedPixels = l.ShadowedPixels, UnshadowedPixels = l.UnshadowedPixels, GlowPixels = l.GlowPixels, Importance = l.Importance, Flame = l.Flame });
         lib.LightCaps = new LightBudget.Caps(file.LightBudget.Shadowed, file.LightBudget.Unshadowed, file.LightBudget.Glow);
         foreach (var k in file.Kinds)
             lib.Kinds.Add(new ObjectKind
@@ -1022,7 +1026,7 @@ public static class ContentLoader
             lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = e.Id, Pattern = e.Pattern, Strength = e.Strength, Ruts = e.Ruts, RutSpacingM = e.RutSpacingM, Centre = e.Centre, Fray = e.Fray, Wear = e.Wear, Ground = e.Ground, Rut = e.Rut, Stone = e.Stone, GroundColor = Mat(e.Ground), RutColor = Mat(e.Rut), StoneColor = Mat(e.Stone) });
         if (file.Roads?.Classes is { } rc)
             for (int c = 0; c < RoadDef.ClassNames.Length; c++) lib.Roads.Classes[c] = rc.TryGetValue(RoadDef.ClassNames[c], out var v) ? v : "";
-        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, SwellFinePixels = file.Terrain.SwellFinePixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels };
+        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, RiverPixels = file.Terrain.RiverPixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels };
         if (file.Foliage != null)
         {
             var g = file.Foliage.Grass;
@@ -1040,7 +1044,7 @@ public static class ContentLoader
                     Lod1Pixels = g.Lod1Pixels, Lod2Pixels = g.Lod2Pixels, HeightMinM = g.HeightMinM, HeightMaxM = g.HeightMaxM,
                     WidthM = g.WidthM, Bend = g.Bend, TipLight = g.TipLight, Translucency = g.Translucency,
                     CoatMin = g.CoatMin, SlopeMax = g.SlopeMax, MaxBlades = g.MaxBlades,
-                    ClumpM = g.ClumpM, Clump = g.Clump, ClumpPixels = g.ClumpPixels,
+                    ClumpM = g.ClumpM, Clump = g.Clump, ClumpPixels = g.ClumpPixels, Tuft = g.Tuft, SpreadM = g.SpreadM,
                 },
             };
         }

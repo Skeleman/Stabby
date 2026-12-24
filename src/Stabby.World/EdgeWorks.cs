@@ -282,7 +282,7 @@ namespace Stabby.World
             return d != -2 ? d : cutScreeDef = lib.Objects.FindIndex(o => o.Id == "cliff-scree");
         }
 
-        float EdgeSoil(in FeatureEdit e) => GeoFields.Of(w).SoilAt(0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz));
+        float EdgeSoil(in FeatureEdit e) => GeoFields.SoilAt(w, 0.5f * (e.Ax + e.Bx), 0.5f * (e.Az + e.Bz));
 
         int[][] EdgeBins()
         {
@@ -370,9 +370,13 @@ namespace Stabby.World
         {
             if (edgeWalls != null) return;
             builder.Roads();
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
             lock (padWorkLock)
             {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
                 if (edgeWalls != null) return;
+                Fallbacks.Add(Fallbacks.EdgeBuilds);
+                Fallbacks.Begin(Fallbacks.EdgeTicks);
                 edgeBins = EdgeBins();
                 var walls = new List<EdgeWall>();
                 var doors = EdgeDoors(true);
@@ -404,13 +408,14 @@ namespace Stabby.World
                 edgeFlights = flights;
                 padWorkBins = ByChunk(walls.ConvertAll(p => p.Piece));
                 edgeWalls = walls;
+                Fallbacks.End(Fallbacks.EdgeTicks);
             }
         }
 
         ObjectInstance[][] ByChunk(List<ObjectInstance> all)
         {
             var lists = new List<ObjectInstance>[across * across];
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             foreach (var o in all)
             {
                 if (o.X < 0 || o.Z < 0 || o.X >= worldM || o.Z >= worldM) continue;
@@ -736,7 +741,7 @@ namespace Stabby.World
         public bool IsEdgeScree(in ObjectInstance o)
         {
             EdgeWorks();
-            float span = WorldChunks.Size * cm;
+            float span = ChunkMeters;
             var bin = edgeScree[Math.Min(across - 1, (int)(o.Z / span)) * across + Math.Min(across - 1, (int)(o.X / span))];
             if (bin == null) return false;
             foreach (var m in bin)

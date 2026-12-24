@@ -134,38 +134,48 @@ namespace Stabby.Game.Editor
 
         static void Poll()
         {
-            long start = System.Diagnostics.Stopwatch.GetTimestamp();
-            PinClock(true);
-            PollBody();
-            double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
-            if (ms >= 10) GameStatus.ToolFrame = Time.frameCount;
-            SpikeProbe.Exit(ms, phase, wait, tourStop);
+            try
+            {
+                long start = System.Diagnostics.Stopwatch.GetTimestamp();
+                PinClock(true);
+                PollBody();
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                if (ms >= 10) GameStatus.ToolFrame = Time.frameCount;
+                SpikeProbe.Exit(ms, phase, wait, tourStop);
+            }
+            catch (System.Exception e)
+            {
+                GameStatus.Failure = "capture step threw: " + e;
+                Finish(1);
+            }
         }
 
         static string dir;
         static bool allSynced;
+        static double progressAt = -1, progressWait;
+
+        static void Progress() { progressAt = EditorApplication.timeSinceStartup; progressWait = LoadWaitTotal(); }
+
+        static double IdleSeconds() => progressAt < 0 ? EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() : EditorApplication.timeSinceStartup - progressAt - (LoadWaitTotal() - progressWait);
+
         static (Vector3 pos, Quaternion rot) farPose;
 
         static void PollBody()
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() > (only == "creaturefar" || only == "detail" || only == "detailspike" || only == "framebudget" || only == "clouds" || only == "density" || only == "farcity" || only == "gradesteps" ? 2 * TimeoutSeconds : only == "fastwalk" && System.Environment.GetEnvironmentVariable("STABBY_TRAVEL") == "1" ? 10 * TimeoutSeconds : TimeoutSeconds))
+            if (IdleSeconds() > (only == "creaturefar" || only == "clouds" ? 2 * TimeoutSeconds : only == "fastwalk" && System.Environment.GetEnvironmentVariable("STABBY_TRAVEL") == "1" ? 10 * TimeoutSeconds : TimeoutSeconds))
             {
-                Debug.LogError("GameCapture: timed out\n" + Status());
+                Debug.LogError($"GameCapture: no progress for {IdleSeconds():F0} s\n" + Status());
+                if (only == "framebudget") { BudgetPartial(); Directory.CreateDirectory(dir ??= Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "out", "unity", "game"))); File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); }
                 Finish(2);
                 return;
             }
             if (!EditorApplication.isPlaying) return;
-            if (playAt < 0) playAt = EditorApplication.timeSinceStartup;
+            if (playAt < 0) { playAt = EditorApplication.timeSinceStartup; DetailView.ToolLines = ShotLines; }
             if (!quiet) quiet = QuietBatchWarning();
             SpikeProbe.Tick();
             UploadWatch.Tick();
             SystemCost.Tick();
-            if (GameStatus.Failure != null)
-            {
-                Debug.LogError("GameCapture: " + GameStatus.Failure + "\n" + Status());
-                Finish(1);
-                return;
-            }
+            if (GameStatus.Failure != null) { Finish(1); return; }
             if (!allSynced && GameStatus.Synced.Count >= GameSettings.Clients.Length) { allSynced = true; GameStatus.Lines["~startup clients"] = $"all clients synced {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
             if (only == "startup")
             {
@@ -182,6 +192,7 @@ namespace Stabby.Game.Editor
             }
             if (LoadBakeTick(Camera.main)) return;
             if (FootprintTick(Camera.main)) return;
+            if (phase == 0 && firstStep == 0) PlayerControls.Scripted = true;
             bool ready = GameStatus.Synced.Contains(GameSettings.ViewClient) && GameStatus.TerrainBuilt && GameStatus.Capsules >= GameSettings.Clients.Length;
             if (!ready) return;
             if (settle == -1) { settle = 240; SystemCost.Cut("load"); GameStatus.Lines["~startup"] = $"playable {EditorApplication.timeSinceStartup - playAt:F2} s after entering play mode"; }
@@ -199,6 +210,8 @@ namespace Stabby.Game.Editor
                 if (chaseWait > 0) GameStatus.Lines["~chase wait"] = $"chase waited {chaseWait} extra frames for terrain and objects (s: terrain behind {chaseWhy[0]:F1}, regions {chaseWhy[1]:F1}, objects pending {chaseWhy[2]:F1} (collecting {pendWhy[0]:F1}, unserved {pendWhy[1]:F1}, despawn {pendWhy[2]:F1}, chunk {pendWhy[3]:F1}, spawn budget {pendWhy[4]:F1}, spawn time {pendWhy[5]:F1}, scan busy {pendWhy[6]:F1}, preparing {pendWhy[7]:F1}, rescan {pendWhy[8]:F1}, mesh build {pendWhy[9]:F1}, leaf atlas {pendWhy[10]:F1}, mesh upload {pendWhy[11]:F1}), objects stale {chaseWhy[3]:F1})";
                 Shot(cam, dir, "chase");
                 home = cam.transform.position;
+                PlayerControls.Scripted = false;
+                GameStatus.Lines["~home"] = $"start camera {home.x:F3},{home.y:F3},{home.z:F3}";
                 GameStatus.Lines["~bench chase"] = Bench(cam, "chase");
                 GameStatus.Lines["~bench chase blades"] = GrassViewSystem.Counts();
                 GameStatus.Lines["~bench chase shadows"] = ShadowBench(cam, "chase", true);
@@ -1158,11 +1171,19 @@ namespace Stabby.Game.Editor
         static void Finish(int code)
         {
             EditorApplication.update -= Poll;
-            PinClock(false);
-            SpikeProbe.Stop();
-            SystemCost.Stop();
-            SessionState.EraseBool(Key);
-            EditorApplication.Exit(code);
+            try
+            {
+                if (GameStatus.Failure != null)
+                {
+                    if (code == 0) code = 1;
+                    Debug.LogError("GameCapture: " + GameStatus.Failure + "\n" + Status());
+                }
+                PinClock(false);
+                SpikeProbe.Stop();
+                SystemCost.Stop();
+                SessionState.EraseBool(Key);
+            }
+            finally { EditorApplication.Exit(code); }
         }
 
         static bool Objects(Camera cam)
@@ -1171,8 +1192,7 @@ namespace Stabby.Game.Editor
             {
                 var field = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
                 if (field == null) continue;
-                var map = w.GetExistingSystemManaged<ClientMapSystem>().Map;
-                float span = WorldChunks.Size * map.Config.CellMeters, best = float.MaxValue;
+                float span = field.ChunkMeters, best = float.MaxValue;
                 int n = field.ChunksAcross;
                 ObjectInstance pick = default;
                 bool found = false;
@@ -1548,14 +1568,19 @@ namespace Stabby.Game.Editor
             return true;
         }
 
-        static float GroundHeight(float x, float z)
+        static float GroundHeight(float x, float z) => FindGround(out var ground) ? ground.HeightAt(x, z) : float.NegativeInfinity;
+
+        static bool FindGround(out Ground ground)
         {
+            ground = default;
             foreach (var w in Unity.Entities.World.All)
             {
                 var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
-                if (q.CalculateEntityCount() == 1) return q.GetSingleton<Ground>().HeightAt(x, z);
+                if (q.CalculateEntityCount() != 1) continue;
+                ground = q.GetSingleton<Ground>();
+                return true;
             }
-            return float.NegativeInfinity;
+            return false;
         }
 
         static System.Collections.IEnumerator LandformTour(Camera cam, string dir)
@@ -1823,8 +1848,7 @@ namespace Stabby.Game.Editor
             {
                 var field = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
                 if (field == null) continue;
-                var map = w.GetExistingSystemManaged<ClientMapSystem>().Map;
-                float span = WorldChunks.Size * map.Config.CellMeters, best = float.MaxValue;
+                float span = field.ChunkMeters, best = float.MaxValue;
                 int n = field.ChunksAcross;
                 var near = new System.Collections.Generic.List<ObjectInstance>();
                 var trees = new System.Collections.Generic.List<ObjectInstance>();
@@ -2035,7 +2059,7 @@ namespace Stabby.Game.Editor
                 {
                     Structures.GeyserCycle(field.VentSeed(pick), out float interval, out float duration, out float offset);
                     TerrainViewSystem.ClockOverride = offset + 0.4 * duration;
-                    float h = Stabby.Viewer.WaterGeometry.ColumnPerRadius * r;
+                    float h = TerrainViewSystem.ColumnPerRadius * r;
                     target = c + Vector3.up * 0.4f * h;
                     eye = c + side * (mode == 0 ? 1.4f : 4.5f) * h + Vector3.up * (mode == 0 ? 2f : 0.6f * h);
                 }
@@ -2412,7 +2436,7 @@ namespace Stabby.Game.Editor
                 var field = w.Name == GameSettings.ViewClient ? w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field : null;
                 if (field == null) continue;
                 var c = cam.transform.position;
-                float span = WorldChunks.Size * w.GetExistingSystemManaged<ClientMapSystem>().Map.Config.CellMeters;
+                float span = field.ChunkMeters;
                 for (int cz = 0; cz < field.ChunksAcross; cz++)
                     for (int cx = 0; cx < field.ChunksAcross; cx++)
                     {
@@ -2675,7 +2699,7 @@ namespace Stabby.Game.Editor
                 var map = w.GetExistingSystemManaged<ClientMapSystem>().Map;
                 var ground = w.EntityManager.CreateEntityQuery(typeof(Ground)).GetSingleton<Ground>();
                 int b = System.Array.IndexOf(map.BiomeIds, id), n = map.Config.Size, across = field.ChunksAcross;
-                float cm = map.Config.CellMeters, span = WorldChunks.Size * cm;
+                float cm = map.Config.CellMeters, span = field.ChunkMeters;
                 var trees = new System.Collections.Generic.List<Vector2>();
                 int ncx = (int)(near.x / span), ncz = (int)(near.z / span);
                 for (int cz = Mathf.Max(0, ncz - 1); cz <= Mathf.Min(across - 1, ncz + 1); cz++)
@@ -2776,6 +2800,7 @@ namespace Stabby.Game.Editor
 
         static bool CloseUp(Camera cam, int which)
         {
+            if (which == 1) return CloseMeadow(cam);
             foreach (var w in Unity.Entities.World.All)
             {
                 var sys = w.GetExistingSystemManaged<ClientMapSystem>();
@@ -2792,7 +2817,7 @@ namespace Stabby.Game.Editor
                         int i = z * n + x;
                         if (map.Sea[i] || map.HeightOf(i) < (which == 2 ? 0.5f : 3)) continue;
                         float gx = (map.HeightOf(i + 1) - map.HeightOf(i - 1)) / (2 * cm), gz = (map.HeightOf(i + n) - map.HeightOf(i - n)) / (2 * cm), s = Mathf.Sqrt(gx * gx + gz * gz);
-                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.HeightOf(i) < 1.2f ? s < 0.1f : s < 0.12f && map.HeightOf(i) >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == (which == 1 ? 0 : which);
+                        bool ok = which == 0 ? s > 0.8f : which == 2 && map.HeightOf(i) < 1.2f ? s < 0.1f : s < 0.12f && map.HeightOf(i) >= 3 && map.Biome != null && map.Biome[i] >= 0 && sys.Materials.Surface.CoatOf(map.BiomeIds[map.Biome[i]]) == which;
                         float d = (new Vector2(x * cm, z * cm) - new Vector2(home.x, home.z)).sqrMagnitude;
                         if (ok && d < bestD) { bestD = d; best = i; down = new Vector2(-gx, -gz).normalized; }
                     }
@@ -2891,8 +2916,7 @@ namespace Stabby.Game.Editor
                 if (w.Name == GameSettings.ViewClient)
                 {
                     field = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field;
-                    var map = w.GetExistingSystemManaged<ClientMapSystem>()?.Map;
-                    if (map != null) span = WorldChunks.Size * map.Config.CellMeters;
+                    if (field != null) span = field.ChunkMeters;
                 }
             if (field == null || span <= 0) { GameStatus.Lines["~bank details"] = "no object field"; yield break; }
             int across = field.ChunksAcross, hx = (int)(home.x / span), hz = (int)(home.z / span);
@@ -2943,7 +2967,7 @@ namespace Stabby.Game.Editor
 
         static System.Collections.IEnumerator FallsTour(Camera cam, string dir, GeneratedWorld map, Ground ground, int views = 4)
         {
-            var best = default(Stabby.Viewer.FallCurtain);
+            var best = default(WaterFall);
             bool found = false;
             int falls = 0, verts = 0, tris = 0, hugged = 0, buried = 0, buriedFree = 0, tucked = 0, nearFoot = 0;
             float depth = 0, depthMax = 0, depthFree = 0;
@@ -2952,47 +2976,49 @@ namespace Stabby.Game.Editor
             var near = new Vector2(-1, -1);
             var at = System.Environment.GetEnvironmentVariable("STABBY_FALL_NEAR")?.Split(',');
             if (at != null && at.Length == 2) near = new Vector2(float.Parse(at[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(at[1], System.Globalization.CultureInfo.InvariantCulture));
-            foreach (var l in NearField.Lines(map))
-                for (int k = 1; k < l.X.Length; k++)
-                    if (Stabby.Viewer.WaterGeometry.FallAt(l, k, out var f, out _))
+            var parts = WaterParts.Of(map, detail.Arrays, System.Array.Empty<CaveBrook>());
+            var water = new WaterArrays(parts, detail.Arrays);
+            foreach (var f in parts.Falls)
+            {
+                falls++;
+                for (int i = 0; i < f.Parts; i++)
+                {
+                    var part = WaterMesh.Part(water, f, i);
+                    float fh = part.Drop + 0.5f, fhalf = 0.5f * part.Width;
+                    int fr = WaterMesh.CurtainRows(fh), fc = WaterMesh.CurtainCols(part.RunWidth);
+                    verts += fr * fc;
+                    tris += 4 * (fr - 1) * (fc - 1);
+                    sw.Start();
+                    var off = new float[fr * fc];
+                    WaterMesh.Offsets(detail.Cells, part, true, off, new float[fr * fc]);
+                    sw.Stop();
+                    for (int j = 1; j < fr; j++)
                     {
-                        falls++;
-                        foreach (var part in Stabby.Viewer.WaterGeometry.Split(f))
+                        float u = j / (fr - 1f), y = u * u * fh, vy = part.LipY - y, free = Hydrology.FallThrow(y);
+                        for (int c = 0; c < fc; c++)
                         {
-                            float fh = part.Drop + 0.5f, fhalf = 0.5f * part.Width;
-                            int fr = Stabby.Viewer.WaterGeometry.CurtainRowsOf(fh), fc = Stabby.Viewer.WaterGeometry.CurtainColsOf(part.RunWidth);
-                            verts += fr * fc;
-                            tris += 4 * (fr - 1) * (fc - 1);
-                            sw.Start();
-                            var off = Stabby.Viewer.WaterGeometry.CurtainOffsets(part, detail);
-                            sw.Stop();
-                            for (int j = 1; j < fr; j++)
-                            {
-                                float u = j / (fr - 1f), y = u * u * fh, vy = part.LipY - y, free = Stabby.Viewer.WaterGeometry.FallThrowAt(y);
-                                for (int c = 0; c < fc; c++)
-                                {
-                                    float uc = part.SideAt(c, fc), sc = uc * fhalf, ba = part.Bow * uc * uc, o = off[j * fc + c], x = part.LipX + part.DirZ * sc + part.DirX * ba, z = part.LipZ - part.DirX * sc + part.DirZ * ba;
-                                    if (o > free + 0.01f) hugged++;
-                                    if (vy < part.BaseY) continue;
-                                    float g = detail.Sample(x + part.DirX * o, z + part.DirZ * o), gf = detail.Sample(x + part.DirX * free, z + part.DirZ * free);
-                                    if (g > vy && g > part.LipY + 0.3f) tucked++;
-                                    else if (g > vy) { buried++; depth += g - vy; depthMax = Mathf.Max(depthMax, g - vy); if (vy < part.BaseY + 1) nearFoot++; }
-                                    if (gf > vy && gf <= part.LipY + 0.3f) { buriedFree++; depthFree += gf - vy; }
-                                }
-                            }
+                            float uc = part.SideAt(c, fc), sc = uc * fhalf, ba = part.Bow * uc * uc, o = off[j * fc + c], x = part.LipX + part.DirZ * sc + part.DirX * ba, z = part.LipZ - part.DirX * sc + part.DirZ * ba;
+                            if (o > free + 0.01f) hugged++;
+                            if (vy < part.BaseY) continue;
+                            float g = detail.Sample(x + part.DirX * o, z + part.DirZ * o), gf = detail.Sample(x + part.DirX * free, z + part.DirZ * free);
+                            if (g > vy && g > part.LipY + 0.3f) tucked++;
+                            else if (g > vy) { buried++; depth += g - vy; depthMax = Mathf.Max(depthMax, g - vy); if (vy < part.BaseY + 1) nearFoot++; }
+                            if (gf > vy && gf <= part.LipY + 0.3f) { buriedFree++; depthFree += gf - vy; }
                         }
-                        bool better = near.x >= 0
-                            ? (new Vector2(f.LipX, f.LipZ) - near).sqrMagnitude < (new Vector2(best.LipX, best.LipZ) - near).sqrMagnitude
-                            : f.Bow > 0 != best.Bow > 0 ? f.Bow > 0 : f.Drop > best.Drop;
-                        if (!found || better) { best = f; found = true; }
                     }
+                }
+                bool better = near.x >= 0
+                    ? (new Vector2(f.LipX, f.LipZ) - near).sqrMagnitude < (new Vector2(best.LipX, best.LipZ) - near).sqrMagnitude
+                    : f.Bow > 0 != best.Bow > 0 ? f.Bow > 0 : f.Drop > best.Drop;
+                if (!found || better) { best = f; found = true; }
+            }
             if (!found) { GameStatus.Lines["~falls"] = "no falls found"; yield break; }
             var fd = new Vector3(best.DirX, 0, best.DirZ);
             var side = new Vector3(-fd.z, 0, fd.x);
             var lip = new Vector3(best.LipX, best.LipY, best.LipZ);
-            var foot = new Vector3(best.BaseX, best.BaseY, best.BaseZ);
+            var foot = Foot(best);
             float h = best.Drop, w = best.Width;
-            GameStatus.Lines["~falls"] = $"{(best.Bow > 0 ? "shelf" : "tallest")} fall of {(best.Runs == null ? 1 : best.Runs.Length / 2)} curtains at {lip.x:F0},{lip.y:F0},{lip.z:F0}, drop {h:F1} m, width {w:F0} m, pool {best.PoolRadius:F1} m, discharge {best.Discharge:F0}, rows {Stabby.Viewer.WaterGeometry.CurtainRowsOf(h + 0.5f)} x cols {Stabby.Viewer.WaterGeometry.CurtainColsOf(w)}; {falls} falls, curtain verts {verts}, tris {tris}, hugged {hugged}, above-water verts in face rock {buried} (free arc {buriedFree}), mean depth {depth / Mathf.Max(buried, 1):F2} m (free arc {depthFree / Mathf.Max(buriedFree, 1):F2} m), max {depthMax:F2} m, within 1 m of the pool {nearFoot}, edge verts tucked into banks above the lip {tucked}, offsets {sw.ElapsedMilliseconds} ms";
+            GameStatus.Lines["~falls"] = $"{(best.Bow > 0 ? "shelf" : "tallest")} fall of {best.Parts} curtains at {lip.x:F0},{lip.y:F0},{lip.z:F0}, drop {h:F1} m, width {w:F0} m, pool {best.PoolRadius:F1} m, discharge {best.Discharge:F0}, rows {WaterMesh.CurtainRows(h + 0.5f)} x cols {WaterMesh.CurtainCols(w)}; {falls} falls, curtain verts {verts}, tris {tris}, hugged {hugged}, above-water verts in face rock {buried} (free arc {buriedFree}), mean depth {depth / Mathf.Max(buried, 1):F2} m (free arc {depthFree / Mathf.Max(buriedFree, 1):F2} m), max {depthMax:F2} m, within 1 m of the pool {nearFoot}, edge verts tucked into banks above the lip {tucked}, offsets {sw.ElapsedMilliseconds} ms";
             var eyes = new[]
             {
                 foot + fd * (2.5f * h + 10f) + side * (0.25f * w) + Vector3.up * (0.6f * h + 1.5f),
@@ -3168,7 +3194,7 @@ namespace Stabby.Game.Editor
             var cam = Camera.main;
             if (GameStatus.TerrainBehind > 0) chaseWhy[0] += dt;
             if (!columns) chaseWhy[1] += dt;
-            if (cam != null && !ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin))
+            if (cam != null && !ObjectViewSystem.SettledAround(cam.transform.position, ReadyWithin))
             {
                 chaseWhy[ObjectViewSystem.Pending != 0 ? 2 : 3] += dt;
                 for (int b = 0; b < pendWhy.Length; b++) if ((ObjectViewSystem.PendingWhy & (1 << b)) != 0) pendWhy[b] += dt;
@@ -3196,7 +3222,7 @@ namespace Stabby.Game.Editor
                 Debug.LogWarning($"capture: terrain LOD not settled after {TerrainSettleSeconds:F0} s at {cam.transform.position:F0}, shooting anyway");
                 terrain = true;
             }
-            bool busy = cam == null || GameStatus.TerrainBehind > 0 || !terrain || !columns || !ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+            bool busy = cam == null || GameStatus.TerrainBehind > 0 || !terrain || !columns || !ObjectViewSystem.SettledAround(cam.transform.position, ReadyWithin);
             if (!busy)
             {
                 if (loadSince >= 0) { loadWaited += now - loadSince; loadTotal += now - loadSince; }
@@ -3393,9 +3419,12 @@ namespace Stabby.Game.Editor
             return false;
         }
 
-        static void Shot(Camera cam, string dir, string name, int w = 1600, int h = 900)
+        const int ShotLines = 900;
+
+        static void Shot(Camera cam, string dir, string name, int w = ShotLines * 16 / 9, int h = ShotLines)
         {
             RequirePinnedTime("capture " + name);
+            if (dir != null && !RequireOpenEye(cam, name)) return;
             GameStatus.ToolFrame = Time.frameCount;
             var rt = new RenderTexture(w, h, 24);
             cam.targetTexture = rt;
@@ -3407,6 +3436,7 @@ namespace Stabby.Game.Editor
             if (dir != null)
             {
                 File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+                Progress();
                 loadWaits.Append(loadWaits.Length == 0 ? "" : ", ").Append(name).Append(' ').Append(loadWaited.ToString("F1"));
                 GameStatus.Lines["~load waits"] = $"region load wait before each shot (s): {loadWaits}; {LoadWaitTotal():F0} s waiting, {EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal():F0} s counted toward the {TimeoutSeconds:F0} s timeout";
                 loadWaited = 0;

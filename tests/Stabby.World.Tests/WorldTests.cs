@@ -172,9 +172,9 @@ public class WorldTests
     [Fact]
     public void TerrainStageSkipsClimateAndBiomes()
     {
-        const float span = Sandbox.SpanM; float mid = span * 0.5f;
+        const float span = Sandbox.SpanM; float mid = span * 0.45f;
         static float Edge(float x, float z, float span) => Math.Min(Math.Min(x, z), Math.Min(span - x, span - z));
-        var w = Sandbox.Ground((x, z) => Edge(x, z, span) < Sandbox.CellMeters ? -10f : Sandbox.BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, null, (x, z) => Edge(x, z, span) < Sandbox.CellMeters, 1e5f, terrainOnly: true).W;
+        var w = Sandbox.Ground((x, z) => Edge(x, z, span) < Sandbox.CellMeters ? -10f : Sandbox.BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, null, (x, z) => Edge(x, z, span) < Sandbox.CellMeters, 2e4f, terrainOnly: true).W;
         Assert.Null(w.Biome);
         Assert.Equal("", string.Join("; ", WorldChecks.Run(w)));
         Assert.True(w.Water.Rivers.Count > 0);
@@ -227,11 +227,17 @@ public class WorldTests
     {
         int n = w.Config.Size;
         float[] level = WaterQuery.LevelGrid(w), beach = WaterQuery.BeachGrid(w);
-        TilesHold(w, level, beach);
-        TilesHold(w, new float[level.Length], beach);
+        var (water, levels) = TilesHold(w, level, beach);
+        var (shore, sand) = TilesHold(w, new float[level.Length], beach);
+        var stored = new TileAtlas(n, w.Config.CellMeters, water.Table);
+        Assert.Equal((water.Per, water.Side, water.Held), (stored.Per, stored.Side, stored.Held));
+        var from = ViewBake.Beach(stored, levels.SelectMany(l => new[] { l.Level, l.Beach }).ToArray(), out var held);
+        Assert.Equal(shore.Table, from.Table);
+        Assert.Equal(sand.Select(l => l.Beach), held);
+        Assert.Throws<FormatException>(() => new TileAtlas(n, w.Config.CellMeters, new float[water.Table.Length + 1]));
     }
 
-    static void TilesHold(GeneratedWorld w, float[] level, float[] beach)
+    static (TileAtlas Tiles, (float Level, float Beach)[] Atlas) TilesHold(GeneratedWorld w, float[] level, float[] beach)
     {
         int n = w.Config.Size;
         var tiles = new TileAtlas(n, w.Config.CellMeters, i => WaterQuery.ShoreTile(level[i], beach[i]));
@@ -251,6 +257,7 @@ public class WorldTests
                 }
         }
         Assert.True(constant > 0 && tiles.Held > 0, $"{constant} constant tiles, {tiles.Held} held");
+        return (tiles, atlas);
     }
 
     static void TurfOnAWashedShoreIsCaught(GeneratedWorld w)
@@ -347,6 +354,8 @@ public class WorldTests
         Assert.NotEmpty(lib.TintSlots());
         foreach (int t in lib.TintSlots())
             foreach (var b in lib.Liquids[t].Biomes) Assert.True(biomeIds.Contains(b), lib.Liquids[t].Id + " tints unknown biome " + b);
+        Assert.DoesNotContain(MaterialLibrary.Validate(lib), e => e.Contains("kitLightnessCap"));
+        lib.Find("lime-plaster").Color = 0xffffff;
         lib.Surface.Coats[1].GrainAmp = 2;
         lib.Surface.Coats[3].Biomes.Add(lib.Surface.Coats[0].Biomes[0]);
         lib.Liquids[lib.TintSlots()[1]].Biomes.Add(lib.Liquids[lib.TintSlots()[0]].Biomes[0]);
@@ -356,6 +365,7 @@ public class WorldTests
         Assert.Contains(errors, e => e.Contains("already has a coat"));
         Assert.Contains(errors, e => e.Contains("water is the default"));
         Assert.Contains(errors, e => e.Contains("tinted twice"));
+        Assert.Contains(errors, e => e.Contains("kit style temperate: hewn-timber (L* ") && e.Contains(") and lime-plaster (L* 100.0) meet on one building") && e.Contains("kitLightnessCap " + lib.KitLightnessCap.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)));
         var item = top.GetProperty("properties").GetProperty("strata").GetProperty("items");
         var required = item.GetProperty("required").EnumerateArray().Select(e => e.GetString()!).ToList();
         var allowed = item.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToHashSet();
@@ -443,15 +453,48 @@ public class WorldTests
         Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
         var held = new int[tiles.Side * tiles.Side];
         tiles.Fill((at, i) => held[at] = SurfaceDetail.CanopyTile(forest, i));
-        var ids = SurfaceDetail.GroundIds(forest);
+        var ids = SurfaceDetail.GroundIds(w, null, 3);
+        Assert.Equal(new[] { n * n, n * n / 4, n * n / 16, n * n / 64 }, ids.Select(l => l.Length));
         for (int i = 0; i < forest.Length / 4; i++)
         {
             int x = i % n, y = i / n;
             float k = tiles.Table[y / tiles.Tile * tiles.Across + x / tiles.Tile];
             int s = (int)k - 1;
             Assert.Equal(SurfaceDetail.CanopyTile(forest, i), k < 0.5f ? (int)k : held[(s / tiles.Per * (tiles.Tile + 1) + y % tiles.Tile) * tiles.Side + s % tiles.Per * (tiles.Tile + 1) + x % tiles.Tile]);
-            Assert.Equal(forest[4 * i + 3], ids[i]);
+            Assert.Equal(w.Ground[i], SurfaceDetail.GroundKind(ids[0][i]));
+            if (x % 2 > 0 || y % 2 > 0) continue;
+            var four = new[] { ids[0][i], ids[0][i + 1], ids[0][i + n], ids[0][i + n + 1] }.Select(SurfaceDetail.GroundKind).ToArray();
+            Assert.Equal(four.MaxBy(a => four.Count(b => a == b)), SurfaceDetail.GroundKind(ids[1][y / 2 * (n / 2) + x / 2]));
         }
+        var table = w.Materials.GroundTable();
+        foreach (float cell in new[] { w.Config.CellMeters, WorldConfig.CellMetersFor(2048), WorldConfig.CellMetersFor(4096) })
+            for (int l = 0, m = n; l < ids.Length; l++, m /= 2)
+            {
+                var codes = ids[l].Select(SurfaceDetail.GroundKind).ToArray();
+                SurfaceDetail.FlagWarp(codes, m, cell * (1 << l), table);
+                if (cell == w.Config.CellMeters) Assert.Equal(ids[l], codes);
+                byte At(int x, int y) => codes[Math.Clamp(y, 0, m - 1) * m + Math.Clamp(x, 0, m - 1)];
+                float far = SurfaceDetail.GroundWarpM / (cell * (1 << l));
+                var taps = new[] { -far, 0.999f - far, 0f, far, 0.999f + far }.SelectMany(p => new[] { (int)MathF.Floor(p), (int)MathF.Floor(p) + 1 }).Distinct().ToArray();
+                int flagged = 0, plain = 0;
+                for (int y = -1; y < m; y++)
+                    for (int x = -1; x < m; x++)
+                    {
+                        if (((At(x, y) | At(x + 1, y) | At(x, y + 1) | At(x + 1, y + 1)) & SurfaceDetail.GroundWarpFlag) != 0) { flagged++; continue; }
+                        plain++;
+                        foreach (int v in taps)
+                            foreach (int u in taps)
+                            {
+                                byte k = SurfaceDetail.GroundKind(At(x + u, y + v));
+                                Assert.False(k != SurfaceDetail.NoGround && table[k].Ground.Warp > 0, $"level {l}, {cell} m cells: the lookup at {x},{y} has no flag but reads {k} at {u},{v}");
+                            }
+                    }
+                Assert.True(flagged > 0 && plain > 0, $"level {l}, {cell} m cells: {flagged} lookups with the flag, {plain} without");
+            }
+        while (lib.GroundTable().Count < SurfaceDetail.MaxGround - 1) lib.Materials.Add(lib.Find("sand"));
+        Assert.DoesNotContain(MaterialLibrary.Validate(lib), e => e.Contains("ground profiles"));
+        lib.Materials.Add(lib.Find("sand"));
+        Assert.Contains(MaterialLibrary.Validate(lib), e => e.Contains("ground profiles"));
     }
 
     [Fact]

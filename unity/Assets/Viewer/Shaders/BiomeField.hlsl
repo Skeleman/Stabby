@@ -19,6 +19,8 @@ float4 _StabbyCanopyUV;
 float4 _StabbyBiomeColors[32], _StabbyTones[128], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64];
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
+float4 _StabbyRoadA[5], _StabbyRoadB[5], _StabbyRoadC[5], _StabbyRoadD[5];
+static const float3 TmSoilRgb = float3(0.16, 0.11, 0.07);
 
 float TmBorderLattice(int x, int z, uint salt)
 {
@@ -108,14 +110,16 @@ uint4 TmGroundCode(float code)
     return uint4(cc & 3, (cc >> 2) & 3, (cc >> 4) & 1, cc >> 5);
 }
 
-float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f)
+float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f, out bool warps)
 {
     float2 b = floor(p);
     f = p - b;
     int2 i0 = (int2)b;
     int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
-    return round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
-        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
+    uint4 v = (uint4)round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
+        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a)), k = v & 63;
+    warps = any(v & 64);
+    return k == 63 ? 255 : (float4)k;
 }
 
 float4 TmBilinear(float2 f) { return float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y); }
@@ -148,21 +152,22 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     float3 n4 = OrgLN2(wa, f4, 89.1, w4);
     float nd = 0.45 * w4 * n4.x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
     float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
-    float4 s = TmGroundTaps(p, sh, hi, f);
+    bool warps, wq;
+    float4 s = TmGroundTaps(p, sh, hi, f, warps);
     float roam = smoothstep(2.5, 5.5, hw);
-    [branch] if (!flat && roam > 0)
+    [branch] if (warps && !flat && roam > 0)
     {
         float cd = 40 * cu.x;
         float wn = TmGroundWarp(s, f);
         [unroll] for (int o = 0; o < 4; o++)
         {
-            float4 so = TmGroundTaps(p + cd * float2(o & 1 ? -1 : 1, o & 2 ? -1 : 1), sh, hi, fq);
+            float4 so = TmGroundTaps(p + cd * float2(o & 1 ? -1 : 1, o & 2 ? -1 : 1), sh, hi, fq, wq);
             wn = max(wn, TmGroundWarp(so, fq));
         }
         [branch] if (wn > 0)
         {
             float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(wa, f4, 67.1, 1).yz;
-            s = TmGroundTaps(p + roam * wn * sw * cu, sh, hi, f);
+            s = TmGroundTaps(p + roam * wn * sw * cu, sh, hi, f, wq);
         }
     }
     [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;
@@ -246,21 +251,19 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     r.h = na + nd;
 }
 
-void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out float4 k)
+void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out float4 k, out float lit)
 {
     c = 0;
     a = 0;
     k = 0;
+    lit = 0;
     uint nx, ny, nm;
     _StabbyForest.GetDimensions(0, nx, ny, nm);
     int sh = (int)clamp(floor(log2(max(fp * _StabbyCoatUV.x * nx, 1))), 0, nm - 1);
     int2 hi = max(int2(nx, ny) >> sh, 1) - 1;
-    float2 p = TmCoatUV(wa) * (hi + 1) - 0.5, b = floor(p), f = p - b;
-    int2 i0 = (int2)b;
-    int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
-    float4 s = round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
-        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a));
-    float4 w = TmBorderWeights(f, s);
+    float2 f;
+    bool warps;
+    float4 s = TmGroundTaps(TmCoatUV(wa) * (hi + 1) - 0.5, sh, hi, f, warps), w = TmBorderWeights(f, s);
     int4 id = min((int4)s, 63);
     [unroll] for (int u = 0; u < 4; u++)
     {
@@ -270,6 +273,7 @@ void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out
         float wc = g.z == 0 ? wu * _StabbyGroundF[id[u]].z : 0, ub = g.z == 0 && g.w > 0 ? wu - wc : 0;
         c += wc * lerp(C.rgb, rk, _StabbyGroundR[id[u]].x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
         a += wc + ub;
+        lit += g.y == 2 && _StabbyGroundF[id[u]].z < 1 ? wc + ub : 0;
         k += wu * (float4)(uint4(0, 1, 2, 3) == g.x);
     }
 }
@@ -281,6 +285,34 @@ float3 TmBiomeRgb(float2 uv)
     float4 s = TmFieldTexels(uv, f, xs, zs), w = TmBorderWeights(f, s);
     int4 k = (int4)round(s) & 31;
     return w.x * _StabbyBiomeColors[k.x].rgb + w.y * _StabbyBiomeColors[k.y].rgb + w.z * _StabbyBiomeColors[k.z].rgb + w.w * _StabbyBiomeColors[k.w].rgb;
+}
+
+float TmTreadWorn(float grass, float litter)
+{
+    return saturate(1.5 * (grass + litter));
+}
+
+float3 TmRoadTone(float4 ra, float4 rb, float4 rc, float pat, float3 under, float3 coat, float worn, float2 d, float rut, float cw, float3 st)
+{
+    float3 ground = lerp(under, lerp(coat, ra.rgb, worn), max(worn, 0.55)) * (0.86 + 0.035 * d.y), a = ground;
+    [flatten] if (pat >= 0.5)
+    {
+        ground = ra.rgb * (0.9 + 0.12 * ra.w * d.x + 0.06 * d.y);
+        ground = lerp(ground, rb.rgb, 0.35 * ra.w * smoothstep(0.15, 0.75, d.x));
+        a = lerp(ground, rb.rgb * (0.92 + 0.08 * d.y), rut) * (1 + 0.12 * cw);
+    }
+    float3 stone = rc.rgb * (0.84 + 0.28 * st.x + 0.06 * d.y);
+    float3 joint = lerp(stone * 0.72, ground * 0.8, 0.5);
+    return lerp(a, lerp(joint, stone, smoothstep(0.05, 0.5, st.y)), st.z);
+}
+
+float3 TmRoadGround(float2 road, float3 under, float3 coat, float worn)
+{
+    int pi = (int)clamp(road.x, 0, 4);
+    float4 rc = _StabbyRoadC[pi];
+    float pat = _StabbyRoadD[pi].x;
+    float3 a = TmRoadTone(_StabbyRoadA[pi], _StabbyRoadB[pi], rc, pat, under, coat, worn, 0, 0, 0, float3(0.5, 0.35, pat > 1.5 ? rc.w : 0));
+    return lerp(under, a, road.y);
 }
 
 #endif

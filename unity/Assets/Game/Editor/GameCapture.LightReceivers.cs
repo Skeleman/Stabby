@@ -19,10 +19,10 @@ namespace Stabby.Game.Editor
             if (world == null) { GameStatus.Failure = "lightreceivers: no client view world"; yield break; }
             var em = world.EntityManager;
             var field = world.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field;
-            for (int k = 0; k < 1800 && (field == null || ObjectViewSystem.Pending > 0); k++) { yield return null; field = world.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field; }
+            for (int k = 0; k < 1800 && field == null; k++) { yield return null; field = world.GetExistingSystemManaged<ObjectColumnsSystem>()?.Field; }
             if (field == null) { GameStatus.Failure = "lightreceivers: no object field"; yield break; }
             var map = world.GetExistingSystemManaged<ClientMapSystem>().Map;
-            float span = WorldChunks.Size * map.Config.CellMeters, best = float.MaxValue;
+            float span = field.ChunkMeters, best = float.MaxValue;
             int n = field.ChunksAcross;
             var tree = Vector2.zero;
             var toward = Vector2.up;

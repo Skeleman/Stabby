@@ -6,9 +6,6 @@ namespace Stabby.World
     {
         public const int Cells = 64, TexelsPerCell = 8, Side = Cells * TexelsPerCell;
 
-        static float[] gradient, value;
-        static ushort[] gradientHalf, valueHalf;
-
         public static int Mips
         {
             get
@@ -26,13 +23,9 @@ namespace Stabby.World
             return o;
         }
 
-        public static float[] Gradient() => gradient ??= Perlin(Rng.Stream(0, "noise-tex-gradient"));
+        public static float[] Gradient() => Perlin(Rng.Stream(0, "noise-tex-gradient"));
 
-        public static float[] Value() => value ??= ValueNoise(Rng.Stream(0, "noise-tex-value"));
-
-        public static ushort[] GradientHalf() => gradientHalf ??= HalfChain(Gradient());
-
-        public static ushort[] ValueHalf() => valueHalf ??= HalfChain(Value());
+        public static float[] Value() => ValueNoise(Rng.Stream(0, "noise-tex-value"));
 
         static float Quintic(float t) => t * t * t * (t * (t * 6 - 15) + 10);
 
@@ -98,9 +91,8 @@ namespace Stabby.World
             return o;
         }
 
-        static ushort[] HalfChain(float[] mip0)
+        public static void HalfChain(float[] mip0, Span<ushort> o)
         {
-            var o = new ushort[MipOffset(Mips)];
             var m = mip0;
             for (int k = 0, s = Side; k < Mips; k++, s >>= 1)
             {
@@ -108,7 +100,6 @@ namespace Stabby.World
                 for (int i = 0; i < m.Length; i++) o[at + i] = ToHalf(m[i]);
                 if (s > 1) m = Halve(m, s);
             }
-            return o;
         }
 
         public static ushort ToHalf(float f)

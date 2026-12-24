@@ -98,8 +98,9 @@ namespace Stabby.Game.Editor
         {
             string name = act == Drives.Drink ? "creature-drink" : "creature-graze";
             var sem = server.EntityManager;
+            for (var w = WholePlan(); w.MoveNext();) yield return null;
             int herd = PickDesireHerd(server, act, used, out var chosen);
-            var planRef = PlanOf(sem);
+            var planRef = CreaturePlanSystem.Ready ? PlanOf(sem) : default;
             if (herd == int.MinValue && planRef.IsCreated && FirstPlayer(sem, out float2 from) && NearestPlanHerd(planRef, act, from, used, out int wanted))
             {
                 if (PlanHerd(planRef, wanted, server.Time.ElapsedTime, out float2 c0, out int m0, out _)) lines.Add($"{name}: plan herd {wanted} of {m0} at {math.distance(c0, from):F0} m");
