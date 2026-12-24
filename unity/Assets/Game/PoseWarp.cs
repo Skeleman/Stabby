@@ -23,12 +23,12 @@ namespace Stabby.Game
 
         protected override void OnCreate() => Enabled = World.Name == GameSettings.ViewClient;
 
-        static List<ViewPose> Load()
+        static List<ViewPose> Load(out string bad)
         {
             string path = System.Environment.GetEnvironmentVariable(PosesVariable);
             if (string.IsNullOrEmpty(path))
                 path = Path.Combine(Path.GetDirectoryName(Application.dataPath), "..", "perf", $"density-poses-seed{GameSettings.ActiveSeed}.txt");
-            return ViewPose.Read(path);
+            return ViewPose.Read(path, out bad);
         }
 
         protected override void OnUpdate()
@@ -42,8 +42,10 @@ namespace Stabby.Game
             }
             if (kb != null && DebugKeys.Pose.Down(kb))
             {
-                poses ??= Load();
-                if (poses.Count == 0) WarpHud.Show("pose: no poses file");
+                string bad = null;
+                poses ??= Load(out bad);
+                if (bad != null) { poses = null; WarpHud.Show(bad); }
+                else if (poses.Count == 0) WarpHud.Show("pose: no poses file");
                 else if (!SystemAPI.TryGetSingletonEntity<NetworkId>(out var conn) || !SystemAPI.TryGetSingleton<Ground>(out var ground)) WarpHud.Show("pose: world not ready");
                 else
                 {
