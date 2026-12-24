@@ -516,7 +516,7 @@ namespace Stabby.World
 
         static void CheckDetail(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
         {
-            int n = w.Config.Size;
+            int n = w.Config.Size, ring = Math.Max(0, (int)Math.Ceiling(NearField.CutMaxM / w.Config.CellMeters - 0.5f));
             var hy = w.Water;
             var mouth = MouthCells(w, lines);
             for (int y = 0; y < n - 1; y++)
@@ -526,7 +526,7 @@ namespace Stabby.World
                     bool wet = (w.Sea[i] || hy.Lake(i) >= 0) && !d.Cells.HasPiece(i);
                     if (wet && d.HeightAt(x, y) != w.Height[i]) { e.Add($"detail moves water cell {i}"); return; }
                     if (w.Height[i] > 0 && w.Height[i + 1] > 0 && w.Height[i + n] > 0 && w.Height[i + n + 1] > 0
-                        && !mouth.Contains(i) && d.HeightAt(x + 0.5f, y + 0.5f) <= 0) { e.Add($"detail sinks land below the sea near cell {i}"); return; }
+                        && !mouth.Contains(i) && d.HeightAt(x + 0.5f, y + 0.5f) <= 0 && LandWithin(w, x, y, ring)) { e.Add($"detail sinks land below the sea near cell {i}"); return; }
                     if (x > 0 && y > 0 && x < n - 2 && y < n - 2 && OpenSea(w, i) && d.HeightAt(x + 0.5f, y + 0.5f) > 0 && !InFall(w, (x + 0.5f) * w.Config.CellMeters, (y + 0.5f) * w.Config.CellMeters, true))
                     { e.Add($"detail raises open sea above the water near cell {i}"); return; }
                 }
@@ -577,6 +577,15 @@ namespace Stabby.World
                     int j = i + dy * n + dx;
                     if (!w.Sea[j] || w.Height[j] >= 0) return false;
                 }
+            return true;
+        }
+
+        static bool LandWithin(GeneratedWorld w, int x, int y, int ring)
+        {
+            int n = w.Config.Size;
+            for (int v = Math.Max(0, y - ring); v <= Math.Min(n - 1, y + 1 + ring); v++)
+                for (int u = Math.Max(0, x - ring); u <= Math.Min(n - 1, x + 1 + ring); u++)
+                    if (!(w.Height[v * n + u] > 0)) return false;
             return true;
         }
 

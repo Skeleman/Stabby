@@ -363,6 +363,7 @@ public class CarvedMeshTests
     public void CaveRockHasNoJumpBetweenItsBeds()
     {
         MergedChecks.Step("LedgesFadeAcrossTheWholeCellBesideOneHugeSlip", LedgesFadeAcrossTheWholeCellBesideOneHugeSlip);
+        MergedChecks.Step("LedgeLayeringBlendsAcrossAContact", LedgeLayeringBlendsAcrossAContact);
         var room = Maze.Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
         const float step = 0.01f;
         float worst = 0f;
@@ -392,5 +393,21 @@ public class CarvedMeshTests
         }
         Assert.True(first > 0.99f && last < 0.3f, $"ledge keeps {first} then {last}");
         Assert.True(most < 1.5f, $"the ledge fades at {most} per cell");
+    }
+
+    static void LedgeLayeringBlendsAcrossAContact()
+    {
+        float[] bands = { 0.2f, 0.2f, 0.9f, 0.9f };
+        var cells = new NearArrays(2, 1f, 0, 0, 0, 0, 0, 0, bands, 0f, 0f, 0f, 0f, new float[4], new float[4], new float[4], null, null, null, null, null, null, null, null, null);
+        float most = 0, last = NearField.Layering(cells, 1f);
+        for (int k = 1; k <= 2000; k++)
+        {
+            float now = NearField.Layering(cells, 1f + k * 0.001f);
+            most = Math.Max(most, Math.Abs(now - last));
+            last = now;
+        }
+        Assert.True(most < 0.001f, $"layering jumps {most} across a contact");
+        Assert.Equal(0.2f, NearField.Layering(cells, 0.7f));
+        Assert.Equal(0.9f, NearField.Layering(cells, 3.2f));
     }
 }
