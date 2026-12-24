@@ -152,13 +152,20 @@ namespace Stabby.Game.Editor
 
         static string dir;
         static bool allSynced;
+        static double progressAt = -1, progressWait;
+
+        static void Progress() { progressAt = EditorApplication.timeSinceStartup; progressWait = LoadWaitTotal(); }
+
+        static double IdleSeconds() => progressAt < 0 ? EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() : EditorApplication.timeSinceStartup - progressAt - (LoadWaitTotal() - progressWait);
+
         static (Vector3 pos, Quaternion rot) farPose;
 
         static void PollBody()
         {
-            if (EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal() > (only == "creaturefar" || only == "detail" || only == "detailspike" || only == "framebudget" || only == "clouds" || only == "density" || only == "farcity" || only == "gradesteps" ? 2 * TimeoutSeconds : only == "fastwalk" && System.Environment.GetEnvironmentVariable("STABBY_TRAVEL") == "1" ? 10 * TimeoutSeconds : TimeoutSeconds))
+            if (IdleSeconds() > (only == "creaturefar" || only == "clouds" ? 2 * TimeoutSeconds : only == "fastwalk" && System.Environment.GetEnvironmentVariable("STABBY_TRAVEL") == "1" ? 10 * TimeoutSeconds : TimeoutSeconds))
             {
-                Debug.LogError("GameCapture: timed out\n" + Status());
+                Debug.LogError($"GameCapture: no progress for {IdleSeconds():F0} s\n" + Status());
+                if (only == "framebudget") { BudgetPartial(); Directory.CreateDirectory(dir ??= Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "out", "unity", "game"))); File.WriteAllText(Path.Combine(dir, "stats.txt"), Status()); }
                 Finish(2);
                 return;
             }
@@ -3428,6 +3435,7 @@ namespace Stabby.Game.Editor
             if (dir != null)
             {
                 File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+                Progress();
                 loadWaits.Append(loadWaits.Length == 0 ? "" : ", ").Append(name).Append(' ').Append(loadWaited.ToString("F1"));
                 GameStatus.Lines["~load waits"] = $"region load wait before each shot (s): {loadWaits}; {LoadWaitTotal():F0} s waiting, {EditorApplication.timeSinceStartup - SessionState.GetFloat(StartKey, 0) - LoadWaitTotal():F0} s counted toward the {TimeoutSeconds:F0} s timeout";
                 loadWaited = 0;
