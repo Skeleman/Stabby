@@ -20,7 +20,7 @@ namespace Stabby.World
             var blocks = mass.Blocks;
             var lib = w.Materials?.Geology;
             var d = new RockDescriptor { Side = side, TexelM = tm, Body = new ushort[side * side], Formation = new byte[side * side] };
-            Parallel.For(0, side, z =>
+            Workers.For(0, side, z =>
             {
                 for (int x = 0; x < side; x++)
                 {
