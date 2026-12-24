@@ -27,7 +27,6 @@ namespace Stabby.Game.Editor
                 if (p.y <= GroundHeight(p.x, p.z)) { hit = p; break; }
             }
             for (var w = Settle(360); w.MoveNext();) yield return null;
-            for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
             for (var w = Settle(120); w.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
             Shot(cam, dir, $"rivlake-far-{tag}", 1280, 720);
@@ -38,7 +37,6 @@ namespace Stabby.Game.Editor
             if (server != null) PlaceServerPlayers(server, new Vector2(hit.x, hit.z));
             cam.transform.SetPositionAndRotation(near, Quaternion.LookRotation(hit - near));
             for (var w = Settle(360); w.MoveNext();) yield return null;
-            for (int k = 0; k < 1800 && ObjectViewSystem.Pending > 0; k++) yield return null;
             for (var w = Settle(120); w.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
             Shot(cam, dir, $"rivlake-near-{tag}", 1280, 720);
