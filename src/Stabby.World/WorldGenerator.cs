@@ -49,6 +49,7 @@ namespace Stabby.World
         public ErosionLedger Ledger;
 
         [NonSerialized] public bool IsShed;
+        public bool Authored;
         [NonSerialized] public NearView Near;
 
         public float HeightOf(int i)
@@ -137,6 +138,13 @@ namespace Stabby.World
         {
             GenerationOnly.Ran("GeneratedWorld.SketchInBackground");
             var c = Config;
+            if (Authored)
+            {
+                var land = new bool[c.Size * c.Size];
+                for (int i = 0; i < land.Length; i++) land[i] = !Sea[i];
+                Sketch = runtime ? new WorldSketch { Size = c.Size } : WorldGenerator.Blank(c.Size, land);
+                return;
+            }
             var cones = Cones;
             var mesas = MesaShapes;
             var moraines = MoraineShapes;
@@ -283,7 +291,7 @@ namespace Stabby.World
             int cells = c.Size * c.Size;
             var land = new bool[cells];
             for (int i = 0; i < cells; i++) land[i] = !sea[i];
-            var sketch = new WorldSketch { Size = c.Size, Land = land, Landmark = new bool[cells], Uplift = new float[cells], Valley = new float[cells], Coast = new float[cells], ValleyRun = new float[cells], Cliff = new float[cells], Beach = new float[cells], Plateau = new float[cells] };
+            var sketch = Blank(c.Size, land);
             if (regions != null) sketch.Regions.AddRange(regions);
             var h = (float[])height.Clone();
             var rocks = bodies == null ? new List<RockBody>() : new List<RockBody>(bodies);
@@ -293,8 +301,12 @@ namespace Stabby.World
             int id = -1;
             for (int b = 0; b < biomes.Count && biome != null; b++) if (biomes[b].Id == biome) id = b;
             if (biome != null && id < 0) throw new ArgumentException("unknown biome " + biome);
-            return Settle(c, sketch, sea, h, ClimateField.Uniform(c, h, rainMm), rocks, rock, sed, biomes, materials, objects, caves, null, null, c.UniformRainMm > 0, id);
+            var w = Settle(c, sketch, sea, h, ClimateField.Uniform(c, h, rainMm), rocks, rock, sed, biomes, materials, objects, caves, null, null, c.UniformRainMm > 0, id);
+            w.Authored = true;
+            return w;
         }
+
+        internal static WorldSketch Blank(int n, bool[] land) => new WorldSketch { Size = n, Land = land, Landmark = new bool[n * n], Uplift = new float[n * n], Valley = new float[n * n], Coast = new float[n * n], ValleyRun = new float[n * n], Cliff = new float[n * n], Beach = new float[n * n], Plateau = new float[n * n] };
 
         static GeneratedWorld Settle(WorldConfig c, WorldSketch sketch, bool[] sea, float[] h, ClimateField climate, List<RockBody> rocks, RockMass rock, Sediment sed, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, ErosionLedger ledger, Action<string> stage, bool terrainOnly, int biome)
         {

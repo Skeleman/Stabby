@@ -325,7 +325,9 @@ Checked Gen()
 
 Checked Bake()
 {
-    var c = Config(ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
+    ulong seed = ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture);
+    bool cliffs = opts.TryGetValue("cliffs", out var cliffM);
+    var c = cliffs ? CliffWorld.Config(seed, float.Parse(cliffM!, CultureInfo.InvariantCulture)) : Config(seed, int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
     float density = float.Parse(Opt("density", "1"), CultureInfo.InvariantCulture);
     objects.ScaleDensity(density);
     var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}{(density == 1f ? "" : "-d" + density.ToString("0.###", CultureInfo.InvariantCulture))}.stabbymap"));
@@ -333,10 +335,10 @@ Checked Bake()
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
     var stages = new List<string>();
     long last = 0;
-    var w = opts.ContainsKey("cliffs") ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
+    var w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
     long genMs = sw.ElapsedMilliseconds;
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
-    if (opts.ContainsKey("cliffs")) Console.WriteLine("STABBY_CLIFF_POSES=" + CliffWorld.Poses());
+    if (cliffs) Console.WriteLine($"cliff world {c.Size} cells of {c.CellMeters} m built in {genMs} ms\nSTABBY_CLIFF_POSES=" + CliffWorld.Poses());
     var violations = WorldChecks.Run(w, WorldChecks.Unplaced, null);
     sw.Restart();
     var files = ContentBytes();

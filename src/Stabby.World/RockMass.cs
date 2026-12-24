@@ -465,7 +465,7 @@ namespace Stabby.World
             }
         }
 
-        public static float[] StructureOf(GeneratedWorld w) => w.Sketch?.Structure ?? (w.Config.PlateUplift ? WorldSketch.Generate(w.Config).Structure : null);
+        public static float[] StructureOf(GeneratedWorld w) => w.Sketch?.Structure ?? (w.Config.PlateUplift && !w.Authored ? WorldSketch.Generate(w.Config).Structure : null);
 
         public float RockZ(int i, float h) => h + Offset(i);
 

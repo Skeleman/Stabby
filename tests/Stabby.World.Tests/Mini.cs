@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using Stabby.Cache;
 
 namespace Stabby.World.Tests;
 
@@ -17,6 +18,8 @@ sealed class Mini
     public static readonly Mini DryHills = new("dry-hills", 128, CaveHills, 45f);
     public static readonly Mini Seeded = new("seeded", 96, SeedSketch);
     public static readonly Mini Fine = new("fine", 128, FineIsle, WorldConfig.CellMetersFor(4096));
+    public static readonly Mini Cliffs = Walls(WorldConfig.CellMetersFor(2048));
+    public static readonly Mini FineCliffs = Walls(WorldConfig.CellMetersFor(4096));
 
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
@@ -38,6 +41,8 @@ sealed class Mini
     readonly ConcurrentDictionary<ulong, Lazy<TestWorlds.Natured>> natured = new();
 
     Mini(string name, int cells, Func<int, ulong, GeneratedWorld> recipe, float cellMeters = 90f) => (Name, Cells, CellMeters, make) = (name, cells, cellMeters, seed => recipe(cells, seed));
+
+    static Mini Walls(float cellMeters) => new($"cliffs-{cellMeters}", CliffWorld.Cells(cellMeters), (_, seed) => CliffWorld.Build(CliffWorld.Config(seed, cellMeters), TestWorlds.Biomes, TestWorlds.Materials, TestWorlds.Objects, TestWorlds.Caves), cellMeters);
 
     static Mini Box(string name, float spanM, Func<ulong, Sandbox> box) => new(name, (int)MathF.Round(spanM / Sandbox.CellMeters), (_, seed) => box(seed).W, Sandbox.CellMeters);
 

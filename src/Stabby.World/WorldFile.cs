@@ -20,7 +20,7 @@ namespace Stabby.World
 
     public static class WorldFile
     {
-        public const int Version = 20, HeaderBytes = 48, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, MoraineInts = 12, MaxMoraineFloats = 64, RockBodyInts = 17;
+        public const int Version = 21, HeaderBytes = 52, MaxSize = 8192, MaxBiomes = 1024, MaxIdBytes = 256, MaxVolcanoes = 64, VolcanoInts = 17, MaxMesas = 256, MesaInts = 14, MaxMesaLobes = 64, MoraineInts = 12, MaxMoraineFloats = 64, RockBodyInts = 17;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'W' };
 
         static void Layers(List<byte> head, List<EruptionLayers> all)
@@ -94,6 +94,7 @@ namespace Stabby.World
             var head = new List<byte>(Magic);
             Int(head, Version); Int(head, WorldConfig.GeneratorVersion); Int(head, WorldChunks.Version); Long(head, contentHash);
             Long(head, c.Seed); Int(head, c.Size); Int(head, BitConverter.SingleToInt32Bits(c.CellMeters));
+            Int(head, w.Authored ? 1 : 0);
             Int(head, w.BiomeIds == null ? -1 : w.BiomeIds.Length);
             if (w.BiomeIds != null)
                 foreach (var id in w.BiomeIds) { var b = Encoding.UTF8.GetBytes(id); Int(head, b.Length); head.AddRange(b); }
@@ -211,6 +212,8 @@ namespace Stabby.World
             var c = new WorldConfig { Seed = seed, Size = Next(data, ref o), CellMeters = BitConverter.Int32BitsToSingle(Next(data, ref o)) };
             if (c.Size < 1 || c.Size > MaxSize) throw new FormatException($"world file size {c.Size} outside 1..{MaxSize}");
             if (!(c.CellMeters > 0) || float.IsInfinity(c.CellMeters)) throw new FormatException($"world file cell size {c.CellMeters} is not a positive number");
+            int authored = Next(data, ref o);
+            if (authored != 0 && authored != 1) throw new FormatException($"world file authored flag {authored} is not 0 or 1");
             int ids = Next(data, ref o);
             if (ids < -1 || ids > MaxBiomes) throw new FormatException($"world file biome count {ids} outside -1..{MaxBiomes}");
             string[] biomeIds = null, zoneIds = null;
@@ -320,6 +323,7 @@ namespace Stabby.World
             if (groundLen < 0 || (long)o + groundLen != data.Length) throw new FormatException($"world file is {data.Length} bytes, header implies {(long)o + groundLen}");
             times?.Mark("table");
             var w = Empty(c, biomeIds, biomes, materials);
+            w.Authored = authored == 1;
             w.ZoneIds = zoneIds;
             w.Cones = cones;
             w.Erupted = erupted;
