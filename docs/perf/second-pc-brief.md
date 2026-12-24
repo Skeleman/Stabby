@@ -20,7 +20,7 @@ You are profiling Stabby, a Unity 6 ECS game (repo Skeleman/Stabby, private; Zac
 
 ## 2. Frame times
 - Run at 1080p and at native resolution, default quality.
-- Fly the density poses listed in tools/perf/density-poses-seed3.txt (positions and view directions). At each pose hold still 10 s and record with PresentMon: average frame time, 1% low, 0.1% low.
+- Fly the density poses listed in tools/perf/density-poses-seed3.txt (F7 steps through them). At each pose hold still 10 s and record with PresentMon: average frame time, 1% low, 0.1% low.
 - With the dev build, attach the Unity Profiler (Editor > Window > Analysis > Profiler, connect to the player) at the two heaviest poses. Note main thread, render thread and GPU times, and the top 5 CPU markers.
 - Reference on Zach's PC: GPU-bound, CPU render 2.6 to 4 ms, terrain pixel shading 60 to 80% of the frame, 2160p about 18 to 19.5 ms.
 
@@ -38,7 +38,7 @@ Pass these to play/game/Stabby.exe to split the GPU cost; each also reads the en
 ## Frame budget in the editor
 `STABBY_CAPTURE_ONLY=framebudget` draws each pose with one layer on and off in turns and writes the differences to `out/unity/game/stats.txt`.
 - `STABBY_BUDGET_LAYERS=terrain,detail,foliage,detailfoliage`: only these layers. `detailfoliage` turns surface detail and foliage off together. With only foliage off, the ground behind it is shaded in full instead, so the two single savings add up to less than this one (spawn: 2.25 and 1.08 ms, together 4.90). `lookup` turns off only the search for the ground under a pixel.
-- `STABBY_BUDGET_LINES=1080`: picture height. `STABBY_BUDGET_POSES=<file>`: poses in the format of tools/perf/density-poses-seed3.txt.
+- `STABBY_BUDGET_LINES=1080`: picture height. `STABBY_BUDGET_POSES=<file>`: poses in the format of tools/perf/density-poses-seed3.txt ("Pose files" in density-baseline.md); a height of `ground+3` stands 3 m above the ground.
 - `STABBY_TM_PROBE=<sum of bits>`: keeps parts of the ground shader off for the whole run. The bits are in docs/design/terrain-colour.md.
 
 ## 3. Traversal hitches
