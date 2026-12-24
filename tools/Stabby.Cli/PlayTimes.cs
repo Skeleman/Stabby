@@ -54,6 +54,7 @@ static class PlayTimes
         public Played(NearArrays c, T heights) { C = c; this.heights = heights; }
         public float Height(int i) => heights.Get(i);
         public int N => C.N;
+        public int LakeAt(int k) => C.LakeAt(k);
         public float CellMeters => C.CellMeters;
         public uint Seed => C.Seed;
         public uint GullySeed => C.GullySeed;

@@ -22,15 +22,13 @@ namespace Stabby.Game.Editor
                 break;
             }
             if (sys == null) { GameStatus.Lines["~fallsmist"] = "no map"; yield break; }
-            FallCurtain small = default, big = default;
+            WaterFall small = default, big = default;
             bool hasSmall = false, hasBig = false;
-            foreach (var l in NearField.Lines(sys.Map))
-                for (int k = 1; k < l.X.Length; k++)
-                    if (WaterGeometry.FallAt(l, k, out var f, out _))
-                    {
-                        if (f.Drop >= 1.5f && (!hasSmall || f.Drop < small.Drop)) { small = f; hasSmall = true; }
-                        if (!hasBig || f.Drop > big.Drop) { big = f; hasBig = true; }
-                    }
+            foreach (var f in Falls(sys.Map))
+            {
+                if (f.Drop >= 1.5f && (!hasSmall || f.Drop < small.Drop)) { small = f; hasSmall = true; }
+                if (!hasBig || f.Drop > big.Drop) { big = f; hasBig = true; }
+            }
             if (!hasBig) { GameStatus.Lines["~fallsmist"] = "no falls found"; yield break; }
             cam.fieldOfView = 60f;
             var picks = new[] { small, big, big };
@@ -41,7 +39,7 @@ namespace Stabby.Game.Editor
                 var fd = new Vector3(f.DirX, 0, f.DirZ);
                 var side = new Vector3(-fd.z, 0, fd.x);
                 var lip = new Vector3(f.LipX, f.LipY, f.LipZ);
-                var foot = new Vector3(f.BaseX, f.BaseY, f.BaseZ);
+                var foot = Foot(f);
                 float h = f.Drop, wd = f.Width, back = v == 2 ? 4f * h + 60f : 1.6f * h + 0.5f * wd + 6f;
                 var look = foot + Vector3.up * (0.35f * h);
                 var eye = look;

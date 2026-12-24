@@ -36,7 +36,7 @@ namespace Stabby.Viewer
         Task<Prepared> preparing;
         Prepared prepared;
         CancellationTokenSource cancel = new CancellationTokenSource();
-        int outstanding, appliedChunks, appliedWater, appliedRivers, frameVertices;
+        int outstanding, appliedChunks, appliedWater, frameVertices;
         readonly Stopwatch frame = new Stopwatch();
 
         sealed class Source
@@ -60,7 +60,7 @@ namespace Stabby.Viewer
         {
             public Source Src;
             public List<ChunkData> Chunks;
-            public List<MeshParts> Rivers;
+            public MeshParts Rivers;
             public long GenMs, MeshMs;
             public string Source = "";
         }
@@ -166,7 +166,7 @@ namespace Stabby.Viewer
             cancel = new CancellationTokenSource();
             preparing = null;
             prepared = null;
-            appliedChunks = appliedWater = appliedRivers = 0;
+            appliedChunks = appliedWater = 0;
             Ready = false;
         }
 
@@ -202,9 +202,8 @@ namespace Stabby.Viewer
                 if (water != null) AttachWater(chunks[appliedWater], water);
                 appliedWater++;
             }
-            while (appliedWater == list.Count && appliedRivers < prepared.Rivers.Count && Spend(prepared.Rivers[appliedRivers].Verts.Length))
-                Attach("Rivers", transform, WaterGeometry.ToMesh(prepared.Rivers[appliedRivers++]));
-            if (appliedWater < list.Count || appliedRivers < prepared.Rivers.Count) { MeshMs += sw.ElapsedMilliseconds; return; }
+            if (appliedWater < list.Count || prepared.Rivers != null && !Spend(prepared.Rivers.Verts.Length)) { MeshMs += sw.ElapsedMilliseconds; return; }
+            if (prepared.Rivers != null) Attach("Rivers", transform, WaterGeometry.ToMesh(prepared.Rivers));
             BuildSea();
             MeshMs = prepared.MeshMs + MeshMs + sw.ElapsedMilliseconds;
             prepared = null;
@@ -227,7 +226,7 @@ namespace Stabby.Viewer
                     if (!token.IsCancellationRequested && HasLand(s, cx, cy))
                         list.Add(new ChunkData { X = cx, Y = cy, Coarse = TerrainMesh(s, cx, cy, Steps[Steps.Length - 1]), Water = WaterGeometry.Lakes(world, cx, cy, cells) });
             token.ThrowIfCancellationRequested();
-            return new Prepared { Src = s, Chunks = list, Rivers = WaterGeometry.Rivers(world, s.Detail, null), MeshMs = sw.ElapsedMilliseconds };
+            return new Prepared { Src = s, Chunks = list, Rivers = WaterGeometry.Rivers(world, s.Detail), MeshMs = sw.ElapsedMilliseconds };
         }
 
         public void UpdateLod(Camera cam)

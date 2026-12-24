@@ -74,6 +74,7 @@ static class GridTrial
         var rivers = NearField.Lines(w);
         Line("river-lines", Sum(rivers));
         Line("river-pieces", Sum(d.Pieces));
+        Line("river-tints", Sum(d.LakePieces, d.Spans, d.Tints));
         Line("piece-index", Sum(d.PieceBins, d.PieceLocal, d.PieceEnds, d.Items));
         Line("detail-strength", Sum(d.Amp));
         Line("detail-fields", Sum(d.Offsets, d.Hard, d.Bare, d.RockBlocks, d.Wall, d.Dunes, d.DuneSpecs, d.Relief));

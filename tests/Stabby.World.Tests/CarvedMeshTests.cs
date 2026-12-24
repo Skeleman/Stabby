@@ -398,7 +398,7 @@ public class CarvedMeshTests
     static void LedgeLayeringBlendsAcrossAContact()
     {
         float[] bands = { 0.2f, 0.2f, 0.9f, 0.9f };
-        var cells = new NearArrays(2, 1f, 0, 0, 0, 0, 0, 0, bands, 0f, 0f, 0f, 0f, new float[4], new float[4], new float[4], null, null, null, null, null, null, null, null, null);
+        var cells = new NearArrays(2, 1f, 0, 0, 0, 0, 0, 0, bands, 0f, 0f, 0f, 0f, new float[4], new float[4], new float[4], null, null, null, null, null, null, null, null, null, null);
         float most = 0, last = NearField.Layering(cells, 1f);
         for (int k = 1; k <= 2000; k++)
         {

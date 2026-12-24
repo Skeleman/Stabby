@@ -206,16 +206,6 @@ public class WaterSwellTests
     }
 
     [Fact]
-    public void FineSwellThresholdSitsBelowShaderGate()
-    {
-        var terrain = TestWorlds.Objects.Terrain;
-        Assert.InRange(terrain.SwellFinePixels, 0.01f, terrain.SwellFadePixels);
-        var errors = new List<string>();
-        new TerrainViewDef { SwellFinePixels = terrain.SwellFadePixels * 1.5f }.Validate(errors);
-        Assert.Contains(errors, e => e.Contains("swellFinePixels"));
-    }
-
-    [Fact]
     public void LiquidShaderConstantsMatchWaterSwell()
     {
         var path = Path.Combine(Linter.FindRepo(AppContext.BaseDirectory), "unity", "Assets", "Viewer", "Shaders", Linter.LiquidConstants);

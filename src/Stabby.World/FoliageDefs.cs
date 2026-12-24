@@ -42,7 +42,7 @@ namespace Stabby.World
         public float QuadPixels = 10.8f, ContactPixels = 7.3f, ContactTexelPixels = 1.8f;
         public float MistFadePixels = 4f, MistFullPixels = 16f, SteamFadePixels = 3f, SteamFullPixels = 12f, ColumnFadePixels = 2f, ColumnFullPixels = 8f;
         public float CurtainFadePixels = 6f, CurtainFullPixels = 24f, LipPixels = 1.5f, SwellFadePixels = 0.75f, SwellFullPixels = 2.5f;
-        public float ShadowTexels = 1f, FarShadePixels = 4f, SwellFinePixels = 0.5f;
+        public float ShadowTexels = 1f, FarShadePixels = 4f, RiverPixels = 1f;
 
         public float Allowed(float pixelsPerMetre, float quality) => QuadPixels / (pixelsPerMetre * Math.Max(quality, 0.1f));
 
@@ -86,7 +86,7 @@ namespace Stabby.World
         {
             if (ShadowTexels < 0.25f || ShadowTexels > 8) errors.Add("terrain: shadowTexels must be 0.25-8");
             if (FarShadePixels < 1 || FarShadePixels > 100) errors.Add("terrain: farShadePixels must be 1-100");
-            if (SwellFinePixels <= 0 || SwellFinePixels > SwellFadePixels) errors.Add("terrain: swellFinePixels must be above 0, at most swellFadePixels");
+            if (RiverPixels <= 0 || RiverPixels > 20) errors.Add("terrain: riverPixels must be above 0, at most 20");
             if (SwellFadePixels <= 0 || SwellFullPixels <= SwellFadePixels || SwellFullPixels > 20) errors.Add("terrain: swellFullPixels must exceed swellFadePixels > 0, at most 20");
             if (CurtainFadePixels <= 0 || CurtainFullPixels <= CurtainFadePixels || CurtainFullPixels > 200) errors.Add("terrain: curtainFullPixels must exceed curtainFadePixels > 0, at most 200");
             if (LipPixels <= 0 || LipPixels > 20) errors.Add("terrain: lipPixels must be above 0, at most 20");

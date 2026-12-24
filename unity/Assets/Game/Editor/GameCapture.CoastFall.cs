@@ -31,16 +31,15 @@ namespace Stabby.Game.Editor
             var inv = CultureInfo.InvariantCulture;
             int n = map.Config.Size, near = 0;
             float cm = map.Config.CellMeters;
-            var best = default(FallCurtain);
+            var best = default(WaterFall);
             int bestD = int.MaxValue;
-            foreach (var l in NearField.Lines(map))
-                for (int k = 1; k < l.X.Length; k++)
-                {
-                    if (!WaterGeometry.FallAt(l, k, out var f, out _)) continue;
-                    int d = SeaCells(map, Mathf.Clamp((int)(f.BaseX / cm), 0, n - 1), Mathf.Clamp((int)(f.BaseZ / cm), 0, n - 1));
-                    if (d <= Hydrology.FallCoastCells) near++;
-                    if (d < bestD || d == bestD && f.Discharge > best.Discharge) { best = f; bestD = d; }
-                }
+            foreach (var f in Falls(map))
+            {
+                var end = Foot(f);
+                int d = SeaCells(map, Mathf.Clamp((int)(end.x / cm), 0, n - 1), Mathf.Clamp((int)(end.z / cm), 0, n - 1));
+                if (d <= Hydrology.FallCoastCells) near++;
+                if (d < bestD || d == bestD && f.Discharge > best.Discharge) { best = f; bestD = d; }
+            }
             Vector3 foot, fd;
             var at = Environment.GetEnvironmentVariable(CoastFallAtVariable);
             if (!string.IsNullOrEmpty(at))
@@ -53,7 +52,7 @@ namespace Stabby.Game.Editor
             else if (bestD == int.MaxValue) { GameStatus.Lines["~coastfall"] = GameStatus.Failure = "coastfall: no fall found"; yield break; }
             else
             {
-                foot = new Vector3(best.BaseX, best.BaseY, best.BaseZ);
+                foot = Foot(best);
                 fd = new Vector3(best.DirX, 0, best.DirZ);
             }
             var side = new Vector3(fd.z, 0, -fd.x);

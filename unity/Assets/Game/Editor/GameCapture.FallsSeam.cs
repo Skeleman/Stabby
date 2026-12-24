@@ -23,11 +23,10 @@ namespace Stabby.Game.Editor
                 break;
             }
             if (sys == null) { GameStatus.Lines["~fallsseam"] = "no map"; yield break; }
-            var f = default(FallCurtain);
+            var f = default(WaterFall);
             bool found = false;
-            foreach (var l in NearField.Lines(sys.Map))
-                for (int k = 1; k < l.X.Length; k++)
-                    if (WaterGeometry.FallAt(l, k, out var c, out _) && c.Drop >= 3f && (!found || c.Discharge > f.Discharge)) { f = c; found = true; }
+            foreach (var c in Falls(sys.Map))
+                if (c.Drop >= 3f && (!found || c.Discharge > f.Discharge)) { f = c; found = true; }
             if (!found) { GameStatus.Lines["~fallsseam"] = "no fall found"; yield break; }
             for (var w = ShowHour(SeamHour, SeamMoon); w.MoveNext();) yield return null;
             cam.fieldOfView = 60f;
@@ -36,7 +35,7 @@ namespace Stabby.Game.Editor
             float rise = ground.HeightAt(lip.x + fd.x * 8f, lip.z + fd.z * 8f) - ground.HeightAt(lip.x - fd.x * 8f, lip.z - fd.z * 8f);
             if (rise > 0) fd = -fd;
             var side = new Vector3(-fd.z, 0, fd.x);
-            var foot = new Vector3(f.BaseX, f.BaseY, f.BaseZ);
+            var foot = Foot(f);
             float h = f.Drop, wd = f.Width;
             GameStatus.Lines["~fallsseam"] = $"fall at {lip.x:F0},{lip.y:F0},{lip.z:F0}, drop {h:F1} m, width {wd:F1} m, pool {f.PoolRadius:F1} m, discharge {f.Discharge:F1}, ground rise downstream {(rise > 0 ? -rise : rise):F1} m{(rise > 0 ? " (dir flipped)" : "")}, hour {SeamHour}, moon {SeamMoon}";
             var looks = new[] { lip + fd * (0.3f * h), lip - Vector3.up * (0.5f * h), foot + Vector3.up * 0.3f, foot + Vector3.up * (0.4f * h) };
