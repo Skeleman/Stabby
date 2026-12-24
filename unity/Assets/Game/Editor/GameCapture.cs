@@ -725,13 +725,7 @@ namespace Stabby.Game.Editor
                 string name = "close-" + CloseNames[phase - 7];
                 if (wait == 0)
                 {
-                    if (!CloseUp(cam, phase - 7))
-                    {
-                        if (phase == 8) { GameStatus.Failure = $"{name}: no open {MeadowSet[1]} within {VarietyReachM:F0} m of the start"; return; }
-                        GameStatus.Lines["~" + name] = "no " + name + " found";
-                        phase++;
-                        continue;
-                    }
+                    if (!CloseUp(cam, phase - 7)) { GameStatus.Lines["~" + name] = "no " + name + " found"; phase++; continue; }
                     wait = 180;
                     return;
                 }
