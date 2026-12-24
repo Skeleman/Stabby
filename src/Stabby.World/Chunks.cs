@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Concurrent;
 using System.IO;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -21,7 +20,7 @@ namespace Stabby.World
             var hi = new float[a * a];
             var hy = w.Water;
             bool grid = hy.LakeCells == null;
-            Parallel.For(0, a * a, k =>
+            Workers.For(0, a * a, k =>
             {
                 float l = float.MaxValue, h = float.MinValue;
                 int x0 = k % a * Size, y0 = k / a * Size, x1 = Math.Min(n, x0 + Size), y1 = Math.Min(n, y0 + Size);
@@ -52,7 +51,7 @@ namespace Stabby.World
             w.Water.LakeCells = null;
             int scale = FitHeights(w), a = Across(w.Config.Size);
             var pool = new ConcurrentBag<byte[]>();
-            Parallel.For(0, a * a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (k, _, buf) =>
+            Workers.For(0, a * a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (k, _, buf) =>
             {
                 QuantiseWater(w, k % a, k / a, ChunkCodes.Step(scale));
                 Pack(w, k % a, k / a, buf, 0);
@@ -90,7 +89,7 @@ namespace Stabby.World
             var sums = new ulong[a * a + 1];
             sums[a * a] = Checksum(WaterBlock.Write(w));
             var pool = new ConcurrentBag<byte[]>();
-            Parallel.For(0, a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (cy, _, buf) =>
+            Workers.For(0, a, () => pool.TryTake(out var b) ? b : new byte[MaxBytes], (cy, _, buf) =>
             {
                 for (int cx = 0; cx < a; cx++) sums[cy * a + cx] = Checksum(buf, Pack(w, cx, cy, buf, 0));
                 return buf;

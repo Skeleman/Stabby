@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -238,7 +237,7 @@ namespace Stabby.World
                 return true;
             }
             bool clear = true;
-            Parallel.For(0, (count + ClearsBatch - 1) / ClearsBatch, (b, state) =>
+            Workers.For(0, (count + ClearsBatch - 1) / ClearsBatch, (b, state) =>
             {
                 int end = Math.Min(count, (b + 1) * ClearsBatch);
                 for (int j = b * ClearsBatch; j < end && !state.IsStopped; j++)

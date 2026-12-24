@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -66,7 +65,7 @@ namespace Stabby.World
             for (int k = 0; k < bogs.Length; k += BogStride) { keep.Add(bogs[k]); keep.Add(bogs[k + 1]); keep.Add(BogReach(bogs[k + 2], bogs[k + 3], bogs[k + 5] + BogHeadM)); }
             ulong stream = Rng.Stream(w.Config.Seed, "quicksand-pools").NextU64();
             var rows = new List<float>[n];
-            Parallel.For(0, n, cz =>
+            Workers.For(0, n, cz =>
             {
                 List<float> row = null;
                 for (int cx = 0; cx < n; cx++)
@@ -90,7 +89,7 @@ namespace Stabby.World
             var tries = new List<float>();
             foreach (var row in rows) if (row != null) tries.AddRange(row);
             var fits = new bool[tries.Count / 4];
-            Parallel.For(0, fits.Length, t => fits[t] = DampAt(tries[4 * t], tries[4 * t + 1]) && SandRing(tries[4 * t], tries[4 * t + 1], tries[4 * t + 2]));
+            Workers.For(0, fits.Length, t => fits[t] = DampAt(tries[4 * t], tries[4 * t + 1]) && SandRing(tries[4 * t], tries[4 * t + 1], tries[4 * t + 2]));
             for (int t = 0; t < fits.Length; t++)
                 if (fits[t]) SoftAt(QuicksandPool, tries[4 * t], tries[4 * t + 1], tries[4 * t + 2], tries[4 * t + 3], c => true, QuicksandRiverM, QuicksandSteadyM, QuicksandDipM, true, keep, list);
             return list.ToArray();

@@ -322,13 +322,13 @@ namespace Stabby.World
             LayoutNodes(columns, edits, c, ref sink);
             var tris = new List<int>[bands];
             var shared = sink;
-            System.Threading.Tasks.Parallel.For(0, bands, p =>
+            Workers.For(0, bands, p =>
             {
                 var band = shared;
                 Nodes(edits, c, ref band, p * rows, NodeRows(c, rows, p * rows));
             });
             var verts = new float[6 * Spans(c, ref sink)];
-            System.Threading.Tasks.Parallel.For(0, bands, p =>
+            Workers.For(0, bands, p =>
             {
                 int k0 = p * rows, k1 = Math.Min(k0 + rows, w);
                 var band = new BandSink { Layout = shared, Verts = verts, Tris = new List<int>(), Cursor = shared.GetInt(3 * k0 * w + 2) };

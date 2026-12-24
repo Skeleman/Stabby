@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -738,7 +737,7 @@ namespace Stabby.World
             float limit = 4 * Footing.FeelM * Footing.FeelM * top * top;
             ulong key = Rng.Stream(w.Config.Seed, "drink-spots").NextU64();
             var per = new List<DrinkSpot>[across * across];
-            Parallel.For(0, per.Length, site => per[site] = SiteDrinks(w, cells, key, site, limit));
+            Workers.For(0, per.Length, site => per[site] = SiteDrinks(w, cells, key, site, limit));
             var list = new DrinkSpotList { Start = new int[across * across + 1], Pools = pools ?? Array.Empty<float>() };
             var spots = new List<DrinkSpot>();
             var pooled = PoolSpots(w, cells, list.Pools, limit, key);

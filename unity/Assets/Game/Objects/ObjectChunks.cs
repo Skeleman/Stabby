@@ -390,7 +390,7 @@ namespace Stabby.Game
                 if (c >= 0 && c < Across * Across && !Chunks.ContainsKey(c) && wantSeen.Add(c)) want.Add(c);
             if (want.Count == 0) return true;
             var list = want.ToArray();
-            building = GroundTasks.Start(() =>
+            building = Workers.Run("reach chunk", () =>
             {
                 var made = new List<(int, UnsafeList<ReachRow>)>(list.Length);
                 foreach (int c in list) made.Add((c, ObjectChunks.Reach(field, c)));

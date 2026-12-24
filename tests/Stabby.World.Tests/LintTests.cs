@@ -419,7 +419,27 @@ public class LintTests
         Assert.True(Linter.IsRuntime(GameFile));
         Assert.False(Linter.IsRuntime("unity/Assets/Game/Editor/GameCapture.cs"));
         Assert.False(Linter.IsRuntime("unity/Assets/Viewer/Viewer.cs"));
+        Assert.True(Linter.RunsInTheGame("unity/Assets/Viewer/Viewer.cs"));
+        Assert.True(Linter.RunsInTheGame("src/Stabby.World/Caves.cs"));
+        Assert.False(Linter.RunsInTheGame("unity/Assets/Viewer/Editor/Tool.cs"));
+        Assert.False(Linter.RunsInTheGame(Linter.WorkersFile));
+        Assert.False(Linter.RunsInTheGame("tools/Stabby.Cli/Program.cs"));
     }
+
+    [Theory]
+    [InlineData("Task.Run(() => 1);", 1)]
+    [InlineData("System.Threading.Tasks.Task.Factory.StartNew(() => { });", 1)]
+    [InlineData("Parallel.For(0, 4, i => { }); Parallel.Invoke(() => { }, () => { });", 2)]
+    [InlineData("var a = new Thread(() => { }) { IsBackground = true }; System.Threading.Thread b = new(() => { });", 2)]
+    [InlineData("new System.Threading.Timer(_ => { }, null, 5, 5); new Task(() => { }).Start();", 2)]
+    [InlineData("ThreadPool.QueueUserWorkItem(_ => { }); names.AsParallel();", 2)]
+    [InlineData("build.ContinueWith(t => { }); await build.ConfigureAwait(false);", 2)]
+    [InlineData("Workers.Run(\"map\", () => 1); Workers.For(0, 4, i => { }); Workers.Invoke(() => { });", 0)]
+    [InlineData("var slots = new Task<int>[2]; Stopwatch.StartNew(); ThreadPool.GetMaxThreads(out _, out _); points.AsParallelWriter();", 0)]
+    [InlineData("build.ContinueWith(t => { }, TaskContinuationOptions.ExecuteSynchronously);", 0)]
+    [InlineData("new Timer(_ => { }, null, 5, 5);", 0, "Sampler.Timer")]
+    public void WorkOutsideTheWorkerBudgetIsFlagged(string code, int problems, string allowed = "") =>
+        Assert.Equal(problems, Linter.ThreadProblems(GameFile, $"class Sampler {{ async Task Go() {{ {code} }} }}", new Dictionary<string, string> { [allowed] = "reason" }).Count);
 
     [Fact]
     public void GenerationOnlyCallsInPlayCodeAreFlagged()

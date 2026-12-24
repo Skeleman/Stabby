@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -17,7 +16,7 @@ namespace Stabby.World
             List<float[]> segs = null;
             List<int>[] bed = null;
             float[] bogs = null, sands = null;
-            Parallel.Invoke(() => bed = RiverBedCells(w, out segs), () => bogs = field.BogPools(), () => sands = field.QuicksandPools());
+            Workers.Invoke(() => bed = RiverBedCells(w, out segs), () => bogs = field.BogPools(), () => sands = field.QuicksandPools());
             var picked = ObjectChunks(w, edits, bogs, sands, across, span);
             if (picked.Count == 0) return;
             var placed = new ObjectInstance[picked.Count][];
@@ -26,12 +25,12 @@ namespace Stabby.World
             var fresh = new string[4];
             ObjectInstance[] same = null, solid = null;
             ColumnRegion alone = null;
-            Parallel.Invoke(
+            Workers.Invoke(
                 () => fresh[3] = FreshLinkFault(field, edits, span),
                 () => same = new ObjectField(w, detail, edits, w.Objects, field.Discoveries()).Place(cx0, cz0),
                 () => solid = field.Fresh().Place(cx0, cz0, true),
                 () => alone = ColumnRegion.Build(field.Fresh(), c0),
-                () => Parallel.For(0, picked.Count, k =>
+                () => Workers.For(0, picked.Count, k =>
                 {
                     placed[k] = field.Chunk(picked[k] % across, picked[k] / across);
                     found[k] = ObjectFaults(w, detail, grid, field, bed, segs, bogs, sands, picked[k], placed[k]);
@@ -67,7 +66,7 @@ namespace Stabby.World
             }
             var kept = new ObjectInstance[chunks.Count][];
             var rebuilt = new ObjectInstance[chunks.Count][];
-            Parallel.For(0, 2 * chunks.Count, j =>
+            Workers.For(0, 2 * chunks.Count, j =>
             {
                 int k = j >> 1, c = chunks[k];
                 if ((j & 1) == 0) kept[k] = field.Chunk(c % across, c / across);
@@ -191,7 +190,7 @@ namespace Stabby.World
             {
                 int across = field.ChunksAcross;
                 var got = new ObjectInstance[chunks.Count][];
-                Parallel.For(0, chunks.Count, k => got[k] = Load(chunks[k] % across, chunks[k] / across));
+                Workers.For(0, chunks.Count, k => got[k] = Load(chunks[k] % across, chunks[k] / across));
                 for (int k = 0; k < chunks.Count; k++) seen[chunks[k]] = got[k];
             }
         }

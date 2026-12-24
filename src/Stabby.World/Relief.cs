@@ -66,7 +66,7 @@ namespace Stabby.World
         static float[] Blur(float[] src, int n, int ch, int r, bool across)
         {
             var dst = new float[src.Length];
-            System.Threading.Tasks.Parallel.For(0, n, line =>
+            Workers.For(0, n, line =>
             {
                 var acc = new float[ch];
                 for (int t = -r; t <= r; t++)

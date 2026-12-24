@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -29,7 +28,7 @@ namespace Stabby.World
             CellMap index = null;
             int[] items = null;
             bool strata = w.Materials != null && w.Materials.Strata.Count > 0;
-            Parallel.Invoke(
+            Workers.Invoke(
                 () => amp = WetDistance(w, false),
                 () => sea = WetDistance(w, true),
                 () => offsets = strata ? RockMass.Of(w).BandOffsets() : new float[n * n],
@@ -39,7 +38,7 @@ namespace Stabby.World
             var relief = Relief.Build(w, out var reliefScale);
             var rock = RockDescriptor.Build(w);
             float soft = w.Config.SoftRockSlope * cm;
-            Parallel.For(0, n, y =>
+            Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
@@ -108,7 +107,7 @@ namespace Stabby.World
             var rock = RockMass.Of(w);
             var h = w.Height;
             var hard = new byte[h.Length];
-            Parallel.For(0, w.Config.Size, y =>
+            Workers.For(0, w.Config.Size, y =>
             {
                 for (int i = y * w.Config.Size, e = i + w.Config.Size; i < e; i++)
                     hard[i] = (byte)Math.Round(255f * Math.Max(0f, Math.Min(1f, rock.Hardness(i, h[i]))));

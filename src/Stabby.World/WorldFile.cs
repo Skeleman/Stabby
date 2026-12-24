@@ -3,7 +3,6 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Threading.Tasks;
 
 namespace Stabby.World
 {
@@ -149,7 +148,7 @@ namespace Stabby.World
             var packed = new byte[count][];
             var pool = new ConcurrentBag<byte[]>();
             packed[a * a] = WorldChunks.PackWater(w, out sums[a * a]);
-            Parallel.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
+            Workers.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
             {
                 int len = WorldChunks.Pack(w, k % a, k / a, u, 0);
                 sums[k] = WorldChunks.Checksum(u, len);
@@ -337,8 +336,8 @@ namespace Stabby.World
             var pool = new ConcurrentBag<byte[]>();
             try
             {
-                var water = Task.Run(() => WorldChunks.UnpackWater(w, data, bake.At[a * a], bake.Len[a * a]));
-                Parallel.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
+                var water = Workers.Run("world file", () => WorldChunks.UnpackWater(w, data, bake.At[a * a], bake.Len[a * a]));
+                Workers.For(0, a * a, () => pool.TryTake(out var u) ? u : new byte[WorldChunks.MaxBytes], (k, _, u) =>
                 {
                     int cx = k % a, cy = k / a, bytes = WorldChunks.Bytes(c, cx, cy);
                     ChunkZip.Inflate(data, bake.At[k], bake.Len[k], bytes, u);
@@ -358,7 +357,7 @@ namespace Stabby.World
             times?.Mark("chunks");
             var groundTimes = times == null ? null : new LoadTimes();
             int groundAt = o;
-            var ground = groundLen > 0 ? Task.Run(() => GroundBake.Read(data, groundAt, groundLen, groundTimes)) : null;
+            var ground = groundLen > 0 ? Workers.Run("ground file", () => GroundBake.Read(data, groundAt, groundLen, groundTimes)) : null;
             if (ground != null) bake.Ground = ground.GetAwaiter().GetResult();
             if (bake.Ground != null && bake.Ground.Shore.N != c.Size) throw new FormatException("ground bake shore cells belong to another world size");
             w.Shore = bake.Ground?.Shore;
