@@ -23,7 +23,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 38, Sections = 6, Stored = 3;
+        public const int Format = 40, Sections = 10, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -36,6 +36,7 @@ namespace Stabby.World
         public NpcSite[] NpcSites;
         public InteriorTemplate[] Interiors;
         public FieldCaches Field;
+        public ViewBake View;
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN) => Run(w, key, caches, out detail, out _, every, spawnX, spawnZ);
 
@@ -79,6 +80,12 @@ namespace Stabby.World
                 Fallbacks.Leave("bake/fresh field");
                 bake.Field = baked.Caches(every, spawnX, spawnZ);
             }
+            if (caches)
+            {
+                Fallbacks.Enter("bake/view");
+                bake.View = ViewBake.Of(w, detail, edits);
+                Fallbacks.Leave("bake/view");
+            }
             return bake;
         }
 
@@ -105,6 +112,10 @@ namespace Stabby.World
                     case 2: o.Raw(Detail.PieceBins); o.Raw(Detail.PieceLocal); o.Raw(Detail.PieceEnds); o.Raw(Detail.Items); o.Raw(Detail.Pieces); o.Raw(Detail.Dunes); o.Raw(Detail.DuneSpecs); o.Raw(Detail.Relief); break;
                     case Stored: o.Raw(Field?.PlacedPack); break;
                     case 4: o.Raw(Field?.PlacedAt); o.Raw(Field?.PlacedRaw); o.Raw(Field?.PlacedSum); o.Raw(Field?.PlacedFine); break;
+                    case 5: o.Long(View?.Key ?? 0); o.Raw(View?.Nodes); o.Raw(View?.CanopyTable); o.Raw(View?.PlumeTable); o.Raw(View?.WaterTable); o.Raw(View?.Plume); break;
+                    case 6: o.Raw(View?.Canopy); break;
+                    case 7: o.Raw(View?.Water); break;
+                    case 8: o.Raw(View?.FieldTable); o.Raw(View?.Field); break;
                     default: Rest(o); break;
                 }
                 parts[s] = o.ToArray();
@@ -150,6 +161,7 @@ namespace Stabby.World
             for (int s = 0; s < Sections; s++) { start[s] = pos; pos += len[s]; }
             var bake = new GroundBake { Key = key, Detail = new DetailArrays() };
             var d = bake.Detail;
+            var v = new ViewBake();
             byte[] placedPack = null;
             int[] placedAt = null, placedRaw = null, placedFine = null;
             ulong[] placedSum = null;
@@ -173,6 +185,10 @@ namespace Stabby.World
                         case 1: d.Offsets = i.Raw<float>(); d.Hard = i.Raw<byte>(); d.Bare = i.Raw<byte>(); d.RockBlocks = i.Raw<byte>(); d.Wall = i.Raw<byte>(); break;
                         case 2: d.PieceBins = i.Raw<int>(); d.PieceLocal = i.Raw<byte>(); d.PieceEnds = i.Raw<int>(); d.Items = i.Raw<int>(); d.Pieces = i.Raw<RiverPiece>(); d.Dunes = i.Raw<ushort>(); d.DuneSpecs = i.Raw<DuneSpec>(); d.Relief = i.Raw<uint>(); break;
                         case 4: placedAt = i.Raw<int>(); placedRaw = i.Raw<int>(); placedSum = i.Raw<ulong>(); placedFine = i.Raw<int>(); break;
+                        case 5: v.Key = i.Long(); v.Nodes = i.Raw<float>(); v.CanopyTable = i.Raw<float>(); v.PlumeTable = i.Raw<float>(); v.WaterTable = i.Raw<float>(); v.Plume = i.Raw<byte>(); break;
+                        case 6: v.Canopy = i.Raw<byte>(); break;
+                        case 7: v.Water = i.Raw<float>(); break;
+                        case 8: v.FieldTable = i.Raw<float>(); v.Field = i.Raw<float>(); break;
                         default: bake.Rest(i); break;
                     }
                     i.End();
@@ -183,6 +199,7 @@ namespace Stabby.World
                 var f = e.Flatten().InnerExceptions[0];
                 throw f is FormatException ? (FormatException)f : new FormatException($"ground bake is corrupt: {f.Message}", f);
             }
+            if (v.Nodes != null) bake.View = v;
             times?.Mark("inflate and parse");
             if ((placedAt == null) != (placedPack == null) || (placedAt == null) != (placedRaw == null) || (placedAt == null) != (placedSum == null)
                 || (placedAt == null) != (placedFine == null) || placedAt != null && (bake.Field == null || !Increasing(placedFine) || !Ascending(placedAt, placedPack.Length) || placedRaw.Length != placedAt.Length - 1 || placedSum.Length != placedRaw.Length || Array.Exists(placedRaw, r => r < 0)))

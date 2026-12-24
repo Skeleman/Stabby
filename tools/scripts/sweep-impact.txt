@@ -162,6 +162,7 @@ src/Stabby.World/ChunkZip.cs core
 src/Stabby.World/ChunkCodes.cs core
 src/Stabby.World/Mound.cs core
 src/Stabby.World/GroundBake.cs surface,meshing,caves,sites,objects,roads
+src/Stabby.World/ViewBake.cs surface
 src/Stabby.World/FieldCaches.cs objects,sites,roads
 src/Stabby.World/PlacedPack.cs objects
 src/Stabby.World/Sky.cs core
@@ -188,6 +189,7 @@ src/Stabby.World/TileAtlas.cs skin
 src/Stabby.World/ExposureLoss.cs all
 src/Stabby.World/Overhangs.cs all
 src/Stabby.World/Materials.cs skin
+src/Stabby.World/LeafAtlas.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
 src/Stabby.World/StonePatterns.cs skin

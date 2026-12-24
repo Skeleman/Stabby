@@ -188,7 +188,7 @@ namespace Stabby.Game
         bool[] foliageMesh, shadowMesh, structureMesh;
         NativeArray<float4> colorNative, leafNative;
         NativeArray<bool> shadowNative;
-        Task<LeafAtlas.Pixels> atlasTask;
+        Task<(SurfaceBake.Pixels Pixels, string How)> atlasTask;
         Texture2D atlas;
         RenderTexture impA, impB;
         readonly List<Task<ChunkParts>> chunkTasks = new List<Task<ChunkParts>>();
@@ -328,6 +328,7 @@ namespace Stabby.Game
             if (material != null) UnityEngine.Object.Destroy(material);
             if (structureMaterial != null) UnityEngine.Object.Destroy(structureMaterial);
             if (foliageMaterial != null) UnityEngine.Object.Destroy(foliageMaterial);
+            Owned.Release(atlasTask, leaves => leaves.Pixels.Free());
             if (atlas != null) UnityEngine.Object.Destroy(atlas);
             if (impA != null) { impA.Release(); UnityEngine.Object.Destroy(impA); }
             if (impB != null) { impB.Release(); UnityEngine.Object.Destroy(impB); }
@@ -462,7 +463,7 @@ namespace Stabby.Game
             meshSet = new MeshSet { Spans = new MeshSpan[shapes.Count * Stride], Bounds = new AABB[shapes.Count], Centers = new Vector4[shapes.Count], Slots = new int[shapes.Count] };
             var set = meshSet;
             meshTask = Workers.Run("object meshes", () => BuildMeshes(set, shapes, parts, keys, impostors));
-            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", () => LeafAtlas.Build());
+            if (anyFoliage) atlasTask = Workers.Run("leaf atlas", SurfaceBake.ReadLeaves);
             return true;
         }
 
@@ -782,7 +783,7 @@ namespace Stabby.Game
             {
                 if (!atlasTask.IsCompleted) { PendingWhy = 1024; return false; }
                 if (atlasTask.IsFaulted) { GameStatus.Failure = atlasTask.Exception.ToString(); atlasTask = null; return false; }
-                atlas = LeafAtlas.Create(atlasTask.Result);
+                atlas = SurfaceBake.UploadLeaves(atlasTask.Result);
                 atlasTask = null;
             }
             meshesDone = true;

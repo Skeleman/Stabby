@@ -3002,8 +3002,7 @@ namespace Stabby.World
 
         public static double[] Lab(uint rgb)
         {
-            double L(uint c) { double v = c / 255.0; return v <= 0.04045 ? v / 12.92 : FMath.Pow((v + 0.055) / 1.055, 2.4); }
-            double r = L((rgb >> 16) & 255), g = L((rgb >> 8) & 255), bl = L(rgb & 255);
+            double r = SurfaceDetail.Linear((rgb >> 16) & 255), g = SurfaceDetail.Linear((rgb >> 8) & 255), bl = SurfaceDetail.Linear(rgb & 255);
             double F(double t) => t > 0.008856 ? FMath.Pow(t, 1.0 / 3.0) : 7.787 * t + 16.0 / 116.0;
             double fx = F((0.4124 * r + 0.3576 * g + 0.1805 * bl) / 0.95047), fy = F(0.2126 * r + 0.7152 * g + 0.0722 * bl), fz = F((0.0193 * r + 0.1192 * g + 0.9505 * bl) / 1.08883);
             return new[] { 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz) };

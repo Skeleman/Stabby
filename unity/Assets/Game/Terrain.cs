@@ -131,12 +131,13 @@ namespace Stabby.Game
     {
         public Ground.NearCells Cells;
         public int Res;
-        public float Tc, Cm;
+        public float Tc;
+        public bool Near;
         [WriteOnly, NativeDisableParallelForRestriction] public NativeArray<float> Heights;
 
         public void Execute(int k)
         {
-            for (int i = 0; i < Res; i++) Heights[k * Res + i] = NearField.Sample(Cells, i * Tc * Cm, k * Tc * Cm);
+            for (int i = 0; i < Res; i++) Heights[k * Res + i] = ViewBake.FieldHeight(Cells, i, k, Tc, Near);
         }
     }
 
@@ -2065,12 +2066,12 @@ namespace Stabby.Game
             GameStatus.Mark("terrain");
             if (fieldScheduled) JobPoll.Teardown(fieldHandle);
             if (fieldHeights.IsCreated) fieldHeights.Dispose();
-            int n = world.Config.Size, res = TerrainLook.FieldRes(n);
+            int n = world.Config.Size, res = ViewBake.FieldRes(n);
             fieldHeights = new NativeArray<float>(res * res, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
-            fieldHandle = new TerrainFieldJob { Cells = ground.Cells, Res = res, Tc = TerrainLook.FieldCells(n), Cm = world.Config.CellMeters, Heights = fieldHeights }.Schedule(res, 4);
+            fieldHandle = new TerrainFieldJob { Cells = ground.Cells, Res = res, Tc = ViewBake.FieldCells(n), Near = parts.View == null, Heights = fieldHeights }.Schedule(res, 4);
             fieldScheduled = true;
             JobHandle.ScheduleBatchedJobs();
-            preparing = Workers.Run("terrain", () => Prepare(world, parts.Detail, defs, materials, parts.Edits));
+            preparing = Workers.Run("terrain", () => Prepare(world, parts.Detail, defs, materials, parts.Edits, parts.View));
             packing = Workers.Run("water", () => Water(world, parts.Detail, parts.Brooks, wm, sm, mm, lean, mist, eye, ppm, amp, finePx));
         }
 
@@ -2133,7 +2134,7 @@ namespace Stabby.Game
             t.Mark("lakes");
         }
 
-        static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits)
+        static Prepared Prepare(GeneratedWorld world, TerrainDetail detail, IReadOnlyList<BiomeDef> defs, string materials, FeatureEdit[] edits, ViewBake stored)
         {
             int n = world.Config.Size;
             var t = new LoadTimes();
@@ -2141,12 +2142,20 @@ namespace Stabby.Game
             var lib = ContentFiles.Materials(materials);
             t.Mark("materials");
             bool same = SameOffsets(world.Materials, lib);
-            p.Strata = TerrainLook.Strata(world, lib, defs, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
-            t.Mark("strata");
+            var view = stored ?? ViewBake.Rebuilt(world, detail, edits);
+            t.Mark(view == stored ? "view" : "view rebuilt");
+            p.Strata = TerrainLook.Strata(world, lib, view, detail.Arrays?.Bare, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
+            t.Mark(p.Strata.NoiseRead ? "strata" : "strata, noise computed");
             var strataOffsets = p.Strata.Offsets;
-            var cover = p.Strata.Cover = TerrainLook.Cover(world, detail.Arrays?.Bare, p.Strata.WaterLevel);
-            p.Field = h => TerrainLook.Field(h, world, defs, lib, strataOffsets, cover);
-            Pyramid(world, detail, edits, p);
+            var cover = p.Strata.Cover;
+            var plumeTiles = new TileAtlas(n, world.Config.CellMeters, view.PlumeTable);
+            var plume = view.Plume;
+            var heights = view.Field;
+            var heightTiles = heights == null ? null : ViewBake.FieldTiles(world.Config, view.FieldTable);
+            p.Field = h => TerrainLook.Field(h, heightTiles, heights, world, defs, lib, strataOffsets, cover, plumeTiles, plume);
+            ViewBake.NodeLayout(world.Config, out p.Offset, out p.Dim);
+            p.Range = new float2[p.Offset[TerrainTree.Levels]];
+            view.Tree(p.Offset, p.Dim, MemoryMarshal.Cast<float2, float>(p.Range));
             t.Mark("pyramid");
             p.Look = new BlobBuilder(Allocator.Persistent);
             ref var root = ref p.Look.ConstructRoot<TerrainLookData>();
@@ -2190,62 +2199,6 @@ namespace Stabby.Game
 
         static bool SameOffsets(MaterialLibrary a, MaterialLibrary b) =>
             a != null && a.Strata.Count > 0 && a.OffsetAmplitudeM == b.OffsetAmplitudeM && a.OffsetWavelengthM == b.OffsetWavelengthM && a.TiltPerKm == b.TiltPerKm && a.FaultSpacingM == b.FaultSpacingM && a.FaultThrowM == b.FaultThrowM && a.FaultWanderM == b.FaultWanderM && a.FaultZoneM == b.FaultZoneM && a.BlockDipPerKm == b.BlockDipPerKm;
-
-        static void Pyramid(GeneratedWorld world, TerrainDetail detail, FeatureEdit[] edits, Prepared p)
-        {
-            int n = world.Config.Size;
-            float cm = world.Config.CellMeters, top = (n - 1) * cm;
-            p.Offset = new int[TerrainTree.Levels + 1];
-            p.Dim = new int[TerrainTree.Levels];
-            for (int l = 0; l < TerrainTree.Levels; l++)
-            {
-                p.Dim[l] = math.max(1, (int)math.ceil(top / TerrainTree.Size(l)));
-                p.Offset[l + 1] = p.Offset[l] + p.Dim[l] * p.Dim[l];
-            }
-            var range = p.Range = new float2[p.Offset[TerrainTree.Levels]];
-            int d0 = p.Dim[0];
-            float s0 = TerrainTree.Size(0);
-            var cells = detail.Cells;
-            Workers.For(0, d0, iz =>
-            {
-                for (int ix = 0; ix < d0; ix++)
-                {
-                    float x0 = ix * s0, z0 = iz * s0, x1 = x0 + s0, z1 = z0 + s0;
-                    NearField.Range(cells, x0, z0, x1, z1, out float lo, out float hi);
-                    range[iz * d0 + ix] = new float2(lo, hi);
-                }
-            });
-            foreach (var e in edits)
-            {
-                int ix0 = math.clamp((int)(e.MinX / s0), 0, d0 - 1), ix1 = math.clamp((int)(e.MaxX / s0), 0, d0 - 1);
-                int iz0 = math.clamp((int)(e.MinZ / s0), 0, d0 - 1), iz1 = math.clamp((int)(e.MaxZ / s0), 0, d0 - 1);
-                for (int iz = iz0; iz <= iz1; iz++)
-                    for (int ix = ix0; ix <= ix1; ix++)
-                    {
-                        var r = range[iz * d0 + ix];
-                        range[iz * d0 + ix] = new float2(math.min(r.x, e.MinY), math.max(r.y, e.MaxY));
-                    }
-            }
-            for (int l = 1; l < TerrainTree.Levels; l++)
-            {
-                int d = p.Dim[l], dc = p.Dim[l - 1];
-                for (int iz = 0; iz < d; iz++)
-                    for (int ix = 0; ix < d; ix++)
-                    {
-                        float lo = float.MaxValue, hi = float.MinValue;
-                        for (int q = 0; q < 4; q++)
-                        {
-                            int cx = 2 * ix + (q & 1), cz = 2 * iz + (q >> 1);
-                            if (cx >= dc || cz >= dc) continue;
-                            int c = p.Offset[l - 1] + cz * dc + cx;
-                            lo = math.min(lo, range[c].x);
-                            hi = math.max(hi, range[c].y);
-                        }
-                        int key = p.Offset[l] + iz * d + ix;
-                        range[key] = new float2(lo, hi);
-                    }
-            }
-        }
 
         static bool HasLand(GeneratedWorld w, int cx, int cy)
         {

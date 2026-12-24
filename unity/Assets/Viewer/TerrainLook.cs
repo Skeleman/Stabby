@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using Stabby.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -17,7 +18,8 @@ namespace Stabby.Viewer
         public byte[] RockTone, RockMass, Wall;
         public byte[][] GroundIds;
         public ushort[] NoiseG, NoiseV;
-        public float[] WaterLevel, WaterAtlas;
+        public bool NoiseRead;
+        public float[] WaterAtlas;
         public TileAtlas WaterTiles;
         public BeachCover Beach;
         public CanopyCover Canopy;
@@ -41,6 +43,12 @@ namespace Stabby.Viewer
         public byte[] Atlas;
         public int N, Tile, Across, Per, Side;
 
+        public BareCover(TileAtlas water, float[] levels, float[] height, byte[] bare)
+        {
+            var t = ViewBake.Bare(water, levels, height, bare, out Atlas);
+            (Table, N, Tile, Across, Per, Side) = (t.Table, t.N, t.Tile, t.Across, t.Per, t.Side);
+        }
+
         public float At(float gx, float gy)
         {
             float k = Table[TerrainLook.CoverTile(ref gx, ref gy, N, Tile, Across)];
@@ -55,12 +63,7 @@ namespace Stabby.Viewer
         public TileAtlas Tiles;
         public float[] Atlas;
 
-        public BeachCover(GeneratedWorld w, float[] beach)
-        {
-            Tiles = new TileAtlas(w.Config.Size, w.Config.CellMeters, i => WaterQuery.ShoreTile(0, beach[i]));
-            Atlas = new float[Tiles.Side * Tiles.Side];
-            Tiles.Fill((at, i) => Atlas[at] = beach[i]);
-        }
+        public BeachCover(TileAtlas water, float[] levels) => Tiles = ViewBake.Beach(water, levels, out Atlas);
 
         public float At(float gx, float gy)
         {
@@ -76,12 +79,7 @@ namespace Stabby.Viewer
         public TileAtlas Tiles;
         public byte[] Atlas;
 
-        public CanopyCover(GeneratedWorld w, byte[] forest)
-        {
-            Tiles = new TileAtlas(w.Config.Size, w.Config.CellMeters, i => SurfaceDetail.CanopyTile(forest, i));
-            Atlas = new byte[Tiles.Side * Tiles.Side * 4];
-            Tiles.Fill((at, i) => { for (int c = 0; c < 3; c++) Atlas[4 * at + c] = forest[4 * i + c]; });
-        }
+        public CanopyCover(TileAtlas tiles, byte[] atlas) => (Tiles, Atlas) = (tiles, atlas);
 
         public float At(int x, int y)
         {
@@ -124,8 +122,6 @@ namespace Stabby.Viewer
     {
         public const float BandStepM = 1f;
 
-        public const int FieldTexelsPerCell = 4, FieldMax = 2048;
-
         public static float FadeScale = 1f;
 
         static Texture2D strataTexture, patternTexture, forestTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
@@ -164,18 +160,6 @@ namespace Stabby.Viewer
             tx = lx - ix;
             ty = ly - iy;
             return (s / per * (tile + 1) + iy) * side + s % per * (tile + 1) + ix;
-        }
-
-        public static BareCover Cover(GeneratedWorld w, byte[] bare, float[] level)
-        {
-            int n = w.Config.Size;
-            var height = w.Height;
-            bool full = bare != null && bare.Length == n * n;
-            byte At(int i) => level[i] > height[i] ? (byte)0 : full ? bare[i] : (byte)255;
-            var tiles = new TileAtlas(n, w.Config.CellMeters, i => At(i) switch { 255 => 0, 0 => -1, _ => 1 });
-            var atlas = new byte[tiles.Side * tiles.Side];
-            tiles.Fill((at, i) => atlas[at] = At(i));
-            return new BareCover { Table = tiles.Table, Atlas = atlas, N = n, Tile = tiles.Tile, Across = tiles.Across, Per = tiles.Per, Side = tiles.Side };
         }
 
         public static float BareAt(byte b00, byte b10, byte b01, byte b11, float tx, float ty) => Bilinear(b00, b10, b01, b11, tx, ty) * (1f / 255f);
@@ -417,16 +401,12 @@ namespace Stabby.Viewer
 
         static NativeArray<T> Native<T>(int length) where T : struct => new NativeArray<T>(length, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
 
-        public static int FieldRes(int n) => Math.Min(FieldMax, (n - 1) * FieldTexelsPerCell + 1);
-
-        public static float FieldCells(int n) => (n - 1f) / (FieldRes(n) - 1);
-
-        public static FieldLook Field(NativeArray<float> h, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets, BareCover cover)
+        public static FieldLook Field(NativeArray<float> h, TileAtlas heightTiles, float[] heights, GeneratedWorld w, IReadOnlyList<BiomeDef> defs, MaterialLibrary lib, float[] offsets, BareCover cover, TileAtlas plumeTiles, byte[] plume)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            int res = FieldRes(n);
-            float tm = FieldCells(n) * cm;
+            int res = ViewBake.FieldRes(n);
+            float tm = ViewBake.FieldCells(n) * cm;
             var bed = new List<NativeArray<float>> { h };
             var mips = new List<NativeArray<ushort>>();
             var level = default(NativeArray<float2>);
@@ -434,6 +414,7 @@ namespace Stabby.Viewer
             var strata = default(NativeArray<float>);
             try
             {
+                heightTiles?.Fill((at, i) => h[i] = heights[at]);
                 level = Native<float2>(res * res);
                 var top = level;
                 Workers.For(0, res, k =>
@@ -492,13 +473,9 @@ namespace Stabby.Viewer
                     for (int q = y * n, end = q + n; q < end; q++) bs[q] = (byte)BiomeBorder.CellCode(w, q);
                 });
                 Mips(bed, res);
-                var plume = WaterQuery.Plume(w, WaterQuery.Mouths(w));
-                var tiles = new TileAtlas(n, cm, i => WaterQuery.PlumeTile(plume, i));
-                var plumes = new byte[4 * tiles.Side * tiles.Side];
-                tiles.Fill((at, i) => Buffer.BlockCopy(plume, 4 * i, plumes, 4 * at, 4));
-                var look = new FieldLook { PlumeTiles = tiles, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, StrataOff = strata, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
-                look.PlumeTable = new NativeArray<float>(tiles.Table, Allocator.Persistent);
-                look.PlumeAtlas = new NativeArray<byte>(plumes, Allocator.Persistent);
+                var look = new FieldLook { PlumeTiles = plumeTiles, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, StrataOff = strata, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
+                look.PlumeTable = new NativeArray<float>(plumeTiles.Table, Allocator.Persistent);
+                look.PlumeAtlas = new NativeArray<byte>(plume, Allocator.Persistent);
                 look.BareTable = new NativeArray<float>(cover.Table, Allocator.Persistent);
                 look.BareAtlas = new NativeArray<byte>(cover.Atlas, Allocator.Persistent);
                 look.BareTile = cover.Tile;
@@ -664,38 +641,7 @@ namespace Stabby.Viewer
 
         static Vector4 PatternSlot(int[] slots, int kind, float layering) => new Vector4(kind < 0 ? 0 : (slots[kind] + 1) / 255f, layering, 0, 0);
 
-        static byte[] RockTones(GeneratedWorld w, MaterialLibrary lib, byte[] blocks, out int m, out byte[] mass)
-        {
-            int n = w.Config.Size, f = GeoFields.ToneBlock(n);
-            m = n / f;
-            if (blocks == null || blocks.Length != m * m * GeoFields.KindCount) blocks = GeoFields.RockBlocks(w);
-            var kc = new float3[GeoFields.KindCount];
-            for (int k = 0; k < kc.Length; k++) kc[k] = ToLinear(Unpack(lib.RockMaterial((RockKind)k).Color));
-            var px = new byte[m * m * 4];
-            mass = new byte[m * m * 2];
-            float inv = 1f / (f * f);
-            for (int p = 0; p < m * m; p++)
-            {
-                float hard = 0;
-                float3 s = 0;
-                for (int k = 0; k < kc.Length; k++)
-                {
-                    float c = blocks[p * GeoFields.KindCount + k];
-                    hard += c;
-                    s += kc[k] * c;
-                }
-                int i = 4 * p;
-                px[i] = (byte)math.round(math.saturate(s.x * inv) * 255);
-                px[i + 1] = (byte)math.round(math.saturate(s.y * inv) * 255);
-                px[i + 2] = (byte)math.round(math.saturate(s.z * inv) * 255);
-                px[i + 3] = (byte)math.round(hard * inv * 255);
-                mass[2 * p] = (byte)math.round(math.saturate(blocks[p * GeoFields.KindCount + (int)RockKind.Granite] * inv) * 255);
-                mass[2 * p + 1] = (byte)math.round(math.saturate(blocks[p * GeoFields.KindCount + (int)RockKind.Basalt] * inv) * 255);
-            }
-            return px;
-        }
-
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, IReadOnlyList<BiomeDef> defs, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, ViewBake view, byte[] bare, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
         {
             var geo = lib.Geology;
             var ids = geo.BedBands(BandStepM);
@@ -724,30 +670,28 @@ namespace Stabby.Viewer
                 coatB[k] = new Vector4(c.FeatureAmp, 1f / c.FeatureWavelengthM, c.Parallax, c.AlbedoVar);
                 coatR[k] = c.Roughness;
             }
-            float[] off = offsets, water = null, beach = null;
-            byte[] forest = null, rockTone = null, rockMass = null, wall = null;
-            int rockN = 0, wallN = 0;
-            ushort[] ng = null, nv = null;
+            float[] off = offsets;
+            byte[] wall = null, rockTone = null, rockMass = null;
+            byte[][] groundIds = null;
+            BeachCover beach = null;
+            BareCover cover = null;
+            int wallN = 0, rockN = w.Config.Size / GeoFields.ToneBlock(w.Config.Size);
+            ushort[] ng = new ushort[NoiseTextures.MipOffset(NoiseTextures.Mips)], nv = new ushort[ng.Length];
+            bool noiseRead = false;
+            var water = new TileAtlas(w.Config.Size, w.Config.CellMeters, view.WaterTable);
             Workers.Invoke(
                 () => off ??= RockMass.Of(w).BandOffsets(lib.Offsets(w)),
-                () => rockTone = RockTones(w, lib, rockBlocks, out rockN, out rockMass),
+                () => rockTone = SurfaceDetail.RockTones(rockBlocks?.Length == rockN * rockN * GeoFields.KindCount ? rockBlocks : GeoFields.RockBlocks(w), w.Config.Size, lib, out rockMass),
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },
-                () => forest = SurfaceDetail.ForestWeights(w, w.Objects, defs),
-                () => water = WaterQuery.LevelGrid(w),
-                () => beach = WaterQuery.BeachGrid(w),
-                () => { ng = NoiseTextures.GradientHalf(); nv = NoiseTextures.ValueHalf(); });
-            SurfaceDetail.StackGround(w, edits, forest);
-            var groundIds = new List<byte[]> { SurfaceDetail.GroundIds(forest) };
-            var mip = forest;
-            for (int k = 0, m = w.Config.Size; k < GroundMips && m > 1; k++, m /= 2) groundIds.Add(SurfaceDetail.GroundIds(mip = SurfaceDetail.GroundMip(mip, m)));
-            var tiles = new TileAtlas(w.Config.Size, w.Config.CellMeters, i => WaterQuery.ShoreTile(water[i], beach[i]));
-            var levels = new float[2 * tiles.Side * tiles.Side];
-            tiles.Fill((at, i) => { levels[2 * at] = water[i]; levels[2 * at + 1] = beach[i]; });
+                () => groundIds = SurfaceDetail.GroundIds(w, edits, GroundMips),
+                () => beach = new BeachCover(water, view.Water),
+                () => cover = new BareCover(water, view.Water, w.Height, bare),
+                () => noiseRead = MapFile.ReadOrComputeTextures(SurfaceTextures.Noise(), i => () => MemoryMarshal.Cast<ushort, uint>(i == 0 ? ng : nv)));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
-                Canopy = new CanopyCover(w, forest), GroundIds = groundIds.ToArray(), NoiseG = ng, NoiseV = nv, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), WaterLevel = water, Beach = new BeachCover(w, beach), WaterTiles = tiles, WaterAtlas = levels, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Canopy = new CanopyCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CanopyTable), view.Canopy), GroundIds = groundIds, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = cover, WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),

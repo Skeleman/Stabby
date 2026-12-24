@@ -31,16 +31,19 @@ public class StonePatternsTests
         var file = new MemoryStream();
         SurfaceTextures.Write(file, code, 8, all, i => () => made[i]);
         bool Load(byte[] bytes, ulong code, ulong materials) => SurfaceTextures.Read(new MemoryStream(bytes), code, materials, all, i => () => back[i]);
-        Assert.False(Load(file.ToArray(), code + 1, 8), "read a file from other code");
+        long Computed(ulong key, bool read) => Fallbacks.Measure(() => Assert.Equal(read, SurfaceTextures.Held(Load(file.ToArray(), key, 8), all, i => () => back[i])))[Fallbacks.TextureComputed];
+        Assert.Equal(all.Count, Computed(code + 1, false));
+        Assert.Equal(made, back);
+        Array.ForEach(back, Array.Clear);
         Assert.False(Load(file.ToArray(), code, 9), "read a file from other materials");
         Assert.False(Load(file.ToArray()[..^4], code, 8), "read a short file");
-        Assert.True(Load(file.ToArray(), code, 8));
+        Assert.Equal(0, Computed(code, true));
         Assert.Equal(made, back);
         var sources = string.Concat(SurfaceTextures.CodeFiles.Select(f => File.ReadAllText(Path.Combine(Root, "..", "src", f))));
         foreach (var type in CodeReach.Of([typeof(SurfaceTextures).GetMethod(nameof(SurfaceTextures.All))!]).Methods.Select(m => m.Split("::")[0].Split('.', '+')[2]).Distinct())
-            Assert.True(Regex.IsMatch(sources, $@"\b(class|struct|enum|delegate \S+) {type}\b"), $"{type} fills the ground textures but its file is not in SurfaceTextures.CodeFiles");
+            Assert.True(Regex.IsMatch(sources, $@"\b(class|struct|enum|delegate \S+) {type}\b"), $"{type} fills the stored textures but its file is not in SurfaceTextures.CodeFiles");
 
-        var stones = SurfaceTextures.All(Materials, StonePatterns.Size / n)[^1];
+        var stones = SurfaceTextures.Ground(Materials, StonePatterns.Size / n)[^1];
         var baked = Fill(stones, false);
         Assert.Equal(baked, Fill(stones, true));
         var table = Materials.GroundTable();
