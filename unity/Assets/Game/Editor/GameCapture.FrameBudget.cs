@@ -51,7 +51,8 @@ namespace Stabby.Game.Editor
             string posePath = System.Environment.GetEnvironmentVariable("STABBY_BUDGET_POSES");
             if (!string.IsNullOrEmpty(posePath))
             {
-                poses = ViewPose.Read(posePath);
+                poses = ViewPose.Read(posePath, out var bad);
+                if (bad != null) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: " + bad; yield break; }
                 if (poses.Count == 0) { GameStatus.Lines["~budget"] = GameStatus.Failure = "budget: no pose in " + posePath; yield break; }
                 views = poses.ConvertAll(q => q.Name).ToArray();
                 if (poses.Exists(q => q.Rule))

@@ -444,8 +444,7 @@ namespace Stabby.Game.Editor
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(bt - eye));
                 waited = LoadWaitTotal();
                 for (var w = Settle(120); w.MoveNext();) yield return null;
-                string[] kinds = { "spring", "pool", "sink" };
-                lines.Add($"cave brooks: {brooks.Length} ({string.Join(", ", brooks.GroupBy(b => b.End).Select(g => kinds[g.Key] + " " + g.Count()))}); shot brook in {graphs[brook.Graph].Class} graph {brook.Graph}, {brook.Rows} rows, {brook.Flow * 1000f:F2} L/s, ends at a {kinds[brook.End]}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}: stream wait {LoadWaitTotal() - waited:F2} s");
+                lines.Add($"cave brooks: {brooks.Length} ({string.Join(", ", brooks.GroupBy(b => b.EndName).Select(g => g.Key + " " + g.Count()))}); shot brook in {graphs[brook.Graph].Class} graph {brook.Graph}, {brook.Rows} rows, {brook.Flow * 1000f:F2} L/s, ends at a {brook.EndName}, eye {eye.x:F0},{eye.y:F1},{eye.z:F0}: stream wait {LoadWaitTotal() - waited:F2} s");
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, "caves-brook");
                 ExposedShot(cam, dir, "caves-brook-debug-exposure", CaveDebugExposure);

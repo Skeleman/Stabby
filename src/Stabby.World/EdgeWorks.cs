@@ -392,9 +392,12 @@ namespace Stabby.World
         {
             if (edgeWalls != null) return;
             builder.Roads();
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
             lock (padWorkLock)
             {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
                 if (edgeWalls != null) return;
+                Fallbacks.Add(Fallbacks.EdgeBuilds);
                 Fallbacks.Begin(Fallbacks.EdgeTicks);
                 edgeBins = EdgeBins();
                 slabBins = PlanBins(solid, e => e.Shape == FeatureEdit.Slabs);

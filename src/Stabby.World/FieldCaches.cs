@@ -48,6 +48,12 @@ namespace Stabby.World
             Fallbacks.Enter("field caches/fine tiles");
             var fine = SpawnFineTiles(every, spawnX, spawnZ);
             Fallbacks.Leave("field caches/fine tiles", fine.Length);
+            Fallbacks.Enter("field caches/plans");
+            EdgeWorks();
+            BuildStairs();
+            BuildGradeSteps();
+            if (BridgeDef() >= 0) BridgeBins();
+            Fallbacks.Leave("field caches/plans");
             int count = chunkCount + fine.Length;
             Fallbacks.Enter("field caches/chunks");
             var packs = new byte[count][];
@@ -59,7 +65,7 @@ namespace Stabby.World
                 if (c % every != 0) { packs[k] = Array.Empty<byte>(); return; }
                 Fallbacks.Begin(Fallbacks.PlaceTicks);
                 var objs = k < chunkCount ? Chunk(c % across, c / across) : FineTile(c % across, c / across, fine[k - chunkCount] % tiles);
-                Fallbacks.End(Fallbacks.PlaceTicks);
+                Fallbacks.End(Fallbacks.PlaceTicks, Fallbacks.LongestTicks);
                 Fallbacks.Begin(Fallbacks.PackTicks);
                 packs[k] = PlacedPack.Pack(objs, c, keyOf, out raw[k], out sums[k]);
                 Fallbacks.End(Fallbacks.PackTicks);

@@ -46,7 +46,9 @@ namespace Stabby.Game.Editor
             Directory.CreateDirectory(perf);
             string posesPath = Path.Combine(perf, $"density-poses-seed{seed}.txt");
             var poses = new Dictionary<string, ViewPose>();
-            foreach (var p in ViewPose.Read(posesPath)) poses[p.Name] = p;
+            var saved = ViewPose.Read(posesPath, out var bad);
+            if (bad != null) { GameStatus.Lines["~density"] = GameStatus.Failure = "density: " + bad; yield break; }
+            foreach (var p in saved) poses[p.Name] = p;
             int picked = 0;
             cam.fieldOfView = 60f;
             PrecipSystem.PinnedPrecip = 0f;
