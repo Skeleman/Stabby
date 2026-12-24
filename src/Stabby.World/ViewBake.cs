@@ -8,21 +8,21 @@ namespace Stabby.World
         public const int FieldTexelsPerCell = 4, FieldMax = 2048;
 
         public ulong Key;
-        public float[] Nodes, CanopyTable, PlumeTable, WaterTable, CoverTable, FieldTable, Water, Field;
-        public byte[] Canopy, Plume, Cover;
+        public float[] Nodes, CanopyTable, PlumeTable, WaterTable, FieldTable, Water, Field;
+        public byte[] Canopy, Plume;
 
         public static ulong KeyOf(ulong ground, IEnumerable<(string name, byte[] data)> sources) => BakeFile.CodeKey($"view of ground {ground:x16}", sources);
 
         public static ViewBake Of(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, bool heights = true)
         {
             GenerationOnly.Ran("ViewBake.Of");
-            var v = Look(w, detail.Arrays?.Bare);
+            var v = Look(w);
             v.Nodes = Ranges(w.Config, detail, edits);
             if (heights) v.FieldTable = Heights(w.Config, detail, out v.Field);
             return v;
         }
 
-        public static ViewBake Look(GeneratedWorld w, byte[] bare)
+        public static ViewBake Look(GeneratedWorld w)
         {
             GenerationOnly.Ran("ViewBake.Look");
             var v = new ViewBake();
@@ -38,13 +38,6 @@ namespace Stabby.World
             v.WaterTable = water.Table;
             v.Water = new float[2 * water.Side * water.Side];
             water.Fill((at, i) => (v.Water[2 * at], v.Water[2 * at + 1]) = (level[i], beach[i]));
-            var height = w.Height;
-            bool full = bare != null && bare.Length == n * n;
-            byte At(int i) => level[i] > height[i] ? (byte)0 : full ? bare[i] : (byte)255;
-            var cover = new TileAtlas(n, cm, i => At(i) switch { 255 => 0, 0 => -1, _ => 1 });
-            v.CoverTable = cover.Table;
-            v.Cover = new byte[cover.Side * cover.Side];
-            cover.Fill((at, i) => v.Cover[at] = At(i));
             return v;
         }
 
@@ -64,6 +57,17 @@ namespace Stabby.World
             return tiles;
         }
 
+        public static TileAtlas Bare(TileAtlas water, float[] levels, float[] height, byte[] bare, out byte[] cover)
+        {
+            bool full = bare?.Length == height.Length;
+            return new TileAtlas(water, (q, j, to) =>
+            {
+                int slot = water.Slot(q), at = slot + j * water.Side, cell = water.Cell(q, 0, j), last = (cell / water.N + 1) * water.N - 1;
+                for (int i = 0; i < to.Length; i++, cell = Math.Min(cell + 1, last))
+                    to[i] = (slot < 0 ? 0 : levels[2 * (at + i)]) > height[cell] ? (byte)0 : full ? bare[cell] : (byte)255;
+            }, out cover);
+        }
+
         public static ViewBake Held(ViewBake stored, ulong? key) => stored != null && (key == null || stored.Key == key) ? stored : null;
 
         public static ViewBake Rebuilt(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits)
@@ -77,7 +81,7 @@ namespace Stabby.World
         {
             NodeLayout(c, out var offset, out _);
             TileAtlas On(float[] table) => new TileAtlas(c.Size, c.CellMeters, table);
-            return Nodes?.Length == 2 * offset[1] && Fits(On(CanopyTable), Canopy, 4) && Fits(On(PlumeTable), Plume, 4) && Fits(On(WaterTable), Water, 2) && Fits(On(CoverTable), Cover, 1) && Fits(FieldTiles(c, FieldTable), Field, 1);
+            return Nodes?.Length == 2 * offset[1] && Fits(On(CanopyTable), Canopy, 4) && Fits(On(PlumeTable), Plume, 4) && Fits(On(WaterTable), Water, 2) && Fits(FieldTiles(c, FieldTable), Field, 1);
         }
 
         static bool Fits(TileAtlas tiles, Array atlas, int channels) => atlas?.Length == channels * tiles.Side * tiles.Side;

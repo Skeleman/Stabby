@@ -34,8 +34,12 @@ public class RuntimeParityTests(ITestOutputHelper log)
                 var w = WorldGenerator.Generate(c, biomes, materials);
                 P("output", w.OutputFingerprint()); P("full", w.Fingerprint());
                 w.Objects = ContentLoader.LoadObjects(args[0]);
-                var view = ViewBake.Of(w, new TerrainDetail(w), new FeatureEdit[0]);
+                var detail = new TerrainDetail(w);
+                var view = ViewBake.Of(w, detail, new FeatureEdit[0]);
                 foreach (var f in typeof(ViewBake).GetFields()) if (f.FieldType.IsArray) { var a = f.GetValue(view); P("view" + f.Name, a is byte[] ? H((byte[])a) : H((float[])a)); }
+                byte[] cover;
+                ViewBake.Bare(new TileAtlas(c.Size, c.CellMeters, view.WaterTable), view.Water, w.Height, detail.Arrays.Bare, out cover);
+                P("cover", H(cover));
                 foreach (var t in SurfaceTextures.All(materials, 8)) P("texture" + t.Name, H(SurfaceTextures.Compute(t)));
             }
         }
@@ -60,7 +64,9 @@ public class RuntimeParityTests(ITestOutputHelper log)
         var w = WorldBudget.Generate(c, ContentLoader.LoadBiomes(content), materials);
         var (output, full) = (w.OutputFingerprint(), w.Fingerprint());
         w.Objects = ContentLoader.LoadObjects(content);
-        var view = ViewBake.Of(w, new TerrainDetail(w), []);
+        var detail = new TerrainDetail(w);
+        var view = ViewBake.Of(w, detail, []);
+        ViewBake.Bare(new TileAtlas(c.Size, c.CellMeters, view.WaterTable), view.Water, w.Height, detail.Arrays.Bare, out var cover);
         return
         [
             "sketch-uplift " + H(sk.Uplift), "sketch-valley " + H(sk.Valley), "sketch-cliff " + H(sk.Cliff), "sketch-coast " + H(sk.Coast),
@@ -68,6 +74,7 @@ public class RuntimeParityTests(ITestOutputHelper log)
             "output " + output.ToString("x16", CultureInfo.InvariantCulture),
             "full " + full.ToString("x16", CultureInfo.InvariantCulture),
             .. typeof(ViewBake).GetFields().Where(f => f.FieldType.IsArray).Select(f => "view" + f.Name + " " + (f.GetValue(view) is byte[] b ? H(b) : H((float[])f.GetValue(view)!))),
+            "cover " + H(cover),
             .. SurfaceTextures.All(materials, 8).Select(t => "texture" + t.Name + " " + H(SurfaceTextures.Compute(t))),
         ];
     }

@@ -431,7 +431,7 @@ static class Footprint
         rep.Totals.Add(("disk.ground", ground.Length));
         int o = 12;
         int sections = BitConverter.ToInt32(ground, o); o += 4;
-        string[] names = { "amp", "offsets+hard+bare+rockblocks+wall", "rivers+dunes+relief", "placed objects", "placed index", "view nodes+tables+plume+cover", "view canopy", "view water", "view field", "edits+caves+roads+towns" };
+        string[] names = { "amp", "offsets+hard+bare+rockblocks+wall", "rivers+dunes+relief", "placed objects", "placed index", "view nodes+tables+plume", "view canopy", "view water", "view field", "edits+caves+roads+towns" };
         for (int s = 0; s < sections; s++)
         {
             int raw = BitConverter.ToInt32(ground, o), packed = BitConverter.ToInt32(ground, o + 4);

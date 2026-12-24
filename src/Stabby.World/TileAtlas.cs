@@ -13,6 +13,8 @@ namespace Stabby.World
         public int Side { get; private set; }
         public int Held { get; private set; }
 
+        public delegate void Row(int tile, int row, Span<byte> to);
+
         TileAtlas(int n, int tile)
         {
             N = n;
@@ -35,6 +37,30 @@ namespace Stabby.World
                 Table[q] = at < 0 ? from.Table[q] : Whole((i, j) => code(at + j * from.Side + i));
             });
             Number();
+        }
+
+        public TileAtlas(TileAtlas like, Row read, out byte[] atlas) : this(like.N, like.Tile)
+        {
+            Workers.For(0, Table.Length, q =>
+            {
+                Span<byte> row = stackalloc byte[Tile + 1];
+                read(q, 0, row);
+                byte first = row[0];
+                int code = first == 255 ? 0 : first == 0 ? -1 : 1;
+                for (int j = 0; code <= 0 && j <= Tile; j++)
+                {
+                    read(q, j, row);
+                    foreach (byte b in row) if (b != first) code = 1;
+                }
+                Table[q] = code;
+            });
+            Number();
+            var all = atlas = new byte[Side * Side];
+            Workers.For(0, Table.Length, q =>
+            {
+                int at = Slot(q);
+                for (int j = 0; at >= 0 && j <= Tile; j++) read(q, j, all.AsSpan(at + j * Side, Tile + 1));
+            });
         }
 
         public TileAtlas(int n, float cellM, float[] table) : this(n, TileOf(cellM))
@@ -62,9 +88,9 @@ namespace Stabby.World
             Side = Per * (Tile + 1);
         }
 
-        int Cell(int q, int i, int j) => Math.Min(q / Across * Tile + j, N - 1) * N + Math.Min(q % Across * Tile + i, N - 1);
+        public int Cell(int q, int i, int j) => Math.Min(q / Across * Tile + j, N - 1) * N + Math.Min(q % Across * Tile + i, N - 1);
 
-        int Slot(int q)
+        public int Slot(int q)
         {
             int k = (int)Table[q] - 1;
             return k < 0 ? -1 : (k / Per * Side + k % Per) * (Tile + 1);

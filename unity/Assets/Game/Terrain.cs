@@ -2144,7 +2144,7 @@ namespace Stabby.Game
             bool same = SameOffsets(world.Materials, lib);
             var view = stored ?? ViewBake.Rebuilt(world, detail, edits);
             t.Mark(view == stored ? "view" : "view rebuilt");
-            p.Strata = TerrainLook.Strata(world, lib, view, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
+            p.Strata = TerrainLook.Strata(world, lib, view, detail.Arrays?.Bare, same ? detail.Offsets : null, edits, detail.Arrays?.RockBlocks, detail.Arrays?.Wall);
             t.Mark(p.Strata.NoiseRead ? "strata" : "strata, noise computed");
             var strataOffsets = p.Strata.Offsets;
             var cover = p.Strata.Cover;

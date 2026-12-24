@@ -343,7 +343,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 **Current offenders (all at load, none per frame):**
 - `GeneratedWorld.SketchInBackground(true)`, called from the client map sync when the client has no map of its own: a full `WorldSketch.Generate` on the client, about 120 MB transient at 2048.
 - TerrainLook strata: `RockMass.Of(w).BandOffsets` runs when offsets are not passed in (215 MB at 2048 if it fires).
-- `ViewBake.Rebuilt`: builds the stored view (node height ranges; canopy, plume, shore and cover tiles; about 2.3 s at 2048) when the file has none or other code baked it, and the terrain field job samples the near detail itself. Counted as `view-rebuilt`, and the terrain line says `view rebuilt`.
+- `ViewBake.Rebuilt`: builds the stored view (node height ranges; canopy, plume and shore tiles; about 2.3 s at 2048) when the file has none or other code baked it, and the terrain field job samples the near detail itself. Counted as `view-rebuilt`, and the terrain line says `view rebuilt`.
 - TerrainLook.Strata: `GeoFields.RockBlocks` when stored blocks are missing.
 - TerrainLook: `WallDetail.Field` when the stored wall field is missing.
 - `Shed()`: computes seaCells (CoastDistance) and the WeatherGrid at load. Both are kept for play.

@@ -43,7 +43,11 @@ namespace Stabby.Viewer
         public byte[] Atlas;
         public int N, Tile, Across, Per, Side;
 
-        public BareCover(TileAtlas t, byte[] atlas) => (Table, Atlas, N, Tile, Across, Per, Side) = (t.Table, atlas, t.N, t.Tile, t.Across, t.Per, t.Side);
+        public BareCover(TileAtlas water, float[] levels, float[] height, byte[] bare)
+        {
+            var t = ViewBake.Bare(water, levels, height, bare, out Atlas);
+            (Table, N, Tile, Across, Per, Side) = (t.Table, t.N, t.Tile, t.Across, t.Per, t.Side);
+        }
 
         public float At(float gx, float gy)
         {
@@ -637,7 +641,7 @@ namespace Stabby.Viewer
 
         static Vector4 PatternSlot(int[] slots, int kind, float layering) => new Vector4(kind < 0 ? 0 : (slots[kind] + 1) / 255f, layering, 0, 0);
 
-        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, ViewBake view, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
+        public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, ViewBake view, byte[] bare, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
         {
             var geo = lib.Geology;
             var ids = geo.BedBands(BandStepM);
@@ -670,6 +674,7 @@ namespace Stabby.Viewer
             byte[] wall = null, rockTone = null, rockMass = null;
             byte[][] groundIds = null;
             BeachCover beach = null;
+            BareCover cover = null;
             int wallN = 0, rockN = w.Config.Size / GeoFields.ToneBlock(w.Config.Size);
             ushort[] ng = new ushort[NoiseTextures.MipOffset(NoiseTextures.Mips)], nv = new ushort[ng.Length];
             bool noiseRead = false;
@@ -680,12 +685,13 @@ namespace Stabby.Viewer
                 () => { int ws = WallDetail.Side(w.Config.Size); if (wallField != null && wallField.Length == ws * ws * 4) { wall = wallField; wallN = ws; } else wall = WallDetail.Field(w, out wallN); },
                 () => groundIds = SurfaceDetail.GroundIds(w, edits, GroundMips),
                 () => beach = new BeachCover(water, view.Water),
+                () => cover = new BareCover(water, view.Water, w.Height, bare),
                 () => noiseRead = MapFile.ReadOrComputeTextures(SurfaceTextures.Noise(), i => () => MemoryMarshal.Cast<ushort, uint>(i == 0 ? ng : nv)));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
-                Canopy = new CanopyCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CanopyTable), view.Canopy), GroundIds = groundIds, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = new BareCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CoverTable), view.Cover), WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters,
+                Canopy = new CanopyCover(new TileAtlas(w.Config.Size, w.Config.CellMeters, view.CanopyTable), view.Canopy), GroundIds = groundIds, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = cover, WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
