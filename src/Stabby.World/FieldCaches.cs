@@ -8,7 +8,7 @@ namespace Stabby.World
     {
         public float[] BogPools, QuicksandPools;
         public RoadSegment[] Roads;
-        public ObjectInstance[] Sites;
+        public ObjectInstance[] Sites, Tolls, Barriers;
         public int[] SiteChunks;
         public TownPlan[] Plans;
         public LandmarkSketch[] Towns;
@@ -36,6 +36,8 @@ namespace Stabby.World
                 HotX = hot.X.ToArray(),
                 HotZ = hot.Z.ToArray(),
                 HotR = hot.R.ToArray(),
+                Tolls = TollHouses(),
+                Barriers = TollBarriers(),
             };
         }
 
@@ -104,6 +106,7 @@ namespace Stabby.World
                 IndexRoads(c.Roads);
                 roads = c.Roads;
             }
+            if (c.Tolls != null) lock (tollLock) IndexTolls(c.Tolls, c.Barriers);
             if (c.PlacedPack != null && c.PlacedAt != null && c.PlacedRaw != null && c.PlacedSum != null && c.PlacedFine != null && c.PlacedAt.Length == chunks.Length + c.PlacedFine.Length + 1 && c.PlacedRaw.Length == chunks.Length + c.PlacedFine.Length && c.PlacedSum.Length == c.PlacedRaw.Length)
             {
                 packRaw = c.PlacedRaw;
