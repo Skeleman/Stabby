@@ -192,7 +192,7 @@ static class Footprint
     {
         var rep = new Report { Seed = c.Seed, Size = c.Size, CellMeters = c.CellMeters };
         var work = Fallbacks.Measure(() => Measure(rep, c, biomes, materials, objects, caves, timed));
-        for (int k = 0; k < Fallbacks.Kinds; k++) rep.Totals.Add(($"work.{Fallbacks.Names[k]}", work[k]));
+        for (int k = 0; k < Fallbacks.WorldKinds; k++) rep.Totals.Add(($"work.{Fallbacks.Names[k]}", work[k]));
         return rep;
     }
 

@@ -19,6 +19,7 @@ float4 _StabbyCanopyUV;
 float4 _StabbyBiomeColors[32], _StabbyTones[128], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64];
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
+float4 _StabbyRoadA[5], _StabbyRoadB[5], _StabbyRoadC[5], _StabbyRoadD[5];
 
 float TmBorderLattice(int x, int z, uint salt)
 {
@@ -281,6 +282,29 @@ float3 TmBiomeRgb(float2 uv)
     float4 s = TmFieldTexels(uv, f, xs, zs), w = TmBorderWeights(f, s);
     int4 k = (int4)round(s) & 31;
     return w.x * _StabbyBiomeColors[k.x].rgb + w.y * _StabbyBiomeColors[k.y].rgb + w.z * _StabbyBiomeColors[k.z].rgb + w.w * _StabbyBiomeColors[k.w].rgb;
+}
+
+float3 TmRoadTone(float4 ra, float4 rb, float4 rc, float pat, float3 under, float3 coat, float worn, float2 d, float rut, float cw, float3 st)
+{
+    float3 ground = lerp(under, lerp(coat, ra.rgb, worn), max(worn, 0.55)) * (0.86 + 0.035 * d.y), a = ground;
+    [flatten] if (pat >= 0.5)
+    {
+        ground = ra.rgb * (0.9 + 0.12 * ra.w * d.x + 0.06 * d.y);
+        ground = lerp(ground, rb.rgb, 0.35 * ra.w * smoothstep(0.15, 0.75, d.x));
+        a = lerp(ground, rb.rgb * (0.92 + 0.08 * d.y), rut) * (1 + 0.12 * cw);
+    }
+    float3 stone = rc.rgb * (0.84 + 0.28 * st.x + 0.06 * d.y);
+    float3 joint = lerp(stone * 0.72, ground * 0.8, 0.5);
+    return lerp(a, lerp(joint, stone, smoothstep(0.05, 0.5, st.y)), st.z);
+}
+
+float3 TmRoadGround(float2 road, float3 under, float3 coat, float worn)
+{
+    int pi = (int)clamp(road.x, 0, 4);
+    float4 rc = _StabbyRoadC[pi];
+    float pat = _StabbyRoadD[pi].x;
+    float3 a = TmRoadTone(_StabbyRoadA[pi], _StabbyRoadB[pi], rc, pat, under, coat, worn, 0, 0, 0, float3(0.5, 0.35, pat > 1.5 ? rc.w : 0));
+    return lerp(under, a, road.y);
 }
 
 #endif

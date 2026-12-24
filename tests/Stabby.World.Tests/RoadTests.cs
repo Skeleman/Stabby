@@ -45,13 +45,14 @@ public class RoadTests
         Assert.Equal(p.Field.Roads(), again);
         Assert.Equal(p.Field.Roads(), p.Roads);
         var open = again.Where(s => s.Kind != RoadSegment.Tunnel).ToArray();
-        int on = 0, off = 0;
+        int on = 0, off = 0, toned = 0;
         for (int k = 0; k < open.Length; k += 5)
             foreach (float d in new[] { 0f, 3f, 30f, 110f, 200f })
             {
                 float x = open[k].X0 + d, z = open[k].Z0 - 0.5f * d;
                 float side = float.MaxValue;
                 bool hit = false;
+                var edge = new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MaxValue };
                 foreach (var s in open)
                 {
                     float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0;
@@ -59,13 +60,25 @@ public class RoadTests
                     float at = MathF.Sqrt(MathF.Pow(s.X0 + t * dx - x, 2) + MathF.Pow(s.Z0 + t * dz - z, 2));
                     side = Math.Min(side, at);
                     hit |= at < s.HalfWidth + 2f + ObjectField.RoadClearM - 0.01f;
+                    if (s.Kind != RoadSegment.Bridge) edge[ObjectField.RoadClass(s)] = Math.Min(edge[ObjectField.RoadClass(s)], at - s.HalfWidth);
+                }
+                int code = p.Field.RoadCode(x, z, 2f), cls = Array.IndexOf(edge, edge.Min());
+                float share = ObjectField.RoadShares * (1f - Grid.Smoothstep(0f, 4f, edge[cls]));
+                Assert.InRange(code % ObjectField.RoadCodeStep - share, -0.51f, 0.51f);
+                Assert.Equal(code == 0, code % ObjectField.RoadCodeStep == 0);
+                if (code != 0)
+                {
+                    Assert.True(p.Field.RoadsIn(x - 4f, z - 4f, x + 4f, z + 4f));
+                    if (edge.Count(e => e < edge[cls] + 0.01f) == 1) Assert.Equal(cls, code / ObjectField.RoadCodeStep);
+                    toned++;
                 }
                 float got = p.Field.RoadSide(x, z, out _, out _);
                 if (side < ObjectField.RoadSideReachM - 0.1f) Assert.Equal(side, got, 0.01f);
                 else if (side > ObjectField.RoadSideReachM + 0.1f) Assert.Equal(float.MaxValue, got);
                 if (hit) { Assert.True(p.Field.OnRoad(x, z, 2f)); on++; } else off++;
             }
-        Assert.True(on > 0 && off > 0, $"{on} points on a road, {off} off it");
+        Assert.True(on > 0 && off > 0 && toned > 0 && toned < on + off, $"{on} points on a road, {off} off it, {toned} with a road tone");
+        Assert.Equal(0, p.Field.RoadCode(-850f, -850f, 2f));
     }
 
     [Fact]

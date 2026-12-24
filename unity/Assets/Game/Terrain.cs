@@ -967,7 +967,7 @@ namespace Stabby.Game
                 else road = math.max(road, w);
                 if (d >= near) continue;
                 near = d;
-                code = st ? 1 : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
+                code = ObjectField.RoadClass(s);
                 float2 a = new float2(s.X0, s.Z0), ab = new float2(s.X1, s.Z1) - a, v = p.xz - a;
                 float t = math.saturate(math.dot(v, ab) / math.max(math.dot(ab, ab), 1e-6f));
                 off = v - ab * t;

@@ -18,7 +18,7 @@ CreatureBuildSystem applies creature Meshes filled in Burst jobs and registers t
 CreatureBuildSystem.ToEntityArray copies each pending arrival once, claimed on copy; STABBY_RETIER_VERIFY copies retier asks for its check only
 CreatureBuildSystem.ToComponentDataArray reads each pending arrival's state once, claimed on copy, and each vanished ghost's rig once before its rig is released
 CreaturePrefabSystem GhostPrefabCreation is managed and runs once
-CreaturePlanSystem plans herds from the managed map in a task and converts the plan to a blob once
+CreaturePlanSystem plans the herd sites near its players from the managed map in tasks and converts each near set to a blob once
 CreatureDrawSystem locks managed GraphicsBuffers for a Burst pack job and issues indirect draws
 DrawSubmitSystem unlocks the GraphicsBuffers that creature jobs filled and submits their draws last in presentation
 PlayerControls.Read clamps the unitless input vector to length 1, not a distance

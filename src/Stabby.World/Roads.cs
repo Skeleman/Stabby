@@ -51,6 +51,35 @@ namespace Stabby.World
         public static bool IsSquare(RoadSegment s) => s.Kind == RoadSegment.Lane && s.X0 == s.X1 && s.Z0 == s.Z1;
         public static bool IsTrail(RoadSegment s) => (s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford) && s.HalfWidth < RoadHalfM;
 
+        public const float RoadToneM = 1.5f;
+        public const int RoadShares = 15, RoadCodeStep = 16;
+
+        public static int RoadClass(RoadSegment s) => s.Steps != 0 ? 1 : IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : IsTrail(s) ? 0 : 1;
+
+        public bool RoadsIn(float x0, float z0, float x1, float z1)
+        {
+            builder.Roads();
+            return new BinIds(roadStart, roadItems, EditGrid.CellsAcross(worldM), x0, z0, x1, z1).MoveNext();
+        }
+
+        public int RoadCode(float x, float z, float r)
+        {
+            var segs = builder.Roads();
+            float reach = 2f * Math.Max(r, RoadToneM), near = reach;
+            int cls = 0;
+            foreach (int k in RoadsNear(x, z, reach))
+            {
+                var s = segs[k];
+                if (s.Kind == RoadSegment.Tunnel || s.Kind == RoadSegment.Bridge) continue;
+                float d = s.Distance(x, z) - s.HalfWidth;
+                if (d >= near) continue;
+                near = d;
+                cls = RoadClass(s);
+            }
+            int share = (int)Math.Round(RoadShares * (1f - Grid.Smoothstep(0f, reach, near)));
+            return share == 0 ? 0 : cls * RoadCodeStep + share;
+        }
+
         public static bool TrailLandmark(int kind) => kind == Ruin || kind == Monument || kind == Overlook || kind == Hilltop || kind == Hermit || kind == Dungeon || kind == SaltTower;
 
         public FeatureEdit[] TrailEdits()

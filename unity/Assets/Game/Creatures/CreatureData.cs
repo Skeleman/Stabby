@@ -111,37 +111,64 @@ namespace Stabby.Game
     public struct CreaturePlanData
     {
         public int Across;
-        public float SiteMeters, Spread, MaxReach, RouteReach;
+        public float SiteMeters, WantReach;
+        public BlobArray<int> Sites;
+        public BlobArray<byte> State;
         public BlobArray<int> SiteStart;
         public BlobArray<CreatureSpawnRow> Spawns;
         public BlobArray<float2> Reach;
         public BlobArray<float> Think, Length, Grade;
         public BlobArray<CreatureWary> Wary;
         public BlobArray<CreatureDrives> Drives;
-        public int Size;
+        public int Size, Span;
         public float CellMeters;
-        public BlobArray<byte> Wet;
+        public BlobArray<ulong> Wet;
         public float DrinkReach;
         public BlobArray<int> DrinkStart;
         public BlobArray<DrinkSpot> Drinks;
     }
 
-    public struct CreatureGround : IHerdGround, IWetCells, IDrinkSpots
+    public struct CreatureGround : IHerdGround, IWetCells, IDrinkSpots, IHeldSites
     {
         public BlobAssetReference<CreaturePlanData> Plan;
         public Ground.NearCells Cells;
         public float Grade;
+        int last;
 
-        public bool WetCell(int cell) => Plan.Value.Wet[cell] != 0;
+        public int Count => Plan.Value.Sites.Length;
 
-        public int First(int site) => Plan.Value.DrinkStart.Length == 0 ? 0 : Plan.Value.DrinkStart[site];
+        public int Site(int slot) => Plan.Value.Sites[slot];
 
-        public DrinkSpot Spot(int k) => Plan.Value.Drinks[k];
+        public ulong WetWord(int word) => Plan.Value.Wet[word];
+
+        public int Slot(int site)
+        {
+            int slot = HeldSites.Slot(ref this, site, last);
+            if (slot >= 0) last = slot;
+            return slot;
+        }
+
+        public bool WetCell(int cell)
+        {
+            ref var p = ref Plan.Value;
+            int hint = last;
+            bool wet = HeldSites.Wet(ref this, p.Size, p.Span, p.Across, cell, ref hint);
+            last = hint;
+            return wet;
+        }
+
+        public int Held(int site)
+        {
+            int slot = Slot(site);
+            return slot < 0 ? 0 : Plan.Value.DrinkStart[slot + 1] - Plan.Value.DrinkStart[slot];
+        }
+
+        public DrinkSpot Spot(int site, int k) => Plan.Value.Drinks[Plan.Value.DrinkStart[Slot(site)] + k];
 
         public bool Blocked(float x, float z)
         {
             ref var p = ref Plan.Value;
-            return HerdMind.OffMap(p.Size, p.CellMeters, x, z, out int c) || p.Wet[c] != 0;
+            return HerdMind.OffMap(p.Size, p.CellMeters, x, z, out int c) || WetCell(c);
         }
 
         public bool Crosses(float x0, float z0, float x1, float z1)

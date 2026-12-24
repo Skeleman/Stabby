@@ -186,7 +186,7 @@ Shader "Stabby/Creature"
                 UNITY_SETUP_INSTANCE_ID(i);
                 float4 fade = _Fade;
                 #endif
-                clip(min(fade.y - 0.5, Dither(fade.x, i.positionCS.xy)));
+                clip(min(FadeCode(fade.y).x - 0.5, Dither(fade.x, i.positionCS.xy)));
                 return 0;
             }
             ENDHLSL
