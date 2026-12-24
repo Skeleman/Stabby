@@ -133,13 +133,15 @@ fi
 say "build: ok, $((SECONDS - tb)) s"
 rm -f out/check/*.sum out/check/*.rc out/check/pins.progress out/check/sweep256.log out/check/sweep512.log
 { dotnet run --project tools/Stabby.Lint -c Release --no-build -- . > out/check/lint.log 2>&1; echo $? > out/check/lint.rc; } & lp=$!
+skips() { awk '/\[SKIP\]/ { n = $(NF - 1); sub(/.*\./, "", n); getline; sub(/\r$/, ""); sub(/^.*\] +/, ""); sub(/^ +/, ""); print "SKIPPED " n ": " $0 }' "$1"; }
 phase_tests() {
   local s=$SECONDS rc=0 targs=(); [ -n "$tf" ] && targs=(--filter "$tf")
   rm -f out/check/mem.log out/check/tests.trx out/check/wait.log out/check/pins.log out/check/worlds.log out/check/builds.log out/check/needs.txt
   STABBY_LINTED=1 STABBY_TEST_MEMLOG="$PWD/out/check/mem.log" STABBY_TEST_NEEDS="$PWD/out/check/needs.txt" STABBY_TEST_PREFETCH=${STABBY_TEST_PREFETCH:-0} dotnet test -c Release --no-build "${targs[@]}" --logger "console;verbosity=normal" --logger "trx;LogFileName=tests.trx" --results-directory out/check > out/check/test.log 2>&1 || rc=1
-  { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
+  { echo "tests: $(grep -h -E "No test matches|^Test Run (Successful|Failed|Aborted)" out/check/test.log | head -1) $(sed -n -E 's/^ *(Total tests|Passed|Failed|Skipped): ([0-9]+)/\1 \2/p' out/check/test.log | paste -sd, - | sed 's/,/, /g'), $((SECONDS - s)) s"
     [ -f out/check/builds.log ] && bash tools/scripts/build-summary.sh out/check/builds.log
     grep -E "^\s+Failed " out/check/test.log | head -5
+    skips out/check/test.log | grep -v "scans seeds"
     [ $full = 1 ] && [ -f out/check/needs.txt ] && ! cmp -s out/check/needs.txt tests/Stabby.World.Tests/needs.txt && echo "needs: manifest stale, $(diff out/check/needs.txt tests/Stabby.World.Tests/needs.txt | grep -c '^<') tests differ; cp out/check/needs.txt tests/Stabby.World.Tests/needs.txt"
     [ -f out/check/pins.log ] && cat out/check/pins.log
     [ -f out/check/worlds.log ] && for w in worlds "small worlds"; do awk -v w="$w" '($2 ~ /-/) == (w != "worlds") { k = $2 "@" $3; s[k] = 1; if ($1 !~ /^load/) t[k] += $4 } END { for (k in s) print t[k] + 0, k }' out/check/worlds.log | sort -rn | awk -v w="$w" '{ n++; a += $1; if (NR <= 5) top = top sprintf("%s%s %d s", NR > 1 ? ", " : "", $2, $1) } END { if (n) printf "%s: %d distinct seed@size, %d s generating and placing; largest %s\n", w, n, a, top }'; done
@@ -180,7 +182,7 @@ seed_burst() {
   [ $? -lt 8 ] && find "$1" -maxdepth 1 \( -name "*.dll" -o -name "*.pdb" \) -exec cp -l -t "$2" {} + 2> /dev/null || rm -rf unity/Library/BurstCache
 }
 phase_unity() {
-  local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst
+  local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst skipped
   rm -f out/check/unity.log
   seeded=$(seed_library)
   "$UNITY_EXE" -batchmode -nographics -timestamps -executeMethod Stabby.Game.Editor.CompileCheck.Run -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
@@ -199,8 +201,10 @@ phase_unity() {
   { echo "unity: $n CS/Burst/shader/terrain errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error|Stabby (shader|terrain) error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
   if [ $rc = 0 ] && [ $parity = 1 ]; then
     while [ ! -f out/check/tests.rc ]; do sleep 2; done
-    dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" > out/check/parity.log 2>&1 || rc=1
-    echo "parity: $(grep -E "Passed!|Failed!" out/check/parity.log | sed -E 's/ - Stabby.*//' | tr -s ' ')" >> out/check/unity.sum
+    dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" --logger "console;verbosity=normal" > out/check/parity.log 2>&1 || rc=1
+    n=$(grep -c -E "^\s+Passed Stabby" out/check/parity.log); skipped=$(skips out/check/parity.log)
+    [ "$n" != 0 ] && [ -z "$skipped" ] || rc=1
+    echo "parity: $n compared and equal, $(grep -c -E "^\s+Failed Stabby" out/check/parity.log) differ${skipped:+; $skipped}$(grep -o -m1 -E " \[[0-9][^]]* m?s\]" out/check/parity.log)" >> out/check/unity.sum
   fi
   echo $rc > out/check/unity.rc
 }

@@ -126,7 +126,7 @@ static class GridTrial
         Line("discoveries", Sum(g.Discoveries));
         Line("shore-cells", Sum(g.Shore.Start, g.Shore.Local, g.Shore.Value));
         var f = g.Field;
-        Line("field-pools", Sum(f.BogPools, f.QuicksandPools, f.HotX, f.HotZ, f.HotR));
+        Line("field-pools", Sum(f.BogPools, f.QuicksandPools, f.OasisPools, f.HotX, f.HotZ, f.HotR));
         Line("field-roads", Sum(f.Roads));
         Line("field-sites", Sum(f.Sites, f.SiteChunks));
         Line("field-tolls", Sum(f.Tolls, f.Barriers));

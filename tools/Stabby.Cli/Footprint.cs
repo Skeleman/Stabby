@@ -337,7 +337,7 @@ static class Footprint
         return best;
     }
 
-    static ObjectField Adopted(ObjectField to, FieldCaches? f) => to.Adopt(f == null ? null : new FieldCaches { BogPools = f.BogPools, QuicksandPools = f.QuicksandPools, Roads = f.Roads, Sites = f.Sites, SiteChunks = f.SiteChunks, Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR, Tolls = f.Tolls, Barriers = f.Barriers });
+    static ObjectField Adopted(ObjectField to, FieldCaches? f) => to.Adopt(f == null ? null : new FieldCaches { BogPools = f.BogPools, QuicksandPools = f.QuicksandPools, OasisPools = f.OasisPools, Roads = f.Roads, Sites = f.Sites, SiteChunks = f.SiteChunks, Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR, Tolls = f.Tolls, Barriers = f.Barriers });
 
     static void Placement(Report rep, GeneratedWorld w, TerrainDetail detail, GroundBake kept, ObjectLibrary objects, bool timed)
     {
