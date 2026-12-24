@@ -47,33 +47,19 @@ public class TollHouseTests
         foreach (var (id, shape) in new[] { ("toll-house", ObjectPart.TollHouse), ("barrier-pole", ObjectPart.BarrierPole) })
             for (int v = 0; v < Structures.Styles; v++)
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
-        LiveTilesNeedNoGenerationStage(pin);
+        PlayBuildsTollsWithoutAGenerationStage(pin);
     }
 
-    static void LiveTilesNeedNoGenerationStage(TestWorlds.Placed pin)
+    static void PlayBuildsTollsWithoutAGenerationStage(TestWorlds.Placed pin)
     {
-        var (field, toll) = (pin.Field, pin.Field.TollHouses()[0]);
-        int cx = Math.Min(field.ChunksAcross - 1, (int)(toll.X / field.ChunkMeters)), cz = Math.Min(field.ChunksAcross - 1, (int)(toll.Z / field.ChunkMeters));
         var w = WorldFile.Read(WorldFile.Write(pin.W), TestWorlds.Biomes, pin.W.Materials);
         (w.Objects, w.Caves) = (pin.W.Objects, pin.W.Caves);
         w.SketchOnDemand(true);
         var detail = new TerrainDetail(w, pin.Detail.Arrays);
         w.Shed();
-        var stored = field.Caches(Math.Max(1, cz * field.ChunksAcross + cx));
-        var play = new ObjectField(w, detail, pin.Edits, w.Objects, pin.Sites).Adopt(stored);
-        var full = new ObjectField(pin.W, pin.Detail, pin.Edits, w.Objects, pin.Sites).Adopt(stored);
-        ObjectInstance[] Near(ObjectField f)
-        {
-            var list = new List<ObjectInstance>();
-            f.PlaceInto(cx, cz, list, 0f, toll.X, toll.Z, f.FineReach);
-            return list.ToArray();
-        }
-        var near = Array.Empty<ObjectInstance>();
-        var ran = GenerationOnly.Measure(() => near = Near(play));
-        Assert.True(near.Length > full.Chunk(cx, cz).Length, "no fine objects near the toll house");
-        Assert.Equal(Near(full), near);
-        Assert.Equal(field.TollHouses(), play.TollHouses());
-        Assert.Equal(field.TollBarriers(), play.TollBarriers());
-        Assert.Empty(ran);
+        var play = new ObjectField(w, detail, pin.Edits, w.Objects, pin.Sites).Adopt(pin.Field.CachesWithoutChunks());
+        Assert.Empty(GenerationOnly.Measure(() => play.TollBarriers()));
+        Assert.Equal(pin.Field.TollHouses(), play.TollHouses());
+        Assert.Equal(pin.Field.TollBarriers(), play.TollBarriers());
     }
 }

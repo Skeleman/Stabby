@@ -137,7 +137,6 @@ namespace Stabby.World
             return !basin.Leaks && basin.WetCount != 0 && basin.Level - basin.Floor >= OasisMinDepthM * 0.5f;
         }
 
-        // The stored edits only hold oases that passed OasisHolds when the map was baked.
         bool OasisPlaced(float x, float z)
         {
             foreach (int e in EditBins.Ids(x, z, x, z))
