@@ -59,6 +59,7 @@ namespace Stabby.Game
         static volatile System.Exception failure;
         static bool started, reported;
         static string how;
+        static volatile int computed = -1;
         static double uploadMs;
         static int uploadFrames, copies, expected;
         static long bytes;
@@ -72,11 +73,15 @@ namespace Stabby.Game
             try
             {
                 if (MapFile.LoadTextures(textures, Span)) Took("read", cancel);
-                else await Workers.RunLast("surface bake", () =>
+                else if (!cancel.IsCancellationRequested)
                 {
-                    Compute(all, save, cancel);
-                    if (save && !cancel.IsCancellationRequested) MapFile.SaveTextures(textures, Span);
-                });
+                    computed = 0;
+                    await Workers.RunLast("surface bake", () =>
+                    {
+                        Compute(all, save, cancel);
+                        if (save && !cancel.IsCancellationRequested) MapFile.SaveTextures(textures, Span);
+                    });
+                }
                 foreach (var e in all) e.Ready = !cancel.IsCancellationRequested;
             }
             catch (System.Exception ex) { if (!cancel.IsCancellationRequested) failure = ex; }
@@ -102,9 +107,12 @@ namespace Stabby.Game
                 try { e.Of.Fill(() => e.Pixels.Span, () => scratch.Span, Rows); }
                 finally { scratch.Free(); }
                 Took("computed", cancel);
+                if (!cancel.IsCancellationRequested) computed++;
                 e.Ready = !cancel.IsCancellationRequested && !save;
             }
         }
+
+        static string Status() => $"surface bake not ready {clock.Elapsed.TotalSeconds:F1} s after start, {(computed < 0 ? "file not read yet" : $"no current file, {computed} of {entries.Length} textures computed")}";
 
         public static void Tick()
         {
@@ -122,6 +130,7 @@ namespace Stabby.Game
                 stop = new CancellationTokenSource();
                 var cancel = stop.Token;
                 filling = Workers.Run("ground textures", () => Fill(all, save, cancel));
+                GameStatus.Live["surface bake"] = Status;
                 return;
             }
             if (reported || entries.Length == 0) return;
@@ -151,6 +160,7 @@ namespace Stabby.Game
             reported = true;
             filling = null;
             Shader.SetGlobalFloat("_StabbySurfaceBaked", 1);
+            GameStatus.Live.Remove("surface bake");
             GameStatus.Lines["surface bake"] = $"surface bake {entries.Length} textures {how}, ready {clock.Elapsed.TotalMilliseconds:F1} ms after start (main-thread upload {uploadMs:F1} ms over {uploadFrames} frames, {copies}/{expected} slice mips), {bytes / (1024.0 * 1024.0):F2} MB";
         }
 
@@ -210,7 +220,9 @@ namespace Stabby.Game
             }
             entries = new Entry[0];
             Shader.SetGlobalFloat("_StabbySurfaceBaked", 0);
+            GameStatus.Live.Remove("surface bake");
             started = reported = false;
+            computed = -1;
             uploadMs = 0;
             uploadFrames = copies = expected = 0;
             bytes = 0;
