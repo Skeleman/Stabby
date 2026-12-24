@@ -526,7 +526,7 @@ namespace Stabby.World
                 {
                     if (sea[i]) continue;
                     int j = Foot(h, i, out float drop, out float run);
-                    if (j >= 0 && drop >= MinDropM && Fails(i, drop, run, h[i] - 0.5f * drop, 0, out _)) (row ??= new List<(float, int)>()).Add((drop, i));
+                    if (j >= 0 && drop >= MinDropM && Fails(h, i, j, drop, run, h[i] - 0.5f * drop, 0, out _)) (row ??= new List<(float, int)>()).Add((drop, i));
                 }
                 rows[y] = row;
             });
@@ -539,7 +539,7 @@ namespace Stabby.World
                 int i = wall.At, j = Foot(h, i, out float drop, out float run);
                 if (j < 0) continue;
                 float low = Level(h, j), mid = low + 0.5f * drop;
-                if (!Fails(i, drop, run, mid, rock.Blocks.Draw(label[i], 0, 3), out float grade)) continue;
+                if (!Fails(h, i, j, drop, run, mid, rock.Blocks.Draw(label[i], 0, 3), out float grade)) continue;
                 double volume = Wedge(h, i, j, low, grade, sed) * c.CellMeters * c.CellMeters;
                 if (sea[j]) { lost += volume; continue; }
                 flux[j] += (float)volume;
@@ -548,15 +548,29 @@ namespace Stabby.World
             return lost;
         }
 
-        bool Fails(int i, float drop, float run, float mid, float draw, out float grade)
+        bool Fails(float[] h, int i, int j, float drop, float run, float mid, float draw, out float grade)
         {
             grade = c.MassRockSlope * (PlaneLo + (PlaneHi - PlaneLo) * draw);
             if (drop <= grade * run * (1 - CrackLean) || RockMass.Hold(c, rock.Hardness(i, mid)) < c.StandHold) return false;
             float lean = 1 - CrackLean * rock.Fracture(i, mid).Density;
             if (drop <= grade * run * lean) return false;
             if (drop > Stands(i, mid) * lean) return true;
-            grade = rock.JointLean(i, mid);
+            float flattest = rock.JointLean(i, mid);
+            if (flattest <= 0 || drop <= flattest * run) return false;
+            float fallX = 0, fallY = 0;
+            Fall(h, i, ref fallX, ref fallY);
+            Fall(h, j, ref fallX, ref fallY);
+            grade = rock.JointSlide(i, mid, fallX, fallY);
             return grade > 0 && drop > grade * run;
+        }
+
+        void Fall(float[] h, int i, ref float fallX, ref float fallY)
+        {
+            int x = i % n, y = i / n;
+            if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) return;
+            float nw = Level(h, i - n - 1), ne = Level(h, i - n + 1), sw = Level(h, i + n - 1), se = Level(h, i + n + 1);
+            fallX += nw + 2 * Level(h, i - 1) + sw - ne - 2 * Level(h, i + 1) - se;
+            fallY += nw + 2 * Level(h, i - n) + ne - sw - 2 * Level(h, i + n) - se;
         }
 
         float Stands(int i, float h) => c.MassRockSlope * slope[i] * rock.JointSpacing(i, h) * (StandLo + (StandHi - StandLo) * rock.Blocks.Draw(label[i], 0, 1));

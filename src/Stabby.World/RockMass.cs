@@ -562,6 +562,8 @@ namespace Stabby.World
 
         public float JointLean(int i, float h) => zones.Lean(FormationAt(i, h));
 
+        public float JointSlide(int i, float h, float fallX, float fallZ) => zones.Slide(FormationAt(i, h), block[i], fallX, fallZ);
+
         public float JointSpacing(int i, float h) => FractureZones.Spacing(FormationAt(i, h));
 
         float Jointed(int i, float hard) => Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));

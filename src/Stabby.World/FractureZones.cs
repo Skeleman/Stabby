@@ -11,9 +11,10 @@ namespace Stabby.World
     public sealed class FractureZones
     {
         public const int Levels = 2;
-        public const float WarpShare = 0.35f, WarpWave = 3f, RunWave = 2.5f, RunLo = -0.35f, RunHi = 0.15f, HalfLo = 0.07f, HalfHi = 0.24f, StrengthLo = 0.25f, CellsLeast = 3f, HalfCells = 0.7f, MeanSpacings = 40f, DipMostDeg = 88f;
+        public const float WarpShare = 0.35f, WarpWave = 3f, RunWave = 2.5f, RunLo = -0.35f, RunHi = 0.15f, HalfLo = 0.07f, HalfHi = 0.24f, StrengthLo = 0.25f, CellsLeast = 3f, HalfCells = 0.7f, MeanSpacings = 40f, DipMostDeg = 88f, SlideDeg = 30f;
         const int MeanSide = 48;
         static readonly float[] Joints = { 30f, 8f }, SpacingLoM = { 220f, 75f }, SpacingHiM = { 520f, 190f };
+        static readonly float SlideCos = FMath.Cos(FMath.Radians(SlideDeg));
 
         struct Lane
         {
@@ -24,12 +25,13 @@ namespace Stabby.World
         readonly Dictionary<FormationDef, Lane[]> lanes = new Dictionary<FormationDef, Lane[]>();
         readonly Dictionary<FormationDef, float> means = new Dictionary<FormationDef, float>(), leans = new Dictionary<FormationDef, float>();
         readonly float cell;
+        readonly Joints joints;
 
         public FractureZones(ulong worldSeed, GeologyLibrary library, float cellM)
         {
             cell = cellM;
             uint seed = Rng.Stream(worldSeed, "rock-fracture-zones").NextU32();
-            var joints = new Joints(worldSeed);
+            joints = new Joints(worldSeed);
             var list = new List<Lane>();
             for (int f = 0; f < library.Formations.Count; f++)
             {
@@ -40,7 +42,7 @@ namespace Stabby.World
                 {
                     var set = form.Fractures[k];
                     if (set.Gentle) continue;
-                    float dip = FMath.Radians(Math.Min(DipMostDeg, set.DipDeg)), grade = FMath.Sin(dip) / FMath.Cos(dip);
+                    float dip = FMath.Radians(Math.Max(FractureDef.GentleDeg, Math.Min(DipMostDeg, set.DipDeg - set.Spread * Stabby.World.Joints.DipSpreadDeg))), grade = FMath.Sin(dip) / FMath.Cos(dip);
                     lean = lean > 0f ? Math.Min(lean, grade) : grade;
                     joints.Strike(set.StrikeDeg, out float x, out float z);
                     for (int level = 0; level < Levels; level++)
@@ -104,6 +106,21 @@ namespace Stabby.World
         }
 
         public float Lean(FormationDef form) => leans.TryGetValue(form, out float lean) ? lean : 0f;
+
+        public float Slide(FormationDef form, int body, float fallX, float fallZ)
+        {
+            float reach = SlideCos * (float)Math.Sqrt(fallX * fallX + fallZ * fallZ), flattest = 0f;
+            if (reach <= 0f) return 0f;
+            int sets = Math.Min(RockRelief.MostSets, form.Fractures.Count);
+            for (int k = 0; k < sets; k++)
+            {
+                if (form.Fractures[k].Gentle) continue;
+                var set = joints.Set(body, form.Fractures[k], k);
+                float lean = Math.Abs(set.Lean), toward = set.Lean < 0f ? fallX * set.Z - fallZ * set.X : fallZ * set.X - fallX * set.Z;
+                if (toward >= reach && lean > flattest) flattest = lean;
+            }
+            return flattest > 0f ? 1f / flattest : 0f;
+        }
 
         public static float Spacing(FormationDef form)
         {

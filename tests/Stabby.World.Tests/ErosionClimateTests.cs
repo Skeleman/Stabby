@@ -72,6 +72,79 @@ public class ErosionClimateTests
                 WorldChecks.CheckWalls(c, before, new CellBits(n * n), needle);
                 Assert.True(scarp.Count == (walled ? 1 : 0) && ramp.Count == 0 && stub.Count == 0 && needle.Count == 1, at);
             }
+        {
+            const float Cell = 5.625f, HillM = 30f, HillGrade = 1.3f, Firm = 20f, Cracked = 0.2f;
+            int n = (int)(SpanM / Cell), room = (int)(HillM / Cell), side = 2 * room + 1, at = -1;
+            var c = new WorldConfig { Size = n, CellMeters = Cell };
+            var rock = new RockMass(c, 1, new List<RockBody>(), TestWorlds.Materials, null);
+            var joints = new Joints(c.Seed);
+            float dipX = 0, dipZ = 0, grade = 0, turnX = 0, turnZ = 0, low = 0;
+            for (int i = 0; i < n * n && at < 0; i++)
+            {
+                int x = i % n, y = i / n;
+                if (x <= 2 * room || y <= 2 * room || x >= n - 2 * room - 1 || y >= n - 2 * room - 1) continue;
+                bool one = true;
+                for (int k = 0; k < side * side && one; k++) one = rock.Block(i + (k / side - room) * n + k % side - room) == rock.Block(i);
+                if (!one) continue;
+                for (low = FootM; low < FootM + ScarpM; low += 20f)
+                {
+                    var form = rock.FormationAt(i, low);
+                    float flattest = 0, left = -1, right = -1;
+                    var sets = new List<JointSet>();
+                    for (int k = 0; k < Math.Min(RockRelief.MostSets, form.Fractures.Count); k++)
+                        if (!form.Fractures[k].Gentle) sets.Add(joints.Set(rock.Block(i), form.Fractures[k], k));
+                    foreach (var set in sets)
+                        if (Math.Abs(set.Lean) > flattest)
+                        {
+                            flattest = Math.Abs(set.Lean);
+                            dipX = set.Lean < 0 ? set.Z : -set.Z;
+                            dipZ = set.Lean < 0 ? -set.X : set.X;
+                        }
+                    foreach (var set in sets)
+                    {
+                        float across = (set.Lean < 0 ? set.Z : -set.Z) * -dipZ + (set.Lean < 0 ? -set.X : set.X) * dipX;
+                        left = Math.Max(left, across);
+                        right = Math.Max(right, -across);
+                    }
+                    grade = 1 / flattest;
+                    if (HillGrade * HillM < 2 * Cell * grade || Math.Min(left, right) > 0.5f || rock.Fracture(i, low + 0.25f * HillGrade * HillM).Density < Cracked) continue;
+                    bool firm = true;
+                    for (int k = 0; k < side * side && firm; k++)
+                    {
+                        int j = i + (k / side - room) * n + k % side - room;
+                        for (float up = 0; up <= 0.5f * HillGrade * HillM && firm; up++) firm = rock.FormationAt(j, low + up) == form && RockMass.Hold(c, rock.Hardness(j, low + up)) >= c.StandHold;
+                    }
+                    if (!firm) continue;
+                    turnX = left < right ? -dipZ : dipZ;
+                    turnZ = left < right ? dipX : -dipX;
+                    at = i;
+                    break;
+                }
+            }
+            Assert.True(at >= 0, "no firm, cracked rock body holds the hill");
+            foreach (bool faces in new[] { true, false })
+            {
+                float fx = faces ? dipX : turnX, fz = faces ? dipZ : turnZ;
+                float[] h = new float[n * n], slope = new float[n * n], flux = new float[n * n], fall = new float[n * n];
+                for (int i = 0; i < n * n; i++)
+                {
+                    float px = (i % n - at % n) * Cell, pz = (i / n - at / n) * Cell;
+                    h[i] = low + (px * fx + pz * fz < 0 ? HillGrade * Math.Max(0, HillM - MathF.Sqrt(px * px + pz * pz)) : 0);
+                    slope[i] = Firm;
+                }
+                var before = (float[])h.Clone();
+                var fail = new BlockFailure(c, rock, new bool[n * n], slope, new bool[n * n], new float[n * n]);
+                double sunk = fail.Walls(h, flux, fall, null), cut = 0, carried = 0;
+                for (int i = 0; i < n * n; i++)
+                {
+                    carried += flux[i];
+                    cut += (before[i] - h[i]) * Cell * Cell;
+                }
+                string hill = $"hill facing {fx:F2},{fz:F2} on joints dipping {dipX:F2},{dipZ:F2} at grade {grade:F2}: {cut:F0} m3 cut, {carried:F0} carried";
+                Assert.True(sunk == 0 && Math.Abs(cut - carried) <= 1e-4 * cut, hill);
+                Assert.True(faces ? cut > 1000 : cut == 0, hill);
+            }
+        }
     }
 
     [Fact]
