@@ -279,7 +279,7 @@ static class CreatureCost
                 bankMs += ms;
                 bankSlow = Math.Max(bankSlow, ms);
             }
-            float pad = reach + CreaturePlan.HerdSpread + CreaturePlan.RouteReach(cm);
+            float pad = CreaturePlan.WantReach(reach, cm);
             float[] players = { px, pz };
             long open = Stopwatch.GetTimestamp();
             var nearSites = new CreatureSites(w, lib);
@@ -305,6 +305,27 @@ static class CreatureCost
                 if (held.RowStart[s + 1] - held.RowStart[s] != count) { nearDiffer++; continue; }
                 for (int k = 0; k < count; k++)
                     if (!WorldChecks.Same(held.Rows[held.RowStart[s] + k], list[from + k])) nearDiffer++;
+            }
+            int walkPlans = 0, walkPieces = 0, walkSteps = 64, boxFrom = -1, boxTo = -1;
+            double walkMs = 0, walkSlow = 0, walkLong = 0;
+            long walkBytes = 0;
+            float stride = siteM / 4, turn = px + walkSteps * stride < WorldConfig.MapMeters ? 1 : -1;
+            float[] at = { px, pz };
+            CreaturePlan.SiteRange(px, pad, siteM, across, out boxFrom, out boxTo);
+            for (int k = 1; k <= walkSteps; k++)
+            {
+                at[0] = px + turn * k * stride;
+                CreaturePlan.SiteRange(at[0], pad, siteM, across, out int from, out int to);
+                if (from == boxFrom && to == boxTo) continue;
+                boxFrom = from;
+                boxTo = to;
+                var moved = Pieces(nearSet, cells, at, pad, out int stepPieces, out double stepMs, out double stepLong);
+                walkPlans++;
+                walkPieces += stepPieces;
+                walkMs += stepMs;
+                walkSlow = Math.Max(walkSlow, stepMs);
+                walkLong = Math.Max(walkLong, stepLong);
+                walkBytes = Math.Max(walkBytes, Bytes(moved));
             }
             var allSites = new CreatureSites(w, lib);
             allSites.Pools(cells, Pools);
@@ -336,6 +357,7 @@ static class CreatureCost
             Say($"  drink banks alone, one thread: {F(bankMs)} ms for {sites} sites, slowest {F(bankSlow)} ms");
             Say($"  near first, pieces of {F(CreatureNear.PieceMs)} ms: {inner} sites wanted within {F(pad)} m, {held.Sites.Length} held with the drink ring; open {F(openMs)} ms; before the pool list {planned} planned and {waits} wait, {F(firstMs)} ms in {firstPieces} pieces, longest {F(firstLong)} ms; pool spots {F(poolPieceMs)} ms; after the pool list {F(lastMs)} ms in {lastPieces} pieces, longest {F(lastLong)} ms; {nearDiffer} rows differ from the whole plan");
             Say($"  near held: {held.Rows.Length} bodies, {held.Drinks.Length} drink spots, {held.Wet.Length} wet words, {Bytes(held)} bytes; the planner keeps drink banks of {bankSites} sites, {bankSpots} spots with the pool spots");
+            Say($"  walk of {F(walkSteps * stride)} m from the start: {walkPlans} near sets planned in {F(walkMs)} ms and {walkPieces} pieces, slowest set {F(walkSlow)} ms, longest piece {F(walkLong)} ms, at most {walkBytes} bytes held");
             Say($"  whole world through pieces: {F(wholeMs)} ms in {wholePieces} pieces, longest {F(wholeLong)} ms, {Bytes(whole)} bytes held; {(wholeHash == planHash ? "same hash" : "DIFFERENT")}; wet differs on {wetDiffer} cells");
             var chosen = WorldChecks.CreatureSample(w);
             var sampled = list.Where(s => Array.BinarySearch(chosen, CreaturePlan.SiteOf(s.Id)) >= 0).ToList();

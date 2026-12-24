@@ -736,6 +736,8 @@ namespace Stabby.World
 
         public static float RouteReach(float cellMeters) => (HerdRoute.Cells + 1) * cellMeters * Step(cellMeters) * 1.5f;
 
+        public static float WantReach(float despawn, float cellMeters) => despawn + HerdSpread + RouteReach(cellMeters);
+
         public static void SiteRange(float at, float pad, float siteMeters, int across, out int from, out int to)
         {
             from = Math.Max(0, (int)((at - pad) / siteMeters));

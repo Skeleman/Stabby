@@ -22,6 +22,13 @@ namespace Stabby.Game.Editor
             return q.CalculateEntityCount() == 1 ? q.GetSingleton<CreaturePlanBlob>().Value : default;
         }
 
+        static System.Collections.IEnumerator WholePlan()
+        {
+            CreaturePlanSystem.Whole = true;
+            float end = Time.realtimeSinceStartup + 600;
+            while (!CreaturePlanSystem.Ready && Time.realtimeSinceStartup < end) yield return null;
+        }
+
         static void SetPlan(Unity.Entities.World server, BlobAssetReference<CreaturePlanData> plan)
         {
             var em = server.EntityManager;
@@ -36,11 +43,11 @@ namespace Stabby.Game.Editor
             centre = 0;
             members = 0;
             body = 0;
-            int site = herd >> 4;
-            if (site < 0 || site + 1 >= plan.SiteStart.Length) return false;
+            int slot = herd < 0 ? -1 : new CreatureGround { Plan = planRef }.Slot(herd >> 4);
+            if (slot < 0) return false;
             float2 offset = 0;
             HerdRoute route = default;
-            for (int i = plan.SiteStart[site]; i < plan.SiteStart[site + 1]; i++)
+            for (int i = plan.SiteStart[slot]; i < plan.SiteStart[slot + 1]; i++)
             {
                 ref var row = ref plan.Spawns[i];
                 if (CreaturePlan.HerdOf(row.Id) != herd) continue;
@@ -226,11 +233,11 @@ namespace Stabby.Game.Editor
             ref var root = ref b.ConstructRoot<CreaturePlanData>();
             root.Across = real.Across;
             root.SiteMeters = real.SiteMeters;
-            root.Spread = real.Spread;
-            root.MaxReach = real.MaxReach;
-            root.RouteReach = real.RouteReach;
+            root.WantReach = real.WantReach;
             root.Size = real.Size;
+            root.Span = real.Span;
             root.CellMeters = real.CellMeters;
+            root.DrinkReach = real.DrinkReach;
             var reach = b.Allocate(ref root.Reach, real.Reach.Length);
             var think = b.Allocate(ref root.Think, real.Think.Length);
             var length = b.Allocate(ref root.Length, real.Length.Length);
@@ -245,11 +252,19 @@ namespace Stabby.Game.Editor
             for (int i = 0; i < drives.Length; i++) drives[i] = real.Drives[i];
             var wet = b.Allocate(ref root.Wet, real.Wet.Length);
             for (int i = 0; i < wet.Length; i++) wet[i] = real.Wet[i];
+            var held = b.Allocate(ref root.Sites, sites);
+            var state = b.Allocate(ref root.State, sites);
             var start = b.Allocate(ref root.SiteStart, sites + 1);
+            var drinkStart = b.Allocate(ref root.DrinkStart, sites + 1);
+            b.Allocate(ref root.Drinks, 0);
             var rows = b.Allocate(ref root.Spawns, rowsMade);
             int at = 0;
+            drinkStart[sites] = 0;
             for (int s = 0; s < sites; s++)
             {
+                held[s] = s;
+                state[s] = HeldSites.Planned;
+                drinkStart[s] = 0;
                 start[s] = at;
                 if (perSite[s] == null) continue;
                 foreach (var row in perSite[s]) rows[at++] = row;
@@ -577,8 +592,8 @@ namespace Stabby.Game.Editor
             var view = ViewWorld();
             if (server == null || view == null) { GameStatus.Lines["~far"] = "far: no worlds"; yield break; }
             var sem = server.EntityManager;
-            var planRef = PlanOf(sem);
-            for (int k = 0; k < 1800 && !planRef.IsCreated; k++) { yield return null; planRef = PlanOf(sem); }
+            for (var w = WholePlan(); w.MoveNext();) yield return null;
+            var planRef = CreaturePlanSystem.Ready ? PlanOf(sem) : default;
             if (!planRef.IsCreated || !FirstPlayer(sem, out float2 home)) { GameStatus.Lines["~far"] = "far: no plan or player"; yield break; }
             if (SlopeOnly)
             {
@@ -595,7 +610,7 @@ namespace Stabby.Game.Editor
             CreatureView.Current = default;
             FreezeCreatures(false);
             float despawn = CreaturePlanSystem.DespawnReach, spawn = CreaturePlanSystem.SpawnReach;
-            float routeReach = planRef.Value.RouteReach, siteMeters = planRef.Value.SiteMeters;
+            float routeReach = CreaturePlan.RouteReach(planRef.Value.CellMeters), siteMeters = planRef.Value.SiteMeters;
             int across = planRef.Value.Across;
 
             if (!PickFarHerd(planRef, home, server.Time.ElapsedTime, despawn, out int herd, out Vector3 eye, out int members))

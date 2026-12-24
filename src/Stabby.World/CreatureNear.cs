@@ -152,6 +152,20 @@ namespace Stabby.World
             }
         }
 
+        sealed class PoolWork : INearWork<bool>
+        {
+            public CreatureSites Sites;
+            public float[] Pools;
+
+            public bool Run<T>(T cells) where T : struct, INearCells
+            {
+                Sites.Pools(cells, Pools);
+                return true;
+            }
+        }
+
+        public void Pools(TerrainDetail detail, float[] pools) => detail.View.Run(new PoolWork { Sites = this, Pools = pools });
+
         public bool Waits(int site)
         {
             lock (gate)
@@ -281,6 +295,24 @@ namespace Stabby.World
             if (Left > 0) return false;
             held = Take(cells);
             return true;
+        }
+
+        sealed class PieceWork : INearWork<bool>
+        {
+            public CreatureNear Near;
+            public float[] Players;
+            public float Pad;
+            public CreatureHeld Held;
+
+            public bool Run<T>(T cells) where T : struct, INearCells => Near.Piece(cells, Players, Pad, out Held);
+        }
+
+        public bool Piece(TerrainDetail detail, float[] players, float pad, out CreatureHeld held)
+        {
+            var work = new PieceWork { Near = this, Players = players, Pad = pad };
+            bool done = detail.View.Run(work);
+            held = work.Held;
+            return done;
         }
 
         public void Want(float[] players, float pad)

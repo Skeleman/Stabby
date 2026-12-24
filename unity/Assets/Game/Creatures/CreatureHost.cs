@@ -34,122 +34,397 @@ namespace Stabby.Game
     }
 
     [WorldSystemFilter(WorldSystemFilterFlags.ServerSimulation)]
+    [UpdateBefore(typeof(CreatureHostSystem))]
     public partial class CreaturePlanSystem : SystemBase
     {
-        sealed class Built
+        sealed class Tools
         {
-            public List<CreatureSpawn> Spawns;
+            public ObjectLibrary Objects;
             public CreatureLibrary Lib;
-            public int Across;
-            public float SiteMeters;
-            public WaterGround Ground;
-            public DrinkSpotList Drinks;
+            public CreatureSites Sites;
+            public CreatureNear Near;
+            public BlobAssetReference<CreaturePlanData> Empty;
+            public float Spawn, Despawn;
+            public volatile bool Closed;
         }
 
-        Task<Built> plan;
+        sealed class Made
+        {
+            public BlobAssetReference<CreaturePlanData> Blob;
+            public int Rows;
+            public string Line;
+        }
+
+        struct Retired
+        {
+            public BlobAssetReference<CreaturePlanData> Blob;
+            public uint Host;
+        }
+
+        Task<Tools> open;
+        Task<string> pools;
+        Task<Made> chain;
+        Tools tools;
+        GeneratedWorld map;
+        GroundParts parts;
         BlobAssetReference<CreaturePlanData> blob;
+        readonly List<Retired> retired = new List<Retired>();
+        JobHandle watch;
+        NativeList<float2> players;
+        NativeList<int> owners;
+        NativeReference<int> missing;
+        EntityQuery creatures;
+        SystemHandle host;
         List<BiomeDef> defs;
+        float2 spawnAt;
+        float[] asked;
+        float watchedPad, askedPad;
+        bool watched, watchedPooled, watchedSpawn, askedPooled, counted, first;
+
+        static bool whole;
 
         public static int Planned { get; private set; }
+        public static bool Ready { get; private set; }
         public static float SpawnReach { get; private set; }
         public static float DespawnReach { get; private set; }
+
+        public static bool Whole
+        {
+            get => whole;
+            set
+            {
+                if (whole != value) Ready = false;
+                whole = value;
+            }
+        }
 
         protected override void OnCreate()
         {
             defs = ContentFiles.Biomes();
             Planned = 0;
+            Ready = false;
+            whole = false;
+            players = new NativeList<float2>(8, Allocator.Persistent);
+            owners = new NativeList<int>(8, Allocator.Persistent);
+            missing = new NativeReference<int>(Allocator.Persistent);
         }
 
         protected override void OnDestroy()
         {
-            Owned.Release(plan, _ => { });
+            if (tools != null) tools.Closed = true;
+            JobPoll.Teardown(watch);
+            Owned.Release(open, t => t.Empty.Dispose());
+            Owned.Release(pools, _ => { });
+            Owned.Release(chain, m => m?.Blob.Dispose());
             if (blob.IsCreated) blob.Dispose();
+            foreach (var r in retired) r.Blob.Dispose();
+            retired.Clear();
+            players.Dispose();
+            owners.Dispose();
+            missing.Dispose();
         }
 
         protected override void OnUpdate()
         {
-            if (plan == null)
+            if (tools == null)
             {
                 var server = World.GetExistingSystemManaged<ServerMapSystem>();
-                var map = server?.Map;
-                var parts = server?.Parts;
-                if (map == null || parts == null) return;
-                var biomes = defs;
-                var entry = server.Shared;
-                plan = Workers.Run("creature plan", async () =>
+                if (open == null)
                 {
-                    var lib = ContentFiles.Creatures(biomes);
-                    var objects = ContentFiles.Objects(biomes);
-                    System.Func<ObjectField> make = () => parts.Objects(map, objects);
-                    var field = await (entry == null ? Workers.Run("object field", make) : WorldStore.Objects(entry, make));
-                    var spawns = CreaturePlan.Build(map, parts.Detail, lib, CreaturePlan.Pools(field, parts.Brooks), out var drinks);
-                    return new Built { Spawns = spawns, Drinks = drinks, Lib = lib, Across = CreaturePlan.SitesAcross(map.Config.Size, map.Config.CellMeters), SiteMeters = CreaturePlan.SiteCells(map.Config.CellMeters) * map.Config.CellMeters, Ground = CreaturePlan.Ground(map) };
-                });
-                return;
+                    map = server?.Map;
+                    parts = server?.Parts;
+                    if (map == null || parts == null) return;
+                    var biomes = defs;
+                    var m = map;
+                    var p = parts;
+                    open = Workers.Run("creature plan", () => Open(m, p, biomes));
+                    return;
+                }
+                if (!open.IsCompleted) return;
+                if (open.IsFaulted) { Debug.LogException(open.Exception); Enabled = false; return; }
+                tools = open.Result;
+                open = null;
+                blob = tools.Empty;
+                EntityManager.CreateSingleton(new CreaturePlanBlob { Value = blob });
+                SpawnReach = tools.Spawn;
+                DespawnReach = tools.Despawn;
+                pools = Pools(tools, map, parts, server?.Shared);
             }
-            if (!plan.IsCompleted) return;
-            if (plan.IsFaulted) { Debug.LogException(plan.Exception); Enabled = false; return; }
-            var p = plan.Result;
-            plan = null;
-            Enabled = false;
+            if (pools != null && pools.IsCompleted)
+            {
+                if (pools.IsFaulted) Debug.LogException(pools.Exception);
+                else Note(pools.Result);
+                pools = null;
+            }
+            NoteFirst();
+            if (!JobPoll.Done(watch)) return;
+            uint seen = HostVersion();
+            for (int i = retired.Count - 1; i >= 0; i--)
+            {
+                if (retired[i].Host == seen) continue;
+                retired[i].Blob.Dispose();
+                retired.RemoveAt(i);
+            }
+            float cm = map.Config.CellMeters;
+            float pad = whole ? map.Config.Size * cm * 2 : CreaturePlan.WantReach(tools.Despawn, cm);
+            bool pooled = tools.Sites.Pooled;
+            if (chain != null)
+            {
+                if (!chain.IsCompleted) return;
+                if (chain.IsFaulted) { Debug.LogException(chain.Exception); Enabled = false; return; }
+                var made = chain.Result;
+                chain = null;
+                if (made == null) return;
+                retired.Add(new Retired { Blob = blob, Host = seen });
+                blob = made.Blob;
+                SystemAPI.SetSingleton(new CreaturePlanBlob { Value = blob });
+                Planned = made.Rows;
+                Note(made.Line);
+            }
+            else if (watched && watchedPad == pad)
+            {
+                int need = missing.Value;
+                if (need == 0 && watchedPooled) Ready = true;
+                if (need > 0)
+                {
+                    var at = Spots();
+                    if (asked == null || askedPooled != pooled || askedPad != pad || !Same(asked, at))
+                    {
+                        asked = at;
+                        askedPooled = pooled;
+                        askedPad = pad;
+                        Ready = false;
+                        chain = Chain(tools, parts, at, pad, map.Config.Size, cm);
+                        watched = false;
+                        return;
+                    }
+                }
+            }
+            if (whole && Ready) return;
+            players.Clear();
+            owners.Clear();
+            watchedSpawn = SystemAPI.TryGetSingleton<SpawnPoint>(out var spawn);
+            spawnAt = spawn.XZ;
+            var gathered = new GatherPlayers { Players = players, Owners = owners }.Schedule(Dependency);
+            watch = new WatchSites { Players = players, Plan = blob, Missing = missing, Spawn = spawnAt, HasSpawn = watchedSpawn, Pooled = pooled, Pad = pad }.Schedule(gathered);
+            Dependency = gathered;
+            watched = true;
+            watchedPad = pad;
+            watchedPooled = pooled;
+        }
 
-            var b = new BlobBuilder(Allocator.Temp);
+        uint HostVersion()
+        {
+            var world = World.Unmanaged;
+            if (!world.IsSystemValid(host)) host = world.GetExistingUnmanagedSystem<CreatureHostSystem>();
+            return world.IsSystemValid(host) ? world.ResolveSystemStateRef(host).LastSystemVersion : 0;
+        }
+
+        float[] Spots()
+        {
+            int n = players.Length;
+            var at = new float[(n + (watchedSpawn ? 1 : 0)) * 2];
+            for (int i = 0; i < n; i++)
+            {
+                at[i * 2] = players[i].x;
+                at[i * 2 + 1] = players[i].y;
+            }
+            if (watchedSpawn)
+            {
+                at[n * 2] = spawnAt.x;
+                at[n * 2 + 1] = spawnAt.y;
+            }
+            return at;
+        }
+
+        static bool Same(float[] a, float[] b)
+        {
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i] != b[i]) return false;
+            return true;
+        }
+
+        static Tools Open(GeneratedWorld map, GroundParts parts, List<BiomeDef> biomes)
+        {
+            var lib = ContentFiles.Creatures(biomes);
+            var objects = ContentFiles.Objects(biomes);
+            var sites = new CreatureSites(map, lib);
+            sites.Hold(CreaturePlan.PoolDiscs(parts.Discoveries, objects, parts.Brooks));
+            var t = new Tools { Lib = lib, Objects = objects, Sites = sites, Near = new CreatureNear(map, sites) };
+            foreach (var def in lib.Bodies)
+            {
+                t.Spawn = math.max(t.Spawn, CreaturePlan.SpawnReach(def));
+                t.Despawn = math.max(t.Despawn, CreaturePlan.DespawnReach(def));
+            }
+            t.Empty = Blob(t, default, map.Config.Size, map.Config.CellMeters);
+            return t;
+        }
+
+        static Task<string> Pools(Tools t, GeneratedWorld map, GroundParts parts, WorldStore.Entry entry) => Workers.Run("creature pools", async () =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            System.Func<ObjectField> make = () => parts.Objects(map, t.Objects);
+            var field = await (entry == null ? Workers.Run("object field", make) : WorldStore.Objects(entry, make));
+            if (t.Closed) return null;
+            double waited = clock.Elapsed.TotalMilliseconds;
+            var list = CreaturePlan.Pools(field, parts.Brooks);
+            double listed = clock.Elapsed.TotalMilliseconds;
+            t.Sites.Pools(parts.Detail, list);
+            string line = null;
+            PoolLine(ref line, waited, listed - waited, clock.Elapsed.TotalMilliseconds - listed, list.Length / 4, t.Sites.Strays);
+            return line;
+        });
+
+        static Task<Made> Chain(Tools t, GroundParts parts, float[] at, float pad, int size, float cm) => Workers.Run("creature plan", async () =>
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            int pieces = 1;
+            double work = 0, longest = 0, from = 0;
+            CreatureHeld held;
+            while (!t.Near.Piece(parts.Detail, at, pad, out held))
+            {
+                if (t.Closed) return null;
+                double now = clock.Elapsed.TotalMilliseconds;
+                work += now - from;
+                longest = math.max(longest, now - from);
+                pieces++;
+                await Task.Yield();
+                from = clock.Elapsed.TotalMilliseconds;
+            }
+            var made = new Made { Blob = Blob(t, held, size, cm), Rows = held.Rows.Length };
+            double end = clock.Elapsed.TotalMilliseconds;
+            NearLine(ref made.Line, held, pieces, work + end - from, math.max(longest, end - from), end);
+            return made;
+        });
+
+        static BlobAssetReference<CreaturePlanData> Blob(Tools t, in CreatureHeld held, int size, float cm)
+        {
+            var b = new BlobBuilder(Allocator.Persistent);
             ref var root = ref b.ConstructRoot<CreaturePlanData>();
-            root.Across = p.Across;
-            root.SiteMeters = p.SiteMeters;
-            root.Spread = CreaturePlan.HerdSpread;
-            var reach = b.Allocate(ref root.Reach, p.Lib.Bodies.Count);
-            float max = 0;
-            for (int i = 0; i < reach.Length; i++)
+            root.Across = t.Sites.Across;
+            root.SiteMeters = t.Sites.SiteMeters;
+            root.WantReach = CreaturePlan.WantReach(t.Despawn, cm);
+            root.Size = size;
+            root.Span = CreaturePlan.SiteCells(cm);
+            root.CellMeters = cm;
+            root.DrinkReach = CreaturePlan.DrinkReach(cm);
+            var bodies = t.Lib.Bodies;
+            var reach = b.Allocate(ref root.Reach, bodies.Count);
+            var think = b.Allocate(ref root.Think, bodies.Count);
+            var length = b.Allocate(ref root.Length, bodies.Count);
+            var grade = b.Allocate(ref root.Grade, bodies.Count);
+            var wary = b.Allocate(ref root.Wary, bodies.Count);
+            var drives = b.Allocate(ref root.Drives, bodies.Count);
+            for (int i = 0; i < bodies.Count; i++)
             {
-                var def = p.Lib.Bodies[i];
+                var def = bodies[i];
                 reach[i] = new float2(CreaturePlan.SpawnReach(def), CreaturePlan.DespawnReach(def));
-                max = math.max(max, reach[i].y);
+                think[i] = CreaturePlan.ThinkReach(def);
+                length[i] = def.Length;
+                grade[i] = Footing.Grade(def.MaxSlope);
+                wary[i] = CreaturePlan.Wary(def);
+                drives[i] = def.Drives;
             }
-            root.MaxReach = max;
-            float route = 0;
-            foreach (var sp in p.Spawns) route = math.max(route, sp.Route.Extent);
-            root.RouteReach = route;
-            var think = b.Allocate(ref root.Think, p.Lib.Bodies.Count);
-            var length = b.Allocate(ref root.Length, p.Lib.Bodies.Count);
-            var grade = b.Allocate(ref root.Grade, p.Lib.Bodies.Count);
-            for (int i = 0; i < think.Length; i++)
+            int n = held.Sites?.Length ?? 0;
+            var sites = b.Allocate(ref root.Sites, n);
+            var state = b.Allocate(ref root.State, n);
+            var start = b.Allocate(ref root.SiteStart, n + 1);
+            var drinkStart = b.Allocate(ref root.DrinkStart, n + 1);
+            start[n] = 0;
+            drinkStart[n] = 0;
+            for (int i = 0; i < n; i++)
             {
-                grade[i] = Footing.Grade(p.Lib.Bodies[i].MaxSlope);
-                think[i] = CreaturePlan.ThinkReach(p.Lib.Bodies[i]);
-                length[i] = p.Lib.Bodies[i].Length;
+                sites[i] = held.Sites[i];
+                state[i] = held.State[i];
             }
-            var wary = b.Allocate(ref root.Wary, p.Lib.Bodies.Count);
-            for (int i = 0; i < wary.Length; i++) wary[i] = CreaturePlan.Wary(p.Lib.Bodies[i]);
-            var drives = b.Allocate(ref root.Drives, p.Lib.Bodies.Count);
-            for (int i = 0; i < drives.Length; i++) drives[i] = p.Lib.Bodies[i].Drives;
-            root.Size = p.Ground.Size;
-            root.CellMeters = p.Ground.CellMeters;
-            var wet = b.Allocate(ref root.Wet, p.Ground.Wet.Length);
-            for (int i = 0; i < wet.Length; i++) wet[i] = p.Ground.Wet[i];
-            root.DrinkReach = CreaturePlan.DrinkReach(p.Ground.CellMeters);
-            var drinkStart = b.Allocate(ref root.DrinkStart, p.Drinks.Start.Length);
-            for (int i = 0; i < drinkStart.Length; i++) drinkStart[i] = p.Drinks.Start[i];
-            var drinkSpots = b.Allocate(ref root.Drinks, p.Drinks.Count);
-            for (int i = 0; i < drinkSpots.Length; i++) drinkSpots[i] = p.Drinks.Spots[i];
-            var start = b.Allocate(ref root.SiteStart, p.Across * p.Across + 1);
-            var rows = b.Allocate(ref root.Spawns, p.Spawns.Count);
-            int site = 0;
-            for (int i = 0; i < p.Spawns.Count; i++)
+            for (int i = 0; n > 0 && i <= n; i++)
             {
-                var s = p.Spawns[i];
-                int of = CreaturePlan.SiteOf(s.Id);
-                while (site <= of) start[site++] = i;
+                start[i] = held.RowStart[i];
+                drinkStart[i] = held.DrinkStart[i];
+            }
+            var rows = b.Allocate(ref root.Spawns, held.Rows?.Length ?? 0);
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var s = held.Rows[i];
                 rows[i] = new CreatureSpawnRow { Id = s.Id, Body = s.Body, At = new float2(s.X, s.Z), Heading = s.Heading, WalkSpeed = s.WalkSpeed, BodySeed = s.BodySeed, HerdSeed = s.HerdSeed, Seed = s.Seed, Route = s.Route, Needs = s.Needs, Age = s.Age, Lead = s.Lead };
             }
-            while (site < start.Length) start[site++] = p.Spawns.Count;
-            blob = b.CreateBlobAssetReference<CreaturePlanData>(Allocator.Persistent);
+            var drinks = b.Allocate(ref root.Drinks, held.Drinks?.Length ?? 0);
+            for (int i = 0; i < drinks.Length; i++) drinks[i] = held.Drinks[i];
+            var wet = b.Allocate(ref root.Wet, held.Wet?.Length ?? 0);
+            for (int i = 0; i < wet.Length; i++) wet[i] = held.Wet[i];
+            var made = b.CreateBlobAssetReference<CreaturePlanData>(Allocator.Persistent);
             b.Dispose();
-            EntityManager.CreateSingleton(new CreaturePlanBlob { Value = blob });
-            Planned = p.Spawns.Count;
-            SpawnReach = 0;
-            DespawnReach = 0;
-            for (int i = 0; i < reach.Length; i++) { SpawnReach = math.max(SpawnReach, reach[i].x); DespawnReach = math.max(DespawnReach, reach[i].y); }
+            return made;
+        }
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        static void Note(string line)
+        {
+            if (line != null) Debug.Log($"creature plan: {line}; {UnityEngine.Time.realtimeSinceStartup:F2} s since start, world ready {GameStatus.WorldReady}");
+        }
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        void NoteFirst()
+        {
+            if (first) return;
+            if (!counted)
+            {
+                creatures = GetEntityQuery(ComponentType.ReadOnly<CreatureState>());
+                counted = true;
+            }
+            if (creatures.IsEmptyIgnoreFilter) return;
+            first = true;
+            Note("first creature");
+        }
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        static void PoolLine(ref string line, double waited, double listed, double spots, int pools, int strays) =>
+            line = $"object field wait {waited:F0} ms, list of {pools} pools {listed:F0} ms, pool spots {spots:F0} ms, {strays} strays";
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        static void NearLine(ref string line, in CreatureHeld held, int pieces, double work, double longest, double wall)
+        {
+            int planned = 0, waiting = 0;
+            foreach (byte s in held.State)
+            {
+                if (s == HeldSites.Planned) planned++;
+                if (s == HeldSites.Waits) waiting++;
+            }
+            long bytes = (long)held.Rows.Length * Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<CreatureSpawnRow>() + (long)held.Drinks.Length * Unity.Collections.LowLevel.Unsafe.UnsafeUtility.SizeOf<DrinkSpot>()
+                + held.Wet.Length * 8L + (held.Sites.Length + held.RowStart.Length + held.DrinkStart.Length) * 4L + held.State.Length;
+            line = $"near set of {held.Sites.Length} sites, {planned} planned, {waiting} waiting for pools, {held.Rows.Length} bodies, {held.Drinks.Length} drink spots, {bytes} bytes; {pieces} pieces, {work:F1} ms of work, longest {longest:F1} ms, {wall:F1} ms wall";
+        }
+    }
+
+    [BurstCompile]
+    struct WatchSites : IJob
+    {
+        [ReadOnly] public NativeList<float2> Players;
+        public BlobAssetReference<CreaturePlanData> Plan;
+        public NativeReference<int> Missing;
+        public float2 Spawn;
+        public bool HasSpawn, Pooled;
+        public float Pad;
+
+        public void Execute()
+        {
+            ref var plan = ref Plan.Value;
+            var held = new CreatureGround { Plan = Plan };
+            int spots = Players.Length + (HasSpawn ? 1 : 0), missing = 0;
+            for (int p = 0; p < spots; p++)
+            {
+                float2 at = p < Players.Length ? Players[p] : Spawn;
+                CreaturePlan.SiteRange(at.x, Pad, plan.SiteMeters, plan.Across, out int x0, out int x1);
+                CreaturePlan.SiteRange(at.y, Pad, plan.SiteMeters, plan.Across, out int z0, out int z1);
+                for (int sz = z0; sz <= z1; sz++)
+                    for (int sx = x0; sx <= x1; sx++)
+                    {
+                        int slot = held.Slot(sz * plan.Across + sx);
+                        if (slot < 0 || plan.State[slot] == HeldSites.Ring || (Pooled && plan.State[slot] == HeldSites.Waits)) missing++;
+                    }
+            }
+            Missing.Value = spots == 0 ? -1 : missing;
         }
     }
 
@@ -375,10 +650,8 @@ namespace Stabby.Game
             if (want == Drives.Drink)
             {
                 ref var p = ref ground.Plan.Value;
-                int k = DrinkSpotList.Nearest(ref ground, ref ground, p.Size, p.CellMeters, at.x, at.y, ground.Grade, p.DrinkReach);
-                if (k >= 0)
+                if (DrinkSpotList.Nearest(ref ground, ref ground, p.Size, p.CellMeters, at.x, at.y, ground.Grade, p.DrinkReach, out var d))
                 {
-                    var d = ground.Spot(k);
                     target = new float2(d.X, d.Z);
                     water = new float2(d.WaterX, d.WaterZ);
                 }
@@ -639,17 +912,18 @@ namespace Stabby.Game
         {
             ref var plan = ref Plan.Value;
             var wanted = new NativeList<float2>(64, Allocator.Temp);
-            float pad = plan.MaxReach + plan.Spread + plan.RouteReach;
+            var held = new CreatureGround { Plan = Plan };
             for (int p = 0; p < Players.Length; p++)
             {
                 float2 at = Players[p];
-                int x0 = math.max(0, (int)math.floor((at.x - pad) / plan.SiteMeters)), x1 = math.min(plan.Across - 1, (int)math.floor((at.x + pad) / plan.SiteMeters));
-                int z0 = math.max(0, (int)math.floor((at.y - pad) / plan.SiteMeters)), z1 = math.min(plan.Across - 1, (int)math.floor((at.y + pad) / plan.SiteMeters));
+                CreaturePlan.SiteRange(at.x, plan.WantReach, plan.SiteMeters, plan.Across, out int x0, out int x1);
+                CreaturePlan.SiteRange(at.y, plan.WantReach, plan.SiteMeters, plan.Across, out int z0, out int z1);
                 for (int sz = z0; sz <= z1; sz++)
                     for (int sx = x0; sx <= x1; sx++)
                     {
-                        int site = sz * plan.Across + sx;
-                        for (int i = plan.SiteStart[site]; i < plan.SiteStart[site + 1]; i++)
+                        int slot = held.Slot(sz * plan.Across + sx);
+                        if (slot < 0 || plan.State[slot] != HeldSites.Planned) continue;
+                        for (int i = plan.SiteStart[slot]; i < plan.SiteStart[slot + 1]; i++)
                         {
                             ref var row = ref plan.Spawns[i];
                             float spawn = plan.Reach[row.Body].x, d = math.distancesq(at, Wake(ref row, out _));
