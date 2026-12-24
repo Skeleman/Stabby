@@ -13,7 +13,7 @@ namespace Stabby.World
 
     public static class HeldSites
     {
-        public const byte Ring = 0, Planned = 1, Waits = 2;
+        public const byte Ring = 0, Planned = 1;
 
         public static int Words(int span) => (span * span + 63) >> 6;
 
@@ -87,7 +87,6 @@ namespace Stabby.World
 
     public sealed class CreatureSites
     {
-        public const float HoldPadM = 1f;
         public readonly int Across, Ring;
         public readonly float SiteMeters;
         readonly GeneratedWorld w;
@@ -97,8 +96,6 @@ namespace Stabby.World
         readonly object gate = new object();
         readonly Dictionary<int, DrinkSpot[]> banks = new Dictionary<int, DrinkSpot[]>();
         Dictionary<int, DrinkSpot[]> pooled;
-        HashSet<int> marked;
-        int strays;
 
         public CreatureSites(GeneratedWorld w, CreatureLibrary lib)
         {
@@ -113,24 +110,6 @@ namespace Stabby.World
             limit = CreaturePlan.DrinkLimit(lib);
         }
 
-        public bool Pooled { get { lock (gate) return pooled != null; } }
-
-        public int Strays { get { lock (gate) return strays; } }
-
-        public void Hold(float[] discs)
-        {
-            var set = new HashSet<int>();
-            for (int k = 0; k + 2 < discs.Length; k += 3)
-            {
-                float r = discs[k + 2] + HoldPadM;
-                CreaturePlan.SiteRange(discs[k], r, SiteMeters, Across, out int x0, out int x1);
-                CreaturePlan.SiteRange(discs[k + 1], r, SiteMeters, Across, out int z0, out int z1);
-                for (int z = z0; z <= z1; z++)
-                    for (int x = x0; x <= x1; x++) set.Add(z * Across + x);
-            }
-            lock (gate) marked = set;
-        }
-
         public void Pools<T>(T cells, float[] pools) where T : struct, INearCells
         {
             var filed = new Dictionary<int, List<DrinkSpot>>();
@@ -142,14 +121,7 @@ namespace Stabby.World
             }
             var done = new Dictionary<int, DrinkSpot[]>();
             foreach (var kv in filed) done[kv.Key] = kv.Value.ToArray();
-            lock (gate)
-            {
-                pooled = done;
-                strays = 0;
-                if (marked != null)
-                    foreach (var kv in done)
-                        if (!marked.Contains(kv.Key)) strays += kv.Value.Length;
-            }
+            lock (gate) pooled = done;
         }
 
         sealed class PoolWork : INearWork<bool>
@@ -166,23 +138,10 @@ namespace Stabby.World
 
         public void Pools(TerrainDetail detail, float[] pools) => detail.View.Run(new PoolWork { Sites = this, Pools = pools });
 
-        public bool Waits(int site)
-        {
-            lock (gate)
-            {
-                if (pooled != null) return false;
-                if (marked == null) return true;
-                int sx = site % Across, sz = site / Across;
-                for (int z = Math.Max(0, sz - Ring); z <= Math.Min(Across - 1, sz + Ring); z++)
-                    for (int x = Math.Max(0, sx - Ring); x <= Math.Min(Across - 1, sx + Ring); x++)
-                        if (marked.Contains(z * Across + x)) return true;
-                return false;
-            }
-        }
-
         public void Plan<T>(T cells, int site, List<CreatureSpawn> rows) where T : struct, INearCells
         {
-            if (Waits(site)) throw new InvalidOperationException("creature site " + site + " waits for the pool list");
+            lock (gate)
+                if (pooled == null) throw new InvalidOperationException("creature site " + site + " is planned before the pool list");
             var source = new Source<T> { Owner = this, Cells = cells, At = -1 };
             CreaturePlan.Site(w, cells, lib, root, site, ref source, rows);
         }
@@ -274,7 +233,6 @@ namespace Stabby.World
         HashSet<int> inner = new HashSet<int>();
         int[] outer = Array.Empty<int>(), queue = Array.Empty<int>(), boxes = Array.Empty<int>();
         int next, read;
-        bool pooled;
 
         public CreatureNear(GeneratedWorld w, CreatureSites sites)
         {
@@ -325,10 +283,8 @@ namespace Stabby.World
                 CreaturePlan.SiteRange(players[p * 2], pad, siteM, across, out now[p * 4], out now[p * 4 + 1]);
                 CreaturePlan.SiteRange(players[p * 2 + 1], pad, siteM, across, out now[p * 4 + 2], out now[p * 4 + 3]);
             }
-            bool has = sites.Pooled;
-            if (has == pooled && Same(now, boxes)) return;
+            if (Same(now, boxes)) return;
             boxes = now;
-            pooled = has;
             var want = new HashSet<int>();
             var all = new HashSet<int>();
             for (int b = 0; b < now.Length; b += 4)
@@ -380,7 +336,6 @@ namespace Stabby.World
             while (next < queue.Length)
             {
                 int site = queue[next++];
-                if (sites.Waits(site)) continue;
                 scratch.Clear();
                 sites.Plan(cells, site, scratch);
                 rows[site] = scratch.ToArray();
@@ -408,7 +363,6 @@ namespace Stabby.World
                     held.State[s] = HeldSites.Planned;
                     all.AddRange(planned);
                 }
-                else if (inner.Contains(site) && sites.Waits(site)) held.State[s] = HeldSites.Waits;
                 sites.Spots(cells, site, spots);
                 if (!tiles.TryGetValue(site, out var tile)) tiles[site] = tile = Tile(site);
                 Array.Copy(tile, 0, held.Wet, s * words, words);
