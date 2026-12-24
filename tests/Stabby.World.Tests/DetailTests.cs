@@ -69,7 +69,12 @@ public class DetailTests
     {
         float invTan = 1f / (2f * MathF.Tan(MathF.PI / 6f));
         Assert.Equal(2f * 3f * invTan / 0.006f, Detail.SimulationReach(2f * 3f, 0.006f * Detail.ReferenceLines), 2);
-        Assert.Equal(0.01f * 2f * MathF.Tan(MathF.PI / 6f), new TerrainViewDef().Allowed(Detail.ReferencePixelsPerMetre, 1f), 5);
+        var view = new TerrainViewDef();
+        Assert.Equal(0.01f * 2f * MathF.Tan(MathF.PI / 6f), view.Allowed(Detail.ReferencePixelsPerMetre, 1f), 5);
+        Assert.Equal(0, view.HomeLevel(NearField.NodeStep(1), view.QuadPixels, 8));
+        Assert.Equal(3, view.HomeLevel(NearField.NodeStep(4), view.QuadPixels, 8));
+        Assert.Equal(4, view.HomeLevel(NearField.NodeStep(4) + 1f, view.QuadPixels, 8));
+        Assert.Equal(8, view.HomeLevel(1e6f, view.QuadPixels, 8));
         var grass = new GrassDef();
         Assert.Equal(5f, grass.ReachAt(grass.NearPixels, Detail.ReferencePixelsPerMetre), 1);
         Assert.Equal(10f, grass.ReachAt(grass.Lod1Pixels, Detail.ReferencePixelsPerMetre), 1);

@@ -279,7 +279,7 @@ namespace Stabby.World
             this.w = w; this.detail = detail; this.lib = lib;
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
-            this.edits = Array.FindAll(solid, e => !e.Link);
+            this.edits = Array.FindAll(solid, e => PoolLattice.Shapes(e));
             n = w.Config.Size; cm = w.Config.CellMeters; worldM = n * cm;
             rstep = w.Config.ReferenceStride; rn = w.Config.ReferenceLayout.M; rcm = w.Config.ReferenceCellMeters;
             IndexBenches(Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.PadRoad && e.Kind == FeatureEdit.Carve));

@@ -748,25 +748,17 @@ namespace Stabby.World
         {
             var edits = Features.Place(w, detail, out var caves, out var discoveries);
             var field = w.Objects != null && w.Biome != null ? new ObjectField(w, detail, edits, w.Objects, discoveries) : null;
-            return Pools(field, CaveBrooks.Build(w, detail, edits, caves));
+            return Pools(field?.PoolRecords(), CaveBrooks.Build(w, detail, edits, caves));
         }
 
-        public static float[] Pools(ObjectField field, CaveBrook[] brooks)
+        public static float[] Pools(PoolRecord[] pools, CaveBrook[] brooks)
         {
             var o = new List<float>();
-            if (field != null)
-                foreach (var p in field.LiquidPools())
+            if (pools != null)
+                foreach (var p in pools)
                 {
-                    if (p.Kind != ObjectField.Spring && p.Kind != ObjectField.MudPot || p.Leaks || p.WetCount == 0) continue;
-                    float edge = 0;
-                    for (int j = 0; j < p.Nz; j++)
-                        for (int i = 0; i < p.Nx; i++)
-                        {
-                            if (!p.Wet[j * p.Nx + i]) continue;
-                            float dx = p.NodeX(i) - p.X, dz = p.NodeZ(j) - p.Z;
-                            edge = Math.Max(edge, dx * dx + dz * dz);
-                        }
-                    o.Add(p.X); o.Add(p.Z); o.Add((float)Math.Sqrt(edge) + ObjectField.PoolStepM); o.Add(p.Level);
+                    if (p.Kind != ObjectField.Spring && p.Kind != ObjectField.MudPot || p.Leaks || p.Dry) continue;
+                    o.Add(p.X); o.Add(p.Z); o.Add(p.Edge); o.Add(p.Level);
                 }
             if (brooks != null)
                 foreach (var b in brooks)
@@ -774,33 +766,6 @@ namespace Stabby.World
                     if (b.End != CaveBrook.Spring || b.Points == null || b.Points.Length < CaveBrook.Stride) continue;
                     int last = b.Points.Length - CaveBrook.Stride;
                     o.Add(b.Points[last]); o.Add(b.Points[last + 2]); o.Add(b.Points[last + 3]); o.Add(b.Points[last + 1]);
-                }
-            return o.ToArray();
-        }
-
-        public static float[] PoolDiscs(IReadOnlyList<ObjectInstance> discoveries, ObjectLibrary objects, CaveBrook[] brooks)
-        {
-            var o = new List<float>();
-            var local = new List<float>();
-            for (int d = 0; discoveries != null && objects != null && d < discoveries.Count; d++)
-            {
-                var at = discoveries[d];
-                var def = objects.Objects[at.Def];
-                int kind = def.Placement.Discovery;
-                if (kind != ObjectField.Spring && kind != ObjectField.MudPot) continue;
-                local.Clear();
-                ObjectField.LocalPools(kind, ObjectMeshes.Key(def.Id, 0, at.Variant), local);
-                float u = Structures.SpringU * at.Size, reach = 0;
-                for (int k = 0; k < local.Count; k += Structures.PoolStride)
-                    reach = Math.Max(reach, (float)Math.Sqrt(local[k] * local[k] + local[k + 1] * local[k + 1]) * u + 1.41421356f * (FeatureEdit.OutlineMax * local[k + 3] * u + ObjectField.PoolPadM + ObjectField.PoolStepM));
-                o.Add(at.X); o.Add(at.Z); o.Add(reach + ObjectField.PoolStepM + PoolStandM);
-            }
-            if (brooks != null)
-                foreach (var b in brooks)
-                {
-                    if (b.End != CaveBrook.Spring || b.Points == null || b.Points.Length < CaveBrook.Stride) continue;
-                    int last = b.Points.Length - CaveBrook.Stride;
-                    o.Add(b.Points[last]); o.Add(b.Points[last + 2]); o.Add(b.Points[last + 3] + PoolStandM);
                 }
             return o.ToArray();
         }

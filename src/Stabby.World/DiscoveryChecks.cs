@@ -88,8 +88,10 @@ namespace Stabby.World
                 if (field.IsVent(o)) { field.SpringPoolsAt(o, spots); expected += spots.Count / ObjectField.SpringStride; }
             var pools = field.LiquidPools();
             if (pools.Length != expected) { e.Add($"{pools.Length} liquid pools are water bodies but {expected} pools were placed"); return; }
+            var ids = new HashSet<(ulong, int)>();
             foreach (var p in pools)
             {
+                if (!ids.Add((p.Owner, p.Part))) { e.Add($"two pools share the id {p.Owner:x16} part {p.Part}, one at {p.X:F0},{p.Z:F0}"); return; }
                 string at = $"{(p.Kind == ObjectField.BogPool ? "bog" : p.Kind == ObjectField.CavePool ? "cave" : p.Kind == ObjectField.CenotePool ? "cenote" : p.Kind == ObjectField.QuicksandPool ? "quicksand" : p.Kind == ObjectField.OasisPool ? "oasis" : p.Kind == ObjectField.VolcanoPool ? "volcano" : "vent")} pool at {p.X:F0},{p.Z:F0}";
                 if (!(p.Level <= p.Rim)) { e.Add(at + $" stands at {p.Level:F2} m, above its basin rim at {p.Rim:F2} m"); return; }
                 if (p.Leaks) { e.Add(at + " spills out of its basin"); return; }

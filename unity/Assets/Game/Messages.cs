@@ -70,6 +70,7 @@ namespace Stabby.Game
         public BlobArray<int> EditStart, EditItems;
         public BlobArray<float2> CaveLight;
         public BlobArray<RoadSegment> Roads;
+        public BlobArray<PoolRecord> Pools;
     }
 
     public struct Ground : IComponentData, IGroundHeight, IEditCells<GroundEdits>
@@ -220,7 +221,9 @@ namespace Stabby.Game
             for (int i = 0; i < edits.Length; i++) cl[i] = new float2(dark[2 * i], dark[2 * i + 1]);
             var rs = b.Allocate(ref root.Roads, roads.Length);
             for (int i = 0; i < roads.Length; i++) rs[i] = roads[i];
-            return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
+            var ps = b.Allocate(ref root.Pools, g.Pools.Length);
+            for (int i = 0; i < g.Pools.Length; i++) ps[i] = g.Pools[i];
+            return new GroundParts { Detail = detail, Grid = grid, Discoveries = g.Discoveries, Roads = roads, Brooks = g.Brooks, Pools = g.Pools, Caves = g.Caves, Field = g.Field, View = ViewBake.Held(g.View, Stabby.Viewer.MapFile.ViewKey()), Live = live, Blob = b, Rebuilt = rebuilt };
         }
 
         public static BlobAssetReference<GroundData> Create(EntityManager em, BlobAssetReference<GroundData> blob)
@@ -283,6 +286,7 @@ namespace Stabby.Game
         public ObjectInstance[] Discoveries;
         public RoadSegment[] Roads;
         public CaveBrook[] Brooks;
+        public PoolRecord[] Pools;
         public CaveGraph[] Caves;
         public FieldCaches Field;
         public ViewBake View;

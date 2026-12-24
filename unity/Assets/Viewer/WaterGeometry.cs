@@ -40,17 +40,15 @@ namespace Stabby.Viewer
         const int TurnReach = 6, PlungeReach = 16;
         const float MouthFadeWidths = 1f, MouthLead = 0.5f, MouthStepM = 4f;
         public const float SeaNearHalf = 64f, SeaGrowth = 1.05f;
-        const float FallSink = 0.5f, LipBlend = 1.2f, FootGap = 0.5f, FootMax = 0.95f, PoolSpread = 2f, MistPerWidth = 7f, MistPerHeight = 10f, MistPerFlow = 0.5f, MistPerDrop = 0.25f, MistBase = 0.3f, MistMin = 0.5f, MistCap = 9f, MistCapPerDrop = 0.5f, MistCapPerWidth = 0.25f, MistFlowBase = 0.4f, MistJitter = 0.35f, MistPhase = 0.618034f, MistSpread = 0.8f, SprayStep = 3f, SprayPerDrop = 0.1f, SprayBase = 0.15f, SprayMin = 0.25f, SprayCap = 4f, SpraySpread = 0.95f, SprayAhead = 0.2f;
+        const float FallSink = 0.5f, LipBlend = 1.2f, FootGap = 0.5f, FootMax = 0.95f, PoolSpread = 2f, MistPerWidth = 7f, MistPerHeight = 10f, MistPerFlow = 0.5f, MistPerDrop = 0.25f, MistBase = 0.3f, MistMin = 0.5f, MistCap = 9f, MistCapPerDrop = 0.5f, MistCapPerWidth = 0.25f, MistFlowBase = 0.4f, MistJitter = 0.35f, MistSpread = 0.8f, SprayStep = 3f, SprayPerDrop = 0.1f, SprayBase = 0.15f, SprayMin = 0.25f, SprayCap = 4f, SpraySpread = 0.95f, SprayAhead = 0.2f;
         public const float MistPad = 40f;
-        const float SteamRadius = 0.55f, SteamRise = 2.2f, ShoreOvershoot = 0.25f, ColumnRadius = 0.9f;
-        public const float ColumnPerRadius = 14f;
-        const int SteamPuffs = 2, FumarolePuffs = 6, JetPuffs = 7, ColumnSteamPuffs = 3;
+        public const float ColumnPerRadius = 14f, MistPhase = 0.618034f;
         const int CurtainRowsMin = 7, CurtainRowsMax = 24, MistMax = 6, SprayMax = 12, MistPuffs = 3;
         const int CurtainColsMin = 2, CurtainColsMax = 9;
         const float CurtainRowStep = 2f, CurtainColStep = 4f, HugClear = 0.4f, HugRamp = 2f, HugClearPerM = 0.04f, HugUnder = 0.3f, HugReach = 2f, HugReachPerM = 0.6f, HugStep = 0.5f, HugSteps = 12f, HugGap = 0.3f, HugBank = 0.3f, FootBendPerDrop = 0.25f, FootBendMin = 0.3f, FootBendMax = 1.5f, FootFade = 1f;
         const int FootBendRows = 4;
         static readonly Vector4 NoPool = new Vector4(-1e5f, 0, 0, 0);
-        static readonly Color SeaKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Sea), LakeKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Lake), SpringKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Pool);
+        static readonly Color SeaKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Sea), LakeKind = new Color(0.5f, 0.5f, 0, LiquidCodes.Lake);
 
         public static Mesh ToMesh(MeshParts d)
         {
@@ -586,23 +584,6 @@ namespace Stabby.Viewer
                 }
             }
 
-            public void Vent(Vector3 c, float phase, float radius, float rise, float strength = 0) => Puff(c, Vector3.right, strength, phase, new Vector2(radius, rise), 3);
-
-            public void Column(Vector3 c, float duty, float offset, float steam, float phase, float radius, float height, float interval)
-            {
-                int q = Verts.Count;
-                var col = new Color(duty, offset, steam, phase);
-                for (int corner = 0; corner < 4; corner++)
-                {
-                    Verts.Add(c);
-                    Cols.Add(col);
-                    Size.Add(new Vector2(radius, height));
-                    Corner.Add(new Vector4((corner & 1) * 2 - 1, (corner >> 1) * 2 - 1, 4, interval));
-                }
-                Tris.Add(q); Tris.Add(q + 2); Tris.Add(q + 1);
-                Tris.Add(q + 1); Tris.Add(q + 2); Tris.Add(q + 3);
-            }
-
             static Vector3 At(FallCurtain f, Vector3 basePos, Vector3 fwd, Vector3 side, float mu)
             {
                 float at = f.Mid + mu;
@@ -618,7 +599,7 @@ namespace Stabby.Viewer
                     Verts.Add(c);
                     Cols.Add(col);
                     Size.Add(size);
-                    Corner.Add(new Vector4((corner & 1) * 2 - 1, (corner >> 1) * 2 - 1, kind, kind < 3 ? Liquid : 0));
+                    Corner.Add(new Vector4((corner & 1) * 2 - 1, (corner >> 1) * 2 - 1, kind, Liquid));
                 }
                 Tris.Add(q); Tris.Add(q + 2); Tris.Add(q + 1);
                 Tris.Add(q + 1); Tris.Add(q + 2); Tris.Add(q + 3);
@@ -637,92 +618,6 @@ namespace Stabby.Viewer
                 Verts.Clear(); Cols.Clear(); Size.Clear(); Corner.Clear(); Tris.Clear();
                 return m;
             }
-        }
-
-        public static void Springs(ObjectField field, List<MeshParts> mists, List<MeshParts> water, System.Func<float, float, float, Vector3> ground = null)
-        {
-            var mist = new MistBuffers();
-            var pools = new List<float>();
-            var liquid = field.LiquidPools();
-            int next = 0;
-            foreach (var o in field.Discoveries())
-            {
-                if (!field.IsVent(o)) continue;
-                int kind = field.VentKind(o);
-                field.SpringPoolsAt(o, pools);
-                for (int k = 0; k < pools.Count; k += ObjectField.SpringStride)
-                {
-                    var c = new Vector3(pools[k], liquid[next++].Level, pools[k + 1]);
-                    float r = pools[k + 2], seed = Mathf.Repeat(c.x * 0.0137f + c.z * 0.0291f, 1f);
-                    int puffs = kind == ObjectField.MudPot ? 1 : SteamPuffs;
-                    for (int m = 0; m < puffs; m++) mist.Vent(c, Mathf.Repeat(seed + m * MistPhase, 1f), SteamRadius * r, SteamRise * r);
-                    if (kind == ObjectField.Geyser)
-                    {
-                        Structures.GeyserCycle(field.VentSeed(o), out float interval, out float duration, out float offset);
-                        float duty = duration / interval, start = offset / interval, h = ColumnPerRadius * r;
-                        for (int m = 0; m < JetPuffs + ColumnSteamPuffs; m++)
-                            mist.Column(c, duty, start, m < JetPuffs ? 0 : 1, Mathf.Repeat(seed + (m < JetPuffs ? (float)m / JetPuffs : m * MistPhase), 1f), ColumnRadius * r, h, interval);
-                    }
-                }
-                if (mist.Verts.Count >= MistPieceVertices) mists.Add(mist.Piece($"Spring steam {mists.Count}"));
-            }
-            var vents = new List<float>();
-            foreach (var o in field.Discoveries())
-            {
-                if (field.VentKind(o) != ObjectField.FumaroleField) continue;
-                field.FumaroleVentsAt(o, vents);
-                for (int k = 0; k < vents.Count; k += Structures.FumaroleVentStride)
-                {
-                    var c = new Vector3(vents[k], vents[k + 1], vents[k + 2]);
-                    float r = vents[k + 3], seed = Mathf.Repeat(c.x * 0.0137f + c.z * 0.0291f, 1f);
-                    for (int m = 0; m < FumarolePuffs; m++) mist.Vent(c, Mathf.Repeat(seed + m * MistPhase, 1f), SteamRadius * r, SteamRise * r, 1);
-                }
-            }
-            if (mist.Verts.Count > 0) mists.Add(mist.Piece($"Spring steam {mists.Count}"));
-            var sheet = new SheetBuffers();
-            foreach (var p in liquid)
-            {
-                var def = field.Materials?.Liquids[p.Liquid];
-                Pool(p, def != null && def.Opacity > 0.5f, p.Liquid != 0 && def != null && def.GroundTint > 0 ? ground : null, sheet);
-            }
-            var piece = sheet.Piece("Liquid pools", SpringKind);
-            if (piece != null) water.Add(piece);
-        }
-
-        static void Pool(LiquidPool p, bool opaque, System.Func<float, float, float, Vector3> ground, SheetBuffers sheet)
-        {
-            int nx = p.Nx, nz = p.Nz;
-            var index = new int[nx * nz];
-            for (int k = 0; k < index.Length; k++) index[k] = -1;
-            int Node(int i, int j)
-            {
-                int k = j * nx + i;
-                if (index[k] >= 0) return index[k];
-                float x = p.NodeX(i), z = p.NodeZ(j), rim = 0;
-                if (!p.Wet[k])
-                {
-                    float sx = 0, sz = 0, gd = p.Ground[k];
-                    int count = 0;
-                    for (int nj = Mathf.Max(0, j - 1); nj <= Mathf.Min(nz - 1, j + 1); nj++)
-                        for (int ni = Mathf.Max(0, i - 1); ni <= Mathf.Min(nx - 1, i + 1); ni++)
-                        {
-                            int m = nj * nx + ni;
-                            if (!p.Wet[m]) continue;
-                            float gw = p.Ground[m], t = gd >= p.Level && gd > gw ? Mathf.Min(1f, (p.Level - gw) / (gd - gw) + ShoreOvershoot) : 0.5f, wx = p.NodeX(ni), wz = p.NodeZ(nj);
-                            sx += wx + (x - wx) * t; sz += wz + (z - wz) * t; count++;
-                        }
-                    if (count > 0) { x = sx / count; z = sz / count; }
-                    rim = opaque ? 1 : 0;
-                }
-                var c = ground == null ? Vector3.zero : ground(x, z, p.Level);
-                return index[k] = sheet.Add(new Vector3(x, p.Level, z), new Vector4(rim, 0, 0, p.Liquid), new Vector4(c.x, c.y, c.z, 0), new Vector4(0, 1 + Mathf.Max(0, p.Level - p.Ground[k]), 0, 0));
-            }
-            for (int j = 0; j + 1 < nz; j++)
-                for (int i = 0; i + 1 < nx; i++)
-                {
-                    int k = j * nx + i;
-                    if (p.Wet[k] || p.Wet[k + 1] || p.Wet[k + nx] || p.Wet[k + nx + 1]) sheet.Quad(Node(i, j), Node(i, j + 1), Node(i + 1, j), Node(i + 1, j + 1));
-                }
         }
 
         public static List<MeshParts> Rivers(GeneratedWorld world, TerrainDetail detail, List<MeshParts> mists)
