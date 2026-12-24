@@ -10,7 +10,7 @@ namespace Stabby.World
 
         static void CheckErosion(GeneratedWorld w, List<string> e)
         {
-            CheckWalls(w.Config, RockMass.Of(w), w.Height, w.Sea, e);
+            CheckWalls(w.Config, RockMass.Of(w), w.Height, w.Sea, e, !w.Authored);
             if (w.Ledger == null) return;
             foreach (var s in w.Ledger.Stages)
             {
@@ -23,12 +23,12 @@ namespace Stabby.World
             }
         }
 
-        public static void CheckWalls(WorldConfig c, RockMass rock, float[] h, CellBits sea, List<string> e)
+        public static void CheckWalls(WorldConfig c, RockMass rock, float[] h, CellBits sea, List<string> e, bool eroded = true)
         {
             int n = c.Size, walls = 0, at = -1, needles = 0, tip = -1;
             float most = 0, tallest = 0, needle = NeedleCells * c.CellMeters;
             float Level(int j) => sea[j] ? 0 : h[j];
-            if (!Blocks.Clusters(c.CellMeters))
+            if (eroded && !Blocks.Clusters(c.CellMeters))
             {
                 var water = sea.Dense();
                 var rows = new (int Count, float Most, int At)[n];

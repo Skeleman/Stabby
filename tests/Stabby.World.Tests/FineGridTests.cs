@@ -12,7 +12,12 @@ public class FineGridTests
     public void FourKCellsPlaceFeaturesOnTheGrid()
     {
         float cm = Mini.Fine.CellMeters;
-        for (ulong seed = 1; seed <= Mini.Shared; seed++) Assert.Empty(WorldChecks.Run(Mini.Fine.Ground(seed), WorldChecks.Unplaced, null));
+        for (ulong seed = 1; seed <= Mini.Shared; seed++)
+        {
+            var fine = Mini.Fine.Ground(seed);
+            Assert.False(fine.Authored || Blocks.Clusters(fine.Config.CellMeters), "the wall check compares nothing on a world erosion did not make at fine cells");
+            Assert.Empty(WorldChecks.Run(fine, WorldChecks.Unplaced, null));
+        }
         foreach (var m in new[] { Mini.Cliffs, Mini.FineCliffs }) Assert.Empty(WorldChecks.Run(m.Ground(1), WorldChecks.Unplaced, null));
         const int knots = 81;
         const float width = 2.5f, cx = 40.3f, cz = 40.1f, alongLimit = 0.005f;
