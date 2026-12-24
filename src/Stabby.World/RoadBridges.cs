@@ -51,13 +51,17 @@ namespace Stabby.World
 
         static float Sq(float v) => v * v;
 
-        List<(float ax, float az, float bx, float bz)> laidBridges;
+        readonly List<(float ax, float az, float bx, float bz)> laidBridges = new List<(float ax, float az, float bx, float bz)>();
 
-        bool Crowded(float ax, float az, float bx, float bz)
+        void RecordBridges(List<RoadSegment> list, int from)
         {
-            var laid = laidBridges;
-            if (laid == null) return false;
-            foreach (var b in laid) if (BridgesCrowd(ax, az, bx, bz, b.ax, b.az, b.bx, b.bz, BridgeSpacingM)) return true;
+            for (int i = from; i < list.Count; i++)
+                if (list[i].Kind == RoadSegment.Bridge) laidBridges.Add((list[i].X0, list[i].Z0, list[i].X1, list[i].Z1));
+        }
+
+        public bool Crowded(float ax, float az, float bx, float bz)
+        {
+            foreach (var b in laidBridges) if (BridgesCrowd(ax, az, bx, bz, b.ax, b.az, b.bx, b.bz, BridgeSpacingM)) return true;
             return false;
         }
 
