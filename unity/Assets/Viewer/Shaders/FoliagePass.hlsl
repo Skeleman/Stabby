@@ -83,7 +83,9 @@ half4 frag(Varyings i) : SV_Target
         float4 u0 = ImpUv(cells.x, i.imp0.xy), u1 = ImpUv(cells.y, i.imp0.zw), u2 = ImpUv(cells.z, i.imp1.xy);
         w *= float3(u0.z, u1.z, u2.z);
         float4 a = w.x * SAMPLE_TEXTURE2D(_ImpA, sampler_ImpA, u0.xy) + w.y * SAMPLE_TEXTURE2D(_ImpA, sampler_ImpA, u1.xy) + w.z * SAMPLE_TEXTURE2D(_ImpA, sampler_ImpA, u2.xy);
-        clip(a.a - 0.4);
+        float2 grain = max(abs(ddx(i.imp0.xy)), abs(ddy(i.imp0.xy)));
+        float octave = floor(log2(max(max(grain.x, grain.y), 1e-6)));
+        clip(a.a - max(OrgHash(int3(floor(i.imp0.xy * exp2(-octave)), octave)), 0.06));
         float4 b = (w.x * SAMPLE_TEXTURE2D(_ImpB, sampler_ImpA, u0.xy) + w.y * SAMPLE_TEXTURE2D(_ImpB, sampler_ImpA, u1.xy) + w.z * SAMPLE_TEXTURE2D(_ImpB, sampler_ImpA, u2.xy)) / a.a;
         a.rgb /= a.a;
         n = normalize(TransformObjectToWorldNormal(b.rgb * 2 - 1));
