@@ -124,7 +124,7 @@ static class Render
             Line(img, n, scale, xs[k] + 0.5f, ys[k] + 0.5f, xs[k + 1] + 0.5f, ys[k + 1] + 0.5f, thick, c);
     }
 
-    static void Ring((int w, int h, uint[] px) img, int n, int scale, float cx, float cy, float r, float thick, uint c)
+    internal static void Ring((int w, int h, uint[] px) img, int n, int scale, float cx, float cy, float r, float thick, uint c)
     {
         const int Steps = 96;
         float px = cx + r, py = cy;
@@ -187,7 +187,7 @@ static class Render
         return img;
     }
 
-    static void Line((int w, int h, uint[] px) img, int n, int scale, float x0, float y0, float x1, float y1, float thick, uint c)
+    internal static void Line((int w, int h, uint[] px) img, int n, int scale, float x0, float y0, float x1, float y1, float thick, uint c)
     {
         float ax = x0 * scale, ay = (n - y0) * scale, bx = x1 * scale, by = (n - y1) * scale;
         float len = MathF.Max(1, MathF.Sqrt((bx - ax) * (bx - ax) + (by - ay) * (by - ay)));
@@ -233,14 +233,14 @@ static class Render
         return Lerp(0x8A7466, 0xF2F2F2, Math.Min(1, (h - 1300) / 700));
     }
 
-    static uint Lerp(uint a, uint b, float t)
+    internal static uint Lerp(uint a, uint b, float t)
     {
         t = Math.Clamp(t, 0, 1);
         uint ch(int s) => (uint)Math.Round(((a >> s) & 255) + (((b >> s) & 255) - (float)((a >> s) & 255)) * t);
         return (ch(16) << 16) | (ch(8) << 8) | ch(0);
     }
 
-    static uint Mul(uint c, float f)
+    internal static uint Mul(uint c, float f)
     {
         uint ch(int s) => (uint)Math.Clamp((int)(((c >> s) & 255) * f), 0, 255);
         return (ch(16) << 16) | (ch(8) << 8) | ch(0);

@@ -437,4 +437,72 @@ public class TownTests
             Assert.Equal((o.X, o.Z), (found.X, found.Z));
         }
     }
+
+    static TownStreetPlan Streets(Sandbox box, int tier, float turn = 0f, int reroll = -1)
+    {
+        var row = TownGround.Tiers[tier];
+        ulong key = TownStreets.Key(box.W, 0);
+        float mid = box.Span * 0.5f;
+        return TownStreets.Plan(box.W, box.Detail, new RiverGrid(box.W.Water, box.W.Config.CellMeters, box.Span), key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, turn), reroll);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void StreetPlansPassTheirCheckRepeatAndRerollOneQuarterAlone(int tier)
+    {
+        var box = Sandbox.TownSite(tier, 12f);
+        var p = Streets(box, tier);
+        var faults = TownStreetChecks.Faults(p, box.Detail);
+        Assert.True(faults.Count == 0, $"{faults.Count} faults: " + string.Join("; ", faults.Take(6)));
+        Assert.True(p.Quarters > 1 && p.Edges.Length > 0 && p.BuiltM2 >= p.WantedM2, $"{p.Quarters} quarters, {p.Edges.Length} edges, {p.BuiltM2} of {p.WantedM2} m2");
+        Assert.Equal(p.Bytes(), Streets(box, tier).Bytes());
+        int q = p.Quarters / 2;
+        var other = Streets(box, tier, reroll: q);
+        Assert.Equal(p.Quarters, other.Quarters);
+        Assert.NotEqual(p.QuarterBytes(q), other.QuarterBytes(q));
+        for (int k = 0; k < p.Quarters; k++)
+            if (k != q) Assert.True(p.QuarterBytes(k).AsSpan().SequenceEqual(other.QuarterBytes(k)), $"a new draw in quarter {q} changed quarter {k}");
+    }
+
+    static readonly int[] HeadingSeeds = { 16, 8, 4, 1 };
+
+    [Theory]
+    [InlineData(0f)]
+    [InlineData(22.5f)]
+    public void StreetHeadingsFollowTheSiteNotTheRaster(float turn)
+    {
+        const double even = 10.0 / 45.0, tolerance = 0.04;
+        var tiers = new (double[] Near, double Total)[HeadingSeeds.Length];
+        for (int tier = 0; tier < tiers.Length; tier++)
+        {
+            var near = new double[4];
+            double total = 0;
+            for (ulong seed = 1; seed <= (ulong)HeadingSeeds[tier]; seed++)
+            {
+                var p = Streets(Sandbox.TownSite(tier, 0f, turn, seed), tier, turn);
+                for (int s = 0; s < p.Streets; s++)
+                    for (int i = p.StreetStart[s]; i + 1 < p.StreetStart[s + 1]; i++)
+                    {
+                        double m = p.SegmentM(i);
+                        if (m <= 0) continue;
+                        double deg = Math.Atan2(p.Points[2 * i + 3] - p.Points[2 * i + 1], p.Points[2 * i + 2] - p.Points[2 * i]) * 180 / Math.PI;
+                        total += m;
+                        for (int f = 0; f < near.Length; f++)
+                        {
+                            double a = ((deg - f * 11.25) % 45 + 45) % 45;
+                            if (Math.Min(a, 45 - a) <= 5) near[f] += m;
+                        }
+                    }
+            }
+            tiers[tier] = (near, total);
+        }
+        double all = tiers.Sum(t => t.Total);
+        var share = Enumerable.Range(0, 4).Select(f => tiers.Sum(t => t.Near[f]) / all).ToArray();
+        string report = $"turn {turn}: {all / 1000:0.0} km, raster {share[0]:P1}, shifted 11.25 {share[1]:P1}, 22.5 {share[2]:P1}, 33.75 {share[3]:P1}; "
+            + string.Join("; ", tiers.Select((t, k) => $"{TownGround.Tiers[k].Name} {t.Total / 1000:0.0} km " + string.Join(" ", t.Near.Select(n => $"{n / t.Total:P1}"))));
+        Assert.True(Math.Abs(share[0] - even) <= tolerance, report);
+    }
 }

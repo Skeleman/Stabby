@@ -76,16 +76,19 @@ sealed class Sandbox
         }, biome, (_, z) => z < CellMeters, rainMm, MoundSpanM, seed: seed);
     }
 
-    public static Sandbox Town(float degrees = 0f, string biome = "temperate-forest", float spanM = TownSpanM, ulong seed = 1)
+    public static Sandbox Town(float degrees = 0f, string biome = "temperate-forest", float spanM = TownSpanM, ulong seed = 1, float pondAtM = TownGround.PondAtM, float pondM = TownGround.PondM, float shoreM = 0f, float turn = 0f)
     {
-        float grade = (float)Math.Tan(degrees * Math.PI / 180), pond = 90f, radius = 80f;
-        var box = Ground((x, z) =>
-        {
-            float d = (float)Math.Sqrt((x - pond) * (x - pond) + (z - pond) * (z - pond)) / radius;
-            return BaseM + Math.Max(0f, x - pond - radius) * grade - 4f * Math.Max(0f, 1f - d * d);
-        }, biome, spanM: spanM, seed: seed);
+        float grade = (float)Math.Tan(degrees * Math.PI / 180);
+        Func<float, float, bool>? sea = shoreM > 0f ? (x, z) => TownGround.Sea(x, z, spanM, shoreM, turn) : null;
+        var box = Ground((x, z) => TownGround.Height(x, z, spanM, grade, pondAtM, pondM, shoreM, turn), biome, sea, spanM: spanM, seed: seed);
         box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = box.Size * 0.5f, Y = box.Size * 0.5f });
         return box;
+    }
+
+    public static Sandbox TownSite(int tier, float degrees = 0f, float turn = 0f, ulong seed = 1)
+    {
+        var t = TownGround.Tiers[tier];
+        return Town(degrees, spanM: t.SpanM, seed: seed, pondAtM: t.PondAtM, pondM: t.PondM, shoreM: t.ShoreM, turn: turn);
     }
 
     public static Sandbox Stairs(ulong seed = 1)

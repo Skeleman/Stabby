@@ -26,6 +26,7 @@ switch (args.FirstOrDefault())
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
     case "creatures": return CreaturesRun();
+    case "town-map": return TownMapRun();
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
@@ -144,6 +145,9 @@ int CreaturesRun()
         bad += CreatureCost.Run(map, biomes, materials, objects, caves, creatures, Console.WriteLine);
     return bad;
 }
+
+int TownMapRun() =>
+    TownMap.Run(Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", "2048")}.stabbymap"), Opt("out", Path.Combine("out", "shots", "town-streets")), float.Parse(Opt("degrees", "12"), CultureInfo.InvariantCulture), biomes, materials, objects, caves, Console.WriteLine);
 
 int GeologyRun()
 {

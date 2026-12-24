@@ -121,11 +121,17 @@ namespace Stabby.World
 
     public static partial class TownStreets
     {
-        public const float CellM = 4f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.3f, WanderM = 48f;
-        public const float StreetSide = 2.5f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, ShortM = 12f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f;
-        public const int MaxSide = 320, MaxArrivals = 8, MaxSteps = 4096, MaxCuts = 48, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
+        public const float CellM = 4f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
+        public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f;
+        public const int MaxSide = 320, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
         public static ulong Key(GeneratedWorld w, int town) => Rng.Mix(Rng.Stream(w.Config.Seed, "towns").NextU64() ^ ((ulong)(town + 1) * 0x9E3779B97F4A7C15UL));
+
+        public static float NominalM(int buildings) => (float)Math.Sqrt(buildings * LotM2 / 3.14159265f);
+
+        public static int WantedSide(int buildings) => 2 * (int)Math.Ceiling((1.25f * NominalM(buildings) + 50f) / CellM);
+
+        public static float BandM(int buildings) => (Math.Min(WantedSide(buildings), MaxSide) / 2 - 3f) * CellM;
 
         public static float GradeCap(StreetClass c) =>
             c == StreetClass.Bridge ? float.PositiveInfinity : c == StreetClass.Stair ? ObjectField.LaneStairGrade : c == StreetClass.Lane ? ObjectField.TrailGrade : ObjectField.RoadGrade;
@@ -228,7 +234,7 @@ namespace Stabby.World
             readonly GeneratedWorld w;
             readonly TerrainDetail detail;
             readonly RiverGrid rivers;
-            readonly ulong streetKey, roleKey;
+            readonly ulong streetKey, quarterKey;
             readonly float cx, cz, ox, oz, wanted, nominal;
             readonly int side, n;
             readonly int[] ring = new int[8];
@@ -238,8 +244,9 @@ namespace Stabby.World
             readonly short[] quarter, block;
             readonly int[] head;
             readonly MinHeap heap = new MinHeap();
-            readonly List<float> pts = new List<float>(), sval = new List<float>(), along = new List<float>(), path = new List<float>(), leg = new List<float>();
-            readonly List<int> starts = new List<int>(), next = new List<int>(), joinV = new List<int>(), touched = new List<int>(), cross = new List<int>(), stub = new List<int>();
+            readonly List<float> pts = new List<float>(), sval = new List<float>(), along = new List<float>(), path = new List<float>(), leg = new List<float>(), split = new List<float>();
+            readonly TownStreetPlan probe;
+            readonly List<int> starts = new List<int>(), next = new List<int>(), joinV = new List<int>(), touched = new List<int>(), part = new List<int>(), cross = new List<int>(), stub = new List<int>();
             readonly List<short> owner = new List<short>(), pown = new List<short>();
             readonly List<StreetClass> cls = new List<StreetClass>();
             float[] depth = Array.Empty<float>();
@@ -252,11 +259,11 @@ namespace Stabby.World
             {
                 this.w = w; this.detail = detail; this.rivers = rivers;
                 streetKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-streets").NextU64() ^ key);
-                roleKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-roles").NextU64() ^ key);
+                quarterKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-quarters").NextU64() ^ key);
                 cx = x; cz = z;
                 wanted = buildings * LotM2;
-                nominal = (float)Math.Sqrt(wanted / 3.14159265f);
-                int want = 2 * (int)Math.Ceiling((1.25f * nominal + 50f) / CellM);
+                nominal = NominalM(buildings);
+                int want = WantedSide(buildings);
                 Fallbacks.Add(Fallbacks.StreetRaster, want > MaxSide);
                 side = Math.Min(want, MaxSide);
                 n = side * side;
@@ -272,6 +279,7 @@ namespace Stabby.World
                 quarter = Shorts(); block = Shorts();
                 head = new int[n]; bytes += 4L * n;
                 for (int c = 0; c < n; c++) head[c] = -1;
+                probe = new TownStreetPlan { OriginX = ox, OriginZ = oz, CellM = CellM, Side = side, Kind = kind, Points = Array.Empty<float>() };
             }
 
             float[] Floats(float fill)
@@ -334,6 +342,34 @@ namespace Stabby.World
                     return (f[c] * (1f - fx) + f[c + 1] * fx) * (1f - fz) + (f[c + side] * (1f - fx) + f[c + side + 1] * fx) * fz;
                 int h = CellAt(x, z);
                 return h >= 0 && Good(f, open, h) ? f[h] : Inf;
+            }
+
+            float First(float[] f, float[] fx, float[] fz, bool unit, int c, float x, float z)
+            {
+                float dx = x - Px(c), dz = z - Pz(c), hx = fx[c], hz = fz[c];
+                if (unit) return f[c] - hx * dx - hz * dz;
+                float rate = Norm(c, hx, hz);
+                return rate > 0f ? f[c] - ((ma[c] * hx + mb[c] * hz) * dx + (mb[c] * hx + mc[c] * hz) * dz) / rate : f[c];
+            }
+
+            float Extend(float[] f, float[] fx, float[] fz, bool[] open, bool unit, float x, float z)
+            {
+                if (Corner(f, open, x, z, out int at, out float ax, out float az))
+                    return (f[at] * (1f - ax) + f[at + 1] * ax) * (1f - az) + (f[at + side] * (1f - ax) + f[at + side + 1] * ax) * az;
+                int h = CellAt(x, z);
+                if (h < 0 || !Good(f, open, h)) return Inf;
+                int i = (int)Math.Floor((x - ox) / CellM - 0.5f), j = (int)Math.Floor((z - oz) / CellM - 0.5f);
+                float sum = 0f, sw = 0f;
+                for (int k = 0; k < 4; k++)
+                {
+                    int ci = i + (k & 1), cj = j + (k >> 1);
+                    if (ci < 0 || cj < 0 || ci >= side || cj >= side) continue;
+                    int c = cj * side + ci;
+                    if (!Good(f, open, c)) continue;
+                    float wgt = ((k & 1) == 0 ? 1f - ax : ax) * ((k >> 1) == 0 ? 1f - az : az);
+                    sum += wgt * First(f, fx, fz, unit, c, x, z); sw += wgt;
+                }
+                return sw > 0f ? sum / sw : First(f, fx, fz, unit, h, x, z);
             }
 
             bool Gradient(float[] f, bool[] open, float x, float z, out float dx, out float dz, out float val)
@@ -435,7 +471,7 @@ namespace Stabby.World
                         if (ford) { sx = 0f; sz = 0f; g2 = 0f; }
                         gx[c] = sx; gz[c] = sz;
                         float tilt = g2 / (ObjectField.SideFit * ObjectField.SideFit);
-                        float wander = Math.Max(-1f, Math.Min(1f, Noise.Fbm(grain, (dx * ux + dz * uz) / WanderM, (dz * ux - dx * uz) / WanderM, 2)));
+                        float wander = Math.Max(-1f, Math.Min(1f, Noise.Gradient(grain, (dx * ux + dz * uz) / WanderM, (dz * ux - dx * uz) / WanderM)));
                         float scale = (1f + tilt * tilt) * (1f + Wander * wander) * (ford ? ObjectField.FordCost : 1f), s2 = scale * scale;
                         ma[c] = s2 * (1f + climb * sx * sx); mb[c] = s2 * climb * sx * sz; mc[c] = s2 * (1f + climb * sz * sz);
                         cost[c] = scale * (float)Math.Sqrt(1f + climb * g2);
@@ -521,7 +557,47 @@ namespace Stabby.World
                     }
             }
 
-            int Nearest(float x, float z, float r, int own)
+            void See(float[] f, float[] fx, float[] fz, bool[] open, int p, float r, List<int> log)
+            {
+                int pi = p % side, pj = p / side, n = (int)(r / CellM);
+                float x = Px(p), z = Pz(p);
+                for (int j = Math.Max(1, pj - n); j <= Math.Min(side - 2, pj + n); j++)
+                    for (int i = Math.Max(1, pi - n); i <= Math.Min(side - 2, pi + n); i++)
+                    {
+                        int c = j * side + i;
+                        if (c == p || !open[c]) continue;
+                        float dx = x - Px(c), dz = z - Pz(c), len = (float)Math.Sqrt(dx * dx + dz * dz);
+                        if (len > r || !(len < f[c] - Eps)) continue;
+                        bool clear = true;
+                        for (float m = StepM; m < len && clear; m += StepM)
+                        {
+                            int at = CellAt(x - dx / len * m, z - dz / len * m);
+                            clear = at >= 0 && open[at];
+                        }
+                        if (!clear) continue;
+                        if (float.IsPositiveInfinity(f[c])) log.Add(c);
+                        f[c] = len; fx[c] = dx / len; fz[c] = dz / len;
+                        heap.Push(len, c);
+                    }
+            }
+
+            bool Clear(float x0, float z0, float x1, float z1)
+            {
+                float u0 = (x0 - ox) / CellM, v0 = (z0 - oz) / CellM, u1 = (x1 - ox) / CellM, v1 = (z1 - oz) / CellM;
+                int i = (int)Math.Floor(u0), j = (int)Math.Floor(v0), i1 = (int)Math.Floor(u1), j1 = (int)Math.Floor(v1);
+                int si = i1 > i ? 1 : -1, sj = j1 > j ? 1 : -1;
+                float du = Math.Abs(u1 - u0), dv = Math.Abs(v1 - v0);
+                float tu = i == i1 ? Inf : (si > 0 ? i + 1 - u0 : u0 - i) / du, tv = j == j1 ? Inf : (sj > 0 ? j + 1 - v0 : v0 - j) / dv;
+                while (true)
+                {
+                    if (i < 0 || j < 0 || i >= side || j >= side || !pass[j * side + i]) return false;
+                    if (i == i1 && j == j1) return true;
+                    if (j == j1 || (i != i1 && tu < tv)) { i += si; tu += 1f / du; }
+                    else { j += sj; tv += 1f / dv; }
+                }
+            }
+
+            int Near(float x, float z, float r, int own, bool sight)
             {
                 int ci = (int)Math.Floor((x - ox) / CellM), cj = (int)Math.Floor((z - oz) / CellM), reach = (int)Math.Ceiling(r / CellM), best = -1;
                 float bd = r * r;
@@ -531,9 +607,17 @@ namespace Stabby.World
                         {
                             if (pown[v] != -1 && pown[v] != own) continue;
                             float dx = pts[2 * v] - x, dz = pts[2 * v + 1] - z, dd = dx * dx + dz * dz;
-                            if (dd < bd || (dd == bd && (best < 0 || v < best))) { bd = dd; best = v; }
+                            if (!(dd < bd || (dd == bd && (best < 0 || v < best)))) continue;
+                            if (sight && !Clear(x, z, pts[2 * v], pts[2 * v + 1])) continue;
+                            bd = dd; best = v;
                         }
                 return best;
+            }
+
+            int Nearest(float x, float z, float r, int own)
+            {
+                int v = Near(x, z, r, own, false);
+                return v < 0 || Clear(x, z, pts[2 * v], pts[2 * v + 1]) ? v : Near(x, z, r, own, true);
             }
 
             void Vertex(float x, float z, short own, StreetClass c)
@@ -544,10 +628,9 @@ namespace Stabby.World
                 if (cell >= 0) head[cell] = v;
             }
 
-            int Commit(List<float> p, short own, StreetClass c, int joined)
+            void Split(List<float> p)
             {
-                int s = starts.Count;
-                starts.Add(pts.Count / 2); owner.Add(own); joinV.Add(joined);
+                split.Clear();
                 for (int k = 0; k < p.Count; k += 2)
                 {
                     float x = p[k], z = p[k + 1];
@@ -555,10 +638,32 @@ namespace Stabby.World
                     {
                         float px = p[k - 2], pz = p[k - 1];
                         int parts = (int)Math.Ceiling(Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz)) / (StepM * 1.25f));
-                        for (int q = 1; q < parts; q++) Vertex(px + (x - px) * q / parts, pz + (z - pz) * q / parts, own, c);
+                        for (int q = 1; q < parts; q++) { split.Add(px + (x - px) * q / parts); split.Add(pz + (z - pz) * q / parts); }
                     }
-                    Vertex(x, z, own, c);
+                    split.Add(x); split.Add(z);
                 }
+            }
+
+            bool Steep(List<float> p)
+            {
+                Split(p);
+                if (probe.Points.Length < split.Count) probe.Points = new float[2 * split.Count];
+                split.CopyTo(probe.Points);
+                int last = split.Count / 2 - 1;
+                for (int i = 0; i < last; i++)
+                {
+                    if (probe.KindAt(i) == TownStreetPlan.Ford || probe.KindAt(i + 1) == TownStreetPlan.Ford) continue;
+                    if (WindowGrade(detail, probe, 0, last, i) > GradeCap(StreetClass.Stair)) return true;
+                }
+                return false;
+            }
+
+            int Commit(List<float> p, short own, StreetClass c, int joined)
+            {
+                int s = starts.Count;
+                starts.Add(pts.Count / 2); owner.Add(own); joinV.Add(joined);
+                Split(p);
+                for (int k = 0; k < split.Count; k += 2) Vertex(split[k], split[k + 1], own, c);
                 return s;
             }
 
@@ -570,30 +675,36 @@ namespace Stabby.World
                 else { path.Add(x); path.Add(z); }
             }
 
-            int Trace(float[] f, float[] fx, float[] fz, bool[] open, float x, float z, int own, float snap, float goalX, float goalZ, out int joined)
+            void Round(float x, float z, int h, int to, int via)
+            {
+                float vx = 0.5f * (Px(h) + Px(to)), vz = 0.5f * (Pz(h) + Pz(to)), dx = Px(to) - x, dz = Pz(to) - z;
+                float corner = dx * (vz - z) - dz * (vx - x), far = dx * (Pz(via) - z) - dz * (Px(via) - x);
+                if (far < 0f) corner = -corner;
+                if (corner <= -CornerM * (float)Math.Sqrt(dx * dx + dz * dz)) return;
+                path.Add(vx + (Px(via) - vx) * CornerOff); path.Add(vz + (Pz(via) - vz) * CornerOff);
+            }
+
+            bool Join(float x, float z, float r, int own, out int joined)
+            {
+                joined = Nearest(x, z, r, own);
+                if (joined >= 0) Close(pts[2 * joined], pts[2 * joined + 1]);
+                return joined >= 0;
+            }
+
+            int Trace(float[] f, float[] fx, float[] fz, bool[] open, bool unit, float x, float z, int own, float snap, float goalX, float goalZ, out int joined)
             {
                 joined = -1;
                 path.Clear(); path.Add(x); path.Add(z);
-                float cur = Val(f, open, x, z);
+                float cur = Extend(f, fx, fz, open, unit, x, z);
                 bool goal = !float.IsNaN(goalX);
-                int step = 0;
-                for (; step < MaxSteps; step++)
+                for (int step = 0; step < MaxSteps; step++)
                 {
-                    if (goal && (goalX - x) * (goalX - x) + (goalZ - z) * (goalZ - z) <= 2.25f * CellM * CellM)
+                    if (goal && (goalX - x) * (goalX - x) + (goalZ - z) * (goalZ - z) <= 2.25f * CellM * CellM && Clear(x, z, goalX, goalZ))
                     {
                         Close(goalX, goalZ);
                         return Reached;
                     }
-                    if (snap > 0f)
-                    {
-                        int v = Nearest(x, z, snap, own);
-                        if (v >= 0)
-                        {
-                            Close(pts[2 * v], pts[2 * v + 1]);
-                            joined = v;
-                            return Snapped;
-                        }
-                    }
+                    if (snap > 0f && Join(x, z, snap, own, out joined)) return Snapped;
                     bool moved = false;
                     if (Heading(f, fx, fz, open, x, z, out float hx, out float hz))
                     {
@@ -602,42 +713,35 @@ namespace Stabby.World
                         int c = CellAt(nx, nz);
                         if (c >= 0 && open[c])
                         {
-                            float nv = Val(f, open, nx, nz);
+                            float nv = Extend(f, fx, fz, open, unit, nx, nz);
                             if (nv < cur) { x = nx; z = nz; cur = nv; moved = true; }
                         }
                     }
                     if (!moved)
                     {
-                        int h = CellAt(x, z), best = -1;
+                        if (snap > 0f && Join(x, z, JoinM, own, out joined)) return Snapped;
+                        int h = CellAt(x, z), best = -1, via = -1;
                         float bv = cur;
-                        if (h < 0 || h % side < 1 || h % side > side - 2 || h / side < 1 || h / side > side - 2) break;
+                        if (h < 0 || h % side < 1 || h % side > side - 2 || h / side < 1 || h / side > side - 2) return Stuck;
                         for (int k = -1; k < 8; k++)
                         {
-                            int c = k < 0 ? h : h + ring[k];
+                            int c = k < 0 ? h : h + ring[k], round = -1;
                             if (!open[c] || !(f[c] < bv)) continue;
-                            if (k > 0 && (k & 1) == 1 && !open[h + ring[k - 1]] && !open[h + ring[(k + 1) & 7]]) continue;
-                            bv = f[c]; best = c;
+                            if (k > 0 && (k & 1) == 1)
+                            {
+                                int left = h + ring[k - 1], right = h + ring[(k + 1) & 7];
+                                if (!open[left] && !open[right]) continue;
+                                if (!open[left] || !open[right]) round = open[left] ? left : right;
+                            }
+                            bv = f[c]; best = c; via = round;
                         }
-                        if (best < 0) break;
+                        if (best < 0) return Stuck;
+                        if (via >= 0) Round(x, z, h, best, via);
                         x = Px(best); z = Pz(best); cur = bv;
                     }
                     path.Add(x); path.Add(z);
                 }
-                if (step >= MaxSteps)
-                {
-                    Fallbacks.Add(Fallbacks.StreetTries);
-                    return Stuck;
-                }
-                if (snap > 0f)
-                {
-                    int v = Nearest(x, z, JoinM, own);
-                    if (v >= 0)
-                    {
-                        Close(pts[2 * v], pts[2 * v + 1]);
-                        joined = v;
-                        return Snapped;
-                    }
-                }
+                Fallbacks.Add(Fallbacks.StreetTries);
                 return Stuck;
             }
 
@@ -670,16 +774,17 @@ namespace Stabby.World
                 return true;
             }
 
-            int Arrival(float bx, float bz, float band, float cos)
+            int Arrival(float ax, float az, float bx, float bz, float band, float cos)
             {
                 int best = -1;
-                float bt = Inf;
+                float bd = Inf;
                 for (int c = 0; c < n; c++)
                 {
-                    if (!pass[c] || !(t0[c] < bt)) continue;
+                    if (!pass[c] || !(t0[c] < Inf)) continue;
                     float dx = Px(c) - cx, dz = Pz(c) - cz, r = (float)Math.Sqrt(dx * dx + dz * dz);
                     if (r <= band || dx * bx + dz * bz < cos * r) continue;
-                    bt = t0[c]; best = c;
+                    float d = (Px(c) - ax) * (Px(c) - ax) + (Pz(c) - az) * (Pz(c) - az);
+                    if (d < bd) { bd = d; best = c; }
                 }
                 return best;
             }
@@ -713,8 +818,12 @@ namespace Stabby.World
 
             void Lay(int c)
             {
-                if (c < 0) return;
-                int res = Trace(t, tx, tz, pass, Px(c), Pz(c), -1, SnapM, cx, cz, out int joined);
+                if (c >= 0) Lay(Px(c), Pz(c));
+            }
+
+            void Lay(float x, float z)
+            {
+                int res = Trace(t, tx, tz, pass, false, x, z, -1, SnapM, cx, cz, out int joined);
                 if (res == Stuck)
                 {
                     Fallbacks.Add(Fallbacks.StreetTries);
@@ -745,8 +854,15 @@ namespace Stabby.World
                 count = Math.Min(count, MaxArrivals);
                 for (int a = 0; a < count; a++)
                 {
-                    int c = Arrival(arrivals[2 * a], arrivals[2 * a + 1], band, 0.978f);
-                    if (c < 0) c = Arrival(arrivals[2 * a], arrivals[2 * a + 1], band, 0.707f);
+                    float bx = arrivals[2 * a], bz = arrivals[2 * a + 1], x = cx + bx * band, z = cz + bz * band;
+                    int at = CellAt(x, z);
+                    if (at >= 0 && pass[at] && t0[at] < Inf)
+                    {
+                        Lay(x, z);
+                        continue;
+                    }
+                    int c = Arrival(x, z, bx, bz, band, 0.978f);
+                    if (c < 0) c = Arrival(x, z, bx, bz, band, 0.707f);
                     if (c < 0) Fallbacks.Add(Fallbacks.StreetArrivals);
                     Lay(c);
                 }
@@ -806,7 +922,9 @@ namespace Stabby.World
                         for (int i = 0; i < ca.Count && merge < 0; i += 2)
                             for (int j = 0; j < cb.Count && merge < 0; j += 2)
                                 if (ca[i] == cb[j]) merge = Math.Max(ca[i + 1], cb[j + 1]);
-                        float len = along[starts[a]] + along[starts[b]] - 2f * (merge < 0 ? 0f : along[merge]);
+                        float ax = pts[2 * starts[a]] - cx, az = pts[2 * starts[a] + 1] - cz, bx = pts[2 * starts[b]] - cx, bz = pts[2 * starts[b] + 1] - cz;
+                        float span = (float)Math.Sqrt((ax * ax + az * az) * (bx * bx + bz * bz)), through = span > 0f ? 0.5f - 0.5f * (ax * bx + az * bz) / span : 0f;
+                        float len = (along[starts[a]] + along[starts[b]] - 2f * (merge < 0 ? 0f : along[merge])) * (SpineTurn + (1f - SpineTurn) * through);
                         if (len > bl) { bl = len; ba = a; bb = b; bm = merge; }
                     }
                 Chain(ba, ca);
@@ -843,6 +961,7 @@ namespace Stabby.World
                     }
                 }
                 heap.Clear();
+                Fallbacks.Add(Fallbacks.StreetRaster, built < wanted);
             }
         }
     }
