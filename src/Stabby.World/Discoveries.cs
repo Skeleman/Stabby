@@ -211,10 +211,11 @@ namespace Stabby.World
             return f;
         }
 
-        public ObjectField Fresh(FeatureEdit[] placed, ObjectInstance[] found)
+        public ObjectField Fresh(FeatureEdit[] placed, ObjectInstance[] found) => Fresh(new EditGrid(placed, worldM), found);
+
+        public ObjectField Fresh(EditGrid bins, ObjectInstance[] found)
         {
-            var f = new ObjectField(w, detail, placed, lib);
-            f.discoveries = found;
+            var f = new ObjectField(w, detail, bins, lib, found, shapes);
             f.bogPools = BogPools();
             f.oasisPools = OasisPools();
             f.quicksandPools = QuicksandPools();

@@ -80,6 +80,7 @@ namespace Stabby.World
         public readonly PackedLod[] Lods = new PackedLod[MeshBake.Lods];
         public float X, Y, Z, HalfX, HalfY, HalfZ, Reach;
         internal readonly byte[][] Bytes;
+        internal PartShape Shape;
 
         internal PackedPart(ulong key) { Key = key; Bytes = new byte[MeshBake.Lods][]; }
 
@@ -170,13 +171,15 @@ namespace Stabby.World
     {
         public const int Format = 3, Lods = 3;
         public const string FileName = "objects.stabbymeshes";
+        const int Head = BakeFile.Head + 12;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'M' };
 
         readonly Stream data;
         readonly Dictionary<ulong, PackedPart> parts;
+        readonly int shapeBytes;
         public readonly ulong Code;
 
-        MeshBake(ulong code, Stream data, Dictionary<ulong, PackedPart> parts) { Code = code; this.data = data; this.parts = parts; }
+        MeshBake(ulong code, Stream data, Dictionary<ulong, PackedPart> parts, int shapeBytes) { Code = code; this.data = data; this.parts = parts; this.shapeBytes = shapeBytes; }
 
         public void Dispose() => data.Dispose();
 
@@ -205,7 +208,12 @@ namespace Stabby.World
         public static PackedPart[] Build(IReadOnlyList<(ObjectPart part, ulong key)> parts, int most)
         {
             var built = parts.Select(p => new PackedPart(PartKey(p.part, p.key))).ToArray();
-            Workers.For(0, parts.Count * Lods, most, j => built[j / Lods].Pack(j % Lods, ObjectMeshes.Build(parts[j / Lods].part, parts[j / Lods].key, j % Lods)));
+            Workers.For(0, parts.Count * Lods, most, j =>
+            {
+                var (part, key) = parts[j / Lods];
+                built[j / Lods].Pack(j % Lods, ObjectMeshes.Build(part, key, j % Lods));
+                if (j % Lods == 0) built[j / Lods].Shape = new PartShape(part.Shape, key);
+            });
             return built;
         }
 
@@ -221,6 +229,31 @@ namespace Stabby.World
         }
 
         PackedPart Find(ulong key) => parts.TryGetValue(key, out var p) ? p : null;
+
+        public static PartShapes Shapes(MeshBake bake, ObjectLibrary lib)
+        {
+            var stored = bake?.Stored();
+            return PartShapes.Of(lib, (part, key) =>
+            {
+                if (stored != null && stored.TryGetValue(PartKey(part, key), out var shape)) return shape;
+                Fallbacks.Add(Fallbacks.ShapeRebuilt);
+                return new PartShape(part.Shape, key);
+            });
+        }
+
+        Dictionary<ulong, PartShape> Stored()
+        {
+            var shapes = new Dictionary<ulong, PartShape>();
+            var block = new byte[shapeBytes];
+            try
+            {
+                data.Position = Head + (long)parts.Count * PackedPart.RowBytes;
+                if (!BakeFile.Fill(data, block)) return shapes;
+                for (var i = new GroundBake.In(block); i.Left > 0;) shapes[i.Long()] = new PartShape(i);
+            }
+            catch (Exception e) when (e is IOException || e is FormatException) { }
+            return shapes;
+        }
 
         public static bool Read(MeshBake bake, PackedPart p, int lod, Span<byte> vertices, Span<byte> indices)
         {
@@ -240,13 +273,28 @@ namespace Stabby.World
 
         public static void Write(Stream s, ulong code, IEnumerable<PackedPart> parts, MeshBake old)
         {
-            var keep = parts.Select(p => p.Built ? p : old?.Find(p.Key)).Where(p => p != null).ToList();
+            var stored = old?.Stored();
+            var block = new MemoryStream();
+            var shapes = new GroundBake.Out(block);
+            var keep = new List<PackedPart>();
+            foreach (var wanted in parts)
+            {
+                var p = wanted.Built ? wanted : old?.Find(wanted.Key);
+                var shape = p?.Shape;
+                if (p == null || (shape == null && !stored.TryGetValue(p.Key, out shape))) continue;
+                keep.Add(p);
+                shapes.Long(p.Key);
+                shape.Write(shapes);
+            }
             using (var w = new BinaryWriter(s, Encoding.UTF8, true))
             {
                 BakeFile.WriteHead(w, Magic, Format, code);
                 w.Write(Lods);
                 w.Write(keep.Count);
+                w.Write((int)block.Length);
                 foreach (var p in keep) p.Row(w);
+                w.Flush();
+                block.WriteTo(s);
             }
             foreach (var p in keep)
                 for (int l = 0; l < Lods; l++)
@@ -269,11 +317,11 @@ namespace Stabby.World
         {
             using var r = new BinaryReader(s, Encoding.UTF8, true);
             if (!(BakeFile.Code(r.ReadBytes(BakeFile.Head), Magic, Format, code) is ulong stored) || r.ReadInt32() != Lods) return null;
-            int count = r.ReadInt32();
-            long at = s.Position + (long)count * PackedPart.RowBytes;
+            int count = r.ReadInt32(), shapeBytes = r.ReadInt32();
+            long at = Head + (long)count * PackedPart.RowBytes + shapeBytes;
             var parts = new Dictionary<ulong, PackedPart>();
             for (int k = 0; k < count; k++) { var p = new PackedPart(r, ref at); parts[p.Key] = p; }
-            return at == s.Length ? new MeshBake(stored, s, parts) : null;
+            return at == s.Length ? new MeshBake(stored, s, parts, shapeBytes) : null;
         }
     }
 }

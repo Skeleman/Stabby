@@ -984,8 +984,14 @@ public class ObjectTests
             long rebuilt = Fallbacks.Measure(() => held = MeshBake.Held(bake, parts, int.MaxValue))[Fallbacks.MeshRebuilt];
             return (held, rebuilt);
         }
-        var all = MeshBake.Parts(Objects);
-        var parts = all.Take(12).Append(all.First(p => ObjectPart.IsFoliage(p.part.Shape))).Append(all.First(p => ObjectPart.IsStructure(p.part.Shape))).ToList();
+        var few = new ObjectLibrary { Objects = Objects.Objects.Where(o => o.Id is "small-rock" or "fallen-slab" or "wildflowers-yellow" or "market-stall" or "great-mushroom").ToList() };
+        void SameShapes(MeshBake? file, long missing)
+        {
+            var got = new PartShapes();
+            Assert.Equal(missing, Fallbacks.Measure(() => got = MeshBake.Shapes(file, few))[Fallbacks.ShapeRebuilt]);
+            Assert.All(typeof(PartShapes).GetFields(), f => Assert.Equal(f.GetValue(PartShapes.Of(few)), f.GetValue(got)));
+        }
+        var parts = MeshBake.Parts(few);
         var (built, rebuilt) = Held(null, parts);
         Assert.Equal(parts.Count, rebuilt);
         Assert.Equal([0, 1, 2], built.Select(p => p.Lods[0].Uvs).Distinct().Order());
@@ -1003,11 +1009,15 @@ public class ObjectTests
                 Assert.Equal(woven, Slice(bake, read[k], l));
             }
         Assert.Equal(bytes, Stored(read, bake));
+        Assert.All(typeof(PartShape).GetFields().Where(f => f.FieldType.IsArray), f => Assert.Contains(parts, p => f.GetValue(new PartShape(p.part.Shape, p.key)) is Array { Length: > 0 }));
+        SameShapes(bake, 0);
+        SameShapes(null, parts.Count);
 
         using var less = MeshBake.Open(new MemoryStream(Stored(built.Skip(1), null)), 7)!;
         var (mended, one) = Held(less, parts);
         Assert.Equal(1, one);
         Assert.Equal(bytes, Stored(mended, less));
+        SameShapes(less, 1);
         var moved = new ObjectPart { Shape = parts[0].part.Shape, ScaleX = parts[0].part.ScaleX + 1, ScaleY = parts[0].part.ScaleY, ScaleZ = parts[0].part.ScaleZ };
         Assert.Equal(1, Held(bake, [(moved, parts[0].key)]).rebuilt);
 
@@ -1018,6 +1028,8 @@ public class ObjectTests
         torn.SetLength(bytes.Length - 1);
         var last = Held(cut, parts).held[^1];
         Assert.False(MeshBake.Read(cut, last, MeshBake.Lods - 1, new byte[last.Lods[^1].VertexBytes], new byte[last.Lods[^1].IndexBytes]));
+        torn.SetLength(BakeFile.Head);
+        SameShapes(cut, parts.Count);
     }
 
     [Fact]

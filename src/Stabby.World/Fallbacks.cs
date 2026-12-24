@@ -6,13 +6,13 @@ namespace Stabby.World
 {
     public static class Fallbacks
     {
-        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, ViewRebuilt = 11, TextureComputed = 12, MeshRebuilt = 13, FallbackKinds = 14, MeshFallbackKinds = 5;
-        public const int MeshPoints = 14, EditChecks = 15, CoastTransforms = 16, WorldKinds = 17;
-        public const int DrinkCells = 17, BankEdges = 18, BankSamples = 19, HomeTries = 20, RouteTries = 21, RouteWetCells = 22, NeedCells = 23, NeedChecks = 24, NeedWetCells = 25, DrinkLookups = 26, DrinkWetCells = 27, Kinds = 28;
+        public const int CellEditsEvery = 0, EditRowFull = 1, HoldFull = 2, SimplifyLinkFull = 3, PieceCacheFull = 4, BodiesDropped = 5, CaveSampleStep = 6, SeaStackGiveUp = 7, DuneRegionsDropped = 8, EruptionLayersDropped = 9, TileBudgetFull = 10, ViewRebuilt = 11, TextureComputed = 12, MeshRebuilt = 13, ShapeRebuilt = 14, FallbackKinds = 15, MeshFallbackKinds = 5;
+        public const int MeshPoints = 15, EditChecks = 16, CoastTransforms = 17, WorldKinds = 18;
+        public const int DrinkCells = 18, BankEdges = 19, BankSamples = 20, HomeTries = 21, RouteTries = 22, RouteWetCells = 23, NeedCells = 24, NeedChecks = 25, NeedWetCells = 26, DrinkLookups = 27, DrinkWetCells = 28, Kinds = 29;
         static readonly long[] runs = new long[Kinds];
         static readonly AsyncLocal<long[]> scope = new AsyncLocal<long[]>();
 
-        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "view-rebuilt", "texture-computed", "mesh-rebuilt", "mesh-points", "edit-checks", "coast-transforms", "drink-cells", "bank-edges", "bank-samples", "home-tries", "route-tries", "route-wet-cells", "need-cells", "need-checks", "need-wet-cells", "drink-lookups", "drink-wet-cells" };
+        public static readonly string[] Names = { "cell-edits-every", "edit-row-full", "hold-full", "simplify-link-full", "piece-cache-full", "bodies-dropped", "cave-sample-step", "sea-stack-give-up", "dune-regions-dropped", "eruption-layers-dropped", "tile-budget-full", "view-rebuilt", "texture-computed", "mesh-rebuilt", "shape-rebuilt", "mesh-points", "edit-checks", "coast-transforms", "drink-cells", "bank-edges", "bank-samples", "home-tries", "route-tries", "route-wet-cells", "need-cells", "need-checks", "need-wet-cells", "drink-lookups", "drink-wet-cells" };
 
         [Conditional("STABBY_COUNTERS")]
         public static void Add(int kind) => Add(kind, 1);

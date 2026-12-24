@@ -40,6 +40,12 @@ namespace Stabby.Viewer
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { return null; }
         }
 
+        public static PartShapes MeshShapes(ObjectLibrary lib)
+        {
+            using var bake = OpenMeshBake(MeshCodeKey());
+            return MeshBake.Shapes(bake, lib);
+        }
+
         public static void SaveMeshBake(ulong? code, IReadOnlyList<PackedPart> parts) => Save(MeshBakePath, "object mesh bake", s =>
         {
             using var old = OpenMeshBake(code);

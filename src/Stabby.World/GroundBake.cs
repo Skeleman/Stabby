@@ -382,7 +382,7 @@ namespace Stabby.World
             public static readonly int Bytes = MemoryMarshal.AsBytes(new T[1].AsSpan()).Length;
         }
 
-        sealed class Out
+        internal sealed class Out
         {
             readonly MemoryStream m;
             readonly byte[] b = new byte[8];
@@ -413,7 +413,7 @@ namespace Stabby.World
             public byte[] ToArray() => m.ToArray();
         }
 
-        sealed class In
+        internal sealed class In
         {
             readonly byte[] d;
             readonly int end;
