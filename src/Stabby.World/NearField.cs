@@ -103,7 +103,7 @@ namespace Stabby.World
         RiverPiece Piece(int p);
         int Dune(int i);
         DuneSpec DuneRegion(int r);
-        uint Relief(int i);
+        int Relief(int i);
         int LakeBins { get; }
         int LakeSlot(int bin);
         ulong LakeBits(int word);
@@ -517,11 +517,18 @@ namespace Stabby.World
         {
             int stride = WorldConfig.ReferenceStrideFor(c.CellMeters);
             if (stride == 1) return Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz);
-            int m = NodeLayout.Across(c.N, stride);
+            ReferenceCell(c, gx, gz, out i00, out i10, out i01, out i11, out tx, out tz);
+            return Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz);
+        }
+
+        internal static void ReferenceCell<T>(in T c, float gx, float gz, out int i00, out int i10, out int i01, out int i11, out float tx, out float tz) where T : struct, INearCells
+        {
+            int stride = WorldConfig.ReferenceStrideFor(c.CellMeters), m = NodeLayout.Across(c.N, stride);
             float ux = gx / stride, uz = gz / stride;
             int x0 = (int)Math.Floor(ux), z0 = (int)Math.Floor(uz);
             int ax = Clamp(x0, m), az = Clamp(z0, m), bx = Clamp(x0 + 1, m), bz = Clamp(z0 + 1, m);
-            return Lerp2(c.Amp(az * m + ax), c.Amp(az * m + bx), c.Amp(bz * m + ax), c.Amp(bz * m + bx), ux - x0, uz - z0);
+            i00 = az * m + ax; i10 = az * m + bx; i01 = bz * m + ax; i11 = bz * m + bx;
+            tx = ux - x0; tz = uz - z0;
         }
 
         static float AmpOver<T>(in T c, int cell) where T : struct, INearCells
@@ -720,7 +727,7 @@ namespace Stabby.World
             float h = b;
             if (a > 0 && fade > 0)
             {
-                h += fade * (Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, a, i00, i10, i01, i11, tx, tz));
+                h += fade * (Fine(c, x, z, b, a, tx, tz, ax, az, bx, bz) + Relief.At(c, x, z, a, gx, gz));
             }
             h += Dunes.At(c, x, z);
             if (!near) return isles ? Isles(c, s0, s1, x, z, h) : h;

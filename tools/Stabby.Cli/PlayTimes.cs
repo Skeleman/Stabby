@@ -79,7 +79,7 @@ static class PlayTimes
         public RiverPiece Piece(int p) => C.Piece(p);
         public int Dune(int i) => C.Dune(i);
         public DuneSpec DuneRegion(int r) => C.DuneRegion(r);
-        public uint Relief(int i) => C.Relief(i);
+        public int Relief(int i) => C.Relief(i);
         public int LakeBins => C.LakeBins;
         public int LakeSlot(int bin) => C.LakeSlot(bin);
         public ulong LakeBits(int word) => C.LakeBits(word);

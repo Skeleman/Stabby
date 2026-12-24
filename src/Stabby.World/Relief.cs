@@ -25,42 +25,37 @@ namespace Stabby.World
             return t;
         }
 
-        public static uint[] Build(GeneratedWorld w, out float[] scale)
+        public static byte[] Build(GeneratedWorld w, out float[] scale)
         {
-            int n = w.Config.Size, nn = n * n;
+            int n = w.Config.Size, stride = w.Config.ReferenceStride, m = w.Config.ReferenceLayout.M, mm = m * m;
             scale = null;
-            if (w.Biome == null || w.BiomeIds == null) return Array.Empty<uint>();
+            if (w.Biome == null || w.BiomeIds == null) return Array.Empty<byte>();
             var table = KindTable(w);
-            const int Ch = 6;
-            var sum = new float[nn * Ch];
-            for (int i = 0; i < nn; i++)
+            const int Ch = 3;
+            var sum = new float[mm * Ch];
+            for (int o = 0; o < mm; o++)
             {
+                int i = o / m * stride * n + o % m * stride;
                 if (w.Biome[i] < 0) continue;
                 int k = table[BiomeBorder.ZoneAt(w, i)];
-                if (k < Terrace + 1) sum[i * Ch + k] = 1;
-                sum[i * Ch + 4] = AmpScale[k];
-                sum[i * Ch + 5] = 1;
+                if (k == Hummock) sum[o * Ch] = 1;
+                sum[o * Ch + 1] = AmpScale[k];
+                sum[o * Ch + 2] = 1;
             }
-            int r = Math.Max(1, (int)Math.Round(BlendM / w.Config.CellMeters));
-            sum = Blur(sum, n, Ch, r, true);
-            sum = Blur(sum, n, Ch, r, false);
-            var packed = new uint[nn];
-            scale = new float[nn];
-            for (int i = 0; i < nn; i++)
+            int r = Math.Max(1, (int)Math.Round(BlendM / w.Config.ReferenceCellMeters));
+            sum = Blur(sum, m, Ch, r, true);
+            sum = Blur(sum, m, Ch, r, false);
+            var hummock = new byte[mm];
+            scale = new float[mm];
+            for (int o = 0; o < mm; o++)
             {
-                float cnt = sum[i * Ch + 5];
-                if (cnt <= 1e-4f) { scale[i] = 1; continue; }
+                float cnt = sum[o * Ch + 2];
+                if (cnt <= 1e-4f) { scale[o] = 1; continue; }
                 float inv = 1f / cnt;
-                uint p = 0;
-                for (int k = 0; k < 4; k++)
-                {
-                    uint q = (uint)Math.Min(255, (int)(sum[i * Ch + k] * inv * 255f + 0.5f));
-                    p |= q << (8 * k);
-                }
-                packed[i] = p;
-                scale[i] = sum[i * Ch + 4] * inv;
+                hummock[o] = (byte)Math.Min(255, (int)(sum[o * Ch] * inv * 255f + 0.5f));
+                scale[o] = sum[o * Ch + 1] * inv;
             }
-            return packed;
+            return hummock;
         }
 
         static float[] Blur(float[] src, int n, int ch, int r, bool across)
@@ -87,11 +82,12 @@ namespace Stabby.World
             return dst;
         }
 
-        static float W(uint p, int k) => ((p >> (8 * k)) & 255u) * (1f / 255f);
+        static float W(int p) => p * (1f / 255f);
 
-        public static float At<T>(T c, float x, float z, float a, int i00, int i10, int i01, int i11, float tx, float tz) where T : struct, INearCells
+        public static float At<T>(T c, float x, float z, float a, float gx, float gz) where T : struct, INearCells
         {
-            float wk = W(c.Relief(i00), Hummock) * (1 - tx) * (1 - tz) + W(c.Relief(i10), Hummock) * tx * (1 - tz) + W(c.Relief(i01), Hummock) * (1 - tx) * tz + W(c.Relief(i11), Hummock) * tx * tz;
+            NearField.ReferenceCell(c, gx, gz, out int i00, out int i10, out int i01, out int i11, out float tx, out float tz);
+            float wk = W(c.Relief(i00)) * (1 - tx) * (1 - tz) + W(c.Relief(i10)) * tx * (1 - tz) + W(c.Relief(i01)) * (1 - tx) * tz + W(c.Relief(i11)) * tx * tz;
             if (wk < 1e-3f) return 0;
             uint seed = c.Seed ^ SaltHummock;
             float m = Noise.Gradient(seed, x / HummockM, z / HummockM) + 0.4f * Noise.Gradient(seed + 1u, 2.3f * x / HummockM, 2.3f * z / HummockM);
