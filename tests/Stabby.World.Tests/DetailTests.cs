@@ -85,6 +85,10 @@ public class DetailTests
         Assert.Equal(1.5f, high.ScaleAt(2160f), 4);
         Assert.Equal(1f, new QualityLevel { Scale = 1f }.ScaleAt(2160f));
         Assert.Equal(0.5f, new QualityLevel { Scale = 0.5f }.ScaleAt(2160f));
+        Assert.Equal(26, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(1080f, 1f, high.ScaleAt(1080f))));
+        Assert.Equal(63, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(2160f, 1f, high.ScaleAt(2160f))));
+        Assert.Equal(48, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(1080f, 1f, 1f)));
+        Assert.Equal(59, Detail.ImpostorCell(43.7f, Detail.RenderedPixels(1080f, 0.75f, 0.6f)));
     }
 
     [Fact]

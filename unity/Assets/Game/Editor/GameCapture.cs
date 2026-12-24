@@ -170,7 +170,7 @@ namespace Stabby.Game.Editor
                 return;
             }
             if (!EditorApplication.isPlaying) return;
-            if (playAt < 0) playAt = EditorApplication.timeSinceStartup;
+            if (playAt < 0) { playAt = EditorApplication.timeSinceStartup; DetailView.ToolLines = (int)Detail.ReferenceLines; }
             if (!quiet) quiet = QuietBatchWarning();
             SpikeProbe.Tick();
             UploadWatch.Tick();
