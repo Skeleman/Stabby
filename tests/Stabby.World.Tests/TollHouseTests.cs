@@ -47,10 +47,10 @@ public class TollHouseTests
         foreach (var (id, shape) in new[] { ("toll-house", ObjectPart.TollHouse), ("barrier-pole", ObjectPart.BarrierPole) })
             for (int v = 0; v < Structures.Styles; v++)
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
-        PlayReadsTheStoredTolls(pin);
+        PlayReadsTheStoredLists(pin);
     }
 
-    static void PlayReadsTheStoredTolls(TestWorlds.Placed pin)
+    static void PlayReadsTheStoredLists(TestWorlds.Placed pin)
     {
         var w = WorldFile.Read(WorldFile.Write(pin.W), TestWorlds.Biomes, pin.W.Materials);
         (w.Objects, w.Caves) = (pin.W.Objects, pin.W.Caves);
@@ -63,6 +63,7 @@ public class TollHouseTests
         var play = new ObjectField(w, detail, pin.Edits, w.Objects, pin.Sites).Adopt(stored);
         Assert.Same(stored.Tolls, play.TollHouses());
         Assert.Same(stored.Barriers, play.TollBarriers());
+        Assert.Same(stored.OasisPools, play.OasisPools());
         var g = stored.Barriers[0];
         int cx = Math.Min(play.ChunksAcross - 1, (int)(g.X / play.ChunkMeters)), cz = Math.Min(play.ChunksAcross - 1, (int)(g.Z / play.ChunkMeters));
         Assert.Contains(g.Id, play.ChunkOf(cx, cz, g.Def).Select(o => o.Id));

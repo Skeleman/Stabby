@@ -390,6 +390,7 @@ namespace Stabby.Viewer
             {
                 var mat = table != null && i < table.Count ? table[i] : null;
                 var gp = mat?.Ground;
+                if (gp != null && gp.BiomeTone && gp.Coat == SurfaceDetail.Sand && lib.Find(lib.Surface?.ShoreMaterial ?? "") is { Ground: not null } shore) gp = (mat = shore).Ground;
                 if (gp == null) { p[i] = new Vector4(-1, 1, 0.85f, 1); r[i] = new Vector4(0, 0, 0.9f, 0); continue; }
                 float3 rgb = ToLinear(Unpack(mat.Color));
                 int under = gp.Under == null ? 0 : table.FindIndex(u => u.Id == gp.Under) + 1;

@@ -769,6 +769,19 @@ public class ObjectTests
         x = 3; y = 0; z = 10;
         for (int k = 0; k < 40; k++) Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.1f, 0, 1);
         Assert.True(x < 5 - 0.8f - Walk.Radius + 0.15f && y == 0, $"walked to {x:F2},{y:F2}");
+        foreach (float yaw in new[] { 0f, 0.4f, 1.2f, 2.3f, 4f, 5.5f })
+            foreach (float off in new[] { -0.99f, -0.6f, -0.15f, 0.15f, 0.6f, 0.99f })
+            {
+                float ux = MathF.Sin(yaw), uz = MathF.Cos(yaw), reach = 0.8f + Walk.Radius, stride = 0.18f;
+                x = 5 - 3 * ux + off * reach * uz; y = 0; z = 10 - 3 * uz - off * reach * ux;
+                for (int k = 0; k < 60; k++)
+                {
+                    Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, stride * ux, stride * uz, 1);
+                    Assert.True((x - 5) * (x - 5) + (z - 10) * (z - 10) >= reach * reach - 1e-3f && y == 0, $"yaw {yaw} offset {off}: inside the rock at {x:F2},{y:F2},{z:F2}");
+                }
+                float on = (x - 5) * ux + (z - 10) * uz;
+                Assert.True(on > 5.5f, $"yaw {yaw} offset {off}: got only {on:F2} m past the rock");
+            }
         x = 3; y = 0; z = 10;
         for (int k = 0; k < 40; k++) Walk.Step(flat, none, 1, ref x, ref y, ref z, 0.1f, 0, 1);
         Assert.True(x > 6.5f);
