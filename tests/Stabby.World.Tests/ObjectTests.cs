@@ -198,15 +198,19 @@ public class ObjectTests
         Matches(foliage.GetProperty("properties").GetProperty("grass"), fd.GetProperty("grass"));
         Assert.Equal(fd.GetProperty("wind").GetProperty("gustScaleM").GetSingle(), Objects.Foliage.Wind.GustScaleM);
         Assert.Equal(fd.GetProperty("grass").GetProperty("reachPixels").GetSingle(), Objects.Foliage.Grass.ReachPixels);
+        Assert.Equal(fd.GetProperty("grass").GetProperty("tuft").EnumerateArray().Select(v => v.GetSingle()), Objects.Foliage.Grass.Tuft);
+        Assert.Equal(fd.GetProperty("grass").GetProperty("spreadM").GetSingle(), Objects.Foliage.Grass.SpreadM);
         Assert.Equal(100.2f, Objects.Foliage.Grass.ReachAt(Objects.Foliage.Grass.ReachPixels, Detail.ReferencePixelsPerMetre), 1);
         Assert.Equal(data.RootElement.GetProperty("terrain").GetProperty("quadPixels").GetSingle(), Objects.Terrain.QuadPixels);
         Assert.True(Objects.Foliage.Grass.NearPixels > Objects.Foliage.Grass.ReachPixels);
         var bad = new FoliageDef();
         bad.Grass.NearPixels = 5;
+        bad.Grass.Tuft = new[] { 3f, 4f, 4f };
+        bad.Grass.SpreadM = 0.6f;
         bad.Wind.GustScaleM = 0;
         var errors = new List<string>();
         bad.Validate(errors);
-        Assert.Equal(2, errors.Count);
+        Assert.Equal(4, errors.Count);
     }
 
     [Fact]

@@ -59,7 +59,7 @@ namespace Stabby.Game
 
         static readonly int VertsId = Shader.PropertyToID("_Verts"), IndicesId = Shader.PropertyToID("_Indices"), ArgsId = Shader.PropertyToID("_Args"),
             BladesId = Shader.PropertyToID("_Blades"), PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_Eye"),
-            GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), LayoutId = Shader.PropertyToID("_Layout");
+            GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), LayoutId = Shader.PropertyToID("_Layout"), SpanId = Shader.PropertyToID("_GrassSpan"), NearId = Shader.PropertyToID("_GrassNear");
 
         static readonly int[] TextureIds = { Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiome"), Shader.PropertyToID("_StabbyForest"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
         static readonly int[] VectorIds = { Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV") };
@@ -80,7 +80,7 @@ namespace Stabby.Game
         GrassDef grass;
         int kernel, stamp, lastNear = -1;
         Vector4 lastEye, lastLook;
-        int lastMeshes;
+        int lastMeshes, offered;
         bool scattered;
         bool hooked;
         readonly Dictionary<Mesh, MeshBuffers> cache = new Dictionary<Mesh, MeshBuffers>();
@@ -89,7 +89,7 @@ namespace Stabby.Game
         readonly Vector4[] planeVecs = new Vector4[6], coatA = new Vector4[4], coatB = new Vector4[4], biomeColors = new Vector4[Stabby.Viewer.TerrainLook.PaletteMax], tones = new Vector4[Stabby.World.BiomeBorder.CellCodes];
         readonly Vector4[][] ground = { new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround] };
         readonly List<Vector4> arrayTmp = new List<Vector4>(4);
-        readonly uint[] reset = new uint[12], readback = new uint[12];
+        readonly uint[] reset = new uint[16], readback = new uint[16];
         readonly MaterialPropertyBlock[] lodBlocks = new MaterialPropertyBlock[3];
         readonly int[] layout = new int[4];
 
@@ -119,7 +119,7 @@ namespace Stabby.Game
             args = new GraphicsBuffer(GraphicsBuffer.Target.IndirectArguments | GraphicsBuffer.Target.CopyDestination, reset.Length, 4) { name = "Grass args" };
             for (int i = 0; i < LodTris.Length; i++)
             {
-                reset[i * 4] = (uint)(LodTris[i] * 3);
+                reset[i * 4] = (uint)(LodTris[i] * 3 * grass.Tuft[i]);
                 lodBlocks[i] = new MaterialPropertyBlock();
                 lodBlocks[i].SetInteger("_GrassBase", i * grass.MaxBlades);
                 lodBlocks[i].SetInteger("_GrassTris", LodTris[i]);
@@ -129,7 +129,7 @@ namespace Stabby.Game
             material = new Material(shader) { name = "Grass blades" };
             material.SetBuffer(BladesId, blades);
             material.SetInteger("_GrassMax", grass.MaxBlades);
-            material.SetVector("_GrassLook", new Vector4(grass.Bend, grass.TipLight, grass.Translucency, 0));
+            material.SetVector("_GrassLook", new Vector4(grass.Bend, grass.TipLight, grass.Translucency, grass.SpreadM));
             cmd = new CommandBuffer { name = "Grass scatter" };
             pass = new GrassPass();
             live = this;
@@ -207,8 +207,20 @@ namespace Stabby.Game
             cmd.SetComputeVectorParam(scatter, GrassEId, new Vector4(grass.Clump, clumpFullM, clumpZeroM, 1f / grass.ClumpM));
             cmd.SetComputeBufferParam(scatter, kernel, ArgsId, counts);
             cmd.SetComputeBufferParam(scatter, kernel, BladesId, blades);
+            material.SetVector(NearId, new Vector4(nearM, 0.5f * grass.ThinPow, 0, 0));
+            lodBlocks[0].SetVector(SpanId, new Vector4(nearM, lod1M, grass.Tuft[0], grass.Tuft[1]));
+            lodBlocks[1].SetVector(SpanId, new Vector4(lod1M, lod2M, grass.Tuft[1], grass.Tuft[2]));
+            lodBlocks[2].SetVector(SpanId, new Vector4(lod2M, reachM, grass.Tuft[2], grass.Tuft[2]));
+            offered = 0;
             foreach (var mesh in near)
             {
+                var box = mesh.bounds;
+                box.Expand(3.6f * grass.HeightMaxM);
+                if (!GeometryUtility.TestPlanesAABB(planes, box))
+                {
+                    if (cache.TryGetValue(mesh, out var kept)) kept.Seen = stamp;
+                    continue;
+                }
                 var mb = Buffers(mesh);
                 if (mb == null) continue;
                 mb.Seen = stamp;
@@ -218,6 +230,7 @@ namespace Stabby.Game
                 layout[1] = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord3) + 4 | mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord0) + 4 << 16;
                 layout[2] = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord2) | mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord5) << 16;
                 layout[3] = mb.Tris;
+                offered += mb.Tris;
                 cmd.SetComputeIntParams(scatter, LayoutId, layout);
                 cmd.DispatchCompute(scatter, kernel, (mb.Tris + 63) / 64, 1, 1);
             }
@@ -233,8 +246,9 @@ namespace Stabby.Game
         {
             if (live == null || live.counts == null) return "grass: no blades";
             live.counts.GetData(live.readback);
+            var t = live.grass.Tuft;
             uint a = live.readback[1], b = live.readback[5], c = live.readback[9];
-            return $"grass blades {a + b + c} (LOD0 {a}, LOD1 {b}, LOD2 {c}, {live.grass.MaxBlades} slots each)";
+            return $"grass blades {a * t[0] + b * t[1] + c * t[2]} (tufts LOD0 {a}, LOD1 {b}, LOD2 {c}, {live.grass.MaxBlades} slots each), refused {live.readback[12]} {live.readback[13]} {live.readback[14]}, {live.offered} triangles offered";
         }
 
         void CopyArray(int id, Vector4[] into)
