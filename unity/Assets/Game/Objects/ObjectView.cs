@@ -90,7 +90,7 @@ namespace Stabby.Game
     [UpdateInGroup(typeof(PresentationSystemGroup))]
     public partial class ObjectViewSystem : SystemBase
     {
-        public const int Lods = MeshBake.Lods, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 8, ImpCell = 64, ImpAtlas = 4096;
+        public const int Lods = MeshBake.Lods, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 6, ImpAtlas = 4096;
         internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2, SiteLevel = 64;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
@@ -110,6 +110,7 @@ namespace Stabby.Game
             public MeshSpan[] Spans;
             public AABB[] Bounds;
             public Vector4[] Centers;
+            public float[] Pixels;
             public int[] Slots;
             public int SlotCount;
             public PackedPart[] Parts;
@@ -193,6 +194,8 @@ namespace Stabby.Game
         Task<(SurfaceBake.Pixels Pixels, string How)> atlasTask;
         Texture2D atlas;
         RenderTexture impA, impB;
+        int impCols, impCell;
+        float impNeed;
         readonly List<Task<ChunkParts>> chunkTasks = new List<Task<ChunkParts>>();
         NativeArray<bool> collectingChunk;
         NativeArray<float> heldBase, baseReachNative;
@@ -332,8 +335,8 @@ namespace Stabby.Game
             if (foliageMaterial != null) UnityEngine.Object.Destroy(foliageMaterial);
             Owned.Release(atlasTask, leaves => leaves.Pixels.Free());
             if (atlas != null) UnityEngine.Object.Destroy(atlas);
-            if (impA != null) { impA.Release(); UnityEngine.Object.Destroy(impA); }
-            if (impB != null) { impB.Release(); UnityEngine.Object.Destroy(impB); }
+            Drop(impA);
+            Drop(impB);
         }
 
         public const float GlowBase = 0.05f, GlowSpan = 0.2f, GlowPatternStep = 0.22f, IceBase = 0.48f, IceSpan = 0.015f, OwnStone = 0.0125f, OwnStoneKeepHue = 0.019f, OwnStoneRust = 0.022f;
@@ -449,16 +452,16 @@ namespace Stabby.Game
             var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
             if (lib == null) return false;
             var parts = MeshBake.Parts(lib);
-            var impostors = new List<bool>(parts.Count);
+            var impostors = new List<float>(parts.Count);
             foreach (var def in lib.Objects)
             {
                 var kind = lib.KindOf(def);
                 foreach (var part in def.Parts)
-                    for (int v = 0; v < def.Variants; v++) impostors.Add(kind.ImpostorPixels > 0 && ObjectPart.IsFoliage(part.Shape));
+                    for (int v = 0; v < def.Variants; v++) impostors.Add(ObjectPart.IsFoliage(part.Shape) ? kind.ImpostorPixels : 0f);
             }
             meshShapes = parts.ConvertAll(p => p.part.Shape);
             anyFoliage = meshShapes.Exists(ObjectPart.IsFoliage);
-            var set = meshSet = new MeshSet { Spans = new MeshSpan[parts.Count * Stride], Bounds = new AABB[parts.Count], Centers = new Vector4[parts.Count], Slots = new int[parts.Count] };
+            var set = meshSet = new MeshSet { Spans = new MeshSpan[parts.Count * Stride], Bounds = new AABB[parts.Count], Centers = new Vector4[parts.Count], Pixels = new float[parts.Count], Slots = new int[parts.Count] };
             meshTask = Workers.Run("object meshes", () => BuildMeshes(set, parts, impostors));
             if (anyFoliage) atlasTask = Workers.Run("leaf atlas", SurfaceBake.ReadLeaves);
             return true;
@@ -478,14 +481,14 @@ namespace Stabby.Game
 
         static float Halves(float a, float b) => math.asfloat(math.f32tof16(a) | math.f32tof16(b) << 16);
 
-        static Task<MeshSet> BuildBatch(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<bool> impostors, int from, ulong? code) => Workers.Run("object batch", () =>
+        static Task<MeshSet> BuildBatch(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<float> impostors, int from, ulong? code) => Workers.Run("object batch", () =>
         {
             int most = GameWorkers.InFlight(GameStatus.WorldReady, GameWorkers.Count <= 7 ? 0.5f : 1f, 0.25f);
             using var bake = Stabby.Viewer.MapFile.OpenMeshBake(code);
             return Batch(set, MeshBake.Held(bake, parts, most), impostors, from, bake) ?? Batch(set, MeshBake.Held(null, parts, most), impostors, from, null);
         });
 
-        static MeshSet Batch(MeshSet set, PackedPart[] held, List<bool> impostors, int from, MeshBake bake)
+        static MeshSet Batch(MeshSet set, PackedPart[] held, List<float> impostors, int from, MeshBake bake)
         {
             int floats = 0, narrow = 0, wide = 0;
             void Room(int vertices, int uvs, int indices)
@@ -497,7 +500,7 @@ namespace Stabby.Game
             for (int k = 0; k < held.Length; k++)
             {
                 foreach (var l in held[k].Lods) Room(l.Vertices, l.Uvs, l.Indices);
-                if (!impostors[from + k]) continue;
+                if (impostors[from + k] <= 0) continue;
                 var last = held[k].Lods[Lods - 1];
                 Room(4, 2, Quad.Length);
                 Room(last.Vertices + 4, 2, last.Indices + Quad.Length);
@@ -540,7 +543,7 @@ namespace Stabby.Game
             return MemoryMarshal.AsBytes(list.AsArray().AsSpan().Slice(start));
         }
 
-        static async Task<MeshSet> BuildMeshes(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<bool> impostors)
+        static async Task<MeshSet> BuildMeshes(MeshSet set, List<(ObjectPart part, ulong key)> parts, List<float> impostors)
         {
             const int batch = 128;
             int count = parts.Count, batches = (count + batch - 1) / batch, next = 0, most = 1;
@@ -569,7 +572,7 @@ namespace Stabby.Game
                     set.Vertices = built.Vertices; set.Narrow = built.Narrow; set.Wide = built.Wide;
                     int b0 = held.Count;
                     held.AddRange(built.Parts);
-                    for (int k = b0; k < held.Count; k++) if (impostors[k] && set.Spans[k * Stride].Uvs > 0) Impostor(set, k, held[k]);
+                    for (int k = b0; k < held.Count; k++) if (impostors[k] > 0 && set.Spans[k * Stride].Uvs > 0) Impostor(set, k, held[k], impostors[k]);
                     set.Packs.Enqueue(Pack(set, b0 * Stride, held.Count * Stride));
                 }
                 int rebuilt = held.FindAll(p => p.Built).Count;
@@ -605,12 +608,13 @@ namespace Stabby.Game
             s.IndexCount = (s.Wide ? set.Wide.Length : set.Narrow.Length) - s.Index;
         }
 
-        static void Impostor(MeshSet set, int k, PackedPart row)
+        static void Impostor(MeshSet set, int k, PackedPart row, float pixels)
         {
             var c = new Vector3(row.X, row.Y, row.Z);
             float s = 2f * row.Reach * 1.02f;
             int slot = set.SlotCount++;
             set.Slots[k] = slot;
+            set.Pixels[k] = pixels * s;
             var center = new Vector4(c.x, c.y, c.z, s);
             set.Centers[k] = center;
             var b = set.Bounds[k];
@@ -665,16 +669,27 @@ namespace Stabby.Game
             return pack;
         }
 
-        void Bake(CommandBuffer cmd)
+        void SizeImpostors(Camera cam, in DetailView view)
         {
-            int frames = ImpGrid * ImpGrid, cols = (int)math.ceil(math.sqrt(meshSet.SlotCount * frames));
-            int cell = math.min(ImpCell, ImpAtlas / cols), size = cols * cell;
-            CountCells(meshSet.SlotCount, cell);
-            float fill = (cell - 4f) / cell;
+            if (impNeed <= 0) return;
+            float rendered = Detail.RenderedPixels(DetailView.Lines(cam), GraphicsSwitches.RenderScale, view.Quality);
+            int cell = math.min(ImpAtlas / impCols, Detail.ImpostorCell(impNeed, rendered));
+            if (cell != impCell) Bake(cell, rendered);
+        }
+
+        void Bake(int cell, float rendered)
+        {
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            int frames = ImpGrid * ImpGrid, cols = impCols, size = cols * cell;
+            float fill = (cell - (float)Detail.ImpostorGutter) / cell;
+            Drop(impA);
+            Drop(impB);
+            impCell = cell;
             impA = Target(size, "Stabby impostor albedo");
             impB = Target(size, "Stabby impostor normal");
             var depth = new RenderTexture(size, size, 24, RenderTextureFormat.Depth) { name = "Stabby impostor depth" };
             depth.Create();
+            using var cmd = new CommandBuffer { name = "Stabby impostor bake" };
             cmd.SetRenderTarget(new RenderTargetIdentifier[] { impA, impB }, depth.depthBuffer);
             cmd.ClearRenderTarget(true, true, Color.clear);
             cmd.SetGlobalVector("_StabbyBakeGrid", new Vector4(cols, fill, ImpGrid, 0));
@@ -693,11 +708,18 @@ namespace Stabby.Game
             cmd.GenerateMips(impA);
             cmd.GenerateMips(impB);
             Graphics.ExecuteCommandBuffer(cmd);
-            depth.Release();
-            UnityEngine.Object.Destroy(depth);
+            CountBake(cell, rendered, depth, Since(t0));
+            Drop(depth);
             foliageMaterial.SetTexture("_ImpA", impA);
             foliageMaterial.SetTexture("_ImpB", impB);
             foliageMaterial.SetVector("_ImpGrid", new Vector4(cols, fill, ImpGrid, 0));
+        }
+
+        static void Drop(RenderTexture rt)
+        {
+            if (rt == null) return;
+            rt.Release();
+            UnityEngine.Object.Destroy(rt);
         }
 
         static RenderTexture Target(int size, string name)
@@ -773,11 +795,8 @@ namespace Stabby.Game
             {
                 foliageMaterial = new Material(Shader.Find("Stabby/Foliage")) { name = "Stabby foliage", enableInstancing = true };
                 foliageMaterial.SetTexture("_LeafAtlas", atlas);
-                if (meshSet.SlotCount > 0)
-                {
-                    using var cmd = new CommandBuffer { name = "Stabby impostor bake" };
-                    Bake(cmd);
-                }
+                impCols = (int)math.ceil(math.sqrt(meshSet.SlotCount * ImpGrid * ImpGrid));
+                for (int k = 0; k < meshSet.Slots.Length; k++) if (meshSet.Slots[k] >= 0) impNeed = math.max(impNeed, meshSet.Pixels[k]);
                 foliageMaterialId = graphics.RegisterMaterial(foliageMaterial);
                 castFoliagePrefab = Prefab(ShadowCastingMode.On, foliageMaterialId, true);
                 flatFoliagePrefab = Prefab(ShadowCastingMode.Off, foliageMaterialId, true);
@@ -824,14 +843,21 @@ namespace Stabby.Game
             finally { ListPool.Return(placed); }
         }
 
-        static int impSlots, impShrunk, impPixels;
+        static int impSlots, impCapped, impPixels, impBakes;
+        static long impBytes, impDepth;
+        static float impMs;
 
         [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
-        static void CountCells(int slots, int cell)
+        void CountBake(int cell, float rendered, RenderTexture depth, float ms)
         {
-            impSlots = slots;
-            impShrunk = cell < ImpCell ? slots : 0;
+            impSlots = meshSet.SlotCount;
             impPixels = cell;
+            impCapped = 0;
+            for (int k = 0; k < meshSet.Slots.Length; k++) if (meshSet.Slots[k] >= 0 && Detail.ImpostorCell(meshSet.Pixels[k], rendered) > cell) impCapped++;
+            impBytes = UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(impA) + UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(impB);
+            impDepth = UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(depth);
+            impBakes++;
+            impMs = ms;
         }
 
         static int roadsLooked, roadsSkipped, roadsCoded;
@@ -1508,10 +1534,11 @@ namespace Stabby.Game
             libShared = lib;
             LastMs = Since(t0);
             if (GameStatus.TerrainBuilt && !GameStatus.AfterTool) worstUpdate = math.max(worstUpdate, LastMs);
+            SizeImpostors(cam, view);
             if (!GameStatus.Live.ContainsKey("~objects view")) GameStatus.Live["~objects view"] = Status;
         }
 
-        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road; impostors {impSlots}, {impShrunk} of them shrunk from {ImpCell} to {impPixels} px a cell";
+        string Status() => $"objects: {liveEntities} entities, {instances?.Live ?? 0} instances in {spawned.Count()} tiles, {meshes.Length} meshes; chunks {chunksHeld} held (peak {peakChunks}), {chunksLoaded} loaded, {chunksUnloaded} unloaded; parts {partsHeld} held (peak {peakParts}) in {objectsHeld} objects, {PartBytes / (1024 * 1024)} MB, {recollects} re-collects, slowest first collect {firstMaxMs:F0} ms, slowest re-collect {recollectMaxMs:F0} ms, worst wait for parts in view {partsWaitMax:F0} ms; worst view update after terrain built {worstUpdate:F1} ms; road codes {roadsLooked} looked up, {roadsSkipped} skipped, {roadsCoded} on a road; impostors {impSlots} with {ImpGrid * ImpGrid} views of {impPixels} px each, {impCapped} of them capped by the {ImpAtlas} px atlas, {impBytes / 1048576f:F1} MB and {impDepth / 1048576f:F1} MB of depth while baking, {impBakes} bakes, last {impMs:F1} ms";
     }
 
     [BurstCompile]
