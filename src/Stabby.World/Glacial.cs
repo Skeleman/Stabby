@@ -60,9 +60,13 @@ namespace Stabby.World
                 }
             }
             if (s.Moraines.Count == 0) return;
+            Fallbacks.Enter("glacial breach");
             for (int pass = 0; pass < BreachPasses && Breach(c, sea, h, climate, s.Moraines); pass++) { }
+            Fallbacks.Leave("glacial breach");
             foreach (var m in s.Moraines) Dig(c, sea, h, m);
+            Fallbacks.Enter("glacial breach");
             for (int pass = 0; pass < BreachPasses && Breach(c, sea, h, climate, s.Moraines); pass++) { }
+            Fallbacks.Leave("glacial breach");
         }
 
         static bool Breach(WorldConfig c, bool[] sea, float[] h, ClimateField climate, List<MoraineSketch> moraines)
