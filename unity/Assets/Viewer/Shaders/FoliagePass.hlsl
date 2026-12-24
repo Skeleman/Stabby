@@ -116,8 +116,8 @@ half4 frag(Varyings i) : SV_Target
         float moss = 0;
         [branch] if (above < 2.6 && _StabbyFoliageMossOff <= 0)
         {
-            float3 sideN = normalize(float3(n.x, 0, n.z) + 1e-4), ld = normalize(float3(l.direction.x, 0, l.direction.z) + 1e-4);
-            float shadeSide = 0.5 - 0.5 * dot(sideN, ld);
+            float3 sideN = normalize(float3(n.x, 0, n.z) + 1e-4);
+            float shadeSide = 0.5 - 0.5 * dot(sideN.xz, normalize(NoonSun.xz));
             float4 mn = OrgRP3(wp, OrgF(0), 0, 0), mf = OrgRP3(wp, OrgF(1), 17.3, 1);
             float reach = lerp(0.25, 1.6, shadeSide) + 0.45 * mn.x;
             moss = saturate((reach - above) * 3 + 0.5 * mf.x) * smoothstep(0.15, 0.6, shadeSide + 0.35 * mn.x) * (spruce ? 0.8 : lerp(1.3, 0.7, saturate(tone)));
