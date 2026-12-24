@@ -59,8 +59,10 @@ public class CameraBoomTests(ITestOutputHelper output)
         var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2, W = 4, H = 2, Ax = 46, Ay = 20, Az = 40, Bx = 54, By = 20, Bz = 40 };
         var tor = new EditArray { Items = new[] { slab } };
         b = Clear(default(NoColumns), tor, 50, 20, 24, 0, 0, 1);
-        Assert.InRange(slab.TorGap(50, 20, 24 + b), 0.55f, 0.65f);
-        Assert.Equal(0f, Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, 1));
+        Assert.InRange(slab.TorGap(50, 20, 24 + b), 0.15f, 0.25f);
+        b = Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, 1);
+        Assert.InRange(slab.TorGap(50, 20, 33.7f + b), 0.15f, 0.2f);
+        Assert.Equal(Clear(default(NoColumns), new EditArray { Items = [] }, 50, 20, 33.7f, 0, 0, -1), Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, -1));
     }
 
     [Fact]

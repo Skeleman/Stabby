@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f, BodySlack = 0.1f;
+        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f, TorNear = 0.16f, BodySlack = 0.1f;
 
         struct Slopes
         {
@@ -64,10 +64,10 @@ namespace Stabby.World
                         slope.U = u;
                     }
                     else col.Slope = slope.Near + (slope.Far - slope.Near) * (u - slope.U) / (1f - slope.U);
-                    return Math.Min(-Walk.Density(e, col, y), TorGap(e, x, y, z, 2f * margin)) - margin;
+                    return Math.Min(-Walk.Density(e, col, y) - margin, TorGap(e, x, y, z, margin) - TorNear);
                 }
             }
-            return Math.Min(y - g.HeightAt(x, z), TorGap(e, x, y, z, 2f * margin)) - margin;
+            return Math.Min(y - g.HeightAt(x, z) - margin, TorGap(e, x, y, z, margin) - TorNear);
         }
 
         static float TorGap<TE>(TE e, float x, float y, float z, float reach) where TE : struct, IEditList
