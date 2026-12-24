@@ -6,20 +6,14 @@
 #include "Assets/Viewer/Shaders/LocalLights.hlsl"
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
+#include "Assets/Viewer/Shaders/Organic.hlsl"
 
 struct Blade { float4 p0; uint4 q; };
 StructuredBuffer<Blade> _Blades;
 uint _GrassMax, _GrassBase, _GrassTris;
 float4 _GrassLook, _GrassSpan, _GrassNear;
 
-float4 TuftRand(uint seed, uint i)
-{
-    uint h = seed ^ (i * 0x9e3779b9u + 0x7f4a7c15u);
-    h ^= h >> 16; h *= 0x7feb352du;
-    h ^= h >> 15; h *= 0x846ca68bu;
-    h ^= h >> 16;
-    return float4(h & 255u, (h >> 8) & 255u, (h >> 16) & 255u, h >> 24) * (1.0 / 255);
-}
+float4 Bytes01(uint h) { return float4(h & 255u, (h >> 8) & 255u, (h >> 16) & 255u, h >> 24) * (1.0 / 255); }
 
 struct Varyings { float4 positionCS : SV_POSITION; float4 color : COLOR; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; float4 look : TEXCOORD2; float4 tint : TEXCOORD3; };
 
@@ -37,12 +31,12 @@ Varyings vert(uint vid : SV_VertexID, uint iid : SV_InstanceID)
     else if ((tri & 1) == 0) { level = corner == 2 ? q + 1 : q; side = corner == 1 ? 1 : -1; }
     else { level = corner == 1 ? q : q + 1; side = corner == 0 ? -1 : 1; }
     bool head = bi == 0 && ((b.q.z >> 30) & 1);
-    float4 r = TuftRand(b.q.x, bi), r2 = TuftRand(b.q.x, bi + 16);
+    float4 r = Bytes01(OrgHashU(uint3(b.q.x, bi, 0))), r2 = Bytes01(OrgHashU(uint3(b.q.x, bi, 1)));
     float camD = distance(b.p0.xyz, _WorldSpaceCameraPos);
     float held = saturate(lerp(_GrassSpan.z, _GrassSpan.w, saturate((camD - _GrassSpan.x) / (_GrassSpan.y - _GrassSpan.x))) - bi);
     float tl = level / (float)(segs + 1), h = b.p0.w * held * lerp(1.1, 0.6, r.x * saturate(bi));
     float t = head ? (tl <= 0.5 ? tl * 1.44 : 0.72 + (tl - 0.5) * 0.56) : tl;
-    float angle = ((b.q.x & 0xffff) * (1.0 / 65535) + (r.y - 0.5) * 0.6) * 6.2831853, seed = frac((b.q.x >> 16) * (1.0 / 65535) + r2.x);
+    float angle = ((b.q.x & 0xffff) * (1.0 / 65535) + (r.y - 0.5) * 0.6) * 6.2831853, tuft = (b.q.x >> 16) * (1.0 / 65535), seed = r2.x;
     float bw = f16tof32(b.q.y) * lerp(0.75, 1.2, r.z), shade = ((b.q.y >> 16) & 0xff) * (1.0 / 255), fade = (b.q.y >> 24) * (1.0 / 255);
     float3 root = float3(b.q.z & 1023, (b.q.z >> 10) & 1023, (b.q.z >> 20) & 1023) * (1.0 / 1023);
     root *= root * (1 + 0.14 * (r2.y - 0.5));
@@ -51,7 +45,7 @@ Varyings vert(uint vid : SV_VertexID, uint iid : SV_InstanceID)
     dry *= lerp(1, 0.4, r2.w);
     float2 nxz = float2((b.q.w >> 16) & 0xff, b.q.w >> 24) * (2.0 / 255) - 1;
     float3 gn = float3(nxz.x, sqrt(saturate(1 - dot(nxz, nxz))), nxz.y);
-    float2 ring; sincos((bi * 0.382 + r2.x * 0.3 + seed) * 6.2831853, ring.x, ring.y);
+    float2 ring; sincos((bi * 0.382 + r2.x * 0.3 + tuft) * 6.2831853, ring.x, ring.y);
     ring *= min(_GrassLook.w * pow(max(camD / _GrassNear.x, 1), _GrassNear.y), 0.5 * b.p0.w) * sqrt((bi + 0.5 * r2.y) / _GrassSpan.z);
     float3 foot = b.p0.xyz + float3(ring.x, -dot(gn.xz, ring) / max(gn.y, 0.3), ring.y);
     float2 face = float2(cos(angle), sin(angle)), across = float2(-face.y, face.x);
