@@ -109,6 +109,10 @@ public class ShedTests
                 if (a[k].Def != b[k].Def || a[k].X != b[k].X || a[k].Z != b[k].Z || a[k].Y != b[k].Y) { bad.Add($"chunk {id} object {k} differs after shedding"); break; }
         }
         Assert.True(bad.Count == 0, string.Join("\n", bad.Take(10)));
+        int most = ids.OrderByDescending(id => before[id].Length).First();
+        var fine = full.ChunkWithFine(most % across, most / across);
+        Assert.True(fine.Length > before[most].Length, "no fine objects in the fullest chunk");
+        Assert.Equal(fine, shed.ChunkWithFine(most % across, most / across));
     }
 
     static void ShedWithoutCoastCacheTransformsOnce(TestWorlds.Placed p)

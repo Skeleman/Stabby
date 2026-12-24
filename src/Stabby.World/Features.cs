@@ -1756,6 +1756,7 @@ namespace Stabby.World
             float reach = ObjectField.PadFall(detail, cm, ref plot, capM, bank, stepM);
             if (reach > capM || (bank > 0f && !PadFree(w, plot, existing))) return false;
             plot.H = reach + FeatureEdit.PadSlackM;
+            if (into == null) return true;
             plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM;
             if (plot.PadCuts != 0)
             {

@@ -65,10 +65,8 @@ namespace Stabby.World
             int cells = n * n;
             Rock = new byte[cells]; SoilM = new float[cells]; Fertility = new float[cells];
             var mass = RockMass.Of(w);
-            var hy = w.Water;
             var dry = new bool[cells];
-            for (int i = 0; i < cells; i++)
-                dry[i] = !(w.Sea[i] || (hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
+            for (int i = 0; i < cells; i++) dry[i] = Dry(w, i);
             toWater = WorldSketch.CoastDistance(n, dry);
             toSea = w.SeaCells();
             Workers.For(0, n, y =>
@@ -83,8 +81,7 @@ namespace Stabby.World
                     float rain = w.Climate?.PrecipitationMm != null ? w.Climate.PrecipitationMm[i] : 600f;
                     float temp = w.Climate?.TemperatureC != null ? w.Climate.TemperatureC[i] : 10f;
                     float flood = Flood(i, t);
-                    float soil = w.Loose != null ? Math.Min(MaxSoilM, Regolith.Depth(w.Loose[i])) : 0f;
-                    soil *= EruptionLayers.Settled(w, x * cm, y * cm);
+                    float soil = DrySoilM(w, i);
                     float moist = Grid.Smoothstep(150f, 700f, rain) * (1f - 0.35f * Grid.Smoothstep(2000f, 3500f, rain));
                     float warm = Grid.Smoothstep(-4f, 14f, temp);
                     SoilM[i] = soil;
@@ -100,11 +97,30 @@ namespace Stabby.World
             return (float)Math.Sqrt(Math.Max(0f, s * s - 1f));
         }
 
-        int Cell(float xm, float zm) => Math.Max(0, Math.Min(n - 1, (int)(zm / cm))) * n + Math.Max(0, Math.Min(n - 1, (int)(xm / cm)));
+        int Cell(float xm, float zm) => Cell(n, cm, xm, zm);
+
+        static int Cell(int n, float cm, float xm, float zm) => Math.Max(0, Math.Min(n - 1, (int)(zm / cm))) * n + Math.Max(0, Math.Min(n - 1, (int)(xm / cm)));
 
         public RockKind RockAt(float xm, float zm) => (RockKind)Rock[Cell(xm, zm)];
 
-        public float SoilAt(float xm, float zm) => SoilM[Cell(xm, zm)];
+        static bool Dry(GeneratedWorld w, int i)
+        {
+            var hy = w.Water;
+            return !(w.Sea[i] || (hy?.RiverCells != null && hy.River(i)) || (hy?.LakeCells != null && hy.Lake(i) >= 0));
+        }
+
+        static float DrySoilM(GeneratedWorld w, int i)
+        {
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters, soil = w.Loose != null ? Math.Min(MaxSoilM, Regolith.Depth(w.Loose[i])) : 0f;
+            return soil * EruptionLayers.Settled(w, i % n * cm, i / n * cm);
+        }
+
+        public static float SoilAt(GeneratedWorld w, float xm, float zm)
+        {
+            int i = Cell(w.Config.Size, w.Config.CellMeters, xm, zm);
+            return Dry(w, i) ? DrySoilM(w, i) : 0f;
+        }
 
         public float FertilityAt(float xm, float zm) => Fertility[Cell(xm, zm)];
 
