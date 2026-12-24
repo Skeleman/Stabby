@@ -142,13 +142,13 @@ int LedgerRun()
 int CreaturesRun()
 {
     int bad = 0;
-    foreach (string map in Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", "2048")}.stabbymap").Split(','))
+    foreach (string map in Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", WorldConfig.GameSize.ToString(CultureInfo.InvariantCulture))}.stabbymap").Split(','))
         bad += CreatureCost.Run(map, biomes, materials, objects, caves, creatures, Console.WriteLine);
     return bad;
 }
 
 int TownMapRun() =>
-    TownMap.Run(Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", "2048")}.stabbymap"), Opt("out", Path.Combine("out", "shots", "town-streets")), float.Parse(Opt("degrees", "12"), CultureInfo.InvariantCulture), biomes, materials, objects, caves, Console.WriteLine);
+    TownMap.Run(Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", WorldConfig.GameSize.ToString(CultureInfo.InvariantCulture))}.stabbymap"), Opt("out", Path.Combine("out", "shots", "town-streets")), float.Parse(Opt("degrees", "12"), CultureInfo.InvariantCulture), biomes, materials, objects, caves, Console.WriteLine);
 
 int GeologyRun()
 {
@@ -163,7 +163,7 @@ int GeologyRun()
 int SectionsRun()
 {
     ulong seed = ulong.Parse(Opt("seed", "16"), CultureInfo.InvariantCulture);
-    var sizes = Opt("sizes", $"512,1024,{WorldConfig.GameSize}").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+    var sizes = Opt("sizes", "512,1024,2048").Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
     var dir = Opt("out", Path.Combine("out", "sections", $"seed{seed}"));
     Directory.CreateDirectory(dir);
     var worlds = new GeneratedWorld[sizes.Length];

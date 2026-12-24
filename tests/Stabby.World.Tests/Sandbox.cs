@@ -144,11 +144,11 @@ sealed class Sandbox
 
     static float Mound(float x, float z) => 160f * (1f - Grid.Smoothstep(60f, 175f, MathF.Sqrt(x * x + z * z)));
 
-    public static Sandbox Mounds(string? caveClass = null, ulong seed = 1, string biome = "temperate-forest", float rainMm = 2500f, float seaTempC = 9f, float obsidianChance = 0f)
+    public static Sandbox Mounds(string? caveClass = null, ulong seed = 1, string biome = "temperate-forest", float rainMm = 2500f, float seaTempC = 9f, float obsidianChance = 0f, float cellMeters = CellMeters)
     {
         var lib = EveryCave(caveClass);
         if (obsidianChance > 0f) lib.ObsidianChance = obsidianChance;
-        return Ground((x, z) => BaseM + Mound(Off(x), Off(z)), biome, rainMm: rainMm, spanM: MoundSpanM, seed: seed, seaTempC: seaTempC, caves: lib);
+        return Ground((x, z) => BaseM + Mound(Off(x), Off(z)), biome, rainMm: rainMm, spanM: MoundSpanM, cellMeters: cellMeters, seed: seed, seaTempC: seaTempC, caves: lib);
     }
 
     public static Sandbox Inlet(ulong seed, float cellMeters)
