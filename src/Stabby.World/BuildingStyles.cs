@@ -138,6 +138,17 @@ namespace Stabby.World
 
         static int StyleWall(int style) => style == StyleAlpine ? Timber : style == StyleAdobe ? Adobe : style == StyleStilt ? Plank : style == StyleTropical ? Thatch : Plaster;
 
+        static readonly int[] RoofingMat = { Thatch, Thatch, Plank, Stone, Adobe };
+
+        public static int[] StyleKit(int style)
+        {
+            var kit = new System.Collections.Generic.List<int>();
+            void Add(int m) { if (!kit.Contains(m)) kit.Add(m); }
+            Add(Stone); Add(Timber); Add(Plank); Add(StyleWall(style)); Add(StyleRoofMat(style, false)); Add(StyleRoofMat(style, true));
+            foreach (string roofing in StyleKits[style][KitRoofing]) Add(RoofingMat[System.Array.IndexOf(KitOptionNames[KitRoofing], roofing)]);
+            return kit.ToArray();
+        }
+
         static float StyleLift(int style, int role) => style == StyleStilt ? 1.3f : role == Granary ? 0.8f : style == StyleTropical ? 0.6f : 0;
 
         static float StylePitch(int style) => style == StyleAlpine ? 0.6f : style == StyleStilt ? 1.35f : 1;
@@ -221,7 +232,9 @@ namespace Stabby.World
             }
         }
 
-        static int StyleRoofMat(int style, ulong key) => style == StyleAlpine ? Plank : style == StyleTemperate ? ((Rng.Mix(key) & 1) == 0 ? Thatch : Plank) : Thatch;
+        static int StyleRoofMat(int style, bool second) => style == StyleAlpine || style == StyleTemperate && second ? Plank : Thatch;
+
+        static int StyleRoofMat(int style, ulong key) => StyleRoofMat(style, (Rng.Mix(key) & 1) != 0);
 
         static void StyleRoof(StructureLayout l, ulong key, in Frame f, int style, float hx, float hz, float rr, float y0, float y1, float verge, int nf, float sc, bool gables, float plate = Plate)
         {
@@ -428,7 +441,7 @@ namespace Stabby.World
 
             int pm = -1;
             bool ph = false;
-            if (kit != null) { if (kit[KitRoof] != 2 && kit[KitRoofing] != 0) { pm = kit[KitRoofing] == 1 ? Thatch : kit[KitRoofing] == 2 ? Plank : Stone; ph = kit[KitRoof] == 1; } }
+            if (kit != null) { if (kit[KitRoof] != 2 && kit[KitRoofing] != 0) { pm = RoofingMat[kit[KitRoofing]]; ph = kit[KitRoof] == 1; } }
             else if (style != StyleAdobe && !(style == StyleTemperate && roofStyle == 0)) { pm = StyleRoofMat(style, key); ph = style == StyleTropical; }
             float pt = Plate + 0.02f - dy - (pm < 0 ? 0 : RoofDepth(pm));
             float tx = pm >= 0 && ph ? hx + 0.15f - Under(hx + 0.15f, pt, hx, rr) : 0, cx = pm >= 0 ? hz + 0.14f - Under(hz + 0.14f, pt, hr, rr) : 0;
@@ -480,7 +493,7 @@ namespace Stabby.World
                 bool hip = kit[KitRoof] == 1;
                 if (kit[KitRoof] == 2) FlatRoof(l, key, fr, hx, hr, sc);
                 else if (rf == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
-                else Pitched(l, key, fr, hx, hr, rr, y0, y1, verge, nf, rf == 1 ? Thatch : rf == 2 ? Plank : Stone, hip);
+                else Pitched(l, key, fr, hx, hr, rr, y0, y1, verge, nf, RoofingMat[rf], hip);
                 if (kit[KitRoof] == 0) Gables(l, key, fr, hx, hr, rr, sc);
                 if (style == StyleAlpine) RoofStones(l, key, fr, hx, hr, rr);
             }
