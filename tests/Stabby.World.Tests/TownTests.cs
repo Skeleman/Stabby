@@ -17,6 +17,8 @@ public class TownTests
 
     static IEnumerable<(ObjectField field, TownPlan p)> Towns(params Mini[] worlds) => Mini.Each(worlds).SelectMany(w => w.Place.Field.TownPlans().Select(p => (w.Place.Field, p)));
 
+    static bool Civic(TestWorlds.Placed at, int role) => at.Field.TownPlans().Any(p => p.Members.Where(m => Objects.Objects[m.Def].Parts[0].Shape == ObjectPart.TownBuilding).Select(m => m.Variant / Structures.Styles).ToList() is var roles && roles.Count >= 2 && roles.Contains(role));
+
     [Fact]
     public void TownsPlaceTheirSitesAndPassTheCheck()
     {
@@ -204,7 +206,7 @@ public class TownTests
     [Fact]
     public void DistrictsFollowTheLand()
     {
-        var at = Mini.Fords.At(7);
+        var at = Mini.Fords.With("a shrine and a market in towns of two civic buildings", q => Civic(q, Structures.Shrine) && Civic(q, Structures.Market));
         var field = at.Field;
         int shrines = 0, markets = 0;
         foreach (var p in field.TownPlans())
