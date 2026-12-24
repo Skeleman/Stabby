@@ -21,14 +21,18 @@ namespace Stabby.Viewer
 
         public static string MeshBakePath => Baked(MeshBake.FileName);
 
-        public static ulong? MeshCodeKey()
+        static List<(string, byte[])> WorldSources()
         {
             var dir = Source("Stabby.World");
             if (!Directory.Exists(dir)) return null;
             var files = new List<(string, byte[])>();
             foreach (var f in Directory.GetFiles(dir, "*.cs")) files.Add((Path.GetFileName(f), File.ReadAllBytes(f)));
-            return MeshBake.CodeKey(files);
+            return files;
         }
+
+        public static ulong? MeshCodeKey() => WorldSources() is { } files ? MeshBake.CodeKey(files) : (ulong?)null;
+
+        public static ulong? ViewKey() => WorldSources() is { } files ? ViewBake.KeyOf(ContentFiles.BakeKey(), files) : (ulong?)null;
 
         public static MeshBake LoadMeshBake(ulong? code)
         {
@@ -53,8 +57,10 @@ namespace Stabby.Viewer
             catch (Exception e) when (e is IOException || e is FormatException || e is UnauthorizedAccessException) { return false; }
         }
 
+        public static bool ReadOrComputeTextures(IReadOnlyList<SurfaceTexture> all, Func<int, PixelSpan> into) => SurfaceTextures.Held(LoadTextures(all, into), all, into);
+
         public static void SaveTextures(IReadOnlyList<SurfaceTexture> all, Func<int, PixelSpan> pixels) =>
-            Save(Baked(SurfaceTextures.FileName), "ground textures", s => SurfaceTextures.Write(s, TextureCodeKey() ?? 0, MaterialsKey(), all, pixels));
+            Save(Baked(SurfaceTextures.FileName), "texture bake", s => SurfaceTextures.Write(s, TextureCodeKey() ?? 0, MaterialsKey(), all, pixels));
 
         static void Save(string path, string what, Action<Stream> write)
         {

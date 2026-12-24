@@ -1,25 +1,34 @@
 using System;
-using Stabby.World;
-using UnityEngine;
 
-namespace Stabby.Game
+namespace Stabby.World
 {
+    public static class LeafCells
+    {
+        public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5;
+    }
+
     public static class LeafAtlas
     {
-        public const int Size = 2048, Cell = Size / ObjectFoliage.CellsAcross;
-        public const float ShadeRange = 1.5f;
-
-        public sealed class Pixels
-        {
-            public Color32[][] Mips;
-        }
+        public const int Size = 2048;
+        const float ShadeRange = 1.5f;
 
         sealed class Canvas
         {
-            public readonly float[] Shade = new float[Size * Size], Hue = new float[Size * Size], Twig = new float[Size * Size], Alpha = new float[Size * Size];
+            public readonly int Side, Cell;
+            public readonly float[] Shade, Hue, Twig, Alpha;
             public int Ox, Oy;
             public uint Seed;
             public float Petal;
+
+            public Canvas(int side)
+            {
+                Side = side;
+                Cell = side / LeafCells.Across;
+                Shade = new float[side * side];
+                Hue = new float[side * side];
+                Twig = new float[side * side];
+                Alpha = new float[side * side];
+            }
 
             public void Stroke(float x0, float y0, float x1, float y1, float r0, float r1, float shade)
             {
@@ -56,12 +65,12 @@ namespace Stabby.Game
                     float t = px * -fy + py * fx;
                     if (s < -0.02f || s > 1.02f) return;
                     float sc = Math.Max(0, Math.Min(1, s));
-                    float w = halfWidth * (float)Math.Pow(Math.Max(0, Math.Sin(Math.PI * Math.Pow(sc, skew))), round);
+                    float w = halfWidth * (float)FMath.Pow(Math.Max(0, Math.Sin(Math.PI * FMath.Pow(sc, skew))), round);
                     if (serrate > 0) w *= 1f - serrate * Math.Abs((float)Math.Sin(sc * 38f));
                     if (lobes > 0)
                     {
                         float ph = (float)Math.PI * (lobes * sc + (t > 0 ? 0.5f : 0f) + 0.25f);
-                        float sinus = (float)Math.Pow(Math.Abs(Math.Cos(ph)), 5);
+                        float sinus = (float)FMath.Pow(Math.Abs(Math.Cos(ph)), 5);
                         w *= 1f - lobeDepth * sinus * Math.Min(1, sc * 5f) * Math.Min(1, (1 - sc) * 4f);
                     }
                     float edge = Math.Abs(t) - w;
@@ -69,13 +78,13 @@ namespace Stabby.Game
                     float c = Coverage(Math.Max(edge, ends));
                     if (c <= 0) return;
                     float across = Math.Abs(t) / Math.Max(w, 1e-5f);
-                    float rib = (float)Math.Exp(-across * across * 90f);
+                    float rib = (float)FMath.Exp(-across * across * 90f);
                     float lateral = 0;
                     if (veins > 0)
                     {
                         float ph = sc * 9f - across * 2.2f;
                         float f = ph - (float)Math.Floor(ph);
-                        lateral = (float)Math.Exp(-(f - 0.5f) * (f - 0.5f) * 140f) * (1 - across) * veins;
+                        lateral = (float)FMath.Exp(-(f - 0.5f) * (f - 0.5f) * 140f) * (1 - across) * veins;
                     }
                     float grain = Noise.Gradient(seed, x * 90f, y * 90f) * 0.08f + Noise.Gradient(seed ^ 0x9E37u, x * 260f, y * 260f) * 0.05f;
                     float rim = 0.82f + 0.18f * Math.Min(1, (1 - across) * 4f);
@@ -85,7 +94,7 @@ namespace Stabby.Game
                 });
             }
 
-            static float Coverage(float edgeCells) => Math.Max(0, Math.Min(1, 0.5f - edgeCells * Cell));
+            float Coverage(float edgeCells) => Math.Max(0, Math.Min(1, 0.5f - edgeCells * Cell));
 
             void Put(int i, float c, float shade, float hue, float twig)
             {
@@ -102,27 +111,27 @@ namespace Stabby.Game
                 int ix1 = Math.Min(Cell - 1, (int)(x1 * Cell) + 1), iy1 = Math.Min(Cell - 1, (int)(y1 * Cell) + 1);
                 for (int y = iy0; y <= iy1; y++)
                     for (int x = ix0; x <= ix1; x++)
-                        paint((x + 0.5f) / Cell, (y + 0.5f) / Cell, (Oy + y) * Size + Ox + x);
+                        paint((x + 0.5f) / Cell, (y + 0.5f) / Cell, (Oy + y) * Side + Ox + x);
             }
         }
 
-        public static Pixels Build()
+        public static void Fill(int size, Span<uint> pixels)
         {
-            var cv = new Canvas();
-            for (int cell = 0; cell < ObjectFoliage.CellsAcross * ObjectFoliage.CellsAcross; cell++)
+            var cv = new Canvas(size);
+            for (int cell = 0; cell < LeafCells.Across * LeafCells.Across; cell++)
             {
-                cv.Ox = (cell % ObjectFoliage.CellsAcross) * Cell;
-                cv.Oy = (cell / ObjectFoliage.CellsAcross) * Cell;
+                cv.Ox = (cell % LeafCells.Across) * cv.Cell;
+                cv.Oy = (cell / LeafCells.Across) * cv.Cell;
                 cv.Seed = (uint)(cell * 977 + 13);
                 var rng = new Rng(Rng.Mix(0xA7F00D5EEDUL + (ulong)cell));
-                if (cell == ObjectFoliage.BroadLeaves) Broad(cv, ref rng);
-                else if (cell == ObjectFoliage.Needles) Needles(cv, ref rng);
-                else if (cell == ObjectFoliage.ShrubLeaves) Shrub(cv, ref rng);
-                else if (cell == ObjectFoliage.Reeds) Reeds(cv, ref rng);
-                else if (cell == ObjectFoliage.Fronds) Frond(cv, ref rng);
-                else if (cell == ObjectFoliage.Blooms) Blooms(cv, ref rng);
+                if (cell == LeafCells.BroadLeaves) Broad(cv, ref rng);
+                else if (cell == LeafCells.Needles) Needles(cv, ref rng);
+                else if (cell == LeafCells.ShrubLeaves) Shrub(cv, ref rng);
+                else if (cell == LeafCells.Reeds) Reeds(cv, ref rng);
+                else if (cell == LeafCells.Fronds) Frond(cv, ref rng);
+                else if (cell == LeafCells.Blooms) Blooms(cv, ref rng);
             }
-            return new Pixels { Mips = Mips(cv) };
+            Mips(cv, pixels);
         }
 
         static void Twig(Canvas cv, ref Rng rng, float x0, float y0, float x1, float y1, float bow, float r0, float r1, int pieces, float[] xs, float[] ys)
@@ -290,7 +299,7 @@ namespace Stabby.Game
             for (int p = 0; p < pairs; p++)
             {
                 float s = 0.05f + 0.9f * p / (pairs - 1f);
-                float len = 0.44f * (float)Math.Pow(Math.Sin(Math.PI * Math.Pow(s, 0.75f)), 0.7f) * rng.Range(0.92f, 1.04f) + 0.02f;
+                float len = 0.44f * (float)FMath.Pow(Math.Sin(Math.PI * FMath.Pow(s, 0.75f)), 0.7f) * rng.Range(0.92f, 1.04f) + 0.02f;
                 float ang = 1.22f - 0.4f * s;
                 float hue = 0.47f + 0.08f * s + rng.Range(-0.03f, 0.03f);
                 for (int side = -1; side <= 1; side += 2)
@@ -368,14 +377,13 @@ namespace Stabby.Game
             return rng.NextFloat() < 0.07f ? rng.Range(0.75f, 0.9f) : h;
         }
 
-        static Color32[][] Mips(Canvas cv)
+        static void Mips(Canvas cv, Span<uint> pixels)
         {
             int levels = 1;
-            for (int s = Size; s > 1; s >>= 1) levels++;
-            var mips = new Color32[levels][];
-            int n = Size;
+            for (int s = cv.Side; s > 1; s >>= 1) levels++;
+            int n = cv.Side;
             float[] r = cv.Shade, g = cv.Hue, b = cv.Twig, a = cv.Alpha;
-            var target = new float[ObjectFoliage.CellsAcross * ObjectFoliage.CellsAcross];
+            var target = new float[LeafCells.Across * LeafCells.Across];
             for (int level = 0; level < levels; level++)
             {
                 if (level > 0)
@@ -396,8 +404,9 @@ namespace Stabby.Game
                         }
                     n = m;
                 }
-                var px = new Color32[n * n];
-                int across = ObjectFoliage.CellsAcross, cellN = Math.Max(1, n / across);
+                var px = pixels.Slice(0, n * n);
+                pixels = pixels.Slice(n * n);
+                int across = LeafCells.Across, cellN = Math.Max(1, n / across);
                 for (int c = 0; c < across * across; c++)
                 {
                     int ox = (c % across) * cellN, oy = (c / across) * cellN;
@@ -418,13 +427,11 @@ namespace Stabby.Game
                         for (int x = ox; x < ox + cellN; x++)
                         {
                             int i = y * n + x;
-                            px[i] = new Color32(Byte(r[i] / ShadeRange), Byte(g[i]), Byte(b[i]), Byte(a[i] * scale));
+                            px[i] = Byte(r[i] / ShadeRange) | Byte(g[i]) << 8 | Byte(b[i]) << 16 | Byte(a[i] * scale) << 24;
                         }
                     if (n < across) break;
                 }
-                mips[level] = px;
             }
-            return mips;
         }
 
         static float Covered(float[] a, int n, int ox, int oy, int cellN, float scale)
@@ -436,17 +443,6 @@ namespace Stabby.Game
             return count / (float)(cellN * cellN);
         }
 
-        static byte Byte(float v) => (byte)Math.Max(0, Math.Min(255, (int)(v * 255f + 0.5f)));
-
-        public static Texture2D Create(Pixels p)
-        {
-            var t = new Texture2D(Size, Size, TextureFormat.RGBA32, p.Mips.Length, true)
-            {
-                name = "Stabby leaf atlas", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4,
-            };
-            for (int m = 0; m < p.Mips.Length; m++) t.SetPixels32(p.Mips[m], m);
-            t.Apply(false, true);
-            return t;
-        }
+        static uint Byte(float v) => (uint)Math.Max(0, Math.Min(255, (int)(v * 255f + 0.5f)));
     }
 }

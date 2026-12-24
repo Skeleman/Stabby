@@ -127,6 +127,9 @@ Removed since the first measurement, at 2048 and 4096:
 | Beach (`TerrainLookData`), now 180 m tiles; 4.0% vary. Counted, seed 3 | native, and as much managed during load | 16.0 | 64.1 |
 | Forest colours (broad, needle, wet), now 180 m tiles, 3.4 and 12.6; 23% vary. The far shade's own two-byte copy (8.4 and 33.6) is gone, it reads the same tiles. Counted, seed 3 | GPU, managed | 13.4 and 5.0 | 54.2 and 21.0 |
 | Tones texture; the biome byte now also names the variant and a 128-entry table gives the tone | GPU, and as much managed during load | 16.8 | 67.1 |
+| Whole grids of forest, water level, beach and plume, four bytes a cell each, built at load to cut the 180 m tiles from; the ground bake now stores the finished tiles. Counted from array sizes | managed, during load only | 67.1 | 268.4 |
+| Leaf painter's four float planes and its colour mips; the texture file now stores the finished pixels, one native buffer of 22.4 while loading. Counted from array sizes | managed, during load only | 89.5 | 89.5 |
+| Shared noise kept in static fields after its upload, as floats and as halves. Counted from array sizes | managed | 14.0 | 14.0 |
 
 ### Spare terrain meshes
 
@@ -230,6 +233,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Load: nothing extra, because Shed already computes it.
    - Risk: one smoothstep per sample.
    - Status (fp-coast): Beach left GroundBake (format 32) and BeachGrid reads seaCells. At 2048, section 1 is 16.8 MB smaller raw and 0.21 MB packed. TerrainLookData Beach (16 MB native) and WaterLevel.G stay, derived at load; dropping the blob copy needs Burst to read seaCells directly.
+   - Status (launch-work): the shore tiles (level and beach) are stored with the ground bake and the blob's beach tiles are cut from them, so no whole beach grid is built at load.
 2. **Sparse lake level** (World Detail, GroundData)
    - Change: replace the dense LakeMask/LakeLevel with per-lake levels plus the existing `LakeCells` CellMap, or fixed 32-cell tiles that are null when no lake is present.
    - Saving: 16 MB at 2048, 256 MB at 8192. Load also gets faster (no N² fill).
@@ -239,6 +243,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
    - Change: a small texture per river mouth (or a 1/8-resolution RT) plus a mouth list.
    - Saving: about 15.7 MB VRAM at 2048 and 250 MB at 8192.
    - Risk: a shader change, so it needs the shader owner.
+   - Status (launch-work): done with the shared 180 m tiles instead of a mouth list. The tiles are stored with the ground bake, 0.18 MB raw at 2048.
 4. **Fixed-metre river piece index** (done for object placement; near-field sampling uses sparse starts instead)
    - Change: bin pieces in fixed 45 m cells instead of per world cell. This uses one spatial index for edits and pieces.
    - Saving: 22 MB at 2048 and about 440 MB at 8192, and it removes the x26 growth.
@@ -276,7 +281,7 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 | Offsets, 2nd and 3rd copies | breach | one copy |
 | Forest, CPU copies | breach | one copy, bounded residency |
 | Lake level | ok since fp-lake | sparse |
-| `_StabbyPlume` | breach | dense at under 1%, unbounded GPU |
+| `_StabbyPlume` | ok since the 180 m tiles | sparse |
 | Relief, Amp, Bare, Rest, RockBlocks | breach until a speed number is given | dense at 9-24% |
 | Dunes | breach | a local feature pays world-wide |
 | River piece index | starts ok; items keep a measured speed reason | per-cell lists, superlinear |
@@ -338,8 +343,8 @@ Each card is benchmarked with `stabby footprint --sizes 2048` before and after (
 **Current offenders (all at load, none per frame):**
 - `GeneratedWorld.SketchInBackground(true)`, called from the client map sync when the client has no map of its own: a full `WorldSketch.Generate` on the client, about 120 MB transient at 2048.
 - TerrainLook strata: `RockMass.Of(w).BandOffsets` runs when offsets are not passed in (215 MB at 2048 if it fires).
-- TerrainLook: `WaterQuery.BeachGrid` now reads the cached seaCells, so it no longer repeats CoastDistance.
-- TerrainLook.RockTones: `GeoFields.RockBlocks` when stored blocks are missing.
+- `ViewBake.Rebuilt`: builds the stored view (node height ranges; canopy, plume and shore tiles; about 2.3 s at 2048) when the file has none or other code baked it, and the terrain field job samples the near detail itself. Counted as `view-rebuilt`, and the terrain line says `view rebuilt`.
+- TerrainLook.Strata: `GeoFields.RockBlocks` when stored blocks are missing.
 - TerrainLook: `WallDetail.Field` when the stored wall field is missing.
 - `Shed()`: computes seaCells (CoastDistance) and the WeatherGrid at load. Both are kept for play.
   - Weather is small (64 KB).

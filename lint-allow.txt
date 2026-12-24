@@ -18,7 +18,7 @@ CreatureBuildSystem applies creature Meshes filled in Burst jobs and registers t
 CreatureBuildSystem.ToEntityArray copies each pending arrival once, claimed on copy; STABBY_RETIER_VERIFY copies retier asks for its check only
 CreatureBuildSystem.ToComponentDataArray reads each pending arrival's state once, claimed on copy, and each vanished ghost's rig once before its rig is released
 CreaturePrefabSystem GhostPrefabCreation is managed and runs once
-CreaturePlanSystem plans herds from the managed map in a task and converts the plan to a blob once
+CreaturePlanSystem plans the herd sites near its players from the managed map in tasks and converts each near set to a blob once
 CreatureDrawSystem locks managed GraphicsBuffers for a Burst pack job and issues indirect draws
 DrawSubmitSystem unlocks the GraphicsBuffers that creature jobs filled and submits their draws last in presentation
 PlayerControls.Read clamps the unitless input vector to length 1, not a distance
@@ -70,7 +70,6 @@ StartupOccupancy.Sleep its own sampler thread sleeps between samples, started on
 DayNightSystem.load yields a managed SkyDef the GC frees; nothing to release
 LightPresenterSystem.capsTask yields a LightBudget.Caps value; nothing to release
 ObjectColumnsSystem.fieldTask yields the managed ObjectField the GC frees; nothing to release
-ObjectViewSystem.atlasTask yields managed Color32 mips the GC frees; nothing to release
 ObjectViewSystem.trimTask yields an int count of dropped tiles; nothing to release
 ObjectViewSystem.TrimField re-trims after the eye moves a quarter of the fine keep range, which already derives from screen-size reach
 ShadowViewSystem.spanTask yields a ShadowSpan value and a float; nothing to release
@@ -126,12 +125,20 @@ StartupOccupancy.Thread its own sampler thread has to keep its rhythm while ever
 ClientMapSystem.StartFinish->GeneratedWorld.SketchInBackground debt: client regenerates the sketch after chunk sync for regions and names; card: bake sketch outputs play needs
 MapFile.LoadOrGenerate->WorldGenerator.Generate editor-only fallback when no current bake exists; builds throw MapFileException first
 Ground.Fill->GroundBake.Run debt: runs full placement when the baked ground key is stale; card: counted fallback in editor, error in builds
-TerrainLook.RockTones->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
+TerrainLook.Strata->GeoFields.RockBlocks debt: rebuilds rock blocks when the bake lacks them; card: fail and re-bake instead
 TerrainLook.Strata->RockMass.Of debt: rebuilds band offsets when the caller passes none (the 12-20 load stall); card: fail and re-bake instead
 TerrainLook.Strata->WallDetail.Field debt: rebuilds the wall field when the bake lacks it; card: fail and re-bake instead
+TerrainViewSystem.Prepare->ViewBake.Rebuilt debt: rebuilds the look fields when the stored view key is stale or a client has none; card: counted fallback in editor, error in builds
 WorldView.Build->WorldGenerator.Generate viewer scene generates when started without a map path
 WorldView.Prepare->TerrainDetail.new/1 debt: viewer builds near arrays at load instead of reading the baked ground detail; card: use stored detail
+WorldView.Prepare->ViewBake.Look debt: viewer builds the look fields at load instead of reading the baked ground; card: use stored detail
 rule5:Detail.PixelsPerMetreAt:trig converts the camera FOV to pixels per metre for runtime screen size; not a generation path
+rule5:Canvas.Leaf:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.Blooms:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.Frond:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.Needles:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.OakCluster:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
+rule5:LeafAtlas.ShrubLeaves:trig paints the leaf texture every world shares; it places nothing, and RuntimeParityTests holds both runtimes to the same pixels
 rule5:NoiseTextures.Gradient:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
 rule5:NoiseTextures.Value:literal-seed shared noise textures are the same for every world by design (rule 11 shared noise)
 rule5:StonePatterns.PSeed:literal-seed PSeed is the parameter slot holding the material id hash; stone beds are shared patterns, the same for every world by design (rule 11)
