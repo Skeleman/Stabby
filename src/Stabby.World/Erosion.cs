@@ -407,9 +407,8 @@ namespace Stabby.World
             });
 
             var hard = new float[n * n];
-            var crack = new float[n * n];
             var run = new float[n * n];
-            var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark, crack);
+            var blocks = new BlockFailure(c, rock, sea, slope, s.Landmark);
             var plucked = new float[n * n];
             if (earlier != null) blocks.Enter(earlier, h);
             earlier = null;
@@ -455,7 +454,6 @@ namespace Stabby.World
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
                         hard[i] = rock.Bulk(i, h[i], out var zone);
-                        crack[i] = zone.Density;
                         run[i] = JointWay(filled, i, n, zone);
                         float lift = s.Land[i] ? s.Uplift[i] * rate * dt : 0;
                         pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift : float.MinValue;

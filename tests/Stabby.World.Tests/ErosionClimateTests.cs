@@ -26,7 +26,7 @@ public class ErosionClimateTests
                 }
                 var before = (float[])h.Clone();
                 var sed = new Sediment(n * n);
-                var fail = new BlockFailure(c, rock, new bool[n * n], slope, new bool[n * n], new float[n * n]);
+                var fail = new BlockFailure(c, rock, new bool[n * n], slope, new bool[n * n]);
                 double lost = fail.Pass(h, new float[n * n], still, still, c.ErosionSteps - 1, true, flux, fall, sed);
                 double area = cell * cell, fell = 0, laid = 0, loose = 0;
                 float steepest = 0;
@@ -138,7 +138,7 @@ public class ErosionClimateTests
                     slope[i] = Firm;
                 }
                 var before = (float[])h.Clone();
-                var fail = new BlockFailure(c, rock, new bool[n * n], slope, new bool[n * n], new float[n * n]);
+                var fail = new BlockFailure(c, rock, new bool[n * n], slope, new bool[n * n]);
                 double sunk = fail.Walls(h, flux, fall, null), cut = 0, carried = 0;
                 int sx = dipX > 0 ? 1 : -1, sz = dipZ > 0 ? 1 : -1;
                 float under = 0, rest = 0, ax = Math.Abs(dipX), az = Math.Abs(dipZ), far = Math.Max(ax, az);
@@ -239,7 +239,7 @@ public class ErosionClimateTests
         var coarseRock = new RockMass(cc, 2, new List<RockBody>(), TestWorlds.Materials, null, rock.Blocks);
         var coarseSea = new bool[m * m];
         for (int i = 0; i < m * m; i++) coarseSea[i] = 2 * (i % m) < shore;
-        var coarse = new BlockFailure(cc, coarseRock, coarseSea, new float[m * m], new bool[m * m], new float[m * m]);
+        var coarse = new BlockFailure(cc, coarseRock, coarseSea, new float[m * m], new bool[m * m]);
         Array.Fill(coarse.Heap, true);
         for (int y = first; y < end; y++) coarseSea[y * m + shore / 2 + 1] = coarseSea[y * m + shore / 2 + 2] = true;
         var sea = new bool[n * n];
@@ -249,7 +249,7 @@ public class ErosionClimateTests
             sea[i] = i % n < shore;
             h[i] = sea[i] ? -1.5f : 20f;
         }
-        new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n], new float[n * n]).Enter(coarse, h);
+        new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]).Enter(coarse, h);
         int stood = 0, lost = 0;
         for (int y = 0; y < n; y++)
         {
@@ -276,7 +276,7 @@ public class ErosionClimateTests
         }
         var open = (bool[])sea.Clone();
         float before = h.Where((_, i) => open[i]).Sum();
-        var blocks = new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n], new float[n * n]);
+        var blocks = new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]);
         var start = (float[])h.Clone();
         for (int step = 0; step < 40; step++) blocks.Waves(h, null, step);
         float top = h.Where((_, i) => open[i]).Max(), laid = h.Where((_, i) => open[i]).Sum() - before;
