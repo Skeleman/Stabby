@@ -35,13 +35,15 @@ public static class TownGround
         return h + u * RoughGrade + cliffM * face * side;
     }
 
+    public static int Cells(int tier) => (int)Math.Round(Tiers[tier].SpanM / WorldConfig.GameCellMeters);
+
     public static bool Sea(float x, float z, float spanM, float shoreM, float turn) => Turned(x, z, spanM, turn).Z > spanM * 0.5f + shoreM;
 
     public static GeneratedWorld World(int tier, float degrees, float turn, ulong seed, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves)
     {
         var t = Tiers[tier];
         float cm = WorldConfig.GameCellMeters, grade = (float)Math.Tan(degrees * Math.PI / 180);
-        int cells = (int)Math.Round(t.SpanM / cm);
+        int cells = Cells(tier);
         var c = new WorldConfig { Seed = seed, Size = cells, CellMeters = cm, SeaLevelTempC = 9f, UniformRainMm = 0f };
         var h = new float[cells * cells];
         var s = new bool[cells * cells];

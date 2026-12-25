@@ -654,6 +654,14 @@ public static class ContentLoader
         public float GapM { get; set; }
         public float SlotM { get; set; }
         public float JitterM { get; set; }
+        public List<TownFrontEntry> Fronts { get; set; } = new();
+    }
+
+    sealed class TownFrontEntry
+    {
+        public float[] GapM { get; set; } = Array.Empty<float>();
+        public float[] SetbackM { get; set; } = Array.Empty<float>();
+        public float Fill { get; set; }
     }
 
     sealed class TownWallEntry
@@ -1004,7 +1012,11 @@ public static class ContentLoader
                 foreach (var l in st.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
             }
             else errors.Add("town " + town.Id + ": needs streets");
-            if (t.Plots is { } pl) { town.SetbackM = pl.SetbackM; town.YardM = pl.YardM; town.GapM = pl.GapM; town.SlotM = pl.SlotM; town.JitterM = pl.JitterM; }
+            if (t.Plots is { } pl)
+            {
+                town.SetbackM = pl.SetbackM; town.YardM = pl.YardM; town.GapM = pl.GapM; town.SlotM = pl.SlotM; town.JitterM = pl.JitterM;
+                foreach (var f in pl.Fronts) town.Fronts.Add(new TownFront { GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill });
+            }
             else errors.Add("town " + town.Id + ": needs plots");
             if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.WallOutM = wl.OutM; }
             foreach (var d in t.Districts)

@@ -10,8 +10,8 @@ public static class CliArgs
     [
         ("gen", $"--seed N [--size 512] [--out dir] [--scale 3/2/1 by size] [--sketch file] [--rain mm] [--plates 0] [--poi 1] {Judged}",
             ["seed", "size", "out", "scale", "sketch", "rain", "plates", "poi", "record", "known"]),
-        ("bake", $"[--seed 1] [--size 512] [--density 1] [--out file] [--sketch file] [--rain mm] [--plates 0] [--errors 1] {Judged}",
-            ["seed", "size", "density", "out", "sketch", "rain", "plates", "errors", "record", "known"]),
+        ("bake", $"[--seed 1] [--size 512] [--density 1] [--out file] [--sketch file] [--rain mm] [--plates 0] [--errors 1] [--town hamlet/village/town/city: the sandbox town ground] [--degrees 0] [--streets 1: the new town layout] {Judged}",
+            ["seed", "size", "density", "out", "sketch", "rain", "plates", "errors", "town", "degrees", "streets", "record", "known"]),
         ("sweep", $"[--from 1] [--count 100] [--seeds a,b,c] [--size 256] [--rain mm] [--plates 0] [--jobs N] [--checks 0] [--groups a,b] [--low-while file] [--decoded 1] [--cache 0] [--holds file] [--violations file] [--work-baseline file] [--work-out file] [--work-sets a,b] {Judged}",
             ["from", "count", "seeds", "size", "rain", "plates", "jobs", "checks", "groups", "low-while", "decoded", "cache", "holds", "violations", "work-baseline", "work-out", "work-sets", "record", "known"]),
         ("known", "[--refresh 1]", ["refresh"]),

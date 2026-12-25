@@ -1667,6 +1667,7 @@ namespace Stabby.World
             public float[] Bogs, Oases, Quicksand;
             public Geothermal Hotspots;
             public WorldSketch Sketch;
+            public TownPlan[] Towns;
         }
 
         public static NaturalStage Natural(GeneratedWorld w, TerrainDetail detail, RockStage rock)

@@ -171,11 +171,11 @@ namespace Stabby.World
             return site.Measure();
         }
 
-        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1)
+        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null)
         {
             var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM);
             Fallbacks.Enter("towns/raster");
-            site.Raster();
+            site.Raster(keeps);
             Fallbacks.Leave("towns/raster");
             Fallbacks.Enter("towns/streets");
             site.Mains(arrivals);
@@ -611,7 +611,7 @@ namespace Stabby.World
                 return !any ? TownStreetPlan.Land : ford ? TownStreetPlan.Ford : TownStreetPlan.River;
             }
 
-            public void Raster()
+            public void Raster(float[] keeps = null)
             {
                 float cm = w.Config.CellMeters, worldM = w.Config.Size * cm, half = side / 2 * CellM, rim = (side / 2 - 1.5f) * CellM, far = half + CellM;
                 for (int l = 0; l < fs; l++)
@@ -647,7 +647,7 @@ namespace Stabby.World
                         float x = Px(c), z = Pz(c), dx = x - cx, dz = z - cz, h = height[c];
                         if (dx * dx + dz * dz > rim * rim || float.IsNaN(h)) continue;
                         float east = height[c + 1], west = height[c - 1], south = height[c + side], north = height[c - side];
-                        if (float.IsNaN(east) || float.IsNaN(west) || float.IsNaN(south) || float.IsNaN(north)) continue;
+                        if (float.IsNaN(east) || float.IsNaN(west) || float.IsNaN(south) || float.IsNaN(north) || Kept(keeps, x, z)) continue;
                         float sx = (east - west) / (2f * CellM), sz = (south - north) / (2f * CellM), g2 = sx * sx + sz * sz;
                         byte water = Flooded(x, z, h) ? TownStreetPlan.Wet : Stream(x, z);
                         kind[c] = water != TownStreetPlan.Land ? water : g2 > ObjectField.LaneStairGrade * ObjectField.LaneStairGrade || Face(i, j) ? TownStreetPlan.Cliff : TownStreetPlan.Land;
@@ -671,6 +671,13 @@ namespace Stabby.World
                         pass[c] = true;
                         build[c] = plot[c] != TownStreetPlan.NoPlot;
                     }
+            }
+
+            static bool Kept(float[] keeps, float x, float z)
+            {
+                for (int k = 0; keeps != null && k + 2 < keeps.Length; k += 3)
+                    if ((keeps[k] - x) * (keeps[k] - x) + (keeps[k + 1] - z) * (keeps[k + 1] - z) < keeps[k + 2] * keeps[k + 2]) return true;
+                return false;
             }
 
             bool Face(int i, int j)
