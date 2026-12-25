@@ -58,6 +58,7 @@ namespace Stabby.Game
             if (Off("casttier")) ObjectInstances.CastTiers = false;
             if (Off("grass")) GrassViewSystem.Paused = true;
             if (Off("castreach")) ObjectInstances.CastReach = false;
+            if (Off("objects")) ObjectInstances.Drawing = false;
             if (!hooked) { hooked = true; Application.quitting += Restore; }
             Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}");
         }
