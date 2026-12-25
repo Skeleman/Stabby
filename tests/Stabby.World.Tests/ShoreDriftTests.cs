@@ -84,7 +84,7 @@ public class ShoreDriftTests
         }
         float before = h.Sum();
         double gone = 0;
-        for (int step = 0; step < 6; step++) gone += new Regolith(c, null, sea).Creep(h, soil, rate);
+        for (int step = 0; step < 6; step++) gone += new Regolith(c, null, sea).Creep(h, soil, rate, c.TimeStepYears);
         Assert.True(h.Sum() < before && gone > 0, "nothing crept");
         Assert.True(h.Where((v, i) => !sea[i]).Min() >= Erosion.MinLandHeight - 1e-4f, $"land at {h.Where((v, i) => !sea[i]).Min()} m");
     }

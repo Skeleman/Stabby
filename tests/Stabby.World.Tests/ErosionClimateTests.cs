@@ -15,7 +15,7 @@ public class ErosionClimateTests
             foreach (var (near, far) in new[] { (0.3f, 0.3f), (1.2f, 1.2f), (1.2f, 0.1f), (0.1f, 1.2f) })
             {
                 int n = (int)(SpanM / cell);
-                var c = new WorldConfig { Size = n, CellMeters = cell };
+                var c = new WorldConfig { Size = n, CellMeters = cell, YoungYears = [4500f, 500f] };
                 var rock = new RockMass(c, 1, new List<RockBody>(), TestWorlds.Materials, null);
                 float[] h = new float[n * n], slope = new float[n * n], flux = new float[n * n], still = new float[n * n];
                 for (int i = 0; i < n * n; i++)
@@ -45,8 +45,44 @@ public class ErosionClimateTests
                 Assert.True(fell > 1e6 && lost == 0, at);
                 Assert.True(Math.Abs(fell - laid - loose - fail.HeldM3) <= 1e-5 * fell, at);
                 Assert.True(steepest <= c.ReposeSlope + 0.01f, at);
-                Assert.All(fail.Falls, f => Assert.True(sed.Depth[f.Cell] >= 0.5f, at));
+                Assert.All(fail.Falls, f => Assert.True(sed.Depth[f.Cell] >= 0.5f && f.Age == c.YoungYears.Length, at));
             }
+    }
+
+    [Fact]
+    public void AStepOfATenthOfTheYearsGivesATenthOfTheUpliftAndSoil()
+    {
+        const int n = 32;
+        (WorldConfig C, bool[] Sea, float[] H, RockMass Rock) Slope(float grade, int steps, params float[] young)
+        {
+            var c = new WorldConfig { Size = n, CellMeters = WorldConfig.GameCellMeters, ErosionSteps = steps, YoungYears = young, Erodibility = 0, Diffusion = 0, ExposureRate = 0 };
+            var one = Enumerable.Repeat(1f, n * n).ToArray();
+            return (c, Enumerable.Range(0, n * n).Select(i => i < n).ToArray(), Enumerable.Range(0, n * n).Select(i => i < n ? -2f : 40f + i / n * c.CellMeters * grade).ToArray(), new RockMass(c, 1, new List<RockBody>(), TestWorlds.Materials, one));
+        }
+        (float Rise, float Soil) Run(int steps, params float[] young)
+        {
+            var (c, sea, h, rock) = Slope(0.2f, steps, young);
+            var s = new WorldSketch { Size = n, Land = sea.Select(w => !w).ToArray(), Uplift = Enumerable.Repeat(1f, n * n).ToArray(), Landmark = new bool[n * n] };
+            var soil = new Sediment(n * n);
+            int at = n / 2 * n + n / 2;
+            float from = h[at];
+            Erosion.Run(c, s, TestWorlds.Materials, new List<RockBody>(), rock, sea, h, (rc, rh, _) => ClimateField.Uniform(rc, rh, 800f), soil);
+            return (h[at] - from, soil.Depth[at]);
+        }
+        float Failed(float years)
+        {
+            var (c, sea, h, rock) = Slope(2f, 1);
+            var soil = new Sediment(n * n);
+            new Regolith(c, rock, sea).Produce(h, soil, Enumerable.Repeat(1f, n * n).ToArray(), years);
+            return soil.Depth[n / 2 * n + n / 2];
+        }
+        var (rise, laid) = Run(1);
+        var (youngRise, youngLaid) = Run(0, 5e3f);
+        Assert.InRange(rise, 1f, 100f);
+        Assert.InRange(youngRise / rise, 0.0999f, 0.1001f);
+        Assert.InRange(laid, 0.1f, 10f);
+        Assert.InRange(youngLaid / laid, 0.0999f, 0.1001f);
+        Assert.InRange(Failed(5e3f) / Failed(5e4f), 0.0999f, 0.1001f);
     }
 
     [Fact]

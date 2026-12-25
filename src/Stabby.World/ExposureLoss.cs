@@ -36,10 +36,10 @@ namespace Stabby.World
             Workers.For(0, n * n, i => climate[i] = diffuse[i] * (1 + FrostShare * Grid.Smoothstep(FrostWarmC, FrostColdC, temperatureC[i])));
         }
 
-        public void Pass(float[] h, float[] hard, float[] flux, Sediment sed)
+        public void Pass(float[] h, float[] hard, float[] flux, Sediment sed, float years)
         {
             Array.Copy(h, src, h.Length);
-            float most = c.ExposureRate * c.TimeStepYears, area = c.CellMeters * c.CellMeters;
+            float most = c.ExposureRate * years, area = c.CellMeters * c.CellMeters;
             Workers.For(reach, n - reach, y =>
             {
                 for (int i = y * n + reach, end = y * n + n - reach; i < end; i++)

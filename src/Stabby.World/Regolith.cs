@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public sealed class Regolith
     {
-        const float CardShare = 1f / 6, DiagShare = 1f / 12, SlideShare = 0.5f, CreepMost = 20f, DeepShare = 8f, SlideReachM = 45f, ThinM = 1e-4f, FaceMost = 4f, FailShare = 0.5f;
+        const float CardShare = 1f / 6, DiagShare = 1f / 12, SlideShare = 0.5f, CreepMost = 20f, DeepShare = 8f, SlideReachM = 45f, ThinM = 1e-4f, FaceMost = 4f, FailShare = 0.5f, FailYears = 5e4f;
         public const float LooseMaxM = 64f;
 
         readonly WorldConfig c;
@@ -29,9 +29,9 @@ namespace Stabby.World
             lost = new double[n];
         }
 
-        public void Produce(float[] h, Sediment g, float[] climate)
+        public void Produce(float[] h, Sediment g, float[] climate, float years)
         {
-            float most = c.RegolithRate * c.TimeStepYears, deep = DeepShare * c.RegolithDepthM, run = 2 * c.CellMeters;
+            float most = c.RegolithRate * years, fails = years / FailYears, deep = DeepShare * c.RegolithDepthM, run = 2 * c.CellMeters;
             Workers.For(1, n - 1, y =>
             {
                 for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
@@ -42,15 +42,15 @@ namespace Stabby.World
                     float hard = rock.Bulk(i, h[i] - d), sx = (h[i + 1] - h[i - 1]) / run, sy = (h[i + n] - h[i - n]) / run;
                     float s2 = sx * sx + sy * sy, face = Math.Min(FaceMost, (float)Math.Sqrt(1 + s2));
                     float stand = c.ReposeSlope + (c.MassRockSlope - c.ReposeSlope) * RockMass.Hold(c, hard), over = (float)Math.Sqrt(s2) - stand;
-                    float fail = over > 0 ? Math.Min(c.RegolithDepthM * DeepShare - d, FailShare * over * c.CellMeters) : 0;
+                    float fail = over > 0 ? Math.Min(c.RegolithDepthM * DeepShare - d, FailShare * over * c.CellMeters * fails) : 0;
                     g.Add(i, most * face * climate[i] * RockMass.Erodible(hard) * (float)FMath.Exp(-d / c.RegolithDepthM) + fail, Sediment.TalusGrade(hard));
                 }
             });
         }
 
-        public double Creep(float[] h, Sediment g, float[] climate)
+        public double Creep(float[] h, Sediment g, float[] climate, float years)
         {
-            float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters), sc = c.ReposeSlope, cm = c.CellMeters;
+            float k = c.Diffusion * years / (c.CellMeters * c.CellMeters), sc = c.ReposeSlope, cm = c.CellMeters;
             var D = g.Depth;
             var G = g.Grain;
             double gone = 0;
