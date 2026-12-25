@@ -9,7 +9,8 @@ namespace Stabby.World
         public const float SurfaceTolerance = 1e-3f;
         public const float CorridorFollowShare = 0.7f;
         public const float LowCoastShare = 0.5f;
-        public const float CliffMinRise = 30f, CliffBeachM = 90f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
+        const int SpeckCoastCells = 1000;
+        public const float CliffMinRise = 30f, CliffBeachM = 90f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreSpeckShare = 0.03f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
         public const int ShoreToeMinPairs = 20;
 
         static int FirstUndrained(GeneratedWorld w)
@@ -3180,6 +3181,7 @@ namespace Stabby.World
             }
             CheckShores(w, island, e);
             CheckBeachShelf(w, e);
+            CheckShoreSpecks(w, e);
             var offshore = Erosion.Offshore(n, w.Sea.Dense());
             CheckBeachTerrace(w, offshore, e);
             CheckBeachRipple(w, offshore, e);
@@ -3295,6 +3297,20 @@ namespace Stabby.World
                 shores += shore;
             }
             if (w.Config.CellMeters <= TerraceMeters && beaches < LowCoastShare * shores) e.Add($"world coast is {100f * beaches / Math.Max(1, shores):F0}% low beach of {shores} cells");
+        }
+
+        static void CheckShoreSpecks(GeneratedWorld w, List<string> e)
+        {
+            int n = w.Config.Size, coast = 0, specks = 0;
+            for (int y = 2; y < n - 2; y++)
+                for (int i = y * n + 2, end = y * n + n - 2; i < end; i++)
+                {
+                    int turns = 0;
+                    for (int d = 0; d < 8; d++) if (w.Sea[i + Grid.DY[d] * n + Grid.DX[d]] != w.Sea[i + Grid.DY[(d + 1) & 7] * n + Grid.DX[(d + 1) & 7]]) turns++;
+                    if (turns > 0) coast++;
+                    if (turns > 2) specks++;
+                }
+            if (coast >= SpeckCoastCells && specks > coast * ShoreSpeckShare) e.Add($"sand and shallows alternate cell by cell at {specks} of {coast} shore cells");
         }
 
         static void CheckBeachShelf(GeneratedWorld w, List<string> e)

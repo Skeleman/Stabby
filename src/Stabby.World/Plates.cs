@@ -56,33 +56,44 @@ namespace Stabby.World
             return a;
         }
 
+        float Away(int k, float u, float v) => (float)Math.Sqrt((u - X[k]) * (u - X[k]) + (v - Y[k]) * (v - Y[k]));
+
         public void Sample(float u, float v, out float uplift, out float squeeze, out float across)
         {
             float wu = u + 0.12f * Noise.Fbm(warp, u * 3f, v * 3f, 3), wv = v + 0.12f * Noise.Fbm(warp ^ 0x5Bu, u * 3f, v * 3f, 3);
-            int a = Nearest(wu, wv, out int b);
-            float nx = X[b] - X[a], ny = Y[b] - Y[a], len = Math.Max(1e-4f, (float)Math.Sqrt(nx * nx + ny * ny));
-            nx /= len; ny /= len;
-            float mx = 0.5f * (X[a] + X[b]), my = 0.5f * (Y[a] + Y[b]);
-            float dist = Math.Abs((wu - mx) * nx + (wv - my) * ny);
-            across = dist;
-            float along = -(wu - mx) * ny + (wv - my) * nx;
-            float conv = (Vx[a] - Vx[b]) * nx + (Vy[a] - Vy[b]) * ny;
-            float vary = Noise.Fbm(belt + (uint)(a * 31 + b), along * 6f, 0, 3), vary2 = Noise.Fbm(belt ^ 0x9Du, along * 9f, (float)(a + b), 2);
-            float lift = baseLift * (1 + 0.6f * Noise.Fbm(warp ^ 0x33u, u * 8f, v * 8f, 4));
+            int near = Nearest(wu, wv, out _), count = X.Length;
+            float closest = Away(near, wu, wv), thrust = 0, shoulder = 0, left = 1;
             squeeze = 0;
-            if (conv > 0)
-            {
-                float w = beltWidth * (1 + 0.45f * vary), d = dist / w;
-                squeeze = Math.Min(1f, conv) * (float)FMath.Exp(-d * d);
-                lift = Math.Max(lift, strength * squeeze * (1 + 0.4f * vary2));
-            }
-            else
-            {
-                float d = dist / riftWidth, s = Math.Min(1f, -conv);
-                lift *= 1 - rift * s * (float)FMath.Exp(-d * d);
-                float sh = (dist - 1.6f * riftWidth) / riftWidth;
-                lift += 0.5f * strength * s * (float)FMath.Exp(-sh * sh) * (1 + 0.4f * vary2) * 0.5f;
-            }
+            across = float.MaxValue;
+            for (int a = 0; a < count; a++)
+                for (int b = a + 1; b < count; b++)
+                {
+                    float beyond = (Math.Min(Away(a, wu, wv), Away(b, wu, wv)) - closest) / beltWidth;
+                    if (beyond > 3) continue;
+                    float nx = X[b] - X[a], ny = Y[b] - Y[a], len = Math.Max(1e-4f, (float)Math.Sqrt(nx * nx + ny * ny));
+                    nx /= len; ny /= len;
+                    float mx = wu - 0.5f * (X[a] + X[b]), my = wv - 0.5f * (Y[a] + Y[b]);
+                    float dist = Math.Abs(mx * nx + my * ny);
+                    if (a == near || b == near) across = Math.Min(across, dist);
+                    if (dist > 4 * beltWidth) continue;
+                    float along = my * nx - mx * ny, conv = (Vx[a] - Vx[b]) * nx + (Vy[a] - Vy[b]) * ny;
+                    float share = Math.Min(1f, Math.Abs(conv)) * (float)FMath.Exp(-beyond * beyond);
+                    float vary = 1 + 0.4f * Noise.Fbm(belt ^ 0x9Du, along * 9f, a + b, 2);
+                    if (conv > 0)
+                    {
+                        float d = dist / (beltWidth * (1 + 0.45f * Noise.Fbm(belt + (uint)(a * 31 + b), along * 6f, 0, 3)));
+                        float s = share * (float)FMath.Exp(-d * d);
+                        squeeze = Math.Max(squeeze, s);
+                        thrust = Math.Max(thrust, strength * s * vary);
+                    }
+                    else
+                    {
+                        float d = dist / riftWidth, sh = d - 1.6f;
+                        left *= 1 - rift * share * (float)FMath.Exp(-d * d);
+                        shoulder = Math.Max(shoulder, 0.25f * strength * share * (float)FMath.Exp(-sh * sh) * vary);
+                    }
+                }
+            float lift = Math.Max(thrust, baseLift * (1 + 0.6f * Noise.Fbm(warp ^ 0x33u, u * 8f, v * 8f, 4)) * left + shoulder);
             for (int k = 0; k < HotX.Length; k++)
             {
                 int p = Nearest(HotX[k], HotY[k], out _);

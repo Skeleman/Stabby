@@ -554,7 +554,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float beside = (rl < rmid ? lowest - 1 : highest + 1) / period, inbed = min(max(rl, lowest), max(lowest, highest)) / period;
     float3 sr = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(inbed, 0.5), lux, luy).rgb;
     [branch] if (shown < 1) sr = lerp(SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(beside, 0.5), lux, luy).rgb, sr, shown);
-    sr = lerp(sm * (1 + 0.1 * bh * float3(1.1, 1, 0.85)), sr, bdk);
+    sr = lerp(sm * (1 + 0.1 * bh * float3(1.1, 1, 0.85)), sr, bdk * (1 - smoothstep(0.35, 0.75, rkm.x + rkm.y)));
     wt.w *= shown;
     TmOut o;
     o.grad = g + wg + jg + (0.4 - 0.1 * stone) * (TmP(4194304) ? 0 : 1) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * dg;
@@ -595,7 +595,12 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     }
     int mi = (int)(rp.r * 255 + 0.5) - 1;
     [branch] if (_StabbyTmForce.x > 0) mi = (int)_StabbyTmForce.z - 1;
-    else if (rkm.x + rkm.y > 0.55 + 0.1 * drift2.x + 0.06 * gw * grain.x + 0.04 * fw2 * fine.x) mi = (int)(rkm.y > rkm.x + 0.3 * drift.x * (rkm.x + rkm.y) ? _StabbyMassKey.y : _StabbyMassKey.x) - 1;
+    else
+    {
+        float me = rkm.x + rkm.y - 0.55 - 0.1 * drift2.x - 0.06 * gw * grain.x - 0.04 * fw2 * fine.x;
+        mw *= saturate(12 * abs(me));
+        [branch] if (me > 0) mi = (int)(rkm.y > rkm.x + 0.3 * drift.x * (rkm.x + rkm.y) ? _StabbyMassKey.y : _StabbyMassKey.x) - 1;
+    }
     pn *= mi >= 0 ? 1 : 0;
     float4 mc = mi >= 0 ? _StabbyRockMatC[max(mi, 0)] : 0;
     [branch] if (mc.w > 0) c = lerp(c, mc.rgb * (dot(c, lw) / max(dot(sc, lw), 1e-3)), mc.w * bdk * mw);

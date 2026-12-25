@@ -94,6 +94,24 @@ public class ErosionClimateTests
         Assert.InRange(laid, 0.1f, 10f);
         Assert.InRange(youngLaid / laid, 0.0999f, 0.1001f);
         Assert.InRange(Failed(5e3f) / Failed(5e4f), 0.0999f, 0.1001f);
+        const float Step = 1f / 4096;
+        for (ulong seed = 1; seed <= 13; seed++)
+        {
+            var plates = Plates.Generate(new WorldConfig { Seed = seed });
+            float worst = 0;
+            for (int row = 0; row < 8; row++)
+            {
+                float v = (row + 0.5f) / 8;
+                plates.Sample(0, v, out float up, out float squeeze, out _);
+                for (float u = Step; u < 1; u += Step)
+                {
+                    plates.Sample(u, v, out float nextUp, out float nextSqueeze, out _);
+                    worst = Math.Max(worst, Math.Max(Math.Abs(nextUp - up), Math.Abs(nextSqueeze - squeeze)));
+                    (up, squeeze) = (nextUp, nextSqueeze);
+                }
+            }
+            Assert.True(worst < 0.02f, $"seed {seed}: plate uplift jumps by {worst:F3} between neighbouring cells");
+        }
     }
 
     [Fact]

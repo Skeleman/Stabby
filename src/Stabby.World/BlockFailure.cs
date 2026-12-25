@@ -377,16 +377,15 @@ namespace Stabby.World
             if (Heap[b])
             {
                 bool all = c.CellMeters > Blocks.CoarsestCellM;
-                float clear = HeapClearM * Math.Max(WearFloor, fetch), most = 0, sand = 0;
+                float clear = HeapClearM * Math.Max(WearFloor, fetch) * (0.7f + 0.6f * rock.Blocks.Draw(b, step, 21)), most = 0, sand = 0;
                 bool stays = fetch < SandFetch;
                 for (int k = a; k < e; k++)
                 {
                     int i = cells[k];
                     if (sea[i]) continue;
-                    float off = clear * (0.7f + 0.6f * rock.Blocks.Draw(i, step, 21));
-                    sed?.Strip(i, off);
-                    h[i] -= off;
-                    sand += off;
+                    sed?.Strip(i, clear);
+                    h[i] -= clear;
+                    sand += clear;
                     most = Math.Max(most, h[i]);
                 }
                 bool drowned = !stays, spread = drowned;
@@ -396,7 +395,7 @@ namespace Stabby.World
                     for (int k = a; k < e; k++)
                     {
                         int i = cells[k];
-                        if (sea[i] || pad != null && pad[i] || !(all ? most < MinDropM : h[i] < 1f) || !Open(i, b)) continue;
+                        if (sea[i] || pad != null && pad[i] || !(all ? most < MinDropM : Mass(h, i, b) < 1f) || !Open(i, b)) continue;
                         Drown(i, h);
                         spread = true;
                     }
@@ -453,6 +452,21 @@ namespace Stabby.World
             }
             Heap[b] = true;
             cut[b] = 0;
+        }
+
+        float Mass(float[] h, int i, int b)
+        {
+            int x = i % n, y = i / n, near = 0;
+            float sum = 0;
+            for (int v = Math.Max(0, y - 1); v <= Math.Min(n - 1, y + 1); v++)
+                for (int u = Math.Max(0, x - 1); u <= Math.Min(n - 1, x + 1); u++)
+                {
+                    int j = v * n + u;
+                    if (label[j] != b || sea[j]) continue;
+                    sum += h[j];
+                    near++;
+                }
+            return sum / near;
         }
 
         bool Open(int i, int b)
