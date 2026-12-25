@@ -466,6 +466,14 @@ namespace Stabby.World
 
         public static float SimulationReach(float sizeM, float pixels) => Reach(sizeM, pixels, ReferencePixelsPerMetre);
 
+        public const float SizeClassSpan = 2f;
+
+        public static int SizeClasses(float minM, float maxM) =>
+            minM > 0f && maxM > minM ? (int)Math.Ceiling(FMath.Log(maxM / minM) / FMath.Log(SizeClassSpan) - 1e-3) : 1;
+
+        public static float SizeClassTop(float minM, float maxM, int classes, int k) =>
+            k == 0 ? maxM : maxM * (float)FMath.Pow(minM / maxM, (double)k / classes);
+
         public const int ImpostorGutter = 4;
 
         public static float RenderedPixels(float lines, float renderScale, float quality) =>
@@ -562,6 +570,11 @@ namespace Stabby.World
             return rule.ShadowCascadePixels < Never && Holds(px, rule.ShadowCascadePixels / q, previous == ShadowCascade) ? ShadowCascade : ShadowLow;
         }
 
+        public static int TexelGeometry(float sizeM, int cascade, in Thresholds t, in ShadowMap map, int previous) =>
+            cascade <= 0 ? 0 : Math.Min(Tier(sizeM / Math.Max(map.Texel(cascade), 1e-3f), t, previous), GeometryGone - 1);
+
+        public static int ShadowGeometry(int camera, int texel) => Math.Max(camera, texel);
+
         public struct ShadowMap
         {
             public int Count;
@@ -596,6 +609,8 @@ namespace Stabby.World
                 float r = Math.Max((float)Math.Sqrt(a * a + (z - near) * (z - near)), (float)Math.Sqrt(b * b + (far - z) * (far - z)));
                 return 2f * r / res;
             }
+
+            public float Texel(int cascade) => cascade <= 0 ? Texel0 : cascade == 1 ? Texel1 : cascade == 2 ? Texel2 : Texel3;
 
             public float TexelAt(float distanceM) => Count <= 0 ? 0 : Slice(Math.Min(distanceM, Range));
 

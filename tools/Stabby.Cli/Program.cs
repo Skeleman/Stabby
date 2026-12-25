@@ -43,6 +43,8 @@ int Report(Checked? r)
     var job = MainList.Of(r.Command, r.Size, opts);
     bool record = Opt("record", "0") != "0";
     var v = Opt("known", "1") == "0" ? MainList.AllNew(r.Found, "") : record && r.AllGroups ? main.Record(job, r.Found) : main.Judge(job, r.Found);
+    if (record && r.Cost != null && job.Options.Length == 0 && r.Found.Count == 1 && BakeCost.Path(v.Commit == "" ? null : v.Commit) is { } trendLog)
+        r.Cost.Append(trendLog, v.Commit == "" ? "local" : v.Commit[..8], WorldConfig.GeneratorVersion, r.Found.Keys.Single(), r.Size, r.Found.Values.Single().Count);
     string At(ulong seed) => r.Command == "sweep" ? $"seed {seed} size {r.Size}: " : "";
     var known = v.Known.SelectMany(k => k.Value.Select(x => At(k.Key) + x)).Order().ToList();
     var fresh = v.Fresh.SelectMany(k => k.Value.Select(x => At(k.Key) + x)).OrderBy(x => r.Command == "sweep" ? x : "").ToList();
@@ -355,8 +357,9 @@ Checked Bake()
     var clock = args[0] == "bake-costs" ? new PartClock(objects.Objects.Select(o => o.Id), Console.Error.WriteLine) : null;
     var sketch = opts.TryGetValue("sketch", out var sketchPath) ? SketchFile.Read(File.ReadAllText(sketchPath), c) : null;
     var stages = new List<string>();
+    var parts = new List<(string, double)>();
     long last = 0;
-    var w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); last = t; }, objects, caves);
+    var w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); parts.Add((s, t - last)); last = t; }, objects, caves);
     long genMs = sw.ElapsedMilliseconds;
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
     if (cliffs) Console.WriteLine($"cliff world {c.Size} cells of {c.CellMeters} m built in {genMs} ms\nSTABBY_CLIFF_POSES=" + CliffWorld.Poses());
@@ -421,7 +424,8 @@ Checked Bake()
         && back.Bake.Ground.Edits.Length == ground.Edits.Length && back.Bake.Ground.Field != null;
     clock?.Stage("compare");
     clock?.Print(Console.WriteLine);
-    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {new FileInfo(meshPath).Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}");
+    parts.AddRange([("write and decode", decodeMs), ("mound and ground", groundMs - decodeMs), ("save", saveMs), ("baked checks", checkMs), ("object meshes", meshMs), ("surface textures", fillMs), ("read back", readMs)]);
+    return new("bake", c.Size, same, true, 10, new() { [c.Seed] = violations }, $"seed {c.Seed} size {c.Size}: generated in {genMs} ms, mound and ground in {groundMs} ms, {bytes.Length / 1024} KB saved in {saveMs} ms, reads back in {readMs} ms{(same ? "" : " WITH DIFFERENCES")}, object meshes {new FileInfo(meshPath).Length / 1024} KB in {meshMs} ms, ground textures {new FileInfo(texturePath).Length / 1024} KB computed in {fillMs} ms and read in {textureMs} ms, baked world checked in {checkMs} ms, {{violations}} -> {path}", BakeCost.Measure(parts));
 }
 
 void Poi(GeneratedWorld w, string path, int scale)
@@ -722,4 +726,4 @@ string Opt(string key, string fallback) => opts.TryGetValue(key, out var v) ? v 
 
 static void Save(string path, (int w, int h, uint[] px) img) => Png.Write(path, img.w, img.h, img.px);
 
-sealed record Checked(string Command, int Size, bool Sound, bool AllGroups, int Show, Dictionary<ulong, List<string>> Found, string Summary);
+sealed record Checked(string Command, int Size, bool Sound, bool AllGroups, int Show, Dictionary<ulong, List<string>> Found, string Summary, BakeCost? Cost = null);

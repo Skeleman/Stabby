@@ -210,6 +210,17 @@ public class DetailTests
         Assert.True(m.Holds(2f * m.Texel2, 399f, 1f, false));
         Assert.False(m.Holds(0.5f * m.Texel2, 399f, 1f, true));
         Assert.True(m.Holds(0.5f * m.Texel2, 1f, 1f, false));
+        Assert.Equal(0, Detail.TexelGeometry(1e-3f * m.Texel0, 0, Tree.Geometry, m, -1));
+        for (int k = 1; k < c.Count; k++)
+        {
+            float at = Tree.Geometry.Near * m.Texel(k);
+            Assert.Equal(0, Detail.TexelGeometry(1.01f * at, k, Tree.Geometry, m, -1));
+            Assert.Equal(1, Detail.TexelGeometry(0.99f * at, k, Tree.Geometry, m, -1));
+            Assert.Equal(0, Detail.TexelGeometry(0.99f * at, k, Tree.Geometry, m, 0));
+            Assert.Equal(2, Detail.TexelGeometry(1e-3f * at, k, Tree.Geometry, m, -1));
+        }
+        Assert.Equal(1, Detail.ShadowGeometry(1, 0));
+        Assert.Equal(2, Detail.ShadowGeometry(1, 2));
     }
 
     [Fact]
