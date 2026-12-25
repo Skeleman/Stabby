@@ -121,6 +121,7 @@ namespace Stabby.World
 
         public const float BoulderFoot = 2f;
 
+        float Round => Shape == Panels ? 0f : R;
         float Spread => Shape == Panels ? 0f : Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : Shape == Cliff ? CliffSpan * W : Flanks ? W + FlankPadM : W;
 
         float SpringSpan => T < 0f ? W - 2f * H * T : W;
@@ -151,12 +152,12 @@ namespace Stabby.World
         float SpreadX => Shape == Cliff ? CliffSpread(Bz - Az, Bx - Ax) : Spread;
         float SpreadZ => Shape == Cliff ? CliffSpread(Bx - Ax, Bz - Az) : Spread;
 
-        public float MinX => Math.Min(Ax, Bx) - R - SpreadX;
-        public float MaxX => Math.Max(Ax, Bx) + R + SpreadX;
+        public float MinX => Math.Min(Ax, Bx) - Round - SpreadX;
+        public float MaxX => Math.Max(Ax, Bx) + Round + SpreadX;
         public float MinY => Shape == Panels ? Ay : Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H - (Flanks ? FlankPadM : 0f);
         public float MaxY => Shape == Panels ? By : Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == Butte ? By + ButteCapM + ButteCapTilt * CliffDip * 2f * R + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H) + (Flanks ? FlankPadM : 0f);
-        public float MinZ => Math.Min(Az, Bz) - R - SpreadZ;
-        public float MaxZ => Math.Max(Az, Bz) + R + SpreadZ;
+        public float MinZ => Math.Min(Az, Bz) - Round - SpreadZ;
+        public float MaxZ => Math.Max(Az, Bz) + Round + SpreadZ;
 
         public bool Contains(float x, float y, float z) => x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
 
@@ -1413,7 +1414,7 @@ namespace Stabby.World
             for (int q = 0, n = Edits.Count; q < n && !fell; q++)
             {
                 var e = Edits.At(q);
-                if (!(e.Shape == FeatureEdit.Panels && e.MinX <= (i + 1) * StepM && e.MaxX >= i * StepM && e.MinZ <= (k + 1) * StepM && e.MaxZ >= k * StepM)) continue;
+                if (!(e.Shape == FeatureEdit.Panels && e.MinX <= (i + 1) * StepM && e.MaxX > i * StepM && e.MinZ <= (k + 1) * StepM && e.MaxZ > k * StepM)) continue;
                 near = true;
                 fell = e.N > 0f;
             }

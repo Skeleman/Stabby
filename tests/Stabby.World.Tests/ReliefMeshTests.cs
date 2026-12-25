@@ -14,10 +14,11 @@ public class ReliefMeshTests
 
     struct Wall : IColumnField
     {
-        public float Grade, StepM;
+        public float Grade, StepM, Swell;
 
         public float At(float x, float z)
         {
+            if (Swell > 0f) return 100f + Grade * x + Swell * (float)(Math.Sin(x * 0.37f + z * 0.11f) * Math.Sin(z * 0.43f));
             float rough = 1f + 0.12f * (Noise.Hash(5u, (int)Math.Floor(x), (int)Math.Floor(z)) * (2f / uint.MaxValue) - 1f);
             float run = x - 24f - 6f * (float)Math.Sin(z * 0.09f);
             return 100f + Math.Max(0f, Math.Min(44f * Grade, run * Grade * rough));
@@ -35,12 +36,12 @@ public class ReliefMeshTests
 
     static NetsBuffers Mesh(float grade, float s, int cx, int cz) => Mesh(grade, s, cx, cz, World, Fractures, new float[16]);
 
-    static NetsBuffers Mesh(float grade, float s, int cx, int cz, in ReliefWorld world, float[] rock, float[] offsets)
+    static NetsBuffers Mesh(float grade, float s, int cx, int cz, in ReliefWorld world, float[] rock, float[] offsets, float swell = 0f)
     {
-        var columns = new Wall { Grade = grade, StepM = s };
+        var columns = new Wall { Grade = grade, StepM = s, Swell = swell };
         var c = new NetsChunk { X0 = cx * Cells, Z0 = cz * Cells, Cells = Cells, StepM = s };
         var into = new FeatureEdit[1024];
-        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, world, new RockData(Body, new byte[32 * 32], offsets, rock, Fall, FallTiles), into);
+        int n = RockRelief.Chunk(columns, s, c.X0 - 1, c.Z0 - 1, Cells + 2, world, new RockData(Body, new byte[32 * 32], offsets, rock, Fall, swell > 0f ? FallTiles[..8] : FallTiles), into);
         var b = new NetsBuffers();
         if (n == 0) SurfaceNets.Heightfield(columns, c, ref b);
         else SurfaceNets.Edited(columns, new EditArray { Items = into.Take(n).ToArray() }, c, ref b);
@@ -122,6 +123,9 @@ public class ReliefMeshTests
         foreach (var (sets, offsets) in new[] { (rock, new float[16]), (basalt, faulted) })
         {
             Closed(grade, s, world, sets, offsets);
+            var patchy = world;
+            patchy.CellM = patchy.TexelM = patchy.TileM = 10.5f;
+            Closed(0.75f, s, patchy, sets, offsets, grade / 9f);
             if (s == 1f) WalksLikeItLooks(grade, world, sets, offsets, ref kept);
             if (s == 1f) NothingHangsWithoutABridge(new WallGround { Columns = new Wall { Grade = grade, StepM = 1f }, World = world, Fractures = sets, Offsets = offsets });
             world.BodySeed++;
@@ -201,14 +205,14 @@ public class ReliefMeshTests
         Assert.True(bridged > 5 && tried > 5 && caught > tried / 2, $"{bridged} bridging beds seen, {caught} of {tried} bored pockets caught");
     }
 
-    static void Closed(float grade, float s, in ReliefWorld world, float[] rock, float[] offsets)
+    static void Closed(float grade, float s, in ReliefWorld world, float[] rock, float[] offsets, float swell = 0f)
     {
         var uses = new Dictionary<(int, int), int>();
         var ids = new Dictionary<(float X, float Y, float Z), int>();
         var at = new List<(float X, float Y, float Z)>();
         int bad = 0;
         var body = world;
-        foreach (var b in Enumerable.Range(0, Side * Side).AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(c => Mesh(grade, s, c % Side, c / Side, body, rock, offsets)))
+        foreach (var b in Enumerable.Range(0, Side * Side).AsParallel().AsOrdered().WithDegreeOfParallelism(4).Select(c => Mesh(grade, s, c % Side, c / Side, body, rock, offsets, swell)))
         {
             int count = b.Verts.Count / 6;
             var id = new int[count];
