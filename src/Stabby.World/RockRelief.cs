@@ -159,7 +159,7 @@ namespace Stabby.World
         public const float BorderM = 5f, Fixed = 256f;
         public const float ContactStep = 8f, StrengthSteps = 31f, LipM = 12f, RecessM = 9f, ContactM = 0.6f, CeilingM = 1.5f;
         public const float BridgeStrength = 0.5f, BridgeStep = 0.2f, BridgeLo = 2.5f, BridgeHi = 4f, CarryShare = 0.35f, LipShare = 0.6f, StandShare = 0.85f;
-        public const float PrismLo = 3f, PrismHi = 11f, PrismSpacing = 0.35f, SideM = 1f, SideStep = 1.25f, SideShare = 0.6f, ProudM = 1.6f, ProudShare = 0.13f, FaceTilt = 2f, FaceLo = 0.35f, RunCells = 4f, BlockCells = 2f, Step = 0.8f, Bend = 1.2f, BendCells = 2f, Bold = 1f, Skew = 0.45f, Joined = 3f, HeldLo = 0.5f, HeldHi = 0.85f, FallSpare = 0.85f, PanelLo = 6f, PanelHi = 24f, PanelPart = 0.28f, PanelShare = 0.6f, ProudSpan = 1f, StepSpan = 2f, EndSoft = 3f, EndShare = 0.35f, SeenLo = 0.5f, SeenHi = 1.2f;
+        public const float PrismLo = 3f, PrismHi = 11f, PrismSpacing = 0.35f, SideStep = 1.25f, SideShare = 0.6f, ProudM = 1.6f, ProudShare = 0.13f, FaceTilt = 2f, FaceLo = 0.35f, RunCells = 4f, BlockCells = 2f, Step = 0.8f, Bend = 1.2f, BendCells = 2f, Bold = 1f, Skew = 0.45f, Joined = 3f, HeldLo = 0.5f, HeldHi = 0.85f, FallSpare = 0.85f, PanelLo = 6f, PanelHi = 24f, PanelPart = 0.28f, PanelShare = 0.6f, SeenLo = 0.5f, SeenHi = 1.2f;
         public const float LedgeM = 4.5f, Most = 5.2f, MostDrop = 60f;
         const int BordersAt = 16, OwnersAt = 24, MostPrisms = 6;
         const float RoomSteps = 32f, DropSteps = 4f;
@@ -475,7 +475,9 @@ namespace Stabby.World
         struct Prism
         {
             public ulong Key;
-            public float W, X, Z, Proud;
+            public float W, X, Z, Aside, Level, Foot, Tall, Under;
+            public uint Faces, Own;
+            public int Column;
         }
 
         static int Shelves(in FeatureEdit e, float x, float z, float slope, Span<Shelf> into)
@@ -530,26 +532,30 @@ namespace Stabby.World
 
         static int Prisms(in FeatureEdit e, float x, float z, in Lie lie, float h, float s, Span<Prism> into)
         {
-            float c = Cell(e.T), soft = Math.Max(SideM, Math.Min(SideShare * c, Math.Max(SideStep * s, ProudSpan * Proud(e.T))));
+            float c = Cell(e.T), soft = Math.Min(SideShare * c, SideStep * s);
             float a = (e.W * x + e.H * z) / c, b = (e.W * z - e.H * x) / c, steep = lie.X * lie.X + lie.Z * lie.Z, face = e.W * lie.Z - e.H * lie.X;
             float over = steep > 0f ? FeatureEdit.Smooth(FaceLo, 1f - FaceLo, face * face / steep) : 0f;
-            float set = (h - Lo(e.BackLo) * x - Hi(e.BackLo) * z) / (c * BlockCells), rise = Math.Max(soft, StepSpan * Proud(e.T)) * Math.Max(1f, lie.L) / (c * BlockCells);
+            float set = -(Lo(e.BackLo) * x + Hi(e.BackLo) * z) / (c * BlockCells);
             int count = 0;
-            if (over > 0f) count = Columns(e, 0, a, b, h / c, set, c, soft, rise, over, into, count);
-            if (over < 1f) count = Columns(e, 1, b, a, h / c, set, c, soft, rise, 1f - over, into, count);
+            if (over > 0f) count = Columns(e, 0, a, b, h / c, set, c, soft, over, into, count);
+            if (over < 1f) count = Columns(e, 1, b, a, h / c, set, c, soft, 1f - over, into, count);
             return count;
         }
 
-        static float Face(uint key, int q, float up, float aside, float soft)
+        static float Face(ref Prism p, float up, float rise)
         {
-            int i = (int)Math.Floor(up);
-            uint h = Noise.Hash(key, q, i);
-            if (up < Foot(h, i)) h = Noise.Hash(key, q, --i);
-            uint over = Noise.Hash(key, q, i + 1), under = Noise.Hash(key, q, i - 1);
-            float foot = Foot(h, i), tall = Foot(over, i + 1) - foot, own = Block(h, aside, (up - foot) / tall), rise = (up - foot) / Math.Min(soft, tall);
-            if (rise >= 1f) return own;
-            float last = Block(under, aside, 1f);
-            return last + (own - last) * rise;
+            if (up < p.Foot || up >= p.Foot + p.Tall)
+            {
+                int i = (int)Math.Floor(up);
+                uint h = Noise.Hash(p.Faces, p.Column, i);
+                if (up < Foot(h, i)) h = Noise.Hash(p.Faces, p.Column, --i);
+                p.Foot = Foot(h, i);
+                p.Tall = Foot(Noise.Hash(p.Faces, p.Column, i + 1), i + 1) - p.Foot;
+                p.Own = h;
+                p.Under = Block(Noise.Hash(p.Faces, p.Column, i - 1), p.Aside, 1f);
+            }
+            float own = Block(p.Own, p.Aside, (up - p.Foot) / p.Tall), t = (up - p.Foot) / Math.Min(rise, p.Tall);
+            return t >= 1f ? own : p.Under + (own - p.Under) * t;
         }
 
         static float Foot(uint h, int i) => i + 0.1f + 0.8f * Unit(h, 0);
@@ -560,24 +566,21 @@ namespace Stabby.World
             return Math.Max(0f, Math.Min(1f, face + Bold * (face - 0.5f) + FaceTilt * tilt * aside - Step * (part - 0.5f)));
         }
 
-        static int Columns(in FeatureEdit e, int set, float a, float b, float up, float bed, float c, float soft, float rise, float weight, Span<Prism> into, int count)
+        static int Columns(in FeatureEdit e, int set, float a, float b, float up, float bed, float c, float soft, float weight, Span<Prism> into, int count)
         {
             uint key = (uint)e.JointNear ^ (set == 0 ? 0u : SetKey);
-            float run = up / RunCells, near = float.MaxValue, next = float.MaxValue, sum = 0f;
+            float run = up / RunCells, near = float.MaxValue, sum = 0f;
             float lean = a / BendCells, part = lean - (float)Math.Floor(lean), left = Value(key ^ BendKey, (int)Math.Floor(lean), run), right = Value(key ^ BendKey, (int)Math.Floor(lean) + 1, run);
             a += Bend * (left + (right - left) * part * part * (3f - 2f * part) - 0.5f);
-            int ia = (int)Math.Floor(a), first = count, own = 0, side = 0;
+            int ia = (int)Math.Floor(a), first = count;
             Span<float> far = stackalloc float[3];
             for (int k = 0; k < 3; k++)
             {
                 int q = ia + k - 1;
                 uint h = Noise.Hash(key, q, 0);
                 far[k] = c * Math.Abs(q + 0.1f + 0.8f * Unit(h, 0) - a);
-                for (int j = 0; j < Joined && (h & 1u) != 0u; j++) h = Noise.Hash(key, --q, 0);
-                if (far[k] < near) { next = near; side = own; near = far[k]; own = q; }
-                else if (far[k] < next) { next = far[k]; side = q; }
+                near = Math.Min(near, far[k]);
             }
-            if (own != side) rise *= 1f + EndSoft * (1f - FeatureEdit.Smooth(0f, EndShare * c, 0.5f * (next - near)));
             for (int k = 0; k < 3; k++)
             {
                 float w = near + soft - far[k];
@@ -585,13 +588,13 @@ namespace Stabby.World
                 int q = ia + k - 1;
                 uint h = Noise.Hash(key, q, 0);
                 for (int j = 0; j < Joined && (h & 1u) != 0u; j++) h = Noise.Hash(key, --q, 0);
-                float at = q + 0.1f + 0.8f * Unit(h, 0), proud = Face(key ^ FaceKey, q, bed + Unit(h, 1) + Skew * (1f - e.Bed) * ((h >> 1 & 0xFFu) * (2f / 255f) - 1f) * (a - at), a - at, rise);
+                float at = q + 0.1f + 0.8f * Unit(h, 0), level = bed + Unit(h, 1) + Skew * (1f - e.Bed) * ((h >> 1 & 0xFFu) * (2f / 255f) - 1f) * (a - at);
                 w *= w;
                 sum += w;
                 float along = c * at, down = c * b;
                 into[count++] = new Prism
                 {
-                    Key = Rng.Mix(h ^ BlockKey), Proud = Proud(e.T) * Math.Max(0f, Math.Min(1f, proud)), W = w,
+                    Key = Rng.Mix(h ^ BlockKey), Faces = key ^ FaceKey, Column = q, Aside = a - at, Level = level, Foot = float.MaxValue, W = w,
                     X = set == 0 ? e.W * along - e.H * down : e.W * down - e.H * along, Z = set == 0 ? e.H * along + e.W * down : e.H * down + e.W * along,
                 };
             }
@@ -837,12 +840,13 @@ namespace Stabby.World
             }
             Span<Fallen> fallen = stackalloc Fallen[MostPrisms];
             int falls = Falling(e, x, z, slope, s, prisms, blocks, fallen);
-            float proud = 0f, rock = beds > 0 ? Rock(e, x, 0f, z) - Lo(e.TiltLo) : 0f;
-            for (int k = 0; k < blocks; k++) proud += prisms[k].W * prisms[k].Proud;
+            float per = 1f / (Cell(e.T) * BlockCells), rise = SideStep * s * per, stand = Proud(e.T), rock = beds > 0 ? Rock(e, x, 0f, z) - Lo(e.TiltLo) : 0f;
             for (int t = 0; t < into.Length; t++)
             {
-                float y = y0 + t * s, gone = Gone(fallen, falls, y, s), cut = 0f, add = 0f;
+                float y = y0 + t * s, gone = Gone(fallen, falls, y, s), cut = 0f, add = 0f, proud = 0f;
                 if (y < lo || y > hi) continue;
+                for (int k = 0; k < blocks; k++) proud += prisms[k].W * Face(ref prisms[k], prisms[k].Level + y * per, rise);
+                proud *= stand;
                 for (int c = 0; c < beds; c++)
                 {
                     ref var b = ref shelves[c];
