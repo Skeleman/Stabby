@@ -17,7 +17,7 @@ namespace Stabby.World
 
         public static readonly Scenario[] All =
         {
-            new Scenario { Name = "river-through-range", Seed = 13, Find = RiverThroughRange },
+            new Scenario { Name = "river-through-range", Seed = 8, Find = RiverThroughRange },
             new Scenario { Name = "river-by-highland", Seed = 13, Find = RiverByHighland },
             new Scenario { Name = "lake-outlet-river", Seed = 13, Find = LakeOutletRiver },
             new Scenario { Name = "cliff-meets-beach-or-valley", Seed = 13, Find = CliffMeetsBeachOrValley },

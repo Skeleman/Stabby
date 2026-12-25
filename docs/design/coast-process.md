@@ -61,3 +61,13 @@ stay), and one row of bank wear.
    elsewhere, so no turf is drawn at the water. Notches cut before the sand came stay in the cliff
    behind the beach, seated from the beach instead of the water. Nothing new is
    stored: the deposit is `Rest` and `Loose`.
+7. **Wave retreat independent of cell size** (done, GV 530). Two causes made the
+   45 m and 22.5 m stages of the erosion ladder cut three times as much coast as
+   a run at 11.25 m alone. The beach gate read the mean height of the shore
+   cell, which grows with the cell, so a wide cell never counted as a beach: it
+   now reads the height at `ShoreM` (3 m) from the waterline. And a 400 m
+   cluster handed its whole notch to every 100 m block along its shore when the
+   next stage split it, although waves cut it at one place: each unit now keeps
+   the cell its notch was cut at (`site`), and only the unit holding that place
+   inherits the notch. Left: within 10 My a cluster still retreats far less
+   than a block, and its banked notch is released at the first finer stage.

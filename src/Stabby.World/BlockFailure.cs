@@ -13,7 +13,7 @@ namespace Stabby.World
         const float PileHeightShare = 0.35f;
         const int ScanMax = 48;
         const float ShowsM = 0.5f, BuriedM = 4f, HeldLeastM3 = 30f, HeldMostM3 = 300f;
-        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f, ShoalM = 500f;
+        const float PlatformM = -1.5f, HeapClearM = 50f, HeapCapM = 45f, BeachM = 4f, ShoreM = 3f, WaterlineM = 3f, FetchM = 1500f, FetchLo = 0.1f, FetchHi = 0.45f, WearFloor = 0.5f, SandFetch = 0.8f, SoftBankM = 25f, BankWearM = 16f, WrapLo = 0.4f, WrapHi = 3f, ReachM = 180f, HardWear = 0.3f, ShoalM = 500f;
         const float FacedGrade = 0.6f, RockShoreM = 3f, SettleShare = 0.5f, ShelfSandShare = 0.25f, FillEaseM = 10f;
         const int EdgeSplit = 5;
         const float FlatDet = 0.01f;
@@ -28,7 +28,7 @@ namespace Stabby.World
         readonly float[] cut, fell, under;
         readonly bool[] was;
         readonly float[] shore, inland, off, carry, spill, dep, norm;
-        readonly int[] front;
+        readonly int[] front, site;
         int[] order = Array.Empty<int>();
         float[] keys = Array.Empty<float>();
         int shelf;
@@ -72,6 +72,8 @@ namespace Stabby.World
             cut = new float[count]; fell = new float[count]; under = new float[count];
             foot = new int[count];
             Array.Fill(foot, -1);
+            site = new int[count];
+            Array.Fill(site, -1);
             was = new bool[n * n]; shore = new float[n * n]; off = new float[n * n]; carry = new float[n * n]; dep = new float[n * n]; norm = new float[n * n]; spill = new float[count]; front = new int[count]; Notch = new float[count]; Heap = new bool[count]; Gone = new bool[count];
             inland = WorldSketch.CoastDistance(n, sea, true, new float[n * n]);
         }
@@ -93,19 +95,15 @@ namespace Stabby.World
                     if (Gone[b] || from.sea[j] && (from.inland[j] > 0 || from.Lost((i % n - half) / f, (i / n - half) / f))) Drown(i, h);
                 }
             }
-            if (!split)
+            if (!split) Array.Copy(from.cut, cut, count);
+            for (int p = 0; p < from.count; p++)
             {
-                Array.Copy(from.Notch, Notch, count);
-                Array.Copy(from.cut, cut, count);
-                return;
+                int j = from.site[p];
+                if (j < 0) continue;
+                int i = (j / from.n * f + f / 2) * n + j % from.n * f + f / 2, b = split ? label[i] : p;
+                site[b] = i;
+                Notch[b] = from.Notch[p];
             }
-            var d = WorldSketch.CoastDistance(n, sea, true, shore);
-            Workers.For(0, count, b =>
-            {
-                float least = float.MaxValue;
-                for (int k = start[b]; k < start[b + 1]; k++) if (!sea[cells[k]]) least = Math.Min(least, d[cells[k]]);
-                if (least < float.MaxValue) Notch[b] = Math.Max(0, from.Notch[from.up[b]] - (least - 1) * c.CellMeters);
-            });
         }
 
         bool Lost(float u, float v)
@@ -461,7 +459,8 @@ namespace Stabby.World
             spill[b] = worn;
             front[b] = iF;
             if (top < MinDropM) return;
-            fetch *= Math.Max(Firm(iB), Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]));
+            fetch *= Math.Max(Firm(iB), Grid.Smoothstep(BeachM, 2 * BeachM, h[iB] * Math.Min(1f, 2 * ShoreM / c.CellMeters)));
+            site[b] = iB;
             Notch[b] += c.TimeStepYears * c.WaveCut * fetch * (WrapLo + (WrapHi - WrapLo) * Grid.Smoothstep(0, 1, (float)wet / rim)) * RockMass.Erodible(rock.Hardness(iB, WaterlineM));
             float width = Math.Max(MinWidthM, (float)Math.Sqrt(left) * c.CellMeters), strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
             if (Notch[b] <= c.BlockHold * width * strength) return;
