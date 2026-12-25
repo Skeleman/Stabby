@@ -644,7 +644,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var hy = w.Water;
-            bool pool = false, edge = false, lake = false, sheet = false, shelf = false, isle = false, bare = false, centre = false, runOrder = false, stack = false;
+            bool pool = false, edge = false, lake = false, sheet = false, shelf = false, isle = false, bare = false, centre = false, runOrder = false, stack = false, level = false;
             foreach (var s in hy.Rivers)
                 for (int i = 0; i < s.Falls.Count; i++)
                 {
@@ -653,6 +653,12 @@ namespace Stabby.World
                     {
                         stack = true;
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has a pool reaching back over the fall above at {s.Falls[i - 1].LipX:F0},{s.Falls[i - 1].LipZ:F0}");
+                    }
+                    float stage = Hydrology.Stage(w.Config, s, f.K);
+                    if (!level && Math.Abs(f.LipY - stage) > SurfaceTolerance)
+                    {
+                        level = true;
+                        e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has its lip off the river's level where it stands: lip {f.LipY:F1}, river {stage:F1}");
                     }
                     int lip = Cell(n, cm, f.LipX, f.LipZ), bottom = Cell(n, cm, f.BaseX, f.BaseZ);
                     bool wetLip = w.Sea[lip] || hy.Lake(lip) >= 0, wetBase = w.Sea[bottom] || hy.Lake(bottom) >= 0;
