@@ -829,7 +829,7 @@ namespace Stabby.World
             for (int k = 0; k < falls; k++) fallen[k].Top = Under(shelves, beds, rock, fallen[k].Top);
             for (int t = 0; t < into.Length; t++)
             {
-                float y = y0 + t * s, gone = Gone(fallen, falls, y, s), cut = 0f, add = 0f, notch = 0f;
+                float y = y0 + t * s, gone = Gone(fallen, falls, y, s), cut = 0f, add = 0f;
                 if (y < lo || y > hi) continue;
                 for (int c = 0; c < beds; c++)
                 {
@@ -844,11 +844,10 @@ namespace Stabby.World
                     else
                     {
                         float over = FeatureEdit.Smooth(-ContactM, ContactM, up);
-                        add += over * b.Lip * Math.Max(0f, Math.Min(1f, 1f - up / b.Up));
-                        notch += (1f - over) * b.Recess * Math.Max(0f, Math.Min(1f, 1f + up / b.Down));
+                        add += over * b.Lip * Math.Max(0f, Math.Min(1f, 1f - up / b.Up)) - (1f - over) * b.Recess * Math.Max(0f, Math.Min(1f, 1f + up / b.Down));
                     }
                 }
-                into[t] += g * (add - cut) - (g * notch + gone);
+                into[t] += g * (add - cut) - gone;
             }
         }
 
