@@ -23,6 +23,7 @@ sealed class Mini
 
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
+    public static readonly Mini LimeHalls = Box("lime-halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s, rock: RockKind.Limestone));
     public static readonly Mini HotCaves = Box("hot-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "steppe", 450f, 25f, 1f));
     public static readonly Mini ReferenceHalls = Box("reference-halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s, cellMeters: WorldConfig.ReferenceMeters), WorldConfig.ReferenceMeters);
     public static readonly Mini ReferenceHotCaves = Box("reference-hot-caves", Sandbox.MoundSpanM, s => Sandbox.Mounds(null, s, "steppe", 450f, 25f, 1f, WorldConfig.ReferenceMeters), WorldConfig.ReferenceMeters);

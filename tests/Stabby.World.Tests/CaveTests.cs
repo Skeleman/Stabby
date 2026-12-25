@@ -461,7 +461,7 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         int tiles = 0, drips = 0, mites = 0, rubble = 0, columns = 0, flows = 0, carves = 0, soluble = 0;
         var contacts = new List<ObjectColumn>();
         var halls = new TestWorlds.Placed[Mini.Tries];
-        Parallel.For(0, Mini.Tries, i => halls[i] = Mini.Halls.At((ulong)i + 1));
+        Parallel.For(0, Mini.Tries, i => halls[i] = Mini.LimeHalls.At((ulong)i + 1));
         foreach (var s in halls)
         {
             var field = s.Field;
