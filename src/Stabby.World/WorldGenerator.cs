@@ -266,9 +266,10 @@ namespace Stabby.World
             var sed = new Sediment(h.Length);
             Func<WorldConfig, float[], bool[], ClimateField> weather = (rc, rh, rs) => terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs);
             Volcanoes.Place(c, sketch, sea, h, rh => weather(c, rh, sea), biomes);
-            Erosion.Run(c, sketch, materials, rocks, rock, sea, h, weather, sed, ledger);
+            var till = Erosion.Run(c, sketch, materials, rocks, rock, sea, h, weather, sed, ledger);
             sed.Top = (float[])h.Clone();
             Erosion.CarveLakes(c, sketch, sea, h);
+            if (till != null) Glacial.Silt(c, sketch, sea, h, sed, till);
             stage?.Invoke("erosion");
             var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             stage?.Invoke("climate");

@@ -44,16 +44,70 @@ public class WorldTests
         return (nw, nl, wind / Math.Max(1, nw), lee / Math.Max(1, nl));
     }
 
+    static (float DeepM, float AreaM2) BarredValley(float seaTempC)
+    {
+        const int n = 48, mid = n / 2, shore = 4, bar = 20;
+        var c = new WorldConfig { Size = n, CellMeters = Mini.Cold.CellMeters, SeaLevelTempC = seaTempC, ErosionSteps = 1, TimeStepYears = 1f };
+        var sea = new bool[n * n];
+        var h = new float[n * n];
+        for (int i = 0; i < h.Length; i++)
+        {
+            int x = i % n, side = Math.Max(0, Math.Abs(i / n - mid) - 2);
+            sea[i] = x < shore;
+            h[i] = sea[i] ? -2f : 2f + 20f * Math.Min(x - shore, 10) + 0.01f * c.CellMeters * (x - shore) + 0.3f * c.CellMeters * side;
+        }
+        var bodies = new List<RockBody>
+        {
+            new() { Kind = RockBody.Basin, Rock = RockKind.Shale, X = bar + 5, Y = mid, X2 = bar + 5, Y2 = mid, R = 5, Hard = RockMass.BasinHardness },
+            new() { Kind = RockBody.Dike, Rock = RockKind.Basalt, X = bar - 1, Y = mid - 8, X2 = bar - 1, Y2 = mid + 8, R = 1.5f, Hard = RockMass.DikeHardness },
+        };
+        var s = new WorldSketch { Size = n, Land = sea.Select(w => !w).ToArray(), Uplift = new float[n * n], Landmark = new bool[n * n], Plateau = Enumerable.Repeat(1f, n * n).ToArray() };
+        var rock = new RockMass(c, 1, bodies, Materials, Enumerable.Repeat(1f, n * n).ToArray());
+        Erosion.Run(c, s, Materials, bodies, rock, sea, h, (rc, rh, _) => ClimateField.Uniform(rc, rh, 800f), new Sediment(n * n));
+        var level = Drainage.Fill(h, sea, n, 0);
+        var wet = Enumerable.Range(0, n * n).Where(i => !sea[i] && i % n > bar && i % n < bar + 12 && level[i] - h[i] > 1e-4f).ToList();
+        return (wet.Select(i => level[i] - h[i]).DefaultIfEmpty().Max(), wet.Count * c.CellMeters * c.CellMeters);
+    }
+
+    static (MoraineSketch Moraine, List<string> Errors) KettlesAfterErosion()
+    {
+        const int n = 40, mid = n / 2;
+        var c = new WorldConfig { Size = n, CellMeters = 45f };
+        var sea = Enumerable.Range(0, n * n).Select(i => i / n < 2).ToArray();
+        var h = sea.Select((w, i) => w ? -2f : 20f + 0.1f * (i / n)).ToArray();
+        var soil = new Sediment(n * n);
+        var till = new float[n * n];
+        var m = new MoraineSketch { X = mid * c.CellMeters, Z = 34 * c.CellMeters, Fz = 1f, R = 20f, L = 20f, H = 5f, W = 45f };
+        foreach (var (x, silt, drain) in new[] { (8, 0f, true), (20, 5f, false), (32, 0f, false) })
+        {
+            m.Kettles.AddRange(new[] { x * c.CellMeters, mid * c.CellMeters, 3f * c.CellMeters, 5f });
+            for (int i = 0; i < h.Length; i++)
+            {
+                int dx = i % n - x, dy = i / n - mid;
+                if (dx * dx + dy * dy < 9) { h[i] += silt - 5f; soil.Depth[i] += silt; }
+                else if (drain && dx == 0 && dy < 0 && !sea[i]) h[i] = 10f + 0.1f * (i / n);
+            }
+        }
+        var s = new WorldSketch { Size = n, Landmark = new bool[n * n] };
+        s.Moraines.Add(m);
+        Assert.Equal(1, Fallbacks.Measure(() => Glacial.Silt(c, s, sea, h, soil, till))[Fallbacks.KettlesSilted]);
+        var e = new List<string>();
+        WorldChecks.CheckGlacial(new GeneratedWorld { Config = c, Sketch = s, Sea = CellBits.Of(sea), Height = h, Water = Hydrology.Dry(n) }, e);
+        return (m, e);
+    }
+
     [Fact]
     public void MiniTerrainRaisesMorainesDeltasAndRainShadows()
     {
         int moraines = 0, kettles = 0, wet = 0, deltas = 0, channels = 0;
+        long silted = 0;
         var errors = new List<string>();
         var cold = Mini.Cold.Ground("a moraine", g => g.Sketch.Moraines.Count > 0);
         var coast = Mini.Coast.Ground("a delta with an islet", g => g.Water.Deltas.Any(d => d.Heads.Count > 0));
         var peaks = Mini.Isle.Ground("windward and lee slopes", g => RainShadow(g) is { Windward: > 100, Lee: > 100 });
-        foreach (var (name, w) in new[] { ("cold", cold), ("coast", coast), ("isle", peaks) })
+        foreach (var (mini, w) in new[] { (Mini.Cold, cold), (Mini.Coast, coast), (Mini.Isle, peaks) })
         {
+            if (w.Sketch.Moraines.Any(m => m.Kettles.Count == 0)) silted += Fallbacks.Measure(() => mini.Fresh(w.Config.Seed))[Fallbacks.KettlesSilted];
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             foreach (var m in w.Sketch.Moraines)
@@ -67,10 +121,15 @@ public class WorldTests
             }
             var e = new List<string>();
             WorldChecks.CheckDeltas(w, e);
-            foreach (var v in e) errors.Add($"{name}: {v}");
+            foreach (var v in e) errors.Add($"{mini.Name}: {v}");
             foreach (var d in w.Water.Deltas) { deltas++; channels += d.Heads.Count + 1; }
         }
-        Assert.True(moraines >= 1 && kettles >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water");
+        Assert.True(moraines >= 1 && kettles >= 1 && kettles + silted >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water, {silted} silted");
+        var (listed, dry) = KettlesAfterErosion();
+        Assert.Equal(new[] { 8 * 45f, 32 * 45f }, listed.Kettles.Where((_, k) => k % 4 == 0));
+        Assert.Contains("kettle at 360,900 ", Assert.Single(dry));
+        var (iced, warm) = (BarredValley(Mini.Cold.Ground(1).Config.SeaLevelTempC), BarredValley(25f));
+        Assert.True(iced.DeepM > new WorldConfig().LakeMinDepth && iced.AreaM2 > new WorldConfig().LakeMinAreaM2 && warm.DeepM < 0.1f, $"behind the bar the iced valley holds {iced}, the warm one {warm}");
         Assert.Empty(errors);
         Assert.True(deltas >= 1 && channels >= 2 * deltas, $"{deltas} deltas with {channels} distributaries");
         var rain = RainShadow(peaks);

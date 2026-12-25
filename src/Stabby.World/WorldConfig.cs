@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 513;
+        public const int GeneratorVersion = 514;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -47,7 +47,7 @@ namespace Stabby.World
         public int PondsMin = 1, PondsMax = 4;
         public float PondRadiusMin = 0.035f, PondRadiusMax = 0.07f;
 
-        public float SeaLevelTempC = 9f, LapseRatePerMeter = 0.014f;
+        public float SeaLevelTempC = 9f, LapseRatePerMeter = 0.014f, IceLineC = 8f;
         public Wind PrevailingWind = Wind.FromWest;
         public float BaseRainMm = 750f, OrographicRainMm = 25000f, MaxRainMm = 4000f;
         public float RainoutMm = 2.4e7f, SeaRecharge = 0.25f, LandRecharge = 0.01f, UpwindMeters = 300f;
