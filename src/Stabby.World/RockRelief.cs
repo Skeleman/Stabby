@@ -808,8 +808,9 @@ namespace Stabby.World
             {
                 float held = Broken(prisms, blocks, shelves[c].Bed);
                 shelves[c].Tread *= held;
-                shelves[c].Lip = Seen(shelves[c].Lip * held, s);
-                shelves[c].Recess = Seen(shelves[c].Recess * held, s);
+                float seen = held * FeatureEdit.Smooth(SeenLo * s, SeenHi * s, (shelves[c].Lip + shelves[c].Recess) * held);
+                shelves[c].Lip *= seen;
+                shelves[c].Recess *= seen;
             }
             Span<Fallen> fallen = stackalloc Fallen[MostPrisms];
             int falls = Falling(e, x, z, slope, s, prisms, blocks, fallen);
