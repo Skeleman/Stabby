@@ -147,10 +147,11 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     float lod = clamp(floor(log2(max(fp * _StabbyCoatUV.x * nx, 1))), 0, nm - 1);
     int sh = (int)lod;
     int2 hi = max(int2(nx, ny) >> sh, 1) - 1;
+    float2 rp = wa - orgO.xz;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
-    float na = OrgLN2(wa, f5, 83.3, 1).x, nb = OrgLN2(wa, f5, 87.9, 1).x, f6 = OrgF(-6);
-    float3 n4 = OrgLN2(wa, f4, 89.1, w4);
-    float nd = 0.45 * w4 * n4.x + 0.3 * w1 * OrgLN2(wa, f1, 91.7, w1).x;
+    float na = OrgLN2(rp, f5, 83.3, 1).x, nb = OrgLN2(rp, f5, 87.9, 1).x, f6 = OrgF(-6);
+    float3 n4 = OrgLN2(rp, f4, 89.1, w4);
+    float nd = 0.45 * w4 * n4.x + 0.3 * w1 * OrgLN2(rp, f1, 91.7, w1).x;
     float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
     bool warps, wq;
     float4 s = TmGroundTaps(p, sh, hi, f, warps);
@@ -166,7 +167,7 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
         }
         [branch] if (wn > 0)
         {
-            float2 sw = 0.3 / f6 * OrgLN2(wa, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(wa, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(wa, f4, 67.1, 1).yz;
+            float2 sw = 0.3 / f6 * OrgLN2(rp, f6, 61.7, 1).yz + 0.3 / f5 * OrgFade(f5, fp) * OrgLN2(rp, f5, 63.9, 1).yz + 0.3 / f4 * w4 * OrgLN2(rp, f4, 67.1, 1).yz;
             s = TmGroundTaps(p + roam * wn * sw * cu, sh, hi, f, wq);
         }
     }
@@ -181,13 +182,12 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
         float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, hz = 0;
         [branch] if (hf > 0)
         {
-            float2 rp = wa - orgO.xz;
             float q1 = OrgQ(_StabbyCoatB[1].y), q2 = OrgQ(_StabbyCoatB[1].y * 2.3), r1, r2, f0 = OrgF(0), w0 = OrgFade(f0, fp);
             int2 c1, c2;
             float2 d1 = TmStoneCell(rp, q1, 21, r1, c1), d2 = TmStoneCell(rp, q2, 41, r2, c2);
             float b1 = sqrt(saturate(1 - dot(d1, d1) / (r1 * r1))) * r1 / 0.35;
             float b2 = OrgFade(_StabbyCoatB[1].y * 2.3, fp) * sqrt(saturate(1 - dot(d2, d2) / (r2 * r2))) * r2 / 0.35;
-            float ga = w0 * OrgLN2(wa, f0, 95.3, w0).x, gb = w1 * OrgLN2(wa, f1, 97.1, w1).x;
+            float ga = w0 * OrgLN2(rp, f0, 95.3, w0).x, gb = w1 * OrgLN2(rp, f1, 97.1, w1).x;
             [unroll] for (int t = 0; t < 4; t++)
             {
                 int j = id[t];
