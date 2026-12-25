@@ -903,10 +903,21 @@ namespace Stabby.World
                     float carry = RockRelief.Carry(tile.Edit, x, y, z, c.Slope.L);
                     if (carry <= 0f) return $"rock hangs over a pocket at {x:F1},{y:F1},{z:F1} with no bed to bridge it";
                     beds++;
-                    float grade = (float)Math.Sqrt(c.Slope.L * c.Slope.L - 1f), most = carry * c.Slope.L / grade + CarryGiveM, deep = 0f;
-                    bool Rock(float at) => Walk.Solid(ground, edits, s, x + c.Slope.X / grade * deep, at, z + c.Slope.Z / grade * deep) >= 0f;
-                    while (deep <= most && !Rock(y - 2f * CeilingStepM) && Rock(y + 2f * CeilingStepM)) deep += CeilingStepM;
-                    if (deep > most) return $"a bed that carries {carry:F1} m hangs {deep:F1} m over a pocket at {x:F1},{y:F1},{z:F1}";
+                    float grade = (float)Math.Sqrt(c.Slope.L * c.Slope.L - 1f), most = carry * c.Slope.L / grade + CarryGiveM;
+                    float Hang<T>(T with, in Lie wall) where T : struct, IEditList
+                    {
+                        float run = (float)Math.Sqrt(wall.L * wall.L - 1f), ix = wall.X / run, iz = wall.Z / run, deep = 0f;
+                        bool Rock(float at) => Walk.Solid(ground, with, s, x + ix * deep, at, z + iz * deep) >= 0f;
+                        while (deep <= most && !Rock(y - 2f * CeilingStepM) && Rock(y + 2f * CeilingStepM)) deep += CeilingStepM;
+                        return deep;
+                    }
+                    float hang = Hang(edits, c.Slope);
+                    if (hang > most)
+                    {
+                        var next = Walk.SlopeAt(ground, x + c.Slope.X / grade * CeilingStepM, z + c.Slope.Z / grade * CeilingStepM, s);
+                        bool turned = next.X * c.Slope.X + next.Z * c.Slope.Z < 0f && Hang(default(NoEdits), c.Slope) > most && Hang(edits, next) <= most;
+                        if (!turned) return $"a bed that carries {carry:F1} m hangs {hang:F1} m over a pocket at {x:F1},{y:F1},{z:F1}";
+                    }
                 }
                 open = !solid;
             }
