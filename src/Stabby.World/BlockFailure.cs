@@ -276,18 +276,32 @@ namespace Stabby.World
                 h[i] -= cut;
                 carry[i] += ShelfSandShare * cut;
             });
-            Array.Clear(dep, 0, dep.Length);
+            var room = dep;
+            Workers.For(0, ordered, k => room[order[k]] = SandRest(off[order[k]]) - h[order[k]]);
             for (int k = 0; k < ordered; k++)
             {
                 int i = order[k];
                 float sand = carry[i];
                 if (sand <= 0) continue;
-                float to = SandRest(off[i]);
-                if (h[i] < to)
+                float part = SettleShare * sand / norm[i];
+                for (int d = -1; d < 8; d++)
                 {
-                    float room = to - h[i], fill = Math.Min(room, SettleShare * sand * room / (room + FillEaseM));
-                    dep[i] = fill;
+                    int j = d < 0 ? i : i + Grid.DY[d] * n + Grid.DX[d];
+                    if (norm[j] <= 0 || room[j] <= 0) continue;
+                    float fill = Math.Min(room[j], (d < 0 ? 4 : d % 2 == 0 ? 2 : 1) * part * room[j] / (room[j] + FillEaseM));
+                    room[j] -= fill;
                     sand -= fill;
+                }
+                float level = Math.Max(0, room[i]);
+                part = sand / norm[i];
+                for (int d = 0; d < 8; d++)
+                {
+                    int j = i + Grid.DY[d] * n + Grid.DX[d];
+                    if (norm[j] <= 0) continue;
+                    float gift = (d % 2 == 0 ? 2 : 1) * Math.Min(part, (room[j] - level) / norm[j]);
+                    if (gift <= 0) continue;
+                    room[j] -= gift;
+                    sand -= gift;
                 }
                 float fall = 0;
                 for (int d = 0; d < 8 && sand > 0; d++)
@@ -304,12 +318,7 @@ namespace Stabby.World
             Workers.For(0, ordered, k =>
             {
                 int i = order[k];
-                float got = 4 * dep[i] / norm[i];
-                for (int d = 0; d < 8; d++)
-                {
-                    int j = i + Grid.DY[d] * n + Grid.DX[d];
-                    if (norm[j] > 0 && dep[j] > 0) got += (d % 2 == 0 ? 2 : 1) * dep[j] / norm[j];
-                }
+                float got = SandRest(off[i]) - h[i] - room[i];
                 if (got <= 0) return;
                 h[i] += got;
                 sed?.Add(i, got, Sediment.SandGrade);
