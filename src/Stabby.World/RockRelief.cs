@@ -691,6 +691,17 @@ namespace Stabby.World
             return n;
         }
 
+        static float Under(ReadOnlySpan<Shelf> shelves, int beds, float rock, float top)
+        {
+            float down = 0f;
+            for (int c = 0; c < beds; c++)
+            {
+                float gap = top - (shelves[c].At - rock);
+                if (gap > 0f) down = Math.Max(down, gap * Math.Min(1f, shelves[c].Carry) * (1f - FeatureEdit.Smooth(CeilingM, 2f * CeilingM, gap)));
+            }
+            return top - down;
+        }
+
         static float Gone(Span<Fallen> falls, int count, float y, float s)
         {
             float gone = 0f, soft = FootSoft + FootStep * s;
@@ -699,7 +710,7 @@ namespace Stabby.World
                 ref var f = ref falls[k];
                 float up = y - f.Foot;
                 if (up <= 0f || y >= f.Top) continue;
-                gone += f.Low * Math.Min(1f, f.Rise * (up < soft ? up * up / (2f * soft) : up - 0.5f * soft)) * Math.Min(1f, (f.Top - y) / soft);
+                gone += f.Low * Math.Min(1f, f.Rise * (up < soft ? up * up / (2f * soft) : up - 0.5f * soft)) * Math.Min(1f, (f.Top - y) / Math.Max(ContactM, s));
             }
             return gone;
         }
@@ -815,9 +826,10 @@ namespace Stabby.World
             Span<Fallen> fallen = stackalloc Fallen[MostPrisms];
             int falls = Falling(e, x, z, slope, s, prisms, blocks, fallen);
             float rock = beds > 0 ? Rock(e, x, 0f, z) - Lo(e.TiltLo) : 0f;
+            for (int k = 0; k < falls; k++) fallen[k].Top = Under(shelves, beds, rock, fallen[k].Top);
             for (int t = 0; t < into.Length; t++)
             {
-                float y = y0 + t * s, gone = Gone(fallen, falls, y, s), cut = 0f, add = 0f;
+                float y = y0 + t * s, gone = Gone(fallen, falls, y, s), cut = 0f, add = 0f, notch = 0f;
                 if (y < lo || y > hi) continue;
                 for (int c = 0; c < beds; c++)
                 {
@@ -832,10 +844,11 @@ namespace Stabby.World
                     else
                     {
                         float over = FeatureEdit.Smooth(-ContactM, ContactM, up);
-                        add += over * b.Lip * Math.Max(0f, Math.Min(1f, 1f - up / b.Up)) - (1f - over) * b.Recess * Math.Max(0f, Math.Min(1f, 1f + up / b.Down));
+                        add += over * b.Lip * Math.Max(0f, Math.Min(1f, 1f - up / b.Up));
+                        notch += (1f - over) * b.Recess * Math.Max(0f, Math.Min(1f, 1f + up / b.Down));
                     }
                 }
-                into[t] += g * (add - cut) - gone;
+                into[t] += g * (add - cut) - (g * notch + gone);
             }
         }
 
