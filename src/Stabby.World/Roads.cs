@@ -1615,7 +1615,7 @@ namespace Stabby.World
             return cost;
         }
 
-        void Pull(List<float> px, List<float> pz)
+        public void Pull(List<float> px, List<float> pz)
         {
             var climb = new float[px.Count];
             for (int k = 1; k < px.Count; k++) climb[k] = climb[k - 1] + ClimbOf(px[k - 1], pz[k - 1], px[k], pz[k]);
@@ -1625,22 +1625,25 @@ namespace Stabby.World
             {
                 int next = at + 1;
                 for (int j = Math.Min(px.Count - 1, at + span); j > at + 1; j--)
-                    if (ClimbOf(px[at], pz[at], px[j], pz[j]) <= PullClimb * (climb[j] - climb[at]) && RoadFault(px[at], pz[at], px[j], pz[j], out _) == null) { next = j; break; }
+                    if (ClimbOf(px[at], pz[at], px[j], pz[j]) <= PullClimb * (climb[j] - climb[at]) && RoadFault(px[at], pz[at], px[j], pz[j], out _) == null && !Folds(at, j)) { next = j; break; }
                 ox.Add(px[next]); oz.Add(pz[next]);
                 at = next;
             }
-            for (int k = 1; k + 1 < ox.Count;)
-            {
-                var a = new RoadSegment { X0 = ox[k - 1], Z0 = oz[k - 1], X1 = ox[k], Z1 = oz[k] };
-                var b = new RoadSegment { X0 = ox[k], Z0 = oz[k], X1 = ox[k + 1], Z1 = oz[k + 1] };
-                if (Math.Max(WorldChecks.Alongside(a, b), WorldChecks.Alongside(b, a)) > WorldChecks.TrailAlongMaxM && RoadFault(ox[k - 1], oz[k - 1], ox[k + 1], oz[k + 1], out _) == null)
-                {
-                    ox.RemoveAt(k); oz.RemoveAt(k);
-                    k = Math.Max(1, k - 1);
-                }
-                else k++;
-            }
             px.Clear(); px.AddRange(ox); pz.Clear(); pz.AddRange(oz);
+
+            bool Folds(int from, int to)
+            {
+                var cut = new RoadSegment { X0 = px[from], Z0 = pz[from], X1 = px[to], Z1 = pz[to] };
+                for (int k = 1; k < ox.Count; k++) if (Along(cut, ox, oz, k)) return true;
+                for (int k = to + 1; k < px.Count; k++) if (Along(cut, px, pz, k)) return true;
+                return false;
+            }
+
+            static bool Along(in RoadSegment cut, List<float> x, List<float> z, int k)
+            {
+                var o = new RoadSegment { X0 = x[k - 1], Z0 = z[k - 1], X1 = x[k], Z1 = z[k] };
+                return Math.Max(WorldChecks.Alongside(cut, o), WorldChecks.Alongside(o, cut)) > WorldChecks.TrailAlongMaxM;
+            }
         }
 
         void Smooth(List<float> px, List<float> pz)
