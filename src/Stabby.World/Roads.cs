@@ -714,18 +714,33 @@ namespace Stabby.World
         {
             var path = list.GetRange(i0, list.Count - i0);
             list.RemoveRange(i0, path.Count);
-            bool kept = EndAtPaths(list, path, through);
+            var laid = list.FindAll(s => Open(s));
+            var joins = new List<PathJoin>();
+            bool kept = EndAtPaths(list, laid, path, through, joins);
             if (!kept) list.RemoveRange(i0, list.Count - i0);
+            else for (int k = joins.Count - 1; k >= 0; k--) Stub(list, laid, joins[k], joins[k].Leaving ? k == joins.Count - 1 : k == 0);
             RecordBridges(list, i0);
             return kept;
         }
 
         internal static bool Open(in RoadSegment s) => s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford;
 
-        bool EndAtPaths(List<RoadSegment> list, List<RoadSegment> path, bool through)
+        struct PathJoin
+        {
+            public int At;
+            public float X, Z, DirX, DirZ, Half;
+            public bool Leaving;
+        }
+
+        static PathJoin JoinOf(in RoadSegment a, float t, int at, bool leaving)
+        {
+            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, len = (leaving ? -1f : 1f) * (float)Math.Sqrt(dx * dx + dz * dz);
+            return new PathJoin { At = at, X = a.X0 + t * dx, Z = a.Z0 + t * dz, DirX = dx / len, DirZ = dz / len, Half = a.HalfWidth, Leaving = leaving };
+        }
+
+        bool EndAtPaths(List<RoadSegment> list, List<RoadSegment> laid, List<RoadSegment> path, bool through, List<PathJoin> joins)
         {
             const float least = WorldChecks.TrailJoinM;
-            var laid = list.FindAll(s => Open(s));
             var met = new List<(float from, float to)>();
             bool inside = false;
             foreach (var a in path)
@@ -733,7 +748,7 @@ namespace Stabby.World
                 if (!Open(a))
                 {
                     if (inside && a.Kind == RoadSegment.Bridge && Beside(laid, a.X1, a.Z1, a.HalfWidth)) continue;
-                    if (inside) Stub(list, laid, a.X0, a.Z0, a.HalfWidth, true);
+                    if (inside) joins.Add(JoinOf(a, 0f, list.Count, true));
                     inside = false;
                     list.Add(a);
                     continue;
@@ -746,15 +761,14 @@ namespace Stabby.World
                 for (int k = 0; k < met.Count; k++)
                 {
                     var (from, to) = met[k];
-                    float x0 = a.X0 + at * dx, z0 = a.Z0 + at * dz, x1 = a.X0 + from * dx, z1 = a.Z0 + from * dz;
                     if ((from - at) * len > least)
                     {
-                        if (inside) Stub(list, laid, x0, z0, a.HalfWidth, true);
+                        if (inside) joins.Add(JoinOf(a, at, list.Count, true));
                         inside = false;
                         if (!AddPart(a, at, from, len, list)) return false;
                     }
                     if (k == met.Count - 1) break;
-                    if (!inside) Stub(list, laid, x1, z1, a.HalfWidth, false);
+                    if (!inside) joins.Add(JoinOf(a, from, list.Count, false));
                     inside = true;
                     if (!through) return true;
                     at = Math.Max(at, to);
@@ -789,9 +803,10 @@ namespace Stabby.World
             return false;
         }
 
-        void Stub(List<RoadSegment> list, List<RoadSegment> laid, float x, float z, float half, bool leaving)
+        static float ToEdge(List<RoadSegment> laid, float x, float z, out float ex, out float ez)
         {
-            float gap = float.MaxValue, ex = 0f, ez = 0f;
+            float gap = float.MaxValue;
+            ex = x; ez = z;
             foreach (var b in laid)
             {
                 float dx = b.X1 - b.X0, dz = b.Z1 - b.Z0, l2 = dx * dx + dz * dz;
@@ -799,12 +814,27 @@ namespace Stabby.World
                 float qx = b.X0 + t * dx - x, qz = b.Z0 + t * dz - z, d = (float)Math.Sqrt(qx * qx + qz * qz);
                 if (d - b.HalfWidth >= gap) continue;
                 gap = d - b.HalfWidth;
-                ex = x + qx * gap / d; ez = z + qz * gap / d;
+                float part = d > 1e-6f ? gap / d : 0f;
+                ex = x + qx * part; ez = z + qz * part;
             }
+            return gap;
+        }
+
+        void Stub(List<RoadSegment> list, List<RoadSegment> laid, in PathJoin j, bool alone)
+        {
+            float gap = ToEdge(laid, j.X, j.Z, out float ex, out float ez);
             if (gap < WorldChecks.TrailJoinM) return;
-            if (RoadFault(x, z, ex, ez, out _) != null) return;
-            if (leaving) AddRun(ex, ez, x, z, list, half);
-            else AddRun(x, z, ex, ez, list, half);
+            float into = (ex - j.X) * j.DirX + (ez - j.Z) * j.DirZ;
+            if (alone && 2f * into * into < gap * gap)
+            {
+                ToEdge(laid, j.X + gap * j.DirX, j.Z + gap * j.DirZ, out float lx, out float lz);
+                if (RoadFault(j.X, j.Z, lx, lz, out _) == null) { ex = lx; ez = lz; }
+            }
+            if (RoadFault(j.X, j.Z, ex, ez, out _) != null) return;
+            var piece = new List<RoadSegment>();
+            if (j.Leaving) AddRun(ex, ez, j.X, j.Z, piece, j.Half);
+            else AddRun(j.X, j.Z, ex, ez, piece, j.Half);
+            list.InsertRange(j.At, piece);
         }
 
         internal static bool Within(in RoadSegment a, in RoadSegment b, float r, out float from, out float to)
