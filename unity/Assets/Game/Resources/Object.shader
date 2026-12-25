@@ -6,6 +6,7 @@ Shader "Stabby/Object"
         _Fade ("Fade", Vector) = (1, 1, 0, 0)
         [Enum(UnityEngine.Rendering.CullMode)] _ShadowCull ("Shadow cull", Float) = 2
         _ShadowNormal ("Shadow normal bias", Float) = 1
+        _ShadowDepth ("Shadow depth bias", Float) = 1
     }
     SubShader
     {
@@ -20,6 +21,7 @@ Shader "Stabby/Object"
         float4 _Fade;
         float _ShadowCull;
         float _ShadowNormal;
+        float _ShadowDepth;
         CBUFFER_END
 
         #ifdef UNITY_DOTS_INSTANCING_ENABLED
@@ -96,7 +98,7 @@ Shader "Stabby/Object"
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
                 float3 wp = TransformObjectToWorld(i.positionOS.xyz);
                 float3 wn = TransformObjectToWorldNormal(i.normalOS);
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn * _ShadowNormal, _LightDirection));
+                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn * _ShadowNormal, _LightDirection) - _LightDirection * _ShadowBias.x * (1 - _ShadowDepth));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else
