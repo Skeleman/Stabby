@@ -38,11 +38,11 @@ namespace Stabby.World
                 }
                 else if (kind == Lighthouse)
                 {
-                    float w = 3.4f, z = 2.2f;
-                    var s = Home(l, key, g.Child(0, 0, z, 1, 0, 0, Tiers - 1, 0.9f), 1, rng.Range(0, 4), style, -1);
-                    float tz = z - 0.9f * s.Hz - 0.5f * w + 0.3f;
+                    float w = 3.4f, z = 1.2f, hs = 1.2f;
+                    var s = Home(l, key, g.Child(0, 0, z, 1, 0, 0, Tiers - 1, hs), 1, rng.Range(0, 4), style, -1);
+                    float tz = z - hs * s.Hz - 0.5f * w + 0.3f;
                     LighthouseTower(l, key, g.Child(Aside(l, g, 0, tz, 0.6f * w), 0, tz), w, 13 * hk, style);
-                    front = (z + 0.9f * s.Hz) * g.U;
+                    front = (z + hs * s.Hz) * g.U;
                 }
                 else if (kind == MarketHall)
                 {

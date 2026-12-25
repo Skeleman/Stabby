@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const float SiteInnZ = -0.12f, SiteInnScale = 0.63f;
         public const float InnU = 1 / 12f, HouseU = 1 / 8f, Fy = 0.55f;
-        const float YardU = 1 / 19f, Plate = 3.3f, Eaves = Plate - 0.8f;
+        const float YardU = 1 / 19f, Plate = 3.3f, LintelY = 2.7f, InnM = 18 * SiteInnScale * InnU, Eaves = Plate - 0.8f;
 
         static readonly float[] InnSeat = { 0, 0, 0.4f, 0.25f, -0.4f, 0.25f, 0.4f, -0.25f, -0.4f, -0.25f };
         static readonly float[] WatchSeat = { 0, 0, 0.3f, 0, -0.3f, 0, 0, 0.3f, 0, -0.3f, 0.21f, 0.21f, -0.21f, 0.21f, 0.21f, -0.21f, -0.21f, -0.21f };
@@ -89,7 +89,7 @@ namespace Stabby.World
             rr *= StylePitch(style);
             if (style == StyleAlpine) verge = 0.95f;
             if (style == StyleTropical) e = 1.5f;
-            float y0 = Plate - e * rr, y1 = Plate + hz * rr, ytop = y1 + 0.9f;
+            float y0 = EaveEdge(Plate, e * rr, InnM), y1 = Plate + hz * rr, ytop = y1 + 0.9f;
             int nf = Math.Max(3, (int)Math.Round(2 * hx / 2.2f)), ns = Math.Max(2, (int)Math.Round(2 * hz / 2.2f));
             int door = rng.Range(1, nf - 1);
             float dx = -hx + 2 * hx * (door + 0.5f) / nf;
@@ -380,6 +380,7 @@ namespace Stabby.World
                 if (t > 0)
                 {
                     Box(l, key, f, 0, a, zk + 0.5f * lift, tk, b - a, 2 * (wk + hl * (tk + 0.01f)), m, GV, 0, 0, 0, 1, -1 / s - lift / (b - a), 0, t);
+                    Uncut(l);
                     continue;
                 }
                 float x = -wk + (k & 1) * tr.Range(0, 0.5f * cmin);
@@ -402,10 +403,11 @@ namespace Stabby.World
             return z > 0.8f && r < 0.7f;
         }
 
-        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0)
+        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0, float head = LintelY, bool flip = false)
         {
             int n = kind.Length;
             float h = 0.5f * len;
+            head = Math.Max(LintelY, Math.Min(head, 2.9f));
             Box(l, key, w, 0, 0.35f, 0, len, 0.25f, 0.28f, Timber, GX, 0, 0);
             Box(l, key, w, 0, 3.08f, -0.5f * cut, len + 0.3f - 2 * trim, 0.22f, 0.28f - cut, Timber, GX, 0, 1);
             int door = -1;
@@ -421,13 +423,12 @@ namespace Stabby.World
                     door = i;
                     Cell(l, key, w, a, mid - 0.67f, false, 0);
                     Cell(l, key, w, mid + 0.67f, b, false, 0);
-                    Box(l, key, w, mid, 2.88f, -0.02f, 1.34f, 0.2f, 0.2f, Plaster, GX, 0, 0);
-                    for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.61f, 0.6f, 0, 0.12f, 2.1f, 0.26f, Timber, GV, 0, 0);
-                    Box(l, key, w, mid, 2.7f, 0, 1.46f, 0.18f, 0.28f, Timber, GX, 0, 0);
-                    var leaf = w.Child(mid - 0.55f, 0.6f, -0.05f, 0.383f, -0.924f, 0, 0);
-                    DoorLeaf(l, key, ref rng, leaf, 2.08f);
-                    Fill(l, key, w, mid, 0.6f, 0.115f, 1.1f, 2.1f, 1, 1);
-                    Portal(l, w, mid, 1.65f, 0.55f, 1.05f, PortalDoor);
+                    if (head < 2.89f) Box(l, key, w, mid, head + 0.18f, -0.02f, 1.34f, 2.9f - head, 0.2f, Plaster, GX, 0, 0);
+                    for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.61f, 0.6f, 0, 0.12f, head - 0.6f, 0.26f, Timber, GV, 0, 0);
+                    Box(l, key, w, mid, head, 0, 1.46f, 0.18f, 0.28f, Timber, GX, 0, 0);
+                    DoorLeaf(l, key, ref rng, Hinge(w, mid, 0.6f, flip), head - 0.62f);
+                    Fill(l, key, w, mid, 0.6f, 0.115f, 1.1f, head - 0.6f, 1, 1);
+                    Portal(l, w, mid, 0.5f * (head + 0.6f), 0.55f, 0.5f * (head - 0.6f), PortalDoor);
                 }
                 else if (kind[i] == 2)
                 {
@@ -462,11 +463,13 @@ namespace Stabby.World
                 float dm = -h + len * (door + 0.5f) / n, la = dm - 0.55f + h, lb = h - dm - 0.55f;
                 Box(l, key, w, -h + 0.5f * la, 0.35f, 0, la, Plate - 0.35f, 0.22f, Plaster, GX, 1, 1);
                 Box(l, key, w, h - 0.5f * lb, 0.35f, 0, lb, Plate - 0.35f, 0.22f, Plaster, GX, 1, 1);
-                Box(l, key, w, dm, 2.7f, 0, 1.1f, Plate - 2.7f, 0.22f, Plaster, GX, 1, 1);
+                Box(l, key, w, dm, head, 0, 1.1f, Plate - head, 0.22f, Plaster, GX, 1, 1);
                 Box(l, key, w, -h + 0.5f * la, 1.5f, 0, la, 0.15f, 0.26f, Timber, GX, 1, 1);
                 Box(l, key, w, h - 0.5f * lb, 1.5f, 0, lb, 0.15f, 0.26f, Timber, GX, 1, 1);
             }
         }
+
+        static Frame Hinge(in Frame w, float mid, float y, bool flip) => w.Child(mid + (flip ? 0.55f : -0.55f), y, -0.05f, flip ? -0.383f : 0.383f, -0.924f, 0, 0);
 
         static void Cell(StructureLayout l, ulong key, in Frame w, float a, float b, bool brace, float lean)
         {
@@ -583,6 +586,12 @@ namespace Stabby.World
         }
 
         const float HearthInM = 0.45f, HearthR = 0.6f;
+
+        static float HearthBetween(in Frame f, float a, float b)
+        {
+            float keep = HearthR + BodyRoom(f), sa = keep * keep - a * a, sb = keep * keep - b * b;
+            return sa > 0 && sb > 0 ? 0.5f * ((float)Math.Sqrt(sa) + (float)Math.Sqrt(sb)) + 0.01f : 0;
+        }
 
         static Frame Flue(StructureLayout l, in Frame f, float sc, float hx) =>
             f.Child(0, 0, Aside(l, f.Child(sc * (hx - HearthInM), 0, 0, 0, 1), 0, 0, HearthR));

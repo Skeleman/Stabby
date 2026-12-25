@@ -12,7 +12,7 @@ namespace Stabby.World
             float hx = rng.Range(1.9f, 2.2f), hz = rng.Range(1.5f, 1.7f), rr = rng.Range(1.0f, 1.15f), e = 0.7f, verge = rng.Range(0.5f, 0.6f);
             sc = rng.NextFloat() < 0.5f ? -1 : 1;
             bool stone = rng.NextFloat() < 0.5f;
-            float y0 = Plate - e * rr, y1 = Plate + hz * rr, ytop = y1 + 0.7f;
+            float y0 = EaveEdge(Plate, e * rr, HutScale), y1 = Plate + hz * rr, ytop = y1 + 0.7f;
             const int nf = 2;
             int door = rng.Range(0, nf);
             dx = -hx + 2 * hx * (door + 0.5f) / nf;
