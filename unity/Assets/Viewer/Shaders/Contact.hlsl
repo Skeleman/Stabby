@@ -86,7 +86,12 @@ float3 LushTint(float3 g)
     return max(0, lerp(l.xxx, g, 1.25)) * float3(0.6, 0.76, 0.52);
 }
 
-float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice)
+float ContactBand(float size, float thick)
+{
+    return min(min(0.5, 0.14 + 0.22 * size), 0.8 * thick);
+}
+
+float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice, float above)
 {
     float4 ka = ContactAll(xz);
     [branch] if (max(max(ka.x, ka.y), max(ka.z, ka.w)) < 0.004) return albedo;
@@ -96,18 +101,13 @@ float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice)
     float n = OrgNoise2(xz * 1.9 + 3.7).x + 0.5 * OrgNoise2(xz * 6.3 - 11.2).x;
     float g = saturate(kg.y * (0.8 + 0.5 * n));
     albedo = lerp(albedo, LushTint(albedo), 0.8 * g * g * (3 - 2 * g));
-    float k = saturate(kg.x * (1.05 + 0.8 * n));
+    float k = saturate(kg.x * (1.05 + 0.8 * n)) * (1 - smoothstep(0, ContactBand(1e4, 1e4) * (1 + 0.4 * n), above));
     return lerp(albedo, ContactTint(albedo, ice), 0.75 * k * k * (3 - 2 * k));
 }
 
 float3 ContactGround(float3 albedo, float2 xz, float h, float ny)
 {
-    return ContactGround(albedo, xz, h, ny, 0);
-}
-
-float ContactBand(float size, float thick)
-{
-    return min(min(0.5, 0.14 + 0.22 * size), 0.8 * thick);
+    return ContactGround(albedo, xz, h, ny, 0, 0);
 }
 
 float3 ContactObject(float3 albedo, float3 wp, float ground, float size, float thick, float dir, float ice)

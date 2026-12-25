@@ -950,6 +950,14 @@ public class ObjectTests
         var e = new List<string>();
         WorldChecks.CheckBoulders(box.W, box.Detail, new EditGrid(edits, box.Span), e);
         Assert.Empty(e);
+        var field = box.Place.Field;
+        var (stamps, own, ids) = (new List<ObjectColumn>(), new List<ObjectColumn>(), new List<int>());
+        for (int c = 0; c < field.ChunksAcross * field.ChunksAcross; c++) field.EditContacts(c % field.ChunksAcross, c / field.ChunksAcross, ids, stamps);
+        foreach (var b in edits.Where(x => x.Shape == FeatureEdit.Boulder)) ObjectField.BoulderOutline(b, ObjectField.GroundAt(box.Detail, box.W.Config.CellMeters, 0.5f * (b.Ax + b.Bx), 0.5f * (b.Az + b.Bz)), own);
+        Assert.Equal(own.Select(c => (c.X, c.Z, c.R)).Order(), stamps.Select(c => (c.X, c.Z, c.R)).Order());
+        own.Clear();
+        ObjectField.BoulderOutline(edits.First(x => x.Shape == FeatureEdit.Boulder), 1e3f, own);
+        Assert.Empty(own);
     }
 
     static bool Sparse(string biome) => biome is "desert" or "wetland" or "mangrove";
