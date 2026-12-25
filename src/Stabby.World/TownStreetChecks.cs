@@ -18,6 +18,39 @@ namespace Stabby.World
             return faults;
         }
 
+        public static List<string> PlotFaults(TownStreetPlan p, TownPlotPlan plots, int least, int most)
+        {
+            var faults = new List<string>();
+            var index = new StreetIndex(p);
+            var q = plots.Plots;
+            for (int i = 0; i < q.Length; i++)
+            {
+                if (index.Gap(q[i].X, q[i].Z, 0.5f * plots.LaneWidthM + TownPlots.FrontGapM + TownPlots.StreetClearM, out _, out _) == float.MaxValue) Add(faults, $"plot {i} at {Text(q[i].X)}, {Text(q[i].Z)} fronts no street");
+                if (q[i].Building < 0 != (q[i].Reason != TownPlot.Built)) Add(faults, $"plot {i} holds a building and a reason to be empty");
+                if (q[i].Building < 0) continue;
+                TownPlots.Ground(p, q[i].Bx, q[i].Bz, q[i].Br, out bool wet, out bool cliff);
+                if (wet) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} stands on water");
+                if (cliff) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} stands on a cliff");
+                if (q[i].Pad < 0 ? !q[i].Level : plots.Pads[q[i].Pad].H - FeatureEdit.PadSlackM > ObjectField.PadCapM + GradeSlack) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} has no pad levelled within {Text(ObjectField.PadCapM)} m");
+                float along = q[i].Along(q[i].Bx, q[i].Bz), into = q[i].Into(q[i].Bx, q[i].Bz);
+                if (Math.Abs(along) > 0.5f * q[i].Frontage || into < 0f || into > q[i].Depth) Add(faults, $"building on plot {i} has its middle outside the plot");
+                for (int k = 0; k < i; k++)
+                {
+                    if (q[k].Building < 0) continue;
+                    float dx = q[k].Bx - q[i].Bx, dz = q[k].Bz - q[i].Bz, room = q[k].Br + q[i].Br;
+                    if (dx * dx + dz * dz < room * room) Add(faults, $"buildings on plots {k} and {i} overlap");
+                }
+            }
+            for (int i = 0; i < q.Length; i++)
+                for (int k = 0; k < i; k++)
+                {
+                    if (q[k].Edge != q[i].Edge || q[k].Side != q[i].Side) { if (TownPlots.Overlap(q[k], q[i])) Add(faults, $"plots {k} (block {q[k].Quarter}.{q[k].Block}) and {i} (block {q[i].Quarter}.{q[i].Block}) overlap at {Text(q[i].X)}, {Text(q[i].Z)}"); }
+                    else if (Math.Min(q[k].At + q[k].Frontage, q[i].At + q[i].Frontage) - Math.Max(q[k].At, q[i].At) > TownPlots.OverlapSlackM) Add(faults, $"plots {k} and {i} share frontage on edge {q[i].Edge}");
+                }
+            if (plots.Buildings.Count < least || plots.Buildings.Count > most) Add(faults, $"{plots.Buildings.Count} buildings, outside {least} to {most}");
+            return faults;
+        }
+
         static void Add(List<string> faults, string text)
         {
             if (faults.Count < MaxFaults) faults.Add(text);
@@ -130,11 +163,30 @@ namespace Stabby.World
                 }
         }
 
-        float Distance(int i, float x, float z)
+        float Distance(int i, float x, float z) => Distance(i, x, z, out _, out _);
+
+        float Distance(int i, float x, float z, out float qx, out float qz)
         {
             float ax = p.Points[2 * i], az = p.Points[2 * i + 1], bx = p.Points[2 * i + 2] - ax, bz = p.Points[2 * i + 3] - az, l2 = bx * bx + bz * bz;
             float at = l2 > 0f ? Math.Max(0f, Math.Min(1f, ((x - ax) * bx + (z - az) * bz) / l2)) : 0f, dx = ax + bx * at - x, dz = az + bz * at - z;
+            qx = ax + bx * at; qz = az + bz * at;
             return (float)Math.Sqrt(dx * dx + dz * dz);
+        }
+
+        public float Gap(float x, float z, float reachM, out float qx, out float qz)
+        {
+            qx = x; qz = z;
+            int side = p.Side, ci = (int)Math.Floor((x - p.OriginX) / p.CellM), cj = (int)Math.Floor((z - p.OriginZ) / p.CellM), reach = (int)Math.Ceiling((reachM + longest * 0.5f) / p.CellM) + 1;
+            float best = float.MaxValue;
+            for (int j = Math.Max(0, cj - reach); j <= Math.Min(side - 1, cj + reach); j++)
+                for (int i = Math.Max(0, ci - reach); i <= Math.Min(side - 1, ci + reach); i++)
+                    for (int k = head[j * side + i]; k >= 0; k = next[k])
+                    {
+                        float at = Distance(k, x, z, out float px, out float pz);
+                        if (at > reachM || !(at < best)) continue;
+                        best = at; qx = px; qz = pz;
+                    }
+            return best;
         }
 
         public float Near(int c, int q, float cap, float frontM, bool[] served)

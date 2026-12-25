@@ -212,10 +212,12 @@ namespace Stabby.World
             return runs;
         }
 
+        static float RowBack(TownDef t, float size) => 0.5f * t.LaneWidthM + t.SetbackM + 0.32f * size;
+
         bool RowHouse(TownPlan plan, TownDef t, RowRun run, int d, Rng rng, List<float> feet)
         {
             var l = plan.Lanes;
-            float size = lib.Objects[d].Placement.SizeMaxM, width = 2f * footprint[d] * size + t.GapM, back = 0.5f * t.LaneWidthM + t.SetbackM + 0.32f * size, clear = back - TownLaneSlack;
+            float size = lib.Objects[d].Placement.SizeMaxM, width = 2f * footprint[d] * size + t.GapM, back = RowBack(t, size), clear = back - TownLaneSlack;
             while (run.Piece < run.Pieces.Count)
             {
                 int g = run.Pieces[run.Piece];
