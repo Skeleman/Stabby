@@ -129,9 +129,9 @@ static partial class ReliefBench
         return o;
     }
 
-    static List<(float Stand, float Wide)> FallSpans(GeneratedWorld w, float[] falls)
+    static List<(float Stand, float Wide, float Deep)> FallSpans(GeneratedWorld w, float[] falls)
     {
-        var spans = new List<(float, float)>();
+        var spans = new List<(float, float, float)>();
         int n = w.Config.Size;
         float cm = w.Config.CellMeters;
         for (int k = 0; k < falls.Length; k += RockFalls.Floats)
@@ -147,7 +147,7 @@ static partial class ReliefBench
                 x += gx / g;
                 z += gz / g;
             }
-            spans.Add((top - falls[k + 2], falls[k + 7] + falls[k + 8]));
+            spans.Add((top - falls[k + 2], falls[k + 7] + falls[k + 8], falls[k + 9]));
         }
         return spans;
     }
@@ -198,8 +198,8 @@ static partial class ReliefBench
         {
             var at = spans.Where(q => q.Stand >= lo && q.Stand < hi).ToArray();
             if (at.Length == 0) continue;
-            float Of(Func<(float Stand, float Wide), float> f, float p) => at.Select(f).OrderBy(v => v).ElementAt((int)(p * (at.Length - 1)));
-            say($"falls {lo:F0}-{hi:F0} m high: {at.Length}, width p10 {Of(q => q.Wide, 0.1f):F0} p50 {Of(q => q.Wide, 0.5f):F0} p90 {Of(q => q.Wide, 0.9f):F0} m, width/height p10 {Of(q => q.Wide / q.Stand, 0.1f):F2} p50 {Of(q => q.Wide / q.Stand, 0.5f):F2} p90 {Of(q => q.Wide / q.Stand, 0.9f):F2}");
+            float Of(Func<(float Stand, float Wide, float Deep), float> f, float p) => at.Select(f).OrderBy(v => v).ElementAt((int)(p * (at.Length - 1)));
+            say($"falls {lo:F0}-{hi:F0} m high: {at.Length}, width p10 {Of(q => q.Wide, 0.1f):F0} p50 {Of(q => q.Wide, 0.5f):F0} p90 {Of(q => q.Wide, 0.9f):F0} m, width/height p10 {Of(q => q.Wide / q.Stand, 0.1f):F2} p50 {Of(q => q.Wide / q.Stand, 0.5f):F2} p90 {Of(q => q.Wide / q.Stand, 0.9f):F2}, depth p10 {Of(q => q.Deep, 0.1f):F1} p50 {Of(q => q.Deep, 0.5f):F1} p90 {Of(q => q.Deep, 0.9f):F1} m, within 5% of the cap {100.0 * at.Count(q => q.Deep > 0.95f * (RockRelief.Most - RockRelief.ProudM)) / at.Length:F0}%");
         }
 
         if (!Hit(w, u, pose, out float hx, out float hy, out float hz, out float ttx, out float ttz, out float nx, out float nz)) { say("pose ray hits nothing"); return; }

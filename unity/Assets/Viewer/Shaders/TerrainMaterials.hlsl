@@ -308,21 +308,18 @@ void TmJointSet(uint key, float2 dir, float a, float y, float bed, float c, floa
     float2 turn = float2(f0 >> 8 & 0xFFu, f0 >> 16 & 0xFFu) * (2.0 / 255.0) - 1;
     turn *= abs(turn);
     grad += w * proud * 0.16 * (turn.x * float3(dir.x, 0, dir.y) + turn.y * float3(0, 1, 0));
+    int b1 = TmJointBlock(key, q1, h1);
+    float ending = b0 == b1 ? 1 : smoothstep(0, 0.35 * c, e);
     [branch] if (to < 1.2 + 2 * fp)
     {
         uint f = TmHash(kf, b0, i0 + (int)up);
         float tilt = skew * TmJointSkew(h0) * _StabbyJointCut.w, open = TmJointOpen(kf ^ 0x2545F491u, b0 * 31 + i0 + (up > 0 ? 1 : 0), 1.3 * a);
-        TmJointEdge(up * float3(dir.x * tilt, 1, dir.y * tilt), to, proud * (own - TmJointFace(f, aside, up < 0 ? 1 : 0)), up < 0 ? f0 : f, open, w, fp, grad, crack);
+        TmJointEdge(up * float3(dir.x * tilt, 1, dir.y * tilt), to, proud * (own - TmJointFace(f, aside, up < 0 ? 1 : 0)), up < 0 ? f0 : f, open, w * ending, fp, grad, crack);
     }
-    [branch] if (e > 1.2 + 2 * fp) return;
-    int b1 = TmJointBlock(key, q1, h1);
-    float open = TmJointOpen(key ^ 0x2545F491u, joint, 3 * run + 7), stepM = 0;
-    [branch] if (b0 != b1)
-    {
-        float beyond = TmJointAside(b1, h1, a);
-        uint f1 = TmJointCell(kf, b1, bed + TmJointLevel(h1, beyond, skew), over, away, i1);
-        stepM = proud * (own - TmJointFace(f1, beyond, over));
-    }
+    [branch] if (b0 == b1 || e > 1.2 + 2 * fp) return;
+    float beyond = TmJointAside(b1, h1, a);
+    uint f1 = TmJointCell(kf, b1, bed + TmJointLevel(h1, beyond, skew), over, away, i1);
+    float open = TmJointOpen(key ^ 0x2545F491u, joint, 3 * run + 7), stepM = proud * (own - TmJointFace(f1, beyond, over)) * smoothstep(0, 0.35 * c, min(to, tall * min(away.x, away.y)));
     TmJointEdge((q1 > q0 ? 1 : -1) * along, e, stepM, TmHash(key ^ 0x2545F491u, joint, 1), open, w, fp, grad, crack);
 }
 
@@ -1617,13 +1614,13 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     [branch] if (bw > 0) bj = lerp(bj, 0.65 * NtLN3(wp, 0.31, 57.3, bw).x + 0.75 * saturate(0.5 + 1.5 * jn.x) * fk * NtLN3(wp, 0.9, 61.7, bw * fk).x, bw);
     float br = 0.12 * fj * jn.x + 0.35 * lerp(fk, 1, bw) * bj;
     [branch] if (cw.w > 0) br += cw.w * (0.3 * OrgLN2(wa, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * OrgLN2(wa, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * OrgLN2(wa, f4, 77.1, 1).x);
-    float sl = n.y;
+    float sl = n.y, ledge = 0.25 * smoothstep(1.3, 1.7, tmSteep);
     float cf = saturate(cw.x + cw.y), fd = 0;
     [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, TmCanopy(uv));
     float2 fl2 = float2(0, rt ? cf * fd : gd.lit.y);
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
-    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, (1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)) * (1 - tmVariant.x)));
+    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, (1 - smoothstep(0.5, 0.72, sl - ledge + 0.4 * bf)) * (1 - tmVariant.x)));
     float dh = 14 * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br;
     float wpk = OrgFade(OrgF(0), fp);
     [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))
