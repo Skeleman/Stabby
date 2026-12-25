@@ -171,6 +171,7 @@ namespace Stabby.Game
         NativeArray<ObjectDefPart> defPartsNative;
         ObjectDefPart[] defPartTable;
         float[] reach, baseReach, tile;
+        ObjectClasses classes;
         int farBlocked;
         float reachQuality;
         Task<MeshSet> meshTask;
@@ -389,9 +390,10 @@ namespace Stabby.Game
             meshBase = new int[defs][];
             partBase = new int[defs];
             var defParts = new List<ObjectDefPart>();
-            reach = new float[defs];
-            baseReach = new float[defs];
-            tile = new float[defs];
+            classes = field.Classes;
+            baseReach = classes.Reach;
+            reach = new float[classes.Count];
+            tile = new float[classes.Count];
             liveByDef = new int[defs];
             kinds = new ObjectKind[defs];
             rules = new Detail.Rule[defs];
@@ -422,9 +424,11 @@ namespace Stabby.Game
                 }
                 kinds[d] = kind;
                 rules[d] = kind.Rule();
-                baseReach[d] = field.SpawnReach(d);
-                reach[d] = baseReach[d] * GameSettings.GraphicsScale;
-                tile[d] = field.SpawnTile(d, reach[d], minTile);
+            }
+            for (int k = 0; k < classes.Count; k++)
+            {
+                reach[k] = baseReach[k] * GameSettings.GraphicsScale;
+                tile[k] = field.SpawnTile(classes.Def[k], reach[k], minTile);
             }
             tileNative = new NativeArray<float>(tile, Allocator.Persistent);
             baseReachNative = new NativeArray<float>(baseReach, Allocator.Persistent);
@@ -807,7 +811,7 @@ namespace Stabby.Game
             return true;
         }
 
-        bool Instanced(int def) => instances != null && !lib.IsInteractive(def);
+        bool Instanced(long key) => instances != null && !lib.IsInteractive(classes.Def[(int)(key >> 40)]);
 
         Entity Prefab(ShadowCastingMode shadows, BatchMaterialID mat, bool foliage)
         {
@@ -825,7 +829,13 @@ namespace Stabby.Game
             return e;
         }
 
-        static long Key(int def, int tx, int tz) => ((long)def << 40) | ((long)tx << 20) | (long)tz;
+        static long Key(int sizeClass, int tx, int tz) => ((long)sizeClass << 40) | ((long)tx << 20) | (long)tz;
+
+        long KeyOf(ObjectInstance o)
+        {
+            int k = classes.Of(o.Def, o.Size);
+            return Key(k, (int)(o.X / tile[k]), (int)(o.Z / tile[k]));
+        }
 
         [System.ThreadStatic] static List<StructureLight> anchorScratch;
 
@@ -883,11 +893,12 @@ namespace Stabby.Game
             for (int i = 0; i < placed.Count; i++)
             {
                 var o = placed[i];
-                if (baseReach[o.Def] < minBase) continue;
+                int k = classes.Of(o.Def, o.Size);
+                if (baseReach[k] < minBase) continue;
                 if (field.Fine(o.Def))
                 {
-                    float t = tile[o.Def];
-                    if (!field.FineHeld(eye, o.Def, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t)) continue;
+                    float t = tile[k];
+                    if (!field.FineHeld(eye, k, math.floor(o.X / t) * t, math.floor(o.Z / t) * t, t)) continue;
                 }
                 placed[kept++] = o;
             }
@@ -923,7 +934,7 @@ namespace Stabby.Game
                     Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant, Road = road,
                     Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Site = onField ? (byte)(field.WeatherAt(o.X, o.Z) | (field.OnPad(o) ? SiteLevel : 0)) : (byte)0,
                 };
-                long key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def]));
+                long key = KeyOf(o);
                 for (int p = 0; p < lib.Objects[o.Def].Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
             }
             CountRoads(roads ? placed.Count : 0, roads ? 0 : placed.Count, coded);
@@ -1207,7 +1218,7 @@ namespace Stabby.Game
             foreach (long key in doomedKeys)
             {
                 if (!spawned.Contains(key)) continue;
-                int d = (int)(key >> 40);
+                int d = classes.Def[(int)(key >> 40)];
                 if ((budget.Spent > 0 && Since(t0) > StreamMs) || !budget.TakeEntities(tileEntities.CountValuesForKey(key) + (instances?.Count(key) ?? 0))) { Pending = 1; why |= 4; break; }
                 int count = doomed.Length;
                 if (tileEntities.TryGetFirstValue(key, out var e, out var it))
@@ -1234,10 +1245,10 @@ namespace Stabby.Game
             {
                 long key = wantKeys[i];
                 if (spawned.Contains(key)) continue;
-                int d = (int)(key >> 40), tx = (int)((key >> 20) & 0xFFFFF), tz = (int)(key & 0xFFFFF);
-                float t = tile[d];
+                int k = (int)(key >> 40), tx = (int)((key >> 20) & 0xFFFFF), tz = (int)(key & 0xFFFFF);
+                float t = tile[k];
                 int c = math.min(across - 1, (int)((tz + 0.5f) * t / span)) * across + math.min(across - 1, (int)((tx + 0.5f) * t / span));
-                if (!loaded[c] || baseReach[d] < heldBase[c] || field.Fine(d) && !field.FineHeld(fineAt[c], d, tx * t, tz * t, t))
+                if (!loaded[c] || baseReach[k] < heldBase[c] || field.Fine(classes.Def[k]) && !field.FineHeld(fineAt[c], k, tx * t, tz * t, t))
                 {
                     waiting++;
                     why |= 8;
@@ -1276,7 +1287,7 @@ namespace Stabby.Game
             for (int t = 0; t < pickKeys.Count; t++)
             {
                 var range = pickRanges[t];
-                if (Instanced((int)(pickKeys[t] >> 40))) continue;
+                if (Instanced(pickKeys[t])) continue;
                 var objects = chunkObjects[range.z];
                 var parts = chunkParts[range.z];
                 for (int k = 0; k < range.y; k++)
@@ -1298,7 +1309,7 @@ namespace Stabby.Game
                 var objects = chunkObjects[range.z];
                 var parts = chunkParts[range.z];
                 int shown = 0;
-                if (Instanced((int)(key >> 40)))
+                if (Instanced(key))
                 {
                     for (int k = 0; k < range.y; k++)
                     {

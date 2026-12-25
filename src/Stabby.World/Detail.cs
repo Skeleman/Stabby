@@ -452,6 +452,14 @@ namespace Stabby.World
 
         public static float SimulationReach(float sizeM, float pixels) => Reach(sizeM, pixels, ReferencePixelsPerMetre);
 
+        public const float SizeClassSpan = 2f;
+
+        public static int SizeClasses(float minM, float maxM) =>
+            minM > 0f && maxM > minM ? (int)Math.Ceiling(FMath.Log(maxM / minM) / FMath.Log(SizeClassSpan) - 1e-3) : 1;
+
+        public static float SizeClassTop(float minM, float maxM, int classes, int k) =>
+            k == 0 ? maxM : maxM * (float)FMath.Pow(minM / maxM, (double)k / classes);
+
         public const int ImpostorGutter = 4;
 
         public static float RenderedPixels(float lines, float renderScale, float quality) =>

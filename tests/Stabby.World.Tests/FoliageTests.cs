@@ -29,7 +29,19 @@ public class FoliageTests
         }, _ => { });
         foreach (int d in wanted) Assert.True(seen[d], lib.Objects[d].Id);
         foreach (int d in wanted.Take(4)) Assert.True(field.Fine(d), lib.Objects[d].Id);
-        Assert.DoesNotContain(field.Chunk(0, 0).Concat(field.Chunk(across / 2, across / 2)), o => field.Fine(o.Def));
+        var stored = field.Chunk(0, 0).Concat(field.Chunk(across / 2, across / 2)).ToList();
+        Assert.DoesNotContain(stored, o => field.Fine(o.Def));
+
+        var classes = field.Classes;
+        Assert.All(stored, o =>
+        {
+            var def = lib.Objects[o.Def];
+            int k = classes.Of(o.Def, o.Size);
+            float held = classes.Reach[k], kindReach = field.SpawnReach(o.Def), own = def.FadeReach(o.Size, lib.KindOf(def).FadePixels);
+            Assert.True(held >= 0.999f * MathF.Min(own, kindReach), $"{def.Id} {o.Size:F2} m let go at {held:F0} m, fades at {own:F0} m");
+            Assert.True(k == classes.First[o.Def] ? held == kindReach : held <= 1.001f * Detail.SizeClassSpan * MathF.Max(own, def.FadeReach(def.Placement.SizeMinM, lib.KindOf(def).FadePixels)), $"{def.Id} {o.Size:F2} m held to {held:F0} m, fades at {own:F0} m");
+        });
+        Assert.Contains(stored, o => classes.Reach[classes.Of(o.Def, o.Size)] < 0.5f * field.SpawnReach(o.Def));
 
         float chunk = field.ChunkMeters, reach = field.FineReach, step = 0.49f * field.FineSlack;
         foreach (var eye in new[] { new FineEye(0.5f * chunk, 0.46f * chunk, 1f), new FineEye(0.93f * chunk, 0.11f * chunk, 2f) })
@@ -53,7 +65,7 @@ public class FoliageTests
                 for (int i = 0; i < n * n; i++)
                 {
                     float x = i % n * t, z = i / n * t;
-                    bool holds = field.FineHeld(eye, d, x, z, t);
+                    bool holds = field.FineHeld(eye, classes.First[d], x, z, t);
                     foreach (var e in near)
                         if (MathF.Sqrt(MathF.Pow(MathF.Max(0f, MathF.Max(x - e.X, e.X - x - t)), 2f) + MathF.Pow(MathF.Max(0f, MathF.Max(z - e.Z, e.Z - z - t)), 2f)) <= field.SpawnReach(d) * e.Scale)
                             Assert.True(holds, $"{lib.Objects[d].Id} tile {x:F0},{z:F0}");
