@@ -64,6 +64,32 @@ public class LakeSiltTests
     }
 
     [Fact]
+    public void AFilmBesideALakeIsLandAndAShallowMarginIsLake()
+    {
+        const int size = 64;
+        var c = new WorldConfig { Size = size };
+        var h = new float[size * size];
+        var sea = new bool[size * size];
+        var rain = new float[size * size];
+        int At(int x, int y) => y * size + x;
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int i = At(x, y);
+                sea[i] = x < 2;
+                rain[i] = 500;
+                float bowl = Math.Max(0, 14 - (float)Math.Sqrt((x - 28) * (x - 28) + (y - 32) * (y - 32)));
+                h[i] = sea[i] ? -5 : Level + 3 - 0.35f * bowl;
+                if (!sea[i] && y == 32 && x < 28) h[i] = Math.Min(h[i], Level - 0.05f * Math.Max(0, 22 - x));
+                if (y == 32 && x > 28 && x < 58) h[i] = Math.Min(h[i], Level - 0.08f);
+            }
+        var water = Hydrology.Build(c, h, sea, rain, new bool[size * size]);
+        var lake = Assert.Single(water.Lakes);
+        Assert.All(Enumerable.Range(46, 11), x => Assert.True(water.LakeId[At(x, 32)] < 0 && h[At(x, 32)] >= lake.Level - 1e-3f, $"the film at {x} is lake {water.LakeId[At(x, 32)]} or lies {lake.Level - h[At(x, 32)]} m below it"));
+        Assert.Contains(lake.Cells, i => lake.Level - h[i] < 0.5f * c.LakeMinDepth);
+    }
+
+    [Fact]
     public void ADryWallStandingInDeepWaterIsCaught()
     {
         var w = new GeneratedWorld { Config = new WorldConfig { Size = N }, Sea = new CellBits(N * N), Height = new float[N * N], Water = Hydrology.Dry(N) };
