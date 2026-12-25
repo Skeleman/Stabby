@@ -398,7 +398,7 @@ namespace Stabby.World
             return z > 0.8f && r < 0.7f;
         }
 
-        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0, float head = LintelY, bool flip = false)
+        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0, float head = LintelY, bool flip = false, float end = 0.12f)
         {
             int n = kind.Length;
             float h = 0.5f * len;
@@ -409,7 +409,7 @@ namespace Stabby.World
             for (int i = 0; i < n; i++)
             {
                 float x0 = -h + len * i / n, x1 = -h + len * (i + 1) / n, mid = 0.5f * (x0 + x1);
-                float a = x0 + (i == 0 ? 0.12f : 0.11f), b = x1 - (i == n - 1 ? 0.12f : 0.11f);
+                float a = x0 + (i == 0 ? end : 0.11f), b = x1 - (i == n - 1 ? end : 0.11f);
                 if (i > 0) Box(l, key, w, x0, 0.6f, 0, 0.22f, 2.48f, 0.26f, Timber, GV, 0, 0, 1, 0, rng.Range(-0.006f, 0.006f));
                 bool brace = i == 0 || i == n - 1 || rng.NextFloat() < 0.4f;
                 float lean = (i < n / 2 ? 1 : -1) * (rng.NextFloat() < 0.15f ? -1 : 1);
