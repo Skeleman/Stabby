@@ -136,12 +136,7 @@ namespace Stabby.World
                 Box(l, key, f, px, 0.35f, pz, 0.3f, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
             }
 
-            for (float z = -hz + 0.25f; z < hz - 0.1f; z += 0.2f)
-            {
-                float cut = rng.Range(-0.6f * hx, 0.6f * hx), w = Math.Min(0.19f, hz - 0.12f - z);
-                Box(l, key, f, 0.5f * (-hx + 0.15f + cut), 0.5f, z, cut + hx - 0.15f - 0.01f, 0.05f, w, Plank, GX, 0, 0);
-                Box(l, key, f, 0.5f * (hx - 0.15f + cut), 0.5f, z, hx - 0.15f - cut - 0.01f, 0.05f, w, Plank, GX, 0, 0);
-            }
+            BoardFloor(l, key, ref rng, f, hx, hz);
 
             if (style == StyleTemperate)
             {
