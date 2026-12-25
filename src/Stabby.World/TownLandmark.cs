@@ -24,9 +24,10 @@ namespace Stabby.World
         {
             int v = Deck("town-landmark", key, LandmarkVariants), kind = v / Styles, style = v % Styles, start = l.Pieces.Count;
             bool adobe = style == StyleAdobe;
-            float front = 0;
+            float mid = 0, front = 0;
             Fit(l, f, g =>
             {
+                mid = g.X;
                 var rng = Rng.Stream(key, "town-landmark");
                 float hk = rng.Range(0.95f, 1.08f);
                 if (kind == 0)
@@ -64,7 +65,7 @@ namespace Stabby.World
                 }
             }, FitReach, LandmarkTop);
             Restyle(l, start, style);
-            l.DoorX = 0;
+            l.DoorX = mid;
             l.DoorZ = front;
         }
 
