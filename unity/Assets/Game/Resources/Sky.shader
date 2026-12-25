@@ -14,6 +14,10 @@ Shader "Stabby/Sky"
             #include "Assets/Viewer/Shaders/Sky.hlsl"
             #include "Assets/Viewer/Shaders/Clouds.hlsl"
 
+            TEXTURE2D(_StabbyCloudHalf);
+            float4 _StabbyCloudHalfUV[3];
+            float _StabbyCloudHalfOn;
+
             struct Attributes { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; float3 dir : TEXCOORD0; UNITY_VERTEX_OUTPUT_STEREO };
 
@@ -34,6 +38,13 @@ Shader "Stabby/Sky"
                 h *= 0x5bd1e995u;
                 h ^= h >> 15;
                 return (h & 0xffffffu) / 16777216.0;
+            }
+
+            float4 CloudLayers(float3 d)
+            {
+                float3 h = float3(dot(d, _StabbyCloudHalfUV[0].xyz), dot(d, _StabbyCloudHalfUV[1].xyz), dot(d, _StabbyCloudHalfUV[2].xyz));
+                [branch] if (_StabbyCloudHalfOn > 0) return SAMPLE_TEXTURE2D_LOD(_StabbyCloudHalf, sampler_LinearClamp, h.xy / h.z, 0);
+                return StabbySkyLayers(d);
             }
 
             half4 Frag(Varyings i) : SV_Target
@@ -58,7 +69,8 @@ Shader "Stabby/Sky"
                 float star = step(0.9965, r) * saturate(1 - length(f) * 2.4) * (0.3 + 3 * (r - 0.9965) / 0.0035);
                 c += _StabbyStars * star * saturate(d.y * 5 - 0.1) * float3(0.9, 0.95, 1);
 
-                c = StabbySkyInCloud(d, StabbySkyLayers(d, c, i.positionCS.xy));
+                float4 layers = CloudLayers(d);
+                c = StabbySkyInCloud(d, c * layers.a + layers.rgb);
 
                 return half4(c, 1);
             }

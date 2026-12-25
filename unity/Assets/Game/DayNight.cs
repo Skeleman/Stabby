@@ -71,7 +71,7 @@ namespace Stabby.Game
                 Loaded = sky;
                 load = null;
                 var shader = Shader.Find("Stabby/Sky");
-                if (shader != null) { skyMaterial = new Material(shader) { hideFlags = HideFlags.DontSave }; RenderSettings.skybox = skyMaterial; CloudMap.Enable(); }
+                if (shader != null) { skyMaterial = new Material(shader) { hideFlags = HideFlags.DontSave }; RenderSettings.skybox = skyMaterial; CloudMap.Enable(); CloudHalf.Enable(); }
             }
             Scrub();
             var pin = Shader.GetGlobalVector(TimePinId);
@@ -174,6 +174,7 @@ namespace Stabby.Game
             if (sky != null && GameStatus.Live.Remove("sky")) GameStatus.Lines["sky"] = Status();
             if (Loaded == sky) Loaded = null;
             CloudMap.Disable();
+            CloudHalf.Disable();
             SurfaceBake.Teardown();
         }
 
