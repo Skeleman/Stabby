@@ -509,7 +509,7 @@ namespace Stabby.Game
                     var b = Bounds[mesh];
                     float colScale = math.sqrt(math.cmax(new float3(math.lengthsq(ltw.c0.xyz), math.lengthsq(ltw.c1.xyz), math.lengthsq(ltw.c2.xyz))));
                     Sphere[at] = new float4(math.transform(ltw, b.Center), math.length(b.Extents) * colScale);
-                    Slots[at] = new Slot { Pos = ltw.c3.xyz, Radius = 0.5f * math.cmax(scale), Def = s.Def, Mesh = mesh, Alive = 1, Foliage = (byte)(foliage ? 1 : 0) };
+                    Slots[at] = new Slot { Pos = ltw.c3.xyz, Radius = 0.5f * dp.Longest * s.Size, Def = s.Def, Mesh = mesh, Alive = 1, Foliage = (byte)(foliage ? 1 : 0) };
                     Cmd[at] = 0;
                     PageDirty[at / Page] |= DirtyAdd;
                 }
