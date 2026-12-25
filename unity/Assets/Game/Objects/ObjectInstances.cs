@@ -11,10 +11,10 @@ using UnityEngine.Rendering;
 
 namespace Stabby.Game
 {
-    public sealed unsafe class ObjectInstances : IDisposable
+    public sealed unsafe partial class ObjectInstances : IDisposable
     {
         public const int Page = 16;
-        const int ShadowBit = 1 << 30, SpanMask = ShadowBit - 1, Masks = 64, MergeGap = 8, FirstCapacity = 8192;
+        const int ShadowBit = 1 << 30, CastBits = 22, Casts = 4, Coarser = 1 << 24, SpanMask = (1 << CastBits) - 1, Masks = 64, MergeGap = 8, FirstCapacity = 8192;
         const int DirtyLod = 1, DirtyAdd = 2, DirtyKill = 4;
         const int MeshFoliage = 1, MeshStructure = 2, MeshShadow = 4;
         const int Header = 16, Floats = 38, FarLeft = 1, NearLeft = 2;
@@ -316,9 +316,33 @@ namespace Stabby.Game
             copier.Dispatch(0, groups, 1, 1);
         }
 
+        public static bool CastTiers = true;
+
+        static int CastTier(int cmd, int cascade, int camera) =>
+            Detail.ShadowGeometry(camera, cmd >> (CastBits + 2 * math.min(cascade, Casts - 1)) & 3);
+
+        static int Drawn(int cmd, int left, bool own, out int span, out bool coarser)
+        {
+            span = (cmd & SpanMask) - 1;
+            coarser = false;
+            if (!own) return left;
+            int camera = span % ObjectViewSystem.Stride, tier = CastTier(cmd, math.tzcnt(left), camera), mask = 0;
+            for (int k = 0; left >> k != 0; k++)
+                if ((left >> k & 1) != 0 && CastTier(cmd, k, camera) == tier) mask |= 1 << k;
+            span += tier - camera;
+            coarser = tier != camera;
+            return mask;
+        }
+
+        partial void Tally(ref JobHandle h, NativeArray<byte> vis, NativeArray<byte> any, uint layers, bool light, in LODParameters lod);
+
+        partial void DropTally();
+
+        public static bool CastReach = true;
+
         JobHandle Cull(BatchRendererGroup group, BatchCullingContext ctx, BatchCullingOutput output, IntPtr user)
         {
-            bool light = ctx.viewType == BatchCullingViewType.Light;
+            bool light = ctx.viewType == BatchCullingViewType.Light, sun = light && ctx.projectionType == BatchCullingProjectionType.Orthographic;
             if (pubPages == 0 || (!light && ctx.viewType != BatchCullingViewType.Camera)) return default;
             int splits = math.min(ctx.cullingSplits.Length, 6);
             var planes = new NativeArray<float4>(ctx.cullingPlanes.Length, Allocator.TempJob);
@@ -329,19 +353,26 @@ namespace Stabby.Game
             }
             var split = new NativeArray<int2>(splits, Allocator.TempJob);
             for (int i = 0; i < splits; i++) split[i] = new int2(ctx.cullingSplits[i].cullingPlaneOffset, ctx.cullingSplits[i].cullingPlaneCount);
+            bool round = sun && CastReach;
+            for (int i = 0; i < splits; i++) round &= ctx.cullingSplits[i].sphereRadius > 0;
+            var spheres = new NativeArray<float4>(round ? splits : 0, Allocator.TempJob);
+            for (int i = 0; i < spheres.Length; i++) spheres[i] = new float4(ctx.cullingSplits[i].sphereCenter, ctx.cullingSplits[i].sphereRadius);
             var vis = new NativeArray<byte>(pubPages * Page, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             var any = new NativeArray<byte>(pubPages, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
-            var h = new VisJob { Light = light, Planes = planes, Splits = split, PubCmd = pubCmd, PubSphere = pubSphere, PubPage = pubPage, Vis = vis, Any = any }
+            var h = new VisJob { Light = light, Planes = planes, Splits = split, Spheres = spheres, Core = spheres.Length > 0 ? ctx.cullingSplits[0].cascadeBlendCullingFactor : 1f, Sun = ((float4)ctx.localToWorldMatrix.GetColumn(2)).xyz,
+                Frustum = new int2(ctx.receiverPlaneOffset, ctx.receiverPlaneCount), PubCmd = pubCmd, PubSphere = pubSphere, PubPage = pubPage, Vis = vis, Any = any }
                 .Schedule(pubPages, 16, publish);
             uint layers = ctx.cullingLayerMask;
             h = new EmitJob
             {
                 Vis = vis, Any = any, PubCmd = pubCmd, SpanGroup = spanGroup, SpanMat = spanMat, MeshIds = meshIds, Mats = mats, Batch = batch,
-                AllowFlat = (layers & 1u) != 0, AllowFoliage = (layers & (1u << ObjectViewSystem.FoliageLayer)) != 0, Light = light,
+                AllowFlat = (layers & 1u) != 0, AllowFoliage = (layers & (1u << ObjectViewSystem.FoliageLayer)) != 0, Light = light, Own = sun && CastTiers,
                 Counts = counts, Stats = stats, Out = (BatchCullingOutputDrawCommands*)output.drawCommands.GetUnsafePtr(),
             }.Schedule(JobHandle.CombineDependencies(h, cullDeps));
+            if (sun || !light) Tally(ref h, vis, any, layers, light, ctx.lodParameters);
             planes.Dispose(h);
             split.Dispose(h);
+            spheres.Dispose(h);
             vis.Dispose(h);
             any.Dispose(h);
             cullDeps = h;
@@ -352,6 +383,7 @@ namespace Stabby.Game
         {
             JobPoll.Teardown(chain);
             JobPoll.Teardown(cullDeps);
+            DropTally();
             brg.Dispose();
             buffer?.Release();
             buffer = null;
@@ -497,6 +529,21 @@ namespace Stabby.Game
             public NativeArray<float4> PageCam;
             [NativeDisableParallelForRestriction] public NativeArray<float> Fade, Leaf, Imp, Thin;
 
+            int TexelTiers(in Slot sl, int was)
+            {
+                int bits = 0;
+                var def = Defs[sl.Def];
+                var t = def.Rule.Geometry.Scaled(View.Quality);
+                for (int k = 1; k < Casts; k++)
+                {
+                    int at = CastBits + 2 * k;
+                    int tier = math.min(Detail.TexelGeometry(2f * sl.Radius, k, t, View.Shadows, (was & ShadowBit) != 0 ? was >> at & 3 : -1), def.Lods - 1);
+                    while (tier > 0 && MeshIds[sl.Mesh * ObjectViewSystem.Stride + tier] == BatchMeshID.Null) tier--;
+                    bits |= tier << at;
+                }
+                return bits;
+            }
+
             public void Execute(int p)
             {
                 int dirty = PageDirty[p];
@@ -521,7 +568,7 @@ namespace Stabby.Game
                     if (r.On)
                     {
                         int span = sl.Mesh * ObjectViewSystem.Stride + r.Offset;
-                        if (MeshIds[span] != BatchMeshID.Null) c = (span + 1) | (r.Shadow >= 0.5f && cast ? ShadowBit : 0);
+                        if (MeshIds[span] != BatchMeshID.Null) c = (span + 1) | (r.Shadow >= 0.5f && cast ? ShadowBit | TexelTiers(sl, Cmd[s]) : 0);
                         int f = s * 4;
                         float y = ObjectFade.Pack(r.Shadow, ObjectFade.Road(Fade[f + 1]));
                         if (Fade[f] != r.Fade || Fade[f + 1] != y) { Fade[f] = r.Fade; Fade[f + 1] = y; changed = true; }
@@ -636,7 +683,11 @@ namespace Stabby.Game
         {
             public bool Light;
             [ReadOnly] public NativeArray<float4> Planes;
+            [ReadOnly] public NativeArray<float4> Spheres;
             [ReadOnly] public NativeArray<int2> Splits;
+            public float3 Sun;
+            public float Core;
+            public int2 Frustum;
             [ReadOnly] public NativeArray<int> PubCmd;
             [ReadOnly] public NativeArray<float4> PubSphere, PubPage;
             [NativeDisableParallelForRestriction] public NativeArray<byte> Vis;
@@ -660,16 +711,55 @@ namespace Stabby.Game
                 return mask;
             }
 
+            int Reached(float4 b, int mask)
+            {
+                for (int k = 0; k < Spheres.Length; k++)
+                {
+                    if ((mask & (1 << k)) == 0) continue;
+                    var sp = Spheres[k];
+                    float3 d = b.xyz - sp.xyz;
+                    float along = math.dot(d, Sun), reach = sp.w + b.w, left = reach * reach - (math.lengthsq(d) - along * along);
+                    if (left < 0 || along > 0 && along * along > left) mask &= ~(1 << k);
+                }
+                return mask;
+            }
+
+            float Length(float4 b)
+            {
+                float best = 1e15f;
+                for (int i = Frustum.x; i < Frustum.x + Frustum.y; i++)
+                {
+                    var pl = Planes[i];
+                    float down = -math.dot(pl.xyz, Sun);
+                    if (down > 1e-5f) best = math.min(best, (math.dot(pl.xyz, b.xyz) + pl.w + b.w * math.sqrt(math.max(1 - down * down, 0))) / down);
+                }
+                return math.max(best, 0);
+            }
+
+            int Covered(float4 b, int mask)
+            {
+                if ((mask & (mask - 1)) == 0) return mask;
+                float3 end = b.xyz + Sun * Length(b);
+                for (int k = 0; k < Spheres.Length; k++)
+                {
+                    if ((mask & (1 << k)) == 0) continue;
+                    var sp = Spheres[k];
+                    float room = sp.w * Core - b.w;
+                    if (room > 0 && math.max(math.distancesq(b.xyz, sp.xyz), math.distancesq(end, sp.xyz)) < room * room) return mask & ((2 << k) - 1);
+                }
+                return mask;
+            }
+
             public void Execute(int p)
             {
                 var ps = PubPage[p];
-                int pm = ps.w < 0 ? 0 : Mask(ps, (1 << Splits.Length) - 1);
+                int pm = ps.w < 0 ? 0 : Reached(ps, Mask(ps, (1 << Splits.Length) - 1));
                 int seen = 0;
                 for (int k = 0; k < Page; k++)
                 {
                     int s = p * Page + k;
                     int c = PubCmd[s], m = 0;
-                    if (pm != 0 && c != 0 && (!Light || (c & ShadowBit) != 0)) m = Mask(PubSphere[s], pm);
+                    if (pm != 0 && c != 0 && (!Light || (c & ShadowBit) != 0)) m = Covered(PubSphere[s], Reached(PubSphere[s], Mask(PubSphere[s], pm)));
                     Vis[s] = (byte)m;
                     seen |= m;
                 }
@@ -686,17 +776,18 @@ namespace Stabby.Game
             [ReadOnly] public NativeArray<BatchMeshID> MeshIds;
             [ReadOnly] public NativeArray<BatchMaterialID> Mats;
             public BatchID Batch;
-            public bool AllowFlat, AllowFoliage, Light;
+            public bool AllowFlat, AllowFoliage, Light, Own;
             [NativeDisableUnsafePtrRestriction] public int* Counts;
             [NativeDisableUnsafePtrRestriction] public int* Stats;
             [NativeDisableUnsafePtrRestriction] public BatchCullingOutputDrawCommands* Out;
 
-            bool Key(int s, out int key, out int span)
+            bool Key(int s, ref int left, out int key, out int span, out bool coarser)
             {
                 key = span = 0;
-                int v = Vis[s];
-                if (v == 0) return false;
-                span = (PubCmd[s] & SpanMask) - 1;
+                coarser = false;
+                if (left == 0) return false;
+                int v = Drawn(PubCmd[s], left, Own, out span, out coarser);
+                left &= ~v;
                 bool foliage = (SpanGroup[span] & 2) != 0;
                 if (foliage ? !AllowFoliage : !AllowFlat) return false;
                 key = span * Masks + v;
@@ -710,9 +801,12 @@ namespace Stabby.Game
                 for (int s = 0; s < Vis.Length; s++)
                 {
                     if ((s & (Page - 1)) == 0 && Any[s / Page] == 0) { s += Page - 1; continue; }
-                    if (!Key(s, out int key, out int span)) continue;
-                    if (Counts[key]++ == 0) touched.Add(((long)SpanGroup[span] << 48) | ((long)SpanMat[span] << 40) | (uint)key);
-                    total++;
+                    int left = Vis[s];
+                    while (Key(s, ref left, out int key, out int span, out _))
+                    {
+                        if (Counts[key]++ == 0) touched.Add(((long)SpanGroup[span] << 48) | ((long)SpanMat[span] << 40) | (uint)key);
+                        total++;
+                    }
                 }
                 var o = new BatchCullingOutputDrawCommands();
                 if (touched.Length > 0)
@@ -744,7 +838,7 @@ namespace Stabby.Game
                         o.drawCommands[i] = new BatchDrawCommand
                         {
                             visibleOffset = (uint)offset, visibleCount = (uint)count, batchID = Batch, materialID = Mats[SpanMat[span]], meshID = MeshIds[span],
-                            submeshIndex = 0, splitVisibilityMask = (ushort)(key % Masks), flags = BatchDrawCommandFlags.None, sortingPosition = 0,
+                            submeshIndex = 0, splitVisibilityMask = (ushort)(key % Masks), flags = Own ? BatchDrawCommandFlags.LODCrossFadeValuePacked : BatchDrawCommandFlags.None, sortingPosition = 0,
                         };
                         Counts[key] = offset;
                         offset += count;
@@ -752,8 +846,8 @@ namespace Stabby.Game
                     for (int s = 0; s < Vis.Length; s++)
                     {
                         if ((s & (Page - 1)) == 0 && Any[s / Page] == 0) { s += Page - 1; continue; }
-                        if (!Key(s, out int key, out _)) continue;
-                        o.visibleInstances[Counts[key]++] = s;
+                        int left = Vis[s];
+                        while (Key(s, ref left, out int key, out _, out bool coarser)) o.visibleInstances[Counts[key]++] = coarser ? s | Coarser : s;
                     }
                     for (int i = 0; i < n; i++) Counts[(int)(touched[i] & 0xFFFFFFFF)] = 0;
                     o.drawCommandCount = n;
