@@ -340,6 +340,7 @@ namespace Stabby.Game
         partial void DropTally();
 
         public static bool CastReach = true;
+        public static bool Drawing = true;
 
         JobHandle Cull(BatchRendererGroup group, BatchCullingContext ctx, BatchCullingOutput output, IntPtr user)
         {
@@ -363,7 +364,7 @@ namespace Stabby.Game
             var h = new VisJob { Light = light, Planes = planes, Splits = split, Spheres = spheres, Core = spheres.Length > 0 ? ctx.cullingSplits[0].cascadeBlendCullingFactor : 1f, Sun = ((float4)ctx.localToWorldMatrix.GetColumn(2)).xyz,
                 Frustum = new int2(ctx.receiverPlaneOffset, ctx.receiverPlaneCount), PubCmd = pubCmd, PubSphere = pubSphere, PubPage = pubPage, Vis = vis, Any = any }
                 .Schedule(pubPages, 16, publish);
-            uint layers = ctx.cullingLayerMask;
+            uint layers = Drawing ? ctx.cullingLayerMask : 0;
             h = new EmitJob
             {
                 Vis = vis, Any = any, PubCmd = pubCmd, SpanGroup = spanGroup, SpanMat = spanMat, MeshIds = meshIds, Mats = mats, Batch = batch,
