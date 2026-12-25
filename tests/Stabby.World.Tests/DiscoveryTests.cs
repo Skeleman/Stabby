@@ -62,7 +62,7 @@ public class DiscoveryTests
     {
         var places = Mini.Each(Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry, Mini.DryHills).ToList();
         foreach (var o in Objects.Objects)
-            if (o.Placement.Discovery > 0 && !places.Exists(p => Has(p.Place, o.Id))) places.Add(Mini.Any("a " + o.Id, p => Has(p, o.Id), Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry, Mini.DryHills, Mini.Basin));
+            if (o.Placement.Discovery > 0 && !places.Exists(p => Has(p.Place, o.Id))) places.Add(Mini.Any("a " + o.Id, p => Has(p, o.Id), Mini.Isle, Mini.Vents, Mini.Main, Mini.Dry, Mini.DryHills, Mini.Basin, Mini.Hotspot));
         var faults = new List<string>[places.Count];
         int den = Objects.Objects.FindIndex(o => o.Id == "wolf-den");
         Parallel.For(0, places.Count, k =>

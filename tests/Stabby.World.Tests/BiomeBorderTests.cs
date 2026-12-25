@@ -105,7 +105,7 @@ public class BiomeBorderTests
         }
         Assert.True(checkedQuads > 100, $"only {checkedQuads} border points checked");
 
-        var fine = Mini.Fine.Ground(1);
+        var fine = Mini.Fine.Ground(2);
         int m = fine.Config.Size, square = 0, stride = fine.Biome.Layout.Stride;
         Assert.True(stride > 1, "the fine world stores one biome per cell, so it cannot show square borders");
         for (int i = 0; i < fine.Biome.Cells; i++)

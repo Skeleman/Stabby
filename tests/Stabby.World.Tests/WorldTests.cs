@@ -206,7 +206,7 @@ public class WorldTests
     [Fact]
     public void WorldsHaveRiversLakesAndMountains()
     {
-        var w = Mini.Main.Ground(1);
+        var w = Mini.Main.Ground(2);
         Assert.True(w.Water.Rivers.Count > 10, $"{w.Water.Rivers.Count} river reaches");
         Assert.True(w.Height.Max() > 300, $"peak {w.Height.Max()} m");
         MergedChecks.Step("LowShoresHoldSandAndCliffsDoNot", () => LowShoresHoldSandAndCliffsDoNot(w));

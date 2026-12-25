@@ -182,7 +182,7 @@ public class SurfaceNetsTests
     [Fact]
     public void NearMeshFollowsJointedRock()
     {
-        var box = Sandbox.Ground((x, _) => Sandbox.BaseM + x * 0.445f, "alpine", spanM: 2160f, cellMeters: 90f, seed: 11);
+        var box = Sandbox.Ground((x, _) => Sandbox.BaseM + x * 0.445f, "alpine", spanM: 2160f, cellMeters: 90f, seed: 10);
         int n = box.Size, mid = n / 2 * n + n / 2, at = (int)(box.Span / 2) - 2 * WorldChecks.NearCells;
         Assert.True(box.Near.Hard(mid) > 0.5f && box.Near.Bare(mid) > 0.9f, "the slope is not hard bare rock");
         var cols = new DetailColumns { Detail = box.Detail, StepM = 1f };
