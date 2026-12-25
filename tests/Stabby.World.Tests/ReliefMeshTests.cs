@@ -112,6 +112,7 @@ public class ReliefMeshTests
     public void ReliefOnASteepWallMeshesClosed(float grade, float s)
     {
         Closed(grade, s, World, Fractures, new float[16]);
+        if (s == 1f) BlocksStepWithinTheMesh(grade);
         var rock = Banded(out var world);
         for (int k = 0; k < 6; k++)
             for (int side = 0; side < 2; side++) rock[world.BedsAt + k * RockRelief.BedFloats + side] += 100f;
@@ -131,6 +132,25 @@ public class ReliefMeshTests
             world.BodySeed++;
             world.Id++;
         }
+    }
+
+    static void BlocksStepWithinTheMesh(float grade)
+    {
+        var lie = Lie.Of(0f, 0f, grade, 0f, 1f);
+        int steps = 0, wide = 0;
+        for (int t = 0; t < 40; t++)
+        {
+            var e = RockRelief.Edit(World, t % 4, Fractures.AsSpan(0, RockRelief.FormationFloats), new float[16], 8f * t, 0f, 8f * t + 8f, 8f);
+            for (float h = 3f; h < 57f; h += 0.5f)
+            {
+                var stand = Enumerable.Range(-18, 37).Select(w => RockRelief.At(e, 8f * t + 4f, h + 0.1f * w, 4f, lie, -0.1f * w)).ToArray();
+                float whole = stand[0] - stand[36];
+                if (whole < 0.4f) continue;
+                steps++;
+                if (Enumerable.Range(0, 22).Max(w => stand[w] - stand[w + 15]) < 0.75f * whole) wide++;
+            }
+        }
+        Assert.True(steps > 40 && wide * 20 < steps, $"{wide} of {steps} block steps are wider than 1.5 nodes");
     }
 
     struct WallGround : IGroundHeight

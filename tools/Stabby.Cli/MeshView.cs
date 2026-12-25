@@ -26,6 +26,16 @@ static partial class ReliefBench
         return b;
     }
 
+    static (bool down, bool against) Folded(NetsBuffers b, int t)
+    {
+        int i = 6 * b.Tris[t], j = 6 * b.Tris[t + 1], k = 6 * b.Tris[t + 2];
+        float ax = b.Verts[j] - b.Verts[i], ay = b.Verts[j + 1] - b.Verts[i + 1], az = b.Verts[j + 2] - b.Verts[i + 2];
+        float bx = b.Verts[k] - b.Verts[i], by = b.Verts[k + 1] - b.Verts[i + 1], bz = b.Verts[k + 2] - b.Verts[i + 2];
+        float nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx, l = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
+        float to = nx * (b.Verts[i + 3] + b.Verts[j + 3] + b.Verts[k + 3]) + ny * (b.Verts[i + 4] + b.Verts[j + 4] + b.Verts[k + 4]) + nz * (b.Verts[i + 5] + b.Verts[j + 5] + b.Verts[k + 5]);
+        return (l >= 0.02f && (to < 0f ? -ny : ny) < -0.1f * l, l >= 0.02f && to < -0.3f * l);
+    }
+
     public static void View(GeneratedWorld w, string pose, string png, float s, bool relief, bool edits, float radius, float fov, float aim, string? picks, Action<string> say)
     {
         var u = Make(w);
@@ -46,7 +56,9 @@ static partial class ReliefBench
             for (float x = (float)Math.Floor((hx - radius) / size) * size; x < hx + radius; x += size) at.Add((x, z));
         float rx0 = at.Min(a => a.x), rz0 = at.Min(a => a.z), rx1 = at.Max(a => a.x) + size, rz1 = at.Max(a => a.z) + size;
         var made = new NetsBuffers[at.Count];
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         Parallel.For(0, at.Count, () => new List<int>(), (q, _, ids) => { made[q] = Mesh(u, s, at[q].x, at[q].z, cells, relief, edits, ids); return ids; }, _ => { });
+        watch.Stop();
 
         var edges = new Dictionary<(long, long), int>();
         var ends = new Dictionary<long, (float x, float y, float z)>();
@@ -81,6 +93,15 @@ static partial class ReliefBench
             }
         var open = edges.Where(e => e.Value == 1).Select(e => (a: ends[e.Key.Item1], b: ends[e.Key.Item2]))
             .Where(e => Math.Min(e.a.x, e.b.x) > rx0 + 2 * s && Math.Max(e.a.x, e.b.x) < rx1 - 2 * s && Math.Min(e.a.z, e.b.z) > rz0 + 2 * s && Math.Max(e.a.z, e.b.z) < rz1 - 2 * s).ToList();
+        long down = 0, against = 0;
+        foreach (var b in made)
+            for (int t = 0; t < b.Tris.Count; t += 3)
+            {
+                var fold = Folded(b, t);
+                if (fold.down) down++;
+                if (fold.against) against++;
+            }
+        say($"{made.Sum(b => (long)b.Verts.Count / 6)} vertices, {down} triangles facing down, {against} facing against their normals, mesh {watch.Elapsed.TotalMilliseconds / at.Count:F2} ms per chunk on all cores");
         say($"{at.Count} chunks, {tris} triangles, {bad} with a missing vertex, open edges inside {open.Count}");
         float Off(float v, float m) => Math.Abs(v - m * (float)Math.Round(v / m));
         bool By(float x, float z, float m, float d) => Off(x, m) <= d || Off(z, m) <= d;
