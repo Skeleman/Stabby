@@ -236,7 +236,7 @@ namespace Stabby.World
         readonly float caveLitReach;
         readonly float[][] density, zoneDensity;
         readonly float[] peak;
-        readonly float[] footprint, spawnReach;
+        readonly float[] footprint;
         readonly bool[] fine, grows;
         readonly float fineReach;
         readonly int fineSubs;
@@ -324,12 +324,12 @@ namespace Stabby.World
             peak = new float[defs];
             var zones = w.Zones;
             footprint = new float[defs];
-            spawnReach = new float[defs];
             fine = new bool[defs];
             grows = new bool[defs];
             key = new ulong[defs];
             chainHead = new int[defs];
             Fallbacks.Enter("field/def tables");
+            Classes = new ObjectClasses(lib);
             for (int d = 0; d < defs; d++)
             {
                 var def = lib.Objects[d];
@@ -351,10 +351,9 @@ namespace Stabby.World
                 }
                 footprint[d] = def.FootprintRadius();
                 var kind = lib.KindOf(def);
-                spawnReach[d] = kind == null ? 0f : Detail.SimulationReach(2f * footprint[d] * def.Placement.SizeMaxM, kind.FadePixels);
                 fine[d] = kind != null && kind.Fine;
                 grows[d] = def.Placement.SoilNeed > 0;
-                if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
+                if (fine[d]) fineReach = Math.Max(fineReach, SpawnReach(d));
                 key[d] = Key(def.Id);
                 if (def.Placement.Discovery > 0) siteFits[def.Placement.Discovery] = def.Placement.SiteFit;
                 seats[d] = Seats(def, this.shapes.Seats[d]);
@@ -362,7 +361,6 @@ namespace Stabby.World
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
             }
-            Classes = new ObjectClasses(lib, spawnReach);
             Fallbacks.Leave("field/def tables", defs);
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(ChunkMeters / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
@@ -440,7 +438,7 @@ namespace Stabby.World
         public ObjectLibrary Library => lib;
         public PartShapes Shapes => shapes;
         public float Footprint(int def) => footprint[def];
-        public float SpawnReach(int def) => spawnReach[def];
+        public float SpawnReach(int def) => Classes.Reach[Classes.First[def]];
         public readonly ObjectClasses Classes;
         public float FineReach => fineReach;
         public int FineSubs => fineSubs;
@@ -808,7 +806,7 @@ namespace Stabby.World
                         float along = 0.15f + 0.85f * Math.Abs(oz), reach = along * fan, side = ox * (0.2f + 0.8f * along) * 0.55f * reach;
                         px = ax + fx * reach - fz * side;
                         pz = az + fz * reach + fx * side;
-                        grade = 0.7f + 0.6f * along;
+                        grade = ObjectPlacement.FanLeast + ObjectPlacement.FanGrows * along;
                     }
                     if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
                     float keep = Density(d, px, pz) / peak[d];
