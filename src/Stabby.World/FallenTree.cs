@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float TreeU = 1 / 18f, TreeCy = 1.05f, TreeSy = 3.2f, TreeSz = 3.05f, TreeTaper = 0.3f, TreeSag = 0.05f, TreeDrop = 0.8f, TreeWallZ = 1.15f, TreeRoofM = 2.25f, TreeSeatZ = 1.1f, TreeFloorM = 0.45f, TreeLidM = TreeFloorM + 1.3f;
+        public const float TreeU = 1 / 18f, TreeCy = 1.3f, TreeSy = 3.8f, TreeSz = 3.05f, TreeTaper = 0.12f, TreeSag = 0.05f, TreeDrop = 0.8f, TreeWallZ = 1.15f, TreeSeatZ = 1.1f, TreeFloorM = 0.45f, TreeLidM = TreeFloorM + 1.95f;
         static readonly float[] TreeSeats =
         {
             -7.5f / 18, 1.1f / 18, -5f / 18, 1.1f / 18, -2.5f / 18, 1.1f / 18, 0, 1.1f / 18, 2.5f / 18, 1.1f / 18, 5f / 18, 1.1f / 18, 7.5f / 18, 1.1f / 18,
@@ -70,7 +70,7 @@ namespace Stabby.World
             float last = 0;
             for (float x = -half + 0.4f; x <= half - 0.6f; x += 0.9f)
             {
-                float top = Math.Min(2.8f, SurfaceTop(skin, f, x, 0, 9));
+                float top = Math.Min(3.4f, SurfaceTop(skin, f, x, 0, 9));
                 Col(l, f, x, TreeWallZ, 0.32f, 0, top);
                 Col(l, f, x, -TreeWallZ, 0.32f, 0, top);
                 last = x;
@@ -86,9 +86,10 @@ namespace Stabby.World
                 float top = SurfaceTop(skin, f, x, 0, 9);
                 if (top > 1) Col(l, f, x, 0, 0.12f, TreeLidM, Math.Max(top, TreeLidM + 0.01f));
             }
+            Lane(l, f, -half - 1.5f, 0, half + 1.5f, 0, TreeFloorM);
             for (float x = -half; x <= half; x += 1f)
             {
-                float m = TreeMid(x, len), rz = TreeRad(x, len, TreeSz), z = rz > m + 0.2f ? (float)Math.Sqrt(rz * rz - m * m) : 0.6f;
+                float m = TreeMid(x, len) / TreeRad(x, len, TreeSy), z = TreeRad(x, len, TreeSz) * (float)Math.Sqrt(Math.Max(0.15f, 1 - m * m));
                 Touch(l, f, x, 0, z, 0.45f);
                 Touch(l, f, x, 0, -z, 0.45f);
             }
@@ -97,7 +98,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float TreeWoods = 0.45f, TreeHeadM = 1.8f;
+        public const float TreeWoods = 0.45f;
 
         public string TreeFault(ObjectInstance o)
         {
@@ -111,7 +112,7 @@ namespace Stabby.World
                     if (PointOffGround(o.X + wx, o.Z + wz, o.Y, -fit.FloatM, float.PositiveInfinity, out float g)) return $"trunk underside floats {-g:F2} m";
                 }
                 Rotate(o, x * u, 0, 0, out float ax, out _, out float az);
-                if (PointOffGround(o.X + ax, o.Z + az, o.Y, float.NegativeInfinity, (Structures.TreeRoofM - TreeHeadM) * u, out _)) return "hollow is blocked";
+                if (PointOffGround(o.X + ax, o.Z + az, o.Y, float.NegativeInfinity, Structures.TreeFloorM * u, out _)) return "hollow is blocked";
             }
             int cx = Math.Min(n - 1, (int)(o.X / cm + 0.5f)), cz = Math.Min(n - 1, (int)(o.Z / cm + 0.5f));
             if (w.Sea[cz * n + cx] || w.Water.Lake(cz * n + cx) >= 0) return "lies in water";

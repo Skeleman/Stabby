@@ -61,6 +61,7 @@ public class InteriorTests
         Assert.True(faults.Count == 0, string.Join("\n", faults.Take(30)) + $"\n{faults.Count} faults");
         var e = new List<string>();
         WorldChecks.CheckInteriors(Objects, e);
+        WorldChecks.CheckHeadRoom(Objects, PartShapes.Of(Objects), e);
         Assert.Empty(e);
         foreach (int shape in Structures.InteriorShapes) Assert.True(byShape.ContainsKey(shape), $"shape {shape} has no template");
         Assert.Contains(byShape[ObjectPart.Hermitage], t => t.S != 0);

@@ -26,6 +26,7 @@ switch (args.FirstOrDefault())
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
     case "grid": return GridTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Opt("map", "")), biomes, materials).ReadyToPlace(objects, caves));
+    case "headroom": return HeadRoom.Run(opts, objects);
     case "creatures": return CreaturesRun();
     case "town-map": return TownMapRun();
     case "known": return Known();

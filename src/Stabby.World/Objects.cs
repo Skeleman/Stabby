@@ -1653,15 +1653,37 @@ namespace Stabby.World
         public ObjectColumn Column(int region, int k) => default;
     }
 
+    public struct ColumnsBelow<T> : IColumnTable where T : struct, IColumnTable
+    {
+        public T Table;
+        public float Top;
+
+        public float CellM => Table.CellM;
+        public float RegionM => Table.RegionM;
+        public int Across => Table.Across;
+        public bool Grid(int region, out RegionGrid g) => Table.Grid(region, out g);
+        public int Start(int region, int cell) => Table.Start(region, cell);
+
+        public ObjectColumn Column(int region, int k)
+        {
+            var c = Table.Column(region, k);
+            if (c.Bottom >= Top) c.Bottom = float.PositiveInfinity;
+            return c;
+        }
+    }
+
     public static class Obstacles
     {
         public static readonly ObjectColumn Dead = new ObjectColumn { Bottom = float.PositiveInfinity, Top = float.NegativeInfinity };
 
         public static bool IsDead(ObjectColumn c) => c.Top < c.Bottom;
 
-        public static float Top<T>(T t, float x, float z, float r, float bottom, float top) where T : struct, IColumnTable
+        public static float Top<T>(T t, float x, float z, float r, float bottom, float top) where T : struct, IColumnTable => Top(t, x, z, r, bottom, top, out _);
+
+        public static float Top<T>(T t, float x, float z, float r, float bottom, float top, out float under) where T : struct, IColumnTable
         {
             float best = float.NegativeInfinity;
+            under = float.PositiveInfinity;
             int across = t.Across;
             if (across <= 0) return best;
             float size = t.RegionM, cell = t.CellM;
@@ -1682,7 +1704,9 @@ namespace Stabby.World
                         {
                             var c = t.Column(region, k);
                             float dx = c.X - x, dz = c.Z - z, rr = r + c.R;
-                            if (dx * dx + dz * dz < rr * rr && c.Bottom < top && c.Top > bottom && c.Top > best) best = c.Top;
+                            if (dx * dx + dz * dz >= rr * rr) continue;
+                            if (c.Bottom >= top) under = Math.Min(under, c.Bottom);
+                            else if (c.Top > bottom && c.Top > best) best = c.Top;
                         }
                     }
                 }

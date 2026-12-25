@@ -18,14 +18,24 @@ namespace Stabby.World
 
     public static partial class Structures
     {
-        public const int DungeonSpanI = 5, DungeonSpanJ = 10, DungeonTries = 40, DungeonRoomsMin = 4, DungeonRoomsMax = 8;
+        public const int DungeonSpanI = 5, DungeonSpanJ = 11, DungeonHallCells = 2, DungeonRoomsMin = 4, DungeonRoomsMax = 8;
         public const float DungeonZ0 = -20.5f, DungeonFloorY = -8f, DungeonDoorChance = 0.25f, DungeonStubChance = 0.3f, DungeonBreachChance = 0.75f;
+        public const float DungeonPlotM = 2 * (DungeonZ0 + KitCellM * (DungeonSpanJ + 0.5f));
         public const float VaultR = 1.2f, VaultInset = 0.375f * VaultR, VaultFloor = 0.08f, VaultReach = 0.6f, VaultPorch = 1.2f;
         static readonly float[] DungeonSeats = { 0, -22.1f / DungeonM, 1.9f / DungeonM, -23.5f / DungeonM, -1.9f / DungeonM, -23.5f / DungeonM, 1.4f / DungeonM, -20.2f / DungeonM, -1.4f / DungeonM, -20.2f / DungeonM };
 
         static int CellIndex(int i, int j) => j * (2 * DungeonSpanI + 1) + i + DungeonSpanI;
 
         static bool FreeCell(bool[] used, int i, int j) => i >= -DungeonSpanI && i <= DungeonSpanI && j >= 0 && j <= DungeonSpanJ && !used[CellIndex(i, j)];
+
+        static bool HallFits(bool[] used, int i, int j, int d, int len)
+        {
+            int dx = RoomDx[d], dz = RoomDz[d], ni = i + (len + 3) * dx, nj = j + (len + 3) * dz;
+            for (int k = 2; k <= len + 1; k++) if (!FreeCell(used, i + k * dx, j + k * dz)) return false;
+            for (int a = -1; a <= 1; a++)
+                for (int b = -1; b <= 1; b++) if (!FreeCell(used, ni + a, nj + b)) return false;
+            return true;
+        }
 
         static DungeonPiece Cell(int shape, int i, int j, float c, float s) =>
             new DungeonPiece { Shape = shape, X = KitCellM * i, Y = DungeonFloorY, Z = DungeonZ0 + KitCellM * j, C = c, S = s, Scale = 1 };
@@ -48,18 +58,18 @@ namespace Stabby.World
             var open = new List<int> { 4 };
             Claim(used, 0, 6);
             int target = rng.Range(DungeonRoomsMin, DungeonRoomsMax);
-            for (int t = 0; t < DungeonTries && ri.Count < target; t++)
+            var fits = new List<(int R, int D, int Len)>();
+            while (ri.Count < target)
             {
+                fits.Clear();
+                for (int k = 0; k < ri.Count; k++)
+                    for (int e = 0; e < 4; e++)
+                        for (int m = 1; m <= DungeonHallCells; m++)
+                            if ((open[k] & (1 << e)) == 0 && HallFits(used, ri[k], rj[k], e, m)) fits.Add((k, e, m));
+                if (fits.Count == 0) break;
                 Fallbacks.Add(Fallbacks.DungeonDraws);
-                int r = rng.Range(0, ri.Count), d = rng.Range(0, 4), len = rng.Range(1, 4);
-                if ((open[r] & (1 << d)) != 0) continue;
+                var (r, d, len) = fits[rng.Range(0, fits.Count)];
                 int dx = RoomDx[d], dz = RoomDz[d], ni = ri[r] + (len + 3) * dx, nj = rj[r] + (len + 3) * dz;
-                if (ni < 1 - DungeonSpanI || ni > DungeonSpanI - 1 || nj < 1 || nj > DungeonSpanJ - 1) continue;
-                bool free = true;
-                for (int k = 2; k <= len + 1 && free; k++) free = FreeCell(used, ri[r] + k * dx, rj[r] + k * dz);
-                for (int a = -1; a <= 1 && free; a++)
-                    for (int b = -1; b <= 1 && free; b++) free = FreeCell(used, ni + a, nj + b);
-                if (!free) continue;
                 for (int k = 2; k <= len + 1; k++)
                 {
                     int ci = ri[r] + k * dx, cj = rj[r] + k * dz;
@@ -71,7 +81,7 @@ namespace Stabby.World
                 open[r] |= 1 << d;
                 ri.Add(ni); rj.Add(nj); open.Add(1 << ((d + 2) & 3));
             }
-            Fallbacks.Add(Fallbacks.DungeonTries, ri.Count < target);
+            Fallbacks.Add(Fallbacks.DungeonGridFull, ri.Count < target);
             Fallbacks.Add(Fallbacks.DungeonRooms, ri.Count);
             for (int r = 0; r < ri.Count; r++)
                 for (int d = 0; d < 4; d++)

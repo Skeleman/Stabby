@@ -1855,7 +1855,7 @@ namespace Stabby.World
         static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
         {
             if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, f), f => CheckKeptSites(w, detail, edits, field, f));
+            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, f), f => CheckHeadRoom(w.Objects, field.Shapes, f), f => CheckKeptSites(w, detail, edits, field, f));
         }
 
         static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock, ObjectField baked)
@@ -2557,9 +2557,14 @@ namespace Stabby.World
                 {
                     if (pools == null) continue;
                     bool fed = false;
+                    float over = float.NaN;
                     foreach (var p in pools)
-                        if (p.Kind == ObjectField.CavePool && (ex - p.X) * (ex - p.X) + (ez - p.Z) * (ez - p.Z) <= (p.Reach + StreamEndM) * (p.Reach + StreamEndM) && ey >= p.Level - StreamPoolM) fed = true;
-                    if (!fed) { e.Add(at + $" ends at {ex:F0},{ez:F0} with no cave pool to fill"); return; }
+                        if (p.Kind == ObjectField.CavePool && (ex - p.X) * (ex - p.X) + (ez - p.Z) * (ez - p.Z) <= (p.Reach + StreamEndM) * (p.Reach + StreamEndM) && ey >= p.Level - StreamPoolM)
+                        {
+                            if (ey <= p.Level + StreamPoolM) fed = true;
+                            else over = ey - p.Level;
+                        }
+                    if (!fed) { e.Add(at + (float.IsNaN(over) ? $" ends at {ex:F0},{ez:F0} with no cave pool to fill" : $" ends {over:F2} m above the cave pool it fills at {ex:F0},{ez:F0}")); return; }
                 }
                 else if (s.End == CaveBrook.Plunge) continue;
                 else if (s.End == CaveBrook.Sink)

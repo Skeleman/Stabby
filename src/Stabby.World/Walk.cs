@@ -16,7 +16,7 @@ namespace Stabby.World
 
     public static class Walk
     {
-        public const float StepUp = 1.2f, Height = 1.8f, Radius = 0.4f, FallSpeed = 25f, Probe = 0.2f, Reach = 64f;
+        public const float StepUp = 1.2f, Height = 1.8f, Radius = 0.4f, FallSpeed = 25f, Probe = 0.2f, Reach = 64f, Skin = 0.02f;
         const int SlideSteps = 8, SlideHalvings = 2;
 
         internal struct Column
@@ -97,8 +97,9 @@ namespace Stabby.World
             if (Density(e, c, top) >= 0) return false;
             float f = Floor(e, c, top, y - Reach);
             float feet = f >= y - fall ? f : y - fall;
-            float rock = Obstacles.Top(o, nx, nz, Radius, feet, top);
+            float rock = Obstacles.Top(o, nx, nz, Radius, feet, top, out float under);
             if (rock > top) return false;
+            if (under < Math.Max(feet, rock) + Height) return false;
             if (rock > feet) feet = rock;
             if (Density(e, c, feet + Height) >= 0 || Density(e, c, feet + 0.5f * Height) >= 0) return false;
             var r = At(g, e, nx + ux * Radius, nz + uz * Radius, s);
@@ -154,7 +155,17 @@ namespace Stabby.World
             float rest = Obstacles.Top(o, x, z, Radius, y - Reach, y + StepUp);
             float f = Math.Max(Floor(e, c, y + StepUp, y - Reach), rest <= y + StepUp ? rest : float.NegativeInfinity);
             if (!float.IsNaN(f)) y = f >= y - fall ? f : y - fall;
-            return false;
+            if (l <= 1e-6f || Overhead(o, x, y, z) >= y + Height) return false;
+            var low = new ColumnsBelow<TO> { Table = o, Top = y + StepUp };
+            if (!Try(g, e, low, s, y, x + dx, z + dz, dx / l, dz / l, 0, out f)) return Slide(g, e, low, s, ref x, ref y, ref z, l, dx / l, dz / l, 0);
+            x += dx; z += dz; y = f;
+            return true;
+        }
+
+        public static float Overhead<TO>(TO o, float x, float y, float z) where TO : struct, IColumnTable
+        {
+            Obstacles.Top(o, x, z, Radius - Skin, y, y + StepUp, out float under);
+            return under;
         }
     }
 }
