@@ -82,6 +82,16 @@ static partial class ReliefBench
         var open = edges.Where(e => e.Value == 1).Select(e => (a: ends[e.Key.Item1], b: ends[e.Key.Item2]))
             .Where(e => Math.Min(e.a.x, e.b.x) > rx0 + 2 * s && Math.Max(e.a.x, e.b.x) < rx1 - 2 * s && Math.Min(e.a.z, e.b.z) > rz0 + 2 * s && Math.Max(e.a.z, e.b.z) < rz1 - 2 * s).ToList();
         say($"{at.Count} chunks, {tris} triangles, {bad} with a missing vertex, open edges inside {open.Count}");
+        float Off(float v, float m) => Math.Abs(v - m * (float)Math.Round(v / m));
+        bool By(float x, float z, float m, float d) => Off(x, m) <= d || Off(z, m) <= d;
+        int chunk = 0, tile = 0;
+        foreach (var e in open)
+        {
+            float mx = 0.5f * (e.a.x + e.b.x), mz = 0.5f * (e.a.z + e.b.z);
+            if (By(mx, mz, size, s)) chunk++;
+            else if (By(mx, mz, u.Rw.TileM, s)) tile++;
+        }
+        say($"  open edges by a chunk border {chunk}, else by a relief tile border {tile}, elsewhere {open.Count - chunk - tile}");
         foreach (var e in open.Take(12)) say(FormattableString.Invariant($"  open {e.a.x:F2},{e.a.y:F2},{e.a.z:F2} - {e.b.x:F2},{e.b.y:F2},{e.b.z:F2}"));
 
         const int W = 1600, H = 900;
