@@ -319,6 +319,20 @@ namespace Stabby.World
             return cut * c.CellMeters * c.CellMeters;
         }
 
+        static void Bite(WorldConfig c, int[] stack, int[] recv, bool[] sea, float[] q, float[] pool, float[] h, float[] bite)
+        {
+            Array.Clear(bite, 0, bite.Length);
+            for (int k = stack.Length - 1; k >= 0; k--)
+            {
+                int i = stack[k], r = recv[i];
+                bool wet = pool[i] > h[i];
+                float clear = wet ? q[i] : bite[i];
+                bite[i] = q[i] > 0 ? 1 - c.ClearWater * Math.Min(1, clear / q[i]) : 1;
+                if (sea[i] || r == i) continue;
+                bite[r] += wet ? clear : clear * (float)FMath.Exp(-Drainage.StepLength(c.Size, i, r, c.CellMeters) / c.DepositLengthM);
+            }
+        }
+
         static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
@@ -354,6 +368,7 @@ namespace Stabby.World
             var scratch = new DrainageScratch(n);
             var src = new float[n * n];
             var power = new float[n * n];
+            var bite = c.ClearWater > 0 ? new float[n * n] : null;
             var flux = new float[n * n];
             var pool = new float[n * n];
             var silt = new PoolSilt(n);
@@ -397,6 +412,11 @@ namespace Stabby.World
                 {
                     if (!sea[i] && recv[i] != i) kf[i] = rock.Softness(hard[i]) * power[i] / Drainage.StepLength(n, i, recv[i], c.CellMeters);
                 });
+                if (bite != null)
+                {
+                    Bite(c, stack, recv, sea, q, pool, h, bite);
+                    Workers.For(0, n * n, i => { if (!sea[i] && recv[i] != i) kf[i] *= bite[i]; });
+                }
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
 
                 foreach (int i in stack)
@@ -411,7 +431,7 @@ namespace Stabby.World
                     float bed = ground != null && ground.Grain[i] < RubbleGrade * ground.Depth[i] ? Math.Max(hr, h[i] - ground.Depth[i]) : h[i];
                     if (bed < h[i])
                     {
-                        float loose = rock.Softness(LooseHardness) * power[i] / len, gone = (h[i] + loose * hr) / (1 + loose);
+                        float loose = rock.Softness(LooseHardness) * power[i] / len * (bite != null ? bite[i] : 1), gone = (h[i] + loose * hr) / (1 + loose);
                         f *= gone >= bed ? 0 : 1 - (h[i] - bed) / (loose * Math.Max(1e-3f, bed - hr));
                         h[i] = Math.Max(bed, gone);
                     }
