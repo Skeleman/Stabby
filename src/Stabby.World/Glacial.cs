@@ -20,7 +20,7 @@ namespace Stabby.World
         static readonly float[] RingX = { 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f, 0f, 0.7071f }, RingZ = { 0f, 0.7071f, 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f };
         const int Picks = 3, KettleSpots = 3 * MaxKettles, Draws = Picks + 8 + 1 + 4 * KettleSpots;
 
-        public static void Raise(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate)
+        public static void Raise(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, Sediment soil)
         {
             var root = Rng.Stream(c.Seed, "glacial");
             ulong baseSeed = root.NextU64();
@@ -32,7 +32,7 @@ namespace Stabby.World
                 int j = (int)(root.NextU64() % (ulong)(k + 1));
                 int t = order[k]; order[k] = order[j]; order[j] = t;
             }
-            float[] flow = null;
+            float[] flow = null, bare = null;
             var v = new float[Draws];
             foreach (int k in order)
             {
@@ -54,6 +54,7 @@ namespace Stabby.World
                     if (Mesas.Wet(c, flow, m.X, m.Z, Reach(m))) continue;
                     Kettles(c, sea, h, m, v, Picks + 8);
                     if (m.Kettles.Count == 0) continue;
+                    bare ??= (float[])h.Clone();
                     Stamp(c, sea, h, m, 1f);
                     s.Moraines.Add(m);
                     break;
@@ -67,6 +68,11 @@ namespace Stabby.World
             Fallbacks.Enter("glacial breach");
             for (int pass = 0; pass < BreachPasses && Breach(c, sea, h, climate, s.Moraines); pass++) { }
             Fallbacks.Leave("glacial breach");
+            for (int i = 0; i < h.Length; i++)
+            {
+                soil.Add(i, h[i] - bare[i], Sediment.TalusSoftGrade);
+                soil.Strip(i, bare[i] - h[i]);
+            }
         }
 
         static bool Breach(WorldConfig c, bool[] sea, float[] h, ClimateField climate, List<MoraineSketch> moraines)

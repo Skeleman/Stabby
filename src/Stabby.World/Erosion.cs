@@ -81,12 +81,13 @@ namespace Stabby.World
             var eruptions = new Eruptions(c, 1, s.Volcanoes, rock, sea);
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps), late = fine + c.YoungYears.Length;
+            Action<float[]> ice = rh => Glacial.Raise(c, s, sea, rh, climate(c, rh, sea), sed);
             if (m <= 0 || n <= m || n % m != 0)
             {
                 ledger?.Open("early", n, c.CellMeters, h, sea);
                 Steps(c, s, rock, sea, h, climate(c, h, sea), c.ErosionSteps - fine, 0, sed, null, ledger);
                 ledger?.Open("late", n, c.CellMeters, h, sea);
-                Steps(c, s, rock, sea, h, climate(c, h, sea), late, c.ErosionSteps - fine, sed, null, ledger);
+                Steps(c, s, rock, sea, h, climate(c, h, sea), late, c.ErosionSteps - fine, sed, null, ledger, null, ice);
                 SmoothRills(n, c.CellMeters, h, SeaOf(sea));
                 return;
             }
@@ -146,7 +147,7 @@ namespace Stabby.World
             });
             eruptions.Enter(early, grown, h, f);
             ledger?.Note(ErosionLedger.Upsample, h, sea, null);
-            if (late > 0) Steps(c, s, rock, sea, h, p, late, c.ErosionSteps - fine, sed, shore, ledger);
+            if (late > 0) Steps(c, s, rock, sea, h, p, late, c.ErosionSteps - fine, sed, shore, ledger, null, ice);
             else
                 for (int i = 0; i < n * n; i++)
                     if (!sea[i]) h[i] = Math.Max(MinLandHeight, h[i]);
@@ -319,7 +320,7 @@ namespace Stabby.World
             return cut * c.CellMeters * c.CellMeters;
         }
 
-        static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null)
+        static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null, Action<float[]> ice = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
             int n = c.Size;
@@ -502,6 +503,7 @@ namespace Stabby.World
                     ledger?.Out(ErosionLedger.Regolith, true, slid);
                 }
                 rock.Eruptions?.Erupt(done + step, h);
+                if (done + step == c.ErosionSteps - 1) ice?.Invoke(h);
                 ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
                 if (rec)
                 {

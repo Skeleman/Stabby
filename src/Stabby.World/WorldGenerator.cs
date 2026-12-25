@@ -269,8 +269,6 @@ namespace Stabby.World
             Erosion.Run(c, sketch, materials, rocks, rock, sea, h, weather, sed, ledger);
             sed.Top = (float[])h.Clone();
             Erosion.CarveLakes(c, sketch, sea, h);
-            var raw = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
-            Glacial.Raise(c, sketch, sea, h, raw);
             stage?.Invoke("erosion");
             var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
             stage?.Invoke("climate");
