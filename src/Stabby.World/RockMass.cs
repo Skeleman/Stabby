@@ -549,7 +549,7 @@ namespace Stabby.World
 
         public float Bulk(int i, float h) => Bulk(i, h, out _);
 
-        static float Cracked(float hard, in FractureZone zone) => hard + (zone.Mean - zone.Density) * Math.Min(CrackLoss * hard, CrackRoom * (1 - hard) / Math.Max(1e-3f, zone.Mean));
+        static float Cracked(float hard, in FractureZone zone) => hard;
 
         public FractureZone Fracture(int i, float h)
         {

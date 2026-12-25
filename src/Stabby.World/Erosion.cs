@@ -454,7 +454,7 @@ namespace Stabby.World
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
                         hard[i] = rock.Bulk(i, h[i], out var zone);
-                        run[i] = JointWay(filled, i, n, zone);
+                        run[i] = 1;
                         float lift = s.Land[i] ? s.Uplift[i] * rate * dt : 0;
                         pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift : float.MinValue;
                         h[i] += lift;
@@ -529,7 +529,6 @@ namespace Stabby.World
                 {
                     double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, fall, rec ? ground : null, pass == 0 ? plucked : null);
                     ErosionCost.Lap(ErosionCost.Blocks);
-                    lost += blocks.Walls(h, flux, fall, rec ? ground : null);
                     ErosionCost.Lap(ErosionCost.Walls);
                     ledger?.Out(ErosionLedger.Falls, true, lost);
                     ledger?.Drop(ErosionLedger.Falls, blocks.HeldM3);
@@ -630,7 +629,7 @@ namespace Stabby.World
                 blocks.Edges(h, drift?.Beach);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
                 ErosionCost.Lap(ErosionCost.Setup);
-                double fallen = blocks.Walls(h, null, null, ground);
+                double fallen = 0;
                 ErosionCost.Lap(ErosionCost.Walls);
                 ledger?.Drop(ErosionLedger.Falls, fallen);
                 ledger?.Note(ErosionLedger.Falls, h, sea, flux);
