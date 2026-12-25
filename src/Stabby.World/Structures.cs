@@ -22,9 +22,15 @@ namespace Stabby.World
         public readonly List<(int Start, int End, int Kind)> Inside = new List<(int Start, int End, int Kind)>();
         public readonly List<InteriorPortal> Portals = new List<InteriorPortal>();
         public readonly List<InteriorSlot> Slots = new List<InteriorSlot>();
+        public readonly List<StructureLane> Lanes = new List<StructureLane>();
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
         public float[] Seat;
         public RoofTemplate Roof;
+    }
+
+    public struct StructureLane
+    {
+        public float X0, Z0, X1, Z1, Y;
     }
 
     public struct StructureRoom

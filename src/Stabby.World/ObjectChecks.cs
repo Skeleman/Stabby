@@ -1610,6 +1610,42 @@ namespace Stabby.World
                 }
         }
 
+        public static string HeadRoomFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
+        {
+            var p = lib.Objects[def].Parts[part];
+            var cols = new List<ObjectColumn>();
+            ObjectField.AddColumns(lib, shapes, new ObjectInstance { Def = def, Variant = variant, Qw = 1, Size = size }, cols);
+            var table = ColumnRegions.Whole(cols);
+            foreach (var w in l.Lanes)
+            {
+                float dx = p.ScaleX * (w.X1 - w.X0), dz = p.ScaleZ * (w.Z1 - w.Z0), y = size * (p.OffsetY + p.ScaleY * w.Y);
+                int n = Math.Max(1, (int)Math.Ceiling(2 * size * (float)Math.Sqrt(dx * dx + dz * dz) / Walk.Radius));
+                for (int k = 0; k <= n; k++)
+                {
+                    float x = size * (p.OffsetX + p.ScaleX * w.X0 + dx * k / n), z = size * (p.OffsetZ + p.ScaleZ * w.Z0 + dz * k / n);
+                    Obstacles.Top(table, x, z, Walk.Radius, y, y + Walk.StepUp, out float under);
+                    if (under < y + Walk.Height) return $"at size {size:F1} a part hangs {under - y:F2} m over the way through at {x:F2},{z:F2}, a body needs {Walk.Height:F1} m";
+                }
+            }
+            return null;
+        }
+
+        public static void CheckHeadRoom(ObjectLibrary lib, PartShapes shapes, List<string> e)
+        {
+            for (int def = 0; def < lib.Objects.Count; def++)
+            {
+                var d = lib.Objects[def];
+                for (int p = 0; p < d.Parts.Count; p++)
+                    for (int v = 0; v < d.Variants && ObjectPart.IsStructure(d.Parts[p].Shape); v++)
+                    {
+                        var l = Structures.Layout(d.Parts[p].Shape, ObjectMeshes.Key(d.Id, p, v));
+                        if (l.Lanes.Count == 0) continue;
+                        string f = HeadRoomFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? HeadRoomFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
+                        if (f != null) e.Add($"head room: {d.Id} variant {v}: {f}");
+                    }
+            }
+        }
+
         public static string SiteFitFault(ObjectField field, ObjectInstance o)
         {
             var fit = field.Library.Objects[o.Def].Placement.SiteFit;

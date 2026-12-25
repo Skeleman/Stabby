@@ -231,10 +231,7 @@ namespace Stabby.World
             void Carve(int q, int[] cells, int a, int b, float longM, ulong qkey)
             {
                 float cap = depth[q];
-                int hills = 0;
-                for (int k = a; k < b; k++)
-                    if (Hill(cells[k])) hills++;
-                int cutCap = MinCuts + (b - a + hills) / CutCells;
+                int cutCap = MinCuts + (b - a) / CutCells;
                 for (int k = a; k < b; k++)
                 {
                     int c = cells[k], ci = c % side, cj = c / side;
@@ -335,7 +332,9 @@ namespace Stabby.World
 
             bool Hill(int c) => c >= 0 && gx[c] * gx[c] + gz[c] * gz[c] > ObjectField.RoadGrade * ObjectField.RoadGrade;
 
-            float Deep(int c) => Hill(c) ? 2f * d[c] : d[c];
+            float Level(int c) => c < 0 ? 1f : LevelShare(gx[c] * gx[c] + gz[c] * gz[c]);
+
+            float Deep(int c) => d[c] * Level(c);
 
             bool Cut(int q, int p)
             {
@@ -479,7 +478,7 @@ namespace Stabby.World
                             walk.Add(x0); walk.Add(z0);
                             return Loop;
                         }
-                        if (Val(d, inq, x, z) < KeepOff * depth[q] * (Hill(CellAt(x, z)) ? 0.5f : 1f))
+                        if (Val(d, inq, x, z) * Level(CellAt(x, z)) < KeepOff * depth[q])
                         {
                             if (Trace(d, ddx, ddz, inq, true, x, z, q, SnapM, float.NaN, float.NaN, out int join) != Snapped) return -1;
                             for (int k = 2; k < path.Count; k += 2) { walk.Add(path[k]); walk.Add(path[k + 1]); }

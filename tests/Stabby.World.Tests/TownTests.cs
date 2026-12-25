@@ -451,14 +451,15 @@ public class TownTests
     }
 
     [Theory]
-    [InlineData(0, 0f)]
-    [InlineData(1, 0f)]
-    [InlineData(2, 0f)]
-    [InlineData(3, 0f)]
-    [InlineData(2, 20f)]
-    public void StreetPlansPassTheirCheckRepeatAndRerollOneQuarterAlone(int tier, float cliffM)
+    [InlineData(0, 0f, 12f)]
+    [InlineData(1, 0f, 12f)]
+    [InlineData(2, 0f, 12f)]
+    [InlineData(3, 0f, 12f)]
+    [InlineData(2, 20f, 12f)]
+    [InlineData(3, 0f, 16f)]
+    public void StreetPlansPassTheirCheckRepeatAndRerollOneQuarterAlone(int tier, float cliffM, float degrees)
     {
-        var box = Sandbox.TownSite(tier, 12f, cliffM: cliffM);
+        var box = Sandbox.TownSite(tier, degrees, cliffM: cliffM);
         var p = Streets(box, tier);
         var faults = TownStreetChecks.Faults(p, box.Detail);
         Assert.True(faults.Count == 0, $"{faults.Count} faults: " + string.Join("; ", faults.Take(6)));
@@ -487,7 +488,35 @@ public class TownTests
         }
         string ground = $"cliff {cliffM}: built {p.BuiltM2} of reached {p.ReachedM2} m2, {plots} plot cells and {off} cliff or water cells in the town, {cliffs} cliff cells, {walled} walled plot cells, {steep:0} m of lane or stair, {flips} changes between road and lane or stair on one main street";
         Assert.True(off == 0 && p.BuiltM2 > 0f && p.BuiltM2 <= p.ReachedM2 && plots * p.CellM * p.CellM == p.BuiltM2, ground);
-        Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : cliffs == 0 && steep == 0f, ground);
+        bool hillside = Math.Tan(degrees * Math.PI / 180) > ObjectField.RoadGrade;
+        Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : cliffs == 0 && (hillside || steep == 0f), ground);
+        var open = new List<float>();
+        float far = 0f;
+        double[] ha = new double[2], run = new double[2];
+        var hill = new bool[p.RasterCells];
+        for (int c = 0; c < p.RasterCells; c++)
+        {
+            if (p.Plot[c] == TownStreetPlan.NoPlot && !p.Extent[c]) continue;
+            float dx = p.OriginX + (c % p.Side + 0.5f) * p.CellM - p.X, dz = p.OriginZ + (c / p.Side + 0.5f) * p.CellM - p.Z, r2 = dx * dx + dz * dz;
+            float sx = (p.Height[c + 1] - p.Height[c - 1]) / (2f * p.CellM), sz = (p.Height[c + p.Side] - p.Height[c - p.Side]) / (2f * p.CellM);
+            hill[c] = sx * sx + sz * sz > ObjectField.RoadGrade * ObjectField.RoadGrade;
+            if (p.Plot[c] != TownStreetPlan.NoPlot) open.Add(r2);
+            if (!p.Extent[c]) continue;
+            ha[hill[c] ? 1 : 0] += p.CellM * p.CellM / 10000.0;
+            if (p.Plot[c] != TownStreetPlan.NoPlot) far = Math.Max(far, r2);
+        }
+        open.Sort();
+        int need = (int)Math.Ceiling(p.WantedM2 / (p.CellM * p.CellM));
+        float compact = need <= open.Count ? MathF.Sqrt(open[need - 1]) : float.PositiveInfinity;
+        for (int s = 0; s < p.Streets; s++)
+            for (int i = p.StreetStart[s]; i + 1 < p.StreetStart[s + 1]; i++)
+            {
+                int at = p.CellAt((p.Points[2 * i] + p.Points[2 * i + 2]) * 0.5f, (p.Points[2 * i + 1] + p.Points[2 * i + 3]) * 0.5f);
+                if (at >= 0 && p.Extent[at]) run[hill[at] ? 1 : 0] += p.SegmentM(i);
+            }
+        string size = $"tier {tier} at {degrees} degrees, cliff {cliffM}: built {p.BuiltM2} of {p.WantedM2} m2, farthest plot {MathF.Sqrt(far):0} m, the nearest ground holds it within {compact:0} m; streets per hectare {run[0] / Math.Max(ha[0], 1e-9):0} on {ha[0]:0.0} ha to a road bed's grade, {run[1] / Math.Max(ha[1], 1e-9):0} on {ha[1]:0.0} ha steeper";
+        Assert.True(Math.Abs(p.BuiltM2 - p.WantedM2) <= 0.1f * p.WantedM2 && MathF.Sqrt(far) <= compact + 2f * TownStreets.SideCapM, size);
+        Assert.True(!hillside || ha[1] > 0 && run[1] * ha[0] <= run[0] * ha[1], size);
         Assert.Equal(p.Bytes(), Streets(box, tier).Bytes());
         int q = p.Quarters / 2;
         var other = Streets(box, tier, reroll: q);

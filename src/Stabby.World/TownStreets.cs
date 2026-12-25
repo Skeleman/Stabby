@@ -33,6 +33,12 @@ namespace Stabby.World
         public StreetClass[] SegClass, Role;
         public StreetEdge[] Edges;
 
+        public float DepthCap(int c)
+        {
+            float sx = (Height[c + 1] - Height[c - 1]) / (2f * CellM), sz = (Height[c + Side] - Height[c - Side]) / (2f * CellM);
+            return QuarterDepth[Quarter[c]] / TownStreets.LevelShare(sx * sx + sz * sz);
+        }
+
         public int RasterCells => Side * Side;
         public int Streets => StreetStart.Length - 1;
 
@@ -137,6 +143,8 @@ namespace Stabby.World
         public static float NominalM(int buildings) => (float)Math.Sqrt(buildings * LotM2 / 3.14159265f);
 
         public static int WantedSide(int buildings) => 2 * (int)Math.Ceiling((1.25f * NominalM(buildings) + 50f) / CellM);
+
+        public static float LevelShare(float g2) => 1f - FeatureEdit.PadFaceGrade * (float)Math.Sqrt(g2);
 
         public static float BandM(int buildings) => (Math.Min(WantedSide(buildings), MaxSide) / 2 - 3f) * CellM;
 
@@ -264,7 +272,7 @@ namespace Stabby.World
             var served = new bool[p.Points.Length / 2];
             var index = new StreetIndex(p);
             for (int c = 0; c < p.RasterCells; c++)
-                if (p.Block[c] >= 0 && p.Quarter[c] >= 0) index.Near(c, p.Quarter[c], p.QuarterDepth[p.Quarter[c]] + TownStreetChecks.DepthSlackM, DepthLoM, served);
+                if (p.Block[c] >= 0 && p.Quarter[c] >= 0) index.Near(c, p.Quarter[c], p.DepthCap(c) + TownStreetChecks.DepthSlackM, DepthLoM, served);
             Graph(p, served);
             int nodes = p.Nodes.Length / 2, count = p.Edges.Length, kept = 0;
             var keep = new bool[count];
@@ -1289,7 +1297,7 @@ namespace Stabby.World
             float Late(int c)
             {
                 float easy = 2f * EdgeRule.WorkM, most = 2f * (capM - ObjectField.PlotCapSlackM);
-                return t0[c] + StreetSide * Math.Min(d[c], SideCapM) + SideCapM * Math.Max(0f, Math.Min(1f, (span[c] - easy) / (most - easy)));
+                return e[c] + StreetSide * Math.Min(d[c], SideCapM) + SideCapM * Math.Max(0f, Math.Min(1f, (span[c] - easy) / (most - easy)));
             }
 
             public void Grow()
@@ -1300,6 +1308,14 @@ namespace Stabby.World
                 Patches();
                 Accept();
                 int mid = side / 2;
+                for (int k = 0; k < 4; k++)
+                {
+                    int c = (mid - 1 + (k >> 1)) * side + mid - 1 + (k & 1);
+                    if (!pass[c] || float.IsPositiveInfinity(t0[c])) continue;
+                    e[c] = 0f;
+                    heap.Push(0f, c);
+                }
+                Relax(e, ex, ez, pass, true, Inf, null);
                 for (int k = 0; k < 4; k++)
                 {
                     int c = (mid - 1 + (k >> 1)) * side + mid - 1 + (k & 1);
@@ -1325,6 +1341,7 @@ namespace Stabby.World
                 }
                 heap.Clear();
                 Array.Clear(seen, 0, n);
+                for (int c = 0; c < n; c++) { e[c] = Inf; ex[c] = 0f; ez[c] = 0f; }
                 Connect();
             }
 
