@@ -12,6 +12,7 @@ namespace Stabby.Game.Editor
     {
         const int BudgetPairs = 3;
         const float BudgetFov = 60f, BudgetFovNudge = 0.02f;
+        static readonly float budgetHour = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_BUDGET_HOUR"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float hour) ? hour : SlotHour;
         static int BudgetH = int.TryParse(System.Environment.GetEnvironmentVariable("STABBY_BUDGET_LINES"), out int lines) && lines >= 360 ? lines : 2160;
         static int BudgetW => BudgetH * 16 / 9;
 
@@ -21,9 +22,9 @@ namespace Stabby.Game.Editor
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "detailfoliage", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "lookup", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
-        static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
+        static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
         static readonly string[] AskedLayers = { "priming" };
-        static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8" };
+        static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
         static int budgetCastProbe;
 
         static System.Collections.IEnumerator FrameBudgetTour(Camera cam, string dir)
@@ -93,7 +94,7 @@ namespace Stabby.Game.Editor
             for (int v = 0; v < views.Length; v++)
             {
                 string name = views[v], pose = poses.Count > 0 ? poses[v].Name : name;
-                for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
+                for (var w = ShowHour(budgetHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed = true;
                 bool rule = poses.Count > 0 && poses[v].Rule;
                 if (rule) aimed = DensityAim(cam, pose, ground, map, plans);
@@ -115,6 +116,23 @@ namespace Stabby.Game.Editor
                 for (var w = GpuPasses(cam, passes); w.MoveNext();) yield return w.Current;
                 Vector4 farTier = Shader.GetGlobalVector("_StabbyFarTier"), surface = Shader.GetGlobalVector("_StabbySurface");
                 lines.Add($"budget {name} gpu passes: {passes[0]}; far tier {farTier}, surface {surface}");
+                if (System.Environment.GetEnvironmentVariable("STABBY_BUDGET_TALLY") == "1")
+                    foreach (string without in new[] { "", "castreach", "casttier", "castmain" })
+                    {
+                        BudgetLayer(cam, without, true);
+                        BudgetBench(cam, "", false);
+                        yield return null;
+                        ObjectInstances.Tallying = true;
+                        BudgetBench(cam, "", false);
+                        ObjectInstances.Tallying = false;
+                        foreach (var w in Unity.Entities.World.All) if (w.Name == GameSettings.ViewClient) w.GetExistingSystemManaged<ObjectViewSystem>()?.DrawTally(without == "" ? name : name + " no " + without, lines);
+                        for (var w = GpuPasses(cam, passes); w.MoveNext();) yield return w.Current;
+                        lines.Add($"tally {name} no {without} gpu: {passes[0]}");
+                        var jobs = new List<(string name, double ms, int n)>();
+                        for (var w = Markers(cam, 24, jobs, "VisJob", "EmitJob", "LodJob"); w.MoveNext();) yield return w.Current;
+                        lines.Add($"tally {name} no {without} cpu: " + string.Join(", ", jobs.ConvertAll(j => $"{j.name} {j.ms:F3} ms")));
+                        BudgetLayer(cam, without, false);
+                    }
                 var p = cam.transform.position;
                 var baseMs = new List<double>();
                 var parts = new List<string>();
@@ -301,10 +319,13 @@ namespace Stabby.Game.Editor
         static readonly string[] GpuRowPasses = { "DrawOpaqueObjects", "DepthPrepass" };
         static int budgetMarkers;
 
-        static System.Collections.IEnumerator GpuMarkers(Camera cam, int frames, List<(string name, double ms, int n)> into)
+        static System.Collections.IEnumerator GpuMarkers(Camera cam, int frames, List<(string name, double ms, int n)> into) => Markers(cam, frames, into);
+
+        static System.Collections.IEnumerator Markers(Camera cam, int frames, List<(string name, double ms, int n)> into, params string[] jobs)
         {
             into.Clear();
-            if (!SystemInfo.supportsGpuRecorder) yield break;
+            bool gpu = jobs.Length == 0;
+            if (gpu && !SystemInfo.supportsGpuRecorder) yield break;
             bool prof = UnityEngine.Profiling.Profiler.enabled;
             UnityEngine.Profiling.Profiler.enabled = true;
             var rt = new RenderTexture(BudgetW, BudgetH, 24);
@@ -318,8 +339,8 @@ namespace Stabby.Game.Editor
             foreach (var hd in handles)
             {
                 var d = Unity.Profiling.LowLevel.Unsafe.ProfilerRecorderHandle.GetDescription(hd);
-                if ((d.Flags & Unity.Profiling.LowLevel.MarkerFlags.SampleGPU) == 0) continue;
-                recs.Add((d.Name, ProfilerRecorder.StartNew(d.Category, d.Name, 64, ProfilerRecorderOptions.GpuRecorder | ProfilerRecorderOptions.SumAllSamplesInFrame)));
+                if (gpu ? (d.Flags & Unity.Profiling.LowLevel.MarkerFlags.SampleGPU) == 0 : !System.Array.Exists(jobs, j => d.Name.Contains(j))) continue;
+                recs.Add((d.Name, ProfilerRecorder.StartNew(d.Category, d.Name, 64, (gpu ? ProfilerRecorderOptions.GpuRecorder : ProfilerRecorderOptions.Default) | ProfilerRecorderOptions.SumAllSamplesInFrame)));
             }
             for (int k = 0; k < frames + 8; k++)
             {
@@ -338,7 +359,7 @@ namespace Stabby.Game.Editor
             UnityEngine.Profiling.Profiler.enabled = prof;
             Object.DestroyImmediate(rt);
             into.Sort((a, b) => b.ms.CompareTo(a.ms));
-            budgetMarkers = recs.Count;
+            if (gpu) budgetMarkers = recs.Count;
         }
 
         static Light BudgetSun() => RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
@@ -422,6 +443,9 @@ namespace Stabby.Game.Editor
                 case "leafdetail": Shader.SetGlobalFloat("_StabbyFoliageLeafDetailOff", f); break;
                 case "leafcards": Shader.SetGlobalFloat("_StabbyFoliageLeafOff", f); break;
                 case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
+                case "castreach": ObjectInstances.CastReach = !off; break;
+                case "castmain": BudgetLayer(cam, "castreach", off); BudgetLayer(cam, "casttier", off); break;
+                case "casttier": ObjectInstances.CastTiers = !off; break;
                 case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
                 case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
                 case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
