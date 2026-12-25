@@ -39,7 +39,7 @@ namespace Stabby.World
             Grain[i] *= k;
         }
 
-        public static void Transport(WorldConfig c, float years, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed, ErosionLedger ledger = null, ShoreDrift drift = null)
+        public static void Transport(WorldConfig c, float years, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, float share, Sediment sed, ErosionLedger ledger = null, ShoreDrift drift = null)
         {
             silt.Mark(stack, recv, sea, pool, h);
             float area = c.CellMeters * c.CellMeters, most = c.DepositRateM * years;
@@ -49,7 +49,7 @@ namespace Stabby.World
                 if (end >= 0)
                 {
                     if (end != i) continue;
-                    float over = silt.Settle(c, i, pool, h, flux, sed);
+                    float over = silt.Settle(c, i, share, pool, h, flux, sed);
                     if (!sea[r] && r != i) flux[r] += over;
                     else if (over > 0) ledger?.Out(ErosionLedger.Transport, sea[r], over);
                     continue;

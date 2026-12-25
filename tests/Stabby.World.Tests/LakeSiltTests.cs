@@ -32,10 +32,12 @@ public class LakeSiltTests
     }
 
     [Theory]
-    [InlineData(0.05)]
-    [InlineData(0.6)]
-    [InlineData(1.5)]
-    public void SiltSpreadsOverThePoolBedAndKeepsItsLoad(double share)
+    [InlineData(0.05, 1)]
+    [InlineData(0.6, 1)]
+    [InlineData(1.5, 1)]
+    [InlineData(1.5, 0.25)]
+    [InlineData(6, 0.25)]
+    public void SiltSpreadsOverThePoolBedAndKeepsItsLoad(double share, double settles)
     {
         var c = new WorldConfig { Size = N };
         var (stack, recv, sea, pool, h) = Basin();
@@ -46,7 +48,7 @@ public class LakeSiltTests
         silt.Mark(stack, recv, sea, pool, h);
         int end = Mid * N + Edge;
         Assert.Equal(end, silt.End[Mid * N + 2]);
-        float over = silt.Settle(c, end, pool, h, flux, null);
+        float over = silt.Settle(c, end, (float)settles, pool, h, flux, null);
         double held = 0;
         float step = 0;
         for (int y = 2; y <= Edge; y++)
@@ -59,7 +61,7 @@ public class LakeSiltTests
                 if (y < Edge) step = Math.Max(step, Math.Abs(h[i] - h[i + N]));
             }
         Assert.Equal(1, (held + over) / load, 3);
-        Assert.Equal(share > 1, over > 0.01 * load);
+        Assert.Equal(Math.Min(room, settles * load) / load, held / load, 3);
         Assert.True(step <= c.PoolFanSlope * c.CellMeters * 1.001f, $"bed steps {step:F2} m between cells");
     }
 

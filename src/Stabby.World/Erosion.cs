@@ -464,7 +464,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
                 Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
-                Sediment.Transport(c, dt, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger, rec ? drift : null);
+                Sediment.Transport(c, dt, n, stack, recv, sea, power, pool, h, flux, silt, done + step >= c.ErosionSteps ? c.LakeSiltShare : 1, rec ? sed : null, ledger, rec ? drift : null);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 blocks.Faces(face);
@@ -549,7 +549,7 @@ namespace Stabby.World
             var land = new bool[sea.Length];
             for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
             var coast = WorldSketch.CoastDistance(n, land);
-            foreach (var lake in s.Lakes)
+            if (c.DugLakes) foreach (var lake in s.Lakes)
             {
                 int x0 = Math.Max(1, (int)(lake.X - 3 * lake.Radius)), x1 = Math.Min(n - 2, (int)(lake.X + 3 * lake.Radius));
                 int y0 = Math.Max(1, (int)(lake.Y - 3 * lake.Radius)), y1 = Math.Min(n - 2, (int)(lake.Y + 3 * lake.Radius));
