@@ -10,7 +10,7 @@ namespace Stabby.World
         public const int StairSteps = 16;
         const float JambM = 0.4f, LineStep = 0.4f, LineR = 0.4f;
 
-        public const float DungeonM = 16f, DungeonPlotM = 48f, FloorColumnStepM = 1f, FloorColumnR = 0.5f;
+        public const float DungeonM = 16f, FloorColumnStepM = 1f, FloorColumnR = 0.5f;
 
         public static float DungeonSizeM(int shape) => shape == ObjectPart.Dungeon ? DungeonM : shape == ObjectPart.DungeonRoom ? RoomM : shape == ObjectPart.DungeonStairs ? StairsM : KitCellM;
 
