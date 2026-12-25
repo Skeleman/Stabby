@@ -745,7 +745,7 @@ namespace Stabby.Viewer
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
                 RockA = new Vector4(r.GrainAmp, 0, r.BumpAmp, 1f / r.BumpWavelengthM),
-                RockB = new Vector4(1f / r.BedSpacingM, r.BedDepthM, 1f / r.JointSpacingM, r.JointDepthM),
+                RockB = new Vector4(1f / r.BedSpacingM, r.BedDepthM, 0f, 0f),
                 RockC = new Vector4(r.Parallax, geo.Layering, float.IsNaN(r.Roughness) ? lib.Look.Roughness : r.Roughness, 0),
                 Look = new Vector4(lib.Look.Saturation, lib.Look.Roughness, lib.Look.Specular, lib.Look.RoughnessVar),
                 CoatRough = coatR,

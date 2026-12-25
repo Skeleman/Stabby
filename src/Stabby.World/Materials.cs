@@ -18,7 +18,6 @@ namespace Stabby.World
         public float GrainAmp;
         public float BumpAmp, BumpWavelengthM;
         public float BedSpacingM, BedDepthM;
-        public float JointSpacingM, JointDepthM;
         public float Parallax;
         public float Roughness = float.NaN;
     }
@@ -939,9 +938,7 @@ namespace Stabby.World
                     if (!float.IsNaN(r.Roughness) && !(r.Roughness >= 0.05f && r.Roughness <= 1)) errors.Add($"surface.rock.roughness {r.Roughness} outside 0.05..1");
                     Len(errors, "surface.rock.bumpWavelengthM", r.BumpWavelengthM);
                     Len(errors, "surface.rock.bedSpacingM", r.BedSpacingM);
-                    Len(errors, "surface.rock.jointSpacingM", r.JointSpacingM);
                     Depth(errors, "surface.rock.bedDepthM", r.BedDepthM);
-                    Depth(errors, "surface.rock.jointDepthM", r.JointDepthM);
                     if (!(r.Parallax >= 0 && r.Parallax <= 2)) errors.Add($"surface.rock.parallax {r.Parallax} outside 0..2");
                 }
                 var seen = new HashSet<string>();

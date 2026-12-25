@@ -129,6 +129,29 @@ static partial class ReliefBench
         return o;
     }
 
+    static List<(float Stand, float Wide)> FallSpans(GeneratedWorld w, float[] falls)
+    {
+        var spans = new List<(float, float)>();
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters;
+        for (int k = 0; k < falls.Length; k += RockFalls.Floats)
+        {
+            float x = falls[k] / cm, z = falls[k + 1] / cm, top = falls[k + 2];
+            for (int step = 0; step < 90; step++)
+            {
+                int i = (int)MathF.Round(z) * n + (int)MathF.Round(x);
+                if (i < n || i >= n * n - n) break;
+                float gx = (w.Height[i + 1] - w.Height[i - 1]) / (2f * cm), gz = (w.Height[i + n] - w.Height[i - n]) / (2f * cm), g = MathF.Sqrt(gx * gx + gz * gz);
+                top = Math.Max(top, w.Height[i]);
+                if (g < 0.9f) break;
+                x += gx / g;
+                z += gz / g;
+            }
+            spans.Add((top - falls[k + 2], falls[k + 7] + falls[k + 8]));
+        }
+        return spans;
+    }
+
     static bool Hit(GeneratedWorld w, Setup u, string pose, out float hx, out float hy, out float hz, out float tx, out float tz, out float nx, out float nz)
     {
         var p = pose.Replace(',', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
@@ -168,6 +191,16 @@ static partial class ReliefBench
         }
         long bytes = (long)u.Body.Length * 2 + u.Formation.Length + u.Fractures.Length * 4 + u.Arrays.RockFalls.Length * 4L + u.Arrays.RockFallTiles.Length * 4L;
         say($"descriptor {side}x{side} texel {u.Rw.TexelM:F1} m: body u16 {u.Body.Length * 2} B, formation u8 {u.Formation.Length} B, fracture table {u.Fractures.Length * 4} B, {u.Arrays.RockFalls.Length / RockFalls.Floats} falls {u.Arrays.RockFalls.Length * 4} B, fall tiles {u.Arrays.RockFallTiles.Length * 4} B, total {bytes} B; rock texels {100.0 * rock / (side * side):F1}%, steep rock texels {100.0 * occupied / (side * side):F1}%; max body id {u.Body.Max()}");
+        var joints = RockRelief.JointTable(u.Rw, u.Body, u.Formation, u.Fractures, out var jointAt);
+        say($"GPU joint map {side}x{side} R16 {jointAt.Length * 2} B, joint table 256x{joints.Length / 1024} RGBAFloat {joints.Length * 4} B, {jointAt.Max() + 1} slots");
+        var spans = FallSpans(w, u.Arrays.RockFalls);
+        foreach (var (lo, hi) in new[] { (9f, 20f), (20f, 40f), (40f, 80f), (80f, 160f), (160f, 1000f) })
+        {
+            var at = spans.Where(q => q.Stand >= lo && q.Stand < hi).ToArray();
+            if (at.Length == 0) continue;
+            float Of(Func<(float Stand, float Wide), float> f, float p) => at.Select(f).OrderBy(v => v).ElementAt((int)(p * (at.Length - 1)));
+            say($"falls {lo:F0}-{hi:F0} m high: {at.Length}, width p10 {Of(q => q.Wide, 0.1f):F0} p50 {Of(q => q.Wide, 0.5f):F0} p90 {Of(q => q.Wide, 0.9f):F0} m, width/height p10 {Of(q => q.Wide / q.Stand, 0.1f):F2} p50 {Of(q => q.Wide / q.Stand, 0.5f):F2} p90 {Of(q => q.Wide / q.Stand, 0.9f):F2}");
+        }
 
         if (!Hit(w, u, pose, out float hx, out float hy, out float hz, out float ttx, out float ttz, out float nx, out float nz)) { say("pose ray hits nothing"); return; }
         say($"wall base {hx:F0},{hy:F0},{hz:F0}");

@@ -563,7 +563,6 @@ namespace Stabby.Content
                     GrainAmp = r.Float("grainAmp", 0),
                     BumpAmp = r.Float("bumpAmp", 0), BumpWavelengthM = r.Float("bumpWavelengthM", 0),
                     BedSpacingM = r.Float("bedSpacingM", 0), BedDepthM = r.Float("bedDepthM", 0),
-                    JointSpacingM = r.Float("jointSpacingM", 0), JointDepthM = r.Float("jointDepthM", 0),
                     Parallax = r.Float("parallax", 0), Roughness = Nan(r, "roughness"),
                 };
                 r.End();
