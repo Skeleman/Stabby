@@ -548,7 +548,7 @@ namespace Stabby.World
                 Array.Copy(h, open, h.Length);
                 var down = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, scratch), sea, n, c.CellMeters, scratch.Recv);
                 var order = Drainage.Stack(down, n, scratch);
-                blocks.Edges(h, drift?.Beach);
+                blocks.Edges(h, s, sed, drift);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
                 double breached = Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
                 ledger?.Drop(ErosionLedger.Breach, breached);

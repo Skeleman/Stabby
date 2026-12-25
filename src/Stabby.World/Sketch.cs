@@ -192,7 +192,9 @@ namespace Stabby.World
         public void Build(WorldConfig c, bool[] land = null)
         {
             Size = c.Size;
+            var was = Land;
             Land = land ?? LandMask(c);
+            if (land != null && land != was) LandShare = null;
             int n = Size;
             Landmark = new bool[n * n];
             foreach (var l in Landmarks)
@@ -202,6 +204,7 @@ namespace Stabby.World
                         int x = (int)l.X + dx, y = (int)l.Y + dy;
                         if (x < 3 || y < 3 || x >= n - 3 || y >= n - 3) continue;
                         Landmark[y * n + x] = true;
+                        if (!Land[y * n + x] && LandShare != null) LandShare[y * n + x] = 1f;
                         Land[y * n + x] = true;
                     }
             BuildShores();
@@ -325,7 +328,7 @@ namespace Stabby.World
                 for (int x = 3; x < n - 3; x++) land[y * n + x] = Line(x, y, out owner[y * n + x]) > 0;
             });
 
-            float channel = c.ChannelFraction * n;
+            float channel = c.ChannelFraction * n + 2 * ShoreDrift.SwashM / c.CellMeters;
             for (int k = 1; k < Landmasses.Count; k++)
             {
                 var notEarlier = new bool[n * n];
@@ -341,7 +344,10 @@ namespace Stabby.World
                 for (int x = 3; x < n - 3; x++)
                 {
                     int i = y * n + x, dry = 0;
-                    if (!land[i] || land[i - 1] && land[i + 1] && land[i - n] && land[i + n] && land[i - n - 1] && land[i - n + 1] && land[i + n - 1] && land[i + n + 1]) continue;
+                    bool shore = false;
+                    for (int d = 0; d < 8 && !shore; d++) shore = land[i + Grid.DY[d] * n + Grid.DX[d]] != land[i];
+                    if (!land[i]) share[i] = 0;
+                    if (!shore || !land[i] && Line(x, y, out _) > 0) continue;
                     for (int b = 0; b < 4; b++)
                         for (int a = 0; a < 4; a++)
                             if (Line(x - 0.375f + 0.25f * a, y - 0.375f + 0.25f * b, out _) > 0) dry++;

@@ -85,8 +85,10 @@ namespace Stabby.World
             });
         }
 
-        public void Edges(float[] h, bool[] sand = null)
+        public void Edges(float[] h, WorldSketch s, Sediment sed, ShoreDrift drift)
         {
+            bool[] sand = drift?.Beach, laid = drift?.Laid;
+            bool Wet(int i) => sea[i] || laid != null && laid[i];
             var from = (float[])h.Clone();
             var raise = new float[n * n];
             Workers.For(1, n - 1, y =>
@@ -95,14 +97,15 @@ namespace Stabby.World
                 for (int x = 1; x < n - 1; x++)
                 {
                     int i = y * n + x, kinds = 0;
-                    bool wash = false, shore = sea[i];
-                    for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; shore |= sea[j]; }
-                    if (sea[i] && wash || sand != null && sand[i]) continue;
+                    bool wash = false, shore = Wet(i);
+                    for (int d = 0; d < 8; d++) { int j = i + Grid.DY[d] * n + Grid.DX[d]; wash |= !sea[j] && from[j] < BeachM; shore |= Wet(j); }
+                    bool foot = laid != null && laid[i];
+                    if (sea[i] && wash || sand != null && sand[i] && !foot) continue;
                     float lo = float.MaxValue, hi = float.MinValue;
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
                         {
-                            int j = i + dy * n + dx, l = sea[j] ? -1 : label[j], k = 0;
+                            int j = i + dy * n + dx, l = Wet(j) ? -1 : label[j], k = 0;
                             float v = Level(from, j);
                             lo = Math.Min(lo, v); hi = Math.Max(hi, v);
                             while (k < kinds && lab[k] != l) k++;
@@ -110,7 +113,7 @@ namespace Stabby.World
                             sum[k] += v; num[k]++;
                         }
                     if (kinds < 2 || hi - lo < MinDropM) continue;
-                    float total = 0, spread = shore ? ShoreSpread : EdgeSpread;
+                    float total = 0, line = Coast(s, i, Wet), spread = shore ? ShoreSpread : EdgeSpread;
                     int dry = 0;
                     for (int b = 0; b < EdgeSplit; b++)
                         for (int a = 0; a < EdgeSplit; a++)
@@ -120,8 +123,10 @@ namespace Stabby.World
                             if (up != null) l = up[l];
                             bool cut = false;
                             for (int dy = -1; dy <= 1 && !cut; dy++)
-                                for (int dx = -1; dx <= 1 && !cut; dx++) cut = sea[i + dy * n + dx] && label[i + dy * n + dx] == l;
-                            if (cut)
+                                for (int dx = -1; dx <= 1 && !cut; dx++) cut = Wet(i + dy * n + dx) && label[i + dy * n + dx] == l;
+                            float part = 1;
+                            if (cut && line >= 0) part = line;
+                            else if (cut)
                             {
                                 float wet = 0, all = 0;
                                 for (int dy = -1; dy <= 1; dy++)
@@ -129,23 +134,31 @@ namespace Stabby.World
                                     {
                                         float bell = Erosion.Bell(dx - u + 0.5f) * Erosion.Bell(dy - v + 0.5f);
                                         all += bell;
-                                        if (sea[i + dy * n + dx]) wet += bell;
+                                        if (Wet(i + dy * n + dx)) wet += bell;
                                     }
                                 if (wet > 0.5f * all) continue;
                             }
                             while (k < kinds && lab[k] != l) k++;
                             if (k == kinds) { k = 0; while (k < kinds && lab[k] != -1) k++; }
                             if (k < kinds && lab[k] != -1) dry++;
-                            total += k == kinds || l == label[i] && !sea[i] ? from[i] : sum[k] / num[k];
+                            total += part * (k == kinds || l == label[i] && !Wet(i) ? from[i] : sum[k] / num[k]);
                         }
                     total /= EdgeSplit * EdgeSplit;
-                    if (!sea[i]) h[i] = Math.Max(Erosion.MinLandHeight, total);
+                    if (foot) { if (total > RockShoreM) raise[i] = total; }
+                    else if (!sea[i]) h[i] = Math.Max(Erosion.MinLandHeight, total);
                     else if (total > RockShoreM && 2 * dry > EdgeSplit * EdgeSplit) raise[i] = total;
                 }
             });
             for (int i = 0; i < n * n; i++)
             {
                 if (raise[i] <= 0) continue;
+                if (!sea[i])
+                {
+                    sed.Strip(i, sed.Depth[i]);
+                    sand[i] = false;
+                    h[i] = raise[i];
+                    continue;
+                }
                 int turns = 0;
                 for (int d = 0; d < 8; d++) if (sea[i + Grid.DY[d] * n + Grid.DX[d]] != sea[i + Grid.DY[(d + 1) & 7] * n + Grid.DX[(d + 1) & 7]]) turns++;
                 if (turns != 2) continue;
@@ -153,6 +166,21 @@ namespace Stabby.World
                 moved = true;
                 h[i] = raise[i];
             }
+        }
+
+        float Coast(WorldSketch s, int i, Func<int, bool> wet)
+        {
+            if (s.LandShare == null) return -1;
+            bool edge = false;
+            for (int dy = -1; dy <= 1; dy++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int j = i + dy * n + dx;
+                    if (label[j] != label[i]) continue;
+                    if (wet(j) == s.Land[j]) return -1;
+                    edge |= s.Land[j] != s.Land[i];
+                }
+            return edge ? s.LandShare[i] : -1;
         }
 
         void Drown(int i, float[] h) { if (pad != null && pad[i]) return; sea[i] = true; h[i] = PlatformM; moved = true; }
@@ -585,8 +613,9 @@ namespace Stabby.World
                 else if (state == 2 && firm) { state = 3; next = z + 0.5f * dz; }
                 if (state == 2) soft += RockMass.Erodible(hard) * dz;
             }
-            if (state == 0) { cut[b] = 0; return 0; }
-            float width = Math.Max(MinWidthM, (float)Math.Sqrt(e - a) * c.CellMeters), strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
+            float strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
+            if (state == 0) { cut[b] = 0; return Slices(b, h, src, strength, rock.Blocks.Draw(b, step, 2), 0, sed); }
+            float width = Math.Max(MinWidthM, (float)Math.Sqrt(e - a) * c.CellMeters);
             if (first)
             {
                 float open = Math.Min(1f, soft / SoftFaceM);
@@ -604,7 +633,7 @@ namespace Stabby.World
             float bare = (float)Math.Sqrt(Math.Max(1, above)) * c.CellMeters;
             bool lone = free > TopSlender * bare * strength;
             bool tall = need > width * strength || drop > c.MassRockSlope * steep * width * strength, loose = cut[b] > c.BlockHold * width * strength;
-            if (!tall && !loose && !lone) return 0;
+            if (!tall && !loose && !lone) return Slices(b, h, src, strength, rock.Blocks.Draw(b, step, 2), 0, sed);
             float ledge, grade, pick = rock.Blocks.Draw(b, step, 2), tilt = rock.Blocks.Draw(b, step, 3);
             if (lone) { ledge = hold + 0.35f * pick * free; grade = BedGrade * tilt; }
             else if (loose && cap - seat > 0) { ledge = seat - SeatLoss * (0.3f + pick) * (seat - (state == 3 ? next : low)); grade = BedGrade * tilt; }
@@ -628,6 +657,42 @@ namespace Stabby.World
             cut[b] = 0;
             foot[b] = iF;
             under[b] = Math.Max(0, top - ledge);
+            return volume * c.CellMeters * c.CellMeters + Slices(b, h, src, strength, pick, under[b], sed);
+        }
+
+        float Slices(int b, float[] h, float[] src, float strength, float pick, float most, Sediment sed)
+        {
+            float volume = 0;
+            for (int k = start[b]; k < start[b + 1]; k++)
+            {
+                int i = cells[k], x = i % n, y = i / n, at = -1;
+                float to = src[i];
+                for (int d = 0; d < 4; d++)
+                {
+                    float step = Grid.Dist[d] * c.CellMeters;
+                    int wide = (int)(MinWidthM / step), dx = Grid.DX[d], dy = Grid.DY[d];
+                    if (x < wide || y < wide || x >= n - wide || y >= n - wide) continue;
+                    for (int w = 1; w <= wide; w++)
+                        for (int a = 1; a <= w; a++)
+                        {
+                            int l = i - a * (dy * n + dx), r = i + (w + 1 - a) * (dy * n + dx);
+                            float hl = Level(src, l), hr = Level(src, r), hold = Math.Max(hl, hr), free = src[i] - hold;
+                            if (free <= w * step * strength || hold + 0.35f * pick * free >= to) continue;
+                            to = hold + 0.35f * pick * free;
+                            at = hl < hr ? l : r;
+                        }
+                }
+                to = Math.Max(to, Erosion.MinLandHeight);
+                float gone = h[i] - to;
+                if (at < 0 || gone <= 0) continue;
+                volume += gone;
+                sed?.Strip(i, gone);
+                h[i] = to;
+                if (gone <= most) continue;
+                most = gone;
+                foot[b] = at;
+                under[b] = gone;
+            }
             return volume * c.CellMeters * c.CellMeters;
         }
 

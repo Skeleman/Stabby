@@ -6,7 +6,8 @@ namespace Stabby.World
     public sealed class ShoreDrift
     {
         public const float RiverSand = 0.15f, CliffSand = 0.35f;
-        const float ReachM = 90f, WidestM = 240f, SwashM = 60f, BermM = 2f, CoverM = 0.6f, LapM = 0.7f, ApronWidths = 3f;
+        public const float SwashM = 60f;
+        const float ReachM = 90f, WidestM = 240f, BermM = 2f, CoverM = 0.6f, LapM = 0.7f, ApronWidths = 3f;
         const float CalmLo = 0.45f, CalmHi = 0.6f, SteepGrade = 0.05f, LossShare = 0.01f, GrindShare = 0.01f, KeepShare = 0.2f;
         const int Passes = 400, NearReaches = 2, WideReaches = 6;
 
@@ -30,6 +31,7 @@ namespace Stabby.World
         }
 
         public bool[] Beach => beach;
+        public bool[] Laid => laid;
 
         public void Supply(int i, float m3, float grade)
         {
