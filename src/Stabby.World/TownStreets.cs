@@ -35,6 +35,7 @@ namespace Stabby.World
 
         public float DepthCap(int c)
         {
+            if (Kind[c] == Ford) return QuarterDepth[Quarter[c]];
             float sx = (Height[c + 1] - Height[c - 1]) / (2f * CellM), sz = (Height[c + Side] - Height[c - Side]) / (2f * CellM);
             return QuarterDepth[Quarter[c]] / TownStreets.LevelShare(sx * sx + sz * sz);
         }
