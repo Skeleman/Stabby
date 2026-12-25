@@ -380,6 +380,14 @@ namespace Stabby.World
             return best;
         }
 
+        public static float SurfaceUnder(float[] t, float x, float z, float below)
+        {
+            float best = float.NegativeInfinity;
+            for (int k = 0; k < t.Length; k += 9)
+                if (SurfaceAt(t, k, x, z, out float y) < 0 && y < below && y > best) best = y;
+            return best;
+        }
+
         static float[] TubeMesh(ref Rng rng, int tier, out int[] idx, out float[] lift)
         {
             int sides = tier < 1 ? 32 : tier < 2 ? 16 : 8, rings = tier < 1 ? 13 : tier < 2 ? 7 : 3, wall = rings * sides, rim = 2 * wall;
@@ -561,6 +569,26 @@ namespace Stabby.World
             ToRoom(l.RoomCos, l.RoomSin, f.X, f.Z, out float x, out float z);
             l.RoomUnit = f.U;
             l.Rooms.Add(new StructureRoom { X0 = x - ax, X1 = x + ax, Y0 = f.Y + f.U * y0, Y1 = f.Y + f.U * y1, Z0 = z - az, Z1 = z + az, Floor = (byte)floor });
+        }
+
+        static void Floor(StructureLayout l, ulong key, in Frame f, float hx, float hz, float top, int m)
+        {
+            const float Tuck = 0.02f;
+            Box(l, key, f, 0, top - 0.05f, 0, 2 * (hx - WallInner + Tuck), 0.05f, 2 * (hz - WallInner + Tuck), m, GX, 0, 0);
+        }
+
+        static void BoardFloor(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz)
+        {
+            const float Board = 0.2f, Joint = 0.01f, Edge = 0.15f;
+            Floor(l, key, f, hx, hz, Fy - 0.05f, Timber);
+            int n = (int)Math.Ceiling((2 * hz - 0.35f) / Board);
+            float x1 = hx - Edge, pitch = 2 * (hz - Edge) / n;
+            for (int i = 0; i < n; i++)
+            {
+                float cut = rng.Range(-0.6f * hx, 0.6f * hx), z = -hz + Edge + pitch * (i + 0.5f);
+                Box(l, key, f, 0.5f * (cut - x1), Fy - 0.05f, z, cut + x1 - Joint, 0.05f, pitch - Joint, Plank, GX, 0, 0);
+                Box(l, key, f, 0.5f * (cut + x1), Fy - 0.05f, z, x1 - cut - Joint, 0.05f, pitch - Joint, Plank, GX, 0, 0);
+            }
         }
 
         public const int PortalDoor = 0, PortalWindow = 1;

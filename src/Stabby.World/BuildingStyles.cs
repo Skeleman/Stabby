@@ -501,7 +501,7 @@ namespace Stabby.World
                 float qx = Math.Min(tx, 0.25f), qz = Math.Min(tz, 0.25f);
                 Box(l, key, f, px - Math.Sign(px) * 0.5f * qx, 0.35f, pz - Math.Sign(pz) * 0.5f * qz, 0.3f - qx, Plate - 0.35f, 0.3f - qz, Timber, GV, 0, 1);
             }
-            Box(l, key, f, 0, 0.5f, 0, 2 * hx - 0.3f, 0.05f, 2 * hz - 0.3f, Plank, GX, 0, 0);
+            Floor(l, key, f, hx, hz, Fy, Plank);
 
             var fr = f.Child(0, dy, 0);
             if (plan == 2 && !adobe) Upper(l, key, ref rng, f, hx, hz, dy, pm >= 0 && ph ? hx + 0.2f - Under(hx + 0.2f, pt + dy, hx, rr) : 0, pm >= 0 ? hz + 0.3f - Under(hz + 0.3f, pt + dy, hr, rr) : 0);
@@ -517,7 +517,11 @@ namespace Stabby.World
                 if (kit[KitRoof] == 0) Gables(l, key, fr, hx, hr, rr, sc);
                 if (style == StyleAlpine) RoofStones(l, key, fr, hx, hr, rr);
             }
-            else if (style == StyleTemperate && roofStyle == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
+            else if (style == StyleTemperate && roofStyle == 0)
+            {
+                Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
+                Gables(l, key, fr, hx, hr, rr, sc);
+            }
             else StyleRoof(l, key, fr, style, hx, hr, rr, y0, y1, verge, nf, sc, true);
             var flue = Flue(l, f, sc, hx);
             if (chimney) Chimney(l, key, ref rng, flue, sc * (hx + 0.45f), y1 + dy, ytop);

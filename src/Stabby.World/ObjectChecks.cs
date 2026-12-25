@@ -1608,7 +1608,7 @@ namespace Stabby.World
                         var t = Structures.Template(shape, key);
                         if (f == null && t != null) f = InteriorTemplateFault(l, t);
                         f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
-                        f ??= RoofFault(shape, key, l);
+                        f ??= ShellFault(shape, key, l);
                         if (f != null) e.Add($"interiors: {d.Id} variant {v}: {f}");
                     }
                 }
@@ -1690,27 +1690,35 @@ namespace Stabby.World
             return low;
         }
 
-        static string RoofFault(int shape, ulong key, StructureLayout l)
+        static string ShellFault(int shape, ulong key, StructureLayout l)
         {
             if (l.Rooms.Count == 0) return null;
             const int Side = 12;
             var m = Structures.Build(shape, key, 0);
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
-            int open = 0, room = 0, at = 0;
+            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, room = 0;
             foreach (var r in l.Rooms)
             {
-                int here = 0;
+                int over = 0, under = 0;
+                float mid = 0.5f * (r.Y0 + r.Y1), e = 0.005f * l.RoomUnit;
                 for (int i = 0; i < Side * Side; i++)
                 {
-                    float x = r.X0 + (r.X1 - r.X0) * (i % Side + 0.5f) / Side, z = r.Z0 + (r.Z1 - r.Z0) * (i / Side + 0.5f) / Side;
-                    if (float.IsPositiveInfinity(Structures.SurfaceOver(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, 0.5f * (r.Y0 + r.Y1)))) here++;
+                    float u = (i % Side + 0.5f) / Side, v = (i / Side + 0.5f) / Side, x = r.X0 + (r.X1 - r.X0) * u, z = r.Z0 + (r.Z1 - r.Z0) * v;
+                    if (float.IsPositiveInfinity(Structures.SurfaceOver(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid))) over++;
+                    x = r.X0 + e + (r.X1 - r.X0 - 2 * e) * (i % Side) / (Side - 1);
+                    z = r.Z0 + e + (r.Z1 - r.Z0 - 2 * e) * (i / Side) / (Side - 1);
+                    if (Structures.SurfaceUnder(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid) < r.Y0 - FloorDropM * l.RoomUnit) under++;
                 }
-                if (here > open) (open, at) = (here, room);
+                if (over > sky) (sky, skyRoom) = (over, room);
+                if (under > gap) (gap, gapRoom) = (under, room);
                 room++;
             }
-            return open > 0 ? $"room {at} shows the sky through its roof at {open} of {Side * Side} points" : null;
+            if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
+            return gap > 0 ? $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points" : null;
         }
+
+        const float FloorDropM = 0.1f;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
         {
