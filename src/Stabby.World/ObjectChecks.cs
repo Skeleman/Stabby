@@ -1175,7 +1175,7 @@ namespace Stabby.World
         public const int BoulderMeshSamples = 12, BoulderFootColumns = 12;
         public const float BoulderFootStep = 0.08f, BoulderFootSkin = 0.05f, BoulderFootRise = 2.25f;
 
-        public const float BoulderStampSlack = 0.25f;
+        public const float BoulderStampSlack = 0.2f;
 
         static void CheckBoulderFoot(TerrainDetail detail, float cm, FeatureEdit b, List<string> e)
         {
@@ -1204,7 +1204,7 @@ namespace Stabby.World
         public static string BoulderStampFault(TerrainDetail detail, float cm, FeatureEdit b)
         {
             var stamps = new List<ObjectColumn>();
-            ObjectField.BoulderOutline(b, ObjectField.GroundAt(detail, cm, 0.5f * (b.Ax + b.Bx), 0.5f * (b.Az + b.Bz)), stamps);
+            ObjectField.BoulderOutline(b, detail, cm, stamps);
             for (int j = 0; j <= BoulderFootColumns; j++)
                 for (int i = 0; i <= BoulderFootColumns; i++)
                 {

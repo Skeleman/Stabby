@@ -468,7 +468,7 @@ namespace Stabby.World
             {
                 ref var e = ref EditBins.Edits[k];
                 float x = 0.5f * (e.Ax + e.Bx), z = 0.5f * (e.Az + e.Bz);
-                if (e.Kind == FeatureEdit.Add && e.Shape == FeatureEdit.Boulder && x >= x0 && z >= z0 && x < x0 + size && z < z0 + size) BoulderOutline(e, GroundAt(detail, cm, x, z), list);
+                if (e.Kind == FeatureEdit.Add && e.Shape == FeatureEdit.Boulder && x >= x0 && z >= z0 && x < x0 + size && z < z0 + size) BoulderOutline(e, detail, cm, list);
             }
         }
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);
@@ -1291,17 +1291,23 @@ namespace Stabby.World
             return c;
         }
 
-        public static void BoulderOutline(FeatureEdit e, float ground, List<ObjectColumn> list)
+        public static void BoulderOutline(FeatureEdit e, TerrainDetail detail, float cellMeters, List<ObjectColumn> list)
         {
-            float r = e.R - 0.5f * e.N;
-            BoulderDisc(e.Ax, e.Ay, e.Az, r, ground, list);
-            if (e.Bx != e.Ax || e.Bz != e.Az) BoulderDisc(e.Bx, e.By, e.Bz, r, ground, list);
+            BoulderDisc(e, e.Ax, e.Ay, e.Az, detail, cellMeters, list);
+            if (e.Bx != e.Ax || e.Bz != e.Az) BoulderDisc(e, e.Bx, e.By, e.Bz, detail, cellMeters, list);
         }
 
-        static void BoulderDisc(float x, float y, float z, float r, float ground, List<ObjectColumn> list)
+        static void BoulderDisc(FeatureEdit e, float x, float y, float z, TerrainDetail detail, float cellMeters, List<ObjectColumn> list)
         {
-            float sunk = Math.Max(0f, ground - y);
-            if (sunk < r && y - r < ground) list.Add(new ObjectColumn { X = x, Z = z, R = (float)Math.Sqrt(r * r - sunk * sunk), Bottom = ground, Top = y + r });
+            float r = e.R - 0.5f * e.N, ground = GroundAt(detail, cellMeters, x, z), sunk = ground - y;
+            float gx = (GroundAt(detail, cellMeters, x + e.R, z) - GroundAt(detail, cellMeters, x - e.R, z)) / (2f * e.R);
+            float gz = (GroundAt(detail, cellMeters, x, z + e.R) - GroundAt(detail, cellMeters, x, z - e.R)) / (2f * e.R);
+            float g = (float)Math.Sqrt(gx * gx + gz * gz), k = 1f + g * g, cut = k * r * r - sunk * sunk;
+            if (cut <= 0f || y - r >= ground) return;
+            cut = (float)Math.Sqrt(cut);
+            float up = sunk + g * r <= 0f ? r : (cut - g * sunk) / k, down = sunk - g * r <= 0f ? r : (cut + g * sunk) / k;
+            float move = g > 0f ? 0.5f * (up - down) / g : 0f;
+            list.Add(new ObjectColumn { X = x + gx * move, Z = z + gz * move, R = 0.5f * (up + down), Bottom = ground, Top = y + r });
         }
 
         public const float ContactReach = 0.35f, ContactReachPerM = 0.1f;
