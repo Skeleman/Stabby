@@ -7,19 +7,14 @@ using Stabby.World;
 
 static partial class ReliefBench
 {
-    static NetsBuffers Mesh(Setup u, float s, float reliefStep, float x0, float z0, int cells, bool relief, bool edits, List<int> ids)
+    static NetsBuffers Mesh(Setup u, float s, float x0, float z0, int cells, bool relief, bool edits, List<int> ids)
     {
         var c = new NetsChunk { X0 = (int)Math.Round(x0 / s), Z0 = (int)Math.Round(z0 / s), Cells = cells, StepM = s };
         float size = cells * s, m = FeatureEdit.NearSteps * s;
         var items = new List<FeatureEdit>();
         var cols = Cache.Over(new DetailColumns { Detail = u.Detail, StepM = s }, c.X0 - 8, c.Z0 - 8, c.Cells + 17);
         if (relief)
-            foreach (var r in Relief(u, cols, s, c.X0 - 1, c.Z0 - 1, c.Cells + 2))
-            {
-                var e = r;
-                e.Step = reliefStep;
-                items.Add(e);
-            }
+            items.AddRange(Relief(u, cols, s, c.X0 - 1, c.Z0 - 1, c.Cells + 2));
         if (edits)
         {
             u.Grid.Near(x0 - m, z0 - m, x0 + size + m, z0 + size + m, ids);
@@ -31,7 +26,7 @@ static partial class ReliefBench
         return b;
     }
 
-    public static void View(GeneratedWorld w, string pose, string png, float s, float reliefStep, bool relief, bool edits, float radius, float fov, float aim, Action<string> say)
+    public static void View(GeneratedWorld w, string pose, string png, float s, bool relief, bool edits, float radius, float fov, float aim, string? picks, Action<string> say)
     {
         var u = Make(w);
         u.Rw.TileM = w.Config.CellMeters;
@@ -51,7 +46,7 @@ static partial class ReliefBench
             for (float x = (float)Math.Floor((hx - radius) / size) * size; x < hx + radius; x += size) at.Add((x, z));
         float rx0 = at.Min(a => a.x), rz0 = at.Min(a => a.z), rx1 = at.Max(a => a.x) + size, rz1 = at.Max(a => a.z) + size;
         var made = new NetsBuffers[at.Count];
-        Parallel.For(0, at.Count, () => new List<int>(), (q, _, ids) => { made[q] = Mesh(u, s, reliefStep, at[q].x, at[q].z, cells, relief, edits, ids); return ids; }, _ => { });
+        Parallel.For(0, at.Count, () => new List<int>(), (q, _, ids) => { made[q] = Mesh(u, s, at[q].x, at[q].z, cells, relief, edits, ids); return ids; }, _ => { });
 
         var edges = new Dictionary<(long, long), int>();
         var ends = new Dictionary<long, (float x, float y, float z)>();
@@ -144,6 +139,16 @@ static partial class ReliefBench
                     }
             }
         for (int q = 0; q < rgb.Length; q++) if (rgb[q] == 0xFF2020u) back++;
+        foreach (var at2 in (picks ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var q = at2.Split(',').Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            if (depth[q[1] * W + q[0]] <= 0f) { say($"pixel {at2}: nothing"); continue; }
+            float d = 1f / depth[q[1] * W + q[0]], a = (q[0] + 0.5f - 0.5f * W) / f, b2 = (0.5f * H - q[1] - 0.5f) / f;
+            float x = p[0] + d * (fwd.x + a * right.x + b2 * up.x), y = p[1] + d * (fwd.y + a * right.y + b2 * up.y), z = p[2] + d * (fwd.z + a * right.z + b2 * up.z);
+            int tiles = w.Config.Size, tx = (int)(x / u.Rw.TileM), tz = (int)(z / u.Rw.TileM), rx = Math.Min(u.Rw.Side - 1, (int)(x / u.Rw.TexelM)), rz = Math.Min(u.Rw.Side - 1, (int)(z / u.Rw.TexelM)), id = RockFalls.At(u.Rock.FallTiles, tz * tiles + tx);
+            say(FormattableString.Invariant($"pixel {at2}: {d:F0} m, at {x:F1},{y:F1},{z:F1}, tile {tx},{tz} in-tile {x / u.Rw.TileM - tx:F2},{z / u.Rw.TileM - tz:F2}, texel part {x / u.Rw.TexelM - rx:F3},{z / u.Rw.TexelM - rz:F3}, formation {u.Formation[rz * u.Rw.Side + rx]} body {u.Body[rz * u.Rw.Side + rx]}, fall {id}, height {u.Detail.HeightAt(x, z):F1}"));
+            if (id >= 0) say("  " + string.Join(" ", u.Rock.Falls.Slice(id * RockFalls.Floats, RockFalls.Floats).ToArray().Select(v => v.ToString("F2", CultureInfo.InvariantCulture))));
+        }
         Stabby.Cli.Png.Write(png, W, H, rgb);
         say($"backface pixels {back} -> {png}");
     }

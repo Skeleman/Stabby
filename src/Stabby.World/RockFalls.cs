@@ -24,7 +24,7 @@ namespace Stabby.World
     public static class RockFalls
     {
         public const int Floats = 13, RunBits = 8, MostTiles = 6000;
-        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, SpanShare = 9f, RoofM = 3f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, WidthShare = 0.4f, RibM = 5f, RibShare = 0.1f, DepthLo = 1.4f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
+        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, SpanShare = 9f, RoofM = 3f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, WidthShare = 0.4f, RibM = 5f, RibShare = 0.1f, RibDraw = 0.6f, JoinShare = 0.35f, DepthLo = 1.4f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
         const int Zone = -1, Steps = 90;
         const ulong Salt = 0xA0761D6478BD642FUL;
 
@@ -81,8 +81,9 @@ namespace Stabby.World
         static void Join(Seed[] found, int across, int at)
         {
             ref var s = ref found[at];
-            for (bool more = true; more;)
+            for (bool more = true, last = false; !last;)
             {
+                last = !more;
                 more = false;
                 int reach = (int)((Math.Max(s.Left, s.Right) + WidthHi) / GridM) + 1, u = at % across, v = at / across;
                 for (int b = Math.Max(0, v - reach); b <= Math.Min(across - 1, v + reach); b++)
@@ -93,9 +94,19 @@ namespace Stabby.World
                         float dx = o.X - s.X, dz = o.Z - s.Z, side = dx * s.SideX + dz * s.SideZ, gap = Math.Max(RibM, RibShare * Math.Min(s.Stand, o.Stand));
                         if (Math.Abs(dx * s.UpX + dz * s.UpZ) > 0.5f * s.Stand || o.Y >= s.Y + s.Stand || o.Y + o.Stand <= s.Y) continue;
                         if (side - o.Left > s.Right + gap || side + o.Right < -s.Left - gap) continue;
+                        ulong pair = Rng.Mix(s.Key ^ o.Key);
+                        if (last)
+                        {
+                            float room = Math.Abs(side) - (side > 0f ? s.Right : s.Left) - gap - RibDraw * Math.Min(s.Stand, o.Stand) * Part(pair, 1) * Part(pair, 1);
+                            if (side > 0f) o.Left = Math.Min(o.Left, room);
+                            else o.Right = Math.Min(o.Right, room);
+                            if (room <= 0f || o.Left + o.Right < WidthLo) o.Size = 0f;
+                            continue;
+                        }
+                        if (Part(pair, 0) > JoinShare) continue;
                         float left = Math.Max(s.Left, o.Left - side), right = Math.Max(s.Right, side + o.Right);
-                        o.Size = 0f;
                         if (left + right > Math.Max(WidthHi, s.Left + s.Right)) continue;
+                        o.Size = 0f;
                         more |= left > s.Left || right > s.Right;
                         s.Left = left;
                         s.Right = right;
@@ -271,7 +282,7 @@ namespace Stabby.World
             ulong own = Rng.Mix(key ^ Salt);
             if (Part(own, 0) > Quiet + (Broken - Quiet) * broken) return;
             float d = Part(own, 1), stand = top - fy, least = Math.Max(WidthLo, WidthShare * stand), wide = least + Math.Max(0f, Math.Min(Math.Min(WidthHi, 2.5f * stand) - least, spacing * WidthDraw)) * d * d, share = 0.25f + 0.5f * Part(own, 2);
-            float depth = Math.Min(RockRelief.Most - RockRelief.ProudM, DepthLo + DepthShare * stand * (0.4f + 0.6f * Part(key, 3)));
+            float deep = Part(Rng.Mix(own), 0), depth = DepthLo + (Math.Min(RockRelief.Most - RockRelief.ProudM, DepthLo + DepthShare * stand) - DepthLo) * deep * (float)Math.Sqrt(deep);
             if (f[1] > 0f)
             {
                 var beds = rock.Fractures.Slice(rw.BedsAt);
