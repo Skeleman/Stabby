@@ -1372,6 +1372,7 @@ float3 TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout Tm
     gd.a = lerp(gd.a, a, ug);
     gd.k = lerp(gd.k, float4(0, 1 - wall, 0, wall), ug);
     gd.i = ug > 0.5 ? gi : gd.i;
+    gd.edge = ug > 0.5 ? saturate(4 * ug - 2) : min(gd.edge, 2 - 4 * ug);
     gd.rep = lerp(gd.rep, _StabbyGroundR[gi].z, ug);
     gd.far *= 1 - ug;
     gd.lit *= 1 - ug;
