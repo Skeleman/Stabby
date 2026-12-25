@@ -28,9 +28,10 @@ namespace Stabby.World
                 if (index.Gap(q[i].X, q[i].Z, 0.5f * plots.LaneWidthM + TownPlots.FrontGapM + TownPlots.StreetClearM, out _, out _) == float.MaxValue) Add(faults, $"plot {i} at {Text(q[i].X)}, {Text(q[i].Z)} fronts no street");
                 if (q[i].Building < 0 != (q[i].Reason != TownPlot.Built)) Add(faults, $"plot {i} holds a building and a reason to be empty");
                 if (q[i].Building < 0) continue;
-                TownPlots.Ground(p, q[i].Bx, q[i].Bz, q[i].Br, out bool wet, out float grade);
+                TownPlots.Ground(p, q[i].Bx, q[i].Bz, q[i].Br, out bool wet, out bool cliff);
                 if (wet) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} stands on water");
-                if (grade > TownPlots.SteepGrade + GradeSlack) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} stands on a grade of {Text(grade)}");
+                if (cliff) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} stands on a cliff");
+                if (q[i].Pad < 0 ? !q[i].Level : plots.Pads[q[i].Pad].H - FeatureEdit.PadSlackM > ObjectField.PadCapM + GradeSlack) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} has no pad levelled within {Text(ObjectField.PadCapM)} m");
                 float along = q[i].Along(q[i].Bx, q[i].Bz), into = q[i].Into(q[i].Bx, q[i].Bz);
                 if (Math.Abs(along) > 0.5f * q[i].Frontage || into < 0f || into > q[i].Depth) Add(faults, $"building on plot {i} has its middle outside the plot");
                 for (int k = 0; k < i; k++)

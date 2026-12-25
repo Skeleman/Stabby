@@ -5,14 +5,14 @@ namespace Stabby.World
 {
     public struct TownPlot
     {
-        public const byte Built = 0, Water = 1, Slope = 2, Shallow = 3, NoFit = 4, Spare = 5, Reasons = 6;
-        public static readonly string[] ReasonNames = { "built", "water", "slope", "depth", "no member fits", "spare" };
+        public const byte Built = 0, Water = 1, Slope = 2, Shallow = 3, NoFit = 4, Spare = 5, NoPad = 6, Reasons = 7;
+        public static readonly string[] ReasonNames = { "built", "water", "slope", "depth", "no member fits", "spare", "pad" };
         public int Edge, Run, Building, Pad;
         public float At, Frontage, Depth, X, Z, Ux, Uz, Nx, Nz, Bx, Bz, Br;
         public ulong Key;
         public short Quarter, Block;
         public sbyte Side;
-        public bool Corner, Landmark;
+        public bool Corner, Landmark, Level;
         public byte Reason;
 
         public float Along(float x, float z) => (x - X) * Ux + (z - Z) * Uz;
@@ -53,7 +53,7 @@ namespace Stabby.World
                 for (int i = Blocks[b].First; i < Blocks[b].First + Blocks[b].Count; i++)
                 {
                     var q = Plots[i];
-                    o.Add(q.Edge); o.Add(q.Side); o.Add((q.Corner ? 1 : 0) | (q.Landmark ? 2 : 0) | (q.Building >= 0 ? 4 : 0) | (q.Pad >= 0 ? 8 : 0)); o.Add(q.Reason);
+                    o.Add(q.Edge); o.Add(q.Side); o.Add((q.Corner ? 1 : 0) | (q.Landmark ? 2 : 0) | (q.Building >= 0 ? 4 : 0) | (q.Pad >= 0 ? 8 : 0) | (q.Level ? 16 : 0)); o.Add(q.Reason);
                     Real(q.At); Real(q.Frontage); Real(q.Depth); Real(q.Bx); Real(q.Bz); Real(q.Br);
                     if (q.Building >= 0) { o.Add(Buildings[q.Building].Def); o.Add(Buildings[q.Building].Variant); Real(Buildings[q.Building].Size); }
                     if (q.Pad >= 0) { Real(Pads[q.Pad].Ay); Real(Pads[q.Pad].F); }
@@ -65,10 +65,10 @@ namespace Stabby.World
 
     public static class TownPlots
     {
-        public const float FrontLoM = 5f, FrontHiM = 12f, DepthLoM = 10f, DepthHiM = 25f, MinDepthM = 4f;
-        public const float StepM = 1f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, StreetClearM = 0.5f, FrontGapM = 2f, OverlapSlackM = 0.25f, SteepGrade = 0.25f;
+        public const float FrontLoM = 5f, FrontHiM = 12f, DepthLoM = 10f, DepthHiM = 25f;
+        public const float StepM = 1f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, StreetClearM = 0.5f, FrontGapM = 2f, OverlapSlackM = 0.25f, ChordSlackM = 0.01f;
         public const float LandmarkDepthM = 12.5f;
-        public const int MaxPlots = 2047, LandmarkTries = 16;
+        public const int MaxPlots = 2047, LandmarkTries = 16, DepthRows = 5;
 
         public static ulong Key(GeneratedWorld w, ulong town) => Rng.Mix(Rng.Stream(w.Config.Seed, "town-plots").NextU64() ^ town);
         public static int Least(int wanted) => wanted * 3 / 5;
@@ -117,14 +117,13 @@ namespace Stabby.World
 
         public static bool Overlap(in TownPlot a, in TownPlot b)
         {
-            float dx = b.X + 0.5f * b.Depth * b.Nx - a.X - 0.5f * a.Depth * a.Nx, dz = b.Z + 0.5f * b.Depth * b.Nz - a.Z - 0.5f * a.Depth * a.Nz;
+            float dx = (b.X - a.X) + 0.5f * (b.Depth * b.Nx - a.Depth * a.Nx), dz = (b.Z - a.Z) + 0.5f * (b.Depth * b.Nz - a.Depth * a.Nz);
             return !Split(dx, dz, a.Ux, a.Uz, a, b) && !Split(dx, dz, a.Nx, a.Nz, a, b) && !Split(dx, dz, b.Ux, b.Uz, a, b) && !Split(dx, dz, b.Nx, b.Nz, a, b);
         }
 
-        public static void Ground(TownStreetPlan p, float x, float z, float r, out bool wet, out float grade)
+        public static void Ground(TownStreetPlan p, float x, float z, float r, out bool wet, out bool cliff)
         {
-            wet = false;
-            grade = 0f;
+            wet = cliff = false;
             float step = 0.5f * p.CellM;
             int n = (int)Math.Ceiling(r / step);
             for (int j = -n; j <= n; j++)
@@ -133,20 +132,39 @@ namespace Stabby.World
                     if ((i * i + j * j) * step * step > r * r) continue;
                     int c = p.CellAt(x + i * step, z + j * step);
                     byte kind = c < 0 ? TownStreetPlan.Out : p.Kind[c];
-                    if (kind == TownStreetPlan.Wet || kind == TownStreetPlan.River || kind == TownStreetPlan.Ford) { wet = true; continue; }
-                    if (kind != TownStreetPlan.Land) { grade = Math.Max(grade, 1f); continue; }
-                    int ci = c % p.Side, cj = c / p.Side;
-                    if (ci < 1 || cj < 1 || ci >= p.Side - 1 || cj >= p.Side - 1) continue;
-                    float sx = (p.Height[c + 1] - p.Height[c - 1]) / (2f * p.CellM), sz = (p.Height[c + p.Side] - p.Height[c - p.Side]) / (2f * p.CellM);
-                    grade = Math.Max(grade, (float)Math.Sqrt(sx * sx + sz * sz));
+                    if (kind == TownStreetPlan.Wet || kind == TownStreetPlan.River || kind == TownStreetPlan.Ford) wet = true;
+                    else if (kind != TownStreetPlan.Land) cliff = true;
                 }
+        }
+
+        static int[] Owners(TownStreetPlan p)
+        {
+            var owner = new int[p.RasterCells];
+            var queue = new Queue<int>();
+            for (int c = 0; c < owner.Length; c++)
+            {
+                owner[c] = p.Block[c] >= 0 && p.Quarter[c] >= 0 ? p.Quarter[c] << 16 | (ushort)p.Block[c] : -1;
+                if (owner[c] >= 0) queue.Enqueue(c);
+            }
+            while (queue.Count > 0)
+            {
+                int c = queue.Dequeue(), cx = c % p.Side, cz = c / p.Side;
+                for (int k = 0; k < 4; k++)
+                {
+                    int nx = cx + (k == 0 ? 1 : k == 1 ? -1 : 0), nz = cz + (k == 2 ? 1 : k == 3 ? -1 : 0), n = nz * p.Side + nx;
+                    if (nx < 0 || nz < 0 || nx >= p.Side || nz >= p.Side || owner[n] >= 0 || p.Kind[n] != TownStreetPlan.Land || !p.Extent[n] || p.Plot[n] != TownStreetPlan.NoPlot) continue;
+                    owner[n] = owner[c];
+                    queue.Enqueue(n);
+                }
+            }
+            return owner;
         }
 
         public static TownPlotPlan Cut(TownStreetPlan p, ulong key, float laneWidthM, int buildings, float leastFrontM = FrontLoM, int rerollQuarter = -1, int rerollBlock = -1)
         {
             var plan = new TownPlotPlan { Wanted = buildings, LaneWidthM = laneWidthM };
             var index = new StreetIndex(p);
-            float half = 0.5f * laneWidthM;
+            float half = 0.5f * laneWidthM, lo = Math.Max(FrontLoM, Math.Min(FrontHiM, leastFrontM + ChordSlackM));
             var degree = new int[p.Nodes.Length / 2];
             foreach (var e in p.Edges) { degree[e.A]++; degree[e.B]++; }
             var runs = new SortedDictionary<int, List<Run>>();
@@ -155,7 +173,7 @@ namespace Stabby.World
             for (int ei = 0; ei < p.Edges.Length; ei++)
             {
                 var e = p.Edges[ei];
-                if (e.Class == StreetClass.Bridge || e.Length < FrontLoM) continue;
+                if (e.Class == StreetClass.Bridge || e.Length < lo) continue;
                 for (int side = 1; side >= -1; side -= 2)
                 {
                     int held = -1;
@@ -173,7 +191,7 @@ namespace Stabby.World
                         if (label != held)
                         {
                             float to = Math.Min(e.Length, s - 0.5f * StepM);
-                            if (held >= 0 && to - from >= FrontLoM)
+                            if (held >= 0 && to - from >= lo)
                             {
                                 var run = new Run { Id = runIds++, Edge = ei, Side = side, From = from, To = to, CornerA = from <= CornerM && degree[e.A] >= 3, CornerB = e.Length - to <= CornerM && degree[e.B] >= 3 };
                                 if (!runs.TryGetValue(held, out var list)) runs[held] = list = new List<Run>();
@@ -196,34 +214,34 @@ namespace Stabby.World
                     int label = p.Quarter[c] << 16 | (ushort)p.Block[c];
                     area[label] = area.TryGetValue(label, out int had) ? had + 1 : 1;
                 }
+            var owner = Owners(p);
             var perQuarter = new int[Math.Max(1, p.Quarters) + 1];
             bool Place(int q, int b, List<TownPlot> made, Run run, float a, float f, float deep, float least, bool corner, bool landmark, ulong plotKey, bool keep)
             {
                 var e = p.Edges[run.Edge];
                 if (!Along(p, e, a, out float x0, out float z0, out _, out _) || !Along(p, e, a + f, out float x1, out float z1, out _, out _)) return false;
                 float ux = x1 - x0, uz = z1 - z0, fl = (float)Math.Sqrt(ux * ux + uz * uz);
-                if (fl < 0.8f * f) return false;
+                if (fl < Math.Max(0.8f * f, lo - ChordSlackM)) return false;
                 ux /= fl; uz /= fl;
                 float nx = -uz * run.Side, nz = ux * run.Side, free = 2f * DepthHiM;
                 if (!Along(p, e, a + 0.5f * f, out float xm, out float zm, out _, out _)) return false;
                 float bulge = (xm - 0.5f * (x0 + x1)) * nx + (zm - 0.5f * (z0 + z1)) * nz;
                 if (-bulge > FrontGapM) return false;
                 float fx = 0.5f * (x0 + x1) + nx * (half + Math.Max(0f, bulge)), fz = 0.5f * (z0 + z1) + nz * (half + Math.Max(0f, bulge));
-                byte stop = TownPlot.Shallow;
                 bool faced = false;
-                for (int k = -1; k <= 1; k++)
+                for (int k = -2; k <= 2; k++)
                     for (float t = 1f; t < free; t += ProbeM)
                     {
-                        int c = p.CellAt(fx + ux * 0.35f * k * fl + nx * t, fz + uz * 0.35f * k * fl + nz * t);
-                        if (c >= 0 && p.Quarter[c] == q && p.Block[c] == b) continue;
+                        int c = p.CellAt(fx + ux * 0.24f * k * fl + nx * t, fz + uz * 0.24f * k * fl + nz * t);
+                        if (c >= 0 && owner[c] == (q << 16 | b)) continue;
                         byte kind = c < 0 ? TownStreetPlan.Out : p.Kind[c];
-                        if (t < GraceM && kind == TownStreetPlan.Land && p.Extent[c]) continue;
+                        bool open = kind == TownStreetPlan.Land && p.Extent[c];
+                        if (open && t < GraceM) continue;
                         free = t - 1f;
-                        faced = kind == TownStreetPlan.Land && p.Extent[c] && p.Plot[c] != TownStreetPlan.NoPlot;
-                        stop = kind == TownStreetPlan.Wet || kind == TownStreetPlan.River || kind == TownStreetPlan.Ford ? TownPlot.Water : kind == TownStreetPlan.Cliff || (kind == TownStreetPlan.Land && p.Plot[c] == TownStreetPlan.NoPlot) ? TownPlot.Slope : TownPlot.Shallow;
+                        faced = open;
                         break;
                     }
-                if (faced && free > DepthLoM) free = Math.Max(DepthLoM, 0.5f * free);
+                if (faced && free >= 2f * DepthLoM) free *= 0.5f;
                 var plot = new TownPlot
                 {
                     Edge = run.Edge, Run = run.Id, Building = -1, Pad = -1, At = a, Frontage = fl, Depth = Math.Min(deep, free), X = fx, Z = fz, Ux = ux, Uz = uz, Nx = nx, Nz = nz,
@@ -232,23 +250,21 @@ namespace Stabby.World
                 for (; plot.Depth >= least; plot.Depth -= ProbeM)
                 {
                     bool fits = true;
-                    for (int k = 0; k < 6 && fits; k++)
+                    for (int k = 0; k < 3 * DepthRows && fits; k++)
                     {
-                        float along = (k % 3 - 1) * 0.5f * fl, into = k < 3 ? plot.Depth : 0.5f * plot.Depth;
+                        float along = (k % 3 - 1) * 0.5f * fl, into = plot.Depth * (k / 3 + 1) / DepthRows;
                         fits = index.Gap(fx + ux * along + nx * into, fz + uz * along + nz * into, half + StreetClearM, out _, out _) == float.MaxValue;
                     }
-                    for (int k = 0; k < made.Count && fits; k++) fits = made[k].Run == run.Id || !Overlap(made[k], plot);
+                    for (int k = 0; k < made.Count && fits; k++) fits = !Overlap(made[k], plot);
                     if (fits) break;
                 }
                 if (plot.Depth < least) return false;
                 if (!keep) return true;
-                if (plot.Depth < DepthLoM) plot.Reason = free < DepthLoM ? stop : TownPlot.Shallow;
                 if (perQuarter[q] >= MaxPlots) { plan.Capped++; return true; }
                 perQuarter[q]++;
                 made.Add(plot);
                 return true;
             }
-            float lo = Math.Max(FrontLoM, Math.Min(FrontHiM, leastFrontM));
             central.Sort((u, v) => u.d2 != v.d2 ? u.d2.CompareTo(v.d2) : u.run.Id.CompareTo(v.run.Id));
             Run landmark = null;
             float landmarkAt = 0f;
@@ -289,22 +305,24 @@ namespace Stabby.World
                     for (int end = 0; end < 2; end++)
                     {
                         float room = run.To - run.From;
-                        if (!(end == 0 ? run.CornerA : run.CornerB) || room < FrontLoM) continue;
+                        if (!(end == 0 ? run.CornerA : run.CornerB) || room < lo) continue;
                         var rng = new Rng(Child(blockKey, n));
                         float f = Math.Min(room, rng.Range(0.5f * (lo + FrontHiM), FrontHiM)), deep = rng.Range(DepthLoM, DepthHiM);
-                        if (room - f < FrontLoM && room <= FrontHiM) f = room;
-                        if (!Place(q, b, made, run, end == 0 ? run.From : run.To - f, f, deep, MinDepthM, true, false, Child(blockKey, n), true)) continue;
+                        if (room - f < lo && room <= FrontHiM) f = room;
+                        if (!Place(q, b, made, run, end == 0 ? run.From : run.To - f, f, deep, DepthLoM, true, false, Child(blockKey, n), true)) continue;
                         n++;
                         if (end == 0) run.From += f; else run.To -= f;
                     }
                 foreach (var run in list)
-                    for (float a = run.From; run.To - a >= FrontLoM;)
+                    for (float a = run.From; run.To - a >= lo;)
                     {
                         var rng = new Rng(Child(blockKey, n));
                         float rest = run.To - a, f = rng.Range(lo, FrontHiM), deep = rng.Range(DepthLoM, DepthHiM);
-                        if (rest - f < lo) f = rest <= FrontHiM ? rest : 0.5f * rest;
-                        if (Place(q, b, made, run, a, f, deep, MinDepthM, false, false, Child(blockKey, n), true)) { a += f; n++; }
-                        else a += StepM;
+                        if (rest - f < lo) f = rest >= 2f * lo ? 0.5f * rest : Math.Min(FrontHiM, rest);
+                        bool drawn = Place(q, b, made, run, a, f, deep, DepthLoM, false, false, Child(blockKey, n), true);
+                        if (!drawn && !Place(q, b, made, run, a, lo, deep, DepthLoM, false, false, Child(blockKey, n), true)) { a += StepM; continue; }
+                        a += drawn ? f : lo;
+                        n++;
                     }
                 made.Sort((u, v) => u.Edge != v.Edge ? u.Edge.CompareTo(v.Edge) : u.Side != v.Side ? v.Side.CompareTo(u.Side) : u.At.CompareTo(v.At));
                 blocks.Add(new TownBlock { Quarter = (short)q, Block = (short)b, First = plots.Count, Count = made.Count, AreaM2 = (area.TryGetValue(pair.Key, out int cells) ? cells : 0) * p.CellM * p.CellM });

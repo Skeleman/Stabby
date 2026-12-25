@@ -545,6 +545,8 @@ public class TownTests
         string seats = $"{town.Plots.Length} plots, {town.Buildings.Count} buildings of {wanted}: " + string.Join(", ", TownPlot.ReasonNames.Select((name, k) => $"{name} {why[k]}"));
         var lost = TownStreetChecks.PlotFaults(p, town, TownPlots.Least(wanted), TownPlots.Most(wanted));
         Assert.True(lost.Count == 0, $"{lost.Count} plot faults ({seats}): " + string.Join("; ", lost.Take(6)));
+        float front = field.LeastFrontage(def);
+        Assert.True(town.Narrow == 0 && why[TownPlot.Shallow] == 0 && town.Plots.All(u => u.Frontage >= front && u.Depth >= TownPlots.DepthLoM), $"a plot was cut where no building of the kit can stand: {town.Narrow} too narrow, {seats}");
         Assert.True(town.Landmark >= 0 && town.Plots[town.Landmark].Building >= 0 && town.Capped == 0 && town.LandmarkMisses == 0, seats);
         int b = Array.FindIndex(town.Blocks, town.Blocks.Length / 2, u => u.Count > 1);
         var same = seatTwice ? town : Cut(false);

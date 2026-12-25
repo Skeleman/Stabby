@@ -29,7 +29,7 @@ static class TownMap
     const float RoofShare = 0.707f, WallM = 0.6f;
     const uint Lot = 0x4A4A44, Yard = 0xD8D2BC, CutWall = 0x101010, FillWall = 0xF4F4F4, Gold = 0xFFD21E;
     static readonly uint[] Roofs = [0xB23A24, 0x2F62A8, 0xE0A810, 0x7A3FA0, 0x1E8C6A, 0xC05A9A];
-    static readonly uint[] Hatches = [Lot, 0x1C4FD0, 0xB01818, 0x8A2BE2, 0x101010, Lot];
+    static readonly uint[] Hatches = [Lot, 0x1C4FD0, 0xB01818, 0x8A2BE2, 0x101010, Lot, 0xD2691E];
     static readonly int[] Limits = [Fallbacks.StreetRaster, Fallbacks.StreetArrivals, Fallbacks.StreetTries, Fallbacks.QuarterStreets, Fallbacks.TownQuarters];
 
     sealed class Site
@@ -139,12 +139,13 @@ static class TownMap
         string path = Path.Combine(dir, "sheet.png");
         Png.Write(path, sheet.w, sheet.h, sheet.px);
         say($"{path} {sheet.w}x{sheet.h}");
-        var lines = new List<string> { $"{"SITE",-24}{"PLOTS",6}{"BUILT",7}{"WANTED",7}{"WATER",7}{"SLOPE",7}{"DEPTH",7}{"NO FIT",7}{"SPARE",7}{"LEVELLED",9}{"WALLED",8}{"MS",8}" };
+        var lines = new List<string> { $"{"SITE",-24}{"PLOTS",6}{"BUILT",7}{"WANTED",7}{"WATER",7}{"SLOPE",7}{"DEPTH",7}{"NO FIT",7}{"PAD",7}{"SPARE",7}{"LEVELLED",9}{"WALLED",8}{"MS",8}" };
         lines.AddRange(sized.Select(l => l.Built));
         lines.AddRange(
         [
             "",
-            "WATER, SLOPE, DEPTH, NO FIT: EMPTY PLOTS BY REASON. SPARE: FITS, BEYOND ITS BLOCK'S SHARE OF THE WANTED NUMBER.",
+            "WATER, SLOPE, DEPTH, NO FIT, PAD: EMPTY PLOTS BY REASON. SLOPE: CLIFF UNDER THE PLOT. PAD: NO PAD WITHIN THE LEVELLING CAP.",
+            "SPARE: FITS, BEYOND ITS BLOCK'S SHARE OF THE WANTED NUMBER.",
             "LEVELLED: SHARE OF BUILDINGS WHOSE PAD MOVES THE GROUND OVER 0.15 M WITHOUT A WALL.",
             "WALLED: SHARE WITH A RETAINING WALL OR BANK ON SOME SIDE. MS: STREETS, PLOTS AND PADS.",
         ]);
@@ -375,7 +376,7 @@ static class TownMap
         int built = plots.Buildings.Count;
         string Share(int n) => built > 0 ? $"{100f * n / built:F0} %" : "-";
         l.Plots = plots;
-        l.Built = $"{s.Name,-24}{plots.Plots.Length,6}{built,7}{wanted,7}{why[TownPlot.Water],7}{why[TownPlot.Slope],7}{why[TownPlot.Shallow],7}{why[TownPlot.NoFit],7}{why[TownPlot.Spare],7}{Share(plots.Levelled),9}{Share(plots.Walled),8}{streetMs + cutMs + seatMs,8:F0}";
+        l.Built = $"{s.Name,-24}{plots.Plots.Length,6}{built,7}{wanted,7}{why[TownPlot.Water],7}{why[TownPlot.Slope],7}{why[TownPlot.Shallow],7}{why[TownPlot.NoFit],7}{why[TownPlot.NoPad],7}{why[TownPlot.Spare],7}{Share(plots.Levelled),9}{Share(plots.Walled),8}{streetMs + cutMs + seatMs,8:F0}";
         say($"  plots: {plots.Plots.Length} in {plots.Blocks.Length} blocks, {built} buildings of {wanted} wanted, landmark {(plots.Landmark >= 0 && plots.Plots[plots.Landmark].Building >= 0 ? "built" : plots.Landmark >= 0 ? "plot empty" : "no plot")}; cut {cutMs:F0} ms, seat and level {seatMs:F0} ms; pads {plots.Padded}, levelled {plots.Levelled}, walled {plots.Walled}");
         say($"  empty plots: " + string.Join(", ", TownPlot.ReasonNames.Select((n, k) => $"{n} {why[k]}").Skip(1)) + $" ({plots.Narrow} of the no-fit plots are narrower than the kit's least frontage); limits hit: plot cap {plots.Capped}, landmark tries {plots.LandmarkMisses}, pad failed {plots.PadFails}, dropped after seating {plots.Dropped}");
         say($"  plot faults: {faults.Count}" + (faults.Count > 0 ? " - " + string.Join("; ", faults.Take(4)) : ""));
@@ -622,6 +623,7 @@ static class TownMap
             (Hatches[TownPlot.Slope], 10, "EMPTY, HATCHED: SLOPE"),
             (Hatches[TownPlot.Shallow], 10, "EMPTY, HATCHED: TOO SHALLOW"),
             (Hatches[TownPlot.NoFit], 10, "EMPTY, HATCHED: NO MEMBER FITS"),
+            (Hatches[TownPlot.NoPad], 10, "EMPTY, HATCHED: PAD OVER THE CAP"),
             (CutWall, 4, "RETAINING WALL, CUT SIDE"),
             (FillWall, 4, "RETAINING WALL, FILL SIDE"),
         ]);
