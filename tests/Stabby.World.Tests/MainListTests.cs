@@ -135,5 +135,9 @@ public sealed class MainListTests : IDisposable
         Git(Daily, "checkout", "-q", "--detach", "main");
         Assert.Equal(["b 2"], Assert.Single(At(Daily).Listed(true)).Violations);
         Assert.Equal(1, runs);
+        MainHas();
+        Git(Daily, "checkout", "-q", "--detach", "main");
+        Assert.Empty(At(Daily).Listed(true));
+        Assert.Equal(2, runs);
     }
 }
