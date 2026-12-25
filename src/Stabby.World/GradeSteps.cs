@@ -82,11 +82,23 @@ namespace Stabby.World
             }
         }
 
-        public bool OnPad(in ObjectInstance o) => o.Def == GradeStepDef();
+        public bool OnPad(in ObjectInstance o) => o.Def == GradeStepDef() || PlotUnder(o, out _);
+
+        bool PlotUnder(in ObjectInstance o, out float top)
+        {
+            top = 0f;
+            if (!OnPad(o.Def)) return false;
+            foreach (int id in EditBins.Ids(o.X, o.Z, o.X, o.Z))
+            {
+                ref var e = ref EditBins.Edits[id];
+                if (e.HousePlot && e.Under(o.X, o.Z) && e.PadGap(o.X, o.Z, out top) <= 0f) return true;
+            }
+            return false;
+        }
 
         public float ContactField(in ObjectInstance o)
         {
-            if (!OnPad(o)) return GroundAt(o.X, o.Z);
+            if (o.Def != GradeStepDef()) return PlotUnder(o, out float plot) ? plot : GroundAt(o.X, o.Z);
             bool slab = o.Variant < Structures.StepSlabs;
             float want = o.Y + 0.5f * (slab ? StepSinkMax - StepRiseMin - StepRiseMax : StepDropMin + StepDropMax);
             float foot = want, best = slab ? StepPadInM : 0.5f * StepRiseMin;

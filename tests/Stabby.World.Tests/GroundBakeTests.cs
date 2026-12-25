@@ -175,7 +175,16 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
                 flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, F = FeatureEdit.PadTread << 8, T = ObjectField.StepBatterM, W = 1.65f, Ax = 1000 + ux * from, Az = 1000 + uz * from, Bx = 1000 + ux * to, Bz = 1000 + uz * to, Ay = y, By = y });
                 steps.Add((new ObjectInstance { Def = fresh.GradeStepDef(), X = 1000 + ux * to, Y = y + rise, Z = 1000 + uz * to }, y));
             }
+        int house = Enumerable.Range(0, w.Objects.Objects.Count).First(fresh.Plotted);
+        float plot = fresh.GroundAt(1200, 1200) + 0.6f;
+        flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, T = 1, W = 6, Ax = 1195, Az = 1200, Bx = 1205, Bz = 1200, Ay = plot, By = plot });
         var parted = new ObjectField(w, detail, flights.ToArray(), w.Objects, g.Discoveries);
+        foreach (var (x, on) in new[] { (1200f, true), (1240f, false) })
+        {
+            var stood = new ObjectInstance { Def = house, X = x, Y = plot, Z = 1200, Size = 1 };
+            Assert.Equal(on, parted.OnPad(stood));
+            Assert.Equal(on ? plot : parted.GroundAt(x, 1200), parted.ContactField(stood), 3);
+        }
         Assert.All(steps, s => Assert.InRange(MathF.Abs(parted.ContactField(s.Step) - s.Foot), 0, 0.001f));
         Assert.Equal(0, adopted.ChunkComputes);
         Assert.NotEmpty(g.Field.PlacedFine);

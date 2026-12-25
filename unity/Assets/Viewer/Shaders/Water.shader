@@ -750,7 +750,7 @@ Shader "Stabby/Water"
                 }
                 UNITY_BRANCH if (swell > 0)
                 {
-                    float2 sq = mul(Turn, xz * L3.x - way * (StabbyTime * 0.054));
+                    float2 sq = mul(Turn, xz * L3.x - SwGroupDir * (StabbyTime * 0.054));
                     float2 sg = mul(Noise(sq).yz, Turn) + 0.7 * Noise(mul(sq, Turn) * 0.43 + float2(0, 1.7)).yz;
                     g += swell * L3.y * (1 + SwellFetch * i.swell.x) * saturate(1.6 - fr * L3.x * 6) * (1.2 - 0.5 * ripple) * (1 - 0.5 * slick) * sg;
                 }
