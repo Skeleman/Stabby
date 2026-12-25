@@ -336,7 +336,7 @@ namespace Stabby.World
                 }
             }
             start[n * n] = at;
-            Years = grid.ErosionSteps * grid.TimeStepYears;
+            Years = grid.YearsAfter(grid.StepCount);
             if (!grid.PlateUplift) return;
             var plates = Plates.Generate(grid);
             uint deep = Rng.Stream(grid.Seed, "geology-pluton").NextU32(), wobble = Rng.Stream(grid.Seed, "geology-fold").NextU32();

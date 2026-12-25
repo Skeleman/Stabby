@@ -55,6 +55,7 @@ namespace Stabby.World
         public float ErosionRainMm = 450f;
         public int ErosionSteps = 200;
         public int ErosionSize = 512, FineSteps = 6;
+        public float[] YoungYears = Array.Empty<float>();
         public float TimeStepYears = 5e4f, WaveCut = 1.4e-4f, WeatherCut = 1e-4f, UndercutRate = 0.1f, ExposureRate = 1e-2f;
         public float MaxUplift = 1.9e-3f;
         public float Erodibility = 3.0e-5f;
@@ -98,6 +99,17 @@ namespace Stabby.World
         public float RiverDepthMin = 0.3f, RiverDepthAtUnitFlow = 3.2f, RiverDepthExponent = 0.6f, RiverDepthPerWidth = 0.2f;
 
         public float UniformRainMm;
+
+        public int StepCount => ErosionSteps + YoungYears.Length;
+
+        public float YearsOf(int step) => step < ErosionSteps ? TimeStepYears : YoungYears[step - ErosionSteps];
+
+        public float YearsAfter(int steps)
+        {
+            float years = Math.Min(steps, ErosionSteps) * TimeStepYears;
+            for (int i = ErosionSteps; i < steps; i++) years += YearsOf(i);
+            return years;
+        }
 
         public WorldConfig Clone() => (WorldConfig)MemberwiseClone();
     }

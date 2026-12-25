@@ -80,13 +80,13 @@ namespace Stabby.World
         {
             var eruptions = new Eruptions(c, 1, s.Volcanoes, rock, sea);
             int n = c.Size, m = c.ErosionSize;
-            int fine = Math.Min(c.FineSteps, c.ErosionSteps);
+            int fine = Math.Min(c.FineSteps, c.ErosionSteps), late = fine + c.YoungYears.Length;
             if (m <= 0 || n <= m || n % m != 0)
             {
                 ledger?.Open("early", n, c.CellMeters, h, sea);
                 Steps(c, s, rock, sea, h, climate(c, h, sea), c.ErosionSteps - fine, 0, sed, null, ledger);
                 ledger?.Open("late", n, c.CellMeters, h, sea);
-                Steps(c, s, rock, sea, h, climate(c, h, sea), fine, c.ErosionSteps - fine, sed, null, ledger);
+                Steps(c, s, rock, sea, h, climate(c, h, sea), late, c.ErosionSteps - fine, sed, null, ledger);
                 SmoothRills(n, c.CellMeters, h, SeaOf(sea));
                 return;
             }
@@ -114,8 +114,8 @@ namespace Stabby.World
                 if (wet[i]) floor[i] = hc[i] - start[i];
                 hc[i] = !coarseSea[i] ? hc[i] - start[i] : 0;
             }
-            rock.Years = (c.ErosionSteps - fine) * c.TimeStepYears;
-            var p = fine > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
+            rock.Years = c.YearsAfter(c.ErosionSteps - fine);
+            var p = late > 0 ? new ClimateField { PrecipitationMm = new float[n * n], TemperatureC = new float[n * n] } : null;
             float half = (f - 1) * 0.5f;
             Workers.For(0, n, y =>
             {
@@ -146,7 +146,7 @@ namespace Stabby.World
             });
             eruptions.Enter(early, grown, h, f);
             ledger?.Note(ErosionLedger.Upsample, h, sea, null);
-            if (fine > 0) Steps(c, s, rock, sea, h, p, fine, c.ErosionSteps - fine, sed, shore, ledger);
+            if (late > 0) Steps(c, s, rock, sea, h, p, late, c.ErosionSteps - fine, sed, shore, ledger);
             else
                 for (int i = 0; i < n * n; i++)
                     if (!sea[i]) h[i] = Math.Max(MinLandHeight, h[i]);
@@ -350,7 +350,7 @@ namespace Stabby.World
             ledger?.Note(ErosionLedger.Waves, h, sea, null);
             var exposure = new ExposureLoss(c, sea, diffuse, climate.TemperatureC);
             float stream = BlockFailure.StreamM2 * c.ErosionRainMm / 1000;
-            float dt = c.TimeStepYears, rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
+            float rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
             var scratch = new DrainageScratch(n);
             var src = new float[n * n];
             var power = new float[n * n];
@@ -365,7 +365,8 @@ namespace Stabby.World
             var drift = sed != null && done + steps > c.ErosionSteps - c.FineSteps ? new ShoreDrift(c, blocks, sea, s.Landmark) : null;
             for (int step = 0; step < steps; step++)
             {
-                rock.Years = (done + step + 1) * dt;
+                float dt = c.YearsOf(done + step);
+                rock.Years = c.YearsAfter(done + step + 1);
                 bool rec = sed != null && done + step >= c.ErosionSteps - c.FineSteps, net = deposit != null && !rec;
                 ledger?.Step(flux);
                 blocks.Waves(h, rec ? sed : null, done + step);
@@ -450,15 +451,15 @@ namespace Stabby.World
                     plucked[i] = 0;
                 });
                 ledger?.Note(ErosionLedger.Falls, h, sea, flux);
-                if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? sed : null);
+                if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? sed : null, dt);
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
                 Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
-                Sediment.Transport(c, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger, rec ? drift : null);
+                Sediment.Transport(c, dt, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger, rec ? drift : null);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 blocks.Faces(face);
-                double crept = Diffuse(c, face, diffuse, hard, h, sea, src);
+                double crept = Diffuse(c, dt, face, diffuse, hard, h, sea, src);
                 ledger?.Note(ErosionLedger.Diffuse, h, sea, flux);
                 ledger?.Out(ErosionLedger.Diffuse, true, crept);
                 double dropped = Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
@@ -495,8 +496,8 @@ namespace Stabby.World
                     });
                 if (ground != null)
                 {
-                    regolith.Produce(h, ground, diffuse);
-                    double slid = regolith.Creep(h, ground, diffuse) + regolith.Cascade(h, ground, stack, recv);
+                    regolith.Produce(h, ground, diffuse, dt);
+                    double slid = regolith.Creep(h, ground, diffuse, dt) + regolith.Cascade(h, ground, stack, recv);
                     ledger?.Note(ErosionLedger.Regolith, h, sea, flux);
                     ledger?.Out(ErosionLedger.Regolith, true, slid);
                 }
@@ -586,11 +587,11 @@ namespace Stabby.World
             }
         }
 
-        static double Diffuse(WorldConfig c, float[] face, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
+        static double Diffuse(WorldConfig c, float years, float[] face, float[] diffuse, float[] hard, float[] h, bool[] sea, float[] src)
         {
             int n = c.Size;
             var lost = new double[n];
-            float k = c.Diffusion * c.TimeStepYears / (c.CellMeters * c.CellMeters);
+            float k = c.Diffusion * years / (c.CellMeters * c.CellMeters);
             var rate = hard;
             Workers.For(0, n * n, i => rate[i] = sea[i] ? 0 : Math.Min(MaxDiffuseRate, k * diffuse[i]) * RockMass.Erodible(hard[i]) * Math.Max(0, 1 - RockMass.Hold(c, hard[i]) / c.StandHold));
             for (int pass = 0, passes = c.PlateUplift ? Math.Max(1, (int)Math.Ceiling(Math.Min(k, MaxDiffuseRate) * c.PlateDiffusion / MaxDiffuseRate)) : 1; pass < passes; pass++)
