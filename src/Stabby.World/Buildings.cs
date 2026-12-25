@@ -150,10 +150,11 @@ namespace Stabby.World
             }
             else StyleRoof(l, key, f, style, hx, hz, rr, y0, y1, verge, nf, sc, true);
             if (style == StyleAdobe) ytop = Plate + 1.3f;
-            Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1, ytop);
+            var flue = Flue(l, f, sc, hx);
+            Chimney(l, key, ref rng, flue, sc * (hx + 0.45f), y1, ytop);
             Room(l, f, hx - WallInner, hz - WallInner, Fy, Plate, 0);
             int fixtures = l.Pieces.Count;
-            Hearth(l, key, ref rng, f, sc, hx);
+            Hearth(l, key, ref rng, flue, sc, hx);
             Interior(l, ref rng, f, sc, hx, hz, dx);
             l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
             Porch(l, key, front, dx);
@@ -169,7 +170,7 @@ namespace Stabby.World
             for (float x = -hx + 0.4f; x < hx; x += 0.8f)
                 for (float z = -hz + 0.4f; z < hz; z += 0.8f)
                     Col(l, f, x, z, 0.5f, -0.35f, Fy);
-            Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
+            Col(l, flue, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
             Restyle(l, start, style);
         }
 
@@ -277,7 +278,7 @@ namespace Stabby.World
 
         static void Annex(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float sc)
         {
-            float d = rng.Range(1.2f, 1.45f), ha = hz - 0.1f, e1 = Plate - 0.15f, e2 = rng.Range(2.1f, 2.35f), s = (e1 - e2) / d, hh = e1 - e2;
+            float d = DoorLaneM + 0.25f + BodyRoom(f) + rng.Range(0, 0.25f), ha = hz - 0.1f, e1 = Plate - 0.15f, e2 = rng.Range(2.1f, 2.35f), s = (e1 - e2) / d, hh = e1 - e2;
             var a = f.Child(-sc * hx, 0, 0, 0, sc);
             var outer = a.Child(0, 0, d, 1, 0);
             Room(l, a.Child(0, 0, 0.5f * d), ha - WallInner, 0.5f * d - WallInner, Fy, e2, 0);
@@ -581,9 +582,14 @@ namespace Stabby.World
             Box(l, key, f, cx, Plate, 0, 0.72f, ytop - Plate, 0.86f, Stone, GX, 1, 2);
         }
 
+        const float HearthInM = 0.45f, HearthR = 0.6f;
+
+        static Frame Flue(StructureLayout l, in Frame f, float sc, float hx) =>
+            f.Child(0, 0, Aside(l, f.Child(sc * (hx - HearthInM), 0, 0, 0, 1), 0, 0, HearthR));
+
         static void Hearth(StructureLayout l, ulong key, ref Rng rng, in Frame f, float sc, float hx)
         {
-            float x = sc * (hx - 0.45f);
+            float x = sc * (hx - HearthInM);
             var h = f.Child(0, 0, 0, 1, 0, 0, 0);
             Box(l, key, h, x, Fy, 0, 0.75f, 0.1f, 1.5f, Stone, GX);
             for (int s = -1; s <= 1; s += 2)
@@ -599,7 +605,7 @@ namespace Stabby.World
                 float t = rng.Range(-0.15f, 0.15f);
                 Box(l, key, h, x - sc * 0.05f + s * 0.08f, Fy + 0.22f, 0, 0.12f, 0.12f, 0.6f, Timber, GZ, 0, 0, (float)Math.Sqrt(1 - t * t), t);
             }
-            Col(l, f, x, 0, 0.6f, -0.35f, Fy + 1);
+            Col(l, f, x, 0, HearthR, -0.35f, Fy + 1);
             Slot(l, h.Child(x, Fy, 0, -sc, 0), SlotHearth);
         }
 

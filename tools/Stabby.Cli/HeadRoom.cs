@@ -7,21 +7,12 @@ using Stabby.World;
 
 static class HeadRoom
 {
-    const float PlacesPerM = 4f, Margin = 1.5f, DeepM = -64f, RoomSlackM = 0.3f;
-
-    struct Flat : IGroundHeight
-    {
-        public float H;
-
-        public float HeightAt(float x, float z) => H;
-        public bool Relief(float x, float z, ref ReliefTile tile) => false;
-        public bool Rock(float x, float z, ref ReliefTile tile) => false;
-    }
+    const float DeepM = -64f, RoomSlackM = 0.3f;
 
     readonly record struct Place(int X, int Z, float Y)
     {
-        public float Wx => X / PlacesPerM;
-        public float Wz => Z / PlacesPerM;
+        public float Wx => X / WorldChecks.FloodPerM;
+        public float Wz => Z / WorldChecks.FloodPerM;
     }
 
     sealed class Result
@@ -83,45 +74,18 @@ static class HeadRoom
             gate.AddRange(new[] { gx, gy, gz });
         }
         else if (ObjectPart.IsDungeon(shape)) Structures.DungeonPortals(new DungeonPiece { Shape = shape, C = 1, Scale = 1, Open = Structures.RoomOpenZ }, gate);
-        var ground = new Flat { H = gate.Count > 0 ? DeepM : 0f };
+        var ground = new WorldChecks.FlatGround { H = gate.Count > 0 ? DeepM : 0f };
         r.Hanging = list.Count(c => c.Bottom >= ground.H + Walk.StepUp);
-        float u = size / Structures.DungeonSizeM(shape), pad = Walk.Radius + Margin;
-        int x0 = (int)MathF.Floor((list.Min(c => c.X - c.R) - pad) * PlacesPerM), x1 = (int)MathF.Ceiling((list.Max(c => c.X + c.R) + pad) * PlacesPerM);
-        int z0 = (int)MathF.Floor((list.Min(c => c.Z - c.R) - pad) * PlacesPerM), z1 = (int)MathF.Ceiling((list.Max(c => c.Z + c.R) + pad) * PlacesPerM);
-        var table = ColumnRegions.Whole(list);
-        var seeds = new List<Place>();
+        float u = size / Structures.DungeonSizeM(shape);
+        (int X, int Z, float Y)? from = null;
         if (gate.Count > 0)
         {
-            int gx = (int)MathF.Round(gate[0] * u * PlacesPerM), gz = (int)MathF.Round((gate[2] * u + 0.5f) * PlacesPerM);
-            float x = gx / PlacesPerM, y = gate[1] * u + 0.1f, z = gz / PlacesPerM;
-            Walk.Step(ground, default(NoEdits), table, 1, ref x, ref y, ref z, 0, 0, Walk.Reach);
-            seeds.Add(new Place(gx, gz, y));
+            int gx = (int)MathF.Round(gate[0] * u * WorldChecks.FloodPerM), gz = (int)MathF.Round((gate[2] * u + 0.5f) * WorldChecks.FloodPerM);
+            float x = gx / WorldChecks.FloodPerM, y = gate[1] * u + 0.1f, z = gz / WorldChecks.FloodPerM;
+            Walk.Step(ground, default(NoEdits), ColumnRegions.Whole(list), 1, ref x, ref y, ref z, 0, 0, Walk.Reach);
+            from = (gx, gz, y);
         }
-        else
-        {
-            for (int x = x0; x <= x1; x++) { seeds.Add(new Place(x, z0, 0)); seeds.Add(new Place(x, z1, 0)); }
-            for (int z = z0; z <= z1; z++) { seeds.Add(new Place(x0, z, 0)); seeds.Add(new Place(x1, z, 0)); }
-        }
-        HashSet<Place> Reach(bool body)
-        {
-            var seen = new HashSet<Place>(seeds);
-            var open = new Queue<Place>(seen);
-            while (open.TryDequeue(out var p))
-                for (int a = -1; a <= 1; a++)
-                    for (int b = -1; b <= 1; b++)
-                    {
-                        int nx = p.X + a, nz = p.Z + b;
-                        if (a == 0 && b == 0 || nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
-                        float x = p.Wx, y = p.Y, z = p.Wz, tx = nx / PlacesPerM, tz = nz / PlacesPerM;
-                        bool moved = body
-                            ? Walk.Step(ground, default(NoEdits), table, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach)
-                            : Walk.Step(ground, default(NoEdits), new ColumnsBelow<ColumnRegions> { Table = table, Top = y + Walk.StepUp }, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach);
-                        if (!moved || x != tx || z != tz) continue;
-                        var q = new Place(nx, nz, y);
-                        if (seen.Add(q)) open.Enqueue(q);
-                    }
-            return seen;
-        }
+        HashSet<Place> Reach(bool body) => WorldChecks.Flood(list, ground.H, from, body).Select(p => new Place(p.X, p.Z, p.Y)).ToHashSet();
         var feet = Reach(false);
         r.Feet = feet.Count;
         var rooms = ObjectPart.IsStructure(shape) ? Structures.Template(shape, key) : null;
