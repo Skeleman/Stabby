@@ -294,7 +294,7 @@ namespace Stabby.World
                             if (s.Landmark[i]) cs.Landmark[cy * m + cx] = true;
                             if (!s.Land[i]) continue;
                             land++;
-                            up += s.Uplift[i];
+                            up += s.Uplift[i] * (s.LandShare == null ? 1f : s.LandShare[i]);
                         }
                     int ci = cy * m + cx;
                     cs.Land[ci] = 2 * land > f * f;
@@ -317,6 +317,38 @@ namespace Stabby.World
                 h[r] = h[i];
             }
             return cut * c.CellMeters * c.CellMeters;
+        }
+
+        const float SheetM = 45f;
+
+        static void Wash(WorldConfig c, bool[] sea, float[] h, float[] q, float stream, float[] power, float[] src)
+        {
+            int n = c.Size, r = (int)(0.5f * SheetM / c.CellMeters + 0.5f), wide = (2 * r + 1) * (2 * r + 1);
+            if (r < 1) return;
+            Array.Copy(power, src, power.Length);
+            var gx = new float[n * n];
+            var gy = new float[n * n];
+            Workers.For(r, n - r, y =>
+            {
+                for (int i = y * n + r, end = y * n + n - r; i < end; i++)
+                {
+                    if (sea[i] || q[i] >= stream) continue;
+                    gx[i] = h[i + r] - h[i - r];
+                    gy[i] = h[i + r * n] - h[i - r * n];
+                }
+            });
+            Workers.For(2 * r, n - 2 * r, y =>
+            {
+                for (int i = y * n + 2 * r, end = y * n + n - 2 * r; i < end; i++)
+                {
+                    float ax = gx[i], ay = gy[i], own = src[i], sum = 0;
+                    if (ax == 0 && ay == 0) continue;
+                    for (int dy = -r; dy <= r; dy++)
+                        for (int j = i + dy * n - r, last = j + 2 * r; j <= last; j++)
+                            if (ax * gx[j] + ay * gy[j] > 0) sum += src[j] - own;
+                    power[i] = own + sum / wide;
+                }
+            });
         }
 
         static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null)
@@ -382,7 +414,7 @@ namespace Stabby.World
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
                         hard[i] = rock.Bulk(i, h[i]);
-                        float lift = s.Land[i] ? s.Uplift[i] * rate * dt : 0;
+                        float lift = s.Land[i] ? s.Uplift[i] * (s.LandShare == null ? 1f : s.LandShare[i]) * rate * dt : 0;
                         pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift : float.MinValue;
                         h[i] += lift;
                         int r = recv[i];
@@ -391,6 +423,7 @@ namespace Stabby.World
                     }
                 });
                 ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
+                if (done + step >= c.ErosionSteps - c.FineSteps) Wash(c, sea, h, q, stream, power, open);
                 blocks.Share(hard, h);
                 Workers.For(0, n * n, i =>
                 {
