@@ -1332,9 +1332,9 @@ namespace Stabby.World
                 }
             float grade = (float)Math.Sqrt(gxs * gxs + gzs * gzs) / c.CellMeters;
             if (grade <= WallGradeLo) return herm;
-            float a0 = Slope(h[4], h[5], h[6], h[7], tx), a1 = Slope(h[8], h[9], h[10], h[11], tx), ownX = a0 + (a1 - a0) * tz, ownZ = Slope(r0, r1, r2, r3, tz);
+            float a0 = Slope(h[4], h[5], h[6], h[7], tx), a1 = Slope(h[8], h[9], h[10], h[11], tx), ownX = a0 + (a1 - a0) * Grid.Smoothstep(0f, 1f, tz), ownZ = Slope(r0, r1, r2, r3, tz);
             float own = (float)Math.Sqrt(ownX * ownX + ownZ * ownZ);
-            float most = 0.5f * Math.Min(Math.Max(0f, herm - WaterQuery.SeaLevel), own * Math.Min(1f, own / (grade * c.CellMeters))), w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade);
+            float most = 0.5f * Math.Min(Math.Max(0f, herm - WaterQuery.SeaLevel), own), w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade) * Math.Min(1f, own / (grade * c.CellMeters));
             float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, mean = 0, square = 0, lean = 0;
             for (int j = 0; j < 4; j++)
             {
@@ -1420,8 +1420,8 @@ namespace Stabby.World
 
         static float Slope(float p0, float p1, float p2, float p3, float t)
         {
-            float m1 = Tangent(p0, p1, p2), m2 = Tangent(p1, p2, p3), t2 = t * t;
-            return (3 * t2 - 4 * t + 1) * m1 + 6 * (t - t2) * (p2 - p1) + (3 * t2 - 2 * t) * m2;
+            float m1 = Tangent(p0, p1, p2), m2 = Tangent(p1, p2, p3), mid = t * (1 - t);
+            return m1 + (m2 - m1) * Grid.Smoothstep(0f, 1f, t) + 24 * mid * mid * (p2 - p1 - 0.5f * (m1 + m2));
         }
 
         static int Clamp(int v, int n) => v < 0 ? 0 : v >= n ? n - 1 : v;

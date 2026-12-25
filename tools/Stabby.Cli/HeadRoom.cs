@@ -14,6 +14,8 @@ static class HeadRoom
         public float H;
 
         public float HeightAt(float x, float z) => H;
+        public bool Relief(float x, float z, ref ReliefTile tile) => false;
+        public bool Rock(float x, float z, ref ReliefTile tile) => false;
     }
 
     readonly record struct Place(int X, int Z, float Y)
