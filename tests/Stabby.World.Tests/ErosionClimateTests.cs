@@ -58,4 +58,20 @@ public class ErosionClimateTests
         Assert.True(ae < he && ad < hd, $"erodibility {ae} vs {he}, diffusion {ad} vs {hd}");
         Assert.True(aslope > hslope && aq > hq, $"slope {aslope} vs {hslope}, threshold {aq} vs {hq}");
     }
+
+    [Theory]
+    [InlineData(5f, 14f, 8f, 6f)]
+    [InlineData(9f, 12f, 9f, 3f)]
+    [InlineData(5f, 8f, 8f, 0f)]
+    [InlineData(9f, 7f, 7f, 0f)]
+    public void StreamClearingStopsAtTheRockThatStoodBeforeTheStep(float up, float dam, float left, float cut)
+    {
+        var c = new WorldConfig { Size = 4, CellMeters = 10f };
+        int[] stack = { 2, 1, 0 }, recv = { 1, 2, 2 };
+        float[] stood = { 10f, 8f, 2f }, h = { up, dam, 2f }, flux = new float[3];
+        double cleared = Erosion.Breach(c, stack, recv, new bool[3], stood, h, flux, null, new float[3], 0);
+        Assert.Equal(new[] { up, left, 2f }, h);
+        Assert.Equal(cut * 100, cleared, 3);
+        Assert.Equal(cut * 100, flux[1], 3);
+    }
 }
