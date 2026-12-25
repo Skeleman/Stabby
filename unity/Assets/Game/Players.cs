@@ -164,7 +164,7 @@ namespace Stabby.Game
     public static class PlayerControls
     {
         public const float MouseDegPerCount = 0.12f, StickDegPerSecond = 170f, MinPitch = -80f, MaxPitch = 80f;
-        public const float Boom = 5.5f, BoomMin = 1.2f, BoomMargin = 0.5f, BoomEaseOut = 3f, Lift = 2f, EyeHeight = 1.6f, NearClip = 0.5f, NearClipTight = 0.1f;
+        public const float Boom = 5.5f, BoomMin = 1.2f, BoomMargin = 0.5f, BoomEaseOut = 3f, Lift = 2f, EyeHeight = 1.6f, NearClip = 0.1f;
         const int BoomSamples = 48;
         public static float Yaw, Pitch = 20f, BoomNow = Boom;
         public static bool FirstPerson, SprintOn, Released, Scripted, ScriptSprint, ScriptJump, ScriptSprintPress;
@@ -188,7 +188,7 @@ namespace Stabby.Game
 
         [BurstCompile]
         public static void BoomClearBurst(in Ground ground, in ObjectColumns cols, in float3 pivot, in float3 back, out float boom)
-            => boom = CameraBoom.Clear<Ground, Ground, GroundEdits, ObjectColumns>(ground, ground, cols, ground.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, BoomMin, BoomMargin, BoomSamples);
+            => boom = CameraBoom.Eye<Ground, Ground, GroundEdits, ObjectColumns>(ground, ground, cols, ground.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, BoomMin, BoomMargin, BoomSamples);
 
         public static float EaseBoom(float want, float dt)
         {

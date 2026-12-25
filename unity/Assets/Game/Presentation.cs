@@ -143,7 +143,7 @@ namespace Stabby.Game
                 var eye = pivot + back * boom;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-back));
             }
-            cam.nearClipPlane = !PlayerControls.FirstPerson && PlayerControls.BoomNow < 2f * PlayerControls.BoomMin ? PlayerControls.NearClipTight : PlayerControls.NearClip;
+            cam.nearClipPlane = PlayerControls.NearClip;
             if (local != Entity.Null) SetLocalHidden(local, PlayerControls.FirstPerson || HidesBody(local, cam));
         }
 
