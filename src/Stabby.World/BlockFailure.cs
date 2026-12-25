@@ -27,6 +27,8 @@ namespace Stabby.World
         readonly float[] shore, inland, off, carry, spill, dep, norm;
         readonly int[] front;
         int[] order = Array.Empty<int>();
+        float[] keys = Array.Empty<float>();
+        int ordered;
         volatile bool moved = true;
         public readonly float[] Notch;
         public readonly bool[] Heap, Gone;
@@ -167,8 +169,11 @@ namespace Stabby.World
                 {
                     face[i] = 0;
                     if (sea[i]) continue;
-                    foreach (int j in new[] { i - 1, i + 1, i - n, i + n })
+                    for (int d = 0; d < 8; d += 2)
+                    {
+                        int j = i + Grid.DY[d] * n + Grid.DX[d];
                         if (sea[j]) face[i] = Math.Max(face[i], Bluff(i, j));
+                    }
                 }
             });
         }
@@ -195,10 +200,7 @@ namespace Stabby.World
             Array.Copy(sea, was, sea.Length);
             if (moved)
             {
-                var land = new bool[n * n];
-                for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
-                Array.Copy(WorldSketch.CoastDistance(n, land), shore, shore.Length);
-                Shelf(h);
+                Workers.Invoke(() => WorldSketch.CoastDistance(n, sea, true, shore), () => Shelf(h));
                 moved = false;
             }
             Array.Clear(spill, 0, count);
@@ -223,23 +225,27 @@ namespace Stabby.World
 
         void Shelf(float[] h)
         {
-            Array.Copy(Erosion.Offshore(n, sea), off, off.Length);
+            Erosion.Offshore(n, sea, off, carry);
             float most = c.ShelfMeters / c.CellMeters;
-            var near = new List<int>();
             Array.Clear(norm, 0, norm.Length);
+            ordered = 0;
             for (int y = 1; y < n - 1; y++)
                 for (int i = y * n + 1, end = y * n + n - 1; i < end; i++)
-                    if (sea[i] && (off[i] <= most || h[i] > WaveBase(off[i]))) { near.Add(i); norm[i] = 4; }
-            order = near.ToArray();
-            foreach (int i in order)
-                for (int d = 0; d < 8; d++)
+                    if (sea[i] && (off[i] <= most || h[i] > WaveBase(off[i])))
+                    {
+                        if (ordered == order.Length) Array.Resize(ref order, Math.Max(n, 2 * ordered));
+                        order[ordered++] = i;
+                        norm[i] = 4;
+                    }
+            for (int k = 0; k < ordered; k++)
+                for (int d = 0, i = order[k]; d < 8; d++)
                 {
                     int j = i + Grid.DY[d] * n + Grid.DX[d];
                     if (norm[j] > 0) norm[i] += d % 2 == 0 ? 2 : 1;
                 }
-            var keys = new float[order.Length];
-            for (int k = 0; k < order.Length; k++) keys[k] = off[order[k]];
-            Array.Sort(keys, order);
+            if (keys.Length < ordered) keys = new float[order.Length];
+            for (int k = 0; k < ordered; k++) keys[k] = off[order[k]];
+            Array.Sort(keys, order, 0, ordered);
         }
 
         void Floor(float[] h, Sediment sed)
@@ -247,12 +253,12 @@ namespace Stabby.World
             Array.Clear(carry, 0, carry.Length);
             for (int b = 0; b < count; b++) if (spill[b] > 0) carry[front[b]] += ShelfSandShare * spill[b];
             Array.Clear(dep, 0, dep.Length);
-            Workers.For(0, order.Length, k =>
+            Workers.For(0, ordered, k =>
             {
                 int i = order[k];
                 if (h[i] > WaveBase(off[i])) dep[i] = c.FloorWearM * RockMass.Erodible(rock.Bulk(i, h[i]));
             });
-            Workers.For(0, order.Length, k =>
+            Workers.For(0, ordered, k =>
             {
                 int i = order[k];
                 if (dep[i] <= 0) return;
@@ -271,8 +277,9 @@ namespace Stabby.World
                 carry[i] += ShelfSandShare * cut;
             });
             Array.Clear(dep, 0, dep.Length);
-            foreach (int i in order)
+            for (int k = 0; k < ordered; k++)
             {
+                int i = order[k];
                 float sand = carry[i];
                 if (sand <= 0) continue;
                 float to = SandRest(off[i]);
@@ -294,7 +301,7 @@ namespace Stabby.World
                     if (sea[j] && off[j] > off[i]) carry[j] += sand * (off[j] - off[i]) / fall;
                 }
             }
-            Workers.For(0, order.Length, k =>
+            Workers.For(0, ordered, k =>
             {
                 int i = order[k];
                 float got = 4 * dep[i] / norm[i];
@@ -473,7 +480,7 @@ namespace Stabby.World
             {
                 int i = cells[k], x = i % n, y = i / n;
                 if (x < 1 || y < 1 || x >= n - 1 || y >= n - 1) continue;
-                foreach (int d in new[] { 1, -1, n, -n }) most = Math.Max(most, Math.Abs(h[i] - Level(h, i + d)));
+                for (int d = 0; d < 8; d += 2) most = Math.Max(most, Math.Abs(h[i] - Level(h, i + Grid.DY[d] * n + Grid.DX[d])));
             }
             return Grid.Smoothstep(FacedGrade, 2 * FacedGrade, most / c.CellMeters);
         }
