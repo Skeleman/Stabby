@@ -17,6 +17,7 @@ sealed class Mini
     public static readonly Mini DryHills = new("dry-hills", 128, CaveHills, 45f);
     public static readonly Mini Seeded = new("seeded", 96, SeedSketch);
     public static readonly Mini Fine = new("fine", 128, FineIsle, WorldConfig.CellMetersFor(4096));
+    public static readonly Mini Islet = new("islet", 64, SmallIsle, WorldConfig.ReferenceMeters);
 
     public static readonly Mini Basin = Box("basin", Sandbox.BasinSpanM, s => Sandbox.Basin(s));
     public static readonly Mini Halls = Box("halls", Sandbox.MoundSpanM, s => Sandbox.Mounds("hall", s));
@@ -188,6 +189,9 @@ sealed class Mini
 
     static GeneratedWorld FineIsle(int n, ulong seed) =>
         Grow(n, seed, (x, z) => Radius(x, z, 0.37f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.37f)), rainMm: 1500f, cellMeters: WorldConfig.CellMetersFor(4096));
+
+    static GeneratedWorld SmallIsle(int n, ulong seed) =>
+        Grow(n, seed, (x, z) => Radius(x, z, 0.42f) < 1f, (_, _) => 0.3f, cellMeters: WorldConfig.ReferenceMeters);
 
     static GeneratedWorld CaveHills(int n, ulong seed) =>
         Grow(n, seed, (x, z) => Radius(x, z, 0.47f) < 1f, (x, z) => 0.2f + 0.5f * Dome(Radius(x, z, 0.47f)), rainMm: 450f, seaTempC: 25f, cellMeters: 45f, caves: Sandbox.EveryCave());

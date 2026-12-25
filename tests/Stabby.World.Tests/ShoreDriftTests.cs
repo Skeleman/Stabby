@@ -45,6 +45,32 @@ public class ShoreDriftTests
         MergedChecks.Step("CreepLeavesTheShoreAboveTheLeastLandHeight", () => CreepLeavesTheShoreAboveTheLeastLandHeight(c, sea, (float[])h.Clone()));
         MergedChecks.Step("AShelfAtRestIsNoTerraceAndAFlatOneIs", () => AShelfAtRestIsNoTerraceAndAFlatOneIs(c, sea, h));
         MergedChecks.Step("WavesWearASeaFloorWithoutRipples", () => WavesWearASeaFloorWithoutRipples(c, sea, h));
+        MergedChecks.Step("SandAtTheGridEdgeStaysAndSpreadsAlikeOnEverySide", SandAtTheGridEdgeStaysAndSpreadsAlikeOnEverySide);
+        MergedChecks.Step("ASmallIslandGrowsWithSandAtItsEdge", () => Assert.All(new ulong[] { 1, 2 }, seed => Assert.DoesNotContain(Mini.Islet.Ground(seed).Height, float.IsNaN)));
+    }
+
+    static void SandAtTheGridEdgeStaysAndSpreadsAlikeOnEverySide()
+    {
+        const int n = 64, shore = 16;
+        const float little = 3e4f, much = 3e5f;
+        var c = new WorldConfig { Seed = 5, Size = n, CellMeters = 11.25f };
+        var rock = new RockMass(c, 1, new List<RockBody>(), ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)), null);
+        double Laid(int side, int along, float m3)
+        {
+            int edge = side % 2 * (n - 1);
+            var sea = new bool[n * n]; var h = new float[n * n];
+            for (int i = 0; i < n * n; i++) { sea[i] = Math.Abs((side < 2 ? i % n : i / n) - edge) < shore; h[i] = sea[i] ? -2f : 6f; }
+            var drift = new ShoreDrift(c, new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]), sea, null);
+            drift.Supply(side < 2 ? along * n + edge : edge * n + along, m3, Sediment.SandGrade);
+            return drift.Lay(h, new Sediment(n * n), new float[n * n]);
+        }
+        foreach (int along in new[] { 0, 28 })
+        {
+            double few = Laid(0, along, little), more = Laid(0, along, much);
+            Assert.InRange(few, 1, little);
+            Assert.InRange(more, 2 * few, much);
+            for (int side = 1; side < 4; side++) Assert.Equal(few, Laid(side, along, little), 1e-3 * few);
+        }
     }
 
     static void CreepLeavesTheShoreAboveTheLeastLandHeight(WorldConfig c, bool[] sea, float[] h)
