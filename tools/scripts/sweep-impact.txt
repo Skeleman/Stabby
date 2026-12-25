@@ -87,6 +87,7 @@ src/Stabby.World/PadWorks.cs objects,sites,roads
 src/Stabby.World/EdgeWorks.cs objects,sites,roads
 src/Stabby.World/Terraces.cs objects,sites,roads
 src/Stabby.World/TownGardens.cs objects,sites,roads
+src/Stabby.World/TownGrounds.cs objects,sites,roads
 src/Stabby.World/EdgeChecks.cs roads
 src/Stabby.World/StairWorks.cs objects,sites,roads
 src/Stabby.World/StairKit.cs objects,sites,roads

@@ -39,9 +39,14 @@ float TmBare(float2 xz)
 struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
 struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float4 lane : TEXCOORD9; };
 
-float RoadStone(float2 l, float pat, float2 along, float4 basis, out float id)
+float2 RoadCourse(float2 along)
 {
-    float2 w = OrgWarp2(l, 1.3, 0.05, 5.3);
+    float a = round(atan2(along.y, along.x) * (8 / PI)) * (PI / 8);
+    return float2(cos(a), sin(a));
+}
+
+float RoadStone(float2 w, float pat, float2 along, float4 basis, out float id)
+{
     [branch] if (pat < 2.5)
     {
         float3 c = OrgCells2(w, OrgF(0), 2.1, 0.85);
@@ -347,13 +352,14 @@ half4 frag(Varyings i) : SV_Target
             float sc = rc.w * OrgRungW(pat > 3.5 ? -1 : 0, fp) * smoothstep(-0.45, 0.05, wear.x + 0.25 - 0.5 * rut);
             [branch] if (sc > 0.01)
             {
-                float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
+                float2 o2 = OrgOrigin(_WorldSpaceCameraPos), l2 = OrgWarp2(i.xz, 1.3, 0.05, 5.3);
+                along = RoadCourse(along);
                 float by = dot(o2, along) * OrgF(0), bx = dot(o2, float2(along.y, -along.x)) * OrgF(0) * 0.7;
                 float4 basis = float4(by - floor(by), bx - floor(bx), floor(by), floor(bx));
                 float id, idx, idz, e = 0.02;
-                float h0 = RoadStone(i.xz, pat, along, basis, id);
-                float hx = RoadStone(i.xz + float2(e, 0), pat, along, basis, idx);
-                float hz = RoadStone(i.xz + float2(0, e), pat, along, basis, idz);
+                float h0 = RoadStone(l2, pat, along, basis, id);
+                float hx = RoadStone(l2 + float2(e, 0), pat, along, basis, idx);
+                float hz = RoadStone(l2 + float2(0, e), pat, along, basis, idz);
                 float depth = pat > 3.5 ? 0.012 : 0.03;
                 sv = float3(id, h0, sc);
                 grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;

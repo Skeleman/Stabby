@@ -152,6 +152,8 @@ namespace Stabby.World
         public static float GradeCap(StreetClass c) =>
             c == StreetClass.Bridge ? float.PositiveInfinity : c == StreetClass.Stair ? ObjectField.LaneStairGrade : c == StreetClass.Lane ? ObjectField.TrailGrade : ObjectField.RoadGrade;
 
+        public static bool MayStep(StreetClass c) => c == StreetClass.Cross || c == StreetClass.Lane || c == StreetClass.Stair;
+
         public static float WindowGrade(TerrainDetail detail, TownStreetPlan p, int first, int last, int i)
         {
             int a = i, b = i + 1;

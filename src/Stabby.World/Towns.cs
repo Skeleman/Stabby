@@ -25,6 +25,8 @@ namespace Stabby.World
 
         public bool Rows { get; internal set; }
         public bool Fronted { get; internal set; }
+        public StreetClass[] LaneClass { get; internal set; }
+        public RoadSegment[] Grounds { get; internal set; }
         internal bool AllPlotted;
 
         public const int Rays = 16;
@@ -1108,7 +1110,7 @@ namespace Stabby.World
                 foreach (var b in boxes)
                     if (ok && (b.x - cx) * (b.x - cx) + (b.z - cz) * (b.z - cz) < (b.r + reach + t.GapM) * (b.r + reach + t.GapM)) ok = false;
                 if (!ok) continue;
-                if (LevelField(plan, d, size, cx, cz, dx, dz, nx, nz, len, hu, 2))
+                if (LevelField(plan, d, size, cx, cz, dx, dz, nx, nz, len, 3, 2))
                 {
                     boxes.Add((cx, cz, reach));
                     got++;

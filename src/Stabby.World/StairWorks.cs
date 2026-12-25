@@ -92,7 +92,7 @@ namespace Stabby.World
             run.Ux = dx / len; run.Uz = dz / len;
             int n = Math.Max(1, (int)Math.Ceiling(Math.Abs(h1 - h0) / StairRiseM));
             n = Math.Min(n, Math.Max(1, (int)(len / StairGoingM)));
-            n = Math.Max(n, (int)Math.Ceiling(len / width));
+            n = Math.Max(n, (int)Math.Ceiling(len / TreadWidth(width, 1)));
             float g = len / n, px = -run.Uz, pz = run.Ux, prev = float.NegativeInfinity;
             run.Going = g;
             run.Tops = new float[n];
@@ -113,6 +113,12 @@ namespace Stabby.World
             return run;
         }
 
+        static float TreadWidth(float width, int step)
+        {
+            int across = Math.Max(1, (int)Math.Ceiling(width / (2f * RoadHalfM) - 1e-4f));
+            return across == 1 ? width : width / (across + (step & 1));
+        }
+
         void Stair(RoadSegment[] segs, int k, int d, int wall, Action<ObjectInstance> tread, Action<ObjectInstance> work)
         {
             var s = segs[k];
@@ -122,11 +128,15 @@ namespace Stabby.World
             float g = run.Going, ux = run.Ux, uz = run.Uz;
             int style = StairStyle(run);
             int depth = Structures.StairDepths - 1;
-            for (int c = 0; c < Structures.StairDepths; c++) if (Structures.StairDepth[c] * run.Width >= g) { depth = c; break; }
+            for (int c = 0; c < Structures.StairDepths; c++) if (Structures.StairDepth[c] * TreadWidth(run.Width, 1) >= g) { depth = c; break; }
             float qw = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + uz))), qy = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - uz)));
             if (ux < 0) qy = -qy;
             for (int i = 0; i < n; i++)
-                tread(new ObjectInstance { Def = d, Variant = style * Structures.StairDepths + depth, Size = run.Width, X = run.Ax + ux * i * g, Y = run.Tops[i], Z = run.Az + uz * i * g, Qy = qy, Qw = qw });
+            {
+                float wide = TreadWidth(run.Width, i);
+                for (float off = 0.5f * (wide - run.Width); off < 0.5f * run.Width; off += wide)
+                    tread(new ObjectInstance { Def = d, Variant = style * Structures.StairDepths + depth, Size = wide, X = run.Ax + ux * i * g - uz * off, Y = run.Tops[i], Z = run.Az + uz * i * g + ux * off, Qy = qy, Qw = qw });
+            }
             if (wall < 0) return;
             for (int side = -1; side <= 1; side += 2) StairSide(segs, k, run, s.HalfWidth, side, wall, Math.Min(PadSpoilVariant - 1, style), work);
         }
