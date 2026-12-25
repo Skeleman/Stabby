@@ -576,6 +576,23 @@ namespace Stabby.World
             l.Lanes.Add(new StructureLane { X0 = a.X, Z0 = a.Z, X1 = b.X, Z1 = b.Z, Y = a.Y });
         }
 
+        static float BodyRoom(in Frame f) => (Walk.Radius + Walk.Skin) * HouseU / f.U;
+
+        static float Aside(StructureLayout l, in Frame f, float x, float z, float r)
+        {
+            float keep = r + BodyRoom(f);
+            foreach (var w in l.Lanes)
+            {
+                float ax = (f.C * (w.X0 - f.X) + f.S * (w.Z0 - f.Z)) / f.U, az = (f.C * (w.Z0 - f.Z) - f.S * (w.X0 - f.X)) / f.U;
+                float bx = (f.C * (w.X1 - f.X) + f.S * (w.Z1 - f.Z)) / f.U, bz = (f.C * (w.Z1 - f.Z) - f.S * (w.X1 - f.X)) / f.U;
+                float dz = Math.Max(0, Math.Max(Math.Min(az, bz) - z, z - Math.Max(az, bz)));
+                if (dz >= keep) continue;
+                float h = (float)Math.Sqrt(keep * keep - dz * dz), lo = Math.Min(ax, bx) - h, hi = Math.Max(ax, bx) + h;
+                if (x > lo && x < hi) x = x - lo < hi - x ? lo : hi;
+            }
+            return x;
+        }
+
         static void Slot(StructureLayout l, in Frame f, int role)
         {
             l.Slots.Add(new InteriorSlot
