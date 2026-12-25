@@ -169,7 +169,7 @@ namespace Stabby.World
             for (int i = 0; i < m * m; i++)
             {
                 if (from.Wet[i]) floor[i] = from.H[i] - from.Start[i];
-                if (!from.Sea[i]) change[i] = from.H[i] - from.Start[i];
+                if (!from.Wet[i]) change[i] = from.H[i] - from.Start[i];
             }
             to.Rock.Years = done * to.C.TimeStepYears;
             float[] pc = from.Climate.PrecipitationMm, tc = from.Climate.TemperatureC;

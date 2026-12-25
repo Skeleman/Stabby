@@ -86,11 +86,12 @@ namespace Stabby.World
                 int p = split ? from.up[b] : b;
                 Heap[b] = from.Heap[p];
                 Gone[b] = from.Gone[p];
-                if (!Heap[b] && !Gone[b]) continue;
                 for (int k = start[b]; k < start[b + 1]; k++)
                 {
                     int i = cells[k], j = i / n / f * from.n + i % n / f;
-                    if (Gone[b] || from.sea[j] && (from.inland[j] > 0 || from.Lost((i % n - half) / f, (i / n - half) / f))) Drown(i, h);
+                    float u = (i % n - half) / f, v = (i / n - half) / f;
+                    bool under = h[i] < Erosion.MinLandHeight && from.Retreated(u, v);
+                    if (Gone[b] || under || Heap[b] && from.sea[j] && from.inland[j] <= 0 && from.Lost(u, v)) Drown(i, h);
                 }
             }
             if (!split) Array.Copy(from.cut, cut, count);
@@ -102,6 +103,17 @@ namespace Stabby.World
                 site[b] = i;
                 Notch[b] = from.Notch[p];
             }
+        }
+
+        bool Retreated(float u, float v)
+        {
+            int x0 = Math.Max(0, Math.Min(n - 2, (int)u)), y0 = Math.Max(0, Math.Min(n - 2, (int)v));
+            for (int d = 0; d < 4; d++)
+            {
+                int j = (y0 + d / 2) * n + x0 + d % 2;
+                if (sea[j] && inland[j] > 0) return true;
+            }
+            return false;
         }
 
         bool Lost(float u, float v)
