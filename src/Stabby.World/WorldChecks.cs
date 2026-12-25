@@ -644,7 +644,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var hy = w.Water;
-            bool pool = false, edge = false, lake = false, sheet = false, shelf = false, isle = false, bare = false, centre = false, runOrder = false, stack = false, level = false, inPool = false, fill = false;
+            bool pool = false, edge = false, lake = false, sheet = false, shelf = false, isle = false, bare = false, centre = false, runOrder = false, stack = false, level = false, fill = false;
             foreach (var s in hy.Rivers)
                 for (int i = 0; i < s.Falls.Count; i++)
                 {
@@ -652,12 +652,7 @@ namespace Stabby.World
                     if (!stack && i > 0 && Hydrology.Overlaps(f, s.Falls[i - 1]))
                     {
                         stack = true;
-                        e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has a pool reaching back over the fall above at {s.Falls[i - 1].LipX:F0},{s.Falls[i - 1].LipZ:F0}");
-                    }
-                    if (!inPool && i > 0 && Hydrology.Overlaps(s.Falls[i - 1], f))
-                    {
-                        inPool = true;
-                        e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has its lip inside the pool of the fall above at {s.Falls[i - 1].LipX:F0},{s.Falls[i - 1].LipZ:F0}");
+                        e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} and the fall above at {s.Falls[i - 1].LipX:F0},{s.Falls[i - 1].LipZ:F0} have a lip inside the other's pool");
                     }
                     float stage = Hydrology.Stage(w.Config, s, f.K);
                     if (!level && Math.Abs(f.LipY - stage) > SurfaceTolerance)
