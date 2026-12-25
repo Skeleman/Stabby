@@ -98,6 +98,7 @@ namespace Stabby.World
                 float ux = dx / len, uy = dy / len, px = -uy, py = ux, radius = len * RadiusFactor;
                 int r0 = (int)Math.Ceiling(radius) + 1;
                 var region = new List<int>();
+                var onChain = new HashSet<int>(chain);
                 for (int y = Math.Max(1, sy - r0); y <= Math.Min(n - 2, sy + r0); y++)
                     for (int x = Math.Max(1, sx - r0); x <= Math.Min(n - 2, sx + r0); x++)
                     {
@@ -108,7 +109,7 @@ namespace Stabby.World
                         if (along < 0 || dist > radius || side > width) continue;
                         bool nearLake = false;
                         for (int k = 0; k < 8 && !nearLake; k++) nearLake = hy.LakeId[i + Grid.DY[k] * n + Grid.DX[k]] >= 0;
-                        if (nearLake) continue;
+                        if (nearLake || !hy.IsRiver[i] && Joins(sea, hy, i, onChain)) continue;
                         stamp[i] = tag;
                         region.Add(i);
                         float edge = Math.Max(side / width, dist / radius);
@@ -153,7 +154,6 @@ namespace Stabby.World
                 foreach (int i in chain) blocked.Add(i);
                 Clearance(n, cm, blocked, region, stamp, tag, clear, heap, clearM);
 
-                var onChain = new HashSet<int>(chain);
                 var paths = new List<List<int>>();
                 var taken = new HashSet<int>();
                 float[] sides = extra == 1 ? new[] { 0.75f } : extra == 2 ? new[] { -0.75f, 0.75f } : new[] { -0.9f, -0.4f, 0.7f };
@@ -246,6 +246,12 @@ namespace Stabby.World
             }
             for (int i = 0; i < n * n; i++)
                 hy.IsRiver[i] = Hydrology.Runs(c, sea, keepOpen, hy, q[i], i);
+        }
+
+        static bool Joins(bool[] sea, Hydrology hy, int i, HashSet<int> chain)
+        {
+            while (i >= 0 && !sea[i] && !hy.IsRiver[i] && hy.Receiver[i] != i) i = hy.Receiver[i];
+            return i >= 0 && hy.IsRiver[i] && !chain.Contains(i);
         }
 
         static int Seaward(int n, bool[] sea, int i)
