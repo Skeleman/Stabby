@@ -139,9 +139,8 @@ namespace Stabby.Game
                     continue;
                 }
                 var pivot = t.ValueRO.Position + new float3(0, PlayerControls.Lift, 0);
-                float boom = PlayerControls.EaseBoom(hasGround ? PlayerControls.BoomClear(ground, cols, pivot, back) : PlayerControls.Boom, UnityEngine.Time.unscaledDeltaTime);
-                var eye = pivot + back * boom;
-                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-back));
+                float boom = PlayerControls.EaseBoom(hasGround ? PlayerControls.BoomInside(cols, pivot, back, PlayerControls.BoomClear(ground, cols, pivot, back)) : PlayerControls.Boom, UnityEngine.Time.unscaledDeltaTime);
+                cam.transform.SetPositionAndRotation(PlayerControls.EyeAt(pivot, back, boom), Quaternion.LookRotation(-back));
             }
             cam.nearClipPlane = PlayerControls.NearClip;
             if (local != Entity.Null) SetLocalHidden(local, PlayerControls.FirstPerson || HidesBody(local, cam));
