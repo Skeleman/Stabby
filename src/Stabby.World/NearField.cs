@@ -309,6 +309,7 @@ namespace Stabby.World
             int m = l.X.Length;
             var along = Along(l);
             var mask = (bool[])coast.Clone();
+            for (int k = 0; k < m && along[k] < 0.5f * cm; k++) mask[k] = true;
             for (int f = 0; f < l.Lip.Length; f++)
             {
                 int lip = l.Lip[f];
@@ -1089,8 +1090,8 @@ namespace Stabby.World
                 float steep = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * oa)) / cm;
                 float gate = Math.Max(Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, Math.Min(slope, steep)) * PolyMin(1f, OutcropGive * steep / Math.Max(slope, OutcropSlopeLo), OutcropEase), crest) * (1 + CrestTooth * crest);
                 float block = gate > 0 ? gate * Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope)) : 0f;
-                float back = LipRunM * Math.Min(1f, slope / OutcropSlopeLo);
-                if (block > 0) block = Lipped(block, Base(c, (x - back * dx) / cm, (z - back * dz) / cm) - b, steep, crest);
+                float run = Math.Max(1e-3f, Math.Min(LipRunM, TurnFrac * turn)), back = run * Math.Min(1f, slope / OutcropSlopeLo);
+                if (block > 0) block = Lipped(block, Base(c, (x - back * dx) / cm, (z - back * dz) / cm) - b, run, Math.Max(steep, OutcropSlopeLo), crest);
                 fine += block;
             }
             return fine;
@@ -1116,9 +1117,9 @@ namespace Stabby.World
             return (float)Math.Sqrt(dx * dx + dz * dz) / c.CellMeters;
         }
 
-        static float Lipped(float block, float rise, float steep, float crest)
+        static float Lipped(float block, float rise, float run, float steep, float crest)
         {
-            float free = Math.Max(crest, Grid.Smoothstep(LipLo, LipHi, rise / (LipRunM * Math.Max(steep, OutcropSlopeLo)))), over = block - Math.Max(0f, rise);
+            float free = Math.Max(crest, Grid.Smoothstep(LipLo, LipHi, rise / Math.Max(run * steep, Math.Min(block, LipRunM * steep)))), over = block - Math.Max(0f, rise);
             return over <= 0f ? block : block - over * (1f - free);
         }
 
