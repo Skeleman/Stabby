@@ -145,6 +145,12 @@ public class WorldTests
         var found = new List<string>();
         WorldChecks.CheckDeltas(broken, found);
         Assert.Contains(found, v => v.Contains("islet crosses"));
+        Assert.DoesNotContain(found, v => v.Contains("above the plain"));
+        for (int i = 0; i < broken.Height.Length; i++)
+            if (!hy.River(i) && !broken.Sea[i]) broken.Height[i] -= 12;
+        found.Clear();
+        WorldChecks.CheckDeltas(broken, found);
+        Assert.Contains(found, v => v.Contains("above the plain"));
     }
 
     [Fact]

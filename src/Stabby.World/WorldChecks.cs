@@ -381,7 +381,37 @@ namespace Stabby.World
                     for (int k = 0; r.End == RiverEnd.Junction && k < hy.Rivers.Count; k++) r = hy.Rivers[r.Downstream];
                     if (r.End != RiverEnd.Sea) e.Add($"delta {d.Apex} branch river {b} ends at {r.End}, not the sea");
                 }
+                float perched = 0, high = 0;
+                foreach (int b in new HashSet<int>(d.Branches) { d.Main })
+                    if (b >= 0) perched += Perched(w, hy.Rivers[b], d.Apex, ref high);
+                if (perched > PerchedReachM) e.Add($"delta {d.Apex} carries {perched:F0} m of channel more than {w.Config.RiverBankRise:F0} m above the plain on both sides, up to {high:F1} m");
             }
+        }
+
+        const float PerchedReachM = 100f;
+
+        static float Perched(GeneratedWorld w, RiverSegment r, int apex, ref float high)
+        {
+            var c = w.Config;
+            int n = c.Size;
+            float length = 0;
+            for (int k = Math.Max(0, r.Cells.IndexOf(apex)); k + 1 < r.Cells.Count; k++)
+            {
+                float ex = r.X[k + 1] - r.X[k], ey = r.Y[k + 1] - r.Y[k], el = (float)Math.Sqrt(ex * ex + ey * ey);
+                if (el <= 0) continue;
+                float beyond = (r.Width[k] * 0.5f / c.CellMeters * c.RiverSoftBed * (1 + c.RiverBankWidths) + 1) / el, low = float.MinValue;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int x = (int)Math.Round(r.X[k] - side * ey * beyond), y = (int)Math.Round(r.Y[k] + side * ex * beyond);
+                    low = x < 0 || y < 0 || x >= n || y >= n || w.Sea[y * n + x] ? float.MaxValue : Math.Max(low, w.Height[y * n + x]);
+                    if (low == float.MaxValue) break;
+                }
+                float over = r.Surface[k] - low;
+                if (over <= c.RiverBankRise) continue;
+                length += el * c.CellMeters;
+                high = Math.Max(high, over);
+            }
+            return length;
         }
 
         static void CheckBiomes(GeneratedWorld w, List<string> e)
@@ -3264,7 +3294,7 @@ namespace Stabby.World
                     if (bad > 0) e.Add($"region {r.Biome}: {bad} of {total} core cells have another biome");
                 }
 
-            for (int k = 0; k < s.Lakes.Count; k++)
+            for (int k = 0; w.Config.DugLakes && k < s.Lakes.Count; k++)
                 if (hy.Lake((int)s.Lakes[k].Y * n + (int)s.Lakes[k].X) < 0) e.Add($"sketched lake {k} is dry");
 
             for (int k = 0; k < s.Landmarks.Count; k++)

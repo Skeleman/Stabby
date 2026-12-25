@@ -364,6 +364,7 @@ public class CarvedMeshTests
     {
         MergedChecks.Step("LedgesFadeAcrossTheWholeCellBesideOneHugeSlip", LedgesFadeAcrossTheWholeCellBesideOneHugeSlip);
         MergedChecks.Step("LedgeLayeringBlendsAcrossAContact", LedgeLayeringBlendsAcrossAContact);
+        MergedChecks.Step("SteepOutcropsFlattenWithoutAKink", SteepOutcropsFlattenWithoutAKink);
         var room = Maze.Edits.First(e => e.Shape == FeatureEdit.CaveRoom && e.Kind == FeatureEdit.Carve);
         const float step = 0.01f;
         float worst = 0f;
@@ -393,6 +394,21 @@ public class CarvedMeshTests
         }
         Assert.True(first > 0.99f && last < 0.3f, $"ledge keeps {first} then {last}");
         Assert.True(most < 1.5f, $"the ledge fades at {most} per cell");
+    }
+
+    static void SteepOutcropsFlattenWithoutAKink()
+    {
+        const float step = 0.01f;
+        float bend = 0, last = 0;
+        for (float g = 2f; g < 8f; g += step)
+        {
+            float keep = NearField.OutcropKeep(g), slope = (NearField.OutcropKeep(g + step) - keep) / step;
+            Assert.True(keep * g <= NearField.OutcropGradMax * 1.0001f, $"an outcrop of grade {g} keeps {keep * g}");
+            bend = Math.Max(bend, Math.Abs(slope - last));
+            last = slope;
+        }
+        Assert.Equal(1f, NearField.OutcropKeep(0.8f * NearField.OutcropGradMax));
+        Assert.True(bend < 0.03f, $"the limit bends the outcrop by {bend}");
     }
 
     static void LedgeLayeringBlendsAcrossAContact()

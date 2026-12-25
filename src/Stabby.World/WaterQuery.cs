@@ -14,7 +14,7 @@ namespace Stabby.World
     public sealed class WaterQuery
     {
         public const int None = 0, Sea = 1, Lake = 2, River = 3, Pool = 4, Brook = 5;
-        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f, SandLoGrade = 0.68f, SandHiGrade = 0.87f;
+        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, StillWash = 0.25f, TideTopM = 2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f, SandLoGrade = 0.68f, SandHiGrade = 0.87f;
         public const int SlopeReach = 8;
         public const int LakeSwellSplit = 8, LakeSwellCells = 150;
         public const float LakeSwellFullCells = 600f;
@@ -340,6 +340,8 @@ namespace Stabby.World
             return t * t * (3 - 2 * t);
         }
 
+        public static float Tide(float level) => StillWash + (1 - StillWash) * Math.Min(1, Math.Max(0, 1 - level / TideTopM));
+
         public static float Beach(float seaDistanceM) => Grid.Smoothstep(BeachFarM, BeachNearM, seaDistanceM);
 
         public static float[] BeachGrid(GeneratedWorld w)
@@ -365,7 +367,7 @@ namespace Stabby.World
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
-            return Growth(height - level, 0) * (1f - Wash(w, x, y, height)) >= 0.5f;
+            return Growth((height - level) / Tide(level), 0) * (1f - Wash(w, x, y, height)) >= 0.5f;
         }
 
         public static float Wash(GeneratedWorld w, int x, int y, float height)

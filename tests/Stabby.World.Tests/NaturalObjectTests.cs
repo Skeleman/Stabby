@@ -29,7 +29,7 @@ public class NaturalObjectTests
         int landed = 0, scattered = 0;
         for (ulong seed = 1; seed <= Mini.Shared; seed++)
         {
-            var n = Mini.DryHills.Natural(seed);
+            var n = Mini.Main.Natural(seed);
             var w = n.W;
             float cm = w.Config.CellMeters;
             var falls = w.Falls.Where(f => f.BoulderM3 > 0).ToArray();
