@@ -97,8 +97,8 @@ Managed `SystemBase`, each with a reason in lint-allow.txt:
 | `LodJob` (IJobEntity, parallel) over **every** live object entity. Always writes `ref ObjectLod` (Decision). Uses random-access `ComponentLookup` reads and writes for Mmi, Fade, Leaf, Imp and Thin. | Burst jobs | spawned entities within spawn reach, not visible ones | ObjectView.cs:1284-1347 |
 | `LoadChunks` unload pass over all `across²` chunks | main | world chunk count (1024 at 2048) | ObjectView.cs:875-891 |
 | `LoadChunks` pick loop: rescans all chunks for each pick (up to `Collectors = ProcessorCount/4`, line 165), calling `RectDistance`, `Grows` and `FineStale` | main | world chunks x picks | ObjectView.cs:892-915 |
-| `Spawn()` loop over wanted tile keys | main | tiles in reach x defs | ObjectView.cs:976-1020 |
-| `ScanJob` over spawned keys and per-def tile rectangles | Burst job | tiles in reach | ObjectView.cs:1073-1107 |
+| `Spawn()` loop over wanted tile keys | main | tiles in reach x size classes | ObjectView.cs:976-1020 |
+| `ScanJob` over spawned keys and tile rectangles per size class | Burst job | tiles in reach | ObjectView.cs:1073-1107 |
 | `ObjectColumnsSystem` near/free/want loops, plus a `GatherSpots` job | main + job | resident regions, players | ObjectColumns.cs:422-492 |
 | `Kill`/`Alive`: linear scan of a region's `Owners` for each delta | main | objects per region | ObjectColumns.cs:283-301 |
 | `ObjectInteract`: temp ECB created and played back every frame, even when empty | main | per frame (small) | ObjectInteract.cs:123, 146, 321, 352 |

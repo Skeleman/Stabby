@@ -15,7 +15,7 @@ namespace Stabby.Game
     {
         public const int Page = 16;
         const int ShadowBit = 1 << 30, CastBits = 22, Casts = 4, Coarser = 1 << 24, SpanMask = (1 << CastBits) - 1, Masks = 64, MergeGap = 8, FirstCapacity = 8192;
-        const int DirtyLod = 1, DirtyAdd = 2, DirtyKill = 4;
+        const int DirtyFade = 1, DirtyAdd = 2, DirtyKill = 4, DirtyLeaf = 8, DirtyImp = 16, DirtyThin = 32, DirtyCmd = 64;
         const int MeshFoliage = 1, MeshStructure = 2, MeshShadow = 4;
         const int Header = 16, Floats = 38, FarLeft = 1, NearLeft = 2;
 
@@ -218,14 +218,15 @@ namespace Stabby.Game
             {
                 var r = runs[i];
                 int s0 = r.x * Page, n = (r.y - r.x) * Page;
-                if ((r.z & DirtyAdd) != 0)
+                bool add = (r.z & DirtyAdd) != 0;
+                if (add)
                 {
                     bytes += Put(o2w, 0, s0, n) + Put(w2o, 1, s0, n) + Put(color, 2, s0, n);
                 }
-                if ((r.z & (DirtyAdd | DirtyLod)) != 0)
-                {
-                    bytes += Put(fade, 3, s0, n) + Put(leaf, 4, s0, n) + Put(imp, 5, s0, n) + Put(thin, 6, s0, n);
-                }
+                if (add || (r.z & DirtyFade) != 0) bytes += Put(fade, 3, s0, n);
+                if (add || (r.z & DirtyLeaf) != 0) bytes += Put(leaf, 4, s0, n);
+                if (add || (r.z & DirtyImp) != 0) bytes += Put(imp, 5, s0, n);
+                if (add || (r.z & DirtyThin) != 0) bytes += Put(thin, 6, s0, n);
             }
             return bytes;
         }
@@ -550,7 +551,8 @@ namespace Stabby.Game
                 var cam = PageCam[p];
                 if (!Full && (dirty & DirtyAdd) == 0 && cam.w > 0 && math.distance(View.Camera, cam.xyz) < cam.w) return;
                 float slack = Detail.Never;
-                bool changed = false, any = false;
+                int changed = 0;
+                bool any = false;
                 for (int k = 0; k < Page; k++)
                 {
                     int s = p * Page + k;
@@ -571,16 +573,16 @@ namespace Stabby.Game
                         if (MeshIds[span] != BatchMeshID.Null) c = (span + 1) | (r.Shadow >= 0.5f && cast ? ShadowBit | TexelTiers(sl, Cmd[s]) : 0);
                         int f = s * 4;
                         float y = ObjectFade.Pack(r.Shadow, ObjectFade.Road(Fade[f + 1]));
-                        if (Fade[f] != r.Fade || Fade[f + 1] != y) { Fade[f] = r.Fade; Fade[f + 1] = y; changed = true; }
-                        if (foliage && Leaf[f + 3] != r.Wind) { Leaf[f + 3] = r.Wind; changed = true; }
-                        if (r.HasImp && Imp[s] != r.Imp) { Imp[s] = r.Imp; changed = true; }
-                        if (r.HasThin && Thin[s] != r.Thin) { Thin[s] = r.Thin; changed = true; }
+                        if (Fade[f] != r.Fade || Fade[f + 1] != y) { Fade[f] = r.Fade; Fade[f + 1] = y; changed |= DirtyFade; }
+                        if (foliage && Leaf[f + 3] != r.Wind) { Leaf[f + 3] = r.Wind; changed |= DirtyLeaf; }
+                        if (r.HasImp && Imp[s] != r.Imp) { Imp[s] = r.Imp; changed |= DirtyImp; }
+                        if (r.HasThin && Thin[s] != r.Thin) { Thin[s] = r.Thin; changed |= DirtyThin; }
                     }
-                    if (c != Cmd[s]) { Cmd[s] = c; changed = true; }
+                    if (c != Cmd[s]) { Cmd[s] = c; changed |= DirtyCmd; }
                     slack = math.min(slack, r.Slack);
                 }
                 if (!any) return;
-                if (changed) PageDirty[p] = (byte)(dirty | DirtyLod);
+                if (changed != 0) PageDirty[p] = (byte)(dirty | changed);
                 PageCam[p] = new float4(View.Camera, slack);
             }
         }
@@ -597,7 +599,7 @@ namespace Stabby.Game
             public NativeList<int3> Runs;
             public NativeReference<int> Cursor, Left;
 
-            static int Cost(int flags) => Page * 4 * ((flags & DirtyAdd) != 0 ? Floats : (flags & DirtyLod) != 0 ? 10 : 0);
+            static int Cost(int flags) => Page * 4 * ((flags & DirtyAdd) != 0 ? Floats : 4 * math.countbits(flags & (DirtyFade | DirtyLeaf)) + math.countbits(flags & (DirtyImp | DirtyThin)));
 
             public void Execute()
             {

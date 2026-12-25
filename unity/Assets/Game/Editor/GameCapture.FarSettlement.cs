@@ -109,7 +109,7 @@ namespace Stabby.Game.Editor
                     UnityEngine.Profiling.Profiler.enabled = prof;
                     Object.DestroyImmediate(rt);
                     float scale = GameSettings.GraphicsScale;
-                    string live = string.Join(", ", ids.Select(g => $"{g.Key} {g.Count(m => new Vector2(m.X - eye.x, m.Z - eye.z).magnitude < field.SpawnReach(m.Def) * scale)}/{g.Count()}"));
+                    string live = string.Join(", ", ids.Select(g => $"{g.Key} {g.Count(m => new Vector2(m.X - eye.x, m.Z - eye.z).magnitude < field.Classes.Reach[field.Classes.Of(m.Def, m.Size)] * scale)}/{g.Count()}"));
                     lines.Add($"farcity {tn} {d:F0} m day: draws {stats[0, 0] - stats[1, 0]}, batches {stats[0, 1] - stats[1, 1]}, triangles {stats[0, 2] - stats[1, 2]} (raw {stats[0, 0]}/{stats[0, 1]}/{stats[0, 2]}), instances visible {instVis}, instance draws {instDraws}, live instances {ObjectViewSystem.LiveInstances}, live entities {ObjectViewSystem.LiveEntities}, live objects {ObjectViewSystem.LiveObjects}, frustum entities {FrustumObjects(view, cam)}, members in reach: {live}");
                     if (tier != 3) continue;
                     for (var w = ShowHour(DensityNightHour, SlotMoon); w.MoveNext();) yield return null;

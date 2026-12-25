@@ -150,9 +150,9 @@ static class GridTrial
         Line("objects-with-fine", Sum(fine));
         var tiles = new List<float>();
         float least = field.SpawnTileLeast;
-        for (int def = 0; def < w.Objects.Objects.Count; def++)
+        for (int k = 0; k < field.Classes.Count; k++)
             foreach (float scale in ViewScales)
-                tiles.Add(field.SpawnTile(def, field.SpawnReach(def) * scale, least));
+                tiles.Add(field.SpawnTile(field.Classes.Def[k], field.Classes.Reach[k] * scale, least));
         Line("spawn-tiles", Sum(tiles.ToArray()));
 
         var bake = g.Write();

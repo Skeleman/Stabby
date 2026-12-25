@@ -362,6 +362,7 @@ namespace Stabby.World
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
             }
+            Classes = new ObjectClasses(lib, spawnReach);
             Fallbacks.Leave("field/def tables", defs);
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(ChunkMeters / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
@@ -440,12 +441,13 @@ namespace Stabby.World
         public PartShapes Shapes => shapes;
         public float Footprint(int def) => footprint[def];
         public float SpawnReach(int def) => spawnReach[def];
+        public readonly ObjectClasses Classes;
         public float FineReach => fineReach;
         public int FineSubs => fineSubs;
         public bool Fine(int def) => fine[def];
         public float FineSlack => FineSlackShare * fineReach;
         public float FineLimit(in FineEye eye, float reach) => reach * eye.Scale + FineSlack;
-        public bool FineHeld(in FineEye eye, int def, float x0, float z0, float size) => BoxDistance(x0, z0, size, eye.X, eye.Z) <= FineLimit(eye, spawnReach[def]);
+        public bool FineHeld(in FineEye eye, int sizeClass, float x0, float z0, float size) => BoxDistance(x0, z0, size, eye.X, eye.Z) <= FineLimit(eye, Classes.Reach[sizeClass]);
 
         public float SpawnTile(int def, float reach, float least)
         {
