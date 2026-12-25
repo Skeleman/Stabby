@@ -571,7 +571,7 @@ namespace Stabby.World
                 if (lit) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, adobe ? 0.2f : 0.14f), lamp.Range(0.36f, 0.46f));
                 if (bdoor >= 0) Steps(l, key, adobe ? back.Child(0, 0, 0.1f) : back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
             }
-            if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);
+            if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc, sc > 0 ? kw : ke);
             if (style == StyleAlpine && lift == 0) Woodpile(l, key, back, -sc * 0.4f * hx, ref sr);
 
             WallCols(l, front, 2 * hx, kf, wt);
