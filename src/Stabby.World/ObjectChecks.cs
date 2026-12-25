@@ -1632,7 +1632,7 @@ namespace Stabby.World
             z0 = (int)Math.Floor((lz - FloodMarginM) * FloodPerM); z1 = (int)Math.Ceiling((hz + FloodMarginM) * FloodPerM);
         }
 
-        public static HashSet<(int X, int Z, float Y)> Flood(List<ObjectColumn> cols, float ground, (int X, int Z, float Y)? from = null, bool body = true, Func<float, float, float, bool> shut = null)
+        public static HashSet<(int X, int Z, float Y)> Flood(List<ObjectColumn> cols, float ground, (int X, int Z, float Y)? from = null, bool body = true, Func<float, float, float, bool> shut = null, bool toEdge = false)
         {
             var table = ColumnRegions.Whole(cols);
             var flat = new FlatGround { H = ground };
@@ -1645,6 +1645,7 @@ namespace Stabby.World
             while (open.Count > 0)
             {
                 var p = open.Dequeue();
+                if (toEdge && (p.X == x0 || p.X == x1 || p.Z == z0 || p.Z == z1)) break;
                 for (int k = 0; k < 9; k++)
                 {
                     int nx = p.X + k / 3 - 1, nz = p.Z + k % 3 - 1;
@@ -1786,7 +1787,7 @@ namespace Stabby.World
                         int nx = (int)Math.Floor(ox * FloodPerM) + k % 2, nz = (int)Math.Floor(oz * FloodPerM) + k / 2;
                         float fx = ox, fy = outside, fz = oz;
                         if (!WalkTo(table, ref fx, ref fy, ref fz, nx / FloodPerM, nz / FloodPerM)) continue;
-                        foreach (var s in Flood(cols, 0, (nx, nz, fy), shut: Shut)) if (down = s.X == x0 || s.X == x1 || s.Z == z0 || s.Z == z1) break;
+                        foreach (var s in Flood(cols, 0, (nx, nz, fy), shut: Shut, toEdge: true)) if (down = s.X == x0 || s.X == x1 || s.Z == z0 || s.Z == z1) break;
                     }
                     if (!up) all.Add($"{at} cannot be reached from open ground without going through the room behind it, a body stands {outside:F2} m up in front of it");
                     if (!down) all.Add($"{at} does not lead to open ground, a body stands {outside:F2} m up in front of it");
