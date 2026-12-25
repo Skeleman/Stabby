@@ -23,7 +23,8 @@ namespace Stabby.World
         public const float TaperM = 6f, TaperFloor = 0.2f, KnotM = 7f, WidthSwing = 0.35f, WanderShare = 0.6f, BuryMinM = 0.04f, BuryMaxM = 0.22f, HugM = 8f, Spread = 1.5f;
         public const float SpillProbeM = 0.5f, SpillReachM = 2f;
         public const float RecessM = 0.2f, BedM = 0.5f, BankPadM = 0.2f, BankRun = 1f, ChannelRound = 0.2f, EdgeInM = 0.05f, ChannelLumpM = 0.04f, BankOutM = 0.3f, FineStepM = 0.5f, MeshPadM = 0.02f;
-        const int Raw = 5, ChannelRows = 2, SpillRows = 12;
+        public const int Raw = 5;
+        const int ChannelRows = 2, SpillRows = 12;
         const float SecondsPerYear = 31557600f;
 
         public const float SinkHoleM = 0.75f, SinkOffM = 1.7f, SinkNarrow = 0.6f, SinkClearM = Underground.ClearSide + SinkHoleM + 0.15f, SinkTopM = 0.15f, SinkLeanM = 1f, SinkDeepM = 3f, SinkLumps = 0.08f, SinkProbeM = 0.5f;
@@ -656,20 +657,21 @@ namespace Stabby.World
             pts.Add(x); pts.Add(surface); pts.Add(z); pts.Add(half); pts.Add(room);
         }
 
-        static void Inlet(List<float> pts, FeatureEdit basin, ref float surface)
+        public static void Inlet(List<float> pts, FeatureEdit basin, ref float surface)
         {
             int last = pts.Count - Raw;
             float x0 = pts[last], z0 = pts[last + 2], half = pts[last + 3], room = pts[last + 4];
             float dx = basin.Ax - x0, dz = basin.Az - z0, d = (float)Math.Sqrt(dx * dx + dz * dz);
             float stop = Underground.BasinReach(basin) - PoolInsetM, go = d - stop;
-            if (go <= 0f) return;
             float level = Math.Min(surface, Underground.BasinLevel(basin) + PoolSkimM), from = surface;
-            int steps = Math.Max(1, (int)Math.Ceiling(go / RowM));
+            int steps = (int)Math.Ceiling(Math.Max(0f, go) / RowM);
             for (int s = 1; s <= steps; s++)
             {
                 float t = (float)s / steps;
                 Row(pts, x0 + dx / d * go * t, from + (level - from) * t, z0 + dz / d * go * t, half, room, ref surface);
             }
+            for (int o = last; o >= 0 && (pts[o] - basin.Ax) * (pts[o] - basin.Ax) + (pts[o + 2] - basin.Az) * (pts[o + 2] - basin.Az) <= stop * stop; o -= Raw) pts[o + 1] = level;
+            surface = level;
         }
 
         public static bool Walled(GeneratedWorld w, TerrainDetail detail, float[] raw, CaveNode mouth, float level)

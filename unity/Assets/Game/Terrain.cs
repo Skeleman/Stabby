@@ -1061,6 +1061,8 @@ namespace Stabby.Game
             return true;
         }
 
+        static int2 Edge(int a, int b) => new int2(math.min(a, b), math.max(a, b));
+
         public void Execute()
         {
             ref var g = ref Chunk.Ground.Blob.Value;
@@ -1184,13 +1186,15 @@ namespace Stabby.Game
             for (int t = 0; t < Tris.Length; t++) Tris[t] = used[Tris[t]];
             for (int r = 0; r < ringCount; r++) rim[r] = used[rim[r]];
             var onRim = new NativeArray<byte>(kept, Allocator.Temp);
-            for (int r = 0; r < ringCount; r++) onRim[rim[r]] = 1;
+            for (int r = 0; r < ringCount; r++)
+                for (int u = Ints[3 * ring[r] + 2], e = u + Ints[3 * ring[r] + 1] - Ints[3 * ring[r]]; u < e; u++)
+                    if (used[u] >= 0) onRim[used[u]] = 1;
             var rimEdges = new NativeHashSet<int2>(2 * ringCount, Allocator.Temp);
             for (int t = 0; t + 2 < Tris.Length; t += 3)
                 for (int q = 0; q < 3; q++)
                 {
                     int a = Tris[t + q], b = Tris[t + (q + 1) % 3];
-                    if (onRim[a] != 0 && onRim[b] != 0) rimEdges.Add(new int2(math.min(a, b), math.max(a, b)));
+                    if (onRim[a] != 0 && onRim[b] != 0) rimEdges.Add(Edge(a, b));
                 }
 
             int room = math.min(near.Count, EditRow.Most), band = int.MinValue;
@@ -1311,10 +1315,20 @@ namespace Stabby.Game
             {
                 if (math.max(rimGap[r], rimGap[(r + 1) % ringCount]) > drop) continue;
                 int a = rim[r], b = rim[(r + 1) % ringCount];
-                if (!rimEdges.Contains(new int2(math.min(a, b), math.max(a, b))) && math.abs(Verts[a].Pos.y - Verts[b].Pos.y) > s) continue;
-                int a2 = first + r, b2 = first + (r + 1) % ringCount;
-                Tris.Add(a); Tris.Add(b); Tris.Add(a2);
-                Tris.Add(b); Tris.Add(b2); Tris.Add(a2);
+                int a2 = first + r, b2 = first + (r + 1) % ringCount, via = b;
+                if (!rimEdges.Contains(Edge(a, b)))
+                {
+                    if (math.abs(Verts[a].Pos.y - Verts[b].Pos.y) > s) continue;
+                    for (int q = 0; q < 2; q++)
+                        for (int c = 3 * ring[(r + q) % ringCount], v = Ints[c + 2], e = v + Ints[c + 1] - Ints[c]; v < e; v++)
+                        {
+                            int u = used[v];
+                            if (u >= 0 && rimEdges.Contains(Edge(a, u)) && rimEdges.Contains(Edge(u, b)) && (via == b || Verts[u].Pos.y < Verts[via].Pos.y)) via = u;
+                        }
+                    if (via != b) { Tris.Add(via); Tris.Add(b); Tris.Add(b2); }
+                }
+                Tris.Add(a); Tris.Add(via); Tris.Add(a2);
+                Tris.Add(via); Tris.Add(b2); Tris.Add(a2);
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
