@@ -266,8 +266,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyJointAt", jointAt);
             Shader.SetGlobalTexture("_StabbyJointTable", jointTable);
             Shader.SetGlobalVector("_StabbyJointCut", new Vector4(RockRelief.RunCells, RockRelief.Bend, 1f / RockRelief.BendCells, RockRelief.BlockCells));
-            Shader.SetGlobalFloat("_StabbyJointStep", RockRelief.Step);
-            Shader.SetGlobalVector("_StabbyJointFace", new Vector4(RockRelief.Bold, RockRelief.FaceTilt, RockRelief.FaceLo, jointN));
+            Shader.SetGlobalVector("_StabbyJointFace", new Vector4(RockRelief.FaceLo, jointN));
             yield return "strata tones";
             if (noiseG == null && s.NoiseG != null)
             {

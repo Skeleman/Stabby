@@ -24,7 +24,7 @@ namespace Stabby.World
     public static class RockFalls
     {
         public const int Floats = 13, RunBits = 8, MostTiles = 6000;
-        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, SpanShare = 9f, RoofM = 3f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, WidthShare = 0.4f, RibM = 5f, RibShare = 0.1f, RibDraw = 0.6f, JoinShare = 0.35f, DepthLo = 1.4f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
+        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, SpanShare = 9f, RoofM = 3f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, WidthShare = 0.4f, RibM = 5f, RibShare = 0.1f, RibDraw = 0.6f, JoinShare = 0.35f, DepthLo = 1.4f, DepthHi = 3.6f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
         const int Zone = -1, Steps = 90;
         const ulong Salt = 0xA0761D6478BD642FUL;
 
@@ -282,7 +282,7 @@ namespace Stabby.World
             ulong own = Rng.Mix(key ^ Salt);
             if (Part(own, 0) > Quiet + (Broken - Quiet) * broken) return;
             float d = Part(own, 1), stand = top - fy, least = Math.Max(WidthLo, WidthShare * stand), wide = least + Math.Max(0f, Math.Min(Math.Min(WidthHi, 2.5f * stand) - least, spacing * WidthDraw)) * d * d, share = 0.25f + 0.5f * Part(own, 2);
-            float deep = Part(Rng.Mix(own), 0), depth = DepthLo + (Math.Min(RockRelief.Most - RockRelief.ProudM, DepthLo + DepthShare * stand) - DepthLo) * deep * (float)Math.Sqrt(deep);
+            float deep = Part(Rng.Mix(own), 0), depth = DepthLo + (Math.Min(DepthHi, DepthLo + DepthShare * stand) - DepthLo) * deep * (float)Math.Sqrt(deep);
             if (f[1] > 0f)
             {
                 var beds = rock.Fractures.Slice(rw.BedsAt);

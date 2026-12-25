@@ -31,7 +31,6 @@ float4 _StabbyWall[3];
 TEXTURE2D(_StabbyJointAt);
 TEXTURE2D(_StabbyJointTable);
 float4 _StabbyJointCut, _StabbyJointFace;
-float _StabbyJointStep;
 
 static float tmGrass;
 static float tmLitter;
@@ -243,21 +242,14 @@ int TmJointBlock(uint key, int q, inout uint h)
     return q;
 }
 
-uint TmJointCell(uint key, int q, float up, out float part, out float2 ends, out int i)
+uint TmJointCell(uint key, int q, float up, out float2 ends, out int i)
 {
     i = (int)floor(up);
     uint h = TmHash(key, q, i);
     if (up < i + 0.1 + 0.8 * (h >> 17) * (1.0 / 32768.0)) h = TmHash(key, q, --i);
     float foot = i + 0.1 + 0.8 * (h >> 17) * (1.0 / 32768.0), top = i + 1.1 + 0.8 * (TmHash(key, q, i + 1) >> 17) * (1.0 / 32768.0);
     ends = float2(up - foot, top - up);
-    part = ends.x / (top - foot);
     return h;
-}
-
-float TmJointFace(uint h, float aside, float part)
-{
-    float face = (h & 0xFFu) * (1.0 / 255.0), tilt = (h >> 8 & 0xFFu) * (2.0 / 255.0) - 1;
-    return saturate(face + _StabbyJointFace.x * (face - 0.5) + _StabbyJointFace.y * tilt * aside - _StabbyJointStep * (part - 0.5));
 }
 
 float TmJointAside(int q, uint h, float a) { return a - (q + 0.1 + 0.8 * (h >> 17) * (1.0 / 32768.0)); }
@@ -272,17 +264,16 @@ float TmJointOpen(uint key, int q, float t)
     return smoothstep(0.55, 0.9, v);
 }
 
-void TmJointEdge(float3 dir, float e, float stepM, uint h, float open, float w, float fp, inout float3 grad, inout float crack)
+void TmJointEdge(float3 dir, float e, uint h, float open, float w, float fp, inout float3 grad, inout float crack)
 {
-    float worn = (h & 0xFFFFu) * (1.0 / 65535.0), wide = lerp(0.08, 1, worn * worn) + fp, edge = 1 - smoothstep(0, wide, e);
+    float worn = (h & 0xFFFFu) * (1.0 / 65535.0);
     float hair = 0.02 + 0.055 * open, line_ = 1 - smoothstep(0, hair + 0.8 * fp, e);
     float cut = w * line_ * hair / (hair + 0.8 * fp) * open * lerp(1, 0.4, worn) * OrgFade(2, fp);
-    grad += dir * (w * edge * lerp(1, 0.45, worn) * lerp(0.15, 1, open) * smoothstep(0.1, 0.5, abs(stepM)) * clamp(1.4 * stepM, -1.1, 1.1) - 0.5 * cut);
-    float roof = smoothstep(0.25, 0.9, stepM * dir.y), pit = saturate(1 - e / (0.3 + fp + 0.9 * max(stepM, 0)));
-    crack = max(crack, max(cut, 0.6 * w * roof * pit * pit));
+    grad -= dir * (0.5 * cut);
+    crack = max(crack, cut);
 }
 
-void TmJointSet(uint key, float2 dir, float a, float y, float bed, float c, float proud, float skew, float w, float fp, inout float3 grad, inout float crack)
+void TmJointSet(uint key, float2 dir, float a, float y, float bed, float c, float skew, float w, float fp, inout float3 grad, inout float crack)
 {
     float run = y / (c * _StabbyJointCut.x), lean = a * _StabbyJointCut.z, il = floor(lean), dl, dr;
     float left = TmJointValue(key ^ 0x1B873593u, (int)il, run, dl), right = TmJointValue(key ^ 0x1B873593u, (int)il + 1, run, dr), part = smoothstep(0, 1, lean - il);
@@ -298,34 +289,29 @@ void TmJointSet(uint key, float2 dir, float a, float y, float bed, float c, floa
         if (far < near) { next = near; q1 = q0; h1 = h0; near = far; q0 = ia + k; h0 = h; }
         else if (far < next) { next = far; q1 = ia + k; h1 = h; }
     }
-    float e = 0.5 * (next - near), rise, over, tall = c * _StabbyJointCut.w;
-    int joint = min(q0, q1), b0 = TmJointBlock(key, q0, h0), i0, i1;
-    float2 ends, away;
+    float e = 0.5 * (next - near), tall = c * _StabbyJointCut.w;
+    int joint = min(q0, q1), b0 = TmJointBlock(key, q0, h0), i0;
+    float2 ends;
     float aside = TmJointAside(b0, h0, a);
-    uint kf = key ^ 0x5BD1E995u, f0 = TmJointCell(kf, b0, bed + TmJointLevel(h0, aside, skew), rise, ends, i0);
-    float own = TmJointFace(f0, aside, rise), up = ends.x < ends.y ? -1 : 1;
+    uint kf = key ^ 0x5BD1E995u, f0 = TmJointCell(kf, b0, bed + TmJointLevel(h0, aside, skew), ends, i0);
+    float up = ends.x < ends.y ? -1 : 1;
     float to = tall * min(ends.x, ends.y);
-    float2 turn = float2(f0 >> 8 & 0xFFu, f0 >> 16 & 0xFFu) * (2.0 / 255.0) - 1;
-    turn *= abs(turn);
-    grad += w * proud * 0.16 * (turn.x * float3(dir.x, 0, dir.y) + turn.y * float3(0, 1, 0));
     int b1 = TmJointBlock(key, q1, h1);
     float ending = b0 == b1 ? 1 : smoothstep(0, 0.35 * c, e);
     [branch] if (to < 1.2 + 2 * fp)
     {
         uint f = TmHash(kf, b0, i0 + (int)up);
         float tilt = skew * TmJointSkew(h0) * _StabbyJointCut.w, open = TmJointOpen(kf ^ 0x2545F491u, b0 * 31 + i0 + (up > 0 ? 1 : 0), 1.3 * a);
-        TmJointEdge(up * float3(dir.x * tilt, 1, dir.y * tilt), to, proud * (own - TmJointFace(f, aside, up < 0 ? 1 : 0)), up < 0 ? f0 : f, open, w * ending, fp, grad, crack);
+        TmJointEdge(up * float3(dir.x * tilt, 1, dir.y * tilt), to, up < 0 ? f0 : f, open, w * ending, fp, grad, crack);
     }
     [branch] if (b0 == b1 || e > 1.2 + 2 * fp) return;
-    float beyond = TmJointAside(b1, h1, a);
-    uint f1 = TmJointCell(kf, b1, bed + TmJointLevel(h1, beyond, skew), over, away, i1);
-    float open = TmJointOpen(key ^ 0x2545F491u, joint, 3 * run + 7), stepM = proud * (own - TmJointFace(f1, beyond, over)) * smoothstep(0, 0.35 * c, min(to, tall * min(away.x, away.y)));
-    TmJointEdge((q1 > q0 ? 1 : -1) * along, e, stepM, TmHash(key ^ 0x2545F491u, joint, 1), open, w, fp, grad, crack);
+    float open = TmJointOpen(key ^ 0x2545F491u, joint, 3 * run + 7);
+    TmJointEdge((q1 > q0 ? 1 : -1) * along, e, TmHash(key ^ 0x2545F491u, joint, 1), open, w, fp, grad, crack);
 }
 
 void TmJoints(float3 p, float3 n, float fp, float w, out float3 grad, out float crack)
 {
-    float n1 = _StabbyJointFace.w;
+    float n1 = _StabbyJointFace.y;
     float2 uv = p.xz * _StabbyCoatUV.x, f = frac(uv * n1 - 0.5);
     float4 at = floor(GATHER_RED_TEXTURE2D(_StabbyJointAt, sampler_StabbyWallDetail, uv) * 65535 + 0.5), bw = float4((1 - f.x) * f.y, f.x * f.y, f.x * (1 - f.y), (1 - f.x) * (1 - f.y));
     float slot = f.x < 0.5 ? (f.y < 0.5 ? at.w : at.x) : (f.y < 0.5 ? at.z : at.y);
@@ -335,12 +321,12 @@ void TmJoints(float3 p, float3 n, float fp, float w, out float3 grad, out float 
     [branch] if (w <= 0 || slot < 1) return;
     float4 j = LOAD_TEXTURE2D(_StabbyJointTable, int2(2 * (int)slot & 255, (int)slot >> 7)), bed = LOAD_TEXTURE2D(_StabbyJointTable, int2(2 * (int)slot + 1 & 255, (int)slot >> 7));
     float level = (p.y - dot(bed.xy, p.xz)) / (j.z * _StabbyJointCut.w) + 0.1 / j.z * NtNoise2(p.xz * 0.27 + p.y * 0.19 + 5.3).x;
-    float2 d = normalize(float2(j.x, bed.w));
+    float2 d = normalize(j.xy);
     float a = dot(p.xz, d), b = dot(p.xz, float2(-d.y, d.x)), face = dot(n.xz, float2(-d.y, d.x));
-    float over = smoothstep(_StabbyJointFace.z, 1 - _StabbyJointFace.z, face * face / max(dot(n.xz, n.xz), 1e-4));
+    float over = smoothstep(_StabbyJointFace.x, 1 - _StabbyJointFace.x, face * face / max(dot(n.xz, n.xz), 1e-4));
     uint key = (uint)j.w;
-    [branch] if (over > 0) TmJointSet(key, d, a / j.z, p.y, level, j.z, j.y, bed.z, w * over, fp, grad, crack);
-    [branch] if (over < 1) TmJointSet(key ^ 0xCC9E2D51u, float2(-d.y, d.x), b / j.z, p.y, level, j.z, j.y, bed.z, w * (1 - over), fp, grad, crack);
+    [branch] if (over > 0) TmJointSet(key, d, a / j.z, p.y, level, j.z, bed.z, w * over, fp, grad, crack);
+    [branch] if (over < 1) TmJointSet(key ^ 0xCC9E2D51u, float2(-d.y, d.x), b / j.z, p.y, level, j.z, bed.z, w * (1 - over), fp, grad, crack);
 }
 
 float TmWallBeds(float2 qa, float level, float4 gbed, float wall, float fp, float keep, out float3 grad, out float4 tone, out float shade, out float rough)

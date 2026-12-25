@@ -199,7 +199,7 @@ static partial class ReliefBench
             var at = spans.Where(q => q.Stand >= lo && q.Stand < hi).ToArray();
             if (at.Length == 0) continue;
             float Of(Func<(float Stand, float Wide, float Deep), float> f, float p) => at.Select(f).OrderBy(v => v).ElementAt((int)(p * (at.Length - 1)));
-            say($"falls {lo:F0}-{hi:F0} m high: {at.Length}, width p10 {Of(q => q.Wide, 0.1f):F0} p50 {Of(q => q.Wide, 0.5f):F0} p90 {Of(q => q.Wide, 0.9f):F0} m, width/height p10 {Of(q => q.Wide / q.Stand, 0.1f):F2} p50 {Of(q => q.Wide / q.Stand, 0.5f):F2} p90 {Of(q => q.Wide / q.Stand, 0.9f):F2}, depth p10 {Of(q => q.Deep, 0.1f):F1} p50 {Of(q => q.Deep, 0.5f):F1} p90 {Of(q => q.Deep, 0.9f):F1} m, within 5% of the cap {100.0 * at.Count(q => q.Deep > 0.95f * (RockRelief.Most - RockRelief.ProudM)) / at.Length:F0}%");
+            say($"falls {lo:F0}-{hi:F0} m high: {at.Length}, width p10 {Of(q => q.Wide, 0.1f):F0} p50 {Of(q => q.Wide, 0.5f):F0} p90 {Of(q => q.Wide, 0.9f):F0} m, width/height p10 {Of(q => q.Wide / q.Stand, 0.1f):F2} p50 {Of(q => q.Wide / q.Stand, 0.5f):F2} p90 {Of(q => q.Wide / q.Stand, 0.9f):F2}, depth p10 {Of(q => q.Deep, 0.1f):F1} p50 {Of(q => q.Deep, 0.5f):F1} p90 {Of(q => q.Deep, 0.9f):F1} m, within 5% of the cap {100.0 * at.Count(q => q.Deep > 0.95f * (RockFalls.DepthHi)) / at.Length:F0}%");
         }
 
         if (!Hit(w, u, pose, out float hx, out float hy, out float hz, out float ttx, out float ttz, out float nx, out float nz)) { say("pose ray hits nothing"); return; }
