@@ -178,10 +178,12 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         int house = Enumerable.Range(0, w.Objects.Objects.Count).First(fresh.Plotted);
         float plot = fresh.GroundAt(1200, 1200) + 0.6f;
         flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, T = 1, W = 6, Ax = 1195, Az = 1200, Bx = 1205, Bz = 1200, Ay = plot, By = plot });
+        flights.Add(flights[^1] with { F = FeatureEdit.PadTilled, Ax = 1295, Bx = 1305 });
         var parted = new ObjectField(w, detail, flights.ToArray(), w.Objects, g.Discoveries);
-        foreach (var (x, on) in new[] { (1200f, true), (1240f, false) })
+        int stair = fresh.StairDef();
+        foreach (var (def, x, on) in new[] { (house, 1200f, true), (house, 1240f, false), (stair, 1200f, true), (stair, 1240f, false), (stair, 1300f, true) })
         {
-            var stood = new ObjectInstance { Def = house, X = x, Y = plot, Z = 1200, Size = 1 };
+            var stood = new ObjectInstance { Def = def, X = x, Y = plot, Z = 1200, Size = 1 };
             Assert.Equal(on, parted.OnPad(stood));
             Assert.Equal(on ? plot : parted.GroundAt(x, 1200), parted.ContactField(stood), 3);
         }
