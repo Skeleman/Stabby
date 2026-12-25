@@ -147,7 +147,7 @@ namespace Stabby.Game
             public float Base, Ms;
             public FineEye At;
             public NativeArray<long> Keys;
-            public NativeArray<int3> Ranges;
+            public NativeArray<int2> Ranges;
             public NativeArray<ObjectSpawn> Objects;
             public NativeArray<uint> Parts;
             public List<LightEmitter> Lights;
@@ -225,8 +225,8 @@ namespace Stabby.Game
         NativeArray<ObjectSpawn>[] chunkObjects;
         NativeArray<uint>[] chunkParts;
         NativeArray<long>[] chunkKeys;
+        NativeArray<int2>[] chunkRanges;
         List<Entity>[] chunkLights;
-        NativeParallelHashMap<long, int3> ranges;
         NativeParallelHashSet<long> spawned;
         NativeParallelMultiHashMap<long, Entity> tileEntities;
         NativeArray<float> tileNative, reachNative;
@@ -284,7 +284,6 @@ namespace Stabby.Game
             if (World.Name != GameSettings.ViewClient) { Enabled = false; return; }
             Pending = 1;
             readyFrame = -1;
-            ranges = new NativeParallelHashMap<long, int3>(1024, Allocator.Persistent);
             spawned = new NativeParallelHashSet<long>(1024, Allocator.Persistent);
             tileEntities = new NativeParallelMultiHashMap<long, Entity>(4096, Allocator.Persistent);
         }
@@ -295,6 +294,7 @@ namespace Stabby.Game
             if (chunkParts != null) foreach (var a in chunkParts) if (a.IsCreated) a.Dispose();
             if (chunkObjects != null) foreach (var a in chunkObjects) if (a.IsCreated) a.Dispose();
             if (chunkKeys != null) foreach (var a in chunkKeys) if (a.IsCreated) a.Dispose();
+            if (chunkRanges != null) foreach (var a in chunkRanges) if (a.IsCreated) a.Dispose();
             if (chunkLights != null) foreach (var a in chunkLights) DestroyLights(a);
             foreach (var t in chunkTasks) Owned.Release(t, r => r.Dispose());
             meshBatch?.Dispose();
@@ -318,7 +318,6 @@ namespace Stabby.Game
             if (leafNative.IsCreated) leafNative.Dispose();
             if (shadowNative.IsCreated) shadowNative.Dispose();
             if (defPartsNative.IsCreated) defPartsNative.Dispose();
-            if (ranges.IsCreated) ranges.Dispose();
             if (spawned.IsCreated) spawned.Dispose();
             if (tileEntities.IsCreated) tileEntities.Dispose();
             DisposeHidden();
@@ -375,6 +374,7 @@ namespace Stabby.Game
             chunkObjects = new NativeArray<ObjectSpawn>[across * across];
             chunkParts = new NativeArray<uint>[across * across];
             chunkKeys = new NativeArray<long>[across * across];
+            chunkRanges = new NativeArray<int2>[across * across];
             chunkLights = new List<Entity>[across * across];
             collectingChunk = new NativeArray<bool>(across * across, Allocator.Persistent);
             heldBase = new NativeArray<float>(across * across, Allocator.Persistent);
@@ -942,11 +942,11 @@ namespace Stabby.Game
             int distinct = 0;
             for (int i = 0; i < n; i++) if (i == 0 || order[i].Key != order[i - 1].Key) distinct++;
             var keys = new NativeArray<long>(distinct, Allocator.Persistent);
-            var spans = new NativeArray<int3>(distinct, Allocator.Persistent);
+            var spans = new NativeArray<int2>(distinct, Allocator.Persistent);
             for (int i = 0, d = -1; i < n; i++)
             {
-                if (i == 0 || order[i].Key != order[i - 1].Key) { d++; keys[d] = order[i].Key; spans[d] = new int3(i, 0, c); }
-                spans[d] += new int3(0, 1, 0);
+                if (i == 0 || order[i].Key != order[i - 1].Key) { d++; keys[d] = order[i].Key; spans[d] = new int2(i, 0); }
+                spans[d] += new int2(0, 1);
                 parts[i] = (uint)order[i].Item;
             }
             return new ChunkParts { Chunk = c, Base = minBase, Keys = keys, Ranges = spans, Objects = objects, Parts = parts, Lights = emitters };
@@ -1053,12 +1053,10 @@ namespace Stabby.Game
                     DropParts(r.Chunk);
                     recollects++;
                 }
-                for (int i = 0; i < r.Keys.Length; i++)
-                    if (!ranges.TryAdd(r.Keys[i], r.Ranges[i])) r.Keys[i] = -1;
-                r.Ranges.Dispose();
                 chunkParts[r.Chunk] = r.Parts;
                 chunkObjects[r.Chunk] = r.Objects;
                 chunkKeys[r.Chunk] = r.Keys;
+                chunkRanges[r.Chunk] = r.Ranges;
                 heldBase[r.Chunk] = r.Base;
                 fineAt[r.Chunk] = r.At;
                 partsHeld += r.Parts.Length;
@@ -1198,12 +1196,12 @@ namespace Stabby.Game
 
         void DropParts(int c)
         {
-            foreach (long key in chunkKeys[c]) if (key >= 0) ranges.Remove(key);
             partsHeld -= chunkParts[c].Length;
             objectsHeld -= chunkObjects[c].Length;
             chunkParts[c].Dispose();
             chunkObjects[c].Dispose();
             chunkKeys[c].Dispose();
+            chunkRanges[c].Dispose();
         }
 
         Task<ChunkParts> StartCollect(int c, float minBase, bool lights, FineEye at) => Workers.Run("object chunk", () => Collect(c, minBase, lights, at));
@@ -1260,7 +1258,9 @@ namespace Stabby.Game
                     }
                     continue;
                 }
-                if (!ranges.TryGetValue(key, out var range)) { spawned.Add(key); continue; }
+                int at = chunkKeys[c].BinarySearch(key);
+                if (at < 0) { spawned.Add(key); continue; }
+                var range = new int3(chunkRanges[c][at], c);
                 if (pickKeys.Count > 0 && Since(t0) > StreamMs) { waiting++; why |= 32; continue; }
                 if (!budget.TakeEntities(range.y)) { waiting++; why |= 16; continue; }
                 pickKeys.Add(key);
