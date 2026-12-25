@@ -1632,7 +1632,7 @@ namespace Stabby.World
             z0 = (int)Math.Floor((lz - FloodMarginM) * FloodPerM); z1 = (int)Math.Ceiling((hz + FloodMarginM) * FloodPerM);
         }
 
-        public static HashSet<(int X, int Z, float Y)> Flood(List<ObjectColumn> cols, float ground, (int X, int Z, float Y)? from = null, bool body = true)
+        public static HashSet<(int X, int Z, float Y)> Flood(List<ObjectColumn> cols, float ground, (int X, int Z, float Y)? from = null, bool body = true, Func<float, float, float, bool> shut = null)
         {
             var table = ColumnRegions.Whole(cols);
             var flat = new FlatGround { H = ground };
@@ -1653,7 +1653,7 @@ namespace Stabby.World
                     bool moved = body
                         ? Walk.Step(flat, default(NoEdits), table, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach)
                         : Walk.Step(flat, default(NoEdits), new ColumnsBelow<ColumnRegions> { Table = table, Top = y + Walk.StepUp }, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach);
-                    if (moved && x == tx && z == tz && seen.Add((nx, nz, y))) open.Enqueue((nx, nz, y));
+                    if (moved && x == tx && z == tz && !(shut != null && shut(x, y, z)) && seen.Add((nx, nz, y))) open.Enqueue((nx, nz, y));
                 }
             }
             return seen;
@@ -1750,7 +1750,7 @@ namespace Stabby.World
             var p = lib.Objects[def].Parts[part];
             float sink = lib.Objects[def].Placement.Sink * size;
             List<ObjectColumn> cols = null;
-            HashSet<(int X, int Z, float Y)> reached = null;
+            var reached = new Dictionary<int, HashSet<(int X, int Z, float Y)>>();
             float[] tris = null;
             var path = new List<(float X, float Y, float Z)>();
             var all = new List<string>();
@@ -1771,17 +1771,25 @@ namespace Stabby.World
                 else
                 {
                     float outside = y;
-                    if (y > 0.01f && !InRoom(l, w.X0, w.Y, w.Z0))
+                    int behind = RoomAt(l, w.X1, w.Y, w.Z1);
+                    bool Shut(float ax, float ay, float az) => behind >= 0 && RoomAt(l, (ax / size - p.OffsetX) / p.ScaleX, ((ay + sink) / size - p.OffsetY) / p.ScaleY, (az / size - p.OffsetZ) / p.ScaleZ) == behind;
+                    if (!reached.TryGetValue(behind, out var ground)) reached[behind] = ground = Flood(cols, 0, shut: Shut);
+                    bool up = false, down = false;
+                    foreach (var s in ground)
                     {
-                        bool Up((int X, int Z, float Y) s)
-                        {
-                            float fx = s.X / FloodPerM, fy = s.Y, fz = s.Z / FloodPerM;
-                            return Math.Abs(fx - ox) < 1 / FloodPerM && Math.Abs(fz - oz) < 1 / FloodPerM && WalkTo(table, ref fx, ref fy, ref fz, ox, oz) && Math.Abs(fy - outside) < 0.01f;
-                        }
-                        bool up = false;
-                        foreach (var s in reached ??= Flood(cols, 0)) if (up = Up(s)) break;
-                        if (!up) all.Add($"{at} cannot be reached from the ground, a body stands {outside:F2} m up in front of it");
+                        float fx = s.X / FloodPerM, fy = s.Y, fz = s.Z / FloodPerM;
+                        if (up = Math.Abs(fx - ox) < 1 / FloodPerM && Math.Abs(fz - oz) < 1 / FloodPerM && WalkTo(table, ref fx, ref fy, ref fz, ox, oz) && Math.Abs(fy - outside) < 0.01f) break;
                     }
+                    FloodBox(cols, out int x0, out int x1, out int z0, out int z1);
+                    for (int k = 0; k < 4 && !down; k++)
+                    {
+                        int nx = (int)Math.Floor(ox * FloodPerM) + k % 2, nz = (int)Math.Floor(oz * FloodPerM) + k / 2;
+                        float fx = ox, fy = outside, fz = oz;
+                        if (!WalkTo(table, ref fx, ref fy, ref fz, nx / FloodPerM, nz / FloodPerM)) continue;
+                        foreach (var s in Flood(cols, 0, (nx, nz, fy), shut: Shut)) if (down = s.X == x0 || s.X == x1 || s.Z == z0 || s.Z == z1) break;
+                    }
+                    if (!up) all.Add($"{at} cannot be reached from open ground without going through the room behind it, a body stands {outside:F2} m up in front of it");
+                    if (!down) all.Add($"{at} does not lead to open ground, a body stands {outside:F2} m up in front of it");
                     path.Add((x, y, z));
                     if (!WalkTo(table, ref x, ref y, ref z, ix, iz, path)) all.Add($"{at} lets a body in only to {Math.Sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz)):F2} m from it");
                     else if (!WalkTo(table, ref x, ref y, ref z, ox, oz)) all.Add($"{at} does not let a body out again");
@@ -1795,11 +1803,10 @@ namespace Stabby.World
             return all.Count > 0 ? string.Join("; ", all) : null;
         }
 
-        static bool InRoom(StructureLayout l, float x, float y, float z)
+        static int RoomAt(StructureLayout l, float x, float y, float z)
         {
             Structures.ToRoom(l.RoomCos, l.RoomSin, x, z, out float rx, out float rz);
-            foreach (var m in l.Rooms) if (rx > m.X0 && rx < m.X1 && rz > m.Z0 && rz < m.Z1 && y > m.Y0 - 0.1f * (m.Y1 - m.Y0) && y < m.Y1) return true;
-            return false;
+            return l.Rooms.FindIndex(m => rx > m.X0 && rx < m.X1 && rz > m.Z0 && rz < m.Z1 && y > m.Y0 - 0.1f * (m.Y1 - m.Y0) && y < m.Y1);
         }
 
         public static string HeadRoomFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
