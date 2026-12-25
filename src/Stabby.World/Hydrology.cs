@@ -476,16 +476,12 @@ namespace Stabby.World
             for (int k = 0; k + 1 < count; k++)
             {
                 if (stage[k] - stage[k + 1] < step) continue;
-                int e = k + 1, big = k;
-                while (e + 1 < count && e - k < FallSpanCells && !joins.Contains(seg.Cells[at[e]]) && stage[e] - stage[e + 1] >= step)
-                {
-                    if (stage[e] - stage[e + 1] > stage[big] - stage[big + 1]) big = e;
-                    e++;
-                }
+                int e = k + 1;
+                while (e + 1 < count && e - k < FallSpanCells && !joins.Contains(seg.Cells[at[e]]) && stage[e] - stage[e + 1] >= step && stage[e] - stage[e + 1] <= stage[k] - stage[k + 1]) e++;
                 float drop = stage[k] - stage[e];
                 if (drop >= FallMinDrop)
                 {
-                    int u = at[big], v = at[big + 1];
+                    int u = at[k], v = at[k + 1];
                     float dx = seg.X[v] - seg.X[u], dz = seg.Y[v] - seg.Y[u], len = (float)Math.Sqrt(dx * dx + dz * dz);
                     if (len > 0) { dx /= len; dz /= len; } else { dx = 1; dz = 0; }
                     float lx = 0, lz = 0, t = FallLipT;
@@ -524,13 +520,13 @@ namespace Stabby.World
             return y;
         }
 
-        static RiverFall MakeFall(RiverSegment seg, int big, float lx, float lz, float lipY, float bx, float bz, float baseY, float dx, float dz)
+        static RiverFall MakeFall(RiverSegment seg, int k, float lx, float lz, float lipY, float bx, float bz, float baseY, float dx, float dz)
         {
-            float drop = lipY - baseY, q = seg.Discharge[big], w = seg.Width[big];
+            float drop = lipY - baseY, q = seg.Discharge[k], w = seg.Width[k];
             float pool = PlungePool(drop, q, w, 0.5f * SheetWidth(w), 0, float.MaxValue, out float centre);
             return new RiverFall
             {
-                K = big,
+                K = k,
                 LipX = lx, LipZ = lz, LipY = lipY,
                 BaseX = bx, BaseZ = bz, BaseY = baseY,
                 Width = w, DirX = dx, DirZ = dz,
