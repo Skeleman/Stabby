@@ -43,14 +43,14 @@ namespace Stabby.World
             for (int k = 0; k < Kinds; k++) Interlocked.Exchange(ref runs[k], 0);
         }
 
-        public const int TownTries = Kinds, TownSpots = Kinds + 1, RowDraws = Kinds + 2, TunnelTries = Kinds + 3, TrailMineTargets = Kinds + 4, BridgeTries = Kinds + 5, DungeonTries = Kinds + 6;
+        public const int TownTries = Kinds, TownSpots = Kinds + 1, RowDraws = Kinds + 2, TunnelTries = Kinds + 3, TrailMineTargets = Kinds + 4, BridgeTries = Kinds + 5, DungeonGridFull = Kinds + 6;
         public const int StreetRaster = Kinds + 7, StreetArrivals = Kinds + 8, StreetTries = Kinds + 9, QuarterStreets = Kinds + 10, TownQuarters = Kinds + 11, LimitKinds = 12;
         public const int TownScored = Kinds + 12, TownLaid = Kinds + 13, RoadSearches = Kinds + 14, RoadCells = Kinds + 15, MineHeads = Kinds + 16, MineSearches = Kinds + 17, DungeonDraws = Kinds + 18, DungeonRooms = Kinds + 19;
         public const int CaveEmits = Kinds + 20, CaveScanned = Kinds + 21, CaveKept = Kinds + 22, CaveTicks = Kinds + 23, FindEmits = Kinds + 24, FindScanned = Kinds + 25, FindKept = Kinds + 26, FindTicks = Kinds + 27;
         public const int CenoteEmits = Kinds + 28, CenoteScanned = Kinds + 29, CenoteKept = Kinds + 30, CenoteTicks = Kinds + 31, PlaceTicks = Kinds + 32, PackTicks = Kinds + 33, EdgeTicks = Kinds + 34;
         public const int EdgeBuilds = Kinds + 35, PlanWaitTicks = Kinds + 36, StairTicks = Kinds + 37, StepTicks = Kinds + 38, BridgeTicks = Kinds + 39, FootTicks = Kinds + 40, SiteWaitTicks = Kinds + 41, LongestTicks = Kinds + 42, BakeKinds = Kinds + 43;
 
-        public static readonly string[] BakeNames = { "town-tries", "town-spots", "row-draws", "tunnel-tries", "trail-mine-targets", "bridge-tries", "dungeon-tries", "street-raster", "street-arrivals", "street-tries", "quarter-streets", "town-quarters", "town-scored", "town-laid", "road-searches", "road-cells", "mine-heads", "mine-searches", "dungeon-draws", "dungeon-rooms", "cave-emits", "cave-scanned", "cave-kept", "cave-ticks", "find-emits", "find-scanned", "find-kept", "find-ticks", "cenote-emits", "cenote-scanned", "cenote-kept", "cenote-ticks", "place-ticks", "pack-ticks", "edge-works-ticks", "edge-works-builds", "plan-wait-ticks", "stair-plan-ticks", "step-plan-ticks", "bridge-plan-ticks", "foot-plan-ticks", "site-wait-ticks", "place-longest-ticks" };
+        public static readonly string[] BakeNames = { "town-tries", "town-spots", "row-draws", "tunnel-tries", "trail-mine-targets", "bridge-tries", "dungeon-grid-full", "street-raster", "street-arrivals", "street-tries", "quarter-streets", "town-quarters", "town-scored", "town-laid", "road-searches", "road-cells", "mine-heads", "mine-searches", "dungeon-draws", "dungeon-rooms", "cave-emits", "cave-scanned", "cave-kept", "cave-ticks", "find-emits", "find-scanned", "find-kept", "find-ticks", "cenote-emits", "cenote-scanned", "cenote-kept", "cenote-ticks", "place-ticks", "pack-ticks", "edge-works-ticks", "edge-works-builds", "plan-wait-ticks", "stair-plan-ticks", "step-plan-ticks", "bridge-plan-ticks", "foot-plan-ticks", "site-wait-ticks", "place-longest-ticks" };
 
         public abstract class Parts
         {

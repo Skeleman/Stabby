@@ -164,7 +164,6 @@ public class DungeonTests
     [Fact]
     public void DungeonLayoutsAreConnectedOverlapFreeAndDeterministic()
     {
-        int rooms = 0, most = 0;
         for (ulong k = 1; k <= 3000; k++)
         {
             ulong key = Rng.Mix(k * 0x9E3779B97F4A7C15UL);
@@ -174,12 +173,9 @@ public class DungeonTests
             Assert.Equal(a.Count, b.Count);
             for (int i = 0; i < a.Count; i++) Assert.True(a[i].Shape == b[i].Shape && a[i].X == b[i].X && a[i].Z == b[i].Z && a[i].Open == b[i].Open);
             int n = a.Count(p => p.Shape == ObjectPart.DungeonRoom);
-            Assert.InRange(n, 1, Structures.DungeonRoomsMax);
-            rooms += n;
-            most = Math.Max(most, n);
+            int target = Rng.Stream(key, "dungeon-layout").Range(Structures.DungeonRoomsMin, Structures.DungeonRoomsMax);
+            Assert.True(n == target, $"layout {k} drew {target} rooms and has {n}");
         }
-        Assert.True(rooms >= 3000 * 3, $"layouts average {rooms / 3000f:F1} rooms");
-        Assert.True(most >= Structures.DungeonRoomsMin);
     }
 
     [Fact]
