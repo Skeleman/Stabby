@@ -46,13 +46,15 @@ namespace Stabby.World
 
         public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN) => Run(w, key, caches, out detail, out live, out _, every, spawnX, spawnZ);
 
-        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, out ObjectField baked, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN)
+        public static GroundBake Run(GeneratedWorld w, ulong key, bool caches, out TerrainDetail detail, out ObjectField live, out ObjectField baked, int every = 1, float spawnX = float.NaN, float spawnZ = float.NaN, Func<TerrainDetail, Features.NaturalStage, TownPlan[]> towns = null)
         {
             GenerationOnly.Ran("GroundBake.Run");
             Fallbacks.Enter("bake/terrain detail");
             detail = new TerrainDetail(w);
             Fallbacks.Leave("bake/terrain detail");
-            var edits = Features.Place(w, detail, out var caves, out var discoveries, out var roads, out live);
+            var stage = Features.Natural(w, detail, Features.Rock(w, detail));
+            if (towns != null) stage.Towns = towns(detail, stage);
+            var edits = Features.Place(w, detail, stage, out var caves, out var discoveries, out var roads, out live);
             Fallbacks.Enter("bake/rock blocks and wall detail");
             detail.Arrays.RockBlocks = GeoFields.RockBlocks(w);
             detail.Arrays.Wall = WallDetail.Field(w, out _);

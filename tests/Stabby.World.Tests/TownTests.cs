@@ -555,6 +555,10 @@ public class TownTests
         Assert.NotEqual(same.Record(b), redrawn.Record(b));
         for (int k = 0; k < same.Blocks.Length; k++)
             if (k != b) Assert.True(same.Record(k).AsSpan().SequenceEqual(redrawn.Record(k)), $"a new draw in block {b} changed block {k}");
+        var built = ObjectField.StreetTown(p, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
+        field.Settle(built, town);
+        Assert.Equal((town.Buildings.Count, town.Padded, p.Points.Length / 2 - p.Streets), (built.Members.Count, built.Plots.Length, built.Lanes.Length / 4));
+        Assert.True(built.Members.All(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) < built.Radius) && town.Plots.All(u => u.Pad < 0 || built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) <= 0f), "the town plan lost a building or its pad");
     }
 
     static readonly int[] HeadingSeeds = { 16, 8, 4, 1 };

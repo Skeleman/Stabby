@@ -145,6 +145,43 @@ namespace Stabby.World
             plots.Pads = pads.ToArray();
         }
 
+        public static TownPlan StreetTown(TownStreetPlan p, ObjectLibrary lib, int town, int landmark)
+        {
+            var t = lib.Towns[town];
+            var lanes = new List<float>();
+            for (int k = 0; k < p.Streets; k++)
+                for (int i = p.StreetStart[k]; i + 1 < p.StreetStart[k + 1]; i++)
+                    for (int j = 0; j < 4; j++) lanes.Add(p.Points[2 * i + j]);
+            var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, PlazaM = 0.5f * t.LaneWidthM, Lanes = lanes.ToArray(), Edge = new float[TownPlan.Rays] };
+            for (int k = 0; k < TownPlan.Rays; k++)
+                for (float d = p.CellM; d < p.Side * p.CellM; d += p.CellM)
+                {
+                    plan.Ray(k, d, out float x, out float z);
+                    int c = p.CellAt(x, z);
+                    if (c >= 0 && p.Extent[c]) plan.Edge[k] = d;
+                }
+            for (int c = 0; c < p.Extent.Length; c++)
+            {
+                if (!p.Extent[c]) continue;
+                float dx = p.OriginX + (c % p.Side + 0.5f) * p.CellM - p.X, dz = p.OriginZ + (c / p.Side + 0.5f) * p.CellM - p.Z;
+                plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt(dx * dx + dz * dz) + p.CellM);
+            }
+            plan.WallM = plan.Radius;
+            return plan;
+        }
+
+        public void Settle(TownPlan plan, TownPlotPlan plots)
+        {
+            plan.Members.AddRange(plots.Buildings);
+            plan.Plots = new FeatureEdit[plots.Pads.Length / 2];
+            for (int k = 0; k < plan.Plots.Length; k++) plan.Plots[k] = plots.Pads[2 * k];
+            plan.People = TownPeople(plan.Landmark, plan.X, plan.Z);
+            SiteQuality(plan.X, plan.Z, 0, out plan.Resource, out plan.MineX, out plan.MineZ);
+            StyleTown(plan);
+            RankPeoples(new List<TownPlan> { plan });
+            TownAnchors.Assign(plan, lib);
+        }
+
         public float LeastFrontage(TownDef t)
         {
             float least = float.MaxValue;
