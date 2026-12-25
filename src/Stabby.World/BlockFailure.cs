@@ -399,7 +399,7 @@ namespace Stabby.World
             front[b] = iF;
             if (top < MinDropM) return;
             fetch *= Math.Max(Firm(iB), Grid.Smoothstep(BeachM, 2 * BeachM, h[iB]));
-            Notch[b] += c.TimeStepYears * c.WaveCut * fetch * (WrapLo + (WrapHi - WrapLo) * Grid.Smoothstep(0, 1, (float)wet / rim)) * RockMass.Erodible(rock.Hardness(iB, WaterlineM));
+            Notch[b] += c.YearsOf(step) * c.WaveCut * fetch * (WrapLo + (WrapHi - WrapLo) * Grid.Smoothstep(0, 1, (float)wet / rim)) * RockMass.Erodible(rock.Hardness(iB, WaterlineM));
             float width = Math.Max(MinWidthM, (float)Math.Sqrt(left) * c.CellMeters), strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
             if (Notch[b] <= c.BlockHold * width * strength) return;
             mx /= left; my /= left;
@@ -581,7 +581,7 @@ namespace Stabby.World
             if (first)
             {
                 float open = Math.Min(1f, soft / SoftFaceM);
-                cut[b] = soft <= 0 ? 0 : cut[b] + c.TimeStepYears * open * c.WeatherCut + (sea[iF] ? 0 : c.UndercutRate * open * power[iF]);
+                cut[b] = soft <= 0 ? 0 : cut[b] + c.YearsOf(step) * open * c.WeatherCut + (sea[iF] ? 0 : c.UndercutRate * open * power[iF]);
             }
             float free = 0, hold = 0;
             if (sides > 0)
@@ -674,7 +674,7 @@ namespace Stabby.World
                 float m = (Grid.DX[d] * ox + Grid.DY[d] * oy) / Grid.Dist[d];
                 if (m > best) { best = m; dir = d; }
             }
-            Falls.Add(new Fall { Cell = at, VolumeM3 = fell[b] - held - left, BoulderM3 = held, SourceY = h[cells[a]], Rock = rock.KindAt(cells[a], h[cells[a]]), Direction = (byte)dir, Age = (ushort)(c.ErosionSteps - 1 - step) });
+            Falls.Add(new Fall { Cell = at, VolumeM3 = fell[b] - held - left, BoulderM3 = held, SourceY = h[cells[a]], Rock = rock.KindAt(cells[a], h[cells[a]]), Direction = (byte)dir, Age = (ushort)(c.StepCount - 1 - step) });
             HeldM3 += held;
             raised.Add(peak);
             return left;
