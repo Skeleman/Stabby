@@ -15,22 +15,29 @@ namespace Stabby.World
     public sealed class Blocks
     {
         public const float SpacingM = 100f; public const float ParentScale = 4f, CoarsestCellM = 30f, WarpShare = 0.3f, WarpWave = 0.8f, PlaceWaveM = 1700f, TurnWaveM = 2600f;
+        public const float SlabM = 32f, SlabApartM = 22f, ZoneWaveM = 420f;
         public const float PresentLo = 0.4f, PresentHi = 0.95f, StretchMax = 2.1f, WeightLo = 0.6f, WeightHi = 1.8f;
         static readonly float[] KindPresent = { 0.55f, 0.9f, 0.8f, 1.15f, 1.2f, 1f };
-        readonly uint seed, warpX, warpY, place, turnX, turnY;
+        const int SlabLevel = 2;
+        readonly uint seed, slabs, zone, warpX, warpY, place, turnX, turnY;
         readonly float mapM, fineCm;
-        readonly int[] side = new int[2];
-        readonly float[][] px = new float[2][], py = new float[2][], ux = new float[2][], uy = new float[2][], stretch = new float[2][], weight = new float[2][];
+        readonly int[] side = new int[3], owner;
+        readonly float[][] px = new float[3][], py = new float[3][], ux = new float[3][], uy = new float[3][], stretch = new float[3][], weight = new float[3][];
 
         public Blocks(ulong worldSeed, float mapMeters, float fineCellM, List<RockBody> bodies)
         {
             var r = Rng.Stream(worldSeed, "rock-blocks");
             seed = r.NextU32(); warpX = r.NextU32(); warpY = r.NextU32(); place = r.NextU32(); turnX = r.NextU32(); turnY = r.NextU32();
+            var cracks = Rng.Stream(worldSeed, "rock-slabs");
+            slabs = cracks.NextU32(); zone = cracks.NextU32();
             mapM = mapMeters; fineCm = fineCellM;
-            for (int level = 0; level < 2; level++) Sites(level, bodies);
+            for (int level = 0; level < 3; level++) Sites(level, bodies);
+            Thin();
+            owner = new int[SlabCount];
+            Workers.For(0, owner.Length, k => owner[k] = Nearest(0, px[SlabLevel][k], py[SlabLevel][k]));
         }
 
-        static float Spacing(int level) => level == 0 ? SpacingM : SpacingM * ParentScale;
+        static float Spacing(int level) => level == 0 ? SpacingM : level == SlabLevel ? SlabM : SpacingM * ParentScale;
 
         void Sites(int level, List<RockBody> bodies)
         {
@@ -44,7 +51,7 @@ namespace Stabby.World
                 for (int ix = 0; ix < m; ix++)
                 {
                     int k = iy * m + ix;
-                    var r = new Rng(Rng.Mix(((ulong)seed << 32) ^ (ulong)(uint)k ^ ((ulong)level << 62)));
+                    var r = new Rng(Rng.Mix(((ulong)(level == SlabLevel ? slabs : seed) << 32) ^ (ulong)(uint)k ^ ((ulong)level << 62)));
                     float a = (ix - 2 + r.NextFloat()) * s, b = (iy - 2 + r.NextFloat()) * s;
                     var body = Strongest(bodies, a / fineCm, b / fineCm);
                     uint own = body == null ? 0u : body.Seed;
@@ -57,6 +64,23 @@ namespace Stabby.World
                     st[k] = r.Range(1f, StretchMax);
                 }
             });
+        }
+
+        void Thin()
+        {
+            int m = side[SlabLevel];
+            float[] x = px[SlabLevel], y = py[SlabLevel], own = weight[SlabLevel], kept = (float[])own.Clone();
+            Workers.For(0, m * m, k =>
+            {
+                for (int iy = Math.Max(0, k / m - 1); iy <= Math.Min(m - 1, k / m + 1); iy++)
+                    for (int ix = Math.Max(0, k % m - 1); ix <= Math.Min(m - 1, k % m + 1); ix++)
+                    {
+                        int j = iy * m + ix;
+                        float dx = x[j] - x[k], dy = y[j] - y[k];
+                        if (own[j] > own[k] && dx * dx + dy * dy < SlabApartM * SlabApartM) kept[k] = 0;
+                    }
+            });
+            weight[SlabLevel] = kept;
         }
 
         static RockBody Strongest(List<RockBody> bodies, float x, float y)
@@ -91,16 +115,23 @@ namespace Stabby.World
             return best;
         }
 
-        public int At(float xm, float ym) => Nearest(0, xm, ym);
+        public int Slab(float xm, float ym) => Nearest(SlabLevel, xm, ym);
+
+        public int Block(int slab) => owner[slab];
+
+        public int At(float xm, float ym) => owner[Slab(xm, ym)];
+
+        public int SlabCount => side[SlabLevel] * side[SlabLevel];
 
         public int Parent(int block) => Nearest(1, px[0][block], py[0][block]);
 
         public int Count(bool parents) => side[parents ? 1 : 0] * side[parents ? 1 : 0];
 
-        public float Hard(int block)
+        public float Hard(int slab)
         {
-            float own = Noise.Hash(seed, block, 11) * (2f / uint.MaxValue) - 1, group = Noise.Hash(seed, Parent(block), 12) * (2f / uint.MaxValue) - 1;
-            return 0.55f * own + 0.45f * group;
+            float own = Noise.Hash(slabs, slab, 11) * (2f / uint.MaxValue) - 1, group = Noise.Hash(seed, owner[slab], 11) * (2f / uint.MaxValue) - 1;
+            float broad = Noise.Fbm(zone, px[SlabLevel][slab] / ZoneWaveM, py[SlabLevel][slab] / ZoneWaveM, 3);
+            return Math.Max(-1f, Math.Min(1f, 0.35f * own + 0.3f * group + 1.2f * broad));
         }
 
         public float Draw(int block, int step, int use) => Noise.Hash(seed ^ (uint)use * 0x9E3779B1u, block, step) * (1f / uint.MaxValue);

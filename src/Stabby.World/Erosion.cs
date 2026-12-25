@@ -384,6 +384,7 @@ namespace Stabby.World
             float stream = BlockFailure.StreamM2 * c.ErosionRainMm / 1000;
             float rate = c.PlateUplift ? c.PlateUpliftRate : c.MaxUplift;
             var scratch = new DrainageScratch(n);
+            var fallen = new DrainageScratch(n);
             var src = new float[n * n];
             var power = new float[n * n];
             var flux = new float[n * n];
@@ -486,7 +487,10 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Falls, h, sea, flux);
                 if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? sed : null, dt);
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
-                Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
+                var paths = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, fallen), sea, n, c.CellMeters, fallen.Recv);
+                var order = Drainage.Stack(paths, n, fallen);
+                var water = Drainage.Accumulate(order, paths, runoff, fallen.Acc);
+                Breach(c, order, paths, sea, open, h, flux, rec ? sed : null, water, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 Sediment.Transport(c, dt, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger, rec ? drift : null);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
@@ -495,7 +499,7 @@ namespace Stabby.World
                 double crept = Diffuse(c, dt, face, diffuse, hard, h, sea, src);
                 ledger?.Note(ErosionLedger.Diffuse, h, sea, flux);
                 ledger?.Out(ErosionLedger.Diffuse, true, crept);
-                double dropped = Breach(c, stack, recv, sea, open, h, null, null, q, BreachM2 * c.ErosionRainMm / 1000);
+                double dropped = Breach(c, order, paths, sea, open, h, null, null, water, BreachM2 * c.ErosionRainMm / 1000);
                 ledger?.Drop(ErosionLedger.Breach, dropped);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 if (rec)
@@ -547,10 +551,10 @@ namespace Stabby.World
             if (sed != null)
             {
                 Array.Copy(h, open, h.Length);
-                var down = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, scratch), sea, n, c.CellMeters, scratch.Recv);
-                var order = Drainage.Stack(down, n, scratch);
                 blocks.Edges(h, s, sed, drift);
                 ledger?.Note(ErosionLedger.Edges, h, sea, flux);
+                var down = Drainage.Receivers(Drainage.Fill(h, sea, n, 1e-3f, scratch), sea, n, c.CellMeters, scratch.Recv);
+                var order = Drainage.Stack(down, n, scratch);
                 double breached = Breach(c, order, down, sea, open, h, null, null, open, float.MinValue);
                 ledger?.Drop(ErosionLedger.Breach, breached);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);

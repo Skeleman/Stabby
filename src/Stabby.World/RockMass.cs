@@ -75,7 +75,7 @@ namespace Stabby.World
         public const float ShoreStockLo = 0.4f, ShoreStockHi = 0.7f, StockRagged = 0.6f, DikeRagged = 0.7f, SheetRagged = 0.7f, BasinRagged = 0.8f;
         public const float DomeTopLoM = 400f, DomeTopHiM = 1300f, DomeSpanLoM = 150f, DomeSpanHiM = 700f, DomeRoughM = 200f, FlarePerKm = 0.6f, FlareMax = 1.6f;
         public const float DipMax = 1.2f, DipBaseLoM = 200f, DipBaseHiM = 900f, ShiftMaxM = 500f;
-        public const float JointContrast = 0.18f;
+        public const float JointContrast = 0.18f, BrokenLoss = 0.3f;
         public const float StocksPerAge = 3f, AgeStrength = 0.4f, CoreShare = 0.25f, DikesNearHotspot = 4f, DikeChance = 0.6f, DikeReachM = 9000f, SwarmReach = 1.2f;
         public const int SwarmMin = 2, SwarmMax = 6;
         public const int MaxBodies = 512;
@@ -89,7 +89,7 @@ namespace Stabby.World
         readonly float fineCm;
         public readonly Geology Geology;
         readonly float[] joint;
-        readonly int[] block;
+        readonly int[] slab;
         public readonly Blocks Blocks;
         readonly List<RockBody> bodies;
         readonly float[] off;
@@ -240,17 +240,17 @@ namespace Stabby.World
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
             Blocks = shared ?? new Blocks(grid.Seed, n * grid.CellMeters, fineCm, list);
-            var own = new float[Blocks.Count(false)];
+            var own = new float[Blocks.SlabCount];
             Workers.For(0, own.Length, k => own[k] = Blocks.Hard(k));
             joint = new float[n * n];
-            block = new int[n * n];
+            slab = new int[n * n];
             Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    block[i] = Blocks.At((x * f + half + 0.5f) * fineCm, (y * f + half + 0.5f) * fineCm);
-                    joint[i] = own[block[i]];
+                    slab[i] = Blocks.Slab((x * f + half + 0.5f) * fineCm, (y * f + half + 0.5f) * fineCm);
+                    joint[i] = own[slab[i]];
                 }
             });
             var rg = Rng.Stream(grid.Seed, "rock-noise");
@@ -522,7 +522,9 @@ namespace Stabby.World
             return hard + (PartingHardness - hard) * Partings.Weak(partings, (i % n * f + half) * fineCm, (i / n * f + half) * fineCm, layer, share);
         }
 
-        public int Block(int i) => block[i];
+        public int Block(int i) => Blocks.Block(slab[i]);
+
+        public int Slab(int i) => slab[i];
 
         public byte KindAt(int i, float h)
         {
@@ -539,7 +541,7 @@ namespace Stabby.World
 
         public float Bulk(int i, float h) => Jointed(i, Massive(i, h, false));
 
-        float Jointed(int i, float hard) => Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard)));
+        float Jointed(int i, float hard) => Math.Min(1, Math.Max(0, hard + JointContrast * joint[i] * 4 * hard * (1 - hard) + BrokenLoss * Math.Min(0, joint[i]) * hard));
 
         float Massive(int i, float h, bool parted)
         {

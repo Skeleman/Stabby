@@ -58,6 +58,7 @@ namespace Stabby.World
             cells = new int[start[count]];
             var at = (int[])start.Clone();
             for (int i = 0; i < n * n; i++) if (!sea[i]) cells[at[label[i]]++] = i;
+            if (up == null) Workers.For(0, count, b => Array.Sort(cells, start[b], start[b + 1] - start[b], new BySlab { Rock = rock }));
             cut = new float[count]; fell = new float[count]; under = new float[count];
             foot = new int[count];
             Array.Fill(foot, -1);
@@ -66,6 +67,19 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++) dry[i] = !sea[i];
             inland = WorldSketch.CoastDistance(n, dry);
         }
+
+        sealed class BySlab : IComparer<int>
+        {
+            public RockMass Rock;
+
+            public int Compare(int a, int b)
+            {
+                int d = Rock.Slab(a).CompareTo(Rock.Slab(b));
+                return d != 0 ? d : a.CompareTo(b);
+            }
+        }
+
+        int Slab(int i) => up == null ? rock.Slab(i) : label[i];
 
         public void Enter(bool[] gone, float[] notch, float[] h)
         {
@@ -105,7 +119,7 @@ namespace Stabby.World
                     for (int dy = -1; dy <= 1; dy++)
                         for (int dx = -1; dx <= 1; dx++)
                         {
-                            int j = i + dy * n + dx, l = Wet(j) ? -1 : label[j], k = 0;
+                            int j = i + dy * n + dx, l = Wet(j) ? -1 : Slab(j), k = 0;
                             float v = Level(from, j);
                             lo = Math.Min(lo, v); hi = Math.Max(hi, v);
                             while (k < kinds && lab[k] != l) k++;
@@ -119,11 +133,11 @@ namespace Stabby.World
                         for (int a = 0; a < EdgeSplit; a++)
                         {
                             float u = 0.5f + spread * ((a + 0.5f) / EdgeSplit - 0.5f), v = 0.5f + spread * ((b + 0.5f) / EdgeSplit - 0.5f);
-                            int l = rock.Blocks.At((x + u) * c.CellMeters, (y + v) * c.CellMeters), k = 0;
-                            if (up != null) l = up[l];
+                            int l = rock.Blocks.Slab((x + u) * c.CellMeters, (y + v) * c.CellMeters), k = 0, own = rock.Blocks.Block(l);
+                            if (up != null) l = own = up[own];
                             bool cut = false;
                             for (int dy = -1; dy <= 1 && !cut; dy++)
-                                for (int dx = -1; dx <= 1 && !cut; dx++) cut = Wet(i + dy * n + dx) && label[i + dy * n + dx] == l;
+                                for (int dx = -1; dx <= 1 && !cut; dx++) cut = Wet(i + dy * n + dx) && label[i + dy * n + dx] == own;
                             float part = 1;
                             if (cut && line >= 0) part = line;
                             else if (cut)
@@ -141,7 +155,7 @@ namespace Stabby.World
                             while (k < kinds && lab[k] != l) k++;
                             if (k == kinds) { k = 0; while (k < kinds && lab[k] != -1) k++; }
                             if (k < kinds && lab[k] != -1) dry++;
-                            total += part * (k == kinds || l == label[i] && !Wet(i) ? from[i] : sum[k] / num[k]);
+                            total += part * (k == kinds || l == Slab(i) && !Wet(i) ? from[i] : sum[k] / num[k]);
                         }
                     total /= EdgeSplit * EdgeSplit;
                     if (foot) { if (total > RockShoreM) raise[i] = total; }
@@ -492,7 +506,7 @@ namespace Stabby.World
             return sand - fill;
         }
 
-        [ThreadStatic] static float[] Rim;
+        [ThreadStatic] static float[] Sides;
 
         float Level(float[] h, int i) => sea[i] ? 0 : h[i];
 
@@ -540,13 +554,17 @@ namespace Stabby.World
         {
             Workers.For(0, count, b =>
             {
-                int a = start[b], e = start[b + 1];
-                float sum = 0;
-                if (a == e || sea[cells[a]]) return;
-                for (int k = a; k < e; k++) sum += hard[cells[k]];
-                sum /= Math.Max(1, e - a);
+                int e = start[b + 1];
+                if (start[b] == e || sea[cells[start[b]]]) return;
                 float f = Faced(b, h);
-                for (int k = a; k < e; k++) hard[cells[k]] += (sum - hard[cells[k]]) * f;
+                for (int k = start[b]; k < e;)
+                {
+                    int from = k, own = Slab(cells[k]);
+                    float sum = 0;
+                    for (; k < e && Slab(cells[k]) == own; k++) sum += hard[cells[k]];
+                    sum /= k - from;
+                    for (int m = from; m < k; m++) hard[cells[m]] += (sum - hard[cells[m]]) * f;
+                }
             });
         }
 
@@ -589,14 +607,63 @@ namespace Stabby.World
         {
             int a = start[b], e = start[b + 1];
             if (a == e || sea[cells[a]]) return 0;
-            float top = float.MinValue, low = float.MaxValue;
-            int iT = -1, iF = -1, sides = 0;
-            float[] rim = Rim ?? (Rim = new float[256]);
-            if (rim.Length < 4 * (e - a)) rim = Rim = new float[4 * (e - a)];
+            var all = Rim(b, a, e, h, src);
+            if (all.Top - all.Low < MinDropM) { cut[b] = 0; return 0; }
+            var beds = Column(all);
+            float strength = Strength(all.Peak), width = Width(a, e);
+            if (beds.State == 0) cut[b] = 0;
+            else if (first)
+            {
+                float open = Math.Min(1f, beds.Soft / SoftFaceM);
+                cut[b] = beds.Soft <= 0 ? 0 : cut[b] + c.YearsOf(step) * open * c.WeatherCut + (sea[all.Foot] ? 0 : c.UndercutRate * open * power[all.Foot]);
+            }
+            bool whole = beds.Cap > beds.Seat && cut[b] > c.BlockHold * width * strength;
+            var order = Order ?? (Order = new List<(float Key, int From, int To)>());
+            order.Clear();
+            for (int k = a; k < e;)
+            {
+                int from = k, own = Slab(cells[k]);
+                float mx = 0, my = 0;
+                for (; k < e && Slab(cells[k]) == own; k++) { mx += cells[k] % n - all.Foot % n; my += cells[k] / n - all.Foot / n; }
+                order.Add(((mx * mx + my * my) / ((k - from) * (k - from)), from, k));
+            }
+            order.Sort();
+            float volume = 0, deep = 0;
+            foreach (var (_, from, to) in order) volume += Break(b, from, to, h, src, step, whole ? beds.Seat : float.MaxValue, whole ? beds.Next : 0, sed, ref deep);
+            if (volume > 0) { foot[b] = all.Foot; under[b] = Math.Min(deep, all.Top - all.Low); }
+            if (whole) cut[b] = 0;
+            return volume * c.CellMeters * c.CellMeters + Slices(b, h, src, strength, rock.Blocks.Draw(b, step, 2), deep, sed);
+        }
+
+        struct Face
+        {
+            public float Top, Low, Hold;
+            public int Peak, Foot;
+        }
+
+        struct Beds
+        {
+            public float Need, Cap, Seat, Next, Soft;
+            public int State;
+        }
+
+        [ThreadStatic] static List<(float Key, int From, int To)> Order;
+
+        float Strength(int i) => StandLo + (StandHi - StandLo) * Math.Max(0f, Math.Min(1f, 0.5f + 0.5f * rock.Jointing(i)));
+
+        float Width(int a, int e) => Math.Max(MinWidthM, (float)Math.Sqrt(e - a) * c.CellMeters);
+
+        Face Rim(int b, int a, int e, float[] h, float[] src)
+        {
+            var f = new Face { Top = float.MinValue, Low = float.MaxValue, Peak = -1, Foot = -1 };
+            var rim = Sides ?? (Sides = new float[256]);
+            if (rim.Length < 4 * (e - a)) rim = Sides = new float[4 * (e - a)];
+            int sides = 0, own = Slab(cells[a]);
+            bool slab = own == Slab(cells[e - 1]);
             for (int k = a; k < e; k++)
             {
                 int i = cells[k], x = i % n, y = i / n;
-                if (src[i] > top) { top = src[i]; iT = i; }
+                if (h[i] > f.Top) { f.Top = h[i]; f.Peak = i; }
                 for (int d = -1; d < 8; d++)
                 {
                     int j = i;
@@ -605,79 +672,115 @@ namespace Stabby.World
                         int x1 = x + Grid.DX[d], y1 = y + Grid.DY[d];
                         if (x1 < 0 || y1 < 0 || x1 >= n || y1 >= n) continue;
                         j = y1 * n + x1;
-                        if (label[j] == b && !sea[j]) continue;
+                        if (label[j] == b && !sea[j] && (!slab || Slab(j) == own)) continue;
                     }
-                    float v = Level(src, j);
-                    if (d >= 0 && (Grid.DX[d] == 0 || Grid.DY[d] == 0)) rim[sides++] = v;
-                    if (v < low) { low = v; iF = j; }
+                    float v = Level(label[j] == b ? h : src, j);
+                    if (d >= 0 && (d & 1) == 0) rim[sides++] = v;
+                    if (v < f.Low) { f.Low = v; f.Foot = j; }
                 }
             }
-            float drop = top - low;
-            if (drop < MinDropM) { cut[b] = 0; return 0; }
+            Array.Sort(rim, 0, sides);
+            f.Hold = sides > 0 ? rim[Math.Min(sides - 1, (int)(TopShare * sides))] : f.Top;
+            return f;
+        }
+
+        Beds Column(in Face f)
+        {
+            float drop = f.Top - f.Low;
             int steps = Math.Min(ScanMax, Math.Max(2, (int)(drop / ScanM)));
-            float dz = drop / steps, need = 0, cap = top, seat = low, next = low, soft = 0, steep = slope[iT];
-            int state = 0;
+            float dz = drop / steps;
+            var s = new Beds { Cap = f.Top, Seat = f.Low, Next = f.Low };
             for (int k = 0; k < steps; k++)
             {
-                float z = top - (k + 0.5f) * dz, hard = rock.Hardness(iT, z);
+                float z = f.Top - (k + 0.5f) * dz, hard = rock.Hardness(f.Peak, z);
                 bool firm = RockMass.Hold(c, hard) >= c.StandHold;
-                need += dz / (steep * RockMass.SlopeFactor(c, hard));
-                if (state == 0 && firm) { state = 1; cap = z + 0.5f * dz; }
-                else if (state == 1 && !firm) { state = 2; seat = z + 0.5f * dz; }
-                else if (state == 2 && firm) { state = 3; next = z + 0.5f * dz; }
-                if (state == 2) soft += RockMass.Erodible(hard) * dz;
+                s.Need += dz / (slope[f.Peak] * RockMass.SlopeFactor(c, hard));
+                if (s.State == 0 && firm) { s.State = 1; s.Cap = z + 0.5f * dz; }
+                else if (s.State == 1 && !firm) { s.State = 2; s.Seat = z + 0.5f * dz; }
+                else if (s.State == 2 && firm) { s.State = 3; s.Next = z + 0.5f * dz; }
+                if (s.State == 2) s.Soft += RockMass.Erodible(hard) * dz;
             }
-            float strength = StandLo + (StandHi - StandLo) * rock.Blocks.Draw(b, 0, 1);
-            if (state == 0) { cut[b] = 0; return Slices(b, h, src, strength, rock.Blocks.Draw(b, step, 2), 0, sed); }
-            float width = Math.Max(MinWidthM, (float)Math.Sqrt(e - a) * c.CellMeters);
-            if (first)
-            {
-                float open = Math.Min(1f, soft / SoftFaceM);
-                cut[b] = soft <= 0 ? 0 : cut[b] + c.YearsOf(step) * open * c.WeatherCut + (sea[iF] ? 0 : c.UndercutRate * open * power[iF]);
-            }
-            float free = 0, hold = 0;
-            if (sides > 0)
-            {
-                Array.Sort(rim, 0, sides);
-                hold = rim[Math.Min(sides - 1, (int)(TopShare * sides))];
-                free = top - hold;
-            }
+            return s;
+        }
+
+        float Break(int b, int a, int e, float[] h, float[] src, int step, float seat, float next, Sediment sed, ref float deep)
+        {
+            var f = Rim(b, a, e, h, src);
+            float drop = f.Top - f.Low;
+            if (drop < MinDropM) return 0;
+            var beds = Column(f);
+            if (beds.State == 0) return 0;
+            float strength = Strength(f.Peak), width = Width(a, e), free = f.Top - f.Hold;
             int above = 0;
-            for (int k = a; k < e; k++) if (src[cells[k]] > hold) above++;
-            float bare = (float)Math.Sqrt(Math.Max(1, above)) * c.CellMeters;
-            bool lone = free > TopSlender * bare * strength;
-            bool tall = need > width * strength || drop > c.MassRockSlope * steep * width * strength, loose = cut[b] > c.BlockHold * width * strength;
-            if (!tall && !loose && !lone) return Slices(b, h, src, strength, rock.Blocks.Draw(b, step, 2), 0, sed);
-            float ledge, grade, pick = rock.Blocks.Draw(b, step, 2), tilt = rock.Blocks.Draw(b, step, 3);
-            if (lone) { ledge = hold + 0.35f * pick * free; grade = BedGrade * tilt; }
-            else if (loose && cap - seat > 0) { ledge = seat - SeatLoss * (0.3f + pick) * (seat - (state == 3 ? next : low)); grade = BedGrade * tilt; }
-            else { ledge = low; grade = c.MassRockSlope * (JointLo + (JointHi - JointLo) * tilt); }
+            for (int k = a; k < e; k++) if (h[cells[k]] > f.Hold) above++;
+            bool lone = free > TopSlender * (float)Math.Sqrt(Math.Max(1, above)) * c.CellMeters * strength;
+            bool tall = beds.Need > width * strength || drop > c.MassRockSlope * slope[f.Peak] * width * strength;
+            if (!tall && !lone && f.Top <= seat) return 0;
+            int own = Slab(cells[a]);
+            float ledge, grade, pick = rock.Blocks.Draw(own, step, 2), tilt = rock.Blocks.Draw(own, step, 3);
+            if (lone) { ledge = f.Hold + 0.35f * pick * free; grade = BedGrade * tilt; }
+            else if (f.Top > seat) { ledge = seat - SeatLoss * (0.3f + pick) * (seat - next); grade = BedGrade * tilt; }
+            else { ledge = f.Low; grade = c.MassRockSlope * (JointLo + (JointHi - JointLo) * tilt); }
             float mx = 0, my = 0;
             for (int k = a; k < e; k++) { mx += cells[k] % n; my += cells[k] / n; }
-            float fx = iF % n, fy = iF / n, ux = mx / (e - a) - fx, uy = my / (e - a) - fy, ul = (float)Math.Sqrt(ux * ux + uy * uy);
+            float fx = f.Foot % n, fy = f.Foot / n, ux = mx / (e - a) - fx, uy = my / (e - a) - fy, ul = (float)Math.Sqrt(ux * ux + uy * uy);
             if (ul < 1e-3f) { ux = 1; uy = 0; ul = 1; }
             ux *= c.CellMeters / ul; uy *= c.CellMeters / ul;
+            var aim = Aims(e - a);
+            for (int k = a; k < e; k++)
+            {
+                float along = Math.Max(0, (cells[k] % n - fx) * ux + (cells[k] / n - fy) * uy);
+                aim[k - a] = Math.Max(f.Low + Erosion.MinLandHeight, ledge + grade * along);
+            }
+            float volume = Drop(b, a, e, h, src, aim, sed);
+            if (volume > 0) deep = Math.Max(deep, f.Top - ledge);
+            return volume;
+        }
+
+        [ThreadStatic] static float[] Aim;
+
+        static float[] Aims(int count) => Aim == null || Aim.Length < 2 * count ? Aim = new float[Math.Max(256, 2 * count)] : Aim;
+
+        float Drop(int b, int a, int e, float[] h, float[] src, float[] aim, Sediment sed)
+        {
+            int count = e - a;
+            for (int k = a; k < e; k++) aim[count + k - a] = h[cells[k]];
+            for (bool more = true; more;)
+            {
+                more = false;
+                for (int k = a; k < e; k++)
+                {
+                    int i = cells[k], x = i % n, y = i / n;
+                    if (aim[k - a] >= h[i]) continue;
+                    float low = float.MaxValue;
+                    for (int d = 0; d < 8; d++)
+                    {
+                        int x1 = x + Grid.DX[d], y1 = y + Grid.DY[d], j = y1 * n + x1;
+                        if (x1 >= 0 && y1 >= 0 && x1 < n && y1 < n) low = Math.Min(low, Level(label[j] == b ? h : src, j));
+                    }
+                    float to = Math.Max(low, aim[k - a]);
+                    if (to >= h[i]) continue;
+                    h[i] = to;
+                    more = true;
+                }
+            }
             float volume = 0;
             for (int k = a; k < e; k++)
             {
-                int i = cells[k];
-                float along = Math.Max(0, (i % n - fx) * ux + (i / n - fy) * uy);
-                float to = Math.Max(low + Erosion.MinLandHeight, ledge + grade * along);
-                if (h[i] <= to) continue;
-                volume += h[i] - to;
-                sed?.Strip(i, h[i] - to);
-                h[i] = to;
+                float gone = aim[count + k - a] - h[cells[k]];
+                if (gone <= 0) continue;
+                volume += gone;
+                sed?.Strip(cells[k], gone);
             }
-            cut[b] = 0;
-            foot[b] = iF;
-            under[b] = Math.Max(0, top - ledge);
-            return volume * c.CellMeters * c.CellMeters + Slices(b, h, src, strength, pick, under[b], sed);
+            return volume;
         }
 
         float Slices(int b, float[] h, float[] src, float strength, float pick, float most, Sediment sed)
         {
-            float volume = 0;
-            for (int k = start[b]; k < start[b + 1]; k++)
+            int from = start[b], edge = start[b + 1];
+            var aim = Aims(edge - from);
+            bool any = false;
+            for (int k = from; k < edge; k++)
             {
                 int i = cells[k], x = i % n, y = i / n, at = -1;
                 float to = src[i];
@@ -696,18 +799,16 @@ namespace Stabby.World
                             at = hl < hr ? l : r;
                         }
                 }
-                to = Math.Max(to, Erosion.MinLandHeight);
-                float gone = h[i] - to;
+                float gone = h[i] - Math.Max(to, Erosion.MinLandHeight);
+                aim[k - from] = at < 0 || gone <= 0 ? h[i] : h[i] - gone;
                 if (at < 0 || gone <= 0) continue;
-                volume += gone;
-                sed?.Strip(i, gone);
-                h[i] = to;
+                any = true;
                 if (gone <= most) continue;
                 most = gone;
                 foot[b] = at;
                 under[b] = gone;
             }
-            return volume * c.CellMeters * c.CellMeters;
+            return any ? Drop(b, from, edge, h, src, aim, sed) * c.CellMeters * c.CellMeters : 0;
         }
 
         float Pour(int b, float[] h, int step, Sediment sed)
