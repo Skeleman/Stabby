@@ -691,7 +691,9 @@ namespace Stabby.World
             return Base(c, gx - sx * inv, gz - sz * inv);
         }
 
-        public static float Sample<T>(T c, float x, float z) where T : struct, INearCells
+        public static float Fill<T>(T c, float x, float z) where T : struct, INearCells => Sample(c, x, z) - Sample(c, x, z, false);
+
+        public static float Sample<T>(T c, float x, float z, bool banks = true) where T : struct, INearCells
         {
             int n = c.N;
             float cm = c.CellMeters, gx = x / cm, gz = z / cm;
@@ -735,7 +737,7 @@ namespace Stabby.World
 
             float raised = h, sea = Grid.Smoothstep(0.75f, 1, Lerp2(SeaWeight(c.Height(i00)), SeaWeight(c.Height(i10)), SeaWeight(c.Height(i01)), SeaWeight(c.Height(i11)), tx, tz));
             float shore = LakeNear(c, i00, i10, i01, i11, tx, tz, out float lake);
-            for (int k = s0; k < s1; k++)
+            for (int k = s0; banks && k < s1; k++)
             {
                 if (!mask.Has(k - s0)) continue;
                 var q = c.Piece(c.PieceAt(k));
@@ -924,31 +926,25 @@ namespace Stabby.World
 
         static float Carve<T>(T c, int s0, int s1, float x, float z, float h, float f) where T : struct, INearCells
         {
-            float g = Below(c, s0, s1, x, z, f), cut = 0;
-            if (g <= 0) return h;
+            float cut = 0;
             for (int k = s0; k < s1; k++)
             {
                 var q = c.Piece(c.PieceAt(k));
                 if (q.Fr > 0 || (q.Ux == 0 && q.Uz == 0)) continue;
+                float g = Below(q, x, z, f);
+                if (g <= 0) continue;
                 Project(q, x, z, out float d, out float t);
                 float w = q.Wa + (q.Wb - q.Wa) * t, e = Math.Max(0, d - w);
                 if (e >= f) continue;
-                cut = Math.Max(cut, (1 - Grid.Smoothstep(0.5f * f, f, e)) * Math.Max(0, h - (q.Sa + (q.Sb - q.Sa) * t) - Rise(w) - FallOutletSlope * e));
+                cut = Math.Max(cut, g * ((1 - Grid.Smoothstep(0.5f * f, f, e)) * Math.Max(0, h - (q.Sa + (q.Sb - q.Sa) * t) - Rise(w) - FallOutletSlope * e)));
             }
-            return h - g * cut;
+            return h - cut;
         }
 
-        static float Below<T>(T c, int s0, int s1, float x, float z, float f) where T : struct, INearCells
+        static float Below(RiverPiece q, float x, float z, float f)
         {
-            float g = 0;
-            for (int k = s0; k < s1; k++)
-            {
-                var q = c.Piece(c.PieceAt(k));
-                if (q.Fr <= 0) continue;
-                Frame(q, x, z, out float along, out float side);
-                g = Math.Max(g, Grid.Smoothstep(0, FallJagM, along) * (1 - Grid.Smoothstep(0.5f * f, f, (float)Math.Sqrt(along * along + side * side))));
-            }
-            return g;
+            Frame(q, x, z, out float along, out float side);
+            return Grid.Smoothstep(0, FallJagM, along) * (1 - Grid.Smoothstep(0.5f * f, f, (float)Math.Sqrt(along * along + side * side)));
         }
 
         static float Outlet(RiverPiece q, float x, float z, float half, float band)
