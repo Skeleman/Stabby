@@ -1607,6 +1607,7 @@ namespace Stabby.World
                         var t = Structures.Template(shape, key);
                         if (f == null && t != null) f = InteriorTemplateFault(l, t);
                         f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
+                        f ??= ShellFault(shape, key, l);
                         if (f != null) e.Add($"interiors: {d.Id} variant {v}: {f}");
                     }
                 }
@@ -1659,7 +1660,7 @@ namespace Stabby.World
             return seen;
         }
 
-        static bool WalkTo<T>(T table, ref float x, ref float y, ref float z, float tx, float tz) where T : struct, IColumnTable
+        static bool WalkTo<T>(T table, ref float x, ref float y, ref float z, float tx, float tz, List<(float X, float Y, float Z)> path = null) where T : struct, IColumnTable
         {
             float dx = tx - x, dz = tz - z, x0 = x, z0 = z;
             int n = Math.Max(1, (int)Math.Ceiling(2 * (float)Math.Sqrt(dx * dx + dz * dz) / Walk.Radius));
@@ -1668,9 +1669,57 @@ namespace Stabby.World
                 float nx = x0 + dx * k / n, nz = z0 + dz * k / n;
                 Walk.Step(default(FlatGround), default(NoEdits), table, 1, ref x, ref y, ref z, nx - x, nz - z, Walk.Reach);
                 if (Math.Abs(x - nx) > 1e-3f || Math.Abs(z - nz) > 1e-3f) return false;
+                path?.Add((x, y, z));
             }
             return true;
         }
+
+        static (float Under, float X, float Z) LowestOver(float[] tris, ObjectPart p, float size, float sink, List<(float X, float Y, float Z)> path)
+        {
+            const int Sub = 4;
+            const float Rise = 0.3f;
+            var low = (Under: float.PositiveInfinity, X: 0f, Z: 0f);
+            for (int i = 1; i < path.Count; i++)
+                for (int k = 0; k <= Sub; k++)
+                {
+                    var (a, b) = (path[i - 1], path[i]);
+                    float t = (float)k / Sub, x = a.X + (b.X - a.X) * t, z = a.Z + (b.Z - a.Z) * t, y = 2 * k <= Sub ? a.Y : b.Y;
+                    float over = Structures.SurfaceOver(tris, (x / size - p.OffsetX) / p.ScaleX, (z / size - p.OffsetZ) / p.ScaleZ, ((y + sink + Rise) / size - p.OffsetY) / p.ScaleY);
+                    float under = size * (p.OffsetY + p.ScaleY * over) - sink - y;
+                    if (under < low.Under) low = (under, x, z);
+                }
+            return low;
+        }
+
+        static string ShellFault(int shape, ulong key, StructureLayout l)
+        {
+            if (l.Rooms.Count == 0) return null;
+            const int Side = 12;
+            var m = Structures.Build(shape, key, 0);
+            var tris = new float[3 * m.Indices.Length];
+            for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
+            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, room = 0;
+            foreach (var r in l.Rooms)
+            {
+                int over = 0, under = 0;
+                float mid = 0.5f * (r.Y0 + r.Y1), e = 0.005f * l.RoomUnit;
+                for (int i = 0; i < Side * Side; i++)
+                {
+                    float u = (i % Side + 0.5f) / Side, v = (i / Side + 0.5f) / Side, x = r.X0 + (r.X1 - r.X0) * u, z = r.Z0 + (r.Z1 - r.Z0) * v;
+                    if (float.IsPositiveInfinity(Structures.SurfaceOver(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid))) over++;
+                    x = r.X0 + e + (r.X1 - r.X0 - 2 * e) * (i % Side) / (Side - 1);
+                    z = r.Z0 + e + (r.Z1 - r.Z0 - 2 * e) * (i / Side) / (Side - 1);
+                    if (Structures.SurfaceUnder(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid) < r.Y0 - FloorDropM * l.RoomUnit) under++;
+                }
+                if (over > sky) (sky, skyRoom) = (over, room);
+                if (under > gap) (gap, gapRoom) = (under, room);
+                room++;
+            }
+            if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
+            return gap > 0 ? $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points" : null;
+        }
+
+        const float FloorDropM = 0.1f;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
         {
@@ -1678,6 +1727,8 @@ namespace Stabby.World
             float sink = lib.Objects[def].Placement.Sink * size;
             List<ObjectColumn> cols = null;
             HashSet<(int X, int Z, float Y)> reached = null;
+            float[] tris = null;
+            var path = new List<(float X, float Y, float Z)>();
             var all = new List<string>();
             foreach (var q in l.Portals)
             {
@@ -1691,6 +1742,7 @@ namespace Stabby.World
                 if (w.X0 == w.X1 && w.Z0 == w.Z1) { all.Add($"{at} has no lane"); continue; }
                 Walk.Step(default(FlatGround), default(NoEdits), table, 1, ref x, ref y, ref z, 0, 0, Walk.Reach);
                 float sx = x, sz = z;
+                path.Clear();
                 if (!WalkTo(table, ref x, ref y, ref z, ox, oz)) { all.Add($"{at} lets a body out only {Math.Sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz)):F2} m"); }
                 else
                 {
@@ -1706,8 +1758,14 @@ namespace Stabby.World
                         foreach (var s in reached ??= Flood(cols, 0)) if (up = Up(s)) break;
                         if (!up) all.Add($"{at} cannot be reached from the ground, a body stands {outside:F2} m up in front of it");
                     }
-                    if (!WalkTo(table, ref x, ref y, ref z, ix, iz)) all.Add($"{at} lets a body in only to {Math.Sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz)):F2} m from it");
+                    path.Add((x, y, z));
+                    if (!WalkTo(table, ref x, ref y, ref z, ix, iz, path)) all.Add($"{at} lets a body in only to {Math.Sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz)):F2} m from it");
                     else if (!WalkTo(table, ref x, ref y, ref z, ox, oz)) all.Add($"{at} does not let a body out again");
+                    else
+                    {
+                        var low = LowestOver(tris ??= Structures.SurfaceTris(l, true), p, size, sink, path);
+                        if (low.Under < Walk.Height) all.Add($"{at} has a part {low.Under:F2} m over the way through at {low.X:F2},{low.Z:F2}, a body stands {Walk.Height:F1} m");
+                    }
                 }
             }
             return all.Count > 0 ? string.Join("; ", all) : null;
