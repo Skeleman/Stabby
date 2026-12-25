@@ -304,19 +304,17 @@ namespace Stabby.World
             return cs;
         }
 
-        public static double Breach(WorldConfig c, int[] stack, int[] recv, bool[] sea, float[] before, float[] h, float[] flux, Sediment sed, float[] q, float least)
+        static double Breach(WorldConfig c, int[] stack, int[] recv, bool[] sea, float[] before, float[] h, float[] flux, Sediment sed, float[] q, float least)
         {
             double cut = 0;
             for (int k = stack.Length - 1; k >= 0; k--)
             {
                 int i = stack[k], r = recv[i];
-                if (sea[i] || sea[r] || before[r] > before[i] || q[i] < least) continue;
-                float to = Math.Max(h[i], before[r]);
-                if (h[r] <= to) continue;
-                if (flux != null) flux[r] += (h[r] - to) * c.CellMeters * c.CellMeters;
-                sed?.Strip(r, h[r] - to);
-                cut += h[r] - to;
-                h[r] = to;
+                if (sea[i] || sea[r] || h[r] <= h[i] || before[r] > before[i] || q[i] < least) continue;
+                if (flux != null) flux[r] += (h[r] - h[i]) * c.CellMeters * c.CellMeters;
+                sed?.Strip(r, h[r] - h[i]);
+                cut += h[r] - h[i];
+                h[r] = h[i];
             }
             return cut * c.CellMeters * c.CellMeters;
         }
