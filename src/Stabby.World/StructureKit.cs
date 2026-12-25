@@ -551,6 +551,7 @@ namespace Stabby.World
         }
 
         public const int PortalDoor = 0, PortalWindow = 1;
+        const float DoorLaneM = 1.2f;
         public const int SlotHearth = 0, SlotBar = 1, SlotMug = 2, SlotShelf = 3, SlotWare = 4, SlotBarrel = 5, SlotTable = 6, SlotBench = 7, SlotCrate = 8, SlotBed = 9, SlotStool = 10;
 
         static void Portal(StructureLayout l, in Frame w, float x, float y, float hw, float hh, int kind)
@@ -564,6 +565,15 @@ namespace Stabby.World
                 X = p.X, Y = p.Y, Z = p.Z, HalfW = NoiseTextures.ToHalf(w.U * hw), HalfH = NoiseTextures.ToHalf(w.U * hh),
                 Facing = (byte)facing, Kind = (byte)kind, RoomA = InteriorTemplate.Outside, RoomB = InteriorTemplate.Outside,
             });
+            if (kind == PortalDoor) Lane(l, w, x, DoorLaneM, x, -DoorLaneM, y - hh);
+        }
+
+        static void Lane(StructureLayout l, in Frame f, float x0, float z0, float x1, float z1, float y)
+        {
+            if (f.Lo > 0) return;
+            var a = f.Child(x0, y, z0);
+            var b = f.Child(x1, y, z1);
+            l.Lanes.Add(new StructureLane { X0 = a.X, Z0 = a.Z, X1 = b.X, Z1 = b.Z, Y = a.Y });
         }
 
         static void Slot(StructureLayout l, in Frame f, int role)

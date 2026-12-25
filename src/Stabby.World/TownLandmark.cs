@@ -166,7 +166,7 @@ namespace Stabby.World
         {
             bool adobe = style == StyleAdobe;
             int post = adobe ? Adobe : Timber;
-            float pw = adobe ? 0.5f : 0.3f, floor = 2.6f, wall = 2.2f, top = floor + 0.25f + wall, ov = 0.2f;
+            float pw = adobe ? 0.5f : 0.3f, floor = 3f, wall = 2.2f, top = floor + 0.25f + wall, ov = 0.2f;
             Box(l, key, f, 0, -1.2f, 0, 2 * hx + 0.8f, 1.4f, 2 * hz + 0.8f, Stone, GX, 0, 2);
             int nx = Math.Max(2, (int)Math.Round(2 * hx / 2.1f)), nz = Math.Max(1, (int)Math.Round(2 * hz / 2.1f));
             for (int i = 0; i <= nx; i++)
@@ -197,6 +197,8 @@ namespace Stabby.World
             Box(l, key, f, 0, ridge + 0.25f, 0, 0.45f, 0.5f, 0.45f, Iron, GV, 0, 0);
             float cz = 0.5f * cw + 0.1f;
             Pitched(l, key, f.Child(0, ridge + ch - Plate, 0), cz, cz, 1.2f, Plate - 0.42f, Plate + cz * 1.2f, 0, 1, adobe ? Adobe : Plank, true);
+            for (int i = 0; i < nx; i++) Lane(l, f, hx * ((2 * i + 1f) / nx - 1), hz + 1.5f, hx * ((2 * i + 1f) / nx - 1), -hz - 1.5f, 0.2f);
+            for (int j = 0; j < nz; j++) Lane(l, f, -hx - 1.5f, hz * ((2 * j + 1f) / nz - 1), hx + 1.5f, hz * ((2 * j + 1f) / nz - 1), 0.2f);
             Crate(l, key, f.Child(-0.5f * hx, 0.2f, 0.3f));
             Crate(l, key, f.Child(0.45f * hx, 0.2f, -0.4f, Cos16(1), Sin16(1)));
             for (int i = -1; i <= 1; i += 2) Col(l, f, 0.5f * hx * i, 0, hz + ov, floor, ridge + ch + cz * 1.2f);
