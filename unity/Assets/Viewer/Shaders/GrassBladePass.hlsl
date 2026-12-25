@@ -15,7 +15,7 @@ float4 _GrassLook, _GrassSpan, _GrassNear;
 
 float4 Bytes01(uint h) { return float4(h & 255u, (h >> 8) & 255u, (h >> 16) & 255u, h >> 24) * (1.0 / 255); }
 
-struct Varyings { float4 positionCS : SV_POSITION; float4 color : COLOR; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; float4 look : TEXCOORD2; float4 tint : TEXCOORD3; };
+struct Varyings { float4 positionCS : SV_POSITION; float4 color : COLOR; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; float4 look : TEXCOORD2; float4 tint : TEXCOORD3; float cut : SV_ClipDistance0; };
 
 Varyings vert(uint vid : SV_VertexID, uint iid : SV_InstanceID)
 {
@@ -64,6 +64,7 @@ Varyings vert(uint vid : SV_VertexID, uint iid : SV_InstanceID)
     o.normalWS = normalize(lerp(gn, bn, 0.6 * t));
     o.positionWS = pos;
     o.positionCS = TransformWorldToHClip(pos);
+    o.cut = PlantCut(o.positionCS);
     float glow = 1 + _GrassLook.y * fade * t * t;
     o.color = float4(root * glow, fade * (0.3 + 0.4 * frac(seed * 13.7)));
     o.tint = float4(dryCol * glow, dw);
