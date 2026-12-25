@@ -460,6 +460,7 @@ public class WorldTests
             Assert.Equal(four.MaxBy(a => four.Count(b => a == b)), SurfaceDetail.GroundKind(ids[1][y / 2 * (n / 2) + x / 2]));
         }
         var table = w.Materials.GroundTable();
+        int even = 0;
         foreach (float cell in new[] { w.Config.CellMeters, WorldConfig.CellMetersFor(2048), WorldConfig.CellMetersFor(4096) })
             for (int l = 0, m = n; l < ids.Length; l++, m /= 2)
             {
@@ -483,7 +484,20 @@ public class WorldTests
                             }
                     }
                 Assert.True(flagged > 0 && plain > 0, $"level {l}, {cell} m cells: {flagged} lookups with the flag, {plain} without");
+                int reach = SurfaceDetail.GroundEvenReach;
+                for (int y = 0; y < m; y++)
+                    for (int x = 0; x < m; x++)
+                    {
+                        byte own = SurfaceDetail.GroundKind(At(x, y));
+                        bool same = true;
+                        for (int v = -reach; same && v <= reach; v++)
+                            for (int u = -reach; same && u <= reach; u++) same = (At(x + u, y + v) & ~SurfaceDetail.GroundEvenFlag) == (own & SurfaceDetail.MaxGround - 1);
+                        if (same && own != SurfaceDetail.NoGround) same = table[own].Ground.Clods == 1 && table[own].Ground.Blocks == 0;
+                        Assert.Equal(same, (At(x, y) & SurfaceDetail.GroundEvenFlag) != 0);
+                        if (l == 0) even += same ? 1 : 0;
+                    }
             }
+        Assert.InRange(even, 1, 3 * n * n - 1);
         while (lib.GroundTable().Count < SurfaceDetail.MaxGround - 1) lib.Materials.Add(lib.Find("sand"));
         Assert.DoesNotContain(MaterialLibrary.Validate(lib), e => e.Contains("ground profiles"));
         lib.Materials.Add(lib.Find("sand"));

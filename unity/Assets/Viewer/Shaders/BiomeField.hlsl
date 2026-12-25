@@ -100,7 +100,7 @@ float4 TmCanopy(float2 cu)
     return SAMPLE_TEXTURE2D_LOD(_StabbyCanopyAtlas, sampler_StabbyCanopyAtlas, uv, 0);
 }
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; bool even; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -139,6 +139,18 @@ float2 TmStoneCell(float2 p, float q, int salt, out float r, out int2 ci)
     return s - cl - 0.25 - 0.5 * float2(OrgHash(int3(ci, salt)), OrgHash(int3(ci, salt + 1)));
 }
 
+float2 TmGroundSway(float2 rp, float fp)
+{
+    float w4 = OrgFade(OrgF(-4), fp), w1 = OrgFade(OrgF(-1), fp), s = w4 * OrgLN2(rp, OrgF(-4), 89.1, w4).x;
+    return float2(s, 0.45 * s + 0.3 * w1 * OrgLN2(rp, OrgF(-1), 91.7, w1).x);
+}
+
+float TmGroundRise(float2 wa, float fp)
+{
+    float2 rp = wa - orgO.xz;
+    return OrgLN2(rp, OrgF(-5), 83.3, 1).x + TmGroundSway(rp, fp).y;
+}
+
 void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, out TmGroundOut r)
 {
     r = (TmGroundOut)0;
@@ -148,13 +160,21 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     int sh = (int)lod;
     int2 hi = max(int2(nx, ny) >> sh, 1) - 1;
     float2 rp = wa - orgO.xz;
-    float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
-    float na = OrgLN2(rp, f5, 83.3, 1).x, nb = OrgLN2(rp, f5, 87.9, 1).x, f6 = OrgF(-6);
-    float3 n4 = OrgLN2(rp, f4, 89.1, w4);
-    float nd = 0.45 * w4 * n4.x + 0.3 * w1 * OrgLN2(rp, f1, 91.7, w1).x;
-    float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
-    bool warps, wq;
-    float4 s = TmGroundTaps(p, sh, hi, f, warps);
+    float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp), f6 = OrgF(-6), na = 0, nb = 0;
+    float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1), sway = 0, f = 0, fq;
+    uint own = (uint)round(255 * LOAD_TEXTURE2D_LOD(_StabbyForest, clamp((int2)floor(p), 0, hi), sh).a), okd = own & 63;
+    r.even = (own & 128) != 0;
+    bool warps = false, wq;
+    float4 s = okd == 63 ? 255 : (float)okd;
+    [branch] if (!r.even || ((uint)_StabbyGroundF[okd].w + 3 & 3) < 2) sway = TmGroundSway(rp, fp);
+    float nd = sway.y;
+    [branch] if (!r.even)
+    {
+        na = OrgLN2(rp, f5, 83.3, 1).x;
+        nb = OrgLN2(rp, f5, 87.9, 1).x;
+        p += 0.55 * float2(na + 0.6 * sway.x, nb - 0.6 * sway.x) - 0.5;
+        s = TmGroundTaps(p, sh, hi, f, warps);
+    }
     float roam = smoothstep(2.5, 5.5, hw);
     [branch] if (warps && !flat && roam > 0)
     {

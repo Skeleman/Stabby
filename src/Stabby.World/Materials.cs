@@ -310,7 +310,9 @@ namespace Stabby.World
 
         public const byte NoGround = 255;
         public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f;
-        public const int MaxGround = 64, GroundWarpFlag = 64;
+        public const int MaxGround = 64, GroundWarpFlag = 64, GroundEvenFlag = 128;
+        // TmGroundAt shifts its lookup by at most 1.76 cells and reads the cell beyond.
+        public const int GroundEvenReach = 3;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
 
@@ -451,6 +453,36 @@ namespace Stabby.World
                     for (int v = first; v <= last; v++) flags |= near[v * words + k];
                     for (int x = 64 * k, end = Math.Min(n, x + 64), i = y * n + x; x < end; x++, i++)
                         ids[i] = (byte)(ids[i] & MaxGround - 1 | (int)(flags >> x & 1) * GroundWarpFlag);
+                }
+            });
+            FlagEven(ids, n, table);
+        }
+
+        static void FlagEven(byte[] ids, int n, List<LibraryMaterial> table)
+        {
+            const int w = 2 * GroundEvenReach + 1;
+            var broken = new bool[MaxGround];
+            for (int k = 0; k < table.Count; k++) broken[k] = MathF.Round(table[k].Ground.Clods * 15) != 15 || MathF.Round(table[k].Ground.Blocks * 15) != 0;
+            var rows = new byte[n * n];
+            Workers.For(0, n, y =>
+            {
+                int run = 0;
+                byte last = 0;
+                for (int x = -GroundEvenReach; x < n + GroundEvenReach; x++)
+                {
+                    byte c = ids[y * n + Math.Clamp(x, 0, n - 1)];
+                    run = c >= GroundWarpFlag || broken[c] ? 0 : c == last ? run + 1 : 1;
+                    last = c;
+                    if (x >= GroundEvenReach) rows[y * n + x - GroundEvenReach] = run >= w ? c : byte.MaxValue;
+                }
+            });
+            Workers.For(0, n, y =>
+            {
+                for (int x = 0, i = y * n; x < n; x++, i++)
+                {
+                    bool even = rows[i] != byte.MaxValue;
+                    for (int d = -GroundEvenReach; even && d <= GroundEvenReach; d++) even = rows[Math.Clamp(y + d, 0, n - 1) * n + x] == rows[i];
+                    if (even) ids[i] |= GroundEvenFlag;
                 }
             });
         }

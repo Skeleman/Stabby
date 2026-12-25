@@ -1169,8 +1169,11 @@ float TmFloorCover(float2 p, float4 fo, float fp, float d)
     return max(a, 0.6 * smoothstep(0.55, 0.95, d));
 }
 
-float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float nd)
+float TmLitter(out TmOut k, out float mid, float3 wp, float4 fo, float fp, float cov, float nd)
 {
+    k.albedo = 0;
+    k.grad = 0;
+    mid = 0;
     [branch] if (cov > 0.01)
     {
         float2 p = wp.xz;
@@ -1179,7 +1182,7 @@ float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float n
         float3 hm = OrgLN2(p, 0.5, 27.1, fh), dr = OrgLN2(p, 1.6, 29.3, fd);
         float sd = smoothstep(0.05, 0.75, fo.r + fo.g), wf = smoothstep(0.1, 0.6, fo.b);
         float dk = saturate(0.6 * sd + 0.25 * wf + clamp(3 * tmCurv, -0.12, 0.12) - 0.1 + 0.04 * hm.x);
-        float3 base = k.albedo, c = 0;
+        float3 c = 0;
         float2 g = 0.1 * hm.yz + 0.05 * dr.yz;
         [branch] if (bd > 0.01)
         {
@@ -1267,12 +1270,10 @@ float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float n
             }
         }
         c *= lerp(1, clamp(tmGC / lerp(float3(0.12, 0.074, 0.04), float3(0.07, 0.05, 0.034), nd), 0.4, 2.5), tmGA);
-        float lb = dot(base, Luma), lc = dot(c, Luma);
-        float mid = (1 - OrgRungW(0, fp)) * (1 - smoothstep(0.55, 0.95, sd));
-        c *= lerp(1, min((lb + 0.4 * (lc - lb)) / max(lc, 1e-4), 2.5), mid);
+        mid = (1 - OrgRungW(0, fp)) * (1 - smoothstep(0.55, 0.95, sd));
         cov *= 1 - 0.5 * tuft;
-        k.albedo = lerp(k.albedo, c, cov);
-        k.grad = lerp(k.grad, float3(g.x, 0, g.y), cov);
+        k.albedo = c;
+        k.grad = float3(g.x, 0, g.y);
     }
     return cov;
 }
@@ -1493,6 +1494,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, (1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)) * (1 - tmVariant.x)));
+    [branch] if (gd.even && m > 0 && gd.a > 0) gd.h = TmGroundRise(wa, fp);
     float dh = 14 * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br;
     float wpk = OrgFade(OrgF(0), fp);
     [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))
@@ -1568,13 +1570,23 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
             float3 org = orgO, gp = TmTurn(wp, tmSide);
             float4 fo = TmCanopy(uv);
             orgO = TmTurn(org, tmSide);
-            TmOut k;
+            float nd = 1 - gd.leaf;
+            [branch] if (rt && !TmP(256) && !TmP(64) && cf > 0)
+            {
+                fl2.x = cf * TmFloorCover(gp.xz, fo, fp, fd);
+                nd = fo.g / max(fo.r + fo.g, 1e-3);
+            }
+            else if (TmP(64)) fl2.x = 0;
+            else if (!rt) fl2.x = gd.lit.x;
+            TmOut k, li;
+            float mid, cov = TmLitter(li, mid, gp, fo, fp, fl2.x, nd);
+            bool bared = cov < 0.9999 || mid > 0;
             k.albedo = 0;
             k.grad = 0;
             float3 cb = 0;
-            [branch] if (!TmP(16384)) cb = TmCoatBump(gp.xz, fp);
+            [branch] if (bared && !TmP(16384)) cb = TmCoatBump(gp.xz, fp);
             TM_DBGN(20, n, float3(cb.y, 0, cb.z))
-            bool ko = !TmP(32), fa = TmP(131072);
+            bool ko = bared && !TmP(32), fa = TmP(131072);
             [branch] if (ko && (fa || gd.fam.y > 0.02))
             {
                 [branch] if (cw.x > 0.02)
@@ -1600,15 +1612,13 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
             k.albedo += lerp(coatColor, grassColor, cw.x) * (1 - kept);
             float can = smoothstep(0.08, 0.35, fo.r + fo.g) * cw.x;
             k.albedo = lerp(k.albedo, dot(k.albedo, Luma) * float3(1.25, 0.95, 0.68) * 0.67, 0.15 * can);
-            float nd = 1 - gd.leaf;
-            [branch] if (rt && !TmP(256) && !TmP(64) && cf > 0)
+            [branch] if (fl2.x > 0.01)
             {
-                fl2.x = cf * TmFloorCover(gp.xz, fo, fp, fd);
-                nd = fo.g / max(fo.r + fo.g, 1e-3);
+                float lb = dot(k.albedo, Luma), ll = dot(li.albedo, Luma);
+                li.albedo *= lerp(1, min((lb + 0.4 * (ll - lb)) / max(ll, 1e-4), 2.5), mid);
+                k.albedo = lerp(k.albedo, li.albedo, cov);
+                k.grad = lerp(k.grad, li.grad, cov);
             }
-            else if (TmP(64)) fl2.x = 0;
-            else if (!rt) fl2.x = gd.lit.x;
-            float cov = TmLitter(k, gp, fo, fp, fl2.x, nd);
             TM_DBG(33, cov.xxx)
             TM_DBG(41, can.xxx)
             TM_DBG(42, fl2.xxx)
