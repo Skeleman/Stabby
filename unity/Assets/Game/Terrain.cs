@@ -1849,7 +1849,6 @@ namespace Stabby.Game
         const int SpareBatch = 64, SpareFill = 256;
         const int PoolReach = 2;
         const int PoolSlack = 16, PoolShare = 2;
-        NativeArray<int> zeros;
         readonly List<Mesh>[] pool = Lists<Mesh>();
         readonly List<BatchMeshID>[] poolIds = Lists<BatchMeshID>();
         readonly int[] created = new int[TerrainTree.Tiers];
@@ -2202,8 +2201,6 @@ namespace Stabby.Game
                 for (int ix = 0; ix < d; ix++) roots.Add(tree.Key(TerrainTree.Root, ix, iz));
             FineNodes();
             builtSmooth = SmoothOnly;
-            TerrainTree.Capacity(TerrainTree.Tiers - 1, out _, out int most);
-            if (!zeros.IsCreated) zeros = new NativeArray<int>(most, Allocator.Persistent);
             while (spare.Length < 2 * SpareFill)
             {
                 do Spare();
@@ -2374,7 +2371,7 @@ namespace Stabby.Game
             if (tier < 0) return Spend(nv + wv, 2 * MeshBytes(nv, ni) + wb, 1 + wm);
             TerrainTree.Capacity(tier, out int v, out int i);
             int made = pool[tier].Count == 0 ? 1 : 0;
-            return Spend(nv + wv, MeshBytes(nv, i) + made * MeshBytes(v, i) + wb, made + wm);
+            return Spend(nv + wv, MeshBytes(nv, ni) + made * MeshBytes(v, i) + wb, made + wm);
         }
 
         void Collect()
@@ -2417,14 +2414,13 @@ namespace Stabby.Game
             var c = tree.Cell(p.Key, l);
             float3 lo = p.Bounds[0], hi = p.Bounds[1];
             int nv = p.Verts.Length, ni = p.Tris.Length;
-            int tier = PickTier(nv, ni), capacity = ni;
+            int tier = PickTier(nv, ni);
             Mesh mesh;
             if (tier >= 0)
             {
                 var meshesFree = pool[tier];
                 var idsFree = poolIds[tier];
                 if (meshesFree.Count == 0) { poolMisses++; Pool(tier); }
-                TerrainTree.Capacity(tier, out _, out capacity);
                 int last = meshesFree.Count - 1;
                 mesh = meshesFree[last];
                 nd.Mesh = idsFree[last];
@@ -2440,8 +2436,8 @@ namespace Stabby.Game
             var gb = Buffers(mesh);
             gb.Verts.SetData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()).GetSubArray(0, nv * UnsafeUtility.SizeOf<TerrainPacked>()).Reinterpret<TerrainPacked>(1), 0, 0, nv);
             gb.Indices.SetData(p.Tris.AsArray(), 0, 0, ni);
-            if (capacity > ni) gb.Indices.SetData(zeros, 0, ni, capacity - ni);
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, capacity) { bounds = b, vertexCount = nv }, Quiet);
+            Refilled(p.Key, mesh, ni);
+            mesh.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = b, vertexCount = nv }, Quiet);
             mesh.bounds = b;
             nd.Vertices = nv;
             nd.Tier = tier;
@@ -2791,6 +2787,7 @@ namespace Stabby.Game
         partial void Expect(TerrainDrawJob walk);
         partial void Expect(TerrainNodesJob job);
         partial void Compare();
+        partial void Refilled(int key, Mesh mesh, int indices);
 
         void ApplyNodes()
         {
@@ -3001,7 +2998,6 @@ namespace Stabby.Game
             upload?.Dispose();
             lookBake.Release();
             foreach (var mesh in meshes.Values) Release(mesh);
-            if (zeros.IsCreated) zeros.Dispose();
             foreach (var free in pool)
                 foreach (var mesh in free) Release(mesh);
             Owned.Release(packing, sp => sp.Dispose());
