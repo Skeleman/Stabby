@@ -25,7 +25,7 @@ trap '[ -z "$rowed" ] && row $((${t0:-$SECONDS} - t_wait)) $((SECONDS - ${t0:-$S
 t0=$SECONDS; name=$(basename "$1" | tr -d ',')
 log="$lock/out.log"; : > "$log"; hf="$common/stabby-hang.$BASHPID"; rm -f "$hf"
 STABBY_SLOT=1 DOTNET_GCHeapHardLimit=$(printf 0x%x $(( ${STABBY_TEST_HEAP_GB:-24} << 30 ))) DOTNET_GCConserveMemory=${DOTNET_GCConserveMemory:-5} "$@" <&0 > >(tee -a "$log") 2> >(tee -a "$log" >&2) & HANG_CHILD=$!
-hang_guard "$hf" "$log" & hg=$!
+ulog=$(log_file "$@"); hang_guard "$hf" "$log" ${ulog:+"$ulog"} & hg=$!
 wait $HANG_CHILD; rc=$?; why=""
 if [ -f "$hf" ]; then wait $hg; read -r why < "$hf"; why=${why%%,*}; say "slot: $(cat "$hf"), stopped the job"; rc=${rc/#0/1}; else kill $hg 2> /dev/null; sleep 0.3; fi
 [ $rc -ge 128 ] && [ -z "$why" ] && why=killed
