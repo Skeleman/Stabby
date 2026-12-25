@@ -534,19 +534,19 @@ public class TownTests
         var def = box.W.Objects.Towns.First(t => t.Tier == tier);
         int wanted = TownGround.Tiers[tier].Buildings;
         bool seatTwice = tier < 3;
+        var kit = field.StreetKit(p, def);
         TownPlotPlan Cut(bool seat, int quarter = -1, int block = -1)
         {
-            var cut = TownPlots.Cut(p, TownPlots.Key(box.W, 0), def.LaneWidthM, wanted, field.LeastFrontage(def), quarter, block);
+            var cut = TownPlots.Cut(p, TownPlots.Key(box.W, 0), kit, TownGround.Tiers[tier].Rings, wanted, quarter, block);
             if (seat) field.SeatPlots(p, cut, def);
             return cut;
         }
         var town = Cut(true);
         int[] why = town.Reasons();
         string seats = $"{town.Plots.Length} plots, {town.Buildings.Count} buildings of {wanted}: " + string.Join(", ", TownPlot.ReasonNames.Select((name, k) => $"{name} {why[k]}"));
-        var lost = TownStreetChecks.PlotFaults(p, town, TownPlots.Least(wanted), TownPlots.Most(wanted));
+        var lost = TownStreetChecks.PlotFaults(p, town, field, TownPlots.Least(wanted), TownPlots.Most(wanted));
         Assert.True(lost.Count == 0, $"{lost.Count} plot faults ({seats}): " + string.Join("; ", lost.Take(6)));
-        float front = field.LeastFrontage(def);
-        Assert.True(town.Narrow == 0 && why[TownPlot.Shallow] == 0 && town.Plots.All(u => u.Frontage >= front && u.Depth >= TownPlots.DepthLoM), $"a plot was cut where no building of the kit can stand: {town.Narrow} too narrow, {seats}");
+        Assert.True(why[TownPlot.Shallow] == 0 && town.Plots.All(u => u.House != null && u.Frontage >= u.House.WidthM(0f) - TownPlots.OverlapSlackM && u.Depth >= kit.DepthM(u.House, 0f) - TownPlots.OverlapSlackM), $"a plot is smaller than the house drawn for it: {seats}");
         Assert.True(town.Landmark >= 0 && town.Plots[town.Landmark].Building >= 0 && town.Capped == 0 && town.LandmarkMisses == 0, seats);
         int b = Array.FindIndex(town.Blocks, town.Blocks.Length / 2, u => u.Count > 1);
         var same = seatTwice ? town : Cut(false);
@@ -557,8 +557,10 @@ public class TownTests
             if (k != b) Assert.True(same.Record(k).AsSpan().SequenceEqual(redrawn.Record(k)), $"a new draw in block {b} changed block {k}");
         var built = ObjectField.StreetTown(p, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
         field.Settle(built, town);
-        Assert.Equal((town.Buildings.Count, town.Padded, p.Points.Length / 2 - p.Streets), (built.Members.Count, built.Plots.Length, built.Lanes.Length / 4));
-        Assert.True(built.Members.All(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) < built.Radius) && town.Plots.All(u => u.Pad < 0 || built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) <= 0f), "the town plan lost a building or its pad");
+        Assert.Equal((town.Buildings.Count, town.Padded), (built.Members.Count, built.Plots.Length));
+        Assert.Null(WorldChecks.LaneFault(built) ?? WorldChecks.LaneCrossFault(built));
+        int beyond = built.Members.Count(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) >= built.Radius), bare = town.Plots.Count(u => u.Pad >= 0 && built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) > 0f);
+        Assert.True(beyond == 0 && bare == 0, $"the town plan leaves {beyond} buildings outside its {built.Radius:0} m and {bare} without their pad");
     }
 
     static readonly int[] HeadingSeeds = { 16, 8, 4, 1 };

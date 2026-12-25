@@ -403,12 +403,26 @@ namespace Stabby.World
                     }
                     if (Trace(e, ex, ez, inq, true, sx, sz, q, 0f, px, pz, out _) == Reached)
                     {
-                        for (int k = path.Count - 4; k >= 0; k -= 2) { leg.Add(path[k]); leg.Add(path[k + 1]); }
-                        leg.Add(vx); leg.Add(vz);
+                        path.Insert(0, vz); path.Insert(0, vx);
+                        for (int k = path.Count - 4; k >= 0; k -= 2)
+                        {
+                            int met = Met(path[k + 2], path[k + 3], path[k], path[k + 1], q);
+                            leg.Add(met < 0 ? path[k] : pts[2 * met]); leg.Add(met < 0 ? path[k + 1] : pts[2 * met + 1]);
+                            if (met >= 0) break;
+                        }
                     }
                 }
                 foreach (int c in touched) e[c] = Inf;
                 touched.Clear();
+            }
+
+            int Met(float ax, float az, float bx, float bz, int q)
+            {
+                int v = Near(bx, bz, SnapM, q, false);
+                if (v < 0) return -1;
+                for (int a = Math.Max(0, v - 1); a <= v && a + 1 < pts.Count / 2; a++)
+                    if (starts.BinarySearch(a + 1) < 0 && ObjectField.LegsCross(ax, az, bx, bz, pts[2 * a], pts[2 * a + 1], pts[2 * a + 2], pts[2 * a + 3], out _, out _)) return v;
+                return -1;
             }
 
             void Smooth(List<float> p, int q, int at)

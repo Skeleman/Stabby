@@ -790,7 +790,7 @@ namespace Stabby.World
                             continue;
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
-                        if (dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (p.Fronted ? field.EavesGap(m, o) < 0f : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
@@ -988,7 +988,7 @@ namespace Stabby.World
             return null;
         }
 
-        static string LaneFault(TownPlan p)
+        public static string LaneFault(TownPlan p)
         {
             var l = p.Lanes;
             if (l.Length == 0 || l.Length % 4 != 0) return "has no lanes";

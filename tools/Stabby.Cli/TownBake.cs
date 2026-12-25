@@ -6,7 +6,7 @@ namespace Stabby.Cli;
 
 static class TownBake
 {
-    const float EyeM = 1.7f, RoofM = 12f, OverM = 60f, MidShare = 0.4f, RoofShare = 0.6f, OverShare = 1.3f, AheadM = 30f, BackM = 16f, ViewX = 0.8f, ViewZ = -0.6f;
+    const float EyeM = 1.7f, RoofM = 12f, OverM = 60f, RoofShare = 0.45f, OverShare = 1.3f, AheadM = 30f, SeenM = 60f, BesideM = 14f, ClearM = 4f, BackM = 16f, ViewX = 0.8f, ViewZ = -0.6f, SunX = -0.64f, SunZ = 0.77f, SunShare = 0.3f, StraightShare = 0.7f;
 
     public static int Tier(string name)
     {
@@ -48,14 +48,16 @@ static class TownBake
         float mid = w.Config.Size * w.Config.CellMeters * 0.5f;
         ulong key = TownStreets.Key(w, 0);
         stage.Towns = [];
-        var p = TownStreets.Plan(w, detail, ObjectField.ManMade(w, detail, stage).Rivers, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f));
+        var wild = ObjectField.ManMade(w, detail, stage);
+        var p = TownStreets.Plan(w, detail, wild.Rivers, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f), keeps: wild.StreetKeeps(t));
         var plan = ObjectField.StreetTown(p, w.Objects, town, 0);
         stage.Towns = [plan];
         var field = ObjectField.ManMade(w, detail, stage);
-        var plots = TownPlots.Cut(p, TownPlots.Key(w, key), t.LaneWidthM, row.Buildings, field.LeastFrontage(t));
+        var plots = TownPlots.Cut(p, TownPlots.Key(w, key), field.StreetKit(p, t), row.Rings, row.Buildings);
         field.SeatPlots(p, plots, t);
         field.Settle(plan, plots);
         say($"new layout: {plots.Buildings.Count} of {row.Buildings} buildings, {plots.Padded} pads, {plots.Levelled} levelled, {plots.Walled} walled, {p.Streets} streets");
+        TownFronts.Report(p, plots, plan.Members, w.Objects, row.Rings, say);
         return stage.Towns;
     }
 
@@ -77,19 +79,29 @@ static class TownBake
         float Y(float x, float z) => ObjectField.GroundAt(detail, w.Config.CellMeters, x, z);
         string Pose(string name, float x, float z, float up, float ax, float az, float aim) =>
             string.Create(CultureInfo.InvariantCulture, $"{name},{x:F1},{Y(x, z) + up:F1},{z:F1},{ax:F1},{Y(ax, az) + aim:F1},{az:F1}");
-        foreach (var (name, radial) in new[] { ("main", true), ("side", false) })
+        foreach (var (name, radial, near, far) in new[] { ("main", true, 0.1f, 0.6f), ("side", false, 0.1f, 0.4f) })
         {
-            float best = float.MaxValue, ex = 0f, ez = 0f, ux = 0f, uz = 0f;
+            int most = -1;
+            float ex = 0f, ez = 0f, ux = 0f, uz = 0f;
             for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
-            {
-                float x = p.Lanes[k], z = p.Lanes[k + 1], dx = p.Lanes[k + 2] - x, dz = p.Lanes[k + 3] - z, l = MathF.Sqrt(dx * dx + dz * dz), rx = p.X - x, rz = p.Z - z, r = MathF.Sqrt(rx * rx + rz * rz);
-                if (l < 1f || r < 1f) continue;
-                float along = (dx * rx + dz * rz) / (l * r), off = MathF.Abs(r / p.Radius - MidShare) + (radial ? 1f - MathF.Abs(along) : MathF.Abs(along));
-                if (off >= best) continue;
-                float s = along < 0f ? -1f : 1f;
-                (best, ex, ez, ux, uz) = (off, x, z, s * dx / l, s * dz / l);
-            }
-            if (best < float.MaxValue) yield return Pose(name, ex, ez, EyeM, ex + ux * AheadM, ez + uz * AheadM, EyeM);
+                for (int end = 0; end < 4; end += 2)
+                {
+                    float x = p.Lanes[k + end], z = p.Lanes[k + end + 1], dx = p.Lanes[k + 2 - end] - x, dz = p.Lanes[k + 3 - end] - z, l = MathF.Sqrt(dx * dx + dz * dz), rx = p.X - x, rz = p.Z - z, r = MathF.Sqrt(rx * rx + rz * rz);
+                    if (l < 1f || r < near * p.Radius || r > far * p.Radius) continue;
+                    dx /= l;
+                    dz /= l;
+                    float along = MathF.Abs(dx * rx + dz * rz) / r;
+                    if (radial ? along < StraightShare : along > 1f - StraightShare) continue;
+                    if (dx * SunX + dz * SunZ > -SunShare) continue;
+                    int seen = 0;
+                    foreach (var o in p.Members)
+                    {
+                        float ox = o.X - x, oz = o.Z - z, ahead = ox * dx + oz * dz, side = MathF.Abs(ox * dz - oz * dx);
+                        if (ahead > 0f && ahead < SeenM && side < BesideM) seen += side < ClearM ? -1 : 1;
+                    }
+                    if (seen > most) (most, ex, ez, ux, uz) = (seen, x, z, dx, dz);
+                }
+            if (most >= 0) yield return Pose(name, ex, ez, EyeM, ex + ux * AheadM, ez + uz * AheadM, EyeM);
         }
         var walled = p.Plots.Where(q => q.PadCuts != 0 || q.PadFills != 0).ToList();
         if (walled.Count > 0)
@@ -101,7 +113,7 @@ static class TownBake
             float dx = cx - qx, dz = cz - qz, l = MathF.Max(1e-3f, MathF.Sqrt(dx * dx + dz * dz));
             yield return Pose("hill", qx - dz / l * BackM, qz + dx / l * BackM, EyeM, cx, cz, EyeM);
         }
-        yield return Pose("roof", p.X + ViewX * RoofShare * p.Radius, p.Z + ViewZ * RoofShare * p.Radius, RoofM, p.X, p.Z, 2f);
-        yield return Pose("over", p.X + ViewX * OverShare * p.Radius, p.Z + ViewZ * OverShare * p.Radius, OverM, p.X, p.Z, 0f);
+        yield return Pose("roof", p.X + SunX * RoofShare * p.Radius, p.Z + SunZ * RoofShare * p.Radius, RoofM, p.X, p.Z, 2f);
+        yield return Pose("over", p.X + SunX * OverShare * p.Radius, p.Z + SunZ * OverShare * p.Radius, OverM, p.X, p.Z, 0f);
     }
 }

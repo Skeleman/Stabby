@@ -273,12 +273,18 @@ namespace Stabby.World
         public bool Fits(int place) => Role == Civic ? place == TownSite.Landmark : Role == Market ? place != TownSite.Lane && place != TownSite.Landmark : (Role == Residential || Role == Craft || Role == Harbour) && place == TownSite.Lane;
     }
 
+    public struct TownFront
+    {
+        public float GapLoM, GapHiM, SetbackLoM, SetbackHiM, Fill;
+    }
+
     public sealed class TownDef
     {
         public string Id;
         public List<string> Biomes = new List<string>();
         public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM;
         public float SetbackM, YardM, GapM, SlotM, JitterM, WallGapM, WallOutM, FieldM, FieldGapM;
+        public List<TownFront> Fronts = new List<TownFront>();
         public List<TownDistrict> Districts = new List<TownDistrict>();
         public List<TownSite> Sites = new List<TownSite>();
         public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };

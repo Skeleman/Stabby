@@ -18,7 +18,7 @@ namespace Stabby.World
             return faults;
         }
 
-        public static List<string> PlotFaults(TownStreetPlan p, TownPlotPlan plots, int least, int most)
+        public static List<string> PlotFaults(TownStreetPlan p, TownPlotPlan plots, ObjectField field, int least, int most)
         {
             var faults = new List<string>();
             var index = new StreetIndex(p);
@@ -37,8 +37,7 @@ namespace Stabby.World
                 for (int k = 0; k < i; k++)
                 {
                     if (q[k].Building < 0) continue;
-                    float dx = q[k].Bx - q[i].Bx, dz = q[k].Bz - q[i].Bz, room = q[k].Br + q[i].Br;
-                    if (dx * dx + dz * dz < room * room) Add(faults, $"buildings on plots {k} and {i} overlap");
+                    if (field.EavesGap(plots.Buildings[q[k].Building], plots.Buildings[q[i].Building]) < 0f) Add(faults, $"buildings on plots {k} and {i} overlap");
                 }
             }
             for (int i = 0; i < q.Length; i++)
@@ -47,6 +46,16 @@ namespace Stabby.World
                     if (q[k].Edge != q[i].Edge || q[k].Side != q[i].Side) { if (TownPlots.Overlap(q[k], q[i])) Add(faults, $"plots {k} (block {q[k].Quarter}.{q[k].Block}) and {i} (block {q[i].Quarter}.{q[i].Block}) overlap at {Text(q[i].X)}, {Text(q[i].Z)}"); }
                     else if (Math.Min(q[k].At + q[k].Frontage, q[i].At + q[i].Frontage) - Math.Max(q[k].At, q[i].At) > TownPlots.OverlapSlackM) Add(faults, $"plots {k} and {i} share frontage on edge {q[i].Edge}");
                 }
+            var stood = new List<int>();
+            for (int i = 0; i < q.Length; i++) if (q[i].Building >= 0) stood.Add(i);
+            foreach (int i in stood)
+            {
+                var o = plots.Buildings[q[i].Building];
+                ObjectField.Rotate(o, 0f, 0f, 1f, out float fx, out _, out float fz);
+                if (fx * q[i].Nx + fz * q[i].Nz > -0.7f) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} turns its front from the street");
+                int next = TownPlots.Beside(q, stood, i);
+                if (next >= 0 && plots.Buildings[q[next].Building].Def == o.Def && plots.Buildings[q[next].Building].Variant == o.Variant) Add(faults, $"the same house stands on plots {i} and {next}, side by side");
+            }
             if (plots.Buildings.Count < least || plots.Buildings.Count > most) Add(faults, $"{plots.Buildings.Count} buildings, outside {least} to {most}");
             return faults;
         }
