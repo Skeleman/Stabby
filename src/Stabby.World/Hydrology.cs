@@ -493,8 +493,9 @@ namespace Stabby.World
                     float baseY = stage[e], bx = lx + dx * FallBaseOffsetM, bz = lz + dz * FallBaseOffsetM;
                     if (Wet(c, sea, hy, bx, bz)) baseY = Math.Max(baseY, hy.WaterSurface[CellAt(c, bx, bz)]);
                     if (t >= 0) baseY = PoolWater(c, sea, hy, MakeFall(seg, u, lx, lz, stage[k], bx, bz, baseY, dx, dz));
-                    if (t < 0 || stage[k] - baseY < FallMinDrop || InJunction(c, seg, hy, lx, lz, stage[k], stage[k] - baseY)) { k = e - 1; continue; }
+                    if (t < 0 || stage[k] - baseY < FallMinDrop) { k = e - 1; continue; }
                     var fall = MakeFall(seg, u, lx, lz, stage[k], bx, bz, baseY, dx, dz);
+                    if (InJunction(c, seg, hy, lx, lz, stage[k], stage[k] - baseY) && (seg.Falls.Count == 0 || !Overlaps(fall, seg.Falls[seg.Falls.Count - 1]))) { k = e - 1; continue; }
                     while (seg.Falls.Count > 0 && Overlaps(fall, seg.Falls[seg.Falls.Count - 1]))
                     {
                         var a = seg.Falls[seg.Falls.Count - 1];
