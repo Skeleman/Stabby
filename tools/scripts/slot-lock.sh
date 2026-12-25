@@ -89,6 +89,9 @@ hang_guard() { # hang_guard <hang-file> <logs...>: logs growing is progress; non
       { echo "$end; $(snapshot "$lock")"; for f; do [ -s "$f" ] && echo "${f##*/}: $(tail -1 "$f" | tr -d '\r' | cut -c1-200)"; done; } > "$hf"; [ -n "$HANG_CHILD" ] && { stop_tree "$HANG_CHILD" || kill "$HANG_CHILD" 2> /dev/null; }; reap "$lock" "$ROOT"; return 0; fi
   done
 }
+log_file() { # log_file <command...>: the file a Unity run logs to instead of the console, so a quiet run that still writes there is not taken for hung
+  local a was=""; for a; do [ "${was,,}" = -logfile ] && [ "$a" != - ] && echo "$a"; was=$a; done
+}
 free_gb() {
   [ -n "$STABBY_CHECK_FREE_GB" ] && { echo "$STABBY_CHECK_FREE_GB"; return; }
   local c; c=$(powershell -NoProfile -NonInteractive -Command '(Get-CimInstance Win32_OperatingSystem).FreeVirtualMemory' 2> /dev/null | tr -d '\r')

@@ -83,6 +83,7 @@ namespace Stabby.Game
     public struct ObjectDefPart
     {
         public float3 Offset, Scale;
+        public float Longest;
         public int Mesh, Ground;
     }
 
@@ -413,7 +414,7 @@ namespace Stabby.Game
                     var dp = def.Parts[p];
                     defParts.Add(new ObjectDefPart
                     {
-                        Offset = new float3(dp.OffsetX, dp.OffsetY, dp.OffsetZ), Scale = new float3(dp.ScaleX, dp.ScaleY, dp.ScaleZ), Mesh = count,
+                        Offset = new float3(dp.OffsetX, dp.OffsetY, dp.OffsetZ), Scale = new float3(dp.ScaleX, dp.ScaleY, dp.ScaleZ), Longest = dp.Longest, Mesh = count,
                         Ground = dp.Shape == ObjectPart.Dungeon ? GroundDungeon : ObjectPart.IsStructure(dp.Shape) && !ObjectField.IsCave(def) ? GroundField : GroundContact,
                     });
                     for (int v = 0; v < def.Variants; v++)
@@ -1451,7 +1452,7 @@ namespace Stabby.Game
                     float hue = 2f * math.frac(s.Variant * 0.7548777f + s.P.x * 0.0093f + s.P.z * 0.0061f) - 1f;
                     Leaf[w.E] = new ObjectLeaf { Value = new float4(l.xyz * leafTint * (1f + hue * new float3(0.16f, 0.06f, -0.13f)), l.w) };
                 }
-                Lod[w.E] = new ObjectLod { Mesh = mesh, Def = s.Def, Radius = 0.5f * math.cmax(scale) };
+                Lod[w.E] = new ObjectLod { Mesh = mesh, Def = s.Def, Radius = 0.5f * dp.Longest * s.Size };
                 State[w.E] = default;
             }
         }

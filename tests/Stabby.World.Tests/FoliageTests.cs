@@ -37,11 +37,23 @@ public class FoliageTests
         {
             var def = lib.Objects[o.Def];
             int k = classes.Of(o.Def, o.Size);
-            float held = classes.Reach[k], kindReach = field.SpawnReach(o.Def), own = def.FadeReach(o.Size, lib.KindOf(def).FadePixels);
-            Assert.True(held >= 0.999f * MathF.Min(own, kindReach), $"{def.Id} {o.Size:F2} m let go at {held:F0} m, fades at {own:F0} m");
-            Assert.True(k == classes.First[o.Def] ? held == kindReach : held <= 1.001f * Detail.SizeClassSpan * MathF.Max(own, def.FadeReach(def.Placement.SizeMinM, lib.KindOf(def).FadePixels)), $"{def.Id} {o.Size:F2} m held to {held:F0} m, fades at {own:F0} m");
+            float held = classes.Reach[k], own = def.FadeReach(o.Size, lib.KindOf(def).FadePixels);
+            Assert.True(held >= 0.999f * own, $"{def.Id} {o.Size:F2} m let go at {held:F0} m, fades at {own:F0} m");
+            Assert.True(held <= 1.001f * Detail.SizeClassSpan * MathF.Max(own, def.FadeReach(def.Placement.SizeMinM, lib.KindOf(def).FadePixels)), $"{def.Id} {o.Size:F2} m held to {held:F0} m, fades at {own:F0} m");
         });
         Assert.Contains(stored, o => classes.Reach[classes.Of(o.Def, o.Size)] < 0.5f * field.SpawnReach(o.Def));
+
+        Assert.Equal("low standard high", string.Join(' ', lib.Quality.Levels.Select(l => l.Id)));
+        foreach (var level in lib.Quality.Levels)
+            for (int k = 0; k < classes.Count; k++)
+            {
+                var def = lib.Objects[classes.Def[k]];
+                float size = classes.Top[k], held = classes.Reach[k] * level.Scale, far = lib.KindOf(def).Rule().Geometry.Scaled(level.Scale).Far;
+                float Seen(float from) => def.Parts.Max(p => MathF.Round(16f * Detail.Crossfade(
+                    Detail.ScreenSize(p.Longest * size, from - size * MathF.Sqrt(p.OffsetX * p.OffsetX + p.OffsetZ * p.OffsetZ), Detail.ReferencePixelsPerMetre), far, 1.5f * far)));
+                Assert.True(Seen(held) == 0f, $"{def.Id} {size:F2} m at {level.Id} let go at {held:F0} m while drawn");
+                Assert.True(Seen(0.8f * held) > 0f, $"{def.Id} {size:F2} m at {level.Id} held to {held:F0} m, gone long before");
+            }
 
         float chunk = field.ChunkMeters, reach = field.FineReach, step = 0.49f * field.FineSlack;
         foreach (var eye in new[] { new FineEye(0.5f * chunk, 0.46f * chunk, 1f), new FineEye(0.93f * chunk, 0.11f * chunk, 2f) })

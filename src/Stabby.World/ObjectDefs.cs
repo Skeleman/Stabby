@@ -72,6 +72,7 @@ namespace Stabby.World
         public int Ends;
         public int Trim;
         public int Form;
+        public float Longest => Math.Max(ScaleX, Math.Max(ScaleY, ScaleZ));
     }
 
     public sealed class ArchStyle
@@ -111,6 +112,8 @@ namespace Stabby.World
         public float FootRiseM, FootReachM = 12f;
         public float StampFoot = -1f;
         public float FanM;
+        public const float FanLeast = 0.7f, FanGrows = 0.6f;
+        public float LargestM => FanM > 0 ? SizeMaxM * (FanLeast + FanGrows) : SizeMaxM;
         public float EditMinSizeM;
         public int ChainMin = 1, ChainMax = 1;
         public float ChainCorner, ChainGate;
@@ -182,7 +185,7 @@ namespace Stabby.World
         {
             float r = 0;
             foreach (var p in Parts)
-                r = Math.Max(r, Detail.SimulationReach(Math.Max(p.ScaleX, Math.Max(p.ScaleY, p.ScaleZ)) * sizeM, pixels) + (float)Math.Sqrt(p.OffsetX * p.OffsetX + p.OffsetZ * p.OffsetZ) * sizeM);
+                r = Math.Max(r, Detail.SimulationReach(p.Longest * sizeM, pixels) + (float)Math.Sqrt(p.OffsetX * p.OffsetX + p.OffsetZ * p.OffsetZ) * sizeM);
             return r;
         }
     }
@@ -192,7 +195,7 @@ namespace Stabby.World
         public readonly int[] Def, First;
         public readonly float[] Top, Reach;
 
-        public ObjectClasses(ObjectLibrary lib, float[] kindReach)
+        public ObjectClasses(ObjectLibrary lib)
         {
             var def = new List<int>();
             var top = new List<float>();
@@ -202,13 +205,13 @@ namespace Stabby.World
             {
                 var o = lib.Objects[d];
                 var kind = lib.KindOf(o);
-                int classes = Detail.SizeClasses(o.Placement.SizeMinM, o.Placement.SizeMaxM);
+                int classes = Detail.SizeClasses(o.Placement.SizeMinM, o.Placement.LargestM);
                 for (int k = 0; k < classes; k++)
                 {
-                    float size = Detail.SizeClassTop(o.Placement.SizeMinM, o.Placement.SizeMaxM, classes, k);
+                    float size = Detail.SizeClassTop(o.Placement.SizeMinM, o.Placement.LargestM, classes, k);
                     def.Add(d);
                     top.Add(size);
-                    reach.Add(k == 0 || kind == null ? kindReach[d] : Math.Min(kindReach[d], o.FadeReach(size, kind.FadePixels)));
+                    reach.Add(kind == null ? 0f : o.FadeReach(size, kind.FadePixels));
                 }
                 First[d + 1] = def.Count;
             }
@@ -427,7 +430,7 @@ namespace Stabby.World
         {
             float s = 0;
             foreach (var p in d.Parts)
-                if (PartShadows(d, p)) s = Math.Max(s, Math.Max(p.ScaleX, Math.Max(p.ScaleY, p.ScaleZ)));
+                if (PartShadows(d, p)) s = Math.Max(s, p.Longest);
             return s * d.Placement.SizeMaxM;
         }
 
