@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
-    public sealed class TownPlan
+    public sealed class TownPlan : PlotHost
     {
         public const int Straight = 0, Bend = 1, Tee = 2, Fork = 3, Cross = 4, Layouts = 5;
         public const int Farm = 0, Mine = 1, Coast = 2, River = 3, Crossroads = 4, Pass = 5, Height = 6;
@@ -15,14 +15,13 @@ namespace Stabby.World
         public int Town, Landmark, Layout, Tier;
         public int People = -1, Rank;
         public float[] Mix = Array.Empty<float>();
-        public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, LaneWidthM, SquareM, WallM, GateM;
+        public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, SquareM, WallM, GateM;
         public float[] Lanes = Array.Empty<float>(), Nodes = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
-        public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
         public readonly List<ObjectInstance> Works = new List<ObjectInstance>();
-        internal readonly List<FeatureEdit> Terraces = new List<FeatureEdit>(), Fields = new List<FeatureEdit>();
-        internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
+        internal readonly List<FeatureEdit> Fields = new List<FeatureEdit>();
+        internal override float GapM(ObjectLibrary lib) => lib.Towns[Town].GapM;
 
         public bool Rows { get; internal set; }
         internal bool AllPlotted;
@@ -63,7 +62,7 @@ namespace Stabby.World
             z = Z + (Uz * c + Ux * s) * d;
         }
 
-        public float InsideGap(float x, float z)
+        public override float InsideGap(float x, float z)
         {
             float dx = x - X, dz = z - Z;
             if (Edge == null) return Radius - (float)Math.Sqrt(dx * dx + dz * dz);
@@ -83,7 +82,6 @@ namespace Stabby.World
             return inside ? gap : -gap;
         }
 
-        public bool Inside(float x, float z, float r) => InsideGap(x, z) >= r;
 
         public bool HoldsBox(float minX, float minZ, float maxX, float maxZ, bool outline = true)
         {
@@ -91,7 +89,7 @@ namespace Stabby.World
             return (fx - X) * (fx - X) + (fz - Z) * (fz - Z) < Radius * Radius && (!outline || Inside(fx, fz, 0));
         }
 
-        public bool AtNode(float x, float z)
+        public override bool AtNode(float x, float z)
         {
             if (x == X && z == Z) return true;
             for (int k = 0; k + 2 < Nodes.Length; k += 3)
@@ -99,7 +97,7 @@ namespace Stabby.World
             return false;
         }
 
-        public float SquareGap(float x, float z)
+        public override float SquareGap(float x, float z)
         {
             float best = float.MaxValue;
             if (SquareM > 0) best = (float)Math.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) - SquareM;
@@ -111,7 +109,7 @@ namespace Stabby.World
             return best;
         }
 
-        public float GateGap(float x, float z)
+        public override float GateGap(float x, float z)
         {
             float best = float.MaxValue;
             for (int s = -1; s <= 1; s += 2)
@@ -124,7 +122,7 @@ namespace Stabby.World
             return (float)Math.Sqrt(best);
         }
 
-        public float LaneGap(float x, float z, out float qx, out float qz)
+        public override float LaneGap(float x, float z, out float qx, out float qz)
         {
             float best = float.MaxValue;
             qx = X; qz = Z;
@@ -304,9 +302,9 @@ namespace Stabby.World
 
         public bool OnPad(int def) => Plotted(def) || def == TollDef();
 
-        bool SeatPlot(in ObjectInstance o, out FeatureEdit plot, bool always = false, TownPlan plan = null) => SeatPlot(o, out plot, out _, always, plan);
+        bool SeatPlot(in ObjectInstance o, out FeatureEdit plot, bool always = false, PlotHost plan = null) => SeatPlot(o, out plot, out _, always, plan);
 
-        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, out PlotFit fit, bool always = false, TownPlan plan = null)
+        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, out PlotFit fit, bool always = false, PlotHost plan = null)
         {
             plot = default;
             fit = default;
@@ -606,7 +604,7 @@ namespace Stabby.World
             Quarters(p);
             SiteRoles(p);
             p.Plots = BuildingPlots(p);
-            p.AllPlotted = !DropUnplotted(p);
+            p.AllPlotted = !DropUnplotted(p, p.Plots);
             return p;
         }
 
@@ -1759,13 +1757,12 @@ namespace Stabby.World
             qb = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
         }
 
-        bool TryMember(TownPlan plan, int d, float x, float z, float size, float qa, float qb)
+        bool TryMember(PlotHost plan, int d, float x, float z, float size, float qa, float qb)
         {
-            var t = lib.Towns[plan.Town];
-            float r = footprint[d] * size;
+            float r = footprint[d] * size, apart = plan.GapM(lib);
             foreach (var m in plan.Members)
             {
-                float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + t.GapM;
+                float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + apart;
                 if (dx * dx + dz * dz < g * g) return false;
             }
             if (!plan.Inside(x, z, r) || (!plan.AtNode(x, z) && plan.SquareGap(x, z) < r)) return false;

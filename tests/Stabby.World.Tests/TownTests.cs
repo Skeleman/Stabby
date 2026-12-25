@@ -530,6 +530,29 @@ public class TownTests
         Assert.NotEqual(p.QuarterBytes(q), other.QuarterBytes(q));
         for (int k = 0; k < p.Quarters; k++)
             if (k != q) Assert.True(p.QuarterBytes(k).AsSpan().SequenceEqual(other.QuarterBytes(k)), $"a new draw in quarter {q} changed quarter {k}");
+        var field = ObjectField.WithoutTowns(box.W, box.Detail, box.Place.Edits, box.W.Objects, box.Place.Sites, box.Place.Field.CachesWithoutChunks());
+        var def = box.W.Objects.Towns.First(t => t.Tier == tier);
+        int wanted = TownGround.Tiers[tier].Buildings;
+        bool seatTwice = tier < 3;
+        TownPlotPlan Cut(bool seat, int quarter = -1, int block = -1)
+        {
+            var cut = TownPlots.Cut(p, TownPlots.Key(box.W, 0), def.LaneWidthM, wanted, field.LeastFrontage(def), quarter, block);
+            if (seat) field.SeatPlots(p, cut, def);
+            return cut;
+        }
+        var town = Cut(true);
+        int[] why = town.Reasons();
+        string seats = $"{town.Plots.Length} plots, {town.Buildings.Count} buildings of {wanted}: " + string.Join(", ", TownPlot.ReasonNames.Select((name, k) => $"{name} {why[k]}"));
+        var lost = TownStreetChecks.PlotFaults(p, town, TownPlots.Least(wanted), TownPlots.Most(wanted));
+        Assert.True(lost.Count == 0, $"{lost.Count} plot faults ({seats}): " + string.Join("; ", lost.Take(6)));
+        Assert.True(town.Landmark >= 0 && town.Plots[town.Landmark].Building >= 0 && town.Capped == 0 && town.LandmarkMisses == 0, seats);
+        int b = Array.FindIndex(town.Blocks, town.Blocks.Length / 2, u => u.Count > 1);
+        var same = seatTwice ? town : Cut(false);
+        var redrawn = Cut(seatTwice, town.Blocks[b].Quarter, town.Blocks[b].Block);
+        Assert.Equal(same.Blocks.Length, redrawn.Blocks.Length);
+        Assert.NotEqual(same.Record(b), redrawn.Record(b));
+        for (int k = 0; k < same.Blocks.Length; k++)
+            if (k != b) Assert.True(same.Record(k).AsSpan().SequenceEqual(redrawn.Record(k)), $"a new draw in block {b} changed block {k}");
     }
 
     static readonly int[] HeadingSeeds = { 16, 8, 4, 1 };

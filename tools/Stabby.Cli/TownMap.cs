@@ -25,6 +25,11 @@ static class TownMap
         ("bridge", 6f, 2.4f, 0xFFFFFF, "BRIDGE OR FORD"),
     ];
     static readonly StreetClass[] Order = [StreetClass.Cross, StreetClass.Ring, StreetClass.Main, StreetClass.Spine, StreetClass.Lane, StreetClass.Stair, StreetClass.Bridge];
+    const int Mid = 512, Wide = 1024, MostPx = 4096, EdgeCells = 8;
+    const float RoofShare = 0.707f, WallM = 0.6f;
+    const uint Lot = 0x4A4A44, Yard = 0xD8D2BC, CutWall = 0x101010, FillWall = 0xF4F4F4, Gold = 0xFFD21E;
+    static readonly uint[] Roofs = [0xB23A24, 0x2F62A8, 0xE0A810, 0x7A3FA0, 0x1E8C6A, 0xC05A9A];
+    static readonly uint[] Hatches = [Lot, 0x1C4FD0, 0xB01818, 0x8A2BE2, 0x101010, Lot];
     static readonly int[] Limits = [Fallbacks.StreetRaster, Fallbacks.StreetArrivals, Fallbacks.StreetTries, Fallbacks.QuarterStreets, Fallbacks.TownQuarters];
 
     sealed class Site
@@ -35,6 +40,8 @@ static class TownMap
         public required RiverGrid Rivers;
         public required RoadSegment[] Roads;
         public required float[] Arrivals;
+        public required ObjectField Proof;
+        public required ObjectLibrary Lib;
         public TownPlan? Today;
         public string Note = "";
         public ulong Key;
@@ -47,7 +54,8 @@ static class TownMap
         public required Site S;
         public required TownStreetPlan P;
         public float Lo, Hi;
-        public string Row = "";
+        public string Row = "", Built = "";
+        public TownPlotPlan Plots = new();
     }
 
     sealed class Seen
@@ -56,6 +64,8 @@ static class TownMap
         public required TerrainDetail Detail;
         public required RiverGrid Rivers;
         public required RoadSegment[] Roads;
+        public required ObjectField Proof;
+        public required ObjectLibrary Lib;
         public List<Site> Towns = [];
         public Site? City;
         public int Plans;
@@ -129,6 +139,34 @@ static class TownMap
         string path = Path.Combine(dir, "sheet.png");
         Png.Write(path, sheet.w, sheet.h, sheet.px);
         say($"{path} {sheet.w}x{sheet.h}");
+        var lines = new List<string> { $"{"SITE",-24}{"PLOTS",6}{"BUILT",7}{"WANTED",7}{"WATER",7}{"SLOPE",7}{"DEPTH",7}{"NO FIT",7}{"SPARE",7}{"LEVELLED",9}{"WALLED",8}{"MS",8}" };
+        lines.AddRange(sized.Select(l => l.Built));
+        lines.AddRange(
+        [
+            "",
+            "WATER, SLOPE, DEPTH, NO FIT: EMPTY PLOTS BY REASON. SPARE: FITS, BEYOND ITS BLOCK'S SHARE OF THE WANTED NUMBER.",
+            "LEVELLED: SHARE OF BUILDINGS WHOSE PAD MOVES THE GROUND OVER 0.15 M WITHOUT A WALL.",
+            "WALLED: SHARE WITH A RETAINING WALL OR BANK ON SOME SIDE. MS: STREETS, PLOTS AND PADS.",
+        ]);
+        foreach (string line in lines) say(line);
+        var kinds = sized.SelectMany(l => l.Plots.Buildings.Select(o => l.S.Lib.Objects[o.Def].Id)).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
+        string Title(Laid l) => $"{l.S.Name.ToUpperInvariant()}: {l.Plots.Buildings.Count} OF {TownGround.Tiers[l.S.Tier].Buildings}";
+        var small = sized.Where(l => l.S.Tier < 3 && (boxes.Contains(l) || l.S.Tier == 2)).Select(l => Labelled(Plots(l, Mid, kinds), (6, Title(l)))).ToList();
+        var large = sized.Where(l => l.S.Tier == 3).Select(l => Labelled(Plots(l, Wide, kinds), (6, Title(l)))).ToList();
+        large.Insert(Math.Min(1, large.Count), PlotKey(Wide, Wide + Strip, kinds, lines));
+        var tiers = new List<Img>();
+        for (int k = 0; k < small.Count; k += 4) tiers.Add(small.Skip(k).Take(4).Aggregate(Beside));
+        for (int k = 0; k < large.Count; k += 2) tiers.Add(large.Skip(k).Take(2).Aggregate(Beside));
+        var built = Fill(4 * Mid, tiers.Sum(r => r.h), Void);
+        top = 0;
+        foreach (var r in tiers)
+        {
+            Blit(built, r, 0, top);
+            top += r.h;
+        }
+        path = Path.Combine(dir, "plots.png");
+        Png.Write(path, built.w, built.h, built.px);
+        say($"{path} {built.w}x{built.h}");
         return bad;
     }
 
@@ -143,14 +181,14 @@ static class TownMap
             var detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out _, out var sites, out var roads);
             var field = new ObjectField(w, detail, edits, lib, sites);
-            float mid = w.Config.Size * w.Config.CellMeters * 0.5f;
-            ulong key = TownStreets.Key(w, 0);
             TownPlan? today = null;
             long[] hits = Fallbacks.Measure(() => today = field.TownPlans().FirstOrDefault());
+            float mid = w.Config.Size * w.Config.CellMeters * 0.5f;
+            ulong key = TownStreets.Key(w, 0);
             string tried = $"{(only ? "its own tier only" : "every tier")}: {hits[Fallbacks.TownScored]} spots scored, {hits[Fallbacks.TownLaid]} laid, {hits[Fallbacks.TownSpots] + hits[Fallbacks.TownTries]} given up";
             site = new Site
             {
-                Name = "box-" + TownGround.Tiers[tier].Name, W = w, Detail = detail, Rivers = field.Rivers, Roads = roads, Today = today,
+                Name = "box-" + TownGround.Tiers[tier].Name, W = w, Detail = detail, Rivers = field.Rivers, Roads = roads, Today = today, Proof = ObjectField.WithoutTowns(w, detail, edits, lib, sites, field.CachesWithoutChunks()), Lib = lib,
                 Note = site == null ? tried : site.Note + "; " + tried, Key = key, X = mid, Z = mid, Tier = tier, Arrivals = TownGround.Arrivals(key, tier, turn),
             };
             if (today != null) break;
@@ -164,11 +202,11 @@ static class TownMap
         var g = w.Bake?.Ground ?? throw new InvalidOperationException(map + " holds no baked ground");
         var detail = new TerrainDetail(w, g.Detail);
         var field = new ObjectField(w, detail, g.Edits, objects, g.Discoveries).Adopt(g.Field);
-        var seen = new Seen { W = w, Detail = detail, Rivers = field.Rivers, Roads = g.Field.Roads, Plans = g.Field.Plans.Length };
+        var seen = new Seen { W = w, Detail = detail, Rivers = field.Rivers, Roads = g.Field.Roads, Plans = g.Field.Plans.Length, Proof = ObjectField.WithoutTowns(w, detail, g.Edits, objects, g.Discoveries, g.Field), Lib = objects };
         say($"seed {w.Config.Seed}: " + string.Join(", ", TownGround.Tiers.Select((t, k) => $"{g.Field.Plans.Count(q => q.Tier == k)} {t.Name}")) + " plans");
         Site At(TownPlan p, int tier, string name, string note) => new()
         {
-            Name = name, W = w, Detail = detail, Rivers = field.Rivers, Roads = g.Field.Roads, Today = p, Note = note,
+            Name = name, W = w, Detail = detail, Rivers = field.Rivers, Roads = g.Field.Roads, Today = p, Note = note, Proof = seen.Proof, Lib = objects,
             Key = TownStreets.Key(w, p.Landmark), X = p.X, Z = p.Z, Tier = tier, Arrivals = Bearings(p.X, p.Z, p.Ux, p.Uz, g.Field.Roads, TownStreets.BandM(TownGround.Tiers[tier].Buildings)),
         };
         var count = new int[TownGround.Tiers.Length];
@@ -252,7 +290,7 @@ static class TownMap
             say($"city candidate at {x:F0}, {z:F0}: {s.Count * cm * cm:F0} m2 of stored ground under road grade in its square, reached {got.ReachedM2:F0} m2, no wall {got.FlatM2:F0} m2");
             if (got.ReachedM2 <= most) continue;
             most = got.ReachedM2;
-            best = new Site { Name = $"seed{w.Config.Seed}-best-city", W = w, Detail = seen.Detail, Rivers = seen.Rivers, Roads = seen.Roads, Key = key, X = x, Z = z, Tier = 3, Arrivals = arrivals, Note = "no town stands here today" };
+            best = new Site { Name = $"seed{w.Config.Seed}-best-city", W = w, Detail = seen.Detail, Rivers = seen.Rivers, Roads = seen.Roads, Proof = seen.Proof, Lib = seen.Lib, Key = key, X = x, Z = z, Tier = 3, Arrivals = arrivals, Note = "no town stands here today" };
         }
         return best;
     }
@@ -315,7 +353,32 @@ static class TownMap
         say(Lattice(s, p));
         say((s.Today == null ? "  today: no plan" : $"  today: tier {s.Today.Tier}, radius {s.Today.Radius:F0} m, {s.Today.Members.Count} members, {s.Today.Plots.Length} plots, {s.Today.Lanes.Length / 4} lanes") + (s.Note.Length > 0 ? $" ({s.Note})" : ""));
         say($"  faults: {faults.Count}" + (faults.Count > 0 ? " - " + string.Join("; ", faults.Take(4)) : ""));
-        return new Laid { S = s, P = p, Lo = lo, Hi = hi, Row = $"{s.Name,-24}{size[0]}{ms,7:F0}" };
+        var laid = new Laid { S = s, P = p, Lo = lo, Hi = hi, Row = $"{s.Name,-24}{size[0]}{ms,7:F0}" };
+        Seat(laid, ms, say, ref bad);
+        return laid;
+    }
+
+    static void Seat(Laid l, double streetMs, Action<string> say, ref int bad)
+    {
+        var s = l.S;
+        var t = s.Lib.Towns.First(d => d.Tier == s.Tier);
+        int wanted = TownGround.Tiers[s.Tier].Buildings;
+        var clock = Stopwatch.StartNew();
+        var plots = TownPlots.Cut(l.P, TownPlots.Key(s.W, s.Key), t.LaneWidthM, wanted, s.Proof.LeastFrontage(t));
+        double cutMs = clock.Elapsed.TotalMilliseconds;
+        clock.Restart();
+        s.Proof.SeatPlots(l.P, plots, t);
+        double seatMs = clock.Elapsed.TotalMilliseconds;
+        var faults = TownStreetChecks.PlotFaults(l.P, plots, TownPlots.Least(plots.Wanted), TownPlots.Most(plots.Wanted));
+        if (faults.Count > 0) bad++;
+        int[] why = plots.Reasons();
+        int built = plots.Buildings.Count;
+        string Share(int n) => built > 0 ? $"{100f * n / built:F0} %" : "-";
+        l.Plots = plots;
+        l.Built = $"{s.Name,-24}{plots.Plots.Length,6}{built,7}{wanted,7}{why[TownPlot.Water],7}{why[TownPlot.Slope],7}{why[TownPlot.Shallow],7}{why[TownPlot.NoFit],7}{why[TownPlot.Spare],7}{Share(plots.Levelled),9}{Share(plots.Walled),8}{streetMs + cutMs + seatMs,8:F0}";
+        say($"  plots: {plots.Plots.Length} in {plots.Blocks.Length} blocks, {built} buildings of {wanted} wanted, landmark {(plots.Landmark >= 0 && plots.Plots[plots.Landmark].Building >= 0 ? "built" : plots.Landmark >= 0 ? "plot empty" : "no plot")}; cut {cutMs:F0} ms, seat and level {seatMs:F0} ms; pads {plots.Padded}, levelled {plots.Levelled}, walled {plots.Walled}");
+        say($"  empty plots: " + string.Join(", ", TownPlot.ReasonNames.Select((n, k) => $"{n} {why[k]}").Skip(1)) + $" ({plots.Narrow} of the no-fit plots are narrower than the kit's least frontage); limits hit: plot cap {plots.Capped}, landmark tries {plots.LandmarkMisses}, pad failed {plots.PadFails}, dropped after seating {plots.Dropped}");
+        say($"  plot faults: {faults.Count}" + (faults.Count > 0 ? " - " + string.Join("; ", faults.Take(4)) : ""));
     }
 
     static int Band(float grade) => grade <= TownStreets.GentleGrade ? 0 : grade <= ObjectField.RoadGrade ? 1 : 2;
@@ -488,6 +551,90 @@ static class TownMap
     {
         for (int y = Math.Max(0, top); y < Math.Min(img.h, top + h); y++)
             for (int x = Math.Max(0, left); x < Math.Min(img.w, left + w); x++) img.px[y * img.w + x] = c;
+    }
+
+    static Img Plots(Laid l, int tile, List<string> kinds)
+    {
+        var p = l.P;
+        int i0 = p.Side, j0 = p.Side, i1 = -1, j1 = -1;
+        for (int c = 0; c < p.Extent.Length; c++)
+        {
+            if (!p.Extent[c]) continue;
+            int i = c % p.Side, j = c / p.Side;
+            i0 = Math.Min(i0, i); i1 = Math.Max(i1, i); j0 = Math.Min(j0, j); j1 = Math.Max(j1, j);
+        }
+        if (i1 < 0) { i0 = j0 = 0; i1 = j1 = p.Side - 1; }
+        int cells = Math.Min(p.Side, Math.Max(i1 - i0, j1 - j0) + 1 + 2 * EdgeCells), full = Math.Clamp(tile * p.Side / cells, tile, MostPx);
+        float s = full / (p.Side * p.CellM);
+        int left = Math.Clamp((int)((i0 + i1 + 1) * 0.5f * p.CellM * s) - tile / 2, 0, full - tile), bottom = Math.Clamp((int)((j0 + j1 + 1) * 0.5f * p.CellM * s) - tile / 2, 0, full - tile);
+        float U(float x) => (x - p.OriginX) * s;
+        float V(float z) => (z - p.OriginZ) * s;
+        var img = Ground(p, full, l.Lo, l.Hi, false);
+        Streets(img, p, full);
+        foreach (var q in l.Plots.Plots)
+            Patch(img, full, U(q.X + 0.5f * q.Depth * q.Nx), V(q.Z + 0.5f * q.Depth * q.Nz), q, s, q.Building >= 0, q.Building < 0 && q.Reason != TownPlot.Spare, q.Landmark ? Gold : Lot, Hatches[q.Reason]);
+        foreach (var q in l.Plots.Plots)
+        {
+            if (q.Building < 0) continue;
+            float h = RoofShare * q.Br;
+            uint c = Roofs[kinds.IndexOf(l.S.Lib.Objects[l.Plots.Buildings[q.Building].Def].Id) % Roofs.Length];
+            Pad(img, full, U(q.Bx - q.Ux * h), V(q.Bz - q.Uz * h), U(q.Bx + q.Ux * h), V(q.Bz + q.Uz * h), Math.Max(1f, h * s), c);
+            if (q.Pad < 0) continue;
+            for (int side = 0; side < 4; side++)
+            {
+                var e = PadSide.Of(l.Plots.Pads[q.Pad], side);
+                if (e.Cut || e.Fill) Render.Line(img, full, 1, U(e.X(e.Reach, e.Lo)), V(e.Z(e.Reach, e.Lo)), U(e.X(e.Reach, e.Hi)), V(e.Z(e.Reach, e.Hi)), Math.Max(1.5f, WallM * s), e.Cut ? CutWall : FillWall);
+            }
+        }
+        var cut = (w: tile, h: tile, px: new uint[tile * tile]);
+        for (int y = 0; y < tile; y++) Array.Copy(img.px, (full - bottom - tile + y) * full + left, cut.px, y * tile, tile);
+        Render.Line(cut, tile, 1, 8f, 8f, 8f + 50f * s, 8f, 4f, Black);
+        Render.Line(cut, tile, 1, 9f, 8f, 7f + 50f * s, 8f, 2f, White);
+        return cut;
+    }
+
+    static void Patch(Img img, int tile, float cx, float cy, in TownPlot q, float s, bool taken, bool hatched, uint edge, uint hatch)
+    {
+        float hu = 0.5f * q.Frontage * s, hn = 0.5f * q.Depth * s, ex = MathF.Abs(q.Ux) * hu + MathF.Abs(q.Nx) * hn, ey = MathF.Abs(q.Uz) * hu + MathF.Abs(q.Nz) * hn;
+        for (int y = Math.Max(0, (int)(cy - ey)); y <= Math.Min(tile - 1, (int)(cy + ey) + 1); y++)
+            for (int x = Math.Max(0, (int)(cx - ex)); x <= Math.Min(img.w - 1, (int)(cx + ex) + 1); x++)
+            {
+                float dx = x + 0.5f - cx, dy = y + 0.5f - cy, a = MathF.Abs(dx * q.Ux + dy * q.Uz), b = MathF.Abs(dx * q.Nx + dy * q.Nz);
+                if (a > hu || b > hn) continue;
+                int at = (tile - 1 - y) * img.w + x;
+                if (a > hu - 1f || b > hn - 1f) img.px[at] = edge;
+                else if (taken) img.px[at] = Yard;
+                else if (hatched && (x + y) % 4 == 0) img.px[at] = hatch;
+            }
+    }
+
+    static Img PlotKey(int w, int h, List<string> kinds, List<string> lines)
+    {
+        var img = Fill(w, h, Paper);
+        var rows = new List<(uint C, int H, string Text)>();
+        for (int k = 0; k < kinds.Count; k++) rows.Add((Roofs[k % Roofs.Length], 10, "BUILDING: " + kinds[k].ToUpperInvariant()));
+        rows.AddRange(
+        [
+            (Yard, 10, "PLOT WITH A BUILDING"),
+            (Gold, 3, "LANDMARK PLOT (OUTLINE)"),
+            (Lot, 2, "SPARE PLOT (OUTLINE ONLY)"),
+            (Hatches[TownPlot.Water], 10, "EMPTY, HATCHED: WATER"),
+            (Hatches[TownPlot.Slope], 10, "EMPTY, HATCHED: SLOPE"),
+            (Hatches[TownPlot.Shallow], 10, "EMPTY, HATCHED: TOO SHALLOW"),
+            (Hatches[TownPlot.NoFit], 10, "EMPTY, HATCHED: NO MEMBER FITS"),
+            (CutWall, 4, "RETAINING WALL, CUT SIDE"),
+            (FillWall, 4, "RETAINING WALL, FILL SIDE"),
+        ]);
+        Render.Text(img, 8, 6, 2, Black, "PLOTS AND BUILDINGS ON THE NEW STREET PLAN. NOTHING IS STORED. BAR AT THE BOTTOM LEFT: 50 M.");
+        int half = (rows.Count + 1) / 2;
+        for (int k = 0; k < rows.Count; k++)
+        {
+            int x = k < half ? 8 : w / 2, y = 30 + k % half * KeyPx;
+            Bar(img, x, y + 5 - rows[k].H / 2, 40, rows[k].H, rows[k].C);
+            Render.Text(img, x + 50, y, 2, Black, rows[k].Text);
+        }
+        for (int k = 0; k < lines.Count; k++) Render.Text(img, 8, 50 + half * KeyPx + k * PanelPx, 2, Black, lines[k]);
+        return img;
     }
 
     static Img Key(int w, int h)
