@@ -259,6 +259,25 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         pool.Level -= CaveBrooks.DepthM + Underground.PoolDipM - CaveBrooks.PoolSkimM;
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { high }, new[] { pool }, e);
         Assert.Contains(e, m => m.Contains("above the cave pool"));
+        var basin = new FeatureEdit { Ax = 20f, W = 8f, H = 1f, R = 0.5f };
+        float rim = Underground.BasinReach(basin) - CaveBrooks.PoolInsetM, water = Underground.BasinLevel(basin) + CaveBrooks.PoolSkimM;
+        foreach (int rows in new[] { 9, 17 })
+        {
+            var raw = new List<float>();
+            for (int k = 0; k < rows; k++) raw.AddRange(new[] { k, 1f, 0f, 0.5f, 3f });
+            float surface = 1f;
+            CaveBrooks.Inlet(raw, basin, ref surface);
+            int made = raw.Count / CaveBrooks.Raw, last = (made - 1) * CaveBrooks.Raw;
+            Assert.Equal(rows + (int)Math.Ceiling(Math.Max(0f, basin.Ax - rim - (rows - 1))), made);
+            Assert.True(basin.Ax - raw[last] <= rim + 1e-3f, $"{rows} rows end {basin.Ax - raw[last]:F2} m from the pool, outside its rim at {rim:F2}");
+            Assert.Equal(water, raw[last + 1], 4);
+            for (int k = 0; k < made; k++)
+            {
+                float y = raw[k * CaveBrooks.Raw + 1];
+                if (k > 0) Assert.True(y <= raw[(k - 1) * CaveBrooks.Raw + 1], $"{rows} rows: row {k} rises");
+                if (k < rows) Assert.Equal(basin.Ax - raw[k * CaveBrooks.Raw] <= rim ? water : 1f, y);
+            }
+        }
     }
 
     static CaveBrook Copy(CaveBrook x, int end, int outlet) => new CaveBrook
