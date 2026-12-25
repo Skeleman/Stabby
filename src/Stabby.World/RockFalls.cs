@@ -24,7 +24,7 @@ namespace Stabby.World
     public static class RockFalls
     {
         public const int Floats = 13, RunBits = 8, MostTiles = 6000;
-        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, SpanShare = 9f, RoofM = 3f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, DepthLo = 1.4f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
+        public const float GridM = 20f, WallM = 12f, StandM = 9f, FootShare = 0.6f, StrongStep = 0.15f, SpanShare = 9f, RoofM = 3f, WidthLo = 8f, WidthHi = 110f, WidthDraw = 6f, WidthShare = 0.4f, RibM = 5f, RibShare = 0.1f, DepthLo = 1.4f, DepthShare = 0.09f, FullM = 0.5f, Quiet = 0.25f, Broken = 0.95f, SeaM = 3f;
         const int Zone = -1, Steps = 90;
         const ulong Salt = 0xA0761D6478BD642FUL;
 
@@ -32,7 +32,7 @@ namespace Stabby.World
         {
             public int Tile;
             public ulong Key;
-            public float Size, X, Z, Y, SlopeX, SlopeZ, UpX, UpZ, SideX, SideZ, Left, Right, Depth, Rise;
+            public float Size, Stand, X, Z, Y, SlopeX, SlopeZ, UpX, UpZ, SideX, SideZ, Left, Right, Depth, Rise;
             public int Foot, Top;
         }
 
@@ -57,16 +57,18 @@ namespace Stabby.World
                     Find(w.Height, world, data, key, (u + Part(key, 0)) * GridM, (v + Part(key, 1)) * GridM, ref found[v * across + u]);
                 }
             });
-            var order = new List<Seed>();
-            foreach (var s in found) if (s.Size > 0f) order.Add(s);
-            order.Sort((a, b) => a.Size != b.Size ? b.Size.CompareTo(a.Size) : a.Key.CompareTo(b.Key));
+            var order = new List<int>();
+            for (int i = 0; i < found.Length; i++) if (found[i].Size > 0f) order.Add(i);
+            order.Sort((a, b) => found[a].Size != found[b].Size ? found[b].Size.CompareTo(found[a].Size) : found[a].Key.CompareTo(found[b].Key));
             var owner = new Dictionary<int, int>();
             var list = new List<float>();
             var at = new List<int>();
             var seen = new HashSet<int>();
-            foreach (var s in order)
+            foreach (int i in order)
             {
-                if (owner.ContainsKey(s.Tile)) continue;
+                if (found[i].Size <= 0f || owner.ContainsKey(found[i].Tile)) continue;
+                Join(found, across, i);
+                var s = found[i];
                 int id = list.Count / Floats, met = Spread(w.Height, rw, s, owner, seen, at);
                 if (at.Count < 4 || 4 * met > at.Count) continue;
                 foreach (int t in at) owner[t] = id;
@@ -74,6 +76,31 @@ namespace Stabby.World
             }
             falls = list.ToArray();
             tiles = Runs(owner);
+        }
+
+        static void Join(Seed[] found, int across, int at)
+        {
+            ref var s = ref found[at];
+            for (bool more = true; more;)
+            {
+                more = false;
+                int reach = (int)((Math.Max(s.Left, s.Right) + WidthHi) / GridM) + 1, u = at % across, v = at / across;
+                for (int b = Math.Max(0, v - reach); b <= Math.Min(across - 1, v + reach); b++)
+                    for (int a = Math.Max(0, u - reach); a <= Math.Min(across - 1, u + reach); a++)
+                    {
+                        ref var o = ref found[b * across + a];
+                        if (b * across + a == at || o.Size <= 0f || o.Size > s.Size || o.SideX * s.SideX + o.SideZ * s.SideZ < 0.7f) continue;
+                        float dx = o.X - s.X, dz = o.Z - s.Z, side = dx * s.SideX + dz * s.SideZ, gap = Math.Max(RibM, RibShare * Math.Min(s.Stand, o.Stand));
+                        if (Math.Abs(dx * s.UpX + dz * s.UpZ) > 0.5f * s.Stand || o.Y >= s.Y + s.Stand || o.Y + o.Stand <= s.Y) continue;
+                        if (side - o.Left > s.Right + gap || side + o.Right < -s.Left - gap) continue;
+                        float left = Math.Max(s.Left, o.Left - side), right = Math.Max(s.Right, side + o.Right);
+                        o.Size = 0f;
+                        if (left + right > Math.Max(WidthHi, s.Left + s.Right)) continue;
+                        more |= left > s.Left || right > s.Right;
+                        s.Left = left;
+                        s.Right = right;
+                    }
+            }
         }
 
         static int[] Runs(Dictionary<int, int> owner)
@@ -243,7 +270,7 @@ namespace Stabby.World
             float fx = at % n * cm, fz = at / n * cm, broken = Geology.Run(rw.FaciesSeed, Zone, fx / 3f, fz / 3f);
             ulong own = Rng.Mix(key ^ Salt);
             if (Part(own, 0) > Quiet + (Broken - Quiet) * broken) return;
-            float d = Part(own, 1), stand = top - fy, wide = Math.Max(WidthLo, Math.Min(Math.Min(WidthHi, 2.5f * stand), spacing * (0.7f + WidthDraw * d * d * d))), share = 0.25f + 0.5f * Part(own, 2);
+            float d = Part(own, 1), stand = top - fy, least = Math.Max(WidthLo, WidthShare * stand), wide = least + Math.Max(0f, Math.Min(Math.Min(WidthHi, 2.5f * stand) - least, spacing * WidthDraw)) * d * d, share = 0.25f + 0.5f * Part(own, 2);
             float depth = Math.Min(RockRelief.Most - RockRelief.ProudM, DepthLo + DepthShare * stand * (0.4f + 0.6f * Part(key, 3)));
             if (f[1] > 0f)
             {
@@ -265,7 +292,7 @@ namespace Stabby.World
             if (nx * tx + nz * tz < 0f) { nx = -nx; nz = -nz; }
             s = new Seed
             {
-                Tile = at, Key = key, Size = wide * stand, X = fx, Z = fz, Y = fy, SlopeX = sx, SlopeZ = sz, UpX = ux, UpZ = uz,
+                Tile = at, Key = key, Size = wide * stand, Stand = stand, X = fx, Z = fz, Y = fy, SlopeX = sx, SlopeZ = sz, UpX = ux, UpZ = uz,
                 SideX = nx, SideZ = nz, Left = share * wide, Right = (1f - share) * wide, Rise = rise * (0.7f + 0.6f * Part(own, 3)),
                 Depth = depth, Foot = foots, Top = tops,
             };

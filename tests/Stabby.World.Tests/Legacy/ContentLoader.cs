@@ -261,8 +261,6 @@ public static class ContentLoader
         public float BumpWavelengthM { get; set; }
         public float BedSpacingM { get; set; }
         public float BedDepthM { get; set; }
-        public float JointSpacingM { get; set; }
-        public float JointDepthM { get; set; }
         public float Parallax { get; set; }
         public float? Roughness { get; set; }
     }
@@ -533,7 +531,6 @@ public static class ContentLoader
                 GrainAmp = e.Rock.GrainAmp,
                 BumpAmp = e.Rock.BumpAmp, BumpWavelengthM = e.Rock.BumpWavelengthM,
                 BedSpacingM = e.Rock.BedSpacingM, BedDepthM = e.Rock.BedDepthM,
-                JointSpacingM = e.Rock.JointSpacingM, JointDepthM = e.Rock.JointDepthM,
                 Parallax = e.Rock.Parallax, Roughness = e.Rock.Roughness ?? float.NaN,
             },
         };

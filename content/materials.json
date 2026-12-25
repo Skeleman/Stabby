@@ -226,7 +226,6 @@
       "grainAmp": 0.18,
       "bumpAmp": 0.2, "bumpWavelengthM": 2.5,
       "bedSpacingM": 0.8, "bedDepthM": 0.05,
-      "jointSpacingM": 2.2, "jointDepthM": 0.08,
       "parallax": 1, "roughness": 0.75
     },
     "shore": { "material": "sand", "gravel": "gravel", "aboveWaterM": 4.2 },
