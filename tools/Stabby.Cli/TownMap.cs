@@ -47,6 +47,7 @@ static class TownMap
         public required Site S;
         public required TownStreetPlan P;
         public float Lo, Hi;
+        public string Row = "";
     }
 
     sealed class Seen
@@ -66,7 +67,13 @@ static class TownMap
         say("streets: " + string.Join(", ", Look.Select(l => $"{l.Name} #{l.C:X6}")));
         int bad = 0;
         var boxes = new List<Laid>();
-        for (int tier = 0; tier < TownGround.Tiers.Length; tier++) boxes.Add(Lay(Box(tier, degrees, 0f, biomes, materials, caves), say, ref bad));
+        var sized = new List<Laid>();
+        Laid Keep(Laid l)
+        {
+            sized.Add(l);
+            return l;
+        }
+        for (int tier = 0; tier < TownGround.Tiers.Length; tier++) boxes.Add(Keep(Lay(Box(tier, degrees, 0f, biomes, materials, caves), say, ref bad)));
         var pairs = new List<Img> { Duo(boxes[2], Small, $"GENTLE TOWN (SANDBOX, {degrees:F0} DEG)") };
         var rows = new List<Img>();
         if (!File.Exists(map)) say($"no baked map at {map}: real sites left out");
@@ -80,12 +87,12 @@ static class TownMap
                 $"{"SITE",-22}{"TIER",-9}{"WANTED",8}{"NO WALL",9}{"CAP 1.5",9}{"CAP 3.0",9}{"HILL 1.5",10}{"HILL 3.0",10}",
             };
             foreach (var s in seen.Towns) table.Add(Areas(s));
-            if (seen.Towns.FirstOrDefault(s => s.Tier == 0) is { } hamlet) pairs.Add(Duo(Lay(hamlet, say, ref bad), Small, "REAL HAMLET"));
-            if (seen.Towns.FirstOrDefault(s => s.Tier == 2) is { } town) pairs.Add(Duo(Lay(town, say, ref bad), Small, "REAL TOWN"));
+            if (seen.Towns.FirstOrDefault(s => s.Tier == 0) is { } hamlet) pairs.Add(Duo(Keep(Lay(hamlet, say, ref bad)), Small, "REAL HAMLET"));
+            if (seen.Towns.FirstOrDefault(s => s.Tier == 2) is { } town) pairs.Add(Duo(Keep(Lay(town, say, ref bad)), Small, "REAL TOWN"));
             if (seen.City != null)
             {
                 table.Add(Areas(seen.City));
-                rows.Add(Duo(Lay(seen.City, say, ref bad), Big, "CAPITAL SITE PLANNED AS A CITY"));
+                rows.Add(Duo(Keep(Lay(seen.City, say, ref bad)), Big, "CAPITAL SITE PLANNED AS A CITY"));
             }
             var best = Best(seen, say);
             if (best != null)
@@ -104,10 +111,12 @@ static class TownMap
                     $"BEST CITY SITE: THE BEST OF {Picks} PLACES RANKED BY A COARSE COUNT OF GENTLE GROUND,",
                     "THEN MEASURED WITH THE SAME REACH AS THE OTHER ROWS.",
                 ]);
-                rows.Add(Beside(Labelled(Left(Lay(best, say, ref bad), Big), (6, "BEST CITY SITE: NEW PLAN")), Panel(Big, Big + Strip, table)));
+                rows.Add(Beside(Labelled(Left(Keep(Lay(best, say, ref bad)), Big), (6, "BEST CITY SITE: NEW PLAN")), Panel(Big, Big + Strip, table)));
             }
             foreach (string line in table) say(line);
         }
+        say($"{"SITE",-24}{"WANTED",9}{"USED",9}{"EXTENT",9}{"OUTLINE",9}{"GENTLE",7}{"SLOPE",7}{"STEEP",7}{"MS",7}  (M2; STREET M PER HA OF EXTENT)");
+        foreach (var l in sized) say(l.Row);
         pairs.Add(Key(2 * Small, Small + Strip));
         for (int k = pairs.Count - 2 + pairs.Count % 2; k >= 0; k -= 2) rows.Insert(0, k + 1 < pairs.Count ? Beside(pairs[k], pairs[k + 1]) : pairs[k]);
         var sheet = Fill(4 * Small, rows.Sum(r => r.h), Void);
@@ -301,10 +310,116 @@ static class TownMap
         say("  metres: " + string.Join(", ", Look.Select((l, k) => $"{l.Name} {metres[k]:F0}")) + "; limits hit: " + string.Join(", ", Limits.Select(k => $"{Fallbacks.BakeNames[k - Fallbacks.Kinds]} {hits[k]}")));
         say($"  main streets: {mainM:F0} m, lane {mains[(int)StreetClass.Lane]:F0}, stair {mains[(int)StreetClass.Stair]:F0}, bed changes {changes}, bends over 20 deg {bends}, turn {(mainM > 0f ? 100f * turn / mainM : 0f):F0} deg per 100 m; block streets: {innerM:F0} m, lane {inner[(int)StreetClass.Lane]:F0}, stair {inner[(int)StreetClass.Stair]:F0}");
         say($"  cells: land {kinds[TownStreetPlan.Land]}, wet {kinds[TownStreetPlan.Wet]}, river {kinds[TownStreetPlan.River]}, ford {kinds[TownStreetPlan.Ford]}, cliff {kinds[TownStreetPlan.Cliff]}; {blocks.Count} blocks; town ground: {town[0] * cell:F0} m2 no wall, {town[1] * cell:F0} m2 levelled, {town[2] * cell:F0} m2 not buildable, {town[3] * cell:F0} m2 buildable under a street or outside a block");
+        string[] size = Size(p);
+        foreach (string line in size.Skip(1)) say(line);
         say(Lattice(s, p));
         say((s.Today == null ? "  today: no plan" : $"  today: tier {s.Today.Tier}, radius {s.Today.Radius:F0} m, {s.Today.Members.Count} members, {s.Today.Plots.Length} plots, {s.Today.Lanes.Length / 4} lanes") + (s.Note.Length > 0 ? $" ({s.Note})" : ""));
         say($"  faults: {faults.Count}" + (faults.Count > 0 ? " - " + string.Join("; ", faults.Take(4)) : ""));
-        return new Laid { S = s, P = p, Lo = lo, Hi = hi };
+        return new Laid { S = s, P = p, Lo = lo, Hi = hi, Row = $"{s.Name,-24}{size[0]}{ms,7:F0}" };
+    }
+
+    static int Band(float grade) => grade <= TownStreets.GentleGrade ? 0 : grade <= ObjectField.RoadGrade ? 1 : 2;
+
+    static string[] Size(TownStreetPlan p)
+    {
+        int side = p.Side, n = side * side;
+        float cell = p.CellM * p.CellM;
+        int[] ground = new int[3], used = new int[3], within = new int[4];
+        float[] metres = new float[3];
+        var grade = new float[n];
+        var from = new float[n];
+        var far = new List<float>();
+        var near = new List<float>();
+        double sx = 0.0, sz = 0.0, sxx = 0.0, szz = 0.0, sxz = 0.0, cost = 0.0, costLeft = 0.0;
+        for (int c = 0; c < n; c++)
+        {
+            int k = c % side, l = c / side;
+            if (k > 0 && l > 0 && k < side - 1 && l < side - 1)
+            {
+                float dx = p.Height[c + 1] - p.Height[c - 1], dz = p.Height[c + side] - p.Height[c - side];
+                grade[c] = MathF.Sqrt(dx * dx + dz * dz) / (2f * p.CellM);
+            }
+            float x = p.OriginX + (k + 0.5f) * p.CellM - p.X, z = p.OriginZ + (l + 0.5f) * p.CellM - p.Z;
+            from[c] = MathF.Sqrt(x * x + z * z);
+            if (p.Kind[c] == TownStreetPlan.Land && p.Plot[c] != TownStreetPlan.NoPlot) near.Add(from[c]);
+            if (!p.Extent[c]) continue;
+            sx += x; sz += z; sxx += x * x; szz += z * z; sxz += x * z;
+            ground[Band(grade[c])]++;
+            if (p.Plot[c] != TownStreetPlan.NoPlot) used[Band(grade[c])]++;
+            far.Add(from[c]);
+        }
+        float mainIn = 0f, mainOut = 0f;
+        for (int k = 0; k < p.Streets; k++)
+        {
+            bool main = p.Role[k] == StreetClass.Spine || p.Role[k] == StreetClass.Main;
+            for (int i = p.StreetStart[k]; i + 1 < p.StreetStart[k + 1]; i++)
+            {
+                int c = p.CellAt(0.5f * (p.Points[2 * i] + p.Points[2 * i + 2]), 0.5f * (p.Points[2 * i + 1] + p.Points[2 * i + 3]));
+                bool inside = c >= 0 && p.Extent[c];
+                float m = p.SegmentM(i);
+                if (inside) metres[Band(grade[c])] += m;
+                if (main && inside) mainIn += m;
+                else if (main) mainOut += m;
+            }
+        }
+        var seen = new bool[n];
+        var stack = new Stack<int>();
+        int parts = 0, most = 0, open = 0;
+        for (int pass = 0; pass < 2; pass++)
+            for (int first = 0; first < n; first++)
+            {
+                bool edge = first % side == 0 || first / side == 0 || first % side == side - 1 || first / side == side - 1;
+                if (seen[first] || (pass == 0 ? p.Extent[first] || !edge : !p.Extent[first])) continue;
+                int count = 0;
+                seen[first] = true;
+                stack.Push(first);
+                while (stack.Count > 0)
+                {
+                    int c = stack.Pop();
+                    count++;
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int nb = d == 0 ? c - 1 : d == 1 ? c + 1 : d == 2 ? c - side : c + side;
+                        if (nb < 0 || nb >= n || (d < 2 && nb / side != c / side) || seen[nb] || p.Extent[nb] != p.Extent[first]) continue;
+                        seen[nb] = true;
+                        stack.Push(nb);
+                    }
+                }
+                if (pass == 0) open += count;
+                else
+                {
+                    parts++;
+                    most = Math.Max(most, count);
+                }
+            }
+        far.Sort();
+        near.Sort();
+        int all = far.Count, built = used.Sum(), want = (int)(p.WantedM2 / cell), usedIn = 0, leftIn = 0;
+        double mx = sx / Math.Max(1, all), mz = sz / Math.Max(1, all), vxx = sxx / Math.Max(1, all) - mx * mx, vzz = szz / Math.Max(1, all) - mz * mz, vxz = sxz / Math.Max(1, all) - mx * mz;
+        double mean = 0.5 * (vxx + vzz), spread = Math.Sqrt(0.25 * (vxx - vzz) * (vxx - vzz) + vxz * vxz);
+        float longM = 2f * (float)Math.Sqrt(Math.Max(0.0, mean + spread)), shortM = 2f * (float)Math.Sqrt(Math.Max(0.0, mean - spread));
+        float compact = near.Count == 0 ? 0f : near[Math.Min(near.Count - 1, want)], compact90 = near.Count == 0 ? 0f : near[Math.Min(near.Count - 1, (int)(0.9f * want))];
+        float disc = MathF.Sqrt(p.WantedM2 / MathF.PI), half = all > 0 ? far[all / 2] : 0f, most90 = all > 0 ? far[(int)(0.9f * (all - 1))] : 0f, last = all > 0 ? far[all - 1] : 0f;
+        for (int c = 0; c < n; c++)
+            if (from[c] <= most90)
+            {
+                if (p.Kind[c] == TownStreetPlan.Land && p.Plot[c] != TownStreetPlan.NoPlot && from[c] > 0f && !float.IsPositiveInfinity(p.Reach[c]))
+                {
+                    if (p.Extent[c]) { cost += p.Reach[c] / from[c]; usedIn++; }
+                    else { costLeft += p.Reach[c] / from[c]; leftIn++; }
+                }
+                within[p.Kind[c] != TownStreetPlan.Land && p.Kind[c] != TownStreetPlan.Cliff && p.Kind[c] != TownStreetPlan.Ford ? 3 : p.Plot[c] == TownStreetPlan.NoPlot ? 2 : p.Extent[c] ? 0 : 1]++;
+            }
+        float inside90 = Math.Max(1, within.Sum()), flatHa = ground[0] * cell / 10000f, slopeHa = (ground[1] + ground[2]) * cell / 10000f, steepHa = ground[2] * cell / 10000f;
+        float flat = flatHa > 0f ? metres[0] / flatHa : 0f, slope = slopeHa > 0f ? (metres[1] + metres[2]) / slopeHa : 0f, steep = steepHa > 0f ? metres[2] / steepHa : 0f;
+        return
+        [
+            $"{p.WantedM2,9:F0}{built * cell,9:F0}{all * cell,9:F0}{(n - open) * cell,9:F0}{flat,7:F0}{slope,7:F0}{steep,7:F0}",
+            $"  size: wanted {p.WantedM2:F0} m2, used {built * cell:F0} ({(p.WantedM2 > 0f ? 100f * built * cell / p.WantedM2 : 0f):F0} %), extent {all * cell:F0} (not buildable {(all - built) * cell:F0}), outline with its holes {(n - open) * cell:F0}; {parts} parts, {(all - most) * cell:F0} m2 outside the largest; main streets {mainIn:F0} m inside the extent, {mainOut:F0} m outside" + (built * cell < 0.9f * p.WantedM2 ? $"; STAYS SMALLER THAN WANTED: plots fit on {p.ReachedM2:F0} m2 of the ground in reach" : ""),
+            $"  reach: a disc of the wanted land {disc:F0} m, half the extent within {half:F0} m, nine tenths within {most90:F0} m, farthest {last:F0} m; inside the nine tenths: {100f * within[0] / inside90:F0} % used, {100f * within[1] / inside90:F0} % buildable and left, {100f * within[2] / inside90:F0} % no plot fits, {100f * within[3] / inside90:F0} % water or off the map",
+            $"  shape: the nearest buildable ground holds the wanted land within {compact:F0} m (nine tenths within {compact90:F0} m); the extent is {longM:F0} m by {shortM:F0} m across its long and short axis, centre of area {Math.Sqrt(mx * mx + mz * mz):F0} m from the town centre; street travel per metre from the centre: {(usedIn > 0 ? cost / usedIn : 0.0):F2} on used ground, {(leftIn > 0 ? costLeft / leftIn : 0.0):F2} on buildable ground left inside the nine tenths",
+            $"  streets per hectare of extent: gentle (to {TownStreets.GentleGrade:F2}) {flat:F0} m on {flatHa:F1} ha, steeper {slope:F0} m on {slopeHa:F1} ha, of that over {ObjectField.RoadGrade:F2} {steep:F0} m on {steepHa:F1} ha; used ground: gentle {used[0] * cell:F0}, to {ObjectField.RoadGrade:F2} {used[1] * cell:F0}, steeper {used[2] * cell:F0} m2",
+        ];
     }
 
     static string Lattice(Site s, TownStreetPlan p)

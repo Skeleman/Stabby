@@ -98,8 +98,8 @@ namespace Stabby.World
                     Add(faults, "block cell " + c + " outside a quarter");
                     continue;
                 }
-                float cap = p.QuarterDepth[q] + DepthSlackM, best = index.Near(c, q, cap, 0f, null);
-                if (best > cap) Add(faults, "quarter " + q + " block " + p.Block[c] + " cell " + c + " is " + Text(best) + " m from a street, cap " + Text(p.QuarterDepth[q]));
+                float cap = p.DepthCap(c) + DepthSlackM, best = index.Near(c, q, cap, 0f, null);
+                if (best > cap) Add(faults, "quarter " + q + " block " + p.Block[c] + " cell " + c + " is " + Text(best) + " m from a street, cap " + Text(cap - DepthSlackM));
             }
         }
     }
