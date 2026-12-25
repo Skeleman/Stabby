@@ -340,6 +340,16 @@ namespace Stabby.World
                 Box(l, key, f0, 0.5f * (x0 + xe), top - 0.04f, z + s * 0.45f, Math.Abs(xe - x0) + 0.1f, 0.06f, 0.06f, Timber, GX, 0, 0);
         }
 
+        static void Landing(StructureLayout l, ulong key, in Frame f0, float top, float x, float z)
+        {
+            Box(l, key, f0, x, top - 0.06f, z, 1.2f, 0.06f, 0.85f, Plank, GX, 0, 1);
+            for (int s = -1; s <= 1; s += 2)
+            {
+                for (int k = -1; k <= 1; k += 2) Box(l, key, f0, x + k * 0.54f, -0.3f, z + s * 0.38f, 0.1f, top - 0.06f + 0.3f, 0.1f, Timber, GV, 0, 1);
+                Col(l, f0, x + s * 0.175f, z, 0.425f, -0.3f, top);
+            }
+        }
+
         static void Railing(StructureLayout l, ulong key, in Frame f0, float y, float hx, float z, float gap)
         {
             for (float x = -hx; x <= hx + 0.01f; x += 0.55f)
@@ -354,6 +364,7 @@ namespace Stabby.World
         static void Woodpile(StructureLayout l, ulong key, in Frame back, float x0, ref Rng r)
         {
             int cols = r.Range(5, 8), rows = r.Range(4, 6);
+            x0 = Aside(l, back, x0, 0.32f, 0.1f * cols + 0.1f);
             for (int i = 0; i < cols; i++)
                 for (int j = 0; j < rows; j++)
                     Box(l, key, back, x0 + 0.2f * (i - 0.5f * (cols - 1)) + r.Range(-0.02f, 0.02f), 0.35f + 0.19f * j, 0.32f + r.Range(-0.03f, 0.03f), 0.18f, 0.18f, 0.5f, Timber, GZ, 0, 0);
@@ -500,11 +511,12 @@ namespace Stabby.World
             }
             else if (style == StyleTemperate && roofStyle == 0) Roof(l, key, ref rng, fr, hx, hr, rr, y0, y1, verge, nf);
             else StyleRoof(l, key, fr, style, hx, hr, rr, y0, y1, verge, nf, sc, true);
-            if (chimney) Chimney(l, key, ref rng, f, sc * (hx + 0.45f), y1 + dy, ytop);
+            var flue = Flue(l, f, sc, hx);
+            if (chimney) Chimney(l, key, ref rng, flue, sc * (hx + 0.45f), y1 + dy, ytop);
             int fixtures = l.Pieces.Count;
             if (!granary)
             {
-                Hearth(l, key, ref rng, f, sc, hx);
+                Hearth(l, key, ref rng, flue, sc, hx);
                 var r = f.Child(0, 0, 0, 1, 0, 0, 0);
                 Seating(l, ref rng, r, -sc * (hx - 1.4f), -hz + 1.1f);
                 var cf = r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f);
@@ -526,6 +538,7 @@ namespace Stabby.World
             {
                 float dir = dx > 0 ? -1 : 1, top = lift + 0.35f;
                 if (veranda > 0) Railing(l, key, f0, top, hx + 0.2f, hz + veranda + 0.2f, dx);
+                if (veranda < DoorLaneM) Landing(l, key, f0, top, dx, hz + veranda + 0.65f);
                 Stair(l, key, f0, top, dx + dir * 0.6f, hz + veranda + 0.65f, dir);
             }
             else
@@ -548,7 +561,7 @@ namespace Stabby.World
                 for (float x = -hx + 0.4f; x < hx; x += 0.8f)
                     for (float z = -hz + 0.4f; z < hz; z += 0.8f)
                         Col(l, f, x, z, 0.5f, -0.35f, Fy);
-            if (chimney) Col(l, f, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
+            if (chimney) Col(l, flue, sc * (hx + 0.45f), 0, 0.55f, -0.35f, ytop);
             Restyle(l, start, style);
             return new Shell { Hx = hx, Hz = hz, Sc = sc, Dx = dx, Lift = lift, Plan = plan };
         }
