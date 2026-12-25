@@ -199,6 +199,7 @@ namespace Stabby.World
             Restyle(l, start, style);
         }
 
+        const float CrateR = 0.35f;
         const int FitPasses = 4;
         const float FitReach = 0.52f, FitTop = 1.0f, FitMid = 0.002f;
 
@@ -403,8 +404,7 @@ namespace Stabby.World
             rr *= kit != null ? KitPitches[kit[KitPitch]] : StylePitch(style);
             float verge = rng.Range(0.45f, 0.55f), sc = rng.NextFloat() < 0.5f ? -1 : 1;
             if (style == StyleAlpine) verge = 0.95f;
-            float dy = plan == 2 ? rng.Range(1.5f, 1.7f) : 0, hr = plan == 2 && style != StyleAdobe ? hz + 0.15f : hz;
-            float y0 = Plate - (style == StyleTropical ? 1.5f : 0.7f) * rr, y1 = Plate + hr * rr, ytop = y1 + dy + (plan == 2 ? 0.6f : 0.8f);
+            float dy = plan == 2 ? rng.Range(1.5f, 1.7f) : 0;
             int nf = Math.Max(2, (int)(2 * hx / rng.Range(1.7f, 2.4f))), ns = 2;
             float pf = rng.Range(0.35f, 0.95f), pb = rng.Range(0, 0.6f), ps = rng.Range(0.2f, 0.8f);
             int door = rng.Range(0, nf), bdoor = rng.NextFloat() < 0.3f ? (sc > 0 ? 0 : nf - 1) : -1;
@@ -419,6 +419,9 @@ namespace Stabby.World
             }
             if (lift > 0) bdoor = -1;
             float dx = -hx + 2 * hx * (door + 0.5f) / nf;
+            if (bdoor >= 0) hz = Math.Max(hz, DoorLaneM + HearthBetween(f0, sc * (hx - HearthInM) - dx, hx / nf - HearthInM));
+            float hr = plan == 2 && style != StyleAdobe ? hz + 0.15f : hz;
+            float mu = f0.U / HouseU, head = DoorHead(mu), y0 = EaveEdge(Plate + dy, (style == StyleTropical ? 1.5f : 0.7f) * rr, mu) - dy, y1 = Plate + hr * rr, ytop = y1 + dy + (plan == 2 ? 0.6f : 0.8f);
             l.DoorX = f0.X + f0.U * dx;
             l.DoorZ = f0.U * hz;
             var f = lift > 0 ? f0.Child(0, lift, 0) : f0;
@@ -467,18 +470,18 @@ namespace Stabby.World
             if (adobe)
             {
                 var ar = Rng.Stream(key, "adobe-house");
-                AdobeWall(l, key, ref rng, ref ar, front, 2 * hx, kf, wt);
-                AdobeWall(l, key, ref rng, ref ar, back, 2 * hx, kb, wt);
-                AdobeWall(l, key, ref rng, ref ar, east, 2 * hz, ke, wt);
-                AdobeWall(l, key, ref rng, ref ar, west, 2 * hz, kw, wt);
+                AdobeWall(l, key, ref rng, ref ar, front, 2 * hx, kf, wt, head, plan == 3 && sc > 0);
+                AdobeWall(l, key, ref rng, ref ar, back, 2 * hx, kb, wt, head);
+                AdobeWall(l, key, ref rng, ref ar, east, 2 * hz, ke, wt, head);
+                AdobeWall(l, key, ref rng, ref ar, west, 2 * hz, kw, wt, head);
                 AdobeTrim(l, key, f, front, back, east, west, hx, hz, dx, plan, sc, kb, bdoor, wt);
             }
             else
             {
-                InnWall(l, key, ref rng, front, 2 * hx, kf, tx, cx);
-                InnWall(l, key, ref rng, back, 2 * hx, kb, tx, cx);
-                InnWall(l, key, ref rng, east, 2 * hz, ke, tz, cz);
-                InnWall(l, key, ref rng, west, 2 * hz, kw, tz, cz);
+                InnWall(l, key, ref rng, front, 2 * hx, kf, tx, cx, head, plan == 3 && sc > 0);
+                InnWall(l, key, ref rng, back, 2 * hx, kb, tx, cx, head);
+                InnWall(l, key, ref rng, east, 2 * hz, ke, tz, cz, head);
+                InnWall(l, key, ref rng, west, 2 * hz, kw, tz, cz, head);
             }
             float veranda = style == StyleStilt ? 1.3f : 0;
             if (lift > 0) Platform(l, key, f0, hx, hz, lift, veranda, granary);
@@ -524,7 +527,14 @@ namespace Stabby.World
                 Hearth(l, key, ref rng, flue, sc, hx);
                 var r = f.Child(0, 0, 0, 1, 0, 0, 0);
                 Seating(l, ref rng, r, -sc * (hx - 1.4f), -hz + 1.1f);
-                var cf = r.Child((plan == 3 ? sc : -sc) * (hx - 0.5f), Fy, hz - 0.5f);
+                float side = plan == 3 ? sc : -sc, cz1 = hz - 0.5f;
+                float ck = CrateR + BodyRoom(r);
+                if (LaneGap(l, r, side * (hx - 0.5f), cz1) < ck)
+                {
+                    if (LaneGap(l, r, -side * (hx - 0.5f), cz1) >= ck) side = -side;
+                    else { side = sc; cz1 = -cz1; }
+                }
+                var cf = r.Child(side * (hx - 0.5f), Fy, cz1);
                 Crate(l, rng.NextU64(), cf);
                 Slot(l, cf, SlotCrate);
             }
@@ -605,7 +615,7 @@ namespace Stabby.World
         {
             var r = Rng.Stream(key, "smithy");
             float hx = r.Range(2.6f, 3.0f), hz = r.Range(1.9f, 2.2f), rr = r.Range(0.85f, 1.05f) * StylePitch(style), sc = r.NextFloat() < 0.5f ? -1 : 1;
-            float y0 = Plate - (style == StyleTropical ? 1.5f : 0.7f) * rr, y1 = Plate + hz * rr, ytop = y1 + 0.7f;
+            float y0 = EaveEdge(Plate, (style == StyleTropical ? 1.5f : 0.7f) * rr, f.U / HouseU), y1 = Plate + hz * rr, ytop = y1 + 0.7f;
             int wm = style == StyleTemperate ? Stone : StyleWall(style);
             l.DoorX = f.X;
             l.DoorZ = f.U * hz;

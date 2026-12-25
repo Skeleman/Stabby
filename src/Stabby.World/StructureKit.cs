@@ -333,7 +333,7 @@ namespace Stabby.World
             return (uy - cy) * (uy - cy) + uz * uz < 0.56f * k * k;
         }
 
-        static float[] SurfaceTris(StructureLayout l)
+        public static float[] SurfaceTris(StructureLayout l, bool stone = false)
         {
             var t = new System.Collections.Generic.List<float>();
             foreach (var p in l.Pieces)
@@ -342,7 +342,7 @@ namespace Stabby.World
                 float[] u;
                 int[] idx;
                 if (p.R > 0) u = RoundMesh(p.Key, p.R, 0, out idx, out _);
-                else if ((p.M > 0 && p.M != Soil) || p.Coursed) { u = UnitBox; idx = UnitBoxIdx; }
+                else if (p.M == Stone ? stone || p.Coursed : p.M != Soil || p.Coursed) { u = UnitBox; idx = UnitBoxIdx; }
                 else continue;
                 foreach (int i in idx)
                 {
@@ -353,18 +353,31 @@ namespace Stabby.World
             return t.ToArray();
         }
 
+        static int SurfaceAt(float[] t, int k, float px, float pz, out float y)
+        {
+            float ax = t[k] - px, az = t[k + 2] - pz, bx = t[k + 3] - px, bz = t[k + 5] - pz, cx = t[k + 6] - px, cz = t[k + 8] - pz;
+            y = 0;
+            if (Math.Min(ax, Math.Min(bx, cx)) > 0 || Math.Max(ax, Math.Max(bx, cx)) < 0 || Math.Min(az, Math.Min(bz, cz)) > 0 || Math.Max(az, Math.Max(bz, cz)) < 0) return 0;
+            float wa = bx * cz - bz * cx, wb = cx * az - cz * ax, wc = ax * bz - az * bx, sum = wa + wb + wc;
+            if (Math.Abs(sum) < 1e-9f || (wa < 0 || wb < 0 || wc < 0) && (wa > 0 || wb > 0 || wc > 0)) return 0;
+            y = (wa * t[k + 1] + wb * t[k + 4] + wc * t[k + 7]) / sum;
+            return Math.Sign(sum);
+        }
+
         static float SurfaceTop(float[] t, in Frame f, float x, float z, float below)
         {
             float px = f.X + f.U * (f.C * x - f.S * z), pz = f.Z + f.U * (f.S * x + f.C * z), lim = f.Y + f.U * below, best = float.NegativeInfinity;
             for (int k = 0; k < t.Length; k += 9)
-            {
-                float ax = t[k] - px, az = t[k + 2] - pz, bx = t[k + 3] - px, bz = t[k + 5] - pz, cx = t[k + 6] - px, cz = t[k + 8] - pz;
-                float wa = bx * cz - bz * cx, wb = cx * az - cz * ax, wc = ax * bz - az * bx, sum = wa + wb + wc;
-                if (Math.Abs(sum) < 1e-9f || (wa < 0 || wb < 0 || wc < 0) && (wa > 0 || wb > 0 || wc > 0)) continue;
-                float y = (wa * t[k + 1] + wb * t[k + 4] + wc * t[k + 7]) / sum;
-                if (y < lim && y > best) best = y;
-            }
+                if (SurfaceAt(t, k, px, pz, out float y) != 0 && y < lim && y > best) best = y;
             return (best - f.Y) / f.U;
+        }
+
+        public static float SurfaceOver(float[] t, float x, float z, float above)
+        {
+            float best = float.PositiveInfinity;
+            for (int k = 0; k < t.Length; k += 9)
+                if (SurfaceAt(t, k, x, z, out float y) > 0 && y > above && y < best) best = y;
+            return best;
         }
 
         static float[] TubeMesh(ref Rng rng, int tier, out int[] idx, out float[] lift)
@@ -577,6 +590,23 @@ namespace Stabby.World
         }
 
         static float BodyRoom(in Frame f) => (Walk.Radius + Walk.Skin) * HouseU / f.U;
+
+        static float DoorHead(float metresPerUnit) => Fy + Walk.Height / metresPerUnit + 0.04f;
+
+        static float EaveEdge(float plate, float drop, float metresPerUnit) => Math.Max(plate - drop, DoorHead(metresPerUnit) + 0.12f);
+
+        static float LaneGap(StructureLayout l, in Frame f, float x, float z)
+        {
+            var p = f.Child(x, 0, z);
+            float best = float.MaxValue;
+            foreach (var w in l.Lanes)
+            {
+                float dx = w.X1 - w.X0, dz = w.Z1 - w.Z0, t = Math.Max(0, Math.Min(1, ((p.X - w.X0) * dx + (p.Z - w.Z0) * dz) / Math.Max(dx * dx + dz * dz, 1e-9f)));
+                float ex = p.X - w.X0 - t * dx, ez = p.Z - w.Z0 - t * dz;
+                best = Math.Min(best, (float)Math.Sqrt(ex * ex + ez * ez) / f.U);
+            }
+            return best;
+        }
 
         static float Aside(StructureLayout l, in Frame f, float x, float z, float r)
         {

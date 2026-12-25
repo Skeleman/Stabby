@@ -278,6 +278,11 @@ namespace Stabby.World
                     u = Arrised(p, all, tier, out idx) ?? UnitBox;
                     if (u == UnitBox) idx = UnitBoxIdx;
                 }
+                else if (cut && p.M == 0 && p.Q >= Sawn)
+                {
+                    u = UnitBox;
+                    idx = UnitBoxIdx;
+                }
                 else if (cut)
                 {
                     u = Block(p.Key, p.Q < StoneSquare, (shape == ObjectPart.Wall || shape == ObjectPart.TownWall) && tier > 0, out idx, tier > 0 ? 0 : Math.Max(0, Math.Min(1, (Unworn - p.Q) / WornSpan)), 0.5f * p.Sx, 0.5f * p.Sy, 0.5f * p.Sz);
@@ -786,7 +791,7 @@ namespace Stabby.World
 
         const float CopeCalm = 0.67f;
         const float Unworn = 0.985f, WornSpan = 0.075f, MaxRound = 0.09f, RoundCos = 0.92388f, RoundSin = 0.38268f, RoundSkew = 0.12f;
-        const float StoneSquare = 0.98f, SlabSquare = 0.94f, Faceted = 0.9f, FaceTilt = 0.025f, FaceYaw = 0.012f, Proud = 0.003f;
+        const float Sawn = 1f, StoneSquare = 0.98f, SlabSquare = 0.94f, Faceted = 0.9f, FaceTilt = 0.025f, FaceYaw = 0.012f, Proud = 0.003f;
         const float QuoinLong = 0.05f, QuoinShort = 0.62f, QuoinProud = 0.004f, QuoinSquare = 0.99f;
         const float CourseRow = 0.038f, CourseShrink = 0.055f, CourseDecay = 0.9464851f;
 
@@ -844,6 +849,13 @@ namespace Stabby.World
         {
             var p = l.Pieces[l.Pieces.Count - 1];
             p.Calm = CopeCalm;
+            l.Pieces[l.Pieces.Count - 1] = p;
+        }
+
+        static void Uncut(StructureLayout l)
+        {
+            var p = l.Pieces[l.Pieces.Count - 1];
+            p.Q = Sawn;
             l.Pieces[l.Pieces.Count - 1] = p;
         }
 

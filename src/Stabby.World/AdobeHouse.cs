@@ -30,9 +30,10 @@ namespace Stabby.World
             Box(l, key, w, x, y0, z0 + 0.5f * sz, sx, h, sz, m, GX, 0, 1, 1, 0, 0, -t, t, arris);
         }
 
-        static void AdobeWall(StructureLayout l, ulong key, ref Rng rng, ref Rng ar, in Frame w, float len, int[] kind, float wt)
+        static void AdobeWall(StructureLayout l, ulong key, ref Rng rng, ref Rng ar, in Frame w, float len, int[] kind, float wt, float head, bool flip = false)
         {
             int n = kind.Length;
+            head = Math.Max(2.57f, head);
             float h = 0.5f * len, top = wt + 0.5f, e = h - 0.3f, x = -e;
             for (int i = 0; i < n; i++)
             {
@@ -41,25 +42,25 @@ namespace Stabby.World
                 {
                     Slab(l, key, w, 0.5f * (x + mid - 0.55f), mid - 0.55f - x, -0.3f, top, wt);
                     x = mid + 0.55f;
-                    Slab(l, key, w, mid, 1.1f, 2.57f, top, wt);
-                    AdobeDoor(l, key, ref rng, w, mid);
+                    Slab(l, key, w, mid, 1.1f, head, top, wt);
+                    AdobeDoor(l, key, ref rng, w, mid, head, flip);
                 }
                 else if (kind[i] == 2) AdobeWindow(l, key, ref ar, w, mid, wt);
             }
             Slab(l, key, w, 0.5f * (x + e), e - x, -0.3f, top, wt);
         }
 
-        static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid)
+        static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid, float head, bool flip)
         {
             Box(l, key, w, mid, -0.3f, 0.04f, 1.1f, 0.85f, 0.36f, Stone, GX, 0, 1);
             for (int s = -1; s <= 1; s += 2)
             {
-                Box(l, key, w, mid + s * 0.47f, 2.25f, 0.02f, 0.16f, 0.32f, 0.26f, Plaster, GX, 0, 1);
-                Box(l, key, w, mid + s * 0.33f, 2.42f, 0.02f, 0.12f, 0.15f, 0.26f, Plaster, GX, 0, 1);
+                Box(l, key, w, mid + s * 0.47f, head - 0.32f, 0.02f, 0.16f, 0.32f, 0.26f, Plaster, GX, 0, 1);
+                Box(l, key, w, mid + s * 0.33f, head - 0.15f, 0.02f, 0.12f, 0.15f, 0.26f, Plaster, GX, 0, 1);
             }
-            DoorLeaf(l, key, ref rng, w.Child(mid - 0.55f, 0.55f, -0.05f, 0.383f, -0.924f, 0, 0), 1.68f);
-            Fill(l, key, w, mid, 0.55f, 0, 1.1f, 2.02f, 1, 1);
-            Portal(l, w, mid, 1.56f, 0.55f, 1.01f, PortalDoor);
+            DoorLeaf(l, key, ref rng, Hinge(w, mid, 0.55f, flip), head - 0.89f);
+            Fill(l, key, w, mid, 0.55f, 0, 1.1f, head - 0.55f, 1, 1);
+            Portal(l, w, mid, 0.5f * (head + 0.55f), 0.55f, 0.5f * (head - 0.55f), PortalDoor);
         }
 
         static void AdobeWindow(StructureLayout l, ulong key, ref Rng ar, in Frame w, float mid, float wt)
