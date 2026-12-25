@@ -226,6 +226,8 @@ Shader "Stabby/Foliage"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
 
+            #include "Assets/Viewer/Shaders/CastProbe.hlsl"
+
             float3 _LightDirection;
 
             struct Varyings
@@ -254,7 +256,7 @@ Shader "Stabby/Foliage"
                 #else
                 cs.z = max(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #endif
-                o.positionCS = _StabbyFoliageOff > 0 || _StabbyFoliageShadowOff > 0 || i.uv.w > 1.5 || FadeCode(_Fade.y).x < 0.5 ? float4(0, 0, -2, 1) : cs;
+                o.positionCS = _StabbyFoliageOff > 0 || _StabbyFoliageShadowOff > 0 || i.uv.w > 1.5 || FadeCode(_Fade.y).x < 0.5 || CastProbeOff(1u) ? float4(0, 0, -2, 1) : cs;
                 o.uv = i.uv;
                 return o;
             }

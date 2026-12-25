@@ -11,7 +11,7 @@ using UnityEngine.Rendering;
 
 namespace Stabby.Game
 {
-    public sealed unsafe class ObjectInstances : IDisposable
+    public sealed unsafe partial class ObjectInstances : IDisposable
     {
         public const int Page = 16;
         const int ShadowBit = 1 << 30, SpanMask = ShadowBit - 1, Masks = 64, MergeGap = 8, FirstCapacity = 8192;
@@ -316,9 +316,13 @@ namespace Stabby.Game
             copier.Dispatch(0, groups, 1, 1);
         }
 
+        partial void Tally(ref JobHandle h, NativeArray<byte> vis, NativeArray<byte> any, uint layers, bool light, in LODParameters lod);
+
+        partial void DropTally();
+
         JobHandle Cull(BatchRendererGroup group, BatchCullingContext ctx, BatchCullingOutput output, IntPtr user)
         {
-            bool light = ctx.viewType == BatchCullingViewType.Light;
+            bool light = ctx.viewType == BatchCullingViewType.Light, sun = light && ctx.projectionType == BatchCullingProjectionType.Orthographic;
             if (pubPages == 0 || (!light && ctx.viewType != BatchCullingViewType.Camera)) return default;
             int splits = math.min(ctx.cullingSplits.Length, 6);
             var planes = new NativeArray<float4>(ctx.cullingPlanes.Length, Allocator.TempJob);
@@ -340,6 +344,7 @@ namespace Stabby.Game
                 AllowFlat = (layers & 1u) != 0, AllowFoliage = (layers & (1u << ObjectViewSystem.FoliageLayer)) != 0, Light = light,
                 Counts = counts, Stats = stats, Out = (BatchCullingOutputDrawCommands*)output.drawCommands.GetUnsafePtr(),
             }.Schedule(JobHandle.CombineDependencies(h, cullDeps));
+            if (sun || !light) Tally(ref h, vis, any, layers, light, ctx.lodParameters);
             planes.Dispose(h);
             split.Dispose(h);
             vis.Dispose(h);
@@ -352,6 +357,7 @@ namespace Stabby.Game
         {
             JobPoll.Teardown(chain);
             JobPoll.Teardown(cullDeps);
+            DropTally();
             brg.Dispose();
             buffer?.Release();
             buffer = null;
