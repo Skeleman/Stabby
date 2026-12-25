@@ -90,7 +90,7 @@ namespace Stabby.Game.Editor
                 if (stride != 44) continue;
                 meshes++;
                 vb += (long)stride * m.vertexCount;
-                ib += (long)m.GetIndexCount(0) * (m.indexFormat == IndexFormat.UInt32 ? 4 : 2);
+                using (var indices = m.GetIndexBuffer()) if (indices != null) ib += (long)indices.count * indices.stride;
                 used += m.GetSubMesh(0).vertexCount;
             }
             return $"terrain {meshes} meshes, stride {stride} B, VB {vb / 1048576.0:F1} MB, IB {ib / 1048576.0:F1} MB, used verts {used} ({used * (long)stride / 1048576.0:F1} MB)";
