@@ -55,6 +55,7 @@ namespace Stabby.Game
             if (Off("clouds")) Shader.SetGlobalFloat("_StabbyCloudsOff", 1);
             if (Off("water")) Shader.SetGlobalFloat("_StabbyWaterOff", 1);
             if (Off("strata")) Shader.SetGlobalFloat("_StabbyWallStrataOff", 1);
+            if (Off("casttier")) ObjectInstances.CastTiers = false;
             if (Off("grass")) GrassViewSystem.Paused = true;
             if (!hooked) { hooked = true; Application.quitting += Restore; }
             Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}");

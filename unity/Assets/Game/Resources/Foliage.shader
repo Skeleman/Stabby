@@ -242,6 +242,9 @@ Shader "Stabby/Foliage"
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(i);
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
+                #ifdef UNITY_DOTS_INSTANCING_ENABLED
+                if (GetDOTSInstanceCrossfadeSnorm8() != 0) i.pivot.w = 1;
+                #endif
                 float3 wn;
                 float3 wp;
                 [branch] if (FadeCode(_Fade.y).x > 0.875) wp = FoliageWind(i, wn);

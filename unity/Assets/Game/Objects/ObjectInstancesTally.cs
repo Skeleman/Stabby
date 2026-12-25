@@ -31,7 +31,7 @@ namespace Stabby.Game
             }
             h = new TallyJob
             {
-                Vis = vis, Any = any, PubCmd = pubCmd, SpanGroup = spanGroup, Sphere = pubSphere, Spans = spans, Pass = light ? 1 : 0,
+                Vis = vis, Any = any, PubCmd = pubCmd, SpanGroup = spanGroup, Sphere = pubSphere, Spans = spans, Pass = light ? 1 : 0, Own = light && CastTiers,
                 AllowFlat = (layers & 1u) != 0, AllowFoliage = (layers & (1u << ObjectViewSystem.FoliageLayer)) != 0, Tally = tally, Least = tallyLeast, Runs = tallyRuns, Disc = tallyDisc,
                 Eye = lod.cameraPosition, Ppm = 0.5f * lod.cameraPixelHeight / math.tan(math.radians(0.5f * lod.fieldOfView)),
             }.Schedule(JobHandle.CombineDependencies(h, cullDeps));
@@ -67,7 +67,7 @@ namespace Stabby.Game
             [ReadOnly] public NativeArray<int> PubCmd;
             [ReadOnly] public NativeArray<float4> Sphere;
             public int Spans, Pass;
-            public bool AllowFlat, AllowFoliage;
+            public bool AllowFlat, AllowFoliage, Own;
             public NativeArray<int> Tally, Runs;
             public NativeArray<float> Least, Disc;
             public float3 Eye;
@@ -79,13 +79,17 @@ namespace Stabby.Game
                 for (int s = 0; s < Vis.Length; s++)
                 {
                     if (Any[s / Page] == 0 || Vis[s] == 0) continue;
-                    int span = (PubCmd[s] & SpanMask) - 1;
-                    if ((SpanGroup[span] & 2) != 0 ? !AllowFoliage : !AllowFlat) continue;
-                    Tally[(Pass * Spans + span) * Masks + Vis[s]]++;
-                    float least = Least[Pass * Spans + span], size = 2 * Sphere[s].w;
-                    Least[Pass * Spans + span] = least == 0 ? size : Math.Min(least, size);
-                    float px = size * Ppm / math.max(math.distance(Eye, Sphere[s].xyz), 1f);
-                    if (Pass == 0) Disc[span] += 0.25f * math.PI * px * px;
+                    for (int left = Vis[s]; left != 0;)
+                    {
+                        int mask = Drawn(PubCmd[s], left, Own, out int span, out _);
+                        left &= ~mask;
+                        if ((SpanGroup[span] & 2) != 0 ? !AllowFoliage : !AllowFlat) break;
+                        Tally[(Pass * Spans + span) * Masks + mask]++;
+                        float least = Least[Pass * Spans + span], size = 2 * Sphere[s].w;
+                        Least[Pass * Spans + span] = least == 0 ? size : Math.Min(least, size);
+                        float px = size * Ppm / math.max(math.distance(Eye, Sphere[s].xyz), 1f);
+                        if (Pass == 0) Disc[span] += 0.25f * math.PI * px * px;
+                    }
                 }
             }
         }
