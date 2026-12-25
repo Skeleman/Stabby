@@ -148,6 +148,7 @@ namespace Stabby.Game
                     air = pos.y + (m.VelY - 0.5f * GameSettings.Gravity * dt) * dt;
                     m.VelY -= GameSettings.Gravity * dt;
                     if (air >= pos.y && Walk.Solid(Ground, edits, s, pos.x, air + Walk.Height, pos.z) >= 0) { air = pos.y; m.VelY = math.min(m.VelY, 0); }
+                    if (air > pos.y && Walk.Overhead(Cols, pos.x, pos.y, pos.z) < air + Walk.Height) { air = pos.y; m.VelY = math.min(m.VelY, 0); }
                     if (air >= pos.y) { pos.y = air; fall = 0; }
                     else fall = pos.y - air;
                 }

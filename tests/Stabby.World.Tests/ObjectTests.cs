@@ -785,6 +785,30 @@ public class ObjectTests
         x = 3; y = 0; z = 10;
         for (int k = 0; k < 40; k++) Walk.Step(flat, none, 1, ref x, ref y, ref z, 0.1f, 0, 1);
         Assert.True(x > 6.5f);
+
+        const float gap = 1.5f, half = 0.3f;
+        foreach (float under in new[] { Walk.Height - 0.05f, gap, Walk.Height + 0.05f })
+        {
+            cols = ColumnRegions.Whole(new List<ObjectColumn> { new ObjectColumn { X = 5, Z = 0, R = half, Bottom = under, Top = under + 1 } });
+            x = 3; y = 0; z = 0;
+            for (int k = 0; k < 40; k++) Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.1f, 0, 1);
+            Assert.True(y == 0 && (under < Walk.Height ? x < 5 - half - Walk.Radius + 0.01f : x > 6.5f), $"a part {under:F2} m up: walked to {x:F2},{y:F2}");
+            Assert.Equal(under, Walk.Overhead(cols, 5, 0, 0));
+            Assert.Equal(float.PositiveInfinity, Walk.Overhead(cols, 5, 0, half + Walk.Radius));
+        }
+        cols = ColumnRegions.Whole(new List<ObjectColumn>
+        {
+            new ObjectColumn { X = 5, Z = 0, R = half, Bottom = gap, Top = 3 },
+            new ObjectColumn { X = 6.2f, Z = 0, R = half, Bottom = 0, Top = 3 },
+        });
+        foreach (var (ux, uz) in new[] { (1f, 0f), (-1f, 0f), (0f, 1f), (0.6f, 0.8f) })
+        {
+            x = 5; y = 0; z = 0;
+            for (int k = 0; k < 40; k++) Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.1f * ux, 0.1f * uz, 1);
+            float wall = (x - 6.2f) * (x - 6.2f) + z * z, reach = half + Walk.Radius;
+            Assert.True(y == 0 && wall >= reach * reach - 1e-3f, $"heading {ux},{uz}: walked into the wall at {x:F2},{y:F2},{z:F2}");
+            Assert.True(ux == 1 || (x - 5) * (x - 5) + z * z > 4, $"heading {ux},{uz}: held under the part at {x:F2},{y:F2},{z:F2}");
+        }
     }
 
     struct FlatGround : IGroundHeight

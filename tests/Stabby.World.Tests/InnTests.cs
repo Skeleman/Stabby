@@ -179,7 +179,8 @@ public class InnTests
             foreach (float sx in new[] { -5f, -2f, 1f, 4f, tip - 0.5f, tip })
             {
                 float floor = Math.Max(0, Under(mesh, sx * u, 1.2f, o.Size)), top = Under(mesh, sx * u, float.MaxValue, o.Size);
-                if (sx <= 4) Assert.True(Math.Abs(MeshTop(mesh, sx * u / o.Size, 0, 1.2f / o.Size) * o.Size - Structures.TreeFloorM * u) <= 0.05f, $"hollow floor mesh v{v} at {sx}");
+                float head = (Structures.TreeFloorM * u + Walk.Height) / o.Size;
+                if (sx <= 4) Assert.True(Math.Abs(MeshTop(mesh, sx * u / o.Size, 0, head) * o.Size - Structures.TreeFloorM * u) <= 0.05f, $"hollow floor mesh v{v} at {sx}");
                 float x = sx * u, y = 0.1f, z = 0;
                 Walk.Step(new Flat(), default(NoEdits), cols, 1, ref x, ref y, ref z, 0, 0, 1);
                 Assert.True(Math.Abs(y - floor) <= 0.05f, $"inside v{v} at {sx}: walker {y:F2}, floor {floor:F2}");

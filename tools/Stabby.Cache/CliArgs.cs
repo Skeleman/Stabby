@@ -28,6 +28,7 @@ public static class CliArgs
         ("grid", "--map file [--fingerprint file] [--features file] [--heights prefix] [--patch name,x,z,degrees,along,across,step;...] [--out prefix]",
             ["map", "fingerprint", "features", "heights", "patch", "out"]),
         ("creatures", $"[--map file,file] [--seed 3] [--size {WorldConfig.GameSize}]", ["map", "seed", "size"]),
+        ("headroom", "[--only id,id] [--jobs 2] [--spots 4] (places on flat ground that a walker reaches by its feet but not with its whole body, by object kind)", ["only", "jobs", "spots"]),
         ("town-map", $"[--map file] [--seed 3] [--size {WorldConfig.GameSize}] [--out dir] [--degrees 12]", ["map", "seed", "size", "out", "degrees"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
