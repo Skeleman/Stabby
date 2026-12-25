@@ -312,8 +312,9 @@ void TmJointSet(uint key, float2 dir, float a, float y, float bed, float c, floa
 void TmJoints(float3 p, float3 n, float fp, float w, out float3 grad, out float crack)
 {
     float n1 = _StabbyJointFace.y;
-    float2 uv = p.xz * _StabbyCoatUV.x, f = frac(uv * n1 - 0.5);
-    float4 at = floor(GATHER_RED_TEXTURE2D(_StabbyJointAt, sampler_StabbyWallDetail, uv) * 65535 + 0.5), bw = float4((1 - f.x) * f.y, f.x * f.y, f.x * (1 - f.y), (1 - f.x) * (1 - f.y));
+    float2 uv = p.xz * _StabbyCoatUV.x * n1 - 0.5, f = frac(uv);
+    int2 lo = clamp((int2)floor(uv), 0, (int)n1 - 1), hi = min(lo + 1, (int)n1 - 1);
+    float4 at = floor(float4(LOAD_TEXTURE2D(_StabbyJointAt, int2(lo.x, hi.y)).x, LOAD_TEXTURE2D(_StabbyJointAt, hi).x, LOAD_TEXTURE2D(_StabbyJointAt, int2(hi.x, lo.y)).x, LOAD_TEXTURE2D(_StabbyJointAt, lo).x) * 65535 + 0.5), bw = float4((1 - f.x) * f.y, f.x * f.y, f.x * (1 - f.y), (1 - f.x) * (1 - f.y));
     float slot = f.x < 0.5 ? (f.y < 0.5 ? at.w : at.x) : (f.y < 0.5 ? at.z : at.y);
     w *= smoothstep(0.5, 0.95, dot(bw, at == slot));
     grad = 0;
