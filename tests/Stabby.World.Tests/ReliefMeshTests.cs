@@ -187,7 +187,7 @@ public class ReliefMeshTests
 
     static void NothingHangsWithoutABridge(in WallGround ground)
     {
-        int bridged = 0, caught = 0, tried = 0;
+        int bridged = 0, caught = 0, tried = 0, open = 0, reported = 0;
         for (float z = 36f; z < 60f; z += 0.9f)
             for (float x = 20f; x < 76f; x += 0.9f)
             {
@@ -197,12 +197,31 @@ public class ReliefMeshTests
                 string pocket = WorldChecks.Pocket(ground, default(NoEdits), x, z, out int beds);
                 Assert.True(pocket == null, pocket);
                 bridged += beds;
+                if (beds > 0) Bored(ground, tile, x, y, z, ref open, ref reported);
                 if (y < 110f || y > 130f || beds > 0 || Walk.Solid(ground, default(NoEdits), 1f, x, y - 3f, z) < 0f) continue;
                 tried++;
                 var bore = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Cave, Ax = x, Ay = y - 10f, Az = z, Bx = x, By = y - 10f, Bz = z, R = 3f };
                 if (WorldChecks.Pocket(ground, new EditArray { Items = new[] { bore } }, x, z, out _) != null) caught++;
             }
         Assert.True(bridged > 5 && tried > 5 && caught > tried / 2, $"{bridged} bridging beds seen, {caught} of {tried} bored pockets caught");
+        Assert.True(open > 5 && reported > 0.9f * open, $"{reported} of {open} bores deeper than the bed over them carries are reported");
+    }
+
+    static void Bored(in WallGround ground, in ReliefTile tile, float x, float y, float z, ref int open, ref int reported)
+    {
+        var lie = tile.Lie;
+        float grade = MathF.Sqrt(lie.L * lie.L - 1f), reach = RockRelief.Reach(tile.Edit, lie.L), ix = lie.X / grade, iz = lie.Z / grade;
+        bool Rock<T>(T edits, float px, float at, float pz, in WallGround on) where T : struct, IEditList => Walk.Solid(on, edits, 1f, px, at, pz) >= 0f;
+        float top = y - reach;
+        while (top <= y + reach && Rock(default(NoEdits), x, top, z, ground)) top += 0.25f;
+        while (top <= y + reach && !Rock(default(NoEdits), x, top, z, ground)) top += 0.25f;
+        if (top > y + reach) return;
+        float carry = RockRelief.Carry(tile.Edit, x, top, z, lie.L), deep = carry * lie.L / grade + 1.5f;
+        var bore = new EditArray { Items = new[] { new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Cave, Ax = x - 2f * ix, Ay = top - 0.75f, Az = z - 2f * iz, Bx = x + (deep + 3.5f) * ix, By = top - 0.75f, Bz = z + (deep + 3.5f) * iz, R = 1f } } };
+        for (float d = 0f; d <= deep; d += 0.25f)
+            if (Rock(bore, x + d * ix, top - 0.5f, z + d * iz, ground) || !Rock(bore, x + d * ix, top + 0.5f, z + d * iz, ground)) return;
+        open++;
+        if (WorldChecks.Pocket(ground, bore, x, z, out _) != null) reported++;
     }
 
     static void Closed(float grade, float s, in ReliefWorld world, float[] rock, float[] offsets, float swell = 0f)
