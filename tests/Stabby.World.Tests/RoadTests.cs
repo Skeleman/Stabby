@@ -130,6 +130,36 @@ public class RoadTests
         MergedChecks.Step("BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing", BridgesStandAtLeastTheSpacingApartUnlessTheyShareACrossing);
         MergedChecks.Step("OnlyWaterWiderThanAnyCrossingPartsTheLand", OnlyWaterWiderThanAnyCrossingPartsTheLand);
         MergedChecks.Step("OnlyBridgesThatAreLaidCrowdLaterOnes", OnlyBridgesThatAreLaidCrowdLaterOnes);
+        MergedChecks.Step("PathsShareNoMoreThanAJoinWithAnEarlierPath", PathsShareNoMoreThanAJoinWithAnEarlierPath);
+    }
+
+    static void PathsShareNoMoreThanAJoinWithAnEarlierPath()
+    {
+        const float z = 130f;
+        var box = Sandbox.Flat();
+        var field = new ObjectField(box.W, box.Detail, [], TestWorlds.Objects);
+        foreach (float first in new[] { ObjectField.RoadHalfM, ObjectField.TrailHalfM })
+            foreach (float half in new[] { ObjectField.RoadHalfM, ObjectField.TrailHalfM })
+                foreach (var (through, fromX, leans) in new[] { (false, 50f, true), (true, 50f, true), (false, 105f, false), (true, 105f, false) })
+                {
+                    RoadSegment Run(float x0, float z0, float x1, float z1, float h) => new() { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = h };
+                    var list = new List<RoadSegment> { Run(40f, z, 230f, z, first), Run(fromX, z - 20f, 110f, z, half), Run(110f, z, 170f, z, half), Run(170f, z, 210f, z + 30f, half) };
+                    Assert.NotNull(WorldChecks.PathOverlapFault(list.ToArray()));
+                    Assert.True(field.KeepPath(list, 1, through));
+                    Assert.Null(WorldChecks.PathOverlapFault(list.ToArray()));
+                    var laid = list.Skip(1).ToArray();
+                    Assert.Equal((fromX, z - 20f), (laid[0].X0, laid[0].Z0));
+                    Assert.Equal(z - first, laid[1].Z1, 0.01f);
+                    Assert.Equal(through ? 4 : 2, laid.Length);
+                    Assert.InRange(laid[1].X1 - laid[1].X0, leans ? 0.7f * half : -0.01f, leans ? half : 0.01f);
+                    if (!through) continue;
+                    Assert.Equal((z + first, 210f, z + 30f), (MathF.Round(laid[2].Z0, 3), laid[3].X1, laid[3].Z1));
+                    Assert.InRange(laid[2].X1 - laid[2].X0, 0.7f * half, half);
+                    var back = new List<RoadSegment> { list[0], Run(50f, z, 60f, z, half), Run(60f, z, 110f, z + 20f, half), Run(110f, z + 20f, 170f, z, half), Run(170f, z, 180f, z, half) };
+                    Assert.True(field.KeepPath(back, 1, true));
+                    Assert.Equal(5, back.Count);
+                    Assert.Null(WorldChecks.PathOverlapFault(back.ToArray()));
+                }
     }
 
     static void OnlyBridgesThatAreLaidCrowdLaterOnes()
@@ -138,10 +168,10 @@ public class RoadTests
         var box = Sandbox.Ground((x, _) => 20f + 2f * MathF.Max(0f, x - slopeX), "temperate-forest", spanM: 600f);
         var field = new ObjectField(box.W, box.Detail, [], TestWorlds.Objects);
         RoadSegment Run(float x0, float z0, float x1, float z1, int kind = RoadSegment.Dirt) => new() { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = ObjectField.TrailHalfM, Kind = kind };
-        foreach (var (meetX, kept, segments) in new[] { (slopeX + 40f, false, 1), (120f, true, 2), (slopeX - 10f, true, 4) })
+        foreach (var (meetX, kept, segments) in new[] { (slopeX + 40f, false, 1), (120f, true, 3), (slopeX - 10f, true, 5) })
         {
             var list = new List<RoadSegment> { Run(meetX, z - 100f, meetX, z + 100f), Run(100f, z, 140f, z), Run(140f, z, 170f, z, RoadSegment.Bridge), Run(170f, z, slopeX + 80f, z) };
-            Assert.Equal(kept, field.KeepTrail(list, 1));
+            Assert.Equal(kept, field.KeepPath(list, 1));
             Assert.Equal(segments, list.Count);
             Assert.Equal(list.Exists(s => s.Kind == RoadSegment.Bridge), field.Crowded(140f, z + 50f, 170f, z + 50f));
         }
