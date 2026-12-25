@@ -109,7 +109,7 @@ namespace Stabby.World
                         if (along < 0 || dist > radius || side > width) continue;
                         bool nearLake = false;
                         for (int k = 0; k < 8 && !nearLake; k++) nearLake = hy.LakeId[i + Grid.DY[k] * n + Grid.DX[k]] >= 0;
-                        if (nearLake || !hy.IsRiver[i] && Joins(sea, hy, i, onChain)) continue;
+                        if (nearLake || !hy.IsRiver[i] && Joins(sea, hy, i, onChain, apexSurf)) continue;
                         stamp[i] = tag;
                         region.Add(i);
                         float edge = Math.Max(side / width, dist / radius);
@@ -248,10 +248,10 @@ namespace Stabby.World
                 hy.IsRiver[i] = Hydrology.Runs(c, sea, keepOpen, hy, q[i], i);
         }
 
-        static bool Joins(bool[] sea, Hydrology hy, int i, HashSet<int> chain)
+        static bool Joins(bool[] sea, Hydrology hy, int i, HashSet<int> chain, float apex)
         {
             while (i >= 0 && !sea[i] && !hy.IsRiver[i] && hy.Receiver[i] != i) i = hy.Receiver[i];
-            return i >= 0 && hy.IsRiver[i] && !chain.Contains(i);
+            return i >= 0 && hy.IsRiver[i] && !chain.Contains(i) && hy.WaterSurface[i] > apex;
         }
 
         static int Seaward(int n, bool[] sea, int i)
