@@ -1394,7 +1394,7 @@ float2 TmWetten(inout float3 albedo, float3 wp, float hw, float fp, float wr)
 {
     float2 wd = TmWet(wp, hw, fp);
     float lum = dot(albedo, Luma);
-    albedo = max(0, lerp(lum, albedo, 1 + (0.3 * wd.x + 0.12 * wd.y) * wr)) * (1 - min(0.8, (0.38 * wd.x + 0.15 * wd.y) * wr));
+    albedo = max(0, lerp(lum, albedo, 1 + (0.3 * wd.x + 0.12 * wd.y) * wr)) * (1 - min(0.8, (0.38 * wd.x + 0.15 * wd.y) * wr) * (1 - exp(-20 * lum)));
     tmRough *= max(0.08, 1 - (0.55 * wd.x + 0.12 * wd.y) * wr);
     return wd;
 }
