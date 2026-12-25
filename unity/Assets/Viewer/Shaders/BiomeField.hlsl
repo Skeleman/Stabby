@@ -151,6 +151,11 @@ float TmGroundRise(float2 wa, float fp)
     return OrgLN2(rp, OrgF(-5), 83.3, 1).x + TmGroundSway(rp, fp).y;
 }
 
+uint TmGroundOwn(float2 p, int sh, int2 hi)
+{
+    return (uint)round(255 * LOAD_TEXTURE2D_LOD(_StabbyForest, clamp((int2)floor(p), 0, hi), sh).a);
+}
+
 void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, out TmGroundOut r)
 {
     r = (TmGroundOut)0;
@@ -162,7 +167,7 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     float2 rp = wa - orgO.xz;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp), f6 = OrgF(-6), na = 0, nb = 0;
     float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1), sway = 0, f = 0, fq;
-    uint own = (uint)round(255 * LOAD_TEXTURE2D_LOD(_StabbyForest, clamp((int2)floor(p), 0, hi), sh).a), okd = own & 63;
+    uint own = TmGroundOwn(p, sh, hi), okd = own & 63;
     r.even = (own & 128) != 0;
     bool warps = false, wq;
     float4 s = okd == 63 ? 255 : (float)okd;

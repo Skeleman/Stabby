@@ -311,7 +311,6 @@ namespace Stabby.World
         public const byte NoGround = 255;
         public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f;
         public const int MaxGround = 64, GroundWarpFlag = 64, GroundEvenFlag = 128;
-        // TmGroundAt shifts its lookup by at most 1.76 cells and reads the cell beyond.
         public const int GroundEvenReach = 3;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
