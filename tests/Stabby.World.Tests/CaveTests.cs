@@ -250,6 +250,15 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
         e.Clear();
         WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { lost }, null, e);
         Assert.Contains(e, m => m.Contains("no spring, pool or sink"));
+        var high = Copy(x, CaveBrook.Pool, -1);
+        int tail = high.Points.Length - CaveBrook.Stride;
+        var pool = new LiquidPool { Kind = ObjectField.CavePool, X = high.Points[tail], Z = high.Points[tail + 2], Reach = 1f, Level = high.Points[tail + 1] - CaveBrooks.PoolSkimM };
+        e.Clear();
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { high }, new[] { pool }, e);
+        Assert.DoesNotContain(e, m => m.Contains("cave pool"));
+        pool.Level -= CaveBrooks.DepthM + Underground.PoolDipM - CaveBrooks.PoolSkimM;
+        WorldChecks.CheckCaveBrooks(s.W, s.Graphs, s.Edits, new[] { high }, new[] { pool }, e);
+        Assert.Contains(e, m => m.Contains("above the cave pool"));
     }
 
     static CaveBrook Copy(CaveBrook x, int end, int outlet) => new CaveBrook
