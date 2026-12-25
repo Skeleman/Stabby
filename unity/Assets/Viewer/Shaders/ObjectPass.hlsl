@@ -735,7 +735,7 @@ half4 frag(Varyings i) : SV_Target
     float3 n = normalize(i.normalWS);
     [branch] if (wcode > 0)
     {
-        float aired = smoothstep(0.7, 0.95, CaveSky(wp + n * 0.75));
+        float aired = smoothstep(0.93, 0.99, CaveSky(wp + n * 0.75));
         wGrow *= aired;
         wDust *= aired;
         wSalt *= aired;
