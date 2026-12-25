@@ -212,6 +212,7 @@ namespace Stabby.World
             return v;
         }
         public float Smooth(float x, float z) => view.Smooth(x, z);
+        public float Fill(float x, float z) => view.Fill(x, z);
         public float HeightAt(float gx, float gy) => Sample(gx * cm, gy * cm);
         public float DuneAt(float x, float z) => view.DuneAt(x, z);
         public bool HasDunes => view.DuneCount > 0;
@@ -306,6 +307,7 @@ namespace Stabby.World
         public abstract int Dune(int i);
         public abstract RiverPiece Piece(int p);
         public abstract float Sample(float x, float z);
+        public abstract float Fill(float x, float z);
         public abstract float Smooth(float x, float z);
         public abstract float DuneAt(float x, float z);
         public abstract bool Wall(float x, float z, ref ReliefTile tile);
@@ -343,6 +345,7 @@ namespace Stabby.World
         public override int Dune(int i) => c.Dune(i);
         public override RiverPiece Piece(int p) => c.Piece(p);
         public override float Sample(float x, float z) => NearField.Sample(c, x, z);
+        public override float Fill(float x, float z) => NearField.Fill(c, x, z);
         public override float Smooth(float x, float z) => NearField.Smooth(c, x, z);
         public override float DuneAt(float x, float z) => Dunes.At(c, x, z);
         public override bool Wall(float x, float z, ref ReliefTile tile) => c.Wall(x, z, ref tile);

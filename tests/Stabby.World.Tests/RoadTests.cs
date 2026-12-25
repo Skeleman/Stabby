@@ -1,3 +1,4 @@
+using Stabby.Content;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -35,6 +36,13 @@ public class RoadTests
         Assert.Contains(errors, e => e.Contains("unknown pattern"));
         Assert.Contains(errors, e => e.Contains("duplicated"));
         Assert.Contains(errors, e => e.Contains("roads.classes.square"));
+        var materials = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+        var ground = new List<string>();
+        materials.TownGroundContrast(rd, TestWorlds.Objects.Towns, ground);
+        Assert.Empty(ground);
+        materials.Find("dry-grass")!.Color = 0xd3b976;
+        materials.TownGroundContrast(rd, TestWorlds.Objects.Towns, ground);
+        Assert.Contains(ground, e => e.Contains("surface.ground.steppe: river-cobble (L* 47.") && e.Contains("and dry-grass (L* 76.0) meet on town ground") && e.Contains("groundLightnessCap"));
     }
 
     [Fact]
@@ -131,6 +139,7 @@ public class RoadTests
         MergedChecks.Step("OnlyWaterWiderThanAnyCrossingPartsTheLand", OnlyWaterWiderThanAnyCrossingPartsTheLand);
         MergedChecks.Step("OnlyBridgesThatAreLaidCrowdLaterOnes", OnlyBridgesThatAreLaidCrowdLaterOnes);
         MergedChecks.Step("PathsShareNoMoreThanAJoinWithAnEarlierPath", PathsShareNoMoreThanAJoinWithAnEarlierPath);
+        MergedChecks.Step("PulledRoutesNeverFoldBackOnThemselves", PulledRoutesNeverFoldBackOnThemselves);
     }
 
     static void PathsShareNoMoreThanAJoinWithAnEarlierPath()
@@ -160,6 +169,26 @@ public class RoadTests
                     Assert.Equal(5, back.Count);
                     Assert.Null(WorldChecks.PathOverlapFault(back.ToArray()));
                 }
+    }
+
+    static void PulledRoutesNeverFoldBackOnThemselves()
+    {
+        const float step = WorldConfig.ReferenceMeters, at = 4f * step;
+        var box = Sandbox.Ground((x, z) => 40f + 0.33f * step * Math.Clamp((x + z - 2f * at) / step - 1f, 0f, 1f), "temperate-forest", spanM: 24f * step, cellMeters: 0.25f * step);
+        var field = new ObjectField(box.W, box.Detail, [], TestWorlds.Objects);
+        Assert.NotNull(field.RoadFault(at, at, at + step, at + step, out _));
+        Assert.Null(field.RoadFault(at, at, at + 2f * step, at + 2f * step, out _));
+        foreach (var route in new[] { new[] { (0, 0), (1, 0), (2, 1), (2, 2), (1, 1) }, new[] { (1, 1), (2, 2), (1, 0), (0, 0) } })
+        {
+            var px = route.Select(p => at + p.Item1 * step).ToList(); var pz = route.Select(p => at + p.Item2 * step).ToList();
+            var ends = (px[0], pz[0], px[^1], pz[^1]);
+            field.Pull(px, pz);
+            Assert.Equal(ends, (px[0], pz[0], px[^1], pz[^1]));
+            var laid = Enumerable.Range(1, px.Count - 1).Select(k => new RoadSegment { X0 = px[k - 1], Z0 = pz[k - 1], X1 = px[k], Z1 = pz[k] }).ToArray();
+            for (int a = 0; a < laid.Length; a++)
+                for (int b = 0; b < laid.Length; b++)
+                    if (a != b) Assert.InRange(WorldChecks.Alongside(laid[a], laid[b]), float.MinValue, WorldChecks.TrailAlongMaxM);
+        }
     }
 
     static void OnlyBridgesThatAreLaidCrowdLaterOnes()

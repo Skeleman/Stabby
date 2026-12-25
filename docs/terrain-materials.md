@@ -72,7 +72,7 @@ Inputs that decide the base material, as opposed to only modifying it:
 | Strata + slope + `rockMix` + stone | rock vs coat (`m`) | |
 | Forest (rgb) | litter cover, canopy tint | floor depth |
 | Water level | sand on shores (`sb`), growth | wetness |
-| Tone (`TmTone`), fall line, curvature, ground patch | | colour only |
+| Tone (`TmTone`), fall line, curvature, ground patch | | colour only; land and curvature tone every ground surface, roads and paving included (`tmLandT`), the ground patch only the plant coat |
 
 So three inputs (ground index, coats, strata/slope) and two more
 (forest, water) all decide what a surface is. That is the duplication to remove.

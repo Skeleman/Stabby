@@ -54,7 +54,7 @@ namespace Stabby.Game.Editor
                         var m = ObjectMeshes.Build(part, ObjectMeshes.Key(d.Id, p, o.Variant), 2);
                         for (int k = 1; k < m.Positions.Length; k += 3) s.top = Mathf.Max(s.top, part.OffsetY + part.ScaleY * m.Positions[k]);
                         if (!ObjectPart.IsFoliage(part.Shape)) continue;
-                        float c = Mathf.Max(part.ScaleX, Mathf.Max(part.ScaleY, part.ScaleZ));
+                        float c = part.Longest;
                         if (c <= s.lod) continue;
                         s.lod = c; s.cy = part.OffsetY; s.rad = 0.5f * Mathf.Max(part.ScaleX, part.ScaleZ);
                     }

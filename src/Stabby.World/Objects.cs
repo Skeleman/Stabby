@@ -236,7 +236,7 @@ namespace Stabby.World
         readonly float caveLitReach;
         readonly float[][] density, zoneDensity;
         readonly float[] peak;
-        readonly float[] footprint, spawnReach;
+        readonly float[] footprint;
         readonly bool[] fine, grows;
         readonly float fineReach;
         readonly int fineSubs;
@@ -324,12 +324,12 @@ namespace Stabby.World
             peak = new float[defs];
             var zones = w.Zones;
             footprint = new float[defs];
-            spawnReach = new float[defs];
             fine = new bool[defs];
             grows = new bool[defs];
             key = new ulong[defs];
             chainHead = new int[defs];
             Fallbacks.Enter("field/def tables");
+            Classes = new ObjectClasses(lib);
             for (int d = 0; d < defs; d++)
             {
                 var def = lib.Objects[d];
@@ -351,10 +351,9 @@ namespace Stabby.World
                 }
                 footprint[d] = def.FootprintRadius();
                 var kind = lib.KindOf(def);
-                spawnReach[d] = kind == null ? 0f : Detail.SimulationReach(2f * footprint[d] * def.Placement.SizeMaxM, kind.FadePixels);
                 fine[d] = kind != null && kind.Fine;
                 grows[d] = def.Placement.SoilNeed > 0;
-                if (fine[d]) fineReach = Math.Max(fineReach, spawnReach[d]);
+                if (fine[d]) fineReach = Math.Max(fineReach, SpawnReach(d));
                 key[d] = Key(def.Id);
                 if (def.Placement.Discovery > 0) siteFits[def.Placement.Discovery] = def.Placement.SiteFit;
                 seats[d] = Seats(def, this.shapes.Seats[d]);
@@ -362,7 +361,6 @@ namespace Stabby.World
                 rooted[d] = def.Parts.Exists(p => p.Shape == ObjectPart.Log && p.Ends == ObjectPart.EndsRooted);
                 chainHead[d] = def.Placement.ChainHead == null ? -1 : lib.Objects.FindIndex(h => h.Id == def.Placement.ChainHead);
             }
-            Classes = new ObjectClasses(lib, spawnReach);
             Fallbacks.Leave("field/def tables", defs);
             fineSubs = fineReach > 0 ? Math.Min(64, Math.Max(1, (int)Math.Ceiling(ChunkMeters / fineReach))) : 1;
             fineTiles = new PackedObjects[across * across * fineSubs * fineSubs];
@@ -450,7 +448,7 @@ namespace Stabby.World
         public ObjectLibrary Library => lib;
         public PartShapes Shapes => shapes;
         public float Footprint(int def) => footprint[def];
-        public float SpawnReach(int def) => spawnReach[def];
+        public float SpawnReach(int def) => Classes.Reach[Classes.First[def]];
         public readonly ObjectClasses Classes;
         public float FineReach => fineReach;
         public int FineSubs => fineSubs;
@@ -471,6 +469,18 @@ namespace Stabby.World
         public void ColumnsOf(ObjectInstance o, List<ObjectColumn> list) => AddColumns(lib, shapes, o, list);
         public void ContactsOf(ObjectInstance o, List<ObjectColumn> list) => AddContacts(lib, shapes, footprint[o.Def], o, list);
         public void LushOf(ObjectInstance o, List<ObjectColumn> list) => AddLush(lib, shapes, o, list);
+
+        public void EditContacts(int cx, int cz, List<int> ids, List<ObjectColumn> list)
+        {
+            float size = ChunkMeters, x0 = cx * size, z0 = cz * size;
+            EditBins.Near(x0, z0, x0 + size, z0 + size, ids);
+            foreach (int k in ids)
+            {
+                ref var e = ref EditBins.Edits[k];
+                float x = 0.5f * (e.Ax + e.Bx), z = 0.5f * (e.Az + e.Bz);
+                if (e.Kind == FeatureEdit.Add && e.Shape == FeatureEdit.Boulder && x >= x0 && z >= z0 && x < x0 + size && z < z0 + size) BoulderOutline(e, detail, cm, list);
+            }
+        }
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);
 
         public void RoofsNear(float x0, float z0, float x1, float z1, List<ObjectInstance> scratch, List<Roof> roofs)
@@ -818,7 +828,7 @@ namespace Stabby.World
                         float along = 0.15f + 0.85f * Math.Abs(oz), reach = along * fan, side = ox * (0.2f + 0.8f * along) * 0.55f * reach;
                         px = ax + fx * reach - fz * side;
                         pz = az + fz * reach + fx * side;
-                        grade = 0.7f + 0.6f * along;
+                        grade = ObjectPlacement.FanLeast + ObjectPlacement.FanGrows * along;
                     }
                     if (px < x0 || pz < z0 || px >= x0 + sx || pz >= z0 + sz) continue;
                     float keep = Density(d, px, pz) / peak[d];
@@ -1290,6 +1300,25 @@ namespace Stabby.World
             c.Z -= c.R * a * bz / q;
             c.R *= (float)Math.Sqrt(Math.Max(0f, 1f - a * a / q));
             return c;
+        }
+
+        public static void BoulderOutline(FeatureEdit e, TerrainDetail detail, float cellMeters, List<ObjectColumn> list)
+        {
+            BoulderDisc(e, e.Ax, e.Ay, e.Az, detail, cellMeters, list);
+            if (e.Bx != e.Ax || e.Bz != e.Az) BoulderDisc(e, e.Bx, e.By, e.Bz, detail, cellMeters, list);
+        }
+
+        static void BoulderDisc(FeatureEdit e, float x, float y, float z, TerrainDetail detail, float cellMeters, List<ObjectColumn> list)
+        {
+            float r = e.R - 0.5f * e.N, ground = GroundAt(detail, cellMeters, x, z), sunk = ground - y;
+            float gx = (GroundAt(detail, cellMeters, x + e.R, z) - GroundAt(detail, cellMeters, x - e.R, z)) / (2f * e.R);
+            float gz = (GroundAt(detail, cellMeters, x, z + e.R) - GroundAt(detail, cellMeters, x, z - e.R)) / (2f * e.R);
+            float g = (float)Math.Sqrt(gx * gx + gz * gz), k = 1f + g * g, cut = k * r * r - sunk * sunk;
+            if (cut <= 0f || y - r >= ground) return;
+            cut = (float)Math.Sqrt(cut);
+            float up = sunk + g * r <= 0f ? r : (cut - g * sunk) / k, down = sunk - g * r <= 0f ? r : (cut + g * sunk) / k;
+            float move = g > 0f ? 0.5f * (up - down) / g : 0f;
+            list.Add(new ObjectColumn { X = x + gx * move, Z = z + gz * move, R = 0.5f * (up + down), Bottom = ground, Top = y + r });
         }
 
         public const float ContactReach = 0.35f, ContactReachPerM = 0.1f;

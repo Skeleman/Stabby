@@ -67,13 +67,12 @@ Varyings vert(Attributes i)
     Varyings o;
     UNITY_SETUP_INSTANCE_ID(i);
     float4 sm = _StitchMask;
-    float4 stitch = float4(i.positionOS.xyz + f16tof32(i.offset.xyz), i.strata.y), stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
+    float4 stitch, stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
+    float lift, t;
+    VertexPositionInputs p = GetVertexPositionInputs(StitchPosition(i.positionOS.xyz, i.offset.xyz, i.strata.y, stitch, lift, t));
     float4 strata = float4(i.strata.x, i.mix.x, i.cover.xy);
     float4 color = float4(TmBiomeShade(TmBiomeRgb(i.positionOS.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), i.positionOS.y), (i.offset.w & 255u) / 127.0);
     float4 stitchColor = float4(TmBiomeShade(TmBiomeRgb(stitch.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), stitch.y), (i.offset.w >> 8) / 127.0);
-    float lift = ((uint)stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
-    float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), stitch);
-    VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, stitch.xyz, t));
     o.positionCS = _StabbyTerrainOff == 1 ? float4(0, 0, -2, 1) : p.positionCS;
     o.normalWS = TransformObjectToWorldNormal(normalize(lerp(StitchOct(i.normals.xy), stitchNormal.xyz, t)));
     o.color = lerp(color, stitchColor, t);
@@ -248,7 +247,7 @@ half4 frag(Varyings i) : SV_Target
         float3 grad = (0.06 * mid.yzw * fm + 0.05 * fine.yzw * ff) * (1 - crust) + (0.012 * fine.yzw * ff + 0.024 * pk * (1 - pk) * sign(pv) / pw * OrgF(1) * pc.yzw * fc) * crust;
         n = normalize(lerp(n, ng, crust));
         grad -= n * dot(grad, n);
-        m.albedo = lerp(m.albedo, a, cover);
+        m.albedo = lerp(m.albedo, TmTone(a, tmLandT), cover);
         tmRough = lerp(tmRough, lerp(0.9, _StabbyMudSurface.w, wet), cover);
         n = normalize(n - grad * cover);
     }
@@ -265,7 +264,7 @@ half4 frag(Varyings i) : SV_Target
         a = lerp(a, _StabbyPeatFibre.rgb, 0.55 * fib) * (0.92 + 0.08 * fine.x * ff);
         float3 grad = 0.05 * mid.yzw * fm * (1 - 0.6 * wet) + 0.03 * fine.yzw * ff;
         grad -= n * dot(grad, n);
-        m.albedo = lerp(m.albedo, a, cover);
+        m.albedo = lerp(m.albedo, TmTone(a, tmLandT), cover);
         tmRough = lerp(tmRough, lerp(0.8, _StabbyPeatWet.w, wet), cover);
         tmGrass *= 1 - cover;
         tmLitter *= 1 - cover;
@@ -283,7 +282,7 @@ half4 frag(Varyings i) : SV_Target
         float3 a = lerp(_StabbyFertile.rgb, _StabbyFertileDamp.rgb, damp) * (0.88 + 0.1 * mid.x * fm + 0.1 * tuft);
         float3 grad = 0.04 * mid.yzw * fm + 0.05 * fine.yzw * ff;
         grad -= n * dot(grad, n);
-        m.albedo = lerp(m.albedo, a, cover);
+        m.albedo = lerp(m.albedo, TmTone(a, tmLandT), cover);
         tmRough = lerp(tmRough, lerp(_StabbyFertile.w, _StabbyFertileDamp.w, damp), cover);
         n = normalize(n - grad * cover);
     }
@@ -360,7 +359,10 @@ half4 frag(Varyings i) : SV_Target
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
         }
-        float3 a = TmRoadTone(ra, rb, rc, pat, m.albedo, tmCoat, worn, float2(wear.x, fine.x), rut, cw, sv);
+        ra.rgb = TmTone(ra.rgb, tmLandT);
+        rb.rgb = TmTone(rb.rgb, tmLandT);
+        rc.rgb = TmTone(rc.rgb, tmLandT);
+        float3 a = TmRoadTone(ra, rb, rc, pat, m.albedo, TmTone(tmCoat, tmLandT), worn, float2(wear.x, fine.x), rut, cw, sv);
         float3 grad = float3(grad2.x, 0, grad2.y);
         grad -= n * dot(grad, n);
         [branch] if (i.sky.w > 0.01)
@@ -371,7 +373,7 @@ half4 frag(Varyings i) : SV_Target
             float3 sn = normalize(lerp(float3(0, 1, 0), float3(down.x, 0.25, down.y), riser));
             float3 stone = lerp(_StabbyRoad.rgb * float3(0.85, 0.88, 0.9) + 0.06, _StabbyRut.rgb, 0.25 * saturate(wear.x)) * (0.88 + 0.12 * fine.x) * (1 + 0.12 * lip);
             float st = i.sky.w * (1 - smoothstep(0.3, 0.8, fk));
-            a = lerp(a, stone * (1 - 0.45 * riser), st);
+            a = lerp(a, TmTone(stone, tmLandT) * (1 - 0.45 * riser), st);
             n = normalize(lerp(n, sn, st * cover));
             rough = lerp(rough, 0.8, st);
         }
@@ -412,7 +414,7 @@ half4 frag(Varyings i) : SV_Target
         m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
     }
     float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
-    m.albedo = ContactGround(m.albedo, xv, h, n.y, ice);
+    m.albedo = ContactGround(m.albedo, xv, h, n.y, ice, i.foot.x * i.foot.y);
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode >= 62) m.albedo = 0.35;

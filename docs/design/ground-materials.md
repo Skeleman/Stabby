@@ -107,7 +107,7 @@ variance.
 | needle-litter | spruce/pine needle mat | #4a3a28 (0.046) / soil | #63492f (0.076), fresh #8a6440 | fibrous: fine oriented strands, cones as sparse flecks, normal 0.5, rough 0.85 | soil pebbles and clods are the wrong structure; flattened by A |
 | leaf-litter | oak/beech leaf mat | #5b4630 (0.068) / soil | #7a5434 (0.107), beech #9a6236, wet #4e3a28 | leafy: overlapping flat plates (the `TmLitter` leaf term), strong albedo variance 0.18 | hue too grey; replaced by B |
 | moss | feathermoss carpet | #4d5a2c (0.091) / grass | #6e7a36 (0.175) | cushion: soft bumps, no blades, normal 0.35, rough 0.95 | too dark and olive; grass blades and desaturation (D) |
-| dry-grass | summer straw sward | #a39a68 (0.319) / grass | #b4a272 (0.368) | blade (keeps the grass coat) | too green-grey; reads as tired grass |
+| dry-grass | summer straw sward | #b49d60 (0.347) / grass | reached; `groundLightnessCap` (materials.json) holds open town ground within 18 L* of the paving it borders | blade (keeps the grass coat) | none |
 | gravel | mixed pebbles | #857f74 (0.214) / soil | local rock colour from strata, ±10 % | pebbly: 2 pebble octaves (the `TmSoil` pebbles), normal 0.8 | the pebbles use a fixed stone colour (`TmSoil` 673), not the local rock |
 | sand | quartz sand | #c2ac84 (0.426) / sand | #c9b08a (0.453); dune #d4ae7c | granular + ripples (keeps the sand coat) | the entry is half overridden by `_StabbySand` (C) |
 | peat-ground | bare peat | #2e2418 (0.019) / soil | #3e2f22 (0.032), dry crust #5c4a36 | smooth with fibre: low normal 0.2, wet sheen rough 0.4 | soil pebbles on peat; lifted to loam by A |

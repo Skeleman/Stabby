@@ -54,6 +54,7 @@ static float tmCurvL;
 static float tmLand;
 static float tmMid;
 static float4 tmGP;
+static float3 tmLandT;
 static float tmGA;
 static float tmScar;
 static float2 tmVariant;
@@ -847,6 +848,13 @@ float4 TmFleck(float2 p, float2x2 m, float f, float fp, int salt, float rMin, fl
 
 float2 TmPatchTurn(float2 pa) { return mul(float2x2(0.8, -0.6, 0.6, 0.8), pa) * _StabbyStrataWobble.w; }
 
+float3 TmTone(float3 a, float3 t)
+{
+    a *= t.x;
+    float lum = dot(a, Luma);
+    return lerp(lerp(a, lum * float3(1.22, 1.07, 0.84), t.y), lum * float3(0.9, 1.0, 1.06), t.z);
+}
+
 float2 TmGroundPatch(float2 pa)
 {
     float2 q = TmPatchTurn(pa);
@@ -1638,6 +1646,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float tone = 1;
     float4 grade = float4(1, 0, 0, 0);
     tmGP = 0;
+    tmLandT = float3(1, 0, 0);
     [branch] if (every || m < 1)
     {
         float gk = max(tmScar, m), flm = 1;
@@ -1647,13 +1656,16 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
             flm = clamp(1 + (0.35 + 0.65 * gfw) * run * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
         }
         tmGP.xy = TmGroundPatch(wa);
-        float tf = 1 + clamp(0.42 * clamp(3 * tmLand, -1, 1) - 0.22 * tmGP.x + 0.18 * tmGP.y + clamp(20 * tmCurvL, -0.15, 0.15), -0.32, 0.32);
-        TM_DBG(6, 0.5 * tf * tf)
+        float2 plant = cw.x * tmGP.xy;
+        float land = 0.42 * clamp(3 * tmLand, -1, 1) + clamp(20 * tmCurvL, -0.15, 0.15);
+        float2 tf = 1 + clamp(land + float2(0, 0.18 * plant.y - 0.22 * plant.x), -0.32, 0.32);
+        TM_DBG(6, 0.5 * tf.y * tf.y)
         TM_DBG(7, float3(tmGP.y, 0, tmGP.x))
         tf = lerp(tf, 1, gk);
-        tone = tf * tf * lerp(flm, 1, gk);
-        grade = float4(1 + c * (0.3 * tmGP.x - 0.25 * tmGP.y), c * 0.55 * saturate(3 * tmMid + 0.3 * tmGP.y), c * 0.45 * saturate(-3 * tmMid + 0.4 * tmGP.x), c * silt);
-        TM_DBG(55, float3(tf * tf, c * silt, m))
+        tone = tf.y * tf.y * lerp(flm, 1, gk);
+        tmLandT = float3(tf.x * tf.x, c * 0.55 * saturate(3 * tmMid), c * 0.45 * saturate(-3 * tmMid));
+        grade = float4(1 + c * (0.3 * plant.x - 0.25 * plant.y), c * 0.55 * saturate(3 * tmMid + 0.3 * plant.y), c * 0.45 * saturate(-3 * tmMid + 0.4 * plant.x), c * silt);
+        TM_DBG(55, float3(tf.y * tf.y, c * silt, m))
         TM_DBG(9, c * silt)
     }
     o.albedo = 0;
@@ -1797,14 +1809,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     o.albedo = o.albedo * (1 - pt) + pa;
     o.grad += pg;
     tmRough = m * tmRough + cRough + c * up * cw.y * tmStoneR;
-    float lum = dot(o.albedo, Luma);
     TM_DBG(12, o.albedo)
     TM_DBG(57, o.albedo)
-    o.albedo *= tone;
-    o.albedo = max(0, lerp(lum, o.albedo, grade.x));
-    lum = dot(o.albedo, Luma);
-    o.albedo = lerp(o.albedo, lum * float3(1.22, 1.07, 0.84), grade.y);
-    o.albedo = lerp(o.albedo, lum * float3(0.9, 1.0, 1.06), grade.z);
+    o.albedo = TmTone(max(0, lerp(dot(o.albedo, Luma), o.albedo, grade.x)), float3(tone, grade.yz));
     o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, grade.w);
     float wet = 0;
     [branch] if (hw < 4.8 && !TmP(2048))

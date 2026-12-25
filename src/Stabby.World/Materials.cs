@@ -639,7 +639,7 @@ namespace Stabby.World
         public static readonly int[] KitSlots = { 6, 1, 3, 4, 2, 4, 5, 10, 2, 2, 3, 5, 3, 3, 2 };
         public const int KitColors = 55;
         public Dictionary<string, List<string>> Kit = new Dictionary<string, List<string>>();
-        public float KitLightnessCap;
+        public float KitLightnessCap, GroundLightnessCap;
 
         static int[] KitBody(int slot) => slot == Structures.Timber ? new[] { 4 } : slot == Structures.Thatch ? new[] { 0, 1 } : new[] { 0 };
 
@@ -653,14 +653,35 @@ namespace Stabby.World
                 foreach (int i in KitBody(slot))
                     if (i < ids.Count && Find(ids[i]) is LibraryMaterial m) body.Add(m);
             }
+            LightnessCap(body, stone, KitLightnessCap, "kitLightnessCap", "on one building", where, errors);
+        }
+
+        public void TownGroundContrast(RoadDef roads, List<TownDef> towns, List<string> errors)
+        {
+            var paved = new List<LibraryMaterial>();
+            foreach (string cls in new[] { "road", "lane", "square" })
+                if (roads.SurfaceOf(Array.IndexOf(RoadDef.ClassNames, cls)) is RoadSurfaceDef s && Find(s.Strength > 0 ? s.Stone : s.Ground) is LibraryMaterial m) paved.Add(m);
+            var seen = new HashSet<string>();
+            foreach (var town in towns)
+                foreach (string biome in town.Biomes)
+                {
+                    if (!seen.Add(biome)) continue;
+                    var open = Surface?.GroundOf(biome)?.Layers.Find(l => l.Rest == null && Array.TrueForAll(l.Ramps, r => r == null));
+                    if (open == null || !(Find(open.Material) is LibraryMaterial coat)) continue;
+                    LightnessCap(new List<LibraryMaterial>(paved) { coat }, null, GroundLightnessCap, "groundLightnessCap", "on town ground", "surface.ground." + biome, errors);
+                }
+        }
+
+        static void LightnessCap(List<LibraryMaterial> body, LibraryMaterial with, float cap, string capName, string place, string where, List<string> errors)
+        {
             var inv = System.Globalization.CultureInfo.InvariantCulture;
             for (int a = 0; a < body.Count; a++)
                 for (int b = a + 1; b < body.Count; b++)
                 {
-                    if (stone != null && body[a] != stone && body[b] != stone) continue;
+                    if (with != null && body[a] != with && body[b] != with) continue;
                     double la = WorldChecks.Lab(body[a].Color)[0], lb = WorldChecks.Lab(body[b].Color)[0];
-                    if (Math.Abs(la - lb) > KitLightnessCap)
-                        errors.Add($"{where}: {body[a].Id} (L* {la.ToString("0.0", inv)}) and {body[b].Id} (L* {lb.ToString("0.0", inv)}) meet on one building and differ by more than kitLightnessCap {KitLightnessCap.ToString("0.#", inv)}");
+                    if (Math.Abs(la - lb) > cap)
+                        errors.Add($"{where}: {body[a].Id} (L* {la.ToString("0.0", inv)}) and {body[b].Id} (L* {lb.ToString("0.0", inv)}) meet {place} and differ by more than {capName} {cap.ToString("0.#", inv)}");
                 }
         }
 
@@ -895,6 +916,7 @@ namespace Stabby.World
             if (!(lib.KitLightnessCap > 0 && lib.KitLightnessCap <= 100)) errors.Add("kitLightnessCap must be above 0 and at most 100");
             else
                 for (int s = 0; s < Structures.Styles; s++) lib.KitContrast(s, null, "kit style " + Structures.StyleIds[s], errors);
+            if (!(lib.GroundLightnessCap > 0 && lib.GroundLightnessCap <= 100)) errors.Add("groundLightnessCap must be above 0 and at most 100");
             if (!(lib.OffsetAmplitudeM >= 0)) errors.Add("offsetAmplitudeM must be >= 0");
             if (!(lib.OffsetWavelengthM > 0)) errors.Add("offsetWavelengthM must be > 0");
             if (!(lib.TiltPerKm >= 0)) errors.Add("tiltPerKm must be >= 0");

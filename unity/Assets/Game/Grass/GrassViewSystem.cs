@@ -15,7 +15,7 @@ namespace Stabby.Game
         sealed class MeshBuffers
         {
             public GraphicsBuffer Verts, Indices;
-            public int Tris, Seen;
+            public int Seen;
         }
 
         sealed class GrassPass : ScriptableRenderPass
@@ -162,7 +162,7 @@ namespace Stabby.Game
             var eyeKey = new Vector4(eye.x, eye.y, eye.z, fpScale * cam.aspect);
             var lookKey = new Vector4(rot.x, rot.y, rot.z, rot.w + 4f * Shader.GetGlobalFloat(DetailOffId) + 16f * reachM);
             int meshKey = near.Count;
-            foreach (var mesh in near) meshKey = meshKey * 31 + mesh.GetHashCode();
+            foreach (var mesh in near) meshKey = (meshKey * 31 + mesh.GetHashCode()) * 31 + (int)mesh.GetIndexCount(0);
             if (scattered && !Rescatter && eyeKey == lastEye && lookKey == lastLook && meshKey == lastMeshes)
             {
                 foreach (var mesh in near) if (cache.TryGetValue(mesh, out var seen)) seen.Seen = stamp;
@@ -229,10 +229,11 @@ namespace Stabby.Game
                 layout[0] = mesh.GetVertexBufferStride(0);
                 layout[1] = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord3) + 4 | mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord0) + 4 << 16;
                 layout[2] = mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord2) | mesh.GetVertexAttributeOffset(VertexAttribute.TexCoord5) << 16;
-                layout[3] = mb.Tris;
-                offered += mb.Tris;
+                int tris = (int)(mesh.GetIndexCount(0) / 3);
+                layout[3] = tris;
+                offered += tris;
                 cmd.SetComputeIntParams(scatter, LayoutId, layout);
-                cmd.DispatchCompute(scatter, kernel, (mb.Tris + 63) / 64, 1, 1);
+                cmd.DispatchCompute(scatter, kernel, (tris + 63) / 64, 1, 1);
             }
             cmd.CopyBuffer(counts, args);
             ctx.ExecuteCommandBuffer(cmd);
@@ -264,7 +265,7 @@ namespace Stabby.Game
             if (!mesh.isReadable && ((mesh.vertexBufferTarget & GraphicsBuffer.Target.Raw) == 0 || (mesh.indexBufferTarget & GraphicsBuffer.Target.Raw) == 0)) return null;
             if ((mesh.vertexBufferTarget & GraphicsBuffer.Target.Raw) == 0) mesh.vertexBufferTarget |= GraphicsBuffer.Target.Raw;
             if ((mesh.indexBufferTarget & GraphicsBuffer.Target.Raw) == 0) mesh.indexBufferTarget |= GraphicsBuffer.Target.Raw;
-            mb = new MeshBuffers { Verts = mesh.GetVertexBuffer(0), Indices = mesh.GetIndexBuffer(), Tris = (int)(mesh.GetIndexCount(0) / 3) };
+            mb = new MeshBuffers { Verts = mesh.GetVertexBuffer(0), Indices = mesh.GetIndexBuffer() };
             cache[mesh] = mb;
             return mb;
         }

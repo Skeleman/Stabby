@@ -20,6 +20,8 @@ namespace Stabby.Game
         readonly int[] verifyStats = new int[TerrainNodesJob.StatCount];
         long verifyFrames, verifyKeys, verifyWriteCount, verifyMismatches;
         string verifyFirst = "";
+        readonly Dictionary<int, int> verifyCounts = new Dictionary<int, int>();
+        long verifyRefills;
 
         static string WriteKey(TerrainWrite w) => $"{w.Entity.Index}:{w.Entity.Version}:{w.Kind}:{w.Value}";
 
@@ -95,6 +97,14 @@ namespace Stabby.Game
             }
         }
 
+        partial void Refilled(int key, UnityEngine.Mesh mesh, int indices)
+        {
+            if (!VerifyNodes) return;
+            uint was = mesh.GetIndexCount(0);
+            if (was != 0 && was != indices) verifyRefills++;
+            verifyCounts[key] = indices;
+        }
+
         partial void Compare()
         {
             if (!VerifyNodes) return;
@@ -111,6 +121,8 @@ namespace Stabby.Game
                 if (nd.Drawn != x.drawn || nd.Cast != x.cast || nd.Stitch != x.stitch || nd.MorphEnd != x.end)
                     Miss($"node {kv.Key} job {nd.Drawn}/{nd.Cast}/{nd.Stitch}/{nd.MorphEnd} old {x.drawn}/{x.cast}/{x.stitch}/{x.end}");
             }
+            foreach (var kv in meshes)
+                if (verifyCounts.TryGetValue(kv.Key, out int want) && kv.Value.GetIndexCount(0) != want) Miss($"node {kv.Key} draws {kv.Value.GetIndexCount(0)} indices of {want}");
             int walked = 0;
             foreach (int key in drawn)
                 if (verifyDrawn.Contains(key)) walked++;
@@ -142,7 +154,7 @@ namespace Stabby.Game
             verifyKeys += verifyNodes.Count + verifyEvicts.Count + verifyDrawn.Count;
             verifyWriteCount += verifyWrites.Count;
             verifyMismatches += bad;
-            GameStatus.Lines["terrain~verify"] = $"terrain nodes job verify: {verifyFrames} frames, {verifyKeys} node checks, {verifyWriteCount} writes, {verifyMismatches} mismatches{verifyFirst}";
+            GameStatus.Lines["terrain~verify"] = $"terrain nodes job verify: {verifyFrames} frames, {verifyKeys} node checks, {verifyWriteCount} writes, {verifyRefills} refills to another index count, {verifyMismatches} mismatches{verifyFirst}";
         }
 
         bool InTree(int key)

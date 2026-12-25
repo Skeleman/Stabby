@@ -126,8 +126,14 @@ public class WorldTests
         near.LipZ = 9;
         var far = up;
         far.LipZ = 80;
+        var small = up;
+        small.LipZ = 30;
+        small.PoolRadius = 2;
+        small.PoolCentre = 1;
         Assert.True(Hydrology.Overlaps(near, up));
         Assert.False(Hydrology.Overlaps(far, up));
+        Assert.True(Hydrology.Overlaps(small, up));
+        Assert.True(Hydrology.Overlaps(up, small));
     }
 
     [Fact]

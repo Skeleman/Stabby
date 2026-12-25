@@ -97,6 +97,7 @@ namespace Stabby.Game
     public static class ObjectChunks
     {
         [ThreadStatic] static List<ObjectColumn> columnScratch, lushScratch;
+        [ThreadStatic] static List<int> editScratch;
 
         public static ContactChunk Contacts(ObjectField field, int cx, int cz)
         {
@@ -128,6 +129,9 @@ namespace Stabby.Game
                 field.LushOf(o, lush);
                 foreach (var c in lush) chunk.Rings.Add(new ContactRing { X = c.X, Z = c.Z, R = c.R, Width = c.Bottom, Id = o.Id });
             }
+            columns.Clear();
+            field.EditContacts(cx, cz, editScratch ??= new List<int>(), columns);
+            foreach (var c in columns) chunk.Stamps.Add(new ContactStamp { X = c.X, Z = c.Z, R = c.R });
             return chunk;
         }
 

@@ -534,7 +534,9 @@ namespace Stabby.World
             };
         }
 
-        public static bool Overlaps(in RiverFall f, in RiverFall up)
+        public static bool Overlaps(in RiverFall f, in RiverFall up) => Reaches(f, up) || Reaches(up, f);
+
+        static bool Reaches(in RiverFall f, in RiverFall up)
         {
             float x = up.LipX - f.LipX - f.DirX * f.PoolCentre, z = up.LipZ - f.LipZ - f.DirZ * f.PoolCentre, r = NearField.PoolReach(f.PoolCentre, f.PoolRadius) - f.PoolCentre;
             return x * x + z * z < r * r;

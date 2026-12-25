@@ -33,4 +33,12 @@ float StitchT(float3 positionOS, float4 stitch)
     return t;
 }
 
+float3 StitchPosition(float3 positionOS, uint3 offset, float bits, out float4 stitch, out float lift, out float t)
+{
+    stitch = float4(positionOS + f16tof32(offset), bits);
+    lift = ((uint)bits & 4096u) != 0 ? _StitchMask.w * 0.5 + 20 : 0;
+    t = StitchT(positionOS + float3(0, lift, 0), stitch);
+    return lerp(positionOS, stitch.xyz, t);
+}
+
 #endif

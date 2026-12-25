@@ -30,6 +30,7 @@ public class SlotQueueTests
         young:-100:20:4 | b:100:30:4 | c:100:5:4 | for its turn behind b
         a:100:20:4 young:-100:5:4 | alone:100:10:4 | c:50:3:4 | starts
         scripts/x.sh+2048_4096+3seeds
+        watches out/u.log
         TREND bake 2048 cpu_s: 780 s, median of the last 4 runs 700 s (run a1); merges since a1:
           merges since a1
         TREND bake 2048 peak_gb: 6.8 GB, median of the last 4 runs 6 GB (run a1); merges since a1:
@@ -68,6 +69,7 @@ public class SlotQueueTests
         mkdir -p ${dirs[*]}; for n in ${!rows[*]}; do try $n "${rows[n]}" "${olds[n]}" "${news[n]}" > $n.txt 2>&1 & jobs+=($!); done
         wait ${jobs[*]}; cat $(seq -f %g.txt $n)
         eval "$(sed -n '/^detail() {/,/^}/p' "${1%-lock.sh}.sh")"; detail bash scripts/x.sh --sizes 2048,4096 --seeds 1,2,3
+        echo "watches $(log_file unity -logFile out/u.log -quit)$(log_file unity -logFile - -quit)"
         . "${1%slot-lock.sh}trend.sh"; trend_merges() { echo "  merges since $1"; }; spec="cpu_s=7@0.10:s peak_gb=8@0.10:GB violations=9@0:"
         hist=$'d,a1,5,3,2048,100,700,6.0,3\nd,a2,5,3,2048,110,710,6.1,3\nd,a3,5,3,2048,90,690,5.9,3\nd,a4,5,3,2048,500,705,6.0,3'
         TREND_MIN=3 trend "bake 2048" "d,b1,5,3,2048,90,780,6.8,4" b1 $spec <<< "$hist"

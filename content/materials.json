@@ -9,6 +9,7 @@
   "faultZoneM": 240,
   "blockDipPerKm": 230,
   "kitLightnessCap": 40,
+  "groundLightnessCap": 18,
   "look": {
     "noiseContrast": 0.12, "albedoVar": 0.08,
     "detailWavelengthM": 0.35, "detailLacunarity": 2.7, "detailOctaves": 5, "detailGain": 0.55,
@@ -406,7 +407,7 @@
     { "id": "moss",             "name": "Moss",             "color": "#6e7a36", "ground": { "family": "cover", "coverOrder": 1, "edge": "tufted", "grain": "peat", "coat": "grass", "normal": 0.8, "roughness": 0.75, "wet": 1.3 } },
     { "id": "needle-litter",    "name": "Needle litter",    "color": "#63492f", "ground": { "family": "cover", "coverOrder": 1, "coverage": 0.3, "under": "forest-soil", "edge": "sparse", "grain": "litter", "coat": "soil", "normal": 1.0, "roughness": 0.82, "wet": 0.8 } },
     { "id": "leaf-litter",      "name": "Leaf litter",      "color": "#7a5434", "ground": { "family": "cover", "coverOrder": 1, "coverage": 0.3, "under": "forest-soil", "edge": "sparse", "leafShare": 1, "grain": "litter", "coat": "soil", "normal": 1.2, "roughness": 0.8, "wet": 0.8 } },
-    { "id": "dry-grass",        "name": "Dry grass",        "color": "#d3b976", "ground": { "family": "cover", "coverOrder": 1, "edge": "tufted", "grain": "litter", "coat": "grass", "normal": 0.9, "roughness": 0.8, "wet": 0.9 } },
+    { "id": "dry-grass",        "name": "Dry grass",        "color": "#b49d60", "ground": { "family": "cover", "coverOrder": 1, "edge": "tufted", "grain": "litter", "coat": "grass", "normal": 0.9, "roughness": 0.8, "wet": 0.9 } },
     { "id": "gravel",           "name": "Gravel",           "color": "#c0aa8c", "ground": { "family": "granular", "coverOrder": 2, "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.5, "roughness": 0.88, "wet": 1.3, "rock": 0.1, "repose": 0.785, "far": [0.75, 0.45],
       "stones": { "tileM": 1, "sizeCm": [0.6, 4.5], "round": 0.15, "fines": 0.45, "gap": 0.8, "finesColor": "#c4a47a", "roughness": [0.72, 0.88], "finesRoughness": 0.82,
         "palette": [ { "color": "#dcc098", "share": 3 }, { "color": "#bc9b72", "share": 2.5 }, { "color": "#f2e4c8", "share": 1.5 }, { "color": "#937a62", "share": 1.5 }, { "color": "#b8704c", "share": 0.6 }, { "color": "#9aa4b2", "share": 0.8 }, { "color": "#b8b3a7", "share": 0.8 } ] } } },

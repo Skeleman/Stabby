@@ -349,7 +349,7 @@ namespace Stabby.World
 
         public const float TrailAlongM = 0.5f, TrailAlongMaxM = 1f, TrailJoinM = 0.05f;
 
-        internal static float Alongside(in RoadSegment a, in RoadSegment b)
+        public static float Alongside(in RoadSegment a, in RoadSegment b)
         {
             float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, la = (float)Math.Sqrt(dx * dx + dz * dz);
             if (la < 1e-3f) return 0f;
@@ -1174,9 +1174,11 @@ namespace Stabby.World
         public const int BoulderMeshSamples = 12, BoulderFootColumns = 12;
         public const float BoulderFootStep = 0.08f, BoulderFootSkin = 0.05f, BoulderFootRise = 2.25f;
 
+        public const float BoulderStampSlack = 0.2f;
+
         static void CheckBoulderFoot(TerrainDetail detail, float cm, FeatureEdit b, List<string> e)
         {
-            string gap = BoulderFootGap(detail, cm, b);
+            string gap = BoulderFootGap(detail, cm, b) ?? BoulderStampFault(detail, cm, b);
             if (gap != null) e.Add(gap);
         }
 
@@ -1194,6 +1196,22 @@ namespace Stabby.World
                         if (air) return $"boulder at {x:F1},{z:F1} leaves an overhang gap {y - ground:F2} m above its base";
                         break;
                     }
+                }
+            return null;
+        }
+
+        public static string BoulderStampFault(TerrainDetail detail, float cm, FeatureEdit b)
+        {
+            var stamps = new List<ObjectColumn>();
+            ObjectField.BoulderOutline(b, detail, cm, stamps);
+            for (int j = 0; j <= BoulderFootColumns; j++)
+                for (int i = 0; i <= BoulderFootColumns; i++)
+                {
+                    float x = b.MinX + (b.MaxX - b.MinX) * i / BoulderFootColumns, z = b.MinZ + (b.MaxZ - b.MinZ) * j / BoulderFootColumns, past = float.MaxValue;
+                    foreach (var c in stamps) past = Math.Min(past, (float)Math.Sqrt((x - c.X) * (x - c.X) + (z - c.Z) * (z - c.Z)) - c.R);
+                    bool solid = b.BoulderDistance(x, ObjectField.GroundAt(detail, cm, x, z) + BoulderFootSkin, z) < b.R;
+                    if (solid && stamps.Count == 0) return $"boulder at {b.Ax:F1},{b.Az:F1} leaves no contact stamp";
+                    if (solid ? past > BoulderStampSlack * b.R : past < -BoulderStampSlack * b.R) return $"boulder at {x:F1},{z:F1} has its contact stamp {Math.Abs(past):F2} m off its foot";
                 }
             return null;
         }

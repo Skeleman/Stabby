@@ -59,7 +59,7 @@ and `OrgRungW` gives the rung weights (mode 43).
 - Floor cover (`TmFloorCover`): canopy depth `fo` x LN2 at 0.42 and 1.1.
 - Swash (`TmSwash`): shore band LN2 at 0.06, 0.45 and 1.4.
 - Snow (`TmSnow`, `TmSnowLie`): coat weight w plus hollows.
-- Ground patch (`TmGroundPatch`): noise at 0.055 to 0.9 x w for wet and dry. On grass `TmGrassPatch` adds worn and drift at 0.6 to 5.3 x w.
+- Ground patch (`TmGroundPatch`): noise at 0.055 to 0.9 x w for wet and dry; it tones the plant coat only, while land height and curvature tone every ground surface. On grass `TmGrassPatch` adds worn and drift at 0.6 to 5.3 x w.
 - Growth (`TmGrowth`): water height band; wet LN2 at 0.11 and 0.8.
 - Ground lists (`TmGround`): each layer's rule product is thresholded at 0.5 with a narrow smoothstep, pushed by LN2 at OrgF(-5) (two salts, one per layer, the third their negative) plus faded OrgF(-4) and OrgF(-1) rungs, so edges are hard and ragged. Mode 60 shows the ground colour.
 
