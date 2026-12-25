@@ -28,9 +28,9 @@ namespace Stabby.Game
         public void Hide(ObjectInstance o)
         {
             if (!hidden.IsCreated) hidden = new NativeParallelHashSet<ulong>(64, Allocator.Persistent);
-            if (!hidden.Add(o.Id) || tile == null || o.Def >= tile.Length) return;
+            if (!hidden.Add(o.Id) || tile == null || o.Def >= lib.Objects.Count) return;
             if (!hideTiles.IsCreated) hideTiles = new NativeList<HideTile>(8, Allocator.Persistent);
-            hideTiles.Add(new HideTile { Key = Key(o.Def, (int)(o.X / tile[o.Def]), (int)(o.Z / tile[o.Def])), Def = o.Def });
+            hideTiles.Add(new HideTile { Key = KeyOf(o), Def = o.Def });
         }
 
         void DespawnHidden()

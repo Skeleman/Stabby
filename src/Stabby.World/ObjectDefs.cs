@@ -177,6 +177,54 @@ namespace Stabby.World
             }
             return r;
         }
+
+        public float FadeReach(float sizeM, float pixels)
+        {
+            float r = 0;
+            foreach (var p in Parts)
+                r = Math.Max(r, Detail.SimulationReach(Math.Max(p.ScaleX, Math.Max(p.ScaleY, p.ScaleZ)) * sizeM, pixels) + (float)Math.Sqrt(p.OffsetX * p.OffsetX + p.OffsetZ * p.OffsetZ) * sizeM);
+            return r;
+        }
+    }
+
+    public sealed class ObjectClasses
+    {
+        public readonly int[] Def, First;
+        public readonly float[] Top, Reach;
+
+        public ObjectClasses(ObjectLibrary lib, float[] kindReach)
+        {
+            var def = new List<int>();
+            var top = new List<float>();
+            var reach = new List<float>();
+            First = new int[lib.Objects.Count + 1];
+            for (int d = 0; d < lib.Objects.Count; d++)
+            {
+                var o = lib.Objects[d];
+                var kind = lib.KindOf(o);
+                int classes = Detail.SizeClasses(o.Placement.SizeMinM, o.Placement.SizeMaxM);
+                for (int k = 0; k < classes; k++)
+                {
+                    float size = Detail.SizeClassTop(o.Placement.SizeMinM, o.Placement.SizeMaxM, classes, k);
+                    def.Add(d);
+                    top.Add(size);
+                    reach.Add(k == 0 || kind == null ? kindReach[d] : Math.Min(kindReach[d], o.FadeReach(size, kind.FadePixels)));
+                }
+                First[d + 1] = def.Count;
+            }
+            Def = def.ToArray();
+            Top = top.ToArray();
+            Reach = reach.ToArray();
+        }
+
+        public int Count => Def.Length;
+
+        public int Of(int def, float size)
+        {
+            int c = First[def], last = First[def + 1] - 1;
+            while (c < last && size <= Top[c + 1]) c++;
+            return c;
+        }
     }
 
     public sealed class QualityLevel
