@@ -14,7 +14,7 @@ namespace Stabby.World
     public sealed class WaterQuery
     {
         public const int None = 0, Sea = 1, Lake = 2, River = 3, Pool = 4, Brook = 5;
-        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f, SandLoGrade = 0.68f, SandHiGrade = 0.87f;
+        public const float RiverLift = 0.1f, LakeLift = 0.5f, SeaLevel = 0f, LevelReachM = 6f, GrowStartM = 0.2f, GrowFullM = 0.7f, GrowJitterM = 0.2f, StillWash = 0.25f, TideTopM = 2f, SandTopM = 3.4f, SandFloorM = 0.9f, BeachNearM = 60f, BeachFarM = 180f, SandLoGrade = 0.68f, SandHiGrade = 0.87f;
         public const int SlopeReach = 8;
         public const int LakeSwellSplit = 8, LakeSwellCells = 150;
         public const float LakeSwellFullCells = 600f;
@@ -340,6 +340,8 @@ namespace Stabby.World
             return t * t * (3 - 2 * t);
         }
 
+        public static float Tide(float level) => StillWash + (1 - StillWash) * Math.Min(1, Math.Max(0, 1 - level / TideTopM));
+
         public static float Beach(float seaDistanceM) => Grid.Smoothstep(BeachFarM, BeachNearM, seaDistanceM);
 
         public static float[] BeachGrid(GeneratedWorld w)
@@ -365,7 +367,7 @@ namespace Stabby.World
         public static bool Grows(GeneratedWorld w, int x, int y, float height)
         {
             float level = Math.Max(SeaLevel, LakeHeight(w, x, y));
-            return Growth(height - level, 0) * (1f - Wash(w, x, y, height)) >= 0.5f;
+            return Growth((height - level) / Tide(level), 0) * (1f - Wash(w, x, y, height)) >= 0.5f;
         }
 
         public static float Wash(GeneratedWorld w, int x, int y, float height)
@@ -385,6 +387,8 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                     level[y * n + x] = Math.Max(0, LakeHeight(w, x, y));
             });
+            float[] still = (float[])level.Clone(), near = new float[n * n];
+            Array.Fill(near, float.MaxValue);
             foreach (var r in w.Water.Rivers)
                 for (int k = 0; k < r.Cells.Count; k++)
                 {
@@ -393,7 +397,12 @@ namespace Stabby.World
                     int cx = (int)Math.Round(r.X[k]), cy = (int)Math.Round(r.Y[k]);
                     for (int y = Math.Max(cy - reach, 0); y <= Math.Min(cy + reach, n - 1); y++)
                         for (int x = Math.Max(cx - reach, 0); x <= Math.Min(cx + reach, n - 1); x++)
-                            level[y * n + x] = Math.Max(level[y * n + x], s);
+                        {
+                            float d = (x - r.X[k]) * (x - r.X[k]) + (y - r.Y[k]) * (y - r.Y[k]);
+                            if (d >= near[y * n + x]) continue;
+                            near[y * n + x] = d;
+                            level[y * n + x] = Math.Max(still[y * n + x], s);
+                        }
                 }
             return level;
         }
