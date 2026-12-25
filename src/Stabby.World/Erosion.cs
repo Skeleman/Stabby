@@ -541,7 +541,11 @@ namespace Stabby.World
                 });
                 ErosionCost.Lap(ErosionCost.Blocks);
                 ErosionCost.Move(ErosionCost.Blocks, ErosionCost.Heaps, blocks.HeapTicks - heaped);
-                if (rec) regolith.Settle(h, ground, flux, fall);
+                if (rec)
+                {
+                    regolith.Produce(h, ground, diffuse);
+                    regolith.Settle(h, ground, flux, fall);
+                }
                 ledger?.Note(ErosionLedger.Falls, h, sea, flux);
                 ErosionCost.Lap(ErosionCost.Soil);
                 if (c.ExposureRate > 0) exposure.Pass(h, hard, flux, rec ? ground : null);
@@ -594,7 +598,7 @@ namespace Stabby.World
                 ErosionCost.Lap(ErosionCost.Book);
                 if (ground != null)
                 {
-                    regolith.Produce(h, ground, diffuse);
+                    if (!rec) regolith.Produce(h, ground, diffuse);
                     double slid = regolith.Creep(h, ground, diffuse) + (rec ? 0 : regolith.Cascade(h, ground, stack, recv));
                     ledger?.Note(ErosionLedger.Regolith, h, sea, flux);
                     ledger?.Out(ErosionLedger.Regolith, true, slid);
