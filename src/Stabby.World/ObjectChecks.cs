@@ -1697,7 +1697,9 @@ namespace Stabby.World
             var m = Structures.Build(shape, key, 0);
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
-            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, room = 0;
+            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, room = 0;
+            var turned = new float[4][];
+            for (int c = 0; c < 4; c++) turned[c] = TowardCorner(tris, l, c);
             foreach (var r in l.Rooms)
             {
                 int over = 0, under = 0;
@@ -1712,13 +1714,36 @@ namespace Stabby.World
                 }
                 if (over > sky) (sky, skyRoom) = (over, room);
                 if (under > gap) (gap, gapRoom) = (under, room);
+                int open = 0;
+                for (int i = 0; i < 4 * CornerRays; i++)
+                {
+                    float sx = (i & 1) == 0 ? -1 : 1, sz = (i & 2) == 0 ? -1 : 1, x = sx < 0 ? r.X0 : r.X1, z = sz < 0 ? r.Z0 : r.Z1;
+                    int ray = i / 4;
+                    float side = Half * (sx * z - sz * x) + (ray % 5 - 2) * 0.01f * l.RoomUnit, y = r.Y0 + (r.Y1 - r.Y0) * (ray / 5 + 0.5f) / (CornerRays / 5);
+                    if (float.IsPositiveInfinity(Structures.SurfaceOver(turned[i & 3], side, y, Half * (sx * x + sz * z) - CornerInM * l.RoomUnit))) open++;
+                }
+                if (open > slit) (slit, slitRoom) = (open, room);
                 room++;
             }
             if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
-            return gap > 0 ? $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points" : null;
+            if (gap > 0) return $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points";
+            return slit > 0 ? $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points" : null;
         }
 
-        const float FloorDropM = 0.1f;
+        static float[] TowardCorner(float[] tris, StructureLayout l, int corner)
+        {
+            float sx = (corner & 1) == 0 ? -Half : Half, sz = (corner & 2) == 0 ? -Half : Half;
+            var t = new float[tris.Length];
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i], tris[i + 2], out float x, out float z);
+                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1]);
+            }
+            return t;
+        }
+
+        const float FloorDropM = 0.1f, CornerInM = 0.4f, Half = 0.70710678f;
+        const int CornerRays = 40;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
         {

@@ -412,7 +412,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         n1 = OrgNoise2(float2(s1 * 55, sv * 2.75) + h1 * 17);
         float3 n2 = OrgNoise2(float2(s1 * 110, sv * 6.1) + h3 * 23 + 5.3);
         float str2 = 0.6 * n1.x * fa + 0.4 * n2.x * fb;
-        float hem = (0.025 + 0.05 * h3 + 0.02 * n2.x * fb) * face;
+        float hem = (0.025 + 0.05 * h3 + 0.02 * n2.x * fb) * face * smoothstep(0, 0.2, n.y);
         clip(d - hem * fc * (0.6 + 0.4 * n1.x * fa) + 0.001);
         float lip = smoothstep(L * 0.84 - 0.14, L * 0.84, d + 0.03 * n1.x + 0.02 * h1) * face;
         float pn = OrgNoise2(float2(su * 0.45, sv * 0.35) + 11.3).x;
@@ -733,6 +733,13 @@ half4 frag(Varyings i) : SV_Target
     float la = length(ddx(wp)), lb = length(ddy(wp));
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
     float3 n = normalize(i.normalWS);
+    [branch] if (wcode > 0)
+    {
+        float aired = smoothstep(0.7, 0.95, CaveSky(wp + n * 0.75));
+        wGrow *= aired;
+        wDust *= aired;
+        wSalt *= aired;
+    }
     float3 albedo;
     float occ = 0;
     tmRough = LookRough();
