@@ -364,6 +364,7 @@ namespace Stabby.Content
                 FaultZoneM = root.Float("faultZoneM", 0),
                 BlockDipPerKm = root.Float("blockDipPerKm", 0),
                 KitLightnessCap = root.Float("kitLightnessCap", 0),
+                GroundLightnessCap = root.Float("groundLightnessCap", 0),
             };
             var surface = root.Object("surface");
             lib.Surface = surface == null ? null : Surface(surface);
@@ -808,6 +809,7 @@ namespace Stabby.Content
                 foliage.End();
             }
             root.End();
+            materials?.TownGroundContrast(lib.Roads, lib.Towns, errors);
             errors.AddRange(ObjectLibrary.Validate(lib, biomeIds));
             Check(errors, source);
             return lib;

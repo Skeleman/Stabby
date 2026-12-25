@@ -1,3 +1,4 @@
+using Stabby.Content;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -35,6 +36,13 @@ public class RoadTests
         Assert.Contains(errors, e => e.Contains("unknown pattern"));
         Assert.Contains(errors, e => e.Contains("duplicated"));
         Assert.Contains(errors, e => e.Contains("roads.classes.square"));
+        var materials = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+        var ground = new List<string>();
+        materials.TownGroundContrast(rd, TestWorlds.Objects.Towns, ground);
+        Assert.Empty(ground);
+        materials.Find("dry-grass")!.Color = 0xd3b976;
+        materials.TownGroundContrast(rd, TestWorlds.Objects.Towns, ground);
+        Assert.Contains(ground, e => e.Contains("surface.ground.steppe: river-cobble (L* 47.") && e.Contains("and dry-grass (L* 76.0) meet on town ground") && e.Contains("groundLightnessCap"));
     }
 
     [Fact]
