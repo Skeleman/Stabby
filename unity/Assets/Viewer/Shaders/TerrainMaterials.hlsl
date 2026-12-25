@@ -51,6 +51,7 @@ float TmNearK()
 static float tmRough;
 static float tmCurv;
 static float tmCurvL;
+static float tmCrag;
 static float tmLand;
 static float tmMid;
 static float4 tmGP;
@@ -1616,7 +1617,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float2 fl2 = float2(0, rt ? cf * fd : gd.lit.y);
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
-    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, (1 - smoothstep(0.5, 0.72, sl - ledge + 0.4 * bf)) * (1 - tmVariant.x)));
+    tmCrag = (1 - smoothstep(0.5, 0.72, sl - ledge + 0.4 * bf)) * (1 - tmVariant.x);
+    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, tmCrag));
     float dh = 14 * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br;
     float wpk = OrgFade(OrgF(0), fp);
     [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))
@@ -1627,6 +1629,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
         dh -= 1.2 * rpk;
     }
     m *= (1 - tmScar) * (1 - gd.a * TmCover(dh, 0.12 + 3 * bw + saturate(0.08 * fp)));
+    tmCrag = min(tmCrag, m);
     TmOut o;
     tmRough = LookRough();
     [branch] if (_StabbyDetailOff > 0)

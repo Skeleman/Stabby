@@ -1334,7 +1334,7 @@ namespace Stabby.World
             if (grade <= WallGradeLo) return herm;
             float a0 = Slope(h[4], h[5], h[6], h[7], tx), a1 = Slope(h[8], h[9], h[10], h[11], tx), ownX = a0 + (a1 - a0) * tz, ownZ = Slope(r0, r1, r2, r3, tz);
             float own = (float)Math.Sqrt(ownX * ownX + ownZ * ownZ);
-            float most = 0.5f * own * Math.Min(1f, own / (grade * c.CellMeters)), w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade);
+            float most = 0.5f * Math.Min(Math.Max(0f, herm - WaterQuery.SeaLevel), own * Math.Min(1f, own / (grade * c.CellMeters))), w = Grid.Smoothstep(WallGradeLo, WallGradeHi, grade);
             float inv = 1f / (grade * c.CellMeters), ux = gxs * inv, uz = gzs * inv, sum = 0, mean = 0, square = 0, lean = 0;
             for (int j = 0; j < 4; j++)
             {
@@ -1361,7 +1361,7 @@ namespace Stabby.World
             if (nd < WallNodeR * WallNodeR)
             {
                 int node = Clamp(rz, n) * n + Clamp(rx, n);
-                if (c.Height(node) < WaterQuery.SeaLevel || LakeLevel(c, node) > NoLake) w *= Grid.Smoothstep(0f, WallNodeR, (float)Math.Sqrt(nd));
+                if (LakeLevel(c, node) > NoLake) w *= Grid.Smoothstep(0f, WallNodeR, (float)Math.Sqrt(nd));
             }
             return herm + w * Math.Max(-most, Math.Min(most, fit - herm));
         }

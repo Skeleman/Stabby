@@ -103,7 +103,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
     float3 n = normalize(i.normalWS);
     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos), uv = TmCoatUV(xa);
-    float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = 1 - 0.55 * smoothstep(6, 45, -i.foot.x), fw = fwidth(i.foot.x), foot = 0;
+    float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = 1 - 0.55 * smoothstep(6, 45, -i.foot.x), fw = fwidth(i.foot.x), foot = 0, low = 1;
     tmScar = saturate(stone - mix);
     stone -= tmScar;
     f = min(f, 1 - tmScar);
@@ -133,7 +133,7 @@ half4 frag(Varyings i) : SV_Target
     {
         float bed = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, xa * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
         mix = lerp(mix, min(mix, 0.5), (1 - f) * (1 - stone) * smoothstep(0.8, 0.97, n.y) * smoothstep(-1, 0, h - bed));
-        ao *= lerp(1, lerp(0.5, 1, saturate((h - bed) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8)), stone * (1 - smoothstep(0, 2, -i.foot.x)));
+        low = lerp(0.5, 1, saturate((h - bed) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8));
     }
     {
         float2 xc = xa * _StabbyFieldUV.x + _StabbyFieldUV.y;
@@ -155,6 +155,7 @@ half4 frag(Varyings i) : SV_Target
     float3 ng = n;
     tmFace = i.foot.z > 0.5 ? face : n;
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone);
+    ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot((int2)floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
     [branch] if (tmMode == 60) tmDbg = tmRough;

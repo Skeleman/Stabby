@@ -39,10 +39,10 @@ namespace Stabby.World
             Grain[i] *= k;
         }
 
-        public static void Transport(WorldConfig c, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed, ErosionLedger ledger = null, ShoreDrift drift = null)
+        public static void Transport(WorldConfig c, float years, int n, int[] stack, int[] recv, bool[] sea, float[] power, float[] pool, float[] h, float[] flux, PoolSilt silt, Sediment sed, ErosionLedger ledger = null, ShoreDrift drift = null)
         {
             silt.Mark(stack, recv, sea, pool, h);
-            float area = c.CellMeters * c.CellMeters, most = c.DepositRateM * c.TimeStepYears;
+            float area = c.CellMeters * c.CellMeters, most = c.DepositRateM * years;
             for (int k = stack.Length - 1; k >= 0; k--)
             {
                 int i = stack[k], r = recv[i], end = silt.End[i];
