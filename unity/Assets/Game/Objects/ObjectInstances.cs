@@ -338,6 +338,8 @@ namespace Stabby.Game
 
         partial void DropTally();
 
+        public static bool CastReach = true;
+
         JobHandle Cull(BatchRendererGroup group, BatchCullingContext ctx, BatchCullingOutput output, IntPtr user)
         {
             bool light = ctx.viewType == BatchCullingViewType.Light, sun = light && ctx.projectionType == BatchCullingProjectionType.Orthographic;
@@ -351,9 +353,14 @@ namespace Stabby.Game
             }
             var split = new NativeArray<int2>(splits, Allocator.TempJob);
             for (int i = 0; i < splits; i++) split[i] = new int2(ctx.cullingSplits[i].cullingPlaneOffset, ctx.cullingSplits[i].cullingPlaneCount);
+            bool round = sun && CastReach;
+            for (int i = 0; i < splits; i++) round &= ctx.cullingSplits[i].sphereRadius > 0;
+            var spheres = new NativeArray<float4>(round ? splits : 0, Allocator.TempJob);
+            for (int i = 0; i < spheres.Length; i++) spheres[i] = new float4(ctx.cullingSplits[i].sphereCenter, ctx.cullingSplits[i].sphereRadius);
             var vis = new NativeArray<byte>(pubPages * Page, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
             var any = new NativeArray<byte>(pubPages, Allocator.TempJob, NativeArrayOptions.UninitializedMemory);
-            var h = new VisJob { Light = light, Planes = planes, Splits = split, PubCmd = pubCmd, PubSphere = pubSphere, PubPage = pubPage, Vis = vis, Any = any }
+            var h = new VisJob { Light = light, Planes = planes, Splits = split, Spheres = spheres, Core = spheres.Length > 0 ? ctx.cullingSplits[0].cascadeBlendCullingFactor : 1f, Sun = ((float4)ctx.localToWorldMatrix.GetColumn(2)).xyz,
+                Frustum = new int2(ctx.receiverPlaneOffset, ctx.receiverPlaneCount), PubCmd = pubCmd, PubSphere = pubSphere, PubPage = pubPage, Vis = vis, Any = any }
                 .Schedule(pubPages, 16, publish);
             uint layers = ctx.cullingLayerMask;
             h = new EmitJob
@@ -365,6 +372,7 @@ namespace Stabby.Game
             if (sun || !light) Tally(ref h, vis, any, layers, light, ctx.lodParameters);
             planes.Dispose(h);
             split.Dispose(h);
+            spheres.Dispose(h);
             vis.Dispose(h);
             any.Dispose(h);
             cullDeps = h;
@@ -675,7 +683,11 @@ namespace Stabby.Game
         {
             public bool Light;
             [ReadOnly] public NativeArray<float4> Planes;
+            [ReadOnly] public NativeArray<float4> Spheres;
             [ReadOnly] public NativeArray<int2> Splits;
+            public float3 Sun;
+            public float Core;
+            public int2 Frustum;
             [ReadOnly] public NativeArray<int> PubCmd;
             [ReadOnly] public NativeArray<float4> PubSphere, PubPage;
             [NativeDisableParallelForRestriction] public NativeArray<byte> Vis;
@@ -699,16 +711,55 @@ namespace Stabby.Game
                 return mask;
             }
 
+            int Reached(float4 b, int mask)
+            {
+                for (int k = 0; k < Spheres.Length; k++)
+                {
+                    if ((mask & (1 << k)) == 0) continue;
+                    var sp = Spheres[k];
+                    float3 d = b.xyz - sp.xyz;
+                    float along = math.dot(d, Sun), reach = sp.w + b.w, left = reach * reach - (math.lengthsq(d) - along * along);
+                    if (left < 0 || along > 0 && along * along > left) mask &= ~(1 << k);
+                }
+                return mask;
+            }
+
+            float Length(float4 b)
+            {
+                float best = 1e15f;
+                for (int i = Frustum.x; i < Frustum.x + Frustum.y; i++)
+                {
+                    var pl = Planes[i];
+                    float down = -math.dot(pl.xyz, Sun);
+                    if (down > 1e-5f) best = math.min(best, (math.dot(pl.xyz, b.xyz) + pl.w + b.w * math.sqrt(math.max(1 - down * down, 0))) / down);
+                }
+                return math.max(best, 0);
+            }
+
+            int Covered(float4 b, int mask)
+            {
+                if ((mask & (mask - 1)) == 0) return mask;
+                float3 end = b.xyz + Sun * Length(b);
+                for (int k = 0; k < Spheres.Length; k++)
+                {
+                    if ((mask & (1 << k)) == 0) continue;
+                    var sp = Spheres[k];
+                    float room = sp.w * Core - b.w;
+                    if (room > 0 && math.max(math.distancesq(b.xyz, sp.xyz), math.distancesq(end, sp.xyz)) < room * room) return mask & ((2 << k) - 1);
+                }
+                return mask;
+            }
+
             public void Execute(int p)
             {
                 var ps = PubPage[p];
-                int pm = ps.w < 0 ? 0 : Mask(ps, (1 << Splits.Length) - 1);
+                int pm = ps.w < 0 ? 0 : Reached(ps, Mask(ps, (1 << Splits.Length) - 1));
                 int seen = 0;
                 for (int k = 0; k < Page; k++)
                 {
                     int s = p * Page + k;
                     int c = PubCmd[s], m = 0;
-                    if (pm != 0 && c != 0 && (!Light || (c & ShadowBit) != 0)) m = Mask(PubSphere[s], pm);
+                    if (pm != 0 && c != 0 && (!Light || (c & ShadowBit) != 0)) m = Covered(PubSphere[s], Reached(PubSphere[s], Mask(PubSphere[s], pm)));
                     Vis[s] = (byte)m;
                     seen |= m;
                 }

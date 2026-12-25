@@ -443,6 +443,7 @@ namespace Stabby.Game.Editor
                 case "leafdetail": Shader.SetGlobalFloat("_StabbyFoliageLeafDetailOff", f); break;
                 case "leafcards": Shader.SetGlobalFloat("_StabbyFoliageLeafOff", f); break;
                 case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
+                case "castreach": ObjectInstances.CastReach = !off; break;
                 case "castmain": BudgetLayer(cam, "castreach", off); BudgetLayer(cam, "casttier", off); break;
                 case "casttier": ObjectInstances.CastTiers = !off; break;
                 case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
