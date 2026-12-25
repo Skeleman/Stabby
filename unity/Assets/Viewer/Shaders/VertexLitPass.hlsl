@@ -248,7 +248,7 @@ half4 frag(Varyings i) : SV_Target
         float3 grad = (0.06 * mid.yzw * fm + 0.05 * fine.yzw * ff) * (1 - crust) + (0.012 * fine.yzw * ff + 0.024 * pk * (1 - pk) * sign(pv) / pw * OrgF(1) * pc.yzw * fc) * crust;
         n = normalize(lerp(n, ng, crust));
         grad -= n * dot(grad, n);
-        m.albedo = lerp(m.albedo, a, cover);
+        m.albedo = lerp(m.albedo, TmTone(a, tmLandT), cover);
         tmRough = lerp(tmRough, lerp(0.9, _StabbyMudSurface.w, wet), cover);
         n = normalize(n - grad * cover);
     }
@@ -265,7 +265,7 @@ half4 frag(Varyings i) : SV_Target
         a = lerp(a, _StabbyPeatFibre.rgb, 0.55 * fib) * (0.92 + 0.08 * fine.x * ff);
         float3 grad = 0.05 * mid.yzw * fm * (1 - 0.6 * wet) + 0.03 * fine.yzw * ff;
         grad -= n * dot(grad, n);
-        m.albedo = lerp(m.albedo, a, cover);
+        m.albedo = lerp(m.albedo, TmTone(a, tmLandT), cover);
         tmRough = lerp(tmRough, lerp(0.8, _StabbyPeatWet.w, wet), cover);
         tmGrass *= 1 - cover;
         tmLitter *= 1 - cover;
@@ -283,7 +283,7 @@ half4 frag(Varyings i) : SV_Target
         float3 a = lerp(_StabbyFertile.rgb, _StabbyFertileDamp.rgb, damp) * (0.88 + 0.1 * mid.x * fm + 0.1 * tuft);
         float3 grad = 0.04 * mid.yzw * fm + 0.05 * fine.yzw * ff;
         grad -= n * dot(grad, n);
-        m.albedo = lerp(m.albedo, a, cover);
+        m.albedo = lerp(m.albedo, TmTone(a, tmLandT), cover);
         tmRough = lerp(tmRough, lerp(_StabbyFertile.w, _StabbyFertileDamp.w, damp), cover);
         n = normalize(n - grad * cover);
     }
@@ -360,7 +360,10 @@ half4 frag(Varyings i) : SV_Target
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
         }
-        float3 a = TmRoadTone(ra, rb, rc, pat, m.albedo, tmCoat, worn, float2(wear.x, fine.x), rut, cw, sv);
+        ra.rgb = TmTone(ra.rgb, tmLandT);
+        rb.rgb = TmTone(rb.rgb, tmLandT);
+        rc.rgb = TmTone(rc.rgb, tmLandT);
+        float3 a = TmRoadTone(ra, rb, rc, pat, m.albedo, TmTone(tmCoat, tmLandT), worn, float2(wear.x, fine.x), rut, cw, sv);
         float3 grad = float3(grad2.x, 0, grad2.y);
         grad -= n * dot(grad, n);
         [branch] if (i.sky.w > 0.01)
@@ -371,7 +374,7 @@ half4 frag(Varyings i) : SV_Target
             float3 sn = normalize(lerp(float3(0, 1, 0), float3(down.x, 0.25, down.y), riser));
             float3 stone = lerp(_StabbyRoad.rgb * float3(0.85, 0.88, 0.9) + 0.06, _StabbyRut.rgb, 0.25 * saturate(wear.x)) * (0.88 + 0.12 * fine.x) * (1 + 0.12 * lip);
             float st = i.sky.w * (1 - smoothstep(0.3, 0.8, fk));
-            a = lerp(a, stone * (1 - 0.45 * riser), st);
+            a = lerp(a, TmTone(stone, tmLandT) * (1 - 0.45 * riser), st);
             n = normalize(lerp(n, sn, st * cover));
             rough = lerp(rough, 0.8, st);
         }
