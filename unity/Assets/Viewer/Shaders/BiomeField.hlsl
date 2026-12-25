@@ -229,15 +229,14 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
             r.fam += b * float2(g.x == 1 || g.x == 2, g.x == 0 || g.x == 3 || g.y == 2);
             [branch] if (g.z == 0)
             {
-                float4 bs = bw * same;
-                float cu = b * cov, ub = g.w > 0 ? b - cu : 0, top = max(max(bs.x, bs.y), max(bs.z, bs.w));
+                float cu = b * cov, ub = g.w > 0 ? b - cu : 0;
                 r.c += cu * lerp(C.rgb, rk, R.x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
                 r.a += cu + ub;
                 r.rep += b * R.z;
                 cs += b;
                 r.far += b * F.xy;
-                r.i = top > best ? j : r.i;
-                best = max(best, top);
+                r.i = b > best ? j : r.i;
+                best = max(best, b);
                 float2 ov = g.y == 2 && F.z < 1 ? float2(cu + ub, cu) : 0;
                 r.lit += ov;
                 r.leaf += ov.x * R.w;
