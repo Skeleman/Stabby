@@ -691,7 +691,9 @@ namespace Stabby.World
             return Base(c, gx - sx * inv, gz - sz * inv);
         }
 
-        public static float Sample<T>(T c, float x, float z) where T : struct, INearCells
+        public static float Fill<T>(T c, float x, float z) where T : struct, INearCells => Sample(c, x, z) - Sample(c, x, z, false);
+
+        public static float Sample<T>(T c, float x, float z, bool banks = true) where T : struct, INearCells
         {
             int n = c.N;
             float cm = c.CellMeters, gx = x / cm, gz = z / cm;
@@ -735,7 +737,7 @@ namespace Stabby.World
 
             float raised = h, sea = Grid.Smoothstep(0.75f, 1, Lerp2(SeaWeight(c.Height(i00)), SeaWeight(c.Height(i10)), SeaWeight(c.Height(i01)), SeaWeight(c.Height(i11)), tx, tz));
             float shore = LakeNear(c, i00, i10, i01, i11, tx, tz, out float lake);
-            for (int k = s0; k < s1; k++)
+            for (int k = s0; banks && k < s1; k++)
             {
                 if (!mask.Has(k - s0)) continue;
                 var q = c.Piece(c.PieceAt(k));

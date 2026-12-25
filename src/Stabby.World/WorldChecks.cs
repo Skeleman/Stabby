@@ -644,7 +644,7 @@ namespace Stabby.World
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var hy = w.Water;
-            bool pool = false, edge = false, lake = false, sheet = false, shelf = false, isle = false, bare = false, centre = false, runOrder = false, stack = false, level = false;
+            bool pool = false, edge = false, lake = false, sheet = false, shelf = false, isle = false, bare = false, centre = false, runOrder = false, stack = false, level = false, inPool = false, fill = false;
             foreach (var s in hy.Rivers)
                 for (int i = 0; i < s.Falls.Count; i++)
                 {
@@ -653,6 +653,11 @@ namespace Stabby.World
                     {
                         stack = true;
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has a pool reaching back over the fall above at {s.Falls[i - 1].LipX:F0},{s.Falls[i - 1].LipZ:F0}");
+                    }
+                    if (!inPool && i > 0 && Hydrology.Overlaps(s.Falls[i - 1], f))
+                    {
+                        inPool = true;
+                        e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has its lip inside the pool of the fall above at {s.Falls[i - 1].LipX:F0},{s.Falls[i - 1].LipZ:F0}");
                     }
                     float stage = Hydrology.Stage(w.Config, s, f.K);
                     if (!level && Math.Abs(f.LipY - stage) > SurfaceTolerance)
@@ -680,6 +685,15 @@ namespace Stabby.World
                     {
                         pool = true;
                         e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has no plunge pool: ground {g:F1} at {cx:F0},{cz:F0}, water {f.BaseY:F1}");
+                    }
+                    if (!fill)
+                    {
+                        float raise = PoolFill(w, d, f, out float fx, out float fz), rise = NearField.Rise(0.5f * f.Width);
+                        if (raise > rise)
+                        {
+                            fill = true;
+                            e.Add($"river {s.Id} fall at {f.LipX:F0},{f.LipZ:F0} has its pool standing on bank fill: {raise:F1} m at {fx:F0},{fz:F0}, a bank rises {rise:F1}");
+                        }
                     }
                     float th = Hydrology.FallThrow(f.Drop);
                     var runs = Hydrology.LipRuns(f);
@@ -726,6 +740,27 @@ namespace Stabby.World
                         e.Add($"river {s.Id} shelf fall at {f.LipX:F0},{f.LipZ:F0} has a dry lip: ground {h:F1} at {x:F0},{z:F0}, water {f.LipY:F1}");
                     }
                 }
+        }
+
+        public static float PoolFill(GeneratedWorld w, TerrainDetail d, in RiverFall f, out float x, out float z)
+        {
+            float sure = (1 - 0.6f * NearField.FallRadiusNoise) * f.PoolRadius, most = 0;
+            x = f.LipX + f.DirX * f.PoolCentre;
+            z = f.LipZ + f.DirZ * f.PoolCentre;
+            for (float a = -sure; a <= sure; a += NearStepM)
+            {
+                Hydrology.LipAt(f, a, out float lx, out float lz);
+                float half = (float)Math.Sqrt(sure * sure - a * a);
+                for (float t = Math.Max(NearField.FallJagM + NearField.FallBlendM, f.PoolCentre - half); t <= f.PoolCentre + half; t += NearStepM)
+                {
+                    float px = lx + f.DirX * t, pz = lz + f.DirZ * t, raise = d.Fill(px, pz);
+                    if (raise <= most || UnderLake(w, px, pz, f.BaseY)) continue;
+                    most = raise;
+                    x = px;
+                    z = pz;
+                }
+            }
+            return most;
         }
 
         static void CheckFallPools(GeneratedWorld w, List<RiverPiece> pieces, List<RiverLine> lines, List<string> e)
