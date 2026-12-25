@@ -326,6 +326,7 @@ namespace Stabby.Game.Editor
 
         static readonly List<ObjectInstance> objects = new List<ObjectInstance>();
         static readonly List<ObjectColumn> columnList = new List<ObjectColumn>(), lushList = new List<ObjectColumn>();
+        static readonly List<int> editList = new List<int>();
 
         static int Make(ObjectField field, HashSet<ulong> gone, byte[] data, float cx, float cz, float texelM, out ContactWindow win)
         {
@@ -358,6 +359,9 @@ namespace Stabby.Game.Editor
                         field.LushOf(o, lushList);
                         foreach (var c in lushList) Ring(data, x0, z0, texelM, c.X, c.Z, c.R, c.Bottom);
                     }
+                    columnList.Clear();
+                    field.EditContacts(kx, kz, editList, columnList);
+                    foreach (var c in columnList) { Stamp(data, x0, z0, texelM, c.X, c.Z, c.R, 0); count++; }
                 }
             return count;
         }

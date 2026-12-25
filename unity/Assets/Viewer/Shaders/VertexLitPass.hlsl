@@ -414,7 +414,7 @@ half4 frag(Varyings i) : SV_Target
         m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
     }
     float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
-    m.albedo = ContactGround(m.albedo, xv, h, n.y, ice);
+    m.albedo = ContactGround(m.albedo, xv, h, n.y, ice, i.foot.x * i.foot.y);
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;
