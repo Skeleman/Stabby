@@ -556,6 +556,11 @@ namespace Stabby.World
             return rule.ShadowCascadePixels < Never && Holds(px, rule.ShadowCascadePixels / q, previous == ShadowCascade) ? ShadowCascade : ShadowLow;
         }
 
+        public static int TexelGeometry(float sizeM, int cascade, in Thresholds t, in ShadowMap map, int previous) =>
+            cascade <= 0 ? 0 : Math.Min(Tier(sizeM / Math.Max(map.Texel(cascade), 1e-3f), t, previous), GeometryGone - 1);
+
+        public static int ShadowGeometry(int camera, int texel) => Math.Max(camera, texel);
+
         public struct ShadowMap
         {
             public int Count;
@@ -590,6 +595,8 @@ namespace Stabby.World
                 float r = Math.Max((float)Math.Sqrt(a * a + (z - near) * (z - near)), (float)Math.Sqrt(b * b + (far - z) * (far - z)));
                 return 2f * r / res;
             }
+
+            public float Texel(int cascade) => cascade <= 0 ? Texel0 : cascade == 1 ? Texel1 : cascade == 2 ? Texel2 : Texel3;
 
             public float TexelAt(float distanceM) => Count <= 0 ? 0 : Slice(Math.Min(distanceM, Range));
 

@@ -60,10 +60,12 @@ public sealed class MainList(string repo, string store, Action<string> say, Acti
     {
         var at = Git("merge-base", "HEAD", "origin/main");
         if (refresh && at != null)
-            foreach (var g in Newest().Where(e => e.Violations.Length > 0 && !File.Exists(PathOf(at, e.Job, e.Seed)) && (Sketch(e.Job) is not { } f || File.Exists(f))).GroupBy(e => JsonSerializer.Serialize(e.Job)).ToList())
+            foreach (var g in Newest().Where(e => (e.Violations.Length > 0 || Trended(e.Job)) && !File.Exists(PathOf(at, e.Job, e.Seed)) && (Sketch(e.Job) is not { } f || File.Exists(f))).GroupBy(e => JsonSerializer.Serialize(e.Job)).ToList())
                 if (Produce(at, g.First().Job, [.. g.Select(e => e.Seed)]) is { Length: > 0 } note) say(note);
         return [.. Newest().Where(e => e.Violations.Length > 0).OrderBy(e => e.Job.Command, StringComparer.Ordinal).ThenBy(e => e.Job.Size).ThenBy(e => e.Seed)];
     }
+
+    static bool Trended(Job job) => job.Command == "bake" && job.Size >= 2048 && job.Options.Length == 0;
 
     IEnumerable<Entry> Newest() => Entries().GroupBy(e => (JsonSerializer.Serialize(e.Job), e.Seed)).Select(g => g.MaxBy(e => e.Time)!);
 
