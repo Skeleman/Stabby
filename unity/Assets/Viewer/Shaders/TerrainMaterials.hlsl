@@ -1375,24 +1375,30 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen);
 }
 
+float3 TmDirWeights(float2 d)
+{
+    float3 w = abs(float3(d.x, 0.5 * d.x + 0.866 * d.y, 0.866 * d.y - 0.5 * d.x));
+    w *= w * w;
+    w *= w;
+    return w / dot(w, 1);
+}
+
+float2 TmDir(int k) { return k == 0 ? float2(1, 0) : k == 1 ? float2(0.5, 0.866) : float2(-0.5, 0.866); }
+
 float2 TmFallLine(float2 wa, float3 n, float fp, float pn)
 {
     float sl = length(n.xz), st = saturate(4 * sl), fs = OrgF(-4), fc = OrgF(-5), ws = OrgFade(fs, fp), str = 0, gl = 0;
     [branch] if (st > 0)
     {
-        float2 d = n.xz / max(sl, 1e-4);
-        float3 aw = abs(float3(d.x, 0.5 * d.x + 0.866 * d.y, 0.866 * d.y - 0.5 * d.x));
-        aw *= aw * aw;
-        aw *= aw;
-        aw /= dot(aw, 1);
+        float3 aw = TmDirWeights(n.xz / max(sl, 1e-4));
         [unroll] for (int k = 0; k < 3; k++)
         {
-            float2 dir = k == 0 ? float2(1, 0) : k == 1 ? float2(0.5, 0.866) : float2(-0.5, 0.866);
+            float2 dir = TmDir(k);
             [branch] if (aw[k] > 0.02)
             {
                 float2 q = float2(dot(wa, float2(-dir.y, dir.x)), 0.15 * dot(wa, dir));
-                gl += aw[k] * OrgL2(q + float2(1.5 * pn, 0), fc, 71.9 + 5.3 * k).x;
-                [branch] if (ws > 0) str += aw[k] * OrgL2(q + float2(0.6 * pn, 0), fs, 61.3 + 7.1 * k).x;
+                gl += aw[k] * OrgNoise2((q + float2(1.5 * pn, 0)) * OrgQ(fc) + 71.9 + 5.3 * k).x;
+                [branch] if (ws > 0) str += aw[k] * OrgNoise2((q + float2(0.6 * pn, 0)) * OrgQ(fs) + 61.3 + 7.1 * k).x;
             }
         }
     }
@@ -1418,15 +1424,6 @@ float TmShore(float3 wp, float beach)
     return smoothstep(2.1, 0.9, wp.y + 0.15 * OrgLN2(wp.xz, 0.035, 19.3, step(wp.y, 3)).x) * beach;
 }
 
-float4 TmCoats(float4 k, float shore, float j)
-{
-    k.y += 1 - saturate(dot(k, 1));
-    k = saturate(k * (1 + 0.2 * (1 - shore) * float4(j, -j, j * 0.3, -j)));
-    k /= max(dot(k, 1), 1e-3);
-    k *= k * k;
-    return k / max(dot(k, 1), 1e-6);
-}
-
 float TmNearW(float fp)
 {
 #if defined(STABBY_TERRAIN_FAR)
@@ -1439,7 +1436,7 @@ float TmNearW(float fp)
 float3 TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout TmGroundOut gd)
 {
     int gi = (int)_StabbyCaveGround.x;
-    float3 pn = OrgLN2(wa, 0.31, 23.9, OrgFade(0.31, fp));
+    float3 pn = OrgLN2(wa - orgO.xz, 0.31, 23.9, OrgFade(0.31, fp));
     float wall = smoothstep(0.97, 0.8, n.y + 0.04 * pn.x);
     float3 dust = lerp(_StabbyGroundC[gi].rgb, rk, 0.6 + 0.15 * pn.x);
     float a = ug * saturate(0.75 + 0.3 * pn.x);
@@ -1447,6 +1444,7 @@ float3 TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout Tm
     gd.a = lerp(gd.a, a, ug);
     gd.k = lerp(gd.k, float4(0, 1 - wall, 0, wall), ug);
     gd.i = ug > 0.5 ? gi : gd.i;
+    gd.edge = ug > 0.5 ? saturate(4 * ug - 2) : min(gd.edge, 2 - 4 * ug);
     gd.rep = lerp(gd.rep, _StabbyGroundR[gi].z, ug);
     gd.far *= 1 - ug;
     gd.lit *= 1 - ug;
@@ -1469,7 +1467,7 @@ float2 TmWetten(inout float3 albedo, float3 wp, float hw, float fp, float wr)
 {
     float2 wd = TmWet(wp, hw, fp);
     float lum = dot(albedo, Luma);
-    albedo = max(0, lerp(lum, albedo, 1 + (0.3 * wd.x + 0.12 * wd.y) * wr)) * (1 - min(0.8, (0.38 * wd.x + 0.15 * wd.y) * wr));
+    albedo = max(0, lerp(lum, albedo, 1 + (0.3 * wd.x + 0.12 * wd.y) * wr)) * (1 - min(0.8, (0.38 * wd.x + 0.15 * wd.y) * wr) * (1 - exp(-20 * lum)));
     tmRough *= max(0.08, 1 - (0.55 * wd.x + 0.12 * wd.y) * wr);
     return wd;
 }
@@ -1516,7 +1514,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     tmCave = ug;
     [branch] if (ug > 0) dust = TmCaveGround(wa, n, fp, rk, ug, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), run = gd.far.x + 0.8 * (1 - gd.a), gpn = 0;
-    [branch] if (run > 1e-4 || gd.far.y > 0) gpn = OrgL2(wa, 0.7 * f5, 47.9).x;
+    [branch] if (run > 1e-4 || gd.far.y > 0) gpn = OrgL2(wp.xz, 0.7 * f5, 47.9).x;
     [branch] if (gd.a > 0 && gfw > 0 && any(gd.far > 0)) gd.c = TmGroundFar(gd, n, gfw, gpn);
     gd.c *= 1 - tmScar;
     gd.a *= 1 - tmScar;
@@ -1527,13 +1525,13 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 grassColor = 0;
     [branch] if (every || gd.a < 0.99999)
     {
-        grassColor = lerp(shade, wp.y <= 0 ? ToLinear(_StabbySand.rgb) * lerp(0.62, 0.45, saturate(-wp.y / 30)) : ToLinear(TmBiomeRgb(uv)), field);
+        grassColor = lerp(shade, TmPlainGround(uv, wp.y), field);
         TM_DBG(3, grassColor)
         TM_DBG(53, grassColor)
         [branch] if (!TmP(512)) tk = TmTone(wa, uv, fp);
         grassColor = lerp(lerp(grassColor, tk.rgb, tk.a), dust, ug) * (1 - gd.a);
     }
-    grassColor += gd.c;
+    grassColor = (grassColor + gd.c) * lerp(TmSeaDim(wp.y), 1, ug);
     float3 coatColor = grassColor;
     TM_DBG(60, gd.c)
     float shore = TmShore(wp, lv.y);
@@ -1562,7 +1560,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float bw = smoothstep(0.85, 0.65, n.y), bj = jk.x;
     [branch] if (bw > 0) bj = lerp(bj, 0.65 * NtLN3(wp, 0.31, 57.3, bw).x + 0.75 * saturate(0.5 + 1.5 * jn.x) * fk * NtLN3(wp, 0.9, 61.7, bw * fk).x, bw);
     float br = 0.12 * fj * jn.x + 0.35 * lerp(fk, 1, bw) * bj;
-    [branch] if (cw.w > 0) br += cw.w * (0.3 * OrgLN2(wa, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * OrgLN2(wa, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * OrgLN2(wa, f4, 77.1, 1).x);
+    [branch] if (cw.w > 0) br += cw.w * (0.3 * OrgLN2(wp.xz, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * OrgLN2(wp.xz, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * OrgLN2(wp.xz, f4, 77.1, 1).x);
     float sl = n.y;
     float cf = saturate(cw.x + cw.y), fd = 0;
     [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, TmCanopy(uv));
@@ -1575,7 +1573,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))
     {
         float rwq = OrgFade(OrgF(1), fp);
-        float rpk = wpk * (0.6 * OrgLN2(wa, OrgF(0), 101.3, wpk).x + 0.4 * rwq * OrgLN2(wa, OrgF(1), 103.9, rwq).x);
+        float rpk = wpk * (0.6 * OrgLN2(wp.xz, OrgF(0), 101.3, wpk).x + 0.4 * rwq * OrgLN2(wp.xz, OrgF(1), 103.9, rwq).x);
         m = lerp(m, TmCover(m - 0.5 + 0.35 * rpk, 0.25), wpk);
         dh -= 1.2 * rpk;
     }

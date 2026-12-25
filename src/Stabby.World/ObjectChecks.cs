@@ -360,10 +360,30 @@ namespace Stabby.World
             return Math.Min(la, Math.Max(s0, s1)) - Math.Max(0f, Math.Min(s0, s1));
         }
 
+        public static string PathOverlapFault(RoadSegment[] segs)
+        {
+            int first = 0;
+            float shared = 0f;
+            for (int k = 0; k < segs.Length; k++)
+            {
+                var a = segs[k];
+                if (k == 0 || Math.Abs(segs[k - 1].X1 - a.X0) > TrailJoinM || Math.Abs(segs[k - 1].Z1 - a.Z0) > TrailJoinM) { first = k; shared = 0f; }
+                if (!ObjectField.Open(a)) continue;
+                float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, most = 0f;
+                for (int q = 0; q < first; q++)
+                    if (ObjectField.Open(segs[q]) && ObjectField.Within(a, segs[q], a.HalfWidth + segs[q].HalfWidth - TrailJoinM, out float from, out float to)) most = Math.Max(most, to - from);
+                shared += most * (float)Math.Sqrt(dx * dx + dz * dz);
+                if (shared > 2f * a.HalfWidth + TrailJoinM) return $"path at {a.X0:F0},{a.Z0:F0} shares {shared:F1} m with an earlier path past its joins";
+            }
+            return null;
+        }
+
         public static void CheckTrails(GeneratedWorld w, ObjectField field, List<string> e)
         {
             const float tol = TrailJoinM;
             var segs = field.Roads();
+            string over = PathOverlapFault(segs);
+            if (over != null) { e.Add(over); return; }
             var trail = new List<int>();
             for (int k = 0; k < segs.Length; k++) if (ObjectField.IsTrail(segs[k])) trail.Add(k);
             if (trail.Count == 0) return;
@@ -381,7 +401,12 @@ namespace Stabby.World
             int Root(int k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; }
             bool Near(float ax, float az, float bx, float bz) => Math.Abs(ax - bx) < tol && Math.Abs(az - bz) < tol;
             bool Touch(RoadSegment a, float x, float z) => Near(a.X0, a.Z0, x, z) || Near(a.X1, a.Z1, x, z);
-            bool Ends(RoadSegment a, RoadSegment b) => ObjectField.PointSegment2(a.X0, a.Z0, b.X0, b.Z0, b.X1, b.Z1) < tol * tol || ObjectField.PointSegment2(a.X1, a.Z1, b.X0, b.Z0, b.X1, b.Z1) < tol * tol;
+            bool Meets(float x, float z, RoadSegment s, float r) => ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < r * r;
+            bool Ends(RoadSegment a, RoadSegment b)
+            {
+                float r = tol + (ObjectField.Open(a) && ObjectField.Open(b) ? a.HalfWidth + b.HalfWidth : 0f);
+                return Meets(a.X0, a.Z0, b, r) || Meets(a.X1, a.Z1, b, r);
+            }
             for (int a = 0; a < trail.Count; a++)
                 for (int b = a + 1; b < trail.Count; b++)
                 {
@@ -397,7 +422,7 @@ namespace Stabby.World
             {
                 foreach (var s in segs)
                 {
-                    if ((s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford) && !ObjectField.IsTrail(s) && ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < tol * tol) return true;
+                    if (ObjectField.Open(s) && !ObjectField.IsTrail(s) && Meets(x, z, s, ObjectField.TrailHalfM + s.HalfWidth + tol)) return true;
                     if (s.Kind == RoadSegment.Lane && Touch(s, x, z)) return true;
                 }
                 return false;

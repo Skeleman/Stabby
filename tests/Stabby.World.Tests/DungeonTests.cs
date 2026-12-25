@@ -109,7 +109,7 @@ public class DungeonTests
         for (int k = 0; k < 140; k++) Stabby.World.Walk.Step(new Landing { Z = c, Y = Structures.KitStoreyM }, default(NoEdits), cols, 1, ref x, ref y, ref z, 0, 0.1f, 1);
         var top = (x, y, z);
         Assert.True(top.z > c + 1 && Math.Abs(top.y - Structures.KitStoreyM) < 0.05f, $"stairs: ended at z {top.z:F2} y {top.y:F2}");
-        var side = Walk(cols, 0, 0, -c + 0.1f, 0.1f, 0, 40);
+        var side = Walk(cols, 0, 0.5f * Structures.KitStoreyM, 0, 0.1f, 0, 40);
         Assert.True(side.x < 0.5f * Structures.PortalWidthM, $"stairs: walked through the wall to {side.x:F2}");
     }
 

@@ -92,6 +92,13 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.Equal(WaterQuery.BeachGrid(loaded), beach);
         loaded.Shore = shore;
         Assert.Equal(g.Write(), back.Write());
+        (back.Field.Tolls, back.Field.Barriers) = (new[] { new ObjectInstance { Id = 1, Def = 2, X = 3 } }, new[] { new ObjectInstance { Id = 4, Def = 5, X = 6 } });
+        back.Field.OasisPools = [1, 2, 3, 4, 5, 6];
+        var bytes = back.Write();
+        var tolled = GroundBake.Read(bytes, 0, bytes.Length).Field;
+        Assert.Equal(back.Field.Tolls, tolled.Tolls);
+        Assert.Equal(back.Field.Barriers, tolled.Barriers);
+        Assert.Equal(back.Field.OasisPools, tolled.OasisPools);
         Assert.NotEmpty(g.Pools);
         Assert.Equal(g.Pools, back.Pools);
         Assert.Equal(p.Edits.Length, back.Edits.Length);
@@ -168,7 +175,18 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
                 flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, F = FeatureEdit.PadTread << 8, T = ObjectField.StepBatterM, W = 1.65f, Ax = 1000 + ux * from, Az = 1000 + uz * from, Bx = 1000 + ux * to, Bz = 1000 + uz * to, Ay = y, By = y });
                 steps.Add((new ObjectInstance { Def = fresh.GradeStepDef(), X = 1000 + ux * to, Y = y + rise, Z = 1000 + uz * to }, y));
             }
+        int house = Enumerable.Range(0, w.Objects.Objects.Count).First(fresh.Plotted);
+        float plot = fresh.GroundAt(1200, 1200) + 0.6f;
+        flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, T = 1, W = 6, Ax = 1195, Az = 1200, Bx = 1205, Bz = 1200, Ay = plot, By = plot });
+        flights.Add(flights[^1] with { F = FeatureEdit.PadTilled, Ax = 1295, Bx = 1305 });
         var parted = new ObjectField(w, detail, flights.ToArray(), w.Objects, g.Discoveries);
+        int stair = fresh.StairDef();
+        foreach (var (def, x, on) in new[] { (house, 1200f, true), (house, 1240f, false), (stair, 1200f, true), (stair, 1240f, false), (stair, 1300f, true) })
+        {
+            var stood = new ObjectInstance { Def = def, X = x, Y = plot, Z = 1200, Size = 1 };
+            Assert.Equal(on, parted.OnPad(stood));
+            Assert.Equal(on ? plot : parted.GroundAt(x, 1200), parted.ContactField(stood), 3);
+        }
         Assert.All(steps, s => Assert.InRange(MathF.Abs(parted.ContactField(s.Step) - s.Foot), 0, 0.001f));
         Assert.Equal(0, adopted.ChunkComputes);
         Assert.NotEmpty(g.Field.PlacedFine);
@@ -200,8 +218,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         var f = g.Field;
         var corrupt = new FieldCaches
         {
-            BogPools = f.BogPools, QuicksandPools = f.QuicksandPools, Roads = f.Roads, Sites = f.Sites, SiteChunks = f.SiteChunks,
-            Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR,
+            BogPools = f.BogPools, QuicksandPools = f.QuicksandPools, OasisPools = f.OasisPools, Roads = f.Roads, Sites = f.Sites, SiteChunks = f.SiteChunks,
+            Plans = f.Plans, Towns = f.Towns, HotX = f.HotX, HotZ = f.HotZ, HotR = f.HotR, Tolls = f.Tolls, Barriers = f.Barriers,
             PlacedPack = bad, PlacedAt = f.PlacedAt, PlacedRaw = f.PlacedRaw, PlacedSum = f.PlacedSum,
         };
         var adopted = new ObjectField(w, detail, g.Edits, w.Objects, g.Discoveries).Adopt(corrupt);

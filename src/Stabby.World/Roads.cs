@@ -175,6 +175,8 @@ namespace Stabby.World
 
         int RoadCell(float m) => Math.Min(rn - 1, (int)(m / rcm + 0.5f));
 
+        int RoadCell(float x, float z) => RoadCell(z) * rn + RoadCell(x);
+
         int TileOfCell(int cx, int cz) => cz / tileCells * 65536 + cx / tileCells;
 
         bool TunnelEnd(int cx, int cz)
@@ -204,14 +206,14 @@ namespace Stabby.World
 
         List<int> Route(int sx, int sz, int tx, int tz, bool tunnels, out List<byte> jumps, out List<Bored> bored) => Route(sx, sz, new[] { tz * rn + tx }, tunnels, out jumps, out bored, out _);
 
-        List<int> Route(int sx, int sz, int[] goals, bool tunnels, out List<byte> jumps, out List<Bored> bored, out int reached)
+        List<int> Route(int sx, int sz, int[] goals, bool tunnels, out List<byte> jumps, out List<Bored> bored, out int reached, int[] box = null)
         {
             bored = new List<Bored>();
             for (int t = 0; ; t++)
             {
                 Fallbacks.Add(Fallbacks.RoadSearches);
                 Fallbacks.Add(Fallbacks.TunnelTries, tunnels && t == TunnelTries);
-                var path = RoadPath(sx, sz, goals, tunnels && t < TunnelTries, out jumps, out reached);
+                var path = RoadPath(sx, sz, goals, tunnels && t < TunnelTries, out jumps, out reached, box);
                 if (path == null) return null;
                 bored.Clear();
                 bool ok = true;
@@ -292,7 +294,6 @@ namespace Stabby.World
                 {
                     var (qx, qz) = runs[r - 1];
                     int kind = joins[r - 1];
-                    if (kind == RoadSegment.Bridge) laidBridges?.Add((qx[qx.Count - 1], qz[qz.Count - 1], px[0], pz[0]));
                     list.Add(new RoadSegment { X0 = qx[qx.Count - 1], Z0 = qz[qz.Count - 1], X1 = px[0], Z1 = pz[0], HalfWidth = kind == RoadSegment.Tunnel ? TunnelHalfM : RoadHalfM, Kind = kind });
                 }
                 for (int k = 0; k + 1 < px.Count; k++)
@@ -316,7 +317,7 @@ namespace Stabby.World
                 if (roadDraft != null) return roadDraft;
                 Fallbacks.Enter("roads");
                 var list = new List<RoadSegment>();
-                laidBridges = new List<(float ax, float az, float bx, float bz)>();
+                laidBridges.Clear();
                 var plans = TownPlans();
                 Fallbacks.Enter("roads/tunnel start");
                 TunnelStart();
@@ -356,6 +357,7 @@ namespace Stabby.World
                         if (linked.Add(Math.Min(a, b) * plans.Length + Math.Max(a, b))) Link(plans, a, b, list);
                     }
                 }
+                landParts = null;
                 Fallbacks.Leave("roads/town links", list.Count);
                 Fallbacks.Enter("roads/index");
                 roadDraft = list.ToArray();
@@ -489,12 +491,12 @@ namespace Stabby.World
             int end = lx.Count - 1;
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return;
+            int i0 = list.Count;
             AddRun(sx, sz, fx[0], fz[0], list);
             EmitRuns(runs, joins, list, true);
-            if (town && (GateCut(lx[end], lz[end], tx, tz) || GateCut(tx, tz, ex, ez))) return;
-            if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, RoadHalfM, list);
-            else AddRun(lx[end], lz[end], tx, tz, list);
-            Commit(bored);
+            if (!town) AddRun(lx[end], lz[end], tx, tz, list);
+            else if (!GateCut(lx[end], lz[end], tx, tz) && !GateCut(tx, tz, ex, ez)) Gateway(lx[end], lz[end], tx, tz, ex, ez, RoadHalfM, list);
+            Finish(list, i0, bored);
         }
 
         void AddRun(float x0, float z0, float x1, float z1, List<RoadSegment> list, float half = RoadHalfM)
@@ -683,8 +685,7 @@ namespace Stabby.World
             {
                 if (RoadFault(sx, sz, tx, tz, out _) != null) return false;
                 AddRun(sx, sz, tx, tz, list, TrailHalfM);
-                Commit(bored);
-                return true;
+                return Finish(list, list.Count - 1, bored);
             }
             if (RoadFault(sx, sz, fx[0], fz[0], out _) != null) return false;
             if (!town && RoadFault(lx[end], lz[end], tx, tz, out _) != null) return false;
@@ -696,70 +697,176 @@ namespace Stabby.World
             EmitRuns(runs, joins, list, true, TrailHalfM);
             if (town) Gateway(lx[end], lz[end], tx, tz, ex, ez, TrailHalfM, list);
             else AddRun(lx[end], lz[end], tx, tz, list, TrailHalfM);
-            int keep = TrailContact(list, i0);
-            if (keep == i0) { list.RemoveRange(i0, list.Count - i0); return false; }
+            return Finish(list, i0, bored);
+        }
+
+        bool Finish(List<RoadSegment> list, int i0, List<Bored> bored)
+        {
+            if (!KeepPath(list, i0)) return false;
             int tunnels = 0;
-            for (int i = i0; i < keep; i++) if (list[i].Kind == RoadSegment.Tunnel) tunnels++;
-            list.RemoveRange(keep, list.Count - keep);
+            for (int i = i0; i < list.Count; i++) if (list[i].Kind == RoadSegment.Tunnel) tunnels++;
             bored.RemoveRange(tunnels, bored.Count - tunnels);
             Commit(bored);
             return true;
         }
 
-        int TrailContact(List<RoadSegment> list, int i0)
+        public bool KeepPath(List<RoadSegment> list, int i0, bool through = false)
         {
-            for (int i = i0; i < list.Count; i++)
-            {
-                var a = list[i];
-                if (!IsTrail(a)) continue;
-                float first = float.MaxValue, jx = 0, jz = 0;
-                for (int k = 0; k < i0; k++)
-                {
-                    if (!IsTrail(list[k])) continue;
-                    float t = Contact(a, list[k], out float px, out float pz);
-                    if (t >= 0 && t < first && (i > i0 || t > 0)) { first = t; jx = px; jz = pz; }
-                }
-                if (first == float.MaxValue) continue;
-                if ((jx - a.X0) * (jx - a.X0) + (jz - a.Z0) * (jz - a.Z0) < WorldChecks.TrailJoinM * WorldChecks.TrailJoinM) return i;
-                a.X1 = jx;
-                a.Z1 = jz;
-                if (RoadFault(a.X0, a.Z0, a.X1, a.Z1, out bool ford) != null) return i0;
-                if (a.Kind == RoadSegment.Dirt || a.Kind == RoadSegment.Ford) a.Kind = ford ? RoadSegment.Ford : RoadSegment.Dirt;
-                list[i] = a;
-                return i + 1;
-            }
-            return list.Count;
+            var path = list.GetRange(i0, list.Count - i0);
+            list.RemoveRange(i0, path.Count);
+            var laid = list.FindAll(s => Open(s));
+            var joins = new List<PathJoin>();
+            bool kept = EndAtPaths(list, laid, path, through, joins);
+            if (!kept) list.RemoveRange(i0, list.Count - i0);
+            else for (int k = joins.Count - 1; k >= 0; k--) Stub(list, laid, joins[k], joins[k].Leaving ? k == joins.Count - 1 : k == 0);
+            RecordBridges(list, i0);
+            return kept;
         }
 
-        static float Contact(in RoadSegment a, in RoadSegment b, out float px, out float pz)
+        internal static bool Open(in RoadSegment s) => s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford;
+
+        struct PathJoin
         {
-            const float eps2 = WorldChecks.TrailAlongM * WorldChecks.TrailAlongM;
-            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, l2 = dx * dx + dz * dz, ex = b.X1 - b.X0, ez = b.Z1 - b.Z0, m2 = ex * ex + ez * ez;
-            px = pz = 0;
-            if (l2 < 1e-9f) return -1;
-            if (PointSegment2(a.X0, a.Z0, b.X0, b.Z0, b.X1, b.Z1) <= eps2)
+            public int At;
+            public float X, Z, DirX, DirZ, Half;
+            public bool Leaving;
+        }
+
+        static PathJoin JoinOf(in RoadSegment a, float t, int at, bool leaving)
+        {
+            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, len = (leaving ? -1f : 1f) * (float)Math.Sqrt(dx * dx + dz * dz);
+            return new PathJoin { At = at, X = a.X0 + t * dx, Z = a.Z0 + t * dz, DirX = dx / len, DirZ = dz / len, Half = a.HalfWidth, Leaving = leaving };
+        }
+
+        bool EndAtPaths(List<RoadSegment> list, List<RoadSegment> laid, List<RoadSegment> path, bool through, List<PathJoin> joins)
+        {
+            const float least = WorldChecks.TrailJoinM;
+            var met = new List<(float from, float to)>();
+            bool inside = false;
+            foreach (var a in path)
             {
-                float u = m2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((a.X0 - b.X0) * ex + (a.Z0 - b.Z0) * ez) / m2)) : 0f;
-                px = b.X0 + u * ex; pz = b.Z0 + u * ez;
-                return 0;
+                if (!Open(a))
+                {
+                    if (inside && a.Kind == RoadSegment.Bridge && Beside(laid, a.X1, a.Z1, a.HalfWidth)) continue;
+                    if (inside) joins.Add(JoinOf(a, 0f, list.Count, true));
+                    inside = false;
+                    list.Add(a);
+                    continue;
+                }
+                float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz), at = 0f;
+                met.Clear();
+                foreach (var b in laid) if (Within(a, b, a.HalfWidth + b.HalfWidth, out float from, out float to)) met.Add((from, to));
+                met.Sort();
+                met.Add((1f, 1f));
+                for (int k = 0; k < met.Count; k++)
+                {
+                    var (from, to) = met[k];
+                    if ((from - at) * len > least)
+                    {
+                        if (inside) joins.Add(JoinOf(a, at, list.Count, true));
+                        inside = false;
+                        if (!AddPart(a, at, from, len, list)) return false;
+                    }
+                    if (k == met.Count - 1) break;
+                    if (!inside) joins.Add(JoinOf(a, from, list.Count, false));
+                    inside = true;
+                    if (!through) return true;
+                    at = Math.Max(at, to);
+                }
             }
-            float t = float.MaxValue, den = dx * ez - dz * ex;
-            if (Math.Abs(den) > 1e-9f)
+            return true;
+        }
+
+        bool AddPart(in RoadSegment a, float from, float to, float len, List<RoadSegment> list)
+        {
+            float dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, least = WorldChecks.TrailJoinM / len;
+            int pieces = Math.Max(1, (int)Math.Ceiling(len / rcm));
+            var cuts = new List<float> { from, to };
+            if (RoadFault(a.X0 + from * dx, a.Z0 + from * dz, a.X0 + to * dx, a.Z0 + to * dz, out _) != null)
             {
-                float ta = ((b.X0 - a.X0) * ez - (b.Z0 - a.Z0) * ex) / den, ub = ((b.X0 - a.X0) * dz - (b.Z0 - a.Z0) * dx) / den;
-                if (ta >= 0 && ta <= 1 && ub >= 0 && ub <= 1) { t = ta; px = a.X0 + ta * dx; pz = a.Z0 + ta * dz; }
+                float first = (float)Math.Ceiling(from * pieces) / pieces, last = (float)Math.Floor(to * pieces) / pieces;
+                if (last - from > least && to - last > least) cuts.Insert(1, last);
+                if (first - from > least && last - first > least) cuts.Insert(1, first);
             }
-            if (PointSegment2(b.X0, b.Z0, a.X0, a.Z0, a.X1, a.Z1) <= eps2)
+            for (int k = 0; k + 1 < cuts.Count; k++)
             {
-                float s = Math.Max(0f, ((b.X0 - a.X0) * dx + (b.Z0 - a.Z0) * dz) / l2);
-                if (s < t) { t = s; px = b.X0; pz = b.Z0; }
+                float t = cuts[k + 1], x0 = a.X0 + cuts[k] * dx, z0 = a.Z0 + cuts[k] * dz, x1 = t < 1f ? a.X0 + t * dx : a.X1, z1 = t < 1f ? a.Z0 + t * dz : a.Z1;
+                if (RoadFault(x0, z0, x1, z1, out _) != null) return false;
+                AddRun(x0, z0, x1, z1, list, a.HalfWidth);
             }
-            if (PointSegment2(b.X1, b.Z1, a.X0, a.Z0, a.X1, a.Z1) <= eps2)
+            return true;
+        }
+
+        static bool Beside(List<RoadSegment> laid, float x, float z, float half)
+        {
+            foreach (var b in laid) if (SegDist(b, x, z) <= half + b.HalfWidth) return true;
+            return false;
+        }
+
+        static float ToEdge(List<RoadSegment> laid, float x, float z, out float ex, out float ez)
+        {
+            float gap = float.MaxValue;
+            ex = x; ez = z;
+            foreach (var b in laid)
             {
-                float s = Math.Max(0f, ((b.X1 - a.X0) * dx + (b.Z1 - a.Z0) * dz) / l2);
-                if (s < t) { t = s; px = b.X1; pz = b.Z1; }
+                float dx = b.X1 - b.X0, dz = b.Z1 - b.Z0, l2 = dx * dx + dz * dz;
+                float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((x - b.X0) * dx + (z - b.Z0) * dz) / l2)) : 0f;
+                float qx = b.X0 + t * dx - x, qz = b.Z0 + t * dz - z, d = (float)Math.Sqrt(qx * qx + qz * qz);
+                if (d - b.HalfWidth >= gap) continue;
+                gap = d - b.HalfWidth;
+                float part = d > 1e-6f ? gap / d : 0f;
+                ex = x + qx * part; ez = z + qz * part;
             }
-            return t == float.MaxValue ? -1 : Math.Min(1f, t);
+            return gap;
+        }
+
+        void Stub(List<RoadSegment> list, List<RoadSegment> laid, in PathJoin j, bool alone)
+        {
+            float gap = ToEdge(laid, j.X, j.Z, out float ex, out float ez);
+            if (gap < WorldChecks.TrailJoinM) return;
+            float into = (ex - j.X) * j.DirX + (ez - j.Z) * j.DirZ;
+            if (alone && 2f * into * into < gap * gap)
+            {
+                ToEdge(laid, j.X + gap * j.DirX, j.Z + gap * j.DirZ, out float lx, out float lz);
+                if (RoadFault(j.X, j.Z, lx, lz, out _) == null) { ex = lx; ez = lz; }
+            }
+            if (RoadFault(j.X, j.Z, ex, ez, out _) != null) return;
+            var piece = new List<RoadSegment>();
+            if (j.Leaving) AddRun(ex, ez, j.X, j.Z, piece, j.Half);
+            else AddRun(j.X, j.Z, ex, ez, piece, j.Half);
+            list.InsertRange(j.At, piece);
+        }
+
+        internal static bool Within(in RoadSegment a, in RoadSegment b, float r, out float from, out float to)
+        {
+            from = to = 0f;
+            if (Math.Min(a.X0, a.X1) - r > Math.Max(b.X0, b.X1) || Math.Max(a.X0, a.X1) + r < Math.Min(b.X0, b.X1) || Math.Min(a.Z0, a.Z1) - r > Math.Max(b.Z0, b.Z1) || Math.Max(a.Z0, a.Z1) + r < Math.Min(b.Z0, b.Z1)) return false;
+            float ax = a.X0, az = a.Z0, dx = a.X1 - a.X0, dz = a.Z1 - a.Z0, bx0 = b.X0, bz0 = b.Z0, bx1 = b.X1, bz1 = b.Z1, r2 = r * r;
+            float Far2(float t) => PointSegment2(ax + t * dx, az + t * dz, bx0, bz0, bx1, bz1);
+            float lo = 0f, hi = 1f;
+            for (int k = 0; k < 40; k++)
+            {
+                float u = lo + (hi - lo) / 3f, v = hi - (hi - lo) / 3f;
+                if (Far2(u) <= Far2(v)) hi = v; else lo = u;
+            }
+            float near = 0.5f * (lo + hi);
+            if (Far2(0f) <= Far2(near)) near = 0f;
+            if (Far2(1f) < Far2(near)) near = 1f;
+            if (Far2(near) > r2) return false;
+            float Edge(float outer)
+            {
+                if (Far2(outer) <= r2) return outer;
+                float inner = near;
+                for (int k = 0; k < 24; k++)
+                {
+                    float m = 0.5f * (inner + outer);
+                    if (Far2(m) <= r2) inner = m; else outer = m;
+                }
+                return inner;
+            }
+            from = Edge(0f);
+            to = Edge(1f);
+            return true;
         }
 
         bool GateCut(float x0, float z0, float x1, float z1)
@@ -1098,23 +1205,96 @@ namespace Stabby.World
             return null;
         }
 
+        bool Dry(int x, int z)
+        {
+            int i = Cell(z * rcm) * n + Cell(x * rcm);
+            return !w.Sea[i] && w.Water.Lake(i) < 0;
+        }
+
+        public bool LandJoins(float ax, float az, float bx, float bz) => LandJoins(RoadCell(ax, az), RoadCell(bx, bz));
+
+        bool LandJoins(int from, int to)
+        {
+            landParts ??= new int[rn * rn];
+            if (landParts[from] == 0) FloodLand(from);
+            return landParts[to] == landParts[from];
+        }
+
+        void FloodLand(int from)
+        {
+            int part = from + 1;
+            var open = new Stack<int>();
+            void Reach(int x, int z)
+            {
+                int i = z * rn + x;
+                if (landParts[i] != 0) return;
+                landParts[i] = part;
+                open.Push(i);
+            }
+            bool Inside(int x, int z) => x >= 0 && z >= 0 && x < rn && z < rn;
+            Reach(from % rn, from / rn);
+            int most = (int)(Math.Max(TunnelMostM, lib.Roads.SpanM) / rcm);
+            while (open.Count > 0)
+            {
+                int cur = open.Pop(), cx = cur % rn, cz = cur / rn;
+                bool shore = false;
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        int k = 1;
+                        while (k <= most && Inside(cx + k * dx, cz + k * dz) && landParts[(cz + k * dz) * rn + cx + k * dx] == 0 && !Dry(cx + k * dx, cz + k * dz)) k++;
+                        if (k <= most && Inside(cx + k * dx, cz + k * dz)) Reach(cx + k * dx, cz + k * dz);
+                        shore |= k > 1;
+                    }
+                if (!shore) continue;
+                for (int dz = -2; dz <= 2; dz++)
+                    for (int dx = -2; dx <= 2; dx++)
+                        if (Math.Abs(dx) + Math.Abs(dz) == 3 && Inside(cx + dx, cz + dz) && Dry(cx + dx, cz + dz)) Reach(cx + dx, cz + dz);
+            }
+        }
+
+        bool Proved(int from, int to)
+        {
+            if (!floodFailed || !InFlood(from, out int f) || !InFlood(to, out int t)) return false;
+            return Done(pathNodes, f, pathStamp) && !Done(pathNodes, t, pathStamp);
+        }
+
+        bool InFlood(int cell, out int i)
+        {
+            int x = cell % rn - floodX, z = cell / rn - floodZ;
+            i = z * floodW + x;
+            return x >= 0 && z >= 0 && x < floodW && z < floodH;
+        }
+
         void Link(TownPlan[] plans, int a, int b, List<RoadSegment> list)
         {
             var pa = plans[a]; var pb = plans[b];
+            floodFailed = false;
             float sa = Side(pa, pb), sb = Side(pb, pa);
+            var ends = new int[4];
             for (int k = 0; k < 4; k++)
             {
+                LaneEnd(k < 2 ? pa : pb, k == 0 ? sa : k == 1 ? -sa : k == 2 ? sb : -sb, out _, out _, out float ox, out float oz);
+                ends[k] = RoadCell(ox, oz);
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                int from = ends[k / 2], to = ends[2 + k % 2];
+                if (!LandJoins(from, to) || Proved(from, to)) continue;
                 float ua = k < 2 ? sa : -sa, ub = k % 2 == 0 ? sb : -sb;
                 LaneEnd(pa, ua, out float ax, out float az, out float aox, out float aoz);
                 LaneEnd(pb, ub, out float bx, out float bz, out float box, out float boz);
-                var path = Route(RoadCell(aox), RoadCell(aoz), RoadCell(box), RoadCell(boz), true, out var jumps, out var bored);
+                var path = Route(from % rn, from / rn, new[] { to }, true, out var jumps, out var bored, out _, ends);
                 if (path == null) continue;
                 var runs = Runs(path, jumps, out var joins);
                 var (fx, fz) = runs[0];
                 var (lx, lz) = runs[runs.Count - 1];
                 if (GateCut(fx[0], fz[0], aox, aoz) || GateCut(aox, aoz, ax, az) || GateCut(lx[lx.Count - 1], lz[lz.Count - 1], box, boz) || GateCut(box, boz, bx, bz)) continue;
+                int gate = list.Count;
                 Gateway(fx[0], fz[0], aox, aoz, ax, az, RoadHalfM, list);
+                int laid = list.Count;
                 EmitRuns(runs, joins, list, false);
+                if (!KeepPath(list, laid, true)) { list.RemoveRange(gate, list.Count - gate); continue; }
                 Gateway(lx[lx.Count - 1], lz[lz.Count - 1], box, boz, bx, bz, RoadHalfM, list);
                 Commit(bored);
                 return;
@@ -1162,20 +1342,24 @@ namespace Stabby.World
             ox = p.X + s * p.Ux * o; oz = p.Z + s * p.Uz * o;
         }
 
-        List<int> RoadPath(int sx, int sz, int[] goals, bool tunnels, out List<byte> jumps, out int reached)
+        List<int> RoadPath(int sx, int sz, int[] goals, bool tunnels, out List<byte> jumps, out int reached, int[] box = null)
         {
             jumps = null;
             reached = -1;
+            floodFailed = false;
             int lx = sx, hx = sx, lz = sz, hz = sz;
             foreach (int g in goals)
             {
                 if (g == sz * rn + sx) return null;
                 lx = Math.Min(lx, g % rn); hx = Math.Max(hx, g % rn); lz = Math.Min(lz, g / rn); hz = Math.Max(hz, g / rn);
             }
+            if (box != null)
+                foreach (int g in box) { lx = Math.Min(lx, g % rn); hx = Math.Max(hx, g % rn); lz = Math.Min(lz, g / rn); hz = Math.Max(hz, g / rn); }
             int margin = Math.Max(RoadMarginCells, (int)(RoadMarginM / rcm));
             int x0 = Math.Max(0, lx - margin), x1 = Math.Min(rn - 1, hx + margin);
             int z0 = Math.Max(0, lz - margin), z1 = Math.Min(rn - 1, hz + margin);
             int bw = x1 - x0 + 1, bh = z1 - z0 + 1, size = bw * bh;
+            floodX = x0; floodZ = z0; floodW = bw; floodH = bh;
             if (pathNodes == null || pathNodes.Length < size) { pathNodes = new PathNode[size]; pathStamp = 0; }
             var node = pathNodes;
             int stamp = ++pathStamp;
@@ -1325,6 +1509,7 @@ namespace Stabby.World
                         heap.Push(c + H(nx, nz), j);
                     }
             }
+            floodFailed = tunnels && end < 0;
             if (end < 0) return null;
             reached = (end / bw + z0) * rn + end % bw + x0;
             var path = new List<int>();
@@ -1357,6 +1542,9 @@ namespace Stabby.World
             public bool Done, Goal;
         }
 
+        int[] landParts;
+        int floodX, floodZ, floodW, floodH;
+        bool floodFailed;
         PathNode[] pathNodes;
         int pathStamp;
         PathHeap pathHeap;

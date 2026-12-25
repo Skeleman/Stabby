@@ -1,5 +1,5 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
-float4 _StabbySand, _StabbyFieldUV, _StabbyIce;
+float4 _StabbyFieldUV, _StabbyIce;
 TEXTURE2D(_StabbyBed);
 SAMPLER(sampler_StabbyBed);
 float _StabbyStrataPeriod;
@@ -24,6 +24,7 @@ struct Varyings
     float fog : TEXCOORD3;
     float4 imp0 : TEXCOORD4;
     float4 imp1 : TEXCOORD5;
+    float cut : SV_ClipDistance0;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
 
@@ -41,6 +42,7 @@ Varyings vert(FoliageIn i)
     else wp = FoliageWind(i, n);
     o.positionWS = wp;
     o.positionCS = _StabbyFoliageOff > 0 || (_StabbyImpostorOff > 0 && i.uv.w > 1.5) || (_StabbyFoliageLeafOff > 0 && i.uv.w > 0.5 && i.uv.w < 1.5) ? float4(0, 0, -2, 1) : TransformWorldToHClip(wp);
+    o.cut = i.uv.w > 0.5 ? PlantCut(o.positionCS) : 1;
     o.normalWS = n;
     o.fog = ComputeFogFactor(o.positionCS.z);
     return o;

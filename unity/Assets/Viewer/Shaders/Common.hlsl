@@ -15,6 +15,9 @@ float Bayer(float2 p)
     return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
 }
 
+static const float PlantNear = 0.5;
+float PlantCut(float4 positionCS) { return positionCS.w - PlantNear; }
+
 float ScreenPx(float size, float dist, float focal) { return size / max(dist, 0.01) * focal; }
 
 float3 FadeCode(float y)

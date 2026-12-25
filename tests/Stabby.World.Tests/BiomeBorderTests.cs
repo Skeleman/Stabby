@@ -104,6 +104,19 @@ public class BiomeBorderTests
             checkedQuads++;
         }
         Assert.True(checkedQuads > 100, $"only {checkedQuads} border points checked");
+
+        var fine = Mini.Fine.Ground(1);
+        int m = fine.Config.Size, square = 0, stride = fine.Biome.Layout.Stride;
+        Assert.True(stride > 1, "the fine world stores one biome per cell, so it cannot show square borders");
+        for (int i = 0; i < fine.Biome.Cells; i++)
+        {
+            int nearest = BiomeBorder.ZoneAt(fine, i), smooth = BiomeBorder.Zone(fine, i % m * fine.Config.CellMeters, i / m * fine.Config.CellMeters), cell = BiomeBorder.CellZone(fine, i);
+            Assert.Equal(nearest < 0 || smooth < 0 ? nearest : smooth, cell);
+            if (fine.Sea[i] || cell < 0) continue;
+            Assert.Equal(BiomeBorder.CodeOf(cell), BiomeBorder.CellCode(fine, i));
+            if (cell != nearest) square++;
+        }
+        Assert.True(square > 40, $"only {square} cells leave the {stride}-cell squares of the stored biomes");
     }
 
     [Fact]
@@ -132,8 +145,8 @@ public class BiomeBorderTests
         Assert.InRange(w.Zones.Length / Biomes.MaxVariants + 2, 1, slots);
         for (int i = 0; i < w.Biome.Cells; i++)
         {
-            int c = BiomeBorder.CellCode(w, i), z = BiomeBorder.ZoneAt(w, i);
-            Assert.Equal(w.Sea[i] ? 0 : z < 0 ? 1 : 2 + w.Biome[i], c % slots);
+            int c = BiomeBorder.CellCode(w, i), z = BiomeBorder.CellZone(w, i);
+            Assert.Equal(w.Sea[i] ? 0 : z < 0 ? 1 : 2 + z / Biomes.MaxVariants, c % slots);
             Assert.Equal(w.Sea[i] || z < 0 ? 0 : z % Biomes.MaxVariants, c / slots);
         }
         var tones = TestWorlds.Surface.ZoneTones(w.Zones);

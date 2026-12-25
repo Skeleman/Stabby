@@ -19,7 +19,10 @@ namespace Stabby.Game
         static readonly ConcurrentQueue<BlobAssetReference<GroundData>> retired = new ConcurrentQueue<BlobAssetReference<GroundData>>();
         static ThreadPriority priority;
         static float longestMs, spentMs, readyAt, reportedAt;
-        static int jobs = math.max(1, System.Environment.ProcessorCount - 1), poolBusy, cuts, reports, frames, slow;
+        static int jobs = math.max(1, System.Environment.ProcessorCount - 1), poolBusy, cuts, reports, frames, slow, timed, untimed, noGpu;
+        static readonly FrameTiming[] timing = new FrameTiming[1];
+        static float3 splitSum, splitWorst;
+        static float presentMs;
 
         public static int Count { get; private set; } = jobs;
 
@@ -71,6 +74,7 @@ namespace Stabby.Game
             spentMs += ms;
             if (ms > 33f) slow++;
             longestMs = math.max(longestMs, ms);
+            Split();
             ThreadPool.GetMaxThreads(out int all, out _);
             ThreadPool.GetAvailableThreads(out int free, out _);
             poolBusy = math.max(poolBusy, all - free);
@@ -84,10 +88,26 @@ namespace Stabby.Game
             else if (reports > 1 && now - reportedAt >= PlaySeconds) Report($"in {now - reportedAt:F0} s of play", PlayThreadSeconds);
         }
 
+        static void Split()
+        {
+            FrameTimingManager.CaptureFrameTimings();
+            if (FrameTimingManager.GetLatestTimings(1, timing) == 0) { untimed++; return; }
+            var t = timing[0];
+            var split = (float3)new double3(t.cpuMainThreadFrameTime, t.cpuRenderThreadFrameTime, t.gpuFrameTime);
+            splitSum += split;
+            splitWorst = math.max(splitWorst, split);
+            presentMs += (float)t.cpuMainThreadPresentWaitTime;
+            timed++;
+            if (split.z <= 0f) noGpu++;
+        }
+
         static void Report(string when, float least = 0)
         {
             reports++;
             reportedAt = Time.realtimeSinceStartup;
+            var split = splitSum / math.max(1, new float3(timed, timed, timed - noGpu));
+            Debug.Log($"frame split {when}: main thread average {split.x:F2} ms, worst {splitWorst.x:F1}; render thread average {split.y:F2} ms, worst {splitWorst.y:F1}; GPU average {split.z:F2} ms, worst {splitWorst.z:F1}; main thread waited {presentMs / math.max(1, timed):F2} ms a frame for present; {timed} frames timed, {untimed} not, {noGpu} without a GPU time");
+            (splitSum, splitWorst, presentMs, timed, untimed, noGpu) = (0, 0, 0, 0, 0, 0);
             if (Workers.Own == null) return;
             var kinds = Workers.Own.Drain(out int atOnce).OrderByDescending(e => e.Value.Ticks).ToList();
             double s = 1.0 / Stopwatch.Frequency;

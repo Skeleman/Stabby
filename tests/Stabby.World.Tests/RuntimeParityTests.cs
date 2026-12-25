@@ -1,16 +1,26 @@
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection.Metadata;
+using System.Security.Cryptography;
 using Stabby.Content;
 using Stabby.Lint;
 using Xunit.Abstractions;
 
 namespace Stabby.World.Tests;
 
+public sealed class UnityBuildFactAttribute : FactAttribute
+{
+    static readonly Lazy<string?> Missing = new(() => RuntimeParityTests.NotComparable(Linter.FindRepo(AppContext.BaseDirectory)));
+
+    public UnityBuildFactAttribute() => Skip = Missing.Value;
+}
+
 [Trait("Area", "Tools")]
 public class RuntimeParityTests(ITestOutputHelper log)
 {
+    const string Built = "unity/Library/ScriptAssemblies";
     static readonly string[] Assemblies = ["Stabby.World.dll", "Stabby.Content.dll"];
-    static readonly string[] Sources = ["src/Stabby.World", "src/Stabby.Content"];
+    static readonly (string Pdb, string Folder)[] Sources = [("Stabby.World.pdb", "src/Stabby.World"), ("Stabby.Content.pdb", "src/Stabby.Content"), ("Unity.Stabby.CodeGen.pdb", "unity/Assets/CodeGen")];
 
     const string Driver = """
         using System;
@@ -100,6 +110,43 @@ public class RuntimeParityTests(ITestOutputHelper log)
         return Directory.Exists(dir) ? dir : null;
     }
 
+    public static string? NotComparable(string repo)
+    {
+        if (UnityMono(repo) == null) return "not compared: no Unity Mono on this machine";
+        var gone = Assemblies.Concat(Sources.Select(s => s.Pdb)).FirstOrDefault(f => !File.Exists(Path.Combine(repo, Built, f)));
+        if (gone != null) return $"not compared: Unity has not built {gone} in {Built}";
+        try
+        {
+            var stale = Sources.Select(s => Stale(repo, s.Pdb, s.Folder)).FirstOrDefault(f => f != null);
+            return stale == null ? null : $"not compared: Unity's build has another {stale}; open the project to recompile";
+        }
+        catch (Exception e) when (e is IOException or BadImageFormatException or UnauthorizedAccessException)
+        {
+            return "not compared: Unity's build cannot be read: " + e.Message;
+        }
+    }
+
+    static string? Stale(string repo, string pdb, string folder)
+    {
+        var root = Path.Combine(repo, folder);
+        var source = Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories)
+            .ToDictionary(f => Path.GetRelativePath(root, f).Replace('\\', '/'), f => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f))), StringComparer.OrdinalIgnoreCase);
+        using var file = new FileStream(Path.Combine(repo, Built, pdb), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var provider = MetadataReaderProvider.FromPortablePdbStream(file);
+        var reader = provider.GetMetadataReader();
+        var tail = folder[(folder.IndexOf('/') + 1)..] + "/";
+        foreach (var handle in reader.Documents)
+        {
+            var document = reader.GetDocument(handle);
+            var name = reader.GetString(document.Name).Replace('\\', '/');
+            int at = name.LastIndexOf("/" + tail, StringComparison.OrdinalIgnoreCase);
+            if (at < 0) continue;
+            name = name[(at + 1 + tail.Length)..];
+            if (!source.Remove(name, out var hash) || hash != Convert.ToHexString(reader.GetBlobBytes(document.Hash))) return $"{folder}/{name}";
+        }
+        return source.Count == 0 ? null : $"{folder}/{source.Keys.First()}";
+    }
+
     static string Run(string exe, string args, string cwd)
     {
         var p = Process.Start(new ProcessStartInfo(exe, args) { WorkingDirectory = cwd, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
@@ -116,28 +163,12 @@ public class RuntimeParityTests(ITestOutputHelper log)
         return parts.Length == 2 && parts[1].Length == 16 && parts[1].All(Uri.IsHexDigit);
     }
 
-    [Fact]
+    [UnityBuildFact]
     public void UnityBuildGeneratesTheCliWorld()
     {
         var repo = Linter.FindRepo(AppContext.BaseDirectory);
-        var mono = UnityMono(repo);
-        var built = Path.Combine(repo, "unity/Library/ScriptAssemblies");
-        var dlls = Assemblies.Select(d => Path.Combine(built, d)).ToArray();
-        if (mono == null || !dlls.All(File.Exists))
-        {
-            log.WriteLine("skipped: no Unity Mono or no Unity-built Stabby.World in " + built);
-            return;
-        }
-        var compiled = dlls.Min(File.GetLastWriteTimeUtc);
-        var newest = Sources
-            .SelectMany(d => Directory.GetFiles(Path.Combine(repo, d), "*.cs", SearchOption.AllDirectories))
-            .Append(Path.Combine(repo, "unity/Assets/CodeGen/FloatRounding.cs"))
-            .Max(File.GetLastWriteTimeUtc);
-        if (newest > compiled)
-        {
-            log.WriteLine("skipped: Unity's Stabby.World build predates the source; open the project to recompile");
-            return;
-        }
+        var mono = UnityMono(repo)!;
+        var dlls = Assemblies.Select(d => Path.Combine(repo, Built, d));
         var work = Path.Combine(Path.GetTempPath(), "stabby-parity-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(work);
         try

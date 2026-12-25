@@ -27,7 +27,7 @@ namespace Stabby.Game.Editor
 
         static GameCapture()
         {
-            if (SessionState.GetBool(Key, false)) EditorApplication.update += Poll;
+            if (SessionState.GetBool(Key, false)) { EditorApplication.update += Poll; Application.logMessageReceivedThreaded += WatchDevice; }
             if (Application.isBatchMode) SkipSearchIndexing();
         }
 
@@ -121,6 +121,7 @@ namespace Stabby.Game.Editor
             SessionState.SetFloat(StartKey, (float)EditorApplication.timeSinceStartup);
             SessionState.SetBool(Key, true);
             EditorApplication.update += Poll;
+            Application.logMessageReceivedThreaded += WatchDevice;
             FootprintBaseline();
             EditorApplication.EnterPlaymode();
         }
@@ -132,12 +133,26 @@ namespace Stabby.Game.Editor
             return ((System.Net.IPEndPoint)socket.LocalEndPoint).Port;
         }
 
+        static volatile string deviceLost;
+
+        static void WatchDevice(string message, string stack, LogType type)
+        {
+            if (deviceLost == null && System.Text.RegularExpressions.Regex.IsMatch(message, "887a00(0[567]|20)|device (reset|removed)|resetting d3d11 device", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                deviceLost = message.Split('\n')[0];
+        }
+
+        static void FailIfDeviceLost()
+        {
+            if (deviceLost != null && GameStatus.Failure == null) GameStatus.Failure = "the graphics device was lost, pictures and timings of this run are not valid: " + deviceLost;
+        }
+
         static void Poll()
         {
             try
             {
                 long start = System.Diagnostics.Stopwatch.GetTimestamp();
                 PinClock(true);
+                FailIfDeviceLost();
                 PollBody();
                 double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - start) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
                 if (ms >= 10) GameStatus.ToolFrame = Time.frameCount;
@@ -1173,6 +1188,7 @@ namespace Stabby.Game.Editor
             EditorApplication.update -= Poll;
             try
             {
+                FailIfDeviceLost();
                 if (GameStatus.Failure != null)
                 {
                     if (code == 0) code = 1;

@@ -47,19 +47,29 @@ public class TollHouseTests
         foreach (var (id, shape) in new[] { ("toll-house", ObjectPart.TollHouse), ("barrier-pole", ObjectPart.BarrierPole) })
             for (int v = 0; v < Structures.Styles; v++)
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);
-        PlayBuildsTollsWithoutAGenerationStage(pin);
+        PlayReadsTheStoredLists(pin);
     }
 
-    static void PlayBuildsTollsWithoutAGenerationStage(TestWorlds.Placed pin)
+    static void PlayReadsTheStoredLists(TestWorlds.Placed pin)
     {
         var w = WorldFile.Read(WorldFile.Write(pin.W), TestWorlds.Biomes, pin.W.Materials);
         (w.Objects, w.Caves) = (pin.W.Objects, pin.W.Caves);
         w.SketchOnDemand(true);
         var detail = new TerrainDetail(w, pin.Detail.Arrays);
         w.Shed();
-        var play = new ObjectField(w, detail, pin.Edits, w.Objects, pin.Sites).Adopt(pin.Field.CachesWithoutChunks());
-        Assert.Empty(GenerationOnly.Measure(() => play.TollBarriers()));
-        Assert.Equal(pin.Field.TollHouses(), play.TollHouses());
-        Assert.Equal(pin.Field.TollBarriers(), play.TollBarriers());
+        var stored = pin.Field.CachesWithoutChunks();
+        Assert.Equal(pin.Field.TollHouses(), stored.Tolls);
+        Assert.Equal(pin.Field.TollBarriers(), stored.Barriers);
+        var play = new ObjectField(w, detail, pin.Edits, w.Objects, pin.Sites).Adopt(stored);
+        Assert.Same(stored.Tolls, play.TollHouses());
+        Assert.Same(stored.Barriers, play.TollBarriers());
+        Assert.Same(stored.OasisPools, play.OasisPools());
+        var g = stored.Barriers[0];
+        int cx = Math.Min(play.ChunksAcross - 1, (int)(g.X / play.ChunkMeters)), cz = Math.Min(play.ChunksAcross - 1, (int)(g.Z / play.ChunkMeters));
+        Assert.Contains(g.Id, play.ChunkOf(cx, cz, g.Def).Select(o => o.Id));
+        stored.Tolls = null;
+        var derived = new ObjectField(w, detail, pin.Edits, w.Objects, pin.Sites).Adopt(stored);
+        Assert.Empty(GenerationOnly.Measure(() => derived.TollBarriers()));
+        Assert.Equal(pin.Field.TollHouses(), derived.TollHouses());
     }
 }

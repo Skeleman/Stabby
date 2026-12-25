@@ -1,6 +1,6 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
-float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
+float4 _StabbyFieldUV, _StabbyIce;
 float _StabbyStrataPeriod;
 TEXTURE2D(_StabbyStrata);
 SAMPLER(sampler_StabbyStrata);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-alone=0; case "$1" in --alone=frame|--alone=gpu) alone=1; shift ;; --alone*) set -- ;; esac
+alone=0; case "$1" in --alone=frame|--alone=gpu) alone=1; shift ;; --alone*|--help|-h) set -- ;; esac
 [ $# = 0 ] && { echo "usage: slot.sh [--alone=frame|--alone=gpu] <command...>  (runs a heavy command in a check slot; --alone waits until no slot is held and holds later jobs back, so it is only for frame time and GPU timing; pictures, tests and the CPU time of a .NET run go in a plain slot)"; exit 2; }
 [ -n "$STABBY_SLOT" ] && exec "$@"
 . "$(dirname "$0")/env.sh"

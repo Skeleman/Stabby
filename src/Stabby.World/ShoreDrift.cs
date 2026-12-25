@@ -17,7 +17,7 @@ namespace Stabby.World
         readonly float area;
         readonly float[] load, coarse, kept, rock, inland, offshore, carry;
 
-        internal ShoreDrift(WorldConfig c, BlockFailure blocks, bool[] sea, bool[] pad)
+        public ShoreDrift(WorldConfig c, BlockFailure blocks, bool[] sea, bool[] pad)
         {
             this.c = c; this.blocks = blocks; this.sea = sea; this.pad = pad;
             n = c.Size;
@@ -179,11 +179,20 @@ namespace Stabby.World
 
         static float Shelter(float share) => Grid.Smoothstep(CalmLo, CalmHi, share);
 
+        int Beside(bool[] coast, int r, int d)
+        {
+            int x = r % g + Grid.DX[d], y = r / g + Grid.DY[d];
+            return x >= 0 && y >= 0 && x < g && y < g && coast[y * g + x] ? y * g + x : -1;
+        }
+
         float[] Drift(float[] need, bool[] coast, float[] calm, out float[] grade)
         {
             var list = new List<int>();
-            for (int r = 0; r < need.Length; r++) if (coast[r] && r % g > 0 && r % g < g - 1 && r / g > 0 && r / g < g - 1) list.Add(r);
+            for (int r = 0; r < need.Length; r++) if (coast[r]) list.Add(r);
             var at = list.ToArray();
+            var ways = new int[g * g];
+            foreach (int r in at)
+                for (int d = 0; d < 8; d++) if (Beside(coast, r, d) >= 0) ways[r]++;
             var held = new float[g * g];
             var mix = new float[g * g];
             var next = new float[g * g];
@@ -209,11 +218,9 @@ namespace Stabby.World
                     float s = KeepShare * load[r], m = KeepShare * coarse[r];
                     for (int d = 0; d < 8; d++)
                     {
-                        int j = r + Grid.DY[d] * g + Grid.DX[d];
-                        if (!coast[j] || load[j] <= 0) continue;
-                        int ways = 0;
-                        for (int e = 0; e < 8; e++) if (coast[j + Grid.DY[e] * g + Grid.DX[e]]) ways++;
-                        float part = (1 - KeepShare) / ways;
+                        int j = Beside(coast, r, d);
+                        if (j < 0 || load[j] <= 0) continue;
+                        float part = (1 - KeepShare) / ways[j];
                         s += part * load[j];
                         m += part * coarse[j];
                     }

@@ -206,7 +206,7 @@ namespace Stabby.World
                             if (x < 0 || z < 0 || x >= n || z >= n) continue;
                             int i = z * n + x;
                             if (w.Sea[i] || w.Biome[i] < 0) continue;
-                            k = kind[BiomeBorder.ZoneAt(w, i)];
+                            k = kind[BiomeBorder.CellZone(w, i)];
                             if (k == Sand) k = 1;
                             break;
                         }
@@ -260,7 +260,7 @@ namespace Stabby.World
             {
                 for (int x = 0; x < n; x++)
                 {
-                    int i = y * n + x, k = BiomeBorder.ZoneAt(w, i), o = (at + x) * 3;
+                    int i = y * n + x, k = BiomeBorder.CellZone(w, i), o = (at + x) * 3;
                     if (w.Sea[i] || k < 0) continue;
                     float gx = (w.Height[y * n + Math.Min(x + 1, n - 1)] - w.Height[y * n + Math.Max(x - 1, 0)]) / (2 * cm);
                     float gz = (w.Height[Math.Min(y + 1, n - 1) * n + x] - w.Height[Math.Max(y - 1, 0) * n + x]) / (2 * cm);
@@ -347,10 +347,10 @@ namespace Stabby.World
                 var q = new float[4];
                 for (int x = 0; x < n; x++)
                 {
-                    int i = y * n + x, b = w.Biome[i];
+                    int i = y * n + x, zone = BiomeBorder.CellZone(w, i), b = zone / Biomes.MaxVariants;
                     if (w.Sea[i]) { g[i] = coat[Sand]; continue; }
-                    if (b < 0) { g[i] = coat[Soil]; continue; }
-                    int k = kind[BiomeBorder.ZoneAt(w, i)];
+                    if (zone < 0) { g[i] = coat[Soil]; continue; }
+                    int k = kind[zone];
                     g[i] = coat[k];
                     float lj = 0.7f * Noise.Gradient(salt ^ 0x27d4eb2fu, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x165667b1u, x * 1.1f, y * 1.1f);
                     float fr = forest[i * 4] / 255f, fn = forest[i * 4 + 1] / 255f, cue = Saturate((fr + fn) / 0.75f);
