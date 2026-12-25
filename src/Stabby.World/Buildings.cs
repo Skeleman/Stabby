@@ -273,7 +273,7 @@ namespace Stabby.World
 
         static void Annex(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float sc, int[] wall)
         {
-            float d = DoorLaneM + 0.25f + BodyRoom(f) + rng.Range(0, 0.25f), ha = hz - 0.1f, e1 = Plate - 0.15f, e2 = rng.Range(2.1f, 2.35f);
+            float d = DoorLaneM + 0.25f + BodyRoom(f) + rng.Range(0, 0.1f), ha = hz - 0.1f, e1 = Plate - 0.15f, e2 = rng.Range(2.1f, 2.35f);
             if (Array.IndexOf(wall, 1) >= 0) e2 = Math.Max(e2, DoorHead(f.U / HouseU) + 0.18f);
             float s = (e1 - e2) / d, hh = e1 - e2;
             var a = f.Child(-sc * hx, 0, 0, 0, sc);
@@ -310,7 +310,7 @@ namespace Stabby.World
                 Portal(l, outer, mid, 1.55f, hole, 0.2f, PortalWindow);
                 Box(l, key, outer, mid, 1.3f, 0.04f, 2 * hole + 0.16f, 0.06f, 0.22f, Timber, GX, 0, 0);
             }
-            Box(l, key, outer, 0, e2 - 0.18f, 0.02f, 2 * ha + 0.2f, 0.18f, 0.24f, Timber, GX, 0, 1);
+            Box(l, key, outer, 0, e2 - 0.18f, 0.02f, 2 * ha + 0.2f, 0.19f, 0.24f, Timber, GX, 0, 1);
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 Box(l, key, a, sx * ha, 0.35f, 0.5f * d, 0.18f, e2 - 0.35f, d, Plank, GV, 0, 1);
@@ -319,7 +319,7 @@ namespace Stabby.World
                 Box(l, key, a, sx * ha, 0.35f, 0.5f * d, 0.2f, 0.2f, d, Timber, GZ, 0, 0);
             }
             var tr = Rng.Stream(key, "annex-roof");
-            Panel(l, key, ref tr, a, ha + 0.15f, e2 - 0.25f * s, e1 + 0.1f, (e1 - Plate) / s, s, Plank, 0);
+            Panel(l, key, ref tr, a, ha + 0.15f, e2, e1 + 0.1f, (e1 - Plate) / s, s, Plank, 0);
             var ar = a.Child(0, 0, 0, 1, 0, 0, 0);
             int fixtures = l.Pieces.Count;
             var bf = ar.Child(-sc * 0.55f, Fy, d - 0.4f);
