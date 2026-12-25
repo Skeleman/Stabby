@@ -67,13 +67,12 @@ Varyings vert(Attributes i)
     Varyings o;
     UNITY_SETUP_INSTANCE_ID(i);
     float4 sm = _StitchMask;
-    float4 stitch = float4(i.positionOS.xyz + f16tof32(i.offset.xyz), i.strata.y), stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
+    float4 stitch, stitchNormal = float4(StitchOct(i.normals.zw), i.mix.y);
+    float lift, t;
+    VertexPositionInputs p = GetVertexPositionInputs(StitchPosition(i.positionOS.xyz, i.offset.xyz, i.strata.y, stitch, lift, t));
     float4 strata = float4(i.strata.x, i.mix.x, i.cover.xy);
     float4 color = float4(TmBiomeShade(TmBiomeRgb(i.positionOS.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), i.positionOS.y), (i.offset.w & 255u) / 127.0);
     float4 stitchColor = float4(TmBiomeShade(TmBiomeRgb(stitch.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), stitch.y), (i.offset.w >> 8) / 127.0);
-    float lift = ((uint)stitch.w & 4096u) != 0 ? sm.w * 0.5 + 20 : 0;
-    float t = StitchT(i.positionOS.xyz + float3(0, lift, 0), stitch);
-    VertexPositionInputs p = GetVertexPositionInputs(lerp(i.positionOS.xyz, stitch.xyz, t));
     o.positionCS = _StabbyTerrainOff == 1 ? float4(0, 0, -2, 1) : p.positionCS;
     o.normalWS = TransformObjectToWorldNormal(normalize(lerp(StitchOct(i.normals.xy), stitchNormal.xyz, t)));
     o.color = lerp(color, stitchColor, t);

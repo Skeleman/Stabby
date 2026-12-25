@@ -31,12 +31,26 @@ Shader "Stabby/VertexLit"
             Cull Back
             HLSLPROGRAM
             #pragma vertex vert
-            #pragma fragment fragDepth
-            #pragma multi_compile_fog
+            #pragma fragment frag
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
-            #include "Assets/Viewer/Shaders/VertexLitPass.hlsl"
-            #include "Assets/Viewer/Shaders/DepthOnly.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "TerrainStitch.hlsl"
+
+            float _StabbyTerrainOff;
+
+            struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; uint4 offset : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID };
+
+            float4 vert(Attributes i) : SV_POSITION
+            {
+                UNITY_SETUP_INSTANCE_ID(i);
+                float4 stitch;
+                float lift, t;
+                float3 p = StitchPosition(i.positionOS.xyz, i.offset.xyz, i.strata.y, stitch, lift, t);
+                return _StabbyTerrainOff == 1 ? float4(0, 0, -2, 1) : TransformWorldToHClip(TransformObjectToWorld(p));
+            }
+
+            half4 frag() : SV_Target { return 0; }
             ENDHLSL
         }
         Pass
@@ -62,12 +76,10 @@ Shader "Stabby/VertexLit"
             float4 vert(Attributes i) : SV_POSITION
             {
                 UNITY_SETUP_INSTANCE_ID(i);
-                float4 stitch = float4(i.positionOS.xyz + f16tof32(i.offset.xyz), i.strata.y);
-                float lift = ((uint)stitch.w & 4096u) != 0 ? _StitchMask.w * 0.5 + 20 : 0;
-                i.positionOS.y += lift;
-                stitch.y += lift;
-                float t = StitchT(i.positionOS.xyz, stitch);
-                float3 wp = TransformObjectToWorld(lerp(i.positionOS.xyz, stitch.xyz, t));
+                float4 stitch;
+                float lift, t;
+                float3 p = StitchPosition(i.positionOS.xyz, i.offset.xyz, i.strata.y, stitch, lift, t);
+                float3 wp = TransformObjectToWorld(p + float3(0, lift, 0));
                 float3 wn = TransformObjectToWorldNormal(normalize(lerp(StitchOct(i.normals.xy), StitchOct(i.normals.zw), t)));
                 float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
                 #if UNITY_REVERSED_Z
