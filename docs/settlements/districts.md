@@ -94,7 +94,7 @@ One quarter always stays residential. Smithy and workshop prefer craft, shrine p
 
 ### Ids
 
-An object in a town is named by its quarter and its plot's place in that quarter: up to 31 quarters, and 2,047 plots in each. Both limits count their hits. A role is looked up from the quarter, so a change of role moves no id.
+An object in a town is named by its quarter and its plot's place in that quarter: up to 31 quarters, and 2,047 plots in each. Both limits count their hits. A role is looked up from the quarter. When a quarter changes role, every block that keeps the same public buildings keeps all its plots and ids. A block that gains or loses a public building is cut again.
 
 ### Landmark
 

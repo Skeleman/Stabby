@@ -100,7 +100,7 @@ Each card fits one lane. Cards that change world output bump `WorldConfig.Genera
 | # | Card | What it does | Modules | Depends on |
 |---|---|---|---|---|
 | B1 | `town-streets` | Street network replaces lane arms: a spine fitted to river, shore or contour, cross streets, blocks as the land between | `Towns.cs` (split out a streets file), `Roads.cs` lane segments | A2 |
-| B2 | `town-plots` | Blocks divide into plots with frontage and depth; buildings are chosen by plot size, replacing slot stepping | `Towns.cs` `LayTown`, `ObjectSites.cs` | B1 |
+| B2 | `town-plots` | Blocks divide into plots with frontage and depth; buildings are chosen by plot size, replacing slot stepping | `TownPlots.cs`, `TownPlotHost.cs`, `ObjectSites.cs` | B1 |
 | B3 | `town-districts` | District roles claim blocks by the siting rules; sites come from the district, not the tier | `Towns.cs`, `content/objects.json` | A2, B2 |
 | B4 | `town-resource-siting` | Per-type site scores (river power, harbour shelter, mine distance, crossing, slope class) replace the single quality number; town landmarks move to the best-scoring spot | `Towns.cs` `SiteQuality`, `Sketch.cs`, `Mines.cs`, `Roads.cs` | A2 |
 | B5 | `town-landmark` | One landmark plot per town, sited by type, streets aimed at it | `Towns.cs`, `content/objects.json` | B2 |
