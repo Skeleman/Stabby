@@ -52,9 +52,8 @@ public class StructureTests
             var (def, pi, v) = jobs[j];
             var part = def.Parts[pi];
             ulong k = ObjectMeshes.Key(def.Id, pi, v);
-            bool kit = ObjectPart.IsStructure(part.Shape);
-            var m = kit ? Structures.Build(part.Shape, k, 0, part.Trim, part.Lining, false) : ObjectMeshes.Build(part, k, 0);
-            if (kit)
+            var m = ObjectMeshes.Build(part, k, 0, false);
+            if (ObjectPart.IsStructure(part.Shape))
             {
                 var low = new int[m.Positions.Length / 3];
                 var ys = new float[low.Length];

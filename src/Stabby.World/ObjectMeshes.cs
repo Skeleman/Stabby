@@ -29,23 +29,23 @@ namespace Stabby.World
             return Rng.Mix(h);
         }
 
-        public static ObjectMesh Build(ObjectPart p, ulong key, int lod)
+        public static ObjectMesh Build(ObjectPart p, ulong key, int lod, bool finish = true)
         {
             float aspect = 0;
             if (p.Shape == ObjectPart.Log && p.ScaleX > 0) aspect = 0.5f * (p.ScaleY + p.ScaleZ) / p.ScaleX;
             if (p.Shape == ObjectPart.Stump && p.ScaleY > 0) aspect = 0.5f * (p.ScaleX + p.ScaleZ) / p.ScaleY;
             if (p.Shape == ObjectPart.Dripstone && p.ScaleY > 0) aspect = 0.5f * (p.ScaleX + p.ScaleZ) / p.ScaleY;
-            return Build(p.Shape, key, lod, aspect, p.Ends, p.Trim, p.Form, p.Lining);
+            return Build(p.Shape, key, lod, aspect, p.Ends, p.Trim, p.Form, p.Lining, finish);
         }
 
-        public static ObjectMesh Build(int shape, ulong key, int lod, float aspect = 0, int ends = 0, int trim = 0, int form = 0, int lining = 0)
+        public static ObjectMesh Build(int shape, ulong key, int lod, float aspect = 0, int ends = 0, int trim = 0, int form = 0, int lining = 0, bool finish = true)
         {
             lod = Math.Max(0, Math.Min(MaxLods - 1, lod));
-            if (ObjectPart.IsStructure(shape)) return Structures.Build(shape, key, lod, trim, lining);
-            if (shape == ObjectPart.Shrub) return ObjectFoliage.Shrub(key, lod);
+            if (ObjectPart.IsStructure(shape)) return Structures.Build(shape, key, lod, trim, lining, finish);
+            if (shape == ObjectPart.Shrub) return ObjectFoliage.Shrub(key, lod, finish);
             if (shape == ObjectPart.Reed) return ObjectFoliage.Reed(key, lod);
-            if (shape == ObjectPart.Broadleaf) return ObjectFoliage.Broadleaf(key, lod, form);
-            if (shape == ObjectPart.Conifer) return ObjectFoliage.Conifer(key, lod, form);
+            if (shape == ObjectPart.Broadleaf) return ObjectFoliage.Broadleaf(key, lod, form, finish);
+            if (shape == ObjectPart.Conifer) return ObjectFoliage.Conifer(key, lod, form, finish);
             if (shape == ObjectPart.DatePalm) return ObjectFoliage.DatePalm(key, lod);
             if (shape == ObjectPart.Fern) return ObjectFoliage.Fern(key, lod);
             if (shape == ObjectPart.Wildflowers) return ObjectFoliage.Wildflowers(key, lod);

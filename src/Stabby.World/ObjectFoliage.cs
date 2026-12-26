@@ -239,7 +239,7 @@ namespace Stabby.World
             o.Tri(first, first + 2, first + 3);
         }
 
-        public static ObjectMesh Reed(ulong key, int lod) => Grown(ObjectPart.Reed, key, 0, lod, (l, grow, keep) => Reed(key, l, grow));
+        public static ObjectMesh Reed(ulong key, int lod) => Grown(ObjectPart.Reed, key, 0, lod, false, (l, grow, keep) => Reed(key, l, grow));
 
         static ObjectMesh Reed(ulong key, int lod, float grow)
         {
@@ -281,7 +281,7 @@ namespace Stabby.World
             return o.Finish(1f);
         }
 
-        public static ObjectMesh Fern(ulong key, int lod) => Grown(ObjectPart.Fern, key, 0, lod, (l, grow, keep) => Fern(key, l, grow));
+        public static ObjectMesh Fern(ulong key, int lod) => Grown(ObjectPart.Fern, key, 0, lod, false, (l, grow, keep) => Fern(key, l, grow));
 
         static ObjectMesh Fern(ulong key, int lod, float grow)
         {
@@ -329,7 +329,7 @@ namespace Stabby.World
             return o.Finish(1f);
         }
 
-        public static ObjectMesh Wildflowers(ulong key, int lod) => Grown(ObjectPart.Wildflowers, key, 0, lod, (l, grow, keep) => Wildflowers(key, l, grow));
+        public static ObjectMesh Wildflowers(ulong key, int lod) => Grown(ObjectPart.Wildflowers, key, 0, lod, false, (l, grow, keep) => Wildflowers(key, l, grow));
 
         static ObjectMesh Wildflowers(ulong key, int lod, float grow)
         {
@@ -414,7 +414,7 @@ namespace Stabby.World
             }
         }
 
-        public static ObjectMesh Shrub(ulong key, int lod) => Grown(ObjectPart.Shrub, key, 0, lod, (l, grow, keep) => Shrub(key, l, grow, keep));
+        public static ObjectMesh Shrub(ulong key, int lod, bool thin = true) => Grown(ObjectPart.Shrub, key, 0, lod, thin, (l, grow, keep) => Shrub(key, l, grow, keep));
 
         static ObjectMesh Shrub(ulong key, int lod, float grow, float keep)
         {
@@ -541,10 +541,10 @@ namespace Stabby.World
             trunk.R[1] *= 1.12f;
         }
 
-        public static ObjectMesh Broadleaf(ulong key, int lod, int shapeForm)
+        public static ObjectMesh Broadleaf(ulong key, int lod, int shapeForm, bool thin = true)
         {
-            if (shapeForm == ObjectPart.FormCanopy) return Grown(ObjectPart.Broadleaf, key, shapeForm, lod, (l, grow, keep) => Canopy(key, l, grow, keep));
-            return Grown(ObjectPart.Broadleaf, key, 0, lod, (l, grow, keep) => Broadleaf(key, l, grow, keep));
+            if (shapeForm == ObjectPart.FormCanopy) return Grown(ObjectPart.Broadleaf, key, shapeForm, lod, thin, (l, grow, keep) => Canopy(key, l, grow, keep));
+            return Grown(ObjectPart.Broadleaf, key, 0, lod, thin, (l, grow, keep) => Broadleaf(key, l, grow, keep));
         }
 
         static ObjectMesh Canopy(ulong key, int lod, float grow, float keep)
@@ -619,7 +619,7 @@ namespace Stabby.World
             return Leaves(key, lod, limbs, CanopyStyle, grow, keep);
         }
 
-        public static ObjectMesh Conifer(ulong key, int lod, int shapeForm = 0) => Grown(ObjectPart.Conifer, key, shapeForm, lod, (l, grow, keep) => Conifer(key, l, shapeForm, grow, keep));
+        public static ObjectMesh Conifer(ulong key, int lod, int shapeForm = 0, bool thin = true) => Grown(ObjectPart.Conifer, key, shapeForm, lod, thin, (l, grow, keep) => Conifer(key, l, shapeForm, grow, keep));
 
         static ObjectMesh Conifer(ulong key, int lod, int shapeForm, float grow, float keep)
         {
@@ -704,7 +704,7 @@ namespace Stabby.World
             return Leaves(key, lod, limbs, tall ? TallStyle : ConiferStyle, grow, keep);
         }
 
-        public static ObjectMesh DatePalm(ulong key, int lod) => Grown(ObjectPart.DatePalm, key, 0, lod, (l, grow, keep) => DatePalm(key, l, grow));
+        public static ObjectMesh DatePalm(ulong key, int lod) => Grown(ObjectPart.DatePalm, key, 0, lod, false, (l, grow, keep) => DatePalm(key, l, grow));
 
         static ObjectMesh DatePalm(ulong key, int lod, float grow)
         {
