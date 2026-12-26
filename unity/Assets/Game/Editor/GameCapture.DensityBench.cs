@@ -50,6 +50,8 @@ namespace Stabby.Game.Editor
             if (bad != null) { GameStatus.Lines["~density"] = GameStatus.Failure = "density: " + bad; yield break; }
             foreach (var p in saved) poses[p.Name] = p;
             int picked = 0;
+            string again = System.Environment.GetEnvironmentVariable("STABBY_POSE_CHECK");
+            bool posesOnly = again != null;
             cam.fieldOfView = 60f;
             PrecipSystem.PinnedPrecip = 0f;
             PrecipSystem.PinnedCover = 0.45f;
@@ -61,15 +63,23 @@ namespace Stabby.Game.Editor
             for (int v = 0; v < DensityViews.Length; v++)
             {
                 string name = DensityViews[v];
-                if (!DensityViewWanted(name)) continue;
+                if (!DensityViewWanted(name) || (posesOnly && !poses.ContainsKey(name))) continue;
                 for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
                 bool aimed = poses.TryGetValue(name, out var pose) && !pose.Rule;
+                if (posesOnly && System.Array.IndexOf(again.Split(','), name) < 0)
+                {
+                    string fault = PoseFault(ground, map, pose.Eye(ground));
+                    aimed = fault == null;
+                    if (!aimed) lines.Add($"density pose {name} stands wrong: {fault}");
+                }
+                else if (posesOnly) aimed = false;
                 if (aimed) cam.transform.SetPositionAndRotation(pose.Eye(ground), pose.Rotation);
                 else if (DensityAim(cam, name, ground, map, plans))
                 {
                     aimed = true;
                     poses[name] = pose = ViewPose.Of(name, pose.Rule, ground, cam.transform);
                     lines.Add($"density pose {pose}");
+                    if (posesOnly && PoseFault(ground, map, cam.transform.position) is string wrong) { GameStatus.Lines["~density"] = GameStatus.Failure = $"density: the rule for {name} picks a bad place: {wrong}"; yield break; }
                     picked++;
                 }
                 var at = cam.transform;
@@ -79,6 +89,7 @@ namespace Stabby.Game.Editor
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, $"density-{name}", 1280, 720);
+                if (posesOnly) continue;
                 var frame = new double[DensityFrames];
                 var cpuMain = new double[DensityFrames];
                 var gpu = new double[DensityFrames];
@@ -201,7 +212,7 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
                 if (StallProbeList() != null) for (var w = StallProbe(cam, view, name, density, lines); w.MoveNext();) yield return null;
             }
-            if (DensityViewWanted("travel"))
+            if (!posesOnly && DensityViewWanted("travel"))
             {
                 var trow = new Dictionary<string, string> { ["seed"] = seed, ["density"] = density, ["view"] = "travel", ["quality"] = GameSettings.GraphicsLevel.ToString(), ["width"] = DensityW.ToString(), ["height"] = DensityH.ToString(), ["aimed"] = "1" };
                 for (var w = DensityTravel(cam, trow, lines, DensityCity(plans) is TownPlan tp ? new Vector2(tp.X, tp.Z) : (Vector2?)null); w.MoveNext();) yield return null;
@@ -211,6 +222,7 @@ namespace Stabby.Game.Editor
             PrecipSystem.PinnedPrecip = null;
             PrecipSystem.PinnedCover = null;
             if (picked > 0) File.WriteAllLines(posesPath, poses.Values.Select(p => p.ToString()));
+            if (posesOnly) { lines.Add($"density poses: {picked} picked again of {poses.Count}"); GameStatus.Lines["~density"] = string.Join("\n", lines); yield break; }
             var placed = System.Threading.Tasks.Task.Run(() => PlacedTotal(field));
             while (!placed.IsCompleted) yield return null;
             string total = placed.IsFaulted ? "" : placed.Result.ToString();
