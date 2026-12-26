@@ -234,27 +234,38 @@ namespace Stabby.World
             hi = open = float.MinValue;
             if (!SlabPlan(x, z, out var c, out float u, out float t)) return false;
             float dip = wave.At(this, x, z), far = HoleSpan + SlabRoundM, strikeA = SlabStrikeAt(false) * c.Q, strikeB = SlabStrikeAt(true) * c.Q, below = Math.Min(0f, SlabFloor(c.Q, t) - HoleSpan - dip - S);
-            bool inside = c.A + c.LimitA < -HoleSpan && c.B + c.LimitB < -HoleSpan && c.Front < -HoleSpan;
-            hi = MaxY;
-            open = inside ? float.MaxValue : float.MinValue;
             int count = SlabCount;
-            for (int k = count - 1; k >= 0; k--)
+            for (int k = 0; k < count && lo == float.MaxValue; k++)
             {
-                float bottom = k > 0 ? SlabTop(k - 1) : S, mid = float.MinValue, half = 0f, chip = SlabChip(k);
-                if (SlabCutAt(k))
-                {
-                    int tilt = SlabByte(TiltLo, TiltHi, k);
-                    mid = SlabBack(k) + (tilt / 16 - 7) * (SlabYaw / 7f) * u;
-                    half = Math.Abs(tilt % 16 - 7) * (SlabLean / 7f) * 0.5f * (SlabTop(k) - bottom);
-                }
-                if (open == float.MaxValue && !(c.Q < mid - half + Math.Min(0f, chip) - HoleSpan)) open = k == count - 1 ? float.MinValue : SlabTop(k) + dip + HoleSpan;
-                if (c.Q < mid + half + Math.Max(0f, chip) + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? SlabTop(k) - bottom : SlabOpenUpM)) lo = bottom + dip + (k > 0 ? 0f : below) - HoleSpan;
+                SlabBand(k, u, out float mid, out float half, out float chip);
+                if (c.Q < mid + half + Math.Max(0f, chip) + far && SlabHits(ref c, strikeA, strikeB, k, k > 0 ? 0f : below, k < count - 1 ? SlabTop(k) - (k > 0 ? SlabTop(k - 1) : S) : SlabOpenUpM)) lo = (k > 0 ? SlabTop(k - 1) : S) + dip + (k > 0 ? 0f : below) - HoleSpan;
             }
-            if (lo == float.MaxValue) { hi = open = float.MinValue; return true; }
+            if (lo == float.MaxValue) return true;
+            hi = MaxY;
+            if (c.A + c.LimitA < -HoleSpan && c.B + c.LimitB < -HoleSpan && c.Front < -HoleSpan)
+            {
+                open = float.MaxValue;
+                for (int k = count - 1; k >= 0 && open == float.MaxValue; k--)
+                {
+                    SlabBand(k, u, out float mid, out float half, out float chip);
+                    if (!(c.Q < mid - half + Math.Min(0f, chip) - HoleSpan)) open = k == count - 1 ? float.MinValue : SlabTop(k) + dip + HoleSpan;
+                }
+            }
             float floor = SlabFloor(c.Q, t);
             lo = Math.Max(lo, floor - HoleSpan);
             open = open == float.MaxValue ? floor + HoleSpan : open > float.MinValue ? Math.Max(open, floor + HoleSpan) : open;
             return true;
+        }
+
+        void SlabBand(int k, float u, out float mid, out float half, out float chip)
+        {
+            mid = float.MinValue;
+            half = 0f;
+            chip = SlabChip(k);
+            if (!SlabCutAt(k)) return;
+            int tilt = SlabByte(TiltLo, TiltHi, k);
+            mid = SlabBack(k) + (tilt / 16 - 7) * (SlabYaw / 7f) * u;
+            half = Math.Abs(tilt % 16 - 7) * (SlabLean / 7f) * 0.5f * (SlabTop(k) - (k > 0 ? SlabTop(k - 1) : S));
         }
 
         bool SlabHits(ref SlabCut c, float strikeA, float strikeB, int k, float from, float to)
@@ -372,7 +383,9 @@ namespace Stabby.World
             return Math.Max((c.Q - face) / (chip > 0f ? c.SpanChip : 1f), Math.Max(Math.Max(a, b), 0.5f * (a + b + SlabGapM)));
         }
 
-        public bool SlabReach(ref SlabCut c, float y, out float dist)
+        public bool SlabReach(ref SlabCut c, float y, out float dist) => SlabReach(ref c, y, float.MaxValue, out dist);
+
+        internal bool SlabReach(ref SlabCut c, float y, float care, out float dist)
         {
             dist = R;
             float bound = Math.Max(c.Front, c.Floor - y);
@@ -394,8 +407,8 @@ namespace Stabby.World
                     s = air ? -near : near;
                 }
             }
-            if (c.HasUp && c.Up - y < s) s = Math.Min(s, SlabBeside(c, c.Bed + 1, c.Up, c.Up - y));
-            if (c.HasDown && y - c.Down < s) s = Math.Min(s, SlabBeside(c, c.Bed - 1, c.Down, y - c.Down));
+            if (c.HasUp && c.Up - y < Math.Min(s, care)) s = Math.Min(s, SlabBeside(c, c.Bed + 1, c.Up, c.Up - y));
+            if (c.HasDown && y - c.Down < Math.Min(s, care)) s = Math.Min(s, SlabBeside(c, c.Bed - 1, c.Down, y - c.Down));
             s = Math.Max(s, bound);
             dist = s + R - HoleSpan;
             return dist < R;
@@ -1252,6 +1265,7 @@ namespace Stabby.World
 
         [ThreadStatic] static List<int> fragNear;
         [ThreadStatic] static float[] fragColumn;
+        [ThreadStatic] static FeatureEdit.SlabCut[] fragCuts;
 
         sealed class Tile
         {
@@ -1268,6 +1282,23 @@ namespace Stabby.World
                 for (int q = 0; q < of.Length; q++) if (!Wall[Of[q]].Equals(of[q])) return false;
                 return true;
             }
+        }
+
+        const float SureM = 1e-3f, CareM = 1e-2f, DeepM = 2f * RadiusM * FeatureEdit.Blend;
+
+        static int Rock(in EditIds slabs, FeatureEdit.SlabCut[] cuts, float h, float x, int y, float z)
+        {
+            float d = Features.Level(h - y, 1f), care = d < DeepM ? float.MaxValue : CareM, low = float.MaxValue;
+            for (int q = 0; q < slabs.N; q++)
+            {
+                ref var e = ref slabs.Items[slabs.Ids[slabs.Start + q]];
+                if (!cuts[q].Ok || !e.SlabReach(ref cuts[q], y, care, out float dist)) continue;
+                low = Math.Min(low, e.Hole(dist));
+                if (low < -SureM) return -1;
+            }
+            if (low == float.MaxValue) return 1;
+            float left = d < DeepM ? FeatureEdit.Cut(d, low, RadiusM * FeatureEdit.Blend) : low;
+            return left > SureM ? 1 : left < -SureM ? -1 : 0;
         }
 
         public static List<List<(int X, int Y, int Z)>> Fragments(TerrainDetail detail, FeatureEdit[] wall, FeatureEdit[] falls) => Fragments(detail, wall, falls, null, false);
@@ -1345,7 +1376,7 @@ namespace Stabby.World
                     int from = near.Count;
                     foreach (int q in mine)
                     {
-                        var e = src[q];
+                        ref var e = ref src[q];
                         if (x < e.MinX || x > e.MaxX || z < e.MinZ || z > e.MaxZ) continue;
                         bool plan = e.SlabColumnIn(x, z, ref wave, out float l, out float o);
                         if (l == float.MaxValue) { if (plan) near.Add(q); continue; }
@@ -1388,16 +1419,33 @@ namespace Stabby.World
                 var soft = fragColumn.AsSpan(3 * tall, tall);
                 var sink = fragColumn.AsSpan(4 * tall, tall);
                 var runs = made[s] = new List<int>();
+                bool plain = fallen[t] == null;
+                var cuts = fragCuts ??= new FeatureEdit.SlabCut[16];
                 for (int col = s << 8; col < (s + 1) << 8; col++)
                 {
                     int n = top[col] - low[col];
                     if (lists[col].Items == null || n <= 0) continue;
                     float h = ground[col];
-                    Features.EditColumn(lists[col], h, 1f, ax + ti + (col & 15), az + tk + (col >> 4 & 15), 1f, low[col], n, d, hole, floor, soft, sink);
+                    float x = ax + ti + (col & 15), z = az + tk + (col >> 4 & 15);
+                    if (plain)
+                    {
+                        if (cuts.Length < lists[col].N) cuts = fragCuts = new FeatureEdit.SlabCut[2 * lists[col].N];
+                        var wave = new FeatureEdit.SlabWave();
+                        for (int q = 0; q < lists[col].N; q++) cuts[q] = src[lists[col].Ids[lists[col].Start + q]].SlabAt(x, z, ref wave);
+                        Fallbacks.Add(Fallbacks.EditChecks, lists[col].N);
+                    }
+                    else Features.EditColumn(lists[col], h, 1f, x, z, 1f, low[col], n, d, hole, floor, soft, sink);
                     int start = -1;
                     for (int q = 0; q <= n; q++)
                     {
-                        bool rock = q < n && low[col] + q < h && d[q] > 0;
+                        bool rock = q < n && low[col] + q < h;
+                        if (rock && plain)
+                        {
+                            int sure = Rock(lists[col], cuts, h, x, low[col] + q, z);
+                            if (sure == 0) Features.EditColumn(lists[col], h, 1f, x, z, 1f, low[col] + q, 1, d, hole, floor, soft, sink);
+                            rock = sure > 0 || sure == 0 && d[0] > 0;
+                        }
+                        else if (rock) rock = d[q] > 0;
                         if (rock && start < 0) start = low[col] + q;
                         else if (!rock && start >= 0) { runs.Add(start); runs.Add(low[col] + q); count[col + 1]++; start = -1; }
                     }

@@ -522,7 +522,7 @@ namespace Stabby.World
         }
 
         static int Pair<T, TWater, TSink>(T g, TWater w, in WaterLine line, in WaterRow row, in WaterPool pool, int joint, ref TSink sink) where T : struct, ICountedCells where TWater : struct, IWaterCells where TSink : struct, IWaterSink =>
-            Pair(g, w, line, row, Lerp(row.Y, WaterQuery.SeaLevel + WaterQuery.RiverLift, row.Fade), row.Tint * (1 - row.Fade), pool, joint, ref sink);
+            Pair(g, w, line, row, Lerp(row.Y, line.MouthY + WaterQuery.RiverLift, row.Fade), row.Tint * (1 - row.Fade), pool, joint, ref sink);
 
         static int Pair<T, TWater, TSink>(T g, TWater w, in WaterLine line, in WaterRow row, float y, WaterVec tint, in WaterPool pool, int joint, ref TSink sink) where T : struct, ICountedCells where TWater : struct, IWaterCells where TSink : struct, IWaterSink
         {

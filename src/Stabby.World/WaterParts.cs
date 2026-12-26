@@ -13,7 +13,7 @@ namespace Stabby.World
     public struct WaterLine
     {
         public int Span, Spans, Knots, Fall, Falls, Drawn, Liquid;
-        public float Total, FadeFrom, FadeTo, Spray;
+        public float Total, FadeFrom, FadeTo, MouthY, Spray;
         public bool Mouth, NearSea;
     }
 
@@ -211,6 +211,7 @@ namespace Stabby.World
                     reach[k] = Math.Max(reach[k], Math.Max(0.5f * f.Width, f.PoolRadius));
                     reach[k - 1] = Math.Max(reach[k - 1], reach[k]);
                 }
+            if (!line.Mouth) LakeMouth(w, pieces, x, z, along, end, falls.Count > firstFall ? falls[falls.Count - 1].Knot : 0, ref line);
             bool near = false;
             for (int k = 0; k <= line.Drawn; k++) near |= SeaNear(w, x[k], z[k], reach[k] + cm, sea);
             if (line.Mouth && line.FadeTo > line.Total)
@@ -234,6 +235,36 @@ namespace Stabby.World
                 }
                 runs.Add(run);
                 k += count;
+            }
+        }
+
+        static void LakeMouth(GeneratedWorld w, List<RiverPiece> pieces, float[] x, float[] z, float[] along, float end, int first, ref WaterLine line)
+        {
+            int last = pieces.Count, n = w.Config.Size, k = last + 1;
+            float cm = w.Config.CellMeters;
+            var lakes = new WorldLakes(w);
+            while (k > first + 1 && Covered(k - 1)) k--;
+            if (k >= last) return;
+            line.Mouth = true;
+            line.MouthY = SheetAt(x[last], z[last]) - WaterQuery.LakeLift;
+            line.FadeFrom = along[k];
+            line.FadeTo = Math.Min(along[last], along[k] + Math.Max(MouthFadeWidths * 2 * end, cm));
+            while (along[k] < line.FadeTo) k++;
+            line.Drawn = k;
+
+            float SheetAt(float px, float pz)
+            {
+                int i = NearField.CellOf(px, pz, cm, n);
+                return LakeSheet.Height(lakes, i % n, i / n);
+            }
+
+            bool Covered(int j)
+            {
+                var p = pieces[Math.Min(j, last - 1)];
+                int a = Math.Max(j - 1, 0), b = Math.Min(j + 1, last);
+                float s = (j < last ? p.Sa : p.Sb) + WaterQuery.RiverLift, half = Math.Max(j < last ? p.Wa : p.Wb, MinHalfM);
+                float dx = x[b] - x[a], dz = z[b] - z[a], to = half / Math.Max(Length(dx, dz), 1e-5f);
+                return SheetAt(x[j], z[j]) >= s && SheetAt(x[j] + dz * to, z[j] - dx * to) >= s && SheetAt(x[j] - dz * to, z[j] + dx * to) >= s;
             }
         }
 
