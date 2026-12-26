@@ -519,14 +519,14 @@ public class TownTests
         Assert.True(off == 0 && p.BuiltM2 > 0f && p.BuiltM2 <= p.ReachedM2 && plots * p.CellM * p.CellM == p.BuiltM2, terrain);
         bool hillside = Math.Tan(degrees * Math.PI / 180) > ObjectField.RoadGrade;
         Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : (cliffs == 0 || water == TownWater.River) && stepped == 0f && (hillside || steep == 0f), terrain);
-        if (degrees == 16f)
+        if (tier == 0 && degrees > 0f)
             Assert.Equal("", string.Join("; ", new[] { (1ul, 13f), (1ul, 14f), (1ul, 15f), (10ul, 16.2f), (2ul, 17f) }.Select(k =>
             {
-                var other = Sandbox.TownSite(tier, k.Item2, seed: k.Item1);
+                var other = Sandbox.TownSite(3, k.Item2, seed: k.Item1);
                 other.Detail.Memoize = true;
                 var natural = Features.Natural(other.W, other.Detail, Features.Rock(other.W, other.Detail));
                 natural.Towns = [];
-                float m = SteppedMain(Streets(other, tier, keeps: ObjectField.ManMade(other.W, other.Detail, natural).StreetKeeps(other.W.Objects.Towns.First(t => t.Tier == tier))));
+                float m = SteppedMain(Streets(other, 3, keeps: ObjectField.ManMade(other.W, other.Detail, natural).StreetKeeps(other.W.Objects.Towns.First(t => t.Tier == 3))));
                 return m == 0f ? "" : $"seed {k.Item1} at {k.Item2} degrees: {m:0.0} m";
             }).Where(m => m != "")));
         var open = new List<float>();
