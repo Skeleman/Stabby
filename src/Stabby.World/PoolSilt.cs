@@ -34,7 +34,7 @@ namespace Stabby.World
             }
         }
 
-        public float Settle(WorldConfig c, int end, float[] pool, float[] h, float[] flux, Sediment sed)
+        public float Settle(WorldConfig c, int end, float share, float[] pool, float[] h, float[] flux, Sediment sed)
         {
             double load = 0, room = 0;
             cells.Clear();
@@ -42,12 +42,13 @@ namespace Stabby.World
             {
                 cells.Add(i);
                 load += flux[i];
+                flux[i] *= share;
                 room += pool[i] - h[i];
             }
             if (load <= 0) return 0;
-            double area = c.CellMeters * c.CellMeters, rest = load;
+            double area = c.CellMeters * c.CellMeters, rest = load, settling = load * share;
             float top = float.MaxValue;
-            if (load < room * area) top = Level(c, pool, h, flux, load / area);
+            if (settling < room * area) top = Level(c, pool, h, flux, settling / area);
             foreach (int i in cells)
             {
                 flux[i] = 0;

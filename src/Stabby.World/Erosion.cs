@@ -76,19 +76,27 @@ namespace Stabby.World
 
         static float Dist(float x, float y) => (float)Math.Sqrt(x * x + y * y);
 
-        public static void Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, bool[] sea, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null, ErosionLedger ledger = null)
+        public static float[] Run(WorldConfig c, WorldSketch s, MaterialLibrary lib, List<RockBody> bodies, RockMass rock, bool[] sea, float[] h, Func<WorldConfig, float[], bool[], ClimateField> climate, Sediment sed = null, ErosionLedger ledger = null)
         {
             var eruptions = new Eruptions(c, 1, s.Volcanoes, rock, sea);
             int n = c.Size, m = c.ErosionSize;
             int fine = Math.Min(c.FineSteps, c.ErosionSteps), late = fine + c.YoungYears.Length;
+            float[] till = null;
+            Action<float[], int[], int[]> ice = (rh, stack, recv) =>
+            {
+                var past = climate(c, rh, sea);
+                Glacial.Scour(c, rock, sea, rh, past, stack, recv, sed);
+                Glacial.Raise(c, s, sea, rh, past, sed);
+                if (s.Moraines.Count > 0) till = (float[])sed?.Depth.Clone();
+            };
             if (m <= 0 || n <= m || n % m != 0)
             {
                 ledger?.Open("early", n, c.CellMeters, h, sea);
                 Steps(c, s, rock, sea, h, climate(c, h, sea), c.ErosionSteps - fine, 0, sed, null, ledger);
                 ledger?.Open("late", n, c.CellMeters, h, sea);
-                Steps(c, s, rock, sea, h, climate(c, h, sea), late, c.ErosionSteps - fine, sed, null, ledger);
+                Steps(c, s, rock, sea, h, climate(c, h, sea), late, c.ErosionSteps - fine, sed, null, ledger, null, ice);
                 SmoothRills(n, c.CellMeters, h, SeaOf(sea));
-                return;
+                return till;
             }
             int f = n / m;
             var cc = c.Clone();
@@ -146,12 +154,13 @@ namespace Stabby.World
             });
             eruptions.Enter(early, grown, h, f);
             ledger?.Note(ErosionLedger.Upsample, h, sea, null);
-            if (late > 0) Steps(c, s, rock, sea, h, p, late, c.ErosionSteps - fine, sed, shore, ledger);
+            if (late > 0) Steps(c, s, rock, sea, h, p, late, c.ErosionSteps - fine, sed, shore, ledger, null, ice);
             else
                 for (int i = 0; i < n * n; i++)
                     if (!sea[i]) h[i] = Math.Max(MinLandHeight, h[i]);
             var land = SeaOf(sea);
             SmoothRills(n, c.CellMeters, h, land);
+            return till;
         }
 
         internal static float[] Fold(float[] v, bool[] land, int w, int h, int f, out bool[] dry)
@@ -319,7 +328,7 @@ namespace Stabby.World
             return cut * c.CellMeters * c.CellMeters;
         }
 
-        static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null)
+        static BlockFailure Steps(WorldConfig c, WorldSketch s, RockMass rock, bool[] sea, float[] h, ClimateField climate, int steps, int done, Sediment sed = null, BlockFailure coarse = null, ErosionLedger ledger = null, Sediment deposit = null, Action<float[], int[], int[]> ice = null)
         {
             float[] precipitationMm = climate.PrecipitationMm;
             int n = c.Size;
@@ -455,7 +464,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Exposure, h, sea, flux);
                 Breach(c, stack, recv, sea, open, h, flux, rec ? sed : null, q, 0);
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
-                Sediment.Transport(c, dt, n, stack, recv, sea, power, pool, h, flux, silt, rec ? sed : null, ledger, rec ? drift : null);
+                Sediment.Transport(c, dt, n, stack, recv, sea, power, pool, h, flux, silt, done + step >= c.ErosionSteps ? c.LakeSiltShare : 1, rec ? sed : null, ledger, rec ? drift : null);
                 ledger?.Note(ErosionLedger.Transport, h, sea, flux);
                 if (rec) Array.Copy(h, sed.Scratch, h.Length);
                 blocks.Faces(face);
@@ -502,6 +511,7 @@ namespace Stabby.World
                     ledger?.Out(ErosionLedger.Regolith, true, slid);
                 }
                 rock.Eruptions?.Erupt(done + step, h);
+                if (done + step == c.ErosionSteps - 1) ice?.Invoke(h, stack, recv);
                 ledger?.Note(ErosionLedger.Uplift, h, sea, flux);
                 if (rec)
                 {
@@ -539,7 +549,7 @@ namespace Stabby.World
             var land = new bool[sea.Length];
             for (int i = 0; i < land.Length; i++) land[i] = !sea[i];
             var coast = WorldSketch.CoastDistance(n, land);
-            foreach (var lake in s.Lakes)
+            if (c.DugLakes) foreach (var lake in s.Lakes)
             {
                 int x0 = Math.Max(1, (int)(lake.X - 3 * lake.Radius)), x1 = Math.Min(n - 2, (int)(lake.X + 3 * lake.Radius));
                 int y0 = Math.Max(1, (int)(lake.Y - 3 * lake.Radius)), y1 = Math.Min(n - 2, (int)(lake.Y + 3 * lake.Radius));

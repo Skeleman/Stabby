@@ -110,9 +110,9 @@ sealed class Mini
         return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, w.Objects, sites), Seed = seed, Size = Cells, pass = pass });
     }
 
-    static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null)
+    static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null, bool dug = false)
     {
-        var c = new WorldConfig { Seed = seed, Size = n, CellMeters = cellMeters, BaseRainMm = rainMm };
+        var c = new WorldConfig { Seed = seed, Size = n, CellMeters = cellMeters, BaseRainMm = rainMm, DugLakes = dug };
         if (!float.IsNaN(seaTempC)) c.SeaLevelTempC = seaTempC;
         var s = new WorldSketch { Size = n };
         author?.Invoke(s);
@@ -182,7 +182,7 @@ sealed class Mini
             s.Regions.Add(new RegionSketch { Biome = "steppe", X = 0.75f * n, Y = 0.7f * n, Radius = 0.2f * n });
             foreach (var (x, y) in new[] { (0.2f, 0.5f), (0.4f, 0.35f), (0.4f, 0.65f), (0.55f, 0.5f), (0.7f, 0.3f), (0.75f, 0.7f), (0.8f, 0.5f), (0.5f, 0.2f) })
                 s.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x * n, Y = y * n });
-        });
+        }, dug: true);
     }
 
     static GeneratedWorld SeedSketch(int n, ulong seed) => WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = n, CellMeters = 90f }, TestWorlds.Biomes, TestWorlds.Materials, null, WorldBudget.Step, TestWorlds.Objects, TestWorlds.Caves);
