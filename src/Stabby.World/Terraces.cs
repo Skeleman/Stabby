@@ -92,9 +92,18 @@ namespace Stabby.World
 
         FeatureEdit[] padBlockers, footBlockers;
 
+        FeatureEdit[] FootBlockers => footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link);
+
+        float FeetGap(float x, float z)
+        {
+            float best = float.MaxValue;
+            foreach (var f in FootBlockers) best = Math.Min(best, f.FootGap(x, z));
+            return best;
+        }
+
         bool OnFoot(in FeatureEdit plot)
         {
-            foreach (var f in footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link))
+            foreach (var f in FootBlockers)
             {
                 f.FootBox(out float x0, out float z0, out float x1, out float z1);
                 if (plot.MinX < x1 + FootClearM && plot.MaxX > x0 - FootClearM && plot.MinZ < z1 + FootClearM && plot.MaxZ > z0 - FootClearM) return true;

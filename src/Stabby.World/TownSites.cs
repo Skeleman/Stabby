@@ -197,7 +197,7 @@ namespace Stabby.World
                 if (f.FootGap(x, z) < (f.Footprinted ? core : radius)) return float.MaxValue;
             }
             if (KeepGap(x, z) < core) return float.MaxValue;
-            if (NaturalFindGap(x, z) < radius + GardenReachM) return float.MaxValue;
+            if (NaturalFindGap(x, z) < band + GardenReachM) return float.MaxValue;
             return Math.Abs(hi - lo - slope * radius) + 0.02f * water;
         }
     }

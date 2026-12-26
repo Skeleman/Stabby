@@ -109,7 +109,7 @@ namespace Stabby.World
             foreach (var m in plan.Members)
             {
                 if (!plan.Inside(m.X, m.Z, 0f)) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands outside the town outline");
-                if (!field.IsGoods(m.Def)) continue;
+                if (!field.IsGoods(m.Def) || plots.Buildings.Exists(o => o.X == m.X && o.Z == m.Z)) continue;
                 goods++;
                 if (plan.LaneGap(m.X, m.Z, out _, out _) < 0.5f * plan.LaneWidthM + field.Library.Towns[plan.Town].SetbackM) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands in the water street");
                 if (Array.Exists(plan.Grounds, g => g.HalfWidth == ObjectField.LinkHalfM && g.Kind == RoadSegment.Yard && g.Distance(m.X, m.Z) < g.HalfWidth)) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands on the way to the quay");

@@ -309,17 +309,17 @@
     {
       "id": "house", "key": 33, "name": "House", "kind": "structure", "material": "fieldstone-grey", "variants": 60,
       "parts": [ { "id": "house", "shape": "house" } ],
-      "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+      "placement": { "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
       "id": "town-building", "key": 34, "name": "Town building", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
       "parts": [ { "id": "building", "shape": "town-building" } ],
-      "placement": { "biomes": ["steppe", "temperate-forest", "shrubland", "savanna"], "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
+      "placement": { "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 8, "sizeMaxM": 8, "sink": 0.005, "alignToSlope": 0 }
     },
     {
       "id": "town-landmark", "key": 35, "name": "Town landmark", "kind": "structure", "material": "fieldstone-grey", "variants": 30,
       "parts": [ { "id": "landmark", "shape": "town-landmark" } ],
-      "placement": { "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "shrubland", "savanna", "tropical-forest"], "perHectare": 0, "slopeMax": 0.15, "sizeMinM": 8, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
+      "placement": { "perHectare": 0, "slopeMax": 0.15, "sizeMinM": 8, "sizeMaxM": 12, "sink": 0.005, "alignToSlope": 0 }
     },
     {
       "id": "water-mill", "key": 36, "name": "Water mill", "kind": "structure", "material": "fieldstone-grey", "variants": 5,

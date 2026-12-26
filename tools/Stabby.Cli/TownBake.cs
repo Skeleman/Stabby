@@ -31,6 +31,7 @@ static class TownBake
         float mid = w.Config.Size * w.Config.CellMeters * 0.5f;
         ulong key = TownStreets.Key(w, 0);
         stage.Towns = [];
+        stage.Finds = Array.FindAll(stage.Finds, o => !ObjectField.NaturalFind(w.Objects.Objects[o.Def].Placement.Discovery));
         var wild = ObjectField.ManMade(w, detail, stage);
         var plots = wild.LayStreets(town, 0, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), out var p, out var plan);
         wild.Finish(plan, 0, []);

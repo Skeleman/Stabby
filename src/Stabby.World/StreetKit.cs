@@ -10,8 +10,16 @@ namespace Stabby.World
         public float Size, Lo, Hi, FrontM, BackM, StandLo, StandHi, StandFrontM, StandBackM;
         public bool Civic, Prop;
         public int Role = -1;
+        public string[] Signs = Array.Empty<string>();
         public StreetHouse[] Row;
         public float[] At;
+
+        public int Alike(StreetHouse other)
+        {
+            int same = 0;
+            for (int i = 0; i < Signs.Length && i < other.Signs.Length; i++) if (Signs[i] == other.Signs[i]) same++;
+            return same;
+        }
 
         public static StreetHouse Joined(StreetHouse[] row)
         {
@@ -177,12 +185,13 @@ namespace Stabby.World
             var part = lib.Objects[def].Parts[0];
             float[] roof = Eaves(def, variant), seat = seats[def] != null ? SeatBox(seats[def]) : roof;
             int open = 0;
-            foreach (var h in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)).Portals)
+            var layout = Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant));
+            foreach (var h in layout.Portals)
                 for (int side = 0; side < 4; side++)
                     if (((h.Facing - 4 * side + 2) & 15) <= 4) open |= side == 0 ? StreetHouse.SideP : side == 1 ? StreetHouse.Front : side == 2 ? StreetHouse.SideN : StreetHouse.Back;
             return new StreetHouse
             {
-                Def = def, Variant = variant, Size = size, Open = open == 0 ? StreetHouse.Front : open, Civic = part.Shape == ObjectPart.TownBuilding,
+                Def = def, Variant = variant, Size = size, Signs = Structures.HouseSignature(layout).Split('|'), Open = open == 0 ? StreetHouse.Front : open, Civic = part.Shape == ObjectPart.TownBuilding,
                 Lo = roof[0] * size, Hi = roof[1] * size, FrontM = roof[3] * size, BackM = -roof[2] * size,
                 StandLo = seat[0] * size - PadApronM, StandHi = seat[1] * size + PadApronM, StandFrontM = seat[3] * size + PadApronM, StandBackM = PadApronM - seat[2] * size,
             };

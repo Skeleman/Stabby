@@ -33,7 +33,7 @@ namespace Stabby.World
         public TownBlock[] Blocks = Array.Empty<TownBlock>();
         public FeatureEdit[] Pads = Array.Empty<FeatureEdit>();
         public readonly List<ObjectInstance> Buildings = new List<ObjectInstance>();
-        public int Landmark = -1, Wanted, Lots, Capped, LandmarkMisses, PadFails, Dropped, Padded, Levelled, Walled;
+        public int Landmark = -1, Wanted, Lots, Capped, ClaimMisses, PadFails, Dropped, Padded, Levelled, Walled;
         public float LaneWidthM;
 
         public int[] Reasons()
@@ -67,10 +67,10 @@ namespace Stabby.World
     public static class TownPlots
     {
         public const float FrontHiM = 12f, DepthHiM = 25f;
-        public const float StepM = 1f, NudgeM = 0.5f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, CornerSlideM = 3f, StreetClearM = 0.5f, FrontGapM = 2f, RowBendM = 0.6f, ColumnM = 6f, OverlapSlackM = 0.25f, RowSlackM = 0.05f, BackStreetM = 14f, SideStreetM = 4f, FarTwinM = 24f, RoomShare = 0.85f;
+        public const float StepM = 1f, NudgeM = 0.5f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, CornerSlideM = 3f, ClaimStepM = 2f, StreetClearM = 0.5f, FrontGapM = 2f, RowBendM = 0.6f, ColumnM = 6f, OverlapSlackM = 0.25f, RowSlackM = 0.05f, BackStreetM = 14f, SideStreetM = 4f, FarTwinM = 24f, RoomShare = 0.85f;
         public const float LandmarkDepthM = 12.5f;
-        public const int MaxPlots = 2047, LandmarkTries = 16, DepthRows = 5;
-        const int Twin = 1000000, Blank = 100000, Waste = 10000, FarTwin = 2000, BlankBack = 300, Used = 40000;
+        public const int MaxPlots = 2047, ClaimTries = 256, ClaimSkip = 4, DepthRows = 5;
+        const int Twin = 1000000, Blank = 100000, Waste = 10000, FarTwin = 2000, BlankBack = 300, Used = 40000, UnlikeLooks = 3;
 
         public static ulong Key(GeneratedWorld w, ulong town) => Rng.Mix(Rng.Stream(w.Config.Seed, "town-plots").NextU64() ^ town);
         public static int Least(int wanted) => wanted * 3 / 5;
@@ -80,9 +80,17 @@ namespace Stabby.World
         sealed class Run
         {
             public int Id, Edge, Side, Order;
-            public float From, To, D2;
+            public float From, To, D2, Near;
             public bool CornerA, CornerB;
             public TownFront Front;
+        }
+
+        sealed class Claim
+        {
+            public StreetHouse House;
+            public Run Run;
+            public int Block;
+            public float At, GapM, SetbackM;
         }
 
         static bool Along(TownStreetPlan p, in StreetEdge e, float s, out float x, out float z, out float tx, out float tz)
@@ -142,6 +150,25 @@ namespace Stabby.World
             plot.Row = id;
             plot.Key = Child(plot.Key, k);
             return plot;
+        }
+
+        static float HeightAt(TownStreetPlan p, float x, float z)
+        {
+            float gx = (x - p.OriginX) / p.CellM - 0.5f, gz = (z - p.OriginZ) / p.CellM - 0.5f;
+            int cx = Math.Max(0, Math.Min(p.Side - 2, (int)gx)), cz = Math.Max(0, Math.Min(p.Side - 2, (int)gz)), c = cz * p.Side + cx;
+            float u = gx - cx, v = gz - cz;
+            return (1f - v) * ((1f - u) * p.Height[c] + u * p.Height[c + 1]) + v * ((1f - u) * p.Height[c + p.Side] + u * p.Height[c + p.Side + 1]);
+        }
+
+        static float Rise(TownStreetPlan p, in TownPlot q)
+        {
+            float lo = float.MaxValue, hi = float.MinValue, half = 0.5f * (q.House.StandHi - q.House.StandLo);
+            for (int k = 0; k < 4; k++)
+            {
+                float a = (k & 1) == 0 ? -half : half, b = q.Off + ((k & 2) == 0 ? -q.House.StandFrontM : q.House.StandBackM), y = HeightAt(p, q.X + q.Ux * a + q.Nx * b, q.Z + q.Uz * a + q.Nz * b);
+                lo = Math.Min(lo, y); hi = Math.Max(hi, y);
+            }
+            return hi - lo;
         }
 
         static bool Split(float dx, float dz, float ax, float az, in TownPlot a, in TownPlot b, float slack)
@@ -233,7 +260,30 @@ namespace Stabby.World
             return bands;
         }
 
-        public static TownPlotPlan Cut(TownStreetPlan p, ulong key, StreetKit kit, float[] rings, int buildings, int rerollQuarter = -1, int rerollBlock = -1)
+        static int[] LookCycle(StreetHouse[] houses, ulong key)
+        {
+            var rank = new int[houses.Length];
+            var order = new List<StreetHouse>();
+            Array.Fill(rank, -1);
+            for (int at = 0; at < houses.Length; at++)
+            {
+                int best = -1, least = int.MaxValue;
+                for (int v = 0; v < houses.Length; v++)
+                {
+                    if (rank[v] >= 0) continue;
+                    int alike = 0;
+                    for (int back = 1; back <= UnlikeLooks && back <= at; back++) alike += houses[v].Alike(order[at - back]);
+                    if (alike > least || alike == least && Child(key, v) >= Child(key, best)) continue;
+                    least = alike;
+                    best = v;
+                }
+                rank[best] = at;
+                order.Add(houses[best]);
+            }
+            return rank;
+        }
+
+        public static TownPlotPlan Cut(TownStreetPlan p, ulong key, StreetKit kit, float[] rings, int buildings, Func<TownPlot[], bool> stands, int rerollQuarter = -1, int rerollBlock = -1)
         {
             var plan = new TownPlotPlan { Wanted = buildings, LaneWidthM = kit.LaneWidthM };
             var index = new StreetIndex(p);
@@ -241,7 +291,6 @@ namespace Stabby.World
             var degree = new int[p.Nodes.Length / 2];
             foreach (var e in p.Edges) { degree[e.A]++; degree[e.B]++; }
             var runs = new SortedDictionary<int, List<Run>>();
-            var central = new List<(float d2, Run run, float at)>();
             int runIds = 0;
             for (int ei = 0; ei < p.Edges.Length; ei++)
             {
@@ -266,10 +315,9 @@ namespace Stabby.World
                             float to = Math.Min(e.Length, s - 0.5f * StepM);
                             if (held >= 0 && to - from >= lo)
                             {
-                                var run = new Run { Id = runIds++, Edge = ei, Side = side, From = from, To = to, D2 = bestD2, CornerA = from <= CornerM && degree[e.A] >= 3, CornerB = e.Length - to <= CornerM && degree[e.B] >= 3 };
+                                var run = new Run { Id = runIds++, Edge = ei, Side = side, From = from, To = to, D2 = bestD2, Near = bestAt, CornerA = from <= CornerM && degree[e.A] >= 3, CornerB = e.Length - to <= CornerM && degree[e.B] >= 3 };
                                 if (!runs.TryGetValue(held, out var list)) runs[held] = list = new List<Run>();
                                 list.Add(run);
-                                if (to - from >= FrontHiM) central.Add((bestD2, run, bestAt));
                             }
                             held = label;
                             from = s - 0.5f * StepM;
@@ -292,7 +340,7 @@ namespace Stabby.World
                 }
                 return true;
             }
-            bool Place(int label, List<TownPlot> made, List<float> deep, Run run, float a, int end, StreetHouse h, float gap, float setback, float deepM, bool corner, ulong plotKey, bool keep, out float f)
+            bool Place(int label, List<TownPlot> made, List<float> deep, Run run, float a, int end, StreetHouse h, float gap, float setback, float deepM, bool corner, ulong plotKey, out float f)
             {
                 var e = p.Edges[run.Edge];
                 bool landmark = h == kit.Landmark;
@@ -352,7 +400,6 @@ namespace Stabby.World
                 }
                 if (plot.Depth < least) return false;
                 plot.Off = Math.Min(kit.OffM(h, setback), kit.OffM(h, 0f) + plot.Depth - least);
-                if (!keep) return true;
                 int homes = h.Row == null ? 1 : h.Row.Length;
                 if (perQuarter[label >> 16] + homes > MaxPlots) { plan.Capped++; return true; }
                 perQuarter[label >> 16] += homes;
@@ -360,28 +407,9 @@ namespace Stabby.World
                 for (int k = 0; k < homes; k++)
                 {
                     made.Add(h.Row == null ? plot : Share(plot, f, k, id));
-                    deep.Add(Math.Min(deepM, free));
+                    deep?.Add(Math.Min(deepM, free));
                 }
                 return true;
-            }
-            central.Sort((u, v) => u.d2 != v.d2 ? u.d2.CompareTo(v.d2) : u.run.Id.CompareTo(v.run.Id));
-            Run square = null;
-            float squareAt = 0f;
-            var none = new List<TownPlot>();
-            for (int k = 0; k < central.Count && square == null && kit.Landmark != null; k++)
-            {
-                if (k >= LandmarkTries) { plan.LandmarkMisses++; break; }
-                var run = central[k].run;
-                int label = -1;
-                foreach (var pair in runs) if (pair.Value.Contains(run)) label = pair.Key;
-                float a = Math.Max(run.From, Math.Min(run.To - FrontHiM, central[k].at - 0.5f * FrontHiM));
-                for (int j = 0; j <= 2 * (int)(run.To - run.From) && square == null; j++)
-                {
-                    float at = a + (j % 2 == 0 ? 1 : -1) * ((j + 1) / 2) * StepM;
-                    if (at < run.From || at + FrontHiM > run.To || !Place(label, none, null, run, at, 0, kit.Landmark, 0f, kit.Fronts[0].SetbackHiM, DepthHiM, false, 0UL, false, out _)) continue;
-                    square = run;
-                    squareAt = at;
-                }
             }
             var bands = Bands(p, rings);
             var blocks = new List<TownBlock>();
@@ -408,31 +436,75 @@ namespace Stabby.World
             }
             Lots(plan, blocks, sides, kit);
             nearest.Sort((u, v) => u.d2 != v.d2 ? u.d2.CompareTo(v.d2) : u.block.CompareTo(v.block));
+            var claims = new List<Claim>();
+            var stood = new List<TownPlot>[blocks.Count];
+            for (int b = 0; b < stood.Length; b++) stood[b] = new List<TownPlot>();
+            void Take(StreetHouse h, List<(int block, Run run)> open)
+            {
+                int tries = 0;
+                foreach (int skip in new[] { ClaimSkip, 1 })
+                foreach (var (block, run) in open)
+                {
+                    float gap = h == kit.Landmark ? 0f : run.Front.GapLoM, setback = h == kit.Landmark ? kit.Fronts[0].SetbackHiM : run.Front.SetbackLoM, width = h == kit.Landmark ? Math.Max(FrontHiM, h.WidthM(gap)) : h.WidthM(gap);
+                    float a = Math.Max(run.From, Math.Min(run.To - width, run.Near - 0.5f * width));
+                    for (int j = 0; run.To - run.From >= width && j <= (int)(2f * (run.To - run.From) / ClaimStepM); j++)
+                    {
+                        if ((j + 1) / 2 % ClaimSkip == 0 != (skip > 1)) continue;
+                        float at = a + (j % 2 == 0 ? 1 : -1) * ((j + 1) / 2) * ClaimStepM;
+                        int had = stood[block].Count;
+                        if (at < run.From || !Place(labels[block], stood[block], null, run, at, 0, h, gap, setback, DepthHiM, false, 0UL, out _)) continue;
+                        if (Rise(p, stood[block][had]) > 2f * ObjectField.PadCapM) { stood[block].RemoveAt(had); continue; }
+                        if (tries++ >= ClaimTries) { stood[block].RemoveAt(had); plan.ClaimMisses++; return; }
+                        if (stands(stood[block].ToArray())) { claims.Add(new Claim { House = h, Run = run, Block = block, At = at, GapM = gap, SetbackM = setback }); return; }
+                        stood[block].RemoveAt(had);
+                    }
+                }
+            }
+            if (kit.Landmark != null)
+            {
+                var open = new List<(int block, Run run)>();
+                for (int b = 0; b < blocks.Count; b++) foreach (var run in runs[labels[b]]) open.Add((b, run));
+                open.Sort((u, v) => u.run.D2 != v.run.D2 ? u.run.D2.CompareTo(v.run.D2) : u.run.Id.CompareTo(v.run.Id));
+                Take(kit.Landmark, open);
+            }
+            foreach (var h in kit.Civic)
+            {
+                if (h.Prop) continue;
+                var open = new List<(int block, Run run)>();
+                var costs = new Dictionary<int, int>();
+                for (int k = 0; k < nearest.Count; k++)
+                {
+                    int b = nearest[k].block, q = blocks[b].Quarter;
+                    if (blocks[b].Lots <= stood[b].Count) continue;
+                    costs[b] = k + MaxPlots * stood[b].Count + (h.Role >= 0 && (q >= kit.QuarterRoles.Length || kit.QuarterRoles[q] != h.Role) ? MaxPlots * MaxPlots : 0);
+                    foreach (var run in runs[labels[b]]) open.Add((b, run));
+                }
+                open.Sort((u, v) => u.block != v.block ? costs[u.block].CompareTo(costs[v.block]) : u.run.D2 != v.run.D2 ? u.run.D2.CompareTo(v.run.D2) : u.run.Id.CompareTo(v.run.Id));
+                Take(h, open);
+            }
+            Array.Clear(perQuarter, 0, perQuarter.Length);
             nearest.RemoveAll(u => blocks[u.block].Lots < 2);
             var civic = new List<StreetHouse>[blocks.Count];
             foreach (var h in kit.Civic)
             {
+                if (!h.Prop) continue;
                 int best = -1, low = int.MaxValue;
                 for (int k = 0; k < nearest.Count; k++)
                 {
                     int q = blocks[nearest[k].block].Quarter, cost = k;
                     if (h.Role >= 0 && (q >= kit.QuarterRoles.Length || kit.QuarterRoles[q] != h.Role)) cost += MaxPlots * MaxPlots;
-                    if (!h.Prop) cost += MaxPlots * (civic[nearest[k].block]?.Count ?? 0);
                     if (cost < low) { low = cost; best = nearest[k].block; }
                 }
                 if (best >= 0) (civic[best] ??= new List<StreetHouse>()).Add(h);
             }
             var plots = new List<TownPlot>();
             int kinds = kit.Houses.Length, before = 0;
-            var rank = new int[kinds];
-            for (int v = 0; v < kinds; v++)
-                for (int u = 0; u < kinds; u++)
-                    if (u != v && (Child(key, u), u).CompareTo((Child(key, v), v)) < 0) rank[v]++;
+            var rank = LookCycle(kit.Houses, key);
             for (int bi = 0; bi < blocks.Count; bi++)
             {
                 var block = blocks[bi];
-                int q = block.Quarter, b = block.Block, label = labels[bi], n = 0, turn = before;
-                before += Math.Max(0, block.Lots - (civic[bi]?.Count ?? 0));
+                int q = block.Quarter, b = block.Block, label = labels[bi], n = 0, turn = before - (int)((long)before * Math.Min(claims.Count, plan.Lots) / Math.Max(1, plan.Lots));
+                before += block.Lots;
                 ulong blockKey = Child(Child(key, q), b);
                 if (q == rerollQuarter && b == rerollBlock) blockKey = Rng.Mix(blockKey ^ 0xA24BAED4963EE407UL);
                 var asked = civic[bi];
@@ -469,7 +541,6 @@ namespace Stabby.World
                     bool Beside(int way) => index.Gap(x + tx * way * probe + nx * deeper, z + tz * way * probe + nz * deeper, SideStreetM, out _, out _) != float.MaxValue;
                     if (Beside(-1)) mask |= run.Side > 0 ? StreetHouse.SideP : StreetHouse.SideN;
                     if (Beside(1)) mask |= run.Side > 0 ? StreetHouse.SideN : StreetHouse.SideP;
-                    int due = turn % Math.Max(1, kinds);
                     float tight = float.MaxValue;
                     foreach (var h in kit.Houses) if (h.WidthM(gap) <= rest) tight = Math.Min(tight, Left(rest - h.WidthM(gap), gap));
                     StreetHouse best = null, before = null, after = null;
@@ -480,23 +551,34 @@ namespace Stabby.World
                         if (m.At < a && m.At > left) { left = m.At; before = m.House; }
                         if (m.At >= a && m.At < right) { right = m.At; after = m.House; }
                     }
-                    int low = int.MaxValue;
+                    var hard = new int[kinds];
+                    int least = int.MaxValue, low = int.MaxValue;
                     for (int v = 0; v < kinds; v++)
                     {
                         var h = kit.Houses[v];
-                        float width = h.WidthM(gap);
-                        if (width > rest) continue;
-                        int cost = Used * uses[v] + (rank[v] - due + kinds) % kinds * Used / kinds;
+                        hard[v] = int.MaxValue;
+                        if (h.WidthM(gap) > rest) continue;
                         int blank = mask & ~h.Open;
-                        if (blank != 0) cost += blank == mask ? 2 * Blank : Blank;
-                        if (h == before || h == after) cost += Twin;
-                        if (behind && (h.Open & StreetHouse.Back) == 0) cost += BlankBack;
-                        if (Left(rest - width, gap) > tight + run.Front.GapHiM) cost += Waste;
+                        hard[v] = blank == 0 ? 0 : blank == mask ? 2 * Blank : Blank;
+                        if (h == before || h == after) hard[v] += Twin;
                         foreach (var m in made)
                         {
-                            if (m.House != h) continue;
-                            float dx = m.X - x, dz = m.Z - z, near = 0.5f * (m.Frontage + width) + ProbeM, d2 = dx * dx + dz * dz;
-                            cost += d2 < near * near ? Twin : d2 < FarTwinM * FarTwinM ? FarTwin : 0;
+                            float dx = m.X - x, dz = m.Z - z, near = 0.5f * (m.Frontage + h.WidthM(gap)) + ProbeM;
+                            if (m.House == h && dx * dx + dz * dz < near * near) hard[v] += Twin;
+                        }
+                        least = Math.Min(least, hard[v]);
+                    }
+                    for (int v = 0; v < kinds; v++)
+                    {
+                        if (hard[v] != least || least == int.MaxValue) continue;
+                        var h = kit.Houses[v];
+                        int cost = Used * uses[v] + (rank[v] - turn % kinds + kinds) % kinds * Used / kinds;
+                        if (behind && (h.Open & StreetHouse.Back) == 0) cost += BlankBack;
+                        if (Left(rest - h.WidthM(gap), gap) > tight + run.Front.GapHiM) cost += Waste;
+                        foreach (var m in made)
+                        {
+                            float dx = m.X - x, dz = m.Z - z;
+                            if (m.House == h && dx * dx + dz * dz < FarTwinM * FarTwinM) cost += FarTwin;
                         }
                         if (cost >= low) continue;
                         low = cost;
@@ -530,7 +612,7 @@ namespace Stabby.World
                         for (int k = 0; k < count; k++) row[k] = Next(k == 0 ? kit.RowWest : k == count - 1 ? kit.RowEast : kit.RowMid);
                         var all = StreetHouse.Joined(row);
                         float after = rest - all.WidthM(gap);
-                        if (after >= 0f && (t >= tries || Left(after, gap) <= run.Front.GapHiM + 1f) && Place(label, made, deep, run, a, end, all, gap, setback, deepM, corner, Child(blockKey, n), true, out f)) return true;
+                        if (after >= 0f && (t >= tries || Left(after, gap) <= run.Front.GapHiM + 1f) && Place(label, made, deep, run, a, end, all, gap, setback, deepM, corner, Child(blockKey, n), out f)) return true;
                         Array.Copy(had, rowUses, had.Length);
                     }
                     return false;
@@ -544,18 +626,20 @@ namespace Stabby.World
                     if (kit.Rowed(front) && (asked == null || asked.Count == 0) && SetRow(run, a, end, rest, gap, setback, deepM, corner, out f)) { n++; return true; }
                     var h = Pick(run, a, end, rest, gap, mask);
                     if (h == null) h = Pick(run, a, end, rest, gap = front.GapLoM, mask);
-                    if (h == null || !Place(label, made, deep, run, a, end, h, gap, setback, deepM, corner, Child(blockKey, n), true, out f)) return false;
+                    if (h == null || !Place(label, made, deep, run, a, end, h, gap, setback, deepM, corner, Child(blockKey, n), out f)) return false;
                     if (h.Civic) asked.Remove(h); else { uses[Array.IndexOf(kit.Houses, h)]++; turn++; }
                     n++;
                     return true;
                 }
-                int held = list.IndexOf(square);
-                if (held >= 0 && Place(label, made, deep, square, squareAt, 0, kit.Landmark, 0f, kit.Fronts[0].SetbackHiM, DepthHiM, false, Child(blockKey, n), true, out float taken))
+                foreach (var c in claims)
                 {
+                    if (c.Block != bi) continue;
+                    var run = list.Find(u => u.Id == c.Run.Id && u.From <= c.At && c.At < u.To);
+                    if (run == null || !Place(label, made, deep, run, c.At, 0, c.House, c.GapM, c.SetbackM, DepthHiM, false, Child(blockKey, n), out float taken)) continue;
                     n++;
-                    list.Insert(held + 1, new Run { Id = square.Id, Edge = square.Edge, Side = square.Side, Order = square.Order, D2 = square.D2, Front = square.Front, From = squareAt + taken, To = square.To, CornerB = square.CornerB });
-                    square.To = squareAt;
-                    square.CornerB = false;
+                    list.Insert(list.IndexOf(run) + 1, new Run { Id = run.Id, Edge = run.Edge, Side = run.Side, Order = run.Order, D2 = run.D2, Near = run.Near, Front = run.Front, From = c.At + taken, To = run.To, CornerB = run.CornerB });
+                    run.To = c.At;
+                    run.CornerB = false;
                 }
                 foreach (var run in list)
                     for (int end = 0; end < 2; end++)
@@ -570,8 +654,12 @@ namespace Stabby.World
                         }
                     }
                 foreach (var run in list)
-                    for (float a = run.From; run.To - a >= lo;)
-                        a += Set(run, a, 0, 0, false, out float f) ? f : NudgeM;
+                {
+                    float Out(float at) => Along(p, p.Edges[run.Edge], at, out float x, out float z, out _, out _) ? (x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) : float.MaxValue;
+                    int end = Out(run.To) < Out(run.From) ? 1 : 0;
+                    for (float used = 0f; run.To - run.From - used >= lo;)
+                        used += Set(run, end == 0 ? run.From + used : run.To - used, end, 0, false, out float f) ? f : NudgeM;
+                }
                 for (int i = 0; i < made.Count; i++)
                 {
                     var plot = made[i];

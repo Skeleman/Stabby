@@ -51,10 +51,10 @@ public class RoadTests
         var p = Mini.Main.At(1);
         var again = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Roads();
         Assert.Equal(p.Field.Roads(), again);
-        Assert.Equal(p.Field.Roads(), p.Roads);
+        Assert.Equal(p.Field.DrawnRoads(), p.Roads);
         var open = again.Where(s => s.Kind != RoadSegment.Tunnel).ToArray();
         int on = 0, off = 0, toned = 0, across = EditGrid.CellsAcross(p.W.Config.Size * p.W.Config.CellMeters);
-        ObjectField.RoadCells(p.Roads, across, out int[] cells, out int[] ids);
+        ObjectField.RoadCells(again, across, out int[] cells, out int[] ids);
         for (int k = 0; k < open.Length; k += 5)
             foreach (float d in new[] { 0f, 3f, 30f, 110f, 200f })
             {
@@ -73,7 +73,7 @@ public class RoadTests
                 }
                 int c = EditGrid.CellOf(z, across) * across + EditGrid.CellOf(x, across);
                 var tone = new RoadTone(0);
-                foreach (int id in ids[cells[c]..cells[c + 1]]) tone.Add(id, p.Roads[id], x, z);
+                foreach (int id in ids[cells[c]..cells[c + 1]]) tone.Add(id, again[id], x, z);
                 Assert.Equal(p.Field.RoadCode(x, z, 0f), tone.Code);
                 int code = p.Field.RoadCode(x, z, 2f), cls = Array.IndexOf(edge, edge.Min());
                 float share = ObjectField.RoadShares * (1f - Grid.Smoothstep(0f, 4f, edge[cls]));

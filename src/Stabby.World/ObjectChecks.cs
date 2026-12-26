@@ -984,7 +984,7 @@ namespace Stabby.World
                 if (q >= ObjectIds.NoDistrict || o >= ObjectIds.NoPlot || (q < 0) != (o < 0)) return $"has {at} on plot {o} of quarter {q}";
                 if (!field.Plotted(m.Def)) continue;
                 if (q >= 0 && !seen.Add((q, o))) return $"has {at} on plot {o} of quarter {q}, which is taken";
-                if (!Features.Dry(w, Math.Min(w.Config.Size - 1, (int)(m.Z / w.Config.CellMeters + 0.5f)) * w.Config.Size + Math.Min(w.Config.Size - 1, (int)(m.X / w.Config.CellMeters + 0.5f)))) return $"has {at} in water";
+                if (!field.DryAt(m.X, m.Z)) return $"has {at} in water";
                 bool level = false;
                 foreach (var pad in p.Plots)
                 {

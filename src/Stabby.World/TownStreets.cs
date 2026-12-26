@@ -379,7 +379,7 @@ namespace Stabby.World
             readonly TerrainDetail detail;
             readonly RiverGrid rivers;
             readonly ulong streetKey, quarterKey;
-            readonly float cx, cz, ox, oz, wanted, nominal, capM, seatM;
+            readonly float cx, cz, ox, oz, wanted, nominal, capM, seatM, padM;
             readonly int side, n, fs;
             readonly int[] ring = new int[8];
             float[] fine;
@@ -408,6 +408,8 @@ namespace Stabby.World
                 if (w.Objects != null)
                     foreach (var o in w.Objects.Objects)
                         if (o.Parts.Count > 0 && o.Parts[0].Shape == ObjectPart.House) seatM = Math.Max(seatM, o.Placement.SizeMaxM);
+                foreach (float at in Structures.HouseSeat) padM = Math.Max(padM, Math.Abs(at) * seatM);
+                padM += ObjectField.PadApronM + ObjectField.PadBatterM;
                 streetKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-streets").NextU64() ^ key);
                 quarterKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-quarters").NextU64() ^ key);
                 cx = x; cz = z;
@@ -574,6 +576,16 @@ namespace Stabby.World
                 return h < Math.Max(level, WaterQuery.LakeHeight(w, wx, wz));
             }
 
+            bool PadDry(float x, float z)
+            {
+                float cm = w.Config.CellMeters;
+                int size = w.Config.Size;
+                for (int b = Math.Max(0, (int)((z - padM) / cm) - 1); b <= Math.Min(size - 1, (int)((z + padM) / cm) + 1); b++)
+                    for (int a = Math.Max(0, (int)((x - padM) / cm) - 1); a <= Math.Min(size - 1, (int)((x + padM) / cm) + 1); a++)
+                        if (!Features.Dry(w, b * size + a)) return false;
+                return true;
+            }
+
             byte Stream(float x, float z)
             {
                 if (rivers == null) return TownStreetPlan.Land;
@@ -635,6 +647,7 @@ namespace Stabby.World
                         if (!ford)
                         {
                             span[c] = Seat(x, z, sx, sz, g2);
+                            if (span[c] > Structures.SeatM && !PadDry(x, z)) span[c] = Inf;
                             plot[c] = span[c] <= easy ? TownStreetPlan.FlatPlot : span[c] <= most ? TownStreetPlan.WalledPlot : TownStreetPlan.NoPlot;
                             landCells++;
                             if (plot[c] != TownStreetPlan.NoPlot) plotCells++;

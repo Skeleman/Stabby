@@ -216,7 +216,7 @@ namespace Stabby.World
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse;
 
-        public bool Plotted(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse or ObjectPart.TownBuilding or ObjectPart.TownLandmark;
+        public bool Plotted(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse or ObjectPart.TownBuilding or ObjectPart.TownLandmark or ObjectPart.Inn;
 
         public bool OnPad(int def) => Plotted(def) || IsGoods(def) || def == TollDef();
 
@@ -448,7 +448,7 @@ namespace Stabby.World
             for (int k = 0; k <= 4; k++)
             {
                 float sx = ax + (bx - ax) * 0.25f * k, sz = az + (bz - az) * 0.25f * k;
-                if (plan.LaneGap(sx, sz, out _, out _) < clear || plan.GateGap(sx, sz) < RoadHalfM + thick + t.GapM || !OffTerraces(plan, sx, sz, thick)) return false;
+                if (plan.LaneGap(sx, sz, out _, out _) < clear || plan.GateGap(sx, sz) < RoadHalfM + thick + t.GapM || !OffTerraces(plan, sx, sz, thick) || FeetGap(sx, sz) < clear) return false;
             }
             Facing(-dz, dx, out float qa, out float qb);
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
