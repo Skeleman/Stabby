@@ -182,7 +182,7 @@ namespace Stabby.Game
         public const float MouseDegPerCount = 0.12f, StickDegPerSecond = 170f, MinPitch = -80f, MaxPitch = 80f;
         public const float Boom = 5.5f, BoomMin = 1.2f, BoomMargin = 0.5f, BoomEaseOut = 3f, Lift = 2f, EyeHeight = 1.6f, NearClip = 0.1f, HeadM = 0.6f;
         const int BoomSamples = 48;
-        public static float Yaw, Pitch = 20f, BoomNow = Boom;
+        public static float Yaw, Pitch = 20f, BoomNow = Boom, LiftNow = Lift;
         public static bool FirstPerson, SprintOn, Released, Scripted, ScriptSprint, ScriptJump, ScriptSprintPress;
         public static float2 ScriptMove, ScriptLook;
 
@@ -215,9 +215,13 @@ namespace Stabby.Game
         {
             if (!math.isfinite(BoomNow)) BoomNow = Boom;
             if (!math.isfinite(want)) want = BoomNow;
-            BoomNow = want < BoomNow ? want :BoomNow + (want - BoomNow) * (1f - math.exp(-BoomEaseOut * dt));
+            BoomNow = Ease(BoomNow, want, dt);
             return BoomNow;
         }
+
+        public static float EaseLift(float want, float dt) => LiftNow = Ease(LiftNow, want, dt);
+
+        static float Ease(float now, float want, float dt) => want < now ? want : now + (want - now) * (1f - math.exp(-BoomEaseOut * dt));
 
         public static float BoomInside(ObjectColumns cols, float3 pivot, float3 back, float boom)
         {
@@ -229,8 +233,18 @@ namespace Stabby.Game
         public static void BoomInsideBurst(in ObjectColumns cols, in float3 pivot, in float3 back, ref float boom)
             => boom = CameraBoom.Inside(cols, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, boom, BoomMargin);
 
-        public static float3 EyeAt(float3 pivot, float3 back, float boom)
-            => pivot + back * boom - new float3(0, (Lift - EyeHeight) * math.saturate(1f - boom / HeadM), 0);
+        public static float LiftUnder(ObjectColumns cols, float3 feet, float3 back)
+        {
+            LiftUnderBurst(in cols, in feet, in back, out float lift);
+            return lift;
+        }
+
+        [BurstCompile]
+        public static void LiftUnderBurst(in ObjectColumns cols, in float3 feet, in float3 back, out float lift)
+            => lift = CameraBoom.Lift(cols, feet.x, feet.y, feet.z, Lift, back.y, BoomMin);
+
+        public static float3 EyeAt(float3 pivot, float3 back, float boom, float lift)
+            => pivot + back * boom - new float3(0, math.max(0f, lift - EyeHeight) * math.saturate(1f - boom / HeadM), 0);
 
         public static void Read(float dt, out float2 dir, out bool sprint, out bool jump)
         {

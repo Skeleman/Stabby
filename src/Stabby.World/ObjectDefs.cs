@@ -48,6 +48,7 @@ namespace Stabby.World
         public static bool OverWater(int shape) => shape == Bridge || shape == WaterMill || shape == Quay;
         public static bool IsFixture(int shape) => shape == WallTorch || (shape >= HangingLantern && shape <= HandTorch);
         public static bool IsDungeon(int shape) => shape >= DungeonCorridor && shape <= Dungeon;
+        public static bool IsWalled(int shape) => IsDungeon(shape) || shape == Ruin || shape == Watchtower || shape == SunkenTemple || shape == Windmill || shape == TownWall;
         public static bool IsMine(int shape) => shape >= MineTimber && shape <= MineCart;
         public static bool NaturalRock(ObjectPart p) => IsStone(p.Shape) && !IsStructure(p.Shape) && p.Glow <= 0f && p.Translucency <= 0f;
         public static bool IsStone(int shape) => shape == Rock || shape == BasaltColumns || shape == Crystals || shape == Dripstone || shape == DripColumn || IsStructure(shape);
@@ -275,7 +276,7 @@ namespace Stabby.World
 
     public struct TownFront
     {
-        public float GapLoM, GapHiM, SetbackLoM, SetbackHiM, Fill;
+        public float GapLoM, GapHiM, SetbackLoM, SetbackHiM, Fill, Yard, Garden;
     }
 
     public sealed class TownDef

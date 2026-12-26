@@ -183,6 +183,76 @@ public class DungeonTests
     {
         var def = Objects.Objects.First(o => o.Id == "crypt-dungeon");
         Assert.Equal(ObjectField.Dungeon, def.Placement.Discovery);
-        for (int v = 0; v < def.Variants; v++) Assert.Null(Structures.DungeonLayoutFault(ObjectMeshes.Key(def.Id, 0, v)));
+        for (int v = 0; v < def.Variants; v++)
+        {
+            Assert.Null(Structures.DungeonLayoutFault(ObjectMeshes.Key(def.Id, 0, v)));
+            RockStaysOutOfTheRooms(def.Id, v);
+            foreach (var (shape, half, high) in new[] { (ObjectPart.DungeonRoom, 5.2f, 4f), (ObjectPart.DungeonCorridor, 1.2f, 2.8f) }) CeilingIsShut(shape, v, half, high);
+        }
+    }
+
+    struct Deep : IColumnField
+    {
+        public readonly float Height(int i, int k) => 60f;
+        public readonly float At(float x, float z) => 60f;
+    }
+
+    static void RockStaysOutOfTheRooms(string id, int v)
+    {
+        const float step = 0.5f;
+        var o = new ObjectInstance { Variant = v, X = 100.13f, Y = 30.17f + 0.13f * v, Z = 100.37f, Qy = MathF.Sin(0.4f), Qw = MathF.Cos(0.4f), Size = Structures.DungeonM };
+        var edits = new List<FeatureEdit>();
+        ObjectField.DungeonEditsOf(id, o, edits);
+        int x0 = (int)(edits.Min(e => e.MinX) / step) - 3, z0 = (int)(edits.Min(e => e.MinZ) / step) - 3;
+        int cells = 4 + (int)Math.Max(edits.Max(e => e.MaxX) / step - x0, edits.Max(e => e.MaxZ) / step - z0);
+        var rock = new NetsBuffers();
+        SurfaceNets.Edited(new Deep(), new EditArray { Items = edits.ToArray() }, new NetsChunk { X0 = x0, Z0 = z0, Cells = cells, StepM = step }, ref rock);
+        var inverse = new ObjectInstance { Qy = -o.Qy, Qw = o.Qw };
+        var pieces = Structures.DungeonLayout(ObjectMeshes.Key(id, 0, v)).Where(p => p.Shape != ObjectPart.DungeonPillar && p.Y < -2).ToList();
+        for (int t = 0; t < rock.Tris.Count; t += 3)
+            for (int k = 0; k < 4; k++)
+            {
+                float wx = 0, wy = 0, wz = 0;
+                for (int c = 0; c < 3; c++)
+                {
+                    int at = 6 * rock.Tris[t + c];
+                    float share = k == 3 ? 1 / 3f : c == k ? 0 : 0.5f;
+                    wx += share * rock.Verts[at]; wy += share * rock.Verts[at + 1]; wz += share * rock.Verts[at + 2];
+                }
+                ObjectField.Rotate(inverse, wx - o.X, wy - o.Y, wz - o.Z, out float x, out float y, out float z);
+                foreach (var p in pieces)
+                {
+                    bool room = p.Shape == ObjectPart.DungeonRoom, stairs = p.Shape == ObjectPart.DungeonStairs;
+                    float dx = x - p.X, dz = z - p.Z, lx = p.C * dx + p.S * dz, lz = -p.S * dx + p.C * dz;
+                    float half = room ? 5.2f : 1.2f, end = p.Shape == ObjectPart.DungeonCollapse ? -0.9f : room ? 5.2f : 0.5f * Structures.DungeonSizeM(p.Shape);
+                    float floor = p.Y + (stairs ? Structures.StairTop(lz) : 0), top = floor + (room ? Structures.KitRoomHeightM : Structures.PortalHeightM);
+                    bool inside = Math.Abs(lx) < half && lz > (room ? -end : -0.5f * Structures.DungeonSizeM(p.Shape)) && lz < end && y > floor && y < top;
+                    Assert.False(inside, $"{id} v{v}: cave rock at {lx:F2},{y - p.Y:F2},{lz:F2} inside kit shape {p.Shape}");
+                }
+            }
+    }
+
+    static void CeilingIsShut(int shape, int v, float half, float high)
+    {
+        const float grid = 0.1f;
+        var mesh = Structures.Build(shape, ObjectMeshes.Key("crypt", 0, v), 0);
+        float s = Structures.DungeonSizeM(shape), side = shape == ObjectPart.DungeonRoom ? half : 0.5f * s;
+        int nx = (int)(2 * half / grid), nz = (int)(2 * side / grid), open = 0;
+        var shut = new bool[nx * nz];
+        (float x, float y, float z) P(int i) => (s * mesh.Positions[3 * mesh.Indices[i]], s * mesh.Positions[3 * mesh.Indices[i] + 1], s * mesh.Positions[3 * mesh.Indices[i] + 2]);
+        for (int t = 0; t < mesh.Indices.Length; t += 3)
+        {
+            var (a, b, c) = (P(t), P(t + 1), P(t + 2));
+            float det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
+            if (Math.Abs(det) < 1e-9f || Math.Min(a.y, Math.Min(b.y, c.y)) < high - 0.6f) continue;
+            for (int k = 0; k < shut.Length; k++)
+            {
+                float x = (k % nx + 0.5f) * grid - half, z = (k / nx + 0.5f) * grid - side;
+                float q = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / det, r = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / det;
+                if (q >= 0 && r >= 0 && q + r <= 1 && a.y + q * (b.y - a.y) + r * (c.y - a.y) < high + 0.1f) shut[k] = true;
+            }
+        }
+        foreach (bool k in shut) if (!k) open++;
+        Assert.True(open <= 0.05f * shut.Length, $"kit shape {shape} v{v}: {open} of {shut.Length} ceiling samples show the rock behind");
     }
 }

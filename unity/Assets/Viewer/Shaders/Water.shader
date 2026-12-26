@@ -1007,10 +1007,9 @@ Shader "Stabby/Water"
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/Viewer/Shaders/CastBias.hlsl"
             #include "Assets/Viewer/Shaders/ShadowTexel.hlsl"
             #include "Assets/Viewer/Shaders/CastProbe.hlsl"
-
-            float3 _LightDirection;
 
             struct Varyings { float4 positionCS : SV_POSITION; float4 sheet : TEXCOORD0; float2 shade : TEXCOORD1; };
 
@@ -1022,7 +1021,7 @@ Shader "Stabby/Water"
                 float focal = _StabbyShadowPx.x, wd = 2 * i.chan.y;
                 float flowQ = DischargeResponse(i.curt.w);
                 float fade = ShadowTexelFade(wd, length(_StabbyShadowEye.xyz - wp));
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, _LightDirection, _LightDirection));
+                float4 cs = TransformWorldToHClip(CastBias(wp, 0, 1));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else

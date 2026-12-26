@@ -105,7 +105,7 @@ namespace Stabby.World
                     if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
-                    if (!seen[13] && def.Placement.SoilNeed > 0 && !WaterQuery.Grows(w, gx, gz, ground)) Fail(13, " roots where the water washes the ground");
+                    if (!seen[13] && !field.Rooted(o.Def, o.X, o.Z, ground)) Fail(13, " roots where the water washes the ground");
                     bool oasis = def.Placement.Oasis != null, cenote = def.Placement.PerCenote > 0 && field.CenoteFoot(o.X, o.Z, out cenoteFoot);
                     if (!seen[4] && !oasis)
                     {
@@ -725,14 +725,17 @@ namespace Stabby.World
             var placed = new Dictionary<ulong, (float X, float Z)>();
             var homes = new HashSet<ulong>();
             var jobOf = new Dictionary<ulong, int>();
+            string washed = null;
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
                     placed[o.Id] = (o.X, o.Z);
                     if (field.IsHouse(o.Def)) homes.Add(o.Id);
+                    if (washed == null && field.IsCrop(o.Def) && !field.Rooted(o.Def, o.X, o.Z, field.GroundAt(o.X, o.Z))) washed = $"crop {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} roots where the water washes the ground";
                     int job = field.JobOf(o.Def, o.Variant);
                     if (job != HouseholdJob.None) jobOf[o.Id] = job;
                 }
+            if (washed != null) e.Add(washed);
             string kin = ObjectField.HouseholdFault(field.Households(), plans.Length, w.Objects.Peoples.Count, placed, homes, jobOf);
             if (kin != null) e.Add("households: " + kin);
             string named = ObjectField.NameJobFault(field.Households(), w.Objects.Peoples, jobOf);
@@ -1067,24 +1070,26 @@ namespace Stabby.World
             return climb > 0 && climb >= links ? $"has house rows climbing {climb:P0} of their length, no less than the links between them ({links:P0})" : null;
         }
 
-        static string LaneStepFault(ObjectField field, TownPlan p)
+        public static string LaneStepFault(ObjectField field, TownPlan p)
         {
             var l = p.Lanes;
-            RoadSegment[] segs = null;
+            RoadSegment[] stairs = null;
             for (int k = 0; k + 3 < l.Length; k += 4)
             {
                 int pieces = ObjectField.LanePieces(l[k], l[k + 1], l[k + 2], l[k + 3]);
                 for (int i = 0; i < pieces; i++)
                 {
-                    float g = field.LaneClimb(l[k], l[k + 1], l[k + 2], l[k + 3], i, pieces);
-                    if (g <= ObjectField.LaneGrade) continue;
+                    bool steps = field.LaneStepped(p, k, i, pieces, out float g);
+                    if (!steps && p.LaneClass == null) continue;
                     float t = (i + 0.5f) / pieces, x = l[k] + (l[k + 2] - l[k]) * t, z = l[k + 1] + (l[k + 3] - l[k + 1]) * t;
-                    if (g > ObjectField.LaneStairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the lane stair grade";
-                    segs ??= field.Roads();
+                    if (steps && g > ObjectField.LaneStairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the lane stair grade";
+                    if (!steps && g > TownStreets.GradeCap(p.LaneClass[k / 4])) return $"has a {p.LaneClass[k / 4]} street at {x:F0},{z:F0} climbing {g:F2} as a ramp, past the street grade";
+                    stairs ??= Array.FindAll(field.Roads(), s => s.Kind == RoadSegment.Lane && s.Steps != 0);
                     bool stepped = false;
-                    foreach (var s in segs)
-                        if (s.Kind == RoadSegment.Lane && s.Steps != 0 && ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < 0.01f) { stepped = true; break; }
-                    if (!stepped) return $"has a lane at {x:F0},{z:F0} climbing {g:F2} without steps";
+                    foreach (var s in stairs)
+                        if (ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < 0.01f) { stepped = true; break; }
+                    if (steps && !stepped) return $"has a lane at {x:F0},{z:F0} climbing {g:F2} without steps";
+                    if (!steps && stepped) return $"has a {p.LaneClass[k / 4]} street at {x:F0},{z:F0} climbing {g:F2} on steps";
                 }
             }
             return null;
@@ -1699,9 +1704,11 @@ namespace Stabby.World
             var m = Structures.Build(shape, key, 0);
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
-            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, room = 0;
+            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, eave = 0, eaveRoom = 0, room = 0;
             var turned = new float[4][];
-            for (int c = 0; c < 4; c++) turned[c] = TowardCorner(tris, l, c);
+            var facing = new float[8][];
+            for (int c = 0; c < 4; c++) turned[c] = Toward(tris, l, (c & 1) == 0 ? -Half : Half, (c & 2) == 0 ? -Half : Half);
+            for (int k = 0; k < 8; k++) facing[k] = Toward(tris, l, SideX(k & 3), SideX(k & 3 ^ 2), k < 4 ? 0 : EaveFall);
             foreach (var r in l.Rooms)
             {
                 int over = 0, under = 0;
@@ -1725,27 +1732,40 @@ namespace Stabby.World
                     if (float.IsPositiveInfinity(Structures.SurfaceOver(turned[i & 3], side, y, Half * (sx * x + sz * z) - CornerInM * l.RoomUnit))) open++;
                 }
                 if (open > slit) (slit, slitRoom) = (open, room);
+                open = 0;
+                for (int i = 0; i < 4 * EaveRays; i++)
+                {
+                    int side = i & 3, low = i / 4 & 1;
+                    float sx = SideX(side), sz = SideX(side ^ 2), at = (i / 4 + 0.5f) / EaveRays, into = EaveInM * l.RoomUnit;
+                    float x = sx != 0 ? (sx < 0 ? r.X0 : r.X1) - sx * into : r.X0 + (r.X1 - r.X0) * at, z = sz != 0 ? (sz < 0 ? r.Z0 : r.Z1) - sz * into : r.Z0 + (r.Z1 - r.Z0) * at;
+                    float outward = sx * x + sz * z, top = Structures.SurfaceOver(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid);
+                    float y = low == 0 ? top - EaveUnderM * l.RoomUnit : r.Y1 + EaveUpM * l.RoomUnit + EaveFall * into;
+                    if (top >= r.Y1 && y < top && float.IsPositiveInfinity(Structures.SurfaceOver(facing[side + 4 * low], sx * z - sz * x, y + low * EaveFall * outward, outward))) open++;
+                }
+                if (open > eave) (eave, eaveRoom) = (open, room);
                 room++;
             }
             if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
             if (gap > 0) return $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points";
-            return slit > 0 ? $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points" : null;
+            if (slit > 0) return $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points";
+            return eave > 0 ? $"room {eaveRoom} is open under its eaves at {eave} of {4 * EaveRays} points" : null;
         }
 
-        static float[] TowardCorner(float[] tris, StructureLayout l, int corner)
+        static float SideX(int side) => side == 0 ? -1 : side == 1 ? 1 : 0;
+
+        static float[] Toward(float[] tris, StructureLayout l, float sx, float sz, float fall = 0)
         {
-            float sx = (corner & 1) == 0 ? -Half : Half, sz = (corner & 2) == 0 ? -Half : Half;
             var t = new float[tris.Length];
             for (int i = 0; i < t.Length; i += 3)
             {
                 Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i], tris[i + 2], out float x, out float z);
-                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1]);
+                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1] + fall * (sx * x + sz * z));
             }
             return t;
         }
 
-        const float FloorDropM = 0.1f, CornerInM = 0.4f, Half = 0.70710678f;
-        const int CornerRays = 40;
+        const float FloorDropM = 0.1f, CornerInM = 0.4f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
+        const int CornerRays = 40, EaveRays = 24;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
         {

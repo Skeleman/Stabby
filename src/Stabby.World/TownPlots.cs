@@ -307,8 +307,9 @@ namespace Stabby.World
                 };
                 while (plot.Depth >= least)
                 {
-                    bool fits = Clear(plot);
+                    bool fits = true;
                     for (int k = 0; k < made.Count && fits; k++) fits = !Overlap(made[k], plot, RowSlackM);
+                    fits = fits && Clear(plot);
                     if (fits) break;
                     plot.Depth = plot.Depth > least ? Math.Max(least, plot.Depth - NudgeM) : 0f;
                 }
@@ -476,8 +477,9 @@ namespace Stabby.World
                     while (plot.Depth + ProbeM <= deep[i])
                     {
                         plot.Depth += ProbeM;
-                        bool fits = Clear(plot);
+                        bool fits = true;
                         for (int k = 0; k < made.Count && fits; k++) fits = k == i || !Overlap(made[k], plot, RowSlackM);
+                        fits = fits && Clear(plot);
                         if (fits) continue;
                         plot.Depth -= ProbeM;
                         break;

@@ -54,7 +54,7 @@ half4 frag(Varyings i) : SV_Target
     float4 fade = _Fade;
     contactRoad = FadeCode(fade.y).yz;
     float dither = Bayer(i.positionCS.xy);
-    clip(fade.x - dither);
+    clip(TubeFade(fade.x, i.positionWS) - dither);
     float size = max(fade.w, 0.1);
     float3 wp = i.positionWS;
     bool imp = i.uv.w > 1.5;

@@ -17,6 +17,11 @@ namespace Stabby.World
         public float ReachedM2, FlatM2, LandM2, PlotM2, EasyM2;
     }
 
+    public sealed class StreetGround
+    {
+        internal float[] Heights;
+    }
+
     public sealed class TownStreetPlan
     {
         public const byte Out = 0, Land = 1, Wet = 2, River = 3, Cliff = 4, Ford = 5;
@@ -136,8 +141,8 @@ namespace Stabby.World
     public static partial class TownStreets
     {
         public const float CellM = 4f, FineM = 2f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
-        public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f;
-        public const int MaxSide = 320, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
+        public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f, SlantGrade = 0.9f * ObjectField.RoadGrade, EaseGrade = 0.98f * ObjectField.RoadGrade, SlantCos = 0.996194698f, SlantSin = 0.0871557427f, TackM = 60f;
+        public const int MaxSide = 320, SlantTurns = 15, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
         public static ulong Key(GeneratedWorld w, int town) => Rng.Mix(Rng.Stream(w.Config.Seed, "towns").NextU64() ^ ((ulong)(town + 1) * 0x9E3779B97F4A7C15UL));
 
@@ -150,17 +155,34 @@ namespace Stabby.World
         public static float BandM(int buildings) => (Math.Min(WantedSide(buildings), MaxSide) / 2 - 3f) * CellM;
 
         public static float GradeCap(StreetClass c) =>
-            c == StreetClass.Bridge ? float.PositiveInfinity : c == StreetClass.Stair ? ObjectField.LaneStairGrade : c == StreetClass.Lane ? ObjectField.TrailGrade : ObjectField.RoadGrade;
+            c == StreetClass.Bridge ? float.PositiveInfinity : c == StreetClass.Stair ? ObjectField.LaneStairGrade : MayStep(c) ? ObjectField.TrailGrade : ObjectField.RoadGrade;
+
+        public static bool MayStep(StreetClass c) => c == StreetClass.Cross || c == StreetClass.Lane || c == StreetClass.Stair;
 
         public static float WindowGrade(TerrainDetail detail, TownStreetPlan p, int first, int last, int i)
         {
-            int a = i, b = i + 1;
-            while (a > first && a > i - 2 && p.KindAt(a - 1) != TownStreetPlan.Ford) a--;
-            while (b < last && b < i + 3 && p.KindAt(b + 1) != TownStreetPlan.Ford) b++;
-            float len = 0f;
-            for (int k = a; k < b; k++) len += p.SegmentM(k);
-            float rise = Math.Abs(detail.Sample(p.Points[2 * b], p.Points[2 * b + 1]) - detail.Sample(p.Points[2 * a], p.Points[2 * a + 1]));
-            return len > 0f ? rise / len : 0f;
+            float half = 0.5f * p.SegmentM(i), back = Reached(p, i + 1, first, -1, half, out float ax, out float az), on = Reached(p, i, last, 1, half, out float bx, out float bz);
+            return back + on > 0f ? Math.Abs(detail.Sample(bx, bz) - detail.Sample(ax, az)) / (back + on) : 0f;
+        }
+
+        static float Reached(TownStreetPlan p, int v, int end, int way, float half, out float x, out float z)
+        {
+            float gone = -half;
+            while (true)
+            {
+                int to = v + way;
+                float len = p.SegmentM(Math.Min(v, to)), over = gone + len - ObjectField.BenchNodeM;
+                if (over < 0f && to != end && p.KindAt(to + way) != TownStreetPlan.Ford)
+                {
+                    gone += len;
+                    v = to;
+                    continue;
+                }
+                float t = over > 0f && len > 0f ? 1f - over / len : 1f;
+                x = p.Points[2 * v] + (p.Points[2 * to] - p.Points[2 * v]) * t;
+                z = p.Points[2 * v + 1] + (p.Points[2 * to + 1] - p.Points[2 * v + 1]) * t;
+                return gone + len * t;
+            }
         }
 
         public static TownSiteGround Reach(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] arrivals, float capM = ObjectField.PadCapM)
@@ -171,11 +193,11 @@ namespace Stabby.World
             return site.Measure();
         }
 
-        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null)
+        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null)
         {
             var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM);
             Fallbacks.Enter("towns/raster");
-            site.Raster(keeps);
+            site.Raster(keeps, ground);
             Fallbacks.Leave("towns/raster");
             Fallbacks.Enter("towns/streets");
             site.Mains(arrivals);
@@ -189,55 +211,6 @@ namespace Stabby.World
             return site.Finish();
         }
 
-        internal static float[] Arc(TownStreetPlan p, int a, int b)
-        {
-            var at = new float[b - a + 1];
-            for (int i = a; i < b; i++) at[i - a + 1] = at[i - a] + p.SegmentM(i);
-            return at;
-        }
-
-        internal static int SegmentAt(float[] at, float s)
-        {
-            int lo = 0, hi = at.Length - 2;
-            while (lo < hi)
-            {
-                int mid = (lo + hi + 1) / 2;
-                if (at[mid] <= s) lo = mid; else hi = mid - 1;
-            }
-            return lo;
-        }
-
-        internal static float[] Bed(TerrainDetail detail, TownStreetPlan p, int a, float[] at, out float step)
-        {
-            float len = at[at.Length - 1];
-            int n = Math.Max(1, (int)Math.Round(len / ObjectField.BenchNodeM));
-            step = len / n;
-            var raw = new float[n + 1];
-            for (int k = 0; k <= n; k++)
-            {
-                float s = k == n ? len : k * step;
-                int i = SegmentAt(at, s), v = a + i;
-                float span = at[i + 1] - at[i], f = span > 0f ? Math.Max(0f, Math.Min(1f, (s - at[i]) / span)) : 0f;
-                raw[k] = detail.Sample(p.Points[2 * v] + (p.Points[2 * v + 2] - p.Points[2 * v]) * f, p.Points[2 * v + 1] + (p.Points[2 * v + 3] - p.Points[2 * v + 1]) * f);
-            }
-            return raw;
-        }
-
-        internal static int Slot(float[] at, int i, float step, int n) => step > 0f ? Math.Min(n - 1, (int)((at[i] + at[i + 1]) * 0.5f / step)) : 0;
-
-        internal static bool Fit(float[] raw, bool[] want, float[] top, bool[] bad, bool trail, float step)
-        {
-            float rise = (trail ? ObjectField.TrailGrade : ObjectField.RoadGrade) * step, cap = trail ? ObjectField.TrailBenchCapM : ObjectField.RoadBenchCapM;
-            ObjectField.Profile(raw, want, top, trail ? ObjectField.TrailBenchSmooth : ObjectField.RoadBenchSmooth, rise);
-            bool any = false;
-            for (int k = 0; k < want.Length; k++)
-            {
-                bad[k] = want[k] && (Math.Abs(top[k + 1] - top[k]) > rise * 1.0001f + 1e-4f || Math.Abs(top[k] - raw[k]) > cap || Math.Abs(top[k + 1] - raw[k + 1]) > cap);
-                any |= bad[k];
-            }
-            return any;
-        }
-
         static void Classify(TownStreetPlan p, TerrainDetail detail)
         {
             p.Role = new StreetClass[p.Streets];
@@ -247,22 +220,23 @@ namespace Stabby.World
                 if (b < a) continue;
                 p.Role[s] = p.SegClass[a];
                 if (b == a) continue;
-                float[] at = Arc(p, a, b), raw = Bed(detail, p, a, at, out float step), top = new float[raw.Length];
-                int n = raw.Length - 1;
-                bool[] road = new bool[n], lane = new bool[n], bridge = new bool[n], bad = new bool[n];
-                for (int i = a; i < b; i++)
-                    if (p.KindAt(i) == TownStreetPlan.Ford || p.KindAt(i + 1) == TownStreetPlan.Ford) bridge[Slot(at, i - a, step, n)] = true;
-                for (int k = 0; k < n; k++) road[k] = !bridge[k];
-                while (Fit(raw, road, top, bad, false, step))
-                    for (int k = 0; k < n; k++) road[k] &= !bad[k];
-                for (int k = 0; k < n; k++) lane[k] = !bridge[k] && !road[k];
-                while (Fit(raw, lane, top, bad, true, step))
-                    for (int k = 0; k < n; k++) lane[k] &= !bad[k];
+                bool Bridged(int i) => p.KindAt(i) == TownStreetPlan.Ford || p.KindAt(i + 1) == TownStreetPlan.Ford;
+                var grade = new float[b - a];
+                for (int i = a; i < b; i++) grade[i - a] = Bridged(i) ? 0f : WindowGrade(detail, p, a, b, i);
                 for (int i = a; i < b; i++)
                 {
-                    int k = Slot(at, i - a, step, n);
-                    if (bridge[k]) p.SegClass[i] = StreetClass.Bridge;
-                    else if (!road[k]) p.SegClass[i] = lane[k] ? StreetClass.Lane : StreetClass.Stair;
+                    if (Bridged(i)) { p.SegClass[i] = StreetClass.Bridge; continue; }
+                    float most = grade[i - a];
+                    for (int way = -1; way < 2; way += 2)
+                    {
+                        float gone = 0f;
+                        for (int k = i + way; k >= a && k < b && gone < ObjectField.BenchNodeM && !Bridged(k); k += way)
+                        {
+                            most = Math.Max(most, grade[k - a]);
+                            gone += p.SegmentM(k);
+                        }
+                    }
+                    if (most > GradeCap(p.SegClass[i])) p.SegClass[i] = most > GradeCap(StreetClass.Lane) ? StreetClass.Stair : StreetClass.Lane;
                 }
                 p.SegClass[b] = p.SegClass[b - 1];
             }
@@ -407,7 +381,8 @@ namespace Stabby.World
             readonly float cx, cz, ox, oz, wanted, nominal, capM, seatM;
             readonly int side, n, fs;
             readonly int[] ring = new int[8];
-            readonly float[] height, fine, span, gx, gz, cost, ma, mb, mc, t, tx, tz, t0, d, ddx, ddz, e, ex, ez;
+            float[] fine;
+            readonly float[] height, span, gx, gz, cost, ma, mb, mc, t, tx, tz, t0, d, ddx, ddz, e, ex, ez;
             readonly byte[] kind, plot;
             readonly bool[] pass, build, extent, mask, seen, inq, cut, dropped;
             readonly short[] quarter, block;
@@ -444,7 +419,7 @@ namespace Stabby.World
                 ox = x - side / 2 * CellM; oz = z - side / 2 * CellM;
                 for (int k = 0; k < 8; k++) ring[k] = Grid.DY[k] * side + Grid.DX[k];
                 fs = 2 * side + 1;
-                fine = new float[fs * fs]; bytes += 4L * fs * fs;
+                bytes += 4L * fs * fs;
                 span = Floats(Inf);
                 height = Floats(0f); gx = Floats(0f); gz = Floats(0f); cost = Floats(Inf);
                 ma = Floats(1f); mb = Floats(0f); mc = Floats(1f);
@@ -611,16 +586,18 @@ namespace Stabby.World
                 return !any ? TownStreetPlan.Land : ford ? TownStreetPlan.Ford : TownStreetPlan.River;
             }
 
-            public void Raster(float[] keeps = null)
+            public void Raster(float[] keeps = null, StreetGround ground = null)
             {
                 float cm = w.Config.CellMeters, worldM = w.Config.Size * cm, half = side / 2 * CellM, rim = (side / 2 - 1.5f) * CellM, far = half + CellM;
-                for (int l = 0; l < fs; l++)
+                fine = ground?.Heights ?? new float[fs * fs];
+                for (int l = 0; l < fs && ground?.Heights == null; l++)
                     for (int k = 0; k < fs; k++)
                     {
                         float x = ox + k * FineM, z = oz + l * FineM, dx = x - cx, dz = z - cz;
                         bool inside = dx * dx + dz * dz <= far * far && x >= cm && z >= cm && x <= worldM - cm && z <= worldM - cm;
                         fine[l * fs + k] = inside ? detail.Sample(x, z) : float.NaN;
                     }
+                if (ground != null) ground.Heights = fine;
                 for (int c = 0; c < n; c++)
                 {
                     float x = Px(c), z = Pz(c), dx = x - cx, dz = z - cz;
@@ -763,6 +740,7 @@ namespace Stabby.World
 
             void Relax(float[] f, float[] fx, float[] fz, bool[] open, bool unit, float bound, List<int> log)
             {
+                float least = unit ? 0.999f * CellM : 0f;
                 while (heap.Count > 0)
                 {
                     int c = heap.Pop(out float key);
@@ -770,7 +748,7 @@ namespace Stabby.World
                     for (int k = 0; k < 8; k++)
                     {
                         int nb = c + ring[k];
-                        if (!open[nb]) continue;
+                        if (!open[nb] || least + Math.Min(f[c], Math.Min(f[nb + ring[(k + 3) & 7]], f[nb + ring[(k + 5) & 7]])) >= f[nb]) continue;
                         float tn = Update(f, open, unit, nb, (k + 4) & 7, out float ux, out float uz);
                         if (!(tn < f[nb] - Eps)) continue;
                         if (log != null && float.IsPositiveInfinity(f[nb])) log.Add(nb);
@@ -933,12 +911,41 @@ namespace Stabby.World
                 return joined >= 0;
             }
 
+            float Climb(float x, float z, float hx, float hz) => Math.Abs(Fine(x + hx * ObjectField.BenchNodeM, z + hz * ObjectField.BenchNodeM) - Fine(x, z)) / ObjectField.BenchNodeM;
+
+            void Slant(float[] f, float[] fx, float[] fz, bool[] open, float x, float z, float cur, ref float hx, ref float hz, ref int tack, ref float leg)
+            {
+                const float Reach = ObjectField.BenchNodeM;
+                bool easy = !(Climb(x, z, hx, hz) > SlantGrade);
+                float gx = Fine(x + Reach, z) - Fine(x - Reach, z), gz = Fine(x, z + Reach) - Fine(x, z - Reach), g = (float)Math.Sqrt(gx * gx + gz * gz);
+                float up = gx * hx + gz * hz < 0f ? -1f : 1f, ux = up * gx / g, uz = up * gz / g, lean = ux * hz - uz * hx;
+                if (!(g > 0f) || easy && (tack == 0 || lean * tack >= 0f || leg >= TackM)) { tack = 0; leg = 0f; return; }
+                int first = tack != 0 ? tack : lean < 0f ? -1 : 1;
+                float cos = 1f, sin = 0f;
+                for (int k = 0; k < 2 * SlantTurns; k++)
+                {
+                    int way = k < SlantTurns ? first : -first;
+                    if (k == SlantTurns) { cos = 1f; sin = 0f; }
+                    float turned = cos * SlantCos - sin * SlantSin;
+                    sin = sin * SlantCos + cos * SlantSin; cos = turned;
+                    float kx = ux * cos - uz * sin * way, kz = ux * sin * way + uz * cos;
+                    if (!(Climb(x, z, kx, kz) <= SlantGrade) || !Clear(x, z, x + kx * Reach, z + kz * Reach)) continue;
+                    if (!(Extend(f, fx, fz, open, false, x + kx * StepM, z + kz * StepM) < cur)) continue;
+                    leg = way == tack ? leg + StepM : StepM;
+                    hx = kx; hz = kz; tack = way;
+                    return;
+                }
+                tack = 0; leg = 0f;
+            }
+
             int Trace(float[] f, float[] fx, float[] fz, bool[] open, bool unit, float x, float z, int own, float snap, float goalX, float goalZ, out int joined)
             {
                 joined = -1;
                 path.Clear(); path.Add(x); path.Add(z);
                 float cur = Extend(f, fx, fz, open, unit, x, z);
                 bool goal = !float.IsNaN(goalX);
+                int tack = 0;
+                float leg = 0f;
                 for (int step = 0; step < MaxSteps; step++)
                 {
                     if (goal && (goalX - x) * (goalX - x) + (goalZ - z) * (goalZ - z) <= 2.25f * CellM * CellM && Clear(x, z, goalX, goalZ))
@@ -951,6 +958,7 @@ namespace Stabby.World
                     if (Heading(f, fx, fz, open, x, z, out float hx, out float hz))
                     {
                         if (Heading(f, fx, fz, open, x + hx * StepM * 0.5f, z + hz * StepM * 0.5f, out float kx, out float kz)) { hx = kx; hz = kz; }
+                        if (!unit) Slant(f, fx, fz, open, x, z, cur, ref hx, ref hz, ref tack, ref leg);
                         float nx = x + hx * StepM, nz = z + hz * StepM;
                         int c = CellAt(nx, nz);
                         if (c >= 0 && open[c])
@@ -1177,21 +1185,45 @@ namespace Stabby.World
                 Mark(cb, bm);
             }
 
+            float Rise(List<float> p, int a, int b)
+            {
+                float len = 0f;
+                for (int k = a; k < b; k++)
+                {
+                    float dx = p[2 * k + 2] - p[2 * k], dz = p[2 * k + 3] - p[2 * k + 1];
+                    len += (float)Math.Sqrt(dx * dx + dz * dz);
+                }
+                return len > 0f ? Math.Abs(Fine(p[2 * b], p[2 * b + 1]) - Fine(p[2 * a], p[2 * a + 1])) / len : 0f;
+            }
+
             void Ease(List<float> p)
             {
                 int m = p.Count / 2, reach = (int)(ObjectField.BenchNodeM / StepM);
+                var span = new int[m];
                 for (int round = 0; round < ObjectField.RoadBenchSmooth; round++)
                 {
                     split.Clear(); split.AddRange(p);
-                    for (int i = 1; i < m - 1; i++)
+                    for (int i = 0; i < m; i++) span[i] = Math.Min(reach, Math.Min(i, m - 1 - i));
+                    for (bool more = true; more;)
                     {
-                        int r = Math.Min(reach, Math.Min(i, m - 1 - i));
-                        float x = 0f, z = 0f;
-                        for (int k = i - r; k <= i + r; k++) { x += split[2 * k]; z += split[2 * k + 1]; }
-                        x /= 2 * r + 1; z /= 2 * r + 1;
-                        int c = CellAt(x, z);
-                        if (c < 0 || !pass[c]) continue;
-                        p[2 * i] = x; p[2 * i + 1] = z;
+                        more = false;
+                        for (int i = 1; i < m - 1; i++)
+                        {
+                            int r = span[i];
+                            float x = 0f, z = 0f;
+                            for (int k = i - r; k <= i + r; k++) { x += split[2 * k]; z += split[2 * k + 1]; }
+                            x /= 2 * r + 1; z /= 2 * r + 1;
+                            int c = CellAt(x, z);
+                            if (c < 0 || !pass[c]) { x = split[2 * i]; z = split[2 * i + 1]; }
+                            p[2 * i] = x; p[2 * i + 1] = z;
+                        }
+                        for (int i = 0; i < m; i++)
+                        {
+                            int a = Math.Max(0, i - reach), b = Math.Min(m - 1, i + reach);
+                            if (!(Rise(p, a, b) > Math.Max(EaseGrade, Rise(split, a, b)))) continue;
+                            for (int k = a; k <= b; k++)
+                                if (span[k] > 0) { span[k]--; more = true; }
+                        }
                     }
                 }
             }

@@ -44,9 +44,11 @@ namespace Stabby.World
 
         public void SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t)
         {
-            var index = new StreetIndex(p);
+            var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p), out _));
             var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
-            var pads = new List<FeatureEdit>();
+            var all = new List<FeatureEdit>();
+            Roads();
+            Keeps();
             float clear = Math.Max(RoadHalfM, 0.5f * t.LaneWidthM) + PadRoadM;
             int style = StyleAt(p.X, p.Z);
             plots.Buildings.Clear();
@@ -54,6 +56,7 @@ namespace Stabby.World
             for (int b = 0; b < plots.Blocks.Length; b++)
             {
                 var block = plots.Blocks[b];
+                var pads = new List<FeatureEdit>();
                 var host = new StreetHost(p, index, t);
                 var order = new List<int>();
                 for (int i = block.First; i < block.First + block.Count; i++)
@@ -67,7 +70,6 @@ namespace Stabby.World
                 var seated = new List<int>();
                 var failed = new List<int>();
                 FeatureEdit[] stand;
-                int first = pads.Count;
                 for (int next = 0; ;)
                 {
                     for (; next < order.Count && (seated.Count < block.Lots || plots.Plots[order[next]].Landmark); next++)
@@ -91,7 +93,7 @@ namespace Stabby.World
                         }
                         continue;
                     }
-                    pads.RemoveRange(first, pads.Count - first);
+                    pads.Clear();
                     failed.Clear();
                     foreach (int i in seated)
                     {
@@ -128,6 +130,7 @@ namespace Stabby.World
                     if (q.Pad < 0) continue;
                     plots.Padded++;
                     var pad = pads[q.Pad];
+                    q.Pad += all.Count;
                     float moved = 0f;
                     for (int k = 0; k < 12; k++)
                     {
@@ -138,11 +141,12 @@ namespace Stabby.World
                     if (pad.PadCuts != 0 || pad.PadFills != 0) plots.Walled++;
                     else if (moved > EdgeRule.TinyM) plots.Levelled++;
                 }
+                all.AddRange(pads);
             }
-            plots.Pads = pads.ToArray();
+            plots.Pads = all.ToArray();
         }
 
-        public static TownPlan StreetTown(TownStreetPlan p, ObjectLibrary lib, int town, int landmark)
+        public static TownPlan StreetTown(TownStreetPlan p, TerrainDetail detail, ObjectLibrary lib, int town, int landmark)
         {
             var t = lib.Towns[town];
             var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, PlazaM = 0.5f * t.LaneWidthM, Fronted = true, Edge = new float[TownPlan.Rays] };
@@ -153,19 +157,36 @@ namespace Stabby.World
                     int c = p.CellAt(x, z);
                     if (c >= 0 && p.Extent[c]) plan.Edge[k] = d;
                 }
+            plan.Radius = plan.WallM = StreetRadius(p);
+            plan.Lanes = JoinedLanes(p, plan.Radius, out var classes);
+            plan.LaneClass = classes;
+            PaveOver(detail, plan);
+            return plan;
+        }
+
+        static float StreetRadius(TownStreetPlan p)
+        {
+            float radius = 0f;
             for (int c = 0; c < p.Extent.Length; c++)
             {
                 if (!p.Extent[c]) continue;
                 float dx = p.OriginX + (c % p.Side + 0.5f) * p.CellM - p.X, dz = p.OriginZ + (c / p.Side + 0.5f) * p.CellM - p.Z;
-                plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt(dx * dx + dz * dz) + p.CellM);
+                radius = Math.Max(radius, (float)Math.Sqrt(dx * dx + dz * dz) + p.CellM);
             }
-            plan.WallM = plan.Radius;
-            plan.Lanes = JoinedLanes(p, plan.Radius);
-            return plan;
+            return radius;
         }
 
-        static float[] JoinedLanes(TownStreetPlan p, float radiusM)
+        const float StreetBendM = Stabby.World.StreetKit.SlackM;
+
+        static float[] JoinedLanes(TownStreetPlan p, float radiusM, out StreetClass[] classes)
         {
+            var kinds = new List<StreetClass>();
+            var uses = new Dictionary<(float, float), int>();
+            for (int i = 0; i < p.Points.Length; i += 2)
+            {
+                uses.TryGetValue((p.Points[i], p.Points[i + 1]), out int n);
+                uses[(p.Points[i], p.Points[i + 1])] = n + 1;
+            }
             var lanes = new List<float>();
             var reached = new HashSet<(float x, float z)> { (p.X, p.Z) };
             var left = new List<(int a, int b)>();
@@ -181,7 +202,25 @@ namespace Stabby.World
             void Piece(int a, int b)
             {
                 lanes.Add(p.Points[2 * a]); lanes.Add(p.Points[2 * a + 1]); lanes.Add(p.Points[2 * b]); lanes.Add(p.Points[2 * b + 1]);
+                kinds.Add(p.SegClass[Math.Min(a, b)]);
                 reached.Add((p.Points[2 * a], p.Points[2 * a + 1])); reached.Add((p.Points[2 * b], p.Points[2 * b + 1]));
+            }
+            bool Joins(int i) => uses[(p.Points[2 * i], p.Points[2 * i + 1])] > 1;
+            bool Straight(int a, int b)
+            {
+                for (int i = Math.Min(a, b) + 1; i < Math.Max(a, b); i++)
+                    if (Joins(i) || p.SegClass[i] != p.SegClass[i - 1] || TownStreets.MayStep(p.SegClass[i]) && (Joins(i - 1) || Joins(i + 1))
+                        || PointSegment2(p.Points[2 * i], p.Points[2 * i + 1], p.Points[2 * a], p.Points[2 * a + 1], p.Points[2 * b], p.Points[2 * b + 1]) > StreetBendM * StreetBendM) return false;
+                return true;
+            }
+            void Run(int from, int to)
+            {
+                for (int a = from, way = Math.Sign(to - from), b; a != to; a = b)
+                {
+                    b = a + way;
+                    while (b != to && Straight(a, b + way)) b += way;
+                    Piece(a, b);
+                }
             }
             for (bool all = false; left.Count > 0;)
             {
@@ -192,13 +231,25 @@ namespace Stabby.World
                     while (at <= s.b && !reached.Contains((p.Points[2 * at], p.Points[2 * at + 1]))) at++;
                     if (at > s.b && !all) return false;
                     if (at > s.b) at = s.a;
-                    for (int i = at; i < s.b; i++) Piece(i, i + 1);
-                    for (int i = at; i > s.a; i--) Piece(i, i - 1);
+                    Run(at, s.b);
+                    Run(at, s.a);
                     return true;
                 });
                 all = left.Count == had;
             }
+            classes = kinds.ToArray();
             return lanes.ToArray();
+        }
+
+        static void PaveOver(TerrainDetail detail, TownPlan plan)
+        {
+            var l = plan.Lanes;
+            var mains = new Dictionary<(float, float), StreetClass>();
+            for (int k = 0; k < l.Length; k += 2)
+                if (!TownStreets.MayStep(plan.LaneClass[k / 4])) mains[(l[k], l[k + 1])] = plan.LaneClass[k / 4];
+            for (int k = 0; k < l.Length; k += 4)
+                if (plan.LaneClass[k / 4] == StreetClass.Cross && (mains.TryGetValue((l[k], l[k + 1]), out var main) || mains.TryGetValue((l[k + 2], l[k + 3]), out main))
+                    && StreetClimb(detail, plan, k, 0.5f) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
         }
 
         public float[] StreetKeeps(TownDef t)
@@ -208,11 +259,12 @@ namespace Stabby.World
             return o.ToArray();
         }
 
-        public void Settle(TownPlan plan, TownPlotPlan plots)
+        public void Settle(TownStreetPlan p, TownPlan plan, TownPlotPlan plots)
         {
             plan.Members.AddRange(plots.Buildings);
             plan.Plots = new FeatureEdit[plots.Pads.Length / 2];
             for (int k = 0; k < plan.Plots.Length; k++) plan.Plots[k] = plots.Pads[2 * k];
+            LayGrounds(p, plan, plots);
             plan.People = TownPeople(plan.Landmark, plan.X, plan.Z);
             SiteQuality(plan.X, plan.Z, 0, out plan.Resource, out plan.MineX, out plan.MineZ);
             RankPeoples(new List<TownPlan> { plan });

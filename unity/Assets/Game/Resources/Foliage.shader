@@ -225,10 +225,9 @@ Shader "Stabby/Foliage"
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/Viewer/Shaders/CastBias.hlsl"
 
             #include "Assets/Viewer/Shaders/CastProbe.hlsl"
-
-            float3 _LightDirection;
 
             struct Varyings
             {
@@ -253,7 +252,7 @@ Shader "Stabby/Foliage"
                     wp = TransformObjectToWorld(FoliageThin(i));
                     wn = TransformObjectToWorldNormal(i.normalOS);
                 }
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
+                float4 cs = TransformWorldToHClip(CastBias(wp, wn, 1));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else

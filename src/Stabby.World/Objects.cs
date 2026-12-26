@@ -399,6 +399,8 @@ namespace Stabby.World
 
         int Cell(float m) => Math.Min(n - 1, (int)(m / cm + 0.5f));
 
+        public bool Rooted(int def, float x, float z, float ground) => !grows[def] || WaterQuery.Grows(w, Cell(x), Cell(z), ground);
+
         public static float GroundAt(TerrainDetail d, float cellMeters, float x, float z) => d.HeightAt(x / cellMeters, z / cellMeters);
 
         public bool OnPlot(float x, float z, out float top)
@@ -1087,7 +1089,7 @@ namespace Stabby.World
             float hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
             if (!Clear(gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
-            if (grows[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;
+            if (!Rooted(d, x, z, y)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);

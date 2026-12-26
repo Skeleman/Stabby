@@ -259,12 +259,17 @@ namespace Stabby.World
             var used = buildUsed ??= new List<StructurePiece>();
             var starts = buildStarts ??= new List<int>();
             b.P.Clear(); b.I.Clear(); tones.Clear(); used.Clear(); starts.Clear();
-            var all = Layout(shape, key, trim).Pieces;
-            foreach (var p in all)
+            var layout = Layout(shape, key, trim);
+            var all = layout.Pieces;
+            bool walled = layout.Roof.Valid || layout.Rooms.Count > 0 || ObjectPart.IsWalled(shape);
+            for (int at = 0; at < all.Count; at++)
             {
+                var p = all[at];
                 if (tier < p.Lo || tier > p.Hi) continue;
                 used.Add(p);
                 starts.Add(b.P.Count / 3);
+                bool shell = walled;
+                foreach (var (start, end, _) in layout.Inside) shell &= at < start || at >= end;
                 var tr = ToneRng(p.Key);
                 float tv = tr.Range(-1f, 1f) * (1 - p.Calm), th = tr.Range(-1f, 1f) * (1 - p.Calm), tl = tr.NextFloat();
                 int before = b.P.Count / 3;
@@ -285,7 +290,7 @@ namespace Stabby.World
                 }
                 else if (cut)
                 {
-                    u = Block(p.Key, p.Q < StoneSquare, (shape == ObjectPart.Wall || shape == ObjectPart.TownWall) && tier > 0, out idx, tier > 0 ? 0 : Math.Max(0, Math.Min(1, (Unworn - p.Q) / WornSpan)), 0.5f * p.Sx, 0.5f * p.Sy, 0.5f * p.Sz);
+                    u = Block(p.Key, p.Q < StoneSquare, (shape == ObjectPart.Wall || shape == ObjectPart.TownWall) && tier > 0, out idx, tier > 0 ? 0 : Math.Max(0, Math.Min(1, (Unworn - p.Q) / WornSpan)), 0.5f * p.Sx, 0.5f * p.Sy, 0.5f * p.Sz, p.Arris > 0 ? p.Arris * p.Unit : float.MaxValue);
                 }
                 else
                 {
@@ -318,7 +323,8 @@ namespace Stabby.World
                     foreach (int i in idx) b.I.Add(first + i);
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
-                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
+                int side = shell ? -1 : 1;
+                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
@@ -501,7 +507,7 @@ namespace Stabby.World
         static readonly float[] OccRadii = { 0.3f, 0.75f };
         static readonly float[] OccTable = OccBake();
 
-        static float[] Block(ulong key, bool slab, bool plain, out int[] idx, float wear = 0, float hx = 1, float hy = 1, float hz = 1)
+        static float[] Block(ulong key, bool slab, bool plain, out int[] idx, float wear = 0, float hx = 1, float hy = 1, float hz = 1, float most = float.MaxValue)
         {
             var rng = new Rng(Rng.Mix(key ^ 0x2C1B3C6D4E5F6071UL));
             var polys = blockPolys ??= new List<float[]>();
@@ -524,8 +530,8 @@ namespace Stabby.World
                 if (slab && f == 2) continue;
                 var n = new float[3];
                 int ax = f >> 1;
-                float tilt = slab ? 0.05f : ax == 2 ? FaceTilt : 0.12f;
-                for (int k = 0; k < 3; k++) n[k] = k == ax ? ((f & 1) == 0 ? 1 : -1) : k == 2 && !slab ? rng.Range(-FaceTilt, FaceTilt) : rng.Range(-tilt, tilt);
+                float tilt = slab ? 0.05f : ax == 2 ? FaceTilt : 0.12f, lean = 0.25f * most / (ax == 0 ? hx : ax == 1 ? hy : hz);
+                for (int k = 0; k < 3; k++) n[k] = k == ax ? ((f & 1) == 0 ? 1 : -1) : k == 2 && !slab ? rng.Range(-FaceTilt, FaceTilt) * Math.Min(1, lean / FaceTilt) : rng.Range(-tilt, tilt) * Math.Min(1, lean / tilt);
                 float len = (float)Math.Sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
                 n[0] /= len; n[1] /= len; n[2] /= len;
                 Clip(polys, n[0], n[1], n[2], Math.Abs(n[ax]) - Math.Abs(n[(ax + 1) % 3]) - Math.Abs(n[(ax + 2) % 3]));
@@ -537,9 +543,10 @@ namespace Stabby.World
                 float len = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
                 if (len < 1e-3f) continue;
                 nx /= len; ny /= len; nz /= len;
-                Clip(polys, nx, ny, nz, (Math.Abs(nx) + Math.Abs(ny) + Math.Abs(nz)) * rng.Range(slab ? 0.92f : 0.84f, 0.97f));
+                float far = Math.Abs(nx) + Math.Abs(ny) + Math.Abs(nz), keep = far * rng.Range(slab ? 0.92f : 0.84f, 0.97f);
+                Clip(polys, nx, ny, nz, Math.Max(keep, far - most * Math.Min(Math.Abs(nx) / hx, Math.Abs(ny) / hy)));
             }
-            if (wear > 0 && !plain) Wear(polys, key, wear, hx, hy, hz);
+            if (wear > 0 && !plain) Wear(polys, key, wear, hx, hy, hz, most);
             var pos = blockPos ??= new List<float>();
             var ind = blockInd ??= new List<int>();
             pos.Clear(); ind.Clear();
@@ -553,7 +560,7 @@ namespace Stabby.World
             return pos.ToArray();
         }
 
-        static void Wear(List<float[]> polys, ulong key, float wear, float hx, float hy, float hz)
+        static void Wear(List<float[]> polys, ulong key, float wear, float hx, float hy, float hz, float most)
         {
             var rng = new Rng(Rng.Mix(key ^ 0x5BE0CD19137E2179UL));
             float[] h = { hx, hy, hz };
@@ -570,7 +577,7 @@ namespace Stabby.World
                     float ca = t == 0 ? RoundCos : RoundSin, cb = t == 0 ? RoundSin : RoundCos;
                     ca *= rng.Range(0.85f, 1.15f); cb *= rng.Range(0.85f, 1.15f);
                     float rr = r * rng.Range(0.7f, 1.25f);
-                    n[a] = sa * ca; n[b] = sb * cb; n[c] = rng.Range(-RoundSkew, RoundSkew);
+                    n[a] = sa * ca; n[b] = sb * cb; n[c] = rng.Range(-RoundSkew, RoundSkew) * Math.Min(1, 0.25f * most / (RoundSkew * h[c]));
                     Cut(polys, n, h, ca * (h[a] - rr) + cb * (h[b] - rr) + rr * (float)Math.Sqrt(ca * ca + cb * cb));
                 }
             }
