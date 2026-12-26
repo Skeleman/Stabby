@@ -369,11 +369,11 @@ float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp
     float rim = 0.35 + 0.9 * salt + 0.35 * big.x + 0.12 * f1 * a.x;
     float band = smoothstep(rim, 0.4 * rim, above);
     float ledge = smoothstep(0.55, 0.9, n.y) * smoothstep(0.1, 0.55, big.x + 0.4 * f1 * a.x);
-    float crust = salt * saturate(band + 0.7 * ledge) * smoothstep(-0.35, 0.25, f1 * a.x + 0.6 * f3 * b.x);
+    float crust = salt * saturate(band + 0.7 * ledge) * saturate(0.55 + 0.45 * f1 * a.x + 0.25 * f3 * b.x);
     float3 g = crust * (0.08 * f1 * a.yzw + 0.05 * f3 * b.yzw);
     g -= n * dot(g, n);
     n = normalize(n - g);
-    albedo = lerp(albedo, float3(0.66, 0.65, 0.61) * (0.9 + 0.12 * f3 * b.x), 0.75 * crust);
+    albedo = lerp(albedo, lerp(dot(albedo, Luma).xxx, float3(0.66, 0.65, 0.61), 0.25), 0.75 * crust);
     tmRough = lerp(tmRough, LookRough() + _StabbyLook.w, crust);
     float sun = saturate(dot(n, NoonSun));
     float bleach = dust * (0.25 + 0.2 * sun) * (1 - crust);
