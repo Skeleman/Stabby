@@ -84,9 +84,8 @@ Shader "Stabby/Object"
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/Viewer/Shaders/CastBias.hlsl"
             #include "Assets/Viewer/Shaders/CastProbe.hlsl"
-
-            float3 _LightDirection;
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; UNITY_VERTEX_INPUT_INSTANCE_ID };
             struct Varyings { float4 positionCS : SV_POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
@@ -98,7 +97,7 @@ Shader "Stabby/Object"
                 UNITY_TRANSFER_INSTANCE_ID(i, o);
                 float3 wp = TransformObjectToWorld(i.positionOS.xyz);
                 float3 wn = TransformObjectToWorldNormal(i.normalOS);
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn * _ShadowNormal, _LightDirection) - _LightDirection * _ShadowBias.x * (1 - _ShadowDepth));
+                float4 cs = TransformWorldToHClip(CastBias(wp, wn * _ShadowNormal, _ShadowDepth));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else
