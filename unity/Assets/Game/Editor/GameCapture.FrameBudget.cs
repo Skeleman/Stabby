@@ -23,7 +23,7 @@ namespace Stabby.Game.Editor
         static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "lookup", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
         static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
-        static readonly string[] AskedLayers = { "priming" };
+        static readonly string[] AskedLayers = { "priming", "once" };
         static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
         static int budgetCastProbe;
 
@@ -305,18 +305,26 @@ namespace Stabby.Game.Editor
         static System.Collections.IEnumerator GpuRow(Camera cam, string layer, string[] into)
         {
             var ms = new List<(string name, double ms, int n)>();
-            var sum = new double[2, 2];
+            var sum = new double[GpuRowPasses.Length, 2];
             foreach (bool off in new[] { false, true, true, false })
             {
                 BudgetLayer(cam, layer, off);
                 for (var w = GpuMarkers(cam, 24, ms); w.MoveNext();) yield return w.Current;
-                for (int p = 0; p < 2; p++) sum[p, off ? 1 : 0] += 0.5 * ms.Find(m => m.name == GpuRowPasses[p]).ms;
+                for (int p = 0; p < GpuRowPasses.Length; p++) sum[p, off ? 1 : 0] += 0.5 * ms.Find(m => m.name == GpuRowPasses[p]).ms;
             }
             BudgetLayer(cam, layer, false);
-            into[0] = $", gpu saves {sum[0, 0] + sum[1, 0] - sum[0, 1] - sum[1, 1]:F3}: opaque on {sum[0, 0]:F3} off {sum[0, 1]:F3}, prepass on {sum[1, 0]:F3} off {sum[1, 1]:F3}";
+            double saves = 0;
+            var rows = new List<string>();
+            for (int p = 0; p < GpuRowPasses.Length; p++)
+            {
+                if (p < GpuRowPasses.Length - 1) saves += sum[p, 0] - sum[p, 1];
+                if (sum[p, 0] + sum[p, 1] > 0) rows.Add($"{GpuRowNames[p]} on {sum[p, 0]:F3} off {sum[p, 1]:F3}");
+            }
+            into[0] = $", gpu saves {saves:F3}: {string.Join(", ", rows)}";
         }
 
-        static readonly string[] GpuRowPasses = { "DrawOpaqueObjects", "DepthPrepass" };
+        static readonly string[] GpuRowPasses = { "DrawOpaqueObjects", "DepthPrepass", GroundOnce.TargetPass, GroundOnce.ShadePass, "UniversalRenderPipeline.RenderSingleCameraInternal: Camera" };
+        static readonly string[] GpuRowNames = { "opaque", "prepass", "ground targets", "ground shade", "whole camera" };
         static int budgetMarkers;
 
         static System.Collections.IEnumerator GpuMarkers(Camera cam, int frames, List<(string name, double ms, int n)> into) => Markers(cam, frames, into);
@@ -531,6 +539,7 @@ namespace Stabby.Game.Editor
                         if (!off && budgetCopies != null) { (data.requiresDepthOption, data.requiresColorOption) = budgetCopies.Value; budgetCopies = null; }
                         break;
                     }
+                case "once": GroundOnce.On = off; break;
                 case "priming":
                     {
                         if (!(cam.GetUniversalAdditionalCameraData().scriptableRenderer is UniversalRenderer renderer)) break;

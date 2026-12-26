@@ -59,8 +59,9 @@ namespace Stabby.Game
             if (Off("grass")) GrassViewSystem.Paused = true;
             if (Off("castreach")) ObjectInstances.CastReach = false;
             if (Off("objects")) ObjectInstances.Drawing = false;
+            GroundOnce.On = Arg("ground", "STABBY_GROUND") == "once";
             if (!hooked) { hooked = true; Application.quitting += Restore; }
-            Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}");
+            Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}, ground {(GroundOnce.On ? "once" : "forward")}");
         }
 
         public static void Enforce(Light sun)

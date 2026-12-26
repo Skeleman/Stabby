@@ -1,6 +1,6 @@
 Shader "Stabby/VertexLit"
 {
-    Properties { _StitchMask ("Stitch mask", Vector) = (0, 0, 0, 0) }
+    Properties { _StitchMask ("Stitch mask", Vector) = (0, 0, 0, 0) [HideInInspector] _GroundRef ("Ground reference", Float) = 1 }
     SubShader
     {
         Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" }
@@ -20,6 +20,23 @@ Shader "Stabby/VertexLit"
             #pragma multi_compile_local_fragment _ STABBY_TERRAIN_FAR
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Assets/Viewer/Shaders/VertexLitPass.hlsl"
+            ENDHLSL
+        }
+        Pass
+        {
+            Name "GroundTargets"
+            Tags { "LightMode" = "StabbyGround" }
+            ZWrite Off
+            ZTest Equal
+            Stencil { Ref [_GroundRef] WriteMask 3 Comp Always Pass Replace }
+            HLSLPROGRAM
+            #pragma target 4.5
+            #pragma vertex vert
+            #pragma fragment FragGround
+            #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
+            #include "Assets/Viewer/Shaders/VertexLitPass.hlsl"
+            #include "Assets/Viewer/Shaders/GroundTargets.hlsl"
             ENDHLSL
         }
         Pass

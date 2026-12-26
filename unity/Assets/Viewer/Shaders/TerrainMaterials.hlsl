@@ -1409,6 +1409,17 @@ float2 TmWetten(inout float3 albedo, float3 wp, float hw, float fp, float wr)
     return wd;
 }
 
+#if defined(GROUND_ONCE)
+static float3 groundDx, groundDy, groundFace;
+static float groundFw;
+static float2 groundOff;
+#define GROUND_DDX(q) groundDx
+#define GROUND_DDY(q) groundDy
+#else
+#define GROUND_DDX(q) ddx(q)
+#define GROUND_DDY(q) ddy(q)
+#endif
+
 TmOut TmHostRock(float3 wp, float3 n, float fp, float off, float2 dux, float2 duy)
 {
     TmOut o = TmRock(wp, n, normalize(_WorldSpaceCameraPos - orgO - wp), fp, off, dux, duy, 0);
@@ -1429,12 +1440,16 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
     orgO = float3(o2.x, 0, o2.y);
     tmSide = 0;
-    float3 dx = ddx(wp), dy = ddy(wp);
+    float3 dx = GROUND_DDX(wp), dy = GROUND_DDY(wp);
     float la = length(dx), lb = length(dy);
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
     float period = max(_StabbyStrataPeriod, 1);
     float u0 = (wp.y + off) / period;
+#if defined(GROUND_ONCE)
+    float2 dux = float2((dx.y + groundOff.x) / period, 0), duy = float2((dy.y + groundOff.y) / period, 0);
+#else
     float2 dux = float2(ddx(u0), 0), duy = float2(ddy(u0), 0);
+#endif
     float2 wa = wp.xz + orgO.xz;
     float fj = OrgFade(0.27, fp) * (TmP(512) ? 0 : 1);
     float3 jn = OrgN2(wa * 0.27 + 41.7, fj);

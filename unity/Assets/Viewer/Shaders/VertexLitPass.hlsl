@@ -112,16 +112,31 @@ Varyings vert(Attributes i)
 float SinterRim(float p) { return smoothstep(0.55, 0.93, p) * (1 - smoothstep(0.93, 1, p)); }
 float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if (w > 0) r = OrgRL3(p, f, c, 1); return r; }
 
-half4 frag(Varyings i) : SV_Target
+float3 GroundFace(float3 q, float3 n)
+{
+#if defined(GROUND_ONCE)
+    return groundFace;
+#else
+    float3 c = cross(ddy(q), ddx(q));
+    return dot(c, c) > 1e-20 ? normalize(c) : n;
+#endif
+}
+
+half4 GroundShade(Varyings i)
 {
     [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
     float3 n = normalize(i.normalWS);
     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos), uv = TmCoatUV(xa);
-    float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = 1 - 0.55 * smoothstep(6, 45, -i.foot.x), fw = fwidth(i.foot.x), foot = 0, low = 1;
+    float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = 1 - 0.55 * smoothstep(6, 45, -i.foot.x), foot = 0, low = 1;
+#if defined(GROUND_ONCE)
+    float fw = groundFw;
+#else
+    float fw = fwidth(i.foot.x);
+#endif
     tmScar = saturate(stone - mix);
     stone -= tmScar;
     f = min(f, 1 - tmScar);
-    float3 fq = float3(i.xz.x, i.strata.z, i.xz.y), ff = cross(ddy(fq), ddx(fq)), face = dot(ff, ff) > 1e-20 ? normalize(ff) : n;
+    float3 face = GroundFace(float3(i.xz.x, i.strata.z, i.xz.y), n);
     face = dot(face, n) < 0 ? -face : face;
     n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.2, 0.5, 1 - dot(face, n)) * step(max(abs(face.x), abs(face.z)), 0.995)));
     tmScar = smoothstep(0, 0.5, tmScar) * smoothstep(0.95, 0.8, n.y);
@@ -136,7 +151,11 @@ half4 frag(Varyings i) : SV_Target
     }
     if (f > 0)
     {
+#if defined(GROUND_ONCE)
+        float2 sl = SAMPLE_TEXTURE2D_GRAD(_StabbySlope, sampler_StabbySlope, xa * _StabbyFieldUV.x + _StabbyFieldUV.y, groundDx.xz * _StabbyFieldUV.x, groundDy.xz * _StabbyFieldUV.x).rg;
+#else
         float2 sl = SAMPLE_TEXTURE2D(_StabbySlope, sampler_StabbySlope, xa * _StabbyFieldUV.x + _StabbyFieldUV.y).rg;
+#endif
         float3 fn = normalize(float3(-sl.x, 1, -sl.y));
         float fr = h > 0 ? TmBare(xa) * saturate(h / 6) : 0;
         n = normalize(lerp(n, fn, f * i.field * (1 - foot) * (1 - i.foot.z)));
@@ -182,7 +201,7 @@ half4 frag(Varyings i) : SV_Target
         float4 ra = _StabbyRockA, rb = _StabbyRockB;
         ra.y = OrgF(0);
         float3 q = float3(i.xz.x, h, i.xz.y), lw = Luma;
-        float3 dx = ddx(q), dy = ddy(q);
+        float3 dx = GROUND_DDX(q), dy = GROUND_DDY(q);
         float la = length(dx), lb = length(dy);
         float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
         float s = saturate(i.sinter), t = smoothstep(0.05, 0.5, 1 - ng.y);
@@ -245,7 +264,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (i.sinter < -0.01)
     {
         float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(ddx(q)), length(ddy(q))) * 0.7, 1e-4);
+        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
         float4 big = OrgNoise3(q * 0.9 + 5.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 1.3, 0), fine = OrgRL3(q, OrgF(2), 8.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
         float cover = smoothstep(0.3, 0.7, -i.sinter + 0.3 * big.x + 0.12 * mid.x * fm);
@@ -269,7 +288,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (i.peat.x > 0.01)
     {
         float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(ddx(q)), length(ddy(q))) * 0.7, 1e-4);
+        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
         float4 big = OrgNoise3(q * 0.7 + 2.9, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 6.1, 0), fine = OrgRL3(q, OrgF(2), 4.4, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
         float cover = smoothstep(0.35, 0.7, i.peat.x + 0.2 * big.x + 0.08 * mid.x * fm);
@@ -288,7 +307,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (i.peat.y > 0.01)
     {
         float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(ddx(q)), length(ddy(q))) * 0.7, 1e-4);
+        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
         float4 big = OrgNoise3(q * 0.5 + 5.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 7.3, 0), fine = OrgRL3(q, OrgF(2), 2.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
         float cover = smoothstep(0.2, 0.6, i.peat.y + (0.3 * big.x + 0.1 * mid.x * fm) * saturate(4 * i.peat.y));
@@ -304,7 +323,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (i.sky.z > 0.01)
     {
         float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(ddx(q)), length(ddy(q))) * 0.7, 1e-4);
+        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
         float road = i.sky.z;
         float3 wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
         float3 fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
@@ -382,7 +401,12 @@ half4 frag(Varyings i) : SV_Target
         grad -= n * dot(grad, n);
         [branch] if (i.sky.w > 0.01)
         {
-            float k = h / 0.28 + 0.15 * wear.x, fk = max(fwidth(k), 1e-3), s = frac(k);
+            float k = h / 0.28 + 0.15 * wear.x, s = frac(k);
+#if defined(GROUND_ONCE)
+            float fk = max((abs(groundDx.y) + abs(groundDy.y)) / 0.28, 1e-3);
+#else
+            float fk = max(fwidth(k), 1e-3);
+#endif
             float riser = 1 - smoothstep(0.2 - fk, 0.2 + fk, s), lip = smoothstep(0.2, 0.24, s) * (1 - smoothstep(0.24, 0.34, s));
             float2 down = n.xz / max(length(n.xz), 1e-3);
             float3 sn = normalize(lerp(float3(0, 1, 0), float3(down.x, 0.25, down.y), riser));
@@ -401,7 +425,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (i.peat.x < -0.01)
     {
         float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(ddx(q)), length(ddy(q))) * 0.7, 1e-4);
+        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
         float4 big = OrgNoise3(q * float3(0.5, 0.15, 0.5) + 7.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 8.3, 0), fine = OrgRL3(q, OrgF(2), 5.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
         float cover = smoothstep(0.12, 0.5, -i.peat.x + 0.2 * big.x + 0.06 * mid.x * fm);
@@ -449,3 +473,5 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (glint > 0.01) c += LocalLightsGlint(float3(xv.x, h, xv.y), n, v, 140, i.positionCS).spec * glint * 4;
     return half4(MixFogColor(c, CaveLit(i.fog.rgb, sky), i.fog.w), 1);
 }
+
+half4 frag(Varyings i) : SV_Target { return GroundShade(i); }

@@ -2094,6 +2094,7 @@ namespace Stabby.Game
                 farMat = new Material(scene.TerrainMaterial) { name = "TerrainFar" };
                 farMat.EnableKeyword("STABBY_TERRAIN_FAR");
                 farMaterial = graphics.RegisterMaterial(farMat);
+                GroundOnce.Use(scene.TerrainMaterial, farMat);
             }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
             seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
@@ -3048,6 +3049,7 @@ namespace Stabby.Game
             Owned.Release(packing, sp => sp.Dispose());
             water?.Dispose();
             foreach (var mesh in statics) UnityEngine.Object.Destroy(mesh);
+            GroundOnce.Release();
             if (farMat != null) UnityEngine.Object.Destroy(farMat);
             if (tree.Offset.IsCreated) { tree.Offset.Dispose(); tree.Dim.Dispose(); tree.Range.Dispose(); tree.Fine.Dispose(); }
             if (nodes.IsCreated) nodes.Dispose();
