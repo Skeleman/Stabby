@@ -29,6 +29,15 @@ public class ObjectTests
         Assert.All(lit, l => Assert.InRange(l.Lights.Count, 0, 2));
         int dark = lit.Count(l => l.Lights.Count == 0);
         Assert.True(dark > lit.Count / 2 && dark < lit.Count, $"{dark} of {lit.Count} rooms dark");
+        const float nearPlane = 0.2f, spread = 0.13f;
+        int v0 = lit.FindIndex(l => l.Lights.Count > 0);
+        var mesh = Structures.Build(ObjectPart.DungeonRoom, ObjectMeshes.Key("structure", 0, v0), 0);
+        var flame = lit[v0].Lights[0];
+        for (int i = 0; i < mesh.Positions.Length; i += 3)
+        {
+            float x = Structures.RoomM * (mesh.Positions[i] - flame.X), y = Structures.RoomM * (flame.Y - mesh.Positions[i + 1]), z = Structures.RoomM * (mesh.Positions[i + 2] - flame.Z), r = MathF.Sqrt(x * x + z * z);
+            if (y > nearPlane && y < 0.6f && r < 0.15f) Assert.True(r < spread * y, $"torch holder {r:F3} m wide {y:F2} m below the flame shades the wall");
+        }
     }
 
     [Fact]
