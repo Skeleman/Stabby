@@ -207,6 +207,19 @@ sealed class Sandbox
 
     public CaveNode Mouth(float z, float x = CliffX) => new() { X = x, Y = Detail.HeightAt(x / W.Config.CellMeters, z / W.Config.CellMeters) - 0.5f, Z = z, Hx = 1f, Entrance = true };
 
+    public float WideWall(float x = CliffX, float from = 150f, float to = 210f)
+    {
+        float cm = W.Config.CellMeters, best = float.MinValue, at = from;
+        for (float z = from; z <= to; z++)
+        {
+            float mouth = Detail.HeightAt(x / cm, z / cm), low = float.MaxValue;
+            for (float u = x + 1f; u <= x + 16f; u++)
+                for (float v = z - 2f; v <= z + 2f; v++) low = Math.Min(low, Detail.HeightAt(u / cm, v / cm) - mouth);
+            if (low > best) (best, at) = (low, z);
+        }
+        return at;
+    }
+
     public static CaveNode Node(CaveNode from, float x, float z, float rise, bool hall = false) => new() { X = x, Y = from.Y + rise, Z = z, Hx = 1f, Hall = hall };
 
     public static CaveSketch Layout(string cls, CaveNode[] nodes, int[] edges, int[]? chambers = null, bool crystal = false, bool ice = false, bool obsidian = false)
@@ -220,9 +233,10 @@ sealed class Sandbox
 
     public static Sandbox Tunnels(bool chambers = false, bool crystal = false, bool obsidian = false, float rainMm = DryRainMm, float seaTempC = 9f, (RockKind Kind, float X, float Z, float R)? rock = null) => Cave(b =>
     {
-        var m = b.Mouth(180f);
-        var a = Node(m, 140f, 180f, -6f);
-        return Layout("branching", [m, a, Node(a, 230f, 120f, -8f), Node(a, 235f, 240f, -5f)], [0, 1, 1, 2, 1, 3], chambers ? [1, 2, 3] : null, crystal, obsidian: obsidian);
+        float z = b.WideWall();
+        var m = b.Mouth(z);
+        var a = Node(m, 140f, z, -6f);
+        return Layout("branching", [m, a, Node(a, 230f, z - 60f, -8f), Node(a, 235f, z + 60f, -5f)], [0, 1, 1, 2, 1, 3], chambers ? [1, 2, 3] : null, crystal, obsidian: obsidian);
     }, rainMm, seaTempC, rock: rock);
 
     public static Sandbox Hall() => Cave(b =>

@@ -116,13 +116,22 @@ namespace Stabby.World
             var r = s.Regions[0];
             int centre = (int)r.Y * n + (int)r.X;
             if (w.Sea[centre] || w.BiomeIds[w.Biome[centre]] != r.Biome) return -1;
+            TownPlan[] towns = null;
+            int mark = -1;
             foreach (var l in s.Landmarks)
             {
                 int i = (int)l.Y * n + (int)l.X;
-                if (w.Sea[i] || w.Water.Lake(i) >= 0 || w.Water.River(i)) return -1;
+                bool town = l.Kind == "town";
+                if (town) mark++;
+                if (w.Sea[i] || w.Water.Lake(i) >= 0) return -1;
+                if (!w.Water.River(i)) continue;
+                var plan = town ? Array.Find(towns ??= Towns(w), p => p.Landmark == mark) : null;
+                if (plan == null || w.Water.River((int)(plan.Z / w.Config.CellMeters) * n + (int)(plan.X / w.Config.CellMeters))) return -1;
             }
             return centre;
         }
+
+        static TownPlan[] Towns(GeneratedWorld w) => new ObjectField(w, new TerrainDetail(w), Array.Empty<FeatureEdit>(), w.Objects).TownPlans();
 
         static bool ReachesSea(GeneratedWorld w, int c)
         {

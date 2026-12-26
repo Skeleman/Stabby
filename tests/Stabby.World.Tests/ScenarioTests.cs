@@ -23,6 +23,8 @@ public class ScenarioTests
         var s = Scenarios.All.Single(x => x.Name == name);
         var c = TestWorlds.Config(s.Seed, Scenarios.Size);
         var w = s.Sketch == null ? TestWorlds.World(s.Seed, c.Size) : TestWorlds.Cached($"scenario-{name}-{s.Seed}", c.Size, () => WorldBudget.Generate(c, TestWorlds.Biomes, TestWorlds.Materials, ContentLoader.LoadSketch(Root, s.Sketch, c)));
+        w.Objects ??= TestWorlds.Objects;
+        w.Caves ??= TestWorlds.Caves;
         if (s.Sketch != null) Assert.Empty(WorldChecks.Run(w, TerrainGroups, null));
         Assert.True(s.Find(w) >= 0, $"{name}: seed {s.Seed} no longer shows the scenario; rescan with `stabby scenarios --scan 100` and repin");
     }
