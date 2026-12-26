@@ -17,6 +17,11 @@ namespace Stabby.World
         public float ReachedM2, FlatM2, LandM2, PlotM2, EasyM2;
     }
 
+    public sealed class StreetGround
+    {
+        internal float[] Heights;
+    }
+
     public sealed class TownStreetPlan
     {
         public const byte Out = 0, Land = 1, Wet = 2, River = 3, Cliff = 4, Ford = 5;
@@ -173,11 +178,11 @@ namespace Stabby.World
             return site.Measure();
         }
 
-        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null)
+        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null)
         {
             var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM);
             Fallbacks.Enter("towns/raster");
-            site.Raster(keeps);
+            site.Raster(keeps, ground);
             Fallbacks.Leave("towns/raster");
             Fallbacks.Enter("towns/streets");
             site.Mains(arrivals);
@@ -409,7 +414,8 @@ namespace Stabby.World
             readonly float cx, cz, ox, oz, wanted, nominal, capM, seatM;
             readonly int side, n, fs;
             readonly int[] ring = new int[8];
-            readonly float[] height, fine, span, gx, gz, cost, ma, mb, mc, t, tx, tz, t0, d, ddx, ddz, e, ex, ez;
+            float[] fine;
+            readonly float[] height, span, gx, gz, cost, ma, mb, mc, t, tx, tz, t0, d, ddx, ddz, e, ex, ez;
             readonly byte[] kind, plot;
             readonly bool[] pass, build, extent, mask, seen, inq, cut, dropped;
             readonly short[] quarter, block;
@@ -446,7 +452,7 @@ namespace Stabby.World
                 ox = x - side / 2 * CellM; oz = z - side / 2 * CellM;
                 for (int k = 0; k < 8; k++) ring[k] = Grid.DY[k] * side + Grid.DX[k];
                 fs = 2 * side + 1;
-                fine = new float[fs * fs]; bytes += 4L * fs * fs;
+                bytes += 4L * fs * fs;
                 span = Floats(Inf);
                 height = Floats(0f); gx = Floats(0f); gz = Floats(0f); cost = Floats(Inf);
                 ma = Floats(1f); mb = Floats(0f); mc = Floats(1f);
@@ -613,16 +619,18 @@ namespace Stabby.World
                 return !any ? TownStreetPlan.Land : ford ? TownStreetPlan.Ford : TownStreetPlan.River;
             }
 
-            public void Raster(float[] keeps = null)
+            public void Raster(float[] keeps = null, StreetGround ground = null)
             {
                 float cm = w.Config.CellMeters, worldM = w.Config.Size * cm, half = side / 2 * CellM, rim = (side / 2 - 1.5f) * CellM, far = half + CellM;
-                for (int l = 0; l < fs; l++)
+                fine = ground?.Heights ?? new float[fs * fs];
+                for (int l = 0; l < fs && ground?.Heights == null; l++)
                     for (int k = 0; k < fs; k++)
                     {
                         float x = ox + k * FineM, z = oz + l * FineM, dx = x - cx, dz = z - cz;
                         bool inside = dx * dx + dz * dz <= far * far && x >= cm && z >= cm && x <= worldM - cm && z <= worldM - cm;
                         fine[l * fs + k] = inside ? detail.Sample(x, z) : float.NaN;
                     }
+                if (ground != null) ground.Heights = fine;
                 for (int c = 0; c < n; c++)
                 {
                     float x = Px(c), z = Pz(c), dx = x - cx, dz = z - cz;
@@ -765,6 +773,7 @@ namespace Stabby.World
 
             void Relax(float[] f, float[] fx, float[] fz, bool[] open, bool unit, float bound, List<int> log)
             {
+                float least = unit ? 0.999f * CellM : 0f;
                 while (heap.Count > 0)
                 {
                     int c = heap.Pop(out float key);
@@ -772,7 +781,7 @@ namespace Stabby.World
                     for (int k = 0; k < 8; k++)
                     {
                         int nb = c + ring[k];
-                        if (!open[nb]) continue;
+                        if (!open[nb] || least + Math.Min(f[c], Math.Min(f[nb + ring[(k + 3) & 7]], f[nb + ring[(k + 5) & 7]])) >= f[nb]) continue;
                         float tn = Update(f, open, unit, nb, (k + 4) & 7, out float ux, out float uz);
                         if (!(tn < f[nb] - Eps)) continue;
                         if (log != null && float.IsPositiveInfinity(f[nb])) log.Add(nb);

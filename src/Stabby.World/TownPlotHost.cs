@@ -46,21 +46,17 @@ namespace Stabby.World
         {
             var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p), out _));
             var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
-            var padsOf = new List<FeatureEdit>[plots.Blocks.Length];
-            var heldOf = new List<ObjectInstance>[plots.Blocks.Length];
-            var counts = new int[plots.Blocks.Length][];
+            var all = new List<FeatureEdit>();
             Roads();
             Keeps();
             float clear = Math.Max(RoadHalfM, 0.5f * t.LaneWidthM) + PadRoadM;
             int style = StyleAt(p.X, p.Z);
             plots.Buildings.Clear();
             plots.PadFails = plots.Dropped = plots.Padded = plots.Levelled = plots.Walled = 0;
-            Workers.For(0, plots.Blocks.Length, b =>
+            for (int b = 0; b < plots.Blocks.Length; b++)
             {
                 var block = plots.Blocks[b];
-                var pads = padsOf[b] = new List<FeatureEdit>();
-                var buildings = heldOf[b] = new List<ObjectInstance>();
-                int dropped = 0, fails = 0, padded = 0, levelled = 0, walled = 0;
+                var pads = new List<FeatureEdit>();
                 var host = new StreetHost(p, index, t);
                 var order = new List<int>();
                 for (int i = block.First; i < block.First + block.Count; i++)
@@ -92,7 +88,7 @@ namespace Stabby.World
                             host.Terraces.RemoveAll(e => e.PadGap(q.Bx, q.Bz, out _) <= 0f);
                             plots.Plots[seated[k]].Reason = TownPlot.NoPad;
                             plots.Plots[seated[k]].Pad = -1;
-                            dropped++;
+                            plots.Dropped++;
                             seated.RemoveAt(k);
                         }
                         continue;
@@ -119,7 +115,7 @@ namespace Stabby.World
                         host.Terraces.RemoveAll(e => e.PadGap(x, z, out _) <= 0f);
                         plots.Plots[i].Reason = twin < 0 ? TownPlot.NoPad : TownPlot.NoFit;
                         plots.Plots[i].Pad = -1;
-                        if (twin < 0) fails++;
+                        if (twin < 0) plots.PadFails++;
                         seated.Remove(i);
                     }
                 }
@@ -127,13 +123,14 @@ namespace Stabby.World
                 {
                     ref var q = ref plots.Plots[i];
                     float x = q.Bx, z = q.Bz;
-                    q.Building = buildings.Count;
+                    q.Building = plots.Buildings.Count;
                     var held = host.Members.Find(o => o.X == x && o.Z == z);
-                    buildings.Add(held);
+                    plots.Buildings.Add(held);
                     q.Level = q.Pad < 0 && SeatedLevel(held);
                     if (q.Pad < 0) continue;
-                    padded++;
+                    plots.Padded++;
                     var pad = pads[q.Pad];
+                    q.Pad += all.Count;
                     float moved = 0f;
                     for (int k = 0; k < 12; k++)
                     {
@@ -141,24 +138,10 @@ namespace Stabby.World
                         float px = s.X(s.Reach, s.Lo + 0.5f * (k % 3) * (s.Hi - s.Lo)), pz = s.Z(s.Reach, s.Lo + 0.5f * (k % 3) * (s.Hi - s.Lo));
                         moved = Math.Max(moved, Math.Abs(GroundAt(detail, cm, px, pz) - s.Top(pad, px, pz)));
                     }
-                    if (pad.PadCuts != 0 || pad.PadFills != 0) walled++;
-                    else if (moved > EdgeRule.TinyM) levelled++;
+                    if (pad.PadCuts != 0 || pad.PadFills != 0) plots.Walled++;
+                    else if (moved > EdgeRule.TinyM) plots.Levelled++;
                 }
-                counts[b] = new[] { dropped, fails, padded, levelled, walled };
-            });
-            var all = new List<FeatureEdit>();
-            for (int b = 0; b < plots.Blocks.Length; b++)
-            {
-                var block = plots.Blocks[b];
-                for (int i = block.First; i < block.First + block.Count; i++)
-                {
-                    ref var q = ref plots.Plots[i];
-                    if (q.Building >= 0) q.Building += plots.Buildings.Count;
-                    if (q.Pad >= 0) q.Pad += all.Count;
-                }
-                plots.Buildings.AddRange(heldOf[b]);
-                all.AddRange(padsOf[b]);
-                plots.Dropped += counts[b][0]; plots.PadFails += counts[b][1]; plots.Padded += counts[b][2]; plots.Levelled += counts[b][3]; plots.Walled += counts[b][4];
+                all.AddRange(pads);
             }
             plots.Pads = all.ToArray();
         }

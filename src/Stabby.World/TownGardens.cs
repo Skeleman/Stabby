@@ -260,7 +260,13 @@ namespace Stabby.World
                 Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = PadBatterM, W = hn + rim, F = FeatureEdit.PadTilled,
                 Ax = cx - dx * half, Az = cz - dz * half, Bx = cx + dx * half, Bz = cz + dz * half,
             };
-            foreach (var m in plan.Members) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size);
+            float reach = PadReach(plot) + plot.T;
+            foreach (var m in plan.Members)
+            {
+                float r = footprint[m.Def] * m.Size, mx = m.X - cx, mz = m.Z - cz;
+                if (mx * mx + mz * mz < (reach + r) * (reach + r)) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - r);
+            }
+            if (plot.T < PadWallM) return false;
             foreach (var e in plan.Terraces) plot.T = Math.Min(plot.T, RectGap(plot, e, plot.T));
             foreach (var (ax, az, ar) in plan.Approaches) plot.T = Math.Min(plot.T, plot.PadGap(ax, az, out _) - ar);
             if (plot.T < PadWallM) return false;
