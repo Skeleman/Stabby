@@ -44,7 +44,7 @@ public class FineGridTests
         var missing = new HashSet<int> { FeatureEdit.Arch, FeatureEdit.Cave, FeatureEdit.Tor, FeatureEdit.Mine, FeatureEdit.Butte, FeatureEdit.Cenote, FeatureEdit.SeaStack };
         missing.ExceptWith(p.Edits.Select(e => e.Shape));
         for (ulong seed = 1; seed <= Mini.Tries && missing.Count > 0; seed++)
-            foreach (var make in new Func<Sandbox>[] { () => Sandbox.Uplands(seed, cm), () => Sandbox.Inlet(seed + 1, cm) })
+            foreach (var make in new Func<Sandbox>[] { () => Sandbox.Scarps(seed + 68, cm), () => Sandbox.Uplands(seed, cm), () => Sandbox.Inlet(seed + 1, cm) })
             {
                 if (missing.Count == 0) break;
                 var box = make();
@@ -61,10 +61,8 @@ public class FineGridTests
     [InlineData(4096)]
     public void TheWidestButteFitsAFeatureTile(int size)
     {
-        float cm = WorldConfig.CellMetersFor(size), apron = Landforms.ButteApron * Landforms.ButteMaxSlope * Landforms.ButteMaxRise;
-        var w = Sandbox.Flat(spanM: 720f, cellMeters: cm).W;
-        var anywhere = Enumerable.Repeat(true, w.BiomeIds.Length).ToArray();
-        int site = Landforms.ButteSite(w, RockMass.Of(w), anywhere, 0, 0, Landforms.ButteReach(Landforms.ButteMaxCap, apron), Landforms.ButteFoot(Landforms.ButteMaxCap, apron), Landforms.ButteMaxRise);
-        Assert.True(site >= 0, $"no room for the widest butte on flat dry ground at {cm} m cells");
+        float cm = WorldConfig.CellMetersFor(size), room = Features.TileCells(cm) * cm - 2f * Landforms.Pad(Sandbox.Flat(spanM: 720f, cellMeters: cm).W, 0f) * cm;
+        float apron = Landforms.ButteApron * 0.6f * RockRemnants.WideRise * RockRemnants.WideMaxR;
+        Assert.True(2f * Landforms.ButteReach(RockRemnants.WideMaxR, apron) <= room, $"no room for the widest butte in a tile at {cm} m cells");
     }
 }

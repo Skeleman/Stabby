@@ -1880,39 +1880,82 @@ namespace Stabby.World
             return true;
         }
 
-        static void CheckArches(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)
+        public static void CheckArches(GeneratedWorld w, FeatureEdit[] edits, List<string> e)
         {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
             for (int a = 0; a < edits.Length; a++)
             {
                 if (edits[a].Shape != FeatureEdit.Arch || (a > 0 && edits[a - 1].Shape == FeatureEdit.Arch && edits[a - 1].Bx == edits[a].Ax && edits[a - 1].Bz == edits[a].Az)) continue;
                 int b = a;
                 while (b + 1 < edits.Length && edits[b + 1].Shape == FeatureEdit.Arch && edits[b + 1].Ax == edits[b].Bx && edits[b + 1].Az == edits[b].Bz) b++;
-                float ax = edits[a].Ax / cm, az = edits[a].Az / cm, bx = edits[b].Bx / cm, bz = edits[b].Bz / cm, sx = bx - ax, sz = bz - az, len = (float)Math.Sqrt(sx * sx + sz * sz);
                 string at = $"arch at {edits[a].Ax:F0},{edits[a].Az:F0}";
-                int fa = Node(n, ax, az), fb = Node(n, bx, bz);
-                if (fa < 0 || fb < 0 || !Features.Dry(w, fa) || !Features.Dry(w, fb)) { e.Add(at + " has a foot off dry ground"); return; }
-                bool channel = false, across = false;
-                int steps = Math.Max(2, (int)Math.Ceiling(2 * len));
-                for (int s = 1; s < steps && !across; s++)
-                {
-                    int i = Node(n, ax + sx * s / steps, az + sz * s / steps);
-                    if (i < 0 || !Features.Channel(w, i)) continue;
-                    channel = true;
-                    if (Features.FlowDir(w, i, out float fx, out float fz) && Math.Abs(fx * sx + fz * sz) <= Features.ArchAcross * len) across = true;
-                }
-                if (!channel) { e.Add(at + " spans no river or dry bed"); return; }
-                if (!across) { e.Add(at + " runs along the flow"); return; }
+                if (!Borne(edits[a].Ax, edits[a].Ay, edits[a].Az) || !Borne(edits[b].Bx, edits[b].By, edits[b].Bz)) { e.Add(at + " has a foot on no remnant"); return; }
                 int mid = (a + b) / 2;
-                for (int f = 0; f < 2; f++)
+                if (edits[mid].By + (1f - edits[mid].P) * edits[mid].R > Math.Max(RockRemnants.TopOf(edits[a]), RockRemnants.TopOf(edits[b])) + 0.01f) { e.Add(at + " has a crown above the rock it spans"); return; }
+            }
+            bool Borne(float x, float y, float z)
+            {
+                foreach (var o in edits) if (o.Shape == FeatureEdit.Hoodoo && o.P > 0f && (o.Ax - x) * (o.Ax - x) + (o.Az - z) * (o.Az - z) < o.R * o.R && y > o.Ay && y < o.By + 2f * o.R) return true;
+                return false;
+            }
+        }
+
+        public const float RemnantStepM = 2f;
+
+        public static void CheckRemnants(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectField field, List<string> e)
+        {
+            var mass = RockMass.Of(w);
+            var plans = field != null ? field.TownPlans() : null;
+            var roads = field != null ? field.Roads() : null;
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var picks = new List<int>();
+            for (int q = 0; q < edits.Length; q++) if (RockRemnants.Is(edits[q].Shape)) picks.Add(q);
+            string[] fault = { "stands at no rock edge", "rises above the edge it came from", "has no hard bed over a soft one at its neck", "stands in water", "stands in a town, field or road" };
+            var found = new int[picks.Count];
+            Workers.For(0, picks.Count, k => found[k] = Faults(edits[picks[k]]));
+            for (int f = 0; f < fault.Length; f++)
+            {
+                int count = 0, first = -1;
+                for (int k = 0; k < found.Length; k++) if ((found[k] >> f & 1) != 0) { count++; if (first < 0) first = picks[k]; }
+                if (count > 0) e.Add($"{Landforms.Name(edits[first].Shape)} at {edits[first].Ax:F0},{edits[first].Az:F0} {fault[f]} ({count} of {found.Length})");
+            }
+            int Faults(FeatureEdit x)
+            {
+                float mx = 0.5f * (x.Ax + x.Bx), mz = 0.5f * (x.Az + x.Bz);
+                int bad = 0, i = Node(n, mx / cm, mz / cm);
+                if (!RockRemnants.Edge(w, mx, mz, (x.Shape == FeatureEdit.Butte ? RockRemnants.WideFrontM : RockRemnants.FrontM) + RockRemnants.SnapM, out float level)) bad |= 1;
+                else if (RockRemnants.TopOf(x) > level + RockRemnants.LevelM) bad |= 2;
+                if (x.Shape == FeatureEdit.Butte || x.Shape == FeatureEdit.Hoodoo && x.P > 0f)
                 {
-                    float fy = f == 0 ? edits[a].Ay : edits[b].By, sink = (f == 0 ? detail.HeightAt(ax, az) : detail.HeightAt(bx, bz)) - fy, fr = f == 0 ? edits[a].R : edits[b].R;
-                    if (sink < 0 || sink > Features.ArchSink * fr + 0.01f) { e.Add($"{at} has a foot sunk {sink:F1} m for radius {fr:F1}"); return; }
+                    float neck = x.Ay + (x.Shape == FeatureEdit.Butte ? x.P : x.T * (x.By - x.Ay)), top = RockRemnants.TopOf(x);
+                    bool hard = false;
+                    for (float v = neck; v <= top && !hard; v += RockRemnants.BedStepM) hard = mass.Bulk(i, v) >= RockRemnants.HardMin;
+                    if (!hard || mass.Bulk(i, neck) > RockRemnants.SoftMax + 0.05f) bad |= 4;
                 }
-                if (edits[a].R < Features.ArchFootMin * edits[mid].R || edits[b].R < Features.ArchFootMin * edits[mid].R) { e.Add(at + " has feet no heavier than its crown"); return; }
-                float crown = Math.Max(edits[mid].Ay, edits[mid].By), rise = (crown - Math.Max(detail.HeightAt(ax, az), detail.HeightAt(bx, bz))) / (len * cm);
-                if (rise > Features.ArchRiseMax) { e.Add($"{at} rises {rise:F2} of its span"); return; }
+                if (x.Shape == FeatureEdit.Arch) return bad;
+                var near = new List<RoadSegment>();
+                float half = Math.Max(x.MaxX - x.MinX, x.MaxZ - x.MinZ);
+                if (roads != null) foreach (var r in roads) if (r.Distance(mx, mz) <= half + r.HalfWidth) near.Add(r);
+                for (float z = x.MinZ; z <= x.MaxZ; z += RemnantStepM)
+                    for (float v = x.MinX; v <= x.MaxX; v += RemnantStepM)
+                    {
+                        if (!x.Under(v, z)) continue;
+                        int c = Node(n, v / cm, z / cm);
+                        if (c < 0 || !Features.Dry(w, c)) bad |= 8;
+                        if (Used(near, v, z)) bad |= 16;
+                    }
+                return bad;
+            }
+            bool Used(List<RoadSegment> near, float x, float z)
+            {
+                foreach (var r in near) if (r.Distance(x, z) <= r.HalfWidth) return true;
+                if (plans != null)
+                    foreach (var p in plans)
+                    {
+                        if (p.Settled(x, z, 0f)) return true;
+                        foreach (var f in p.Fields) if (x >= f.MinX && x <= f.MaxX && z >= f.MinZ && z <= f.MaxZ) return true;
+                    }
+                return false;
             }
         }
 
@@ -1968,7 +2011,8 @@ namespace Stabby.World
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
                     f => CheckCliffs(w, detail, edits, field, f),
-                    f => CheckArches(w, detail, edits, f),
+                    f => CheckArches(w, edits, f),
+                    f => CheckRemnants(w, detail, edits, field, f),
                     f => CheckSeaStacks(w, detail, edits, field, f),
                     f => { if (w.Objects != null && w.Biome != null) CheckBoulders(w, detail, grid, f); },
                     f => { if (field != null) CheckGlacialGround(w, detail, grid, field, f); });
@@ -2141,7 +2185,7 @@ namespace Stabby.World
                     hi = Math.Max(hi, h);
                 }
             if (lo < bottom - x.R) { why = $" overhangs falling ground by {bottom - lo:F1} m"; return true; }
-            if (hi - lo > Landforms.TorDrop * Landforms.TorMaxR * (1f + 0.08f)) { why = $" stands on a {hi - lo:F1} m drop"; return true; }
+            if (hi - lo > Landforms.TorDropM * (1f + 0.08f)) { why = $" stands on a {hi - lo:F1} m drop"; return true; }
             return false;
         }
 

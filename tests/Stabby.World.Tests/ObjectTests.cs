@@ -881,21 +881,50 @@ public class ObjectTests
     }
 
     [Fact]
-    public void TorsAndHoodoosStandAsSolidAdds()
+    public void RemnantsStandAtTheRockEdgeTheyWereCutFromAndAMovedOneFails()
     {
-        int tors = 0, hoodoos = 0;
-        foreach (var e in Mini.Isle.With("a tor and a hoodoo", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor) && p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo)).Edits)
+        var p = Mini.Scarps.With("every kind of remnant", p => new[] { FeatureEdit.Tor, FeatureEdit.Hoodoo, FeatureEdit.Butte, FeatureEdit.Arch }.All(s => p.Edits.Any(e => e.Shape == s)));
+        List<string> Faults(TestWorlds.Placed at, params FeatureEdit[] edits)
         {
-            if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
-            if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
+            var e = new List<string>();
+            WorldChecks.CheckRemnants(at.W, at.Detail, edits, at.Field, e);
+            return e;
         }
-        Assert.True(tors > 0 && hoodoos > 0, $"{tors} tor edits, {hoodoos} hoodoo edits");
+        var clean = Faults(p, p.Edits);
+        WorldChecks.CheckArches(p.W, p.Edits, clean);
+        WorldChecks.CheckBoulders(p.W, p.Detail, new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters), clean);
+        Assert.True(clean.Count == 0, string.Join("; ", clean));
+        Assert.All(p.Edits.Where(x => RockRemnants.Is(x.Shape)), x => Assert.Equal(FeatureEdit.Add, x.Kind));
+        var foot = p.Edits.First(x => x.Shape == FeatureEdit.Hoodoo);
+        FeatureEdit Moved(FeatureEdit e, float x, float y, float z)
+        {
+            e.Ax += x; e.Bx += x; e.Ay += y; e.By += y; e.Az += z; e.Bz += z;
+            return e;
+        }
+        float cm = p.W.Config.CellMeters, half = 0.5f * p.W.Config.Size * cm;
+        Assert.Contains(Faults(p, Moved(foot, 0f, 40f, 0f)), x => x.Contains("rises above the edge"));
+        Assert.Contains(Faults(p, Moved(foot, 100f - foot.Ax, 0f, half - foot.Az)), x => x.Contains("stands at no rock edge"));
+        Assert.Contains(Faults(p, Moved(foot, 0.5f * cm - foot.Ax, 0f, 0f)), x => x.Contains("stands in water"));
+        var thick = foot;
+        thick.T = 1f;
+        Assert.Contains(Faults(p, thick), x => x.Contains("no hard bed over a soft one"));
+        var farm = Mini.DryFarm.With("a town", q => q.Field.TownPlans().Length > 0);
+        var town = farm.Field.TownPlans()[0];
+        Assert.Contains(Faults(farm, Moved(foot, town.X - foot.Ax, 0f, town.Z - foot.Az)), x => x.Contains("stands in a town, field or road"));
+        var stamps = new List<ObjectColumn>();
+        foreach (var x in p.Edits.Where(x => RockRemnants.Foot(x)))
+        {
+            stamps.Clear();
+            RockRemnants.Outline(x, p.Detail, cm, stamps);
+            Assert.True(stamps.Count > 1, $"no ground contact under the {FeatureEdit.ShapeNames[x.Shape]} at {x.Ax:F0},{x.Az:F0}");
+        }
+        Assert.Contains(p.Edits, b => b.Shape == FeatureEdit.Boulder && p.Edits.Any(x => RockRemnants.Foot(x) && Math.Abs(b.Ax - x.Ax) < x.R + 40f && Math.Abs(b.Az - x.Az) < x.R + 40f));
     }
 
     [Fact]
     public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
     {
-        var p = Mini.Isle.With("a tor", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor));
+        var p = Mini.Scarps.With("a tor", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor));
         float cm = p.W.Config.CellMeters;
         Assert.Contains(p.Edits, x => x.Shape == FeatureEdit.Tor);
         var e = new List<string>();
@@ -917,9 +946,9 @@ public class ObjectTests
 
     [Fact]
     [Trait("Tier", "T3")]
-    public void ButtesStandAsFlatToppedSolidOnDryAridGround()
+    public void ButtesStandAsFlatToppedSolidOnDryGround()
     {
-        var at = Mini.Vents.With("a butte", p => p.Edits.Any(e => e.Shape == FeatureEdit.Butte));
+        var at = Mini.Scarps.With("a butte", p => p.Edits.Any(e => e.Shape == FeatureEdit.Butte));
         var (w, edits) = (at.W, at.Edits);
         int n = w.Config.Size, buttes = 0;
         float cm = w.Config.CellMeters;
@@ -929,10 +958,9 @@ public class ObjectTests
             buttes++;
             Assert.Equal(FeatureEdit.Add, e.Kind);
             int i = (int)(e.Az / cm) * n + (int)(e.Ax / cm);
-            Assert.True(Stabby.World.Biomes.Has(Stabby.World.Biomes.Def(w, w.Biome[i]), Stabby.World.Biomes.Mesa), w.BiomeIds[w.Biome[i]]);
             Assert.False(w.Sea[i] || w.Water.River(i) || w.Water.Lake(i) >= 0);
             float rise = e.By - e.Ay;
-            Assert.InRange(rise, Landforms.ButteMinRise, Landforms.ButteMaxRise);
+            Assert.InRange(rise, RockRemnants.WideRise * e.D, RockRemnants.MaxRiseM);
             Assert.True(e.Reach(e.Ax, 0.5f * (e.Ay + e.By), e.Az, out var mid) && mid < e.R, "butte core is solid");
             Assert.False(e.Reach(e.Ax, e.By + FeatureEdit.ButteCapM + 1f, e.Az, out var top) && top < e.R, "butte cap stays below its top");
             float rim = Landforms.ButteWall(e.D) + 1f;

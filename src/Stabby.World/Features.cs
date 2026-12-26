@@ -1427,7 +1427,6 @@ namespace Stabby.World
     {
         public const float TileM = 360f, MarginM = 33.75f;
         public const int EdgeCells = 3;
-        public const float ArchChance = 0.3f;
         public const float ReferenceCellM = 45f;
         public const float CaveMinDrop = 30f, CaveRoof = 12f, CaveGrade = 0.18f, RoofSampleM = 4f;
         public const float CaveHollow = 1f - 1.25f * FeatureEdit.Blend, JoinBlend = 0.25f;
@@ -1952,16 +1951,14 @@ namespace Stabby.World
             Fallbacks.Leave("terrain/rock mass");
             int tiles = w.Config.Size / TileCells(w.Config.CellMeters);
             ulong ro = Rng.Stream(w.Config.Seed, "rock-recess").NextU64();
-            ulong ra = Rng.Stream(w.Config.Seed, "arches").NextU64(), rq = Rng.Stream(w.Config.Seed, "arch-shape").NextU64(), rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
+            ulong rc = Rng.Stream(w.Config.Seed, "cave-graph").NextU64();
             ulong rk = Rng.Stream(w.Config.Seed, "cave-rock").NextU64(), rd = Rng.Stream(w.Config.Seed, "cave-speleothems").NextU64(), rf = Rng.Stream(w.Config.Seed, "cave-flowstone").NextU64();
             ulong rw = Rng.Stream(w.Config.Seed, "cave-width").NextU64(), rp = Rng.Stream(w.Config.Seed, "cave-pools").NextU64(), rg = Rng.Stream(w.Config.Seed, "cave-crystal").NextU64(), ri = Rng.Stream(w.Config.Seed, "cave-ice").NextU64(), rv = Rng.Stream(w.Config.Seed, "cave-obsidian").NextU64();
-            ulong rt = Rng.Stream(w.Config.Seed, "tors").NextU64(), rh = Rng.Stream(w.Config.Seed, "hoodoos").NextU64(), rb = Rng.Stream(w.Config.Seed, "buttes").NextU64();
+            ulong rr = Rng.Stream(w.Config.Seed, "remnant-sites").NextU64(), rz = Rng.Stream(w.Config.Seed, "remnant-shape").NextU64();
+            var sets = new Joints(w.Config.Seed);
             ulong rl = Rng.Stream(w.Config.Seed, "mesa-lips").NextU64(), rs = Rng.Stream(w.Config.Seed, "cave-skylights").NextU64();
             Fallbacks.Enter("terrain/biome masks");
             var lips = Biomes.Mask(w, Biomes.Mesa);
-            var tors = Biomes.Mask(w, Biomes.Tor);
-            var hoodoos = Biomes.Mask(w, Biomes.Hoodoo);
-            var buttes = Biomes.Mask(w, Biomes.Mesa);
             Fallbacks.Leave("terrain/biome masks");
             Fallbacks.Enter("terrain/craters");
             if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) if (Volcanoes.HasPool(w, v)) craters.Add(Volcanoes.Crater(detail, v));
@@ -1978,38 +1975,18 @@ namespace Stabby.World
                     Overhangs.Tile(w, detail, mass, tx, ty, ref rock, tile);
                     Keep(w, tile, list, craters);
                     Fallbacks.Leave("terrain/overhangs", list.Count);
-                    var r = new Rng(Rng.Mix(ra + t));
-                    tile.Clear();
-                    var shape = new Rng(Rng.Mix(rq + t));
-                    Fallbacks.Enter("terrain/arches", list.Count);
-                    Arch(w, detail, tx, ty, ref r, ref shape, tile);
-                    Keep(w, tile, list, craters);
-                    Fallbacks.Leave("terrain/arches", list.Count);
-                    r = new Rng(Rng.Mix(rc + t));
+                    var r = new Rng(Rng.Mix(rc + t));
                     tile.Clear();
                     var width = new Rng(Rng.Mix(rw + t));
                     Fallbacks.Enter("terrain/underground", list.Count);
                     Underground.Tile(w, detail, w.Caves, tx, ty, ref r, ref width, Rng.Mix(rk + t), Rng.Mix(rd + t), Rng.Mix(rf + t), Rng.Mix(rp + t), Rng.Mix(rg + t), Rng.Mix(ri + t), Rng.Mix(rv + t), Rng.Mix(rs + t), list.GetRange(from, list.Count - from), tile, out var graph);
                     if (Keep(w, tile, list, craters) && graph != null) caves.Add(graph);
                     Fallbacks.Leave("terrain/underground", list.Count);
-                    r = new Rng(Rng.Mix(rb + t));
                     tile.Clear();
-                    Fallbacks.Enter("terrain/buttes", list.Count);
-                    Landforms.Butte(w, detail, mass, buttes, tx, ty, ref r, tile);
-                    if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
-                    Fallbacks.Leave("terrain/buttes", list.Count);
-                    r = new Rng(Rng.Mix(rt + t));
-                    tile.Clear();
-                    Fallbacks.Enter("terrain/tors", list.Count);
-                    Landforms.Tor(w, detail, mass, tors, tx, ty, ref r, tile);
-                    if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
-                    Fallbacks.Leave("terrain/tors", list.Count);
-                    r = new Rng(Rng.Mix(rh + t));
-                    tile.Clear();
-                    Fallbacks.Enter("terrain/hoodoos", list.Count);
-                    Landforms.Hoodoo(w, detail, mass, hoodoos, tx, ty, ref r, tile);
-                    if (Landforms.Fits(tile, list, from)) Keep(w, tile, list, craters);
-                    Fallbacks.Leave("terrain/hoodoos", list.Count);
+                    Fallbacks.Enter("terrain/remnants", list.Count);
+                    RockRemnants.Tile(w, detail, mass, sets, tx, ty, rr, rz, list, from, tile);
+                    Keep(w, tile, list, craters);
+                    Fallbacks.Leave("terrain/remnants", list.Count);
                     r = new Rng(Rng.Mix(rl + t));
                     tile.Clear();
                     Fallbacks.Enter("terrain/mesa lips", list.Count);
@@ -2055,65 +2032,13 @@ namespace Stabby.World
 
         internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.HeightOf(i) > 0;
 
-        public const float DryBedShare = 0.25f, ArchClearM = 25f, ArchAcross = 0.5f, ArchFootMin = 1.3f, ArchRiseMax = 0.45f, ArchLopsided = 0.4f, ArchRiseLo = 0.25f, ArchRiseHi = 0.4f, ArchFoot = 1.7f, ArchKnee = 1.3f, ArchCrown = 1.1f, ArchSink = 0.8f, ArchSway = 0.03f, ArchSag = 0.025f, ArchLump = 0.25f;
+        public const float DryBedShare = 0.25f;
         public const int FlowSteps = 3;
-
-        public static bool Channel(GeneratedWorld w, int i) => w.Water.Channel(i);
-
-        public static bool FlowDir(GeneratedWorld w, int i, out float fx, out float fz)
-        {
-            int n = w.Config.Size, j = w.Water.FlowEnd(i);
-            fx = j % n - i % n; fz = j / n - i / n;
-            float len = (float)Math.Sqrt(fx * fx + fz * fz);
-            if (len <= 0) return false;
-            fx /= len; fz /= len;
-            return true;
-        }
 
         internal static bool DryAt(GeneratedWorld w, float x, float z)
         {
             int n = w.Config.Size, ix = (int)Math.Round(x), iz = (int)Math.Round(z);
             return ix >= 0 && iz >= 0 && ix < n && iz < n && Dry(w, iz * n + ix);
-        }
-
-        static void Arch(GeneratedWorld w, TerrainDetail detail, int tx, int ty, ref Rng r, ref Rng shape, List<FeatureEdit> output)
-        {
-            float roll = r.NextFloat(), span = r.Range(110f, 200f), radius = r.Range(16f, 22f), rise = r.Range(ArchRiseLo, ArchRiseHi);
-            float foot = ArchFoot * radius, knee = ArchKnee * radius, crown = ArchCrown * radius;
-            if (roll >= ArchChance) return;
-            float cm = w.Config.CellMeters, half = span * 0.5f / cm, leg = foot / cm;
-            int n = w.Config.Size, tile = TileCells(cm);
-            float pad = MarginCells(cm) + foot / cm, x0 = tx * tile + pad, x1 = (tx + 1) * tile - pad, z0 = ty * tile + pad, z1 = (ty + 1) * tile - pad;
-            float best = 0, ax = 0, az = 0, bx = 0, bz = 0, ha = 0, hb = 0;
-            for (int y = (int)Math.Ceiling(z0); y <= (int)z1; y++)
-                for (int x = (int)Math.Ceiling(x0); x <= (int)x1; x++)
-                {
-                    int c = y * n + x;
-                    if (!Channel(w, c) || !FlowDir(w, c, out float fx, out float fz)) continue;
-                    float sx = -fz, sz = fx, pax = x - sx * half, paz = y - sz * half, pbx = x + sx * half, pbz = y + sz * half;
-                    if (Math.Min(pax, pbx) < x0 || Math.Max(pax, pbx) > x1 || Math.Min(paz, pbz) < z0 || Math.Max(paz, pbz) > z1) continue;
-                    if (!DryAt(w, pax, paz) || !DryAt(w, pbx, pbz) || !DryAt(w, pax + sx * leg, paz + sz * leg) || !DryAt(w, pbx - sx * leg, pbz - sz * leg)) continue;
-                    float qa = detail.HeightAt(pax, paz), qb = detail.HeightAt(pbx, pbz), score = Math.Min(qa, qb) - detail.HeightAt(x, y);
-                    if (score <= best || Math.Abs(qa - qb) > ArchLopsided * span) continue;
-                    float ground = Math.Max(qa, qb);
-                    for (int s = 1; s < 8; s++) ground = Math.Max(ground, detail.HeightAt(pax + (pbx - pax) * s / 8f, paz + (pbz - paz) * s / 8f));
-                    if (Math.Max(qa, qb) + span * rise - crown < ground + ArchClearM) continue;
-                    best = score; ax = pax; az = paz; bx = pbx; bz = pbz; ha = qa; hb = qb;
-                }
-            if (!(best > 0)) return;
-            float apex = Math.Max(ha, hb) + span * rise, y0 = ha - ArchSink * foot, y1 = hb - ArchSink * foot, ctrl = 2f * apex - 0.5f * (y0 + y1);
-            float lump = shape.NextFloat(), wx = (bz - az) / (2f * half), wz = -(bx - ax) / (2f * half);
-            const int Pieces = 5;
-            float[] radii = { foot, knee, crown, crown, knee, foot };
-            float lx = ax, lz = az, ly = y0;
-            for (int s = 1; s <= Pieces; s++)
-            {
-                float t = s / (float)Pieces, u = 1 - t, sway = s < Pieces ? ArchSway * span * (2f * shape.NextFloat() - 1f) / cm : 0f, sag = s < Pieces ? ArchSag * span * (2f * shape.NextFloat() - 1f) : 0f;
-                float nx = ax + (bx - ax) * t + wx * sway, nz = az + (bz - az) * t + wz * sway, ny = u * u * y0 + 2 * u * t * ctrl + t * t * y1 + sag;
-                float r0 = radii[s - 1], r1 = radii[s], big = Math.Max(r0, r1);
-                output.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Arch, R = big, P = 1f - Math.Min(r0, r1) / big, T = r0 >= r1 ? 1f : 0f, N = ArchLump * radius, S = lump, F = radius, Ax = lx * cm, Ay = ly, Az = lz * cm, Bx = nx * cm, By = ny, Bz = nz * cm });
-                lx = nx; ly = ny; lz = nz;
-            }
         }
 
         internal static int Steepest(GeneratedWorld w, int i)

@@ -137,7 +137,7 @@ namespace Stabby.Game
                 foreach (var e in parts.Edits)
                 {
                     string name = FeatureName(e.Shape);
-                    if (name == null) continue;
+                    if (name == null || e.Shape != FeatureEdit.Arch && Landforms.Of(e.Shape) && !RockRemnants.Foot(e)) continue;
                     long cell = ((long)e.Shape << 40) | ((long)(int)(e.Ax / FeatureMergeM) << 20) | (long)(int)(e.Az / FeatureMergeM);
                     if (seen.Add(cell)) list.Add(new Target { Name = name, X = e.Ax, Z = e.Az, Y = float.NaN, StandoffM = FeatureStandoffM + e.R });
                 }

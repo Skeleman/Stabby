@@ -1774,7 +1774,7 @@ namespace Stabby.Game.Editor
                 for (int k = 0; k < g.Edits.Length && at < 0; k++) if (g.Edits[k].Shape == shape) at = k;
                 if (at < 0) return false;
                 var first = g.Edits[at];
-                var last = shape == FeatureEdit.Arch ? g.Edits[at + 4] : first;
+                var last = shape == FeatureEdit.Arch ? g.Edits[at + 1] : first;
                 var a = new Vector3(first.Ax, first.Ay, first.Az);
                 var b = new Vector3(last.Bx, last.By, last.Bz);
                 var mid = (a + b) * 0.5f;
@@ -1785,8 +1785,7 @@ namespace Stabby.Game.Editor
                 Vector3 eye, target;
                 if (shape == FeatureEdit.Arch)
                 {
-                    var top = g.Edits[at + 2];
-                    target = new Vector3(mid.x, (mid.y + top.By) * 0.5f, mid.z);
+                    target = new Vector3(first.Bx, first.By - first.R, first.Bz);
                     eye = target + side * len * 1.2f + Vector3.up * len * 0.15f;
                 }
                 else if (inside)
