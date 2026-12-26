@@ -37,7 +37,7 @@ namespace Stabby.World
                 for (int k = 0; k < i; k++)
                 {
                     if (q[k].Building < 0) continue;
-                    if (field.EavesGap(plots.Buildings[q[k].Building], plots.Buildings[q[i].Building]) < 0f) Add(faults, $"buildings on plots {k} and {i} overlap");
+                    if (field.EavesGap(plots.Buildings[q[k].Building], plots.Buildings[q[i].Building]) < 0f && !field.Joined(plots.Buildings[q[k].Building], plots.Buildings[q[i].Building])) Add(faults, $"buildings on plots {k} and {i} overlap");
                 }
             }
             for (int i = 0; i < q.Length; i++)
@@ -53,6 +53,9 @@ namespace Stabby.World
                 var o = plots.Buildings[q[i].Building];
                 ObjectField.Rotate(o, 0f, 0f, 1f, out float fx, out _, out float fz);
                 if (fx * q[i].Nx + fz * q[i].Nz > -0.7f) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} turns its front from the street");
+                for (int side = -1; side <= 1 && field.IsRowHouse(o.Def); side += 2)
+                    if ((Structures.RowOpenSides(o.Variant) & (side > 0 ? Structures.RowOpenEast : Structures.RowOpenWest)) == 0 && !plots.Buildings.Exists(m => field.PartyJoin(o, m, side)))
+                        Add(faults, $"the row house on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} shows a blind wall");
                 int next = TownPlots.Beside(q, stood, i);
                 if (next >= 0 && plots.Buildings[q[next].Building].Def == o.Def && plots.Buildings[q[next].Building].Variant == o.Variant) Add(faults, $"the same house stands on plots {i} and {next}, side by side");
             }

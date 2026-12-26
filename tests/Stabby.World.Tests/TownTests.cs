@@ -593,6 +593,8 @@ public class TownTests
         }
         int banks = built.Plots.Count(q => q.Bank), beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def));
         Assert.Equal((town.Buildings.Count, town.Padded), (built.Members.Count - walls, built.Plots.Length - beds - banks));
+        int rows = built.Members.Count(o => field.IsRowHouse(o.Def)), shared = town.Plots.Where(u => u.Row > 0 && u.Building >= 0).GroupBy(u => (u.Quarter, u.Block, u.Row)).Count(g => g.Count() > 1);
+        Assert.True(tier < 2 || rows > 0 && shared > 0, $"{rows} row houses in {shared} rows: {seats}");
         Assert.True(built.Plots.All(q => !q.Tilled || field.IsField(built, q)) && beds > 0 == walls > 0, $"{beds} beds and {walls} wall pieces");
         var drawn = field.DrawnRoads();
         int unpaved = town.Plots.Count(q => q.Building >= 0 && !built.Grounds.Any(g => g.Kind != RoadSegment.Turf && g.Distance(q.Bx, q.Bz) <= g.HalfWidth + TownPlots.FrontGapM)), kept = field.Roads().Length;

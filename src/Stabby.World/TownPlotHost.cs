@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Stabby.World
 {
@@ -30,7 +31,7 @@ namespace Stabby.World
         public override float LaneGap(float x, float z, out float qx, out float qz) => index.Gap(x, z, ReachM, out qx, out qz);
         internal override float GapM(ObjectLibrary lib) => gapM;
         internal override bool Boxed => true;
-        public StreetHost Bare(TownDef t) => new StreetHost(p, index, t);
+        public StreetHost Bare(TownDef t) => new StreetHost(p, index, t) { Mates = Mates };
     }
 
     public sealed partial class ObjectField
@@ -57,14 +58,23 @@ namespace Stabby.World
             {
                 var block = plots.Blocks[b];
                 var pads = new List<FeatureEdit>();
-                var host = new StreetHost(p, index, t);
+                var host = new StreetHost(p, index, t) { Mates = new Dictionary<(float x, float z), ObjectInstance[]>() };
+                var rows = new Dictionary<int, int[]>();
                 var order = new List<int>();
                 for (int i = block.First; i < block.First + block.Count; i++)
                 {
                     plots.Plots[i].Building = plots.Plots[i].Pad = -1;
                     plots.Plots[i].Level = false;
+                    if (plots.Plots[i].Row > 0)
+                    {
+                        int row = plots.Plots[i].Row;
+                        if (rows.TryGetValue(row, out var mates)) { rows[row] = Array.ConvertAll(new int[mates.Length + 1], k => i); mates.CopyTo(rows[row], 0); continue; }
+                        rows[row] = new[] { i };
+                    }
                     if (plots.Plots[i].Reason == TownPlot.Spare) order.Add(i);
                 }
+                int[] Homes(int i) => plots.Plots[i].Row > 0 ? rows[plots.Plots[i].Row] : new[] { i };
+                int standing = 0;
                 float Out(int i) => (plots.Plots[i].X - p.X) * (plots.Plots[i].X - p.X) + (plots.Plots[i].Z - p.Z) * (plots.Plots[i].Z - p.Z);
                 order.Sort((u, v) => plots.Plots[u].Order != plots.Plots[v].Order ? plots.Plots[u].Order.CompareTo(plots.Plots[v].Order) : Out(u) != Out(v) ? Out(u).CompareTo(Out(v)) : u.CompareTo(v));
                 var seated = new List<int>();
@@ -72,11 +82,13 @@ namespace Stabby.World
                 FeatureEdit[] stand;
                 for (int next = 0; ;)
                 {
-                    for (; next < order.Count && (seated.Count < block.Lots || plots.Plots[order[next]].Landmark); next++)
+                    for (; next < order.Count && (standing < block.Lots || plots.Plots[order[next]].Landmark); next++)
                     {
-                        ref var q = ref plots.Plots[order[next]];
-                        q.Reason = SeatOn(p, host, t, ref q);
-                        if (q.Reason == TownPlot.Built) seated.Add(order[next]);
+                        var homes = Homes(order[next]);
+                        if (homes.Length > 1 && standing + homes.Length > block.Lots) continue;
+                        if (SeatOn(p, host, t, plots.Plots, homes) != TownPlot.Built) continue;
+                        seated.Add(order[next]);
+                        standing += homes.Length;
                     }
                     stand = BuildingPlots(host);
                     if (DropUnplotted(host, stand))
@@ -86,9 +98,13 @@ namespace Stabby.World
                             var q = plots.Plots[seated[k]];
                             if (host.Members.Exists(o => o.X == q.Bx && o.Z == q.Bz)) continue;
                             host.Terraces.RemoveAll(e => e.PadGap(q.Bx, q.Bz, out _) <= 0f);
-                            plots.Plots[seated[k]].Reason = TownPlot.NoPad;
-                            plots.Plots[seated[k]].Pad = -1;
-                            plots.Dropped++;
+                            foreach (int i in Homes(seated[k]))
+                            {
+                                plots.Plots[i].Reason = TownPlot.NoPad;
+                                plots.Plots[i].Pad = -1;
+                                plots.Dropped++;
+                                standing--;
+                            }
                             seated.RemoveAt(k);
                         }
                         continue;
@@ -105,17 +121,21 @@ namespace Stabby.World
                         if (LevelPlot(stand[at], clear, style, others, pads)) q.Pad = pads.Count - 2;
                         else failed.Add(i);
                     }
-                    int twin = failed.Count == 0 ? TownPlots.Twins(plots.Plots, seated) : -1;
-                    if (twin >= 0) failed.Add(twin);
+                    int twin = failed.Count == 0 ? TownPlots.Twins(plots.Plots, seated.ConvertAll(Homes).SelectMany(i => i).ToArray()) : -1;
+                    if (twin >= 0) failed.Add(Homes(twin)[0]);
                     if (failed.Count == 0) break;
                     foreach (int i in failed)
                     {
                         float x = plots.Plots[i].Bx, z = plots.Plots[i].Bz;
                         host.Members.RemoveAll(o => o.X == x && o.Z == z);
                         host.Terraces.RemoveAll(e => e.PadGap(x, z, out _) <= 0f);
-                        plots.Plots[i].Reason = twin < 0 ? TownPlot.NoPad : TownPlot.NoFit;
-                        plots.Plots[i].Pad = -1;
-                        if (twin < 0) plots.PadFails++;
+                        foreach (int m in Homes(i))
+                        {
+                            plots.Plots[m].Reason = twin < 0 ? TownPlot.NoPad : TownPlot.NoFit;
+                            plots.Plots[m].Pad = -1;
+                            if (twin < 0) plots.PadFails++;
+                            standing--;
+                        }
                         seated.Remove(i);
                     }
                 }
@@ -123,14 +143,21 @@ namespace Stabby.World
                 {
                     ref var q = ref plots.Plots[i];
                     float x = q.Bx, z = q.Bz;
-                    q.Building = plots.Buildings.Count;
-                    var held = host.Members.Find(o => o.X == x && o.Z == z);
-                    plots.Buildings.Add(held);
-                    q.Level = q.Pad < 0 && SeatedLevel(held);
+                    var held = Row(host, host.Members.Find(o => o.X == x && o.Z == z));
+                    var homes = Homes(i);
+                    for (int k = 0; k < homes.Length; k++)
+                    {
+                        ref var home = ref plots.Plots[homes[k]];
+                        home.Building = plots.Buildings.Count;
+                        plots.Buildings.Add(held[k]);
+                        home.Pad = q.Pad;
+                        home.Level = q.Pad < 0 && SeatedLevel(held[k]);
+                    }
                     if (q.Pad < 0) continue;
                     plots.Padded++;
                     var pad = pads[q.Pad];
-                    q.Pad += all.Count;
+                    int at = q.Pad + all.Count;
+                    foreach (int k in homes) plots.Plots[k].Pad = at;
                     float moved = 0f;
                     for (int k = 0; k < 12; k++)
                     {
@@ -281,26 +308,55 @@ namespace Stabby.World
             TownAnchors.Assign(plan, lib);
         }
 
-        byte SeatOn(TownStreetPlan p, StreetHost host, TownDef t, ref TownPlot q)
+        byte SeatOn(TownStreetPlan p, StreetHost host, TownDef t, TownPlot[] plots, int[] homes)
         {
-            var h = q.House;
-            float r = footprint[h.Def] * h.Size, slopeMax = lib.Objects[h.Def].Placement.SlopeMax, back = Math.Max(h.BackM, h.StandBackM);
-            Facing(-q.Nx, -q.Nz, out float qa, out float qb);
+            byte reason = SeatRow(p, host, t, plots, homes);
+            foreach (int i in homes) plots[i].Reason = reason;
+            return reason;
+        }
+
+        byte SeatRow(TownStreetPlan p, StreetHost host, TownDef t, TownPlot[] plots, int[] homes)
+        {
+            var lead = plots[homes[0]];
+            float back = 0f, depth = float.MaxValue;
+            foreach (int i in homes)
+            {
+                back = Math.Max(back, Math.Max(plots[i].House.BackM, plots[i].House.StandBackM));
+                depth = Math.Min(depth, plots[i].Depth);
+            }
+            Facing(-lead.Nx, -lead.Nz, out float qa, out float qb);
             bool set = false, alone = false;
+            var row = new ObjectInstance[homes.Length];
             for (float step = 0f; !set && step <= 3f * TerraceBackM; step += TerraceBackM)
             {
-                float x = q.X + q.Ux * q.Shift + q.Nx * (q.Off + step), z = q.Z + q.Uz * q.Shift + q.Nz * (q.Off + step);
-                if (step > 0f && q.Off + step + back > q.Depth) break;
-                TownPlots.Ground(p, x, z, r, out bool wet, out bool cliff);
+                if (step > 0f && lead.Off + step + back > depth) break;
+                bool wet = false, cliff = false, gentle = true;
+                for (int k = 0; k < homes.Length; k++)
+                {
+                    var q = plots[homes[k]];
+                    var h = q.House;
+                    row[k] = new ObjectInstance { Def = h.Def, Variant = h.Variant, Size = h.Size, X = q.X + q.Ux * q.Shift + q.Nx * (q.Off + step), Z = q.Z + q.Uz * q.Shift + q.Nz * (q.Off + step), Qy = qb, Qw = qa };
+                    TownPlots.Ground(p, row[k].X, row[k].Z, footprint[h.Def] * h.Size, out bool wets, out bool falls);
+                    wet |= wets;
+                    cliff |= falls;
+                    gentle &= SlopeAt(row[k].X, row[k].Z) <= lib.Objects[h.Def].Placement.SlopeMax;
+                }
                 if (step == 0f && (wet || cliff)) return wet ? TownPlot.Water : TownPlot.Slope;
                 if (wet || cliff) break;
-                set = TryMember(host, h.Def, x, z, h.Size, qa, qb, h.Variant);
-                if (!set) alone |= TryMember(host.Bare(t), h.Def, x, z, h.Size, qa, qb, h.Variant);
-                if (SlopeAt(x, z) <= slopeMax) break;
+                var at = (row[0].X, row[0].Z);
+                if (homes.Length > 1) host.Mates[at] = (ObjectInstance[])row.Clone();
+                set = TryMember(host, row[0].Def, row[0].X, row[0].Z, row[0].Size, qa, qb, row[0].Variant);
+                if (!set) alone |= TryMember(host.Bare(t), row[0].Def, row[0].X, row[0].Z, row[0].Size, qa, qb, row[0].Variant);
+                if (!set) host.Mates.Remove(at);
+                if (gentle) break;
             }
             if (!set) return alone ? TownPlot.NoFit : TownPlot.NoPad;
-            var o = host.Members[host.Members.Count - 1];
-            q.Bx = o.X; q.Bz = o.Z; q.Br = footprint[o.Def] * o.Size;
+            var held = Row(host, host.Members[host.Members.Count - 1]);
+            for (int k = 0; k < homes.Length; k++)
+            {
+                ref var q = ref plots[homes[k]];
+                q.Bx = held[k].X; q.Bz = held[k].Z; q.Br = footprint[held[k].Def] * held[k].Size;
+            }
             return TownPlot.Built;
         }
     }
