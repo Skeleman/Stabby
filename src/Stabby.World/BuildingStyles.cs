@@ -206,7 +206,7 @@ namespace Stabby.World
 
         static void Fit(StructureLayout l, Frame f, Action<Frame> build, float maxReach = FitReach, float maxTop = FitTop)
         {
-            int p0 = l.Pieces.Count, c0 = l.Columns.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count, m0 = l.Rooms.Count, x0 = l.Inside.Count, q0 = l.Portals.Count, s0 = l.Slots.Count, w0 = l.Lanes.Count;
+            int p0 = l.Pieces.Count, c0 = l.Columns.Count, b0 = l.Boxes.Count, k0 = l.Contacts.Count, u0 = l.Lush.Count, g0 = l.Lights.Count, m0 = l.Rooms.Count, x0 = l.Inside.Count, q0 = l.Portals.Count, s0 = l.Slots.Count, w0 = l.Lanes.Count;
             var r0 = l.Roof;
             for (int pass = 0; pass < FitPasses; pass++)
             {
@@ -227,6 +227,7 @@ namespace Stabby.World
                 k = k >= 1 ? 1 : k * 0.99f;
                 l.Pieces.RemoveRange(p0, l.Pieces.Count - p0);
                 l.Columns.RemoveRange(c0, l.Columns.Count - c0);
+                l.Boxes.RemoveRange(b0, l.Boxes.Count - b0);
                 l.Contacts.RemoveRange(k0, l.Contacts.Count - k0);
                 l.Lush.RemoveRange(u0, l.Lush.Count - u0);
                 l.Lights.RemoveRange(g0, l.Lights.Count - g0);
@@ -327,9 +328,12 @@ namespace Stabby.World
                     else Box(l, key, f0, x, -1.2f, z, 0.24f, lift - 0.24f + 1.2f, 0.24f, Timber, GV, 0, 1);
                     Col(l, f0, x, z, staddles ? 0.3f : 0.15f, -1.2f, lift - 0.24f);
                 }
+            int from = l.Columns.Count;
             for (float x = -hx + 0.4f; x < hx; x += 0.8f)
                 for (float z = -hz + 0.4f; z < hz + front; z += 0.8f)
                     Col(l, f0, x, z, 0.5f, lift - 0.24f, z < hz ? lift + Fy : top);
+            Solid(l, f0, from, 0, cz, hx + 0.25f, hz + 0.25f + 0.5f * front, lift - 0.24f, top);
+            Solid(l, f0, l.Columns.Count, 0, 0, hx, hz, lift - 0.24f, lift + Fy);
         }
 
         static void Stair(StructureLayout l, ulong key, in Frame f0, float top, float x0, float z, float dir)

@@ -1458,72 +1458,22 @@ namespace Stabby.World
         public static void AddPart(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, int pi, List<ObjectColumn> list, bool contact)
         {
             var def = lib.Objects[o.Def];
+            var local = shapes.Columns[o.Def][pi];
+            var p = new ColumnPart(def.Parts[pi], local != null);
+            var v = p.Variant(shapes.Heights[o.Def][pi][o.Variant], def.Id, pi, o.Variant);
+            var sink = new ColumnList { List = list };
+            var templates = new ColumnArrays();
+            if (local != null)
             {
-                var p = def.Parts[pi];
-                float tall = p.ScaleY * o.Size * shapes.Heights[o.Def][pi][o.Variant];
-                var local = shapes.Columns[o.Def][pi];
-                if (local != null)
-                {
-                    float rs = Math.Min(p.ScaleX, p.ScaleZ) * o.Size;
-                    foreach (var c in local[o.Variant]) AddLocal(o, p, c, rs, list);
-                    if (contact)
-                        foreach (var c in shapes.Contacts[o.Def][pi][o.Variant]) AddLocal(o, p, c, rs, list);
-                }
-                else if (p.Shape == ObjectPart.RockSlab)
-                {
-                    ObjectMeshes.SlabForm(ObjectMeshes.Key(def.Id, pi, o.Variant), out _, out float deep);
-                    float wide = p.ScaleX * o.Size, rad = 0.45f * Math.Min(deep * p.ScaleZ, p.ScaleX) * o.Size;
-                    int count = Math.Max(1, (int)Math.Ceiling(0.5f * wide / rad));
-                    Rotate(o, 0, 1, 0, out _, out float up, out _);
-                    float half = 0.5f * tall * Math.Abs(up);
-                    for (int k = 0; k < count; k++)
-                    {
-                        float t = count > 1 ? (wide - 2f * rad) * ((float)k / (count - 1) - 0.5f) : 0f;
-                        Rotate(o, p.OffsetX * o.Size + t, p.OffsetY * o.Size + 0.5f * tall, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                        list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = cy + o.Y - half, Top = cy + o.Y + half });
-                    }
-                }
-                else if (p.Shape == ObjectPart.Log)
-                {
-                    Rotate(o, p.OffsetX * o.Size, (p.OffsetY + 0.5f * p.ScaleY) * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    cx += o.X; cy += o.Y; cz += o.Z;
-                    float len = p.ScaleX * o.Size, rad = 0.5f * Math.Max(p.ScaleY, p.ScaleZ) * o.Size;
-                    Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
-                    int count = Math.Max(1, Math.Min(16, (int)Math.Ceiling(len / (2 * rad))));
-                    for (int k = 0; k < count; k++)
-                    {
-                        float t = ((k + 0.5f) / count - 0.5f) * len;
-                        float py = cy + uy * t;
-                        list.Add(new ObjectColumn { X = cx + ux * t, Z = cz + uz * t, R = rad, Bottom = py - rad, Top = py + rad });
-                    }
-                    if (p.Ends == ObjectPart.EndsRooted)
-                    {
-                        ObjectMeshes.RootPlate(ObjectMeshes.Key(def.Id, pi, o.Variant), out float rp, out float yc, out float thick);
-                        float t = -0.5f * len + (0.3f - 0.5f * thick) * rad;
-                        Rotate(o, 0, 0, 1, out float wx, out float wy, out float wz);
-                        for (int k = -1; k <= 1; k++)
-                        {
-                            float side = 0.55f * rp * rad * k;
-                            float py = cy + uy * t + wy * side;
-                            list.Add(new ObjectColumn { X = cx + ux * t + wx * side, Z = cz + uz * t + wz * side, R = 0.35f * rp * rad, Bottom = py - rad, Top = py + (yc + 0.9f * rp) * rad });
-                        }
-                    }
-                }
-                else
-                {
-                    Rotate(o, p.OffsetX * o.Size, p.OffsetY * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    float rad = ObjectPart.IsFoliage(p.Shape) ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size : 0.5f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size * (contact ? 1f : 0.85f);
-                    Rotate(o, 0, 1, 0, out _, out float up, out _);
-                    float foot = cy + o.Y;
-                    list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = up < 0 ? foot - tall : foot, Top = up < 0 ? foot : foot + tall });
-                }
+                templates.Columns = local[o.Variant];
+                v.Count = templates.Columns.Length;
+                templates.Boxes = contact ? null : shapes.Boxes[o.Def][pi]?[o.Variant];
+                v.BoxCount = templates.Boxes?.Length ?? 0;
             }
-        }
-
-        static void AddLocal(ObjectInstance o, ObjectPart p, ObjectColumn c, float rs, List<ObjectColumn> list)
-        {
-            Rotate(o, (p.OffsetX + c.X * p.ScaleX) * o.Size, (p.OffsetY + c.Bottom * p.ScaleY) * o.Size, (p.OffsetZ + c.Z * p.ScaleZ) * o.Size, out float cx, out float cy, out float cz);
-            list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = c.R * rs, Bottom = cy + o.Y, Top = cy + o.Y + (c.Top - c.Bottom) * p.ScaleY * o.Size });
+            p.Expand(o, v, contact, ref templates, ref sink);
+            if (!contact || local == null) return;
+            float rs = Math.Min(p.ScaleX, p.ScaleZ) * o.Size;
+            foreach (var c in shapes.Contacts[o.Def][pi][o.Variant]) list.Add(p.Place(o, c, rs));
         }
 
         public static void Rotate(ObjectInstance q, float vx, float vy, float vz, out float rx, out float ry, out float rz)
@@ -1540,6 +1490,7 @@ namespace Stabby.World
         public readonly float Height = 1f;
         public readonly float[] Seat;
         public readonly ObjectColumn[] Columns, Contacts, Grounds, Lush;
+        public readonly SolidBox[] Boxes;
         public readonly StructureLight[] Lights;
         public readonly RoofTemplate Roof;
 
@@ -1556,6 +1507,7 @@ namespace Stabby.World
             Contacts = l.Contacts.ToArray();
             Grounds = grounds.ToArray();
             if (l.Lush.Count > 0) Lush = l.Lush.ToArray();
+            if (l.Boxes.Count > 0) Boxes = l.Boxes.ToArray();
             if (l.Lights.Count > 0) Lights = l.Lights.ToArray();
             Roof = l.Roof;
         }
@@ -1565,6 +1517,7 @@ namespace Stabby.World
             Height = i.Float();
             Seat = i.Raw<float>();
             Columns = i.Raw<ObjectColumn>(); Contacts = i.Raw<ObjectColumn>(); Grounds = i.Raw<ObjectColumn>(); Lush = i.Raw<ObjectColumn>();
+            Boxes = i.Raw<SolidBox>();
             Lights = i.Raw<StructureLight>();
             if (i.Bool()) Roof = new RoofTemplate { OffsetX = i.Float(), OffsetZ = i.Float(), Hx = i.Float(), Hz = i.Float(), Y = i.Float(), Round = i.Bool(), Valid = true };
         }
@@ -1574,6 +1527,7 @@ namespace Stabby.World
             o.Float(Height);
             o.Raw(Seat);
             o.Raw(Columns); o.Raw(Contacts); o.Raw(Grounds); o.Raw(Lush);
+            o.Raw(Boxes);
             o.Raw(Lights);
             o.Bool(Roof.Valid);
             if (Roof.Valid) { o.Float(Roof.OffsetX); o.Float(Roof.OffsetZ); o.Float(Roof.Hx); o.Float(Roof.Hz); o.Float(Roof.Y); o.Bool(Roof.Round); }
@@ -1584,6 +1538,7 @@ namespace Stabby.World
     {
         public float[][][] Heights, Seats;
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
+        public SolidBox[][][][] Boxes;
         public StructureLight[][][][] Lights;
         public RoofTemplate[][][] Roofs;
 
@@ -1592,7 +1547,7 @@ namespace Stabby.World
         public static PartShapes Of(ObjectLibrary lib, Func<ObjectPart, ulong, PartShape> of)
         {
             int n = lib.Objects.Count;
-            var s = new PartShapes { Heights = new float[n][][], Seats = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Lights = new StructureLight[n][][][], Roofs = new RoofTemplate[n][][] };
+            var s = new PartShapes { Heights = new float[n][][], Seats = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Boxes = new SolidBox[n][][][], Lights = new StructureLight[n][][][], Roofs = new RoofTemplate[n][][] };
             for (int d = 0; d < n; d++)
             {
                 var def = lib.Objects[d];
@@ -1602,6 +1557,7 @@ namespace Stabby.World
                 s.Contacts[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Lush[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Grounds[d] = new ObjectColumn[def.Parts.Count][][];
+                s.Boxes[d] = new SolidBox[def.Parts.Count][][];
                 s.Lights[d] = new StructureLight[def.Parts.Count][][];
                 s.Roofs[d] = new RoofTemplate[def.Parts.Count][];
                 for (int p = 0; p < def.Parts.Count; p++)
@@ -1616,6 +1572,7 @@ namespace Stabby.World
                         Keep(ref s.Contacts[d][p], shape.Contacts);
                         Keep(ref s.Grounds[d][p], shape.Grounds);
                         Keep(ref s.Lush[d][p], shape.Lush);
+                        Keep(ref s.Boxes[d][p], shape.Boxes);
                         Keep(ref s.Lights[d][p], shape.Lights);
                         if (ObjectPart.IsStructure(def.Parts[p].Shape)) (s.Roofs[d][p] ??= new RoofTemplate[def.Variants])[v] = shape.Roof;
 
@@ -1632,7 +1589,93 @@ namespace Stabby.World
 
     public struct ObjectColumn
     {
+        public const float HalfStepM = 0.02f;
+
+        const int BoxMark = unchecked((int)0xE0000000), HalfMost = 1007, HalfBits = 0x3FF, HxShift = 19, HzShift = 9, TurnBits = 0x1FF, TurnZero = 256;
+        const float TurnPer = 615f;
+
         public float X, Z, R, Bottom, Top;
+
+        public readonly bool IsBox => BitConverter.SingleToInt32Bits(R) < 0;
+
+        public readonly float Reach
+        {
+            get
+            {
+                if (!IsBox) return R;
+                Half(BitConverter.SingleToInt32Bits(R), out float hx, out float hz);
+                return (float)Math.Sqrt(hx * hx + hz * hz);
+            }
+        }
+
+        public static float Box(float hx, float hz, float c, float s)
+        {
+            if (Math.Abs(s) > Math.Abs(c)) (hx, hz, c, s) = (hz, hx, s, -c);
+            if (c < 0f) (c, s) = (-c, -s);
+            int q = TurnZero + (int)Math.Floor(s / (1f + c) * TurnPer + 0.5f);
+            return BitConverter.Int32BitsToSingle(BoxMark | Steps(hx) << HxShift | Steps(hz) << HzShift | q);
+        }
+
+        static int Steps(float m) => Math.Max(1, Math.Min(HalfMost, (int)Math.Floor(m / HalfStepM + 0.5f)));
+
+        static void Half(int bits, out float hx, out float hz)
+        {
+            hx = HalfStepM * (bits >> HxShift & HalfBits);
+            hz = HalfStepM * (bits >> HzShift & HalfBits);
+        }
+
+        public readonly void Sides(out float hx, out float hz, out float c, out float s)
+        {
+            int bits = BitConverter.SingleToInt32Bits(R);
+            Half(bits, out hx, out hz);
+            float t = ((bits & TurnBits) - TurnZero) / TurnPer, q = 1f / (1f + t * t);
+            c = (1f - t * t) * q;
+            s = 2f * t * q;
+        }
+
+        public readonly bool Touches(float x, float z, float r)
+        {
+            float dx = X - x, dz = Z - z, rr = r + R;
+            return !(dx * dx + dz * dz >= rr * rr) && (!IsBox || BoxTouches(dx, dz, r));
+        }
+
+        readonly bool BoxTouches(float dx, float dz, float r)
+        {
+            Sides(out float hx, out float hz, out float c, out float s);
+            float ox = Math.Max(0f, Math.Abs(dx * c + dz * s) - hx), oz = Math.Max(0f, Math.Abs(dz * c - dx * s) - hz);
+            return ox * ox + oz * oz < r * r;
+        }
+
+        public static bool Ahead(float dx, float dz, float hx, float hz, float c, float s, out float near)
+        {
+            float far = float.PositiveInfinity;
+            near = float.NegativeInfinity;
+            return Slab(dx * c + dz * s, c, hx, ref near, ref far) && Slab(dz * c - dx * s, -s, hz, ref near, ref far) && far > 0f;
+        }
+
+        static bool Slab(float at, float along, float half, ref float near, ref float far)
+        {
+            if (Math.Abs(along) < 1e-6f) return Math.Abs(at) < half;
+            float a = (at - half) / along, b = (at + half) / along;
+            near = Math.Max(near, Math.Min(a, b));
+            far = Math.Min(far, Math.Max(a, b));
+            return near < far;
+        }
+    }
+
+    public struct SolidBox
+    {
+        public int From, To;
+        public float X, Z, Hx, Hz, C, S, Bottom, Top;
+
+        public readonly ObjectColumn Place(in ObjectInstance o, float ox, float oy, float oz, float sx, float sy, float sz)
+        {
+            ObjectField.Rotate(o, (ox + X * sx) * o.Size, (oy + Bottom * sy) * o.Size, (oz + Z * sz) * o.Size, out float cx, out float cy, out float cz);
+            ObjectField.Rotate(o, C * Hx * sx * o.Size, 0f, S * Hx * sz * o.Size, out float ux, out _, out float uz);
+            ObjectField.Rotate(o, -S * Hz * sx * o.Size, 0f, C * Hz * sz * o.Size, out float vx, out _, out float vz);
+            float hx = (float)Math.Sqrt(ux * ux + uz * uz), hz = (float)Math.Sqrt(vx * vx + vz * vz);
+            return new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = ObjectColumn.Box(hx, hz, ux / hx, uz / hx), Bottom = cy + o.Y, Top = cy + o.Y + (Top - Bottom) * sy * o.Size };
+        }
     }
 
     public interface IColumnTable
@@ -1701,8 +1744,7 @@ namespace Stabby.World
 
             public void Visit(in ObjectColumn c, Span<float> _)
             {
-                float dx = c.X - X, dz = c.Z - Z, rr = R + c.R;
-                if (dx * dx + dz * dz >= rr * rr) return;
+                if (!c.Touches(X, Z, R)) return;
                 if (c.Bottom >= Top) Under = Math.Min(Under, c.Bottom);
                 else if (c.Top > Bottom && c.Top > Best) Best = c.Top;
             }
