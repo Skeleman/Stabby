@@ -116,8 +116,8 @@ namespace Stabby.Game
             instances.TakeTally(drawn);
             var names = new string[meshes.Length / Stride];
             for (int d = 0; d < lib.Objects.Count; d++)
-                for (int p = 0; p < lib.Objects[d].Parts.Count; p++)
-                    for (int v = 0; v < lib.Objects[d].Variants; v++) names[meshBase[d][p] + v] = lib.Objects[d].Id + "/" + p;
+                for (int p = 0; p < lib.Objects[d].Meshes; p++)
+                    for (int v = 0; v < lib.Objects[d].Variants; v++) names[meshBase[d][p] + v] = lib.Objects[d].Id + (p < lib.Objects[d].Parts.Count ? "/" + p : "/lining");
             List<TallyRow> Rows(Func<(int span, bool light, int mask, int count, float least, float disc), bool> keep) =>
                 drawn.Where(keep).Select(t => new TallyRow
                 {
