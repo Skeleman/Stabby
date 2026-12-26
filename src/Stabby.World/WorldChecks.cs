@@ -358,6 +358,8 @@ namespace Stabby.World
             foreach (var d in hy.Deltas)
             {
                 if (!hy.River(d.Apex)) { e.Add($"delta apex {d.Apex} is not a river"); continue; }
+                float level = w.Surface(d.Apex), backwater = RiverDeltas.Backwater(w.Config, hy.DischargeM3s[d.Apex]);
+                if (level > backwater * BackwaterSlack) e.Add($"delta {d.Apex} splits at {level:F1} m, above the {backwater:F1} m its floods back up from the sea");
                 if (d.Heads.Count == 0 || d.Main < 0 || d.Branches.Count != d.Heads.Count) e.Add($"delta {d.Apex} has {d.Heads.Count} heads, {d.Branches.Count} branches, main {d.Main}");
                 var starts = hy.Receiver == null ? new List<int>() : new List<int>(d.Heads) { hy.Receiver[d.Apex] };
                 foreach (int start in starts)
@@ -388,7 +390,7 @@ namespace Stabby.World
             }
         }
 
-        const float PerchedReachM = 100f;
+        const float PerchedReachM = 100f, BackwaterSlack = 1.1f;
 
         static float Perched(GeneratedWorld w, RiverSegment r, int apex, ref float high)
         {
