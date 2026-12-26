@@ -32,6 +32,8 @@ namespace Stabby.World
             if (townQuay >= 0) townMember[townQuay] = true;
             if (townWindmill >= 0) townMember[townWindmill] = true;
             if (townGin >= 0) townMember[townGin] = true;
+            int row = lib.Objects.FindIndex(o => o.Id == "row-house");
+            if (row >= 0) townMember[row] = true;
         }
 
         public static string WorkFor(int resource, bool adobe)

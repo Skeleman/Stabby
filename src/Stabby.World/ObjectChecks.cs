@@ -795,7 +795,7 @@ namespace Stabby.World
                             continue;
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
-                        if (p.Fronted ? field.EavesGap(m, o) < 0f : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (p.Fronted ? field.EavesGap(m, o) < 0f && !field.Joined(m, o) : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
@@ -1621,8 +1621,12 @@ namespace Stabby.World
             string f = Structures.HasTemplate(shape) ? InteriorFreezeFault(shape, l) : null;
             if (f == null && t != null) f = InteriorTemplateFault(l, t);
             f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
-            if (f == null && l.Rooms.Count > 0) f = ShellFault(new Structures.SurfaceGrid(Triangles(shape, key, 0)), l, true);
-            return f ?? (p == 0 && t != null ? LiningFault(Triangles(shape, key, Structures.LiningShell), Triangles(shape, key, Structures.LiningRoom), l, t) : null);
+            bool lined = p == 0 && t != null;
+            if (f != null || l.Rooms.Count == 0) return f;
+            var parts = new ObjectMesh[2];
+            var room = Structures.Build(shape, key, 0, 0, lined ? Structures.LiningRoom : 0, false, parts);
+            f = ShellFault(new Structures.SurfaceGrid(Triangles(parts[0])), l, true);
+            return f ?? (lined ? LiningFault(Triangles(parts[1]), Triangles(room), l, t) : null);
         }
 
         public struct FlatGround : IGroundHeight
@@ -1701,9 +1705,8 @@ namespace Stabby.World
             return low;
         }
 
-        public static float[] Triangles(int shape, ulong key, int lining)
+        public static float[] Triangles(ObjectMesh m)
         {
-            var m = Structures.Build(shape, key, 0, 0, lining, false);
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
             return tris;
@@ -1813,7 +1816,7 @@ namespace Stabby.World
 
         const float OpeningTrimM = 0.2f, OpeningDeepM = 0.28f, OpeningEdgeM = 0.03f, LiningNearM = 0.06f, PostViewM = 0.5f, WindowDeepM = 0.6f;
 
-        static string ShellFault(Structures.SurfaceGrid tris, StructureLayout l, bool floor)
+        public static string ShellFault(Structures.SurfaceGrid tris, StructureLayout l, bool floor)
         {
             if (l.Rooms.Count == 0) return null;
             const int Side = 12;
