@@ -470,9 +470,7 @@ namespace Stabby.World
             {
                 ref var e = ref EditBins.Edits[k];
                 float x = 0.5f * (e.Ax + e.Bx), z = 0.5f * (e.Az + e.Bz);
-                if (x < x0 || z < z0 || x >= x0 + size || z >= z0 + size) continue;
-                if (e.Kind == FeatureEdit.Add && e.Shape == FeatureEdit.Boulder) BoulderOutline(e, detail, cm, list);
-                else if (RockRemnants.Is(e.Shape)) RockRemnants.Outline(e, detail, cm, list);
+                if (e.Kind == FeatureEdit.Add && e.Shape == FeatureEdit.Boulder && x >= x0 && z >= z0 && x < x0 + size && z < z0 + size) BoulderOutline(e, detail, cm, list);
             }
         }
         public void LightsOf(ObjectInstance o, List<StructureLight> list) => AddLights(lib, shapes, o, list);

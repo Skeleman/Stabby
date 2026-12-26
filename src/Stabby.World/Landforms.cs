@@ -5,14 +5,11 @@ namespace Stabby.World
 {
     public static class Landforms
     {
-        public const float TorDropM = 10.8f, ButteClearM = 600f;
-        public const int SeatLevel = 3;
+        public const float ButteClearM = 600f;
 
-        public static bool Of(int shape) => shape == FeatureEdit.Tor || shape == FeatureEdit.Hoodoo || shape == FeatureEdit.Butte || shape == FeatureEdit.Cenote;
+        public static bool Of(int shape) => shape == FeatureEdit.Cenote;
 
         public const int TileBudget = 12;
-
-        public static string Name(int shape) => shape == FeatureEdit.Tor ? "tor" : shape == FeatureEdit.Butte ? "butte" : shape == FeatureEdit.Cenote ? "cenote" : "hoodoo";
 
         public static bool TileFull(List<FeatureEdit> list, FeatureEdit e, float cm)
         {

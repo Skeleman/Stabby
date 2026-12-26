@@ -38,7 +38,7 @@ sealed class Sandbox
                 h[z * cells + x] = height(px, pz);
                 s[z * cells + x] = sea != null ? sea(px, pz) : x == 0 && z == 0;
             }
-        RockBody[]? bodies = rock is var (kind, bx, bz, br) ? [new RockBody { Kind = RockBody.Intrusion, Rock = kind, X = bx / cellMeters, Y = bz / cellMeters, X2 = bx / cellMeters, Y2 = bz / cellMeters, R = br / cellMeters, Hard = kind == RockKind.Granite ? RockMass.StockHardness : RockMass.LimestoneHardness }] : null;
+        RockBody[]? bodies = rock is var (kind, bx, bz, br) ? [new RockBody { Kind = RockBody.Intrusion, Rock = kind, X = bx / cellMeters, Y = bz / cellMeters, X2 = bx / cellMeters, Y2 = bz / cellMeters, R = br / cellMeters, Hard = RockMass.LimestoneHardness }] : null;
         return new Sandbox(WorldGenerator.Authored(c, h, s, rainMm, TestWorlds.Biomes, TestWorlds.Materials, biome, objects ?? TestWorlds.Objects, caves ?? TestWorlds.Caves, regions, bodies));
     }
 
@@ -204,23 +204,6 @@ sealed class Sandbox
     {
         float mid = spanM * 0.5f;
         return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < Math.Max(CellMeters, cellMeters), rainMm, spanM, cellMeters, seed, terrainOnly: terrainOnly);
-    }
-
-    public const float ScarpSpanM = 1440f;
-
-    public static Sandbox Scarps(ulong seed = 1, float cellMeters = CellMeters)
-    {
-        float Bench(float x, float z)
-        {
-            float y = 24f;
-            for (int k = 0; k < 4; k++)
-            {
-                float rim = 240f + 280f * k + 40f * (float)Math.Sin(z / (55f + 17f * k) + k) + 16f * (float)Math.Sin(z / 23f + 2f * k);
-                y += (20f + 14f * k) * Math.Clamp((x - rim) / 18f, 0f, 1f);
-            }
-            return y;
-        }
-        return Island(rainMm: DryRainMm, spanM: ScarpSpanM, cellMeters: cellMeters, seed: seed, land: Bench, biome: "steppe", rock: (RockKind.Granite, 0.25f * ScarpSpanM, 0.2f * ScarpSpanM, 0.22f * ScarpSpanM));
     }
 
     public const float CliffX = 60f, FootM = 20f, PlateauM = 220f;

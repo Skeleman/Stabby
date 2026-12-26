@@ -305,7 +305,8 @@ public class CameraBoomTests(ITestOutputHelper output)
     {
         const float boom = 5.5f, min = 1.2f, margin = 0.5f, near = 0.1f, up = 0.57735f, side = up * 16 / 9;
         const int samples = 48;
-        var pillar = new EditArray { Items = new[] { new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Butte, R = FeatureEdit.RemnantReach(14, 5), H = 4.7f, D = 14, N = 5, F = FeatureEdit.PackAxes(1, 0, 0, 1), P = 0.05f, W = 0xF0F0, Coarse = 0xF0F0, Bed = 0xF0F0, S = 0.3f, Ax = 64, Bx = 64, Az = 64, Bz = 64, Ay = 10, By = 70 } } };
+        static FeatureEdit Block(float y, float half, float high) => new() { Kind = FeatureEdit.Add, Shape = FeatureEdit.Vault, R = 2, W = half, H = high, Ax = 64 - half, Bx = 64 + half, Az = 64, Bz = 64, Ay = y, By = y };
+        var pillar = new EditArray { Items = Enumerable.Range(0, 15).Select(k => Block(12 + 4 * k, k % 2 == 0 ? 14 : 12.6f, 2.2f)).ToArray() };
         var mesh = new NetsBuffers();
         SurfaceNets.Edited(new FlatLattice(), new EditArray { Items = pillar.Items.Select(e => e.AtStep(1f)).ToArray() }, new NetsChunk { X0 = 32, Z0 = 32, Cells = 64, StepM = 1f }, ref mesh);
         Vector3 At(int k) => new(mesh.Verts[6 * k], mesh.Verts[6 * k + 1], mesh.Verts[6 * k + 2]);

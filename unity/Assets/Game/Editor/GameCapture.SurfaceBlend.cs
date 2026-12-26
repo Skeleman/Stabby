@@ -154,41 +154,6 @@ namespace Stabby.Game.Editor
                 e.y = ground.HeightAt(e.x, e.z) + 1.7f;
                 lines.Add(PoseLine("sb-stone-slope", e, Quaternion.LookRotation(c - e)));
             }
-            ref var g = ref ground.Blob.Value;
-            int pick = -1;
-            float pickD = float.MaxValue;
-            for (int k = 0; k < g.Edits.Length; k++)
-            {
-                var e = g.Edits[k];
-                if (e.Shape != FeatureEdit.Hoodoo) continue;
-                int c = Mathf.Clamp((int)(e.Az / cm), 0, n - 1) * n + Mathf.Clamp((int)(e.Ax / cm), 0, n - 1);
-                if (rock.RockAt(c, e.Ay) == rock.RockAt(c, e.MaxY)) continue;
-                float cy = e.Ay;
-                for (var k0 = rock.RockAt(c, cy); cy < e.MaxY && rock.RockAt(c, cy) == k0; cy += 0.25f) { }
-                if (cy < ground.HeightAt(e.Ax, e.Az) + 2.5f) continue;
-                float d = new Vector2(e.Ax - home.x, e.Az - home.z).sqrMagnitude;
-                if (d < pickD) { pickD = d; pick = k; }
-            }
-            if (pick >= 0)
-            {
-                var e = g.Edits[pick];
-                int c = Mathf.Clamp((int)(e.Az / cm), 0, n - 1) * n + Mathf.Clamp((int)(e.Ax / cm), 0, n - 1);
-                float lo = e.Ay, hi = e.MaxY, at = lo;
-                var k0 = rock.RockAt(c, lo);
-                for (float y = lo; y < hi; y += 0.25f) if (rock.RockAt(c, y) != k0) { at = y; break; }
-                var t = new Vector3(e.Ax, at, e.Az);
-                Vector3 eye = default;
-                float low = float.MaxValue;
-                for (int s = 0; s < 8; s++)
-                {
-                    var d = Quaternion.Euler(0, s * 45f, 0) * Vector3.forward;
-                    var p = t + d * 14f;
-                    float h = ground.HeightAt(p.x, p.z);
-                    if (h < low) { low = h; eye = p; }
-                }
-                eye.y = Mathf.Max(at, low + 1.7f);
-                lines.Add(PoseLine("sb-hoodoo", eye, Quaternion.LookRotation(t - eye)));
-            }
             float bestPeak = 0;
             var peak = Vector3.zero;
             for (int z = 4; z < n - 4; z += 2)

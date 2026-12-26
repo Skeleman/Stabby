@@ -41,10 +41,10 @@ public class FineGridTests
         Assert.InRange(Reeds(pond.Place.Field), reeds * 2 / 3, reeds * 3 / 2);
         var failures = new List<string>();
         WorldChecks.CheckTiles(p.Edits, cm, failures);
-        var missing = new HashSet<int> { FeatureEdit.Cave, FeatureEdit.Tor, FeatureEdit.Mine, FeatureEdit.Butte, FeatureEdit.Cenote, FeatureEdit.SeaStack };
+        var missing = new HashSet<int> { FeatureEdit.Cave, FeatureEdit.Mine, FeatureEdit.Cenote, FeatureEdit.SeaStack };
         missing.ExceptWith(p.Edits.Select(e => e.Shape));
         for (ulong seed = 1; seed <= Mini.Tries && missing.Count > 0; seed++)
-            foreach (var make in new Func<Sandbox>[] { () => Sandbox.Scarps(seed + 68, cm), () => Sandbox.Uplands(seed, cm), () => Sandbox.Inlet(seed + 1, cm) })
+            foreach (var make in new Func<Sandbox>[] { () => Sandbox.Uplands(seed, cm), () => Sandbox.Inlet(seed + 1, cm) })
             {
                 if (missing.Count == 0) break;
                 var box = make();
@@ -54,14 +54,5 @@ public class FineGridTests
             }
         Assert.True(failures.Count == 0, string.Join("\n", failures));
         Assert.True(missing.Count == 0, $"no box holds {string.Join(", ", missing.Select(s => FeatureEdit.ShapeNames[s]))}");
-    }
-
-    [Theory]
-    [InlineData(2048)]
-    [InlineData(4096)]
-    public void TheWidestButteFitsAFeatureTile(int size)
-    {
-        float cm = WorldConfig.CellMetersFor(size), room = Features.TileCells(cm) * cm - 2f * Landforms.Pad(Sandbox.Flat(spanM: 720f, cellMeters: cm).W, 0f) * cm;
-        Assert.True(2f * FeatureEdit.RemnantReach(RockRemnants.WideMaxR, RockRemnants.FootMostM) <= room, $"no room for the widest butte in a tile at {cm} m cells");
     }
 }

@@ -29,7 +29,6 @@ sealed class Mini
     public static readonly Mini Crossing = Box("crossing", Sandbox.RidgeSpanM, s => Sandbox.Crossing(s));
     public static readonly Mini Ridge = Box("ridge", Sandbox.RidgeSpanM, s => Sandbox.Ridge(s));
 
-    public static readonly Mini Scarps = Box("scarps", Sandbox.ScarpSpanM, s => Sandbox.Scarps(s + 68));
     public static readonly Mini Steps = Box("steps", Sandbox.SpanM, s => Sandbox.Stairs(s));
     public static readonly Mini Farm = Box("farm", Sandbox.TownSpanM, s => Sandbox.Town(seed: s));
     public static readonly Mini DryFarm = Box("dry-farm", Sandbox.TownSpanM, s => Sandbox.Town(biome: "steppe", seed: s));

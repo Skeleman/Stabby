@@ -59,7 +59,7 @@ These are candidate fields derived from rock mass plus erosion. Features go wher
 
 - **Undercut** (soft under hard at a scarp foot): alcoves, overhangs, shelter caves. Erosion records how far the soft bed has retreated under each block still standing; `Overhangs` carves one long recess per site along that bed, joins neighbouring segments that run nearly straight into one edit, and needs a roof of hard rock over its whole length.
 - **Fin** (thin hard body eroded on both sides): arches, windows.
-- **Remnant** (a rock edge that has retreated): `RockRemnants` leaves hoodoos and buttes where a hard bed caps a soft one, and tors where the rock is massive and jointed. One form serves all three: joint sets give the plan, and each bed is worn back by its hardness along the dip of the wall behind. Tops stay at or below the edge they were cut from; `WorldChecks.CheckRemnants` holds the rules. An edge without the right beds gets nothing.
+- **Remnant** (a rock edge that has retreated): none is placed at present. Hoodoos, buttes and tors built from the beds and joints of a real edge were tried once (commit 409d8b2f) and still looked set down on the land, so they were left out.
 
 ## Provinces, materials and biome
 

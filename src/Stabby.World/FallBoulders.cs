@@ -14,7 +14,6 @@ namespace Stabby.World
             fallSpots = new Dictionary<long, List<(float X, float Z)>>();
             int d = lib.Objects.FindIndex(o => o.Id == "large-boulder");
             if (d < 0) return;
-            RemnantDebris(d, list);
             if (w.Falls == null) return;
             ulong stream = Rng.Stream(w.Config.Seed, "fall-boulders").NextU64();
             foreach (var f in w.Falls)
@@ -37,28 +36,6 @@ namespace Stabby.World
                         PlaceFall(d, f.SourceY, px + (dx * along - dz * across) * reach, pz + (dz * along + dx * across) * reach, small, sa, sb, variant ^ (s + 1), sink, list);
                     }
                     break;
-                }
-            }
-        }
-
-        void RemnantDebris(int d, List<FeatureEdit> list)
-        {
-            ulong stream = Rng.Stream(w.Config.Seed, "remnant-debris").NextU64();
-            float least = footprint[d] * lib.Objects[d].Placement.SizeMinM;
-            foreach (var e in EditBins.Edits)
-            {
-                if (!RockRemnants.Is(e.Shape)) continue;
-                float x = e.Ax, z = e.Az, rad = Math.Min(RockRemnants.SlimMaxR, e.D), top = RockRemnants.TopOf(e);
-                var rng = new Rng(Rng.Mix(stream + (ulong)((long)Cell(z) * n + Cell(x))));
-                int want = DebrisLeast + (int)(rng.NextU32() % DebrisMost) + (int)(e.D / DebrisPerM);
-                for (int t = 0; t < want * FallTries && want > 0; t++)
-                {
-                    float dx = rng.Range(-1f, 1f), dz = rng.Range(-1f, 1f), len = (float)Math.Sqrt(dx * dx + dz * dz), out01 = rng.NextFloat(), reach = Math.Max(least, rng.Range(DebrisLo, DebrisHi) * rad), qa = rng.Range(-1f, 1f), qb = rng.Range(-1f, 1f), sink = rng.Range(0f, FallSinkMost);
-                    int variant = (int)(rng.NextU32() % (uint)lib.Objects[d].Variants);
-                    if (len < 0.2f || len > 1f) continue;
-                    dx /= len; dz /= len;
-                    float off = RockRemnants.FootAt(e, detail, cm, dx, dz) + reach * BoulderReach + out01 * out01 * DebrisSpread * rad;
-                    if (PlaceFall(d, top, x + dx * off, z + dz * off, reach, qa, qb, variant, sink, list)) want--;
                 }
             }
         }
