@@ -48,11 +48,17 @@ namespace Stabby.World
             var t = lib.Towns[town];
             p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront);
             plan = StreetTown(p, detail, lib, town, landmark);
+            Fallbacks.Enter("towns/plots");
             var kit = StreetKit(p, t, landmark);
             plan.QuarterRoles = kit.QuarterRoles;
             var plots = TownPlots.Cut(p, TownPlots.Key(w, key), kit, rings, buildings);
+            Fallbacks.Leave("towns/plots", plots.Plots.Length);
+            Fallbacks.Enter("towns/seats");
             SeatPlots(p, plots, t);
+            Fallbacks.Leave("towns/seats", plots.Buildings.Count);
+            Fallbacks.Enter("towns/grounds");
             Settle(p, plan, plots);
+            Fallbacks.Leave("towns/grounds");
             return plots;
         }
 
