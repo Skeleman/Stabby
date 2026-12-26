@@ -406,12 +406,12 @@ namespace Stabby.Game
             {
                 var def = lib.Objects[d];
                 var kind = lib.KindOf(def);
-                meshBase[d] = new int[def.Parts.Count + def.Lined.Length];
+                meshBase[d] = new int[def.Meshes];
                 partBase[d] = defParts.Count;
-                for (int p = 0; p < def.Parts.Count; p++)
+                for (int p = 0; p < def.Meshes; p++)
                 {
                     meshBase[d][p] = count;
-                    var dp = def.Parts[p];
+                    var dp = def.Parts[p % def.Parts.Count];
                     defParts.Add(new ObjectDefPart
                     {
                         Offset = new float3(dp.OffsetX, dp.OffsetY, dp.OffsetZ), Scale = new float3(dp.ScaleX, dp.ScaleY, dp.ScaleZ), Longest = dp.Longest, Mesh = count,
@@ -419,17 +419,9 @@ namespace Stabby.Game
                     });
                     for (int v = 0; v < def.Variants; v++)
                     {
-                        colorBase.Add(ColorBase(def.Parts[p])); leafBase.Add(LeafBase(def.Parts[p])); shadows.Add(lib.PartShadows(def, def.Parts[p]));
+                        colorBase.Add(ColorBase(dp)); leafBase.Add(LeafBase(dp)); shadows.Add(lib.PartShadows(def, dp));
                         count++;
                     }
-                }
-                for (int i = 0; i < def.Lined.Length; i++, count++)
-                {
-                    var lining = defParts[partBase[d]];
-                    int shell = lining.Mesh + def.Lined[i];
-                    meshBase[d][def.Parts.Count + i] = lining.Mesh = count - def.Lined[i];
-                    defParts.Add(lining);
-                    colorBase.Add(colorBase[shell]); leafBase.Add(leafBase[shell]); shadows.Add(shadows[shell]);
                 }
                 kinds[d] = kind;
                 rules[d] = kind.Rule();
@@ -471,7 +463,7 @@ namespace Stabby.Game
                 var kind = lib.KindOf(def);
                 foreach (var part in def.Parts)
                     for (int v = 0; v < def.Variants; v++) impostors.Add(ObjectPart.IsFoliage(part.Shape) ? kind.ImpostorPixels : 0f);
-                foreach (int v in def.Lined) impostors.Add(0f);
+                for (int v = 0; def.Lined && v < def.Variants; v++) impostors.Add(0f);
             }
             meshShapes = parts.ConvertAll(p => p.part.Shape);
             anyFoliage = meshShapes.Exists(ObjectPart.IsFoliage);
@@ -918,7 +910,7 @@ namespace Stabby.Game
             for (int i = 0; i < placed.Count; i++)
             {
                 var o = placed[i];
-                n += lib.Objects[o.Def].Parts.Count + (Array.IndexOf(lib.Objects[o.Def].Lined, o.Variant) >= 0 ? 1 : 0);
+                n += lib.Objects[o.Def].Meshes;
                 float reach = 2f * math.max(field.Footprint(o.Def) * o.Size, ObjectField.RoadToneM);
                 x0 = math.min(x0, o.X - reach);
                 z0 = math.min(z0, o.Z - reach);
@@ -945,9 +937,7 @@ namespace Stabby.Game
                     Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Site = onField ? (byte)(field.WeatherAt(o.X, o.Z) | (field.OnPad(o) ? SiteLevel : 0)) : (byte)0,
                 };
                 long key = KeyOf(o);
-                for (int p = 0; p < def.Parts.Count; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
-                int lined = Array.IndexOf(def.Lined, o.Variant);
-                if (lined >= 0) order[at++] = new SortKey { Key = key, Item = (i << 8) | (def.Parts.Count + lined) };
+                for (int p = 0; p < def.Meshes; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };
             }
             CountRoads(roads ? placed.Count : 0, roads ? 0 : placed.Count, coded);
             Array.Sort(order, 0, n);

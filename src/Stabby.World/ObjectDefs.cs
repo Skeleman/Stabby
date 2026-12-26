@@ -166,7 +166,8 @@ namespace Stabby.World
         public static readonly string[] SurfaceNames = { "", "host", "own" };
         public const int SurfaceHost = 1, SurfaceOwn = 2;
         public int Variants = 1;
-        public int[] Lined = Array.Empty<int>();
+        public bool Lined => Parts.Count > 0 && Structures.HasTemplate(Parts[0].Shape);
+        public int Meshes => Parts.Count + (Lined ? 1 : 0);
         public string Verb, Style;
         public float ReachM;
         public float[] Grip;
@@ -563,8 +564,6 @@ namespace Stabby.World
                 else keys[d.Key] = d.Id;
                 if (!kinds.Contains(d.Kind ?? "")) errors.Add(d.Id + ": kind " + d.Kind + " is not defined");
                 if (d.Variants < 1 || d.Variants > 64) errors.Add(d.Id + ": variants must be 1-64");
-                for (int i = 0; i < d.Lined.Length; i++)
-                    if (d.Lined[i] < (i > 0 ? d.Lined[i - 1] + 1 : 0) || d.Lined[i] >= d.Variants || d.Parts.Count == 0 || !Structures.HasTemplate(d.Parts[0].Shape)) errors.Add(d.Id + ": lined must list rising variants of a building with rooms");
                 if (d.Parts.Count == 0) errors.Add(d.Id + ": needs at least one part");
                 if (d.Kind == Interactive && (Array.IndexOf(Verbs, d.Verb ?? "") < 0 || d.ReachM <= 0 || d.ReachM > 10))
                     errors.Add(d.Id + ": interactive objects need interact verb take/cut and reachM above 0, at most 10");

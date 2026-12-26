@@ -1614,7 +1614,7 @@ namespace Stabby.World
                         if (f == null && t != null) f = InteriorTemplateFault(l, t);
                         f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
                         f ??= ShellFault(Triangles(shape, key, 0), l, true);
-                        if (p == 0 && Array.IndexOf(d.Lined, v) >= 0) f ??= LiningFault(shape, key, l, t);
+                        if (p == 0 && t != null) f ??= LiningFault(shape, key, l, t);
                         if (f != null) e.Add($"interiors: {d.Id} variant {v}: {f}");
                     }
                 }

@@ -200,10 +200,9 @@ namespace Stabby.World
             var list = new List<(ObjectPart, ulong)>();
             foreach (var def in lib.Objects)
             {
-                for (int p = 0; p < def.Parts.Count; p++)
+                for (int p = 0; p < def.Meshes; p++)
                     for (int v = 0; v < def.Variants; v++)
-                        list.Add((p == 0 && Array.IndexOf(def.Lined, v) >= 0 ? def.Parts[p].Lined(Structures.LiningShell) : def.Parts[p], ObjectMeshes.Key(def.Id, p, v)));
-                foreach (int v in def.Lined) list.Add((def.Parts[0].Lined(Structures.LiningRoom), ObjectMeshes.Key(def.Id, 0, v)));
+                        list.Add(p == def.Parts.Count ? (def.Parts[0].Lined(Structures.LiningRoom), ObjectMeshes.Key(def.Id, 0, v)) : (p == 0 && def.Lined ? def.Parts[p].Lined(Structures.LiningShell) : def.Parts[p], ObjectMeshes.Key(def.Id, p, v)));
             }
             return list;
         }

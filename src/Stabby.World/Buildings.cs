@@ -313,7 +313,8 @@ namespace Stabby.World
             Box(l, key, outer, 0, e2 - 0.18f, 0.02f, 2 * ha + 0.2f, 0.19f, 0.24f, Timber, GX, 0, 1);
             for (int sx = -1; sx <= 1; sx += 2)
             {
-                Box(l, key, a, sx * ha, 0.35f, 0.5f * d, 0.18f, e2 + tuck - 0.35f, d, Plank, GV, 0, 1);
+                Box(l, key, a, sx * ha, 0.35f, 0.5f * d, 0.18f, e2 - 0.35f, d, Plank, GV, 0, 1);
+                Box(l, key, a, sx * ha, e2, 0.5f * d, 0.18f, tuck, d, Plank, GV, 0, 1);
                 Box(l, key, a, sx * ha, e2 + tuck, 0.25f * d, 0.18f, hh, 0.5f * d, Plank, GV, 0, 1, 1, 0, 0, -0.5f * d / hh, 0.5f * d / hh);
                 Box(l, key, a, sx * ha, 0.35f, d, 0.22f, e2 - 0.35f, 0.22f, Timber, GV, 0, 1);
                 Box(l, key, a, sx * ha, 0.35f, 0.5f * d, 0.2f, 0.2f, d, Timber, GZ, 0, 0);
@@ -367,7 +368,7 @@ namespace Stabby.World
             {
                 float x = -hx + 2 * hx * i / nf;
                 float kt = hip ? Math.Min(y1 - 0.37f, plate + rr * (hx - Math.Abs(x) - 0.09f)) : y1 - 0.37f;
-                Box(l, key, f, x, plate, 0, 0.22f, 0.24f, 2 * Under(hz + 0.05f, plate + 0.26f - RoofDepth(m), hz, rr, plate), Timber, GZ, 0, 0);
+                Box(l, key, f, x, plate, 0, 0.22f, 0.24f, 2 * (hz + Math.Min(0.08f, 0.5f * RoofDepth(m) / rr) - 0.12f / rr), Timber, GZ, 0, 0, 1, 0, 0, 0, 1 / rr);
                 if (kt > plate + 0.24f) Box(l, key, f, x, plate + 0.24f, 0, 0.18f, kt - plate - 0.24f, 0.18f, Timber, GV, 0, 0);
             }
         }

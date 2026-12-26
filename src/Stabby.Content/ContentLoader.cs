@@ -1053,7 +1053,7 @@ namespace Stabby.Content
             string styleId = o.String("style", null);
             var style = styleId == null ? null : styles.Find(s => s.Id == styleId);
             if (styleId != null && o.String("material", null) != null) errors.Add(id + ": give \"material\" or \"style\", not both");
-            var def = new ObjectDef { Id = id, Key = o.Int("key", 0), Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Lined = Array.ConvertAll(o.Floats("lined", null) ?? Array.Empty<float>(), v => (int)v), Style = styleId };
+            var def = new ObjectDef { Id = id, Key = o.Int("key", 0), Name = o.String("name", ""), Kind = o.String("kind", ""), Variants = o.Int("variants", 1), Style = styleId };
             string surface = o.String("surface", "");
             def.Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, surface));
             if (def.Surface == 0 && surface.Length > 0) errors.Add(id + ": unknown surface \"" + surface + "\"");

@@ -11,6 +11,7 @@ namespace Stabby.World
         const float FrameDeep = 0.01f, FrameMost = 0.018f, FrameStep = 0.4f, FrameThin = 0.24f, FrameLap = 0.05f, FrameLeast = 0.05f, FrameHidden = 0.8f, PostWide = 0.2f;
         const float RoomCover = 0.25f, UnderFloor = 0.12f, WallProbe = 0.1f;
         const byte ToShell = 0, ToLining = 1, ToNone = 2;
+        const int HidEnds = 1, HidUnder = 2, HidTop = 4;
 
         struct LiningWall
         {
@@ -71,15 +72,14 @@ namespace Stabby.World
             public bool Meets(in LiningRect o, float gap) => X0 < o.X1 + gap && X1 > o.X0 - gap && Y0 < o.Y1 + gap && Y1 > o.Y0 - gap;
         }
 
-        static bool OnWall(in StructurePiece p, in LiningWall a, out LiningRect r, out float near)
+        static bool OnWall(in StructurePiece p, in LiningWall a, out LiningRect r, float reach = 2 * FrameMost)
         {
             float u = a.W.U, cos = Math.Abs(p.C * a.W.C + p.S * a.W.S), sin = Math.Abs(p.S * a.W.C - p.C * a.W.S);
             ToRoom(a.W.C, a.W.S, p.X - a.W.X, p.Z - a.W.Z, out float x, out float z);
             x /= u; z /= u;
             float hx = 0.5f * (cos * p.Sx + sin * p.Sz) / u, hz = 0.5f * (cos * p.Sz + sin * p.Sx) / u, y = (p.Y - a.W.Y) / u;
             r = new LiningRect { X0 = x - hx, X1 = x + hx, Y0 = y, Y1 = y + p.Sy / u };
-            near = z - hz;
-            return near < 2 * FrameMost && z + hz > 0 && r.X1 > -a.Half && r.X0 < a.Half && r.Y1 > 0 && r.Y0 < a.High;
+            return z - hz < reach && z + hz > 0 && r.X1 > -a.Half && r.X0 < a.Half && r.Y1 > 0 && r.Y0 < a.High;
         }
 
         static List<FrameTimber> OuterFrame(StructureLayout l, int bare, in LiningWall a)
@@ -88,7 +88,7 @@ namespace Stabby.World
             for (int at = 0; at < bare; at++)
             {
                 var p = l.Pieces[at];
-                if (p.M != Timber || p.Lo > 0 || p.R > 0 || p.G == GZ || l.Inside.Exists(i => at >= i.Start && at < i.End) || Math.Abs(p.S * a.W.C - p.C * a.W.S) > 0.02f || !OnWall(p, a, out var r, out _)) continue;
+                if (p.M != Timber || p.Infill || p.Lo > 0 || p.R > 0 || p.G == GZ || l.Inside.Exists(i => at >= i.Start && at < i.End) || Math.Abs(p.S * a.W.C - p.C * a.W.S) > 0.02f || !OnWall(p, a, out var r)) continue;
                 all.Add(new FrameTimber { X0 = r.X0, X1 = r.X1, Y0 = r.Y0, Y1 = r.Y1, Lean = p.L * Math.Sign(p.C * a.W.C + p.S * a.W.S), Deep = Math.Min(FrameMost, FrameDeep + FrameStep * Math.Max(0, p.Sz / a.W.U - FrameThin)), Grain = p.G });
             }
             return all;
@@ -97,9 +97,10 @@ namespace Stabby.World
         public static List<(float X, float Z, float Y)> WallPosts(StructureLayout l)
         {
             var all = new List<(float, float, float)>();
-            foreach (var p in l.Pieces)
+            for (int at = 0; at < l.Pieces.Count; at++)
             {
-                if (p.M != Timber || p.G != GV || p.Lo > 0 || p.R > 0 || p.L != 0 || p.Sx < PostWide * p.Unit || p.Sz < FrameThin * p.Unit) continue;
+                var p = l.Pieces[at];
+                if (p.M != Timber || p.G != GV || p.Lo > 0 || l.Inside.Exists(i => at >= i.Start && at < i.End) || p.R > 0 || p.L != 0 || p.Sx < PostWide * p.Unit || p.Sz < FrameThin * p.Unit) continue;
                 ToRoom(l.RoomCos, l.RoomSin, p.X, p.Z, out float x, out float z);
                 all.Add((x, z, p.Y + 0.4f * p.Sy));
             }
@@ -111,7 +112,7 @@ namespace Stabby.World
             var all = new List<LiningRect>();
             foreach (var (start, end, kind) in l.Inside)
                 for (int at = start; at < end && kind == InsideFurnish; at++)
-                    if (OnWall(l.Pieces[at], a, out var r, out _)) all.Add(r);
+                    if (OnWall(l.Pieces[at], a, out var r)) all.Add(r);
             for (int i = 0; i < all.Count; i++)
                 for (int j = i + 1; j < all.Count; j++)
                     if (all[i].Meets(all[j], FrameLeast))
@@ -193,15 +194,32 @@ namespace Stabby.World
             return true;
         }
 
-        static void Line(StructureLayout l, ulong key, List<LiningWall> walls, out int trims, out int casings, out List<int> butts)
+        static void WallSkin(StructureLayout l, int bare, in LiningWall a, out int m, out int grain)
+        {
+            var area = new Dictionary<int, float>();
+            float most = 0;
+            m = Plaster;
+            grain = GX;
+            for (int at = 0; at < bare; at++)
+            {
+                var p = l.Pieces[at];
+                if (p.Lo > 0 || p.R > 0 || p.M == Glass || p.M == Stone || (p.M == Timber && !p.Infill) || l.Inside.Exists(i => at >= i.Start && at < i.End) || !OnWall(p, a, out var r, WallInner)) continue;
+                area.TryGetValue(p.M, out float sum);
+                area[p.M] = sum += (Math.Min(r.X1, a.Half) - Math.Max(r.X0, -a.Half)) * (Math.Min(r.Y1, a.High) - Math.Max(r.Y0, 0));
+                if (sum > most) (most, m, grain) = (sum, p.M, p.G);
+            }
+        }
+
+        static void Line(StructureLayout l, ulong key, List<LiningWall> walls, out int trims, out int casings, out Dictionary<int, int> hidden)
         {
             int first = l.Pieces.Count;
-            butts = new List<int>();
+            var sides = hidden = new Dictionary<int, int>();
             foreach (var a in walls)
             {
                 var xs = new List<float>();
                 var ys = new List<float>();
                 foreach (var h in a.Holes) { xs.Add(h.X0); xs.Add(h.X1); ys.Add(h.Y0); ys.Add(h.Y1); }
+                WallSkin(l, first, a, out int skin, out int grain);
                 xs = LiningCuts(-a.Half, a.Half, xs);
                 ys = LiningCuts(0, a.High, ys);
                 for (int i = 1; i < xs.Count; i++)
@@ -209,7 +227,7 @@ namespace Stabby.World
                     {
                         float x = 0.5f * (xs[i - 1] + xs[i]), y = 0.5f * (ys[j - 1] + ys[j]);
                         if (!a.Holes.Exists(h => x > h.X0 && x < h.X1 && y > h.Y0 && y < h.Y1))
-                            Box(l, key, a.W, x, ys[j - 1], 0.5f * LiningThick - LiningFront, xs[i] - xs[i - 1], ys[j] - ys[j - 1], LiningThick, Plaster, GX, 0, 0);
+                            Box(l, key, a.W, x, ys[j - 1], 0.5f * LiningThick - LiningFront, xs[i] - xs[i - 1], ys[j] - ys[j - 1], LiningThick, skin, grain, 0, 0);
                     }
             }
             trims = l.Pieces.Count;
@@ -220,7 +238,11 @@ namespace Stabby.World
                 float end = a.Half - (k % 4 < 2 ? 0 : SkirtDeep), x = -end;
                 void Skirt(float to, float high)
                 {
-                    if (to > x) Box(l, key, a.W, 0.5f * (x + to), 0, 0.5f * (LiningThick - SkirtDeep), to - x, high, LiningThick + SkirtDeep, Timber, GX, 0, 0);
+                    if (to > x)
+                    {
+                        sides[l.Pieces.Count] = HidEnds | HidUnder;
+                        Box(l, key, a.W, 0.5f * (x + to), 0, 0.5f * (LiningThick - SkirtDeep), to - x, high, LiningThick + SkirtDeep, Timber, GX, 0, 0);
+                    }
                     x = Math.Max(x, to);
                 }
                 foreach (var h in a.Holes)
@@ -231,7 +253,23 @@ namespace Stabby.World
                 }
                 Skirt(end, SkirtHigh);
                 end = a.Half - (k % 4 < 2 ? 0 : RailDeep);
-                Box(l, key, a.W, 0, a.High - RailHigh, 0.5f * (LiningThick - RailDeep), 2 * end, RailHigh, LiningThick + RailDeep, Timber, GX, 0, 0);
+                x = -end;
+                void Rail(float to, float low)
+                {
+                    if (to > x && a.High > low)
+                    {
+                        sides[l.Pieces.Count] = HidEnds | HidTop;
+                        Box(l, key, a.W, 0.5f * (x + to), low, 0.5f * (LiningThick - RailDeep), to - x, a.High - low, LiningThick + RailDeep, Timber, GX, 0, 0);
+                    }
+                    x = Math.Max(x, to);
+                }
+                foreach (var h in a.Holes)
+                {
+                    if (h.Y1 <= a.High - RailHigh) continue;
+                    Rail(Math.Min(h.X0, end), a.High - RailHigh);
+                    Rail(Math.Min(h.X1, end), h.Y1);
+                }
+                Rail(end, a.High - RailHigh);
             }
             foreach (var a in walls)
             {
@@ -240,7 +278,7 @@ namespace Stabby.World
                 {
                     bool upright = t.Grain == GV;
                     float mid = 0.5f * (t.Y0 + t.Y1);
-                    if (upright || !(Bare(a, frame, t.X0 - 1e-3f, mid) || Bare(a, frame, t.X1 + 1e-3f, mid))) butts.Add(l.Pieces.Count);
+                    if (upright || !(Bare(a, frame, t.X0 - 1e-3f, mid) || Bare(a, frame, t.X1 + 1e-3f, mid))) hidden[l.Pieces.Count] = upright ? HidUnder | HidTop : HidEnds;
                     Box(l, key, a.W, t.Mid, t.Y0, 0.5f * (LiningThick - t.Deep), t.X1 - t.X0, t.Y1 - t.Y0, LiningThick + t.Deep, Timber, t.Grain, 0, 0, 1, 0, t.Lean);
                 }
             }
@@ -267,7 +305,7 @@ namespace Stabby.World
             public float X, Y, Z, Nx, Ny, Nz, Area, Lx, Hx, Lz, Hz;
         }
 
-        static ObjectMesh Split(ObjectMesh m, StructureLayout l, InteriorTemplate t, List<LiningWall> walls, List<int> starts, int bare, int trims, int casings, List<int> butts, bool room)
+        static ObjectMesh Split(ObjectMesh m, StructureLayout l, InteriorTemplate t, List<LiningWall> walls, List<int> starts, int bare, int trims, int casings, Dictionary<int, int> hidden, bool room)
         {
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
@@ -315,7 +353,7 @@ namespace Stabby.World
                             var p = l.Pieces[at];
                             float into = a.Nx * p.S - a.Nz * p.C;
                             fate = at >= casings || (at >= trims ? into > -0.5f : into > 0.5f) ? ToLining : ToNone;
-                            if (butts.Contains(at) && Math.Abs(p.G == GV ? a.Ny : a.Nx * p.C + a.Nz * p.S) > 0.6f) fate = ToNone;
+                            if (hidden.TryGetValue(at, out int sides) && (((sides & HidEnds) != 0 && Math.Abs(a.Nx * p.C + a.Nz * p.S) > 0.6f) || ((sides & HidUnder) != 0 && a.Ny < -0.6f) || ((sides & HidTop) != 0 && a.Ny > 0.6f))) fate = ToNone;
                         }
                         else if (kind == InsideDoor) fate = ToShell;
                         else if (kind == InsideFurnish) fate = ToLining;
@@ -355,9 +393,11 @@ namespace Stabby.World
                 if (outside > 2.2f * WallInner * u) return ToShell;
                 if (y >= m.Y1)
                 {
+                    if (Array.Exists(t.Rooms, q => x > q.X0 && x < q.X1 && z > q.Z0 && z < q.Z1 && y > q.Y0 && y < q.Y1)) continue;
                     float over = SurfaceOver(tris, a.X + WallProbe * u * a.Nx, a.Z + WallProbe * u * a.Nz, y);
-                    return !float.IsPositiveInfinity(over) && over - y > RoomCover * u ? ToLining : ToShell;
+                    return !float.IsPositiveInfinity(over) && over - y > RoomCover * u && SurfaceUnder(tris, a.X + WallProbe * u * a.Nx, a.Z + WallProbe * u * a.Nz, y) < m.Y1 + RoomCover * u && (a.Ny < 0.5f || Covered(a, tris, t, y)) ? ToLining : ToShell;
                 }
+                if (a.Y > m.Y1) return ToLining;
                 if (a.Y < m.Y0 - UnderFloor * u || (a.Ny < -0.5f && a.Y < m.Y0 + LiningThick * u)) return ToNone;
                 float back = Math.Max(Math.Max(m.X0 - cx, cx - m.X1), Math.Max(m.Z0 - cz, cz - m.Z1));
                 if (back < -LiningThick * u) return ToLining;
@@ -371,6 +411,16 @@ namespace Stabby.World
                 return ToNone;
             }
             return ToShell;
+        }
+
+        static bool Covered(in LiningFace a, float[] tris, InteriorTemplate t, float y)
+        {
+            for (int i = 0; i < 4; i++)
+            {
+                float x = (i & 1) == 0 ? a.Lx + 0.1f * (a.Hx - a.Lx) : a.Hx - 0.1f * (a.Hx - a.Lx), z = (i & 2) == 0 ? a.Lz + 0.1f * (a.Hz - a.Lz) : a.Hz - 0.1f * (a.Hz - a.Lz);
+                if (float.IsPositiveInfinity(SurfaceOver(tris, t.C * x - t.S * z, t.S * x + t.C * z, y))) return false;
+            }
+            return true;
         }
 
         static int Facing(float[] t, int k, out float nx, out float ny, out float nz, out float area)
