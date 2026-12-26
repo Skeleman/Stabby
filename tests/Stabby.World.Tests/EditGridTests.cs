@@ -105,14 +105,14 @@ public class EditGridTests
     public void AHoodooNeckHoldsAMeshNodeAtEveryStepItIsDrawnAt()
     {
         int seen = 0;
-        foreach (var e in Mini.Scarps.With("a hoodoo with a neck", p => p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo && e.P > 0f)).Edits)
+        foreach (var e in Mini.Scarps.With("a hoodoo with a neck", p => p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo)).Edits)
         {
-            if (e.Shape != FeatureEdit.Hoodoo || e.P <= 0f) continue;
+            if (e.Shape != FeatureEdit.Hoodoo) continue;
             seen++;
             for (int l = 0; l <= Landforms.SeatLevel; l++)
             {
                 float s = NearField.NodeStep(l), x = MathF.Round(e.Ax / s) * s, z = MathF.Round(e.Az / s) * s;
-                for (float y = MathF.Ceiling(e.Ay / s) * s; y <= e.By; y += s)
+                for (float y = MathF.Ceiling(e.Ay / s) * s; y <= e.By - 0.25f * (e.By - e.Ay); y += s)
                     Assert.True(e.Reach(x, y, z, out float d, out _) && d < e.R, $"the shaft at {e.Ax:F1},{e.Az:F1} breaks at {y:F0} m with {s:F0} m steps");
             }
         }

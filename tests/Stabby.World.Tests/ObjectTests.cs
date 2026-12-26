@@ -883,7 +883,7 @@ public class ObjectTests
     [Fact]
     public void RemnantsStandAtTheRockEdgeTheyWereCutFromAndAMovedOneFails()
     {
-        var p = Mini.Scarps.With("every kind of remnant", p => new[] { FeatureEdit.Tor, FeatureEdit.Hoodoo, FeatureEdit.Butte, FeatureEdit.Arch }.All(s => p.Edits.Any(e => e.Shape == s)));
+        var p = Mini.Scarps.With("every kind of remnant", p => new[] { FeatureEdit.Tor, FeatureEdit.Hoodoo, FeatureEdit.Butte }.All(s => p.Edits.Any(e => e.Shape == s)));
         List<string> Faults(TestWorlds.Placed at, params FeatureEdit[] edits)
         {
             var e = new List<string>();
@@ -891,7 +891,6 @@ public class ObjectTests
             return e;
         }
         var clean = Faults(p, p.Edits);
-        WorldChecks.CheckArches(p.W, p.Edits, clean);
         WorldChecks.CheckBoulders(p.W, p.Detail, new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters), clean);
         Assert.True(clean.Count == 0, string.Join("; ", clean));
         Assert.All(p.Edits.Where(x => RockRemnants.Is(x.Shape)), x => Assert.Equal(FeatureEdit.Add, x.Kind));
@@ -905,20 +904,24 @@ public class ObjectTests
         Assert.Contains(Faults(p, Moved(foot, 0f, 40f, 0f)), x => x.Contains("rises above the edge"));
         Assert.Contains(Faults(p, Moved(foot, 100f - foot.Ax, 0f, half - foot.Az)), x => x.Contains("stands at no rock edge"));
         Assert.Contains(Faults(p, Moved(foot, 0.5f * cm - foot.Ax, 0f, 0f)), x => x.Contains("stands in water"));
-        var thick = foot;
-        thick.T = 1f;
-        Assert.Contains(Faults(p, thick), x => x.Contains("no hard bed over a soft one"));
+        var plain = foot;
+        plain.W = plain.Coarse = plain.Bed = plain.Above = 0f;
+        Assert.Contains(Faults(p, plain), x => x.Contains("is not cut by the beds behind it"));
+        var thin = foot;
+        thin.D = 4f;
+        Assert.Contains(Faults(p, thin), x => x.Contains("is too slender to stand"));
+        Assert.Contains(Faults(p, foot, Moved(foot, 0.5f * foot.D, 0f, 0f)), x => x.Contains("shares its foot with another piece"));
         var farm = Mini.DryFarm.With("a town", q => q.Field.TownPlans().Length > 0);
         var town = farm.Field.TownPlans()[0];
         Assert.Contains(Faults(farm, Moved(foot, town.X - foot.Ax, 0f, town.Z - foot.Az)), x => x.Contains("stands in a town, field or road"));
         var stamps = new List<ObjectColumn>();
-        foreach (var x in p.Edits.Where(x => RockRemnants.Foot(x)))
+        foreach (var x in p.Edits.Where(x => RockRemnants.Is(x.Shape)).ToArray())
         {
             stamps.Clear();
             RockRemnants.Outline(x, p.Detail, cm, stamps);
             Assert.True(stamps.Count > 1, $"no ground contact under the {FeatureEdit.ShapeNames[x.Shape]} at {x.Ax:F0},{x.Az:F0}");
         }
-        Assert.Contains(p.Edits, b => b.Shape == FeatureEdit.Boulder && p.Edits.Any(x => RockRemnants.Foot(x) && Math.Abs(b.Ax - x.Ax) < x.R + 40f && Math.Abs(b.Az - x.Az) < x.R + 40f));
+        Assert.Contains(p.Edits, b => b.Shape == FeatureEdit.Boulder && p.Edits.Any(x => RockRemnants.Is(x.Shape) && Math.Abs(b.Ax - x.Ax) < x.R + 40f && Math.Abs(b.Az - x.Az) < x.R + 40f));
     }
 
     [Fact]
@@ -938,9 +941,13 @@ public class ObjectTests
                 float d = Math.Abs(p.Detail.HeightAt(x + 1, y) - p.Detail.HeightAt(x - 1, y));
                 if (d > most) { most = d; steep = y * n + x; }
             }
-        float cx = steep % n, cz = steep / n, ground = p.Detail.HeightAt(cx, cz), half = 0.5f * cm;
-        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2f, W = 6f, H = 2f, Ax = (cx - 0.5f) * cm, Az = cz * cm, Bx = (cx + 0.5f) * cm, Bz = cz * cm, Ay = ground + 3.9f, By = ground + 3.9f };
-        Assert.True(WorldChecks.TorOverhangs(p.Detail, slab, cm, out var why), $"a slab across a {most:F0} m step over {2 * cm:F0} m stays legal");
+        float cx = steep % n, cz = steep / n, ground = p.Detail.HeightAt(cx, cz);
+        var over = p.Edits.First(x => x.Shape == FeatureEdit.Tor);
+        over.Ax = over.Bx = cx * cm;
+        over.Az = over.Bz = cz * cm;
+        over.By += ground - over.Ay;
+        over.Ay = ground;
+        Assert.True(RockRemnants.Hangs(p.Detail, over, cm, out var why), $"a tor across a {most:F0} m step over {2 * cm:F0} m stays legal");
         Assert.False(string.IsNullOrEmpty(why));
     }
 
@@ -962,8 +969,8 @@ public class ObjectTests
             float rise = e.By - e.Ay;
             Assert.InRange(rise, RockRemnants.WideRise * e.D, RockRemnants.MaxRiseM);
             Assert.True(e.Reach(e.Ax, 0.5f * (e.Ay + e.By), e.Az, out var mid) && mid < e.R, "butte core is solid");
-            Assert.False(e.Reach(e.Ax, e.By + FeatureEdit.ButteCapM + 1f, e.Az, out var top) && top < e.R, "butte cap stays below its top");
-            float rim = Landforms.ButteWall(e.D) + 1f;
+            Assert.False(e.Reach(e.Ax, RockRemnants.TopOf(e) + 1f, e.Az, out var top) && top < e.R, "butte cap stays below its top");
+            float rim = 1.5f * e.D;
             Assert.False(e.Reach(e.Ax + rim, e.Ay + 0.9f * rise, e.Az, out var side) && side < e.R, "butte walls stand steep above the talus");
         }
         Assert.True(buttes > 0, "no butte");

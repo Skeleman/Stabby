@@ -5,8 +5,8 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float FallClearM = 60f, FallMainShare = 0.6f, FallSidesM3 = 120f, FallPairM3 = 3.2f, FallSinkPerAge = 0.06f, FallSinkMost = 0.3f, DebrisLo = 0.18f, DebrisHi = 0.4f, DebrisSpread = 1.4f;
-        const int FallTries = 4, DebrisMost = 4;
+        public const float FallClearM = 60f, FallMainShare = 0.6f, FallSidesM3 = 120f, FallPairM3 = 3.2f, FallSinkPerAge = 0.06f, FallSinkMost = 0.3f, DebrisLo = 0.18f, DebrisHi = 0.4f, DebrisSpread = 1.4f, DebrisPerM = 5f;
+        const int FallTries = 4, DebrisLeast = 3, DebrisMost = 4;
         Dictionary<long, List<(float X, float Z)>> fallSpots;
 
         void FallBoulders(List<FeatureEdit> list)
@@ -47,18 +47,17 @@ namespace Stabby.World
             float least = footprint[d] * lib.Objects[d].Placement.SizeMinM;
             foreach (var e in EditBins.Edits)
             {
-                if (!RockRemnants.Foot(e)) continue;
-                float x = 0.5f * (e.Ax + e.Bx), z = 0.5f * (e.Az + e.Bz), rad = Math.Min(RockRemnants.SlimMaxR, 0.5f * Math.Min(e.MaxX - e.MinX, e.MaxZ - e.MinZ)), top = RockRemnants.TopOf(e);
+                if (!RockRemnants.Is(e.Shape)) continue;
+                float x = e.Ax, z = e.Az, rad = Math.Min(RockRemnants.SlimMaxR, e.D), top = RockRemnants.TopOf(e);
                 var rng = new Rng(Rng.Mix(stream + (ulong)((long)Cell(z) * n + Cell(x))));
-                int want = 1 + (int)(rng.NextU32() % DebrisMost);
+                int want = DebrisLeast + (int)(rng.NextU32() % DebrisMost) + (int)(e.D / DebrisPerM);
                 for (int t = 0; t < want * FallTries && want > 0; t++)
                 {
                     float dx = rng.Range(-1f, 1f), dz = rng.Range(-1f, 1f), len = (float)Math.Sqrt(dx * dx + dz * dz), out01 = rng.NextFloat(), reach = Math.Max(least, rng.Range(DebrisLo, DebrisHi) * rad), qa = rng.Range(-1f, 1f), qb = rng.Range(-1f, 1f), sink = rng.Range(0f, FallSinkMost);
                     int variant = (int)(rng.NextU32() % (uint)lib.Objects[d].Variants);
                     if (len < 0.2f || len > 1f) continue;
                     dx /= len; dz /= len;
-                    float hx = 0.5f * (e.MaxX - e.MinX) + reach * BoulderReach, hz = 0.5f * (e.MaxZ - e.MinZ) + reach * BoulderReach;
-                    float off = Math.Min(hx / Math.Max(1e-3f, Math.Abs(dx)), hz / Math.Max(1e-3f, Math.Abs(dz))) + out01 * out01 * DebrisSpread * rad;
+                    float off = RockRemnants.FootAt(e, detail, cm, dx, dz) + reach * BoulderReach + out01 * out01 * DebrisSpread * rad;
                     if (PlaceFall(d, top, x + dx * off, z + dz * off, reach, qa, qb, variant, sink, list)) want--;
                 }
             }

@@ -6,10 +6,10 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Arch = 1, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Fall = 25, Shapes = 26;
+        public const int Overhang = 0, Cave = 2, CaveRoom = 3, Boulder = 4, Tor = 5, Hoodoo = 6, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Butte = 17, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Fall = 25, Shapes = 26;
         public static readonly string[] ShapeNames =
         {
-            "overhang", "arch", "cave", "cave room", "boulder", "tor", "hoodoo", "spring edit", "rim lip", "cave bridge", "speleothem", "crystal cell", "swallow hole",
+            "overhang", "", "cave", "cave room", "boulder", "tor", "hoodoo", "spring edit", "rim lip", "cave bridge", "speleothem", "crystal cell", "swallow hole",
             "", "shaft", "vault", "mine", "butte", "cenote", "sea stack", "slot canyon", "", "pad", "trail", "slabs", "fall",
         };
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
@@ -24,7 +24,9 @@ namespace Stabby.World
 
         public readonly bool RoundsFar => Kind == Add && Shape == Boulder;
 
-        public readonly bool Flanks => Kind == Add && W <= 0f && Shape != Spring && Shape != Butte && Shape != SeaStack && Shape != Cenote && Shape != SlotCanyon && Shape != Cliff && Shape != Slabs && Shape != Fall && Shape != Pad && Shape != Trail;
+        public readonly bool Flanks => Kind == Add && W <= 0f && Shape != Spring && !Remnant && Shape != SeaStack && Shape != Cenote && Shape != SlotCanyon && Shape != Cliff && Shape != Slabs && Shape != Fall && Shape != Pad && Shape != Trail;
+
+        public readonly bool Remnant => Shape == Hoodoo || Shape == Butte || Shape == Tor;
 
         public const float FlankPadM = 2f;
 
@@ -34,7 +36,7 @@ namespace Stabby.World
 
         public const float Blend = 0.5f;
 
-        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, NeckSteps = 1.5f, CliffMeshMaxStepM = 4f, ShapeStepM = 1f, StencilSteps = 1.1f, NearSteps = StencilSteps + GrowSteps;
+        public const float MinMeshSteps = 0.75f, FadeSteps = 0.25f, GrowSteps = 1f, CliffMeshMaxStepM = 4f, ShapeStepM = 1f, StencilSteps = 1.1f, NearSteps = StencilSteps + GrowSteps;
 
         public bool MeshedIn(float stepM, float x0, float z0, float x1, float z1)
         {
@@ -73,21 +75,11 @@ namespace Stabby.World
                 c.Coarse = Math.Max(0f, Math.Min(1f, (stepM - RockFineM) / RockFineM));
                 return c;
             }
-            if (Shape == Cliff || Shape == Butte)
+            if (Shape == Cliff)
             {
                 var r = this;
                 r.Step = stepM;
                 return r;
-            }
-            if (Shape == Hoodoo && P > 0f)
-            {
-                float hold = NeckSteps * stepM + N, cut = P + D;
-                if (R * (1f - Flare - cut) >= hold || cut <= 0f) return this;
-                var h = this;
-                float k = Math.Max(0f, Math.Min(1f, (1f - Flare - hold / R) / cut));
-                h.P *= k;
-                h.D *= k;
-                return h;
             }
             if (Shape != Boulder || R >= MinMeshSteps * stepM || R < FadeSteps * stepM) return this;
             var e = this;
@@ -105,7 +97,7 @@ namespace Stabby.World
         public float D, F, N, S;
         public float Coarse, Bed, Step, Above;
 
-        public const float Flare = 0.3f, FlareSpan = 0.16f, Wave = 1.2f, LobeM = 2.5f, LumpM = 1.8f, Riser = 0.55f, Grain = 4.7f, GrainShare = 0.2f;
+        public const float Wave = 1.2f, LobeM = 2.5f, LumpM = 1.8f, Riser = 0.55f, Grain = 4.7f, GrainShare = 0.2f;
 
         public float Thick => Shape == Cliff ? R + 2f * W : R + Math.Min(W, H);
 
@@ -121,7 +113,7 @@ namespace Stabby.World
 
         public const float BoulderFoot = 2f;
 
-        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : Shape == Cliff ? CliffSpan * W : Shape == Slabs ? N : Flanks ? W + FlankPadM : W;
+        float Spread => Remnant ? 0f : Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : Shape == Cliff ? CliffSpan * W : Shape == Slabs ? N : Flanks ? W + FlankPadM : W;
 
         float SpringSpan => T < 0f ? W - 2f * H * T : W;
 
@@ -159,8 +151,8 @@ namespace Stabby.World
 
         public float MinX => Math.Min(Ax, Bx) - R - SpreadX;
         public float MaxX => Math.Max(Ax, Bx) + R + SpreadX;
-        public float MinY => Shape == Slabs ? Math.Min(Ay, By) - R : Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == Butte || Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H - (Flanks ? FlankPadM : 0f);
-        public float MaxY => Shape == Slabs ? S + H + Math.Max(P * Ax + Coarse * Az, P * Bx + Coarse * Bz) + (Math.Abs(P) + Math.Abs(Coarse)) * N + 0.5f * SlabWaveM + R : Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == Butte ? By + ButteCapM + ButteCapTilt * CliffDip * 2f * R + ButteBand + 1f : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H) + (Flanks ? FlankPadM : 0f);
+        public float MinY => Remnant ? Ay - RemnantSink - 1f : Shape == Slabs ? Math.Min(Ay, By) - R : Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H - (Flanks ? FlankPadM : 0f);
+        public float MaxY => Remnant ? By + (Math.Abs(P) + Math.Abs(T)) * R + RemnantBand : Shape == Slabs ? S + H + Math.Max(P * Ax + Coarse * Az, P * Bx + Coarse * Bz) + (Math.Abs(P) + Math.Abs(Coarse)) * N + 0.5f * SlabWaveM + R : Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H) + (Flanks ? FlankPadM : 0f);
         public float MinZ => Math.Min(Az, Bz) - R - SpreadZ;
         public float MaxZ => Math.Max(Az, Bz) + R + SpreadZ;
 
@@ -180,7 +172,7 @@ namespace Stabby.World
             floor = float.MaxValue;
             if (Shape == Trail || !Contains(x, y, z)) return false;
             if (Shape == Spring) return Basin(x, y, z, out dist);
-            if (Shape == Butte) return Mesa(x, y, z, out dist);
+            if (Remnant) return Weathered(x, y, z, out dist);
             if (Shape == SeaStack) return Stack(x, y, z, out dist);
             if (Shape == Cenote) return Pit(x, y, z, out dist);
             if (Shape == SlotCanyon) return Slot(x, y, z, out dist);
@@ -208,37 +200,97 @@ namespace Stabby.World
             return dist < R;
         }
 
-        public const float ButteBand = 3f, ButteLobe = 0.08f, ButteLobeM = 24f, ButteGrooveM = 0.8f, ButteGrooveW = 2.6f, ButteCapM = 1.5f, ButteNotchM = 9f, ButteNotchIn = 14f, ButteRecess = 0.15f, ButteLumpM = 2.5f, ButteSwellM = 2f, ButteGrooveRunM = 16f, ButteGrooveWaveM = 2f, ButteGrooveBreak = 0.6f, ButteStretch = 0.4f, ButteBay = 0.08f, ButteBayM = 60f, ButteLeanM = 4f, ButteLeanRunM = 40f, ButteBlocks = 1f, ButteBlockOutM = 4f, ButteBlockInM = 5f, ButteFluteM = 1.4f, ButteApronVary = 0.3f, ButteSpallM = 5f, ButteSpallIn = 8f, ButteCapTilt = 0.5f;
+        public const float RemnantBand = 3f, RemnantSink = 4f, RemnantWarp = 0.1f, RemnantSideLo = 0.75f, RemnantSway = 0.12f, RemnantBite = 0.28f, RemnantBiteM = 5f, RemnantBatter = 0.14f, RemnantBlock = 0.09f, RemnantBlockM = 2.5f, RemnantGroove = 0.1f, RemnantGrooveM = 1.4f, RemnantWear = 0.12f, RemnantCrown = 0.16f, RemnantLump = 0.06f;
+        public const int RemnantLevels = 24, RemnantNotch = 15;
 
-        bool Mesa(float x, float y, float z, out float dist)
+        public static float RemnantReach(float half, float foot) => 1.5f * half + foot + RemnantBand + 1f;
+
+        public static float RemnantBiteOf(float half) => Math.Min(RemnantBite * half, RemnantBiteM);
+
+        readonly float Notch(int k)
+        {
+            float pack = k < 6 ? W : k < 12 ? Coarse : k < 18 ? Bed : Above;
+            return ((int)pack >> 4 * (k % 6) & 15) / (float)RemnantNotch;
+        }
+
+        public readonly float RemnantCut(float up)
+        {
+            float at = Math.Max(0f, Math.Min(RemnantLevels - 1f, up * RemnantLevels - 0.5f));
+            int k = Math.Min(RemnantLevels - 2, (int)at);
+            return Lerp(Notch(k), Notch(k + 1), Smooth(0.15f, 0.85f, at - k));
+        }
+
+        public static float PackAxes(float ax, float az, float bx, float bz)
+        {
+            int Six(float v) => (int)Math.Round((v + 1f) * 31.5f);
+            return Six(ax) | Six(az) << 6 | Six(bx) << 12 | Six(bz) << 18;
+        }
+
+        static void Axis(int pack, out float x, out float z)
+        {
+            x = (pack & 63) / 31.5f - 1f;
+            z = (pack >> 6 & 63) / 31.5f - 1f;
+            float l = (float)Math.Sqrt(x * x + z * z) + 1e-6f;
+            x /= l;
+            z /= l;
+        }
+
+        static float Corner(float a, float b, float r)
+        {
+            float x = Math.Max(0f, a + r), y = Math.Max(0f, b + r);
+            return (float)Math.Sqrt(x * x + y * y) + Math.Min(0f, Math.Max(a, b) + r) - r;
+        }
+
+        float JointSide(uint seed, float half, float level, float along, float space, float v, int side)
+        {
+            float c = along / space + 0.5f * Unit(Hash(seed, side >> 1, 3, 1)), fc = (float)Math.Floor(c), gap = Math.Min(c - fc, 1f - c + fc) * space;
+            float b = v / (1.7f * space) + Unit(Hash(seed, (int)fc, side, 5)), fb = (float)Math.Floor(b), lift = Math.Min(b - fb, 1f - b + fb) * 1.7f * space, worn = Math.Max(1.2f, 0.25f * space);
+            float block = Math.Min(RemnantBlock * D, RemnantBlockM) * (2f * Unit(Hash(seed ^ 0x9B05688Cu, (int)fc, (int)fb, side)) - 1f) * Smooth(0f, worn, Math.Min(gap, lift));
+            float deep = Unit(Hash(seed ^ 0xA54FF53Au, (int)Math.Floor(c + 0.5f), side, 7));
+            return half * (1f + RemnantSway * (2f * level - 1f)) + block - Math.Min(RemnantGroove * D, RemnantGrooveM) * deep * (1f - Smooth(0f, worn, gap));
+        }
+
+        bool Weathered(float x, float y, float z, out float dist)
         {
             uint seed = Seed;
-            float px = x - Ax, pz = z - Az, v = y - Ay;
-            float ex = 2f * Unit(Hash(seed, 11, 0, 0)) - 1f, ez = 2f * Unit(Hash(seed, 12, 0, 0)) - 1f, el = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, st = 1f + ButteStretch * Unit(Hash(seed, 13, 0, 0));
-            float along = (ex * px + ez * pz) / el, across = (ex * pz - ez * px) / el, rh = (float)Math.Sqrt(along * along + across * across * st * st);
-            float dx = CliffDip * (2f * Unit(Hash(seed, 6, 0, 0)) - 1f), dz = CliffDip * (2f * Unit(Hash(seed, 7, 0, 0)) - 1f), dip = -(dx * px + dz * pz);
-            float rim = D * (1f + ButteLobe * (2f * Value(seed, x / ButteLobeM, y / (2.5f * ButteLobeM), z / ButteLobeM) - 1f) + ButteBay * (2f * Value(seed ^ 0x7137449Bu, x / ButteBayM, y / (2f * ButteBayM), z / ButteBayM) - 1f));
-            var rn = new CliffNoise();
-            float notch = Smooth(0.58f, 0.72f, Value(seed ^ 0xA54FF53Au, x / 21f, 0f, z / 21f));
-            float bed = dip + ButteGrooveWaveM * (2f * Value(seed ^ 0x9B05688Cu, x / ButteGrooveRunM, 0f, z / ButteGrooveRunM) - 1f);
-            float wp = Smooth(ButteGrooveBreak, 1f, Value(seed ^ 0x1F83D9ABu, x / ButteGrooveRunM, P / ButteGrooveRunM, z / ButteGrooveRunM));
-            float wt = Smooth(ButteGrooveBreak, 1f, Value(seed ^ 0x1F83D9ABu, x / ButteGrooveRunM, T / ButteGrooveRunM, z / ButteGrooveRunM));
-            float lean = ButteLeanM * (2f * Value(seed ^ 0xE9B5DBA5u, x / ButteLeanRunM, 0f, z / ButteLeanRunM) - 1f) * (v / (By - Ay) - 0.5f);
-            float rw = rim + lean + ButteFluteM * (2f * Value(seed ^ 0x3C6EF372u, x / 5f, y / 28f, z / 5f) - 1f) + ButteSwellM * (2f * Value(seed ^ 0x243F6A88u, x / 30f, y / 22f, z / 30f) - 1f)
-                + Smooth(0.5f * F, F, v) * Math.Max(-ButteBlockInM, Math.Min(ButteBlockOutM, ButteBlocks * RockFace(seed, x, y, z, Ring(along, across * st), ButteRing * D, Ay + F, By, W, ref rn)))
-                - ButteGrooveM * (wp * Groove(v - P - bed) + wt * Groove(v - T - bed)) - ButteRecess * ButteNotchM * notch * Smooth(F, By - Ay, v), g = 0f;
-            float fa = F * (1f - ButteApronVary * Value(seed ^ 0x3956C25Bu, x / 35f, 0f, z / 35f));
-            if (v < fa)
+            bool tor = Shape == Tor;
+            float rise = By - Ay, warp = RemnantWarp * D, k = 1f / D;
+            float px = x - Ax + warp * (2f * Value(seed ^ 0x510E527Fu, x * k, y * k, z * k) - 1f), pz = z - Az + warp * (2f * Value(seed ^ 0x1F83D9ABu, x * k, y * k, z * k) - 1f);
+            float v = y - Ay - P * (x - Ax) - T * (z - Az), up = Math.Max(0f, Math.Min(1f, v / rise));
+            Axis((int)F, out float ax, out float az);
+            Axis((int)F >> 12, out float bx, out float bz);
+            float a = ax * px + az * pz, b = bx * px + bz * pz;
+            int sa = a > 0f ? 0 : 1, sb = b > 0f ? 2 : 3;
+            float ha = JointSide(seed, D * Lerp(RemnantSideLo, 1f, Unit(Hash(seed, 21, sa, 0))), Value(seed ^ (uint)(sa + 1), 0.5f, y * k * 0.8f, 0.5f), b, H, v, sa);
+            float hb = JointSide(seed, D * Lerp(RemnantSideLo, 1f, Unit(Hash(seed, 21, sb, 0))), Value(seed ^ (uint)(sb + 1), 0.5f, y * k * 0.8f, 0.5f), a, H, v, sb);
+            float side = Corner(Math.Abs(a) - ha, Math.Abs(b) - hb, (tor ? 0.6f : 0.35f) * D);
+            float edge = 0.70711f * (Math.Abs(a) + Math.Abs(b)) - D * (1f + 0.35f * Unit(Hash(seed, 22, sa, sb)));
+            side = Corner(side, edge, 0.25f * D);
+            side += RemnantBiteOf(D) * RemnantCut(up) * (0.6f + 0.8f * Value(seed ^ 0x3C6EF372u, x * k, y * k * 0.3f, z * k)) * Smooth(0f, 0.1f, up);
+            side -= RemnantBatter * D * (1f - up);
+            float foot = Math.Min(0.5f * rise, 1.1f * N), g = 0f;
+            if (v < foot)
             {
-                float u = (fa - v) / fa, na = N * (1f - ButteApronVary * Value(seed ^ 0x59F111F1u, x / 50f, 0f, z / 50f));
-                rw += na * u * u + ButteLumpM * u * (2f * Value(seed ^ 0x510E527Fu, x / 7f, y / 7f, z / 7f) - 1f);
-                g = 2f * na * u / fa;
+                float u = Math.Min(1.3f, (foot - v) / foot), n = N * (0.6f + 0.4f * Value(seed ^ 0x3956C25Bu, x * k, 0f, z * k));
+                side -= n * u * u;
+                g = 2f * n * u / foot;
             }
-            float spall = ButteSpallM * Smooth(-ButteSpallIn, 0f, rh - rw) * Smooth(0.4f, 0.8f, Value(seed ^ 0x923F82A4u, x / 18f, 0f, z / 18f));
-            float top = By + ButteCapTilt * dip + ButteCapM * (2f * Value(seed ^ 0x6A09E667u, x / 40f, 0f, z / 40f) - 1f) - spall - ButteNotchM * notch * Smooth(-ButteNotchIn, -2f, rh - rim);
-            float s = Math.Max((rh - rw) / (float)Math.Sqrt(1f + g * g), Math.Max(y - top, Ay - H - y));
+            side /= (float)Math.Sqrt(1f + g * g);
+            float fa = b / H + 0.5f * Unit(Hash(seed, 0, 3, 1)), fb = a / H + 0.5f * Unit(Hash(seed, 1, 3, 1));
+            int ia = (int)Math.Floor(fa), ib = (int)Math.Floor(fb);
+            float gap = Math.Min(Math.Min(fa - ia, 1f - fa + ia), Math.Min(fb - ib, 1f - fb + ib)) * H, worn = Math.Max(1.2f, 0.25f * H);
+            float crown = Math.Min(4f, RemnantCrown * D) * (Value(seed ^ 0x6A09E667u, 1.6f * x * k, 0f, 1.6f * z * k) + Unit(Hash(seed ^ 0x923F82A4u, ia, ib, 9)) * Smooth(0f, worn, gap));
+            float s = Corner(side, v - rise + crown, tor ? 0.7f * Math.Min(D, rise) : Math.Min(0.3f * D, 4f));
+            if (tor)
+            {
+                float sheet = Math.Abs(v - rise * (0.4f + 0.25f * Unit(Hash(seed, 23, 0, 0))));
+                s += Math.Min(0.16f * D, 1.6f) * (1f - Smooth(0f, worn, Math.Min(gap, 1.3f * sheet)));
+            }
+            float lump = Math.Max(0.3f, Math.Min(1.2f, RemnantLump * D));
+            s += lump * (2f * Value(seed ^ 0x243F6A88u, x / 4f, y / 3f, z / 4f) - 1f);
+            s = Math.Max(s, Ay - RemnantSink - y);
             dist = R + s;
-            return s < ButteBand;
+            return s < RemnantBand;
         }
 
         public const float CenoteLobe = 0.16f, CenoteLobeM = 9f, CenoteRoughM = 0.8f, CenoteGrainM = 0.35f, CenoteLedgeM = 0.6f, CenoteGullyM = 2.6f, CenoteFlare = 0.05f, CenoteToeM = 0.6f, CenoteFoot = 0.25f, CenoteSpread = 0.85f, CenoteCapM = 3f, CenoteDive = 2.5f, CenoteRubbleM = 0.4f, CenoteScreeM = 1.5f;
@@ -469,7 +521,7 @@ namespace Stabby.World
                 if (Math.Max(Math.Max(-reach, batter - spread) - q, floor - y) + sink >= R) return false;
             }
             float o = relief * (m * (CliffBulge * (2f * Value(seed, x / 14f, y / 50f, z / 14f, ref n.Bulge) - 1f) + CliffSwell * (2f * Value(seed ^ 0x3C6EF372u, x / 45f, y / 90f, z / 45f, ref n.Swell) - 1f))
-                + fine * RockFace(seed, x, y, z, 0f, 0f, foot, rim, H, ref n)) + batter;
+                + fine * RockFace(seed, x, y, z, foot, rim, H, ref n)) + batter;
             o = Math.Max(-reach, Math.Min(reach, o));
             if (Kind == Add)
             {
@@ -482,16 +534,6 @@ namespace Stabby.World
             return s < R;
         }
 
-        public const float ButteRing = 6.2832f;
-
-        float Ring(float px, float pz)
-        {
-            float d = Math.Abs(px) + Math.Abs(pz);
-            if (d < 1e-6f) return 0f;
-            float pa = px >= 0f ? (pz >= 0f ? pz / d : 4f + pz / d) : 2f - pz / d;
-            return 0.25f * pa * ButteRing * D;
-        }
-
         static void JointAxis(uint h, out float ax, out float az)
         {
             ax = (CliffAxisMin + (1f - 2f * CliffAxisMin) * Unit(h)) * ((h & 1u) == 0u ? 1f : -1f);
@@ -499,46 +541,28 @@ namespace Stabby.World
             az = (h & 2u) == 0u ? (float)Math.Sqrt(a) : -(float)Math.Sqrt(a);
         }
 
-        float RockFace(uint seed, float x, float y, float z, float a, float ring, float foot, float top, float hard, ref CliffNoise n)
+        float RockFace(uint seed, float x, float y, float z, float foot, float top, float hard, ref CliffNoise n)
         {
             float soft = 1f - hard, warp = CliffWarp * (2f * Value(seed ^ 0x510E527Fu, x / CliffWarpM, y / (2f * CliffWarpM), z / CliffWarpM, ref n.Warp) - 1f);
             float lean = CliffJointLean * (2f * Unit(Hash(seed, 8, 0, 0)) - 1f), bed = CliffBedM + CliffBedHardM * hard;
             float ja = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 4, 0, 0));
-            int cols = 0;
-            if (ring > 0f)
-            {
-                cols = Math.Max(3, (int)Math.Round(ring / ja));
-                ja = ring / cols;
-            }
             JointAxis(Hash(seed, 6, 0, 0), out float dx, out float dz);
             float dm = CliffDipMin + (CliffDip - CliffDipMin) * Unit(Hash(seed, 7, 0, 0));
             dx *= dm;
             dz *= dm;
             float cw = CliffCellWarp * (2f * Value(seed ^ 0x2545F491u, x / CliffCellWarpM, y / CliffCellWarpM, z / CliffCellWarpM, ref n.Cell) - 1f);
-            float u = (y + Bed + dx * x + dz * z) / bed + 0.3f * warp + CliffBedWave * (2f * Value(seed ^ 0x4F6CDD1Du, x / CliffBedWaveM, y / CliffBedWaveYM, z / CliffBedWaveM, ref n.Bed) - 1f) + cw, v, gk = float.MaxValue, kk = 0.5f;
-            int ik = 0, ikj = 0;
-            if (cols > 0) v = (a + lean * (y - foot)) / ja + 0.5f * warp;
-            else
-            {
-                JointAxis(Hash(seed, 1, 0, 0), out float ax, out float az);
-                JointAxis(Hash(seed, 3, 0, 0), out float bx, out float bz);
-                if (Math.Abs(ax * bx + az * bz) > 0.7f) bz = -bz;
-                float jb = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 5, 0, 0));
-                v = (ax * x + az * z + lean * (y - foot)) / ja + 0.5f * warp;
-                float k = (bx * x + bz * z - lean * (y - foot)) / jb - 0.5f * warp + CliffJointWave * (2f * Value(seed ^ 0x1B873593u, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM, ref n.JointK) - 1f), fk = (float)Math.Floor(k);
-                kk = k - fk;
-                ik = (int)fk;
-                ikj = (int)Math.Floor(k + 0.5f);
-                gk = Math.Min(kk, 1f - kk) * jb;
-            }
+            float u = (y + Bed + dx * x + dz * z) / bed + 0.3f * warp + CliffBedWave * (2f * Value(seed ^ 0x4F6CDD1Du, x / CliffBedWaveM, y / CliffBedWaveYM, z / CliffBedWaveM, ref n.Bed) - 1f) + cw;
+            JointAxis(Hash(seed, 1, 0, 0), out float ax, out float az);
+            JointAxis(Hash(seed, 3, 0, 0), out float bx, out float bz);
+            if (Math.Abs(ax * bx + az * bz) > 0.7f) bz = -bz;
+            float jb = CliffJointM + CliffJointSpreadM * Unit(Hash(seed, 5, 0, 0));
+            float v = (ax * x + az * z + lean * (y - foot)) / ja + 0.5f * warp;
+            float k = (bx * x + bz * z - lean * (y - foot)) / jb - 0.5f * warp + CliffJointWave * (2f * Value(seed ^ 0x1B873593u, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM, ref n.JointK) - 1f), fk = (float)Math.Floor(k);
+            float kk = k - fk, gk = Math.Min(kk, 1f - kk) * jb;
+            int ik = (int)fk, ikj = (int)Math.Floor(k + 0.5f);
             v += CliffJointWave * (2f * Value(seed ^ 0x7C159E3Bu, x / CliffJointWaveM, y / CliffJointWaveM, z / CliffJointWaveM, ref n.JointV) - 1f) - cw;
             float fv = (float)Math.Floor(v), vv = v - fv;
             int iv = (int)fv, ij = (int)Math.Floor(v + 0.5f);
-            if (cols > 0)
-            {
-                iv = (iv % cols + cols) % cols;
-                ij = (ij % cols + cols) % cols;
-            }
             uint hcol = Hash(seed ^ 0x9B05688Cu, iv, ik, 7);
             u += Unit(hcol * 0x7FEB352Du);
             float fu = (float)Math.Floor(u), uu = u - fu, sg = u / CliffColRunBeds + Unit(hcol * 0x846CA68Bu), fsg = (float)Math.Floor(sg), ss = sg - fsg, run = CliffColRunBeds * bed;
@@ -602,8 +626,6 @@ namespace Stabby.World
 
         public float SlotFloor(float x, float z) => SlotAxis(x, z, out _, out _, out _);
 
-        static float Groove(float dv) => Math.Max(0f, 1f - Sq(dv / (ButteGrooveW * (dv > 0f ? 0.7f : 1.3f))));
-
         public const float StackBand = 2f, StackLobe = 0.22f, StackLobeM = 11f, StackFluteM = 0.9f, StackLumpM = 1.1f, StackLedgeM = 0.7f, StackNotchM = 1.8f, StackNotchY = 0.7f, StackNotchW = 1.6f, StackFootM = 2.5f, StackShoulderM = 1.2f, StackHoleRough = 0.12f;
 
         public static float StackReach(float d) => d * (1f + StackLobe) + StackFluteM + StackLumpM + StackFootM + StackBand + 1f;
@@ -648,7 +670,7 @@ namespace Stabby.World
         float Surface(float x, float y, float z, float qx, float qy, float qz, float t)
         {
             float dist = (float)Math.Sqrt(qx * qx + qy * qy + qz * qz);
-            if (P > 0f) dist += R * Profile(t);
+            if (P > 0f) dist += R * P * Pinch(t);
             if (N > 0f) dist += Weathering(x, y, z);
             return dist;
         }
@@ -830,17 +852,6 @@ namespace Stabby.World
 
         float Debris(float x, float z) => 0.35f * Value(RockSeed ^ 0x9E3779B9u, x / 8f, 0f, z / 8f);
 
-        float Profile(float t)
-        {
-            float p = P * Pinch(t);
-            if (D <= 0f) return p;
-            uint seed = Seed;
-            float b = Math.Max(0f, 1f - t / FlareSpan), s = F * t + 0.45f * (Value(seed, 1.7f * F * t, 0f, 0f) - 0.5f);
-            float cell = (float)Math.Floor(s), f = s - cell;
-            float band = 16f * f * f * (1f - f) * (1f - f) * (0.35f + 0.65f * Unit(Hash(seed, (int)cell, 7, 11)));
-            return p + Flare * (1f - b * b) + D * band * (1f - b);
-        }
-
         readonly uint Seed => (uint)(S * 16777216f) * 0x9E3779B1u + 0x632BE5ABu;
 
         public const float TrailPieceM = 8f, TrailDepthMin = 0.06f, TrailDepthMax = 0.2f, TrailCore = 0.55f, TrailWobbleM = 0.3f, TrailBandM = 1f;
@@ -866,7 +877,7 @@ namespace Stabby.World
 
         readonly float Lump(float x, float y, float z)
         {
-            float k = 1f / (Wave * (Shape == Arch ? F : R));
+            float k = 1f / (Wave * R);
             uint seed = Seed;
             return 0.65f * Value(seed, x * k, y * k, z * k) + 0.35f * Value(seed ^ 0x68E31DA4u, 2.1f * k * x, 2.1f * k * y, 2.1f * k * z);
         }
@@ -1058,12 +1069,6 @@ namespace Stabby.World
             dist = (float)Math.Sqrt(a * a + b * b + c * c);
             if (N > 0f) dist += N * Lump(x, y, z);
             return dist < R;
-        }
-
-        public readonly float TorGap(float x, float y, float z)
-        {
-            Slab(x, y, z, out float dist);
-            return dist - R;
         }
 
         bool Basin(float x, float y, float z, out float dist)

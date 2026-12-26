@@ -723,12 +723,13 @@ namespace Stabby.Game.Editor
                 Finish(0);
                 return;
             }
+            if (phase == 1) phase = 2;
             while (phase <= 6)
             {
-                string name = phase == 1 ? "arch" : phase == 2 ? "overhang" : phase == 3 ? "cave" : phase == 4 ? "cave-inside" : phase == 5 ? "river" : "undercut";
+                string name = phase == 2 ? "overhang" : phase == 3 ? "cave" : phase == 4 ? "cave-inside" : phase == 5 ? "river" : "undercut";
                 if (wait == 0)
                 {
-                    if (!(phase == 5 ? River(cam) : Aim(cam, phase == 1 ? FeatureEdit.Arch : phase == 3 || phase == 4 ? FeatureEdit.Cave : FeatureEdit.Overhang, phase == 4, phase == 6))) { GameStatus.Lines["~" + name] = "no " + name + " placed"; phase++; continue; }
+                    if (!(phase == 5 ? River(cam) : Aim(cam, phase == 3 || phase == 4 ? FeatureEdit.Cave : FeatureEdit.Overhang, phase == 4, phase == 6))) { GameStatus.Lines["~" + name] = "no " + name + " placed"; phase++; continue; }
                     wait = 180;
                     return;
                 }
@@ -1774,21 +1775,15 @@ namespace Stabby.Game.Editor
                 for (int k = 0; k < g.Edits.Length && at < 0; k++) if (g.Edits[k].Shape == shape) at = k;
                 if (at < 0) return false;
                 var first = g.Edits[at];
-                var last = shape == FeatureEdit.Arch ? g.Edits[at + 1] : first;
                 var a = new Vector3(first.Ax, first.Ay, first.Az);
-                var b = new Vector3(last.Bx, last.By, last.Bz);
+                var b = new Vector3(first.Bx, first.By, first.Bz);
                 var mid = (a + b) * 0.5f;
                 var along = new Vector3(b.x - a.x, 0, b.z - a.z);
                 float len = along.magnitude;
                 along /= len;
                 var side = new Vector3(-along.z, 0, along.x);
                 Vector3 eye, target;
-                if (shape == FeatureEdit.Arch)
-                {
-                    target = new Vector3(first.Bx, first.By - first.R, first.Bz);
-                    eye = target + side * len * 1.2f + Vector3.up * len * 0.15f;
-                }
-                else if (inside)
+                if (inside)
                 {
                     var next = g.Edits[at + 1];
                     float lift = 4f - first.R * Features.CaveHollow;

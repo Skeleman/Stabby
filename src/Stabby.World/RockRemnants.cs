@@ -8,14 +8,12 @@ namespace Stabby.World
         public const float RimM = 34f, RimDrop = 12f, RimBack = 0.25f, RimFace = 0.35f, FrontM = 62f, WideFrontM = 100f, SnapM = 10f;
         public const float HardMin = 0.5f, SoftMax = 0.35f, BedMinM = 3f, BedStepM = 0.5f, TopRotM = 4f, TorLayering = 0.3f, TorHard = 0.6f;
         public const float SteepMax = 0.5f, WideSteepMax = 0.6f, DryM = 8f, SlotM = 3.5f, LevelM = 0.5f;
-        public const float BlockLo = 0.28f, BlockHi = 0.62f, MinR = 6f, SlimMaxR = 16f, WideMinR = 20f, WideMaxR = 36f, SlimRise = 1.6f, SlimMost = 10f, WideRise = 0.8f, MaxRiseM = 110f;
-        public const float BlocksPerSlim = 2.5f, BlocksPerTor = 14f, WearLo = 0.01f, WearHi = 0.1f, Overhang = 0.45f, CapMost = 1.3f, CapRound = 0.16f;
-        public const float SpanCaps = 1.5f, SpanMinCapM = 8f, SpanLevelM = 3f, SpanCrown = 0.72f, OutlineStepM = 0.5f;
-        public const int TorLayers = 4;
+        public const float BlockLo = 0.28f, BlockHi = 0.62f, MinR = 6f, SlimMaxR = 16f, WideMinR = 20f, WideMaxR = 36f, SlimRise = 1.6f, WideRise = 0.8f, MaxRiseM = 110f;
+        public const float BlocksPerSlim = 2.5f, BlocksPerTor = 14f, WearLo = 0.01f, WearHi = 0.1f, SlenderMost = 5f, SlenderHalfM = 2.5f, FootShare = 0.35f, FootMostM = 12f, TorFoot = 0.12f, BlockMinM = 3f, CutContrast = 0.4f, OutlineStepM = 0.5f;
 
         struct Spot { public int Cell; public float Edge, Off; public uint Draw; }
 
-        struct Member { public float X, Z, R, Reach, Top, Neck; public int First; }
+        struct Member { public float X, Z, Reach; }
 
         public static bool Rim(GeneratedWorld w, int x, int y, out int dir, out float drop)
         {
@@ -155,7 +153,6 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             int n = w.Config.Size;
             var kept = new List<Member>();
-            var made = new List<FeatureEdit>();
             foreach (var p in spots)
             {
                 var r = new Rng(Rng.Mix(shapes + (ulong)p.Cell));
@@ -166,125 +163,104 @@ namespace Stabby.World
                 mass.Geology.At(p.Cell, mass.RockZ(p.Cell, top - BedMinM), ref at);
                 float space = at.FractureSpacingM, share = cm * cm / (space * space);
                 if (live >= share / BlocksPerSlim) continue;
-                bool bedded = Beds(mass, p.Cell, top, ground, out float neckTop, out float neckFoot);
-                if (!bedded && (live >= share / BlocksPerTor || !Jointed(mass, p.Cell, top, ground, out at))) continue;
+                bool bedded = Beds(mass, p.Cell, top, ground, out _, out _);
+                if (!bedded && (live >= share / BlocksPerTor || !Jointed(mass, p.Cell, top, ground, out _))) continue;
                 float block = size * space, rad = block * ((float)Math.Ceiling(MinR / block) + (!bedded || blocks < 0.65f ? 0f : blocks < 0.88f ? 1f : 2f));
-                made.Clear();
-                Member m;
-                if (!bedded) m = Tor(w, detail, mass, sets, p, top, Math.Min(rad, SlimMaxR), ref r, made);
-                else if (rad >= WideMinR) m = Butte(w, detail, mass, p, top, neckTop, neckFoot, Math.Min(rad, WideMaxR), ref r, made);
-                else m = Pillar(w, detail, mass, sets, p, top, Math.Min(rad, SlimMaxR), at, ref r, made);
-                if (made.Count == 0 || output.Count + made.Count > Landforms.TileBudget) continue;
-                bool clear = true;
-                foreach (var e in made) clear &= Features.Inside(e, cm) && DryUnder(w, e) && !Features.Overlaps(e, list, from);
+                int shape = !bedded ? FeatureEdit.Tor : rad >= WideMinR ? FeatureEdit.Butte : FeatureEdit.Hoodoo;
+                if (output.Count >= Landforms.TileBudget || !Form(w, detail, mass, sets, p, shape, top, Math.Min(rad, shape == FeatureEdit.Butte ? WideMaxR : SlimMaxR), block, ref r, out var e, out var m)) continue;
+                bool clear = Features.Inside(e, cm) && DryUnder(w, e) && !Features.Overlaps(e, list, from);
                 foreach (var o in kept)
                 {
                     float dx = o.X - m.X, dz = o.Z - m.Z, gap = o.Reach + m.Reach + SlotM;
                     clear &= dx * dx + dz * dz >= gap * gap;
                 }
                 if (!clear) continue;
-                m.First = output.Count;
                 kept.Add(m);
-                output.AddRange(made);
+                output.Add(e);
             }
-            Spans(w, kept, shapes, list, from, output);
         }
 
-        static Member Pillar(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, Spot p, float top, float rad, in GeoSample at, ref Rng r, List<FeatureEdit> made)
+        static bool Form(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, Spot p, int shape, float top, float half, float block, ref Rng r, out FeatureEdit e, out Member m)
         {
             int n = w.Config.Size;
-            float cm = w.Config.CellMeters, x = Seat(p.Cell % n * cm + r.Range(-0.5f, 0.5f) * cm), z = Seat(p.Cell / n * cm + r.Range(-0.5f, 0.5f) * cm);
-            float pinch = r.NextFloat(), lap = r.NextFloat(), band = r.NextFloat(), s = r.NextFloat(), wide = r.Range(0.72f, 1f), slide = r.Range(-0.18f, 0.18f), split = r.NextFloat(), tilt = r.Range(-0.5f, 0.5f);
-            var m = new Member { X = x, Z = z, Top = top };
+            bool wide = shape == FeatureEdit.Butte, tor = shape == FeatureEdit.Tor;
+            float cm = w.Config.CellMeters, x = Seat((p.Cell % n + r.Range(-0.5f, 0.5f)) * cm), z = Seat((p.Cell / n + r.Range(-0.5f, 0.5f)) * cm);
+            float foot = tor ? TorFoot * half : Math.Min(FootShare * half, FootMostM), reach = 1.15f * half + foot;
+            e = default;
+            m = new Member { X = x, Z = z, Reach = reach };
+            if (p.Off < reach || !wide && p.Off > FrontM || !Stands(w, detail, x, z, reach, wide ? WideSteepMax : SteepMax, out float lo, out float hi)) return false;
             int cell = (int)Math.Round(z / cm) * n + (int)Math.Round(x / cm);
-            rad = Math.Min(SlimMaxR, Math.Max(rad, (top - w.Height[p.Cell]) / SlimMost));
-            float shaft = rad / (1f - FeatureEdit.Flare);
-            if (p.Off > FrontM || p.Off < shaft || !Stands(w, detail, x, z, shaft, SteepMax, out float lo, out float hi) || top - lo < SlimRise * rad || top - lo > MaxRiseM) return m;
-            if (!Beds(mass, cell, top, hi, out float neckTop, out float neckFoot)) return m;
-            float cap = top - neckTop, ay = lo - 0.5f * rad, by = top - 1.1f * rad, neck = Math.Min(neckTop - Math.Min(0.5f * (neckTop - neckFoot), rad), by - 0.2f * rad);
-            if (neck <= neckFoot || neck <= hi) return m;
-            float soft = mass.Bulk(cell, neck), bite = Math.Max(0f, Math.Min(1f, (HardMin - soft) / HardMin));
-            sets.Body(mass.Block(cell), out float ux, out float uz, out float vx, out float vz, out _, out _);
-            if (split < 0.5f) { ux = vx; uz = vz; }
-            float half = rad * (1.02f + Overhang * (1f - Math.Min(1f, cap / (2.5f * rad))) + 0.12f * lap), tall = 0.5f * Math.Max(BedMinM, Math.Min(cap, CapMost * rad));
-            float round = Math.Min(CapRound * half, 0.45f * tall), lump = 0.35f * round, core = tall - round, mid = top - tall;
-            float across = Math.Max(0.01f, wide * half - round), along = half - round, ox = ux * slide * rad, oz = uz * slide * rad;
-            made.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Hoodoo, R = shaft, P = (0.16f + 0.16f * bite + 0.08f * pinch) * rad / shaft, T = (neck - ay) / (by - ay), D = 0.4f * at.Layering * rad / shaft, F = 1.8f + 2.4f * band, N = 0.12f * rad, S = s, Ax = x, Ay = ay, Az = z, Bx = x, By = by, Bz = z });
-            made.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = round, W = across, H = core, T = tilt, D = Math.Min(0.05f * half, core), N = lump, S = 1f - s, Ax = x + ox - ux * along, Ay = mid, Az = z + oz - uz * along, Bx = x + ox + ux * along, By = mid, Bz = z + oz + uz * along });
-            m.R = rad;
-            m.Neck = neckTop;
-            m.Reach = Math.Max(shaft, half * (float)Math.Sqrt(1f + wide * wide) + Math.Abs(slide) * rad);
-            return m;
+            Dip(mass, cell, n, cm, Math.Max(1, (int)Math.Round(2f * half / cm)), out float dx, out float dz);
+            float by = top - (float)Math.Sqrt(dx * dx + dz * dz) * half, rise = by - lo;
+            if (rise > MaxRiseM || by - hi < 0.5f * (wide ? WideRise : tor ? 1.2f : SlimRise) * half || rise < (wide ? WideRise : tor ? 0.6f : SlimRise) * half || tor && rise > 2.6f * half) return false;
+            if (!tor && !Beds(mass, cell, top, hi, out _, out _)) return false;
+            if (!tor && Slender(half, rise)) return false;
+            sets.Body(mass.Block(cell), out float ax, out float az, out float bx, out float bz, out _, out _);
+            if (Math.Abs(ax * bx + az * bz) > 0.35f) { bx = -az; bz = ax; }
+            int per = Math.Max(1, Math.Min((int)(half / BlockMinM), (int)Math.Round(half / block)));
+            e = new FeatureEdit { Kind = FeatureEdit.Add, Shape = shape, R = FeatureEdit.RemnantReach(half, foot), D = half, H = half / per, N = foot, P = dx, T = dz, F = FeatureEdit.PackAxes(ax, az, bx, bz), S = r.NextFloat(), Ax = x, Ay = lo, Az = z, Bx = x, By = by, Bz = z };
+            if (!tor) Cuts(mass, cell, ref e);
+            return !Hangs(detail, e, cm, out _);
         }
 
-        static Member Tor(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, Spot p, float top, float rad, ref Rng r, List<FeatureEdit> made)
+        public static bool Slender(float half, float rise)
         {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters, x = (p.Cell % n + r.Range(-0.5f, 0.5f)) * cm, z = (p.Cell / n + r.Range(-0.5f, 0.5f)) * cm, s = r.NextFloat();
-            var m = new Member { X = x, Z = z, Top = top, Neck = top, R = rad, Reach = 1.45f * rad };
-            if (p.Off > FrontM || p.Off < rad || !Stands(w, detail, x, z, rad, SteepMax, out float lo, out float hi) || top - hi < 0.6f * rad || top - lo > 2.6f * rad) return m;
-            int layers = Math.Min(TorLayers, Math.Max(1, (int)((top - lo) / (r.Range(0.5f, 0.9f) * rad))));
-            sets.Body(mass.Block(p.Cell), out float ax, out float az, out float bx, out float bz, out _, out _);
-            float round0 = CapRound * rad, foot = lo - round0, y = foot, sum = 0f;
-            var share = new float[layers];
-            for (int k = 0; k < layers; k++) sum += share[k] = (k == 0 ? 1.3f : 1f) * r.Range(0.6f, 1.4f);
-            for (int k = 0; k < layers; k++)
+            float least = 0.8f * half - FeatureEdit.RemnantBiteOf(half);
+            return least < SlenderHalfM || rise > SlenderMost * 2f * least;
+        }
+
+        static void Dip(RockMass mass, int cell, int n, float cm, int span, out float dx, out float dz)
+        {
+            int x = cell % n, y = cell / n, x0 = Math.Max(0, x - span), x1 = Math.Min(n - 1, x + span), y0 = Math.Max(0, y - span), y1 = Math.Min(n - 1, y + span);
+            dx = (mass.Offset(y * n + x0) - mass.Offset(y * n + x1)) / ((x1 - x0) * cm);
+            dz = (mass.Offset(y0 * n + x) - mass.Offset(y1 * n + x)) / ((y1 - y0) * cm);
+            float l = (float)Math.Sqrt(dx * dx + dz * dz), k = l > RockMass.SheetTiltMax ? RockMass.SheetTiltMax / l : 1f;
+            dx *= k;
+            dz *= k;
+        }
+
+        public static float[] BedStrength(RockMass mass, int cell, in FeatureEdit e)
+        {
+            var hard = new float[FeatureEdit.RemnantLevels];
+            float step = (e.By - e.Ay) / hard.Length, near = Math.Max(0.5f * step, 0.75f);
+            for (int k = 0; k < hard.Length; k++)
             {
-                float size = rad * (1f - 0.15f * k) * r.Range(0.9f, 1.05f), round = CapRound * size, next = k == layers - 1 ? top : y + (top - foot) * share[k] / sum;
-                float under = k == 0 ? y : y - 0.3f * round, tall = Math.Max(0.5f * (next - under), 1.05f * round), core = tall - round, wide = Math.Max(0.01f, r.Range(0.6f, 0.85f) * size - round), len = size - round;
-                bool turn = r.NextFloat() < 0.35f;
-                float ux = turn ? bx : ax, uz = turn ? bz : az, ox = k == 0 ? 0f : r.Range(-0.2f, 0.2f) * size, oz = k == 0 ? 0f : r.Range(-0.2f, 0.2f) * size, taper = k == 0 ? 0f : r.Range(-0.4f, 0.4f), mid = next - tall;
-                made.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = round, W = wide, H = core, T = taper, D = k == 0 ? 0f : Math.Min(0.06f * size, core), N = 0.35f * round, S = s, Ax = x + ox - ux * len, Ay = mid, Az = z + oz - uz * len, Bx = x + ox + ux * len, By = mid, Bz = z + oz + uz * len });
-                y = next;
+                float at = e.Ay + (k + 0.5f) * step, sum = 0f;
+                int count = 0;
+                for (float v = -near; v <= near; v += BedStepM, count++) sum += mass.Hardness(cell, at + v);
+                hard[k] = sum / count;
             }
-            foreach (var e in made)
-                if (WorldChecks.TorOverhangs(detail, e, cm, out _)) { made.Clear(); break; }
-            return m;
+            return hard;
         }
 
-        static Member Butte(GeneratedWorld w, TerrainDetail detail, RockMass mass, Spot p, float top, float neckTop, float neckFoot, float cap, ref Rng r, List<FeatureEdit> made)
+        static void Cuts(RockMass mass, int cell, ref FeatureEdit e)
         {
-            int n = w.Config.Size;
-            float x = p.Cell % n * w.Config.CellMeters, z = p.Cell / n * w.Config.CellMeters, slope = r.Range(0.35f, 0.45f), s = r.NextFloat();
-            float by = top - FeatureEdit.ButteCapM - FeatureEdit.ButteCapTilt * FeatureEdit.CliffDip * 2f * cap, rise = by - w.Height[p.Cell];
-            float fall = Math.Max(slope * rise * 0.6f, Math.Min(0.6f * rise, 0.5f * (neckTop + neckFoot) - w.Height[p.Cell])), apron = Landforms.ButteApron * fall;
-            var m = new Member { X = x, Z = z, R = cap, Top = top, Neck = neckTop, Reach = Landforms.ButteFoot(cap, apron) };
-            if (p.Off < cap || !Stands(w, detail, x, z, m.Reach, WideSteepMax, out float lo, out float hi) || by - hi < 0.5f * WideRise * cap || by - lo < WideRise * cap || by - lo > MaxRiseM) return m;
-            if (!Beds(mass, p.Cell, top, hi, out neckTop, out neckFoot)) return m;
-            rise = by - lo;
-            float neck = 0.5f * (neckTop + neckFoot) - lo;
-            fall = Math.Max(0.2f * rise, Math.Min(0.6f * rise, neck));
-            float soft = float.MaxValue, second = neck;
-            for (float v = fall + 4f; v <= rise - 4f; v += 1f)
-            {
-                float h = mass.Hardness(p.Cell, lo + v);
-                if (Math.Abs(v - neck) >= Landforms.ButteGrooveGap && h < soft) { soft = h; second = v; }
-            }
-            made.Add(new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Butte, R = Landforms.ButteReach(cap, Landforms.ButteApron * fall), H = Landforms.ButteSink, W = mass.Hardness(p.Cell, lo + 0.5f * rise), Bed = mass.Offset(p.Cell), D = cap, F = fall, P = neck, T = second, N = Landforms.ButteApron * fall, S = s, Ax = x, Ay = lo, Az = z, Bx = x, By = by, Bz = z });
-            m.Reach = Landforms.ButteFoot(cap, Landforms.ButteApron * fall);
-            return m;
+            var hard = BedStrength(mass, cell, e);
+            float least = float.MaxValue, most = float.MinValue;
+            foreach (float h in hard) { least = Math.Min(least, h); most = Math.Max(most, h); }
+            var pack = new int[4];
+            for (int k = 0; k < hard.Length; k++)
+                pack[k / 6] |= (int)Math.Round(FeatureEdit.RemnantNotch * Math.Min(1f, (most - hard[k]) / Math.Max(CutContrast, most - least))) << 4 * (k % 6);
+            e.W = pack[0];
+            e.Coarse = pack[1];
+            e.Bed = pack[2];
+            e.Above = pack[3];
         }
 
-        static void Spans(GeneratedWorld w, List<Member> kept, ulong shapes, List<FeatureEdit> list, int from, List<FeatureEdit> output)
+        public static bool Hangs(TerrainDetail detail, in FeatureEdit e, float cm, out string why)
         {
-            for (int a = 0; a < kept.Count; a++)
-                for (int b = a + 1; b < kept.Count; b++)
+            why = null;
+            float lo = detail.HeightAt(e.Ax / cm, e.Az / cm), hi = lo;
+            for (int ring = 1; ring <= 3; ring++)
+                for (int k = 0; k < 8; k++)
                 {
-                    var p = kept[a];
-                    var q = kept[b];
-                    if (output[p.First].Shape != FeatureEdit.Hoodoo || output[q.First].Shape != FeatureEdit.Hoodoo || Math.Abs(p.Top - q.Top) > SpanLevelM) continue;
-                    float level = Math.Min(p.Top, q.Top), cap = level - Math.Max(p.Neck, q.Neck), dx = q.X - p.X, dz = q.Z - p.Z, len = (float)Math.Sqrt(dx * dx + dz * dz);
-                    if (cap < SpanMinCapM || len - p.R - q.R > SpanCaps * cap || output.Count + 2 > Landforms.TileBudget) continue;
-                    var r = new Rng(Rng.Mix(shapes ^ ((ulong)(uint)output[p.First].S.GetHashCode() << 32)));
-                    float foot = Math.Min(0.5f * cap, 0.8f * Math.Min(p.R, q.R)), crown = SpanCrown * foot, t = r.Range(0.38f, 0.62f), sway = r.Range(-0.12f, 0.12f), s = r.NextFloat();
-                    float mx = p.X + t * dx - sway * dz, mz = p.Z + t * dz + sway * dx, lump = 0.12f * foot, y = level - foot, my = level - crown;
-                    var one = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Arch, R = foot, P = 1f - SpanCrown, T = 1f, N = lump, S = s, F = foot, Ax = p.X, Ay = y, Az = p.Z, Bx = mx, By = my, Bz = mz };
-                    var two = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Arch, R = foot, P = 1f - SpanCrown, T = 0f, N = lump, S = s, F = foot, Ax = mx, Ay = my, Az = mz, Bx = q.X, By = y, Bz = q.Z };
-                    if (Features.Overlaps(one, list, from) || Features.Overlaps(two, list, from)) continue;
-                    output.Add(one);
-                    output.Add(two);
-                    return;
+                    float d = ring / 3f * (1.1f * e.D + e.N) / Grid.Dist[k], h = detail.HeightAt((e.Ax + Grid.DX[k] * d) / cm, (e.Az + Grid.DY[k] * d) / cm);
+                    lo = Math.Min(lo, h);
+                    hi = Math.Max(hi, h);
                 }
+            if (lo < e.Ay - FeatureEdit.RemnantSink) why = $" overhangs falling ground by {e.Ay - lo:F1} m";
+            else if (e.Shape == FeatureEdit.Tor && hi - lo > Landforms.TorDropM) why = $" stands on a {hi - lo:F1} m drop";
+            return why != null;
         }
 
         static float Seat(float m)
@@ -293,28 +269,27 @@ namespace Stabby.World
             return (float)Math.Round(m / step) * step;
         }
 
-        public static float TopOf(in FeatureEdit e) => e.Shape == FeatureEdit.Butte ? e.By + FeatureEdit.ButteCapM + FeatureEdit.ButteCapTilt * FeatureEdit.CliffDip * 2f * e.D : e.Shape == FeatureEdit.Tor ? e.Ay + e.H + e.R : e.Shape == FeatureEdit.Hoodoo ? e.By + e.R * (1f - FeatureEdit.Flare) : Math.Max(e.Ay + (e.T < 1f ? 1f - e.P : 1f) * e.R, e.By + (e.T > 0f ? 1f - e.P : 1f) * e.R);
+        public static float TopOf(in FeatureEdit e) => e.By + (float)Math.Sqrt(e.P * e.P + e.T * e.T) * e.D;
+
+        public static float FootAt(in FeatureEdit e, TerrainDetail detail, float cellMeters, float ux, float uz)
+        {
+            float far = 0f;
+            for (float d = OutlineStepM; d < e.R; d += OutlineStepM)
+            {
+                float x = e.Ax + ux * d, z = e.Az + uz * d;
+                if (e.Reach(x, ObjectField.GroundAt(detail, cellMeters, x, z), z, out float dist) && dist < e.R) far = d;
+            }
+            return far;
+        }
 
         public static void Outline(in FeatureEdit e, TerrainDetail detail, float cellMeters, List<ObjectColumn> list)
         {
-            float top = TopOf(e), dx = e.Bx - e.Ax, dz = e.Bz - e.Az, len = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (e.Shape == FeatureEdit.Tor)
-            {
-                float half = e.W + e.R;
-                int gaps = Math.Max(1, (int)Math.Ceiling(len / half));
-                for (int k = 0; k <= gaps; k++) Disc(e.Ax + dx * k / gaps, e.Az + dz * k / gaps, 0.95f * half, top, detail, cellMeters, list);
-                return;
-            }
+            float top = TopOf(e);
             for (int k = 0; k < 16; k++)
             {
                 float ux = Grid.DX[k >> 1] / Grid.Dist[k >> 1], uz = Grid.DY[k >> 1] / Grid.Dist[k >> 1];
                 if ((k & 1) != 0) (ux, uz) = (0.92388f * ux - 0.38268f * uz, 0.38268f * ux + 0.92388f * uz);
-                float far = 0f;
-                for (float d = OutlineStepM; d < Math.Max(e.MaxX - e.MinX, e.MaxZ - e.MinZ); d += OutlineStepM)
-                {
-                    float x = e.Ax + ux * d, z = e.Az + uz * d;
-                    if (e.Reach(x, ObjectField.GroundAt(detail, cellMeters, x, z), z, out float dist) && dist < e.R) far = d;
-                }
+                float far = FootAt(e, detail, cellMeters, ux, uz);
                 float r = 0.35f * far;
                 if (far > 0f) Disc(e.Ax + ux * (far - r), e.Az + uz * (far - r), r, top, detail, cellMeters, list);
             }
@@ -323,8 +298,6 @@ namespace Stabby.World
         static void Disc(float x, float z, float r, float top, TerrainDetail detail, float cellMeters, List<ObjectColumn> list) =>
             list.Add(new ObjectColumn { X = x, Z = z, R = r, Bottom = ObjectField.GroundAt(detail, cellMeters, x, z), Top = top });
 
-        public static bool Foot(in FeatureEdit e) => e.Kind == FeatureEdit.Add && (e.Shape == FeatureEdit.Butte || e.Shape == FeatureEdit.Hoodoo && e.P > 0f || e.Shape == FeatureEdit.Tor && e.D == 0f && e.T == 0f);
-
-        public static bool Is(int shape) => shape == FeatureEdit.Hoodoo || shape == FeatureEdit.Butte || shape == FeatureEdit.Tor || shape == FeatureEdit.Arch;
+        public static bool Is(int shape) => shape == FeatureEdit.Hoodoo || shape == FeatureEdit.Butte || shape == FeatureEdit.Tor;
     }
 }
