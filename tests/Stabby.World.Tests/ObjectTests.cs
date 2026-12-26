@@ -1048,6 +1048,13 @@ public class ObjectTests
         deep.Ay = deep.By = -1e3f;
         ObjectField.BoulderOutline(deep, box.Detail, box.W.Config.CellMeters, own);
         Assert.Empty(own);
+        var steep = Sandbox.Slope(52f);
+        float cm = steep.W.Config.CellMeters, x = 0.5f * steep.Span, z = 0.5f * steep.Span, ground = ObjectField.GroundAt(steep.Detail, cm, x, z);
+        foreach (float r in new[] { 2f, 3f, 4f })
+        {
+            float y = ground - 0.9f * r;
+            Assert.Null(WorldChecks.BoulderStampFault(steep.Detail, cm, new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Boulder, R = r, N = ObjectField.BoulderRelief * r, Ax = x, Ay = y, Az = z, Bx = x, By = y, Bz = z }));
+        }
     }
 
     static bool Sparse(string biome) => biome is "desert" or "wetland" or "mangrove";

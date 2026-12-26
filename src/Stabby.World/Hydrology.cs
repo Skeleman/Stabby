@@ -376,6 +376,9 @@ namespace Stabby.World
             return s.End == RiverEnd.Lake ? s.LakeId : -1;
         }
 
+        public static float Depth(WorldConfig c, float q, float width) =>
+            Math.Min(c.RiverDepthMin + c.RiverDepthAtUnitFlow * (float)FMath.Pow(q, c.RiverDepthExponent), c.RiverDepthPerWidth * width);
+
         public static float Stage(WorldConfig c, RiverSegment s, int k)
         {
             float bed = Math.Max(Erosion.MinLandHeight, s.Surface[k] - s.Depth[k]);
@@ -407,7 +410,7 @@ namespace Stabby.World
                 float swell = along[k] * c.CellMeters / Math.Max(c.ReferenceCellMeters, c.RiverWobbleWavelengthWidths * width);
                 width *= 1f + c.RiverWidthWobble * Math.Max(-1f, Math.Min(1f, Noise.Gradient(wobble, swell, lane)));
                 seg.Width.Add(width);
-                float depth = Math.Min(c.RiverDepthMin + c.RiverDepthAtUnitFlow * (float)FMath.Pow(seg.Discharge[k], c.RiverDepthExponent), c.RiverDepthPerWidth * width);
+                float depth = Depth(c, seg.Discharge[k], width);
                 seg.Depth.Add(k > 0 ? Math.Max(depth, seg.Depth[k - 1]) : depth);
             }
             var sx = new float[count];
