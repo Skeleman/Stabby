@@ -84,6 +84,7 @@ public class ErosionClimateTests
         Assert.InRange(youngLaid / laid, 0.0999f, 0.1001f);
         Assert.InRange(Failed(5e3f) / Failed(5e4f), 0.0999f, 0.1001f);
         Assert.InRange(Run(1, 0.25f).Rise / rise, 0.2499f, 0.2501f);
+        Assert.InRange(Run(0, 0.25f, 5e3f).Rise / rise, 0.02497f, 0.02503f);
         RainOnABareSlopeIsSharedOnItsOwnSide();
     }
 
