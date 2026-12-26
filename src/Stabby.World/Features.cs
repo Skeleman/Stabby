@@ -1985,7 +1985,7 @@ namespace Stabby.World
                 }
             Fallbacks.Leave("terrain/authored caves", list.Count);
             Fallbacks.Enter("terrain/mines", list.Count);
-            Mines.Place(w, detail, mass, list, caves);
+            Mines.Place(w, detail, mass, list, craters, caves);
             Fallbacks.Leave("terrain/mines", list.Count);
             Fallbacks.Enter("terrain/craters", list.Count);
             foreach (var crater in craters)

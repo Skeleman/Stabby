@@ -11,7 +11,7 @@ namespace Stabby.World
 
         public static bool IsMine(CaveGraph g) => g.Class == Class;
 
-        public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list, List<CaveGraph> caves)
+        public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list, List<FeatureEdit> craters, List<CaveGraph> caves)
         {
             if (detail == null || w.Height == null) return;
             var r = Rng.Stream(w.Config.Seed, "mines");
@@ -43,7 +43,7 @@ namespace Stabby.World
             for (int k = 0; k < picks.Count && k < Tries && placed < Most; k++)
             {
                 var q = new Rng(Rng.Mix(seed + (ulong)picks[k].Value));
-                if (Build(w, detail, list, caves, picks[k].Value, ref q)) placed++;
+                if (Build(w, detail, list, craters, caves, picks[k].Value, ref q)) placed++;
             }
         }
 
@@ -68,7 +68,7 @@ namespace Stabby.World
 
         static float Snap(float v) => (float)Math.Round(v / Structures.KitCellM) * Structures.KitCellM;
 
-        static bool Build(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> list, List<CaveGraph> caves, int code, ref Rng r)
+        static bool Build(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> list, List<FeatureEdit> craters, List<CaveGraph> caves, int code, ref Rng r)
         {
             int n = w.Config.Size, i = code / 8, dir = code % 8;
             float cm = w.Config.CellMeters, hx = -Grid.DX[dir], hz = -Grid.DY[dir];
@@ -109,6 +109,7 @@ namespace Stabby.World
                 if (Features.Inside(s, cm) && Features.TileOf(s, cm) == tile && !Underground.Wet(w, s) && Clear(list, s)) { shaft = s; dug = true; }
             }
             if (dug) edits.Add(shaft);
+            foreach (var e in edits) if (Features.Overlaps(e, craters, 0)) return false;
             var near = new List<FeatureEdit>();
             foreach (var e in list) if (Features.TileOf(e, cm) == tile) near.Add(e);
             near.AddRange(edits);
