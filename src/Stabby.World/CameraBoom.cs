@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f, EyeGap = 0.2f, BodySlack = 0.1f, NearPadM = 1f + FeatureEdit.FlankPadM;
+        public const float ObjectRadius = 0.35f, TubeRadius = Walk.Radius, SlopeDriftPerM = 0.5f, RockNear = 0.2f, EyeGap = 0.2f, BodySlack = 0.1f, NearPadM = 1f + FeatureEdit.FlankPadM;
         const float WallReachM = 8f, FloorReachM = 4f, RoofGap = 0.2f, RoomStepM = 0.1f, RoomSpanM = 1.5f;
         const int OpenRays = 6;
         public const int MaxSamples = 64;

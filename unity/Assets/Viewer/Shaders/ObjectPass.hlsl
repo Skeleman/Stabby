@@ -714,7 +714,7 @@ half4 frag(Varyings i) : SV_Target
 {
     UNITY_SETUP_INSTANCE_ID(i);
     float4 fade = _Fade;
-    clip(fade.x - Bayer(i.positionCS.xy));
+    clip(TubeFade(fade.x, i.positionWS) - Bayer(i.positionCS.xy));
     contactRoad = FadeCode(fade.y).yz;
     draped = i.tone.w > 63.5;
     i.tone.w -= draped ? 64 : 0;

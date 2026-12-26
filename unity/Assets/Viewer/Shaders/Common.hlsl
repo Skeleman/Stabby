@@ -4,7 +4,7 @@
 static const float3 Luma = float3(0.2126, 0.7152, 0.0722);
 static const float2x2 Turn = float2x2(0.8, -0.6, 0.6, 0.8);
 static const float3 NoonSun = float3(-0.50652, 0.61566, 0.60365);
-float4 _StabbyEye;
+float4 _StabbyEye, _StabbyTube, _StabbyTubeWay;
 
 float3 ToLinear(float3 c) { return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
 
@@ -13,6 +13,14 @@ float Bayer(float2 p)
     uint2 q = (uint2)p & 3u;
     static const float m[16] = { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 };
     return (m[(q.x << 2) | q.y] + 0.5) / 16.0;
+}
+
+float TubeFade(float fade, float3 wp)
+{
+    float3 d = wp - _StabbyTube.xyz;
+    float t = dot(d, _StabbyTubeWay.xyz);
+    float2 body = d.xz - _StabbyTube.w * _StabbyTubeWay.xz;
+    return t < _StabbyTube.w && dot(body, body) * _StabbyTubeWay.w > 1.5 ? fade * smoothstep(0.75, 1, (dot(d, d) - t * t) * _StabbyTubeWay.w) : fade;
 }
 
 static const float PlantNear = 0.5;
