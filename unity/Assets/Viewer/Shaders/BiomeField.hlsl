@@ -102,7 +102,7 @@ float4 TmCanopy(float2 cu)
     return SAMPLE_TEXTURE2D_LOD(_StabbyCanopyAtlas, sampler_StabbyCanopyAtlas, uv, 0);
 }
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; float4 grain; float3 feel; float own; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -285,6 +285,9 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
                 r.c += cu * lerp(C.rgb, rk, R.x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
                 r.a += cu + ub;
                 r.rep += b * R.z;
+                r.grain += b * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[j].x);
+                r.feel += b * _StabbyGroundP[j].yzw;
+                r.own += b * ((uint)F.w >> 6 & 15) / 15.0;
                 cs += b;
                 r.far += b * F.xy;
                 r.i = b > best ? j : r.i;
@@ -297,6 +300,9 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     }
     r.mix /= max(mw, 1e-3);
     r.rep /= max(cs, 1e-3);
+    r.grain /= max(cs, 1e-3);
+    r.feel = cs > 1e-3 ? r.feel / cs : 1;
+    r.own /= max(cs, 1e-3);
     r.edge = saturate(4 * best - 2);
     r.leaf /= max(r.lit.x, 1e-3);
     r.h = na + nd;

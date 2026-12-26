@@ -9,7 +9,7 @@ static float tmStoneR = 0;
 
 float StoneBedW()
 {
-    return _StabbyStoneSlot[tmGI & 0xffffff].x > 0 && !TmP(2097152) ? tmGA * _StabbySurfaceBaked : 0;
+    return _StabbyStoneSlot[tmGI & 0xffffff].x > 0 && !TmP(2097152) ? tmGA * _StabbySurfaceBaked * ((tmGI >> 24) / 255.0) : 0;
 }
 
 void StoneBedApply(float2 p, float3 v, float3 n, float fp, inout float3 c, inout float2 g)

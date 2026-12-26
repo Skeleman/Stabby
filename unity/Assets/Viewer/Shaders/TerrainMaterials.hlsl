@@ -55,8 +55,10 @@ static float2 tmVariant;
 static float3 tmGC;
 static float3 tmBroken;
 static uint tmGI;
+static float4 tmGK;
+static float tmGO;
 
-float TmOwn() { return tmGA * (((uint)_StabbyGroundF[tmGI & 0xffffff].w >> 6 & 15) / 15.0); }
+float TmOwn() { return tmGA * tmGO; }
 
 float2 TmRelief()
 {
@@ -897,7 +899,7 @@ void TmBrokenAt(float2 p, float fp)
 TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, float4 B, float3 cb)
 {
     float2 p = wp.xz;
-    float4 G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI & 0xffffff].x);
+    float4 G = tmGA * tmGK;
     float2 rel = TmRelief();
     float own = saturate(TmOwn());
     float gx = G.x + 1 - tmGA, dn = 1 - 0.7 * gx - 0.8 * G.z;
@@ -939,7 +941,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
         if (h0 > max(h1, h2)) { h1 = h0; gp = g0; ring = r0; tint = t0; fpk = f0; }
     }
     TM_DBGMAX(37, saturate(max(h1, h2) / max(B.x, 1e-4)))
-    G = tmGA * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[tmGI & 0xffffff].x);
+    G = tmGA * tmGK;
     float3 clod = A.x * cb * (1 - 0.3 * G.z - 0.6 * G.w) * rel.x;
     float fg = OrgRungW(2, fp), ga = A.z * fg * (1 + 0.8 * G.x - 0.4 * G.z - 0.65 * G.w) * (1 + 0.5 * tmCave);
     float3 grain = OrgLN2(p, OrgF(2), 9.1, fg);
@@ -1381,6 +1383,9 @@ float3 TmCaveGround(float2 wa, float3 n, float fp, float3 rk, float ug, inout Tm
     gd.a = lerp(gd.a, a, ug);
     gd.k = lerp(gd.k, float4(0, 1 - wall, 0, wall), ug);
     gd.i = ug > 0.5 ? gi : gd.i;
+    gd.grain = lerp(gd.grain, (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[gi].x), ug);
+    gd.feel = lerp(gd.feel, _StabbyGroundP[gi].yzw, ug);
+    gd.own = lerp(gd.own, ((uint)_StabbyGroundF[gi].w >> 6 & 15) / 15.0, ug);
     gd.edge = ug > 0.5 ? saturate(4 * ug - 2) : min(gd.edge, 2 - 4 * ug);
     gd.rep = lerp(gd.rep, _StabbyGroundR[gi].z, ug);
     gd.far *= 1 - ug;
@@ -1455,6 +1460,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     gd.a *= 1 - tmScar;
     tmGA = gd.a;
     tmGC = gd.c;
+    tmGK = gd.grain;
+    tmGO = gd.own;
     tmGI = (uint)gd.i | (uint)(gd.edge * 255 + 0.5) << 24;
     float4 tk = 0;
     float3 grassColor = 0;
@@ -1527,7 +1534,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float c = 1 - m;
     float up = max(saturate((sl - 0.3) / 0.25), tmVariant.x * (1 - tmScar)), tg = c * up * cw.x;
     float cr = dot(cw, _StabbyCoatRough);
-    cr += gd.a * (_StabbyGroundP[gd.i].z - cr);
+    cr += gd.a * (gd.feel.y - cr);
     float cRough = c * (cr + 0.5 * _StabbyLook.w * br);
     float tone = 1;
     float4 grade = float4(1, 0, 0, 0);
@@ -1654,7 +1661,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
             k.grad = TmTurn(k.grad, tmSide);
             tmGrass = tg * (1 - nw * cov);
             q.albedo = c * lerp(bank * (1 + 0.1 * mr.x), k.albedo, up);
-            q.grad = c * (up * k.grad * (1 + gd.a * (_StabbyGroundP[gd.i].y - 1)) + (1 - up) * ew * e.grad);
+            q.grad = c * (up * k.grad * (1 + gd.a * (gd.feel.x - 1)) + (1 - up) * ew * e.grad);
             TM_DBGN(24, n, ew * e.grad)
         }
     }
@@ -1676,7 +1683,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
         }
     }
     pa = pa * (1 - pt) + ps * pt + (1 - nw) * c * coatColor;
-    float wr = 1 + (1 - m) * gd.a * (_StabbyGroundP[gd.i].w - 1);
+    float wr = 1 + (1 - m) * gd.a * (gd.feel.z - 1);
     [branch] if (m > 0.01)
     {
         TmOut rock = TmRock(wp, n, normalize(_WorldSpaceCameraPos - orgO - wp), fp, off, dux, duy, stone);
@@ -1688,7 +1695,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
         }
         TmBrokenAt(wp.xz, fp);
         rock.albedo *= tmBroken.x;
-        rock.grad += _StabbyGroundP[gd.i].y * float3(tmBroken.y, 0, tmBroken.z);
+        rock.grad += gd.feel.x * float3(tmBroken.y, 0, tmBroken.z);
         TmAdd(o, rock, m);
     }
     [branch] if (sn > 0) TmStoneCover(o, wp, n, cw, fp, sn, m);
