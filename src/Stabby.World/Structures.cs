@@ -259,12 +259,17 @@ namespace Stabby.World
             var used = buildUsed ??= new List<StructurePiece>();
             var starts = buildStarts ??= new List<int>();
             b.P.Clear(); b.I.Clear(); tones.Clear(); used.Clear(); starts.Clear();
-            var all = Layout(shape, key, trim).Pieces;
-            foreach (var p in all)
+            var layout = Layout(shape, key, trim);
+            var all = layout.Pieces;
+            bool walled = layout.Roof.Valid || layout.Rooms.Count > 0 || ObjectPart.IsWalled(shape);
+            for (int at = 0; at < all.Count; at++)
             {
+                var p = all[at];
                 if (tier < p.Lo || tier > p.Hi) continue;
                 used.Add(p);
                 starts.Add(b.P.Count / 3);
+                bool shell = walled;
+                foreach (var (start, end, _) in layout.Inside) shell &= at < start || at >= end;
                 var tr = ToneRng(p.Key);
                 float tv = tr.Range(-1f, 1f) * (1 - p.Calm), th = tr.Range(-1f, 1f) * (1 - p.Calm), tl = tr.NextFloat();
                 int before = b.P.Count / 3;
@@ -318,7 +323,8 @@ namespace Stabby.World
                     foreach (int i in idx) b.I.Add(first + i);
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
-                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl)); }
+                int side = shell ? -1 : 1;
+                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
