@@ -50,14 +50,14 @@ namespace Stabby.World
                     b = a + 1;
                     while (b < rows.Count && OneRow(plots.Plots[rows[b - 1]], plots.Plots[rows[b]])) b++;
                     bool yard = new Rng(Rng.Mix(root ^ plots.Plots[rows[a]].Key)).NextFloat() < front.Yard;
-                    if (yard) PaveRow(plots.Plots, rows, a, b, list);
-                    for (int i = a; i < b && !yard; i++)
+                    float paved = yard ? PaveRow(plots.Plots, rows, a, b, list) : 0f;
+                    for (int i = a; i < b; i++)
                     {
                         var q = plots.Plots[rows[i]];
                         bool built = q.Reason == TownPlot.Built;
                         float into = built ? q.Into(q.Bx, q.Bz) : 0f, at = built ? q.Along(q.Bx, q.Bz) : 0f;
-                        if (built) list.Add(Strip(q, at, -YardLapM, at, into, PathHalfM, RoadSegment.Path));
-                        if (fence < 0 || new Rng(Rng.Mix(root ^ q.Key ^ 0x9E3779B97F4A7C15UL)).NextFloat() >= front.Garden) continue;
+                        if (built && into > paved) list.Add(Strip(q, at, -YardLapM, at, into, PathHalfM, RoadSegment.Path));
+                        if (yard || fence < 0 || new Rng(Rng.Mix(root ^ q.Key ^ 0x9E3779B97F4A7C15UL)).NextFloat() >= front.Garden) continue;
                         if (FenceBed(plan, streets, q, fence, built ? into + Math.Max(q.House.BackM, q.House.StandBackM) + BedGapM : BedFrontM, others, pads)) laid.Add(pads[pads.Count - 2]);
                     }
                 }
@@ -79,7 +79,7 @@ namespace Stabby.World
             X0 = q.X + q.Ux * u0 + q.Nx * v0, Z0 = q.Z + q.Uz * u0 + q.Nz * v0, X1 = q.X + q.Ux * u1 + q.Nx * v1, Z1 = q.Z + q.Uz * u1 + q.Nz * v1, HalfWidth = half, Kind = kind,
         };
 
-        static void PaveRow(TownPlot[] plots, List<int> rows, int a, int b, List<RoadSegment> list)
+        static float PaveRow(TownPlot[] plots, List<int> rows, int a, int b, List<RoadSegment> list)
         {
             var q = plots[rows[a]];
             float lo = float.MaxValue, hi = float.MinValue, deep = float.MaxValue;
@@ -100,6 +100,7 @@ namespace Stabby.World
                 float m = (2 * k + 1) * half;
                 list.Add(along ? Strip(q, lo + end, m, hi - end, m, half + YardLapM, RoadSegment.Yard) : Strip(q, lo + m, end, lo + m, deep - end, half + YardLapM, RoadSegment.Yard));
             }
+            return deep;
         }
 
         bool FenceBed(TownPlan plan, PlotHost streets, in TownPlot q, int d, float from, FeatureEdit[] others, List<FeatureEdit> pads)

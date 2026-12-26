@@ -52,7 +52,7 @@ static class TownBake
         stage.Towns = [];
         var wild = ObjectField.ManMade(w, detail, stage);
         var p = TownStreets.Plan(w, detail, wild.Rivers, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f), keeps: wild.StreetKeeps(t));
-        var plan = ObjectField.StreetTown(p, w.Objects, town, 0);
+        var plan = ObjectField.StreetTown(p, detail, w.Objects, town, 0);
         stage.Towns = [plan];
         var field = ObjectField.ManMade(w, detail, stage);
         var plots = TownPlots.Cut(p, TownPlots.Key(w, key), field.StreetKit(p, t), row.Rings, row.Buildings);

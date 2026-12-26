@@ -1067,15 +1067,15 @@ namespace Stabby.World
                 climb = LaneClimb(l[k], l[k + 1], l[k + 2], l[k + 3], piece, pieces);
                 return climb > LaneGrade;
             }
-            climb = StreetClimb(p, k, (piece + 0.5f) / pieces);
+            climb = StreetClimb(detail, p, k, (piece + 0.5f) / pieces);
             return TownStreets.MayStep(p.LaneClass[k / 4]) && climb > LaneGrade;
         }
 
-        float StreetClimb(TownPlan p, int k, float at)
+        static float StreetClimb(TerrainDetail detail, TownPlan p, int k, float at)
         {
             var l = p.Lanes;
             float back = StreetRunM(p, k, -1, at * LaneM(l, k), out float ax, out float az), on = StreetRunM(p, k, 1, (1f - at) * LaneM(l, k), out float bx, out float bz), len = back + on;
-            return len < 1e-6f ? 0f : Math.Abs(GroundAt(detail, cm, bx, bz) - GroundAt(detail, cm, ax, az)) / len;
+            return len < 1e-6f ? 0f : Math.Abs(detail.Sample(bx, bz) - detail.Sample(ax, az)) / len;
         }
 
         static float LaneM(float[] l, int k) => (float)Math.Sqrt((l[k + 2] - l[k]) * (l[k + 2] - l[k]) + (l[k + 3] - l[k + 1]) * (l[k + 3] - l[k + 1]));

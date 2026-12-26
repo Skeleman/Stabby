@@ -146,7 +146,7 @@ namespace Stabby.World
             plots.Pads = all.ToArray();
         }
 
-        public static TownPlan StreetTown(TownStreetPlan p, ObjectLibrary lib, int town, int landmark)
+        public static TownPlan StreetTown(TownStreetPlan p, TerrainDetail detail, ObjectLibrary lib, int town, int landmark)
         {
             var t = lib.Towns[town];
             var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, PlazaM = 0.5f * t.LaneWidthM, Fronted = true, Edge = new float[TownPlan.Rays] };
@@ -160,7 +160,7 @@ namespace Stabby.World
             plan.Radius = plan.WallM = StreetRadius(p);
             plan.Lanes = JoinedLanes(p, plan.Radius, out var classes);
             plan.LaneClass = classes;
-            PaveOver(plan);
+            PaveOver(detail, plan);
             return plan;
         }
 
@@ -176,7 +176,7 @@ namespace Stabby.World
             return radius;
         }
 
-        const float StreetBendM = 0.1f;
+        const float StreetBendM = Stabby.World.StreetKit.SlackM;
 
         static float[] JoinedLanes(TownStreetPlan p, float radiusM, out StreetClass[] classes)
         {
@@ -241,14 +241,15 @@ namespace Stabby.World
             return lanes.ToArray();
         }
 
-        static void PaveOver(TownPlan plan)
+        static void PaveOver(TerrainDetail detail, TownPlan plan)
         {
             var l = plan.Lanes;
             var mains = new Dictionary<(float, float), StreetClass>();
             for (int k = 0; k < l.Length; k += 2)
                 if (!TownStreets.MayStep(plan.LaneClass[k / 4])) mains[(l[k], l[k + 1])] = plan.LaneClass[k / 4];
             for (int k = 0; k < l.Length; k += 4)
-                if (plan.LaneClass[k / 4] == StreetClass.Cross && (mains.TryGetValue((l[k], l[k + 1]), out var main) || mains.TryGetValue((l[k + 2], l[k + 3]), out main))) plan.LaneClass[k / 4] = main;
+                if (plan.LaneClass[k / 4] == StreetClass.Cross && (mains.TryGetValue((l[k], l[k + 1]), out var main) || mains.TryGetValue((l[k + 2], l[k + 3]), out main))
+                    && StreetClimb(detail, plan, k, 0.5f) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
         }
 
         public float[] StreetKeeps(TownDef t)

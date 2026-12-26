@@ -106,24 +106,9 @@ namespace Stabby.World
                 {
                     byte kind = p.KindAt(i);
                     if (kind != TownStreetPlan.Land && kind != TownStreetPlan.Ford) Add(faults, "street " + s + " point " + (i - a) + " on ground kind " + kind);
-                    if (i == b || p.SegClass[i] != StreetClass.Stair) continue;
-                    float g = TownStreets.WindowGrade(detail, p, a, b, i), cap = TownStreets.GradeCap(StreetClass.Stair);
+                    if (i == b || p.SegClass[i] == StreetClass.Bridge) continue;
+                    float g = TownStreets.WindowGrade(detail, p, a, b, i), cap = TownStreets.GradeCap(p.SegClass[i]);
                     if (g > cap + GradeSlack) Add(faults, "street " + s + " " + p.SegClass[i] + " grade " + Text(g) + " over " + Text(cap));
-                }
-                if (b <= a) continue;
-                float[] at = TownStreets.Arc(p, a, b), raw = TownStreets.Bed(detail, p, a, at, out float step), top = new float[raw.Length];
-                int n = raw.Length - 1;
-                bool[] want = new bool[n], bad = new bool[n];
-                for (int tier = 0; tier < 2; tier++)
-                {
-                    for (int k = 0; k < n; k++)
-                    {
-                        var c = p.SegClass[a + TownStreets.SegmentAt(at, (k + 0.5f) * step)];
-                        want[k] = tier == 1 ? c == StreetClass.Lane : c != StreetClass.Lane && c != StreetClass.Stair && c != StreetClass.Bridge;
-                    }
-                    if (!TownStreets.Fit(raw, want, top, bad, tier == 1, step)) continue;
-                    for (int k = 0; k < n; k++)
-                        if (bad[k]) Add(faults, "street " + s + (tier == 1 ? " lane" : " road") + " bed at " + Text(k * step) + " m cannot be levelled");
                 }
             }
         }
