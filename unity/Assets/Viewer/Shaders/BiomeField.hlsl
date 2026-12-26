@@ -63,6 +63,8 @@ float2 TmWaterLevel(float2 xz)
     return SAMPLE_TEXTURE2D_LOD(_StabbyWaterAtlas, sampler_StabbyWaterAtlas, uv, 0).rg;
 }
 
+float TmWash(float hw, float level) { return hw / lerp(0.25, 1, saturate(1 - 0.5 * level)); }
+
 float4 TmBorderWeights(float2 f, float4 k)
 {
     float4 w = float4((1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y);

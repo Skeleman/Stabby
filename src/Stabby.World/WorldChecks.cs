@@ -94,7 +94,7 @@ namespace Stabby.World
             if (clock.Start("erosion")) CheckErosion(w, e);
             if (clock.Start("biomes")) CheckBiomes(w, e);
             if (clock.Start("sketch") && w.Sketch != null) { CheckSketch(w, e); CheckVolcanoes(w, e); CheckGlacial(w, e); }
-            if (clock.Start("surface")) { CheckShoreGround(w, w.Ground, e); CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
+            if (clock.Start("surface")) { CheckShoreGround(w, w.Ground, e); CheckBedGround(w, w.Ground, e); CheckDetail(w, detail, lines, e); CheckNearField(w, detail, lines, e); CheckGeometry(w, detail, e); }
             CheckFeatures(w, detail, e, clock, creatures, tally, edits, caves, sites, roads, rock, baked);
             clock.Stop();
             return e;
@@ -381,7 +381,37 @@ namespace Stabby.World
                     for (int k = 0; r.End == RiverEnd.Junction && k < hy.Rivers.Count; k++) r = hy.Rivers[r.Downstream];
                     if (r.End != RiverEnd.Sea) e.Add($"delta {d.Apex} branch river {b} ends at {r.End}, not the sea");
                 }
+                float perched = 0, high = 0;
+                foreach (int b in new HashSet<int>(d.Branches) { d.Main })
+                    if (b >= 0) perched += Perched(w, hy.Rivers[b], d.Apex, ref high);
+                if (perched > PerchedReachM) e.Add($"delta {d.Apex} carries {perched:F0} m of channel more than {w.Config.RiverBankRise:F0} m above the plain on both sides, up to {high:F1} m");
             }
+        }
+
+        const float PerchedReachM = 100f;
+
+        static float Perched(GeneratedWorld w, RiverSegment r, int apex, ref float high)
+        {
+            var c = w.Config;
+            int n = c.Size;
+            float length = 0;
+            for (int k = Math.Max(0, r.Cells.IndexOf(apex)); k + 1 < r.Cells.Count; k++)
+            {
+                float ex = r.X[k + 1] - r.X[k], ey = r.Y[k + 1] - r.Y[k], el = (float)Math.Sqrt(ex * ex + ey * ey);
+                if (el <= 0) continue;
+                float beyond = (r.Width[k] * 0.5f / c.CellMeters * c.RiverSoftBed * (1 + c.RiverBankWidths) + 1) / el, low = float.MinValue;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    int x = (int)Math.Round(r.X[k] - side * ey * beyond), y = (int)Math.Round(r.Y[k] + side * ex * beyond);
+                    low = x < 0 || y < 0 || x >= n || y >= n || w.Sea[y * n + x] ? float.MaxValue : Math.Max(low, w.Height[y * n + x]);
+                    if (low == float.MaxValue) break;
+                }
+                float over = r.Surface[k] - low;
+                if (over <= c.RiverBankRise) continue;
+                length += el * c.CellMeters;
+                high = Math.Max(high, over);
+            }
+            return length;
         }
 
         static void CheckBiomes(GeneratedWorld w, List<string> e)
@@ -611,7 +641,7 @@ namespace Stabby.World
         public const float ReliefRockMax = 0.25f, SeamEpsilonM = 0.01f, SeamTolerance = 0.05f, MeshTolerance = 0.25f, BankTolerance = 0.05f, NearStepM = 1f, MouthDepthM = 0.2f;
         public const int SeamStride = 3, NearCells = 24;
 
-        public const float FallPoolDepthM = 0.5f, FallEdgeM = 1f, FallEdgeShare = 0.5f, IsleTolerance = 0.05f, IsleProbe = 0.25f, IsleAboveM = 0.5f;
+        public const float BedPaintM = 0.3f, FallPoolDepthM = 0.5f, FallEdgeM = 1f, FallEdgeShare = 0.5f, IsleTolerance = 0.05f, IsleProbe = 0.25f, IsleAboveM = 0.5f;
         public const int IsleRows = 4;
 
         static void CheckCoastSteps(GeneratedWorld w, List<RiverLine> lines, List<string> e)
@@ -775,6 +805,11 @@ namespace Stabby.World
                 for (int k = 1; k < l.X.Length; k++)
                 {
                     if (Array.IndexOf(l.Lip, k - 1) >= 0 || !NearField.StepFall(l, k, out _, out _, out float half, out _, out float r)) continue;
+                    if (2 * half > NearField.StepSpan * NearField.StepDropMax)
+                    {
+                        e.Add($"river step fall at {l.X[k]:F0},{l.Z[k]:F0} stands straight across a {2 * half:F1} m wide channel");
+                        return;
+                    }
                     if (r > 0 && r <= half + 1e-4f) continue;
                     e.Add($"river step fall at {l.X[k]:F0},{l.Z[k]:F0} draws a {r:F2} m pool in a {half:F2} m carved channel");
                     return;
@@ -801,6 +836,31 @@ namespace Stabby.World
                 if (bad++ == 0) first = i;
             }
             if (bad > 0) e.Add($"{bad} washed shore cells wear ground that is neither sand nor gravel, first {first % n},{first / n}");
+        }
+
+        public static void CheckBedGround(GeneratedWorld w, SparseBytes ground, List<string> e)
+        {
+            var s = w.Materials?.Surface;
+            if (s == null || ground == null || w.Biome == null || w.BiomeIds == null) return;
+            var table = w.Materials.GroundTable();
+            var beds = new bool[table.Count];
+            foreach (var l in s.Bed) beds[table.IndexOf(w.Materials.Find(l.Material))] = true;
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters;
+            var level = WaterQuery.LevelGrid(w);
+            var shape = TerrainDetail.WaterShape(w);
+            var bad = new bool[n * n];
+            Workers.For(0, n, y =>
+            {
+                for (int x = 0, i = y * n; x < n; x++, i++)
+                {
+                    if (level[i] <= 0 || w.Sea[i] || (ground[i] < beds.Length && (beds[ground[i]] || table[ground[i]].Id == s.ShoreMaterial))) continue;
+                    if (EruptionLayers.At(w.Erupted, x, y, w.Height[i]) != EruptionLayers.None) continue;
+                    bad[i] = NearField.Sample(shape, x * cm, y * cm) < level[i] - BedPaintM;
+                }
+            });
+            int first = Array.IndexOf(bad, true);
+            if (first >= 0) e.Add($"{Array.FindAll(bad, b => b).Length} cells of river or lake bed wear land ground, first {first % n},{first / n}");
         }
 
         static void CheckNearField(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)
@@ -1191,18 +1251,19 @@ namespace Stabby.World
             {
                 int last = p + StepWindow - 1;
                 if (!Joined(pieces, p, last)) continue;
-                float run = 0, peak = 0;
+                float run = 0, peak = 0, wide = 0;
                 int at = p;
                 for (int k = p; k <= last; k++)
                 {
                     var q = pieces[k];
                     float ex = q.Bx - q.Ax, ez = q.Bz - q.Az, l = (float)Math.Sqrt(ex * ex + ez * ez);
                     run += l;
+                    wide = Math.Max(wide, 2 * Math.Max(q.Wa, q.Wb));
                     float g = l > 1e-3f ? (q.Sa - q.Sb) / l : 0;
                     if (g > peak) { peak = g; at = k; }
                 }
                 float mean = run > 1e-3f ? (pieces[p].Sa - pieces[last].Sb) / run : 0;
-                if (mean < SteepGradient || pieces[last].Sb < Erosion.MinLandHeight + 2 * pieces[last].Db) continue;
+                if (mean < SteepGradient || wide > NearField.StepSpan * NearField.StepDropMin || pieces[last].Sb < Erosion.MinLandHeight + 2 * pieces[last].Db) continue;
                 steep++;
                 if (peak < StepRatio * mean) continue;
                 stepped++;
