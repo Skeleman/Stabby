@@ -1467,6 +1467,7 @@ namespace Stabby.Game
                 structureMaterial = new Material(material) { name = "Stabby structures" };
                 structureMaterial.SetFloat("_ShadowCull", (float)CullMode.Off);
                 structureMaterial.SetFloat("_ShadowNormal", 0f);
+                structureMaterial.SetFloat("_ShadowDepth", 0.5f);
                 return false;
             }
             if (materialId == BatchMaterialID.Null)

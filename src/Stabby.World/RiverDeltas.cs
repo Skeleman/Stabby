@@ -14,8 +14,8 @@ namespace Stabby.World
     public static class RiverDeltas
     {
         public const float MinDischarge = 0.35f, Chance = 0.7f, ReachMinM = 1200f, ReachMaxM = 3200f, MaxApexRise = 14f, MinApexRise = 0.6f;
-        public const float SpreadMin = 0.7f, SpreadMax = 1.1f, RadiusFactor = 1.25f, PlainCapM = 25f, EdgeFade = 0.3f;
-        public const float PlainGrade = 0.0012f, IsletRiseM = 1.5f, IsletScaleM = 500f, WobbleM = 900f, Wobble = 0.45f;
+        public const float SpreadMin = 0.7f, SpreadMax = 1.1f, RadiusFactor = 1.25f, PlainCapM = 6f, EdgeFade = 0.3f, FallStep = 1e-3f;
+        public const float IsletRiseM = 1.5f, IsletScaleM = 500f, WobbleM = 900f, Wobble = 0.45f;
         public const float MainShareMin = 0.4f, MainShareMax = 0.55f, ClearWidths = 1f, FreeClears = 3f, TurnCost = 3f;
         public const int MaxBranches = 3;
 
@@ -137,13 +137,39 @@ namespace Stabby.World
                         if (nd < value[j]) { value[j] = nd; heap.Push(nd, j); }
                     }
                 }
+                float inland = value[s];
+                if (inland == float.MaxValue || inland <= 0) continue;
+                var reach = new List<float>();
+                var water = new List<float>();
+                foreach (int i in chain)
+                    if (In(i) && value[i] != float.MaxValue && (reach.Count == 0 || value[i] > reach[reach.Count - 1]))
+                    {
+                        reach.Add(value[i]);
+                        water.Add(hy.WaterSurface[i]);
+                    }
+                float Flood(float d)
+                {
+                    float line = Erosion.MinLandHeight + (apexSurf - Erosion.MinLandHeight) * Math.Min(1f, d / inland);
+                    int k = reach.BinarySearch(d);
+                    if (k < 0) k = ~k;
+                    float at = k == 0 ? water[0] : k == reach.Count ? water[k - 1] : water[k - 1] + (water[k] - water[k - 1]) * (d - reach[k - 1]) / (reach[k] - reach[k - 1]);
+                    return Math.Max(Erosion.MinLandHeight, Math.Min(line, at));
+                }
+                foreach (int i in region)
+                    if (value[i] == float.MaxValue || h[i] > Flood(value[i]) + PlainCapM) stamp[i] = 0;
+                region.RemoveAll(i => !In(i));
                 foreach (int i in region)
                 {
-                    float fade = target[i], x = i % n * cm, y = i / n * cm;
-                    if (value[i] == float.MaxValue) { target[i] = h[i]; continue; }
-                    float bump = IsletRiseM * Math.Max(0, Noise.Fbm(noise, x / IsletScaleM, y / IsletScaleM, 3));
-                    float plain = Erosion.MinLandHeight + PlainGrade * value[i] + bump;
-                    target[i] = h[i] - fade * Math.Max(0, h[i] - plain);
+                    float x = i % n * cm, y = i / n * cm;
+                    float plain = Flood(value[i]) + IsletRiseM * Math.Max(0, Noise.Fbm(noise, x / IsletScaleM, y / IsletScaleM, 3)), over = h[i] - plain;
+                    bool rim = false;
+                    for (int k = 0; k < 8 && !rim; k++)
+                    {
+                        int j = i + Grid.DY[k] * n + Grid.DX[k];
+                        rim = !In(j) && !sea[j];
+                    }
+                    if (over < 0) target[i] = rim ? h[i] : h[i] - target[i] * over;
+                    else target[i] = h[i] - target[i] * over * (1f - Grid.Smoothstep(0, PlainCapM, over));
                 }
 
                 float trunk = c.RiverWidthAtUnitFlow * (float)FMath.Pow(q[s], c.RiverWidthExponent) * (1f + c.RiverLowlandWiden);
@@ -155,6 +181,7 @@ namespace Stabby.World
 
                 var onChain = new HashSet<int>(chain);
                 var paths = new List<List<int>>();
+                var levels = new List<float[]>();
                 var taken = new HashSet<int>();
                 float[] sides = extra == 1 ? new[] { 0.75f } : extra == 2 ? new[] { -0.75f, 0.75f } : new[] { -0.9f, -0.4f, 0.7f };
                 for (int b = 0; b < sides.Length; b++)
@@ -172,6 +199,10 @@ namespace Stabby.World
                     }
                     if (!unique) continue;
                     paths.Add(path);
+                    var fall = new float[path.Count];
+                    for (int k = 0; k < path.Count; k++)
+                        fall[k] = Math.Max(Erosion.MinLandHeight + FallStep * (path.Count - 1 - k), Math.Min((k == 0 ? apexSurf : fall[k - 1]) - FallStep, Flood(value[path[k]])));
+                    levels.Add(fall);
                     foreach (int i in path) { taken.Add(i); blocked.Add(i); }
                     Clearance(n, cm, blocked, region, stamp, tag, clear, heap, clearM);
                 }
@@ -180,16 +211,13 @@ namespace Stabby.World
                 heap.Clear();
                 var isHead = new HashSet<int>();
                 foreach (int i in region) { value[i] = float.MaxValue; parent[i] = -1; }
-                foreach (var path in paths)
+                for (int p = 0; p < paths.Count; p++)
                 {
-                    float total = Drainage.StepLength(n, s, path[0], cm);
-                    for (int k = 1; k < path.Count; k++) total += Drainage.StepLength(n, path[k - 1], path[k], cm);
-                    float along = Drainage.StepLength(n, s, path[0], cm), drop = apexSurf - Erosion.MinLandHeight;
+                    var path = paths[p];
                     for (int k = 0; k < path.Count; k++)
                     {
-                        if (k > 0) along += Drainage.StepLength(n, path[k - 1], path[k], cm);
                         int i = path[k];
-                        value[i] = apexSurf - drop * along / total;
+                        value[i] = levels[p][k];
                         parent[i] = k + 1 < path.Count ? path[k + 1] : Seaward(n, sea, i);
                     }
                     isHead.Add(path[0]);
@@ -216,7 +244,7 @@ namespace Stabby.World
                         int j = (y + Grid.DY[k]) * n + x + Grid.DX[k];
                         if (!In(j) || hy.IsRiver[j] || done.Contains(j)) continue;
                         done.Add(j);
-                        value[j] = Math.Max(target[j], v + 1e-3f);
+                        value[j] = Math.Max(target[j], v + FallStep);
                         parent[j] = i;
                         heap.Push(value[j], j);
                     }

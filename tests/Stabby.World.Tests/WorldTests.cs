@@ -86,6 +86,12 @@ public class WorldTests
         var found = new List<string>();
         WorldChecks.CheckDeltas(broken, found);
         Assert.Contains(found, v => v.Contains("islet crosses"));
+        Assert.DoesNotContain(found, v => v.Contains("above the plain"));
+        for (int i = 0; i < broken.Height.Length; i++)
+            if (!hy.River(i) && !broken.Sea[i]) broken.Height[i] -= 12;
+        found.Clear();
+        WorldChecks.CheckDeltas(broken, found);
+        Assert.Contains(found, v => v.Contains("above the plain"));
     }
 
     [Fact]
@@ -212,6 +218,7 @@ public class WorldTests
         MergedChecks.Step("LowShoresHoldSandAndCliffsDoNot", () => LowShoresHoldSandAndCliffsDoNot(w));
         MergedChecks.Step("TurfOnAWashedShoreIsCaught", () => TurfOnAWashedShoreIsCaught(w));
         MergedChecks.Step("WaterTilesHoldEveryLevelAndBeach", () => WaterTilesHoldEveryLevelAndBeach(w));
+        MergedChecks.Step("ABankTakesTheLevelOfTheNearestRiverPoint", () => ABankTakesTheLevelOfTheNearestRiverPoint(w));
         foreach (var (grade, grows) in new[] { (0f, false), (Sediment.GravelGrade, false), (Sediment.SandGrade, false), (1f, true) })
             MergedChecks.Step($"PlantsKeepOffWashedShoresAndGrowOnSilt at grade {grade}", () => PlantsKeepOffWashedShoresAndGrowOnSilt(grade, grows));
     }
@@ -227,6 +234,23 @@ public class WorldTests
             if (w.Height[i] >= 30) Assert.True(beach[i] <= 0.5f, $"cliff cell {i % n},{i / n} holds sand");
         }
         Assert.True(2 * sand >= low, $"{sand} of {low} low shore cells hold sand");
+    }
+
+    static void ABankTakesTheLevelOfTheNearestRiverPoint(GeneratedWorld w)
+    {
+        int n = w.Config.Size, steep = 0;
+        var level = WaterQuery.LevelGrid(w);
+        var points = w.Water.Rivers.SelectMany(r => Enumerable.Range(0, r.Cells.Count).Select(k => (X: r.X[k], Y: r.Y[k], Stage: Hydrology.Stage(w.Config, r, k) + WaterQuery.RiverLift))).ToArray();
+        for (int p = 0; p < points.Length; p += 8)
+        {
+            int x = Math.Clamp((int)Math.Round(points[p].X), 0, n - 1), y = Math.Clamp((int)Math.Round(points[p].Y), 0, n - 1);
+            float Away((float X, float Y, float Stage) q) => (x - q.X) * (x - q.X) + (y - q.Y) * (y - q.Y);
+            float near = points.Min(Away), still = Math.Max(0, WaterQuery.LakeHeight(w, x, y));
+            var at = points.Where(q => Away(q) == near).Select(q => Math.Max(still, q.Stage)).ToArray();
+            Assert.True(at.Contains(level[y * n + x]), $"cell {x},{y} has level {level[y * n + x]} beside water at {string.Join(" ", at)}");
+            if (points.Any(q => Away(q) <= 2 && q.Stage > at.Max() + 0.3f)) steep++;
+        }
+        Assert.True(steep > 0, "no river falls 0.3 m within a cell");
     }
 
     static void WaterTilesHoldEveryLevelAndBeach(GeneratedWorld w)
@@ -276,6 +300,13 @@ public class WorldTests
         var ground = w.Ground.Dense();
         for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
         WorldChecks.CheckShoreGround(w, SparseBytes.Of(ground, n, w.Config.CellMeters), e);
+        Assert.Single(e);
+        e.Clear();
+        WorldChecks.CheckBedGround(w, w.Ground, e);
+        Assert.Empty(e);
+        var level = WaterQuery.LevelGrid(w);
+        for (int i = 0; i < ground.Length; i++) if (level[i] > 0) ground[i] = (byte)turf;
+        WorldChecks.CheckBedGround(w, SparseBytes.Of(ground, n, w.Config.CellMeters), e);
         Assert.Single(e);
     }
 

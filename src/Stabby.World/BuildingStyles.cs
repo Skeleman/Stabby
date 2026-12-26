@@ -467,6 +467,8 @@ namespace Stabby.World
             float tx = pm >= 0 && ph ? hx + 0.15f - Under(hx + 0.15f, pt, hx, rr) : 0, cx = pm >= 0 ? hz + 0.14f - Under(hz + 0.14f, pt, hr, rr) : 0;
             float tz = pm >= 0 ? hz + 0.15f - Under(hz + 0.15f, pt, hr, rr) : 0, cz = pm >= 0 && ph ? hx + 0.14f - Under(hx + 0.14f, pt, hx, rr) : 0;
             float wt = Plate + dy;
+            bool posts = kit == null || kit[KitPillars] == 0;
+            float end = posts ? 0.12f : -0.08f;
             if (adobe)
             {
                 var ar = Rng.Stream(key, "adobe-house");
@@ -478,8 +480,8 @@ namespace Stabby.World
             }
             else
             {
-                InnWall(l, key, ref rng, front, 2 * hx, kf, tx, cx, head, plan == 3 && sc > 0);
-                InnWall(l, key, ref rng, back, 2 * hx, kb, tx, cx, head);
+                InnWall(l, key, ref rng, front, 2 * hx, kf, tx, cx, head, plan == 3 && sc > 0, end);
+                InnWall(l, key, ref rng, back, 2 * hx, kb, tx, cx, head, end: end);
                 InnWall(l, key, ref rng, east, 2 * hz, ke, tz, cz, head);
                 InnWall(l, key, ref rng, west, 2 * hz, kw, tz, cz, head);
             }
@@ -495,7 +497,7 @@ namespace Stabby.World
                 Box(l, key, f, 0, -0.35f, 0, 2 * hx + 0.35f, 0.7f, 2 * hz + 0.35f, Stone, GX, 1, 2);
             }
             Box(l, key, f, 0, 0.35f, 0, 2 * hx + 0.2f, Plate + dy - 0.35f, 2 * hr + 0.2f, Plaster, GX, 2, 2);
-            for (int i = 0; i < (kit == null || kit[KitPillars] == 0 ? 4 : 0); i++)
+            for (int i = 0; i < (posts ? 4 : 0); i++)
             {
                 float px = (i & 1) == 0 ? -hx : hx, pz = (i & 2) == 0 ? -hz : hz;
                 float qx = Math.Min(tx, 0.25f), qz = Math.Min(tz, 0.25f);
@@ -569,7 +571,7 @@ namespace Stabby.World
                 if (lit) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, adobe ? 0.2f : 0.14f), lamp.Range(0.36f, 0.46f));
                 if (bdoor >= 0) Steps(l, key, adobe ? back.Child(0, 0, 0.1f) : back, -hx + 2 * hx * (bdoor + 0.5f) / nf);
             }
-            if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc);
+            if (plan == 3) Annex(l, key, ref rng, f, hx, hz, sc, sc > 0 ? kw : ke);
             if (style == StyleAlpine && lift == 0) Woodpile(l, key, back, -sc * 0.4f * hx, ref sr);
 
             WallCols(l, front, 2 * hx, kf, wt);
