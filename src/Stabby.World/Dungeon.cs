@@ -220,7 +220,7 @@ namespace Stabby.World
         {
             Box(l, key, side, i - 0.02f, 1.8f, z, 0.04f, 0.32f, 0.14f, trim, GV, 0, 0);
             Box(l, key, side, i - 0.17f, 2.0f, z, 0.3f, 0.04f, 0.04f, trim, GX, 0, 0);
-            Box(l, key, side, i - 0.3f, 2.04f, z, 0.14f, 0.1f, 0.14f, trim, GV, 0, 0);
+            Box(l, key, side, i - 0.3f, 2.04f, z, 0.06f, 0.1f, 0.06f, trim, GV, 0, 0);
         }
 
         const float TorchRoomShare = 0.35f;
