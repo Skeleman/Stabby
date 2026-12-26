@@ -224,7 +224,7 @@ namespace Stabby.World
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var w = f.Child(0, 0, sg * jz, sg, 0);
-                UpperWall(l, key, ref rng, w, hx, dy, trim, cut);
+                UpperWall(l, key, ref rng, w, hx, dy, trim, cut, true, blind != 0 ? PartyOut - 0.5f * RowLapM : 0.2f);
             }
             for (int sx = -1; sx <= 1; sx += 2)
             {
@@ -247,11 +247,11 @@ namespace Stabby.World
                 Box(l, key, f, x, Plate - 0.2f, 0, 0.14f, 0.16f, 2 * hz, Timber, GZ, 0, 0);
         }
 
-        static void UpperWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float hx, float dy, float trim, float cut, bool jetty = true)
+        static void UpperWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float hx, float dy, float trim, float cut, bool jetty = true, float reach = 0.2f)
         {
             float top = Plate + dy, wy = Plate + 0.45f, wh = Math.Min(0.75f, dy - 0.85f);
-            Box(l, key, w, 0, Plate, 0, 2 * hx + 0.4f, 0.2f, 0.3f, Timber, GX, 0, 1);
-            Box(l, key, w, 0, top - 0.2f, -0.5f * cut, 2 * hx + 0.4f - 2 * trim, 0.2f, 0.3f - cut, Timber, GX, 0, 1);
+            Box(l, key, w, 0, Plate, 0, 2 * hx + 2 * reach, 0.2f, 0.3f, Timber, GX, 0, 1);
+            Box(l, key, w, 0, top - 0.2f, -0.5f * cut, 2 * hx + 2 * reach - 2 * trim, 0.2f, 0.3f - cut, Timber, GX, 0, 1);
             Box(l, key, w, 0, Plate + 0.2f, -0.02f, 2 * hx + 0.3f, dy - 0.4f, 0.2f, Plaster, GX, 1, 2);
             for (float x = -hx + 0.25f; jetty && x < hx; x += 0.5f)
                 Box(l, key, w, x, Plate - 0.16f, -0.12f, 0.14f, 0.16f, 0.36f, Timber, GZ, 0, 0);
