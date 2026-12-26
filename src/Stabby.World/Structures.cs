@@ -21,6 +21,7 @@ namespace Stabby.World
         public readonly List<StructureRoom> Rooms = new List<StructureRoom>();
         public readonly List<(int Start, int End, int Kind)> Inside = new List<(int Start, int End, int Kind)>();
         public readonly List<InteriorPortal> Portals = new List<InteriorPortal>();
+        public readonly List<bool> Arched = new List<bool>();
         public readonly List<InteriorSlot> Slots = new List<InteriorSlot>();
         public readonly List<StructureLane> Lanes = new List<StructureLane>();
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
@@ -251,7 +252,7 @@ namespace Stabby.World
         [ThreadStatic] static List<StructurePiece> buildUsed;
         [ThreadStatic] static List<int> buildStarts;
 
-        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0, int lining = 0)
+        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0, int lining = 0, bool shade = true)
         {
             int tier = Math.Max(0, Math.Min(Tiers - 1, lod));
             if (lining == LiningRoom && (tier > 0 || Template(shape, key) == null)) return new ObjectMesh { Positions = Array.Empty<float>(), Normals = Array.Empty<float>(), Indices = Array.Empty<int>(), Tones = Array.Empty<float>() };
@@ -340,7 +341,7 @@ namespace Stabby.World
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
-            Occlude(mesh, used, starts);
+            if (shade) Occlude(mesh, used, starts);
             return frame == null ? mesh : Split(mesh, layout, frame, walls, starts, bare, trims, casings, hidden, lining == LiningRoom);
         }
 

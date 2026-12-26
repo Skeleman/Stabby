@@ -6,11 +6,11 @@ namespace Stabby.World
     {
         const float AdobePier = 0.8f, AdobePierOut = 0.06f;
 
-        static void DoorLeaf(StructureLayout l, ulong key, ref Rng rng, in Frame leaf, float h)
+        static void DoorLeaf(StructureLayout l, ulong key, ref Rng rng, in Frame leaf, float h, float arch = 0)
         {
             int start = l.Pieces.Count;
             float k = h / 2.08f;
-            for (int p = 0; p < 5; p++) Box(l, key, leaf, 0.108f + 0.216f * p, 0, 0, 0.21f, h + rng.Range(-0.01f, 0), 0.05f, Plank, GV);
+            for (int p = 0; p < 5; p++) Box(l, key, leaf, 0.108f + 0.216f * p, 0, 0, 0.21f, h + arch * (1 - 0.5f * Math.Abs(p - 2)) + rng.Range(-0.01f, 0), 0.05f, Plank, GV);
             for (int p = 0; p < 3; p++) Box(l, key, leaf, 0.54f, (0.25f + 0.75f * p) * k, -0.045f, 1.0f, 0.12f, 0.04f, Timber, GX);
             for (int p = 0; p < 2; p++) Box(l, key, leaf, 0.48f, (0.45f + 1.15f * p) * k, 0.035f, 0.92f, 0.05f, 0.015f, Iron, GX);
             Box(l, key, leaf, 0.92f, 1.0f * k, 0.04f, 0.06f, 0.1f, 0.02f, Iron, GX);
@@ -58,7 +58,7 @@ namespace Stabby.World
                 Box(l, key, w, mid + s * 0.47f, head - 0.32f, 0.02f, 0.16f, 0.32f, 0.26f, Plaster, GX, 0, 1);
                 Box(l, key, w, mid + s * 0.33f, head - 0.15f, 0.02f, 0.12f, 0.15f, 0.26f, Plaster, GX, 0, 1);
             }
-            DoorLeaf(l, key, ref rng, Hinge(w, mid, 0.55f, flip), head - 0.89f);
+            DoorLeaf(l, key, ref rng, Hinge(w, mid, 0.55f, flip), head - 0.89f, 0.32f);
             Fill(l, key, w, mid, 0.55f, 0, 1.1f, head - 0.55f, 1, 1);
             Portal(l, w, mid, 0.5f * (head + 0.55f), 0.55f, 0.5f * (head - 0.55f), PortalDoor);
         }
@@ -69,17 +69,14 @@ namespace Stabby.World
             {
                 Box(l, key, w, mid, 1.5f, 0.17f, 0.9f, 0.6f, 0.12f, Adobe, GX, 0, 1);
                 Round(l, key, w, mid, 1.65f, 0.17f, 0.12f, 0.9f, 0.9f, Adobe, GX, RoundLog, 0, 1, 0, 1);
-                Pane(l, key, w, mid, 1.6f, 0.235f, 0.62f, 0.5f, 0, 1);
-                PaneArch(l, key, w, mid, 1.79f, 0.235f, 0.62f, 0, 1);
-                Portal(l, w, mid, 2.005f, 0.31f, 0.405f, PortalWindow);
+                ArchedWindow(l, key, w, mid, 1.6f, 2.41f, 0.235f, 0.31f);
                 Box(l, key, w, mid, 1.6f, 0.25f, 0.04f, 0.81f, 0.03f, Timber, GV, 0, 0);
                 Box(l, key, w, mid, 1.42f, 0.2f, 0.8f, 0.08f, 0.2f, Timber, GX, 0, 0);
             }
             else
             {
                 Round(l, key, w, mid, 1.525f, 0.17f, 0.12f, 0.95f, 0.95f, Adobe, GX, RoundLog, 0, 1, 0, 1);
-                PaneArch(l, key, w, mid, 1.66f, 0.235f, 0.68f, 0, 1);
-                Portal(l, w, mid, 2.0f, 0.34f, 0.34f, PortalWindow);
+                ArchedWindow(l, key, w, mid, 1.66f, 2.34f, 0.235f, 0.34f);
                 Box(l, key, w, mid, 1.66f, 0.25f, 0.04f, 0.68f, 0.03f, Timber, GV, 0, 0);
                 Box(l, key, w, mid, 1.98f, 0.25f, 0.68f, 0.04f, 0.03f, Timber, GX, 0, 0);
                 Box(l, key, w, mid, 1.49f, 0.2f, 0.8f, 0.08f, 0.16f, Timber, GX, 0, 0);
@@ -87,8 +84,7 @@ namespace Stabby.World
             if (wt > Plate + 0.5f)
             {
                 Round(l, key, w, mid, 3.35f, 0.15f, 0.1f, 0.7f, 0.7f, Adobe, GX, RoundLog, 0, 1, 0, 1);
-                PaneArch(l, key, w, mid, 3.45f, 0.205f, 0.5f, 0, 1);
-                Portal(l, w, mid, 3.7f, 0.25f, 0.25f, PortalWindow);
+                ArchedWindow(l, key, w, mid, 3.45f, 3.95f, 0.205f, 0.25f);
             }
         }
 
