@@ -48,7 +48,7 @@ namespace Stabby.World
                 for (int a = 0, b; a < rows.Count; a = b)
                 {
                     b = a + 1;
-                    while (b < rows.Count && OneRow(plots.Plots[rows[b - 1]], plots.Plots[rows[b]])) b++;
+                    while (b < rows.Count && OneRow(plots.Plots[rows[a]], plots.Plots[rows[b - 1]], plots.Plots[rows[b]])) b++;
                     bool yard = new Rng(Rng.Mix(root ^ plots.Plots[rows[a]].Key)).NextFloat() < front.Yard;
                     float paved = yard ? PaveRow(plots.Plots, rows, a, b, list) : 0f;
                     for (int i = a; i < b; i++)
@@ -68,10 +68,10 @@ namespace Stabby.World
             plan.Grounds = list.ToArray();
         }
 
-        static bool OneRow(in TownPlot a, in TownPlot b)
+        static bool OneRow(in TownPlot first, in TownPlot a, in TownPlot b)
         {
             float dx = b.X - a.X, dz = b.Z - a.Z;
-            return a.Edge == b.Edge && a.Side == b.Side && a.Ux * b.Ux + a.Uz * b.Uz > SameWay && Math.Abs(a.Into(b.X, b.Z)) < 1f && Math.Sqrt(dx * dx + dz * dz) < 0.5f * (a.Frontage + b.Frontage) + YardJoinM;
+            return a.Edge == b.Edge && a.Side == b.Side && first.Ux * b.Ux + first.Uz * b.Uz > SameWay && Math.Abs(first.Into(b.X, b.Z)) < 1f && Math.Sqrt(dx * dx + dz * dz) < 0.5f * (a.Frontage + b.Frontage) + YardJoinM;
         }
 
         static RoadSegment Strip(in TownPlot q, float u0, float v0, float u1, float v1, float half, int kind) => new RoadSegment
