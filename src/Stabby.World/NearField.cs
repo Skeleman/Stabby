@@ -1097,10 +1097,10 @@ namespace Stabby.World
                 float crest = Lerp2(Crest(c, ax, az), Crest(c, bx, az), Crest(c, ax, bz), Crest(c, bx, bz), tx, tz);
                 float steep = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * oa)) / cm;
                 float gate = Math.Max(Grid.Smoothstep(OutcropSlopeLo, Math.Max(OutcropSlopeHi, OutcropSlopeLo + OutcropGateSpan * climb), Math.Min(slope, steep)), crest) * (1 + CrestTooth * crest);
-                float block = gate > 0 ? gate * Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope)) : 0f;
+                float block = gate > 0 ? Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope)) : 0f;
                 float run = Math.Max(1e-3f, Math.Min(LipRunM, TurnFrac * turn)), back = run * Math.Min(1f, slope / OutcropSlopeLo);
                 if (block > 0) block = Lipped(block, Behind(c, x, z, b, back), run, Math.Max(steep, OutcropSlopeLo), crest);
-                fine += block;
+                fine += gate * block;
             }
             return fine;
         }
