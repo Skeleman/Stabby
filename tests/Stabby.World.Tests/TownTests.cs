@@ -455,12 +455,12 @@ public class TownTests
         }
     }
 
-    static TownStreetPlan Streets(Sandbox box, int tier, float turn = 0f, int reroll = -1, float[]? keeps = null, StreetGround? ground = null)
+    static TownStreetPlan Streets(Sandbox box, int tier, float turn = 0f, int reroll = -1, float[]? keeps = null, StreetGround? ground = null, TownWater water = TownWater.Corner, TownWaterfront? front = null)
     {
         var row = TownGround.Tiers[tier];
         ulong key = TownStreets.Key(box.W, 0);
         float mid = box.Span * 0.5f;
-        return TownStreets.Plan(box.W, box.Detail, new RiverGrid(box.W.Water, box.W.Config.CellMeters, box.Span), key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, turn), reroll, keeps, ground);
+        return TownStreets.Plan(box.W, box.Detail, new RiverGrid(box.W.Water, box.W.Config.CellMeters, box.Span), key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, turn, water), reroll, keeps, ground, front);
     }
 
     [Theory]
@@ -470,16 +470,21 @@ public class TownTests
     [InlineData(3, 0f, 12f)]
     [InlineData(2, 20f, 12f)]
     [InlineData(3, 0f, 16f)]
-    public void StreetPlansPassTheirCheckRepeatAndRerollOneQuarterAlone(int tier, float cliffM, float degrees)
+    [InlineData(2, 0f, 0f, TownWater.Sea)]
+    [InlineData(1, 0f, 0f, TownWater.Lake)]
+    [InlineData(1, 0f, 0f, TownWater.River)]
+    [InlineData(0, 0f, 0f, TownWater.Lake)]
+    public void StreetPlansPassTheirCheckRepeatAndRerollOneQuarterAlone(int tier, float cliffM, float degrees, TownWater water = TownWater.Corner)
     {
-        var box = Sandbox.TownSite(tier, degrees, cliffM: cliffM);
+        var box = Sandbox.TownSite(tier, degrees, cliffM: cliffM, water: water);
         box.Detail.Memoize = true;
         var def = box.W.Objects.Towns.First(t => t.Tier == tier);
         var stage = Features.Natural(box.W, box.Detail, Features.Rock(box.W, box.Detail));
         stage.Towns = [];
         var keeps = ObjectField.ManMade(box.W, box.Detail, stage).StreetKeeps(def);
         var ground = new StreetGround();
-        var p = Streets(box, tier, keeps: keeps, ground: ground);
+        var front = water == TownWater.Corner ? null : def.Waterfront;
+        var p = Streets(box, tier, keeps: keeps, ground: ground, water: water, front: front);
         var faults = TownStreetChecks.Faults(p, box.Detail);
         Assert.True(faults.Count == 0, $"{faults.Count} faults: " + string.Join("; ", faults.Take(6)));
         Assert.True(p.Quarters > 1 && p.Edges.Length > 0 && (cliffM > 0f || p.BuiltM2 >= p.WantedM2), $"{p.Quarters} quarters, {p.Edges.Length} edges, {p.BuiltM2} of {p.WantedM2} m2");
@@ -511,7 +516,7 @@ public class TownTests
         string terrain = $"cliff {cliffM}: built {p.BuiltM2} of reached {p.ReachedM2} m2, {plots} plot cells and {off} cliff or water cells in the town, {cliffs} cliff cells, {walled} walled plot cells, {steep:0} m of lane or stair, {stepped:0} of {mains:0} m of main street, {flips} changes between road and lane or stair on one main street";
         Assert.True(off == 0 && p.BuiltM2 > 0f && p.BuiltM2 <= p.ReachedM2 && plots * p.CellM * p.CellM == p.BuiltM2, terrain);
         bool hillside = Math.Tan(degrees * Math.PI / 180) > ObjectField.RoadGrade;
-        Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : cliffs == 0 && stepped == 0f && (hillside || steep == 0f), terrain);
+        Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : (cliffs == 0 || water == TownWater.River) && stepped == 0f && (hillside || steep == 0f), terrain);
         var open = new List<float>();
         float far = 0f;
         double[] ha = new double[2], run = new double[2];
@@ -542,9 +547,9 @@ public class TownTests
         bool redraw = tier < 3;
         if (redraw)
         {
-            Assert.Equal(p.Bytes(), Streets(box, tier, keeps: keeps).Bytes());
+            Assert.Equal(p.Bytes(), Streets(box, tier, keeps: keeps, water: water, front: front).Bytes());
             int q = p.Quarters / 2;
-            var other = Streets(box, tier, reroll: q, keeps: keeps, ground: ground);
+            var other = Streets(box, tier, reroll: q, keeps: keeps, ground: ground, water: water, front: front);
             Assert.Equal(p.Quarters, other.Quarters);
             Assert.NotEqual(p.QuarterBytes(q), other.QuarterBytes(q));
             for (int k = 0; k < p.Quarters; k++)
@@ -577,8 +582,17 @@ public class TownTests
                 if (k != b) Assert.True(same[k].AsSpan().SequenceEqual(redrawn.Record(k)), $"a new draw in block {b} changed block {k}");
         }
         field.Settle(p, built, town);
-        int beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def));
-        Assert.Equal((town.Buildings.Count, town.Padded), (built.Members.Count - walls, built.Plots.Length - beds));
+        if (front != null)
+        {
+            var wet = TownStreetChecks.WaterFaults(p, town, built, field, box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea);
+            Assert.True(wet.Count == 0, $"{wet.Count} water faults: " + string.Join("; ", wet.Take(6)));
+            var dry = Streets(box, tier, keeps: keeps, ground: ground, water: water);
+            var inland = ObjectField.StreetTown(dry, box.Detail, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
+            stage.Towns = [inland];
+            Assert.Contains(TownStreetChecks.WaterFaults(dry, town, inland, ObjectField.ManMade(box.W, box.Detail, stage), box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea), f => f.StartsWith("the water street", StringComparison.Ordinal));
+        }
+        int banks = built.Plots.Count(q => q.Bank), beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def));
+        Assert.Equal((town.Buildings.Count, town.Padded), (built.Members.Count - walls, built.Plots.Length - beds - banks));
         Assert.True(built.Plots.All(q => !q.Tilled || field.IsField(built, q)) && beds > 0 == walls > 0, $"{beds} beds and {walls} wall pieces");
         var drawn = field.DrawnRoads();
         int unpaved = town.Plots.Count(q => q.Building >= 0 && !built.Grounds.Any(g => g.Kind != RoadSegment.Turf && g.Distance(q.Bx, q.Bz) <= g.HalfWidth + TownPlots.FrontGapM)), kept = field.Roads().Length;

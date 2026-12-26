@@ -173,6 +173,12 @@ namespace Stabby.World
                 float dx = p.OriginX + (c % p.Side + 0.5f) * p.CellM - p.X, dz = p.OriginZ + (c / p.Side + 0.5f) * p.CellM - p.Z;
                 radius = Math.Max(radius, (float)Math.Sqrt(dx * dx + dz * dz) + p.CellM);
             }
+            foreach (var line in WaterChains(p))
+                for (int i = 0; i < line.Count; i++)
+                {
+                    float dx = line.Pts[2 * i] - p.X, dz = line.Pts[2 * i + 1] - p.Z;
+                    radius = Math.Max(radius, (float)Math.Sqrt(dx * dx + dz * dz) + p.CellM);
+                }
             return radius;
         }
 
@@ -246,7 +252,7 @@ namespace Stabby.World
             var l = plan.Lanes;
             var mains = new Dictionary<(float, float), StreetClass>();
             for (int k = 0; k < l.Length; k += 2)
-                if (!TownStreets.MayStep(plan.LaneClass[k / 4])) mains[(l[k], l[k + 1])] = plan.LaneClass[k / 4];
+                if (!TownStreets.MayStep(plan.LaneClass[k / 4])) mains[(l[k], l[k + 1])] = plan.LaneClass[k / 4] == StreetClass.Waterside ? StreetClass.Main : plan.LaneClass[k / 4];
             for (int k = 0; k < l.Length; k += 4)
                 if (plan.LaneClass[k / 4] == StreetClass.Cross && (mains.TryGetValue((l[k], l[k + 1]), out var main) || mains.TryGetValue((l[k + 2], l[k + 3]), out main))
                     && StreetClimb(detail, plan, k, 0.5f) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
@@ -264,8 +270,12 @@ namespace Stabby.World
             plan.Members.AddRange(plots.Buildings);
             plan.Plots = new FeatureEdit[plots.Pads.Length / 2];
             for (int k = 0; k < plan.Plots.Length; k++) plan.Plots[k] = plots.Pads[2 * k];
-            LayGrounds(p, plan, plots);
             plan.People = TownPeople(plan.Landmark, plan.X, plan.Z);
+            var strips = new List<RoadSegment>();
+            var bank = Waterside(p, plan, strips);
+            Array.Resize(ref plan.Plots, plan.Plots.Length + bank.Count);
+            bank.CopyTo(plan.Plots, plan.Plots.Length - bank.Count);
+            LayGrounds(p, plan, plots, strips);
             SiteQuality(plan.X, plan.Z, 0, out plan.Resource, out plan.MineX, out plan.MineZ);
             RankPeoples(new List<TownPlan> { plan });
             TownAnchors.Assign(plan, lib);

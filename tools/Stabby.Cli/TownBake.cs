@@ -7,7 +7,7 @@ namespace Stabby.Cli;
 
 static class TownBake
 {
-    const float EyeM = 1.7f, RoofM = 12f, OverM = 60f, RoofShare = 0.45f, OverShare = 1.3f, AheadM = 30f, SeenM = 60f, BesideM = 14f, ClearM = 4f, BackM = 16f, ViewX = 0.8f, ViewZ = -0.6f, SunX = -0.64f, SunZ = 0.77f, SunShare = 0.3f, StraightShare = 0.7f, RampBackM = 8f;
+    const float EyeM = 1.7f, RoofM = 12f, OverM = 60f, RoofShare = 0.45f, OverShare = 1.3f, AheadM = 30f, SeenM = 60f, BesideM = 14f, ClearM = 4f, BackM = 16f, ViewX = 0.8f, ViewZ = -0.6f, SunX = -0.64f, SunZ = 0.77f, SunShare = 0.3f, StraightShare = 0.7f, RampBackM = 8f, WaterBackM = 24f, ShoreM = 30f, ShoreOverM = 45f;
     const int RampHouses = 3;
 
     public static int Tier(string name)
@@ -15,6 +15,8 @@ static class TownBake
         int tier = Array.FindIndex(TownGround.Tiers, t => t.Name == name);
         return tier >= 0 ? tier : throw new ArgumentException($"--town {name}: one of {string.Join(", ", TownGround.Tiers.Select(t => t.Name))}");
     }
+
+    public static TownWater Water(string name) => Enum.TryParse<TownWater>(name, true, out var w) ? w : throw new ArgumentException($"--water {name}: one of {string.Join(", ", Enum.GetNames<TownWater>()).ToLowerInvariant()}");
 
     public static int Spawn(WorldConfig c, int tier)
     {
@@ -42,7 +44,7 @@ static class TownBake
         return plans;
     }
 
-    public static TownPlan[] Streets(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage stage, int tier, Action<string> say)
+    public static TownPlan[] Streets(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage stage, int tier, Action<string> say, TownWater water = TownWater.Corner)
     {
         var row = TownGround.Tiers[tier];
         int town = w.Objects.Towns.FindIndex(t => t.Tier == tier);
@@ -51,7 +53,7 @@ static class TownBake
         ulong key = TownStreets.Key(w, 0);
         stage.Towns = [];
         var wild = ObjectField.ManMade(w, detail, stage);
-        var p = TownStreets.Plan(w, detail, wild.Rivers, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f), keeps: wild.StreetKeeps(t));
+        var p = TownStreets.Plan(w, detail, wild.Rivers, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), keeps: wild.StreetKeeps(t), front: t.Waterfront);
         var plan = ObjectField.StreetTown(p, detail, w.Objects, town, 0);
         stage.Towns = [plan];
         var field = ObjectField.ManMade(w, detail, stage);
@@ -178,6 +180,26 @@ static class TownBake
             p.LaneGap(cx, cz, out float qx, out float qz);
             float dx = cx - qx, dz = cz - qz, l = MathF.Max(1e-3f, MathF.Sqrt(dx * dx + dz * dz));
             yield return Pose("hill", qx - dz / l * BackM, qz + dx / l * BackM, EyeM, cx, cz, EyeM);
+        }
+        int shore = -1;
+        float nearest = float.PositiveInfinity;
+        for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
+        {
+            float dx = 0.5f * (p.Lanes[k] + p.Lanes[k + 2]) - p.X, dz = 0.5f * (p.Lanes[k + 1] + p.Lanes[k + 3]) - p.Z, d = dx * dx + dz * dz;
+            if (p.LaneClass[k / 4] == StreetClass.Waterside && d < nearest) (shore, nearest) = (k, d);
+        }
+        if (shore >= 0)
+        {
+            float mx = 0.5f * (p.Lanes[shore] + p.Lanes[shore + 2]), mz = 0.5f * (p.Lanes[shore + 1] + p.Lanes[shore + 3]), sx = p.Lanes[shore + 2] - p.Lanes[shore], sz = p.Lanes[shore + 3] - p.Lanes[shore + 1], l = MathF.Max(1e-3f, MathF.Sqrt(sx * sx + sz * sz));
+            sx /= l;
+            sz /= l;
+            float side = Y(mx - sz * WaterBackM, mz + sx * WaterBackM) < Y(mx + sz * WaterBackM, mz - sx * WaterBackM) ? 1f : -1f, nx = -sz * side, nz = sx * side;
+            yield return Pose("quayside", mx - sx * WaterBackM + nx, mz - sz * WaterBackM + nz, EyeM, mx + sx * WaterBackM + 2f * nx, mz + sz * WaterBackM + 2f * nz, EyeM);
+            foreach (var (name, along, off, up) in new[] { ("shore", 1f, ShoreM, EyeM), ("front", -1f, ShoreOverM, ShoreOverM) })
+            {
+                float px = mx + sx * WaterBackM * along + nx * off, pz = mz + sz * WaterBackM * along + nz * off;
+                yield return Pose(name, px, pz, Y(mx, mz) - Y(px, pz) + up, mx, mz, 0f);
+            }
         }
         yield return Pose("roof", p.X + SunX * RoofShare * p.Radius, p.Z + SunZ * RoofShare * p.Radius, RoofM, p.X, p.Z, 2f);
         yield return Pose("over", p.X + SunX * OverShare * p.Radius, p.Z + SunZ * OverShare * p.Radius, OverM, p.X, p.Z, 0f);
