@@ -47,6 +47,18 @@ static class TownBake
         return stage.Towns;
     }
 
+    public static void Table(GeneratedWorld w, ObjectField field, Action<string> say)
+    {
+        var defs = w.Objects.Objects;
+        foreach (var p in field.TownPlans())
+        {
+            var t = w.Objects.Towns[p.Town];
+            var houses = p.Members.Where(o => defs[o.Def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse).GroupBy(o => (o.Def, o.Variant)).Select(g => g.Count()).ToList();
+            var roles = Enumerable.Range(0, p.QuarterRoles.Length).GroupBy(p.RoleOf).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}");
+            say($"town {t.Id} at {p.X:F0},{p.Z:F0}: {p.Members.Count(o => field.Plotted(o.Def))} of {t.Buildings} buildings, {p.Members.Count} members, {houses.Sum()} houses in {houses.Count} looks, most common {(houses.Count == 0 ? 0 : 100 * houses.Max() / houses.Sum())} %, {p.Lanes.Length / 4} lanes, {p.Gates} gates, {(p.GateM > 0f ? "walled" : "open")}, radius {p.Radius:F0} m, quarters {string.Join(", ", roles)}");
+        }
+    }
+
     public static void Report(GeneratedWorld w, TerrainDetail detail, ObjectField field, Action<string> say)
     {
         if (field.TownPlans().FirstOrDefault() is not { } p)

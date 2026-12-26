@@ -309,7 +309,11 @@ namespace Stabby.World
             }
             foreach (var (site, r) in Keeps()) Keep(site.X, site.Z, site.X, site.Z, r + clear);
             foreach (var f in edits)
-                if (f.Shape != FeatureEdit.Pad && f.Shape != FeatureEdit.Trail && f.Shape != FeatureEdit.Vault && !f.Link) Keep(f.MinX, f.MinZ, f.MaxX, f.MaxZ, clear);
+                if (f.Shape != FeatureEdit.Pad && f.Shape != FeatureEdit.Trail && f.Shape != FeatureEdit.Vault && !f.Link)
+                {
+                    f.FootBox(out float x0, out float z0, out float x1, out float z1);
+                    Keep(x0, z0, x1, z1, clear);
+                }
             return o.ToArray();
         }
 

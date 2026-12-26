@@ -839,7 +839,7 @@ namespace Stabby.World
                 foreach (var f in grid.Edits)
                 {
                     if (f.Shape == FeatureEdit.Pad || f.Shape == FeatureEdit.Trail) continue;
-                    if (p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ) && field.FootOnTown(p, f)) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
+                    if (p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ) && field.FootOnTown(p, f) is string part) { e.Add($"{at} holds a feature edit of shape {f.Shape} on {part}"); return; }
                 }
                 foreach (var s in field.Discoveries())
                 {

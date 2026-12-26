@@ -296,7 +296,7 @@ namespace Stabby.World
                 float d = lanes == null ? RoadSide(x, z, out _, out _) : lanes.LaneGap(x, z, out _, out _);
                 if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
             }
-            if (plot.T < PadWallM) return false;
+            if (plot.T < PadWallM || OnFoot(plot)) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             plot.F = ((int)plot.F & (FeatureEdit.PadTilled | FeatureEdit.PadBank)) | (work > 0 ? work | style << 8 : 0);
             plot.D = EdgeSoil(plot);
@@ -612,21 +612,22 @@ namespace Stabby.World
             return true;
         }
 
-        public bool FootOnTown(TownPlan p, in FeatureEdit f)
+        public string FootOnTown(TownPlan p, in FeatureEdit f)
         {
+            f.FootBox(out float x0, out float z0, out float x1, out float z1);
             foreach (var plot in p.Plots)
-                if (plot.MinX < f.MaxX && plot.MaxX > f.MinX && plot.MinZ < f.MaxZ && plot.MaxZ > f.MinZ) return true;
+                if (plot.MinX < x1 && plot.MaxX > x0 && plot.MinZ < z1 && plot.MaxZ > z0) return $"the plot at {0.5f * (plot.Ax + plot.Bx):F0},{0.5f * (plot.Az + plot.Bz):F0}";
             float lane = 0.5f * p.LaneWidthM;
             for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
             {
                 float dx = p.Lanes[k + 2] - p.Lanes[k], dz = p.Lanes[k + 3] - p.Lanes[k + 1];
                 int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dz * dz) / FootSampleM));
                 for (int q = 0; q <= steps; q++)
-                    if (f.FootGap(p.Lanes[k] + dx * q / steps, p.Lanes[k + 1] + dz * q / steps) < lane) return true;
+                    if (f.FootGap(p.Lanes[k] + dx * q / steps, p.Lanes[k + 1] + dz * q / steps) < lane) return $"the lane at {p.Lanes[k] + dx * q / steps:F0},{p.Lanes[k + 1] + dz * q / steps:F0}";
             }
             foreach (var m in p.Members)
-                if (f.FootGap(m.X, m.Z) < (IsTownWall(m.Def) ? 0.5f * p.LaneWidthM : footprint[m.Def] * m.Size)) return true;
-            return false;
+                if (f.FootGap(m.X, m.Z) < (IsTownWall(m.Def) ? 0.5f * p.LaneWidthM : footprint[m.Def] * m.Size)) return $"{lib.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+            return null;
         }
 
         public float TownWater(float x, float z, float reach)

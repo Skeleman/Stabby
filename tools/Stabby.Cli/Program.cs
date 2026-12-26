@@ -284,6 +284,7 @@ Checked Bake()
     var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out var detail, out _, out var baked, spawnX: spawnX, spawnZ: spawnZ,
         towns: town < 0 ? null : (d, s) => TownBake.Streets(played, d, s, town, Console.WriteLine, TownBake.Water(Opt("water", "corner"))));
     if (town >= 0) TownBake.Report(played, detail, baked, Console.WriteLine);
+    TownBake.Table(played, baked, Console.WriteLine);
     clock?.Stage("ground bake");
     long groundMs = sw.ElapsedMilliseconds + decodeMs;
     sw.Restart();

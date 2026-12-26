@@ -92,11 +92,20 @@ namespace Stabby.World
 
         FeatureEdit[] padBlockers, footBlockers;
 
+        bool OnFoot(in FeatureEdit plot)
+        {
+            foreach (var f in footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link))
+            {
+                f.FootBox(out float x0, out float z0, out float x1, out float z1);
+                if (plot.MinX < x1 + FootClearM && plot.MaxX > x0 - FootClearM && plot.MinZ < z1 + FootClearM && plot.MaxZ > z0 - FootClearM) return true;
+            }
+            return false;
+        }
+
         bool PlotStands(FeatureEdit plot)
         {
             if (plot.T < PadWallM) return false;
-            foreach (var f in footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link))
-                if (plot.MinX < f.MaxX + FootClearM && plot.MaxX > f.MinX - FootClearM && plot.MinZ < f.MaxZ + FootClearM && plot.MaxZ > f.MinZ - FootClearM) return false;
+            if (OnFoot(plot)) return false;
             foreach (var (v, r) in Keeps())
                 if (plot.PadGap(v.X, v.Z, out _) < plot.T + r) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));

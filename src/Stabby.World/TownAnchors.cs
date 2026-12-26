@@ -13,16 +13,6 @@ namespace Stabby.World
 
     public static class TownAnchors
     {
-        public static int PlotUnder(TownPlan p, float x, float z)
-        {
-            for (int i = 0; i < p.Plots.Length; i++)
-            {
-                var q = p.Plots[i];
-                if (!q.Tread && q.Under(x, z) && q.PadGap(x, z, out _) <= 0f) return i;
-            }
-            return -1;
-        }
-
         static int At(int[] from, int i) => i < from.Length && from[i] >= 0 ? from[i] : -1;
 
         public static AnchorPath[] PlotPaths(TownPlan p)
