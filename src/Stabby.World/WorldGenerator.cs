@@ -155,7 +155,7 @@ namespace Stabby.World
                 if (mesas != null) s.Mesas.AddRange(mesas);
                 if (moraines != null) s.Moraines.AddRange(moraines);
                 if (!runtime) return s;
-                s.Land = null; s.Uplift = null; s.Landmark = null; s.Valley = null; s.Coast = null;
+                s.Land = null; s.Uplift = null; s.LandShare = null; s.Landmark = null; s.Valley = null; s.Coast = null;
                 s.ValleyRun = null; s.Cliff = null; s.Beach = null; s.Plateau = null;
                 return s;
             }, LazyThreadSafetyMode.ExecutionAndPublication);

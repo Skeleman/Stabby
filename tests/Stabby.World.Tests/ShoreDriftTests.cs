@@ -106,8 +106,17 @@ public class ShoreDriftTests
 
     static void WavesWearASeaFloorWithoutRipples(WorldConfig c, bool[] sea, float[] h)
     {
-        int n = c.Size, cells = 0, bent = 0;
+        int n = c.Size, cells = 0, bent = 0, over = 0;
         var rock = new RockMass(c, 1, new List<RockBody>(), ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)), null);
+        var holed = (float[])h.Clone();
+        for (int y = 4; y < n - 4; y += 8)
+            for (int x = 28; x < 52; x += 8) holed[y * n + x] = -8f;
+        var sand = new Sediment(n * n);
+        new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]).Waves(holed, sand, 0);
+        float[] off = Erosion.Offshore(n, sea);
+        for (int i = 0; i < n * n; i++)
+            if (sand.Depth[i] > 0 && holed[i] > Erosion.WaveBase(c, off[i] * c.CellMeters) + 1e-3f) over++;
+        Assert.True(sand.Depth.Sum() > 0.1f && over == 0, $"{sand.Depth.Sum()} m of sand settled, at {over} cells above the level the waves leave it");
         new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]).Waves(h, null, 0);
         for (int y = 2; y < n - 2; y++)
             for (int x = 24; x < n - 2; x++)

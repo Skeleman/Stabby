@@ -59,10 +59,10 @@ public class ErosionClimateTests
             var one = Enumerable.Repeat(1f, n * n).ToArray();
             return (c, Enumerable.Range(0, n * n).Select(i => i < n).ToArray(), Enumerable.Range(0, n * n).Select(i => i < n ? -2f : 40f + i / n * c.CellMeters * grade).ToArray(), new RockMass(c, 1, new List<RockBody>(), TestWorlds.Materials, one));
         }
-        (float Rise, float Soil) Run(int steps, params float[] young)
+        (float Rise, float Soil) Run(int steps, float land, params float[] young)
         {
             var (c, sea, h, rock) = Slope(0.2f, steps, young);
-            var s = new WorldSketch { Size = n, Land = sea.Select(w => !w).ToArray(), Uplift = Enumerable.Repeat(1f, n * n).ToArray(), Landmark = new bool[n * n] };
+            var s = new WorldSketch { Size = n, LandShare = Enumerable.Repeat(land, n * n).ToArray(), Land = sea.Select(w => !w).ToArray(), Uplift = Enumerable.Repeat(1f, n * n).ToArray(), Landmark = new bool[n * n] };
             var soil = new Sediment(n * n);
             int at = n / 2 * n + n / 2;
             float from = h[at];
@@ -76,13 +76,39 @@ public class ErosionClimateTests
             new Regolith(c, rock, sea).Produce(h, soil, Enumerable.Repeat(1f, n * n).ToArray(), years);
             return soil.Depth[n / 2 * n + n / 2];
         }
-        var (rise, laid) = Run(1);
-        var (youngRise, youngLaid) = Run(0, 5e3f);
+        var (rise, laid) = Run(1, 1f);
+        var (youngRise, youngLaid) = Run(0, 1f, 5e3f);
         Assert.InRange(rise, 1f, 100f);
         Assert.InRange(youngRise / rise, 0.0999f, 0.1001f);
         Assert.InRange(laid, 0.1f, 10f);
         Assert.InRange(youngLaid / laid, 0.0999f, 0.1001f);
         Assert.InRange(Failed(5e3f) / Failed(5e4f), 0.0999f, 0.1001f);
+        Assert.InRange(Run(1, 0.25f).Rise / rise, 0.2499f, 0.2501f);
+        RainOnABareSlopeIsSharedOnItsOwnSide();
+    }
+
+    static void RainOnABareSlopeIsSharedOnItsOwnSide()
+    {
+        const int n = 64, Crest = 32, Brook = 48;
+        var c = new WorldConfig { Size = n, CellMeters = WorldConfig.CellMetersFor(4096) };
+        float[] h = new float[n * n], flow = new float[n * n], power = new float[n * n];
+        for (int i = 0; i < n * n; i++)
+        {
+            int x = i % n;
+            h[i] = 100f - Math.Abs(x - Crest);
+            flow[i] = x == Brook ? 10f : 0f;
+            power[i] = x == Brook ? 50f : x < Crest ? 0f : i / n % 2 * 2f;
+        }
+        var was = (float[])power.Clone();
+        Erosion.Wash(c, new bool[n * n], h, flow, 1f, power, new float[n * n]);
+        Assert.InRange(power.Sum() / was.Sum(), 0.9999f, 1.0001f);
+        for (int y = 16; y < n - 16; y++)
+            for (int x = 16; x < n - 16; x++)
+            {
+                int i = y * n + x;
+                if (x <= Crest || x == Brook) Assert.Equal(was[i], power[i]);
+                else Assert.True(Math.Abs(power[i] - 1f) < 0.6f, $"power {power[i]} at {x},{y}");
+            }
     }
 
     [Fact]
