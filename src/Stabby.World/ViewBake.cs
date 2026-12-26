@@ -30,7 +30,7 @@ namespace Stabby.World
             float cm = w.Config.CellMeters;
             float[] level = null, beach = null;
             Workers.Invoke(
-                () => v.CanopyTable = Tiled(n, cm, SurfaceDetail.ForestWeights(w, w.Objects, w.Biomes), SurfaceDetail.CanopyTile, out v.Canopy),
+                () => v.CanopyTable = Tiled(w.Config.ReferenceLayout.M, w.Config.ReferenceCellMeters, SurfaceDetail.ForestWeights(w, w.Objects, w.Biomes, w.Config.ReferenceStride), SurfaceDetail.CanopyTile, out v.Canopy),
                 () => v.PlumeTable = Tiled(n, cm, WaterQuery.Plume(w, WaterQuery.Mouths(w)), WaterQuery.PlumeTile, out v.Plume),
                 () => level = WaterQuery.LevelGrid(w),
                 () => beach = WaterQuery.BeachGrid(w));
@@ -40,6 +40,8 @@ namespace Stabby.World
             water.Fill((at, i) => (v.Water[2 * at], v.Water[2 * at + 1]) = (level[i], beach[i]));
             return v;
         }
+
+        public static TileAtlas CanopyTiles(WorldConfig c, float[] table) => new TileAtlas(c.ReferenceLayout.M, c.ReferenceCellMeters, table);
 
         static float[] Tiled(int n, float cm, byte[] px, Func<byte[], int, int> code, out byte[] atlas)
         {
@@ -81,7 +83,7 @@ namespace Stabby.World
         {
             NodeLayout(c, out var offset, out _);
             TileAtlas On(float[] table) => new TileAtlas(c.Size, c.CellMeters, table);
-            return Nodes?.Length == 2 * offset[1] && Fits(On(CanopyTable), Canopy, 4) && Fits(On(PlumeTable), Plume, 4) && Fits(On(WaterTable), Water, 2) && Fits(FieldTiles(c, FieldTable), Field, 1);
+            return Nodes?.Length == 2 * offset[1] && Fits(CanopyTiles(c, CanopyTable), Canopy, 4) && Fits(On(PlumeTable), Plume, 4) && Fits(On(WaterTable), Water, 2) && Fits(FieldTiles(c, FieldTable), Field, 1);
         }
 
         static bool Fits(TileAtlas tiles, Array atlas, int channels) => atlas?.Length == channels * tiles.Side * tiles.Side;

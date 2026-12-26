@@ -75,6 +75,8 @@ namespace Stabby.World
             return z >= 0 ? CodeOf(z) : w.Sea[i] ? 0 : 1;
         }
 
+        public static LevelAtlas Codes(GeneratedWorld w) => new LevelAtlas(w.Config.Size, w.Config.CellMeters, i => (byte)CellCode(w, i));
+
         public static int CodeOf(int zone) => 2 + zone / Biomes.MaxVariants | zone % Biomes.MaxVariants << SlotBits;
 
         static int Only(GeneratedWorld w, int i, int b) => w.Biome.Nodes[i] == b ? w.Biome.Nodes[i] * Biomes.MaxVariants + (w.Variant == null ? 0 : w.Variant.Nodes[i]) : -1;

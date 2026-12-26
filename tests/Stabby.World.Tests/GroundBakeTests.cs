@@ -53,7 +53,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             var water = new TileAtlas(w.Config.Size, w.Config.CellMeters, view.WaterTable);
             ViewBake.Beach(water, view.Water, out _);
             ViewBake.Bare(water, view.Water, w.Height, g.Detail.Bare, out _);
-            SurfaceDetail.GroundIds(w, g.Edits, 3);
+            SurfaceDetail.GroundTiles(w, g.Edits, 3);
+            BiomeBorder.Codes(w);
             SurfaceDetail.RockTones(g.Detail.RockBlocks, w.Config.Size, materials, out _);
             w.Shed();
             var field = new ObjectField(w, detail, g.Edits, TestWorlds.Objects, g.Discoveries).Adopt(g.Field);

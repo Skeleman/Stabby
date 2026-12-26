@@ -4,14 +4,17 @@
 #include "Assets/Viewer/Shaders/Organic.hlsl"
 #include "Assets/Viewer/Shaders/TileField.hlsl"
 
-TEXTURE2D(_StabbyBiome);
+TEXTURE2D(_StabbyBiomeTable);
+TEXTURE2D(_StabbyBiomeAtlas);
+float4 _StabbyBiomeUV;
 TEXTURE2D(_StabbyStrataOff);
-SAMPLER(sampler_StabbyStrataOff);
 TEXTURE2D(_StabbyWaterTable);
 TEXTURE2D(_StabbyWaterAtlas);
 SAMPLER(sampler_StabbyWaterAtlas);
 float4 _StabbyWaterUV;
-TEXTURE2D(_StabbyForest);
+TEXTURE2D(_StabbyGroundTable);
+TEXTURE2D(_StabbyGroundAtlas);
+float4 _StabbyGroundLv[5];
 TEXTURE2D(_StabbyCanopyTable);
 TEXTURE2D(_StabbyCanopyAtlas);
 SAMPLER(sampler_StabbyCanopyAtlas);
@@ -49,11 +52,15 @@ float2 TmBorderUV(float2 xz, float scale, float offset)
 
 float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, fieldUV.w); }
 
-float TmStrataOff(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyStrataOff, sampler_StabbyStrataOff, uv, 0).r; }
+float TmStrataOff(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyStrataOff, sampler_LinearClamp, uv, 0).r; }
 
-uint TmBiomeCode(int2 c) { return (uint)round(255 * LOAD_TEXTURE2D(_StabbyBiome, c).r); }
+float4 TmBiomeCodes(float2 c)
+{
+    c = clamp(c, 0, _StabbyBiomeUV.x - 1);
+    return TmTileCorners(_StabbyBiomeTable, _StabbyBiomeAtlas, c, 0, float4(0, 0, _StabbyBiomeUV.zw), _StabbyBiomeUV.y);
+}
 
-float TmBiomeSlot(int2 c) { return TmBiomeCode(c) & 31; }
+float TmBiomeSlot(float2 c) { return (uint)TmBiomeCodes(c).x & 31; }
 
 float2 TmWaterLevel(float2 xz)
 {
@@ -73,22 +80,11 @@ float4 TmBorderWeights(float2 f, float4 k)
     return w / dot(w, 1);
 }
 
-int2 TmFieldCell(float2 uv, out float2 f, out int2 hi)
+float4 TmFieldTexels(float2 uv, out float2 f)
 {
-    uint nx, ny;
-    _StabbyBiome.GetDimensions(nx, ny);
-    float2 p = uv * float2(nx, ny) - 0.5, b = floor(p);
+    float2 p = max(uv * _StabbyBiomeUV.x - 0.5, 0), b = floor(p);
     f = p - b;
-    hi = int2(nx, ny) - 1;
-    return (int2)b;
-}
-
-float4 TmFieldTexels(float2 uv, out float2 f, out int4 xs, out int4 zs)
-{
-    int2 hi, b = TmFieldCell(uv, f, hi);
-    xs = clamp(int4(b.x, b.x + 1, b.x, b.x + 1), 0, hi.x);
-    zs = clamp(int4(b.y, b.y, b.y + 1, b.y + 1), 0, hi.y);
-    return float4(TmBiomeSlot(int2(xs.x, zs.x)), TmBiomeSlot(int2(xs.y, zs.y)), TmBiomeSlot(int2(xs.z, zs.z)), TmBiomeSlot(int2(xs.w, zs.w)));
+    return TmBiomeCodes(b);
 }
 
 float2 TmCoatUV(float2 xz) { return TmBorderUV(xz, _StabbyCoatUV.x, _StabbyCoatUV.y); }
@@ -112,14 +108,16 @@ uint4 TmGroundCode(float code)
     return uint4(cc & 3, (cc >> 2) & 3, (cc >> 4) & 1, cc >> 5);
 }
 
+uint4 TmGroundCorners(float2 c, int sh)
+{
+    return (uint4)TmTileCorners(_StabbyGroundTable, _StabbyGroundAtlas, c, sh * _StabbyGroundLv[4].w, _StabbyGroundLv[sh], _StabbyGroundLv[4].xy);
+}
+
 float4 TmGroundTaps(float2 p, int sh, int2 hi, out float2 f, out bool2 near)
 {
     float2 b = floor(p);
     f = p - b;
-    int2 i0 = (int2)b;
-    int4 xs = clamp(int4(i0.x, i0.x + 1, i0.x, i0.x + 1), 0, hi.x), zs = clamp(int4(i0.y, i0.y, i0.y + 1, i0.y + 1), 0, hi.y);
-    uint4 v = (uint4)round(255 * float4(LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.x, zs.x), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.y, zs.y), sh).a,
-        LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.z, zs.z), sh).a, LOAD_TEXTURE2D_LOD(_StabbyForest, int2(xs.w, zs.w), sh).a)), k = v & 63;
+    uint4 v = TmGroundCorners(clamp(b, 0, hi), sh), k = v & 63;
     near = bool2(any(v & 64), any(v & 128));
     return k == 63 ? 255 : (float4)k;
 }
@@ -149,16 +147,15 @@ void TmShoreMix(float2 p, float2 f, int sh, int2 hi, float hw, float4 nz, float4
     [branch] if (own.x + own.y <= 0 && hw > 0.4) return;
     float sum = 0;
     float4 share = 0, other = (bw + 1e-4 * w) * (1 - fam) * (s < 254.5);
-    int2 b = (int2)round(p - f);
+    float2 b = round(p - f);
     float reach = max(3.0 / (1 << sh), 1);
-    [loop] for (int c = 0; c < 36; c++)
+    [loop] for (int c = 0; c < 9; c++)
     {
-        int2 q = b + int2(c % 6, c / 6) - 2;
-        float2 d = (q - p) / reach;
-        float t = saturate(1 - dot(d, d));
-        uint k = (uint)round(255 * LOAD_TEXTURE2D_LOD(_StabbyForest, clamp(q, 0, hi), sh).a) & 63;
-        sum += t;
-        share += t * (kinds == (float)k);
+        float2 q = b + 2 * int2(c % 3, c / 3) - 2;
+        float4 dx = (q.x + float4(0, 1, 0, 1) - p.x) / reach, dz = (q.y + float4(0, 0, 1, 1) - p.y) / reach;
+        float4 t = saturate(1 - dx * dx - dz * dz), k = TmGroundCorners(clamp(q, 0, hi), sh) & 63;
+        sum += dot(t, 1);
+        share += float4(dot(t, k == kinds.x), dot(t, k == kinds.y), dot(t, k == kinds.z), dot(t, k == kinds.w));
     }
     float meet = smoothstep(0, 0.25, dot(share, 1) / sum), dry = lerp(1, smoothstep(-0.1, 0.3, hw + 0.1 * nz.x), meet);
     [branch] if (meet <= 0) return;
@@ -192,11 +189,9 @@ void TmShoreMix(float2 p, float2 f, int sh, int2 hi, float hw, float4 nz, float4
 void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, out TmGroundOut r)
 {
     r = (TmGroundOut)0;
-    uint nx, ny, nm;
-    _StabbyForest.GetDimensions(0, nx, ny, nm);
-    float lod = clamp(floor(log2(max(fp * _StabbyCoatUV.x * nx, 1))), 0, nm - 1);
-    int sh = (int)lod;
-    int2 hi = max(int2(nx, ny) >> sh, 1) - 1;
+    float cells = _StabbyCoatUV.z;
+    int sh = (int)clamp(floor(log2(max(fp * _StabbyCoatUV.x * cells, 1))), 0, _StabbyGroundLv[4].z);
+    int2 hi = max((int)cells >> sh, 1) - 1;
     float2 rp = wa - orgO.xz;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
     float na = OrgLN2(rp, f5, 83.3, 1).x, nb = OrgLN2(rp, f5, 87.9, 1).x, f6 = OrgF(-6);
@@ -225,7 +220,7 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;
     int4 id = min((int4)s, 63);
     bool4 on = s < 254.5;
-    float hf = flat ? 0 : OrgFade(_StabbyCoatB[1].y, fp), e = lerp(0.14, 0.04, hf) + saturate(0.15 * fp * _StabbyCoatUV.x * nx);
+    float hf = flat ? 0 : OrgFade(_StabbyCoatB[1].y, fp), e = lerp(0.14, 0.04, hf) + saturate(0.15 * fp * _StabbyCoatUV.x * cells);
     float4 w = TmBilinear(f), sc = w, ew = flat ? 1 : lerp(0.5 / e, 3, hf);
     [branch] if (any(s.yzw != s.xxx))
     {
@@ -314,10 +309,8 @@ void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out
     a = 0;
     k = 0;
     lit = 0;
-    uint nx, ny, nm;
-    _StabbyForest.GetDimensions(0, nx, ny, nm);
-    int sh = (int)clamp(floor(log2(max(fp * _StabbyCoatUV.x * nx, 1))), 0, nm - 1);
-    int2 hi = max(int2(nx, ny) >> sh, 1) - 1;
+    int sh = (int)clamp(floor(log2(max(fp * _StabbyCoatUV.x * _StabbyCoatUV.z, 1))), 0, _StabbyGroundLv[4].z);
+    int2 hi = max((int)_StabbyCoatUV.z >> sh, 1) - 1;
     float2 f;
     bool2 near;
     float4 s = TmGroundTaps(TmCoatUV(wa) * (hi + 1) - 0.5, sh, hi, f, near), w = TmBorderWeights(f, s);
@@ -338,9 +331,8 @@ void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out
 float3 TmBiomeRgb(float2 uv)
 {
     float2 f;
-    int4 xs, zs;
-    float4 s = TmFieldTexels(uv, f, xs, zs), w = TmBorderWeights(f, s);
-    int4 k = (int4)round(s) & 31;
+    uint4 k = (uint4)TmFieldTexels(uv, f) & 31;
+    float4 w = TmBorderWeights(f, k);
     return w.x * _StabbyBiomeColors[k.x].rgb + w.y * _StabbyBiomeColors[k.y].rgb + w.z * _StabbyBiomeColors[k.z].rgb + w.w * _StabbyBiomeColors[k.w].rgb;
 }
 
