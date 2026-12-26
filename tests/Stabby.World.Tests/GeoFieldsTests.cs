@@ -70,18 +70,18 @@ public class CaveRockTests
     {
         RockKind[] strips = [RockKind.Limestone, RockKind.Shale, RockKind.Basalt, RockKind.Shale];
         var caves = new int[GeoFields.KindCount];
-        for (ulong seed = 1; seed <= 3; seed++)
+        Parallel.For(1, 4, seed =>
         {
-            var box = Sandbox.Mounds(seed: seed);
+            var box = Sandbox.Mounds(seed: (ulong)seed);
             var geo = GeoFields.Of(box.W);
             for (int i = 0; i < geo.Rock.Length; i++) geo.Rock[i] = (byte)strips[i % box.Size * strips.Length / box.Size];
             foreach (var g in Features.Rock(box.W, box.Detail).Caves)
             {
                 if (Mines.IsMine(g)) continue;
                 var m = g.Nodes.Find(x => x.Entrance) ?? g.Nodes[0];
-                caves[(int)geo.RockAt(m.X, m.Z)]++;
+                Interlocked.Increment(ref caves[(int)geo.RockAt(m.X, m.Z)]);
             }
-        }
+        });
         int least = Math.Min(caves[(int)RockKind.Limestone], caves[(int)RockKind.Basalt]);
         double shale = 0.5 * caves[(int)RockKind.Shale];
         Assert.True(least >= 5 && least > 1.5 * shale, $"limestone {caves[(int)RockKind.Limestone]} and basalt {caves[(int)RockKind.Basalt]} caves against {shale} per strip of shale");
