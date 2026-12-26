@@ -239,7 +239,11 @@ namespace Stabby.World
                     if (kind != Dungeon) continue;
                     vaults.Clear();
                     DungeonEditsOf(o, vaults);
-                    foreach (var v in vaults) BinFoot(bins, span, v.MinX, v.MinZ, v.MaxX, v.MaxZ);
+                    foreach (var e in vaults)
+                    {
+                        var v = new VaultSite(e, o.Size / Structures.DungeonM);
+                        BinFoot(bins, span, v.MinX, v.MinZ, v.MaxX, v.MaxZ);
+                    }
                 }
                 var feet = new float[bins.Length][];
                 for (int k = 0; k < bins.Length; k++) feet[k] = bins[k]?.ToArray();
