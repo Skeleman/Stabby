@@ -9,6 +9,7 @@ static float iceWrap;
 static float grimeAmp;
 static float tmSheen;
 static bool draped;
+static bool indoors;
 static const float GrimeFreq = 0.35;
 float _StabbyStrataPeriod;
 TEXTURE2D(_StabbyStrata);
@@ -51,7 +52,7 @@ Varyings vert(Attributes i)
     UNITY_SETUP_INSTANCE_ID(i);
     UNITY_TRANSFER_INSTANCE_ID(i, o);
     VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
-    [branch] if (_StabbyFieldUV.x > 0 && ((floor(i.tone.x * 0.5) >= 7 && floor(i.tone.x * 0.5) <= 10) || abs(i.tone.w) > 63.5))
+    [branch] if (_StabbyFieldUV.x > 0 && ((floor(i.tone.x * 0.5) >= 7 && floor(i.tone.x * 0.5) <= 10) || fmod(abs(i.tone.w), 128) > 63.5))
     {
         float3 org = UNITY_MATRIX_M._m03_m13_m23;
         p.positionWS.y += _Fade.z - org.y + ContactBed(p.positionWS.xz) - ContactBed(org.xz);
@@ -317,9 +318,9 @@ float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, fl
     float4 g3 = OrgRP3(q + 0.02 * fib.yzw, OrgF(3), sd + 9.7, 3), g4 = OrgRP3(q, OrgF(4), sd + 4.3, 4);
     float pit = smoothstep(0.55, 0.85, g3.x) * f3;
     float3 a = c0 * (0.97 + 0.03 * mid.x * fm + 0.03 * fib.x * ff + 0.025 * g3.x * f3 - 0.05 * pit);
-    float stain = smoothstep(0.3, 0.9, mid.x + 0.35 * fib.x * ff) * fm * k.x + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
+    float stain = smoothstep(0.3, 0.9, mid.x + 0.35 * fib.x * ff) * fm * (indoors ? 0 : k.x) + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
     a = lerp(a, c1, saturate(stain));
-    float band = mud ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25;
+    float band = mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25;
     float straw = mud ? smoothstep(0.62, 0.9, tw.x + 0.3 * fib.x * ff) * fs * k.w : 0;
     a = lerp(a, c2 * (mud ? 1.1 : 1), band + 0.6 * straw);
     float ridge = 1 - abs(tw.x);
@@ -720,6 +721,8 @@ half4 frag(Varyings i) : SV_Target
     float4 fade = _Fade;
     clip((i.tone.w < 0 ? fade.x : TubeFade(fade.x, i.positionWS)) - Bayer(i.positionCS.xy));
     i.tone.w = abs(i.tone.w);
+    indoors = i.tone.w > 127.5;
+    i.tone.w -= indoors ? 128 : 0;
     contactRoad = FadeCode(fade.y).yz;
     draped = i.tone.w > 63.5;
     i.tone.w -= draped ? 64 : 0;
@@ -739,9 +742,10 @@ half4 frag(Varyings i) : SV_Target
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
     float3 n = normalize(i.normalWS);
     float sky = CaveSky(wp + n * 0.75), aired = smoothstep(0.93, 0.99, sky);
-    wGrow *= aired;
-    wDust *= aired;
-    wSalt *= aired;
+    float open = indoors ? 0 : aired;
+    wGrow *= open;
+    wDust *= open;
+    wSalt *= open;
     float3 albedo;
     float occ = 0;
     tmRough = LookRough();
@@ -818,6 +822,7 @@ half4 frag(Varyings i) : SV_Target
     else if (base.a < 0.5 && i.tone.x > 1.75)
     {
         albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), i.seed.y, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
+        grimeAmp *= indoors ? 0 : 1;
         float grow = glass ? 0 : max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
         [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
         {
@@ -939,7 +944,7 @@ half4 frag(Varyings i) : SV_Target
     float4x4 mm = UNITY_MATRIX_M;
     float hang = mm._m11 < 0 ? -1 : 1;
     float thick = flat ? 0.05 : abs(mm._m10) + abs(mm._m11) + abs(mm._m12);
-    [branch] if (_StabbyFieldUV.x > 0)
+    [branch] if (_StabbyFieldUV.x > 0 && !indoors)
     {
         float bed = ContactBed(i.origin.xz);
         bedHere = ContactBed(wp.xz);

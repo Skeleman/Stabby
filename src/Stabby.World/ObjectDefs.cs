@@ -73,6 +73,8 @@ namespace Stabby.World
         public int Ends;
         public int Trim;
         public int Form;
+        public int Lining;
+        public ObjectPart Lined(int lining) { var p = (ObjectPart)MemberwiseClone(); p.Lining = lining; return p; }
         public float Longest => Math.Max(ScaleX, Math.Max(ScaleY, ScaleZ));
     }
 
@@ -164,6 +166,8 @@ namespace Stabby.World
         public static readonly string[] SurfaceNames = { "", "host", "own" };
         public const int SurfaceHost = 1, SurfaceOwn = 2;
         public int Variants = 1;
+        public bool Lined => Parts.Count > 0 && Structures.HasTemplate(Parts[0].Shape);
+        public int Meshes => Parts.Count + (Lined ? 1 : 0);
         public string Verb, Style;
         public float ReachM;
         public float[] Grip;

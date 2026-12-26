@@ -8,7 +8,7 @@ namespace Stabby.World
         public ulong Key;
         public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base, Unit, Arris;
         public int Lo, Hi, M, G, R;
-        public bool Coursed, Flat, Mossy, Drape;
+        public bool Coursed, Flat, Mossy, Drape, Infill;
     }
 
     public sealed class StructureLayout
@@ -251,9 +251,10 @@ namespace Stabby.World
         [ThreadStatic] static List<StructurePiece> buildUsed;
         [ThreadStatic] static List<int> buildStarts;
 
-        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0)
+        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0, int lining = 0)
         {
             int tier = Math.Max(0, Math.Min(Tiers - 1, lod));
+            if (lining == LiningRoom && (tier > 0 || Template(shape, key) == null)) return new ObjectMesh { Positions = Array.Empty<float>(), Normals = Array.Empty<float>(), Indices = Array.Empty<int>(), Tones = Array.Empty<float>() };
             var b = new ObjectMeshes.Builder { P = buildP ??= new List<float>(), I = buildI ??= new List<int>() };
             var tones = buildTones ??= new List<float>();
             var used = buildUsed ??= new List<StructurePiece>();
@@ -261,6 +262,16 @@ namespace Stabby.World
             b.P.Clear(); b.I.Clear(); tones.Clear(); used.Clear(); starts.Clear();
             var layout = Layout(shape, key, trim);
             var all = layout.Pieces;
+            var frame = lining > 0 && tier == 0 ? Template(shape, key) : null;
+            var walls = frame != null ? LiningWalls(layout, frame) : null;
+            int bare = all.Count, trims = bare, casings = bare;
+            var jointed = all;
+            Dictionary<int, int> hidden = null;
+            if (lining == LiningRoom)
+            {
+                jointed = new List<StructurePiece>(all);
+                Line(layout, key, walls, out trims, out casings, out hidden);
+            }
             bool walled = layout.Roof.Valid || layout.Rooms.Count > 0 || ObjectPart.IsWalled(shape);
             for (int at = 0; at < all.Count; at++)
             {
@@ -280,7 +291,7 @@ namespace Stabby.World
                     u = RoundMesh(p.Key, p.R, tier, out idx, out lift);
                 else if (!cut && ((p.M > 0 && p.M != Soil) || p.Coursed))
                 {
-                    u = Arrised(p, all, tier, out idx) ?? UnitBox;
+                    u = (at < bare ? Arrised(p, jointed, tier, out idx) : NoArris(out idx)) ?? UnitBox;
                     if (u == UnitBox) idx = UnitBoxIdx;
                 }
                 else if (cut && p.M == 0 && p.Q >= Sawn)
@@ -330,7 +341,7 @@ namespace Stabby.World
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
             Occlude(mesh, used, starts);
-            return mesh;
+            return frame == null ? mesh : Split(mesh, layout, frame, walls, starts, bare, trims, casings, hidden, lining == LiningRoom);
         }
 
         static bool Inside(in StructurePiece p, float px, float py, float pz)
