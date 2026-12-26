@@ -263,7 +263,7 @@ namespace Stabby.World
             var layout = Layout(shape, key, trim);
             var all = layout.Pieces;
             var frame = lining > 0 && tier == 0 ? Template(shape, key) : null;
-            var walls = frame != null ? LiningWalls(frame) : null;
+            var walls = frame != null ? LiningWalls(layout, frame) : null;
             int bare = all.Count, trims = bare, casings = bare;
             var jointed = all;
             Dictionary<int, int> hidden = null;

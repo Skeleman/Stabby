@@ -17,10 +17,10 @@ namespace Stabby.World
         {
             public Frame W;
             public float Half, High;
-            public List<(float X0, float X1, float Y0, float Y1, bool Door)> Holes;
+            public List<(float X0, float X1, float Y0, float Y1, bool Door, bool Blind)> Holes;
         }
 
-        static List<LiningWall> LiningWalls(InteriorTemplate t)
+        static List<LiningWall> LiningWalls(StructureLayout l, InteriorTemplate t)
         {
             var walls = new List<LiningWall>();
             var root = new Frame(0, 0, 0, t.C, t.S, t.Unit, 0, 0);
@@ -28,7 +28,7 @@ namespace Stabby.World
                 for (int side = 0; side < 4; side++)
                 {
                     float nx = side == 0 ? -1 : side == 1 ? 1 : 0, nz = side == 2 ? -1 : side == 3 ? 1 : 0, hx = 0.5f * (m.X1 - m.X0) / t.Unit, hz = 0.5f * (m.Z1 - m.Z0) / t.Unit;
-                    var a = new LiningWall { Half = nx != 0 ? hz : hx, High = (m.Y1 - m.Y0) / t.Unit, Holes = new List<(float, float, float, float, bool)>() };
+                    var a = new LiningWall { Half = nx != 0 ? hz : hx, High = (m.Y1 - m.Y0) / t.Unit, Holes = new List<(float, float, float, float, bool, bool)>() };
                     a.W = root.Child(0.5f * (m.X0 + m.X1) / t.Unit + nx * hx, m.Y0 / t.Unit, 0.5f * (m.Z0 + m.Z1) / t.Unit + nz * hz, nz, -nx, 0, 0);
                     foreach (var p in t.Portals)
                     {
@@ -36,12 +36,24 @@ namespace Stabby.World
                         x /= t.Unit; z /= t.Unit;
                         float y = (p.Y - a.W.Y) / t.Unit, w = NoiseTextures.FromHalf(p.HalfW) / t.Unit, h = NoiseTextures.FromHalf(p.HalfH) / t.Unit;
                         if (Math.Abs(a.W.C * Sin16(p.Facing) - a.W.S * Cos16(p.Facing)) < 0.7f || Math.Abs(z) > 2 * WallInner || Math.Abs(x) > a.Half || y < 0 || y > a.High) continue;
-                        a.Holes.Add((x - w, x + w, y - h, y + h, p.Kind == PortalDoor));
+                        a.Holes.Add((x - w, x + w, y - h, y + h, p.Kind == PortalDoor, BlindWindow(l, p)));
                     }
                     a.Holes.Sort();
                     walls.Add(a);
                 }
             return walls;
+        }
+
+        public static bool BlindWindow(StructureLayout l, in InteriorPortal q)
+        {
+            if (q.Kind != PortalWindow) return false;
+            foreach (var p in l.Pieces)
+            {
+                if (p.Lo > 0 || p.R > 0 || p.M == Glass || p.M == Timber || q.Y < p.Y || q.Y > p.Y + p.Sy) continue;
+                ToRoom(p.C, p.S, q.X - p.X, q.Z - p.Z, out float x, out float z);
+                if (Math.Abs(x) < 0.5f * p.Sx && Math.Abs(z) < 0.5f * p.Sz) return true;
+            }
+            return false;
         }
 
         static List<float> LiningCuts(float from, float to, IEnumerable<float> at)
@@ -154,7 +166,7 @@ namespace Stabby.World
             }
         }
 
-        static LiningRect Cased((float X0, float X1, float Y0, float Y1, bool Door) h, float wide) => new LiningRect { X0 = h.X0 - wide, X1 = h.X1 + wide, Y0 = h.Door ? 0 : h.Y0 - wide, Y1 = h.Y1 + wide };
+        static LiningRect Cased((float X0, float X1, float Y0, float Y1, bool Door, bool Blind) h, float wide) => new LiningRect { X0 = h.X0 - wide, X1 = h.X1 + wide, Y0 = h.Door ? 0 : h.Y0 - wide, Y1 = h.Y1 + wide };
 
         static List<FrameTimber> InnerFrame(StructureLayout l, int bare, in LiningWall a)
         {
@@ -229,6 +241,8 @@ namespace Stabby.World
                         if (!a.Holes.Exists(h => x > h.X0 && x < h.X1 && y > h.Y0 && y < h.Y1))
                             Box(l, key, a.W, x, ys[j - 1], 0.5f * LiningThick - LiningFront, xs[i] - xs[i - 1], ys[j] - ys[j - 1], LiningThick, skin, grain, 0, 0);
                     }
+                foreach (var h in a.Holes)
+                    if (h.Blind) Box(l, key, a.W, 0.5f * (h.X0 + h.X1), h.Y0, 0.5f * (PaneM + CasingDeep), h.X1 - h.X0, h.Y1 - h.Y0, PaneM, Glass, GX, 0, 0);
             }
             trims = l.Pieces.Count;
             for (int i = first; i < trims; i++) { var p = l.Pieces[i]; p.Key = l.Pieces[first].Key; l.Pieces[i] = p; }
