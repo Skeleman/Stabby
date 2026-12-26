@@ -591,8 +591,8 @@ public class TownTests
             stage.Towns = [inland];
             Assert.Contains(TownStreetChecks.WaterFaults(dry, town, inland, ObjectField.ManMade(box.W, box.Detail, stage), box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea), f => f.StartsWith("the water street", StringComparison.Ordinal));
         }
-        int banks = built.Plots.Count(q => q.Bank), beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def));
-        Assert.Equal((town.Buildings.Count, town.Padded), (built.Members.Count - walls, built.Plots.Length - beds - banks));
+        int banks = built.Plots.Count(q => q.Bank), beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def)), goods = built.Members.Count(o => field.IsGoods(o.Def));
+        Assert.Equal((town.Buildings.Count, town.Padded), (built.Members.Count - walls - goods, built.Plots.Length - beds - banks));
         Assert.True(built.Plots.All(q => !q.Tilled || field.IsField(built, q)) && beds > 0 == walls > 0, $"{beds} beds and {walls} wall pieces");
         var drawn = field.DrawnRoads();
         int unpaved = town.Plots.Count(q => q.Building >= 0 && !built.Grounds.Any(g => g.Kind != RoadSegment.Turf && g.Distance(q.Bx, q.Bz) <= g.HalfWidth + TownPlots.FrontGapM)), kept = field.Roads().Length;

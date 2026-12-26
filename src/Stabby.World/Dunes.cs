@@ -22,8 +22,9 @@ namespace Stabby.World
 
         const float Room = MaxSlope - SlopeMargin - SlipSlope * 1.01f - FlatHi;
 
-        public static void Build(GeneratedWorld w, CellMap pieces, out ushort[] pack, out DuneSpec[] specs)
+        public static void Build(GeneratedWorld w, CellMap pieces, out int[] tiles, out ushort[] pack, out DuneSpec[] specs)
         {
+            tiles = Array.Empty<int>();
             pack = Array.Empty<ushort>();
             specs = Array.Empty<DuneSpec>();
             if (w.Biome == null || w.BiomeIds == null) return;
@@ -104,15 +105,53 @@ namespace Stabby.World
             var slot = new int[sizes.Count + 1];
             specs = new DuneSpec[keep];
             for (int k = 0; k < keep; k++) { slot[order[k] + 1] = k + 1; specs[k] = all[order[k]]; }
-            pack = new ushort[nn];
-            for (int i = 0; i < nn; i++)
+            int stride = Stride(cm), across = Across(n, stride), area = stride * stride, used = 0;
+            tiles = new int[across * across];
+            var cells = new List<ushort>();
+            var tile = new ushort[area];
+            for (int t = 0; t < tiles.Length; t++)
             {
-                int r = label[i] == 0 ? 0 : slot[label[i]];
-                if (r == 0) continue;
-                int wt = (int)Math.Round(255f * Math.Min(1f, (d[i] - edge) / fades[label[i] - 1]));
-                if (wt > 0) pack[i] = (ushort)(r << 8 | wt);
+                int x0 = t % across * stride, y0 = t / across * stride;
+                bool held = false;
+                for (int k = 0; k < area; k++)
+                {
+                    tile[k] = 0;
+                    int x = x0 + k % stride, y = y0 + k / stride;
+                    if (x >= n || y >= n) continue;
+                    int i = y * n + x, r = label[i] == 0 ? 0 : slot[label[i]];
+                    if (r == 0) continue;
+                    int wt = (int)Math.Round(255f * Math.Min(1f, (d[i] - edge) / fades[label[i] - 1]));
+                    if (wt <= 0) continue;
+                    tile[k] = (ushort)(r << 8 | wt);
+                    held = true;
+                }
+                if (!held) continue;
+                cells.AddRange(tile);
+                tiles[t] = ++used;
             }
+            pack = cells.ToArray();
         }
+
+        public static int Stride(float cellMeters) => WorldConfig.StrideFor(cellMeters, AreaGrid.CellM);
+        public static int Across(int n, int stride) => (n + stride - 1) / stride;
+
+        public static bool Fits(int n, float cellMeters, int[] tiles, ushort[] pack)
+        {
+            if (tiles == null || pack == null) return false;
+            if (tiles.Length == 0) return pack.Length == 0;
+            int stride = Stride(cellMeters), across = Across(n, stride), area = stride * stride, count = pack.Length / area;
+            return tiles.Length == across * across && pack.Length % area == 0 && Array.TrueForAll(tiles, t => t >= 0 && t <= count);
+        }
+
+        public static int Pack<T>(T c, int x, int z) where T : struct, INearCells
+        {
+            int s = c.DuneStride;
+            if (s == 0) return 0;
+            int tx = x / s, tz = z / s, t = c.DuneTile(tz * c.DuneAcross + tx);
+            return t == 0 ? 0 : c.DuneCell(((t - 1) * s + z - tz * s) * s + x - tx * s);
+        }
+
+        public static int Pack<T>(T c, int cell) where T : struct, INearCells => c.DuneStride == 0 ? 0 : Pack(c, cell % c.N, cell / c.N);
 
         static bool Blocked(GeneratedWorld w, CellMap pieces, bool[] desert, int n, float cm, float[] h, int x, int y)
         {
@@ -175,23 +214,23 @@ namespace Stabby.World
             return sum;
         }
 
-        public static float Weight<T>(T c, int cell) where T : struct, INearCells => (c.Dune(cell) & 255) / 255f;
+        public static float Weight<T>(T c, int cell) where T : struct, INearCells => (Pack(c, cell) & 255) / 255f;
 
         public static float Top<T>(T c, int cell) where T : struct, INearCells
         {
-            int p = c.Dune(cell);
+            int p = Pack(c, cell);
             return p == 0 ? 0 : c.DuneRegion((p >> 8) - 1).Height * (p & 255) / 255f;
         }
 
         public static float At<T>(T c, float x, float z) where T : struct, INearCells
         {
+            if (c.DuneStride == 0) return 0;
             int n = c.N;
             float cm = c.CellMeters, gx = x / cm, gz = z / cm;
             int x0 = (int)Math.Floor(gx), z0 = (int)Math.Floor(gz);
             if (x0 < 0 || z0 < 0 || x0 >= n - 1 || z0 >= n - 1) return 0;
             float tx = gx - x0, tz = gz - z0;
-            int i00 = z0 * n + x0;
-            int p00 = c.Dune(i00), p10 = c.Dune(i00 + 1), p01 = c.Dune(i00 + n), p11 = c.Dune(i00 + n + 1);
+            int p00 = Pack(c, x0, z0), p10 = Pack(c, x0 + 1, z0), p01 = Pack(c, x0, z0 + 1), p11 = Pack(c, x0 + 1, z0 + 1);
             if ((p00 | p10 | p01 | p11) == 0) return 0;
             int top = Math.Max(Math.Max(p00 & 255, p10 & 255), Math.Max(p01 & 255, p11 & 255));
             int region = (p00 & 255) == top ? p00 >> 8 : (p10 & 255) == top ? p10 >> 8 : (p01 & 255) == top ? p01 >> 8 : p11 >> 8;

@@ -87,12 +87,12 @@ namespace Stabby.World
         bool PlotUnder(in ObjectInstance o, out float top)
         {
             top = 0f;
-            bool stair = o.Def == StairDef();
+            bool stair = o.Def == StairDef(), goods = IsGoods(o.Def);
             if (!OnPad(o.Def) && !stair) return false;
             foreach (int id in EditBins.Ids(o.X, o.Z, o.X, o.Z))
             {
                 ref var e = ref EditBins.Edits[id];
-                if ((e.HousePlot || stair && e.Tilled) && e.Under(o.X, o.Z) && e.PadGap(o.X, o.Z, out top) <= 0f) return true;
+                if ((e.HousePlot || stair && e.Tilled || goods && e.Bank) && e.Under(o.X, o.Z) && e.PadGap(o.X, o.Z, out top) <= 0f) return true;
             }
             return false;
         }

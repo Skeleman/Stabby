@@ -77,7 +77,10 @@ static class PlayTimes
         public int PieceEnd(int k) => C.PieceEnd(k);
         public int PieceAt(int k) => C.PieceAt(k);
         public RiverPiece Piece(int p) => C.Piece(p);
-        public int Dune(int i) => C.Dune(i);
+        public int DuneStride => C.DuneStride;
+        public int DuneAcross => C.DuneAcross;
+        public int DuneTile(int t) => C.DuneTile(t);
+        public int DuneCell(int k) => C.DuneCell(k);
         public DuneSpec DuneRegion(int r) => C.DuneRegion(r);
         public int Relief(int i) => C.Relief(i);
         public int LakeBins => C.LakeBins;

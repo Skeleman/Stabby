@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float YardStripM = 5f, YardJoinM = 3f, YardLapM = 0.3f, PathHalfM = 0.7f, BedGapM = 0.6f, BedFrontM = 0.6f, TurfHalfM = 10f, SameWay = 0.98f;
+        const float YardStripM = 5f, YardJoinM = 3f, YardLapM = RoadSegment.GroundLapM, PathHalfM = 0.7f, BedGapM = 0.6f, TurfHalfM = 10f, SameWay = 0.98f;
         const int BedColsMin = 2, BedCols = 3, BedRows = 2, TurfRows = 2;
 
         public RoadSegment[] DrawnRoads()
@@ -56,8 +56,8 @@ namespace Stabby.World
                         bool built = q.Reason == TownPlot.Built;
                         float into = built ? q.Into(q.Bx, q.Bz) : 0f, at = built ? q.Along(q.Bx, q.Bz) : 0f;
                         if (built && into > paved) list.Add(Strip(q, at, -YardLapM, at, into, PathHalfM, RoadSegment.Path));
-                        if (yard || fence < 0 || new Rng(Rng.Mix(root ^ q.Key ^ 0x9E3779B97F4A7C15UL)).NextFloat() >= front.Garden) continue;
-                        if (FenceBed(plan, streets, q, fence, built ? into + Math.Max(q.House.BackM, q.House.StandBackM) + BedGapM : BedFrontM, others, pads)) laid.Add(pads[pads.Count - 2]);
+                        if (!built || yard || fence < 0 || new Rng(Rng.Mix(root ^ q.Key ^ 0x9E3779B97F4A7C15UL)).NextFloat() >= front.Garden) continue;
+                        if (FenceBed(plan, streets, q, fence, into + Math.Max(q.House.BackM, q.House.StandBackM) + BedGapM, others, pads)) laid.Add(pads[pads.Count - 2]);
                     }
                 }
             }
