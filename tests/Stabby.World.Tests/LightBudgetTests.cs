@@ -85,7 +85,8 @@ public class LightBudgetTests
                 bool needS = t == Detail.LightShadowed && b.Shadow <= 0f;
                 bool needR = t <= Detail.LightUnshadowed && b.Real <= 0f;
                 bool needG = t == Detail.LightGlow && b.Glow <= 0f;
-                if ((needS && freeS <= 0) || (needR && freeR <= 0) || (needG && freeG <= 0))
+                if (needG && b.Target < Detail.LightGlow) b.Tier = Detail.LightEmissive;
+                else if ((needS && freeS <= 0) || (needR && freeR <= 0) || (needG && freeG <= 0))
                     b.Tier = (byte)(t + 1 == Detail.LightEmissive ? Detail.LightEmissive : Pending + t + 1);
                 else
                 {
@@ -246,6 +247,19 @@ public class LightBudgetTests
         Assert.Equal(Detail.LightUnshadowed, s.Items[1].Tier);
         Assert.Equal(1f, s.Items[1].RealWeight);
         Assert.Equal(0f, s.Items[0].RealWeight);
+        var near = Make(20);
+        near.Items[19].Wanted = Detail.LightEmissive;
+        caps = new LightBudget.Caps(2, 12, 48);
+        Run(ref near, caps, 120);
+        near.Items[19].Pixels = 5000f;
+        near.Items[19].Wanted = Detail.LightShadowed;
+        for (int f = 0; f < 120; f++)
+        {
+            Run(ref near, caps, 1);
+            Assert.Equal(0f, near.Items[19].Glow);
+        }
+        Assert.Equal(1f, near.Items[19].RealWeight);
+        Assert.Equal(1f, near.Items[19].ShadowWeight);
     }
 
     [Fact]
