@@ -314,7 +314,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float DungeonCoverM = 0.5f;
+        public const float DungeonCoverM = 0.5f, SiteInset = 0.45f;
 
         public void DungeonEditsOf(ObjectInstance o, List<FeatureEdit> list, List<bool> bare = null) => DungeonEditsOf(lib.Objects[o.Def].Id, o, list, bare);
 
@@ -327,7 +327,7 @@ namespace Stabby.World
             {
                 float x0 = v.X0 + inset, x1 = v.X1 - inset, y0 = v.Y0 + inset, y1 = v.Y1 - inset, z0 = v.Z0 + inset, z1 = v.Z1 - inset;
                 float ym = 0.5f * (y0 + y1), xm = 0.5f * (x0 + x1), zm = 0.5f * (z0 + z1);
-                bool alongX = x1 - x0 >= z1 - z0;
+                bool alongX = v.X1 - SiteInset - (v.X0 + SiteInset) >= v.Z1 - SiteInset - (v.Z0 + SiteInset);
                 float ax = alongX ? x0 : xm, az = alongX ? zm : z0, bx = alongX ? x1 : xm, bz = alongX ? zm : z1;
                 Rotate(o, ax * u, ym * u, az * u, out float wax, out float way, out float waz);
                 Rotate(o, bx * u, ym * u, bz * u, out float wbx, out float wby, out float wbz);
@@ -350,6 +350,21 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        readonly struct VaultSite
+        {
+            public readonly float Ax, Az, Bx, Bz, W, Reach, MinX, MaxX, MinZ, MaxZ;
+
+            public VaultSite(in FeatureEdit v, float u)
+            {
+                float ex = v.Bx - v.Ax, ez = v.Bz - v.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                float pull = (SiteInset - Structures.VaultInset) * u, t = len > 0 ? pull / len : 0;
+                Ax = v.Ax + t * ex; Az = v.Az + t * ez; Bx = v.Bx - t * ex; Bz = v.Bz - t * ez;
+                W = v.W - pull; Reach = v.R + v.W;
+                MinX = Math.Min(Ax, Bx) - Reach; MaxX = Math.Max(Ax, Bx) + Reach;
+                MinZ = Math.Min(Az, Bz) - Reach; MaxZ = Math.Max(Az, Bz) + Reach;
+            }
+        }
+
         public string DungeonFault(ObjectInstance o)
         {
             var layout = Structures.DungeonLayoutFault(ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant));
@@ -357,11 +372,11 @@ namespace Stabby.World
             var vaults = new List<FeatureEdit>();
             var bare = new List<bool>();
             DungeonEditsOf(o, vaults, bare);
-            float span = ChunkMeters, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span;
+            float span = ChunkMeters, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span, u = o.Size / Structures.DungeonM;
             for (int q = 0; q < vaults.Count; q++)
             {
-                var b = vaults[q];
-                if (!Features.Inside(b, cm)) return "dungeon vault leaves its tile interior";
+                var b = new VaultSite(vaults[q], u);
+                if (!Features.Inside(vaults[q], cm) || !Features.Inside(b.MinX, b.MaxX, b.MinZ, b.MaxZ, cm)) return "dungeon vault leaves its tile interior";
                 if (b.MinX < cx0 || b.MaxX >= Math.Min(cx0 + span, worldM) || b.MinZ < cz0 || b.MaxZ >= Math.Min(cz0 + span, worldM)) return "dungeon vault leaves its object chunk";
                 foreach (var f in edits)
                     if (f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault && b.MaxX >= f.MinX && b.MinX <= f.MaxX && b.MaxZ >= f.MinZ && b.MinZ <= f.MaxZ) return "dungeon vault overlaps a terrain feature";
@@ -373,8 +388,8 @@ namespace Stabby.World
                     int gx = Math.Max(0, Math.Min(n - 1, (int)(x / cm + 0.5f))), gz = Math.Max(0, Math.Min(n - 1, (int)(z / cm + 0.5f)));
                     if (w.Sea[gz * n + gx]) return "dungeon vault lies under the sea";
                     if (w.Water.Lake(gz * n + gx) >= 0) return "dungeon vault lies under a lake";
-                    if (RiverGap(x, z, b.R + b.W + 2) <= b.R + b.W + 2) return "dungeon vault lies under a river";
-                    if (!bare[q] && GroundAt(detail, cm, x, z) < b.MaxY + DungeonCoverM) return "dungeon vault breaks the surface";
+                    if (RiverGap(x, z, b.Reach + 2) <= b.Reach + 2) return "dungeon vault lies under a river";
+                    if (!bare[q] && GroundAt(detail, cm, x, z) < vaults[q].MaxY + DungeonCoverM) return "dungeon vault breaks the surface";
                 }
             }
             return null;
