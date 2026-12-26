@@ -5,7 +5,15 @@ public sealed class FootprintLogTests
 {
     static FootprintRow Row(int size, string name, long value, double held = 1, string kind = "managed") => new(3, size, kind, name, value, held);
 
-    static Dictionary<string, int> Work(params int[] perPoint) => perPoint.SelectMany((r, i) => new (string, int)[] { ($"work 3 cave {i} mesh-points", 100), ($"work 3 cave {i} edit-checks", 100 * r) }).ToDictionary(c => c.Item1, c => c.Item2);
+    static Dictionary<string, int> Work(int perPoint, int chunks = 1000) => Enumerable.Range(0, 4).Select(i => ($"work 3 cave {i} mesh-points", 100)).Append(("work 3 cave whole chunks", chunks)).Append(("work 3 cave whole mesh-points", 200)).Append(("work 3 cave whole edit-checks", 200 * perPoint)).ToDictionary(c => c.Item1, c => c.Item2);
+
+    static Dictionary<string, int> Towns(params FeatureEdit[] more)
+    {
+        var p = Mini.Main.At(1);
+        var tally = new Dictionary<string, int>();
+        WorldChecks.TallyWork(p.W, p.Detail, new EditGrid([.. p.Edits, .. more], p.W.Config.Size * p.W.Config.CellMeters), tally);
+        return tally;
+    }
 
     static List<FootprintRow> Base() =>
     [
@@ -35,9 +43,16 @@ public sealed class FootprintLogTests
         Says("load W.Ticks on seed 3 grows x16.0 per 4x side, not on the dense list", [.. Base(), Row(256, "load W.Ticks", 25_000), Row(512, "load W.Ticks", 100_000)]);
         Assert.Equal(["| Kind | Row | 256 | 512 | Growth |", "|---|---|---|---|---|", "| managed | load Detail.arrays.Amp | 262 KB | 1.0 MB | x16.0 |"], FootprintLog.Table([.. Base().Where(r => r.Name.EndsWith("Amp", StringComparison.Ordinal))], 5));
         Assert.All(Base(), r => Assert.Equal(r, FootprintRow.Parse(r.Line.Split('\t'))));
-        var work = WorkReport.Baseline(Work(4, 5, 5, 6), [3], 512);
-        Assert.Equal("  work baseline (seeds 3): 6 counts compared, 0 rose and 0 fell more than 25%", Assert.Single(WorkReport.Compare(Work(4, 5, 5, 100), [3], 512, work)));
-        Assert.Equal("  WARN work cave edit-checks-per-point: 10 against baseline 5", WorkReport.Compare(Work(8, 10, 10, 12), [3], 512, work)[0]);
-        Assert.Equal("  work cave edit-checks-per-point: 2 against baseline 5", WorkReport.Compare(Work(2, 2, 2, 3), [3], 512, work)[0]);
+        var work = WorkReport.Baseline(Work(5), [3], 512);
+        Assert.Equal("  work baseline (seeds 3): 6 counts compared, 0 rose and 0 fell more than 25%", Assert.Single(WorkReport.Compare(Work(6, 9), [3], 512, work)));
+        Assert.Equal("  WARN work cave edit-checks-per-point: 10 against baseline 5", WorkReport.Compare(Work(10), [3], 512, work)[0]);
+        Assert.Equal("  work cave edit-checks-per-point: 2 against baseline 5", WorkReport.Compare(Work(2), [3], 512, work)[0]);
+        var small = Mini.Main.At(1).W.Config;
+        var town = WorkReport.Baseline(Towns(), [small.Seed], small.Size);
+        float step = NearField.NodeStep(WorldChecks.WorkLevel), side = NearField.NodeSize(WorldChecks.WorkLevel);
+        var edits = Mini.Main.At(1).Edits;
+        var busiest = edits.Where(e => e.HousePlot).Select(e => (X: side * MathF.Floor(e.Ax / side), Z: side * MathF.Floor(e.Az / side))).Distinct().Select(c => edits.Where(e => e.MeshedIn(step, c.X, c.Z, c.X + side, c.Z + side)).ToArray()).MaxBy(l => l.Length)!;
+        var said = WorkReport.Compare(Towns(busiest), [small.Seed], small.Size, town);
+        Assert.Contains(said, l => l.StartsWith("  WARN work town edit-checks-per-point: ", StringComparison.Ordinal));
     }
 }

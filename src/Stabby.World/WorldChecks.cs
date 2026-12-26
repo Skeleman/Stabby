@@ -1332,12 +1332,14 @@ namespace Stabby.World
             int i0, k0, w;
             float[] h;
 
-            public static ColumnCache Over(DetailColumns inner, int i0, int k0, int w)
+            public static ColumnCache Over(DetailColumns inner, int i0, int k0, int w, bool corners = false)
             {
                 var c = new ColumnCache { inner = inner, i0 = i0, k0 = k0, w = w, h = new float[w * w] };
+                float h00 = 0, h10 = 0, h01 = 0, h11 = 0, t = 1f / (w - 1);
+                if (corners) (h00, h10, h01, h11) = (inner.Height(i0, k0), inner.Height(i0 + w - 1, k0), inner.Height(i0, k0 + w - 1), inner.Height(i0 + w - 1, k0 + w - 1));
                 for (int k = 0; k < w; k++)
                     for (int i = 0; i < w; i++)
-                        c.h[k * w + i] = inner.Height(i0 + i, k0 + k);
+                        c.h[k * w + i] = corners ? (h00 * (1 - i * t) + h10 * i * t) * (1 - k * t) + (h01 * (1 - i * t) + h11 * i * t) * k * t : inner.Height(i0 + i, k0 + k);
                 return c;
             }
 
