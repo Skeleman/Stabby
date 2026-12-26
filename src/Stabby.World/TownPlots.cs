@@ -507,13 +507,15 @@ namespace Stabby.World
                         return best;
                     }
                     var had = (int[])rowUses.Clone();
-                    for (int count = StreetKit.RowLeast + (int)rng.Range(0f, StreetKit.RowMost - StreetKit.RowLeast + 0.99f); count >= StreetKit.RowLeast; count--)
+                    int most = StreetKit.RowLeast + (int)rng.Range(0f, StreetKit.RowMost - StreetKit.RowLeast + 0.99f), tries = most - StreetKit.RowLeast + 1;
+                    for (int t = 0; t < 2 * tries; t++)
                     {
+                        int count = most - t % tries;
                         var row = new StreetHouse[count];
                         for (int k = 0; k < count; k++) row[k] = Next(k == 0 ? kit.RowWest : k == count - 1 ? kit.RowEast : kit.RowMid);
                         var all = StreetHouse.Joined(row);
                         float after = rest - all.WidthM(gap);
-                        if (after >= 0f && (count == StreetKit.RowLeast || Left(after, gap) <= run.Front.GapHiM + 1f) && Place(label, made, deep, run, a, end, all, gap, setback, deepM, corner, Child(blockKey, n), true, out f)) return true;
+                        if (after >= 0f && (t >= tries || Left(after, gap) <= run.Front.GapHiM + 1f) && Place(label, made, deep, run, a, end, all, gap, setback, deepM, corner, Child(blockKey, n), true, out f)) return true;
                         Array.Copy(had, rowUses, had.Length);
                     }
                     return false;

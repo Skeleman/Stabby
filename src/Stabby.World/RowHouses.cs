@@ -5,7 +5,7 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const int RowLooks = 12, RowHouseVariants = RowLooks * Styles, RowMiddles = 8, RowOpenEast = 1, RowOpenWest = 2;
-        public const float RowLapM = 0.02f;
+        public const float RowLapM = 0.02f, LanternShare = 0.55f;
         const float PartyOut = 0.22f, PartyIn = 0.1f, RowTop = 7.15f;
         internal static readonly float[] RowSeat = { 0, 0, 0.28f, 0.4f, -0.28f, 0.4f, 0.28f, -0.4f, -0.28f, -0.4f };
 
@@ -17,6 +17,13 @@ namespace Stabby.World
         {
             int k = variant % RowLooks;
             return k < RowMiddles ? 0 : k < RowMiddles + 2 ? RowOpenEast : RowOpenWest;
+        }
+
+        public static bool RowLantern(int variant)
+        {
+            int k = variant % RowLooks, i = k < RowMiddles ? k : k % 2;
+            float at = 0.2f * (variant / RowLooks) + LanternShare * i;
+            return (int)(at + LanternShare) > (int)at;
         }
 
         static void RowHouse(StructureLayout l, ulong key, in Frame f)
@@ -37,7 +44,6 @@ namespace Stabby.World
             kf[door] = 1;
             var kb = new[] { rng.NextFloat() < 0.6f ? 2 : 0, rng.NextFloat() < 0.6f ? 2 : 0 };
             var ks = new[] { 2, 2, 2 };
-            if (rng.NextFloat() < 0.6f) ks[rng.Range(0, 3)] = 0;
             float dx = door == 0 ? -0.5f * hx : 0.5f * hx, inner = door == 0 ? 1 : -1;
             l.DoorX = f.X + f.U * dx;
             l.DoorZ = f.U * hz;
@@ -62,7 +68,12 @@ namespace Stabby.World
                 Plinth(l, key, ref rng, front, 2 * hx);
                 Plinth(l, key, ref rng, back, 2 * hx);
                 if (open != 0) Plinth(l, key, ref rng, side, 2 * hz);
-                for (int i = 0; i < 4; i++) Box(l, key, f, (i & 1) == 0 ? -hx : hx, 0.35f, (i & 2) == 0 ? -hz : hz, 0.3f, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
+                for (int i = 0; i < 4; i++)
+                {
+                    int s = (i & 1) == 0 ? -1 : 1;
+                    float reach = (open & (s > 0 ? RowOpenEast : RowOpenWest)) != 0 ? 0.15f : PartyOut - 0.5f * RowLapM;
+                    Box(l, key, f, s * (hx + 0.5f * (reach - 0.15f)), 0.35f, (i & 2) == 0 ? -hz : hz, 0.15f + reach, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
+                }
             }
             Box(l, key, f, 0, -0.35f, 0, 2 * hx + 0.35f, 0.7f, 2 * hz + 0.35f, Stone, GX, 1, 2);
             Box(l, key, f, 0, 0.35f, 0, 2 * hx + 0.2f, wt - 0.35f, 2 * hz + 0.2f, Plaster, GX, 2, 2);
@@ -113,7 +124,7 @@ namespace Stabby.World
             l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
             Steps(l, key, adobe ? front.Child(0, 0, 0.1f) : front, dx);
             var lamp = Rng.Stream(key, "door-lantern");
-            if (lamp.NextFloat() < 0.55f) Bracket(l, lamp.NextU64(), front.Child(dx + inner * 0.86f, 2.55f, adobe ? 0.2f : 0.14f), lamp.Range(0.36f, 0.46f));
+            if (RowLantern(v)) Bracket(l, lamp.NextU64(), front.Child(dx + inner * 0.86f, 2.55f, adobe ? 0.2f : 0.14f), lamp.Range(0.36f, 0.46f));
 
             var none = new int[3];
             WallCols(l, front, 2 * hx, kf, wt);

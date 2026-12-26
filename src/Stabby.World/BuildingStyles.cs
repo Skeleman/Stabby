@@ -568,7 +568,7 @@ namespace Stabby.World
             {
                 Steps(l, key, adobe ? front.Child(0, 0, 0.1f) : front, dx);
                 var lamp = Rng.Stream(key, "door-lantern");
-                bool lit = lamp.NextFloat() < 0.55f;
+                bool lit = lamp.NextFloat() < LanternShare;
                 if (kit != null) lit = kit[KitTrim] == 0;
                 if (lit) Bracket(l, lamp.NextU64(), front.Child(dx + (lamp.NextFloat() < 0.5f ? -1.05f : 1.05f), 2.55f, adobe ? 0.2f : 0.14f), lamp.Range(0.36f, 0.46f));
                 if (bdoor >= 0) Steps(l, key, adobe ? back.Child(0, 0, 0.1f) : back, -hx + 2 * hx * (bdoor + 0.5f) / nf);

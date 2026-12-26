@@ -49,6 +49,12 @@ public class BuildingStylesTests
             rows[v] = Structures.HouseSignature(Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, v)));
         });
         for (int s = 0; s < Structures.Styles; s++) Assert.Equal(Structures.RowLooks, rows.Skip(s * Structures.RowLooks).Take(Structures.RowLooks).Distinct().Count());
+        for (int s = 0; s < Structures.Styles; s++)
+            foreach (var (from, to) in new[] { (0, Structures.RowMiddles), (Structures.RowMiddles, Structures.RowMiddles + 2), (Structures.RowMiddles + 2, Structures.RowLooks) })
+            {
+                int lit = Enumerable.Range(from, to - from).Count(k => Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, Structures.RowHouseVariant(s, k))).Lights.Count > 1);
+                Assert.True(Math.Abs(lit - Structures.LanternShare * (to - from)) < 1f, $"style {s}: {lit} of row looks {from} to {to - 1} have a door lantern");
+            }
     }
 
     static void PartyWalls(int v)
@@ -60,7 +66,7 @@ public class BuildingStylesTests
         {
             int side = s > 0 ? Structures.RowOpenEast : Structures.RowOpenWest;
             var windows = l.Portals.Where(q => q.Kind == Structures.PortalWindow && q.Facing == (s > 0 ? 0 : 8)).ToList();
-            if ((Structures.RowOpenSides(v) & side) != 0) { Assert.True(windows.Count >= 2, $"row house {v}: {windows.Count} windows to the side street"); continue; }
+            if ((Structures.RowOpenSides(v) & side) != 0) { Assert.True(windows.Count >= 3, $"row house {v}: {windows.Count} windows to the side street"); continue; }
             Assert.Empty(windows);
             float face = l.Pieces.Max(p => s * p.X + 0.5f * (Math.Abs(p.C) * p.Sx + Math.Abs(p.S) * p.Sz));
             for (float y = -0.2f; y < 3.3f; y += 0.25f)
