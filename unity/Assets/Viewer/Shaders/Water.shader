@@ -901,7 +901,9 @@ Shader "Stabby/Water"
                     float cl = 0.6 + 0.6 * Noise(mul(Turn, xz) * 0.45 + float2(t * 0.2, 1.3)).x + 0.3 * Noise(xz * 1.7 + 4.1).x * fade;
                     foam = max(foam, 0.5 * crest * (1 - plume.z) * smoothstep(0.45, 0.85, cl) * saturate(1 - shore / max(2.5 * wv.w, 0.01)));
                 }
-                float slow = 1 - churn, inner = saturate(-i.chan.x * i.chan.z * 1.6);
+                float patches = 0;
+                UNITY_BRANCH if (river) patches = clamp(0.3 + 4 * (Noise(mul(Turn, xz) * 0.019 + 53.7).x + 0.5 * Noise(mul(xz, Turn) * 0.047 + 11.3).x), 0, 1.6);
+                float slow = 1 - churn, inner = saturate(abs(i.chan.x) * patches);
                 float eddy = inner * smoothstep(0.3, 0.9, abs(i.chan.x));
                 float lw = slow * saturate(1.8 * inner - 0.1) * saturate(2.5 - fr * 3);
                 UNITY_BRANCH if (river && lw > 0.01)
