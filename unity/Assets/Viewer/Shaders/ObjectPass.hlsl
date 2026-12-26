@@ -284,19 +284,21 @@ float3 WallCourse(float3 po, float3 no, float3 vo, float fpo, out float3 id, out
     return depth * cf * (dh.x * ta + dh.y * tb);
 }
 
-float JointOcc(float open, float3 p)
+float JointOcc(float open, float3 p, float aired)
 {
     float on = OrgRP3(p, OrgF(0), 0, 0).x + 0.5 * OrgRP3(p, OrgF(1), 4.1, 1).x;
-    return saturate((1 - open) * (1.2 + 0.7 * on));
+    return saturate((1 - open) * (1.2 + 0.7 * on * aired));
 }
 
-float Dressed(inout float3 albedo, float4 tone, float3 wp, float hue)
+float3 JointTint(float aired) { return lerp(float3(0.47, 0.47, 0.47), float3(0.5, 0.47, 0.43), aired); }
+
+float Dressed(inout float3 albedo, float4 tone, float3 wp, float hue, float aired)
 {
     float lum = dot(albedo, float3(0.3, 0.59, 0.11));
     float3 tint = lerp(float3(1.04, 0.98, 0.9), float3(1.08, 0.95, 0.8), 0.5 + 0.5 * tone.z);
     albedo = lerp(lum * tint, albedo, hue) * (1 + 0.22 * tone.y);
-    float occ = JointOcc(saturate(tone.x * 2 - 1), wp);
-    albedo = lerp(albedo, albedo * float3(0.5, 0.47, 0.43), occ);
+    float occ = JointOcc(saturate(tone.x * 2 - 1), wp, aired);
+    albedo = lerp(albedo, albedo * JointTint(aired), occ);
     return occ;
 }
 
@@ -306,14 +308,14 @@ float3 AgateBand(float id, float seed)
     return h < 0.32 ? _StabbyKit[44].rgb : h < 0.6 ? _StabbyKit[43].rgb : h < 0.88 ? _StabbyKit[46].rgb : _StabbyKit[45].rgb;
 }
 
-float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, float4 mid, float4 fib, float fm, float fs, float ff, float fp, float open, bool mud, out float3 grad)
+float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, float4 mid, float4 fib, float fm, float fs, float ff, float fp, float open, float aired, bool mud, out float3 grad)
 {
     float f3 = OrgRungW(3, fp), f4 = OrgRungW(4, fp);
     float4 tw = OrgRP3(q + 0.12 * mid.yzw, OrgF(1), sd + 6.1, 2);
     float4 g3 = OrgRP3(q + 0.02 * fib.yzw, OrgF(3), sd + 9.7, 3), g4 = OrgRP3(q, OrgF(4), sd + 4.3, 4);
     float pit = smoothstep(0.55, 0.85, g3.x) * f3;
     float3 a = c0 * (0.97 + 0.03 * mid.x * fm + 0.03 * fib.x * ff + 0.025 * g3.x * f3 - 0.05 * pit);
-    float stain = smoothstep(0.3, 0.9, mid.x + 0.35 * fib.x * ff) * fm * k.x + (1 - open) * 0.3 + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
+    float stain = smoothstep(0.3, 0.9, mid.x + 0.35 * fib.x * ff) * fm * k.x + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
     a = lerp(a, c1, saturate(stain));
     float band = mud ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25;
     float straw = mud ? smoothstep(0.62, 0.9, tw.x + 0.3 * fib.x * ff) * fs * k.w : 0;
@@ -375,7 +377,7 @@ float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp
     return lerp(albedo, dot(albedo, Luma) * 1.12 * float3(1.03, 1, 0.94), bleach);
 }
 
-float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float3 v, float3 wp, out float occ)
+float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float3 v, float3 wp, float aired, out float occ)
 {
     int mat = (int)floor(tone.x * 0.5);
     grimeAmp = _StabbyGrime[min(mat, 15)].x;
@@ -421,7 +423,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         float seam = smoothstep(0.06, 0.0, min(bf, 1 - bf) + 0.03 * n2.x) * fc;
         a *= (1 - 0.3 * seam) * (1 - 0.45 * lip) * (1 - 0.2 * smoothstep(hem * 1.6 + 0.01, hem, d) * face);
         float4 mn = OrgRP3(q, OrgF(0), sd + 5.7, 0);
-        float moss = smoothstep(0.1, -0.2, dot(n, NoonSun)) * smoothstep(0.25, 0.75, 0.8 * mn.x + 0.35 * lip + 0.2 * (1 - open)) * fm;
+        float moss = smoothstep(0.1, -0.2, dot(n, NoonSun)) * smoothstep(0.25, 0.75, 0.8 * mn.x + 0.35 * lip + 0.2 * (1 - open)) * fm * aired;
         a = lerp(a, _StabbyKit[12].rgb * (0.8 + 0.3 * n2.x * fb), 0.6 * moss);
         float4 st = OrgRP3(q, OrgF(4), sk, 4);
         float fe = OrgRungW(4, fp);
@@ -436,7 +438,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     else if (mat == 3 || mat == 14)
     {
         bool mud = mat == 14;
-        a = Stucco(_StabbyStucco[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, sd, mid, fib, fm, fs, ff, fp, open, mud, grad);
+        a = Stucco(_StabbyStucco[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, sd, mid, fib, fm, fs, ff, fp, open, aired, mud, grad);
     }
     else if (mat == 5)
     {
@@ -678,9 +680,9 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         a = lerp(dot(c0, Luma), c0, 0.7);
         a *= 0.74 + 0.3 * ring * fs + 0.2 * fib.x * ff + 0.2 * big.x + 0.1 * str.x * fs;
         a *= 1 - 0.3 * smoothstep(0.3, 0.9, 0.5 + 0.5 * mid.x) * fm;
-        float wet = smoothstep(0.3, 0.9, big.x + 0.4 * mid.x) * 0.3 + (1 - open) * 0.25;
+        float wet = smoothstep(0.3, 0.9, big.x + 0.4 * mid.x) * 0.3 + (1 - open) * 0.25 * aired;
         a = lerp(a, _StabbyKit[5].rgb, saturate(wet));
-        a = lerp(a, a * float3(0.95, 1.05, 0.9) + 0.03, 0.4 * saturate(n.y) * fm);
+        a = lerp(a, a * float3(0.95, 1.05, 0.9) + 0.03, 0.4 * saturate(n.y) * fm * aired);
         a *= 1 - 0.55 * smoothstep(0.8, 0.97, 1 - abs(str.x)) * fs;
         float endw = smoothstep(0.55, 0.9, abs(dot(n, g)));
         a *= 1 - 0.4 * endw;
@@ -706,8 +708,8 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     grad -= n * dot(grad, n);
     n = normalize(n - grad);
     float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
-    occ = max(JointOcc(open, wp - float3(o2.x, 0, o2.y)), shade);
-    return lerp(a, a * float3(0.5, 0.47, 0.43), occ);
+    occ = max(JointOcc(open, wp - float3(o2.x, 0, o2.y), aired), shade);
+    return lerp(a, a * JointTint(aired), occ);
 }
 
 half4 frag(Varyings i) : SV_Target
@@ -733,13 +735,10 @@ half4 frag(Varyings i) : SV_Target
     float la = length(ddx(wp)), lb = length(ddy(wp));
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
     float3 n = normalize(i.normalWS);
-    [branch] if (wcode > 0)
-    {
-        float aired = smoothstep(0.93, 0.99, CaveSky(wp + n * 0.75));
-        wGrow *= aired;
-        wDust *= aired;
-        wSalt *= aired;
-    }
+    float sky = CaveSky(wp + n * 0.75), aired = smoothstep(0.93, 0.99, sky);
+    wGrow *= aired;
+    wDust *= aired;
+    wSalt *= aired;
     float3 albedo;
     float occ = 0;
     tmRough = LookRough();
@@ -814,7 +813,7 @@ half4 frag(Varyings i) : SV_Target
     }
     else if (base.a < 0.5 && i.tone.x > 1.75)
     {
-        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), i.seed.y, normalize(_WorldSpaceCameraPos - wp), wp, occ);
+        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), i.seed.y, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
         float grow = max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
         [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
         {
@@ -923,7 +922,7 @@ half4 frag(Varyings i) : SV_Target
             }
         }
         albedo *= own && _StabbyDetailOff <= 0 ? 1 : base.rgb * pull;
-        [branch] if (i.tone.x > 0.25) occ = Dressed(albedo, i.tone, wp - orgO, keep ? 0.8 : 0.25);
+        [branch] if (i.tone.x > 0.25) occ = Dressed(albedo, i.tone, wp - orgO, keep ? 0.8 : 0.25, aired);
     }
     else
     {
@@ -954,11 +953,11 @@ half4 frag(Varyings i) : SV_Target
     float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
     Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
     l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
-    float sky = CaveSky(wp + n * 0.75);
     l.color *= sky;
     float3 bounce = _StabbyGround.rgb;
     [branch] if (_StabbyFieldUV.z > 0) bounce = lerp(_StabbyGround.rgb, i.ground * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb), smoothstep(2.5 * size + 2, 0, above));
     [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
+    bounce = lerp(dot(bounce, Luma), bounce, aired);
     float3 ambient = CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5), sky) * lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5)) * (1 - 0.55 * occ);
     float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;
     return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.pof.w), 1);
