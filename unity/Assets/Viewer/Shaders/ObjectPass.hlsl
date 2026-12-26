@@ -252,11 +252,11 @@ float CourseH(float ux, float2 rr, float gw, out float3 id, out float2 dh, out f
     float top = 1 - 0.22 * hs * hs;
     float du = min(fx - lo, hi - fx) * lr, dv = min(fv, top - fv) * rh;
     float2 dir = du < dv ? float2(fx - lo < hi - fx ? 1 : -1, 0) : float2(0, fv < top - fv ? 1 : -1);
-    float3 nz = OrgNoise2(float2(ux, y * rh) * 160 + 9.1);
-    float d = min(du, dv) + 0.45 * gw * nz.x;
+    float3 nz = OrgNoise2(float2(ux, y * rh) * 45 + 9.1);
+    float d = min(du, dv) + 0.9 * gw * nz.x;
     float e = saturate((d - 0.5 * gw) / (2.5 * gw));
     float dhd = e > 0 && e < 1 ? (2 - 2 * e) / (2.5 * gw) : 0;
-    dh = dhd * (dir + 72 * gw * nz.yz);
+    dh = dhd * (dir + 40.5 * gw * nz.yz);
     gap = 1 - saturate((d - 0.2 * gw) / gw);
     id = float3(r, si, hs);
     return e * (2 - e);
