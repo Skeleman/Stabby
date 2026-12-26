@@ -5,16 +5,15 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float FallClearM = 60f, FallMainShare = 0.6f, FallSidesM3 = 120f, FallPairM3 = 3.2f, FallSinkPerAge = 0.06f, FallSinkMost = 0.3f, DebrisLo = 0.18f, DebrisHi = 0.4f, DebrisSpread = 1.4f, DebrisPerM = 5f;
-        const int FallTries = 4, DebrisLeast = 3, DebrisMost = 4;
+        public const float FallClearM = 60f, FallMainShare = 0.6f, FallSidesM3 = 120f, FallPairM3 = 3.2f, FallSinkPerAge = 0.06f, FallSinkMost = 0.3f;
+        const int FallTries = 4;
         Dictionary<long, List<(float X, float Z)>> fallSpots;
 
         void FallBoulders(List<FeatureEdit> list)
         {
             fallSpots = new Dictionary<long, List<(float X, float Z)>>();
             int d = lib.Objects.FindIndex(o => o.Id == "large-boulder");
-            if (d < 0) return;
-            if (w.Falls == null) return;
+            if (d < 0 || w.Falls == null) return;
             ulong stream = Rng.Stream(w.Config.Seed, "fall-boulders").NextU64();
             foreach (var f in w.Falls)
             {
@@ -29,11 +28,11 @@ namespace Stabby.World
                     float roll = cm * rng.Range(0.3f, 1.2f), off = cm * rng.Range(-0.4f, 0.4f), qa = rng.Range(-1f, 1f), qb = rng.Range(-1f, 1f);
                     int variant = (int)(rng.NextU32() % (uint)lib.Objects[d].Variants);
                     float px = fx + dx * roll - dz * off, pz = fz + dz * roll + dx * off;
-                    if (!PlaceFall(d, f.SourceY, px, pz, reach, qa, qb, variant, sink, list)) continue;
+                    if (!PlaceFall(d, f, px, pz, reach, qa, qb, variant, sink, list)) continue;
                     for (int s = 0; sides && s < 2; s++)
                     {
                         float along = rng.Range(-0.5f, 1.5f), across = (s == 0 ? 1f : -1f) * rng.Range(1.6f, 2.4f), sa = rng.Range(-1f, 1f), sb = rng.Range(-1f, 1f);
-                        PlaceFall(d, f.SourceY, px + (dx * along - dz * across) * reach, pz + (dz * along + dx * across) * reach, small, sa, sb, variant ^ (s + 1), sink, list);
+                        PlaceFall(d, f, px + (dx * along - dz * across) * reach, pz + (dz * along + dx * across) * reach, small, sa, sb, variant ^ (s + 1), sink, list);
                     }
                     break;
                 }
@@ -42,7 +41,7 @@ namespace Stabby.World
 
         static float FallReach(float m3) => (float)FMath.Pow(m3 / FallPairM3, 1.0 / 3.0);
 
-        bool PlaceFall(int d, float sourceY, float px, float pz, float reach, float qa, float qb, int variant, float sink, List<FeatureEdit> list)
+        bool PlaceFall(int d, Fall f, float px, float pz, float reach, float qa, float qb, int variant, float sink, List<FeatureEdit> list)
         {
             if (px < 0 || pz < 0 || px >= worldM || pz >= worldM) return false;
             float span = ChunkMeters;
@@ -58,7 +57,7 @@ namespace Stabby.World
                 float drop = sink * e.R;
                 e.Ay -= drop;
                 e.By -= drop;
-                e.Bed = sourceY - (e.Ay - BoulderLift * e.R);
+                e.Bed = f.SourceY - (e.Ay - BoulderLift * e.R);
                 list[k] = e;
             }
             long key = FallKey((int)Math.Floor(px / FallClearM), (int)Math.Floor(pz / FallClearM));
