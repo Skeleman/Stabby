@@ -649,7 +649,8 @@ namespace Stabby.World
                 {
                     float a = (j % 3 - 1) * 0.5f * len, b = (j / 3 - 1) * f.W, x = 0.5f * (f.Ax + f.Bx) + ux * a - uz * b, z = 0.5f * (f.Az + f.Bz) + uz * a + ux * b;
                     float y = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, f.MaxY, f.MinY);
-                    if (Math.Abs(y - f.Ay) > PadFlatM) return $"{at} leaves its plot {Math.Abs(y - f.Ay):F2} m off level";
+                    f.PadGap(x, z, out float level);
+                    if (Math.Abs(y - level) > PadFlatM) return $"{at} leaves its plot {Math.Abs(y - level):F2} m off level";
                 }
                 foreach (var p in plans)
                     foreach (var m in p.Members)

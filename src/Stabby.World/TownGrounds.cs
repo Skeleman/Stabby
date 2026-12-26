@@ -6,7 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         const float YardStripM = 5f, YardJoinM = 3f, YardLapM = 0.3f, PathHalfM = 0.7f, BedGapM = 0.6f, BedFrontM = 0.6f, TurfHalfM = 10f, SameWay = 0.98f;
-        const int BedCols = 3, BedRows = 2, TurfRows = 4;
+        const int BedColsMin = 2, BedCols = 3, BedRows = 2, TurfRows = 2;
 
         public RoadSegment[] DrawnRoads()
         {
@@ -105,11 +105,11 @@ namespace Stabby.World
         bool FenceBed(TownPlan plan, PlotHost streets, in TownPlot q, int d, float from, FeatureEdit[] others, List<FeatureEdit> pads)
         {
             float size = lib.Objects[d].Placement.SizeMinM, len = (Structures.WallSpan - Structures.WallOverlap) * size, rim = TownWallHalf(d, size) + PadApronM;
-            for (int cells = BedCols * BedRows; cells > 0; cells--)
+            for (int cells = BedCols * BedRows; cells >= BedColsMin; cells--)
                 for (int rows = BedRows; rows > 0; rows--)
                 {
                     int cols = cells / rows;
-                    if (cols * rows != cells || cols > BedCols || cols * len + 2f * rim > q.Frontage || from + rows * len + 2f * rim > q.Depth) continue;
+                    if (cols * rows != cells || cols < BedColsMin || cols > BedCols || cols * len + 2f * rim > q.Frontage || from + rows * len + 2f * rim > q.Depth) continue;
                     float v = from + rim + 0.5f * rows * len;
                     int had = plan.Members.Count;
                     if (!LevelField(plan, d, size, q.X + q.Nx * v, q.Z + q.Nz * v, q.Ux, q.Uz, q.Nx, q.Nz, len, cols, rows, streets)) continue;
