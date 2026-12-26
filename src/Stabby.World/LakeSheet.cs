@@ -107,7 +107,7 @@ namespace Stabby.World
                 int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
                 if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
                 int id = c.LakeOf(ny * n + nx);
-                if (id >= 0 && ground >= c.Level(id)) h = Math.Max(h, c.Level(id) + WaterQuery.LakeLift);
+                if (id >= 0 && ground >= c.Level(id) - WaterQuery.LakeLift) h = Math.Max(h, c.Level(id) + WaterQuery.LakeLift);
             }
             return h;
         }
