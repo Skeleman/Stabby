@@ -107,7 +107,7 @@ Seed 3, generator 485, D3D11, 2026-12-23, spawn view, server and one client in o
 | 2 | Spare terrain meshes (`pool`) | GPU | 350 | 346 | x1 | nothing, empty until used | no. Measured before [the pool change](#spare-terrain-meshes) |
 | 3 | Drawn terrain meshes | GPU | 249 | 248 | x1 | Height, Offsets, edits | derived |
 | 4 | Impostor atlases (2) | GPU | 179 | 179 | x1 | object meshes | derived |
-| 5 | Ground ids (`_StabbyForest`), one byte with mips | GPU | 5.6 | 22 | x4 | biome zones, Height slope, Sea mask | derived. 26% of tiles vary: tiles would be 1.3 and 4.8 plus mips, open until the pattern lookup settles |
+| 5 | Ground ids, 180 m tiles with mips | GPU | 2.2 | 7.7 | x3.4 | biome zones, Height slope, Sea mask | derived. Counted, seed 3 |
 | 6 | Strata offsets texture | GPU | 17 | 67 | x4 | Offsets | copy. Exact floats: 16 bits over the 8.1 km span would move bands by up to 6 cm |
 
 Next, at 17 and 67 each: Height, Amp, Offset, Relief and Beach (native) and seaCells (managed). River piece lists are 7 and 45. Fixed: unpacked objects 47 beside their packed form 20.
@@ -129,6 +129,9 @@ Removed since the first measurement, at 2048 and 4096:
 | Tones texture; the biome byte now also names the variant and a 128-entry table gives the tone | GPU, and as much managed during load | 16.8 | 67.1 |
 | Whole grids of forest, water level, beach and plume, four bytes a cell each, built at load to cut the 180 m tiles from; the ground bake now stores the finished tiles. Counted from array sizes | managed, during load only | 67.1 | 268.4 |
 | Leaf painter's four float planes and its colour mips; the texture file now stores the finished pixels, one native buffer of 22.4 while loading. Counted from array sizes | managed, during load only | 89.5 | 89.5 |
+| Ground id texture, one byte a cell with mips, now 180 m tiles (2.2 and 7.7). Counted, seed 3 | GPU, and as much native during load | 5.6 | 22.3 |
+| Biome texture, one byte a cell, now 180 m tiles (1.2 and 4.3). Counted, seed 3 | GPU, and as much native during load | 4.2 | 16.8 |
+| Canopy tiles at the grid step, now 11.25 m at every world size (4.7 at both sizes). Counted, seed 3 | GPU, managed | 4.7 | 17.4 |
 | Shared noise kept in static fields after its upload, as floats and as halves. Counted from array sizes | managed | 14.0 | 14.0 |
 
 ### Spare terrain meshes
