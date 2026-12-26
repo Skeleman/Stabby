@@ -190,7 +190,7 @@ namespace Stabby.World
         Dictionary<ulong, int> anchorChunks;
         AreaStatic areaIndex;
         List<(float x, float z, float ux, float uz)> townMines;
-        bool[] townMember;
+        bool[] townMember, townGoods;
         int[] townWall, townFence;
         int[][] townSites;
 
@@ -303,7 +303,7 @@ namespace Stabby.World
 
         public bool Plotted(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.TownBuilding or ObjectPart.TownLandmark;
 
-        public bool OnPad(int def) => Plotted(def) || def == TollDef();
+        public bool OnPad(int def) => Plotted(def) || IsGoods(def) || def == TollDef();
 
         bool SeatPlot(in ObjectInstance o, out FeatureEdit plot, bool always = false, PlotHost plan = null) => SeatPlot(o, out plot, out _, always, plan);
 
@@ -462,6 +462,7 @@ namespace Stabby.World
         void InitTowns()
         {
             townMember = new bool[lib.Objects.Count];
+            townGoods = new bool[lib.Objects.Count];
             townWall = new int[lib.Towns.Count];
             townFence = new int[lib.Towns.Count];
             townSites = new int[lib.Towns.Count][];
@@ -481,6 +482,12 @@ namespace Stabby.World
                 if (townFence[ti] >= 0) townMember[townFence[ti]] = true;
                 int lamp = string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight);
                 if (lamp >= 0) townMember[lamp] = true;
+                if (t.Waterfront == null) continue;
+                foreach (var s in t.Waterfront.Goods)
+                {
+                    int d = lib.Objects.FindIndex(o => o.Id == s.ObjectId);
+                    if (d >= 0) townGoods[d] = true;
+                }
             }
             InitTownWorks();
         }
@@ -1766,7 +1773,7 @@ namespace Stabby.World
             qb = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
         }
 
-        bool TryMember(PlotHost plan, int d, float x, float z, float size, float qa, float qb, int variant = 0)
+        bool TryMember(PlotHost plan, int d, float x, float z, float size, float qa, float qb, int variant = 0, bool banked = false)
         {
             float r = footprint[d] * size, apart = plan.GapM(lib);
             if (plan.Boxed)
@@ -1779,9 +1786,9 @@ namespace Stabby.World
                 float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + apart;
                 if (dx * dx + dz * dz < g * g) return false;
             }
-            if (!plan.Inside(x, z, r) || (!plan.AtNode(x, z) && plan.SquareGap(x, z) < r)) return false;
+            if ((!banked && !plan.Inside(x, z, r)) || (!plan.AtNode(x, z) && plan.SquareGap(x, z) < r)) return false;
             float least = lib.Objects[d].Placement.SizeMinM;
-            if (!Accept(d, x, z, size, qa, qb, out var o, town: true, terraced: true, variant: variant) || !Terrace(plan, o)) return size > least && TryMember(plan, d, x, z, least, qa, qb, variant);
+            if (!Accept(d, x, z, size, qa, qb, out var o, town: true, terraced: true, variant: variant, banked: banked) || !Terrace(plan, o)) return size > least && TryMember(plan, d, x, z, least, qa, qb, variant, banked);
             if (plan.Boxed)
             {
                 plan.Members.Add(o);
@@ -1987,7 +1994,7 @@ namespace Stabby.World
                 if (Unpadded(o)) continue;
                 ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 o.Id = m.Id != 0 ? m.Id : scatter;
-                if ((seats[d] != null && Plotted(d) || IsTownWall(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
+                if ((seats[d] != null && Plotted(d) || IsTownWall(d) || IsGoods(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 list.Add(o);
             }
         }

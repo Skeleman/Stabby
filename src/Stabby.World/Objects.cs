@@ -781,7 +781,7 @@ namespace Stabby.World
                 if (!builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitOasis(d, chunk, x0, z0, sx, sz, list, ref ordinal);
                 return;
             }
-            if (townMember[d] && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Town(d, chunk, list, ref ordinal);
+            if ((townMember[d] || townGoods[d]) && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Town(d, chunk, list, ref ordinal);
             if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) builder.Crops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if ((d == CutScreeDef() || d == SlabBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
@@ -1063,7 +1063,7 @@ namespace Stabby.World
 
         bool RoadBarred(int d, bool town) => !town && lib.Objects[d].Placement.Cave <= 0;
 
-        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool terraced = false, bool site = false, bool built = false, int variant = 0, bool shared = false)
+        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool terraced = false, bool site = false, bool built = false, int variant = 0, bool shared = false, bool banked = false)
         {
             o = default;
             if (!bank && !Open(d, x, z)) return false;
@@ -1084,7 +1084,7 @@ namespace Stabby.World
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
             float slope = (float)Math.Sqrt(gxs * gxs + gzs * gzs);
-            bool padded = terraced && Plotted(d);
+            bool padded = banked || terraced && Plotted(d);
             if (slope < pl.SlopeMin || (slope > pl.SlopeMax && !padded)) return false;
             float nx = -gxs * pl.AlignToSlope, nz = -gzs * pl.AlignToSlope, nl = (float)Math.Sqrt(nx * nx + 1 + nz * nz);
             nx /= nl; nz /= nl;

@@ -711,7 +711,14 @@ namespace Stabby.Content
                     var water = plots.Object("waterfront");
                     if (water != null)
                     {
-                        town.Waterfront = new TownWaterfront { SetbackM = water.Float("setbackM", 0), ReachM = water.Float("reachM", 0), EdgeM = water.Float("edgeM", 0) };
+                        town.Waterfront = new TownWaterfront { SetbackM = water.Float("setbackM", 0), ReachM = water.Float("reachM", 0), EdgeM = water.Float("edgeM", 0), GoodsM = water.Float("goodsM", 0) };
+                        foreach (var g in water.Objects("goods"))
+                        {
+                            var count = g.Floats("count", new float[] { 1, 1 });
+                            town.Waterfront.Goods.Add(new TownSite { ObjectId = g.String("object", ""), Place = TownSite.Lane, Min = (int)count[0], Max = (int)count[1] });
+                            g.End();
+                        }
+                        if (town.Waterfront.Goods.Count > 0 && !(town.Waterfront.GoodsM > 0 && town.Waterfront.EdgeM > 0)) errors.Add("town " + town.Id + ": waterfront goods need a goodsM and an edgeM above 0");
                         var row = water.Object("front");
                         if (row == null) errors.Add("town " + town.Id + ": a waterfront needs a front");
                         else if (Front(row, town.Id, errors, out var front)) town.Waterfront.Front = front;

@@ -357,7 +357,8 @@ half4 frag(Varyings i) : SV_Target
         else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
         [branch] if (pat > 1.5)
         {
-            float sc = rc.w * OrgRungW(pat > 3.5 ? -1 : 0, fp) * smoothstep(-0.45, 0.05, wear.x + 0.25 - 0.5 * rut);
+            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * OrgRungW(pat > 3.5 ? -1 : 0, fp);
+            sv = float3(0.5, 0.35, laid);
             [branch] if (sc > 0.01)
             {
                 float2 o2 = OrgOrigin(_WorldSpaceCameraPos), l2 = OrgWarp2(i.xz, 1.3, 0.05, 5.3);
@@ -369,10 +370,12 @@ half4 frag(Varyings i) : SV_Target
                 float hx = RoadStone(l2 + float2(e, 0), pat, along, basis, idx);
                 float hz = RoadStone(l2 + float2(0, e), pat, along, basis, idz);
                 float depth = pat > 3.5 ? 0.012 : 0.03;
-                sv = float3(id, h0, sc);
+                sv = float3(lerp(sv.xy, float2(id, h0), sc / laid), laid);
                 grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
+            grad2 -= 0.03 * wear.yz * laid;
+            n = normalize(lerp(n, ng, laid * cover));
         }
         ra.rgb = TmTone(ra.rgb, tmLandT);
         rb.rgb = TmTone(rb.rgb, tmLandT);
