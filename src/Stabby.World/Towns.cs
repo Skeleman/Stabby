@@ -37,19 +37,6 @@ namespace Stabby.World
         }
 
         public float WallAt(int k) => Edge == null ? WallM : Edge[k & (Rays - 1)];
-        public int Sector(float x, float z)
-        {
-            float dx = x - X, dz = z - Z, a = dx * Ux + dz * Uz, b = dz * Ux - dx * Uz;
-            int best = 0;
-            float top = float.MinValue;
-            for (int k = 0; k < Rays; k++)
-            {
-                float c = Structures.Cos16(k) + Structures.Cos16(k + 1), s = Structures.Sin16(k) + Structures.Sin16(k + 1), d = a * c + b * s;
-                if (d > top) { top = d; best = k; }
-            }
-            return best;
-        }
-
         public void Ray(int k, float d, out float x, out float z)
         {
             float c = Structures.Cos16(k), s = Structures.Sin16(k);
@@ -65,16 +52,35 @@ namespace Stabby.World
             bool inside = true;
             for (int k = 0; k < Rays; k++)
             {
-                float c0 = Structures.Cos16(k), s0 = Structures.Sin16(k), c1 = Structures.Cos16(k + 1), s1 = Structures.Sin16(k + 1);
-                float p0a = c0 * Edge[k], p0b = s0 * Edge[k], p1a = c1 * Edge[(k + 1) & (Rays - 1)], p1b = s1 * Edge[(k + 1) & (Rays - 1)];
-                float ea = p1a - p0a, eb = p1b - p0b, l2 = ea * ea + eb * eb;
-                float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((a - p0a) * ea + (b - p0b) * eb) / l2)) : 0f;
-                float qa = p0a + t * ea - a, qb = p0b + t * eb - b;
-                best = Math.Min(best, qa * qa + qb * qb);
-                if (c0 * b - s0 * a >= 0 && c1 * b - s1 * a < 0) inside = ea * (b - p0b) - eb * (a - p0a) >= 0;
+                best = Math.Min(best, SideGap2(k, a, b, out bool holds, out bool within));
+                if (holds) inside = within;
             }
             float gap = (float)Math.Sqrt(best);
             return inside ? gap : -gap;
+        }
+
+        float SideGap2(int k, float a, float b, out bool holds, out bool within)
+        {
+            float c0 = Structures.Cos16(k), s0 = Structures.Sin16(k), c1 = Structures.Cos16(k + 1), s1 = Structures.Sin16(k + 1);
+            float p0a = c0 * Edge[k], p0b = s0 * Edge[k], p1a = c1 * Edge[(k + 1) & (Rays - 1)], p1b = s1 * Edge[(k + 1) & (Rays - 1)];
+            float ea = p1a - p0a, eb = p1b - p0b, l2 = ea * ea + eb * eb;
+            float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((a - p0a) * ea + (b - p0b) * eb) / l2)) : 0f;
+            float qa = p0a + t * ea - a, qb = p0b + t * eb - b;
+            holds = c0 * b - s0 * a >= 0 && c1 * b - s1 * a < 0;
+            within = ea * (b - p0b) - eb * (a - p0a) >= 0;
+            return qa * qa + qb * qb;
+        }
+
+        internal void Take(float x, float z, float r, float stepM)
+        {
+            float dx = x - X, dz = z - Z, a = dx * Ux + dz * Uz, b = dx * -Uz + dz * Ux;
+            while (!Inside(x, z, r))
+            {
+                uint near = 0;
+                for (int k = 0; k < Rays; k++)
+                    if (SideGap2(k, a, b, out bool holds, out bool within) < r * r || holds && !within) near |= 1u << k | 1u << ((k + 1) & (Rays - 1));
+                for (int k = 0; k < Rays; k++) if ((near >> k & 1) != 0) Edge[k] += stepM;
+            }
         }
 
         public bool HoldsBox(float minX, float minZ, float maxX, float maxZ, bool outline = true)

@@ -189,13 +189,7 @@ namespace Stabby.World
         {
             var t = lib.Towns[town];
             var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, Edge = new float[TownPlan.Rays] };
-            for (int k = 0; k < TownPlan.Rays; k++)
-                for (float d = p.CellM; d < p.Side * p.CellM; d += p.CellM)
-                {
-                    plan.Ray(k, d, out float x, out float z);
-                    int c = p.CellAt(x, z);
-                    if (c >= 0 && p.Extent[c]) plan.Edge[k] = d;
-                }
+            Array.Fill(plan.Edge, p.CellM);
             plan.Radius = plan.WallM = StreetRadius(p);
             plan.Lanes = JoinedLanes(p, plan.Radius, out var classes);
             plan.LaneClass = classes;
@@ -430,6 +424,7 @@ namespace Stabby.World
             }
             plan.WallM = 0f;
             for (int k = 0; k < TownPlan.Rays; k++) plan.WallM = Math.Max(plan.WallM, plan.Edge[k]);
+            plan.Radius = Math.Max(plan.Radius, plan.WallM);
         }
 
         void FarmFields(TownPlan plan, TownDef t)
@@ -464,12 +459,7 @@ namespace Stabby.World
             {
                 float r = footprint[m.Def] * m.Size, dx = m.X - plan.X, dz = m.Z - plan.Z;
                 plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt(dx * dx + dz * dz) + r + OutlineStepM);
-                int k = plan.Sector(m.X, m.Z);
-                while (!plan.Inside(m.X, m.Z, r))
-                {
-                    plan.Edge[k] += OutlineStepM;
-                    plan.Edge[(k + 1) % TownPlan.Rays] += OutlineStepM;
-                }
+                plan.Take(m.X, m.Z, r, OutlineStepM);
             }
         }
 

@@ -238,7 +238,7 @@ namespace Stabby.Game.Editor
                     {
                         var u = new Vector3(town.Ux, 0, town.Uz).normalized;
                         var centre = new Vector3(town.X, ground.HeightAt(town.X, town.Z), town.Z);
-                        var eye = centre - u * (town.LaneM + TownEyeBack) + new Vector3(-u.z, 0, u.x) * 6f;
+                        var eye = centre - u * (town.Radius + TownEyeBack) + new Vector3(-u.z, 0, u.x) * 6f;
                         eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), centre.y) + TownEyeUp;
                         cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * 2f - eye));
                     }
@@ -250,7 +250,7 @@ namespace Stabby.Game.Editor
                     {
                         var tu = new Vector3(dense.Ux, 0, dense.Uz).normalized;
                         var tc = new Vector3(dense.X, ground.HeightAt(dense.X, dense.Z), dense.Z);
-                        var te = tc + tu * (0.8f * dense.LaneM);
+                        var te = tc + tu * (0.8f * dense.Radius);
                         te.y = ground.HeightAt(te.x, te.z) + DensityStreetEyeM;
                         cam.transform.SetPositionAndRotation(te, Quaternion.LookRotation(tc + Vector3.up * DensityStreetEyeM - te));
                     }

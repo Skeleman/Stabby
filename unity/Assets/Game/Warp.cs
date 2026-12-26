@@ -164,7 +164,7 @@ namespace Stabby.Game
             }
             else
                 foreach (var p in field.TownPlans())
-                    list.Add(new Target { Name = $"town {w.Objects.Towns[p.Town].Id}", X = p.X, Z = p.Z, Y = float.NaN, StandoffM = p.LaneM + TownStandoffM, Hx = p.Ux, Hz = p.Uz });
+                    list.Add(new Target { Name = $"town {w.Objects.Towns[p.Town].Id}", X = p.X, Z = p.Z, Y = float.NaN, StandoffM = p.Radius + TownStandoffM, Hx = p.Ux, Hz = p.Uz });
             return list;
         }
 
