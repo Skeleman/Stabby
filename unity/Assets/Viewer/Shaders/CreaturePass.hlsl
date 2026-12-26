@@ -80,7 +80,7 @@ half4 frag(Varyings i) : SV_Target
     float4x4 mm = UNITY_MATRIX_M;
     float3 baseC = _FurBase.rgb, accentC = _FurAccent.rgb, darkC = _FurDark.rgb;
     #endif
-    clip(Dither(fade.x, i.positionCS.xy));
+    clip(Dither(TubeFade(fade.x, i.positionWS), i.positionCS.xy));
     contactRoad = FadeCode(fade.y).yz;
     float3 wp = i.positionWS;
     float la = length(ddx(wp)), lb = length(ddy(wp));

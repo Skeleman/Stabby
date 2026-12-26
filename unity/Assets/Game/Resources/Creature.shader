@@ -146,9 +146,8 @@ Shader "Stabby/Creature"
             #pragma target 4.5 STABBY_CREATURE_BUFFER
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/Viewer/Shaders/CastBias.hlsl"
             #include "Assets/Viewer/Shaders/CastProbe.hlsl"
-
-            float3 _LightDirection;
 
             struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float3 skin : TEXCOORD1; CREATURE_INPUT };
             struct Varyings { float4 positionCS : SV_POSITION; CREATURE_VARY(0) };
@@ -168,7 +167,7 @@ Shader "Stabby/Creature"
                 float3 wp = TransformObjectToWorld(i.positionOS.xyz);
                 float3 wn = TransformObjectToWorldNormal(i.normalOS);
                 #endif
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
+                float4 cs = TransformWorldToHClip(CastBias(wp, wn, 1));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else

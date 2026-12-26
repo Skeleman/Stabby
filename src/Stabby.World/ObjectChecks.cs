@@ -1700,9 +1700,11 @@ namespace Stabby.World
             var m = Structures.Build(shape, key, 0);
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
-            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, room = 0;
+            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, eave = 0, eaveRoom = 0, room = 0;
             var turned = new float[4][];
-            for (int c = 0; c < 4; c++) turned[c] = TowardCorner(tris, l, c);
+            var facing = new float[8][];
+            for (int c = 0; c < 4; c++) turned[c] = Toward(tris, l, (c & 1) == 0 ? -Half : Half, (c & 2) == 0 ? -Half : Half);
+            for (int k = 0; k < 8; k++) facing[k] = Toward(tris, l, SideX(k & 3), SideX(k & 3 ^ 2), k < 4 ? 0 : EaveFall);
             foreach (var r in l.Rooms)
             {
                 int over = 0, under = 0;
@@ -1726,27 +1728,40 @@ namespace Stabby.World
                     if (float.IsPositiveInfinity(Structures.SurfaceOver(turned[i & 3], side, y, Half * (sx * x + sz * z) - CornerInM * l.RoomUnit))) open++;
                 }
                 if (open > slit) (slit, slitRoom) = (open, room);
+                open = 0;
+                for (int i = 0; i < 4 * EaveRays; i++)
+                {
+                    int side = i & 3, low = i / 4 & 1;
+                    float sx = SideX(side), sz = SideX(side ^ 2), at = (i / 4 + 0.5f) / EaveRays, into = EaveInM * l.RoomUnit;
+                    float x = sx != 0 ? (sx < 0 ? r.X0 : r.X1) - sx * into : r.X0 + (r.X1 - r.X0) * at, z = sz != 0 ? (sz < 0 ? r.Z0 : r.Z1) - sz * into : r.Z0 + (r.Z1 - r.Z0) * at;
+                    float outward = sx * x + sz * z, top = Structures.SurfaceOver(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid);
+                    float y = low == 0 ? top - EaveUnderM * l.RoomUnit : r.Y1 + EaveUpM * l.RoomUnit + EaveFall * into;
+                    if (top >= r.Y1 && y < top && float.IsPositiveInfinity(Structures.SurfaceOver(facing[side + 4 * low], sx * z - sz * x, y + low * EaveFall * outward, outward))) open++;
+                }
+                if (open > eave) (eave, eaveRoom) = (open, room);
                 room++;
             }
             if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
             if (gap > 0) return $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points";
-            return slit > 0 ? $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points" : null;
+            if (slit > 0) return $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points";
+            return eave > 0 ? $"room {eaveRoom} is open under its eaves at {eave} of {4 * EaveRays} points" : null;
         }
 
-        static float[] TowardCorner(float[] tris, StructureLayout l, int corner)
+        static float SideX(int side) => side == 0 ? -1 : side == 1 ? 1 : 0;
+
+        static float[] Toward(float[] tris, StructureLayout l, float sx, float sz, float fall = 0)
         {
-            float sx = (corner & 1) == 0 ? -Half : Half, sz = (corner & 2) == 0 ? -Half : Half;
             var t = new float[tris.Length];
             for (int i = 0; i < t.Length; i += 3)
             {
                 Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i], tris[i + 2], out float x, out float z);
-                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1]);
+                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1] + fall * (sx * x + sz * z));
             }
             return t;
         }
 
-        const float FloorDropM = 0.1f, CornerInM = 0.4f, Half = 0.70710678f;
-        const int CornerRays = 40;
+        const float FloorDropM = 0.1f, CornerInM = 0.4f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
+        const int CornerRays = 40, EaveRays = 24;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
         {
