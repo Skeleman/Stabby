@@ -13,7 +13,7 @@ namespace Stabby.World
 
     public static class RiverDeltas
     {
-        public const float MinDischarge = 0.35f, Chance = 0.7f, ReachMinM = 1200f, ReachMaxM = 3200f, MaxApexRise = 14f, MinApexRise = 0.6f;
+        public const float MinDischarge = 0.35f, Chance = 0.7f, ReachMinM = 1200f, ReachMaxM = 3200f, FloodDepths = 2f, MinApexRise = 0.6f;
         public const float SpreadMin = 0.7f, SpreadMax = 1.1f, RadiusFactor = 1.25f, PlainCapM = 6f, EdgeFade = 0.3f, FallStep = 1e-3f;
         public const float IsletRiseM = 1.5f, IsletScaleM = 500f, WobbleM = 900f, Wobble = 0.45f;
         public const float MainShareMin = 0.4f, MainShareMax = 0.55f, ClearWidths = 1f, FreeClears = 3f, TurnCost = 3f;
@@ -69,7 +69,7 @@ namespace Stabby.World
                         int j = ny * n + nx;
                         if (hy.IsRiver[j] && hy.Receiver[j] == cur && (up < 0 || q[j] > q[up])) up = j;
                     }
-                    if (up < 0 || hy.WaterSurface[up] > MaxApexRise) break;
+                    if (up < 0 || hy.WaterSurface[up] > Backwater(c, q[up])) break;
                     run += Drainage.StepLength(n, up, cur, cm);
                     cur = up;
                     chain.Add(cur);
@@ -172,7 +172,7 @@ namespace Stabby.World
                     else target[i] = h[i] - target[i] * over * (1f - Grid.Smoothstep(0, PlainCapM, over));
                 }
 
-                float trunk = c.RiverWidthAtUnitFlow * (float)FMath.Pow(q[s], c.RiverWidthExponent) * (1f + c.RiverLowlandWiden);
+                float trunk = Trunk(c, q[s]);
                 float clearM = ClearWidths * trunk + 2f * cm, freeM = FreeClears * clearM;
                 var blocked = new List<int>();
                 foreach (int i in region) if (hy.IsRiver[i]) blocked.Add(i);
@@ -190,14 +190,6 @@ namespace Stabby.World
                     ex /= el; ey /= el;
                     var path = Route(n, cm, sea, hy, s, ex, ey, px, py, noise + (uint)b * 7919u, onChain, taken, clear, clearM, freeM, In, region, cost, prev, heap);
                     if (path == null) continue;
-                    int head = path[0], hx = head % n, hy0 = head / n;
-                    bool unique = true;
-                    for (int k = 0; k < 8 && unique; k++)
-                    {
-                        int j = (hy0 + Grid.DY[k]) * n + hx + Grid.DX[k];
-                        if (j != s && j != hy.Receiver[s] && hy.IsRiver[j] && q[j] >= q[s]) unique = false;
-                    }
-                    if (!unique) continue;
                     paths.Add(path);
                     var fall = new float[path.Count];
                     for (int k = 0; k < path.Count; k++)
@@ -241,8 +233,8 @@ namespace Stabby.World
                     int x = i % n, y = i / n;
                     for (int k = 0; k < 8; k++)
                     {
-                        int j = (y + Grid.DY[k]) * n + x + Grid.DX[k];
-                        if (!In(j) || hy.IsRiver[j] || done.Contains(j)) continue;
+                        int nx = x + Grid.DX[k], ny = y + Grid.DY[k], j = ny * n + nx;
+                        if (nx < 0 || ny < 0 || nx >= n || ny >= n || !In(j) || hy.IsRiver[j] || done.Contains(j)) continue;
                         done.Add(j);
                         value[j] = Math.Max(target[j], v + FallStep);
                         parent[j] = i;
@@ -275,6 +267,10 @@ namespace Stabby.World
             for (int i = 0; i < n * n; i++)
                 hy.IsRiver[i] = Hydrology.Runs(c, sea, keepOpen, hy, q[i], i);
         }
+
+        static float Trunk(WorldConfig c, float q) => c.RiverWidthAtUnitFlow * (float)FMath.Pow(q, c.RiverWidthExponent) * (1f + c.RiverLowlandWiden);
+
+        public static float Backwater(WorldConfig c, float q) => FloodDepths * Hydrology.Depth(c, q, Trunk(c, q));
 
         static int Seaward(int n, bool[] sea, int i)
         {
