@@ -228,11 +228,11 @@ namespace Stabby.World
             }
         }
 
-        public static byte[] ForestWeights(GeneratedWorld w, ObjectLibrary objects, IReadOnlyList<BiomeDef> defs)
+        public static byte[] ForestWeights(GeneratedWorld w, ObjectLibrary objects, IReadOnlyList<BiomeDef> defs, int stride = 1)
         {
             var zones = w.Zones;
-            int n = w.Config.Size, cells = w.Height.Length, biomes = zones.Length;
-            var px = new byte[cells * 4];
+            int n = w.Config.Size, m = NodeLayout.Across(n, stride), biomes = zones.Length;
+            var px = new byte[m * m * 4];
             if (objects == null || w.Biome == null || biomes == 0) return px;
             var trees = new List<ObjectDef>();
             var leaf = new List<bool>();
@@ -287,10 +287,10 @@ namespace Stabby.World
                 int y0 = b * band, y1 = Math.Min(n, y0 + band), r0 = Math.Max(y0 - 1, 0), r1 = Math.Min(y1 + 1, n);
                 Array.Clear(raw, 0, (r1 - r0) * n * 3);
                 for (int y = r0; y < r1; y++) Row(y, raw, (y - r0) * n);
-                for (int y = y0; y < y1; y++)
-                    for (int x = 0; x < n; x++)
+                for (int v = (y0 + stride - 1) / stride; v * stride < y1; v++)
+                    for (int u = 0; u < m; u++)
                     {
-                        int i = y * n + x;
+                        int i = v * m + u, x = u * stride, y = v * stride;
                         for (int c = 0; c < 3; c++)
                         {
                             float s = 0, wsum = 0;
@@ -435,6 +435,9 @@ namespace Stabby.World
             for (int l = 0; l < levels.Count; l++) FlagGround(levels[l], n >> l, w.Config.CellMeters * (1 << l), table, shoreKinds);
             return levels.ToArray();
         }
+
+        public static LevelAtlas GroundTiles(GeneratedWorld w, FeatureEdit[] edits, int mips) =>
+            new LevelAtlas(w.Config.Size, w.Config.CellMeters, Array.ConvertAll(GroundIds(w, edits, mips), l => (Func<int, byte>)(i => l[i])));
 
         public static byte GroundKind(byte code) => (code & MaxGround - 1) == MaxGround - 1 ? NoGround : (byte)(code & MaxGround - 1);
 

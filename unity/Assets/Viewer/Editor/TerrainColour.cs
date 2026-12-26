@@ -47,7 +47,7 @@ namespace Stabby.Viewer.Editor
         public static readonly Mode[] Modes =
         {
             new Mode { Id = 0, Name = "Off", Group = "Colour", Source = "debug keyword off, zero cost" },
-            new Mode { Id = 1, Name = "Biome id", Group = "Colour", Source = "_StabbyBiome palette slot, legend colours" },
+            new Mode { Id = 1, Name = "Biome id", Group = "Colour", Source = "_StabbyBiomeAtlas palette slot, legend colours" },
             new Mode { Id = 2, Name = "Coat weights", Group = "Colour", Source = "ground index coat kinds: grass green, soil brown, sand yellow, snow white" },
             new Mode { Id = 3, Name = "Base coat (palette)", Group = "Colour", Source = "_StabbyBiomeColors[slot], coat border lattice blend (TmBiomeRgb)" },
             new Mode { Id = 5, Name = "Tone weight", Group = "Colour", Source = "TmTone alpha: mottle x noise (materials.json tones)" },

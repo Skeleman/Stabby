@@ -688,10 +688,8 @@ float TmChroma(float3 c)
 float4 TmTone(float2 wa, float2 uv, float fp)
 {
     float2 f;
-    int4 xs, zs;
-    TmFieldTexels(uv, f, xs, zs);
-    float4 t0 = _StabbyTones[TmBiomeCode(int2(xs.x, zs.x))], t1 = _StabbyTones[TmBiomeCode(int2(xs.y, zs.y))];
-    float4 t2 = _StabbyTones[TmBiomeCode(int2(xs.z, zs.z))], t3 = _StabbyTones[TmBiomeCode(int2(xs.w, zs.w))];
+    uint4 codes = (uint4)TmFieldTexels(uv, f);
+    float4 t0 = _StabbyTones[codes.x], t1 = _StabbyTones[codes.y], t2 = _StabbyTones[codes.z], t3 = _StabbyTones[codes.w];
     float3 kb = float3(1, 256, 65536) * 255;
     float4 w = TmBorderWeights(f, round(float4(dot(t0.rgb, kb), dot(t1.rgb, kb), dot(t2.rgb, kb), dot(t3.rgb, kb))));
     float4 tn = w.x * t0 + w.y * t1 + w.z * t2 + w.w * t3;

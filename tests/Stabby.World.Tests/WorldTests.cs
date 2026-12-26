@@ -553,6 +553,13 @@ public class WorldTests
         tiles.Fill((at, i) => held[at] = SurfaceDetail.CanopyTile(forest, i));
         var ids = SurfaceDetail.GroundIds(w, null, 3);
         Assert.Equal(new[] { n * n, n * n / 4, n * n / 16, n * n / 64 }, ids.Select(l => l.Length));
+        LevelAtlas packed = SurfaceDetail.GroundTiles(w, null, 3), borders = BiomeBorder.Codes(w);
+        for (int l = 0, m = n; l < ids.Length; l++, m /= 2)
+            for (int i = 0; i < m * m; i++) Assert.Equal(ids[l][i], packed.CodeAt(l, i % m, i / m));
+        for (int i = 0; i < n * n; i++) Assert.Equal(BiomeBorder.CellCode(w, i), borders.CodeAt(0, i % n, i / n));
+        var coarse = SurfaceDetail.ForestWeights(w, Objects, Biomes, 2);
+        Assert.Equal(forest.Length, 4 * coarse.Length);
+        for (int i = 0; i < coarse.Length; i++) Assert.Equal(forest[(i / 4 / (n / 2) * 2 * n + i / 4 % (n / 2) * 2) * 4 + i % 4], coarse[i]);
         for (int i = 0; i < forest.Length / 4; i++)
         {
             int x = i % n, y = i / n;

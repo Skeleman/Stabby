@@ -104,4 +104,49 @@ namespace Stabby.World
                 for (int i = 0; i <= Tile; i++) put(at + j * Side + i, from == null ? Cell(q, i, j) : f + j * from.Side + i);
         });
     }
+
+    public sealed class LevelAtlas
+    {
+        public readonly TileAtlas[] Levels;
+        public readonly (int x, int y)[] At;
+        public readonly int Across, Width, Height;
+        public readonly float[] Table;
+        public readonly byte[] Atlas;
+
+        public LevelAtlas(int n, float cellM, params Func<int, byte>[] codes)
+        {
+            Levels = new TileAtlas[codes.Length];
+            At = new (int, int)[codes.Length];
+            for (int l = 0, x = 0; l < codes.Length; l++)
+            {
+                var code = codes[l];
+                var t = Levels[l] = new TileAtlas(n >> l, cellM * (1 << l), i => -code(i));
+                if (l > 0)
+                {
+                    At[l] = (x, Levels[0].Side);
+                    x += t.Side;
+                }
+                Across = Math.Max(Across, t.Across);
+                Width = Math.Max(Width, At[l].x + t.Side);
+                Height = Math.Max(Height, At[l].y + t.Side);
+            }
+            Table = new float[Across * Across * codes.Length];
+            Atlas = new byte[Width * Height];
+            for (int l = 0; l < codes.Length; l++)
+            {
+                var (t, code, at) = (Levels[l], codes[l], At[l]);
+                for (int y = 0; y < t.Across; y++) Array.Copy(t.Table, y * t.Across, Table, (l * Across + y) * Across, t.Across);
+                t.Fill((to, i) => Atlas[(at.y + to / t.Side) * Width + at.x + to % t.Side] = code(i));
+            }
+        }
+
+        public byte CodeAt(int level, int x, int y)
+        {
+            var t = Levels[level];
+            float k = Table[(level * Across + y / t.Tile) * Across + x / t.Tile];
+            if (k < 0.5f) return (byte)-k;
+            int s = (int)k - 1;
+            return Atlas[(At[level].y + s / t.Per * (t.Tile + 1) + y % t.Tile) * Width + At[level].x + s % t.Per * (t.Tile + 1) + x % t.Tile];
+        }
+    }
 }

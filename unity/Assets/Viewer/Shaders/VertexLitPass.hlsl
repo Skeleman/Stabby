@@ -171,7 +171,7 @@ half4 frag(Varyings i) : SV_Target
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone);
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
 #if defined(STABBY_TERRAIN_DEBUG)
-    [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot((int2)floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
+    [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot(floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
     [branch] if (tmMode == 60) tmDbg = tmRough;
     [branch] if (tmMode == 61) tmDbg = ao;
     [branch] if (tmMode > 0 && tmMode != 13 && tmMode != 62) return half4(tmDbg, 1);

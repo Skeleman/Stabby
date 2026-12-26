@@ -61,10 +61,10 @@ namespace Stabby.Game
             BladesId = Shader.PropertyToID("_Blades"), PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_Eye"),
             GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), LayoutId = Shader.PropertyToID("_Layout"), SpanId = Shader.PropertyToID("_GrassSpan"), NearId = Shader.PropertyToID("_GrassNear");
 
-        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiome"), Shader.PropertyToID("_StabbyForest"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
-        static readonly int[] VectorIds = { Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV"), Shader.PropertyToID("_StabbyShoreKinds") };
+        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiomeTable"), Shader.PropertyToID("_StabbyBiomeAtlas"), Shader.PropertyToID("_StabbyGroundTable"), Shader.PropertyToID("_StabbyGroundAtlas"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
+        static readonly int[] VectorIds = { Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyBiomeUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV"), Shader.PropertyToID("_StabbyShoreKinds") };
         static readonly int ContactId = Shader.PropertyToID("_StabbyContact"), ContactUVId = Shader.PropertyToID("_StabbyContactUV");
-        static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), TonesId = Shader.PropertyToID("_StabbyTones"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar");
+        static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), TonesId = Shader.PropertyToID("_StabbyTones"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar"), GroundLvId = Shader.PropertyToID("_StabbyGroundLv");
         static readonly int[] GroundIds = { Shader.PropertyToID("_StabbyGroundC"), Shader.PropertyToID("_StabbyGroundP"), Shader.PropertyToID("_StabbyGroundR"), Shader.PropertyToID("_StabbyGroundF") };
 
         public static bool Paused, Rescatter;
@@ -86,7 +86,7 @@ namespace Stabby.Game
         readonly Dictionary<Mesh, MeshBuffers> cache = new Dictionary<Mesh, MeshBuffers>();
         readonly List<Mesh> near = new List<Mesh>(), stale = new List<Mesh>();
         readonly Plane[] planes = new Plane[6];
-        readonly Vector4[] planeVecs = new Vector4[6], coatA = new Vector4[4], coatB = new Vector4[4], biomeColors = new Vector4[Stabby.Viewer.TerrainLook.PaletteMax], tones = new Vector4[Stabby.World.BiomeBorder.CellCodes];
+        readonly Vector4[] planeVecs = new Vector4[6], coatA = new Vector4[4], coatB = new Vector4[4], groundLevels = new Vector4[Stabby.Viewer.TerrainLook.GroundMips + 2], biomeColors = new Vector4[Stabby.Viewer.TerrainLook.PaletteMax], tones = new Vector4[Stabby.World.BiomeBorder.CellCodes];
         readonly Vector4[][] ground = { new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround] };
         readonly List<Vector4> arrayTmp = new List<Vector4>(4);
         readonly uint[] reset = new uint[16], readback = new uint[16];
@@ -190,6 +190,8 @@ namespace Stabby.Game
             cmd.SetComputeVectorArrayParam(scatter, BiomeColorsId, biomeColors);
             CopyArray(TonesId, tones);
             cmd.SetComputeVectorArrayParam(scatter, TonesId, tones);
+            CopyArray(GroundLvId, groundLevels);
+            cmd.SetComputeVectorArrayParam(scatter, GroundLvId, groundLevels);
             for (int g = 0; g < GroundIds.Length; g++)
             {
                 CopyArray(GroundIds[g], ground[g]);

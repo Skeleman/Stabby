@@ -133,7 +133,8 @@ public class BiomeBorderTests
         Assert.Contains("2 * offset * " + BiomeBorder.WarpCells.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture) + " *", hlsl);
         Assert.Contains($"float cd = {SurfaceDetail.GroundWarpM:0} * cu.x;", hlsl);
         Assert.Contains($"any(v & {SurfaceDetail.GroundWarpFlag}), any(v & {SurfaceDetail.ShoreMixFlag})", hlsl);
-        Assert.Contains($"c < {4 * SurfaceDetail.ShoreMixCells * SurfaceDetail.ShoreMixCells}; c++", hlsl);
+        Assert.Contains($"c < {SurfaceDetail.ShoreMixCells * SurfaceDetail.ShoreMixCells}; c++", hlsl);
+        Assert.Contains($"b + 2 * int2(c % {SurfaceDetail.ShoreMixCells}, c / {SurfaceDetail.ShoreMixCells}) - {SurfaceDetail.ShoreMixCells - 1}", hlsl);
         Assert.Contains($"max({SurfaceDetail.ShoreMixCells}.0 / (1 << sh), 1)", hlsl);
     }
 
