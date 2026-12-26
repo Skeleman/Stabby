@@ -93,7 +93,11 @@ namespace Stabby.World
                     bool needS = t == Detail.LightShadowed && b.Shadow <= 0f;
                     bool needR = t <= Detail.LightUnshadowed && b.Real <= 0f;
                     bool needG = t == Detail.LightGlow && b.Glow <= 0f;
-                    if ((needS && freeS <= 0) || (needR && freeR <= 0) || (needG && freeG <= 0))
+                    if (needG && b.Target < Detail.LightGlow)
+                    {
+                        b.Tier = Detail.LightEmissive;
+                    }
+                    else if ((needS && freeS <= 0) || (needR && freeR <= 0) || (needG && freeG <= 0))
                     {
                         b.Tier = (byte)(t + 1 == Detail.LightEmissive ? Detail.LightEmissive : Pending + t + 1);
                     }
