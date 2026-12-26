@@ -182,7 +182,7 @@ namespace Stabby.Game.Editor
                             seen++;
                             if (col.Top - col.Bottom >= 3f) tall++;
                             float gh = ground.HeightAt(col.X, col.Z);
-                            if (Obstacles.IsDead(col) || col.Top - col.Bottom < 3f || col.R < 0.6f || col.Bottom > 3f + gh || gh < 0.5f || col.R <= rockR) continue;
+                            if (Obstacles.IsDead(col) || col.Top - col.Bottom < 3f || col.IsBox || col.R < 0.6f || col.Bottom > 3f + gh || gh < 0.5f || col.R <= rockR) continue;
                             rock = new float2(col.X, col.Z);
                             rockR = col.R;
                             found = true;

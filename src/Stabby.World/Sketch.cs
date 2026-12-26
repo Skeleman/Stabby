@@ -88,7 +88,7 @@ namespace Stabby.World
         public List<CaveSketch> Caves = new List<CaveSketch>();
 
         public bool[] Land;
-        public float[] Uplift, Structure;
+        public float[] Uplift, Structure, LandShare;
         public const float StructureCellM = 360f, StructureBlurM = 1500f;
         public bool[] Landmark;
         public float[] Valley, Coast;
@@ -295,34 +295,34 @@ namespace Stabby.World
             var owner = new int[n * n];
             var plates = c.PlateUplift ? Plates.Generate(c) : null;
             uint spurs = Rng.Stream(c.Seed, "plate-coast").NextU32();
+            float Line(float x, float y, out int best)
+            {
+                float wx = x + n * Warp * Noise.Fbm(seed ^ 0x51u, x * 3f / n, y * 3f / n, 3);
+                float wy = y + n * Warp * Noise.Fbm(seed ^ 0xA7u, x * 3f / n, y * 3f / n, 3);
+                float core = float.MinValue;
+                best = -1;
+                for (int k = 0; k < Landmasses.Count; k++)
+                {
+                    float v = Landmasses[k].Core(wx, wy);
+                    if (v > core) { core = v; best = k; }
+                }
+                foreach (var m in Islets)
+                {
+                    float v = m.Core(x, y);
+                    if (v > core) { core = v; best = -1; }
+                }
+                float box = Math.Min(Math.Min(x, y), Math.Min(n - 1 - x, n - 1 - y)) / (float)n;
+                float val = core + 0.45f * Noise.Fbm(seed, wx * 6f / n, wy * 6f / n, 6) + 0.15f * Noise.Fbm(seed ^ 0x77u, wx * 18f / n, wy * 18f / n, 4) - 2f * (1 - Grid.Smoothstep(0f, 0.06f, box));
+                if (plates != null && val <= 0 && val + 2.1f * c.PlateCoastLand > 0)
+                {
+                    plates.Sample((x + 0.5f) / n, (y + 0.5f) / n, out _, out float squeeze, out _);
+                    val += c.PlateCoastLand * Grid.Smoothstep(0.2f, 0.75f, squeeze) * Math.Max(0, 0.6f + 1.5f * Noise.Fbm(spurs, x * 14f / n, y * 14f / n, 3));
+                }
+                return val;
+            }
             Workers.For(3, n - 3, y =>
             {
-                for (int x = 3; x < n - 3; x++)
-                {
-                    float wx = x + n * Warp * Noise.Fbm(seed ^ 0x51u, x * 3f / n, y * 3f / n, 3);
-                    float wy = y + n * Warp * Noise.Fbm(seed ^ 0xA7u, x * 3f / n, y * 3f / n, 3);
-                    float core = float.MinValue;
-                    int best = -1;
-                    for (int k = 0; k < Landmasses.Count; k++)
-                    {
-                        float v = Landmasses[k].Core(wx, wy);
-                        if (v > core) { core = v; best = k; }
-                    }
-                    foreach (var m in Islets)
-                    {
-                        float v = m.Core(x, y);
-                        if (v > core) { core = v; best = -1; }
-                    }
-                    float box = Math.Min(Math.Min(x, y), Math.Min(n - 1 - x, n - 1 - y)) / (float)n;
-                    float val = core + 0.45f * Noise.Fbm(seed, wx * 6f / n, wy * 6f / n, 6) + 0.15f * Noise.Fbm(seed ^ 0x77u, wx * 18f / n, wy * 18f / n, 4) - 2f * (1 - Grid.Smoothstep(0f, 0.06f, box));
-                    if (plates != null && val <= 0 && val + 2.1f * c.PlateCoastLand > 0)
-                    {
-                        plates.Sample((x + 0.5f) / n, (y + 0.5f) / n, out _, out float squeeze, out _);
-                        val += c.PlateCoastLand * Grid.Smoothstep(0.2f, 0.75f, squeeze) * Math.Max(0, 0.6f + 1.5f * Noise.Fbm(spurs, x * 14f / n, y * 14f / n, 3));
-                    }
-                    land[y * n + x] = val > 0;
-                    owner[y * n + x] = best;
-                }
+                for (int x = 3; x < n - 3; x++) land[y * n + x] = Line(x, y, out owner[y * n + x]) > 0;
             });
 
             float channel = c.ChannelFraction * n;
@@ -334,6 +334,21 @@ namespace Stabby.World
                 for (int i = 0; i < n * n; i++)
                     if (land[i] && owner[i] == k && d[i] < channel) land[i] = false;
             }
+            var share = new float[n * n];
+            Array.Fill(share, 1f);
+            Workers.For(3, n - 3, y =>
+            {
+                for (int x = 3; x < n - 3; x++)
+                {
+                    int i = y * n + x, dry = 0;
+                    if (!land[i] || land[i - 1] && land[i + 1] && land[i - n] && land[i + n] && land[i - n - 1] && land[i - n + 1] && land[i + n - 1] && land[i + n + 1]) continue;
+                    for (int b = 0; b < 4; b++)
+                        for (int a = 0; a < 4; a++)
+                            if (Line(x - 0.375f + 0.25f * a, y - 0.375f + 0.25f * b, out _) > 0) dry++;
+                    share[i] = dry / 16f;
+                }
+            });
+            LandShare = share;
             return land;
         }
 

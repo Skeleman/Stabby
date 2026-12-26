@@ -8,6 +8,7 @@ using Counts = Dictionary<(ulong seed, string kind, int chunk, string name), lon
 public static class WorkReport
 {
     public const double JumpShare = 0.25;
+    const int Whole = -1;
     const string PerPoint = "edit-checks-per-point", PerThousand = "-per-1000-chunks";
 
     public static void Print(IEnumerable<KeyValuePair<string, int>> tallies, ulong[] swept, int size, string baselinePath, string outPath, string outSets)
@@ -55,7 +56,7 @@ public static class WorkReport
     {
         var raw = new Counts();
         foreach (var kv in tallies)
-            if (kv.Key.Split(' ') is ["work", var seed, var kind, var chunk, var name] && int.TryParse(chunk, out int at)) raw[(ulong.Parse(seed, CultureInfo.InvariantCulture), kind, at, name)] = kv.Value;
+            if (kv.Key.Split(' ') is ["work", var seed, var kind, var chunk, var name] && (chunk == WorldChecks.WorkWhole ? Whole : int.TryParse(chunk, out int n) ? n : (int?)null) is int at) raw[(ulong.Parse(seed, CultureInfo.InvariantCulture), kind, at, name)] = kv.Value;
         return raw;
     }
 
@@ -64,14 +65,20 @@ public static class WorkReport
         var now = new Dictionary<(string kind, string metric), double>();
         foreach (var kind in WorldChecks.WorkKinds)
         {
-            var mine = raw.Where(c => c.Key.kind == kind && c.Key.name == Fallbacks.Names[Fallbacks.MeshPoints] && seeds.Contains(c.Key.seed)).Select(c => (c.Key.seed, c.Key.chunk)).ToArray();
+            var mine = raw.Where(c => c.Key.kind == kind && c.Key.chunk != Whole && c.Key.name == Fallbacks.Names[Fallbacks.MeshPoints] && seeds.Contains(c.Key.seed)).Select(c => (c.Key.seed, c.Key.chunk)).ToArray();
             if (mine.Length == 0) { if (print) Console.WriteLine($"  work {kind,-5}: no chunk"); continue; }
             long Get((ulong seed, int chunk) c, int k) => raw.GetValueOrDefault((c.seed, kind, c.chunk, Fallbacks.Names[k]));
-            now[(kind, PerPoint)] = Median(mine.Select(c => Get(c, Fallbacks.MeshPoints) == 0 ? 0 : (double)Get(c, Fallbacks.EditChecks) / Get(c, Fallbacks.MeshPoints)));
+            double chunks = 0, sum = 0;
+            foreach (ulong seed in mine.Select(c => c.seed).Distinct())
+            {
+                long n = raw.GetValueOrDefault((seed, kind, Whole, "chunks"));
+                chunks += n;
+                sum += n * (double)Get((seed, Whole), Fallbacks.EditChecks) / Math.Max(1, Get((seed, Whole), Fallbacks.MeshPoints));
+            }
+            now[(kind, PerPoint)] = chunks == 0 ? 0 : sum / chunks;
             for (int k = 0; k < Fallbacks.MeshFallbackKinds; k++) now[(kind, Fallbacks.Names[k] + PerThousand)] = Median(mine.Select(c => 1000.0 * Get(c, k)));
             if (!print) continue;
-            long points = mine.Sum(c => Get(c, Fallbacks.MeshPoints)), checks = mine.Sum(c => Get(c, Fallbacks.EditChecks));
-            Console.WriteLine($"  work {kind,-5}: {mine.Length} chunks, {points} mesh points, {checks} edit checks, median {now[(kind, PerPoint)]:F3} per point, " + string.Join(", ", Enumerable.Range(0, Fallbacks.MeshFallbackKinds).Select(k => $"{Fallbacks.Names[k]} {mine.Sum(c => Get(c, k))}")));
+            Console.WriteLine($"  work {kind,-5}: {mine.Length} of {chunks} chunks, {now[(kind, PerPoint)]:F3} edit checks per point over all, " + string.Join(", ", Enumerable.Range(0, Fallbacks.MeshFallbackKinds).Select(k => $"{Fallbacks.Names[k]} {mine.Sum(c => Get(c, k))}")));
         }
         return now;
     }

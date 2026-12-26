@@ -818,6 +818,61 @@ public class ObjectTests
             Assert.True(y == 0 && wall >= reach * reach - 1e-3f, $"heading {ux},{uz}: walked into the wall at {x:F2},{y:F2},{z:F2}");
             Assert.True(ux == 1 || (x - 5) * (x - 5) + z * z > 4, $"heading {ux},{uz}: held under the part at {x:F2},{y:F2},{z:F2}");
         }
+
+        const float long_ = 1f, wide = 0.5f, c30 = 0.8660254f, s30 = 0.5f;
+        ColumnRegions Box(float bottom, float top) => ColumnRegions.Whole(new List<ObjectColumn> { new ObjectColumn { X = 5, Z = 0, R = ObjectColumn.Box(long_, wide, c30, s30), Bottom = bottom, Top = top } });
+        (float Along, float Across) In(float px, float pz) => ((px - 5) * c30 + pz * s30, pz * c30 - (px - 5) * s30);
+        float Off(float px, float pz)
+        {
+            var (a, b) = In(px, pz);
+            float ox = Math.Max(0, Math.Abs(a) - long_), oz = Math.Max(0, Math.Abs(b) - wide);
+            return MathF.Sqrt(ox * ox + oz * oz);
+        }
+        cols = Box(0, 2.5f);
+        for (int turn = 0; turn < 16; turn++)
+            foreach (float off in new[] { -0.9f, -0.4f, 0.07f, 0.5f, 0.95f })
+            {
+                float ux = MathF.Cos(turn * MathF.PI / 8), uz = MathF.Sin(turn * MathF.PI / 8);
+                x = 5 - 3 * ux - off * uz; y = 0; z = -3 * uz + off * ux;
+                for (int k = 0; k < 60; k++)
+                {
+                    Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.12f * ux, 0.12f * uz, 1);
+                    Assert.True(Off(x, z) >= Walk.Radius - 0.005f && y == 0, $"turn {turn} offset {off}: inside the box at {x:F2},{y:F2},{z:F2}");
+                }
+            }
+        float side = wide + Walk.Radius + 0.01f;
+        x = 5 - 2 * c30 - side * s30; y = 0; z = -2 * s30 + side * c30;
+        for (int k = 0; k < 40; k++) Assert.True(Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.1f * c30, 0.1f * s30, 1));
+        Assert.Equal(2f, In(x, z).Along, 2);
+        x = 5 - 2 * c30 - side * s30; z = -2 * s30 + side * c30;
+        for (int k = 0; k < 60; k++) Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.1f * (c30 + 0.3f * s30), 0.1f * (s30 - 0.3f * c30), 1);
+        Assert.True(In(x, z).Along > 2, $"held at the long side at {x:F2},{z:F2}");
+        foreach (float under in new[] { Walk.Height - 0.05f, Walk.Height + 0.05f })
+        {
+            cols = Box(under, under + 1);
+            x = 3; y = 0; z = 0;
+            for (int k = 0; k < 40; k++) Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.1f, 0, 1);
+            Assert.True(y == 0 && (under < Walk.Height ? Off(x, z) >= Walk.Radius - 0.005f : x > 6.5f && z == 0), $"a box {under:F2} m up: walked to {x:F2},{y:F2},{z:F2}");
+            Assert.Equal(under, Walk.Overhead(cols, 5 + 0.95f * c30 - 0.45f * s30, 0, 0.95f * s30 + 0.45f * c30));
+        }
+        cols = Box(0, 0.5f);
+        x = 3; y = 0; z = 0;
+        for (int k = 0; k < 20; k++) Walk.Step(flat, none, cols, 1, ref x, ref y, ref z, 0.1f, 0, 1);
+        Assert.Equal(0.5f, y, 3);
+        foreach (var (a, b) in new[] { (0.95f, 0.45f), (-0.95f, 0.45f), (0.95f, -0.45f), (0f, 0f) })
+            Assert.Equal(0.5f, Obstacles.Top(cols, 5 + a * c30 - b * s30, a * s30 + b * c30, 0.01f, -1, 1));
+        foreach (var (a, b) in new[] { (1.05f, 0f), (0f, 0.55f), (-1.05f, 0f), (0f, -0.55f) })
+            Assert.Equal(float.NegativeInfinity, Obstacles.Top(cols, 5 + a * c30 - b * s30, a * s30 + b * c30, 0.01f, -1, 1));
+        for (int turn = 0; turn < 64; turn++)
+        {
+            float c = MathF.Cos(turn * MathF.PI / 32), s = MathF.Sin(turn * MathF.PI / 32);
+            var box = new ObjectColumn { R = ObjectColumn.Box(4, 1.5f, c, s) };
+            Assert.True(box.IsBox);
+            Assert.Equal(MathF.Sqrt(16 + 2.25f), box.Reach, 3);
+            foreach (var (a, b) in new[] { (4f, 0f), (-4f, 0f), (0f, 1.5f), (0f, -1.5f), (4f, 1.5f), (-4f, 1.5f) })
+                foreach (float at in new[] { 0.99f, 1.01f })
+                    Assert.True(box.Touches(at * (a * c - b * s), at * (a * s + b * c), 0.005f) == at < 1, $"turn {turn}: {at} of the way to {a},{b}");
+        }
     }
 
     struct FlatGround : IGroundHeight
@@ -829,7 +884,7 @@ public class ObjectTests
     public void TorsAndHoodoosStandAsSolidAdds()
     {
         int tors = 0, hoodoos = 0;
-        foreach (var e in Mini.Isle.At(1).Edits)
+        foreach (var e in Mini.Isle.With("a tor and a hoodoo", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor) && p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo)).Edits)
         {
             if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
             if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
@@ -840,7 +895,7 @@ public class ObjectTests
     [Fact]
     public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
     {
-        var p = Mini.Isle.At(1);
+        var p = Mini.Isle.With("a tor", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor));
         float cm = p.W.Config.CellMeters;
         Assert.Contains(p.Edits, x => x.Shape == FeatureEdit.Tor);
         var e = new List<string>();
@@ -993,6 +1048,13 @@ public class ObjectTests
         deep.Ay = deep.By = -1e3f;
         ObjectField.BoulderOutline(deep, box.Detail, box.W.Config.CellMeters, own);
         Assert.Empty(own);
+        var steep = Sandbox.Slope(52f);
+        float cm = steep.W.Config.CellMeters, x = 0.5f * steep.Span, z = 0.5f * steep.Span, ground = ObjectField.GroundAt(steep.Detail, cm, x, z);
+        foreach (float r in new[] { 2f, 3f, 4f })
+        {
+            float y = ground - 0.9f * r;
+            Assert.Null(WorldChecks.BoulderStampFault(steep.Detail, cm, new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Boulder, R = r, N = ObjectField.BoulderRelief * r, Ax = x, Ay = y, Az = z, Bx = x, By = y, Bz = z }));
+        }
     }
 
     static bool Sparse(string biome) => biome is "desert" or "wetland" or "mangrove";
@@ -1093,7 +1155,7 @@ public class ObjectTests
             long rebuilt = Fallbacks.Measure(() => held = MeshBake.Held(bake, parts, int.MaxValue))[Fallbacks.MeshRebuilt];
             return (held, rebuilt);
         }
-        var few = new ObjectLibrary { Objects = Objects.Objects.Where(o => o.Id is "small-rock" or "fallen-slab" or "wildflowers-yellow" or "market-stall" or "great-mushroom").ToList() };
+        var few = new ObjectLibrary { Objects = Objects.Objects.Where(o => o.Id is "small-rock" or "fallen-slab" or "wildflowers-yellow" or "market-stall" or "crate" or "great-mushroom").ToList() };
         void SameShapes(MeshBake? file, long missing)
         {
             var got = new PartShapes();
