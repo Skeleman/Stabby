@@ -1804,7 +1804,7 @@ namespace Stabby.World
             var vaults = field.DungeonEdits();
             Fallbacks.Leave("built/dungeon edits", vaults.Length);
             discoveries = field.Discoveries();
-            roads = field.Roads();
+            roads = field.DrawnRoads();
             Fallbacks.Enter("built/tunnel edits");
             var tunnels = field.TunnelEdits(out var bores);
             Fallbacks.Leave("built/tunnel edits", tunnels.Length);

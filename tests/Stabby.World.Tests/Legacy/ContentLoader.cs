@@ -665,6 +665,8 @@ public static class ContentLoader
         public float[] GapM { get; set; } = Array.Empty<float>();
         public float[] SetbackM { get; set; } = Array.Empty<float>();
         public float Fill { get; set; }
+        public float Yard { get; set; }
+        public float Garden { get; set; }
     }
 
     sealed class TownWallEntry
@@ -1018,7 +1020,7 @@ public static class ContentLoader
             if (t.Plots is { } pl)
             {
                 town.SetbackM = pl.SetbackM; town.YardM = pl.YardM; town.GapM = pl.GapM; town.SlotM = pl.SlotM; town.JitterM = pl.JitterM;
-                foreach (var f in pl.Fronts) town.Fronts.Add(new TownFront { GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill });
+                foreach (var f in pl.Fronts) town.Fronts.Add(new TownFront { GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill, Yard = f.Yard, Garden = f.Garden });
             }
             else errors.Add("town " + town.Id + ": needs plots");
             if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.WallOutM = wl.OutM; }

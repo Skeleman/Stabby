@@ -275,7 +275,7 @@ namespace Stabby.World
 
     public struct TownFront
     {
-        public float GapLoM, GapHiM, SetbackLoM, SetbackHiM, Fill;
+        public float GapLoM, GapHiM, SetbackLoM, SetbackHiM, Fill, Yard, Garden;
     }
 
     public sealed class TownDef

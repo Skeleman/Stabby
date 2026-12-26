@@ -710,10 +710,10 @@ namespace Stabby.Content
                     foreach (var f in plots.Objects("fronts"))
                     {
                         float[] gap = f.Floats("gapM", null), setback = f.Floats("setbackM", null);
-                        float fill = f.Float("fill", 0);
-                        if (gap == null || gap.Length != 2 || setback == null || setback.Length != 2 || !(gap[0] >= 0) || !(gap[1] >= gap[0]) || !(setback[0] >= 0) || !(setback[1] >= setback[0]) || !(fill > 0) || fill > 1)
-                            errors.Add("town " + town.Id + ": a front needs a rising gapM pair, a rising setbackM pair and a fill in 0..1");
-                        else town.Fronts.Add(new TownFront { GapLoM = gap[0], GapHiM = gap[1], SetbackLoM = setback[0], SetbackHiM = setback[1], Fill = fill });
+                        float fill = f.Float("fill", 0), yard = f.Float("yard", 0), garden = f.Float("garden", 0);
+                        if (gap == null || gap.Length != 2 || setback == null || setback.Length != 2 || !(gap[0] >= 0) || !(gap[1] >= gap[0]) || !(setback[0] >= 0) || !(setback[1] >= setback[0]) || !(fill > 0) || fill > 1 || !(yard >= 0) || yard > 1 || !(garden >= 0) || garden > 1)
+                            errors.Add("town " + town.Id + ": a front needs a rising gapM pair, a rising setbackM pair and fill, yard and garden in 0..1");
+                        else town.Fronts.Add(new TownFront { GapLoM = gap[0], GapHiM = gap[1], SetbackLoM = setback[0], SetbackHiM = setback[1], Fill = fill, Yard = yard, Garden = garden });
                         f.End();
                     }
                     if (town.Fronts.Count == 0) errors.Add("town " + town.Id + ": needs fronts, one row per quarter from the centre out");
