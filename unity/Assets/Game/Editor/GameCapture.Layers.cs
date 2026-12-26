@@ -293,7 +293,7 @@ namespace Stabby.Game.Editor
             for (int k = 0; k < eb.Edits.Length; k++)
             {
                 var e = eb.Edits[k];
-                if (e.Kind != FeatureEdit.Carve && e.Shape != FeatureEdit.Overhang && e.Shape != FeatureEdit.Arch && e.Shape != FeatureEdit.Bridge) continue;
+                if (e.Kind != FeatureEdit.Carve && e.Shape != FeatureEdit.Overhang && e.Shape != FeatureEdit.Bridge) continue;
                 int x0 = Mathf.Max(0, (int)((e.MinX - 4) / cm)), x1 = Mathf.Min(n - 1, (int)((e.MaxX + 4) / cm)), z0 = Mathf.Max(0, (int)((e.MinZ - 4) / cm)), z1 = Mathf.Min(n - 1, (int)((e.MaxZ + 4) / cm));
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++) edited[z * n + x] = true;

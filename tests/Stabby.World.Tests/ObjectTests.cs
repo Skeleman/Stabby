@@ -881,67 +881,6 @@ public class ObjectTests
     }
 
     [Fact]
-    public void TorsAndHoodoosStandAsSolidAdds()
-    {
-        int tors = 0, hoodoos = 0;
-        foreach (var e in Mini.Isle.With("a tor and a hoodoo", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor) && p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo)).Edits)
-        {
-            if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
-            if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
-        }
-        Assert.True(tors > 0 && hoodoos > 0, $"{tors} tor edits, {hoodoos} hoodoo edits");
-    }
-
-    [Fact]
-    public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
-    {
-        var p = Mini.Isle.With("a tor", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor));
-        float cm = p.W.Config.CellMeters;
-        Assert.Contains(p.Edits, x => x.Shape == FeatureEdit.Tor);
-        var e = new List<string>();
-        WorldChecks.CheckLandforms(p.W, p.Detail, p.Edits, e);
-        Assert.True(e.Count == 0, string.Join("; ", e));
-        int n = p.W.Config.Size, steep = -1;
-        float most = 0f;
-        for (int y = 2; y < n - 2; y++)
-            for (int x = 2; x < n - 2; x++)
-            {
-                float d = Math.Abs(p.Detail.HeightAt(x + 1, y) - p.Detail.HeightAt(x - 1, y));
-                if (d > most) { most = d; steep = y * n + x; }
-            }
-        float cx = steep % n, cz = steep / n, ground = p.Detail.HeightAt(cx, cz), half = 0.5f * cm;
-        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2f, W = 6f, H = 2f, Ax = (cx - 0.5f) * cm, Az = cz * cm, Bx = (cx + 0.5f) * cm, Bz = cz * cm, Ay = ground + 3.9f, By = ground + 3.9f };
-        Assert.True(WorldChecks.TorOverhangs(p.Detail, slab, cm, out var why), $"a slab across a {most:F0} m step over {2 * cm:F0} m stays legal");
-        Assert.False(string.IsNullOrEmpty(why));
-    }
-
-    [Fact]
-    [Trait("Tier", "T3")]
-    public void ButtesStandAsFlatToppedSolidOnDryAridGround()
-    {
-        var at = Mini.Vents.With("a butte", p => p.Edits.Any(e => e.Shape == FeatureEdit.Butte));
-        var (w, edits) = (at.W, at.Edits);
-        int n = w.Config.Size, buttes = 0;
-        float cm = w.Config.CellMeters;
-        foreach (var e in edits)
-        {
-            if (e.Shape != FeatureEdit.Butte) continue;
-            buttes++;
-            Assert.Equal(FeatureEdit.Add, e.Kind);
-            int i = (int)(e.Az / cm) * n + (int)(e.Ax / cm);
-            Assert.True(Stabby.World.Biomes.Has(Stabby.World.Biomes.Def(w, w.Biome[i]), Stabby.World.Biomes.Mesa), w.BiomeIds[w.Biome[i]]);
-            Assert.False(w.Sea[i] || w.Water.River(i) || w.Water.Lake(i) >= 0);
-            float rise = e.By - e.Ay;
-            Assert.InRange(rise, Landforms.ButteMinRise, Landforms.ButteMaxRise);
-            Assert.True(e.Reach(e.Ax, 0.5f * (e.Ay + e.By), e.Az, out var mid) && mid < e.R, "butte core is solid");
-            Assert.False(e.Reach(e.Ax, e.By + FeatureEdit.ButteCapM + 1f, e.Az, out var top) && top < e.R, "butte cap stays below its top");
-            float rim = Landforms.ButteWall(e.D) + 1f;
-            Assert.False(e.Reach(e.Ax + rim, e.Ay + 0.9f * rise, e.Az, out var side) && side < e.R, "butte walls stand steep above the talus");
-        }
-        Assert.True(buttes > 0, "no butte");
-    }
-
-    [Fact]
     public void SeaStacksStandInSeaAcrossSeaLevelWithAnOpenArch()
     {
         var (w, _, edits, _) = Mini.Isle.With("an arched stack", p => p.Edits.Any(e => e.Shape == FeatureEdit.SeaStack && e.P > 0f));

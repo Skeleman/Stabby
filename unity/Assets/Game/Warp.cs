@@ -137,7 +137,7 @@ namespace Stabby.Game
                 foreach (var e in parts.Edits)
                 {
                     string name = FeatureName(e.Shape);
-                    if (name == null) continue;
+                    if (name == null || Landforms.Of(e.Shape)) continue;
                     long cell = ((long)e.Shape << 40) | ((long)(int)(e.Ax / FeatureMergeM) << 20) | (long)(int)(e.Az / FeatureMergeM);
                     if (seen.Add(cell)) list.Add(new Target { Name = name, X = e.Ax, Z = e.Az, Y = float.NaN, StandoffM = FeatureStandoffM + e.R });
                 }
@@ -170,10 +170,6 @@ namespace Stabby.Game
 
         static string FeatureName(int shape) => shape switch
         {
-            FeatureEdit.Arch => "arch",
-            FeatureEdit.Tor => "tor",
-            FeatureEdit.Hoodoo => "hoodoo",
-            FeatureEdit.Butte => "butte",
             FeatureEdit.SeaStack => "sea stack",
             FeatureEdit.Cenote => "cenote",
             FeatureEdit.SlotCanyon => "slot canyon",

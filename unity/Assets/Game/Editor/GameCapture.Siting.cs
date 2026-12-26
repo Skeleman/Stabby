@@ -18,13 +18,6 @@ namespace Stabby.Game.Editor
                 Shot(cam, dir, "den-cliff");
             }
             else GameStatus.Lines["~den-cliff"] = "no wolf den placed";
-            if (Aim(cam, FeatureEdit.Arch, false, false))
-            {
-                for (var e = Settle(240); e.MoveNext();) yield return null;
-                Shot(cam, null, "warmup");
-                Shot(cam, dir, "arch-channel");
-            }
-            else GameStatus.Lines["~arch-channel"] = "no arch placed";
             if (AimVentCluster(cam))
             {
                 for (var e = Settle(360); e.MoveNext();) yield return null;

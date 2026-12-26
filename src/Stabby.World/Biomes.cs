@@ -34,8 +34,8 @@ namespace Stabby.World
     {
         public const int MaxVariants = 4;
         public const string SandstoneSheet = "sandstone-sheet", GraniteStock = "granite-stock", ShaleBasin = "shale-basin";
-        public const string Mesa = "mesa", SlotCanyon = "slot-canyon", Volcano = "volcano", Oasis = "oasis", Hoodoo = "hoodoo", Tor = "tor", Cenote = "cenote", DuneField = "dune-field", BogPool = "bog-pool";
-        public static readonly string[] TagNames = { SandstoneSheet, GraniteStock, ShaleBasin, Mesa, SlotCanyon, Volcano, Oasis, Hoodoo, Tor, Cenote, DuneField, BogPool };
+        public const string Mesa = "mesa", SlotCanyon = "slot-canyon", Volcano = "volcano", Oasis = "oasis", Cenote = "cenote", DuneField = "dune-field", BogPool = "bog-pool";
+        public static readonly string[] TagNames = { SandstoneSheet, GraniteStock, ShaleBasin, Mesa, SlotCanyon, Volcano, Oasis, Cenote, DuneField, BogPool };
 
         public static bool Has(BiomeDef d, string tag) => d != null && d.Tags.Contains(tag);
 

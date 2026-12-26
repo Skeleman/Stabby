@@ -64,7 +64,7 @@ namespace Stabby.World
             }
         }
 
-        static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Slabs || shape == FeatureEdit.Overhang || shape == FeatureEdit.Tor || shape == FeatureEdit.Butte || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
+        static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Slabs || shape == FeatureEdit.Overhang || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
 
         static EditArray WorkEdits(EditGrid grid, int nx, int nz, List<int> ids)
         {

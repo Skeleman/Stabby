@@ -22,7 +22,7 @@
           "precipMaxMm": { "type": "number", "minimum": 0 },
           "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
           "relief": { "enum": ["rolling", "hummock", "rugged", "terrace", "pan", "plain"] },
-          "tags": { "type": "array", "uniqueItems": true, "items": { "enum": ["sandstone-sheet", "granite-stock", "shale-basin", "mesa", "slot-canyon", "volcano", "oasis", "hoodoo", "tor", "cenote", "dune-field", "bog-pool"] } },
+          "tags": { "type": "array", "uniqueItems": true, "items": { "enum": ["sandstone-sheet", "granite-stock", "shale-basin", "mesa", "slot-canyon", "volcano", "oasis", "cenote", "dune-field", "bog-pool"] } },
           "heightMinM": { "type": "number" },
           "heightMaxM": { "type": "number" },
           "waterWithinM": { "type": "number", "exclusiveMinimum": 0 },

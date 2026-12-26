@@ -59,10 +59,7 @@ These are candidate fields derived from rock mass plus erosion. Features go wher
 
 - **Undercut** (soft under hard at a scarp foot): alcoves, overhangs, shelter caves. Erosion records how far the soft bed has retreated under each block still standing; `Overhangs` carves one long recess per site along that bed, joins neighbouring segments that run nearly straight into one edit, and needs a roof of hard rock over its whole length.
 - **Fin** (thin hard body eroded on both sides): arches, windows.
-- **Remnant** (a small caprock patch over soft rock): hoodoos, towers, buttes.
-- **Exposed intrusion**: tors, boulder fields.
-
-Existing landmark arches and totems are re-sited onto these scores. A site with no good score gets no arch.
+- **Remnant** (a rock edge that has retreated): none is placed at present. Hoodoos, buttes and tors built from the beds and joints of a real edge were tried once (commit 409d8b2f) and still looked set down on the land, so they were left out.
 
 ## Provinces, materials and biome
 
