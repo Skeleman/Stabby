@@ -8,6 +8,7 @@ namespace Stabby.World
         public const int LiningShell = 1, LiningRoom = 2;
         public const float LiningFront = 0.005f, IndoorTone = 128;
         const float LiningThick = 0.02f, LiningCell = 0.75f, SkirtHigh = 0.15f, SkirtDeep = 0.015f, RailHigh = 0.22f, RailDeep = 0.02f, CasingWide = 0.12f, CasingLap = 0.012f, CasingDeep = 0.02f;
+        const float FrameDeep = 0.01f, FrameMost = 0.018f, FrameStep = 0.4f, FrameThin = 0.24f, FrameLap = 0.05f, FrameLeast = 0.05f, FrameHidden = 0.8f, PostWide = 0.2f;
         const float RoomCover = 0.25f, UnderFloor = 0.12f, WallProbe = 0.1f;
         const byte ToShell = 0, ToLining = 1, ToNone = 2;
 
@@ -57,9 +58,145 @@ namespace Stabby.World
             return cuts;
         }
 
-        static void Line(StructureLayout l, ulong key, List<LiningWall> walls, out int trims, out int casings)
+        public struct FrameTimber
+        {
+            public float X0, X1, Y0, Y1, Lean, Deep;
+            public int Grain;
+            public float Mid => 0.5f * (X0 + X1);
+        }
+
+        struct LiningRect
+        {
+            public float X0, X1, Y0, Y1;
+            public bool Meets(in LiningRect o, float gap) => X0 < o.X1 + gap && X1 > o.X0 - gap && Y0 < o.Y1 + gap && Y1 > o.Y0 - gap;
+        }
+
+        static bool OnWall(in StructurePiece p, in LiningWall a, out LiningRect r, out float near)
+        {
+            float u = a.W.U, cos = Math.Abs(p.C * a.W.C + p.S * a.W.S), sin = Math.Abs(p.S * a.W.C - p.C * a.W.S);
+            ToRoom(a.W.C, a.W.S, p.X - a.W.X, p.Z - a.W.Z, out float x, out float z);
+            x /= u; z /= u;
+            float hx = 0.5f * (cos * p.Sx + sin * p.Sz) / u, hz = 0.5f * (cos * p.Sz + sin * p.Sx) / u, y = (p.Y - a.W.Y) / u;
+            r = new LiningRect { X0 = x - hx, X1 = x + hx, Y0 = y, Y1 = y + p.Sy / u };
+            near = z - hz;
+            return near < 2 * FrameMost && z + hz > 0 && r.X1 > -a.Half && r.X0 < a.Half && r.Y1 > 0 && r.Y0 < a.High;
+        }
+
+        static List<FrameTimber> OuterFrame(StructureLayout l, int bare, in LiningWall a)
+        {
+            var all = new List<FrameTimber>();
+            for (int at = 0; at < bare; at++)
+            {
+                var p = l.Pieces[at];
+                if (p.M != Timber || p.Lo > 0 || p.R > 0 || p.G == GZ || l.Inside.Exists(i => at >= i.Start && at < i.End) || Math.Abs(p.S * a.W.C - p.C * a.W.S) > 0.02f || !OnWall(p, a, out var r, out _)) continue;
+                all.Add(new FrameTimber { X0 = r.X0, X1 = r.X1, Y0 = r.Y0, Y1 = r.Y1, Lean = p.L * Math.Sign(p.C * a.W.C + p.S * a.W.S), Deep = Math.Min(FrameMost, FrameDeep + FrameStep * Math.Max(0, p.Sz / a.W.U - FrameThin)), Grain = p.G });
+            }
+            return all;
+        }
+
+        public static List<(float X, float Z, float Y)> WallPosts(StructureLayout l)
+        {
+            var all = new List<(float, float, float)>();
+            foreach (var p in l.Pieces)
+            {
+                if (p.M != Timber || p.G != GV || p.Lo > 0 || p.R > 0 || p.L != 0 || p.Sx < PostWide * p.Unit || p.Sz < FrameThin * p.Unit) continue;
+                ToRoom(l.RoomCos, l.RoomSin, p.X, p.Z, out float x, out float z);
+                all.Add((x, z, p.Y + 0.4f * p.Sy));
+            }
+            return all;
+        }
+
+        static List<LiningRect> Against(StructureLayout l, in LiningWall a)
+        {
+            var all = new List<LiningRect>();
+            foreach (var (start, end, kind) in l.Inside)
+                for (int at = start; at < end && kind == InsideFurnish; at++)
+                    if (OnWall(l.Pieces[at], a, out var r, out _)) all.Add(r);
+            for (int i = 0; i < all.Count; i++)
+                for (int j = i + 1; j < all.Count; j++)
+                    if (all[i].Meets(all[j], FrameLeast))
+                    {
+                        all[i] = new LiningRect { X0 = Math.Min(all[i].X0, all[j].X0), X1 = Math.Max(all[i].X1, all[j].X1), Y0 = Math.Min(all[i].Y0, all[j].Y0), Y1 = Math.Max(all[i].Y1, all[j].Y1) };
+                        all.RemoveAt(j);
+                        j = i;
+                    }
+            return all;
+        }
+
+        static void Cut(List<FrameTimber> parts, in LiningRect hole)
+        {
+            for (int i = parts.Count - 1; i >= 0; i--)
+            {
+                var t = parts[i];
+                float x0 = t.X0, x1 = t.X1, y0 = Math.Max(t.Y0, hole.Y0), y1 = Math.Min(t.Y1, hole.Y1);
+                if (y0 >= y1) continue;
+                if (t.Lean != 0)
+                {
+                    float at = t.Mid, half = 0.5f * (x1 - x0), mid = 0.5f * (t.Y0 + t.Y1), a = mid + (hole.X0 - half - at) / t.Lean, b = mid + (hole.X1 + half - at) / t.Lean;
+                    y0 = Math.Max(y0, Math.Min(a, b));
+                    y1 = Math.Min(y1, Math.Max(a, b));
+                    if (y0 >= y1) continue;
+                }
+                else if (x0 >= hole.X1 || x1 <= hole.X0) continue;
+                parts.RemoveAt(i);
+                void Keep(float a0, float a1, float b0, float b1)
+                {
+                    if (a1 - a0 < FrameLeast || b1 - b0 < FrameLeast) return;
+                    float shift = t.Lean * 0.5f * (b0 + b1 - t.Y0 - t.Y1);
+                    parts.Add(new FrameTimber { X0 = a0 + shift, X1 = a1 + shift, Y0 = b0, Y1 = b1, Lean = t.Lean, Deep = t.Deep, Grain = t.Grain });
+                }
+                Keep(x0, x1, t.Y0, y0);
+                Keep(x0, x1, y1, t.Y1);
+                if (t.Lean != 0) continue;
+                Keep(x0, hole.X0, y0, y1);
+                Keep(hole.X1, x1, y0, y1);
+            }
+        }
+
+        static LiningRect Cased((float X0, float X1, float Y0, float Y1, bool Door) h, float wide) => new LiningRect { X0 = h.X0 - wide, X1 = h.X1 + wide, Y0 = h.Door ? 0 : h.Y0 - wide, Y1 = h.Y1 + wide };
+
+        static List<FrameTimber> InnerFrame(StructureLayout l, int bare, in LiningWall a)
+        {
+            const float Far = 1e3f;
+            var all = new List<FrameTimber>();
+            var against = Against(l, a);
+            foreach (var t in OuterFrame(l, bare, a))
+            {
+                float hidden = 0;
+                foreach (var h in a.Holes)
+                {
+                    var c = Cased(h, CasingWide - CasingLap);
+                    hidden += Math.Max(0, Math.Min(c.X1, t.X1) - Math.Max(c.X0, t.X0)) * Math.Max(0, Math.Min(c.Y1, t.Y1) - Math.Max(c.Y0, t.Y0));
+                }
+                if (hidden > FrameHidden * (t.X1 - t.X0) * (t.Y1 - t.Y0)) continue;
+                var parts = new List<FrameTimber> { t };
+                Cut(parts, new LiningRect { X0 = -Far, X1 = Far, Y0 = -Far, Y1 = t.Deep > SkirtDeep ? 0 : SkirtHigh });
+                Cut(parts, new LiningRect { X0 = -Far, X1 = Far, Y0 = a.High - RailHigh, Y1 = Far });
+                Cut(parts, new LiningRect { X0 = -Far, X1 = -a.Half, Y0 = -Far, Y1 = Far });
+                Cut(parts, new LiningRect { X0 = a.Half, X1 = Far, Y0 = -Far, Y1 = Far });
+                foreach (var h in a.Holes) Cut(parts, Cased(h, FrameLap));
+                foreach (var b in against) Cut(parts, b);
+                all.AddRange(parts);
+            }
+            return all;
+        }
+
+        static bool Bare(in LiningWall a, List<FrameTimber> frame, float x, float y)
+        {
+            if (Math.Abs(x) > a.Half || y < 0 || y > a.High - RailHigh) return false;
+            foreach (var h in a.Holes)
+            {
+                var c = Cased(h, FrameLap + 2e-3f);
+                if (x > c.X0 && x < c.X1 && y > c.Y0 && y < c.Y1) return false;
+            }
+            foreach (var t in frame) if (x > t.X0 && x < t.X1 && y > t.Y0 && y < t.Y1 && t.Lean == 0) return false;
+            return true;
+        }
+
+        static void Line(StructureLayout l, ulong key, List<LiningWall> walls, out int trims, out int casings, out List<int> butts)
         {
             int first = l.Pieces.Count;
+            butts = new List<int>();
             foreach (var a in walls)
             {
                 var xs = new List<float>();
@@ -96,6 +233,17 @@ namespace Stabby.World
                 end = a.Half - (k % 4 < 2 ? 0 : RailDeep);
                 Box(l, key, a.W, 0, a.High - RailHigh, 0.5f * (LiningThick - RailDeep), 2 * end, RailHigh, LiningThick + RailDeep, Timber, GX, 0, 0);
             }
+            foreach (var a in walls)
+            {
+                var frame = InnerFrame(l, first, a);
+                foreach (var t in frame)
+                {
+                    bool upright = t.Grain == GV;
+                    float mid = 0.5f * (t.Y0 + t.Y1);
+                    if (upright || !(Bare(a, frame, t.X0 - 1e-3f, mid) || Bare(a, frame, t.X1 + 1e-3f, mid))) butts.Add(l.Pieces.Count);
+                    Box(l, key, a.W, t.Mid, t.Y0, 0.5f * (LiningThick - t.Deep), t.X1 - t.X0, t.Y1 - t.Y0, LiningThick + t.Deep, Timber, t.Grain, 0, 0, 1, 0, t.Lean);
+                }
+            }
             casings = l.Pieces.Count;
             foreach (var a in walls)
                 foreach (var h in a.Holes)
@@ -119,7 +267,7 @@ namespace Stabby.World
             public float X, Y, Z, Nx, Ny, Nz, Area, Lx, Hx, Lz, Hz;
         }
 
-        static ObjectMesh Split(ObjectMesh m, StructureLayout l, InteriorTemplate t, List<LiningWall> walls, List<int> starts, int bare, int trims, int casings, bool room)
+        static ObjectMesh Split(ObjectMesh m, StructureLayout l, InteriorTemplate t, List<LiningWall> walls, List<int> starts, int bare, int trims, int casings, List<int> butts, bool room)
         {
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
@@ -167,6 +315,7 @@ namespace Stabby.World
                             var p = l.Pieces[at];
                             float into = a.Nx * p.S - a.Nz * p.C;
                             fate = at >= casings || (at >= trims ? into > -0.5f : into > 0.5f) ? ToLining : ToNone;
+                            if (butts.Contains(at) && Math.Abs(p.G == GV ? a.Ny : a.Nx * p.C + a.Nz * p.S) > 0.6f) fate = ToNone;
                         }
                         else if (kind == InsideDoor) fate = ToShell;
                         else if (kind == InsideFurnish) fate = ToLining;

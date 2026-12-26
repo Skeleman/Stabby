@@ -1713,14 +1713,17 @@ namespace Stabby.World
             f = ShellFault(turned, l, false);
             if (f != null) return "the outside alone lets light in: " + f;
             float unit = l.RoomUnit;
-            int bare = 0, shut = 0;
+            int bare = 0, shut = 0, posts = 0;
             for (int side = 0; side < 4; side++)
             {
                 float sx = SideX(side), sz = SideX(side ^ 2);
                 var facing = Toward(lining, l, sx, sz);
                 foreach (var r in l.Rooms)
                 {
-                    float plane = Math.Max(sx * r.X0, sx * r.X1) + Math.Max(sz * r.Z0, sz * r.Z1), mid = sx * 0.5f * (r.Z0 + r.Z1) - sz * 0.5f * (r.X0 + r.X1), half = 0.5f * (sx != 0 ? r.Z1 - r.Z0 : r.X1 - r.X0);
+                    float plane = Math.Max(sx * r.X0, sx * r.X1) + Math.Max(sz * r.Z0, sz * r.Z1);
+                    foreach (var (x, z, y) in Structures.WallPosts(l))
+                        if (Math.Abs(sx * x + sz * z - plane) < OpeningDeepM * unit && y > r.Y0 && y < r.Y1 && (sx != 0 ? z > r.Z0 && z < r.Z1 : x > r.X0 && x < r.X1) && Structures.SurfaceOver(facing, sx * z - sz * x, y, plane - PostViewM * unit) - plane > -0.01f * unit) posts++;
+                    float mid = sx * 0.5f * (r.Z0 + r.Z1) - sz * 0.5f * (r.X0 + r.X1), half = 0.5f * (sx != 0 ? r.Z1 - r.Z0 : r.X1 - r.X0);
                     for (int i = 0; i < Across * Up; i++)
                     {
                         float at = mid + half * (2 * (i % Across + 0.5f) / Across - 1), y = r.Y0 + (r.Y1 - r.Y0) * (i / Across + 0.5f) / Up, open = -1;
@@ -1735,11 +1738,12 @@ namespace Stabby.World
                     }
                 }
             }
+            if (posts > 0) return $"its lining hides {posts} posts of the frame";
             if (bare > 0) return $"its lining leaves {bare} wall points bare";
             return shut > 0 ? $"its lining covers {shut} points of its openings" : null;
         }
 
-        const float OpeningDeepM = 0.28f, OpeningEdgeM = 0.03f, LiningNearM = 0.06f;
+        const float OpeningDeepM = 0.28f, OpeningEdgeM = 0.03f, LiningNearM = 0.06f, PostViewM = 0.5f;
 
         static string ShellFault(float[] tris, StructureLayout l, bool floor)
         {

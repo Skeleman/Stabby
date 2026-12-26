@@ -266,10 +266,11 @@ namespace Stabby.World
             var walls = frame != null ? LiningWalls(frame) : null;
             int bare = all.Count, trims = bare, casings = bare;
             var jointed = all;
+            List<int> butts = null;
             if (lining == LiningRoom)
             {
                 jointed = new List<StructurePiece>(all);
-                Line(layout, key, walls, out trims, out casings);
+                Line(layout, key, walls, out trims, out casings, out butts);
             }
             bool walled = layout.Roof.Valid || layout.Rooms.Count > 0 || ObjectPart.IsWalled(shape);
             for (int at = 0; at < all.Count; at++)
@@ -340,7 +341,7 @@ namespace Stabby.World
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
             Occlude(mesh, used, starts);
-            return frame == null ? mesh : Split(mesh, layout, frame, walls, starts, bare, trims, casings, lining == LiningRoom);
+            return frame == null ? mesh : Split(mesh, layout, frame, walls, starts, bare, trims, casings, butts, lining == LiningRoom);
         }
 
         static bool Inside(in StructurePiece p, float px, float py, float pz)
