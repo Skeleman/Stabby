@@ -21,6 +21,7 @@ namespace Stabby.World
         public readonly List<StructureRoom> Rooms = new List<StructureRoom>();
         public readonly List<(int Start, int End, int Kind)> Inside = new List<(int Start, int End, int Kind)>();
         public readonly List<InteriorPortal> Portals = new List<InteriorPortal>();
+        public readonly List<bool> Arched = new List<bool>();
         public readonly List<InteriorSlot> Slots = new List<InteriorSlot>();
         public readonly List<StructureLane> Lanes = new List<StructureLane>();
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;

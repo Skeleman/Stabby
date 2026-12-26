@@ -9,7 +9,8 @@ namespace Stabby.World
         public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12, Adobe = 14, Glass = 15;
         const float PaneM = 0.03f, FillM = 0.05f;
         const int GX = 0, GV = 1, GZ = 2;
-        const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8;
+        const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8, RoundPane = 9, RoundSheet = 10, RoundRing = 11, HalfRound = 3;
+        const float RingInner = 0.713f;
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
         static readonly float[] DomeLowR = { 1f, 0.8f }, DomeLowY = { -0.8f, 0.3f };
 
@@ -218,9 +219,61 @@ namespace Stabby.World
             return r;
         }
 
+        static float[] ArchMesh(int shape, out int[] idx, out float[] lift)
+        {
+            bool half = shape >= RoundPane + HalfRound;
+            int kind = half ? shape - HalfRound : shape, steps = half ? 16 : 32;
+            var pos = new System.Collections.Generic.List<float>();
+            var id = new System.Collections.Generic.List<int>();
+            lift = null;
+            void Add(float x, float y, float z) { pos.Add(x); pos.Add(half ? 2 * y - 1 : y); pos.Add(z); }
+            void Quad(int first) { foreach (int k in new[] { 0, 1, 2, 0, 2, 3 }) id.Add(first + k); }
+            if (kind == RoundPane)
+            {
+                var at = new System.Collections.Generic.List<int>();
+                if (half) at.Add(0);
+                for (int i = 1; i < steps; i += 2) at.Add(i);
+                if (half) at.Add(steps);
+                int n = at.Count;
+                for (int e = -1; e <= 1; e += 2)
+                {
+                    int first = pos.Count / 3;
+                    foreach (int i in at) { RoundDir(i, 32, out float c, out float s); Add(e, s, c); }
+                    for (int k = 1; k + 1 < n; k++) { id.Add(first); id.Add(first + (e < 0 ? k : k + 1)); id.Add(first + (e < 0 ? k + 1 : k)); }
+                }
+                for (int k = 0; k < (half ? n - 1 : n); k++)
+                {
+                    RoundDir(at[k], 32, out float c0, out float s0);
+                    RoundDir(at[(k + 1) % n], 32, out float c1, out float s1);
+                    int first = pos.Count / 3;
+                    Add(-1, s0, c0); Add(1, s0, c0); Add(1, s1, c1); Add(-1, s1, c1);
+                    Quad(first);
+                }
+            }
+            else
+                for (int i = 0; i < steps; i++)
+                {
+                    RoundDir(i, 32, out float c0, out float s0);
+                    RoundDir((i + 1) % 32, 32, out float c1, out float s1);
+                    float r = kind == RoundRing ? RingInner : 1, o0 = 1, o1 = 1;
+                    if (kind == RoundSheet) { o0 = 1 / Math.Max(Math.Abs(c0), Math.Abs(s0)); o1 = 1 / Math.Max(Math.Abs(c1), Math.Abs(s1)); }
+                    int first = pos.Count / 3;
+                    Add(-1, r * s0, r * c0); Add(-1, o0 * s0, o0 * c0); Add(-1, o1 * s1, o1 * c1); Add(-1, r * s1, r * c1);
+                    Quad(first);
+                    if (kind != RoundRing) continue;
+                    Add(-1, s0, c0); Add(1, s0, c0); Add(1, s1, c1); Add(-1, s1, c1);
+                    Quad(first + 4);
+                    Add(1, r * s0, r * c0); Add(-1, r * s0, r * c0); Add(-1, r * s1, r * c1); Add(1, r * s1, r * c1);
+                    Quad(first + 8);
+                }
+            idx = id.ToArray();
+            return pos.ToArray();
+        }
+
         static float[] RoundMesh(ulong key, int shape, int tier, out int[] idx, out float[] lift)
         {
             var rng = Rng.Stream(key, "round");
+            if (shape >= RoundPane) return ArchMesh(shape, out idx, out lift);
             if (shape == RoundTube) return TubeMesh(ref rng, tier, out idx, out lift);
             int sides = shape == RoundDisc ? 32 : shape == RoundScorch ? 72 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
             var dc = new float[sides];
@@ -636,8 +689,26 @@ namespace Stabby.World
         const float DoorLaneM = 1.2f;
         public const int SlotHearth = 0, SlotBar = 1, SlotMug = 2, SlotShelf = 3, SlotWare = 4, SlotBarrel = 5, SlotTable = 6, SlotBench = 7, SlotCrate = 8, SlotBed = 9, SlotStool = 10;
 
-        static void Portal(StructureLayout l, in Frame w, float x, float y, float hw, float hh, int kind)
+        static bool WholeRound(float hw, float hh) => hh - hw < 0.05f * hw;
+
+        public static float OpeningEdge(float x, float y, float hw, float hh, bool arched)
         {
+            float up = y - (hh - hw);
+            return arched && (up > 0 || WholeRound(hw, hh)) ? hw - (float)Math.Sqrt(x * x + up * up) : Math.Min(hw - Math.Abs(x), hh - Math.Abs(y));
+        }
+
+        static void ArchedWindow(StructureLayout l, ulong key, in Frame w, float x, float y0, float y1, float z, float hw)
+        {
+            float d = 2 * hw, hh = 0.5f * (y1 - y0);
+            bool whole = WholeRound(hw, hh);
+            if (!whole) Pane(l, key, w, x, y0, z, d, y1 - hw - y0, 0, 1);
+            Round(l, key, w, x, whole ? y0 : y1 - hw, z, PaneM, whole ? d : hw, d, Glass, GX, whole ? RoundPane : RoundPane + HalfRound, 0, 1, 0, 1);
+            Portal(l, w, x, 0.5f * (y0 + y1), hw, hh, PortalWindow, true);
+        }
+
+        static void Portal(StructureLayout l, in Frame w, float x, float y, float hw, float hh, int kind, bool arched = false)
+        {
+            l.Arched.Add(arched);
             var p = w.Child(x, y, 0);
             int facing = 0;
             for (int k = 1; k < 16; k++)

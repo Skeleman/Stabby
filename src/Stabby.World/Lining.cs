@@ -17,7 +17,7 @@ namespace Stabby.World
         {
             public Frame W;
             public float Half, High;
-            public List<(float X0, float X1, float Y0, float Y1, bool Door, bool Blind)> Holes;
+            public List<(float X0, float X1, float Y0, float Y1, bool Door, bool Blind, bool Arched)> Holes;
         }
 
         static List<LiningWall> LiningWalls(StructureLayout l, InteriorTemplate t)
@@ -28,15 +28,16 @@ namespace Stabby.World
                 for (int side = 0; side < 4; side++)
                 {
                     float nx = side == 0 ? -1 : side == 1 ? 1 : 0, nz = side == 2 ? -1 : side == 3 ? 1 : 0, hx = 0.5f * (m.X1 - m.X0) / t.Unit, hz = 0.5f * (m.Z1 - m.Z0) / t.Unit;
-                    var a = new LiningWall { Half = nx != 0 ? hz : hx, High = (m.Y1 - m.Y0) / t.Unit, Holes = new List<(float, float, float, float, bool, bool)>() };
+                    var a = new LiningWall { Half = nx != 0 ? hz : hx, High = (m.Y1 - m.Y0) / t.Unit, Holes = new List<(float, float, float, float, bool, bool, bool)>() };
                     a.W = root.Child(0.5f * (m.X0 + m.X1) / t.Unit + nx * hx, m.Y0 / t.Unit, 0.5f * (m.Z0 + m.Z1) / t.Unit + nz * hz, nz, -nx, 0, 0);
-                    foreach (var p in t.Portals)
+                    for (int i = 0; i < t.Portals.Length; i++)
                     {
+                        var p = t.Portals[i];
                         ToRoom(a.W.C, a.W.S, p.X - a.W.X, p.Z - a.W.Z, out float x, out float z);
                         x /= t.Unit; z /= t.Unit;
                         float y = (p.Y - a.W.Y) / t.Unit, w = NoiseTextures.FromHalf(p.HalfW) / t.Unit, h = NoiseTextures.FromHalf(p.HalfH) / t.Unit;
                         if (Math.Abs(a.W.C * Sin16(p.Facing) - a.W.S * Cos16(p.Facing)) < 0.7f || Math.Abs(z) > 2 * WallInner || Math.Abs(x) > a.Half || y < 0 || y > a.High) continue;
-                        a.Holes.Add((x - w, x + w, y - h, y + h, p.Kind == PortalDoor, BlindWindow(l, p)));
+                        a.Holes.Add((x - w, x + w, y - h, y + h, p.Kind == PortalDoor, BlindWindow(l, p), l.Arched[i]));
                     }
                     a.Holes.Sort();
                     walls.Add(a);
@@ -166,7 +167,7 @@ namespace Stabby.World
             }
         }
 
-        static LiningRect Cased((float X0, float X1, float Y0, float Y1, bool Door, bool Blind) h, float wide) => new LiningRect { X0 = h.X0 - wide, X1 = h.X1 + wide, Y0 = h.Door ? 0 : h.Y0 - wide, Y1 = h.Y1 + wide };
+        static LiningRect Cased((float X0, float X1, float Y0, float Y1, bool Door, bool Blind, bool Arched) h, float wide) => new LiningRect { X0 = h.X0 - wide, X1 = h.X1 + wide, Y0 = h.Door ? 0 : h.Y0 - wide, Y1 = h.Y1 + wide };
 
         static List<FrameTimber> InnerFrame(StructureLayout l, int bare, in LiningWall a)
         {
@@ -242,7 +243,10 @@ namespace Stabby.World
                             Box(l, key, a.W, x, ys[j - 1], 0.5f * LiningThick - LiningFront, xs[i] - xs[i - 1], ys[j] - ys[j - 1], LiningThick, skin, grain, 0, 0);
                     }
                 foreach (var h in a.Holes)
+                {
+                    if (h.Arched) RoundTop(l, key, a.W, h, RoundSheet, 0.5f * (h.X1 - h.X0), 0.5f * LiningThick - LiningFront, LiningThick, skin, grain);
                     if (h.Blind) Box(l, key, a.W, 0.5f * (h.X0 + h.X1), h.Y0, 0.5f * (PaneM + CasingDeep), h.X1 - h.X0, h.Y1 - h.Y0, PaneM, Glass, GX, 0, 0);
+                }
             }
             trims = l.Pieces.Count;
             for (int i = first; i < trims; i++) { var p = l.Pieces[i]; p.Key = l.Pieces[first].Key; l.Pieces[i] = p; }
@@ -300,12 +304,22 @@ namespace Stabby.World
             foreach (var a in walls)
                 foreach (var h in a.Holes)
                 {
+                    float hw = 0.5f * (h.X1 - h.X0), top = h.Arched ? h.Y1 - hw : h.Y1 - CasingLap;
+                    if (h.Arched) RoundTop(l, key, a.W, h, RoundRing, (hw - CasingLap) / RingInner, 0, 2 * CasingDeep, Timber, GX);
+                    if (h.Arched && WholeRound(hw, 0.5f * (h.Y1 - h.Y0))) continue;
                     float over = Math.Min(h.Y1 - CasingLap + CasingWide, a.High), low = h.Door ? 0 : h.Y0 + CasingLap, mid = 0.5f * (h.X0 + h.X1), wide = h.X1 - h.X0 + 2 * (CasingWide - CasingLap);
                     for (int s = -1; s <= 1; s += 2)
-                        Box(l, key, a.W, (s < 0 ? h.X0 : h.X1) + s * (0.5f * CasingWide - CasingLap), low, 0, CasingWide, h.Y1 - CasingLap - low, 2 * CasingDeep, Timber, GV, 0, 0);
-                    Box(l, key, a.W, mid, h.Y1 - CasingLap, 0, wide, over - h.Y1 + CasingLap, 2 * CasingDeep, Timber, GX, 0, 0);
+                        Box(l, key, a.W, (s < 0 ? h.X0 : h.X1) + s * (0.5f * CasingWide - CasingLap), low, 0, CasingWide, top - low, 2 * CasingDeep, Timber, GV, 0, 0);
+                    if (!h.Arched) Box(l, key, a.W, mid, h.Y1 - CasingLap, 0, wide, over - h.Y1 + CasingLap, 2 * CasingDeep, Timber, GX, 0, 0);
                     if (!h.Door) Box(l, key, a.W, mid, low - CasingWide, 0, wide, CasingWide, 2 * CasingDeep, Timber, GX, 0, 0);
                 }
+        }
+
+        static void RoundTop(StructureLayout l, ulong key, in Frame w, (float X0, float X1, float Y0, float Y1, bool Door, bool Blind, bool Arched) h, int shape, float r, float z, float deep, int m, int g)
+        {
+            float hw = 0.5f * (h.X1 - h.X0), mid = h.Y1 - hw;
+            bool whole = WholeRound(hw, 0.5f * (h.Y1 - h.Y0));
+            Round(l, key, w, 0.5f * (h.X0 + h.X1), whole ? mid - r : mid, z, deep, whole ? 2 * r : r, 2 * r, m, g, whole ? shape : shape + HalfRound, 0, 0, 0, 1);
         }
 
         static float[] NoArris(out int[] idx)
@@ -366,7 +380,7 @@ namespace Stabby.World
                         if (at >= bare)
                         {
                             var p = l.Pieces[at];
-                            float into = a.Nx * p.S - a.Nz * p.C;
+                            float into = p.R > 0 ? -a.Nx * p.C - a.Nz * p.S : a.Nx * p.S - a.Nz * p.C;
                             fate = at >= casings || (at >= trims ? into > -0.5f : into > 0.5f) ? ToLining : ToNone;
                             if (hidden.TryGetValue(at, out int sides) && (((sides & HidEnds) != 0 && Math.Abs(a.Nx * p.C + a.Nz * p.S) > 0.6f) || ((sides & HidUnder) != 0 && a.Ny < -0.6f) || ((sides & HidTop) != 0 && a.Ny > 0.6f))) fate = ToNone;
                         }

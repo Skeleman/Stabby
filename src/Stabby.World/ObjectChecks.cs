@@ -1725,7 +1725,7 @@ namespace Stabby.World
             float unit = l.RoomUnit, wall = 2.2f * Structures.WallInner * unit;
             var shell = new Structures.SurfaceGrid(Within(outside, l, wall));
             var wallPosts = Structures.WallPosts(l);
-            var onPlane = new List<(float At, float Y, float W, float H, bool Window, bool Blind)>();
+            var onPlane = new List<(float At, float Y, float W, float H, bool Window, bool Blind, bool Arched)>();
             int bare = 0, shut = 0, posts = 0, left = 0, through = 0;
             for (int side = 0; side < 4; side++)
             {
@@ -1740,10 +1740,11 @@ namespace Stabby.World
                         if (Math.Abs(sx * x + sz * z - plane) < OpeningDeepM * unit && y > r.Y0 && y < r.Y1 && (sx != 0 ? z > r.Z0 && z < r.Z1 : x > r.X0 && x < r.X1) && facing.Over(sx * z - sz * x, y, plane - PostViewM * unit) - plane > -0.01f * unit) posts++;
                     float mid = sx * 0.5f * (r.Z0 + r.Z1) - sz * 0.5f * (r.X0 + r.X1), half = 0.5f * (sx != 0 ? r.Z1 - r.Z0 : r.X1 - r.X0);
                     onPlane.Clear();
-                    foreach (var q in t.Portals)
+                    for (int i = 0; i < t.Portals.Length; i++)
                     {
+                        var q = t.Portals[i];
                         Structures.ToRoom(l.RoomCos, l.RoomSin, q.X, q.Z, out float px, out float pz);
-                        if (Math.Abs(sx * px + sz * pz - plane) < OpeningDeepM * unit) onPlane.Add((sx * pz - sz * px, q.Y, NoiseTextures.FromHalf(q.HalfW), NoiseTextures.FromHalf(q.HalfH), q.Kind == Structures.PortalWindow, Structures.BlindWindow(l, q)));
+                        if (Math.Abs(sx * px + sz * pz - plane) < OpeningDeepM * unit) onPlane.Add((sx * pz - sz * px, q.Y, NoiseTextures.FromHalf(q.HalfW), NoiseTextures.FromHalf(q.HalfH), q.Kind == Structures.PortalWindow, Structures.BlindWindow(l, q), l.Arched[i]));
                     }
                     for (int i = 0; i < Across * Up; i++)
                     {
@@ -1751,7 +1752,7 @@ namespace Stabby.World
                         bool glazed = false, blind = false;
                         foreach (var q in onPlane)
                         {
-                            float within = Math.Min(q.W - Math.Abs(at - q.At), q.H - Math.Abs(y - q.Y));
+                            float within = Structures.OpeningEdge(at - q.At, y - q.Y, q.W, q.H, q.Arched);
                             if (within > open) (open, glazed, blind) = (within, q.Window, q.Blind);
                         }
                         if (Math.Abs(open) < OpeningEdgeM * unit) continue;
@@ -1762,7 +1763,7 @@ namespace Stabby.World
                             if (seen[(k + 1) / 2].Over(Half * at - k * near, y, near + k * Half * at) - near - k * Half * at > WindowDeepM * unit) through++;
                         }
                         if (open < 0 && outer.Over(at, y, plane - PostViewM * unit) < facing.Over(at, y, plane - PostViewM * unit) - 0.002f * unit) left++;
-                        if (open < 0 ? hit > 0.01f * unit : !blind && hit < OpeningDeepM * unit) { if (open < 0) bare++; else shut++; }
+                        if (open < 0 ? hit > 0.005f * unit : !blind && hit < OpeningDeepM * unit) { if (open < 0) bare++; else shut++; }
                     }
                 }
             }
