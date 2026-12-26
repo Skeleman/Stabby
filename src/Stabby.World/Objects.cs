@@ -1458,81 +1458,22 @@ namespace Stabby.World
         public static void AddPart(ObjectLibrary lib, PartShapes shapes, ObjectInstance o, int pi, List<ObjectColumn> list, bool contact)
         {
             var def = lib.Objects[o.Def];
+            var local = shapes.Columns[o.Def][pi];
+            var p = new ColumnPart(def.Parts[pi], local != null);
+            var v = p.Variant(shapes.Heights[o.Def][pi][o.Variant], def.Id, pi, o.Variant);
+            var sink = new ColumnList { List = list };
+            var templates = new ColumnArrays();
+            if (local != null)
             {
-                var p = def.Parts[pi];
-                float tall = p.ScaleY * o.Size * shapes.Heights[o.Def][pi][o.Variant];
-                var local = shapes.Columns[o.Def][pi];
-                if (local != null)
-                {
-                    float rs = Math.Min(p.ScaleX, p.ScaleZ) * o.Size;
-                    var cols = local[o.Variant];
-                    int k = 0;
-                    if (!contact && shapes.Boxes[o.Def][pi]?[o.Variant] is SolidBox[] boxes)
-                        foreach (var b in boxes)
-                        {
-                            for (; k < b.From; k++) AddLocal(o, p, cols[k], rs, list);
-                            k = b.To;
-                            list.Add(b.Place(o, p.OffsetX, p.OffsetY, p.OffsetZ, p.ScaleX, p.ScaleY, p.ScaleZ));
-                        }
-                    for (; k < cols.Length; k++) AddLocal(o, p, cols[k], rs, list);
-                    if (contact)
-                        foreach (var c in shapes.Contacts[o.Def][pi][o.Variant]) AddLocal(o, p, c, rs, list);
-                }
-                else if (p.Shape == ObjectPart.RockSlab)
-                {
-                    ObjectMeshes.SlabForm(ObjectMeshes.Key(def.Id, pi, o.Variant), out _, out float deep);
-                    float wide = p.ScaleX * o.Size, rad = 0.45f * Math.Min(deep * p.ScaleZ, p.ScaleX) * o.Size;
-                    int count = Math.Max(1, (int)Math.Ceiling(0.5f * wide / rad));
-                    Rotate(o, 0, 1, 0, out _, out float up, out _);
-                    float half = 0.5f * tall * Math.Abs(up);
-                    for (int k = 0; k < count; k++)
-                    {
-                        float t = count > 1 ? (wide - 2f * rad) * ((float)k / (count - 1) - 0.5f) : 0f;
-                        Rotate(o, p.OffsetX * o.Size + t, p.OffsetY * o.Size + 0.5f * tall, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                        list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = cy + o.Y - half, Top = cy + o.Y + half });
-                    }
-                }
-                else if (p.Shape == ObjectPart.Log)
-                {
-                    Rotate(o, p.OffsetX * o.Size, (p.OffsetY + 0.5f * p.ScaleY) * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    cx += o.X; cy += o.Y; cz += o.Z;
-                    float len = p.ScaleX * o.Size, rad = 0.5f * Math.Max(p.ScaleY, p.ScaleZ) * o.Size;
-                    Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
-                    int count = Math.Max(1, Math.Min(16, (int)Math.Ceiling(len / (2 * rad))));
-                    for (int k = 0; k < count; k++)
-                    {
-                        float t = ((k + 0.5f) / count - 0.5f) * len;
-                        float py = cy + uy * t;
-                        list.Add(new ObjectColumn { X = cx + ux * t, Z = cz + uz * t, R = rad, Bottom = py - rad, Top = py + rad });
-                    }
-                    if (p.Ends == ObjectPart.EndsRooted)
-                    {
-                        ObjectMeshes.RootPlate(ObjectMeshes.Key(def.Id, pi, o.Variant), out float rp, out float yc, out float thick);
-                        float t = -0.5f * len + (0.3f - 0.5f * thick) * rad;
-                        Rotate(o, 0, 0, 1, out float wx, out float wy, out float wz);
-                        for (int k = -1; k <= 1; k++)
-                        {
-                            float side = 0.55f * rp * rad * k;
-                            float py = cy + uy * t + wy * side;
-                            list.Add(new ObjectColumn { X = cx + ux * t + wx * side, Z = cz + uz * t + wz * side, R = 0.35f * rp * rad, Bottom = py - rad, Top = py + (yc + 0.9f * rp) * rad });
-                        }
-                    }
-                }
-                else
-                {
-                    Rotate(o, p.OffsetX * o.Size, p.OffsetY * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    float rad = ObjectPart.IsFoliage(p.Shape) ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size : 0.5f * Math.Min(p.ScaleX, p.ScaleZ) * o.Size * (contact ? 1f : 0.85f);
-                    Rotate(o, 0, 1, 0, out _, out float up, out _);
-                    float foot = cy + o.Y;
-                    list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = up < 0 ? foot - tall : foot, Top = up < 0 ? foot : foot + tall });
-                }
+                templates.Columns = local[o.Variant];
+                v.Count = templates.Columns.Length;
+                templates.Boxes = contact ? null : shapes.Boxes[o.Def][pi]?[o.Variant];
+                v.BoxCount = templates.Boxes?.Length ?? 0;
             }
-        }
-
-        static void AddLocal(ObjectInstance o, ObjectPart p, ObjectColumn c, float rs, List<ObjectColumn> list)
-        {
-            Rotate(o, (p.OffsetX + c.X * p.ScaleX) * o.Size, (p.OffsetY + c.Bottom * p.ScaleY) * o.Size, (p.OffsetZ + c.Z * p.ScaleZ) * o.Size, out float cx, out float cy, out float cz);
-            list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = c.R * rs, Bottom = cy + o.Y, Top = cy + o.Y + (c.Top - c.Bottom) * p.ScaleY * o.Size });
+            p.Expand(o, v, contact, ref templates, ref sink);
+            if (!contact || local == null) return;
+            float rs = Math.Min(p.ScaleX, p.ScaleZ) * o.Size;
+            foreach (var c in shapes.Contacts[o.Def][pi][o.Variant]) list.Add(p.Place(o, c, rs));
         }
 
         public static void Rotate(ObjectInstance q, float vx, float vy, float vz, out float rx, out float ry, out float rz)

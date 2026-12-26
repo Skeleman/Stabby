@@ -47,23 +47,8 @@ namespace Stabby.Game
         }
     }
 
-    public struct ColumnPart
+    public struct ColumnShapes : IColumnTemplates
     {
-        public int Kind, Variant0;
-        public bool Foliage, Rooted;
-        public float OffsetX, OffsetY, OffsetZ, ScaleX, ScaleY, ScaleZ;
-    }
-
-    public struct ColumnVariant
-    {
-        public float Height, RootRadius, RootCentre, RootThick;
-        public int Start, Count, BoxStart, BoxCount;
-    }
-
-    public struct ColumnShapes
-    {
-        public const int Local = 0, Log = 1, Post = 2;
-
         public UnsafeList<int2> Defs;
         public UnsafeList<ColumnPart> Parts;
         public UnsafeList<ColumnVariant> Variants;
@@ -91,18 +76,12 @@ namespace Stabby.Game
                     var p = def.Parts[pi];
                     if (!lib.PartSolid(def, p)) continue;
                     var local = shapes.Columns[d][pi];
-                    var cp = new ColumnPart
-                    {
-                        Kind = local != null ? Local : p.Shape == ObjectPart.Log ? Log : Post,
-                        Variant0 = s.Variants.Length,
-                        Foliage = ObjectPart.IsFoliage(p.Shape),
-                        Rooted = p.Ends == ObjectPart.EndsRooted,
-                        OffsetX = p.OffsetX, OffsetY = p.OffsetY, OffsetZ = p.OffsetZ,
-                        ScaleX = p.ScaleX, ScaleY = p.ScaleY, ScaleZ = p.ScaleZ,
-                    };
+                    var cp = new ColumnPart(p, local != null) { Variant0 = s.Variants.Length };
                     for (int v = 0; v < def.Variants; v++)
                     {
-                        var cv = new ColumnVariant { Height = shapes.Heights[d][pi][v], Start = s.Templates.Length, BoxStart = s.Boxes.Length };
+                        var cv = cp.Variant(shapes.Heights[d][pi][v], def.Id, pi, v);
+                        cv.Start = s.Templates.Length;
+                        cv.BoxStart = s.Boxes.Length;
                         if (local != null)
                         {
                             foreach (var c in local[v]) s.Templates.Add(c);
@@ -113,7 +92,6 @@ namespace Stabby.Game
                                 cv.BoxCount = boxes.Length;
                             }
                         }
-                        if (cp.Kind == Log && cp.Rooted) ObjectMeshes.RootPlate(ObjectMeshes.Key(def.Id, pi, v), out cv.RootRadius, out cv.RootCentre, out cv.RootThick);
                         s.Variants.Add(cv);
                     }
                     s.Parts.Add(cp);
@@ -125,73 +103,25 @@ namespace Stabby.Game
 
         public bool Solid(int def) => Defs[def].y > 0;
 
+        public ObjectColumn Column(int k) => Templates[k];
+        public SolidBox Box(int k) => Boxes[k];
+
+        struct Sink : IColumnSink
+        {
+            public UnsafeList<ObjectColumn> List;
+            public void Add(in ObjectColumn c) => List.Add(c);
+        }
+
         public void Expand(in ObjectInstance o, ref UnsafeList<ObjectColumn> list)
         {
             var span = Defs[o.Def];
+            var sink = new Sink { List = list };
             for (int i = span.x; i < span.x + span.y; i++)
             {
                 var p = Parts[i];
-                var v = Variants[p.Variant0 + o.Variant];
-                float tall = p.ScaleY * o.Size * v.Height;
-                if (p.Kind == Local)
-                {
-                    float rs = math.min(p.ScaleX, p.ScaleZ) * o.Size;
-                    int box = 0;
-                    for (int k = 0; ; k++)
-                    {
-                        for (; box < v.BoxCount && Boxes[v.BoxStart + box].From <= k; box++)
-                        {
-                            var b = Boxes[v.BoxStart + box];
-                            k = b.To;
-                            list.Add(b.Place(o, p.OffsetX, p.OffsetY, p.OffsetZ, p.ScaleX, p.ScaleY, p.ScaleZ));
-                        }
-                        if (k >= v.Count) break;
-                        var c = Templates[v.Start + k];
-                        Rotate(o, (p.OffsetX + c.X * p.ScaleX) * o.Size, (p.OffsetY + c.Bottom * p.ScaleY) * o.Size, (p.OffsetZ + c.Z * p.ScaleZ) * o.Size, out float lx, out float ly, out float lz);
-                        list.Add(new ObjectColumn { X = lx + o.X, Z = lz + o.Z, R = c.R * rs, Bottom = ly + o.Y, Top = ly + o.Y + (c.Top - c.Bottom) * p.ScaleY * o.Size });
-                    }
-                }
-                else if (p.Kind == Log)
-                {
-                    Rotate(o, p.OffsetX * o.Size, (p.OffsetY + 0.5f * p.ScaleY) * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    cx += o.X; cy += o.Y; cz += o.Z;
-                    float len = p.ScaleX * o.Size, rad = 0.5f * math.max(p.ScaleY, p.ScaleZ) * o.Size;
-                    Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
-                    int count = math.max(1, math.min(16, (int)math.ceil(len / (2 * rad))));
-                    for (int k = 0; k < count; k++)
-                    {
-                        float t = ((k + 0.5f) / count - 0.5f) * len;
-                        float py = cy + uy * t;
-                        list.Add(new ObjectColumn { X = cx + ux * t, Z = cz + uz * t, R = rad, Bottom = py - rad, Top = py + rad });
-                    }
-                    if (p.Rooted)
-                    {
-                        float rp = v.RootRadius, yc = v.RootCentre, thick = v.RootThick;
-                        float t = -0.5f * len + (0.3f - 0.5f * thick) * rad;
-                        Rotate(o, 0, 0, 1, out float wx, out float wy, out float wz);
-                        for (int k = -1; k <= 1; k++)
-                        {
-                            float side = 0.55f * rp * rad * k;
-                            float py = cy + uy * t + wy * side;
-                            list.Add(new ObjectColumn { X = cx + ux * t + wx * side, Z = cz + uz * t + wz * side, R = 0.35f * rp * rad, Bottom = py - rad, Top = py + (yc + 0.9f * rp) * rad });
-                        }
-                    }
-                }
-                else
-                {
-                    Rotate(o, p.OffsetX * o.Size, p.OffsetY * o.Size, p.OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                    float rad = p.Foliage ? ObjectFoliage.TrunkRadius * 1.25f * math.min(p.ScaleX, p.ScaleZ) * o.Size : 0.5f * math.min(p.ScaleX, p.ScaleZ) * o.Size * 0.85f;
-                    list.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = cy + o.Y, Top = cy + o.Y + tall });
-                }
+                p.Expand(o, Variants[p.Variant0 + o.Variant], false, ref this, ref sink);
             }
-        }
-
-        static void Rotate(in ObjectInstance q, float vx, float vy, float vz, out float rx, out float ry, out float rz)
-        {
-            float tx = 2 * (q.Qy * vz - q.Qz * vy), ty = 2 * (q.Qz * vx - q.Qx * vz), tz = 2 * (q.Qx * vy - q.Qy * vx);
-            rx = vx + q.Qw * tx + (q.Qy * tz - q.Qz * ty);
-            ry = vy + q.Qw * ty + (q.Qz * tx - q.Qx * tz);
-            rz = vz + q.Qw * tz + (q.Qx * ty - q.Qy * tx);
+            list = sink.List;
         }
 
         public void Dispose()
