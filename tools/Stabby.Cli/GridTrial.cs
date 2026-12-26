@@ -77,7 +77,7 @@ static class GridTrial
         Line("river-tints", Sum(d.LakePieces, d.Spans, d.Tints));
         Line("piece-index", Sum(d.PieceBins, d.PieceLocal, d.PieceEnds, d.Items));
         Line("detail-strength", Sum(d.Amp));
-        Line("detail-fields", Sum(d.Offsets, d.Hard, d.Bare, d.RockBlocks, d.Wall, d.Dunes, d.DuneSpecs, d.Relief));
+        Line("detail-fields", Sum(d.Offsets, d.Hard, d.Bare, d.RockBlocks, d.Wall, d.DuneTiles, d.Dunes, d.DuneSpecs, d.Relief));
 
         var lattice = new List<(float X, float Z)>();
         for (float z = LatticeAt; z < span; z += LatticeM)

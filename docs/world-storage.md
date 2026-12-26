@@ -11,8 +11,8 @@ through 4096 and 6144.
 
 - Disk, raw: about 29 B/cell. The chunks hold 6 (height, biome, flags, rest,
   ground) plus the sparse water block. The ground bake holds 23
-  (Amp, Offsets, Beach as float32, Relief and PieceStart as 4 B, Dune 2,
-  Hard 1).
+  (Amp, Offsets, Beach as float32, Relief and PieceStart as 4 B,
+  Hard 1; dunes only where they are).
 - Memory: about 130 B/cell (estimated from allocations, not profiled). The
   same data is held several times: the managed `GeneratedWorld` after
   `MapSync.Shed` (about 25), managed `DetailArrays` and lake mask (about 27),
@@ -26,7 +26,8 @@ through 4096 and 6144.
 |---|---|
 | Height | finest, 2048 to 8192 |
 | Soil (ground index) | half the height resolution |
-| Detail fields (Amp, Hard, Relief, Dune, Beach) | 11.25 m |
+| Detail fields (Amp, Hard, Relief, Beach) | 11.25 m |
+| Dunes | terrain cell, in 90 m tiles found through the area grid (`Dunes.Pack`); a world without dunes stores nothing |
 | Strata offsets, biome+variant zone (u16) | 45 m, blended by `BiomeBorder.Warp` |
 | Climate | its 45 m nodes, no longer expanded to every cell |
 | Lakes | feature list |
