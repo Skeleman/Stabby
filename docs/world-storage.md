@@ -80,7 +80,7 @@ per-cell Relink and water tint passes are gone from load.
    (`WorldChunks.SeaFromHeight`), and a core check holds generation to that
    rule. Generated sea sits at -1 m or lower; land below 0 is always lake
    floor.
-4. Done (strata offsets and beach still per cell): grid strides in `WorldConfig`: zone grid, climate on nodes, look textures
+4. Done (beach still per cell): grid strides in `WorldConfig`: zone grid, climate on nodes, look textures
    at 45 m. GeneratorVersion bump; biome checks and border shots.
 5. u16 height in memory plus the 2D predictor. Chunk version bump. Measured 12-23: decoding the stored codes costs a ground sample 6.6% (median) in .NET, so heights stay float until a faster decode exists.
 6. Finer height grid: 4096, 6144, then 8192. The sample function gets separate

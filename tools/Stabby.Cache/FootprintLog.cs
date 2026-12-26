@@ -29,7 +29,7 @@ public static class FootprintLog
         ("gen ", Because.Freed, "generation only, dropped before the world is saved"),
         ("bake ", Because.Freed, "bake only, what play keeps is judged in its load row"),
         ("load W.Height", Because.Held, "terrain height, read on every ground sample"),
-        ("load Detail.arrays.Offsets", Because.Held, "strata offset, differs in every cell"),
+        ("load Detail.arrays.Offsets", Because.Held, "strata offset at 11.25 m, differs at every node"),
         ("load Detail.arrays.Hard", Because.Held, "rock hardness, differs in every cell"),
         ("load W.Sea", Because.Answer, "land or sea, no default stands in for it"),
         ("load W.Ground", Because.Answer, "ground kind, no default stands in for it"),
