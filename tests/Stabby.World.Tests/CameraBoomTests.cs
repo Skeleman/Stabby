@@ -94,7 +94,8 @@ public class CameraBoomTests(ITestOutputHelper output)
             var layout = Structures.Layout(part.Shape, key);
             var mesh = Structures.Build(part.Shape, key, 0);
             Vector3 World(float x, float y, float z) => new Vector3(0, 10, 0) + size * new Vector3(part.OffsetX + part.ScaleX * x, part.OffsetY + part.ScaleY * y, part.OffsetZ + part.ScaleZ * z);
-            var tris = mesh.Indices.Chunk(3).Select(t => t.Select(i => World(mesh.Positions[3 * i], mesh.Positions[3 * i + 1], mesh.Positions[3 * i + 2])).ToArray()).ToArray();
+            var tris = mesh.Indices.Chunk(3).Select(t => (P: t.Select(i => World(mesh.Positions[3 * i], mesh.Positions[3 * i + 1], mesh.Positions[3 * i + 2])).ToArray(), Shell: mesh.Tones[4 * t[0] + 3] < 0)).ToArray();
+            Assert.Equal(layout.Inside.Count > 0, tris.Any(t => !t.Shell));
             var rooms = new List<(Vector3 lo, Vector3 hi, Func<Vector3, Vector3> toWorld, Func<Vector3, Vector3> toRoom)>();
             foreach (var r in layout.Rooms)
                 rooms.Add((new(r.X0, r.Y0, r.Z0), new(r.X1, r.Y1, r.Z1), p => World(layout.RoomCos * p.X - layout.RoomSin * p.Z, p.Y, layout.RoomSin * p.X + layout.RoomCos * p.Z), p =>
@@ -115,15 +116,16 @@ public class CameraBoomTests(ITestOutputHelper output)
                     var foot = toWorld(new(lo.X + (hi.X - lo.X) * (g % 5 + 0.5f) / 5, lo.Y, lo.Z + (hi.Z - lo.Z) * (g / 5 + 0.5f) / 5));
                     if (Obstacles.Top(cols, foot.X, foot.Z, Walk.Radius, foot.Y + 0.5f, foot.Y + Walk.Height) > float.NegativeInfinity) continue;
                     var pivot = foot + new Vector3(0, 2, 0);
-                    var close = tris.Where(t => Vector3.Distance((t[0] + t[1] + t[2]) / 3, pivot) < 5.5f + Vector3.Distance(t[0], (t[0] + t[1] + t[2]) / 3) + Vector3.Distance(t[1], t[2])).ToArray();
+                    var close = tris.Where(t => Vector3.Distance((t.P[0] + t.P[1] + t.P[2]) / 3, pivot) < 5.5f + Vector3.Distance(t.P[0], (t.P[0] + t.P[1] + t.P[2]) / 3) + Vector3.Distance(t.P[1], t.P[2])).ToArray();
+                    var fades = close.Where(t => !t.Shell).ToArray();
                     for (int a = 0; a < 24; a++)
                     {
                         var back = Back(a % 8 * MathF.PI / 4, new[] { -20, 20, 50 }[a / 8] * MathF.PI / 180);
                         var (old, b) = Booms(cols, pivot, back);
                         views++;
                         bool leaf = false;
-                        bool stuck = Behind(pivot, b, out var why);
-                        if (old == b ? stuck : Behind(pivot, old, out _)) was++;
+                        bool stuck = Behind(close, pivot, b, out var why);
+                        if (old == b ? stuck : Behind(close, pivot, old, out _)) was++;
                         else if (b < 0.3f && old > 0.9f) tight++;
                         if (stuck)
                         {
@@ -132,14 +134,14 @@ public class CameraBoomTests(ITestOutputHelper output)
                         }
                         if (leaf) veiled++;
                         var side = 0.87f * CameraBoom.TubeRadius * Vector3.Normalize(new Vector3(-back.Z, 0, back.X));
-                        if (b >= 1 && (Behind(pivot + side, b - 0.34f, out _) || Behind(pivot - side, b - 0.34f, out _))) holes++;
+                        if (b >= 1 && (Behind(fades, pivot + side, b - 0.34f, out _) || Behind(fades, pivot - side, b - 0.34f, out _))) holes++;
 
-                        bool Behind(Vector3 from, float boom, out string why)
+                        bool Behind((Vector3[] P, bool Shell)[] set, Vector3 from, float boom, out string why)
                         {
                             why = "";
                             float at = float.PositiveInfinity;
                             var n = Vector3.Zero;
-                            foreach (var t in close)
+                            foreach (var (t, _) in set)
                             {
                                 Vector3 way = boom * back, e = t[1] - t[0], f = t[2] - t[0], p = Vector3.Cross(way, f), q = Vector3.Cross(from - t[0], e);
                                 float det = Vector3.Dot(e, p), u = Vector3.Dot(from - t[0], p) / det, w = Vector3.Dot(way, q) / det, s = Vector3.Dot(f, q) / det;
@@ -158,7 +160,7 @@ public class CameraBoomTests(ITestOutputHelper output)
             output.WriteLine($"{id} {v}: {rooms.Count} rooms, {views} views, behind a wall or roof {was} before, {now} now, needlessly on the head {tight}, a leaf or furnishing before the player {veiled}, cleared tube through a wall {holes}");
             Assert.True(was > 0 && 1000 * now < views, $"{id} {v}: the eye is behind a wall or roof in {now} of {views} views");
             Assert.True(20 * tight < views, $"{id} {v}: the eye sits on the head in {tight} of {views} views that had room behind");
-            Assert.True(100 * holes <= views, $"{id} {v}: the cleared tube opens a wall in {holes} of {views} views");
+            Assert.True(holes == 0, $"{id} {v}: the cleared tube opens a wall in {holes} of {views} views");
         }
     }
 

@@ -51,7 +51,7 @@ Varyings vert(Attributes i)
     UNITY_SETUP_INSTANCE_ID(i);
     UNITY_TRANSFER_INSTANCE_ID(i, o);
     VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
-    [branch] if (_StabbyFieldUV.x > 0 && ((floor(i.tone.x * 0.5) >= 7 && floor(i.tone.x * 0.5) <= 10) || i.tone.w > 63.5))
+    [branch] if (_StabbyFieldUV.x > 0 && ((floor(i.tone.x * 0.5) >= 7 && floor(i.tone.x * 0.5) <= 10) || abs(i.tone.w) > 63.5))
     {
         float3 org = UNITY_MATRIX_M._m03_m13_m23;
         p.positionWS.y += _Fade.z - org.y + ContactBed(p.positionWS.xz) - ContactBed(org.xz);
@@ -69,7 +69,7 @@ Varyings vert(Attributes i)
     o.normalOS = float4(i.normalOS, scale.x);
     o.axisWS = normalize(isLog ? m._m00_m10_m20 : m._m01_m11_m21);
     o.tone = i.tone;
-    o.seed = float2(frac(i.tone.w), OrgHash(int3(floor(m._m03_m13_m23 * 16))));
+    o.seed = float2(frac(abs(i.tone.w)), OrgHash(int3(floor(m._m03_m13_m23 * 16))));
     o.origin = m._m03_m13_m23;
     o.grain = mul((float3x3)m, float3(i.tone.y, sqrt(saturate(1 - i.tone.y * i.tone.y - i.tone.z * i.tone.z)), i.tone.z));
     o.ground = 0;
@@ -716,7 +716,8 @@ half4 frag(Varyings i) : SV_Target
 {
     UNITY_SETUP_INSTANCE_ID(i);
     float4 fade = _Fade;
-    clip(TubeFade(fade.x, i.positionWS) - Bayer(i.positionCS.xy));
+    clip((i.tone.w < 0 ? fade.x : TubeFade(fade.x, i.positionWS)) - Bayer(i.positionCS.xy));
+    i.tone.w = abs(i.tone.w);
     contactRoad = FadeCode(fade.y).yz;
     draped = i.tone.w > 63.5;
     i.tone.w -= draped ? 64 : 0;
