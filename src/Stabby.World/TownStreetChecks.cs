@@ -46,6 +46,10 @@ namespace Stabby.World
                     if (q[k].Edge != q[i].Edge || q[k].Side != q[i].Side) { if (TownPlots.Overlap(q[k], q[i])) Add(faults, $"plots {k} (block {q[k].Quarter}.{q[k].Block}) and {i} (block {q[i].Quarter}.{q[i].Block}) overlap at {Text(q[i].X)}, {Text(q[i].Z)}"); }
                     else if (Math.Min(q[k].At + q[k].Frontage, q[i].At + q[i].Frontage) - Math.Max(q[k].At, q[i].At) > TownPlots.OverlapSlackM) Add(faults, $"plots {k} and {i} share frontage on edge {q[i].Edge}");
                 }
+            int bare = 0;
+            foreach (var u in q)
+                if (u.Building >= 0 && Array.IndexOf(plots.Kit.Houses, u.House) >= 0 && Array.Exists(plots.Kit.Houses, h => TownPlots.Fits(plots.Kit, u, h) && TownPlots.Blanks(u.Seen, h) < TownPlots.Blanks(u.Seen, u.House))) bare++;
+            if (bare > plots.Kinds) Add(faults, $"{bare} corner houses show a blank side wall where a look with windows fits, more than the {plots.Kinds} looks the town needs");
             var stood = new List<int>();
             for (int i = 0; i < q.Length; i++) if (q[i].Building >= 0) stood.Add(i);
             foreach (int i in stood)

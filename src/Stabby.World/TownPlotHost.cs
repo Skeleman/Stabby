@@ -99,6 +99,18 @@ namespace Stabby.World
             plots.Buildings.Clear();
             plots.PadFails = plots.Dropped = plots.Padded = plots.Levelled = plots.Walled = 0;
             var looks = new int[plots.Kit.Houses.Length];
+            int homesWanted = 0;
+            foreach (var block in plots.Blocks)
+            {
+                int single = 0, civic = 0;
+                for (int i = block.First; i < block.First + block.Count; i++)
+                {
+                    if (Array.IndexOf(plots.Kit.Houses, plots.Plots[i].House) >= 0) single++;
+                    else if (plots.Plots[i].House.Civic && !plots.Plots[i].House.Prop) civic++;
+                }
+                homesWanted += Math.Max(0, Math.Min(single, block.Lots - civic));
+            }
+            plots.Kinds = TownPlots.Kinds(homesWanted);
             void Count(int[] uses, int i)
             {
                 int look = Array.IndexOf(plots.Kit.Houses, plots.Plots[i].House);
@@ -240,7 +252,6 @@ namespace Stabby.World
         {
             var t = lib.Towns[town];
             var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, Edge = new float[TownPlan.Rays] };
-            Array.Fill(plan.Edge, p.CellM);
             plan.Radius = plan.WallM = StreetRadius(p);
             plan.Lanes = JoinedLanes(p, plan.Radius, out var classes, out var cuts);
             plan.LaneClass = classes;
@@ -531,8 +542,15 @@ namespace Stabby.World
             {
                 float r = footprint[m.Def] * m.Size, dx = m.X - plan.X, dz = m.Z - plan.Z;
                 plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt(dx * dx + dz * dz) + r + OutlineStepM);
-                plan.Take(m.X, m.Z, r, OutlineStepM);
             }
+            Outline(plan);
+        }
+
+        void Outline(TownPlan plan)
+        {
+            Array.Fill(plan.Edge, TownStreets.CellM);
+            foreach (var m in plan.Members)
+                if (!IsTownWall(m.Def)) plan.Take(m.X, m.Z, footprint[m.Def] * m.Size, OutlineStepM);
         }
 
         byte SeatOn(TownStreetPlan p, StreetHost host, TownDef t, TownPlot[] plots, int[] homes)

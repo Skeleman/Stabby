@@ -34,7 +34,7 @@ namespace Stabby.World
         public TownBlock[] Blocks = Array.Empty<TownBlock>();
         public FeatureEdit[] Pads = Array.Empty<FeatureEdit>();
         public readonly List<ObjectInstance> Buildings = new List<ObjectInstance>();
-        public int Landmark = -1, Wanted, Lots, Capped, ClaimMisses, PadFails, Dropped, Padded, Levelled, Walled;
+        public int Landmark = -1, Wanted, Lots, Capped, ClaimMisses, Kinds, PadFails, Dropped, Padded, Levelled, Walled;
         public float LaneWidthM;
         public StreetKit Kit;
 
@@ -198,7 +198,23 @@ namespace Stabby.World
             return -1;
         }
 
-        static int Blanks(int seen, StreetHouse h) => (seen & ~h.Open) == 0 ? 0 : (seen & ~h.Open) == seen ? 2 : 1;
+        public static int Kinds(int houses) => (Math.Min(houses, Structures.StyledHouses) * 2 + 2) / 3;
+
+        public static int Blanks(int seen, StreetHouse h) => (seen & ~h.Open) == 0 ? 0 : (seen & ~h.Open) == seen ? 2 : 1;
+
+        public static bool Fits(StreetKit kit, in TownPlot q, StreetHouse h) => h.WidthM(q.Front.GapLoM) <= q.Frontage && h.WidthM(q.Front.GapHiM) >= q.Frontage - StepM && kit.DepthM(h, 0f) <= q.Depth;
+
+        static StreetHouse OnlyFit(StreetKit kit, in TownPlot q)
+        {
+            StreetHouse only = null;
+            foreach (var h in kit.Houses)
+            {
+                if (!Fits(kit, q, h)) continue;
+                if (only != null) return null;
+                only = h;
+            }
+            return only;
+        }
 
         public static TownPlot Look(TownPlotPlan plan, in TownBlock block, int i, int[] uses)
         {
@@ -206,23 +222,32 @@ namespace Stabby.World
             var q = plan.Plots[i];
             int own = Array.IndexOf(kit.Houses, q.House);
             if (own < 0) return q;
-            var front = q.Front;
-            int best = -1, blank = Blanks(q.Seen, q.House);
+            var free = new bool[kit.Houses.Length];
+            for (int v = 0; v < free.Length; v++) free[v] = v == own || Fits(kit, q, kit.Houses[v]);
+            for (int k = 0; k < plan.Plots.Length; k++)
+            {
+                var m = plan.Plots[k];
+                float dx = m.X - q.X, dz = m.Z - q.Z, d2 = dx * dx + dz * dz, near = 0.5f * (m.Frontage + q.Frontage) + ProbeM;
+                if (k == i || m.Reason != TownPlot.Built && m.Reason != TownPlot.Spare || d2 >= Math.Max(near * near, FarTwinM * FarTwinM)) continue;
+                int at = Array.IndexOf(kit.Houses, m.House);
+                if (at >= 0 && (k >= block.First && k < block.First + block.Count && d2 < near * near || OnlyFit(kit, m) == m.House)) free[at] = false;
+            }
+            if (Array.IndexOf(free, true) < 0) return q;
+            int least = 2, shown = 0;
+            for (int v = 0; v < free.Length; v++)
+            {
+                if (uses[v] > 0) shown++;
+                if (free[v]) least = Math.Min(least, Blanks(q.Seen, kit.Houses[v]));
+            }
+            bool stands = shown < plan.Kinds;
+            for (int v = 0; v < free.Length && stands; v++) stands = uses[v] > 0 || !free[v] || Blanks(q.Seen, kit.Houses[v]) > least;
+            int best = -1;
             var alike = new int[kit.Houses.Length];
             for (int v = 0; v < alike.Length; v++)
                 for (int k = 0; k < alike.Length; k++) alike[v] += uses[k] * kit.Houses[v].Alike(kit.Houses[k]);
             for (int v = 0; v < kit.Houses.Length; v++)
             {
-                var h = kit.Houses[v];
-                if (v != own && (Blanks(q.Seen, h) > blank || h.WidthM(front.GapLoM) > q.Frontage || h.WidthM(front.GapHiM) < q.Frontage - StepM || kit.DepthM(h, 0f) > q.Depth)) continue;
-                bool twin = false;
-                for (int k = block.First; k < block.First + block.Count && !twin; k++)
-                {
-                    var m = plan.Plots[k];
-                    float dx = m.X - q.X, dz = m.Z - q.Z, near = 0.5f * (m.Frontage + q.Frontage) + ProbeM;
-                    twin = k != i && m.House == h && (m.Reason == TownPlot.Built || m.Reason == TownPlot.Spare) && dx * dx + dz * dz < near * near;
-                }
-                if (twin && v != own) continue;
+                if (!free[v] || Blanks(q.Seen, kit.Houses[v]) > least && !(stands && uses[v] == 0)) continue;
                 if (best < 0 || uses[v] < uses[best] || uses[v] == uses[best] && (alike[v] < alike[best] || alike[v] == alike[best] && (v == own || best != own && Child(q.Key, v) < Child(q.Key, best)))) best = v;
             }
             if (best == own) return q;

@@ -228,6 +228,10 @@ public class TownTests
         var errors = new List<string>();
         WorldChecks.CheckTowns(beach.W, new EditGrid(beach.Place.Edits, beach.Span), shore, errors);
         Assert.Empty(errors);
+        var wide = shore.TownPlans().First();
+        for (int k = 0; k < TownPlan.Rays; k++) wide.Edge[k] *= 3f;
+        WorldChecks.CheckTowns(beach.W, new EditGrid(beach.Place.Edits, beach.Span), shore, errors);
+        Assert.Contains(errors, f => f.Contains("outline area is", StringComparison.Ordinal));
     }
 
     internal static (int fields, int strips, int stepped, int crops) Beds(ObjectField field)
@@ -472,7 +476,8 @@ public class TownTests
         int rows = built.Members.Count(o => field.IsRowHouse(o.Def)), shared = town.Plots.Where(u => u.Row > 0 && u.Building >= 0).GroupBy(u => (u.Quarter, u.Block, u.Row)).Count(g => g.Count() > 1);
         Assert.True(tier < 2 || rows > 0 && shared > 0, $"{rows} row houses in {shared} rows: {seats}");
         int lanterns = built.Members.Count(o => field.IsRowHouse(o.Def) && Structures.RowLantern(o.Variant));
-        Assert.True(rows < 50 || Math.Abs(lanterns - Structures.LanternShare * rows) <= 0.1f * rows, $"{lanterns} of {rows} row houses have a door lantern");
+        double lit = built.Members.Where(o => field.IsRowHouse(o.Def)).Sum(o => Enumerable.Range(0, Structures.RowLooks).Select(k => o.Variant - Structures.RowLook(o.Variant) + k).Where(v => Structures.RowOpenSides(v) == Structures.RowOpenSides(o.Variant)).Average(v => Structures.RowLantern(v) ? 1.0 : 0.0));
+        Assert.True(rows < 50 || Math.Abs(lanterns - lit) <= 0.1f * rows, $"{lanterns} of {rows} row houses have a door lantern, their looks give {lit:F1}");
         Assert.True(built.Plots.All(q => !q.Tilled || field.IsField(built, q)) && beds > 0 == walls > 0, $"{beds} beds and {walls} wall pieces");
         var drawn = field.DrawnRoads();
         int unpaved = town.Plots.Count(q => q.Building >= 0 && !built.Grounds.Any(g => g.Kind != RoadSegment.Turf && g.Distance(q.Bx, q.Bz) <= g.HalfWidth + TownPlots.FrontGapM)), kept = field.Roads().Length;
