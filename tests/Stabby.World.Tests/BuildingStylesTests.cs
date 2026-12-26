@@ -52,7 +52,7 @@ public class BuildingStylesTests
         for (int s = 0; s < Structures.Styles; s++)
             foreach (var (from, to) in new[] { (0, Structures.RowMiddles), (Structures.RowMiddles, Structures.RowMiddles + 2), (Structures.RowMiddles + 2, Structures.RowLooks) })
             {
-                int lit = Enumerable.Range(from, to - from).Count(k => Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, Structures.RowHouseVariant(s, k))).Lights.Count > 1);
+                int lit = Enumerable.Range(from, to - from).Count(k => Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, Structures.RowHouseVariant(s, k))).Lights.Any(q => q.Shape == ObjectPart.HangingLantern));
                 Assert.True(Math.Abs(lit - Structures.LanternShare * (to - from)) < 1f, $"style {s}: {lit} of row looks {from} to {to - 1} have a door lantern");
             }
     }
