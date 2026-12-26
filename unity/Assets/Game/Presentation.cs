@@ -194,6 +194,7 @@ namespace Stabby.Game
             var cam = Camera.main;
             var at = cam != null ? cam.transform.position : Vector3.zero;
             Debug.Log($"Hitch {ms:F0} ms at frame {frames - 10}, t {UnityEngine.Time.realtimeSinceStartup:F1} s, pos ({at.x:F0}, {at.y:F0}, {at.z:F0}), gc {gcs}, heap {System.GC.GetTotalMemory(false) >> 20} MB, terrain {GameStatus.TerrainMs:F1} ms {GameStatus.TerrainStage}");
+            GameWorkers.Hitch(frames - 10, ms);
         }
     }
 }
