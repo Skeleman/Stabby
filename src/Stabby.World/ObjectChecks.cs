@@ -789,7 +789,7 @@ namespace Stabby.World
                             continue;
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
-                        if (dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (p.Fronted ? field.EavesGap(m, o) < 0f : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
@@ -987,7 +987,7 @@ namespace Stabby.World
             return null;
         }
 
-        static string LaneFault(TownPlan p)
+        public static string LaneFault(TownPlan p)
         {
             var l = p.Lanes;
             if (l.Length == 0 || l.Length % 4 != 0) return "has no lanes";
@@ -1633,7 +1633,7 @@ namespace Stabby.World
             z0 = (int)Math.Floor((lz - FloodMarginM) * FloodPerM); z1 = (int)Math.Ceiling((hz + FloodMarginM) * FloodPerM);
         }
 
-        public static HashSet<(int X, int Z, float Y)> Flood(List<ObjectColumn> cols, float ground, (int X, int Z, float Y)? from = null, bool body = true)
+        public static HashSet<(int X, int Z, float Y)> Flood(List<ObjectColumn> cols, float ground, (int X, int Z, float Y)? from = null, bool body = true, Func<float, float, float, bool> shut = null, bool toEdge = false)
         {
             var table = ColumnRegions.Whole(cols);
             var flat = new FlatGround { H = ground };
@@ -1646,6 +1646,7 @@ namespace Stabby.World
             while (open.Count > 0)
             {
                 var p = open.Dequeue();
+                if (toEdge && (p.X == x0 || p.X == x1 || p.Z == z0 || p.Z == z1)) break;
                 for (int k = 0; k < 9; k++)
                 {
                     int nx = p.X + k / 3 - 1, nz = p.Z + k % 3 - 1;
@@ -1654,7 +1655,7 @@ namespace Stabby.World
                     bool moved = body
                         ? Walk.Step(flat, default(NoEdits), table, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach)
                         : Walk.Step(flat, default(NoEdits), new ColumnsBelow<ColumnRegions> { Table = table, Top = y + Walk.StepUp }, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach);
-                    if (moved && x == tx && z == tz && seen.Add((nx, nz, y))) open.Enqueue((nx, nz, y));
+                    if (moved && x == tx && z == tz && !(shut != null && shut(x, y, z)) && seen.Add((nx, nz, y))) open.Enqueue((nx, nz, y));
                 }
             }
             return seen;
@@ -1698,7 +1699,9 @@ namespace Stabby.World
             var m = Structures.Build(shape, key, 0);
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
-            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, room = 0;
+            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, room = 0;
+            var turned = new float[4][];
+            for (int c = 0; c < 4; c++) turned[c] = TowardCorner(tris, l, c);
             foreach (var r in l.Rooms)
             {
                 int over = 0, under = 0;
@@ -1713,20 +1716,43 @@ namespace Stabby.World
                 }
                 if (over > sky) (sky, skyRoom) = (over, room);
                 if (under > gap) (gap, gapRoom) = (under, room);
+                int open = 0;
+                for (int i = 0; i < 4 * CornerRays; i++)
+                {
+                    float sx = (i & 1) == 0 ? -1 : 1, sz = (i & 2) == 0 ? -1 : 1, x = sx < 0 ? r.X0 : r.X1, z = sz < 0 ? r.Z0 : r.Z1;
+                    int ray = i / 4;
+                    float side = Half * (sx * z - sz * x) + (ray % 5 - 2) * 0.01f * l.RoomUnit, y = r.Y0 + (r.Y1 - r.Y0) * (ray / 5 + 0.5f) / (CornerRays / 5);
+                    if (float.IsPositiveInfinity(Structures.SurfaceOver(turned[i & 3], side, y, Half * (sx * x + sz * z) - CornerInM * l.RoomUnit))) open++;
+                }
+                if (open > slit) (slit, slitRoom) = (open, room);
                 room++;
             }
             if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
-            return gap > 0 ? $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points" : null;
+            if (gap > 0) return $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points";
+            return slit > 0 ? $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points" : null;
         }
 
-        const float FloorDropM = 0.1f;
+        static float[] TowardCorner(float[] tris, StructureLayout l, int corner)
+        {
+            float sx = (corner & 1) == 0 ? -Half : Half, sz = (corner & 2) == 0 ? -Half : Half;
+            var t = new float[tris.Length];
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i], tris[i + 2], out float x, out float z);
+                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1]);
+            }
+            return t;
+        }
+
+        const float FloorDropM = 0.1f, CornerInM = 0.4f, Half = 0.70710678f;
+        const int CornerRays = 40;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
         {
             var p = lib.Objects[def].Parts[part];
             float sink = lib.Objects[def].Placement.Sink * size;
             List<ObjectColumn> cols = null;
-            HashSet<(int X, int Z, float Y)> reached = null;
+            var reached = new Dictionary<int, HashSet<(int X, int Z, float Y)>>();
             float[] tris = null;
             var path = new List<(float X, float Y, float Z)>();
             var all = new List<string>();
@@ -1747,17 +1773,25 @@ namespace Stabby.World
                 else
                 {
                     float outside = y;
-                    if (y > 0.01f && !InRoom(l, w.X0, w.Y, w.Z0))
+                    int behind = RoomAt(l, w.X1, w.Y, w.Z1);
+                    bool Shut(float ax, float ay, float az) => behind >= 0 && RoomAt(l, (ax / size - p.OffsetX) / p.ScaleX, ((ay + sink) / size - p.OffsetY) / p.ScaleY, (az / size - p.OffsetZ) / p.ScaleZ) == behind;
+                    if (!reached.TryGetValue(behind, out var ground)) reached[behind] = ground = Flood(cols, 0, shut: Shut);
+                    bool up = false, down = false;
+                    foreach (var s in ground)
                     {
-                        bool Up((int X, int Z, float Y) s)
-                        {
-                            float fx = s.X / FloodPerM, fy = s.Y, fz = s.Z / FloodPerM;
-                            return Math.Abs(fx - ox) < 1 / FloodPerM && Math.Abs(fz - oz) < 1 / FloodPerM && WalkTo(table, ref fx, ref fy, ref fz, ox, oz) && Math.Abs(fy - outside) < 0.01f;
-                        }
-                        bool up = false;
-                        foreach (var s in reached ??= Flood(cols, 0)) if (up = Up(s)) break;
-                        if (!up) all.Add($"{at} cannot be reached from the ground, a body stands {outside:F2} m up in front of it");
+                        float fx = s.X / FloodPerM, fy = s.Y, fz = s.Z / FloodPerM;
+                        if (up = Math.Abs(fx - ox) < 1 / FloodPerM && Math.Abs(fz - oz) < 1 / FloodPerM && WalkTo(table, ref fx, ref fy, ref fz, ox, oz) && Math.Abs(fy - outside) < 0.01f) break;
                     }
+                    FloodBox(cols, out int x0, out int x1, out int z0, out int z1);
+                    for (int k = 0; k < 4 && !down; k++)
+                    {
+                        int nx = (int)Math.Floor(ox * FloodPerM) + k % 2, nz = (int)Math.Floor(oz * FloodPerM) + k / 2;
+                        float fx = ox, fy = outside, fz = oz;
+                        if (!WalkTo(table, ref fx, ref fy, ref fz, nx / FloodPerM, nz / FloodPerM)) continue;
+                        foreach (var s in Flood(cols, 0, (nx, nz, fy), shut: Shut, toEdge: true)) if (down = s.X == x0 || s.X == x1 || s.Z == z0 || s.Z == z1) break;
+                    }
+                    if (!up) all.Add($"{at} cannot be reached from open ground without going through the room behind it, a body stands {outside:F2} m up in front of it");
+                    if (!down) all.Add($"{at} does not lead to open ground, a body stands {outside:F2} m up in front of it");
                     path.Add((x, y, z));
                     if (!WalkTo(table, ref x, ref y, ref z, ix, iz, path)) all.Add($"{at} lets a body in only to {Math.Sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz)):F2} m from it");
                     else if (!WalkTo(table, ref x, ref y, ref z, ox, oz)) all.Add($"{at} does not let a body out again");
@@ -1771,11 +1805,10 @@ namespace Stabby.World
             return all.Count > 0 ? string.Join("; ", all) : null;
         }
 
-        static bool InRoom(StructureLayout l, float x, float y, float z)
+        static int RoomAt(StructureLayout l, float x, float y, float z)
         {
             Structures.ToRoom(l.RoomCos, l.RoomSin, x, z, out float rx, out float rz);
-            foreach (var m in l.Rooms) if (rx > m.X0 && rx < m.X1 && rz > m.Z0 && rz < m.Z1 && y > m.Y0 - 0.1f * (m.Y1 - m.Y0) && y < m.Y1) return true;
-            return false;
+            return l.Rooms.FindIndex(m => rx > m.X0 && rx < m.X1 && rz > m.Z0 && rz < m.Z1 && y > m.Y0 - 0.1f * (m.Y1 - m.Y0) && y < m.Y1);
         }
 
         public static string HeadRoomFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)

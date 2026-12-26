@@ -115,7 +115,7 @@ namespace Stabby.World
         }
 
         const float SecondsPerYear = 31557600f;
-        const float BedMarginM = 0.05f;
+        const float BedMarginM = 0.05f, FilmShare = 0.1f;
 
         public static float Runoff(WorldConfig c, bool sea, float precipitationMm) => sea ? 0 : c.CellMeters * c.CellMeters * precipitationMm / 1000f / SecondsPerYear;
 
@@ -201,38 +201,42 @@ namespace Stabby.World
             int n = c.Size;
             var seen = new bool[n * n];
             var queue = new List<int>();
-            for (int s = 0; s < n * n; s++)
+            foreach (float least in new[] { c.LakeMinDepth * FilmShare, 1e-4f })
             {
-                if (seen[s] || sea[s] || level[s] - h[s] <= 1e-4f) continue;
-                queue.Clear(); queue.Add(s); seen[s] = true;
-                float lv = level[s], maxDepth = 0;
-                bool dry = false, open = false;
-                for (int q = 0; q < queue.Count; q++)
+                for (int s = 0; s < n * n; s++)
                 {
-                    int i = queue[q];
-                    maxDepth = Math.Max(maxDepth, lv - h[i]);
-                    dry |= keepDry[i];
-                    open |= keepOpen != null && keepOpen[i];
-                    int x = i % n, y = i / n;
-                    for (int k = 0; k < 8; k++)
+                    if (seen[s] || sea[s] || level[s] - h[s] <= least) continue;
+                    queue.Clear(); queue.Add(s); seen[s] = true;
+                    float lv = level[s], maxDepth = 0;
+                    bool dry = false, open = false;
+                    for (int q = 0; q < queue.Count; q++)
                     {
-                        int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
-                        if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
-                        int j = ny * n + nx;
-                        if (seen[j] || sea[j] || level[j] - h[j] <= 1e-4f || level[j] != lv) continue;
-                        seen[j] = true; queue.Add(j);
+                        int i = queue[q];
+                        maxDepth = Math.Max(maxDepth, lv - h[i]);
+                        dry |= keepDry[i];
+                        open |= keepOpen != null && keepOpen[i];
+                        if (level[i] - h[i] <= least) continue;
+                        int x = i % n, y = i / n;
+                        for (int k = 0; k < 8; k++)
+                        {
+                            int nx = x + Grid.DX[k], ny = y + Grid.DY[k];
+                            if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+                            int j = ny * n + nx;
+                            if (seen[j] || sea[j] || level[j] - h[j] <= 1e-4f || level[j] != lv) continue;
+                            seen[j] = true; queue.Add(j);
+                        }
                     }
-                }
-                if (open) continue;
-                if (!dry && maxDepth >= c.LakeMinDepth && queue.Count * c.CellMeters * c.CellMeters >= c.LakeMinAreaM2)
-                {
-                    var lake = new Lake { Id = hy.Lakes.Count, Level = lv };
-                    foreach (int i in queue) { lake.Cells.Add(i); hy.LakeId[i] = lake.Id; }
-                    hy.Lakes.Add(lake);
-                }
-                else
-                {
-                    foreach (int i in queue) h[i] = lv;
+                    if (open) continue;
+                    if (!dry && maxDepth >= c.LakeMinDepth && queue.Count * c.CellMeters * c.CellMeters >= c.LakeMinAreaM2)
+                    {
+                        var lake = new Lake { Id = hy.Lakes.Count, Level = lv };
+                        foreach (int i in queue) { lake.Cells.Add(i); hy.LakeId[i] = lake.Id; }
+                        hy.Lakes.Add(lake);
+                    }
+                    else
+                    {
+                        foreach (int i in queue) h[i] = lv;
+                    }
                 }
             }
         }

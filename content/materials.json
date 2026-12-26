@@ -173,12 +173,12 @@
         { "material": "leaf-litter", "forest": [0.4, 0.75] },
         { "material": "stony-soil", "rest": [0.45, 0.8], "slope": [0.3, 0.12] },
         { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] },
-        { "material": "wet-loam", "aboveWaterM": [1.5, 0.3] }
+        { "material": "wet-loam", "aboveWaterM": [0.3, 0] }
       ] },
       { "biome": "wetland", "layers": [
         { "material": "sedge-turf" },
         { "material": "sphagnum", "slope": [0.15, 0.05] },
-        { "material": "peat-ground", "aboveWaterM": [1.5, 0.4] }
+        { "material": "peat-ground", "aboveWaterM": [0.3, 0] }
       ] },
       { "biome": "steppe", "layers": [
         { "material": "dry-grass" },

@@ -271,9 +271,11 @@ namespace Stabby.World
                 Box(l, key, f, x, Plate - 0.2f, 0, 0.14f, 0.16f, 2 * hz, Timber, GZ, 0, 0);
         }
 
-        static void Annex(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float sc)
+        static void Annex(StructureLayout l, ulong key, ref Rng rng, in Frame f, float hx, float hz, float sc, int[] wall)
         {
-            float d = DoorLaneM + 0.25f + BodyRoom(f) + rng.Range(0, 0.25f), ha = hz - 0.1f, e1 = Plate - 0.15f, e2 = rng.Range(2.1f, 2.35f), s = (e1 - e2) / d, hh = e1 - e2;
+            float d = DoorLaneM + 0.25f + BodyRoom(f) + rng.Range(0, 0.1f), ha = hz - 0.1f, e1 = Plate - 0.15f, e2 = rng.Range(2.1f, 2.35f);
+            if (Array.IndexOf(wall, 1) >= 0) e2 = Math.Max(e2, DoorHead(f.U / HouseU) + 0.18f);
+            float s = (e1 - e2) / d, hh = e1 - e2;
             var a = f.Child(-sc * hx, 0, 0, 0, sc);
             var outer = a.Child(0, 0, d, 1, 0);
             Room(l, a.Child(0, 0, 0.5f * d), ha - WallInner, 0.5f * d - WallInner, Fy, e2, 0);
@@ -285,17 +287,30 @@ namespace Stabby.World
             Plinth(l, key, ref rng, sa, d);
             Plinth(l, key, ref rng, sb, d);
             Box(l, key, a, 0, 0.5f, 0.5f * d, 2 * ha - 0.2f, 0.05f, d - 0.15f, Plank, GX, 0, 0);
-            if (rng.NextFloat() < 0.6f)
+            bool window = rng.NextFloat() < 0.6f;
+            for (int i = 0; i < wall.Length; i++)
             {
-                for (int sx = -1; sx <= 1; sx += 2) Box(l, key, outer, sx * 0.55f * ha, 0.35f, 0, 0.9f * ha, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
-                Box(l, key, outer, 0, 0.35f, 0, 0.2f * ha, 1.0f, 0.18f, Plank, GV, 0, 1);
-                Box(l, key, outer, 0, 1.75f, 0, 0.2f * ha, e2 - 1.75f, 0.18f, Plank, GV, 0, 1);
-                Pane(l, key, outer, 0, 1.35f, -0.02f, 0.2f * ha, 0.4f, 0, 1);
-                Portal(l, outer, 0, 1.55f, 0.1f * ha, 0.2f, PortalWindow);
-                Box(l, key, outer, 0, 1.3f, 0.04f, 0.2f * ha + 0.16f, 0.06f, 0.22f, Timber, GX, 0, 0);
+                float cell = 2 * ha / wall.Length, mid = -ha + cell * (i + 0.5f), hole = wall[i] == 1 ? 0.55f : 0.175f, side = 0.5f * cell - hole;
+                if (wall[i] != 1 && !window) { Box(l, key, outer, mid, 0.35f, 0, cell, e2 - 0.35f, 0.18f, Plank, GV, 0, 1); continue; }
+                for (int sx = -1; sx <= 1; sx += 2) Box(l, key, outer, mid + sx * (hole + 0.5f * side), 0.35f, 0, side, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
+                if (wall[i] == 1)
+                {
+                    float head = e2 - 0.18f;
+                    Box(l, key, outer, mid, 0.35f, 0, 1.1f, 0.25f, 0.24f, Timber, GX, 0, 0);
+                    for (int sx = -1; sx <= 1; sx += 2) Box(l, key, outer, mid + sx * 0.61f, 0.6f, 0, 0.12f, head - 0.6f, 0.24f, Timber, GV, 0, 0);
+                    DoorLeaf(l, key, ref rng, Hinge(outer, mid, 0.6f, mid < 0), head - 0.62f);
+                    Fill(l, key, outer, mid, 0.6f, 0.09f, 1.1f, head - 0.6f, 1, 1);
+                    Portal(l, outer, mid, 0.5f * (head + 0.6f), 0.55f, 0.5f * (head - 0.6f), PortalDoor);
+                    Steps(l, key, outer, mid);
+                    continue;
+                }
+                Box(l, key, outer, mid, 0.35f, 0, 2 * hole, 1.0f, 0.18f, Plank, GV, 0, 1);
+                Box(l, key, outer, mid, 1.75f, 0, 2 * hole, e2 - 1.75f, 0.18f, Plank, GV, 0, 1);
+                Pane(l, key, outer, mid, 1.35f, -0.02f, 2 * hole, 0.4f, 0, 1);
+                Portal(l, outer, mid, 1.55f, hole, 0.2f, PortalWindow);
+                Box(l, key, outer, mid, 1.3f, 0.04f, 2 * hole + 0.16f, 0.06f, 0.22f, Timber, GX, 0, 0);
             }
-            else Box(l, key, outer, 0, 0.35f, 0, 2 * ha, e2 - 0.35f, 0.18f, Plank, GV, 0, 1);
-            Box(l, key, outer, 0, e2 - 0.18f, 0.02f, 2 * ha + 0.2f, 0.18f, 0.24f, Timber, GX, 0, 1);
+            Box(l, key, outer, 0, e2 - 0.18f, 0.02f, 2 * ha + 0.2f, 0.19f, 0.24f, Timber, GX, 0, 1);
             for (int sx = -1; sx <= 1; sx += 2)
             {
                 Box(l, key, a, sx * ha, 0.35f, 0.5f * d, 0.18f, e2 - 0.35f, d, Plank, GV, 0, 1);
@@ -304,7 +319,7 @@ namespace Stabby.World
                 Box(l, key, a, sx * ha, 0.35f, 0.5f * d, 0.2f, 0.2f, d, Timber, GZ, 0, 0);
             }
             var tr = Rng.Stream(key, "annex-roof");
-            Panel(l, key, ref tr, a, ha + 0.15f, e2 - 0.25f * s, e1 + 0.1f, (e1 - Plate) / s, s, Plank, 0);
+            Panel(l, key, ref tr, a, ha + 0.15f, e2, e1 + 0.1f, (e1 - Plate) / s, s, Plank, 0);
             var ar = a.Child(0, 0, 0, 1, 0, 0, 0);
             int fixtures = l.Pieces.Count;
             var bf = ar.Child(-sc * 0.55f, Fy, d - 0.4f);
@@ -314,9 +329,9 @@ namespace Stabby.World
             Crate(l, rng.NextU64(), cf);
             Slot(l, cf, SlotCrate);
             l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
-            WallCols(l, outer, 2 * ha, new int[1], e2);
+            WallCols(l, outer, 2 * ha, wall, e2 + RoofDepth(Plank));
             for (float z = 0.2f; z < d + 0.05f; z += 0.4f)
-                for (int sx = -1; sx <= 1; sx += 2) Col(l, a, sx * ha, z, 0.25f, -0.35f, e2);
+                for (int sx = -1; sx <= 1; sx += 2) Col(l, a, sx * ha, z, 0.25f, -0.35f, e1 - s * z + RoofDepth(Plank));
             for (float x = -ha + 0.4f; x < ha; x += 0.8f)
                 for (float z = 0.4f; z < d; z += 0.8f)
                     Col(l, a, x, z, 0.5f, -0.35f, Fy);
@@ -398,7 +413,7 @@ namespace Stabby.World
             return z > 0.8f && r < 0.7f;
         }
 
-        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0, float head = LintelY, bool flip = false)
+        static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0, float head = LintelY, bool flip = false, float end = 0.12f)
         {
             int n = kind.Length;
             float h = 0.5f * len;
@@ -409,7 +424,7 @@ namespace Stabby.World
             for (int i = 0; i < n; i++)
             {
                 float x0 = -h + len * i / n, x1 = -h + len * (i + 1) / n, mid = 0.5f * (x0 + x1);
-                float a = x0 + (i == 0 ? 0.12f : 0.11f), b = x1 - (i == n - 1 ? 0.12f : 0.11f);
+                float a = x0 + (i == 0 ? end : 0.11f), b = x1 - (i == n - 1 ? end : 0.11f);
                 if (i > 0) Box(l, key, w, x0, 0.6f, 0, 0.22f, 2.48f, 0.26f, Timber, GV, 0, 0, 1, 0, rng.Range(-0.006f, 0.006f));
                 bool brace = i == 0 || i == n - 1 || rng.NextFloat() < 0.4f;
                 float lean = (i < n / 2 ? 1 : -1) * (rng.NextFloat() < 0.15f ? -1 : 1);

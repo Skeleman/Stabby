@@ -20,11 +20,11 @@ namespace Stabby.World
         bool Terrace(PlotHost plan, in ObjectInstance o)
         {
             float r = footprint[o.Def] * o.Size;
-            if (!OffTerraces(plan, o.X, o.Z, r)) return false;
+            if (plan.Boxed ? !StandClear(plan, o) : !OffTerraces(plan, o.X, o.Z, r)) return false;
             if (!Plotted(o.Def)) return true;
             if (SeatedLevel(o)) return true;
             if (!SeatPlot(o, out var plot, out var fit, plan: plan)) return false;
-            foreach (var m in plan.Members) plot.T = Math.Min(plot.T, MemberGap(plot, m));
+            foreach (var m in plan.Members) plot.T = Math.Min(plot.T, MemberGap(plan, plot, m));
             foreach (var e in plan.Terraces)
             {
                 float gap = RectGap(plot, e, Math.Max(PadWallM, plot.T));
@@ -33,7 +33,7 @@ namespace Stabby.World
             }
             if (!PlotFitsTown(plan, fit, ref plot)) return false;
             plan.Terraces.Add(plot);
-            foreach (var (dx, dz) in DoorPlaces(plot, o))
+            foreach (var (dx, dz) in DoorPlaces(plot, o, plan))
             {
                 var front = PadSide.Of(plot, NearestSide(plot, dx, dz));
                 int steps = 0;
@@ -110,8 +110,13 @@ namespace Stabby.World
             }
         }
 
-        (float x, float z)[] DoorPlaces(in FeatureEdit plot, ObjectInstance o)
+        (float x, float z)[] DoorPlaces(in FeatureEdit plot, ObjectInstance o, PlotHost plan = null)
         {
+            if (plan != null && plan.Boxed)
+            {
+                DoorEdge(plot, o, out float x, out float z);
+                return new[] { (x, z) };
+            }
             DoorEnds(o.Def, out int left, out int right);
             var places = new (float x, float z)[2];
             o.Variant = left;
@@ -160,7 +165,7 @@ namespace Stabby.World
         {
             least = float.MinValue;
             most = float.MaxValue;
-            foreach (var (x, z) in DoorPlaces(plot, o)) DoorRange(plan, plot, o, x, z, ref least, ref most);
+            foreach (var (x, z) in DoorPlaces(plot, o, plan)) DoorRange(plan, plot, o, x, z, ref least, ref most);
         }
 
         void DoorRange(PlotHost plan, in FeatureEdit plot, in ObjectInstance o, float x, float z, ref float least, ref float most)
@@ -365,7 +370,7 @@ namespace Stabby.World
                 var m = plan.Members[k];
                 if (held[k].Group != held[i].Group)
                 {
-                    if (plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size < PlotEdgeM) return false;
+                    if ((plan.Boxed ? MemberGap(plan, plot, m) : plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size) < PlotEdgeM) return false;
                     if (held[k].Seated && RectGap(plot, held[k].Plot, 2f * PlotEdgeM) < 2f * PlotEdgeM) return false;
                 }
                 else if (Facing(s, plot, held[k].Plot) && RectGap(held[i].Plot, held[k].Plot, 0f) <= 0f && RectGap(plot, held[k].Plot, 0f) <= 0f) return false;
@@ -379,8 +384,9 @@ namespace Stabby.World
             return dx * s.Ox + dz * s.Oz > Math.Abs(dx * s.Tx + dz * s.Tz);
         }
 
-        float MemberGap(in FeatureEdit plot, in ObjectInstance m)
+        float MemberGap(PlotHost plan, in FeatureEdit plot, in ObjectInstance m)
         {
+            if (plan.Boxed && seats[m.Def] != null) return RectGap(plot, Stand(m), Math.Max(plot.T, PlotJoinM));
             if (!IsTownWall(m.Def)) return plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size;
             Rotate(m, 0.5f * Structures.WallSpan * m.Size, 0, 0, out float dx, out _, out float dz);
             float gap = float.MaxValue;
@@ -393,7 +399,7 @@ namespace Stabby.World
             for (int k = 0; k < held.Length; k++)
             {
                 if (held[k].Group == held[i].Group) continue;
-                plot.T = Math.Min(plot.T, MemberGap(plot, plan.Members[k]));
+                plot.T = Math.Min(plot.T, MemberGap(plan, plot, plan.Members[k]));
                 if (held[k].Seated) plot.T = Math.Min(plot.T, RectGap(plot, held[k].Plot, plot.T));
             }
         }

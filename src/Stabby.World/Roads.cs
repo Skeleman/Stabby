@@ -1676,7 +1676,7 @@ namespace Stabby.World
 
         BinIds RoadsNear(float x, float z, float r) => new BinIds(roadStart, roadItems, EditGrid.CellsAcross(worldM), x - r, z - r, x + r, z + r);
 
-        internal static float PointSegment2(float x, float z, float ax, float az, float bx, float bz)
+        public static float PointSegment2(float x, float z, float ax, float az, float bx, float bz)
         {
             float dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
             float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((x - ax) * dx + (z - az) * dz) / l2)) : 0f;

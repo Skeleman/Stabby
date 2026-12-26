@@ -350,7 +350,8 @@ Checked Bake()
 {
     ulong seed = ulong.Parse(Opt("seed", "1"), CultureInfo.InvariantCulture);
     bool cliffs = opts.TryGetValue("cliffs", out var cliffM);
-    var c = cliffs ? CliffWorld.Config(seed, float.Parse(cliffM!, CultureInfo.InvariantCulture)) : Config(seed, int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
+    int town = opts.TryGetValue("town", out var tierName) ? TownBake.Tier(tierName) : -1;
+    var c = cliffs ? CliffWorld.Config(seed, float.Parse(cliffM!, CultureInfo.InvariantCulture)) : Config(seed, town >= 0 ? TownGround.Cells(town) : int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture));
     float density = float.Parse(Opt("density", "1"), CultureInfo.InvariantCulture);
     objects.ScaleDensity(density);
     var path = Opt("out", Path.Combine("out", "maps", $"seed{c.Seed}-{c.Size}{(density == 1f ? "" : "-d" + density.ToString("0.###", CultureInfo.InvariantCulture))}.stabbymap"));
@@ -360,7 +361,10 @@ Checked Bake()
     var stages = new List<string>();
     var parts = new List<(string, double)>();
     long last = 0;
-    var w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves) : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); parts.Add((s, t - last)); last = t; }, objects, caves);
+    var w = cliffs ? CliffWorld.Build(c, biomes, materials, objects, caves)
+        : town >= 0 ? TownGround.World(town, float.Parse(Opt("degrees", "0"), CultureInfo.InvariantCulture), 0f, c.Seed, biomes, materials, objects, caves)
+        : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); parts.Add((s, t - last)); last = t; }, objects, caves);
+    var authored = town >= 0 ? w.Sketch : null;
     long genMs = sw.ElapsedMilliseconds;
     Console.WriteLine("stage ms: " + string.Join(", ", stages));
     if (cliffs) Console.WriteLine($"cliff world {c.Size} cells of {c.CellMeters} m built in {genMs} ms\nSTABBY_CLIFF_POSES=" + CliffWorld.Poses());
@@ -374,14 +378,19 @@ Checked Bake()
     clock?.Stage("write and decode");
     if (opts.ContainsKey("errors")) Errors(w, raised);
     raised.ReadyToPlace(objects, caves);
+    if (authored != null) raised.Sketch = authored;
     clock?.Stage("ready to place");
     sw.Restart();
-    int mound = Mound.Raise(raised);
+    int mound = town >= 0 ? TownBake.Spawn(raised.Config, town) : Mound.Raise(raised);
     clock?.Stage("mound");
     var played = WorldFile.Read(WorldFile.Write(raised, hash, mound, null), biomes, materials).ReadyToPlace(objects, caves);
+    if (authored != null) played.Sketch = authored;
     clock?.Stage("mound write, decode, ready to place");
     float cm = played.Config.CellMeters, spawnX = mound >= 0 ? mound % played.Config.Size * cm : float.NaN, spawnZ = mound >= 0 ? mound / played.Config.Size * cm : float.NaN;
-    var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out var detail, out _, out var baked, spawnX: spawnX, spawnZ: spawnZ);
+    bool streets = Opt("streets", "0") != "0";
+    var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out var detail, out _, out var baked, spawnX: spawnX, spawnZ: spawnZ,
+        towns: town < 0 ? null : (d, s) => streets ? TownBake.Streets(played, d, s, town, Console.WriteLine) : TownBake.Today(played, d, s, town));
+    if (town >= 0) TownBake.Report(played, detail, baked, Console.WriteLine);
     clock?.Stage("ground bake");
     long groundMs = sw.ElapsedMilliseconds + decodeMs;
     sw.Restart();

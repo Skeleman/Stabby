@@ -365,12 +365,12 @@ static class TownMap
         var t = s.Lib.Towns.First(d => d.Tier == s.Tier);
         int wanted = TownGround.Tiers[s.Tier].Buildings;
         var clock = Stopwatch.StartNew();
-        var plots = TownPlots.Cut(l.P, TownPlots.Key(s.W, s.Key), t.LaneWidthM, wanted, s.Proof.LeastFrontage(t));
+        var plots = TownPlots.Cut(l.P, TownPlots.Key(s.W, s.Key), s.Proof.StreetKit(l.P, t), TownGround.Tiers[s.Tier].Rings, wanted);
         double cutMs = clock.Elapsed.TotalMilliseconds;
         clock.Restart();
         s.Proof.SeatPlots(l.P, plots, t);
         double seatMs = clock.Elapsed.TotalMilliseconds;
-        var faults = TownStreetChecks.PlotFaults(l.P, plots, TownPlots.Least(plots.Wanted), TownPlots.Most(plots.Wanted));
+        var faults = TownStreetChecks.PlotFaults(l.P, plots, s.Proof, TownPlots.Least(plots.Wanted), TownPlots.Most(plots.Wanted));
         if (faults.Count > 0) bad++;
         int[] why = plots.Reasons();
         int built = plots.Buildings.Count;
@@ -378,7 +378,7 @@ static class TownMap
         l.Plots = plots;
         l.Built = $"{s.Name,-24}{plots.Plots.Length,6}{built,7}{wanted,7}{why[TownPlot.Water],7}{why[TownPlot.Slope],7}{why[TownPlot.Shallow],7}{why[TownPlot.NoFit],7}{why[TownPlot.NoPad],7}{why[TownPlot.Spare],7}{Share(plots.Levelled),9}{Share(plots.Walled),8}{streetMs + cutMs + seatMs,8:F0}";
         say($"  plots: {plots.Plots.Length} in {plots.Blocks.Length} blocks, {built} buildings of {wanted} wanted, landmark {(plots.Landmark >= 0 && plots.Plots[plots.Landmark].Building >= 0 ? "built" : plots.Landmark >= 0 ? "plot empty" : "no plot")}; cut {cutMs:F0} ms, seat and level {seatMs:F0} ms; pads {plots.Padded}, levelled {plots.Levelled}, walled {plots.Walled}");
-        say($"  empty plots: " + string.Join(", ", TownPlot.ReasonNames.Select((n, k) => $"{n} {why[k]}").Skip(1)) + $" ({plots.Narrow} of the no-fit plots are narrower than the kit's least frontage); limits hit: plot cap {plots.Capped}, landmark tries {plots.LandmarkMisses}, pad failed {plots.PadFails}, dropped after seating {plots.Dropped}");
+        say($"  empty plots: " + string.Join(", ", TownPlot.ReasonNames.Select((n, k) => $"{n} {why[k]}").Skip(1)) + $"; limits hit: plot cap {plots.Capped}, landmark tries {plots.LandmarkMisses}, pad failed {plots.PadFails}, dropped after seating {plots.Dropped}");
         say($"  plot faults: {faults.Count}" + (faults.Count > 0 ? " - " + string.Join("; ", faults.Take(4)) : ""));
     }
 

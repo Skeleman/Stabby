@@ -1527,13 +1527,11 @@ float2 TmWetten(inout float3 albedo, float3 wp, float hw, float fp, float wr)
     return wd;
 }
 
-float TmWaterAbove(float2 wa, float y) { return y - TmWaterLevel(wa).r; }
-
 TmOut TmHostRock(float3 wp, float3 n, float fp, float off, float2 dux, float2 duy)
 {
     TmOut o = TmRock(wp, n, normalize(_WorldSpaceCameraPos - orgO - wp), fp, off, dux, duy, 0);
-    float hw = TmWaterAbove(wp.xz + orgO.xz, wp.y);
-    [branch] if (hw < 4.8 && !TmP(2048)) TmWetten(o.albedo, wp, hw, fp, 1);
+    float level = TmWaterLevel(wp.xz + orgO.xz).x, hs = TmWash(wp.y - level, level);
+    [branch] if (hs < 4.8 && !TmP(2048)) TmWetten(o.albedo, wp, hs, fp, 1);
     return o;
 }
 
@@ -1560,7 +1558,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 jn = OrgN2(wa * 0.27 + 41.7, fj);
     float f6 = OrgF(-6), f5 = OrgF(-5), f4 = OrgF(-4);
     float2 lv = TmWaterLevel(wa);
-    float hw = wp.y - lv.x;
+    float hw = wp.y - lv.x, hs = TmWash(hw, lv.x);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
     [branch] if (!TmP(8192)) TmGroundAt(wa, uv, hw, fp, rk, TmP(262144), gd);
@@ -1600,7 +1598,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float4 cw = TmCoats(gd.k, shore, fj * jn.x);
     gd.fam.x += 1 - saturate(dot(gd.k, 1));
     cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
-    float gr = TmGrowth(hw, jn.x) * (1 - ug);
+    float gr = TmGrowth(hs, jn.x) * (1 - ug);
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
     gd.fam = max(gd.fam, float2(cw.y + cw.z, cw.x + cw.w));
@@ -1822,9 +1820,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     o.albedo = TmTone(max(0, lerp(dot(o.albedo, Luma), o.albedo, grade.x)), float3(tone, grade.yz));
     o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, grade.w);
     float wet = 0;
-    [branch] if (hw < 4.8 && !TmP(2048))
+    [branch] if (hs < 4.8 && !TmP(2048))
     {
-        float2 wd = TmWetten(o.albedo, wp, hw, fp, wr);
+        float2 wd = TmWetten(o.albedo, wp, hs, fp, wr);
         wet = wd.x;
         float damp = wd.y;
         tmGrass *= 1 - 0.85 * smoothstep(0.45, 1, wet);
