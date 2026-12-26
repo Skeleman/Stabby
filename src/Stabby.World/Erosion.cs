@@ -399,6 +399,7 @@ namespace Stabby.World
             for (int step = 0; step < steps; step++)
             {
                 float dt = c.YearsOf(done + step);
+                float moved = rock.Faults.Share(c.YearsAfter(done + step + 1)) - rock.Faults.Share(c.YearsAfter(done + step));
                 rock.Years = c.YearsAfter(done + step + 1);
                 bool rec = sed != null && done + step >= c.ErosionSteps - c.FineSteps, net = deposit != null && !rec;
                 ledger?.Step(flux);
@@ -412,11 +413,13 @@ namespace Stabby.World
                 var kf = src;
                 Workers.For(0, n, y =>
                 {
+                    var row = moved > 0 ? rock.Faults.Row((y + 0.5f) * c.CellMeters) : null;
                     for (int i = y * n, end = i + n; i < end; i++)
                     {
                         if (sea[i]) { hard[i] = 0; continue; }
                         hard[i] = rock.Bulk(i, h[i]);
-                        float lift = s.Land[i] ? s.Uplift[i] * (s.LandShare == null ? 1f : s.LandShare[i]) * rate * dt : 0;
+                        float slip = moved > 0 ? moved * rock.Faults.Slip(row, (i - y * n + 0.5f) * c.CellMeters, (y + 0.5f) * c.CellMeters) : 0;
+                        float lift = s.Land[i] ? (s.Uplift[i] * rate * dt + slip) * (s.LandShare == null ? 1f : s.LandShare[i]) : 0;
                         pool[i] = filled[i] - h[i] > 0.01f ? filled[i] + lift : float.MinValue;
                         h[i] += lift;
                         int r = recv[i];

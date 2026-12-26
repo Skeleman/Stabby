@@ -9,7 +9,7 @@ namespace Stabby.Content
     public static class ContentLoader
     {
         public const int BiomeSchemaVersion = 1;
-        public const int MaterialSchemaVersion = 8;
+        public const int MaterialSchemaVersion = 9;
         public const int GeologySchemaVersion = 1;
         public const int ObjectSchemaVersion = 7;
         public const int CreatureSchemaVersion = 2;
@@ -199,6 +199,18 @@ namespace Stabby.Content
 
         static readonly float[] DefaultChamber = { 18f, 28f }, DefaultHall = { 0f, 0f }, DefaultBridge = { 9f, 12f }, DefaultCell = { 14f, 22f };
 
+        static FaultSettings Faults(Json j, string source)
+        {
+            float[] length = Pair(j, "lengthM", DefaultHall, source), rise = Pair(j, "throwM", DefaultHall, source);
+            var f = new FaultSettings
+            {
+                PerKm2 = j.Float("perKm2", 0), ActiveYears = j.Float("activeYears", 0), BackM = j.Float("backM", 0), WanderM = j.Float("wanderM", 0), WanderWavelengthM = j.Float("wanderWavelengthM", 0), SplayShare = j.Float("splayShare", 0),
+                LengthLoM = length[0], LengthHiM = length[1], ThrowLoM = rise[0], ThrowHiM = rise[1],
+            };
+            j.End();
+            return f;
+        }
+
         static float[] Pair(Json j, string key, float[] fallback, string source)
         {
             var f = j.Floats(key, fallback);
@@ -368,11 +380,7 @@ namespace Stabby.Content
                 OffsetAmplitudeM = root.Float("offsetAmplitudeM", 0),
                 OffsetWavelengthM = root.Float("offsetWavelengthM", 0),
                 TiltPerKm = root.Float("tiltPerKm", 0),
-                FaultSpacingM = root.Float("faultSpacingM", 0),
-                FaultThrowM = root.Float("faultThrowM", 0),
-                FaultWanderM = root.Float("faultWanderM", 0),
-                FaultZoneM = root.Float("faultZoneM", 0),
-                BlockDipPerKm = root.Float("blockDipPerKm", 0),
+                Faults = Faults(root.Object("faults"), source),
                 KitLightnessCap = root.Float("kitLightnessCap", 0),
                 GroundLightnessCap = root.Float("groundLightnessCap", 0),
             };

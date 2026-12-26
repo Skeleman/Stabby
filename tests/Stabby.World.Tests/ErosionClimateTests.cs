@@ -111,6 +111,25 @@ public class ErosionClimateTests
                 }
             }
             Assert.True(worst < 0.02f, $"seed {seed}: plate uplift jumps by {worst:F3} between neighbouring cells");
+            var broken = TestWorlds.Materials.Faults;
+            broken.PerKm2 = 1;
+            var faults = new FaultLines(new WorldConfig { Seed = seed, Size = 1024 }, broken);
+            float span = 1024 * new WorldConfig().CellMeters, loose = 0, crossed = 0;
+            for (int row = 0; row < 2; row++)
+            {
+                float y = (row + 0.5f) / 2 * span;
+                var near = faults.Row(y);
+                for (float x = 1; x < span; x++)
+                {
+                    float throws = 0;
+                    foreach (int k in near)
+                        if (faults.Beside(faults.Lines[k], x - 1, y, out float along, out float before) && faults.Beside(faults.Lines[k], x, y, out _, out float after) && before > 0 != after > 0)
+                            throws += FaultLines.ThrowAt(faults.Lines[k], along);
+                    loose = Math.Max(loose, Math.Abs(faults.Slip(near, x, y) - faults.Slip(near, x - 1, y)) - throws);
+                    crossed = Math.Max(crossed, throws);
+                }
+            }
+            Assert.True(crossed > 5f && loose < 2f, $"seed {seed}: the land jumps by {loose:F2} m beyond the throw of the faults crossed, the largest {crossed:F1} m");
         }
     }
 

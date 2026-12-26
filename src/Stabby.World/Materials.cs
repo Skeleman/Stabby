@@ -755,7 +755,7 @@ namespace Stabby.World
         public float OffsetAmplitudeM;
         public float OffsetWavelengthM;
         public float TiltPerKm;
-        public float FaultSpacingM, FaultThrowM, FaultWanderM, FaultZoneM, BlockDipPerKm;
+        public FaultSettings Faults;
 
         public void StrataAroundRocks()
         {
@@ -806,23 +806,15 @@ namespace Stabby.World
             float norm = (float)Math.Sqrt(tx * tx + ty * ty) + 1e-6f;
             tx *= TiltPerKm * cm / 1000f / norm;
             ty *= TiltPerKm * cm / 1000f / norm;
-            var fb = Faults(c);
-            bool faults = FaultThrowM > 0 || fb.Dip > 0;
+            var faults = new FaultLines(c, Faults);
             var off = new float[n * n];
             Workers.For(0, n, y =>
             {
+                var row = faults.Row((y + 0.5f) * cm);
                 for (int x = 0; x < n; x++)
-                    off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y + (faults ? fb.Offset(x, y, out _, out _) : 0f);
+                    off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y - faults.Slip(row, (x + 0.5f) * cm, (y + 0.5f) * cm);
             });
             return off;
-        }
-
-        public FaultBlocks Faults(WorldConfig c)
-        {
-            float cm = c.CellMeters;
-            var f = Rng.Stream(c.Seed, "strata-faults");
-            uint fs = f.NextU32(), ws = f.NextU32();
-            return new FaultBlocks(fs, ws, Math.Max(1f, FaultSpacingM) / cm, FaultWanderM / cm, BlockDipPerKm * cm / 1000f, FaultThrowM, FaultZoneM / Math.Max(1f, FaultSpacingM));
         }
 
         public static List<string> Validate(MaterialLibrary lib)
@@ -928,11 +920,7 @@ namespace Stabby.World
             if (!(lib.OffsetAmplitudeM >= 0)) errors.Add("offsetAmplitudeM must be >= 0");
             if (!(lib.OffsetWavelengthM > 0)) errors.Add("offsetWavelengthM must be > 0");
             if (!(lib.TiltPerKm >= 0)) errors.Add("tiltPerKm must be >= 0");
-            if (!(lib.FaultSpacingM >= 200 && lib.FaultSpacingM <= 20000)) errors.Add($"faultSpacingM {lib.FaultSpacingM} outside 200..20000");
-            if (!(lib.FaultThrowM >= 0 && lib.FaultThrowM <= 200)) errors.Add($"faultThrowM {lib.FaultThrowM} outside 0..200");
-            if (!(lib.FaultWanderM >= 0 && lib.FaultWanderM <= lib.FaultSpacingM)) errors.Add($"faultWanderM {lib.FaultWanderM} outside 0..faultSpacingM");
-            if (!(lib.FaultZoneM > 0 && lib.FaultZoneM <= 0.5f * lib.FaultSpacingM)) errors.Add($"faultZoneM {lib.FaultZoneM} outside 0..faultSpacingM/2");
-            if (!(lib.BlockDipPerKm >= 0 && lib.BlockDipPerKm <= 300)) errors.Add($"blockDipPerKm {lib.BlockDipPerKm} outside 0..300");
+            errors.AddRange(FaultLines.Validate(lib.Faults));
             var d = lib.Surface;
             if (d == null) errors.Add("surface: required");
             else
@@ -1093,64 +1081,6 @@ namespace Stabby.World
         static void Depth(List<string> e, string name, float d)
         {
             if (!(d >= 0 && d <= 2)) e.Add($"{name} {d} outside 0..2");
-        }
-    }
-
-    public readonly struct FaultBlocks
-    {
-        readonly uint fs, ws;
-        readonly float block, wander, throwM, zone;
-        public readonly float Dip;
-
-        public FaultBlocks(uint fs, uint ws, float block, float wander, float dip, float throwM, float zone)
-        {
-            this.fs = fs; this.ws = ws; this.block = block; this.wander = wander; Dip = dip; this.throwM = throwM; this.zone = Math.Max(zone, 1e-4f);
-        }
-
-        static float Unit(uint h) => (h >> 8) * (1f / 16777216f);
-
-        void Site(int cx, int cy, out float px, out float py)
-        {
-            uint h = Noise.Hash(fs, cx, cy);
-            px = cx + 0.15f + 0.7f * Unit(h);
-            py = cy + 0.15f + 0.7f * Unit(Noise.Hash(h, 1, 7));
-        }
-
-        float Plane(int bx, int by, float cx, float cy, float x, float y)
-        {
-            uint k = Noise.Hash(fs ^ 0x85EBCA6Bu, bx, by);
-            float ax = 2f * Unit(Noise.Hash(k, 2, 0)) - 1f, az = 2f * Unit(Noise.Hash(k, 3, 0)) - 1f, len = (float)Math.Sqrt(ax * ax + az * az) + 1e-6f;
-            float amt = Dip * (0.25f + 0.75f * Unit(Noise.Hash(k, 4, 0))) / len;
-            return throwM * (2f * Unit(k) - 1f) + amt * (ax * (x - cx * block) + az * (y - cy * block));
-        }
-
-        public float Offset(float x, float y, out int bx, out int by)
-        {
-            float wl = 1f / block;
-            float gx = (x + wander * Noise.Fbm(ws, x * wl, y * wl, 2)) * wl, gy = (y + wander * Noise.Fbm(ws ^ 0x9E3779B9u, x * wl, y * wl, 2)) * wl;
-            int ix = (int)Math.Floor(gx), iy = (int)Math.Floor(gy);
-            bx = ix; by = iy;
-            float best = float.MaxValue;
-            for (int dj = -2; dj <= 2; dj++)
-                for (int di = -2; di <= 2; di++)
-                {
-                    Site(ix + di, iy + dj, out float px, out float py);
-                    float d = (float)Math.Sqrt((gx - px) * (gx - px) + (gy - py) * (gy - py));
-                    if (d >= best) continue;
-                    best = d; bx = ix + di; by = iy + dj;
-                }
-            float sum = 0, acc = 0;
-            for (int dj = -2; dj <= 2; dj++)
-                for (int di = -2; di <= 2; di++)
-                {
-                    Site(ix + di, iy + dj, out float px, out float py);
-                    float t = 1f - ((float)Math.Sqrt((gx - px) * (gx - px) + (gy - py) * (gy - py)) - best) / zone;
-                    if (t <= 0) continue;
-                    float wgt = t * t * (3f - 2f * t);
-                    sum += wgt;
-                    acc += wgt * Plane(ix + di, iy + dj, px, py, x, y);
-                }
-            return acc / sum;
         }
     }
 }

@@ -58,6 +58,17 @@ namespace Stabby.World
 
         float Away(int k, float u, float v) => (float)Math.Sqrt((u - X[k]) * (u - X[k]) + (v - Y[k]) * (v - Y[k]));
 
+        public void Strike(float u, float v, out float dx, out float dy, out float belt)
+        {
+            float wu = u + 0.12f * Noise.Fbm(warp, u * 3f, v * 3f, 3), wv = v + 0.12f * Noise.Fbm(warp ^ 0x5Bu, u * 3f, v * 3f, 3);
+            int a = Nearest(wu, wv, out int b);
+            float nx = X[b] - X[a], ny = Y[b] - Y[a], len = Math.Max(1e-4f, (float)Math.Sqrt(nx * nx + ny * ny));
+            nx /= len; ny /= len;
+            float dist = ((wu - 0.5f * (X[a] + X[b])) * nx + (wv - 0.5f * (Y[a] + Y[b])) * ny) / (2 * beltWidth);
+            dx = -ny; dy = nx;
+            belt = Math.Min(1f, Math.Abs((Vx[a] - Vx[b]) * nx + (Vy[a] - Vy[b]) * ny)) * (float)FMath.Exp(-dist * dist);
+        }
+
         public void Sample(float u, float v, out float uplift, out float squeeze, out float across)
         {
             float wu = u + 0.12f * Noise.Fbm(warp, u * 3f, v * 3f, 3), wv = v + 0.12f * Noise.Fbm(warp ^ 0x5Bu, u * 3f, v * 3f, 3);

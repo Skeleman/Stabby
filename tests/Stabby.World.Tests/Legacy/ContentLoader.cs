@@ -7,7 +7,19 @@ namespace Stabby.World.Tests.Legacy;
 public static class ContentLoader
 {
     public const int BiomeSchemaVersion = 1;
-    public const int MaterialSchemaVersion = 8;
+    public const int MaterialSchemaVersion = 9;
+
+    sealed class FaultFile
+    {
+        public float PerKm2 { get; set; }
+        public float ActiveYears { get; set; }
+        public float BackM { get; set; }
+        public float WanderM { get; set; }
+        public float WanderWavelengthM { get; set; }
+        public float SplayShare { get; set; }
+        public float[] LengthM { get; set; } = new float[2];
+        public float[] ThrowM { get; set; } = new float[2];
+    }
 
     sealed class MaterialFile
     {
@@ -15,11 +27,7 @@ public static class ContentLoader
         public float OffsetAmplitudeM { get; set; }
         public float OffsetWavelengthM { get; set; }
         public float TiltPerKm { get; set; }
-        public float FaultSpacingM { get; set; }
-        public float FaultThrowM { get; set; }
-        public float FaultWanderM { get; set; }
-        public float FaultZoneM { get; set; }
-        public float BlockDipPerKm { get; set; }
+        public FaultFile Faults { get; set; } = new();
         public float KitLightnessCap { get; set; }
         public float GroundLightnessCap { get; set; }
         public SurfaceEntry? Surface { get; set; }
@@ -431,7 +439,7 @@ public static class ContentLoader
             throw new InvalidDataException($"{path}: schemaVersion {file.SchemaVersion}, expected {MaterialSchemaVersion}");
         var lib = new MaterialLibrary
         {
-            KitLightnessCap = file.KitLightnessCap, GroundLightnessCap = file.GroundLightnessCap, OffsetAmplitudeM = file.OffsetAmplitudeM, OffsetWavelengthM = file.OffsetWavelengthM, TiltPerKm = file.TiltPerKm, FaultSpacingM = file.FaultSpacingM, FaultThrowM = file.FaultThrowM, FaultWanderM = file.FaultWanderM, FaultZoneM = file.FaultZoneM, BlockDipPerKm = file.BlockDipPerKm,
+            KitLightnessCap = file.KitLightnessCap, GroundLightnessCap = file.GroundLightnessCap, OffsetAmplitudeM = file.OffsetAmplitudeM, OffsetWavelengthM = file.OffsetWavelengthM, TiltPerKm = file.TiltPerKm, Faults = new FaultSettings { PerKm2 = file.Faults.PerKm2, ActiveYears = file.Faults.ActiveYears, BackM = file.Faults.BackM, WanderM = file.Faults.WanderM, WanderWavelengthM = file.Faults.WanderWavelengthM, SplayShare = file.Faults.SplayShare, LengthLoM = file.Faults.LengthM[0], LengthHiM = file.Faults.LengthM[1], ThrowLoM = file.Faults.ThrowM[0], ThrowHiM = file.Faults.ThrowM[1] },
             Surface = file.Surface == null ? null! : Surface(file.Surface),
             Liquids = file.Liquids.Select(l => Liquid(l, path)).ToList(),
             Sinter = file.Sinter == null ? null! : new SinterDef

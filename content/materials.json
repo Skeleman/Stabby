@@ -1,13 +1,12 @@
 {
-  "schemaVersion": 8,
+  "schemaVersion": 9,
   "offsetAmplitudeM": 18,
   "offsetWavelengthM": 2400,
   "tiltPerKm": 6,
-  "faultSpacingM": 800,
-  "faultThrowM": 40,
-  "faultWanderM": 220,
-  "faultZoneM": 240,
-  "blockDipPerKm": 230,
+  "faults": {
+    "perKm2": 0.06, "lengthM": [1500, 9000], "throwM": [40, 160], "activeYears": 300000,
+    "backM": 900, "wanderM": 450, "wanderWavelengthM": 2600, "splayShare": 0.5
+  },
   "kitLightnessCap": 40,
   "groundLightnessCap": 18,
   "look": {

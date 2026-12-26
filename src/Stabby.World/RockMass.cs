@@ -102,11 +102,33 @@ namespace Stabby.World
         readonly float[] lift, fold, pluton;
         readonly float rate, plutonHard, plutonFade;
 
-        public float Years { get; set; }
+        public readonly FaultLines Faults;
+        readonly float cell;
+        float years;
+
+        public float Years
+        {
+            get => years;
+            set
+            {
+                float moved = Faults.Share(value) - Faults.Share(years);
+                years = value;
+                if (moved == 0) return;
+                Workers.For(0, n, y =>
+                {
+                    var row = Faults.Row((y + 0.5f) * cell);
+                    for (int x = 0; row.Length > 0 && x < n; x++) off[y * n + x] -= moved * Faults.Slip(row, (x + 0.5f) * cell, (y + 0.5f) * cell);
+                });
+            }
+        }
         public Eruptions Eruptions { get; set; }
         public List<EruptionLayers> Erupted { get; set; }
 
-        public float Raised(int i) => lift == null ? 0 : lift[i] * rate * Years;
+        public float Raised(int i)
+        {
+            float share = Faults.Share(years);
+            return (lift == null ? 0 : lift[i] * rate * years) + (share <= 0 ? 0 : share * Faults.Slip((i % n + 0.5f) * cell, (i / n + 0.5f) * cell));
+        }
 
         byte EruptedAt(int i, float h)
         {
@@ -236,6 +258,8 @@ namespace Stabby.World
             Geology = new Geology(grid, lib);
             norm = Geology.Norm;
             off = lib.Offsets(grid);
+            Faults = new FaultLines(grid, lib.Faults);
+            cell = grid.CellMeters;
             partings = Partings.Seed(grid.Seed);
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
@@ -325,7 +349,7 @@ namespace Stabby.World
                 }
             }
             start[n * n] = at;
-            Years = grid.YearsAfter(grid.StepCount);
+            years = grid.YearsAfter(grid.StepCount);
             if (!grid.PlateUplift) return;
             var plates = Plates.Generate(grid);
             uint deep = Rng.Stream(grid.Seed, "geology-pluton").NextU32(), wobble = Rng.Stream(grid.Seed, "geology-fold").NextU32();
