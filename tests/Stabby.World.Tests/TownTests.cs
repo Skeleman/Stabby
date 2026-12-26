@@ -378,7 +378,7 @@ public class TownTests
                 other.Detail.Memoize = true;
                 var natural = Features.Natural(other.W, other.Detail, Features.Rock(other.W, other.Detail));
                 natural.Towns = [];
-                float m = SteppedMain(Streets(other, 3, keeps: ObjectField.ManMade(other.W, other.Detail, natural).StreetKeeps(other.W.Objects.Towns.First(t => t.Tier == 3))));
+                float m = SteppedMain(Streets(other, 3, keeps: ObjectField.ManMade(other.W, other.Detail, natural).StreetKeeps(other.W.Objects.Towns.First(t => t.Tier == 3), other.Span * 0.5f, other.Span * 0.5f, TownStreets.HalfM(TownGround.Tiers[3].Buildings))));
                 return m == 0f ? "" : $"seed {k.Item1} at {k.Item2} degrees: {m:0.0} m";
             }).Where(m => m != "")));
         var open = new List<float>();
@@ -430,6 +430,7 @@ public class TownTests
         TownPlotPlan Cut(int quarter = -1, int block = -1) => TownPlots.Cut(p, TownPlots.Key(box.W, 0), kit, TownGround.Tiers[tier].Rings, wanted, stands, quarter, block);
         long[][] Records(TownPlotPlan cut) => Enumerable.Range(0, cut.Blocks.Length).Select(cut.Record).ToArray();
         var town = Cut();
+        var cuts = redraw ? Records(town) : [];
         field.SeatPlots(p, town, def);
         var same = redraw ? Records(town) : [];
         int[] why = town.Reasons();
@@ -442,18 +443,18 @@ public class TownTests
         {
             int b = Array.FindIndex(town.Blocks, town.Blocks.Length / 2, u => u.Count > 1);
             var redrawn = Cut(town.Blocks[b].Quarter, town.Blocks[b].Block);
-            field.SeatPlots(p, redrawn, def);
             Assert.Equal(same.Length, redrawn.Blocks.Length);
-            Assert.NotEqual(same[b], redrawn.Record(b));
+            Assert.NotEqual(cuts[b], redrawn.Record(b));
             for (int k = 0; k < same.Length; k++)
-                if (k != b) Assert.True(same[k].AsSpan().SequenceEqual(redrawn.Record(k)), $"a new draw in block {b} changed block {k}");
+                if (k != b) Assert.True(cuts[k].AsSpan().SequenceEqual(redrawn.Record(k)), $"a new draw in block {b} changed the plots of block {k}");
+            field.SeatPlots(p, redrawn, def);
+            for (int k = 0; k < b; k++) Assert.True(same[k].AsSpan().SequenceEqual(redrawn.Record(k)), $"a new draw in block {b} changed block {k} before it");
             var roles = kit.QuarterRoles;
             kit.QuarterRoles = roles.Skip(1).Append(roles[0]).ToArray();
             var moved = Cut();
-            field.SeatPlots(p, moved, def);
             string Public(TownPlotPlan cut, int k) => string.Join(" ", cut.Plots.Skip(cut.Blocks[k].First).Take(cut.Blocks[k].Count).Where(u => u.House.Civic).Select(u => $"{u.House.Def}/{u.House.Variant}@{u.Edge}/{u.Side}/{u.At}"));
             for (int k = 0; k < same.Length; k++)
-                if (Public(town, k) == Public(moved, k)) Assert.True(same[k].AsSpan().SequenceEqual(moved.Record(k)), $"a new role in another quarter changed block {k}");
+                if (Public(town, k) == Public(moved, k)) Assert.True(cuts[k].AsSpan().SequenceEqual(moved.Record(k)), $"a new role in another quarter changed block {k}");
             kit.QuarterRoles = roles;
         }
         field.Settle(p, built, town);

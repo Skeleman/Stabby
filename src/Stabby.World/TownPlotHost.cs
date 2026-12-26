@@ -98,6 +98,12 @@ namespace Stabby.World
             int style = StyleAt(p.X, p.Z);
             plots.Buildings.Clear();
             plots.PadFails = plots.Dropped = plots.Padded = plots.Levelled = plots.Walled = 0;
+            var looks = new int[plots.Kit.Houses.Length];
+            void Count(int[] uses, int i)
+            {
+                int look = Array.IndexOf(plots.Kit.Houses, plots.Plots[i].House);
+                if (look >= 0) uses[look]++;
+            }
             for (int b = 0; b < plots.Blocks.Length; b++)
             {
                 var block = plots.Blocks[b];
@@ -130,7 +136,19 @@ namespace Stabby.World
                     {
                         var homes = Homes(order[next]);
                         if (homes.Length > 1 && standing + homes.Length > block.Lots) continue;
-                        if (SeatOn(p, host, t, plots.Plots, homes) != TownPlot.Built) continue;
+                        var asCut = plots.Plots[order[next]];
+                        if (homes.Length == 1)
+                        {
+                            var uses = (int[])looks.Clone();
+                            foreach (int i in seated) Count(uses, i);
+                            plots.Plots[order[next]] = TownPlots.Look(plots, block, order[next], uses);
+                        }
+                        if (SeatOn(p, host, t, plots.Plots, homes) != TownPlot.Built)
+                        {
+                            if (plots.Plots[order[next]].House == asCut.House) continue;
+                            plots.Plots[order[next]] = asCut;
+                            if (SeatOn(p, host, t, plots.Plots, homes) != TownPlot.Built) continue;
+                        }
                         seated.Add(order[next]);
                         if (!plots.Plots[order[next]].House.Prop) standing += homes.Length;
                     }
@@ -185,6 +203,7 @@ namespace Stabby.World
                 }
                 foreach (int i in seated)
                 {
+                    Count(looks, i);
                     ref var q = ref plots.Plots[i];
                     float x = q.Bx, z = q.Bz;
                     var held = Row(host, host.Members.Find(o => o.X == x && o.Z == z));
@@ -324,12 +343,27 @@ namespace Stabby.World
         static void PaveOver(TerrainDetail detail, TownPlan plan)
         {
             var l = plan.Lanes;
+            float Steepest(int k)
+            {
+                int pieces = LanePieces(l[k], l[k + 1], l[k + 2], l[k + 3]);
+                float most = 0f;
+                for (int i = 0; i < pieces; i++) most = Math.Max(most, StreetClimb(detail, plan, k, (i + 0.5f) / pieces));
+                return most;
+            }
+            for (int k = 0; k < l.Length; k += 4)
+            {
+                var c = plan.LaneClass[k / 4];
+                float cap = TownStreets.GradeCap(c);
+                if (TownStreets.MayStep(c) || float.IsInfinity(cap)) continue;
+                float most = Steepest(k);
+                if (most > cap) plan.LaneClass[k / 4] = most > TownStreets.GradeCap(StreetClass.Lane) ? StreetClass.Stair : StreetClass.Lane;
+            }
             var mains = new Dictionary<(float, float), StreetClass>();
             for (int k = 0; k < l.Length; k += 2)
                 if (!TownStreets.MayStep(plan.LaneClass[k / 4])) mains[(l[k], l[k + 1])] = plan.LaneClass[k / 4] == StreetClass.Waterside ? StreetClass.Main : plan.LaneClass[k / 4];
             for (int k = 0; k < l.Length; k += 4)
                 if (plan.LaneClass[k / 4] == StreetClass.Cross && (mains.TryGetValue((l[k], l[k + 1]), out var main) || mains.TryGetValue((l[k + 2], l[k + 3]), out main))
-                    && StreetClimb(detail, plan, k, 0.5f) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
+                    && Steepest(k) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
         }
 
         public float[] StreetKeeps(TownDef t, float x, float z, float halfM)
@@ -520,7 +554,7 @@ namespace Stabby.World
             Facing(-lead.Nx, -lead.Nz, out float qa, out float qb);
             bool set = false, alone = false;
             var row = new ObjectInstance[homes.Length];
-            for (float step = 0f; !set && step <= 3f * TerraceBackM; step += TerraceBackM)
+            for (float step = 0f; !set && step <= SeatBackM; step += TerraceBackM)
             {
                 if (step > 0f && lead.Off + step + back > depth) break;
                 bool wet = false, cliff = false, gentle = true;

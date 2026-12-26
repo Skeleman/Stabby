@@ -445,6 +445,8 @@ namespace Stabby.World
             foreach (var m in plan.Members)
                 if (!IsTownWall(m.Def) && (float)Math.Sqrt(PointSegment2(m.X, m.Z, ax, az, bx, bz)) < footprint[m.Def] * m.Size + thick + t.GapM) return false;
             float clear = 0.5f * plan.LaneWidthM + t.SetbackM + thick;
+            foreach (var (ox, oz, r) in OasisKeeps())
+                if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + thick) * (r + thick)) return false;
             for (int k = 0; k <= 4; k++)
             {
                 float sx = ax + (bx - ax) * 0.25f * k, sz = az + (bz - az) * 0.25f * k;

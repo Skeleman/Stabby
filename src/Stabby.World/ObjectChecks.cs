@@ -857,7 +857,7 @@ namespace Stabby.World
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef()) continue;
                             if (field.IsEdgeScree(o) || field.IsSown(o) || field.IsGoods(o.Def)) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
-                            if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
+                            if (field.IsCanopy(o.Def) && defs[o.Def].Placement.Oasis == null && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
             }
             if (plans.Length >= 4)
@@ -977,7 +977,7 @@ namespace Stabby.World
             if (p.MemberDistricts.Length != p.Members.Count || p.MemberPlots.Length != p.Members.Count) return "has members without a quarter";
             float back = t.Waterfront != null ? t.Waterfront.Front.SetbackHiM : 0f;
             foreach (var f in t.Fronts) back = Math.Max(back, f.SetbackHiM);
-            back += 0.5f * p.LaneWidthM + TownPlots.FrontGapM + TownPlots.StreetClearM;
+            back += 0.5f * p.LaneWidthM + TownPlots.FrontGapM + TownPlots.StreetClearM + ObjectField.SeatBackM;
             var seen = new HashSet<(int, int)>();
             for (int i = 0; i < p.Members.Count; i++)
             {

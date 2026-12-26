@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float TerraceShare = 0.4f, TerraceFrom = 0.1f, TerraceTo = 0.2f, DoorSunkM = 0.3f, TerraceBackM = 1.5f;
+        public const float TerraceShare = 0.4f, TerraceFrom = 0.1f, TerraceTo = 0.2f, DoorSunkM = 0.3f, TerraceBackM = 1.5f, SeatBackM = 3f * TerraceBackM;
         public const float DoorFallM = 8 * StairRiseM;
         public const float PlotYardM = 2.5f, PlotPorchM = 1.2f, PlotGrowM = 0.25f, PlotEdgeM = 1f, PlotShareM = 1.2f, PlotJoinM = 5f, PlotCapSlackM = 0.2f, PadRimStepM = 2f, PadRoundM = 0.02f, DoorSetM = 2f + PlotPorchM;
 
