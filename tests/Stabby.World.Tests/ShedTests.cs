@@ -93,12 +93,12 @@ public class ShedTests
         Assert.Contains(lib.Objects, d => d.Placement.RainMinMm > 0);
         float rain = p.W.Climate.PrecipitationMm.Nodes.Average();
         foreach (var d in lib.ScaleDensity(0.1f).Objects) if (d.Kind != ObjectLibrary.Structure) d.Placement.RainMinMm = rain;
-        var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites).Adopt(p.Field.CachesWithoutChunks());
+        var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites);
         var shed = new ObjectField(w, detail, p.Edits, lib, p.Sites);
         int across = full.ChunksAcross;
         var ids = Enumerable.Range(0, across * across).Where(i => i % 2 == 0).ToArray();
-        var before = TestWorlds.Chunks(full, ids);
-        var after = TestWorlds.Chunks(shed, ids);
+        Dictionary<int, ObjectInstance[]> before = [], after = [];
+        Parallel.Invoke(() => before = TestWorlds.Chunks(full.Adopt(p.Field.CachesWithoutChunks()), ids), () => after = TestWorlds.Chunks(shed, ids));
         var bad = new List<string>();
         foreach (int id in ids)
         {

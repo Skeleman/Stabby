@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const byte Built = 0, Water = 1, Slope = 2, Shallow = 3, NoFit = 4, Spare = 5, NoPad = 6, Reasons = 7;
         public static readonly string[] ReasonNames = { "built", "water", "slope", "depth", "no member fits", "spare", "pad" };
-        public int Edge, Run, Building, Pad, Order;
+        public int Edge, Run, Building, Pad, Order, Row;
         public float At, Frontage, Depth, X, Z, Ux, Uz, Nx, Nz, Bx, Bz, Br, Shift, Off;
         public ulong Key;
         public short Quarter, Block;
@@ -67,7 +67,7 @@ namespace Stabby.World
     public static class TownPlots
     {
         public const float FrontHiM = 12f, DepthHiM = 25f;
-        public const float StepM = 1f, NudgeM = 0.5f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, CornerSlideM = 3f, StreetClearM = 0.5f, FrontGapM = 2f, OverlapSlackM = 0.25f, RowSlackM = 0.05f, BackStreetM = 14f, SideStreetM = 4f, FarTwinM = 24f, RoomShare = 0.85f;
+        public const float StepM = 1f, NudgeM = 0.5f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, CornerSlideM = 3f, StreetClearM = 0.5f, FrontGapM = 2f, RowBendM = 0.6f, ColumnM = 6f, OverlapSlackM = 0.25f, RowSlackM = 0.05f, BackStreetM = 14f, SideStreetM = 4f, FarTwinM = 24f, RoomShare = 0.85f;
         public const float LandmarkDepthM = 12.5f;
         public const int MaxPlots = 2047, LandmarkTries = 16, DepthRows = 5;
         const int Twin = 1000000, Blank = 100000, Waste = 10000, FarTwin = 2000, BlankBack = 300, Used = 100;
@@ -125,6 +125,23 @@ namespace Stabby.World
                 if (c >= 0 && p.Block[c] >= 0 && p.Quarter[c] >= 0) return p.Quarter[c] << 16 | (ushort)p.Block[c];
             }
             return -1;
+        }
+
+        static TownPlot Share(TownPlot plot, float arc, int k, int id)
+        {
+            var all = plot.House;
+            var h = all.Row[k];
+            float way = plot.Side > 0 ? -1f : 1f, half = 0.5f * plot.Frontage, middle = plot.Shift + way * all.At[k];
+            float lo = k == 0 ? -way * half : middle + way * (h.Lo + 0.5f * Structures.RowLapM), hi = k == all.Row.Length - 1 ? way * half : middle + way * (h.Hi - 0.5f * Structures.RowLapM);
+            float from = Math.Min(lo, hi), to = Math.Max(lo, hi), mid = 0.5f * (from + to);
+            plot.X += plot.Ux * mid; plot.Z += plot.Uz * mid;
+            plot.At += arc * (from + half) / plot.Frontage;
+            plot.Frontage = to - from;
+            plot.Shift = middle - mid;
+            plot.House = h;
+            plot.Row = id;
+            plot.Key = Child(plot.Key, k);
+            return plot;
         }
 
         static bool Split(float dx, float dz, float ax, float az, in TownPlot a, in TownPlot b, float slack)
@@ -267,9 +284,10 @@ namespace Stabby.World
             var perQuarter = new int[Math.Max(1, p.Quarters) + 1];
             bool Clear(in TownPlot plot)
             {
-                for (int k = 0; k < 3 * DepthRows; k++)
+                int columns = Math.Max(3, 1 + (int)Math.Ceiling(plot.Frontage / ColumnM));
+                for (int k = 0; k < columns * DepthRows; k++)
                 {
-                    float along = (k % 3 - 1) * 0.5f * plot.Frontage, into = plot.Depth * (k / 3 + 1) / DepthRows;
+                    float along = ((float)(k % columns) / (columns - 1) - 0.5f) * plot.Frontage, into = plot.Depth * (k / columns + 1) / DepthRows;
                     if (index.Gap(plot.X + plot.Ux * along + plot.Nx * into, plot.Z + plot.Uz * along + plot.Nz * into, half + StreetClearM, out _, out _) != float.MaxValue) return false;
                 }
                 return true;
@@ -299,13 +317,15 @@ namespace Stabby.World
                     bulge = Math.Max(bulge, off);
                     sag = Math.Max(sag, -off);
                 }
-                if (sag > FrontGapM) return false;
+                if (sag > FrontGapM || (h.Row != null && sag + bulge > RowBendM)) return false;
                 float fx = mx + nx * (half + bulge), fz = mz + nz * (half + bulge), least = kit.DepthM(h, 0f);
                 bool faced = false;
-                for (int k = -2; k <= 2; k++)
+                int ways = h.Row == null ? 2 : h.Row.Length;
+                for (int k = -ways; k <= ways; k++)
                     for (float t = 1f; t < free; t += ProbeM)
                     {
-                        int c = p.CellAt(fx + ux * 0.24f * k * fl + nx * t, fz + uz * 0.24f * k * fl + nz * t);
+                        float way = 0.48f * k / ways * fl;
+                        int c = p.CellAt(fx + ux * way + nx * t, fz + uz * way + nz * t);
                         if (c >= 0 && owner[c] == label) continue;
                         byte kind = c < 0 ? TownStreetPlan.Out : p.Kind[c];
                         bool open = kind == TownStreetPlan.Land && p.Extent[c];
@@ -333,10 +353,15 @@ namespace Stabby.World
                 if (plot.Depth < least) return false;
                 plot.Off = Math.Min(kit.OffM(h, setback), kit.OffM(h, 0f) + plot.Depth - least);
                 if (!keep) return true;
-                if (perQuarter[label >> 16] >= MaxPlots) { plan.Capped++; return true; }
-                perQuarter[label >> 16]++;
-                made.Add(plot);
-                deep.Add(Math.Min(deepM, free));
+                int homes = h.Row == null ? 1 : h.Row.Length;
+                if (perQuarter[label >> 16] + homes > MaxPlots) { plan.Capped++; return true; }
+                perQuarter[label >> 16] += homes;
+                int id = made.Count + 1;
+                for (int k = 0; k < homes; k++)
+                {
+                    made.Add(h.Row == null ? plot : Share(plot, f, k, id));
+                    deep.Add(Math.Min(deepM, free));
+                }
                 return true;
             }
             central.Sort((u, v) => u.d2 != v.d2 ? u.d2.CompareTo(v.d2) : u.run.Id.CompareTo(v.run.Id));
@@ -399,6 +424,7 @@ namespace Stabby.World
                 var made = new List<TownPlot>();
                 var deep = new List<float>();
                 var uses = new int[kinds];
+                var rowUses = new int[Structures.RowLooks];
                 var list = runs[label];
                 list.Sort((u, v) =>
                 {
@@ -463,12 +489,44 @@ namespace Stabby.World
                     }
                     return best;
                 }
+                bool SetRow(Run run, float a, int end, float rest, float gap, float setback, float deepM, bool corner, out float f)
+                {
+                    f = 0f;
+                    var rng = new Rng(Child(Child(blockKey, n), rowUses.Length));
+                    if (rng.Range(0f, 1f) >= StreetKit.RowShare) return false;
+                    StreetHouse Next(StreetHouse[] from)
+                    {
+                        StreetHouse best = null;
+                        float low = float.MaxValue;
+                        foreach (var h in from)
+                        {
+                            float cost = rowUses[Structures.RowLook(h.Variant)] + rng.Range(0f, 0.9f);
+                            if (cost < low) { low = cost; best = h; }
+                        }
+                        rowUses[Structures.RowLook(best.Variant)]++;
+                        return best;
+                    }
+                    var had = (int[])rowUses.Clone();
+                    int most = StreetKit.RowLeast + (int)rng.Range(0f, StreetKit.RowMost - StreetKit.RowLeast + 0.99f), tries = most - StreetKit.RowLeast + 1;
+                    for (int t = 0; t < 2 * tries; t++)
+                    {
+                        int count = most - t % tries;
+                        var row = new StreetHouse[count];
+                        for (int k = 0; k < count; k++) row[k] = Next(k == 0 ? kit.RowWest : k == count - 1 ? kit.RowEast : kit.RowMid);
+                        var all = StreetHouse.Joined(row);
+                        float after = rest - all.WidthM(gap);
+                        if (after >= 0f && (t >= tries || Left(after, gap) <= run.Front.GapHiM + 1f) && Place(label, made, deep, run, a, end, all, gap, setback, deepM, corner, Child(blockKey, n), true, out f)) return true;
+                        Array.Copy(had, rowUses, had.Length);
+                    }
+                    return false;
+                }
                 bool Set(Run run, float a, int end, int mask, bool corner, out float f)
                 {
                     var rng = new Rng(Child(blockKey, n));
                     var front = run.Front;
                     float gap = rng.Range(front.GapLoM, front.GapHiM), setback = rng.Range(front.SetbackLoM, front.SetbackHiM), deepM = rng.Range(0.5f * DepthHiM, DepthHiM), rest = end == 0 ? run.To - a : a - run.From;
                     f = 0f;
+                    if (kit.Rowed(front) && (asked == null || asked.Count == 0) && SetRow(run, a, end, rest, gap, setback, deepM, corner, out f)) { n++; return true; }
                     var h = Pick(run, a, end, rest, gap, mask);
                     if (h == null) h = Pick(run, a, end, rest, gap = front.GapLoM, mask);
                     if (h == null || !Place(label, made, deep, run, a, end, h, gap, setback, deepM, corner, Child(blockKey, n), true, out f)) return false;
@@ -530,7 +588,7 @@ namespace Stabby.World
         {
             var room = new double[sides.Count];
             double all = 0, low = 0, high = 1;
-            for (int s = 0; s < room.Length; s++) all += room[s] = RoomShare * sides[s].frontM / kit.MeanM(0.5f * (sides[s].front.GapLoM + sides[s].front.GapHiM));
+            for (int s = 0; s < room.Length; s++) all += room[s] = RoomShare * sides[s].frontM / kit.LotM(sides[s].front);
             plan.Lots = (int)Math.Min(plan.Wanted, all);
             double Given(double by)
             {

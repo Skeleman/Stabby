@@ -103,7 +103,7 @@ namespace Stabby.World
 
         static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, InteriorTemplate> TemplateCache = new System.Collections.Concurrent.ConcurrentDictionary<ulong, InteriorTemplate>();
 
-        public static readonly int[] InteriorShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.HermitHut, ObjectPart.Hermitage };
+        public static readonly int[] InteriorShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.HermitHut, ObjectPart.Hermitage, ObjectPart.RowHouse };
 
         public static bool HasTemplate(int shape) => Array.IndexOf(InteriorShapes, shape) >= 0;
 
