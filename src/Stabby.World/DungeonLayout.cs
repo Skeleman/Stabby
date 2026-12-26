@@ -21,7 +21,7 @@ namespace Stabby.World
         public const int DungeonSpanI = 5, DungeonSpanJ = 11, DungeonHallCells = 2, DungeonRoomsMin = 4, DungeonRoomsMax = 8;
         public const float DungeonZ0 = -20.5f, DungeonFloorY = -8f, DungeonDoorChance = 0.25f, DungeonStubChance = 0.3f, DungeonBreachChance = 0.75f;
         public const float DungeonPlotM = 2 * (DungeonZ0 + KitCellM * (DungeonSpanJ + 0.5f));
-        public const float VaultR = 1.2f, VaultInset = 0.375f * VaultR, VaultFloor = 0.08f, VaultReach = 0.6f, VaultPorch = 1.2f;
+        public const float VaultR = 0.8f, VaultInset = VaultR - 0.75f, VaultFloor = 0.08f, VaultReach = 0.6f, VaultPorch = 1.2f;
         static readonly float[] DungeonSeats = { 0, -22.1f / DungeonM, 1.9f / DungeonM, -23.5f / DungeonM, -1.9f / DungeonM, -23.5f / DungeonM, 1.4f / DungeonM, -20.2f / DungeonM, -1.4f / DungeonM, -20.2f / DungeonM };
 
         static int CellIndex(int i, int j) => j * (2 * DungeonSpanI + 1) + i + DungeonSpanI;
@@ -316,10 +316,12 @@ namespace Stabby.World
     {
         public const float DungeonCoverM = 0.5f;
 
-        public void DungeonEditsOf(ObjectInstance o, List<FeatureEdit> list, List<bool> bare = null)
+        public void DungeonEditsOf(ObjectInstance o, List<FeatureEdit> list, List<bool> bare = null) => DungeonEditsOf(lib.Objects[o.Def].Id, o, list, bare);
+
+        public static void DungeonEditsOf(string id, ObjectInstance o, List<FeatureEdit> list, List<bool> bare = null)
         {
             var vaults = new List<DungeonVault>();
-            Structures.DungeonVaults(ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant), vaults);
+            Structures.DungeonVaults(ObjectMeshes.Key(id, 0, o.Variant), vaults);
             float u = o.Size / Structures.DungeonM, r = Structures.VaultR * u, inset = Structures.VaultInset;
             foreach (var v in vaults)
             {
