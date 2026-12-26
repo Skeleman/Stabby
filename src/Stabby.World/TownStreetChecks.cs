@@ -7,7 +7,7 @@ namespace Stabby.World
     public static class TownStreetChecks
     {
         public const int MaxFaults = 24;
-        public const float DepthSlackM = 0.5f, GradeSlack = 0.001f;
+        public const float DepthSlackM = 0.5f, GradeSlack = 0.001f, LinkStepM = 0.3f;
 
         public static List<string> Faults(TownStreetPlan p, TerrainDetail detail)
         {
@@ -60,7 +60,7 @@ namespace Stabby.World
             return faults;
         }
 
-        public static List<string> WaterFaults(TownStreetPlan p, TownPlan plan, ObjectField field, WorldConfig c, bool edge, bool landing)
+        public static List<string> WaterFaults(TownStreetPlan p, TownPlotPlan plots, TownPlan plan, ObjectField field, WorldConfig c, bool edge, bool landing)
         {
             var faults = new List<string>();
             var front = new List<int>();
@@ -73,6 +73,21 @@ namespace Stabby.World
                     length += p.SegmentM(i);
                 }
             if (length < TownStreets.SideCapM) Add(faults, $"the water street is {Text(length)} m long");
+            for (int k = 0; k < p.Edges.Length; k++)
+            {
+                var e = p.Edges[k];
+                int street = Array.BinarySearch(p.StreetStart, e.First);
+                if (street < 0) street = ~street - 1;
+                if (p.Role[street] != StreetClass.Waterside) continue;
+                foreach (int node in new[] { e.A, e.B })
+                {
+                    if (Array.FindAll(p.Edges, o => o.A == node || o.B == node).Length > 1) continue;
+                    float x = p.Nodes[2 * node], z = p.Nodes[2 * node + 1];
+                    float past = float.MaxValue;
+                    foreach (var q in plots.Plots) if (q.Edge == k) past = Math.Min(past, Math.Abs(q.Along(x, z)) - 0.5f * q.Frontage);
+                    if (e.Class != StreetClass.Waterside || past > TownPlots.FrontHiM) Add(faults, $"the water street runs on as {e.Class} to {Text(x)}, {Text(z)}, {Text(past)} m past its last plot, {Text(e.Length)} m long");
+                }
+            }
             int edges = 0;
             foreach (var e in plan.Plots)
             {
@@ -94,7 +109,10 @@ namespace Stabby.World
                     foreach (var g in plan.Grounds)
                     {
                         float dx = g.X1 - plan.Works[quay].X, dz = g.Z1 - plan.Works[quay].Z;
-                        if (g.Kind == RoadSegment.Yard && dx * dx + dz * dz <= (Structures.QuayLandM + DepthSlackM) * (Structures.QuayLandM + DepthSlackM)) reached |= front.Exists(i => OffM(p, i, g.X0, g.Z0) <= DepthSlackM);
+                        if (g.Kind != RoadSegment.Yard || dx * dx + dz * dz > (Structures.QuayLandM + DepthSlackM) * (Structures.QuayLandM + DepthSlackM) || !front.Exists(i => OffM(p, i, g.X0, g.Z0) <= DepthSlackM)) continue;
+                        reached = true;
+                        string stop = LinkFault(plan, field, g, plan.Works[quay].Y);
+                        if (stop != null) Add(faults, stop);
                     }
                 if (!reached) Add(faults, quay < 0 ? "no quay at the water street" : "the water street does not reach the quay");
             }
@@ -102,6 +120,21 @@ namespace Stabby.World
             var grid = new EditGrid(pads, c.Size * c.CellMeters);
             foreach (var fault in WorldChecks.EdgeFaults(grid, field.Fresh(grid, Array.Empty<ObjectInstance>()))) Add(faults, fault);
             return faults;
+        }
+
+        static string LinkFault(TownPlan plan, ObjectField field, in RoadSegment g, float deck)
+        {
+            float dx = g.X1 - g.X0, dz = g.Z1 - g.Z0, was = field.GroundAt(g.X0, g.Z0);
+            int n = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dz * dz)));
+            for (int k = 0; k <= n; k++)
+            {
+                float x = g.X0 + dx * k / n, z = g.Z0 + dz * k / n, y = field.GroundAt(x, z);
+                foreach (var e in plan.Plots)
+                    if (e.PadGap(x, z, out _) < g.HalfWidth) return $"a {(e.Bank ? "water edge" : "pad")} stands on the way to the quay at {Text(x)}, {Text(z)}";
+                if (Math.Abs(y - was) > ObjectField.RoadGrade) return $"the way to the quay steps {Text(y - was)} m at {Text(x)}, {Text(z)}";
+                was = y;
+            }
+            return Math.Abs(deck - was) > LinkStepM ? $"the quay stands {Text(deck - was)} m off the end of its way" : null;
         }
 
         static float OffM(TownStreetPlan p, int i, float x, float z)

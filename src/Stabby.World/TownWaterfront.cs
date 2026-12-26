@@ -1,10 +1,73 @@
 using System;
+using System.Collections.Generic;
 
 namespace Stabby.World
 {
     public static partial class TownStreets
     {
         public const float ShoreGrade = 0.35f, ShoreShare = 0.5f, ShoreBackM = 5f * CellM;
+
+        static void Trim(TownStreetPlan p)
+        {
+            if (Array.IndexOf(p.Role, StreetClass.Waterside) < 0) return;
+            var met = new Dictionary<long, int>();
+            for (int i = 0; i < p.Points.Length / 2; i++)
+            {
+                long key = Weld(p.Points[2 * i], p.Points[2 * i + 1]);
+                met.TryGetValue(key, out int had);
+                met[key] = had + 1;
+            }
+            var pts = new List<float>();
+            var cls = new List<StreetClass>();
+            var own = new List<short>();
+            var role = new List<StreetClass>();
+            var from = new List<int>();
+            for (int s = 0; s < p.Streets; s++)
+            {
+                int a = p.StreetStart[s], b = p.StreetStart[s + 1] - 1;
+                float headT = 0f, tailT = 0f;
+                if (p.Role[s] == StreetClass.Waterside && !(Held(p, met, ref a, ref headT, b, 1) && Held(p, met, ref b, ref tailT, a, -1))) continue;
+                from.Add(pts.Count / 2); own.Add(p.StreetQuarter[s]); role.Add(p.Role[s]);
+                for (int i = a; i <= b; i++)
+                {
+                    float t = i == a && headT > 0f ? headT : i == b && tailT > 0f ? -tailT : 0f;
+                    int to = i + Math.Sign(t);
+                    pts.Add(p.Points[2 * i] + (p.Points[2 * to] - p.Points[2 * i]) * Math.Abs(t)); pts.Add(p.Points[2 * i + 1] + (p.Points[2 * to + 1] - p.Points[2 * i + 1]) * Math.Abs(t));
+                    cls.Add(p.SegClass[i < b || i == a ? i : i - 1]);
+                }
+            }
+            from.Add(pts.Count / 2);
+            p.Points = pts.ToArray(); p.SegClass = cls.ToArray(); p.StreetQuarter = own.ToArray(); p.Role = role.ToArray(); p.StreetStart = from.ToArray();
+        }
+
+        static bool Held(TownStreetPlan p, Dictionary<long, int> met, ref int end, ref float cut, int stop, int way)
+        {
+            float run = 0f;
+            int first = -1;
+            float firstT = 0f;
+            for (int i = end; ; i += way)
+            {
+                if (met[Weld(p.Points[2 * i], p.Points[2 * i + 1])] > 1)
+                {
+                    end = i; cut = 0f;
+                    return true;
+                }
+                if (i == stop) return false;
+                int seg = way > 0 ? i : i - 1;
+                float len = p.SegmentM(seg), ux = (p.Points[2 * (i + way)] - p.Points[2 * i]) / Math.Max(1e-4f, len), uz = (p.Points[2 * (i + way) + 1] - p.Points[2 * i + 1]) / Math.Max(1e-4f, len);
+                int n = Math.Max(1, (int)Math.Ceiling(len / TownPlots.StepM));
+                for (int k = 0; k < n; k++)
+                {
+                    float at = len * k / n;
+                    if (p.SegClass[seg] != StreetClass.Waterside || !TownPlots.Fronts(p, p.Points[2 * i] + ux * at, p.Points[2 * i + 1] + uz * at, ux, uz)) { first = -1; run = 0f; continue; }
+                    if (first < 0) { first = i; firstT = (float)k / n; }
+                    run += len / n;
+                    if (run < ShortM) continue;
+                    end = first; cut = firstT;
+                    return true;
+                }
+            }
+        }
 
         sealed partial class Site
         {

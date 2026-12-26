@@ -14,11 +14,13 @@ namespace Stabby.World
             if (front == null) return pads;
             var chains = WaterChains(p);
             int landing = -1;
-            float gap = 0f;
+            float gap = 0f, past = 0f;
             if (townQuay >= 0 && LandingAt(p, plan, chains, out landing, out gap, out var quay, out var link))
             {
                 plan.Works.Add(quay);
                 strips.Add(link);
+                past = LinkEdge(p, plan, chains[landing], gap, 1f, front.EdgeM, link);
+                gap = LinkEdge(p, plan, chains[landing], gap, -1f, front.EdgeM, link);
             }
             var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             for (int k = 0; k < chains.Count && front.EdgeM > 0f; k++)
@@ -28,11 +30,29 @@ namespace Stabby.World
                 if (k != landing) EdgeRun(p, plan, line, 0f, whole, front.EdgeM, others, pads, strips);
                 else
                 {
-                    EdgeRun(p, plan, line, 0f, gap - LinkHalfM - PadBatterM, front.EdgeM, others, pads, strips);
-                    EdgeRun(p, plan, line, gap + LinkHalfM + PadBatterM, whole, front.EdgeM, others, pads, strips);
+                    EdgeRun(p, plan, line, 0f, gap, front.EdgeM, others, pads, strips);
+                    EdgeRun(p, plan, line, past, whole, front.EdgeM, others, pads, strips);
                 }
             }
             return pads;
+        }
+
+        static float EdgeClearM(TownPlan plan) => Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM) + PadRoadM;
+
+        static float LinkEdge(TownStreetPlan p, TownPlan plan, WaterChain line, float s, float way, float depthM, in RoadSegment link)
+        {
+            float whole = line.LengthM, reach = EdgeClearM(plan) + PadWallM + EdgeInM + depthM;
+            for (; s > 0f && s < whole; s += 0.5f * way)
+            {
+                line.At(s - 0.5f, out float ax, out float az);
+                line.At(s + 0.5f, out float bx, out float bz);
+                line.At(s, out float x, out float z);
+                float ux = bx - ax, uz = bz - az, l = Math.Max(1e-3f, (float)Math.Sqrt(ux * ux + uz * uz)), side = WaterSide(p, x, z, ux / l, uz / l);
+                bool clear = true;
+                for (float off = 0f; off <= reach && clear; off += 0.5f) clear = link.Distance(x - side * uz / l * off, z + side * ux / l * off) >= LinkHalfM + PadBatterM;
+                if (clear) break;
+            }
+            return Math.Max(0f, Math.Min(whole, s));
         }
 
         sealed class WaterChain
@@ -157,7 +177,7 @@ namespace Stabby.World
         {
             if (to - from < EdgeLeastM) return;
             int n = Math.Max(1, (int)Math.Ceiling((to - from) / EdgePartM));
-            float half = 0.5f * plan.LaneWidthM, clear = Math.Max(RoadHalfM, half) + PadRoadM, inner = clear + PadWallM + EdgeInM;
+            float half = 0.5f * plan.LaneWidthM, clear = EdgeClearM(plan), inner = clear + PadWallM + EdgeInM;
             float[] x = new float[n + 1], z = new float[n + 1], ux = new float[n], uz = new float[n], len = new float[n], y = new float[n + 1], deep = new float[n];
             for (int k = 0; k <= n; k++) line.At(from + (to - from) * k / n, out x[k], out z[k]);
             for (int k = 0; k < n; k++)

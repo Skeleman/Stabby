@@ -552,6 +552,7 @@ namespace Stabby.World
                 };
                 Prune(plan);
                 Classify(plan, detail);
+                Trim(plan);
                 Graph(plan, null);
                 plan.RasterBytes = bytes;
                 return plan;

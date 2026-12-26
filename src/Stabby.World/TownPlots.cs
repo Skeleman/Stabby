@@ -103,6 +103,20 @@ namespace Stabby.World
 
         static int Shown(StreetClass k) => k == StreetClass.Waterside ? 0 : k <= StreetClass.Main ? 1 : 2;
 
+        internal static bool Fronts(TownStreetPlan p, float x, float z, float ux, float uz) => Room(p, x, z, -uz, ux) || Room(p, x, z, uz, -ux);
+
+        static bool Room(TownStreetPlan p, float x, float z, float nx, float nz)
+        {
+            const float half = ObjectField.RoadHalfM;
+            int label = Label(p, x, z, nx, nz, half);
+            for (float t = half + 1.5f * ProbeM; label >= 0 && t <= half + 0.5f * TownStreets.DepthLoM; t += 0.5f * ProbeM)
+            {
+                int c = p.CellAt(x + nx * t, z + nz * t);
+                if (c < 0 || (p.Quarter[c] << 16 | (ushort)p.Block[c]) != label) label = -1;
+            }
+            return label >= 0;
+        }
+
         static int Label(TownStreetPlan p, float x, float z, float nx, float nz, float half)
         {
             for (int k = 1; k <= 3; k++)

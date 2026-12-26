@@ -577,12 +577,12 @@ public class TownTests
         field.Settle(p, built, town);
         if (front != null)
         {
-            var wet = TownStreetChecks.WaterFaults(p, built, field, box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea);
+            var wet = TownStreetChecks.WaterFaults(p, town, built, field, box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea);
             Assert.True(wet.Count == 0, $"{wet.Count} water faults: " + string.Join("; ", wet.Take(6)));
             var dry = Streets(box, tier, keeps: keeps, ground: ground, water: water);
             var inland = ObjectField.StreetTown(dry, box.Detail, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
             stage.Towns = [inland];
-            Assert.Contains(TownStreetChecks.WaterFaults(dry, inland, ObjectField.ManMade(box.W, box.Detail, stage), box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea), f => f.StartsWith("the water street", StringComparison.Ordinal));
+            Assert.Contains(TownStreetChecks.WaterFaults(dry, town, inland, ObjectField.ManMade(box.W, box.Detail, stage), box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea), f => f.StartsWith("the water street", StringComparison.Ordinal));
         }
         int banks = built.Plots.Count(q => q.Bank), beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def));
         Assert.Equal((town.Buildings.Count, town.Padded), (built.Members.Count - walls, built.Plots.Length - beds - banks));
