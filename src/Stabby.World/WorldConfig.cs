@@ -77,7 +77,7 @@ namespace Stabby.World
         public int PlatesMin = 5, PlatesMax = 7, PlateHotspotsMax = 1;
         public float PlateBeltWidth = 0.09f, PlateRiftWidth = 0.05f, PlateBeltStrength = 1f, PlateRiftDepth = 0.7f, PlateBaseUplift = 0.12f, PlateInward = 0.5f;
         public float PlateHotspotRadius = 0.04f, PlateHotspotStep = 0.08f, PlateHotspotStrength = 0.6f, PlateUpliftRate = 1.08e-3f, PlateStartRelief = 30f;
-        public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, ThrustThrowM = 150f, ThrustSpacing = 0.03f, PlutonDepthM = 4000f, PlutonHardness = 0.72f, PlutonFadeM = 200f;
+        public float FoldAmplitudeM = 400f, FoldWavelength = 0.02f, PlutonDepthM = 4000f, PlutonHardness = 0.72f, PlutonFadeM = 200f;
         public float PlateDiffusion = 6f;
         public float SettleSlope = 0.15f, PoolFanSlope = 0.1f, TransportCapacityM2 = 380f, DepositLengthM = 16f, DepositRateM = 1e-5f;
         public float PlateCoastLand = 0.5f, CoastRampCells = 2f;

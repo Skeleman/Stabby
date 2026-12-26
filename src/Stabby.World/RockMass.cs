@@ -342,7 +342,7 @@ namespace Stabby.World
                     lift[i] = structure == null ? 0 : WorldSketch.StructureAt(structure, u, v);
                     float s = across / grid.FoldWavelength + 0.3f * Noise.Fbm(wobble, u * 10f, v * 10f, 3);
                     float tri = 1 - Math.Abs(2 * (s - (float)Math.Floor(s)) - 1);
-                    fold[i] = squeeze * (grid.FoldAmplitudeM * (2 * Grid.Smoothstep(0, 1, tri) - 1) + grid.ThrustThrowM * (float)Math.Floor(across / grid.ThrustSpacing));
+                    fold[i] = squeeze * grid.FoldAmplitudeM * (2 * Grid.Smoothstep(0, 1, tri) - 1);
                     pluton[i] = grid.PlutonDepthM * (1 + 0.5f * Noise.Fbm(deep, u * 6f, v * 6f, 4)) * (1 - 0.4f * squeeze);
                 }
             });

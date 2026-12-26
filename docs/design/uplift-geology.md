@@ -33,7 +33,6 @@ Status: design for Zach's review (12-10). Generation only. Load time and map siz
 - Hardness is lithology at (x, y, z) in rock coordinates. Here z_rock = height − cumulative uplift so far, so rock rises with the crust and the surface cuts down through it.
 - **Layers:** the existing strata sequence, read at z_rock plus a fold offset.
   - The fold is a smooth wave across the boundary, with amplitude scaled by how hard the plates squeeze (`FoldAmplitudeM`, `FoldWavelength`).
-  - Thrust steps (`ThrustThrowM` every `ThrustSpacing`) offset the layers in belts.
   - The result is strike ridges and hogbacks that run parallel to ranges.
 - **Plutons:** buried bodies whose tops sit at a depth that varies (about 2-6 km, shallower in belts, stream `geology-pluton`). They become hard only where the cut depth (cumulative uplift − height) passes their top. Because cut depth is largest in belt cores, granite massifs appear there by process rather than by drawing.
 - `RockMass.Hardness(i, h)` stays the one owner of hardness. When the switch is on it reads lithology. The 2D intrusion bodies are skipped, and the other bodies stay until later cards replace them.
