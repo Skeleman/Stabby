@@ -201,9 +201,8 @@ Shader "Stabby/FallMist"
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/Viewer/Shaders/CastBias.hlsl"
             #include "Assets/Viewer/Shaders/ShadowTexel.hlsl"
-
-            float3 _LightDirection;
 
             struct Varyings { float4 positionCS : SV_POSITION; float3 positionWS : TEXCOORD0; float4 color : COLOR; float4 puff : TEXCOORD1; float3 corner : TEXCOORD2; };
 
@@ -216,7 +215,7 @@ Shader "Stabby/FallMist"
                 float3 eye = _StabbyShadowEye.xyz;
                 float3 wp = Place(i, eye, focal, UNITY_MATRIX_V[0].xyz, UNITY_MATRIX_V[1].xyz, puff);
                 float fade = ShadowTexelFade(puff.z, length(eye - wp));
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, _LightDirection, _LightDirection));
+                float4 cs = TransformWorldToHClip(CastBias(wp, 0, 1));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else
