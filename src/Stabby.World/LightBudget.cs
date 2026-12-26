@@ -58,9 +58,11 @@ namespace Stabby.World
                 if (s.Glow > 0f) heldG++;
                 slots[i] = s;
             }
-            int shadowed = Choose(ref slots, Detail.LightShadowed, Math.Min(caps.Shadowed, caps.Real));
-            Choose(ref slots, Detail.LightUnshadowed, Math.Max(caps.Real - shadowed, 0));
-            Choose(ref slots, Detail.LightGlow, caps.Glow);
+            int casters = Math.Min(caps.Shadowed, caps.Real);
+            int shadowed = Choose(ref slots, Detail.LightShadowed, Detail.LightShadowed, casters);
+            shadowed += Choose(ref slots, Detail.LightShadowed, Detail.LightUnshadowed, casters - shadowed);
+            Choose(ref slots, Detail.LightUnshadowed, Detail.LightUnshadowed, Math.Max(caps.Real - shadowed, 0));
+            Choose(ref slots, Detail.LightGlow, Detail.LightGlow, caps.Glow);
             for (int i = 0; i < n; i++)
             {
                 var s = slots[i];
@@ -122,14 +124,14 @@ namespace Stabby.World
             return c;
         }
 
-        static int Choose<T>(ref T slots, int tier, int picks) where T : struct, ISlots
+        static int Choose<T>(ref T slots, int tier, int wanted, int picks) where T : struct, ISlots
         {
             if (picks <= 0) return 0;
             int size = 0;
             for (int i = 0; i < slots.Count; i++)
             {
                 var s = slots[i];
-                if (s.Target != Unranked || s.Wanted > tier || !(Score(s, tier) > -1f)) continue;
+                if (s.Target != Unranked || s.Wanted > wanted || !(Score(s, tier) > -1f)) continue;
                 if (size < picks)
                 {
                     int at = size++;

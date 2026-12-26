@@ -233,6 +233,7 @@ namespace Stabby.World
                 l.Rooms.RemoveRange(m0, l.Rooms.Count - m0);
                 l.Inside.RemoveRange(x0, l.Inside.Count - x0);
                 l.Portals.RemoveRange(q0, l.Portals.Count - q0);
+                l.Arched.RemoveRange(q0, l.Arched.Count - q0);
                 l.Slots.RemoveRange(s0, l.Slots.Count - s0);
                 l.Lanes.RemoveRange(w0, l.Lanes.Count - w0);
                 l.Roof = r0;
