@@ -93,7 +93,7 @@ namespace Stabby.World
                 float cx = sc * (hx - 0.42f), foot = Math.Min(y1, Plate + (hr + th - hx + 0.8f) * rr) + dy + 0.1f;
                 Box(l, key, flue, cx, wt + 0.1f, 0, 0.76f, foot - wt - 0.1f, 0.9f, Stone, GX);
                 var breast = l.Pieces[l.Pieces.Count - 1];
-                breast.Coursed = true;
+                breast.Q = Sawn;
                 l.Pieces[l.Pieces.Count - 1] = breast;
                 Chimney(l, key, ref rng, flue, cx, y1 + dy, y1 + dy + 0.35f, foot - 0.02f);
             }
