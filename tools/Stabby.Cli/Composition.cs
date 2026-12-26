@@ -182,7 +182,7 @@ public static class Composition
         var groups = new Dictionary<(int, int), Target>();
         foreach (var e in edits)
         {
-            if (!Landforms.Of(e.Shape) && e.Shape != FeatureEdit.SeaStack && e.Shape != FeatureEdit.Arch) continue;
+            if (!Landforms.Of(e.Shape) && e.Shape != FeatureEdit.SeaStack) continue;
             var key = (Features.TileOf(e, cm), e.Shape);
             float x = 0.5f * (e.MinX + e.MaxX), z = 0.5f * (e.MinZ + e.MaxZ);
             if (!groups.TryGetValue(key, out var t))

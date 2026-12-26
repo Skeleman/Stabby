@@ -285,13 +285,13 @@ public class CameraBoomTests(ITestOutputHelper output)
         b = Clear(default(NoColumns), Edits, 50, 16, 36.2f, 0, 0, 1);
         Assert.True(Walk.Solid(new Flat(), Edits, Features.LatticeStepM, 50, 16, 36.2f + b) < 0, $"eye {b} m back is in the rock");
         Assert.Equal(1.5f, Clear(default(NoColumns), Edits, 50, 16, 36.5f, 0, 0, -1));
-        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Tor, R = 2, W = 4, H = 2, Ax = 46, Ay = 20, Az = 40, Bx = 54, By = 20, Bz = 40 };
-        var tor = new EditArray { Items = new[] { slab } };
-        b = Clear(default(NoColumns), tor, 50, 20, 24, 0, 0, 1);
-        Assert.InRange(slab.TorGap(50, 20, 24 + b), 0.15f, 0.25f);
-        b = Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, 1);
-        Assert.InRange(slab.TorGap(50, 20, 33.7f + b), 0.15f, 0.2f);
-        Assert.Equal(Clear(default(NoColumns), new EditArray { Items = [] }, 50, 20, 33.7f, 0, 0, -1), Clear(default(NoColumns), tor, 50, 20, 33.7f, 0, 0, -1));
+        var slab = new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Vault, R = 2, W = 4, H = 2, Ax = 46, Ay = 20, Az = 40, Bx = 54, By = 20, Bz = 40 };
+        var block = new EditArray { Items = new[] { slab } };
+        b = Clear(default(NoColumns), block, 50, 20, 24, 0, 0, 1);
+        Assert.InRange(slab.SlabGap(50, 20, 24 + b) - slab.R, 0.15f, 0.25f);
+        b = Clear(default(NoColumns), block, 50, 20, 33.7f, 0, 0, 1);
+        Assert.InRange(slab.SlabGap(50, 20, 33.7f + b) - slab.R, 0.15f, 0.2f);
+        Assert.Equal(Clear(default(NoColumns), new EditArray { Items = [] }, 50, 20, 33.7f, 0, 0, -1), Clear(default(NoColumns), block, 50, 20, 33.7f, 0, 0, -1));
         EyeStaysInFrontOfTheDrawnRock();
     }
 
@@ -305,7 +305,8 @@ public class CameraBoomTests(ITestOutputHelper output)
     {
         const float boom = 5.5f, min = 1.2f, margin = 0.5f, near = 0.1f, up = 0.57735f, side = up * 16 / 9;
         const int samples = 48;
-        var pillar = new EditArray { Items = new[] { new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Butte, R = 40, H = 4, W = 0.5f, D = 14, F = 24, P = 34, T = 46, N = 10, S = 0.3f, Ax = 64, Bx = 64, Az = 64, Bz = 64, Ay = 10, By = 70 } } };
+        static FeatureEdit Block(float y, float half, float high) => new() { Kind = FeatureEdit.Add, Shape = FeatureEdit.Vault, R = 2, W = half, H = high, Ax = 64 - half, Bx = 64 + half, Az = 64, Bz = 64, Ay = y, By = y };
+        var pillar = new EditArray { Items = Enumerable.Range(0, 15).Select(k => Block(12 + 4 * k, k % 2 == 0 ? 14 : 12.6f, 2.2f)).ToArray() };
         var mesh = new NetsBuffers();
         SurfaceNets.Edited(new FlatLattice(), new EditArray { Items = pillar.Items.Select(e => e.AtStep(1f)).ToArray() }, new NetsChunk { X0 = 32, Z0 = 32, Cells = 64, StepM = 1f }, ref mesh);
         Vector3 At(int k) => new(mesh.Verts[6 * k], mesh.Verts[6 * k + 1], mesh.Verts[6 * k + 2]);

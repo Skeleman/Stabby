@@ -1452,50 +1452,6 @@ namespace Stabby.World
             }
         }
 
-        public const float PinchedShare = 0.2f, AboveGroundSteps = 2f, EdgeMarchSteps = 0.05f;
-        public const int ThinSolidSamples = 3, ThinSolidLevels = 2;
-
-        static void CheckThinSolids(TerrainDetail detail, EditGrid grid, List<string> e)
-        {
-            var placed = grid.Edits;
-            var picks = new List<int>();
-            for (int q = 0; q < placed.Length && picks.Count < ThinSolidSamples; q++) if (placed[q].Shape == FeatureEdit.Hoodoo && placed[q].P > 0) picks.Add(q);
-            var faults = new string[picks.Count * ThinSolidLevels];
-            Workers.For(0, faults.Length, k => faults[k] = Fault(placed[picks[k / ThinSolidLevels]], 1 + k % ThinSolidLevels));
-            foreach (var fault in faults) if (fault != null) e.Add(fault);
-            string Fault(FeatureEdit pillar, int level)
-            {
-                float sm = NearField.NodeStep(level), size = NearField.NodeSize(level);
-                float x0 = (float)Math.Floor(pillar.Ax / size) * size, z0 = (float)Math.Floor(pillar.Az / size) * size;
-                var ids = new List<int>();
-                grid.Near(x0 - FeatureEdit.NearSteps * sm, z0 - FeatureEdit.NearSteps * sm, x0 + size + FeatureEdit.NearSteps * sm, z0 + size + FeatureEdit.NearSteps * sm, ids);
-                var meshed = new List<FeatureEdit>();
-                foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x0 + size, z0 + size)) meshed.Add(placed[q].AtStep(sm));
-                if (meshed.Count == 0) return null;
-                var cols = new DetailColumns { Detail = detail, StepM = sm };
-                var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
-                var list = new EditArray { Items = meshed.ToArray() };
-                var f = new NetsBuffers();
-                SurfaceNets.EditedRows(ColumnCache.Over(cols, c.X0 - 3, c.Z0 - 3, c.Cells + 7), list, c, ref f, 2);
-                foreach (int t in f.Tris)
-                {
-                    float x = f.Verts[6 * t], y = f.Verts[6 * t + 1], z = f.Verts[6 * t + 2], below = detail.Sample(x, z) - y;
-                    float dx = x - pillar.Ax, dz = z - pillar.Az, r = (float)Math.Sqrt(dx * dx + dz * dz);
-                    if (below > -AboveGroundSteps * sm || y > pillar.By - sm || r > 2 * pillar.R || Math.Abs(f.Verts[6 * t + 4]) > 0.5f || Features.Edit(list, below, pillar.Ax, y, pillar.Az, true) <= 0) continue;
-                    float ux = r > 1e-3f ? dx / r : 1, uz = r > 1e-3f ? dz / r : 0, edge = 0;
-                    for (float q = 0; q < 2 * pillar.R; q += EdgeMarchSteps * sm)
-                    {
-                        float px = pillar.Ax + q * ux, pz = pillar.Az + q * uz;
-                        if (Features.Edit(list, detail.Sample(px, pz) - y, px, y, pz, true) <= 0) break;
-                        edge = q;
-                    }
-                    if (edge >= sm && r < (1 - PinchedShare) * edge)
-                        return $"vertex {x:F1},{y:F1},{z:F1} of node {x0:F0},{z0:F0} at level {level} sits {r:F1} m from the axis of a {edge:F1} m pillar";
-                }
-                return null;
-            }
-        }
-
         public const int FlankSamples = 6, FlankRays = 4, FallSamples = 24;
         public const float FlankMarchM = 0.25f, FlankReachM = 4f, FlankJumpM = 0.1f, FlankNearShare = 0.75f, FallMarginM = 3f;
 
@@ -1580,64 +1536,6 @@ namespace Stabby.World
                 for (int c = 0; c < solid.Length; c++)
                     if (solid[c] && !seen[c])
                         return $"rock at {x0 + c % nx * sm:F0},{y0 + c / nx % ny * sm:F0},{z0 + c / nx / ny * sm:F0} floats at the {sm:F0} m mesh step beside a fallen brick";
-                return null;
-            }
-        }
-
-        public const float StitchReachSteps = 3f;
-        public const int StitchSampleCols = 4;
-
-        static void CheckArchStitch(TerrainDetail detail, EditGrid grid, List<string> e)
-        {
-            var placed = grid.Edits;
-            int a = Array.FindIndex(placed, x => x.Shape == FeatureEdit.Arch);
-            if (a < 0) return;
-            int end = a;
-            while (end + 1 < placed.Length && placed[end + 1].Shape == FeatureEdit.Arch && placed[end + 1].Ax == placed[end].Bx && placed[end + 1].Az == placed[end].Bz) end++;
-            int mid = (a + end) / 2;
-            float ax = (placed[mid].Ax + placed[mid].Bx) / 2, az = (placed[mid].Az + placed[mid].Bz) / 2;
-            bool Near(float x, float z, float r)
-            {
-                for (int b = a; b <= end; b++)
-                    if (x >= placed[b].MinX - r && x <= placed[b].MaxX + r && z >= placed[b].MinZ - r && z <= placed[b].MaxZ + r) return true;
-                return false;
-            }
-            int m = NearField.NodeQuads, w = m + 1;
-            var faults = new string[NearField.NodeLevels - 1];
-            Workers.For(0, faults.Length, level => faults[level] = ArchStitchLevel(level));
-            foreach (var fault in faults) if (fault != null) { e.Add(fault); return; }
-            string ArchStitchLevel(int level)
-            {
-                var ids = new List<int>();
-                float s = NearField.NodeStep(level), size = NearField.NodeSize(level), reach = StitchReachSteps * 2 * s;
-                var cols = new DetailColumns { Detail = detail, StepM = s };
-                var coarse = new DetailColumns { Detail = detail, StepM = 2 * s };
-                int nx = (int)Math.Floor(ax / size), nz = (int)Math.Floor(az / size);
-                float x0 = nx * size, z0 = nz * size, x1 = x0 + size, z1 = z0 + size;
-                var list = MeshedAt(grid, s, x0, z0, x1, z1, ids);
-                if (list.Count == 0) return null;
-                var near = MeshedAt(grid, 2 * s, x0 - m * s, z0 - m * s, x1 + m * s, z1 + m * s, ids);
-                var c = new NetsChunk { X0 = nx * m, Z0 = nz * m, Cells = m, StepM = s };
-                var f = new NetsBuffers();
-                SurfaceNets.EditedRows(cols, list, c, ref f, 2);
-                var used = new bool[f.Verts.Count / 6];
-                foreach (int t in f.Tris) used[t] = true;
-                for (int k = 0; k < w; k++)
-                    for (int i = 0; i < w; i++)
-                    {
-                        if (i % StitchSampleCols != 0 && k % StitchSampleCols != 0 && i != m && k != m) continue;
-                        int col = k * w + i;
-                        for (int j = f.ColumnStart(col); j < f.ColumnEnd(col); j++)
-                        {
-                            int v = f.ColumnBase(col) + j - f.ColumnStart(col);
-                            if (!used[v]) continue;
-                            float px = f.Verts[6 * v], py = f.Verts[6 * v + 1], pz = f.Verts[6 * v + 2];
-                            if (!Near(px, pz, reach)) continue;
-                            if (!LodStitch.Target(coarse, near, 2 * s, c.X0, c.Z0, i, j, k, py, out var p)) continue;
-                            float dx = p.X - px, dy = p.Y - py, dz = p.Z - pz, d = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
-                            if (d > reach) return $"arch node {x0:F0},{z0:F0} at level {level} stitches vertex {px:F0},{py:F0},{pz:F0} {d:F0} m away to {p.X:F0},{p.Y:F0},{p.Z:F0}";
-                        }
-                    }
                 return null;
             }
         }
@@ -1880,42 +1778,6 @@ namespace Stabby.World
             return true;
         }
 
-        static void CheckArches(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)
-        {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
-            for (int a = 0; a < edits.Length; a++)
-            {
-                if (edits[a].Shape != FeatureEdit.Arch || (a > 0 && edits[a - 1].Shape == FeatureEdit.Arch && edits[a - 1].Bx == edits[a].Ax && edits[a - 1].Bz == edits[a].Az)) continue;
-                int b = a;
-                while (b + 1 < edits.Length && edits[b + 1].Shape == FeatureEdit.Arch && edits[b + 1].Ax == edits[b].Bx && edits[b + 1].Az == edits[b].Bz) b++;
-                float ax = edits[a].Ax / cm, az = edits[a].Az / cm, bx = edits[b].Bx / cm, bz = edits[b].Bz / cm, sx = bx - ax, sz = bz - az, len = (float)Math.Sqrt(sx * sx + sz * sz);
-                string at = $"arch at {edits[a].Ax:F0},{edits[a].Az:F0}";
-                int fa = Node(n, ax, az), fb = Node(n, bx, bz);
-                if (fa < 0 || fb < 0 || !Features.Dry(w, fa) || !Features.Dry(w, fb)) { e.Add(at + " has a foot off dry ground"); return; }
-                bool channel = false, across = false;
-                int steps = Math.Max(2, (int)Math.Ceiling(2 * len));
-                for (int s = 1; s < steps && !across; s++)
-                {
-                    int i = Node(n, ax + sx * s / steps, az + sz * s / steps);
-                    if (i < 0 || !Features.Channel(w, i)) continue;
-                    channel = true;
-                    if (Features.FlowDir(w, i, out float fx, out float fz) && Math.Abs(fx * sx + fz * sz) <= Features.ArchAcross * len) across = true;
-                }
-                if (!channel) { e.Add(at + " spans no river or dry bed"); return; }
-                if (!across) { e.Add(at + " runs along the flow"); return; }
-                int mid = (a + b) / 2;
-                for (int f = 0; f < 2; f++)
-                {
-                    float fy = f == 0 ? edits[a].Ay : edits[b].By, sink = (f == 0 ? detail.HeightAt(ax, az) : detail.HeightAt(bx, bz)) - fy, fr = f == 0 ? edits[a].R : edits[b].R;
-                    if (sink < 0 || sink > Features.ArchSink * fr + 0.01f) { e.Add($"{at} has a foot sunk {sink:F1} m for radius {fr:F1}"); return; }
-                }
-                if (edits[a].R < Features.ArchFootMin * edits[mid].R || edits[b].R < Features.ArchFootMin * edits[mid].R) { e.Add(at + " has feet no heavier than its crown"); return; }
-                float crown = Math.Max(edits[mid].Ay, edits[mid].By), rise = (crown - Math.Max(detail.HeightAt(ax, az), detail.HeightAt(bx, bz))) / (len * cm);
-                if (rise > Features.ArchRiseMax) { e.Add($"{at} rises {rise:F2} of its span"); return; }
-            }
-        }
-
         static void Together(List<string> e, params Action<List<string>>[] checks)
         {
             var found = new List<string>[checks.Length];
@@ -1968,7 +1830,6 @@ namespace Stabby.World
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
                     f => CheckCliffs(w, detail, edits, field, f),
-                    f => CheckArches(w, detail, edits, f),
                     f => CheckSeaStacks(w, detail, edits, field, f),
                     f => { if (w.Objects != null && w.Biome != null) CheckBoulders(w, detail, grid, f); },
                     f => { if (field != null) CheckGlacialGround(w, detail, grid, field, f); });
@@ -1995,7 +1856,7 @@ namespace Stabby.World
             }
             if (clock.Start("surface"))
             {
-                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckThinSolids(detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckArchStitch(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
+                Together(e, f => CheckChunkBounds(w, detail, grid, f), f => CheckEditFlanks(detail, grid, f), f => CheckFallsMeshed(detail, grid, f), f => CheckTileBorders(detail, grid, f), f => CheckCliffFoot(w, detail, edits, f), f => CheckReliefContrast(w, detail, f));
                 int told = e.Count;
                 CheckTiles(edits, cm, e);
                 if (e.Count > told) return;
@@ -2044,7 +1905,7 @@ namespace Stabby.World
                 () => SurfaceNets.Edited(cols, list, c, ref f),
                 () => SurfaceNets.General(new EditedSolid<ColumnCache, EditArray> { Columns = cols, Edits = list, StepM = s }, c, jMin, jMax, ref g),
                 () => SurfaceNets.Heightfield(cols, c, ref h));
-            string kind = x.Shape == FeatureEdit.Arch ? "arch" : x.Shape == FeatureEdit.Cave ? "cave" : x.Shape == FeatureEdit.CaveRoom ? "cave room" : x.Shape == FeatureEdit.CrystalCell ? "crystal cell" : x.Shape == FeatureEdit.Lip ? "mesa lip" : x.Shape == FeatureEdit.Bridge ? "rock bridge" : x.Shape == FeatureEdit.Sink ? "brook sink" : x.Shape == FeatureEdit.Shaft ? "skylight shaft" : x.Shape == FeatureEdit.Vault ? "dungeon vault" : x.Shape == FeatureEdit.Mine ? "mine" : x.Shape == FeatureEdit.SeaStack ? "sea stack" : x.Shape == FeatureEdit.SlotCanyon ? "slot canyon" : x.Shape == FeatureEdit.Pad ? "ground pad" : x.Shape == FeatureEdit.Trail ? "trail groove" : x.Shape == FeatureEdit.Cliff ? "cliff" : Landforms.Of(x.Shape) ? Landforms.Name(x.Shape) : "overhang";
+            string kind = x.Shape == FeatureEdit.Cave ? "cave" : x.Shape == FeatureEdit.CaveRoom ? "cave room" : x.Shape == FeatureEdit.CrystalCell ? "crystal cell" : x.Shape == FeatureEdit.Lip ? "mesa lip" : x.Shape == FeatureEdit.Bridge ? "rock bridge" : x.Shape == FeatureEdit.Sink ? "brook sink" : x.Shape == FeatureEdit.Shaft ? "skylight shaft" : x.Shape == FeatureEdit.Vault ? "dungeon vault" : x.Shape == FeatureEdit.Mine ? "mine" : x.Shape == FeatureEdit.SeaStack ? "sea stack" : x.Shape == FeatureEdit.SlotCanyon ? "slot canyon" : x.Shape == FeatureEdit.Pad ? "ground pad" : x.Shape == FeatureEdit.Trail ? "trail groove" : x.Shape == FeatureEdit.Cliff ? "cliff" : x.Shape == FeatureEdit.Cenote ? "cenote" : "overhang";
             if (!f.SameSurfaceAs(g)) e.Add($"{kind} mesh at {x.Ax:F0},{x.Az:F0} differs from the general mesher");
             if (f.SameSurfaceAs(h)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} leaves the ground unchanged");
             if (!f.SameRimAs(h, cells)) e.Add($"{kind} at {x.Ax:F0},{x.Az:F0} moves chunk rim vertices");
@@ -2106,8 +1967,8 @@ namespace Stabby.World
             {
                 if (x.Recessed && !Overhangs.Roofed(detail, x)) { e.Add($"overhang at {x.Ax:F0},{x.Az:F0} has no roof"); return; }
                 if (!Landforms.Of(x.Shape)) continue;
-                string at = $"{Landforms.Name(x.Shape)} at {x.Ax:F0},{x.Az:F0}";
-                if (x.Kind != (x.Shape == FeatureEdit.Cenote ? FeatureEdit.Carve : FeatureEdit.Add)) { e.Add(at + (x.Kind == FeatureEdit.Add ? " adds solid" : " carves solid")); return; }
+                string at = $"cenote at {x.Ax:F0},{x.Az:F0}";
+                if (x.Kind != FeatureEdit.Carve) { e.Add(at + " adds solid"); return; }
                 if (x.MinX < 0 || x.MinZ < 0 || x.MaxX > span || x.MaxZ > span) { e.Add(at + " leaves the map"); return; }
                 int tile = Features.TileOf(x, cm);
                 count.TryGetValue(tile, out int k);
@@ -2118,31 +1979,10 @@ namespace Stabby.World
                 for (int j = j0; j <= j1; j++)
                     for (int i = i0; i <= i1; i++)
                         if (x.Under(i * cm, j * cm) && !Features.Dry(w, j * n + i)) { e.Add(at + " stands in water"); return; }
-                if (x.Shape == FeatureEdit.Tor && TorOverhangs(detail, x, cm, out string why)) { e.Add(at + why); return; }
                 foreach (var y in edits)
                     if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && !y.Tread && !y.PadRoad && Features.TileOf(y, cm) == tile
                         && (y.Shape == FeatureEdit.Slabs ? y.SlabMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add($"{at} overlaps a terrain feature (shape {y.Shape} at {y.Ax:F0},{y.Az:F0})"); return; }
             }
-        }
-
-        public static bool TorOverhangs(TerrainDetail detail, FeatureEdit x, float cm, out string why)
-        {
-            why = null;
-            float ex = x.Bx - x.Ax, ez = x.Bz - x.Az, half = 0.5f * (float)Math.Sqrt(ex * ex + ez * ez);
-            float ux = half > 0f ? ex / (2f * half) : 1f, uz = half > 0f ? ez / (2f * half) : 0f;
-            float mx = 0.5f * (x.Ax + x.Bx), mz = 0.5f * (x.Az + x.Bz), bottom = x.Ay - x.H - x.R, mid = detail.HeightAt(mx / cm, mz / cm);
-            if (mid < bottom) return false;
-            float lo = float.MaxValue, hi = float.MinValue;
-            for (int a = -1; a <= 1; a++)
-                for (int b = -1; b <= 1; b++)
-                {
-                    float px = mx + ux * half * a - uz * x.W * b, pz = mz + uz * half * a + ux * x.W * b, h = detail.HeightAt(px / cm, pz / cm);
-                    lo = Math.Min(lo, h);
-                    hi = Math.Max(hi, h);
-                }
-            if (lo < bottom - x.R) { why = $" overhangs falling ground by {bottom - lo:F1} m"; return true; }
-            if (hi - lo > Landforms.TorDrop * Landforms.TorMaxR * (1f + 0.08f)) { why = $" stands on a {hi - lo:F1} m drop"; return true; }
-            return false;
         }
 
         public static void CheckTiles(FeatureEdit[] edits, float cm, List<string> e)
