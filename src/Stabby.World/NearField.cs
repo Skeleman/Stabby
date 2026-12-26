@@ -1091,7 +1091,7 @@ namespace Stabby.World
                 float gate = Math.Max(Grid.Smoothstep(OutcropSlopeLo, Math.Max(OutcropSlopeHi, OutcropSlopeLo + OutcropGateSpan * climb), Math.Min(slope, steep)), crest) * (1 + CrestTooth * crest);
                 float block = gate > 0 ? gate * Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope)) : 0f;
                 float run = Math.Max(1e-3f, Math.Min(LipRunM, TurnFrac * turn)), back = run * Math.Min(1f, slope / OutcropSlopeLo);
-                if (block > 0) block = Lipped(block, Base(c, (x - back * dx) / cm, (z - back * dz) / cm) - b, run, Math.Max(steep, OutcropSlopeLo), crest);
+                if (block > 0) block = Lipped(block, Behind(c, x, z, b, back), run, Math.Max(steep, OutcropSlopeLo), crest);
                 fine += block;
             }
             return fine;
@@ -1115,6 +1115,14 @@ namespace Stabby.World
             float dx = Math.Max(Math.Abs(c.Height(z * n + Clamp(x + 1, n)) - h), Math.Abs(c.Height(z * n + Clamp(x - 1, n)) - h));
             float dz = Math.Max(Math.Abs(c.Height(Clamp(z + 1, n) * n + x) - h), Math.Abs(c.Height(Clamp(z - 1, n) * n + x) - h));
             return (float)Math.Sqrt(dx * dx + dz * dz) / c.CellMeters;
+        }
+
+        static float Behind<T>(T c, float x, float z, float b, float reach) where T : struct, INearCells
+        {
+            float cm = c.CellMeters;
+            float rx = Math.Max(0f, Math.Max(Base(c, (x - reach) / cm, z / cm), Base(c, (x + reach) / cm, z / cm)) - b);
+            float rz = Math.Max(0f, Math.Max(Base(c, x / cm, (z - reach) / cm), Base(c, x / cm, (z + reach) / cm)) - b);
+            return (float)Math.Sqrt(rx * rx + rz * rz);
         }
 
         static float Lipped(float block, float rise, float run, float steep, float crest)

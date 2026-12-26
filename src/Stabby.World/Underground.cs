@@ -972,7 +972,7 @@ namespace Stabby.World
                     if (g < floor - 0.5f * PoolDipM || g > floor + PoolFlatM) return false;
                 }
             }
-            return true;
+            return ObjectField.Holds(ground, rock.Items, e);
         }
 
         public static bool InChamber(IList<FeatureEdit> near, float x, float y, float z)

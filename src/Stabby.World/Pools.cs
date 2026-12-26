@@ -238,14 +238,31 @@ namespace Stabby.World
             if (own != null) near.AddRange(own);
             foreach (var f in edits)
                 if ((own == null || f.Shape != FeatureEdit.Boulder && f.Shape != FeatureEdit.Spring) && at.Touches(f)) near.Add(f);
-            var g = new PoolGround { Heights = new float[at.WideNx * at.WideNz], Lattice = at };
-            at.Heights(new DetailGround { Detail = detail }, g.Heights);
-            at.Surface(g, new EditArray { Items = near.ToArray() }, top, bottom, p.Ground);
+            Bed(at, new DetailGround { Detail = detail }, near, top, bottom, p.Ground);
             p.Centre = at.Deep(p.Ground, x, z, reach, designed);
             p.Rim = Spill(p.Ground, at.Nx, at.Nz, p.Centre);
             p.Level = Math.Min(designed, p.Rim - (kind == QuicksandPool ? QuicksandGapM : PoolGapM));
             p.WetCount = at.Flood(p.Ground, p.Centre, p.Level, p.Wet, new int[at.Count], out p.Leaks, out p.Floor);
             return p;
+        }
+
+        static void Bed(PoolLattice at, DetailGround ground, List<FeatureEdit> near, float top, float bottom, float[] bed)
+        {
+            var g = new PoolGround { Heights = new float[at.WideNx * at.WideNz], Lattice = at };
+            at.Heights(ground, g.Heights);
+            at.Surface(g, new EditArray { Items = near.ToArray() }, top, bottom, bed);
+        }
+
+        internal static bool Holds(DetailGround ground, FeatureEdit[] around, FeatureEdit basin)
+        {
+            float reach = Underground.BasinReach(basin), level = Underground.BasinLevel(basin);
+            var at = new PoolLattice(basin.Ax, basin.Az, reach);
+            var near = new List<FeatureEdit> { basin };
+            foreach (var f in around)
+                if (PoolLattice.Shapes(f) && at.Touches(f)) near.Add(f);
+            var bed = new float[at.Count];
+            Bed(at, ground, near, Underground.BasinTop(basin), basin.Ay - basin.H - basin.R - Underground.PoolSealM, bed);
+            return at.Flood(bed, at.Deep(bed, basin.Ax, basin.Az, reach, level), level, new bool[at.Count], new int[at.Count], out bool leaks, out _) > 0 && !leaks;
         }
 
         static ulong PoolKey(int kind, float x, float z)
