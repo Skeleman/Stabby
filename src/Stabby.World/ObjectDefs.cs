@@ -281,8 +281,9 @@ namespace Stabby.World
 
     public sealed class TownWaterfront
     {
-        public float SetbackM, ReachM, EdgeM;
+        public float SetbackM, ReachM, EdgeM, GoodsM;
         public TownFront Front;
+        public List<TownSite> Goods = new List<TownSite>();
     }
 
     public sealed class TownDef
@@ -693,6 +694,12 @@ namespace Stabby.World
                     if (s.Place == TownSite.Centre) centres += s.Max;
                     if (s.Place == TownSite.Landmark && (od == null || od.Parts.Count == 0 || od.Parts[0].Shape != ObjectPart.TownLandmark)) errors.Add("town " + t.Id + ": the landmark place takes a town-landmark object, not " + s.ObjectId);
                 }
+                if (t.Waterfront != null)
+                    foreach (var s in t.Waterfront.Goods)
+                    {
+                        if (lib.Objects.Find(o => o.Id == s.ObjectId)?.Kind != "structure") errors.Add("town " + t.Id + ": waterfront goods need a structure, not " + s.ObjectId);
+                        if (!(s.Min >= 0 && s.Max >= s.Min)) errors.Add("town " + t.Id + ": count out of range for " + s.ObjectId);
+                    }
                 if (centres > 1) errors.Add("town " + t.Id + ": at most one centre site");
                 if (t.Tier < 0) errors.Add("town " + t.Id + ": unknown tier");
                 if (!(t.Quality >= 0 && t.Share > 0 && t.Share <= 1 && t.SideLanes >= 0 && t.SquareM >= 0 && t.SquareM < t.PlazaM && t.FieldsMin >= 0 && t.FieldsMax >= t.FieldsMin)) errors.Add("town " + t.Id + ": tier settings out of range");

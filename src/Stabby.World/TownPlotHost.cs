@@ -182,6 +182,7 @@ namespace Stabby.World
             return radius;
         }
 
+        const float OutlineStepM = 0.5f;
         const float StreetBendM = Stabby.World.StreetKit.SlackM;
 
         static float[] JoinedLanes(TownStreetPlan p, float radiusM, out StreetClass[] classes)
@@ -276,9 +277,25 @@ namespace Stabby.World
             Array.Resize(ref plan.Plots, plan.Plots.Length + bank.Count);
             bank.CopyTo(plan.Plots, plan.Plots.Length - bank.Count);
             LayGrounds(p, plan, plots, strips);
+            Enclose(plan);
             SiteQuality(plan.X, plan.Z, 0, out plan.Resource, out plan.MineX, out plan.MineZ);
             RankPeoples(new List<TownPlan> { plan });
             TownAnchors.Assign(plan, lib);
+        }
+
+        void Enclose(TownPlan plan)
+        {
+            foreach (var m in plan.Members)
+            {
+                float r = footprint[m.Def] * m.Size, dx = m.X - plan.X, dz = m.Z - plan.Z;
+                plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt(dx * dx + dz * dz) + r + OutlineStepM);
+                int k = plan.Sector(m.X, m.Z);
+                while (!plan.Inside(m.X, m.Z, r))
+                {
+                    plan.Edge[k] += OutlineStepM;
+                    plan.Edge[(k + 1) % TownPlan.Rays] += OutlineStepM;
+                }
+            }
         }
 
         byte SeatOn(TownStreetPlan p, StreetHost host, TownDef t, ref TownPlot q)

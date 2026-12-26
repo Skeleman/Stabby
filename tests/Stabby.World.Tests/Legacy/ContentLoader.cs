@@ -666,6 +666,8 @@ public static class ContentLoader
         public float SetbackM { get; set; }
         public float ReachM { get; set; }
         public float EdgeM { get; set; }
+        public float GoodsM { get; set; }
+        public List<TownSiteEntry> Goods { get; set; } = new();
         public TownFrontEntry Front { get; set; } = new();
     }
 
@@ -1031,7 +1033,11 @@ public static class ContentLoader
                 town.SetbackM = pl.SetbackM; town.YardM = pl.YardM; town.GapM = pl.GapM; town.SlotM = pl.SlotM; town.JitterM = pl.JitterM;
                 TownFront Front(TownFrontEntry f) => new TownFront { GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill, Yard = f.Yard, Garden = f.Garden };
                 foreach (var f in pl.Fronts) town.Fronts.Add(Front(f));
-                if (pl.Waterfront is { } wf) town.Waterfront = new TownWaterfront { SetbackM = wf.SetbackM, ReachM = wf.ReachM, EdgeM = wf.EdgeM, Front = Front(wf.Front) };
+                if (pl.Waterfront is { } wf)
+                {
+                    town.Waterfront = new TownWaterfront { SetbackM = wf.SetbackM, ReachM = wf.ReachM, EdgeM = wf.EdgeM, GoodsM = wf.GoodsM, Front = Front(wf.Front) };
+                    foreach (var g in wf.Goods) town.Waterfront.Goods.Add(new TownSite { ObjectId = g.Object, Place = TownSite.Lane, Min = (int)g.Count![0], Max = (int)g.Count[1] });
+                }
             }
             else errors.Add("town " + town.Id + ": needs plots");
             if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.WallOutM = wl.OutM; }

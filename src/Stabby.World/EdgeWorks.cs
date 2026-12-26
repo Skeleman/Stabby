@@ -637,7 +637,7 @@ namespace Stabby.World
             }
             foreach (var p in builder.Plans())
                 foreach (var o in p.Members)
-                    if (OnPad(o.Def)) Add(o);
+                    if (Plotted(o.Def)) Add(o);
             if (stairs)
                 foreach (var p in builder.Plans())
                     foreach (var (_, x, z) in GardenStairs(p)) Spot(x, z, x, z);
