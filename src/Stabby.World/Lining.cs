@@ -323,6 +323,7 @@ namespace Stabby.World
         {
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
+            var grid = new SurfaceGrid(tris);
             var keep = new int[m.VertexCount];
             Array.Fill(keep, -1);
             var pos = new List<float>();
@@ -371,7 +372,7 @@ namespace Stabby.World
                         }
                         else if (kind == InsideDoor) fate = ToShell;
                         else if (kind == InsideFurnish) fate = ToLining;
-                        else fate = Fate(a, tris, t, walls);
+                        else fate = Fate(a, grid, t, walls);
                         fates[f] = fate;
                     }
                     if (fate != (room ? ToLining : ToShell)) continue;
@@ -419,7 +420,7 @@ namespace Stabby.World
             return b - a > least;
         }
 
-        static byte Fate(in LiningFace a, float[] tris, InteriorTemplate t, List<LiningWall> walls)
+        static byte Fate(in LiningFace a, SurfaceGrid tris, InteriorTemplate t, List<LiningWall> walls)
         {
             float u = t.Unit, y = a.Y + WallProbe * u * a.Ny;
             ToRoom(t.C, t.S, a.X, a.Z, out float cx, out float cz);
@@ -433,9 +434,9 @@ namespace Stabby.World
                 if (y >= m.Y1)
                 {
                     if (Array.Exists(t.Rooms, q => x > q.X0 && x < q.X1 && z > q.Z0 && z < q.Z1 && y > q.Y0 && y < q.Y1)) continue;
-                    float px = t.C * x - t.S * z, pz = t.S * x + t.C * z, over = SurfaceOver(tris, px, pz, y);
+                    float px = t.C * x - t.S * z, pz = t.S * x + t.C * z, over = tris.Over(px, pz, y);
                     if (float.IsPositiveInfinity(over)) continue;
-                    if (a.Ny < -0.2f || (over - y > RoomCover * u && SurfaceUnder(tris, px, pz, y) < m.Y1 + RoomCover * u && (a.Ny < 0.5f || Covered(a, tris, t, y)))) return ToLining;
+                    if (a.Ny < -0.2f || (over - y > RoomCover * u && tris.Under(px, pz, y) < m.Y1 + RoomCover * u && (a.Ny < 0.5f || Covered(a, tris, t, y)))) return ToLining;
                     continue;
                 }
                 if (a.Y > m.Y1) return ToLining;
@@ -455,12 +456,12 @@ namespace Stabby.World
             return ToShell;
         }
 
-        static bool Covered(in LiningFace a, float[] tris, InteriorTemplate t, float y)
+        static bool Covered(in LiningFace a, SurfaceGrid tris, InteriorTemplate t, float y)
         {
             for (int i = 0; i < 4; i++)
             {
                 float x = (i & 1) == 0 ? a.Lx + 0.1f * (a.Hx - a.Lx) : a.Hx - 0.1f * (a.Hx - a.Lx), z = (i & 2) == 0 ? a.Lz + 0.1f * (a.Hz - a.Lz) : a.Hz - 0.1f * (a.Hz - a.Lz);
-                if (float.IsPositiveInfinity(SurfaceOver(tris, t.C * x - t.S * z, t.S * x + t.C * z, y))) return false;
+                if (float.IsPositiveInfinity(tris.Over(t.C * x - t.S * z, t.S * x + t.C * z, y))) return false;
             }
             return true;
         }

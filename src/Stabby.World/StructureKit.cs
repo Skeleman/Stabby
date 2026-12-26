@@ -372,20 +372,61 @@ namespace Stabby.World
             return (best - f.Y) / f.U;
         }
 
-        public static float SurfaceOver(float[] t, float x, float z, float above)
+        public sealed class SurfaceGrid
         {
-            float best = float.PositiveInfinity;
-            for (int k = 0; k < t.Length; k += 9)
-                if (SurfaceAt(t, k, x, z, out float y) > 0 && y > above && y < best) best = y;
-            return best;
-        }
+            const int PerCell = 2, Most = 96;
+            public readonly float[] T;
+            readonly float x0, z0, x1, z1, perX, perZ;
+            readonly int nx, nz;
+            readonly int[] first, tris;
 
-        public static float SurfaceUnder(float[] t, float x, float z, float below)
-        {
-            float best = float.NegativeInfinity;
-            for (int k = 0; k < t.Length; k += 9)
-                if (SurfaceAt(t, k, x, z, out float y) < 0 && y < below && y > best) best = y;
-            return best;
+            public SurfaceGrid(float[] t)
+            {
+                T = t;
+                x0 = z0 = float.MaxValue;
+                x1 = z1 = float.MinValue;
+                for (int i = 0; i < t.Length; i += 3) { x0 = Math.Min(x0, t[i]); x1 = Math.Max(x1, t[i]); z0 = Math.Min(z0, t[i + 2]); z1 = Math.Max(z1, t[i + 2]); }
+                nx = nz = Math.Max(1, Math.Min(Most, (int)Math.Sqrt(t.Length / 9 / PerCell)));
+                perX = nx / Math.Max(x1 - x0, 1e-6f);
+                perZ = nz / Math.Max(z1 - z0, 1e-6f);
+                first = new int[nx * nz + 1];
+                for (int pass = 0; pass < 2; pass++)
+                {
+                    for (int k = 0; k < t.Length; k += 9)
+                    {
+                        int ax = Cell(Math.Min(t[k], Math.Min(t[k + 3], t[k + 6])), x0, perX, nx), bx = Cell(Math.Max(t[k], Math.Max(t[k + 3], t[k + 6])), x0, perX, nx);
+                        int az = Cell(Math.Min(t[k + 2], Math.Min(t[k + 5], t[k + 8])), z0, perZ, nz), bz = Cell(Math.Max(t[k + 2], Math.Max(t[k + 5], t[k + 8])), z0, perZ, nz);
+                        for (int z = az; z <= bz; z++)
+                            for (int x = ax; x <= bx; x++)
+                                if (pass == 0) first[z * nx + x]++; else tris[--first[z * nx + x]] = k;
+                    }
+                    if (pass > 0) break;
+                    for (int c = 1; c < first.Length; c++) first[c] += first[c - 1];
+                    tris = new int[first[nx * nz]];
+                }
+            }
+
+            static int Cell(float v, float from, float per, int n) => Math.Max(0, Math.Min(n - 1, (int)((v - from) * per)));
+
+            public float Over(float x, float z, float above)
+            {
+                float best = float.PositiveInfinity;
+                if (!(x >= x0 && x <= x1 && z >= z0 && z <= z1)) return best;
+                int c = Cell(z, z0, perZ, nz) * nx + Cell(x, x0, perX, nx);
+                for (int i = first[c]; i < first[c + 1]; i++)
+                    if (SurfaceAt(T, tris[i], x, z, out float y) > 0 && y > above && y < best) best = y;
+                return best;
+            }
+
+            public float Under(float x, float z, float below)
+            {
+                float best = float.NegativeInfinity;
+                if (!(x >= x0 && x <= x1 && z >= z0 && z <= z1)) return best;
+                int c = Cell(z, z0, perZ, nz) * nx + Cell(x, x0, perX, nx);
+                for (int i = first[c]; i < first[c + 1]; i++)
+                    if (SurfaceAt(T, tris[i], x, z, out float y) < 0 && y < below && y > best) best = y;
+                return best;
+            }
         }
 
         static float[] TubeMesh(ref Rng rng, int tier, out int[] idx, out float[] lift)
