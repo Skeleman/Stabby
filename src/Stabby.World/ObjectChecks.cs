@@ -105,7 +105,7 @@ namespace Stabby.World
                     if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
-                    if (!seen[13] && def.Placement.SoilNeed > 0 && !WaterQuery.Grows(w, gx, gz, ground)) Fail(13, " roots where the water washes the ground");
+                    if (!seen[13] && !field.Rooted(o.Def, o.X, o.Z, ground)) Fail(13, " roots where the water washes the ground");
                     bool oasis = def.Placement.Oasis != null, cenote = def.Placement.PerCenote > 0 && field.CenoteFoot(o.X, o.Z, out cenoteFoot);
                     if (!seen[4] && !oasis)
                     {
@@ -726,14 +726,17 @@ namespace Stabby.World
             var placed = new Dictionary<ulong, (float X, float Z)>();
             var homes = new HashSet<ulong>();
             var jobOf = new Dictionary<ulong, int>();
+            string washed = null;
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
                     placed[o.Id] = (o.X, o.Z);
                     if (field.IsHouse(o.Def)) homes.Add(o.Id);
+                    if (washed == null && field.IsCrop(o.Def) && !field.Rooted(o.Def, o.X, o.Z, field.GroundAt(o.X, o.Z))) washed = $"crop {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} roots where the water washes the ground";
                     int job = field.JobOf(o.Def, o.Variant);
                     if (job != HouseholdJob.None) jobOf[o.Id] = job;
                 }
+            if (washed != null) e.Add(washed);
             string kin = ObjectField.HouseholdFault(field.Households(), plans.Length, w.Objects.Peoples.Count, placed, homes, jobOf);
             if (kin != null) e.Add("households: " + kin);
             string named = ObjectField.NameJobFault(field.Households(), w.Objects.Peoples, jobOf);
