@@ -3325,7 +3325,7 @@ namespace Stabby.World
                     if (bad > 0) e.Add($"region {r.Biome}: {bad} of {total} core cells have another biome");
                 }
 
-            for (int k = 0; k < s.Lakes.Count; k++)
+            for (int k = 0; w.Config.DugLakes && k < s.Lakes.Count; k++)
                 if (hy.Lake((int)s.Lakes[k].Y * n + (int)s.Lakes[k].X) < 0) e.Add($"sketched lake {k} is dry");
 
             for (int k = 0; k < s.Landmarks.Count; k++)

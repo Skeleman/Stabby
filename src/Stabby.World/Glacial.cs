@@ -12,7 +12,7 @@ namespace Stabby.World
 
     public static class Glacial
     {
-        public const float SpacingM = 1800f, GroupGapM = 2600f, ColdC = 7f, ForelandC = 6f, ForelandM = 2000f, CoastPadM = 300f, LandmarkClearM = 400f, LakeClearM = 100f;
+        public const float SpacingM = 1800f, GroupGapM = 2600f, ForelandC = 6f, ForelandM = 2000f, CoastPadM = 300f, LandmarkClearM = 400f, LakeClearM = 100f;
         public const int BreachPasses = 4, MaxMoraines = 10, Steps = 4, Tries = 6, MaxKettles = 4, MinKettles = 2;
         public const float MinRM = 550f, MaxRM = 950f, MinLShare = 0.8f, MaxLShare = 1.5f, MinHM = 5f, MaxHM = 15f, MinWM = 45f, MaxWM = 90f, MinWCells = 1.3f;
         public const float LateralTaper = 0.35f, RecessShare = 0.62f, RecessH = 0.5f, RecessChance = 0.6f, ReliefShare = 0.3f, MaxSlope = 0.3f, CliffSlope = 1f, CliffSpanM = 90f;
@@ -20,7 +20,75 @@ namespace Stabby.World
         static readonly float[] RingX = { 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f, 0f, 0.7071f }, RingZ = { 0f, 0.7071f, 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f };
         const int Picks = 3, KettleSpots = 3 * MaxKettles, Draws = Picks + 8 + 1 + 4 * KettleSpots;
 
-        public static void Raise(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate)
+        public const float BalanceM = 0.6f, LeastIceM3 = 1e5f, IceWidthM = 500f, IceWidthPower = 0.3f, IceDepthM = 50f, IceDepthPower = 0.36f, ScourShare = 0.25f, SheetStep = 0.125f;
+        const int Slices = 4;
+
+        public static float[] Ice(WorldConfig c, bool[] sea, float[] h, ClimateField climate, int[] stack, int[] recv)
+        {
+            int n = c.Size;
+            float cm = c.CellMeters;
+            var ice = new float[n * n];
+            var run = new float[n * n];
+            var sheets = new List<(int At, float Half, float Deep)>();
+            for (int k = stack.Length - 1; k >= 0; k--)
+            {
+                int i = stack[k], r = recv[i];
+                if (sea[i]) continue;
+                float len = r == i ? cm : Drainage.StepLength(n, i, r, cm), gain = BalanceM * (c.IceLineC - climate.TemperatureC[i]);
+                ice[i] += gain > 0 ? Math.Min(gain, climate.PrecipitationMm[i] / 1000f) * cm * cm : gain * len * Wide(ice[i]);
+                if (ice[i] < LeastIceM3)
+                {
+                    ice[i] = Math.Max(0, ice[i]);
+                    run[i] = float.MaxValue;
+                }
+                else if (run[i] >= SheetStep * 0.5f * Wide(ice[i]))
+                {
+                    sheets.Add((i, 0.5f * Wide(ice[i]), IceDepthM * (float)FMath.Pow(ice[i] / 1e6f, IceDepthPower)));
+                    run[i] = 0;
+                }
+                if (r == i) continue;
+                ice[r] += ice[i];
+                run[r] = Math.Max(run[r], run[i] + len);
+            }
+            var thick = new float[n * n];
+            Workers.For(0, n, y =>
+            {
+                foreach (var (at, half, deep) in sheets)
+                {
+                    float dy = (y - at / n) * cm, room = half * half - dy * dy;
+                    if (room <= 0) continue;
+                    int cx = at % n, wide = (int)(Math.Sqrt(room) / cm);
+                    for (int x = Math.Max(0, cx - wide), end = Math.Min(n - 1, cx + wide); x <= end; x++)
+                    {
+                        int i = y * n + x;
+                        float dx = (x - cx) * cm, t = deep * (1 - (dx * dx + dy * dy) / (half * half)) - Math.Abs(h[i] - h[at]);
+                        if (t > thick[i] && !sea[i]) thick[i] = t;
+                    }
+                }
+            });
+            return thick;
+        }
+
+        static float Wide(float ice) => ice <= 0 ? 0 : IceWidthM * (float)FMath.Pow(ice / 1e6f, IceWidthPower);
+
+        public static void Scour(WorldConfig c, RockMass rock, bool[] sea, float[] h, ClimateField climate, int[] stack, int[] recv, Sediment soil)
+        {
+            int n = c.Size;
+            var thick = Ice(c, sea, h, climate, stack, recv);
+            Workers.For(0, n * n, i =>
+            {
+                if (thick[i] <= 0) return;
+                float from = h[i];
+                for (int k = 0; k < Slices; k++)
+                {
+                    float room = Math.Max(0, h[i] - Erosion.MinLandHeight);
+                    h[i] -= Math.Min(room, ScourShare / Slices * thick[i] * room / (room + thick[i]) * rock.Softness(rock.Bulk(i, h[i])));
+                }
+                soil?.Strip(i, from - h[i]);
+            });
+        }
+
+        public static void Raise(WorldConfig c, WorldSketch s, bool[] sea, float[] h, ClimateField climate, Sediment soil)
         {
             var root = Rng.Stream(c.Seed, "glacial");
             ulong baseSeed = root.NextU64();
@@ -32,7 +100,7 @@ namespace Stabby.World
                 int j = (int)(root.NextU64() % (ulong)(k + 1));
                 int t = order[k]; order[k] = order[j]; order[j] = t;
             }
-            float[] flow = null;
+            float[] flow = null, bare = null;
             var v = new float[Draws];
             foreach (int k in order)
             {
@@ -54,6 +122,7 @@ namespace Stabby.World
                     if (Mesas.Wet(c, flow, m.X, m.Z, Reach(m))) continue;
                     Kettles(c, sea, h, m, v, Picks + 8);
                     if (m.Kettles.Count == 0) continue;
+                    bare ??= (float[])h.Clone();
                     Stamp(c, sea, h, m, 1f);
                     s.Moraines.Add(m);
                     break;
@@ -67,6 +136,11 @@ namespace Stabby.World
             Fallbacks.Enter("glacial breach");
             for (int pass = 0; pass < BreachPasses && Breach(c, sea, h, climate, s.Moraines); pass++) { }
             Fallbacks.Leave("glacial breach");
+            for (int i = 0; i < h.Length; i++)
+            {
+                soil.Add(i, h[i] - bare[i], Sediment.TalusSoftGrade);
+                soil.Strip(i, bare[i] - h[i]);
+            }
         }
 
         static bool Breach(WorldConfig c, bool[] sea, float[] h, ClimateField climate, List<MoraineSketch> moraines)
@@ -103,12 +177,12 @@ namespace Stabby.World
         static bool Cold(WorldConfig c, bool[] sea, ClimateField climate, float x, float z)
         {
             int i = Cell(c, x, z);
-            if (i < 0 || sea[i] || climate.TemperatureC[i] >= ColdC + ForelandC) return false;
-            if (climate.TemperatureC[i] < ColdC) return true;
+            if (i < 0 || sea[i] || climate.TemperatureC[i] >= c.IceLineC + ForelandC) return false;
+            if (climate.TemperatureC[i] < c.IceLineC) return true;
             for (int q = 0; q < 8; q++)
             {
                 int j = Cell(c, x + ForelandM * RingX[q], z + ForelandM * RingZ[q]);
-                if (j >= 0 && !sea[j] && climate.TemperatureC[j] < ColdC) return true;
+                if (j >= 0 && !sea[j] && climate.TemperatureC[j] < c.IceLineC) return true;
             }
             return false;
         }
@@ -248,7 +322,7 @@ namespace Stabby.World
                     }
                     if (s.Landmark[i]) return false;
                     if (s.Plateau[i] > 0f) return false;
-                    if (climate.TemperatureC[i] >= ColdC + ForelandC) return false;
+                    if (climate.TemperatureC[i] >= c.IceLineC + ForelandC) return false;
                     int ex = Math.Min(n - 1, cx + dx + span) - cx - dx, ey = Math.Min(n - 1, cy + dy + span) - cy - dy;
                     if (Math.Abs(h[i + ex] - h[i]) > cliff || Math.Abs(h[i + ey * n] - h[i]) > cliff) return false;
                     lo = Math.Min(lo, h[i]); hi = Math.Max(hi, h[i]);
@@ -342,6 +416,61 @@ namespace Stabby.World
                         h[i] = Math.Min(h[i], floor + BowlShare * depth * u * u);
                     }
             }
+        }
+
+        public static void Silt(WorldConfig c, WorldSketch s, bool[] sea, float[] h, Sediment soil, float[] till)
+        {
+            int n = c.Size;
+            float cm = c.CellMeters;
+            var level = Drainage.Fill(h, sea, n, 0);
+            float[] bare = null;
+            foreach (var m in s.Moraines)
+                for (int k = 0; k < m.Kettles.Count; k += 4)
+                {
+                    if (Holds(c, level, h, Middle(m, k, n, cm))) continue;
+                    bare ??= (float[])h.Clone();
+                    float rk = m.Kettles[k + 2];
+                    int cx = (int)Math.Round(m.Kettles[k] / cm), cy = (int)Math.Round(m.Kettles[k + 1] / cm), inner = (int)Math.Ceiling(RimInner * rk / cm);
+                    for (int y = cy - inner; y <= cy + inner; y++)
+                        for (int x = cx - inner; x <= cx + inner; x++)
+                        {
+                            float dx = x - cx, dy = y - cy;
+                            int i = y * n + x;
+                            if (Math.Sqrt(dx * dx + dy * dy) * cm < RimInner * rk) bare[i] = h[i] - Math.Max(0, soil.Depth[i] - till[i]);
+                        }
+                }
+            if (bare == null) return;
+            var open = Drainage.Fill(bare, sea, n, 0);
+            foreach (var m in s.Moraines)
+                for (int k = m.Kettles.Count - 4; k >= 0; k -= 4)
+                {
+                    int i = Middle(m, k, n, cm);
+                    if (Holds(c, level, h, i) || !Holds(c, open, bare, i)) continue;
+                    m.Kettles.RemoveRange(k, 4);
+                    Fallbacks.Add(Fallbacks.KettlesSilted);
+                }
+        }
+
+        static int Middle(MoraineSketch m, int k, int n, float cm) => (int)Math.Round(m.Kettles[k + 1] / cm) * n + (int)Math.Round(m.Kettles[k] / cm);
+
+        static bool Holds(WorldConfig c, float[] level, float[] h, int at)
+        {
+            if (level[at] - h[at] <= 1e-4f) return false;
+            int n = c.Size;
+            float deep = 0;
+            var seen = new HashSet<int> { at };
+            var queue = new List<int> { at };
+            for (int q = 0; q < queue.Count; q++)
+            {
+                int i = queue[q], x = i % n, y = i / n;
+                deep = Math.Max(deep, level[i] - h[i]);
+                for (int k = 0; k < 8; k++)
+                {
+                    int nx = x + Grid.DX[k], ny = y + Grid.DY[k], j = ny * n + nx;
+                    if (nx >= 0 && ny >= 0 && nx < n && ny < n && level[j] == level[at] && level[j] - h[j] > 1e-4f && seen.Add(j)) queue.Add(j);
+                }
+            }
+            return deep >= c.LakeMinDepth && queue.Count * c.CellMeters * c.CellMeters >= c.LakeMinAreaM2;
         }
 
         static bool Clear(MoraineSketch m, float kx, float kz, float rk)
