@@ -141,8 +141,8 @@ namespace Stabby.World
     public static partial class TownStreets
     {
         public const float CellM = 4f, FineM = 2f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
-        public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f;
-        public const int MaxSide = 320, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
+        public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f, SlantGrade = 0.9f * ObjectField.RoadGrade, EaseGrade = 0.98f * ObjectField.RoadGrade, SlantTurn = 0.0872664626f, TackM = 60f;
+        public const int MaxSide = 320, SlantTurns = 15, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
         public static ulong Key(GeneratedWorld w, int town) => Rng.Mix(Rng.Stream(w.Config.Seed, "towns").NextU64() ^ ((ulong)(town + 1) * 0x9E3779B97F4A7C15UL));
 
@@ -911,12 +911,37 @@ namespace Stabby.World
                 return joined >= 0;
             }
 
+            float Climb(float x, float z, float hx, float hz) => Math.Abs(Fine(x + hx * ObjectField.BenchNodeM, z + hz * ObjectField.BenchNodeM) - Fine(x, z)) / ObjectField.BenchNodeM;
+
+            void Slant(float[] f, float[] fx, float[] fz, bool[] open, float x, float z, float cur, ref float hx, ref float hz, ref int tack, ref float leg)
+            {
+                const float Reach = ObjectField.BenchNodeM;
+                bool easy = !(Climb(x, z, hx, hz) > SlantGrade);
+                float gx = Fine(x + Reach, z) - Fine(x - Reach, z), gz = Fine(x, z + Reach) - Fine(x, z - Reach), g = (float)Math.Sqrt(gx * gx + gz * gz);
+                float up = gx * hx + gz * hz < 0f ? -1f : 1f, ux = up * gx / g, uz = up * gz / g, lean = ux * hz - uz * hx;
+                if (!(g > 0f) || easy && (tack == 0 || lean * tack >= 0f || leg >= TackM)) { tack = 0; leg = 0f; return; }
+                int first = tack != 0 ? tack : lean < 0f ? -1 : 1;
+                for (int k = 0; k < 2 * SlantTurns; k++)
+                {
+                    int way = k < SlantTurns ? first : -first;
+                    float turn = (k % SlantTurns + 1) * SlantTurn, cos = (float)Math.Cos(turn), sin = way * (float)Math.Sin(turn), kx = ux * cos - uz * sin, kz = ux * sin + uz * cos;
+                    if (!(Climb(x, z, kx, kz) <= SlantGrade) || !Clear(x, z, x + kx * Reach, z + kz * Reach)) continue;
+                    if (!(Extend(f, fx, fz, open, false, x + kx * StepM, z + kz * StepM) < cur)) continue;
+                    leg = way == tack ? leg + StepM : StepM;
+                    hx = kx; hz = kz; tack = way;
+                    return;
+                }
+                tack = 0; leg = 0f;
+            }
+
             int Trace(float[] f, float[] fx, float[] fz, bool[] open, bool unit, float x, float z, int own, float snap, float goalX, float goalZ, out int joined)
             {
                 joined = -1;
                 path.Clear(); path.Add(x); path.Add(z);
                 float cur = Extend(f, fx, fz, open, unit, x, z);
                 bool goal = !float.IsNaN(goalX);
+                int tack = 0;
+                float leg = 0f;
                 for (int step = 0; step < MaxSteps; step++)
                 {
                     if (goal && (goalX - x) * (goalX - x) + (goalZ - z) * (goalZ - z) <= 2.25f * CellM * CellM && Clear(x, z, goalX, goalZ))
@@ -929,6 +954,7 @@ namespace Stabby.World
                     if (Heading(f, fx, fz, open, x, z, out float hx, out float hz))
                     {
                         if (Heading(f, fx, fz, open, x + hx * StepM * 0.5f, z + hz * StepM * 0.5f, out float kx, out float kz)) { hx = kx; hz = kz; }
+                        if (!unit) Slant(f, fx, fz, open, x, z, cur, ref hx, ref hz, ref tack, ref leg);
                         float nx = x + hx * StepM, nz = z + hz * StepM;
                         int c = CellAt(nx, nz);
                         if (c >= 0 && open[c])
@@ -1155,21 +1181,45 @@ namespace Stabby.World
                 Mark(cb, bm);
             }
 
+            float Rise(List<float> p, int a, int b)
+            {
+                float len = 0f;
+                for (int k = a; k < b; k++)
+                {
+                    float dx = p[2 * k + 2] - p[2 * k], dz = p[2 * k + 3] - p[2 * k + 1];
+                    len += (float)Math.Sqrt(dx * dx + dz * dz);
+                }
+                return len > 0f ? Math.Abs(Fine(p[2 * b], p[2 * b + 1]) - Fine(p[2 * a], p[2 * a + 1])) / len : 0f;
+            }
+
             void Ease(List<float> p)
             {
                 int m = p.Count / 2, reach = (int)(ObjectField.BenchNodeM / StepM);
+                var span = new int[m];
                 for (int round = 0; round < ObjectField.RoadBenchSmooth; round++)
                 {
                     split.Clear(); split.AddRange(p);
-                    for (int i = 1; i < m - 1; i++)
+                    for (int i = 0; i < m; i++) span[i] = Math.Min(reach, Math.Min(i, m - 1 - i));
+                    for (bool more = true; more;)
                     {
-                        int r = Math.Min(reach, Math.Min(i, m - 1 - i));
-                        float x = 0f, z = 0f;
-                        for (int k = i - r; k <= i + r; k++) { x += split[2 * k]; z += split[2 * k + 1]; }
-                        x /= 2 * r + 1; z /= 2 * r + 1;
-                        int c = CellAt(x, z);
-                        if (c < 0 || !pass[c]) continue;
-                        p[2 * i] = x; p[2 * i + 1] = z;
+                        more = false;
+                        for (int i = 1; i < m - 1; i++)
+                        {
+                            int r = span[i];
+                            float x = 0f, z = 0f;
+                            for (int k = i - r; k <= i + r; k++) { x += split[2 * k]; z += split[2 * k + 1]; }
+                            x /= 2 * r + 1; z /= 2 * r + 1;
+                            int c = CellAt(x, z);
+                            if (c < 0 || !pass[c]) { x = split[2 * i]; z = split[2 * i + 1]; }
+                            p[2 * i] = x; p[2 * i + 1] = z;
+                        }
+                        for (int i = 0; i < m; i++)
+                        {
+                            int a = Math.Max(0, i - reach), b = Math.Min(m - 1, i + reach);
+                            if (!(Rise(p, a, b) > Math.Max(EaseGrade, Rise(split, a, b)))) continue;
+                            for (int k = a; k <= b; k++)
+                                if (span[k] > 0) { span[k]--; more = true; }
+                        }
                     }
                 }
             }
