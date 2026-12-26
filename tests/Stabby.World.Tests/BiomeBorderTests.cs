@@ -132,6 +132,9 @@ public class BiomeBorderTests
         Assert.Matches(new Regex(@"\(1\.0 / " + Regex.Escape(BiomeBorder.WarpWavelengthCells.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture)) + @"\)"), hlsl);
         Assert.Contains("2 * offset * " + BiomeBorder.WarpCells.ToString("0.0###", System.Globalization.CultureInfo.InvariantCulture) + " *", hlsl);
         Assert.Contains($"float cd = {SurfaceDetail.GroundWarpM:0} * cu.x;", hlsl);
+        Assert.Contains($"any(v & {SurfaceDetail.GroundWarpFlag}), any(v & {SurfaceDetail.ShoreMixFlag})", hlsl);
+        Assert.Contains($"c < {4 * SurfaceDetail.ShoreMixCells * SurfaceDetail.ShoreMixCells}; c++", hlsl);
+        Assert.Contains($"max({SurfaceDetail.ShoreMixCells}.0 / (1 << sh), 1)", hlsl);
     }
 
     [Fact]
