@@ -42,8 +42,7 @@ Shader "Stabby/Water"
             #include "Assets/Viewer/Shaders/AirLiquid.hlsl"
             #include "Assets/Viewer/Shaders/NoiseTex.hlsl"
 
-            float3 TexNoise(float2 p) { return 0.5 * NtNoise2(p); }
-            #define Noise TexNoise
+            #define Noise NtNoiseUnit
 
             float4 _StabbyFieldUV;
             float4 _StabbyTintSlot;
