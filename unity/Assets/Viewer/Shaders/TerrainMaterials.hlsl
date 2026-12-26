@@ -116,7 +116,7 @@ float TmChip(float c, float w, float r, out float dp)
 
 int TmSide(float3 n, float jitter)
 {
-    if (n.y > 0.707 + 0.12 * jitter) return 0;
+    if (abs(n.y) > 0.707 + 0.12 * jitter) return 0;
     return abs(n.x) + 0.12 * jitter > abs(n.z) ? 1 : 2;
 }
 
