@@ -83,6 +83,7 @@ namespace Stabby.World
         List<FeatureEdit> trailEdits;
         List<ObjectInstance> trailSites;
         float[] trailGaps;
+        (float x, float z, float r)[] roadKeeps;
         Dictionary<int, List<int>> trailCells, keepCells;
         readonly object keepCellLock = new object();
 
@@ -883,12 +884,22 @@ namespace Stabby.World
         bool GateCut(float x0, float z0, float x1, float z1)
         {
             if (CutsCanyon(x0, z0, x1, z1)) return true;
-            foreach (var (v, r) in Keeps())
+            foreach (var (x, z, r) in RoadKeeps())
             {
                 float g = r + RoadHalfM + RoadClearM;
-                if (PointSegment2(v.X, v.Z, x0, z0, x1, z1) < g * g) return true;
+                if (PointSegment2(x, z, x0, z0, x1, z1) < g * g) return true;
             }
             return false;
+        }
+
+        (float x, float z, float r)[] RoadKeeps()
+        {
+            var found = roadKeeps;
+            if (found != null) return found;
+            var list = new List<(float x, float z, float r)>();
+            foreach (var (v, r) in Keeps()) list.Add((v.X, v.Z, r));
+            list.AddRange(OasisKeeps());
+            return roadKeeps = list.ToArray();
         }
 
         Dictionary<int, List<int>> KeepCells()
@@ -898,14 +909,14 @@ namespace Stabby.World
             lock (keepCellLock)
             {
                 if (keepCells != null) return keepCells;
-                var all = Keeps();
+                var all = RoadKeeps();
                 var cells = new Dictionary<int, List<int>>();
                 for (int k = 0; k < all.Length; k++)
                 {
-                    var (o, r) = all[k];
+                    var (x, z, r) = all[k];
                     float g = r + RoadHalfM + RoadClearM + rcm;
-                    int a = Math.Max(0, (int)Math.Floor((o.X - g) / rcm)), b = Math.Min(rn - 1, (int)Math.Ceiling((o.X + g) / rcm));
-                    int c0 = Math.Max(0, (int)Math.Floor((o.Z - g) / rcm)), c1 = Math.Min(rn - 1, (int)Math.Ceiling((o.Z + g) / rcm));
+                    int a = Math.Max(0, (int)Math.Floor((x - g) / rcm)), b = Math.Min(rn - 1, (int)Math.Ceiling((x + g) / rcm));
+                    int c0 = Math.Max(0, (int)Math.Floor((z - g) / rcm)), c1 = Math.Min(rn - 1, (int)Math.Ceiling((z + g) / rcm));
                     for (int gz = c0; gz <= c1; gz++)
                         for (int gx = a; gx <= b; gx++)
                         {
@@ -1221,7 +1232,7 @@ namespace Stabby.World
                 }
             }
             var vc = KeepCells();
-            var keep = Keeps();
+            var keep = RoadKeeps();
             last = -1;
             for (int t = 0; t <= 2 && vc.Count > 0; t++)
             {
@@ -1230,9 +1241,9 @@ namespace Stabby.World
                 last = i;
                 foreach (int k in near)
                 {
-                    var (v, r) = keep[k];
+                    var (x, z, r) = keep[k];
                     float g = r + RoadHalfM + RoadClearM;
-                    if (PointSegment2(v.X, v.Z, x0, z0, x1, z1) < g * g) return "crosses a natural site";
+                    if (PointSegment2(x, z, x0, z0, x1, z1) < g * g) return "crosses a natural site";
                 }
             }
             if (trailCells == null) return null;
