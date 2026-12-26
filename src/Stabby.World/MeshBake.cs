@@ -109,7 +109,7 @@ namespace Stabby.World
         {
             var row = new PackedLod { Vertices = m.VertexCount, Indices = m.Indices.Length, Uvs = m.Uvs != null ? 2 : m.Tones != null ? 1 : 0 };
             var bytes = new byte[row.Bytes];
-            bool flip = m.Uvs == null && Inward(m);
+            bool flip = m.Uvs == null && m.Tones == null && Inward(m);
             Vertices(m, flip, row.Floats, bytes.AsSpan(0, (int)row.VertexBytes));
             Indices(m.Indices, flip, row.Wide, bytes.AsSpan((int)row.VertexBytes));
             Lods[lod] = row;
@@ -169,7 +169,7 @@ namespace Stabby.World
 
     public sealed class MeshBake : IDisposable
     {
-        public const int Format = 6, Lods = 3;
+        public const int Format = 7, Lods = 3;
         public const string FileName = "objects.stabbymeshes";
         const int Head = BakeFile.Head + 12;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'M' };
@@ -190,7 +190,7 @@ namespace Stabby.World
             ulong h = key;
             foreach (int v in new[] { p.Shape, BitConverter.SingleToInt32Bits(p.ScaleX), BitConverter.SingleToInt32Bits(p.ScaleY), BitConverter.SingleToInt32Bits(p.ScaleZ), p.Ends, p.Trim, p.Form })
                 h = Rng.Mix(h ^ (uint)v);
-            return h;
+            return p.Lining == 0 ? h : Rng.Mix(h ^ (uint)p.Lining);
         }
 
         public static ulong CodeKey(IEnumerable<(string name, byte[] data)> sources) => BakeFile.CodeKey($"meshes {Format} lods {Lods}", sources);
@@ -199,9 +199,11 @@ namespace Stabby.World
         {
             var list = new List<(ObjectPart, ulong)>();
             foreach (var def in lib.Objects)
-                for (int p = 0; p < def.Parts.Count; p++)
+            {
+                for (int p = 0; p < def.Meshes; p++)
                     for (int v = 0; v < def.Variants; v++)
-                        list.Add((def.Parts[p], ObjectMeshes.Key(def.Id, p, v)));
+                        list.Add(p == def.Parts.Count ? (def.Parts[0].Lined(Structures.LiningRoom), ObjectMeshes.Key(def.Id, 0, v)) : (p == 0 && def.Lined ? def.Parts[p].Lined(Structures.LiningShell) : def.Parts[p], ObjectMeshes.Key(def.Id, p, v)));
+            }
             return list;
         }
 
@@ -235,7 +237,7 @@ namespace Stabby.World
             var stored = bake?.Stored();
             return PartShapes.Of(lib, (part, key) =>
             {
-                if (stored != null && stored.TryGetValue(PartKey(part, key), out var shape)) return shape;
+                if (stored != null && (stored.TryGetValue(PartKey(part, key), out var shape) || stored.TryGetValue(PartKey(part.Lined(Structures.LiningShell), key), out shape))) return shape;
                 Fallbacks.Add(Fallbacks.ShapeRebuilt);
                 return new PartShape(part.Shape, key);
             });

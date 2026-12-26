@@ -1615,7 +1615,8 @@ namespace Stabby.World
                         var t = Structures.Template(shape, key);
                         if (f == null && t != null) f = InteriorTemplateFault(l, t);
                         f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
-                        f ??= ShellFault(shape, key, l);
+                        f ??= ShellFault(Triangles(shape, key, 0), l, true);
+                        if (p == 0 && t != null) f ??= LiningFault(shape, key, l, t);
                         if (f != null) e.Add($"interiors: {d.Id} variant {v}: {f}");
                     }
                 }
@@ -1698,13 +1699,112 @@ namespace Stabby.World
             return low;
         }
 
-        static string ShellFault(int shape, ulong key, StructureLayout l)
+        public static float[] Triangles(int shape, ulong key, int lining)
+        {
+            var m = Structures.Build(shape, key, 0, 0, lining);
+            var tris = new float[3 * m.Indices.Length];
+            for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
+            return tris;
+        }
+
+        static string LiningFault(int shape, ulong key, StructureLayout l, InteriorTemplate t)
+        {
+            const int Across = 48, Up = 24;
+            float[] shell = Triangles(shape, key, Structures.LiningShell), lining = Triangles(shape, key, Structures.LiningRoom), both = shell.Concat(lining).ToArray(), turned = (float[])shell.Clone();
+            string f = ShellFault(both, l, true);
+            if (f != null) return "with its lining, " + f;
+            for (int i = 0; i < turned.Length; i += 9)
+                for (int c = 3; c < 6; c++) (turned[i + c], turned[i + c + 3]) = (turned[i + c + 3], turned[i + c]);
+            f = ShellFault(turned, l, false);
+            if (f != null) return "the outside alone lets light in: " + f;
+            float unit = l.RoomUnit, wall = 2.2f * Structures.WallInner * unit;
+            shell = Within(shell, l, wall);
+            int bare = 0, shut = 0, posts = 0, left = 0, through = 0;
+            for (int side = 0; side < 4; side++)
+            {
+                float sx = SideX(side), sz = SideX(side ^ 2);
+                var facing = Toward(lining, l, sx, sz);
+                var outer = Toward(shell, l, sx, sz);
+                var seen = new[] { Toward(both, l, Half * (sx + sz), Half * (sz - sx)), Toward(both, l, Half * (sx - sz), Half * (sz + sx)) };
+                foreach (var r in l.Rooms)
+                {
+                    float plane = Math.Max(sx * r.X0, sx * r.X1) + Math.Max(sz * r.Z0, sz * r.Z1);
+                    foreach (var (x, z, y) in Structures.WallPosts(l))
+                        if (Math.Abs(sx * x + sz * z - plane) < OpeningDeepM * unit && y > r.Y0 && y < r.Y1 && (sx != 0 ? z > r.Z0 && z < r.Z1 : x > r.X0 && x < r.X1) && Structures.SurfaceOver(facing, sx * z - sz * x, y, plane - PostViewM * unit) - plane > -0.01f * unit) posts++;
+                    float mid = sx * 0.5f * (r.Z0 + r.Z1) - sz * 0.5f * (r.X0 + r.X1), half = 0.5f * (sx != 0 ? r.Z1 - r.Z0 : r.X1 - r.X0);
+                    for (int i = 0; i < Across * Up; i++)
+                    {
+                        float at = mid + half * (2 * (i % Across + 0.5f) / Across - 1), y = r.Y0 + (r.Y1 - r.Y0) * (i / Across + 0.5f) / Up, open = -1;
+                        bool glazed = false, blind = false;
+                        foreach (var q in t.Portals)
+                        {
+                            Structures.ToRoom(l.RoomCos, l.RoomSin, q.X, q.Z, out float px, out float pz);
+                            if (Math.Abs(sx * px + sz * pz - plane) < OpeningDeepM * unit)
+                            {
+                                float inside = Math.Min(NoiseTextures.FromHalf(q.HalfW) - Math.Abs(at - sx * pz + sz * px), NoiseTextures.FromHalf(q.HalfH) - Math.Abs(y - q.Y));
+                                if (inside > open) (open, glazed, blind) = (inside, q.Kind == Structures.PortalWindow, Structures.BlindWindow(l, q));
+                            }
+                        }
+                        if (Math.Abs(open) < OpeningEdgeM * unit) continue;
+                        float hit = Structures.SurfaceOver(facing, at, y, plane - LiningNearM * unit) - plane;
+                        for (int k = -1; k <= 1 && glazed && open > 0; k += 2)
+                        {
+                            float near = Half * (plane - LiningNearM * unit);
+                            if (Structures.SurfaceOver(seen[(k + 1) / 2], Half * at - k * near, y, near + k * Half * at) - near - k * Half * at > WindowDeepM * unit) through++;
+                        }
+                        if (open < 0 && Structures.SurfaceOver(outer, at, y, plane - PostViewM * unit) < Structures.SurfaceOver(facing, at, y, plane - PostViewM * unit) - 0.002f * unit) left++;
+                        if (open < 0 ? hit > 0.01f * unit : !blind && hit < OpeningDeepM * unit) { if (open < 0) bare++; else shut++; }
+                    }
+                }
+            }
+            foreach (var r in l.Rooms)
+                for (int i = 0; i < Up * Up; i++)
+                {
+                    float x = r.X0 + (r.X1 - r.X0) * (i % Up + 0.5f) / Up, z = r.Z0 + (r.Z1 - r.Z0) * (i / Up + 0.5f) / Up, wx = l.RoomCos * x - l.RoomSin * z, wz = l.RoomSin * x + l.RoomCos * z, mid = 0.5f * (r.Y0 + r.Y1);
+                    if (Structures.SurfaceOver(shell, wx, wz, mid) < Structures.SurfaceOver(lining, wx, wz, mid) - 0.002f * unit || Structures.SurfaceUnder(shell, wx, wz, mid) > Structures.SurfaceUnder(lining, wx, wz, mid) + 0.002f * unit) left++;
+                }
+            if (left > 0) return $"the outside keeps {left} points only seen from inside";
+            if (posts > 0) return $"its lining hides {posts} posts of the frame";
+            if (bare > 0) return $"its lining leaves {bare} wall points bare";
+            if (through > 0) return $"its windows show {through} points without a pane";
+            return shut > 0 ? $"its lining covers {shut} points of its openings" : null;
+        }
+
+        static float[] Within(float[] tris, StructureLayout l, float wall)
+        {
+            var all = new List<float>();
+            for (int i = 0; i < tris.Length; i += 9)
+            {
+                bool In(StructureRoom r)
+                {
+                    for (int c = i; c < i + 9; c += 3)
+                    {
+                        Structures.ToRoom(l.RoomCos, l.RoomSin, tris[c], tris[c + 2], out float x, out float z);
+                        if (x < r.X0 - wall || x > r.X1 + wall || z < r.Z0 - wall || z > r.Z1 + wall) return false;
+                    }
+                    return true;
+                }
+                bool Opening(InteriorPortal q)
+                {
+                    float w = NoiseTextures.FromHalf(q.HalfW), h = NoiseTextures.FromHalf(q.HalfH), e = OpeningTrimM * l.RoomUnit, sin = Structures.Sin16(q.Facing), cos = Structures.Cos16(q.Facing);
+                    for (int c = i; c < i + 9; c += 3)
+                    {
+                        float dx = tris[c] - q.X, dz = tris[c + 2] - q.Z;
+                        if (Math.Abs(tris[c + 1] - q.Y) > h + e || Math.Abs(cos * dz - sin * dx) > w + e || Math.Abs(cos * dx + sin * dz) > 2 * w + e) return false;
+                    }
+                    return true;
+                }
+                if (l.Rooms.Exists(In) && !l.Portals.Exists(Opening)) for (int c = i; c < i + 9; c++) all.Add(tris[c]);
+            }
+            return all.ToArray();
+        }
+
+        const float OpeningTrimM = 0.2f, OpeningDeepM = 0.28f, OpeningEdgeM = 0.03f, LiningNearM = 0.06f, PostViewM = 0.5f, WindowDeepM = 0.6f;
+
+        static string ShellFault(float[] tris, StructureLayout l, bool floor)
         {
             if (l.Rooms.Count == 0) return null;
             const int Side = 12;
-            var m = Structures.Build(shape, key, 0);
-            var tris = new float[3 * m.Indices.Length];
-            for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
             int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, eave = 0, eaveRoom = 0, room = 0;
             var turned = new float[4][];
             var facing = new float[8][];
@@ -1747,7 +1847,7 @@ namespace Stabby.World
                 room++;
             }
             if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
-            if (gap > 0) return $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points";
+            if (floor && gap > 0) return $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points";
             if (slit > 0) return $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points";
             return eave > 0 ? $"room {eaveRoom} is open under its eaves at {eave} of {4 * EaveRays} points" : null;
         }

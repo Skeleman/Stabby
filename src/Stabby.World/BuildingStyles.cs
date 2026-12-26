@@ -162,6 +162,7 @@ namespace Stabby.World
                 var p = l.Pieces[i];
                 if (p.M != Plaster) continue;
                 p.M = m;
+                p.Infill = true;
                 l.Pieces[i] = p;
             }
         }
