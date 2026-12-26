@@ -36,6 +36,29 @@ namespace Stabby.World
                 }
             }
 
+            bool March(float[] f, bool[] open, float level, float sense, ref float x, ref float z, ref float hx, ref float hz)
+            {
+                if (!Gradient(f, open, x, z, out float dx, out float dz, out _)) return false;
+                float g = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (g < 1e-4f) return false;
+                hx = -dz / g * sense; hz = dx / g * sense;
+                float nx = x + hx * StepM, nz = z + hz * StepM;
+                if (Gradient(f, open, nx, nz, out float ux, out float uz, out float nv))
+                {
+                    float g2 = ux * ux + uz * uz;
+                    if (g2 > 1e-8f)
+                    {
+                        float pull = (level - nv) / g2, sx = ux * pull, sz = uz * pull, sl = (float)Math.Sqrt(sx * sx + sz * sz);
+                        if (sl > 1f) { sx /= sl; sz /= sl; }
+                        nx += sx; nz += sz;
+                    }
+                }
+                int c = CellAt(nx, nz);
+                if (c < 0 || kind[c] != TownStreetPlan.Land || !pass[c]) return false;
+                x = nx; z = nz;
+                return true;
+            }
+
             void Arc(float level, int k0, float sense, List<bool> filled)
             {
                 int v0 = cross[k0], joined = -1, hit = -1, step = 0;
@@ -44,25 +67,9 @@ namespace Stabby.World
                 leg.Clear(); leg.Add(x); leg.Add(z);
                 for (; step < MaxSteps; step++)
                 {
-                    if (!Gradient(t0, pass, x, z, out float dx, out float dz, out _)) { open = true; break; }
-                    float g = (float)Math.Sqrt(dx * dx + dz * dz);
-                    if (g < 1e-4f) { open = true; break; }
-                    hx = -dz / g * sense; hz = dx / g * sense;
-                    float nx = x + hx * StepM, nz = z + hz * StepM;
-                    if (Gradient(t0, pass, nx, nz, out float ux, out float uz, out float nv))
-                    {
-                        float g2 = ux * ux + uz * uz;
-                        if (g2 > 1e-8f)
-                        {
-                            float pull = (level - nv) / g2, sx = ux * pull, sz = uz * pull, sl = (float)Math.Sqrt(sx * sx + sz * sz);
-                            if (sl > 1f) { sx /= sl; sz /= sl; }
-                            nx += sx; nz += sz;
-                        }
-                    }
-                    int c = CellAt(nx, nz);
-                    if (c < 0 || kind[c] != TownStreetPlan.Land || !pass[c]) { open = true; break; }
-                    run += (float)Math.Sqrt((nx - x) * (nx - x) + (nz - z) * (nz - z));
-                    x = nx; z = nz;
+                    float px = x, pz = z;
+                    if (!March(t0, pass, level, sense, ref x, ref z, ref hx, ref hz)) { open = true; break; }
+                    run += (float)Math.Sqrt((x - px) * (x - px) + (z - pz) * (z - pz));
                     if (run > 6f)
                     {
                         for (int k = 0; k < cross.Count && hit < 0; k++)
@@ -545,6 +552,7 @@ namespace Stabby.World
                 };
                 Prune(plan);
                 Classify(plan, detail);
+                Trim(plan);
                 Graph(plan, null);
                 plan.RasterBytes = bytes;
                 return plan;

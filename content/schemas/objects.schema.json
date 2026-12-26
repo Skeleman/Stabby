@@ -263,7 +263,7 @@
               "slotM": { "type": "number", "minimum": 0 },
               "jitterM": { "type": "number", "minimum": 0 },
               "fronts": {
-                "description": "Street fronts of the planned towns, one row per ring of quarters from the centre out; the last row holds for the rest. gapM: open space between the eaves of neighbours. setbackM: street edge to the eaves. fill: share of the street front built on. yard: share of the street rows whose plots are paved. garden: share of the other plots with a fenced bed. Everything else in the town is turf, trodden from the street to each door.",
+                "description": "Street fronts of the planned towns, one row per ring of quarters from the centre out; the last row holds for the rest. gapM: open space between the eaves of neighbours. setbackM: street edge to the eaves. fill: how sought-after the front is, 1 the centre; the buildings a town wants are shared out over its fronts by it, so more elsewhere means fewer here. yard: share of the street rows whose plots are paved. garden: share of the other plots with a fenced bed. Everything else in the town is turf, trodden from the street to each door.",
                 "type": "array",
                 "minItems": 1,
                 "items": {
@@ -273,9 +273,32 @@
                   "properties": {
                     "gapM": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
                     "setbackM": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
-                    "fill": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+                    "fill": { "type": "number", "exclusiveMinimum": 0, "maximum": 4 },
                     "yard": { "type": "number", "minimum": 0, "maximum": 1 },
                     "garden": { "type": "number", "minimum": 0, "maximum": 1 }
+                  }
+                }
+              },
+              "waterfront": {
+                "description": "The street along the water of a planned town. setbackM: shoreline to street. reachM: how far the street runs each way from where it meets the main street. edgeM: depth of the paved, walled ground between street and water; 0 leaves the shore grass. front: the plots on the land side, as in fronts.",
+                "type": "object",
+                "required": ["setbackM", "reachM", "edgeM", "front"],
+                "additionalProperties": false,
+                "properties": {
+                  "setbackM": { "type": "number", "exclusiveMinimum": 0 },
+                  "reachM": { "type": "number", "exclusiveMinimum": 0 },
+                  "edgeM": { "type": "number", "minimum": 0 },
+                  "front": {
+                    "type": "object",
+                    "required": ["gapM", "setbackM", "fill"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "gapM": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
+                      "setbackM": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0 } },
+                      "fill": { "type": "number", "exclusiveMinimum": 0, "maximum": 4 },
+                      "yard": { "type": "number", "minimum": 0, "maximum": 1 },
+                      "garden": { "type": "number", "minimum": 0, "maximum": 1 }
+                    }
                   }
                 }
               }

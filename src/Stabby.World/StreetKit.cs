@@ -30,6 +30,7 @@ namespace Stabby.World
         public StreetHouse Landmark;
         public StreetHouse[] Houses = Array.Empty<StreetHouse>(), Civic = Array.Empty<StreetHouse>();
         public TownFront[] Fronts = Array.Empty<TownFront>();
+        public TownFront? Waterside;
         public float LaneWidthM;
 
         public float OffM(StreetHouse h, float setbackM) => Math.Max(setbackM + h.FrontM, h.StandFrontM + Math.Max(0f, ObjectField.RoadHalfM - 0.5f * LaneWidthM) + ObjectField.PadRoadM + ObjectField.PadWallM + SlackM);
@@ -117,7 +118,7 @@ namespace Stabby.World
         {
             int style = TownStyle(new TownPlan { X = p.X, Z = p.Z, People = TownPeople(landmark, p.X, p.Z) });
             SiteQuality(p.X, p.Z, 0, out int resource, out _, out _);
-            var kit = new StreetKit { Fronts = t.Fronts.ToArray(), LaneWidthM = t.LaneWidthM };
+            var kit = new StreetKit { Fronts = t.Fronts.ToArray(), Waterside = t.Waterfront?.Front, LaneWidthM = t.LaneWidthM };
             var houses = new List<StreetHouse>();
             var civic = new List<StreetHouse>();
             foreach (var s in t.Sites)

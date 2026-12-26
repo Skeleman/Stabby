@@ -150,7 +150,7 @@ int CreaturesRun()
     return bad;
 }
 
-int TownMapRun() =>
+int TownMapRun() => opts.ContainsKey("water") ? TownMap.Shores(Opt("out", Path.Combine("out", "shots", "town-water")), Opt("water", "all"), float.Parse(Opt("degrees", "0"), CultureInfo.InvariantCulture), biomes, materials, caves, Console.WriteLine) :
     TownMap.Run(Opt("map", $"out/maps/seed{Opt("seed", "3")}-{Opt("size", WorldConfig.GameSize.ToString(CultureInfo.InvariantCulture))}.stabbymap"), Opt("out", Path.Combine("out", "shots", "town-streets")), float.Parse(Opt("degrees", "12"), CultureInfo.InvariantCulture), biomes, materials, objects, caves, Console.WriteLine);
 
 int GeologyRun()
@@ -257,7 +257,7 @@ Checked Bake()
     var stages = new List<string>();
     var parts = new List<(string, double)>();
     long last = 0;
-    var w = town >= 0 ? TownGround.World(town, float.Parse(Opt("degrees", "0"), CultureInfo.InvariantCulture), 0f, c.Seed, biomes, materials, objects, caves)
+    var w = town >= 0 ? TownGround.World(town, float.Parse(Opt("degrees", "0"), CultureInfo.InvariantCulture), 0f, c.Seed, biomes, materials, objects, caves, TownBake.Water(Opt("water", "corner")))
         : WorldGenerator.Generate(c, biomes, materials, sketch, s => { long t = sw.ElapsedMilliseconds; stages.Add($"{s} {t - last}"); parts.Add((s, t - last)); last = t; }, objects, caves);
     var authored = town >= 0 ? w.Sketch : null;
     long genMs = sw.ElapsedMilliseconds;
@@ -283,7 +283,7 @@ Checked Bake()
     float cm = played.Config.CellMeters, spawnX = mound >= 0 ? mound % played.Config.Size * cm : float.NaN, spawnZ = mound >= 0 ? mound / played.Config.Size * cm : float.NaN;
     bool streets = Opt("streets", "0") != "0";
     var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out var detail, out _, out var baked, spawnX: spawnX, spawnZ: spawnZ,
-        towns: town < 0 ? null : (d, s) => streets ? TownBake.Streets(played, d, s, town, Console.WriteLine) : TownBake.Today(played, d, s, town));
+        towns: town < 0 ? null : (d, s) => streets ? TownBake.Streets(played, d, s, town, Console.WriteLine, TownBake.Water(Opt("water", "corner"))) : TownBake.Today(played, d, s, town));
     if (town >= 0) TownBake.Report(played, detail, baked, Console.WriteLine);
     clock?.Stage("ground bake");
     long groundMs = sw.ElapsedMilliseconds + decodeMs;

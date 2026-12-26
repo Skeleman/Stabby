@@ -183,11 +183,10 @@ seed_burst() {
 }
 phase_unity() {
   local s=$SECONDS done_at=0 stuck="" rc=0 up n seeded burst skipped
-  rm -f out/check/unity.log
   seeded=$(seed_library)
-  "$UNITY_EXE" -batchmode -nographics -timestamps -executeMethod Stabby.Game.Editor.CompileCheck.Run -projectPath "$(cygpath -w "$ROOT/unity")" -logFile out/check/unity.log > /dev/null 2>&1 & up=$!
+  "$UNITY_EXE" -batchmode -nographics -timestamps -executeMethod Stabby.Game.Editor.CompileCheck.Run -projectPath "$(cygpath -w "$ROOT/unity")" -logFile "$ulog" > /dev/null 2>&1 & up=$!
   while kill -0 $up 2> /dev/null; do
-    [ $done_at = 0 ] && grep -q -E "Stabby check: exit|CodeReloadManager destroyed" out/check/unity.log 2> /dev/null && done_at=$SECONDS
+    [ $done_at = 0 ] && grep -q -E "Stabby check: exit|CodeReloadManager destroyed" "$ulog" 2> /dev/null && done_at=$SECONDS
     # Mono thread teardown sometimes hangs for minutes after the result is final
     if [ $done_at != 0 ] && [ $((SECONDS - done_at)) -ge 5 ]; then
       stuck=", stopped in a shutdown hang"; taskkill //F //PID "$(cat /proc/$up/winpid)" > /dev/null 2>&1; break
@@ -195,10 +194,10 @@ phase_unity() {
     sleep 0.5
   done
   wait $up 2> /dev/null
-  n=$(grep -c -E "error CS|Burst error|Stabby (shader|terrain) error" out/check/unity.log); [ "$n" = 0 ] || rc=1
-  burst=$(sed -n -E 's/.*Stabby check: exit, Burst (.*)/\1/p' out/check/unity.log | head -1 | tr -d '\r')
+  n=$(grep -c -E "error CS|Burst error|Stabby (shader|terrain) error" "$ulog"); [ "$n" = 0 ] || rc=1
+  burst=$(sed -n -E 's/.*Stabby check: exit, Burst (.*)/\1/p' "$ulog" | head -1 | tr -d '\r')
   [ $n = 0 ] && [[ "$burst" != Completed* ]] && { rc=1; stuck="$stuck, Burst ${burst:-did not run}"; }
-  { echo "unity: $n CS/Burst/shader/terrain errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error|Stabby (shader|terrain) error" out/check/unity.log | sort -u | head -5; } > out/check/unity.sum
+  { echo "unity: $n CS/Burst/shader/terrain errors, $((SECONDS - s)) s${burst:+ (Burst ${burst#Completed after })}$seeded$stuck"; grep -E "error CS|Burst error|Stabby (shader|terrain) error" "$ulog" | sort -u | head -5; } > out/check/unity.sum
   if [ $rc = 0 ] && [ $parity = 1 ]; then
     while [ ! -f out/check/tests.rc ]; do sleep 2; done
     dotnet test -c Release --no-build --filter "FullyQualifiedName~RuntimeParity" --logger "console;verbosity=normal" > out/check/parity.log 2>&1 || rc=1
@@ -208,8 +207,8 @@ phase_unity() {
   fi
   echo $rc > out/check/unity.rc
 }
-rm -f out/check/hang
-hang_guard out/check/hang out/check/pins.progress out/check/test.log out/check/sweep256.log out/check/sweep512.log out/check/unity.log out/check/parity.log &
+rm -f out/check/hang; rm -f out/check/unity*.log 2> /dev/null; ulog=out/check/unity-$$.log
+hang_guard out/check/hang out/check/pins.progress out/check/test.log out/check/sweep256.log out/check/sweep512.log "$ulog" out/check/parity.log &
 hg=$!
 touch out/check/busy
 if [ "$reduced" = 1 ]; then

@@ -279,6 +279,12 @@ namespace Stabby.World
         public float GapLoM, GapHiM, SetbackLoM, SetbackHiM, Fill, Yard, Garden;
     }
 
+    public sealed class TownWaterfront
+    {
+        public float SetbackM, ReachM, EdgeM;
+        public TownFront Front;
+    }
+
     public sealed class TownDef
     {
         public string Id;
@@ -286,6 +292,7 @@ namespace Stabby.World
         public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM;
         public float SetbackM, YardM, GapM, SlotM, JitterM, WallGapM, WallOutM, FieldM, FieldGapM;
         public List<TownFront> Fronts = new List<TownFront>();
+        public TownWaterfront Waterfront;
         public List<TownDistrict> Districts = new List<TownDistrict>();
         public List<TownSite> Sites = new List<TownSite>();
         public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };
