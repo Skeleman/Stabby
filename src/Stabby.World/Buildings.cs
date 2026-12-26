@@ -758,6 +758,8 @@ namespace Stabby.World
         {
             var rng = Rng.Stream(key, "inn-yard");
             float gx = rng.Range(-0.6f, 0.6f), fx = 8.6f, fb = -7.6f, ff = 8.6f;
+            l.DoorX = f.X + f.U * gx;
+            l.DoorZ = f.Z + f.U * ff;
             Fence(l, key, ref rng, f, -fx, ff, -fx, fb);
             Fence(l, key, ref rng, f, -fx, fb, fx, fb);
             Fence(l, key, ref rng, f, fx, fb, fx, ff);

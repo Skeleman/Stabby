@@ -9,7 +9,7 @@ public class TollHouseTests
     [Fact]
     public void RiverTownBridgesGetATollHouseBesideTheRoad()
     {
-        var pin = Mini.Fords.With("a river town toll house", p => p.Field.TollHouses().Length > 0);
+        var pin = Mini.Crossing.At(1);
         var (w, field) = (pin.W, pin.Field);
         var plans = field.TownPlans();
         var tolls = field.TollHouses();

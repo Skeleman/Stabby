@@ -852,10 +852,15 @@ namespace Stabby.World
             var level = WaterQuery.LevelGrid(w);
             var shape = TerrainDetail.WaterShape(w);
             var bad = new bool[n * n];
+            var inland = new bool[n * n];
+            var holes = new bool[n * n];
             Workers.For(0, n, y =>
             {
                 for (int x = 0, i = y * n; x < n; x++, i++)
                 {
+                    holes[i] = LakeHole(w, x, y);
+                    inland[i] = level[i] > 0 && !w.Sea[i] && WaterQuery.Beach(w.ShoreM(i)) - SurfaceDetail.TidalJitter > 0.5f && ground[i] < table.Count && table[ground[i]].Id != s.ShoreMaterial
+                        && EruptionLayers.At(w.Erupted, x, y, w.Height[i]) == EruptionLayers.None && NearField.Sample(shape, x * cm, y * cm) < level[i];
                     if (level[i] <= 0 || w.Sea[i] || (ground[i] < beds.Length && (beds[ground[i]] || table[ground[i]].Id == s.ShoreMaterial))) continue;
                     if (EruptionLayers.At(w.Erupted, x, y, w.Height[i]) != EruptionLayers.None) continue;
                     bad[i] = NearField.Sample(shape, x * cm, y * cm) < level[i] - BedPaintM;
@@ -863,6 +868,22 @@ namespace Stabby.World
             });
             int first = Array.IndexOf(bad, true);
             if (first >= 0) e.Add($"{Array.FindAll(bad, b => b).Length} cells of river or lake bed wear land ground, first {first % n},{first / n}");
+            first = Array.IndexOf(inland, true);
+            if (first >= 0) e.Add($"{Array.FindAll(inland, b => b).Length} cells of river bed by the sea are not sand like the sea bed, first {first % n},{first / n}");
+            first = Array.IndexOf(holes, true);
+            if (first >= 0) e.Add($"{Array.FindAll(holes, b => b).Length} cells by a lake lie under its level without its water, first {first % n},{first / n}");
+        }
+
+        static bool LakeHole(GeneratedWorld w, int x, int y)
+        {
+            int n = w.Config.Size, i = y * n + x;
+            if (w.Water == null || w.Sea[i] || WaterQuery.LakeHeight(w, x, y) != float.MinValue) return false;
+            for (int k = 0; k < 8; k++)
+            {
+                int nx = x + Grid.DX[k], ny = y + Grid.DY[k], id = nx < 0 || ny < 0 || nx >= n || ny >= n ? -1 : w.Water.Lake(ny * n + nx);
+                if (id >= 0 && w.HeightOf(i) >= w.Water.Lakes[id].Level - 0.5f * WaterQuery.LakeLift) return true;
+            }
+            return false;
         }
 
         static void CheckNearField(GeneratedWorld w, TerrainDetail d, List<RiverLine> lines, List<string> e)

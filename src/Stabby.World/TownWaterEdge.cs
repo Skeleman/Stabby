@@ -24,7 +24,7 @@ namespace Stabby.World
                 past = LinkEdge(p, plan, chains[landing], gap, 1f, front.EdgeM, link);
                 gap = LinkEdge(p, plan, chains[landing], gap, -1f, front.EdgeM, link);
             }
-            var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
+            var others = NearEdits(p);
             for (int k = 0; k < chains.Count && front.EdgeM > 0f; k++)
             {
                 var line = chains[k];
@@ -285,7 +285,7 @@ namespace Stabby.World
             {
                 foreach (var (rx, rz) in PadRim(pad)) if (plan.LaneGap(rx, rz, out _, out _) < clear + PadWallM) return false;
                 foreach (var e in plan.Plots) if (RectGap(pad, e, e.T) < e.T) return false;
-                return LevelPlot(pad, clear, TownStyle(plan), others, null);
+                return LevelPlot(pad, clear, TownStyle(plan), others, null, plan);
             }
             for (int k = 0; k < n; k++)
                 for (float depth = Math.Min(depthM, EdgeLeastM); depth <= depthM; depth += 0.5f)

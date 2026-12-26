@@ -24,50 +24,40 @@ static class TownBake
         return (int)(mid + ViewZ * away) * c.Size + (int)(mid + ViewX * away);
     }
 
-    public static TownPlan[] Today(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage stage, int tier)
-    {
-        var all = w.Objects.Towns.ToList();
-        int town = all.FindIndex(t => t.Tier == tier);
-        TownPlan[] plans;
-        try
-        {
-            w.Objects.Towns.RemoveAll(t => t != all[town]);
-            plans = ObjectField.ManMade(w, detail, stage).TownPlans();
-        }
-        finally
-        {
-            w.Objects.Towns.Clear();
-            w.Objects.Towns.AddRange(all);
-        }
-        if (plans.Length == 0) return ObjectField.ManMade(w, detail, stage).TownPlans();
-        foreach (var p in plans) p.Town = town;
-        return plans;
-    }
-
     public static TownPlan[] Streets(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage stage, int tier, Action<string> say, TownWater water = TownWater.Corner)
     {
         var row = TownGround.Tiers[tier];
         int town = w.Objects.Towns.FindIndex(t => t.Tier == tier);
-        var t = w.Objects.Towns[town];
         float mid = w.Config.Size * w.Config.CellMeters * 0.5f;
         ulong key = TownStreets.Key(w, 0);
         stage.Towns = [];
+        stage.Finds = Array.FindAll(stage.Finds, o => !ObjectField.NaturalFind(w.Objects.Objects[o.Def].Placement.Discovery));
         var wild = ObjectField.ManMade(w, detail, stage);
-        var p = TownStreets.Plan(w, detail, wild.Rivers, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), keeps: wild.StreetKeeps(t), front: t.Waterfront);
-        var plan = ObjectField.StreetTown(p, detail, w.Objects, town, 0);
+        var plots = wild.LayStreets(town, 0, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), out var p, out var plan);
+        wild.Finish(plan, 0, []);
+        wild.RankPeoples([plan]);
         stage.Towns = [plan];
         var field = ObjectField.ManMade(w, detail, stage);
-        var plots = TownPlots.Cut(p, TownPlots.Key(w, key), field.StreetKit(p, t), row.Rings, row.Buildings);
-        field.SeatPlots(p, plots, t);
-        field.Settle(p, plan, plots);
         say($"new layout: {plots.Buildings.Count} of {row.Buildings} buildings, {plots.Padded} pads, {plots.Levelled} levelled, {plots.Walled} walled, {p.Streets} streets");
         say(Ramps(field, plan));
         var lots = plan.Grounds.GroupBy(g => g.Kind).ToDictionary(g => g.Key, g => g.Count());
         int beds = plan.Plots.Count(q => q.Tilled), walls = plan.Members.Count(o => field.IsTownWall(o.Def));
-        say($"ground: {lots.GetValueOrDefault(RoadSegment.Yard)} yard, {lots.GetValueOrDefault(RoadSegment.Path)} path and {lots.GetValueOrDefault(RoadSegment.Turf)} turf strips in {plan.Grounds.Length * Unsafe.SizeOf<RoadSegment>()} bytes, {beds} fenced beds with {walls} wall pieces in {walls * Unsafe.SizeOf<ObjectInstance>() + 2 * beds * Unsafe.SizeOf<FeatureEdit>()} bytes");
+        say($"ground: {lots.GetValueOrDefault(RoadSegment.Yard)} yard and {lots.GetValueOrDefault(RoadSegment.Path)} path strips in {plan.Grounds.Length * Unsafe.SizeOf<RoadSegment>()} bytes, {beds} fenced beds with {walls} wall pieces in {walls * Unsafe.SizeOf<ObjectInstance>() + 2 * beds * Unsafe.SizeOf<FeatureEdit>()} bytes");
         say(RampPose(w, detail, field, plan));
         TownFronts.Report(p, plots, plan.Members, w.Objects, row.Rings, say);
         return stage.Towns;
+    }
+
+    public static void Table(GeneratedWorld w, ObjectField field, Action<string> say)
+    {
+        var defs = w.Objects.Objects;
+        foreach (var p in field.TownPlans())
+        {
+            var t = w.Objects.Towns[p.Town];
+            var houses = p.Members.Where(o => defs[o.Def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse).GroupBy(o => (o.Def, o.Variant)).Select(g => g.Count()).ToList();
+            var roles = Enumerable.Range(0, p.QuarterRoles.Length).GroupBy(p.RoleOf).OrderBy(g => g.Key).Select(g => $"{g.Count()} {g.Key}");
+            say($"town {t.Id} at {p.X:F0},{p.Z:F0}: {p.Members.Count(o => field.Plotted(o.Def))} of {t.Buildings} buildings, {p.Members.Count} members, {houses.Sum()} houses in {houses.Count} looks, most common {(houses.Count == 0 ? 0 : 100 * houses.Max() / houses.Sum())} %, {p.Lanes.Length / 4} lanes, {p.Gates} gates, {(p.GateM > 0f ? "walled" : "open")}, radius {p.Radius:F0} m, quarters {string.Join(", ", roles)}");
+        }
     }
 
     public static void Report(GeneratedWorld w, TerrainDetail detail, ObjectField field, Action<string> say)

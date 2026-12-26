@@ -310,7 +310,7 @@ namespace Stabby.World
         }
 
         public const byte NoGround = 255;
-        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f;
+        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f;
         public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
@@ -357,17 +357,25 @@ namespace Stabby.World
                     if (w.Sea[i]) { g[i] = coat[Sand]; continue; }
                     float above = (level[i] > 0 ? NearField.Sample(shape, x * cm, y * cm) : w.Height[i]) - level[i];
                     bool under = level[i] > 0 && above < 0;
-                    if (zone < 0) { g[i] = coat[Soil]; Layers(i, x, above, bed, bedIds); continue; }
+                    float lj = 0.7f * Noise.Gradient(salt ^ 0x27d4eb2fu, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x165667b1u, x * 1.1f, y * 1.1f);
+                    bool tidal = under && shore >= 0 && WaterQuery.Beach(w.ShoreM(i)) + TidalJitter * lj > 0.5f;
+                    if (zone < 0)
+                    {
+                        g[i] = coat[Soil];
+                        Layers(i, x, above, bed, bedIds);
+                        if (tidal) g[i] = (byte)shore;
+                        continue;
+                    }
                     int k = kind[zone];
                     g[i] = coat[k];
-                    float lj = 0.7f * Noise.Gradient(salt ^ 0x27d4eb2fu, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x165667b1u, x * 1.1f, y * 1.1f);
                     float fr = forest[i * 4] / 255f, fn = forest[i * 4 + 1] / 255f, cue = Saturate((fr + fn) / 0.75f);
                     if ((k == Grass || k == Soil) && needle >= 0 && leaf >= 0 && cue * cue * (3 - 2 * cue) + 0.3f * lj > s.LitterCue) g[i] = (byte)(fn >= fr ? needle : leaf);
                     if (under) Layers(i, x, above, bed, bedIds);
                     else if (rules[b] != null) Layers(i, x, above, rules[b], ids[b]);
-                    if (gravel >= 0 && WaterQuery.Wash(w, x, y, w.Height[i] + ShoreJitterM * lj) > 0.5f) g[i] = (byte)gravel;
+                    if (tidal) g[i] = (byte)shore;
+                    if (!tidal && gravel >= 0 && WaterQuery.Wash(w, x, y, w.Height[i] + ShoreJitterM * lj) > 0.5f) g[i] = (byte)gravel;
                     if (lava >= 0) Erupted(i, x, cue, lj);
-                    if (shore >= 0 && above + ShoreJitterM * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
+                    if (!under && shore >= 0 && above + ShoreJitterM * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
                 }
 
                 float Slope(int x)
@@ -396,7 +404,7 @@ namespace Stabby.World
                     q[1] = above;
                     q[2] = (forest[i * 4] + forest[i * 4 + 1]) / 255f;
                     q[3] = w.Height[i];
-                    float grade = w.Rest == null ? 0 : w.Rest[i] / 255f;
+                    float grade = w.Rest == null || (rs == bed && w.ShoreM(i) < WaterQuery.BeachFarM) ? 0 : w.Rest[i] / 255f;
                     for (int l = 0; l < rs.Length; l++)
                     {
                         var ramps = rs[l].Ramps;

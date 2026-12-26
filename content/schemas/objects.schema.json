@@ -228,40 +228,42 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "biomes", "seekM", "reliefM", "waterM", "streets", "plots", "districts"],
+        "required": ["id", "biomes", "seekM", "waterM", "size", "streets", "plots", "districts"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "biomes": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
           "seekM": { "type": "number", "minimum": 0 },
-          "reliefM": { "type": "number", "exclusiveMinimum": 0 },
           "waterM": { "type": "number", "exclusiveMinimum": 0 },
           "tier": { "enum": ["hamlet", "village", "town", "city"] },
           "quality": { "type": "integer", "minimum": 0 },
           "share": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
-          "streets": {
+          "size": {
             "type": "object",
-            "required": ["laneM", "widthM"],
+            "required": ["buildings", "rings"],
             "additionalProperties": false,
             "properties": {
-              "laneM": { "type": "number", "minimum": 0 },
+              "buildings": { "type": "integer", "minimum": 1 },
+              "rings": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 } }
+            }
+          },
+          "streets": {
+            "type": "object",
+            "required": ["widthM"],
+            "additionalProperties": false,
+            "properties": {
               "widthM": { "type": "number", "exclusiveMinimum": 0 },
-              "sideLanes": { "type": "integer", "minimum": 0 },
-              "layouts": { "type": "array", "items": { "enum": ["straight", "bend", "tee", "fork", "cross"] } },
               "light": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "lightM": { "type": "number", "minimum": 4 }
             }
           },
           "plots": {
             "type": "object",
-            "required": ["setbackM", "yardM", "gapM", "slotM", "jitterM", "fronts"],
+            "required": ["setbackM", "gapM", "fronts"],
             "additionalProperties": false,
             "properties": {
               "setbackM": { "type": "number", "minimum": 0 },
-              "yardM": { "type": "number", "minimum": 0 },
               "gapM": { "type": "number", "minimum": 0 },
-              "slotM": { "type": "number", "minimum": 0 },
-              "jitterM": { "type": "number", "minimum": 0 },
               "fronts": {
                 "description": "Street fronts of the planned towns, one row per ring of quarters from the centre out; the last row holds for the rest. gapM: open space between the eaves of neighbours. setbackM: street edge to the eaves. fill: how sought-after the front is, 1 the centre; the buildings a town wants are shared out over its fronts by it, so more elsewhere means fewer here. yard: share of the street rows whose plots are paved. garden: share of the other plots with a fenced bed. Everything else in the town is turf, trodden from the street to each door.",
                 "type": "array",
@@ -319,13 +321,12 @@
           },
           "wall": {
             "type": "object",
-            "required": ["object", "gateM", "gapM", "outM"],
+            "required": ["object", "gateM", "gapM"],
             "additionalProperties": false,
             "properties": {
               "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "gateM": { "type": "number", "exclusiveMinimum": 0 },
-              "gapM": { "type": "number", "minimum": 0 },
-              "outM": { "type": "number", "minimum": 0 }
+              "gapM": { "type": "number", "minimum": 0 }
             }
           },
           "districts": {
@@ -337,9 +338,6 @@
               "additionalProperties": false,
               "properties": {
                 "role": { "enum": ["market", "residential", "farm", "civic", "craft", "harbour"] },
-                "arc": { "type": "integer", "minimum": 0, "maximum": 8 },
-                "plazaM": { "type": "number", "exclusiveMinimum": 0 },
-                "squareM": { "type": "number", "minimum": 0 },
                 "fence": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "fields": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 },
                 "fieldM": { "type": "number", "exclusiveMinimum": 0 },
@@ -348,11 +346,11 @@
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["object", "place", "count"],
+                    "required": ["object", "place"],
                     "additionalProperties": false,
                     "properties": {
                       "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-                      "place": { "enum": ["centre", "plaza", "lane", "square", "landmark"] },
+                      "place": { "enum": ["market", "lane", "landmark"] },
                       "count": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "minItems": 2, "maxItems": 2 }
                     }
                   }

@@ -15,7 +15,7 @@ parts. Reuse is what makes the scale affordable.
 | Believable land | Relief, water, climate, life and people follow one causal chain; nothing is placed at random | done for land, partly done for people |
 | Far views | Every detail threshold is a screen size; mountains, forests and towns read from kilometres away | done, tuning |
 | Discovery | Rare landmarks, caves, ruins and odd features; not every seed has every feature | done, growing |
-| Big settlements | District towns up to one Novigrad-scale capital, each with a landmark and style | next (largest today is about 30 buildings) |
+| Big settlements | District towns up to one Novigrad-scale capital, each with a landmark and style | next (streets, blocks and plots at every size; no capital yet) |
 | Living world | NPCs, animals and creatures share one behaviour system; NPCs own things and have households | animals done, NPCs later |
 | Exploration first | Punchy's gameplay: exploration and character interaction; combat waits | combat deferred |
 | Look | Stylised natural realism, real palettes, organic noise, foliage not cartoony, truly dark nights and caves | done, ongoing |
@@ -85,7 +85,7 @@ level expands from its own stream.
 | Stage | Footprint | Buildings | Districts | State |
 |---|---|---|---|---|
 | 0 | 200 m | 30 | 1 | done |
-| 1 fitted town | 250-300 m | 40-60 | 2-3 | now |
+| 1 fitted town | 250-300 m | 40-60 | 2-3 | done |
 | 2 large town | 350-450 m | 100-150 | 4-5 | next |
 | 3 small city | 550-650 m | 250-400 | 6-7 | later |
 | 4 capital | 800-1000 m | 600-1000 | 8-10 | later |

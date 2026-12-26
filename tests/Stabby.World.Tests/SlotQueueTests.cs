@@ -66,15 +66,17 @@ public class SlotQueueTests
         }
         read -r head; echo "$head"
         while IFS='|' read -r running older job _ && [ -n "$job" ]; do rows[++n]=$running; olds[n]=$older; news[n]=$job; s=($running); dirs+=($n ${s[0]:+$n/$low} ${s[1]:+$n/${low}2}); done
-        mkdir -p ${dirs[*]}; for n in ${!rows[*]}; do try $n "${rows[n]}" "${olds[n]}" "${news[n]}" > $n.txt 2>&1 & jobs+=($!); done
-        wait ${jobs[*]}; cat $(seq -f %g.txt $n)
-        eval "$(sed -n '/^detail() {/,/^}/p' "${1%-lock.sh}.sh")"; detail bash scripts/x.sh --sizes 2048,4096 --seeds 1,2,3
-        echo "watches $(log_file unity -logFile out/u.log -quit)$(log_file unity -logFile - -quit)"
-        . "${1%slot-lock.sh}trend.sh"; trend_merges() { echo "  merges since $1"; }; spec="cpu_s=7@0.10:s peak_gb=8@0.10:GB violations=9@0:"
-        hist=$'d,a1,5,3,2048,100,700,6.0,3\nd,a2,5,3,2048,110,710,6.1,3\nd,a3,5,3,2048,90,690,5.9,3\nd,a4,5,3,2048,500,705,6.0,3'
-        TREND_MIN=3 trend "bake 2048" "d,b1,5,3,2048,90,780,6.8,4" b1 $spec <<< "$hist"
-        TREND_MIN=3 trend "bake 2048" "d,b2,5,3,2048,900,710,6.2,3" b2 $spec <<< "$hist"
-        TREND_MIN=5 trend "bake 2048" "d,b3,5,3,2048,90,780,6.8,4" b3 $spec <<< "$hist"
+        {
+          eval "$(sed -n '/^detail() {/,/^}/p' "${1%-lock.sh}.sh")"; detail bash scripts/x.sh --sizes 2048,4096 --seeds 1,2,3
+          echo "watches $(log_file unity -logFile out/u.log -quit)$(log_file unity -logFile - -quit)"
+          . "${1%slot-lock.sh}trend.sh"; trend_merges() { echo "  merges since $1"; }; spec="cpu_s=7@0.10:s peak_gb=8@0.10:GB violations=9@0:"
+          hist=$'d,a1,5,3,2048,100,700,6.0,3\nd,a2,5,3,2048,110,710,6.1,3\nd,a3,5,3,2048,90,690,5.9,3\nd,a4,5,3,2048,500,705,6.0,3'
+          TREND_MIN=3 trend "bake 2048" "d,b1,5,3,2048,90,780,6.8,4" b1 $spec <<< "$hist"
+          TREND_MIN=3 trend "bake 2048" "d,b2,5,3,2048,900,710,6.2,3" b2 $spec <<< "$hist"
+          TREND_MIN=5 trend "bake 2048" "d,b3,5,3,2048,90,780,6.8,4" b3 $spec <<< "$hist"
+        } > rest.txt & rest=$!
+        mkdir -p ${dirs[*]}; for n in ${!rows[*]}; do try $n "${rows[n]}" "${olds[n]}" "${news[n]}" > $n.txt 2>&1 & jobs+=($!); [ $n -lt 4 ] || wait -n; done
+        wait ${jobs[*]} $rest; cat $(seq -f %g.txt $n) rest.txt
         """;
 
     [Fact]

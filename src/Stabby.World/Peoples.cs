@@ -101,7 +101,7 @@ namespace Stabby.World
             return last;
         }
 
-        void RankPeoples(List<TownPlan> plans)
+        public void RankPeoples(List<TownPlan> plans)
         {
             var peoples = lib.Peoples;
             if (peoples.Count == 0 || plans.Count == 0) return;

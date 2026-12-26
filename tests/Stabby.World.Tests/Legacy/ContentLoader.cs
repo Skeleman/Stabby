@@ -629,23 +629,26 @@ public static class ContentLoader
         public string Id { get; set; } = "";
         public List<string> Biomes { get; set; } = new();
         public float SeekM { get; set; }
-        public float ReliefM { get; set; }
         public float WaterM { get; set; }
         public string Tier { get; set; } = "village";
         public int Quality { get; set; }
         public float Share { get; set; } = 1;
+        public TownSizeEntry? Size { get; set; }
         public TownStreetsEntry? Streets { get; set; }
         public TownPlotsEntry? Plots { get; set; }
         public TownWallEntry? Wall { get; set; }
         public List<TownDistrictEntry> Districts { get; set; } = new();
     }
 
+    sealed class TownSizeEntry
+    {
+        public int Buildings { get; set; }
+        public float[] Rings { get; set; } = System.Array.Empty<float>();
+    }
+
     sealed class TownStreetsEntry
     {
-        public float LaneM { get; set; }
         public float WidthM { get; set; }
-        public int SideLanes { get; set; }
-        public List<string> Layouts { get; set; } = new();
         public string Light { get; set; } = "";
         public float LightM { get; set; }
     }
@@ -653,10 +656,7 @@ public static class ContentLoader
     sealed class TownPlotsEntry
     {
         public float SetbackM { get; set; }
-        public float YardM { get; set; }
         public float GapM { get; set; }
-        public float SlotM { get; set; }
-        public float JitterM { get; set; }
         public List<TownFrontEntry> Fronts { get; set; } = new();
         public TownWaterfrontEntry? Waterfront { get; set; }
     }
@@ -685,19 +685,15 @@ public static class ContentLoader
         public string Object { get; set; } = "";
         public float GateM { get; set; }
         public float GapM { get; set; }
-        public float OutM { get; set; }
     }
 
     sealed class TownDistrictEntry
     {
         public string Role { get; set; } = "";
-        public float PlazaM { get; set; }
-        public float SquareM { get; set; }
         public string Fence { get; set; } = "";
         public float[]? Fields { get; set; }
         public float FieldM { get; set; }
         public float GapM { get; set; }
-        public float Arc { get; set; }
         public List<TownSiteEntry> Pieces { get; set; } = new();
     }
 
@@ -1021,16 +1017,16 @@ public static class ContentLoader
         }
         foreach (var t in file.Towns)
         {
-            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, ReliefM = t.ReliefM, WaterM = t.WaterM, Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share };
+            var town = new TownDef { Id = t.Id, Biomes = t.Biomes, SeekM = t.SeekM, WaterM = t.WaterM, Tier = Array.IndexOf(TownDef.TierNames, t.Tier), Quality = t.Quality, Share = t.Share };
+            if (t.Size is { } size) { town.Buildings = size.Buildings; town.Rings = size.Rings; }
             if (t.Streets is { } st)
             {
-                town.LaneM = st.LaneM; town.LaneWidthM = st.WidthM; town.SideLanes = st.SideLanes; town.LaneLight = st.Light; town.LaneLightM = st.LightM;
-                foreach (var l in st.Layouts) town.Layouts.Add(Array.IndexOf(TownDef.LayoutNames, l));
+                town.LaneWidthM = st.WidthM; town.LaneLight = st.Light; town.LaneLightM = st.LightM;
             }
             else errors.Add("town " + town.Id + ": needs streets");
             if (t.Plots is { } pl)
             {
-                town.SetbackM = pl.SetbackM; town.YardM = pl.YardM; town.GapM = pl.GapM; town.SlotM = pl.SlotM; town.JitterM = pl.JitterM;
+                town.SetbackM = pl.SetbackM; town.GapM = pl.GapM;
                 TownFront Front(TownFrontEntry f) => new TownFront { GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill, Yard = f.Yard, Garden = f.Garden };
                 foreach (var f in pl.Fronts) town.Fronts.Add(Front(f));
                 if (pl.Waterfront is { } wf)
@@ -1040,16 +1036,16 @@ public static class ContentLoader
                 }
             }
             else errors.Add("town " + town.Id + ": needs plots");
-            if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.WallOutM = wl.OutM; }
+            if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; }
             foreach (var d in t.Districts)
             {
-                var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), PlazaM = d.PlazaM, SquareM = d.SquareM, Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM, Arc = (int)d.Arc };
+                var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM };
                 if (d.Fields is { Length: 2 }) { district.FieldsMin = (int)d.Fields[0]; district.FieldsMax = (int)d.Fields[1]; }
                 else if (d.Fields != null) errors.Add("town " + town.Id + ": fields needs 2 numbers");
                 foreach (var p in d.Pieces)
                 {
                     var count = p.Count is { Length: 2 } ? p.Count : new float[] { 0, 0 };
-                    if (p.Count is not { Length: 2 }) errors.Add("town " + town.Id + ": count needs 2 numbers");
+                    if (p.Count is not { Length: 2 } && p.Object != "house") errors.Add("town " + town.Id + ": count needs 2 numbers");
                     district.Pieces.Add(new TownSite { ObjectId = p.Object, Place = Array.IndexOf(TownSite.PlaceNames, p.Place), Min = (int)count[0], Max = (int)count[1] });
                 }
                 town.Districts.Add(district);

@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float TerraceShare = 0.4f, TerraceFrom = 0.1f, TerraceTo = 0.2f, DoorSunkM = 0.3f, TerraceBackM = 1.5f;
+        public const float TerraceShare = 0.4f, TerraceFrom = 0.1f, TerraceTo = 0.2f, DoorSunkM = 0.3f, TerraceBackM = 1.5f, SeatBackM = 3f * TerraceBackM;
         public const float DoorFallM = 8 * StairRiseM;
         public const float PlotYardM = 2.5f, PlotPorchM = 1.2f, PlotGrowM = 0.25f, PlotEdgeM = 1f, PlotShareM = 1.2f, PlotJoinM = 5f, PlotCapSlackM = 0.2f, PadRimStepM = 2f, PadRoundM = 0.02f, DoorSetM = 2f + PlotPorchM;
 
@@ -20,7 +20,7 @@ namespace Stabby.World
         bool Terrace(PlotHost plan, in ObjectInstance o)
         {
             float r = footprint[o.Def] * o.Size;
-            if (plan.Boxed ? !StandClear(plan, o) : !OffTerraces(plan, o.X, o.Z, r)) return false;
+            if (!StandClear(plan, o)) return false;
             if (!Plotted(o.Def)) return true;
             if (SeatedLevel(plan, o)) return true;
             if (!SeatPlot(o, out var plot, out var fit, plan: plan)) return false;
@@ -69,7 +69,7 @@ namespace Stabby.World
             }
         }
 
-        bool SeatedLevel(in ObjectInstance o)
+        internal bool SeatedLevel(in ObjectInstance o)
         {
             SeatRange(detail, cm, seats[o.Def], o, out float lo, out float hi);
             return hi - lo <= Structures.SeatM && SlopeAt(o.X, o.Z) <= lib.Objects[o.Def].Placement.SlopeMax;
@@ -84,7 +84,7 @@ namespace Stabby.World
         static bool OffTerraces(PlotHost plan, float x, float z, float r)
         {
             foreach (var e in plan.Terraces)
-                if (e.PadGap(x, z, out _) - r < PadWallM) return false;
+                if (e.PadGap(x, z, out _) < Math.Max(r + PadWallM, e.T)) return false;
             foreach (var (ax, az, ar) in plan.Approaches)
                 if ((ax - x) * (ax - x) + (az - z) * (az - z) < (ar + r) * (ar + r)) return false;
             return true;
@@ -92,11 +92,29 @@ namespace Stabby.World
 
         FeatureEdit[] padBlockers, footBlockers;
 
+        FeatureEdit[] FootBlockers => footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link);
+
+        float FeetGap(float x, float z)
+        {
+            float best = float.MaxValue;
+            foreach (var f in FootBlockers) best = Math.Min(best, f.FootGap(x, z));
+            return best;
+        }
+
+        bool OnFoot(in FeatureEdit plot)
+        {
+            foreach (var f in FootBlockers)
+            {
+                f.FootBox(out float x0, out float z0, out float x1, out float z1);
+                if (plot.MinX < x1 + FootClearM && plot.MaxX > x0 - FootClearM && plot.MinZ < z1 + FootClearM && plot.MaxZ > z0 - FootClearM) return true;
+            }
+            return false;
+        }
+
         bool PlotStands(FeatureEdit plot)
         {
             if (plot.T < PadWallM) return false;
-            foreach (var f in footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link))
-                if (plot.MinX < f.MaxX + FootClearM && plot.MaxX > f.MinX - FootClearM && plot.MinZ < f.MaxZ + FootClearM && plot.MaxZ > f.MinZ - FootClearM) return false;
+            if (OnFoot(plot)) return false;
             foreach (var (v, r) in Keeps())
                 if (plot.PadGap(v.X, v.Z, out _) < plot.T + r) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
@@ -130,7 +148,7 @@ namespace Stabby.World
 
         (float x, float z)[] DoorPlaces(in FeatureEdit plot, ObjectInstance o, PlotHost plan = null)
         {
-            if (plan != null && plan.Boxed)
+            if (plan != null)
             {
                 var row = Row(plan, o);
                 var doors = new (float x, float z)[row.Length];
@@ -153,7 +171,7 @@ namespace Stabby.World
                 float lo = float.MaxValue, hi = float.MinValue;
                 for (int v = 0; v < lib.Objects[def].Variants; v++)
                 {
-                    float x = Structures.Door(lib.Objects[def].Parts[0].Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, v)).x;
+                    float x = WayIn(def, v).x;
                     if (x < lo) { lo = x; ends.left = v; }
                     if (x > hi) { hi = x; ends.right = v; }
                 }
@@ -163,11 +181,19 @@ namespace Stabby.World
             right = ends.right;
         }
 
+        (float x, float z) WayIn(int def, int variant)
+        {
+            var o = lib.Objects[def];
+            int at = Math.Max(0, o.Parts.FindIndex(p => p.Shape == ObjectPart.InnYard));
+            var part = o.Parts[at];
+            var door = Structures.Door(part.Shape, ObjectMeshes.Key(o.Id, at, variant));
+            return (part.ScaleX * door.x, part.OffsetZ + part.ScaleZ * door.z);
+        }
+
         void DoorSpot(in ObjectInstance o, out float x, out float z)
         {
-            var part = lib.Objects[o.Def].Parts[0];
-            var door = Structures.Door(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant));
-            Rotate(o, part.ScaleX * door.x * o.Size, 0, (part.OffsetZ + part.ScaleZ * door.z) * o.Size, out float dx, out _, out float dz);
+            var door = WayIn(o.Def, o.Variant);
+            Rotate(o, door.x * o.Size, 0, door.z * o.Size, out float dx, out _, out float dz);
             x = o.X + dx;
             z = o.Z + dz;
         }
@@ -195,7 +221,7 @@ namespace Stabby.World
             if (plan != null)
             {
                 float room = Math.Min(plan.LaneGap(x, z, out _, out _), plan.GateGap(x, z)) - Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM);
-                room = Math.Min(Math.Min(room, plan.SquareGap(x, z)) - FeatureEdit.PadSteepM - StairGoingM, ApproachRoom(plan, plot, o, x, z));
+                room = Math.Min(room - FeatureEdit.PadSteepM - StairGoingM, ApproachRoom(plan, plot, o, x, z));
                 var s = PadSide.Of(plot, NearestSide(plot, x, z));
                 for (int i = 1; i < DoorSteps && i * StairGoingM <= room; i++)
                     top = Math.Max(top, GroundAt(detail, cm, x + s.Ox * i * StairGoingM, z + s.Oz * i * StairGoingM) + i * StairRiseM);
@@ -386,7 +412,7 @@ namespace Stabby.World
             for (int k = 0; k <= 4; k++)
             {
                 float t = s.Lo + (s.Hi - s.Lo) * 0.25f * k, x = s.X(s.Reach + PadWallM, t), z = s.Z(s.Reach + PadWallM, t);
-                if (Math.Abs(GroundAt(detail, cm, x, z) - plot.Ay) > PadCapM - PlotCapSlackM || plan.InsideGap(x, z) < PlotEdgeM || plan.SquareGap(x, z) < 0f) return false;
+                if (Math.Abs(GroundAt(detail, cm, x, z) - plot.Ay) > PadCapM - PlotCapSlackM || plan.InsideGap(x, z) < PlotEdgeM) return false;
             }
             for (int k = 0; k < held.Length; k++)
             {
@@ -394,7 +420,7 @@ namespace Stabby.World
                 var m = plan.Members[k];
                 if (held[k].Group != held[i].Group)
                 {
-                    if ((plan.Boxed ? MemberGap(plan, plot, m) : plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size) < PlotEdgeM) return false;
+                    if (MemberGap(plan, plot, m) < PlotEdgeM) return false;
                     if (held[k].Seated && RectGap(plot, held[k].Plot, 2f * PlotEdgeM) < 2f * PlotEdgeM) return false;
                 }
                 else if (Facing(s, plot, held[k].Plot) && RectGap(held[i].Plot, held[k].Plot, 0f) <= 0f && RectGap(plot, held[k].Plot, 0f) <= 0f) return false;
@@ -410,7 +436,7 @@ namespace Stabby.World
 
         float MemberGap(PlotHost plan, in FeatureEdit plot, in ObjectInstance m)
         {
-            if (plan.Boxed && seats[m.Def] != null) return RectGap(plot, Stand(plan, m), Math.Max(plot.T, PlotJoinM));
+            if (seats[m.Def] != null) return RectGap(plot, Stand(plan, m), Math.Max(plot.T, PlotJoinM));
             if (!IsTownWall(m.Def)) return plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size;
             Rotate(m, 0.5f * Structures.WallSpan * m.Size, 0, 0, out float dx, out _, out float dz);
             float gap = float.MaxValue;

@@ -85,22 +85,6 @@ namespace Stabby.World
 
         public static int HouseKit(int variant, int slot) => HouseKits[variant][slot];
 
-        public static int ChooseHouse(int style, ulong hash, uint used, System.Collections.Generic.List<int> near)
-        {
-            uint all = (1u << StyledHouses) - 1;
-            if ((used & all) == all) used = 0;
-            int start = (int)(Rng.Mix(hash) % StyledHouses), pick = start, low = int.MaxValue;
-            for (int i = 0; i < 2 * StyledHouses && (i < StyledHouses || low >= 64); i++)
-            {
-                int k = (start + i) % StyledHouses, v = HouseVariant(style, k), cost = 0;
-                if (i < StyledHouses && (used >> k & 1) != 0) continue;
-                for (int j = 0; j < near.Count; j++)
-                    cost += near[j] == v ? 64 : j < 2 ? KitSlots - KitDistance(HouseKits[near[j]], HouseKits[v]) : 0;
-                if (cost < low) { low = cost; pick = k; }
-            }
-            return HouseVariant(style, pick);
-        }
-
         public static bool RoleInTier(int role, int tier) => tier <= 0 ? role == Granary || role == Shrine : tier == 1 ? role <= Workshop : role < Roles;
 
         public static int HouseVariant(int style, int k) => style * StyledHouses + (int)((uint)k % StyledHouses);

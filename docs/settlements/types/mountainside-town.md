@@ -57,7 +57,7 @@ Stacked bands of roofs and walls up a slope, a zigzag road and one straight stai
 
 ## Exists today / to build
 
-- Exists: `Orient` follows the contour above 3% grade; trails already switch to stair segments by grade; a natural terrace relief family in `Relief.cs` gives stepped hills that suit this type.
+- Exists: streets follow the contour (`TownStreets.cs`); trails already switch to stair segments by grade; a natural terrace relief family in `Relief.cs` gives stepped hills that suit this type.
 - To build: slope-class siting, terraces, in-town stairs, switchback streets. Today such ground is rejected outright (`reliefM` 30-36 and house `slopeMax` 0.1).
 
 ## Open questions

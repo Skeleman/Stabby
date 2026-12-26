@@ -46,6 +46,10 @@ namespace Stabby.World
                     if (q[k].Edge != q[i].Edge || q[k].Side != q[i].Side) { if (TownPlots.Overlap(q[k], q[i])) Add(faults, $"plots {k} (block {q[k].Quarter}.{q[k].Block}) and {i} (block {q[i].Quarter}.{q[i].Block}) overlap at {Text(q[i].X)}, {Text(q[i].Z)}"); }
                     else if (Math.Min(q[k].At + q[k].Frontage, q[i].At + q[i].Frontage) - Math.Max(q[k].At, q[i].At) > TownPlots.OverlapSlackM) Add(faults, $"plots {k} and {i} share frontage on edge {q[i].Edge}");
                 }
+            int bare = 0;
+            foreach (var u in q)
+                if (u.Building >= 0 && Array.IndexOf(plots.Kit.Houses, u.House) >= 0 && Array.Exists(plots.Kit.Houses, h => TownPlots.Fits(plots.Kit, u, h) && TownPlots.Blanks(u.Seen, h) < TownPlots.Blanks(u.Seen, u.House))) bare++;
+            if (bare > plots.Kinds) Add(faults, $"{bare} corner houses show a blank side wall where a look with windows fits, more than the {plots.Kinds} looks the town needs");
             var stood = new List<int>();
             for (int i = 0; i < q.Length; i++) if (q[i].Building >= 0) stood.Add(i);
             foreach (int i in stood)
@@ -59,7 +63,8 @@ namespace Stabby.World
                 int next = TownPlots.Beside(q, stood, i);
                 if (next >= 0 && plots.Buildings[q[next].Building].Def == o.Def && plots.Buildings[q[next].Building].Variant == o.Variant) Add(faults, $"the same house stands on plots {i} and {next}, side by side");
             }
-            if (plots.Buildings.Count < least || plots.Buildings.Count > most) Add(faults, $"{plots.Buildings.Count} buildings, outside {least} to {most}");
+            int homes = stood.FindAll(i => !q[i].House.Prop).Count;
+            if (homes < least || homes > most) Add(faults, $"{homes} buildings, outside {least} to {most}");
             return faults;
         }
 
@@ -108,7 +113,7 @@ namespace Stabby.World
             foreach (var m in plan.Members)
             {
                 if (!plan.Inside(m.X, m.Z, 0f)) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands outside the town outline");
-                if (!field.IsGoods(m.Def)) continue;
+                if (!field.IsGoods(m.Def) || plots.Buildings.Exists(o => o.X == m.X && o.Z == m.Z)) continue;
                 goods++;
                 if (plan.LaneGap(m.X, m.Z, out _, out _) < 0.5f * plan.LaneWidthM + field.Library.Towns[plan.Town].SetbackM) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands in the water street");
                 if (Array.Exists(plan.Grounds, g => g.HalfWidth == ObjectField.LinkHalfM && g.Kind == RoadSegment.Yard && g.Distance(m.X, m.Z) < g.HalfWidth)) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands on the way to the quay");

@@ -94,8 +94,8 @@ namespace Stabby.World
                     float x = g.X0 + i * GardenGridM, z = g.Z0 + j * GardenGridM, ox = x - plan.X, oz = z - plan.Z;
                     g.Height[j * across + i] = GroundAt(detail, cm, x, z);
                     float room = reach - (float)Math.Sqrt(ox * ox + oz * oz);
-                    if (plan.WallM > 0f) room = Math.Min(room, Math.Abs(plan.InsideGap(x, z)) - PlotEdgeM);
-                    room = Math.Min(room, Math.Min(Math.Min(plan.LaneGap(x, z, out _, out _), plan.GateGap(x, z)) - lane, plan.SquareGap(x, z)));
+                    if (plan.GateM > 0f) room = Math.Min(room, Math.Abs(plan.InsideGap(x, z)) - PlotEdgeM);
+                    room = Math.Min(room, Math.Min(plan.LaneGap(x, z, out _, out _), plan.GateGap(x, z)) - lane);
                     foreach (var (tx, tz, tr) in taken)
                     {
                         float ax = tx - x, az = tz - z, far = Math.Max(0f, room) + tr;
@@ -109,14 +109,6 @@ namespace Stabby.World
 
         void TownGardens(TownPlan plan)
         {
-            if (plan.Fields.Count > 0)
-            {
-                var kept = plan.Fields.ToArray();
-                for (int i = 0; i < kept.Length; i++)
-                    foreach (var plot in plan.Plots) kept[i].T = Math.Min(kept[i].T, RectGap(kept[i], plot, kept[i].T));
-                AddPlots(plan, Array.FindAll(kept, f => f.T >= PadWallM));
-            }
-            if (!GardenSlopes(plan)) return;
             var rng = new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "town-gardens").NextU64() ^ ((ulong)(plan.Landmark + 1) * 0x9E3779B97F4A7C15UL)));
             var g = GardenGroundOf(plan);
             int want = GardenBanks + GardenBanksTier * plan.Tier;
@@ -144,15 +136,16 @@ namespace Stabby.World
             }
         }
 
-        void AddPlots(TownPlan plan, FeatureEdit[] more)
+        static void AddPlots(TownPlan plan, FeatureEdit[] more)
         {
             int had = plan.Plots.Length;
             Array.Resize(ref plan.Plots, had + more.Length);
             Array.Resize(ref plan.PlotDistricts, had + more.Length);
+            Array.Resize(ref plan.PlotOrdinals, had + more.Length);
             for (int i = 0; i < more.Length; i++)
             {
                 plan.Plots[had + i] = more[i];
-                plan.PlotDistricts[had + i] = DistrictAt(plan, 0.5f * (more[i].Ax + more[i].Bx), 0.5f * (more[i].Az + more[i].Bz), TownSite.Lane);
+                plan.PlotDistricts[had + i] = -1;
             }
         }
 
@@ -237,7 +230,7 @@ namespace Stabby.World
                             float u = (hu + rim) * i / 3f, v = (hn + rim) * j / 2f, px = x + nz * u + nx * v, pz = z - nx * u + nz * v, y = g.HeightAt(px, pz);
                             lo = Math.Min(lo, y);
                             hi = Math.Max(hi, y);
-                            ok = g.RoomAt(px, pz) >= PlotEdgeM && plan.Inside(px, pz, GardenRoomM) && hi - lo <= 2f * (PadCapM - PlotCapSlackM);
+                            ok = g.RoomAt(px, pz) >= PlotEdgeM && hi - lo <= 2f * (PadCapM - PlotCapSlackM);
                         }
                     if (ok) spots.Add((far, x, z, nx, nz));
                 }
@@ -290,7 +283,7 @@ namespace Stabby.World
                 var o = new ObjectInstance { Def = d, X = x, Z = z, Size = size, Y = plot.Ay - lib.Objects[d].Placement.Sink * size };
                 Facing(across ? -nz : -dz, across ? nx : dx, out float qa, out float qb);
                 Yaw(qa, qb, false, ref o);
-                o.Variant = style + Structures.Styles * (int)(Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4)) % (ulong)per);
+                o.Variant = style + Structures.Styles * (int)(Rng.Mix(MemberDraw(plan) ^ (ulong)pieces.Count) % (ulong)per);
                 pieces.Add(o);
             }
             for (int k = 0; k < cols; k++) Piece((k - 0.5f * (cols - 1)) * len, hn, false);
