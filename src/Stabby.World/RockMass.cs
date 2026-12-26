@@ -240,7 +240,7 @@ namespace Stabby.World
             var rows = new List<(int x, short b, float w)>[n];
             float half = (f - 1) * 0.5f;
             Blocks = shared ?? new Blocks(grid.Seed, n * grid.CellMeters, fineCm, list);
-            var own = new float[Blocks.SlabCount];
+            var own = new float[Blocks.Count(false)];
             Workers.For(0, own.Length, k => own[k] = Blocks.Hard(k));
             joint = new float[n * n];
             slab = new int[n * n];
@@ -250,7 +250,7 @@ namespace Stabby.World
                 {
                     int i = y * n + x;
                     slab[i] = Blocks.Slab((x * f + half + 0.5f) * fineCm, (y * f + half + 0.5f) * fineCm);
-                    joint[i] = own[slab[i]];
+                    joint[i] = own[Blocks.Block(slab[i])];
                 }
             });
             var rg = Rng.Stream(grid.Seed, "rock-noise");

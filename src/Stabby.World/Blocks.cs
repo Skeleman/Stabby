@@ -15,11 +15,11 @@ namespace Stabby.World
     public sealed class Blocks
     {
         public const float SpacingM = 100f; public const float ParentScale = 4f, CoarsestCellM = 30f, WarpShare = 0.3f, WarpWave = 0.8f, PlaceWaveM = 1700f, TurnWaveM = 2600f;
-        public const float SlabM = 32f, SlabApartM = 22f, ZoneWaveM = 420f;
+        public const float SlabM = 32f, SlabApartM = 22f;
         public const float PresentLo = 0.4f, PresentHi = 0.95f, StretchMax = 2.1f, WeightLo = 0.6f, WeightHi = 1.8f;
         static readonly float[] KindPresent = { 0.55f, 0.9f, 0.8f, 1.15f, 1.2f, 1f };
         const int SlabLevel = 2;
-        readonly uint seed, slabs, zone, warpX, warpY, place, turnX, turnY;
+        readonly uint seed, slabs, warpX, warpY, place, turnX, turnY;
         readonly float mapM, fineCm;
         readonly int[] side = new int[3], owner;
         readonly float[][] px = new float[3][], py = new float[3][], ux = new float[3][], uy = new float[3][], stretch = new float[3][], weight = new float[3][];
@@ -28,8 +28,7 @@ namespace Stabby.World
         {
             var r = Rng.Stream(worldSeed, "rock-blocks");
             seed = r.NextU32(); warpX = r.NextU32(); warpY = r.NextU32(); place = r.NextU32(); turnX = r.NextU32(); turnY = r.NextU32();
-            var cracks = Rng.Stream(worldSeed, "rock-slabs");
-            slabs = cracks.NextU32(); zone = cracks.NextU32();
+            slabs = Rng.Stream(worldSeed, "rock-slabs").NextU32();
             mapM = mapMeters; fineCm = fineCellM;
             for (int level = 0; level < 3; level++) Sites(level, bodies);
             Thin();
@@ -127,12 +126,7 @@ namespace Stabby.World
 
         public int Count(bool parents) => side[parents ? 1 : 0] * side[parents ? 1 : 0];
 
-        public float Hard(int slab)
-        {
-            float own = Noise.Hash(slabs, slab, 11) * (2f / uint.MaxValue) - 1, group = Noise.Hash(seed, owner[slab], 11) * (2f / uint.MaxValue) - 1;
-            float broad = Noise.Fbm(zone, px[SlabLevel][slab] / ZoneWaveM, py[SlabLevel][slab] / ZoneWaveM, 3);
-            return Math.Max(-1f, Math.Min(1f, 0.35f * own + 0.3f * group + 1.2f * broad));
-        }
+        public float Hard(int block) => Noise.Hash(seed, block, 11) * (2f / uint.MaxValue) - 1;
 
         public float Draw(int block, int step, int use) => Noise.Hash(seed ^ (uint)use * 0x9E3779B1u, block, step) * (1f / uint.MaxValue);
     }
