@@ -369,6 +369,13 @@ public class TownTests
             }
         }
         Assert.True(sown > 0 && fields > 0 && strips > 1 && stepped > 0, $"hillside hamlets hold {sown} crops, {fields} fields, {strips} strips, {stepped} stepped");
+        var beach = Sandbox.Town(seed: 6, shoreM: 60f, sandM: 1.9f);
+        var shore = beach.Place.Field;
+        int bush = Objects.Objects.FindIndex(o => o.Id == "bush");
+        Assert.Contains(shore.TownPlans().SelectMany(p => p.Plots), q => q.Tilled && !shore.Rooted(bush, 0.5f * (q.Ax + q.Bx), 0.5f * (q.Az + q.Bz), shore.GroundAt(0.5f * (q.Ax + q.Bx), 0.5f * (q.Az + q.Bz))));
+        var errors = new List<string>();
+        WorldChecks.CheckTowns(beach.W, new EditGrid(beach.Place.Edits, beach.Span), shore, errors);
+        Assert.Empty(errors);
     }
 
     internal static (int fields, int strips, int stepped, int crops) Beds(ObjectField field)
