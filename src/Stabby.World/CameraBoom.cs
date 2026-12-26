@@ -318,6 +318,9 @@ namespace Stabby.World
 
         static float Length(Point p) => (float)Math.Sqrt(Point.Dot(p, p));
 
+        public static float Lift<TO>(TO o, float x, float y, float z, float lift, float by, float least) where TO : struct, IColumnTable
+            => Room(o, x, y + lift, z, out float roof) ? Math.Max(0f, Math.Min(lift, roof - RoofGap - y - Math.Max(0f, by) * least)) : lift;
+
         public static float Inside<TO>(TO o, float px, float py, float pz, float bx, float by, float bz, float b, float margin) where TO : struct, IColumnTable
         {
             bool home = Room(o, px, py, pz, out float roof);
@@ -360,7 +363,9 @@ namespace Stabby.World
             Span<float> tops = stackalloc float[2 * Walls.Rays];
             tops.Slice(0, Walls.Rays).Fill(float.NegativeInfinity);
             tops.Slice(Walls.Rays).Fill(float.PositiveInfinity);
-            var walls = new Walls { X = x, Z = z, Floor = floor.Best, Head = Math.Min(floor.Best + Walk.Height, y) };
+            var under = new Lowest { X = x, Z = z, Top = floor.Best, Best = floor.Best };
+            Obstacles.Near(o, x, z, ObjectRadius, ref under, default);
+            var walls = new Walls { X = x, Z = z, Floor = floor.Best, Head = Math.Min(under.Best + Walk.Height, y) };
             Obstacles.Near(o, x, z, WallReachM, ref walls, tops);
             int open = 0;
             for (int i = 0; i < Walls.Rays; i++)
@@ -381,6 +386,17 @@ namespace Stabby.World
             {
                 float dx = c.X - X, dz = c.Z - Z, reach = ObjectRadius + c.R;
                 if (c.Top <= Y && c.Top > Best && dx * dx + dz * dz < reach * reach) Best = c.Top;
+            }
+        }
+
+        struct Lowest : IColumnVisitor
+        {
+            public float X, Z, Top, Best;
+
+            public void Visit(in ObjectColumn c, Span<float> _)
+            {
+                float dx = c.X - X, dz = c.Z - Z, reach = ObjectRadius + c.R;
+                if (c.Top < Best && c.Top >= Top - Walk.StepUp && dx * dx + dz * dz < reach * reach) Best = c.Top;
             }
         }
 

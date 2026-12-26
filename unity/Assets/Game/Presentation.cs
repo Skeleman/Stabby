@@ -140,9 +140,10 @@ namespace Stabby.Game
                     cam.transform.SetPositionAndRotation(t.ValueRO.Position + new float3(0, PlayerControls.EyeHeight, 0), Quaternion.LookRotation(-back));
                     continue;
                 }
-                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.Lift, 0);
+                float lift = PlayerControls.EaseLift(hasGround ? PlayerControls.LiftUnder(cols, t.ValueRO.Position, back) : PlayerControls.Lift, UnityEngine.Time.unscaledDeltaTime);
+                var pivot = t.ValueRO.Position + new float3(0, lift, 0);
                 float boom = PlayerControls.EaseBoom(hasGround ? PlayerControls.BoomInside(cols, pivot, back, PlayerControls.BoomClear(ground, cols, pivot, back)) : PlayerControls.Boom, UnityEngine.Time.unscaledDeltaTime);
-                float3 eye = PlayerControls.EyeAt(pivot, back, boom);
+                float3 eye = PlayerControls.EyeAt(pivot, back, boom, lift);
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-back));
                 Shader.SetGlobalVector(TubeId, new float4(eye, boom));
                 Shader.SetGlobalVector(TubeWayId, new float4(-back, 1f / (CameraBoom.TubeRadius * CameraBoom.TubeRadius)));
@@ -193,6 +194,7 @@ namespace Stabby.Game
             var cam = Camera.main;
             var at = cam != null ? cam.transform.position : Vector3.zero;
             Debug.Log($"Hitch {ms:F0} ms at frame {frames - 10}, t {UnityEngine.Time.realtimeSinceStartup:F1} s, pos ({at.x:F0}, {at.y:F0}, {at.z:F0}), gc {gcs}, heap {System.GC.GetTotalMemory(false) >> 20} MB, terrain {GameStatus.TerrainMs:F1} ms {GameStatus.TerrainStage}");
+            GameWorkers.Hitch(frames - 10, ms);
         }
     }
 }
