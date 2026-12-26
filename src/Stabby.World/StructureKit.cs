@@ -17,7 +17,7 @@ namespace Stabby.World
         static readonly float[] UnitBox = MakeUnitBox();
         static readonly int[] UnitBoxIdx = MakeUnitBoxIdx();
 
-        static float[] Arrised(in StructurePiece p, List<StructurePiece> all, int tier, out int[] idx)
+        static float[] Arrised(in StructurePiece p, StructurePiece[] all, int tier, out int[] idx)
         {
             idx = null;
             if (tier >= Tiers - 1 || p.Coursed || p.R != 0 || p.Unit <= 0) return null;
@@ -102,14 +102,15 @@ namespace Stabby.World
 
         static float ArrisR(in StructurePiece p) => Math.Min((p.Arris > 0 ? p.Arris : ArrisM) * p.Unit, 0.45f * Math.Min(Math.Min(p.Sx, p.Sz), p.Sy));
 
-        static bool Flush(in StructurePiece q, List<StructurePiece> all, int tier, out bool nx, out bool px, out bool nz, out bool pz, out bool top)
+        static bool Flush(in StructurePiece q, StructurePiece[] all, int tier, out bool nx, out bool px, out bool nz, out bool pz, out bool top)
         {
             var f = new bool[6];
             float qx = 0.5f * q.Sx, qz = 0.5f * q.Sz, qreach = qx + qz + 0.5f * q.Sy * (Math.Abs(q.L) + Math.Abs(q.B));
             float[] qa = { q.C, 0, q.S, 0, 1, 0, -q.S, 0, q.C };
             var v = new float[3];
-            foreach (var o in all)
+            for (int at = 0; at < all.Length; at++)
             {
+                ref readonly var o = ref all[at];
                 if (o.Key == q.Key || tier < o.Lo || tier > o.Hi || !Stucco(o)) continue;
                 float r = ArrisR(o), ox = 0.5f * o.Sx, oy = 0.5f * o.Sy, oz = 0.5f * o.Sz, e = 2e-3f * o.Unit;
                 float reach = qreach + ox + oz + oy * (Math.Abs(o.L) + Math.Abs(o.B));
@@ -152,7 +153,7 @@ namespace Stabby.World
             return ((nx || px) && (nz || pz)) || (top && (nx || px || nz || pz));
         }
 
-        static bool Open(in StructurePiece p, List<StructurePiece> all, int tier, int fx, int fy, int fz, float r)
+        static bool Open(in StructurePiece p, StructurePiece[] all, int tier, int fx, int fy, int fz, float r)
         {
             float hx = 0.5f * p.Sx, hz = 0.5f * p.Sz, e = 0.6f * r;
             for (int sa = -1; sa <= 1; sa++)
@@ -169,8 +170,11 @@ namespace Stabby.World
                     }
                     float dy = ly - 0.5f * p.Sy, x = lx + p.L * dy, z = lz + p.B * dy;
                     float wx = p.X + p.C * x - p.S * z, wy = p.Y + ly, wz = p.Z + p.S * x + p.C * z;
-                    foreach (var o in all)
-                        if (o.Key != p.Key && tier >= o.Lo && tier <= o.Hi && Inside(o, wx, wy, wz)) return false;
+                    for (int at = 0; at < all.Length; at++)
+                    {
+                        ref readonly var o = ref all[at];
+                        if (o.Key != p.Key && tier >= o.Lo && tier <= o.Hi && Inside(in o, wx, wy, wz)) return false;
+                    }
                 }
             return true;
         }
