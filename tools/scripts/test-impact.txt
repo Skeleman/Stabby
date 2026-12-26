@@ -19,7 +19,7 @@ src/Stabby.World/MeshBake.cs -> Objects|Materials
 src/Stabby.World/ViewBake.cs -> Terrain|Materials|Water|RuntimeParityTests
 src/Stabby.World/Landforms.cs src/Stabby.World/Cenotes.cs src/Stabby.World/SeaStacks.cs src/Stabby.World/SlotCanyons.cs -> Objects|Terrain|Rock|Mesh|Discoveries
 src/Stabby.World/Dune*.cs src/Stabby.World/BiomeBorder.cs -> Terrain|Objects|Discoveries
-src/Stabby.World/HouseRows.cs src/Stabby.World/Buildings.cs src/Stabby.World/BuildingStyles.cs src/Stabby.World/AdobeHouse.cs -> Towns|Objects
+src/Stabby.World/HouseRows.cs src/Stabby.World/Buildings.cs src/Stabby.World/RowHouses.cs src/Stabby.World/BuildingStyles.cs src/Stabby.World/AdobeHouse.cs -> Towns|Objects
 src/Stabby.World/Towns.cs src/Stabby.World/TownGardens.cs src/Stabby.World/TownGrounds.cs src/Stabby.World/PadWorks.cs src/Stabby.World/EdgeWorks.cs src/Stabby.World/Terraces.cs src/Stabby.World/TownWorks.cs src/Stabby.World/StairWorks.cs src/Stabby.World/StairKit.cs src/Stabby.World/Works.cs src/Stabby.World/PadWorkKit.cs src/Stabby.World/EdgeChecks.cs src/Stabby.World/TownLandmark.cs src/Stabby.World/GradeSteps.cs src/Stabby.World/GradeStepKit.cs src/Stabby.World/Mills.cs src/Stabby.World/Lanterns.cs -> Towns|Objects|Roads
 src/Stabby.World/TownStreet*.cs src/Stabby.World/TownWater*.cs -> Towns
 src/Stabby.World/Peoples.cs src/Stabby.World/Households.cs content/peoples.json content/schemas/peoples.schema.json -> Towns|Content
