@@ -369,6 +369,13 @@ public class TownTests
             }
         }
         Assert.True(sown > 0 && fields > 0 && strips > 1 && stepped > 0, $"hillside hamlets hold {sown} crops, {fields} fields, {strips} strips, {stepped} stepped");
+        var beach = Sandbox.Town(seed: 6, shoreM: 60f, sandM: 1.9f);
+        var shore = beach.Place.Field;
+        int bush = Objects.Objects.FindIndex(o => o.Id == "bush");
+        Assert.Contains(shore.TownPlans().SelectMany(p => p.Plots), q => q.Tilled && !shore.Rooted(bush, 0.5f * (q.Ax + q.Bx), 0.5f * (q.Az + q.Bz), shore.GroundAt(0.5f * (q.Ax + q.Bx), 0.5f * (q.Az + q.Bz))));
+        var errors = new List<string>();
+        WorldChecks.CheckTowns(beach.W, new EditGrid(beach.Place.Edits, beach.Span), shore, errors);
+        Assert.Empty(errors);
     }
 
     internal static (int fields, int strips, int stepped, int crops) Beds(ObjectField field)
@@ -485,23 +492,26 @@ public class TownTests
             if (p.Plot[c] != TownStreetPlan.NoPlot) plots++;
             if (p.Plot[c] == TownStreetPlan.WalledPlot) walled++;
         }
-        float steep = 0f;
+        float steep = 0f, stepped = 0f, mains = 0f;
         int flips = 0;
         for (int s = 0; s < p.Streets; s++)
         {
             int changes = 0;
+            bool main = p.Role[s] == StreetClass.Spine || p.Role[s] == StreetClass.Main;
             for (int i = p.StreetStart[s]; i + 1 < p.StreetStart[s + 1]; i++)
             {
                 bool rough = p.SegClass[i] == StreetClass.Lane || p.SegClass[i] == StreetClass.Stair;
                 if (rough) steep += p.SegmentM(i);
+                if (main) mains += p.SegmentM(i);
+                if (main && rough) stepped += p.SegmentM(i);
                 if (i > p.StreetStart[s] && rough != (p.SegClass[i - 1] == StreetClass.Lane || p.SegClass[i - 1] == StreetClass.Stair)) changes++;
             }
-            if (p.Role[s] == StreetClass.Spine || p.Role[s] == StreetClass.Main) flips = Math.Max(flips, changes);
+            if (main) flips = Math.Max(flips, changes);
         }
-        string terrain = $"cliff {cliffM}: built {p.BuiltM2} of reached {p.ReachedM2} m2, {plots} plot cells and {off} cliff or water cells in the town, {cliffs} cliff cells, {walled} walled plot cells, {steep:0} m of lane or stair, {flips} changes between road and lane or stair on one main street";
+        string terrain = $"cliff {cliffM}: built {p.BuiltM2} of reached {p.ReachedM2} m2, {plots} plot cells and {off} cliff or water cells in the town, {cliffs} cliff cells, {walled} walled plot cells, {steep:0} m of lane or stair, {stepped:0} of {mains:0} m of main street, {flips} changes between road and lane or stair on one main street";
         Assert.True(off == 0 && p.BuiltM2 > 0f && p.BuiltM2 <= p.ReachedM2 && plots * p.CellM * p.CellM == p.BuiltM2, terrain);
         bool hillside = Math.Tan(degrees * Math.PI / 180) > ObjectField.RoadGrade;
-        Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : cliffs == 0 && (hillside || steep == 0f), terrain);
+        Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : cliffs == 0 && stepped == 0f && (hillside || steep == 0f), terrain);
         var open = new List<float>();
         float far = 0f;
         double[] ha = new double[2], run = new double[2];

@@ -12,7 +12,7 @@ namespace Stabby.Game
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     public partial class PlayerLightSystem : SystemBase
     {
-        const float RangeM = 25f, Intensity = 6f, HeightM = 1.4f;
+        const float RangeM = 25f, Intensity = 6f;
         static readonly float3 Warm = new float3(1f, 0.82f, 0.6f);
 
         Task<LightKind> kind;
@@ -47,7 +47,8 @@ namespace Stabby.Game
             foreach (var (t, owner) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<GhostOwner>>().WithAll<Player>())
             {
                 if (owner.ValueRO.NetworkId != me.Value) continue;
-                at = t.ValueRO.Position + new float3(0, HeightM, 0);
+                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.LiftNow, 0);
+                at = PlayerControls.EyeAt(pivot, PlayerControls.Back, PlayerControls.FirstPerson ? 0f : PlayerControls.BoomNow, PlayerControls.LiftNow);
                 found = true;
                 break;
             }
@@ -55,7 +56,9 @@ namespace Stabby.Game
             if (emitter == Entity.Null || !EntityManager.Exists(emitter))
             {
                 emitter = EntityManager.CreateEntity();
-                EntityManager.AddComponentData(emitter, LightEmitter.Of(kind.Result, at, Warm, RangeM, Intensity));
+                var lamp = LightEmitter.Of(kind.Result, at, Warm, RangeM, Intensity);
+                lamp.Coreless = true;
+                EntityManager.AddComponentData(emitter, lamp);
             }
             else
             {

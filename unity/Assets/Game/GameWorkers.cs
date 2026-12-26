@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading;
@@ -20,7 +21,10 @@ namespace Stabby.Game
         static ThreadPriority priority;
         static float longestMs, spentMs, readyAt, reportedAt;
         static int jobs = math.max(1, System.Environment.ProcessorCount - 1), poolBusy, cuts, reports, frames, slow, timed, untimed, noGpu;
-        static readonly FrameTiming[] timing = new FrameTiming[1];
+        const int LateFrames = 10;
+        static readonly FrameTiming[] timing = new FrameTiming[1], late = new FrameTiming[LateFrames];
+        static readonly Queue<(int frame, float ms, int until)> hitches = new Queue<(int, float, int)>();
+        static ulong timedTo;
         static float3 splitSum, splitWorst;
         static float presentMs;
 
@@ -91,6 +95,7 @@ namespace Stabby.Game
         static void Split()
         {
             FrameTimingManager.CaptureFrameTimings();
+            if (hitches.Count > 0) HitchSplit();
             if (FrameTimingManager.GetLatestTimings(1, timing) == 0) { untimed++; return; }
             var t = timing[0];
             var split = (float3)new double3(t.cpuMainThreadFrameTime, t.cpuRenderThreadFrameTime, t.gpuFrameTime);
@@ -99,6 +104,26 @@ namespace Stabby.Game
             presentMs += (float)t.cpuMainThreadPresentWaitTime;
             timed++;
             if (split.z <= 0f) noGpu++;
+        }
+
+        [Conditional("UNITY_EDITOR"), Conditional("DEVELOPMENT_BUILD")]
+        public static void Hitch(int frame, float ms) => hitches.Enqueue((frame, ms, Time.frameCount + LateFrames));
+
+        static void HitchSplit()
+        {
+            var (frame, ms, until) = hitches.Peek();
+            for (int i = (int)FrameTimingManager.GetLatestTimings(LateFrames, late) - 1; i >= 0; i--)
+            {
+                var t = late[i];
+                if (t.frameStartTimestamp <= timedTo || math.abs(t.cpuFrameTime - ms) > 0.1f * ms) continue;
+                timedTo = t.frameStartTimestamp;
+                hitches.Dequeue();
+                Debug.Log($"Hitch split at frame {frame}, {t.cpuFrameTime:F0} ms: main thread {t.cpuMainThreadFrameTime:F1} ms, waited {t.cpuMainThreadPresentWaitTime:F1} ms for present, render thread {t.cpuRenderThreadFrameTime:F1} ms, GPU {(t.gpuFrameTime > 0 ? $"{t.gpuFrameTime:F1} ms" : "not timed")}");
+                return;
+            }
+            if (Time.frameCount < until) return;
+            hitches.Dequeue();
+            Debug.Log($"Hitch split at frame {frame}: no timing of {ms:F0} ms came in {LateFrames} frames");
         }
 
         static void Report(string when, float least = 0)

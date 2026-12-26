@@ -9,7 +9,7 @@ namespace Stabby.World
 
         public static bool Lit(in FeatureEdit e) => e.CaveCarve || e.VaultCarve;
 
-        public static float Fall(in FeatureEdit e) => SkyFall * (e.VaultCarve ? e.R + e.H / Features.CaveHollow : e.R);
+        public static float Fall(in FeatureEdit e) => SkyFall * (e.VaultCarve ? e.H / Features.CaveHollow : e.R);
 
         public static float[] Distances(FeatureEdit[] edits, CaveGraph[] caves, ObjectLibrary lib, ObjectInstance[] found)
         {
