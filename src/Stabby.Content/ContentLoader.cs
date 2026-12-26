@@ -619,21 +619,25 @@ namespace Stabby.Content
             foreach (var g in e.Objects("ground"))
             {
                 var list = new GroundList { Biome = g.String("biome", "") };
-                foreach (var l in g.Objects("layers"))
-                {
-                    list.Layers.Add(new GroundLayer
-                    {
-                        Material = l.String("material", ""),
-                        Slope = l.Floats("slope", null), AboveWaterM = l.Floats("aboveWaterM", null),
-                        Forest = l.Floats("forest", null), AltitudeM = l.Floats("altitudeM", null), Rest = l.Floats("rest", null),
-                    });
-                    l.End();
-                }
+                foreach (var l in g.Objects("layers")) list.Layers.Add(Layer(l));
                 d.Ground.Add(list);
                 g.End();
             }
+            foreach (var l in e.Objects("bed")) d.Bed.Add(Layer(l));
             e.End();
             return d;
+
+            static GroundLayer Layer(Json l)
+            {
+                var layer = new GroundLayer
+                {
+                    Material = l.String("material", ""),
+                    Slope = l.Floats("slope", null), AboveWaterM = l.Floats("aboveWaterM", null),
+                    Forest = l.Floats("forest", null), AltitudeM = l.Floats("altitudeM", null), Rest = l.Floats("rest", null),
+                };
+                l.End();
+                return layer;
+            }
         }
 
         public static ObjectLibrary ParseObjects(string json, IReadOnlyList<string> biomeIds, string source, MaterialLibrary materials)

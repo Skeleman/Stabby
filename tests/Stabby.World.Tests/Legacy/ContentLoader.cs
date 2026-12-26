@@ -239,6 +239,7 @@ public static class ContentLoader
         public StuccosEntry? Stucco { get; set; }
         public List<ToneEntry> Tones { get; set; } = new();
         public List<GroundEntry> Ground { get; set; } = new();
+        public List<GroundLayerEntry> Bed { get; set; } = new();
     }
 
     sealed class StuccosEntry
@@ -562,11 +563,13 @@ public static class ContentLoader
         foreach (var g in e.Ground)
         {
             var list = new GroundList { Biome = g.Biome };
-            foreach (var l in g.Layers)
-                list.Layers.Add(new GroundLayer { Material = l.Material, Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM, Rest = l.Rest });
+            foreach (var l in g.Layers) list.Layers.Add(Layer(l));
             d.Ground.Add(list);
         }
+        foreach (var l in e.Bed) d.Bed.Add(Layer(l));
         return d;
+
+        static GroundLayer Layer(GroundLayerEntry l) => new() { Material = l.Material, Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM, Rest = l.Rest };
     }
 
     public const int ObjectSchemaVersion = 7;

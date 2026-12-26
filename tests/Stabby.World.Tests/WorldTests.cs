@@ -301,6 +301,13 @@ public class WorldTests
         for (int i = 0; i < ground.Length; i++) if (!w.Sea[i] && WaterQuery.Wash(w, i % n, i / n, w.Height[i]) > 0.5f) ground[i] = (byte)turf;
         WorldChecks.CheckShoreGround(w, SparseBytes.Of(ground, n, w.Config.CellMeters), e);
         Assert.Single(e);
+        e.Clear();
+        WorldChecks.CheckBedGround(w, w.Ground, e);
+        Assert.Empty(e);
+        var level = WaterQuery.LevelGrid(w);
+        for (int i = 0; i < ground.Length; i++) if (level[i] > 0) ground[i] = (byte)turf;
+        WorldChecks.CheckBedGround(w, SparseBytes.Of(ground, n, w.Config.CellMeters), e);
+        Assert.Single(e);
     }
 
     static void PlantsKeepOffWashedShoresAndGrowOnSilt(float grade, bool grows)
