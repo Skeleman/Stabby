@@ -124,6 +124,14 @@ sealed class Sandbox
         return box;
     }
 
+    public static Sandbox Crossing(ulong seed = 1)
+    {
+        const float mid = RidgeSpanM * 0.5f, fall = 0.02f, bank = 0.04f, side = 450f, rain = 1.2e4f;
+        var box = Ground((x, z) => BaseM * 0.25f + z * fall + MathF.Abs(x - mid) * bank, "temperate-forest", (_, z) => z < CellMeters, rain, RidgeSpanM, seed: seed);
+        foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / CellMeters, Y = mid / CellMeters });
+        return box;
+    }
+
     public const float RidgeSpanM = 1800f, BasinSpanM = 720f, MoundSpanM = 1440f, VentSpanM = 2880f;
 
     public static Sandbox Basin(ulong seed = 1, string biome = "temperate-forest")

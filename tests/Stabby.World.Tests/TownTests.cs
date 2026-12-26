@@ -499,7 +499,7 @@ public class TownTests
         for (int k = 0; k < built.LaneClass.Length; k++)
         {
             bool steps = field.LaneStepped(built, 4 * k, 0, 1, out float climb), may = TownStreets.MayStep(built.LaneClass[k]);
-            if (!may && climb > ObjectField.LaneGrade + 0.02f && climb < ObjectField.RoadGrade) ramp = k;
+            if (!may && climb > ObjectField.StepGrade + 0.02f && climb < ObjectField.RoadGrade && Swapped(k, StreetClass.Cross) != "no fault") ramp = k;
             if (steps && climb < ObjectField.RoadGrade - 0.02f) stair = k;
         }
         string Swapped(int k, StreetClass to)
