@@ -9,7 +9,7 @@ src/Stabby.World/RockSlabs.cs src/Stabby.World/SurfaceNets.cs src/Stabby.World/N
 src/Stabby.World/Chunks.cs src/Stabby.World/ChunkCodes.cs src/Stabby.World/ChunkZip.cs src/Stabby.World/WorldFile.cs -> Mesh|Objects|Discoveries
 src/Stabby.World/WaterBlock.cs src/Stabby.World/WaterSwell.cs src/Stabby.World/WaterQuery.cs src/Stabby.World/WaterTint.cs -> Water|Mesh|OutputPinTests
 src/Stabby.World/Creature*.cs content/creatures.json content/schemas/creatures.schema.json -> Creatures
-src/Stabby.World/Object*.cs src/Stabby.World/Objects.cs src/Stabby.World/Structure*.cs content/objects.json content/schemas/objects.schema.json -> Objects|Towns|Discoveries|Creatures|Caves
+src/Stabby.World/Object*.cs src/Stabby.World/Objects.cs src/Stabby.World/ColumnParts.cs src/Stabby.World/Structure*.cs content/objects.json content/schemas/objects.schema.json -> Objects|Towns|Discoveries|Creatures|Caves
 src/Stabby.World/Weathering.cs -> Objects|Towns
 src/Stabby.World/Detail.cs src/Stabby.World/FoliageDefs.cs -> Objects|Creatures|Mesh
 src/Stabby.World/Workers.cs -> WorkersTests|OutputPinTests

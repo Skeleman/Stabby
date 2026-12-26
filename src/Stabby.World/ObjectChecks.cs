@@ -1641,7 +1641,7 @@ namespace Stabby.World
         public static void FloodBox(List<ObjectColumn> cols, out int x0, out int x1, out int z0, out int z1)
         {
             float lx = float.MaxValue, hx = float.MinValue, lz = float.MaxValue, hz = float.MinValue;
-            foreach (var c in cols) { lx = Math.Min(lx, c.X - c.R); hx = Math.Max(hx, c.X + c.R); lz = Math.Min(lz, c.Z - c.R); hz = Math.Max(hz, c.Z + c.R); }
+            foreach (var c in cols) { float r = c.Reach; lx = Math.Min(lx, c.X - r); hx = Math.Max(hx, c.X + r); lz = Math.Min(lz, c.Z - r); hz = Math.Max(hz, c.Z + r); }
             x0 = (int)Math.Floor((lx - FloodMarginM) * FloodPerM); x1 = (int)Math.Ceiling((hx + FloodMarginM) * FloodPerM);
             z0 = (int)Math.Floor((lz - FloodMarginM) * FloodPerM); z1 = (int)Math.Ceiling((hz + FloodMarginM) * FloodPerM);
         }

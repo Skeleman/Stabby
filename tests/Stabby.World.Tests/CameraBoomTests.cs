@@ -47,6 +47,14 @@ public class CameraBoomTests(ITestOutputHelper output)
     {
         float b = Clear(new OneRock(), default, 50, 14, 40, 0, 0, 1);
         Assert.InRange(b, 10f, 13.1f);
+        var wall = new ObjectColumn { X = 52, Z = 47, R = ObjectColumn.Box(4, 0.3f, 0.8660254f, 0.5f), Bottom = 10, Top = 20 };
+        float face = 7f - 2f * 0.57735f - 0.3f / 0.8660254f;
+        Assert.InRange(Clear(ColumnRegions.Whole(new List<ObjectColumn> { wall }), default, 50, 14, 40, 0, 0, 1), face - 1.2f, face);
+        wall.Sides(out float hx, out float hz, out float c, out float s);
+        Assert.True(ObjectColumn.Ahead(5, 0, hx, hz, c, s, out float near));
+        Assert.Equal(5 - 0.6f, near, 2);
+        Assert.False(ObjectColumn.Ahead(-5, 0, hx, hz, c, s, out _));
+        Assert.False(ObjectColumn.Ahead(5, 3, hx, hz, c, s, out _));
         EyeStaysInTheRoom();
         EyeStaysUnderEveryRoof();
         SmallThingsLeaveTheBoomAlone();

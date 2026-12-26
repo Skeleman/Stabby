@@ -219,6 +219,14 @@ namespace Stabby.Game.Editor
                     return;
                 }
                 if (Native(t)) { NativeRow(v, t, path); return; }
+                if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(List<>) && t.GetField("_items", Own)?.GetValue(v) is Array held)
+                {
+                    var e = held.GetType().GetElementType();
+                    if (!seen.Add(held)) return;
+                    rows.Add(("managed", path + "._items", held.LongLength * SizeOf(e)));
+                    if (Holds(e)) foreach (var item in (System.Collections.IList)v) Add(item, path + "._items[]");
+                    return;
+                }
                 if (v is UnityEngine.Object && !(v is MonoBehaviour) || v is Delegate || v is Type || v is MemberInfo) return;
                 if (!t.IsValueType && !Walked(t)) return;
                 foreach (var f in FieldsOf(t)) Add(Read(f, v), $"{path}.{Clean(f.Name)}");
@@ -241,7 +249,7 @@ namespace Stabby.Game.Editor
                 {
                     var data = t.GetField("m_data", Own);
                     long at = PointerIn(data?.FieldType.GetField("m_Ptr", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic), data?.GetValue(v));
-                    if (at == 0 || !pointers.Add(at)) return;
+                    if (at == 0 || *(long*)(at - 32) is var mark && mark != at && mark != ~at || !pointers.Add(at)) return;
                     long whole = *(int*)(at - 24), named = 0;
                     foreach (var f in args[0].GetFields(Own))
                     {
