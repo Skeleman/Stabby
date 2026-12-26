@@ -121,7 +121,7 @@ sealed class Sandbox
         {
             float px = MathF.Min(x, RidgeSpanM - x) - pond, pz = z - (mid - off), d = (px * px + pz * pz) / (radius * radius);
             return BaseM + rise * (1f - Grid.Smoothstep(top, foot, MathF.Abs(x - mid))) - depth * MathF.Max(0f, 1f - d);
-        }, "temperate-forest", (x, z) => z < CellMeters && MathF.Min(x, RidgeSpanM - x) < CellMeters, spanM: RidgeSpanM, cellMeters: cellMeters, seed: seed, caves: caves);
+        }, "temperate-forest", (x, z) => z < Math.Max(CellMeters, cellMeters) && MathF.Min(x, RidgeSpanM - x) < Math.Max(CellMeters, cellMeters), spanM: RidgeSpanM, cellMeters: cellMeters, seed: seed, caves: caves);
         foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / cellMeters, Y = mid / cellMeters });
         return box;
     }
@@ -197,7 +197,7 @@ sealed class Sandbox
     public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, bool terrainOnly = true, float cellMeters = CellMeters)
     {
         float mid = spanM * 0.5f;
-        return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < CellMeters, rainMm, spanM, cellMeters, seed, terrainOnly: terrainOnly);
+        return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < Math.Max(CellMeters, cellMeters), rainMm, spanM, cellMeters, seed, terrainOnly: terrainOnly);
     }
 
     public const float CliffX = 60f, FootM = 20f, PlateauM = 220f;

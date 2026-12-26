@@ -21,10 +21,14 @@ public class SandboxTests
         var pond = Sandbox.Pond();
         Assert.True(pond.W.Water.Lake(pond.Size / 2 * pond.Size + pond.Size / 2) >= 0, "pond holds a lake");
 
-        var river = Sandbox.River();
-        int rivers = 0;
-        for (int i = 0; i < river.W.Sea.Length; i++) if (!river.W.Sea[i] && river.W.Water.River(i)) rivers++;
-        Assert.True(rivers > 0, "river preset has no river cells");
+        foreach (float cell in new[] { Sandbox.CellMeters, WorldConfig.ReferenceMeters })
+        {
+            var river = Sandbox.River(5e4f, cellMeters: cell);
+            Assert.True(river.W.Sea.Dense().Take(river.Size).All(s => s), $"river preset at {cell} m has no sea along its lowest edge");
+            Assert.NotEmpty(river.W.Water.Rivers);
+            Assert.All(river.W.Water.Rivers, r => Assert.NotEqual(r.Id, r.Downstream));
+        }
+        Assert.Throws<ArgumentException>(() => Sandbox.Ground((x, z) => Sandbox.BaseM + z * 0.02f, null, (_, _) => false, terrainOnly: true));
         Assert.Single(Sandbox.Town().Place.Field.Towns);
     }
 }

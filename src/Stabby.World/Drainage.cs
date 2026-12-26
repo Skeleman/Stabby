@@ -42,6 +42,7 @@ namespace Stabby.World
                     if (!sea[ny * n + nx]) { heap.Push(filled[i], i); break; }
                 }
             }
+            if (heap.Count == 0 && Array.IndexOf(sea, false) >= 0) throw new ArgumentException("land without any sea cell has nowhere to drain");
             Span<int> off = stackalloc int[8];
             for (int k = 0; k < 8; k++) off[k] = Grid.DY[k] * n + Grid.DX[k];
             while (heap.Count > 0)
