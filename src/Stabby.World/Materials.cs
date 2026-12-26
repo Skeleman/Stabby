@@ -125,6 +125,7 @@ namespace Stabby.World
         public StuccoDef[] Stucco = new StuccoDef[StuccoKinds.Length];
         public List<BiomeTone> Tones = new List<BiomeTone>();
         public List<GroundList> Ground = new List<GroundList>();
+        public List<GroundLayer> Bed = new List<GroundLayer>();
         public string ShoreMaterial, ShoreGravel, NeedleLitter, LeafLitter;
         public string FreshLava, OldLava, AshGround, ScoriaGround;
         public float[] EruptedSlope = { 0.1f, 0.5f };
@@ -329,9 +330,14 @@ namespace Stabby.World
                 var list = lib.Surface.GroundOf(w.BiomeIds[b]);
                 if (list == null) continue;
                 rules[b] = list.Layers.ToArray();
-                ids[b] = new byte[rules[b].Length];
-                for (int l = 0; l < rules[b].Length; l++) ids[b][l] = (byte)table.IndexOf(lib.Find(rules[b][l].Material));
+                ids[b] = Ids(rules[b]);
             }
+            var bed = lib.Surface.Bed.ToArray();
+            var bedIds = Ids(bed);
+            var shape = TerrainDetail.WaterShape(w);
+
+            byte[] Ids(GroundLayer[] rs) => Array.ConvertAll(rs, l => (byte)table.IndexOf(lib.Find(l.Material)));
+
             var forest = ForestWeights(w, w.Objects, w.Biomes);
             var level = WaterQuery.LevelGrid(w);
             var beach = WaterQuery.BeachGrid(w);
@@ -349,16 +355,19 @@ namespace Stabby.World
                 {
                     int i = y * n + x, zone = BiomeBorder.CellZone(w, i), b = zone / Biomes.MaxVariants;
                     if (w.Sea[i]) { g[i] = coat[Sand]; continue; }
-                    if (zone < 0) { g[i] = coat[Soil]; continue; }
+                    float above = (level[i] > 0 ? NearField.Sample(shape, x * cm, y * cm) : w.Height[i]) - level[i];
+                    bool under = level[i] > 0 && above < 0;
+                    if (zone < 0) { g[i] = coat[Soil]; Layers(i, x, above, bed, bedIds); continue; }
                     int k = kind[zone];
                     g[i] = coat[k];
                     float lj = 0.7f * Noise.Gradient(salt ^ 0x27d4eb2fu, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x165667b1u, x * 1.1f, y * 1.1f);
                     float fr = forest[i * 4] / 255f, fn = forest[i * 4 + 1] / 255f, cue = Saturate((fr + fn) / 0.75f);
                     if ((k == Grass || k == Soil) && needle >= 0 && leaf >= 0 && cue * cue * (3 - 2 * cue) + 0.3f * lj > s.LitterCue) g[i] = (byte)(fn >= fr ? needle : leaf);
-                    if (rules[b] != null) Layers(i, x, b);
+                    if (under) Layers(i, x, above, bed, bedIds);
+                    else if (rules[b] != null) Layers(i, x, above, rules[b], ids[b]);
                     if (gravel >= 0 && WaterQuery.Wash(w, x, y, w.Height[i] + ShoreJitterM * lj) > 0.5f) g[i] = (byte)gravel;
                     if (lava >= 0) Erupted(i, x, cue, lj);
-                    if (shore >= 0 && w.Height[i] - level[i] + ShoreJitterM * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
+                    if (shore >= 0 && above + ShoreJitterM * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
                 }
 
                 float Slope(int x)
@@ -381,14 +390,13 @@ namespace Stabby.World
                     g[i] = (byte)(holds ? loose : fresh ? lava : oldLava);
                 }
 
-                void Layers(int i, int x, int b)
+                void Layers(int i, int x, float above, GroundLayer[] rs, byte[] to)
                 {
                     q[0] = Slope(x);
-                    q[1] = w.Height[i] - level[i];
+                    q[1] = above;
                     q[2] = (forest[i * 4] + forest[i * 4 + 1]) / 255f;
                     q[3] = w.Height[i];
                     float grade = w.Rest == null ? 0 : w.Rest[i] / 255f;
-                    var rs = rules[b];
                     for (int l = 0; l < rs.Length; l++)
                     {
                         var ramps = rs[l].Ramps;
@@ -398,7 +406,7 @@ namespace Stabby.World
                         var rest = rs[l].Rest;
                         if (rest != null) v *= Saturate((0.5f * (rest[1] - rest[0]) + RestEdge - Math.Abs(grade - 0.5f * (rest[0] + rest[1]))) * (0.5f / RestEdge));
                         float jit = 0.7f * Noise.Gradient(salt + (uint)l * 0x9E3779B9u, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x5bd1e995u + (uint)l, x * 1.1f, y * 1.1f);
-                        if (v + 0.3f * jit > 0.5f) g[i] = ids[b][l];
+                        if (v + 0.3f * jit > 0.5f) g[i] = to[l];
                     }
                 }
             });
@@ -941,14 +949,21 @@ namespace Stabby.World
                 {
                     if (string.IsNullOrEmpty(g.Biome) || !biomes.Add(g.Biome)) errors.Add($"surface.ground: biome '{g.Biome}' missing or repeated");
                     if (g.Layers.Count < 1) errors.Add($"surface.ground {g.Biome}: no layers");
-                    foreach (var l in g.Layers)
+                    Layers("surface.ground " + g.Biome, g.Layers);
+                }
+                if (d.Bed.Count < 1) errors.Add("surface.bed: no layers");
+                Layers("surface.bed", d.Bed);
+
+                void Layers(string where, List<GroundLayer> layers)
+                {
+                    foreach (var l in layers)
                     {
-                        if (!names.Contains(l.Material ?? "")) errors.Add($"surface.ground {g.Biome}: unknown material '{l.Material}'");
-                        else if (lib.Find(l.Material).Ground == null) errors.Add($"surface.ground {g.Biome}: material '{l.Material}' has no ground profile");
+                        if (!names.Contains(l.Material ?? "")) errors.Add($"{where}: unknown material '{l.Material}'");
+                        else if (lib.Find(l.Material).Ground == null) errors.Add($"{where}: material '{l.Material}' has no ground profile");
                         var ramps = l.Ramps;
                         for (int k = 0; k < ramps.Length; k++)
-                            if (ramps[k] != null && (ramps[k].Length != 2 || !(ramps[k][0] != ramps[k][1]))) errors.Add($"surface.ground {g.Biome} {l.Material}: {GroundLayer.RampNames[k]} needs two different values");
-                        if (l.Rest != null && (l.Rest.Length != 2 || !(l.Rest[0] >= 0 && l.Rest[0] < l.Rest[1] && l.Rest[1] <= 1))) errors.Add($"surface.ground {g.Biome} {l.Material}: rest needs a grade band lo < hi in 0..1");
+                            if (ramps[k] != null && (ramps[k].Length != 2 || !(ramps[k][0] != ramps[k][1]))) errors.Add($"{where} {l.Material}: {GroundLayer.RampNames[k]} needs two different values");
+                        if (l.Rest != null && (l.Rest.Length != 2 || !(l.Rest[0] >= 0 && l.Rest[0] < l.Rest[1] && l.Rest[1] <= 1))) errors.Add($"{where} {l.Material}: rest needs a grade band lo < hi in 0..1");
                     }
                 }
                 Len(errors, "surface.strataWobbleWavelengthM", d.StrataWobbleWavelengthM);
