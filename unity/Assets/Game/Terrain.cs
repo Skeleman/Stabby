@@ -982,8 +982,9 @@ namespace Stabby.Game
         {
             code = 0;
             off = 0;
-            if (roads.Length == 0 || up < StairUp) return 0;
-            float road = 0, stair = 0, near = float.MaxValue, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
+            if (roads.Length == 0) return 0;
+            float2 course = 0;
+            float road = 0, stair = 0, near = float.MaxValue, best = float.MaxValue, widest = 0, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
             for (int q = 0; q < roads.Length; q++)
             {
                 var s = roads[q];
@@ -996,13 +997,22 @@ namespace Stabby.Game
                 }
                 if (st) stair = math.max(stair, w);
                 else road = math.max(road, w);
+                float2 a = new float2(s.X0, s.Z0), ab = new float2(s.X1, s.Z1) - a, v = p.xz - a;
+                float sq = math.dot(ab, ab);
+                if (s.Kind == RoadSegment.Lane && !st && sq > 1e-6f && (d < 0 ? s.HalfWidth > widest : widest == 0 && d < best))
+                {
+                    if (d < 0) widest = s.HalfWidth;
+                    best = d;
+                    float2 side = new float2(-ab.y, ab.x) / math.sqrt(sq);
+                    float lat = math.dot(v, side);
+                    course = side * (math.abs(lat) < CourseLeastM ? CourseLeastM : lat);
+                }
                 if (d >= near) continue;
                 near = d;
                 code = ObjectField.RoadClass(s);
-                float2 a = new float2(s.X0, s.Z0), ab = new float2(s.X1, s.Z1) - a, v = p.xz - a;
-                float t = math.saturate(math.dot(v, ab) / math.max(math.dot(ab, ab), 1e-6f));
-                off = v - ab * t;
+                off = v - ab * math.saturate(math.dot(v, ab) / math.max(sq, 1e-6f));
             }
+            if (code == LaneCode && best < float.MaxValue) off = course;
             float len = math.length(off);
             if (len > 64f) off *= 64f / len;
             bool step = road > 0 && OnTread(treads, p);
@@ -1013,7 +1023,8 @@ namespace Stabby.Game
             return math.max(road, stair);
         }
 
-        const int TilledCode = 4, StairsCode = 5, TreadCode = 8;
+        const float CourseLeastM = 0.01f;
+        const int LaneCode = 2, TilledCode = 4, StairsCode = 5, TreadCode = 8;
         const float TilledFadeM = 0.25f;
 
         static float Tilled(NativeList<FeatureEdit> beds, float3 p, out float2 off)
