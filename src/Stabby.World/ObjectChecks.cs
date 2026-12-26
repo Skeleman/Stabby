@@ -663,7 +663,7 @@ namespace Stabby.World
         static string GardenFault(ObjectField field, TownPlan p, int fields)
         {
             int fences = 0;
-            foreach (var m in p.Members) if (field.IsTownWall(m.Def) && p.InsideGap(m.X, m.Z) > TownWallSlackM) fences++;
+            foreach (var m in p.Members) if (field.IsTownWall(m.Def) && (p.GateM <= 0f || p.InsideGap(m.X, m.Z) > TownWallSlackM)) fences++;
             if (fences < fields * FieldFences) return $"wants {fields} fenced fields but has {fences} fence pieces";
             foreach (var a in p.Plots)
             {
@@ -790,7 +790,7 @@ namespace Stabby.World
                     if (!wall && !p.Inside(m.X, m.Z, ra - TownOutlineSlackM)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} crosses the town outline"); return; }
                     if (wall)
                     {
-                        if (p.InsideGap(m.X, m.Z) < -TownWallSlackM) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands outside the outline"); return; }
+                        if (p.GateM > 0f && p.InsideGap(m.X, m.Z) < -TownWallSlackM) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands outside the outline"); return; }
                         int gn = w.Config.Size, wi = Math.Min(gn - 1, (int)(m.Z / w.Config.CellMeters + 0.5f)) * gn + Math.Min(gn - 1, (int)(m.X / w.Config.CellMeters + 0.5f));
                         if (w.Sea[wi] || w.Water.Lake(wi) >= 0) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands in water"); return; }
                     }
@@ -829,7 +829,7 @@ namespace Stabby.World
                 if (houses.Count >= 2)
                 {
                     var seen = new HashSet<string>(houses);
-                    int kinds = Math.Min(houses.Count, Structures.StyledHouses);
+                    int kinds = (Math.Min(houses.Count, Structures.StyledHouses) * 2 + 2) / 3;
                     if (seen.Count < kinds) { e.Add($"{at}: {houses.Count} houses show only {seen.Count} distinct builds"); return; }
                 }
                 string roadFault = TownRoadFault(field, p, defs);

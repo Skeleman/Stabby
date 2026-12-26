@@ -46,7 +46,7 @@ namespace Stabby.World
         public TownPlotPlan LayStreets(int town, int landmark, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, out TownStreetPlan p, out TownPlan plan)
         {
             var t = lib.Towns[town];
-            p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t), front: t.Waterfront);
+            p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront);
             plan = StreetTown(p, detail, lib, town, landmark);
             var kit = StreetKit(p, t, landmark);
             plan.QuarterRoles = kit.QuarterRoles;
@@ -299,10 +299,17 @@ namespace Stabby.World
                     && StreetClimb(detail, plan, k, 0.5f) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
         }
 
-        public float[] StreetKeeps(TownDef t)
+        public float[] StreetKeeps(TownDef t, float x, float z, float halfM)
         {
             var o = new List<float>();
-            foreach (var (site, r) in Keeps()) { o.Add(site.X); o.Add(site.Z); o.Add(r + 0.5f * t.LaneWidthM + FootClearM + TownStreets.CellM); }
+            float clear = 0.5f * t.LaneWidthM + FootClearM + TownStreets.CellM;
+            void Keep(float x0, float z0, float x1, float z1, float r)
+            {
+                if (x0 - r < x + halfM && x1 + r > x - halfM && z0 - r < z + halfM && z1 + r > z - halfM) o.AddRange(new[] { x0, z0, x1, z1, r });
+            }
+            foreach (var (site, r) in Keeps()) Keep(site.X, site.Z, site.X, site.Z, r + clear);
+            foreach (var f in edits)
+                if (f.Shape != FeatureEdit.Pad && f.Shape != FeatureEdit.Trail && f.Shape != FeatureEdit.Vault && !f.Link) Keep(f.MinX, f.MinZ, f.MaxX, f.MaxZ, clear);
             return o.ToArray();
         }
 

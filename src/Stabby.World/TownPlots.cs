@@ -70,7 +70,7 @@ namespace Stabby.World
         public const float StepM = 1f, NudgeM = 0.5f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, CornerSlideM = 3f, StreetClearM = 0.5f, FrontGapM = 2f, RowBendM = 0.6f, ColumnM = 6f, OverlapSlackM = 0.25f, RowSlackM = 0.05f, BackStreetM = 14f, SideStreetM = 4f, FarTwinM = 24f, RoomShare = 0.85f;
         public const float LandmarkDepthM = 12.5f;
         public const int MaxPlots = 2047, LandmarkTries = 16, DepthRows = 5;
-        const int Twin = 1000000, Blank = 100000, Waste = 10000, FarTwin = 2000, BlankBack = 300, Used = 100;
+        const int Twin = 1000000, Blank = 100000, Waste = 10000, FarTwin = 2000, BlankBack = 300, Used = 40000;
 
         public static ulong Key(GeneratedWorld w, ulong town) => Rng.Mix(Rng.Stream(w.Config.Seed, "town-plots").NextU64() ^ town);
         public static int Least(int wanted) => wanted * 3 / 5;
@@ -424,11 +424,15 @@ namespace Stabby.World
             }
             var plots = new List<TownPlot>();
             int kinds = kit.Houses.Length, before = 0;
+            var rank = new int[kinds];
+            for (int v = 0; v < kinds; v++)
+                for (int u = 0; u < kinds; u++)
+                    if (u != v && (Child(key, u), u).CompareTo((Child(key, v), v)) < 0) rank[v]++;
             for (int bi = 0; bi < blocks.Count; bi++)
             {
                 var block = blocks[bi];
                 int q = block.Quarter, b = block.Block, label = labels[bi], n = 0, turn = before;
-                before += block.Lots;
+                before += Math.Max(0, block.Lots - (civic[bi]?.Count ?? 0));
                 ulong blockKey = Child(Child(key, q), b);
                 if (q == rerollQuarter && b == rerollBlock) blockKey = Rng.Mix(blockKey ^ 0xA24BAED4963EE407UL);
                 var asked = civic[bi];
@@ -465,7 +469,7 @@ namespace Stabby.World
                     bool Beside(int way) => index.Gap(x + tx * way * probe + nx * deeper, z + tz * way * probe + nz * deeper, SideStreetM, out _, out _) != float.MaxValue;
                     if (Beside(-1)) mask |= run.Side > 0 ? StreetHouse.SideP : StreetHouse.SideN;
                     if (Beside(1)) mask |= run.Side > 0 ? StreetHouse.SideN : StreetHouse.SideP;
-                    ulong order = Child(key, (turn + n) / Math.Max(1, kinds));
+                    int due = turn % Math.Max(1, kinds);
                     float tight = float.MaxValue;
                     foreach (var h in kit.Houses) if (h.WidthM(gap) <= rest) tight = Math.Min(tight, Left(rest - h.WidthM(gap), gap));
                     StreetHouse best = null, before = null, after = null;
@@ -482,7 +486,7 @@ namespace Stabby.World
                         var h = kit.Houses[v];
                         float width = h.WidthM(gap);
                         if (width > rest) continue;
-                        int cost = Used * uses[v] + (int)(Child(order, v) % Used);
+                        int cost = Used * uses[v] + (rank[v] - due + kinds) % kinds * Used / kinds;
                         int blank = mask & ~h.Open;
                         if (blank != 0) cost += blank == mask ? 2 * Blank : Blank;
                         if (h == before || h == after) cost += Twin;
@@ -541,7 +545,7 @@ namespace Stabby.World
                     var h = Pick(run, a, end, rest, gap, mask);
                     if (h == null) h = Pick(run, a, end, rest, gap = front.GapLoM, mask);
                     if (h == null || !Place(label, made, deep, run, a, end, h, gap, setback, deepM, corner, Child(blockKey, n), true, out f)) return false;
-                    if (h.Civic) asked.Remove(h); else uses[Array.IndexOf(kit.Houses, h)]++;
+                    if (h.Civic) asked.Remove(h); else { uses[Array.IndexOf(kit.Houses, h)]++; turn++; }
                     n++;
                     return true;
                 }

@@ -101,7 +101,7 @@ namespace Stabby.World
                         if (q < t.Quality) continue;
                     }
                     tried++;
-                    float land = TownStreets.Reach(w, detail, Rivers, key, x, z, t.Buildings, null).ReachedM2;
+                    float land = TownStreets.Reach(w, detail, Rivers, key, x, z, t.Buildings, null, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(t.Buildings))).ReachedM2;
                     if (land < wanted && !(last && land >= most)) continue;
                     spot = new TownSpot { Landmark = landmark, Town = ti, Hub = hub, X = x, Z = z, Radius = radius };
                     found = true;

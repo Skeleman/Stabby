@@ -152,7 +152,8 @@ namespace Stabby.World
 
         public static float LevelShare(float g2) => 1f - FeatureEdit.PadFaceGrade * (float)Math.Sqrt(g2);
 
-        public static float BandM(int buildings) => (Math.Min(WantedSide(buildings), MaxSide) / 2 - 3f) * CellM;
+        public static float HalfM(int buildings) => Math.Min(WantedSide(buildings), MaxSide) / 2 * CellM;
+        public static float BandM(int buildings) => HalfM(buildings) - 3f * CellM;
 
         public static float GradeCap(StreetClass c) =>
             c == StreetClass.Bridge ? float.PositiveInfinity : c == StreetClass.Stair ? ObjectField.LaneStairGrade : MayStep(c) ? ObjectField.TrailGrade : ObjectField.RoadGrade;
@@ -185,10 +186,10 @@ namespace Stabby.World
             }
         }
 
-        public static TownSiteGround Reach(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] arrivals, float capM = ObjectField.PadCapM)
+        public static TownSiteGround Reach(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] arrivals, float capM = ObjectField.PadCapM, float[] keeps = null)
         {
             var site = new Site(w, detail, rivers, key, x, z, buildings, capM);
-            site.Raster();
+            site.Raster(keeps);
             site.Mains(arrivals);
             return site.Measure();
         }
@@ -617,6 +618,7 @@ namespace Stabby.World
                     break;
                 }
                 uint grain = (uint)(streetKey >> 32);
+                var kept = Kept(keeps);
                 for (int j = 1; j < side - 1; j++)
                     for (int i = 1; i < side - 1; i++)
                     {
@@ -624,7 +626,7 @@ namespace Stabby.World
                         float x = Px(c), z = Pz(c), dx = x - cx, dz = z - cz, h = height[c];
                         if (dx * dx + dz * dz > rim * rim || float.IsNaN(h)) continue;
                         float east = height[c + 1], west = height[c - 1], south = height[c + side], north = height[c - side];
-                        if (float.IsNaN(east) || float.IsNaN(west) || float.IsNaN(south) || float.IsNaN(north) || Kept(keeps, x, z)) continue;
+                        if (float.IsNaN(east) || float.IsNaN(west) || float.IsNaN(south) || float.IsNaN(north) || kept[c]) continue;
                         float sx = (east - west) / (2f * CellM), sz = (south - north) / (2f * CellM), g2 = sx * sx + sz * sz;
                         byte water = Flooded(x, z, h) ? TownStreetPlan.Wet : Stream(x, z);
                         kind[c] = water != TownStreetPlan.Land ? water : g2 > ObjectField.LaneStairGrade * ObjectField.LaneStairGrade || Face(i, j) ? TownStreetPlan.Cliff : TownStreetPlan.Land;
@@ -650,11 +652,22 @@ namespace Stabby.World
                     }
             }
 
-            static bool Kept(float[] keeps, float x, float z)
+            bool[] Kept(float[] keeps)
             {
-                for (int k = 0; keeps != null && k + 2 < keeps.Length; k += 3)
-                    if ((keeps[k] - x) * (keeps[k] - x) + (keeps[k + 1] - z) * (keeps[k + 1] - z) < keeps[k + 2] * keeps[k + 2]) return true;
-                return false;
+                var kept = new bool[n];
+                for (int k = 0; keeps != null && k + 4 < keeps.Length; k += 5)
+                {
+                    float r = keeps[k + 4];
+                    int i0 = Math.Max(0, (int)((keeps[k] - r - ox) / CellM)), i1 = Math.Min(side - 1, (int)((keeps[k + 2] + r - ox) / CellM));
+                    int j0 = Math.Max(0, (int)((keeps[k + 1] - r - oz) / CellM)), j1 = Math.Min(side - 1, (int)((keeps[k + 3] + r - oz) / CellM));
+                    for (int j = j0; j <= j1; j++)
+                        for (int i = i0; i <= i1; i++)
+                        {
+                            float x = Px(j * side + i), z = Pz(j * side + i), dx = x - Math.Max(keeps[k], Math.Min(x, keeps[k + 2])), dz = z - Math.Max(keeps[k + 1], Math.Min(z, keeps[k + 3]));
+                            if (dx * dx + dz * dz < r * r) kept[j * side + i] = true;
+                        }
+                }
+                return kept;
             }
 
             bool Face(int i, int j)
