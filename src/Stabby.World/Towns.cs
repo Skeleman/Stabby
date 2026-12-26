@@ -383,7 +383,7 @@ namespace Stabby.World
             }
             if (plot.T < PadWallM) return false;
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
-            plot.F = (plot.Tilled ? FeatureEdit.PadTilled : 0) | (work > 0 ? work | style << 8 : 0);
+            plot.F = ((int)plot.F & (FeatureEdit.PadTilled | FeatureEdit.PadBank)) | (work > 0 ? work | style << 8 : 0);
             plot.D = EdgeSoil(plot);
             return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }

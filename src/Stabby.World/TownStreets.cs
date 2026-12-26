@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
-    public enum StreetClass : byte { Spine, Main, Ring, Cross, Lane, Stair, Bridge }
+    public enum StreetClass : byte { Spine, Main, Ring, Cross, Lane, Stair, Bridge, Waterside }
 
     public struct StreetEdge
     {
@@ -193,14 +193,14 @@ namespace Stabby.World
             return site.Measure();
         }
 
-        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null)
+        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null, TownWaterfront front = null)
         {
             var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM);
             Fallbacks.Enter("towns/raster");
             site.Raster(keeps, ground);
             Fallbacks.Leave("towns/raster");
             Fallbacks.Enter("towns/streets");
-            site.Mains(arrivals);
+            site.Mains(arrivals, front);
             site.Grow();
             site.Rings(rings);
             Fallbacks.Leave("towns/streets");
@@ -1081,7 +1081,12 @@ namespace Stabby.World
                 }
                 if (Length(path) < ShortM) return;
                 Ease(path);
-                int s = Commit(path, -1, StreetClass.Main, joined), a = starts[s], b = End(s) - 1;
+                Feed(Commit(path, -1, StreetClass.Main, joined), joined);
+            }
+
+            void Feed(int s, int joined)
+            {
+                int a = starts[s], b = End(s) - 1;
                 sval[b] = joined < 0 ? 0f : sval[joined];
                 along[b] = joined < 0 ? 0f : along[joined];
                 for (int v = b - 1; v >= a; v--)
@@ -1095,7 +1100,7 @@ namespace Stabby.World
                 Relax(t, tx, tz, pass, false, Inf, null);
             }
 
-            public void Mains(float[] arrivals)
+            public void Mains(float[] arrivals, TownWaterfront front = null)
             {
                 live = Start();
                 if (!live) return;
@@ -1118,7 +1123,7 @@ namespace Stabby.World
                     Lay(c);
                 }
                 arrived = starts.Count;
-                Lay(Anchor(true));
+                if (!Waterfront(front)) Lay(Anchor(true));
                 Lay(Anchor(false));
                 mains = starts.Count;
                 Spine();
@@ -1366,7 +1371,7 @@ namespace Stabby.World
                 while (heap.Count > 0 && built < wanted)
                 {
                     int c = heap.Pop(out _);
-                    if (comp[c] >= 0 && patchIn[comp[c]])
+                    if (comp[c] >= 0 && patchIn[comp[c]] && !(strand != null && strand[c]))
                     {
                         extent[c] = true;
                         if (build[c]) built += CellM * CellM;

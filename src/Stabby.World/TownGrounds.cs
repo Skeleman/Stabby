@@ -22,11 +22,10 @@ namespace Stabby.World
             return all == null ? roads : all.ToArray();
         }
 
-        void LayGrounds(TownStreetPlan p, TownPlan plan, TownPlotPlan plots)
+        void LayGrounds(TownStreetPlan p, TownPlan plan, TownPlotPlan plots, List<RoadSegment> list)
         {
-            var list = new List<RoadSegment>();
             var streets = new StreetHost(p, new StreetIndex(p, plan.Lanes), lib.Towns[plan.Town]);
-            var fronts = lib.Towns[plan.Town].Fronts;
+            var t = lib.Towns[plan.Town];
             ulong root = Rng.Mix(Rng.Stream(w.Config.Seed, "town-grounds").NextU64() ^ ((ulong)(plan.Landmark + 1) * 0x9E3779B97F4A7C15UL));
             int fence = townFence[plan.Town] >= 0 ? townFence[plan.Town] : townWall[plan.Town];
             var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
@@ -35,7 +34,6 @@ namespace Stabby.World
             plan.Terraces.AddRange(plan.Plots);
             foreach (var block in plots.Blocks)
             {
-                var front = fronts[block.Band];
                 var rows = new List<int>();
                 for (int i = block.First; i < block.First + block.Count; i++)
                     if (plots.Plots[i].Reason != TownPlot.Water && plots.Plots[i].Reason != TownPlot.Slope) rows.Add(i);
@@ -48,6 +46,7 @@ namespace Stabby.World
                 for (int a = 0, b; a < rows.Count; a = b)
                 {
                     b = a + 1;
+                    var front = p.Edges[plots.Plots[rows[a]].Edge].Class == StreetClass.Waterside && t.Waterfront != null ? t.Waterfront.Front : t.Fronts[block.Band];
                     while (b < rows.Count && OneRow(plots.Plots[rows[a]], plots.Plots[rows[b - 1]], plots.Plots[rows[b]])) b++;
                     bool yard = new Rng(Rng.Mix(root ^ plots.Plots[rows[a]].Key)).NextFloat() < front.Yard;
                     float paved = yard ? PaveRow(plots.Plots, rows, a, b, list) : 0f;

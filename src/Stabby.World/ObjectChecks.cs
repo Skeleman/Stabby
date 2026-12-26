@@ -665,6 +665,7 @@ namespace Stabby.World
             if (fences < fields * FieldFences) return $"wants {fields} fenced fields but has {fences} fence pieces";
             foreach (var a in p.Plots)
             {
+                if (a.Bank) continue;
                 bool built = p.Members.Exists(m => field.Plotted(m.Def) && a.PadGap(m.X, m.Z, out _) <= 0f);
                 if (a.Tilled == built) return $"{(built ? "house" : "garden")} plot at {0.5f * (a.Ax + a.Bx):F0},{0.5f * (a.Az + a.Bz):F0} is {(built ? "tilled" : "not tilled")}";
                 if (!a.Tilled) continue;

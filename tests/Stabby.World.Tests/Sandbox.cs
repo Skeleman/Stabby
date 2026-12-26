@@ -86,9 +86,16 @@ sealed class Sandbox
         return box;
     }
 
-    public static Sandbox TownSite(int tier, float degrees = 0f, float turn = 0f, ulong seed = 1, float cliffM = 0f)
+    public static Sandbox TownSite(int tier, float degrees = 0f, float turn = 0f, ulong seed = 1, float cliffM = 0f, TownWater water = TownWater.Corner)
     {
         var t = TownGround.Tiers[tier];
+        if (water != TownWater.Corner)
+        {
+            float grade = (float)Math.Tan(degrees * Math.PI / 180);
+            var box = Ground((x, z) => TownGround.WaterHeight(water, tier, x, z, grade), "temperate-forest", (x, z) => TownGround.WaterSea(water, tier, x, z), TownGround.WaterRain(water, tier), t.SpanM, seed: seed);
+            box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = box.Size * 0.5f, Y = box.Size * 0.5f });
+            return box;
+        }
         return Town(degrees, spanM: t.SpanM, seed: seed, pondAtM: t.PondAtM, pondM: t.PondM, shoreM: t.ShoreM, turn: turn, cliffM: cliffM);
     }
 

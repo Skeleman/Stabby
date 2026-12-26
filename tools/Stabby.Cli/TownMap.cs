@@ -23,11 +23,12 @@ static class TownMap
         ("lane", 2.5f, 1.6f, 0x7030B0, "LANE (NO ROAD BED FITS)"),
         ("stair", 2.5f, 1.6f, 0xD02020, "STAIRS (NO LANE BED FITS)"),
         ("bridge", 6f, 2.4f, 0xFFFFFF, "BRIDGE OR FORD"),
+        ("waterside", 6f, 2.4f, 0x1040D0, "WATER STREET"),
     ];
-    static readonly StreetClass[] Order = [StreetClass.Cross, StreetClass.Ring, StreetClass.Main, StreetClass.Spine, StreetClass.Lane, StreetClass.Stair, StreetClass.Bridge];
+    static readonly StreetClass[] Order = [StreetClass.Cross, StreetClass.Ring, StreetClass.Main, StreetClass.Spine, StreetClass.Lane, StreetClass.Stair, StreetClass.Bridge, StreetClass.Waterside];
     const int Mid = 512, Wide = 1024, MostPx = 4096, EdgeCells = 8;
     const float RoofShare = 0.707f, WallM = 0.6f;
-    const uint Lot = 0x4A4A44, Yard = 0xD8D2BC, CutWall = 0x101010, FillWall = 0xF4F4F4, Gold = 0xFFD21E;
+    const uint Lot = 0x4A4A44, Yard = 0xD8D2BC, CutWall = 0x101010, FillWall = 0xF4F4F4, Gold = 0xFFD21E, Quayside = 0xB08D57, Landing = 0xC2185B;
     static readonly uint[] Roofs = [0xB23A24, 0x2F62A8, 0xE0A810, 0x7A3FA0, 0x1E8C6A, 0xC05A9A];
     static readonly uint[] Hatches = [Lot, 0x1C4FD0, 0xB01818, 0x8A2BE2, 0x101010, Lot, 0xD2691E];
     static readonly int[] Limits = [Fallbacks.StreetRaster, Fallbacks.StreetArrivals, Fallbacks.StreetTries, Fallbacks.QuarterStreets, Fallbacks.TownQuarters];
@@ -47,6 +48,7 @@ static class TownMap
         public ulong Key;
         public float X, Z;
         public int Tier;
+        public TownWater Water;
     }
 
     sealed class Laid
@@ -56,6 +58,7 @@ static class TownMap
         public float Lo, Hi;
         public string Row = "", Built = "";
         public TownPlotPlan Plots = new();
+        public TownPlan? Shore;
     }
 
     sealed class Seen
@@ -171,14 +174,40 @@ static class TownMap
         return bad;
     }
 
-    static Site Box(int tier, float degrees, float turn, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, CaveLibrary caves)
+    static readonly (TownWater Water, int Tier)[] Waters = [(TownWater.Sea, 2), (TownWater.Lake, 2), (TownWater.River, 2), (TownWater.Sea, 1), (TownWater.Lake, 1), (TownWater.River, 1)];
+
+    public static int Shores(string dir, string only, float degrees, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, CaveLibrary caves, Action<string> say)
+    {
+        Directory.CreateDirectory(dir);
+        int bad = 0;
+        var sites = new List<Laid>();
+        foreach (var (water, tier) in Waters)
+        {
+            if (only != "all" && !string.Equals(only, water.ToString(), StringComparison.OrdinalIgnoreCase)) continue;
+            var clock = Stopwatch.StartNew();
+            var box = Box(tier, degrees, 0f, biomes, materials, caves, water);
+            say($"{box.Name}: ground in {clock.ElapsedMilliseconds} ms");
+            sites.Add(Lay(box, say, ref bad));
+        }
+        var kinds = sites.SelectMany(l => l.Plots.Buildings.Select(o => l.S.Lib.Objects[o.Def].Id)).Distinct().OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var tiles = sites.Select(l => Labelled(Plots(l, Mid, kinds), (6, $"{l.S.Name.ToUpperInvariant()}: {l.Plots.Buildings.Count} OF {TownGround.Tiers[l.S.Tier].Buildings}"))).ToList();
+        int across = tiles.Count / 2;
+        var sheet = Fill(across * Mid, 2 * tiles[0].h, Void);
+        for (int row = 0; row < 2; row++) Blit(sheet, tiles.Skip(across * row).Take(across).Aggregate(Beside), 0, row * tiles[0].h);
+        string path = Path.Combine(dir, only == "all" ? "water.png" : $"water-{only}.png");
+        Png.Write(path, sheet.w, sheet.h, sheet.px);
+        say($"{path} {sheet.w}x{sheet.h}");
+        return bad;
+    }
+
+    static Site Box(int tier, float degrees, float turn, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, CaveLibrary caves, TownWater water = TownWater.Corner)
     {
         Site? site = null;
         foreach (bool only in new[] { true, false })
         {
             var lib = ContentLoader.LoadObjects(CacheContent.Root, biomes.Select(b => b.Id).ToList());
             if (only) lib.Towns.RemoveAll(t => t.Tier != tier);
-            var w = TownGround.World(tier, degrees, turn, 1, biomes, materials, lib, caves);
+            var w = TownGround.World(tier, degrees, turn, 1, biomes, materials, lib, caves, water);
             var detail = new TerrainDetail(w);
             var edits = Features.Place(w, detail, out _, out var sites, out var roads);
             var field = new ObjectField(w, detail, edits, lib, sites);
@@ -189,8 +218,8 @@ static class TownMap
             string tried = $"{(only ? "its own tier only" : "every tier")}: {hits[Fallbacks.TownScored]} spots scored, {hits[Fallbacks.TownLaid]} laid, {hits[Fallbacks.TownSpots] + hits[Fallbacks.TownTries]} given up";
             site = new Site
             {
-                Name = "box-" + TownGround.Tiers[tier].Name, W = w, Detail = detail, Rivers = field.Rivers, Roads = roads, Today = today, Proof = ObjectField.WithoutTowns(w, detail, edits, lib, sites, field.CachesWithoutChunks()), Lib = lib,
-                Note = site == null ? tried : site.Note + "; " + tried, Key = key, X = mid, Z = mid, Tier = tier, Arrivals = TownGround.Arrivals(key, tier, turn),
+                Name = "box-" + (water == TownWater.Corner ? "" : water.ToString().ToLowerInvariant() + "-") + TownGround.Tiers[tier].Name, W = w, Detail = detail, Rivers = field.Rivers, Roads = roads, Today = today, Proof = ObjectField.WithoutTowns(w, detail, edits, lib, sites, field.CachesWithoutChunks()), Lib = lib,
+                Note = site == null ? tried : site.Note + "; " + tried, Key = key, X = mid, Z = mid, Tier = tier, Water = water, Arrivals = TownGround.Arrivals(key, tier, turn, water),
             };
             if (today != null) break;
         }
@@ -305,7 +334,7 @@ static class TownMap
         for (int run = 0; run < (s.Tier < 3 ? 3 : 1); run++)
         {
             var clock = Stopwatch.StartNew();
-            hits = Fallbacks.Measure(() => made = TownStreets.Plan(s.W, s.Detail, s.Rivers, s.Key, s.X, s.Z, row.Buildings, row.Rings, s.Arrivals));
+            hits = Fallbacks.Measure(() => made = TownStreets.Plan(s.W, s.Detail, s.Rivers, s.Key, s.X, s.Z, row.Buildings, row.Rings, s.Arrivals, front: s.Lib.Towns.First(d => d.Tier == s.Tier).Waterfront));
             ms = Math.Min(ms, clock.Elapsed.TotalMilliseconds);
         }
         var p = made!;
@@ -376,11 +405,21 @@ static class TownMap
         int built = plots.Buildings.Count;
         string Share(int n) => built > 0 ? $"{100f * n / built:F0} %" : "-";
         l.Plots = plots;
+        if (s.Water != TownWater.Corner)
+        {
+            l.Shore = ObjectField.StreetTown(l.P, s.Detail, s.Lib, s.Lib.Towns.IndexOf(t), 0);
+            clock.Restart();
+            s.Proof.Settle(l.P, l.Shore, plots);
+            var bank = l.Shore.Plots.Where(q => q.Bank).ToArray();
+            say($"  water edge: {bank.Length} pads, {bank.Sum(q => MathF.Sqrt((q.Bx - q.Ax) * (q.Bx - q.Ax) + (q.Bz - q.Az) * (q.Bz - q.Az))):F0} m long, {(bank.Length > 0 ? bank.Average(q => 2f * q.W) : 0f):F1} m deep, {bank.Count(q => Sides(q).Any(e => e.Cut || e.Fill))} walled; {l.Shore.Works.Count} quay; settled in {clock.Elapsed.TotalMilliseconds:F0} ms");
+        }
         l.Built = $"{s.Name,-24}{plots.Plots.Length,6}{built,7}{wanted,7}{why[TownPlot.Water],7}{why[TownPlot.Slope],7}{why[TownPlot.Shallow],7}{why[TownPlot.NoFit],7}{why[TownPlot.NoPad],7}{why[TownPlot.Spare],7}{Share(plots.Levelled),9}{Share(plots.Walled),8}{streetMs + cutMs + seatMs,8:F0}";
         say($"  plots: {plots.Plots.Length} in {plots.Blocks.Length} blocks, {built} buildings of {wanted} wanted, landmark {(plots.Landmark >= 0 && plots.Plots[plots.Landmark].Building >= 0 ? "built" : plots.Landmark >= 0 ? "plot empty" : "no plot")}; cut {cutMs:F0} ms, seat and level {seatMs:F0} ms; pads {plots.Padded}, levelled {plots.Levelled}, walled {plots.Walled}");
         say($"  empty plots: " + string.Join(", ", TownPlot.ReasonNames.Select((n, k) => $"{n} {why[k]}").Skip(1)) + $"; limits hit: plot cap {plots.Capped}, landmark tries {plots.LandmarkMisses}, pad failed {plots.PadFails}, dropped after seating {plots.Dropped}");
         say($"  plot faults: {faults.Count}" + (faults.Count > 0 ? " - " + string.Join("; ", faults.Take(4)) : ""));
     }
+
+    static IEnumerable<PadSide> Sides(FeatureEdit pad) => Enumerable.Range(0, 4).Select(k => PadSide.Of(pad, k));
 
     static int Band(float grade) => grade <= TownStreets.GentleGrade ? 0 : grade <= ObjectField.RoadGrade ? 1 : 2;
 
@@ -571,6 +610,7 @@ static class TownMap
         float U(float x) => (x - p.OriginX) * s;
         float V(float z) => (z - p.OriginZ) * s;
         var img = Ground(p, full, l.Lo, l.Hi, false);
+        foreach (var g in l.Shore?.Grounds.Where(g => g.Kind == RoadSegment.Yard) ?? []) Render.Line(img, full, 1, U(g.X0), V(g.Z0), U(g.X1), V(g.Z1), Math.Max(1f, 2f * g.HalfWidth * s), Quayside);
         Streets(img, p, full);
         foreach (var q in l.Plots.Plots)
             Patch(img, full, U(q.X + 0.5f * q.Depth * q.Nx), V(q.Z + 0.5f * q.Depth * q.Nz), q, s, q.Building >= 0, q.Building < 0 && q.Reason != TownPlot.Spare, q.Landmark ? Gold : Lot, Hatches[q.Reason]);
@@ -585,6 +625,16 @@ static class TownMap
             {
                 var e = PadSide.Of(l.Plots.Pads[q.Pad], side);
                 if (e.Cut || e.Fill) Render.Line(img, full, 1, U(e.X(e.Reach, e.Lo)), V(e.Z(e.Reach, e.Lo)), U(e.X(e.Reach, e.Hi)), V(e.Z(e.Reach, e.Hi)), Math.Max(1.5f, WallM * s), e.Cut ? CutWall : FillWall);
+            }
+        }
+        if (l.Shore != null)
+        {
+            foreach (var e in l.Shore.Plots.Where(q => q.Bank).SelectMany(Sides).Where(e => e.Cut || e.Fill))
+                Render.Line(img, full, 1, U(e.X(e.Reach, e.Lo)), V(e.Z(e.Reach, e.Lo)), U(e.X(e.Reach, e.Hi)), V(e.Z(e.Reach, e.Hi)), Math.Max(1.5f, WallM * s), e.Cut ? CutWall : FillWall);
+            foreach (var q in l.Shore.Works)
+            {
+                var fore = System.Numerics.Vector3.Transform(System.Numerics.Vector3.UnitZ, new System.Numerics.Quaternion(q.Qx, q.Qy, q.Qz, q.Qw));
+                Render.Line(img, full, 1, U(q.X - Structures.QuayLandM * fore.X), V(q.Z - Structures.QuayLandM * fore.Z), U(q.X + Structures.QuayLengthM * fore.X), V(q.Z + Structures.QuayLengthM * fore.Z), 2f * ObjectField.QuayHalfM * s, Landing);
             }
         }
         var cut = (w: tile, h: tile, px: new uint[tile * tile]);
@@ -626,6 +676,8 @@ static class TownMap
             (Hatches[TownPlot.NoPad], 10, "EMPTY, HATCHED: PAD OVER THE CAP"),
             (CutWall, 4, "RETAINING WALL, CUT SIDE"),
             (FillWall, 4, "RETAINING WALL, FILL SIDE"),
+            (Quayside, 10, "PAVED YARD OR WATER EDGE"),
+            (Landing, 6, "SEA QUAY"),
         ]);
         Render.Text(img, 8, 6, 2, Black, "PLOTS AND BUILDINGS ON THE NEW STREET PLAN. NOTHING IS STORED. BAR AT THE BOTTOM LEFT: 50 M.");
         int half = (rows.Count + 1) / 2;
