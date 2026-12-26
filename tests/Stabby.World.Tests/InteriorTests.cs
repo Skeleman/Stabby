@@ -63,6 +63,15 @@ public class InteriorTests
         WorldChecks.CheckInteriors(Objects, PartShapes.Of(Objects), e);
         WorldChecks.CheckHeadRoom(Objects, PartShapes.Of(Objects), e);
         Assert.True(e.Count == 0, string.Join("\n", e));
+        Assert.Contains(Objects.Objects, d => d.Lined.Length > 0);
+        foreach (var d in Objects.Objects)
+            foreach (int v in d.Lined)
+            {
+                ulong key = ObjectMeshes.Key(d.Id, 0, v);
+                int plain = WorldChecks.Triangles(d.Parts[0].Shape, key, 0).Length, shell = WorldChecks.Triangles(d.Parts[0].Shape, key, Structures.LiningShell).Length, lining = WorldChecks.Triangles(d.Parts[0].Shape, key, Structures.LiningRoom).Length;
+                Assert.True(shell < plain && lining > 0 && shell + lining <= plain, $"{d.Id}/{v}: {plain / 9} triangles become {shell / 9} outside and {lining / 9} inside");
+                for (int lod = 1; lod < MeshBake.Lods; lod++) Assert.Equal(0, Structures.Build(d.Parts[0].Shape, key, lod, 0, Structures.LiningRoom).VertexCount);
+            }
         foreach (int shape in Structures.InteriorShapes) Assert.True(byShape.ContainsKey(shape), $"shape {shape} has no template");
         Assert.Contains(byShape[ObjectPart.Hermitage], t => t.S != 0);
         foreach (var t in all)

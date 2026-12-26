@@ -118,6 +118,8 @@ namespace Stabby.Game
             for (int d = 0; d < lib.Objects.Count; d++)
                 for (int p = 0; p < lib.Objects[d].Parts.Count; p++)
                     for (int v = 0; v < lib.Objects[d].Variants; v++) names[meshBase[d][p] + v] = lib.Objects[d].Id + "/" + p;
+            foreach (var (def, d) in lib.Objects.Select((o, k) => (o, k)))
+                for (int i = 0; i < def.Lined.Length; i++) names[meshBase[d][def.Parts.Count + i] + def.Lined[i]] = def.Id + "/lining";
             List<TallyRow> Rows(Func<(int span, bool light, int mask, int count, float least, float disc), bool> keep) =>
                 drawn.Where(keep).Select(t => new TallyRow
                 {
