@@ -216,14 +216,15 @@ namespace Stabby.World
             return only;
         }
 
-        public static TownPlot Look(TownPlotPlan plan, in TownBlock block, int i, int[] uses)
+        public static TownPlot Look(TownPlotPlan plan, in TownBlock block, int i, int[] uses, ICollection<StreetHouse> refused)
         {
             var kit = plan.Kit;
             var q = plan.Plots[i];
             int own = Array.IndexOf(kit.Houses, q.House);
             if (own < 0) return q;
             var free = new bool[kit.Houses.Length];
-            for (int v = 0; v < free.Length; v++) free[v] = v == own || Fits(kit, q, kit.Houses[v]);
+            var across = new bool[free.Length];
+            for (int v = 0; v < free.Length; v++) free[v] = v == own || Fits(kit, q, kit.Houses[v]) && !refused.Contains(kit.Houses[v]);
             for (int k = 0; k < plan.Plots.Length; k++)
             {
                 var m = plan.Plots[k];
@@ -231,6 +232,7 @@ namespace Stabby.World
                 if (k == i || m.Reason != TownPlot.Built && m.Reason != TownPlot.Spare || d2 >= Math.Max(near * near, FarTwinM * FarTwinM)) continue;
                 int at = Array.IndexOf(kit.Houses, m.House);
                 if (at >= 0 && (k >= block.First && k < block.First + block.Count && d2 < near * near || OnlyFit(kit, m) == m.House)) free[at] = false;
+                else if (at >= 0 && k < block.First + block.Count && m.Reason == TownPlot.Built) across[at] = true;
             }
             if (Array.IndexOf(free, true) < 0) return q;
             int least = 2, shown = 0;
@@ -239,15 +241,21 @@ namespace Stabby.World
                 if (uses[v] > 0) shown++;
                 if (free[v]) least = Math.Min(least, Blanks(q.Seen, kit.Houses[v]));
             }
-            bool stands = shown < plan.Kinds;
-            for (int v = 0; v < free.Length && stands; v++) stands = uses[v] > 0 || !free[v] || Blanks(q.Seen, kit.Houses[v]) > least;
-            int best = -1;
+            bool other = false;
+            for (int v = 0; v < free.Length; v++) other |= free[v] && !across[v] && Blanks(q.Seen, kit.Houses[v]) == least;
+            for (int v = 0; v < free.Length; v++) free[v] &= !other || !across[v];
             var alike = new int[kit.Houses.Length];
             for (int v = 0; v < alike.Length; v++)
                 for (int k = 0; k < alike.Length; k++) alike[v] += uses[k] * kit.Houses[v].Alike(kit.Houses[k]);
+            bool apart = false;
+            for (int v = 0; v < free.Length && shown == 1; v++) apart |= free[v] && uses[v] == 0 && alike[v] == 0;
+            bool Fresh(int v) => uses[v] == 0 && (!apart || alike[v] == 0);
+            bool stands = shown < plan.Kinds;
+            for (int v = 0; v < free.Length && stands; v++) stands = !Fresh(v) || !free[v] || Blanks(q.Seen, kit.Houses[v]) > least;
+            int best = -1;
             for (int v = 0; v < kit.Houses.Length; v++)
             {
-                if (!free[v] || Blanks(q.Seen, kit.Houses[v]) > least && !(stands && uses[v] == 0)) continue;
+                if (!free[v] || Blanks(q.Seen, kit.Houses[v]) > least && !(stands && Fresh(v))) continue;
                 if (best < 0 || uses[v] < uses[best] || uses[v] == uses[best] && (alike[v] < alike[best] || alike[v] == alike[best] && (v == own || best != own && Child(q.Key, v) < Child(q.Key, best)))) best = v;
             }
             if (best == own) return q;
@@ -526,7 +534,15 @@ namespace Stabby.World
             {
                 var open = new List<(int block, Run run)>();
                 for (int b = 0; b < blocks.Count; b++) foreach (var run in runs[labels[b]]) open.Add((b, run));
-                open.Sort((u, v) => u.run.D2 != v.run.D2 ? u.run.D2.CompareTo(v.run.D2) : u.run.Id.CompareTo(v.run.Id));
+                var far = new Dictionary<int, float>();
+                float core = TownStreets.LongLoM * TownStreets.LongLoM;
+                foreach (var (_, run) in open)
+                {
+                    int i = TownStreets.PointAt(p, p.Edges[run.Edge], run.Near, out float rest);
+                    float f = rest / Math.Max(StepM, p.SegmentM(i)), x = p.Points[2 * i] + (p.Points[2 * i + 2] - p.Points[2 * i]) * f, z = p.Points[2 * i + 1] + (p.Points[2 * i + 3] - p.Points[2 * i + 1]) * f;
+                    far[run.Id] = run.D2 > core ? float.MaxValue : (float)Math.Sqrt(run.D2) - TownStreets.AnchorRiseM * HeightAt(p, x, z);
+                }
+                open.Sort((u, v) => far[u.run.Id] != far[v.run.Id] ? far[u.run.Id].CompareTo(far[v.run.Id]) : u.run.D2 != v.run.D2 ? u.run.D2.CompareTo(v.run.D2) : u.run.Id.CompareTo(v.run.Id));
                 Take(kit.Landmark, open);
             }
             foreach (var h in kit.Civic)

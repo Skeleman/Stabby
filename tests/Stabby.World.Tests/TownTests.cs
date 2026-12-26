@@ -461,15 +461,25 @@ public class TownTests
                 if (Public(town, k) == Public(moved, k)) Assert.True(cuts[k].AsSpan().SequenceEqual(moved.Record(k)), $"a new role in another quarter changed block {k}");
             kit.QuarterRoles = roles;
         }
+        if (front != null)
+        {
+            var dry = Streets(box, tier, keeps: keeps, ground: ground, water: water);
+            var inland = ObjectField.StreetTown(dry, box.Detail, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
+            stage.Towns = [inland];
+            Assert.Contains(TownStreetChecks.WaterFaults(dry, town, inland, ObjectField.ManMade(box.W, box.Detail, stage), box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea), f => f.StartsWith("the water street", StringComparison.Ordinal));
+        }
+        Assert.True(tier < 2 || TownStreets.IdleStreets(p, town).Count > 0, $"every street of {p.Edges.Length} already serves");
+        TownStreets.DropIdle(p, town);
+        var idle = TownStreets.IdleStreets(p, town);
+        Assert.True(idle.Count == 0, $"{idle.Count} idle streets of {p.Edges.Length}: " + string.Join("; ", idle.Take(6)));
+        built = ObjectField.StreetTown(p, box.Detail, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
+        stage.Towns = [built];
+        field = ObjectField.ManMade(box.W, box.Detail, stage);
         field.Settle(p, built, town);
         if (front != null)
         {
             var wet = TownStreetChecks.WaterFaults(p, town, built, field, box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea);
             Assert.True(wet.Count == 0, $"{wet.Count} water faults: " + string.Join("; ", wet.Take(6)));
-            var dry = Streets(box, tier, keeps: keeps, ground: ground, water: water);
-            var inland = ObjectField.StreetTown(dry, box.Detail, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
-            stage.Towns = [inland];
-            Assert.Contains(TownStreetChecks.WaterFaults(dry, town, inland, ObjectField.ManMade(box.W, box.Detail, stage), box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea), f => f.StartsWith("the water street", StringComparison.Ordinal));
         }
         int banks = built.Plots.Count(q => q.Bank), beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def)), goods = built.Members.Count(o => field.IsGoods(o.Def));
         Assert.Equal((town.Buildings.Count(o => !field.IsGoods(o.Def)), town.Padded), (built.Members.Count - walls - goods, built.Plots.Length - beds - banks));
@@ -480,8 +490,8 @@ public class TownTests
         Assert.True(rows < 50 || Math.Abs(lanterns - lit) <= 0.1f * rows, $"{lanterns} of {rows} row houses have a door lantern, their looks give {lit:F1}");
         Assert.True(built.Plots.All(q => !q.Tilled || field.IsField(built, q)) && beds > 0 == walls > 0, $"{beds} beds and {walls} wall pieces");
         var drawn = field.DrawnRoads();
-        int unpaved = town.Plots.Count(q => q.Building >= 0 && !built.Grounds.Any(g => g.Kind != RoadSegment.Turf && g.Distance(q.Bx, q.Bz) <= g.HalfWidth + TownPlots.FrontGapM)), kept = field.Roads().Length;
-        Assert.True(unpaved == 0 && drawn.Length == kept + built.Grounds.Length && drawn[^1].Kind == RoadSegment.Turf && Array.FindIndex(drawn, g => g.Kind > RoadSegment.Bridge) == kept, $"{size}; {steep:0} m of lane or stair; {unpaved} houses without a yard or a path, {built.Grounds.Length} ground strips");
+        int unpaved = town.Plots.Count(q => q.Building >= 0 && !built.Grounds.Any(g => g.Distance(q.Bx, q.Bz) <= g.HalfWidth + TownPlots.FrontGapM)), kept = field.Roads().Length;
+        Assert.True(unpaved == 0 && drawn.Length == kept + built.Grounds.Length && Array.FindIndex(drawn, g => g.Kind > RoadSegment.Bridge) == kept, $"{size}; {steep:0} m of lane or stair; {unpaved} houses without a yard or a path, {built.Grounds.Length} ground strips");
         Assert.Null(WorldChecks.LaneFault(built) ?? WorldChecks.LaneCrossFault(built));
         string climbs = WorldChecks.LaneStepFault(field, built) ?? "no fault";
         Assert.True(climbs == "no fault", $"{size}: {climbs}");

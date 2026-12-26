@@ -914,7 +914,7 @@ namespace Stabby.World
             float reach = p.Radius + 2 * ObjectField.RoadHalfM;
             foreach (var r in field.Roads())
             {
-                if (r.Kind == RoadSegment.Yard || r.Kind == RoadSegment.Path || r.Kind == RoadSegment.Turf) continue;
+                if (r.Kind == RoadSegment.Yard || r.Kind == RoadSegment.Path) continue;
                 if (Math.Sqrt(ObjectField.PointSegment2(p.X, p.Z, r.X0, r.Z0, r.X1, r.Z1)) > reach) continue;
                 foreach (var m in p.Members)
                 {

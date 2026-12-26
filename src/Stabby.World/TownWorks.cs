@@ -59,7 +59,7 @@ namespace Stabby.World
                     if (townQuay >= 0 && !plan.Works.Exists(o => o.Def == townQuay) && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
                     if (TownLighthouseAt(plan, out int reserve, out var light)) {
                         MoveLandmark(plan, reserve, light);
-                        if (plan.GateM == 0f) { Outline(plan); WallTown(plan, lib.Towns[plan.Town], 0); }
+                        if (plan.GateM == 0f) { Outline(plan); Surround(plan); }
                     }
                     break;
                 case "animal-gin":

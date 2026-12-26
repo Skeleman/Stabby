@@ -460,7 +460,7 @@ namespace Stabby.World
             return true;
         }
 
-        void OutlineWall(TownPlan plan, int d)
+        bool OutlineWall(TownPlan plan, int d)
         {
             var t = lib.Towns[plan.Town];
             int rays = TownPlan.Rays;
@@ -480,9 +480,11 @@ namespace Stabby.World
                 for (int i = 0; i < count; i++)
                 {
                     float f = (i + 0.5f) / count;
-                    TryWall(plan, d, ax + dx * f, az + dz * f, size, dx / len, dz / len);
+                    float x = ax + dx * f, z = az + dz * f;
+                    if (!TryWall(plan, d, x, z, size, dx / len, dz / len) && plan.GateGap(x, z) > 0.5f * (plan.GateM + Structures.WallSpan * size)) return false;
                 }
             }
+            return true;
         }
 
         bool FenceField(TownPlan plan, int d, float size, float cx, float cz, float dx, float dz, float nx, float nz, float len, float hu, int rows)

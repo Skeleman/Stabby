@@ -2,7 +2,7 @@
 
 #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
 
-float4 _StabbySand, _StabbyFieldUV, _StabbyIce, _StabbyFertile;
+float4 _StabbySand, _StabbyFieldUV, _StabbyIce;
 float _StabbyStrataPeriod;
 float3 _WorldSpaceCameraPos;
 TEXTURE2D(_StabbyStrata);
@@ -48,7 +48,6 @@ float4 Unorm8(uint u) { return float4(u & 255u, (u >> 8) & 255u, (u >> 16) & 255
 float4 Col(uint i) { float3 p = Pos(i); return float4(TmBiomeShade(TmBiomeRgb(p.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), p.y), ((_Verts.Load(i * _Layout.x + (_Layout.y & 0xffffu)) >> 16) & 255u) / 127.0); }
 float Sinter(float sw) { if (sw >= -1) return sw; float road = 0, onStep = 0, k = TmRoadCode(sw, road, onStep); return k == 4 ? -0.5 * road : (k > 4 ? -3 : k == 0 ? 0 : -1) - road; }
 float Earth(uint i) { return (((uint)asfloat(_Verts.Load(i * _Layout.x + (_Layout.y >> 16))) >> 8) & 15u) != 0 ? 1 : 0; }
-float Sward(uint i) { uint b = i * _Layout.x; float s = asfloat(_Verts.Load(b + (_Layout.y >> 16))); return ((uint)s & 8192u) != 0 && f16tof32(_Verts.Load(b + (_Layout.z & 0xffffu)) >> 16) < -1 ? saturate(3 * frac(s)) : 0; }
 float4 Strata(uint i) { uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), Sinter(f16tof32(cv >> 16))); }
 
 [numthreads(64, 1, 1)]
@@ -77,7 +76,6 @@ void Scatter(uint3 id : SV_DispatchThreadID)
     uint tries = min(count, (uint)ceil(keepTri * count) + 1);
     float4 ca = Col(ix.x), cb = Col(ix.y), cc = Col(ix.z);
     float4 sa = Strata(ix.x), sb = Strata(ix.y), sc = Strata(ix.z);
-    float3 sward = float3(Sward(ix.x), Sward(ix.y), Sward(ix.z));
     float2 o2 = OrgOrigin(_Eye.xyz);
     orgO = float3(o2.x, 0, o2.y);
     int2 key = int2(round(ctr.xz * 16));
@@ -128,8 +126,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float gw = cw.x * (1 - m) * up * (1 - gd.lit * saturate(0.55 + 0.4 * jn)) * (1 - 0.85 * smoothstep(0.45, 1, wd.x));
         float2 ck = ContactAt(xa);
         float lush = ck.y * saturate(0.75 + 0.5 * jn), bare = smoothstep(0.35, 0.95, ck.x);
-        float turfed = dot(sward, float3(w, u, v));
-        gw = max(lerp(gw, max(gw, 0.95 * up), lush), 0.95 * up * turfed);
+        gw = lerp(gw, max(gw, 0.95 * up), lush);
         gw *= TmGrowth(hs, jn) * (1 - dug * bared);
         if (bare > 0.9) continue;
         float cmin = _GrassB.w, gate = cmin + (1 - cmin) * Rand(cell, 3);
@@ -159,7 +156,6 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float faceA = atan2(-bo.y, -bo.x) * (1.0 / 6.2831853) + (Rand(cell, 5) - 0.5) * 0.3;
         float leanAmt = saturate((0.2 + 0.8 * dr) * (0.55 + 0.9 * cr4.z));
         float dry = (1 - lush) * Rand(cell, 9) < saturate(0.1 + 0.06 * saturate(-1.5 * hn) + 0.06 * dirt + 0.08 * (cr4.y - 0.5)) * smoothstep(0.35, 0.85, col.a) + 1.5 * max(sinter, 0) ? 0.45 + 0.55 * Rand(cell, 10) : (0.18 + 0.14 * Rand(cell, 10)) * (1 - lush);
-        dry *= 1 - 0.7 * turfed;
         bool seedHead = Rand(cell, 11) < 0.12 * (0.4 + 1.2 * cr4.z);
         float fp = max(d * _Eye.w, 1e-4);
         float4 tk = TmTone(xa, uv, fp);
@@ -171,7 +167,6 @@ void Scatter(uint3 id : SV_DispatchThreadID)
             TmOut g = TmGrass(lp, color, fp, _StabbyCoatA[0], _StabbyCoatB[0], TmCoatBump(lp.xz, fp));
             root = lerp(color, g.albedo, up);
         }
-        root = lerp(root, 0.93 * _StabbyFertile.rgb, turfed);
         root = lerp(root, root * root * 2.2, 0.5 * wd.y) * (1 - 0.3 * wd.y);
         float lum = dot(root, Luma);
         float hv = cr4.w - 0.5 + 0.3 * (Rand(cell, 12) - 0.5);

@@ -958,16 +958,6 @@ namespace Stabby.Game
 
         const float RoadFadeM = 0.8f, RoadUp = 0.6f, StairUp = 0.4f;
 
-        const float TurfFadeM = 2f, TurfShare = 0.7f, TurfMark = -1.002f;
-
-        static float Turf(NativeList<RoadSegment> turfs, float3 p, float up)
-        {
-            if (turfs.Length == 0) return 0;
-            float g = 0, edge = TurfFadeM * noise.snoise(new float2(p.x, p.z) * 0.12f);
-            for (int q = 0; q < turfs.Length; q++) g = math.max(g, 1 - math.smoothstep(-TurfFadeM, TurfFadeM, turfs[q].Distance(p.x, p.z) - turfs[q].HalfWidth + edge));
-            return TurfShare * g * math.smoothstep(0.55f, 0.75f, up);
-        }
-
         static bool OnTread(NativeEdits treads, float3 p)
         {
             for (int q = 0; q < treads.Count; q++)
@@ -1122,16 +1112,13 @@ namespace Stabby.Game
             for (int f = 0; f < Edits.Length; f++)
                 if (Edits[f].Tread && Edits[f].Kind == FeatureEdit.Carve) treads.Items.Add(Edits[f]);
             var roads = new NativeList<RoadSegment>(Allocator.Temp);
-            var turfs = new NativeList<RoadSegment>(Allocator.Temp);
             for (int f = 0; f < g.Roads.Length; f++)
             {
                 var r = g.Roads[f];
                 if (r.Kind == RoadSegment.Tunnel || r.Kind == RoadSegment.Bridge) continue;
-                bool sward = r.Kind == RoadSegment.Turf;
-                float pad = r.HalfWidth + 2 * (sward ? TurfFadeM : RoadFadeM);
+                float pad = r.HalfWidth + 2 * RoadFadeM;
                 if (math.max(r.X0, r.X1) + pad <= x0m || math.min(r.X0, r.X1) - pad >= x1m || math.max(r.Z0, r.Z1) + pad <= z0m || math.min(r.Z0, r.Z1) - pad >= z1m) continue;
-                if (sward) turfs.Add(r);
-                else roads.Add(r);
+                roads.Add(r);
             }
 
             bool stitch = Chunk.Tile ? Chunk.Fine : Chunk.Level < TerrainTree.Root;
@@ -1277,10 +1264,9 @@ namespace Stabby.Game
                     code = TilledCode;
                 }
                 p.Lane = new half2(lane);
-                float turf = road > 0.01f || cover > 0.5f && !earth ? 0 : Turf(turfs, p.Pos, p.Normal.y);
-                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : turf > 0.01f ? TurfMark : Sinter(edits, crusts, p.Pos, cover));
+                p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
-                float green = peat > 0 || coat > 0.01f ? 0 : math.max(turf, Fertile(fertile, p.Pos));
+                float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
                 p.Stitch.w = math.floor(p.Stitch.w) + (boulder ? TerrainTree.BoulderBit : 0) + (earth ? TerrainTree.VariantBit * (SurfaceVariant.Cut + 1) : 0) + (glass > 0.01f || green > 0.01f ? TerrainTree.GlassBit : 0) + (coat > 0.01f ? 0.51f + 0.489f * coat : green > 0.01f ? 0.5f * green : 0.5f * peat);
                 float dark = Dark(edits, light, p.Pos, cover);
                 p.Dark = new half2(new float2(dark, dark));

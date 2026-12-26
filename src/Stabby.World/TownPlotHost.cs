@@ -49,16 +49,17 @@ namespace Stabby.World
         {
             var t = lib.Towns[town];
             p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront);
-            plan = StreetTown(p, detail, lib, town, landmark);
             Fallbacks.Enter("towns/plots");
             var kit = StreetKit(p, t, landmark);
-            plan.QuarterRoles = kit.QuarterRoles;
             var plots = TownPlots.Cut(p, TownPlots.Key(w, key), kit, rings, buildings, Stands(p, t));
             Fallbacks.Leave("towns/plots", plots.Plots.Length);
             Fallbacks.Enter("towns/seats");
             SeatPlots(p, plots, t);
             Fallbacks.Leave("towns/seats", plots.Buildings.Count);
             Fallbacks.Enter("towns/grounds");
+            TownStreets.DropIdle(p, plots);
+            plan = StreetTown(p, detail, lib, town, landmark);
+            plan.QuarterRoles = kit.QuarterRoles;
             Settle(p, plan, plots);
             Fallbacks.Leave("towns/grounds");
             return plots;
@@ -116,9 +117,10 @@ namespace Stabby.World
                 int look = Array.IndexOf(plots.Kit.Houses, plots.Plots[i].House);
                 if (look >= 0) uses[look]++;
             }
-            for (int b = 0; b < plots.Blocks.Length; b++)
+            for (int b = 0, owed = 0; b < plots.Blocks.Length; b++)
             {
                 var block = plots.Blocks[b];
+                int lots = block.Lots + owed;
                 var pads = new List<FeatureEdit>();
                 var host = new StreetHost(p, index, t) { Mates = new Dictionary<(float x, float z), ObjectInstance[]>() };
                 var rows = new Dictionary<int, int[]>();
@@ -144,23 +146,25 @@ namespace Stabby.World
                 FeatureEdit[] stand;
                 for (int next = 0; ;)
                 {
-                    for (; next < order.Count && (standing < block.Lots || plots.Plots[order[next]].Landmark || plots.Plots[order[next]].House.Prop); next++)
+                    for (; next < order.Count && (standing < lots || plots.Plots[order[next]].Landmark || plots.Plots[order[next]].House.Prop); next++)
                     {
                         var homes = Homes(order[next]);
-                        if (homes.Length > 1 && standing + homes.Length > block.Lots) continue;
+                        if (homes.Length > 1 && standing + homes.Length > lots) continue;
                         var asCut = plots.Plots[order[next]];
-                        if (homes.Length == 1)
+                        var uses = (int[])looks.Clone();
+                        foreach (int i in seated) Count(uses, i);
+                        var refused = new List<StreetHouse>();
+                        bool built = false, own = false;
+                        while (!built && !own)
                         {
-                            var uses = (int[])looks.Clone();
-                            foreach (int i in seated) Count(uses, i);
-                            plots.Plots[order[next]] = TownPlots.Look(plots, block, order[next], uses);
+                            ref var q = ref plots.Plots[order[next]];
+                            q = asCut;
+                            if (homes.Length == 1) q = TownPlots.Look(plots, block, order[next], uses, refused);
+                            own = q.House == asCut.House;
+                            built = SeatOn(p, host, t, plots.Plots, homes) == TownPlot.Built;
+                            refused.Add(q.House);
                         }
-                        if (SeatOn(p, host, t, plots.Plots, homes) != TownPlot.Built)
-                        {
-                            if (plots.Plots[order[next]].House == asCut.House) continue;
-                            plots.Plots[order[next]] = asCut;
-                            if (SeatOn(p, host, t, plots.Plots, homes) != TownPlot.Built) continue;
-                        }
+                        if (!built) continue;
                         seated.Add(order[next]);
                         if (!plots.Plots[order[next]].House.Prop) standing += homes.Length;
                     }
@@ -244,6 +248,7 @@ namespace Stabby.World
                     else if (moved > EdgeRule.TinyM) plots.Levelled++;
                 }
                 all.AddRange(pads);
+                owed = Math.Max(0, lots - standing);
             }
             plots.Pads = all.ToArray();
         }
@@ -497,14 +502,29 @@ namespace Stabby.World
             if (d >= 0 && t.GateM > 0f && (t.Tier >= TownWallTier || TownPlan.Defended(plan.Resource) || hub > 0))
             {
                 float size = lib.Objects[d].Placement.SizeMaxM, off = t.WallGapM + TownWallHalf(d, size);
+                var edge = (float[])plan.Edge.Clone();
+                float radius = plan.Radius;
+                int members = plan.Members.Count;
                 for (int k = 0; k < TownPlan.Rays; k++)
                 {
                     plan.Edge[k] += off;
                     plan.Radius = Math.Max(plan.Radius, plan.Edge[k] + footprint[d] * size + WallRimM);
                 }
                 plan.GateM = t.GateM;
-                OutlineWall(plan, d);
+                if (!OutlineWall(plan, d))
+                {
+                    Fallbacks.Add(Fallbacks.WallsOpen);
+                    plan.Members.RemoveRange(members, plan.Members.Count - members);
+                    plan.Edge = edge;
+                    plan.Radius = radius;
+                    plan.GateM = 0f;
+                }
             }
+            Surround(plan);
+        }
+
+        static void Surround(TownPlan plan)
+        {
             plan.WallM = 0f;
             for (int k = 0; k < TownPlan.Rays; k++) plan.WallM = Math.Max(plan.WallM, plan.Edge[k]);
             plan.Radius = Math.Max(plan.Radius, plan.WallM);

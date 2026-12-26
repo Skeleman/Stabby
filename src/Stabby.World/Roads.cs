@@ -6,7 +6,7 @@ namespace Stabby.World
 {
     public struct RoadSegment
     {
-        public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4, Yard = 5, Path = 6, Turf = 7;
+        public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4, Yard = 5, Path = 6;
         public const float GroundLapM = 0.8f;
         public float X0, Z0, X1, Z1, HalfWidth;
         public int Kind;
@@ -34,7 +34,7 @@ namespace Stabby.World
 
         public void Add(int k, in RoadSegment s, float x, float z)
         {
-            if (s.Kind == RoadSegment.Tunnel || s.Kind == RoadSegment.Bridge || s.Kind == RoadSegment.Turf) return;
+            if (s.Kind == RoadSegment.Tunnel || s.Kind == RoadSegment.Bridge) return;
             float d = s.Outside(x, z);
             if (d > near || (d == near && k >= id)) return;
             near = d;
@@ -113,9 +113,7 @@ namespace Stabby.World
 
         public static void RoadCells(RoadSegment[] segs, int across, out int[] start, out int[] items)
         {
-            int paved = segs.Length;
-            while (paved > 0 && segs[paved - 1].Kind == RoadSegment.Turf) paved--;
-            MetreBins.Build(paved, k => RoadBox(segs[k], 2f * RoadToneM), across, out start, out items);
+            MetreBins.Build(segs.Length, k => RoadBox(segs[k], 2f * RoadToneM), across, out start, out items);
         }
 
         public static bool TrailLandmark(int kind) => kind == Ruin || kind == Monument || kind == Overlook || kind == Hilltop || kind == Hermit || kind == Dungeon || kind == SaltTower;

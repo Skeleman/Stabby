@@ -404,6 +404,7 @@ static class TownMap
         int[] why = plots.Reasons();
         int built = plots.Buildings.Count;
         string Share(int n) => built > 0 ? $"{100f * n / built:F0} %" : "-";
+        TownStreets.DropIdle(l.P, plots);
         l.Plots = plots;
         if (s.Water != TownWater.Corner)
         {
@@ -418,7 +419,7 @@ static class TownMap
         say($"  empty plots: " + string.Join(", ", TownPlot.ReasonNames.Select((n, k) => $"{n} {why[k]}").Skip(1)) + $"; limits hit: plot cap {plots.Capped}, claim tries {plots.ClaimMisses}, pad failed {plots.PadFails}, dropped after seating {plots.Dropped}");
         if (s.Water != TownWater.Corner)
         {
-            var faced = plots.Plots.Where(q => l.P.Edges[q.Edge].Class == StreetClass.Waterside).ToArray();
+            var faced = plots.Plots.Where(q => q.Edge >= 0 && l.P.Edges[q.Edge].Class == StreetClass.Waterside).ToArray();
             say($"  water street plots: {faced.Count(q => q.Building >= 0)} built of {faced.Length}: " + string.Join(", ", TownPlot.ReasonNames.Select((n, k) => $"{n} {faced.Count(q => q.Reason == k)}")));
         }
         say($"  plot faults: {faults.Count}" + (faults.Count > 0 ? " - " + string.Join("; ", faults.Take(4)) : ""));

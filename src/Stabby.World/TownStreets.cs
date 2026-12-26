@@ -141,7 +141,7 @@ namespace Stabby.World
 
     public static partial class TownStreets
     {
-        public const float CellM = 4f, FineM = 2f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
+        public const float CellM = 4f, FineM = 2f, LotM2 = 600f, StreetLotM2 = 400f, CoreM2 = 800f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
         public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f, SlantGrade = 0.9f * ObjectField.RoadGrade, EaseGrade = 0.98f * ObjectField.RoadGrade, SlantCos = 0.996194698f, SlantSin = 0.0871557427f, TackM = 60f;
         public const int MaxSide = 320, SlantTurns = 17, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
@@ -251,9 +251,9 @@ namespace Stabby.World
             for (int c = 0; c < p.RasterCells; c++)
                 if (p.Block[c] >= 0 && p.Quarter[c] >= 0) index.Near(c, p.Quarter[c], p.DepthCap(c) + TownStreetChecks.DepthSlackM, DepthLoM, served);
             Graph(p, served);
-            int nodes = p.Nodes.Length / 2, count = p.Edges.Length, kept = 0;
+            int nodes = p.Nodes.Length / 2, count = p.Edges.Length;
             var keep = new bool[count];
-            int[] shared = new int[nodes], up = new int[nodes], deg = new int[nodes];
+            int[] shared = new int[nodes], up = new int[nodes];
             for (int i = 0; i < nodes; i++) shared[i] = i;
             for (int k = 0; k < count; k++)
             {
@@ -263,11 +263,10 @@ namespace Stabby.World
                 shared[TownStreetChecks.Root(shared, e.A)] = TownStreetChecks.Root(shared, e.B);
             }
             var spare = new List<int>();
-            var added = new List<int>();
             for (int q = 0; q < p.Quarters; q++)
             {
                 Array.Copy(shared, up, nodes);
-                spare.Clear(); added.Clear();
+                spare.Clear();
                 for (int k = 0; k < count; k++)
                 {
                     var e = p.Edges[k];
@@ -277,53 +276,9 @@ namespace Stabby.World
                     up[TownStreetChecks.Root(up, e.A)] = TownStreetChecks.Root(up, e.B);
                 }
                 if (spare.Count == 0) continue;
-                spare.Sort((x, y) => p.Edges[x].Length != p.Edges[y].Length ? p.Edges[x].Length.CompareTo(p.Edges[y].Length) : x.CompareTo(y));
-                foreach (int k in spare)
-                {
-                    int ra = TownStreetChecks.Root(up, p.Edges[k].A), rb = TownStreetChecks.Root(up, p.Edges[k].B);
-                    if (ra == rb) continue;
-                    up[ra] = rb;
-                    keep[k] = true;
-                    added.Add(k);
-                }
-                Array.Clear(deg, 0, nodes);
-                for (int k = 0; k < count; k++)
-                    if (keep[k] && (p.Edges[k].Quarter < 0 || p.Edges[k].Quarter == q)) { deg[p.Edges[k].A]++; deg[p.Edges[k].B]++; }
-                for (bool again = true; again;)
-                {
-                    again = false;
-                    foreach (int k in added)
-                    {
-                        if (!keep[k] || (deg[p.Edges[k].A] > 1 && deg[p.Edges[k].B] > 1)) continue;
-                        keep[k] = false;
-                        deg[p.Edges[k].A]--; deg[p.Edges[k].B]--;
-                        again = true;
-                    }
-                }
+                Tie(p, spare, up, keep, k => p.Edges[k].Quarter < 0 || p.Edges[k].Quarter == q);
             }
-            for (int k = 0; k < count; k++)
-                if (keep[k]) kept++;
-            if (kept == count) return;
-            var pts = new List<float>();
-            var cls = new List<StreetClass>();
-            var own = new List<short>();
-            var from = new List<int>();
-            for (int k = 0, s = 0; k < count; k++)
-            {
-                var e = p.Edges[k];
-                while (e.First >= p.StreetStart[s + 1]) s++;
-                if (!keep[k]) continue;
-                bool joined = k > 0 && keep[k - 1] && p.Edges[k - 1].First >= p.StreetStart[s] && p.Edges[k - 1].First + p.Edges[k - 1].Count - 1 == e.First;
-                if (joined) cls[cls.Count - 1] = p.SegClass[e.First];
-                else { from.Add(pts.Count / 2); own.Add(p.StreetQuarter[s]); }
-                for (int i = joined ? e.First + 1 : e.First; i < e.First + e.Count; i++)
-                {
-                    pts.Add(p.Points[2 * i]); pts.Add(p.Points[2 * i + 1]);
-                    cls.Add(p.SegClass[i < e.First + e.Count - 1 ? i : i - 1]);
-                }
-            }
-            from.Add(pts.Count / 2);
-            p.Points = pts.ToArray(); p.SegClass = cls.ToArray(); p.StreetQuarter = own.ToArray(); p.StreetStart = from.ToArray();
+            Keep(p, keep);
         }
 
         static long Weld(float x, float z) => ((long)BitConverter.SingleToInt32Bits(x) << 32) | (uint)BitConverter.SingleToInt32Bits(z);
@@ -414,7 +369,7 @@ namespace Stabby.World
                 streetKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-streets").NextU64() ^ key);
                 quarterKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-quarters").NextU64() ^ key);
                 cx = x; cz = z;
-                wanted = buildings * LotM2;
+                wanted = CoreM2 + buildings * StreetLotM2;
                 nominal = NominalM(buildings);
                 int want = WantedSide(buildings);
                 Fallbacks.Add(Fallbacks.StreetRaster, want > MaxSide);
