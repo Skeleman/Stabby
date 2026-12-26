@@ -71,7 +71,7 @@ namespace Stabby.World
                     {
                         bool work = j >= p.Members.Count;
                         var o = work ? p.Works[j - p.Members.Count] : p.Members[j];
-                        if (!work && !Ownable(p.Town, o.Def)) continue;
+                        if (!work && !IsHouse(o.Def) && !Ownable(p.Town, o.Def)) continue;
                         ulong id = EmittedId(o, chunkDefs);
                         if (id == 0) continue;
                         if (!work && IsHouse(o.Def)) homes.Add((id, o.X, o.Z));
