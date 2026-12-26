@@ -136,7 +136,7 @@ namespace Stabby.World
                         for (int a = 0; a < EdgeSplit; a++)
                         {
                             float u = 0.5f + spread * ((a + 0.5f) / EdgeSplit - 0.5f), v = 0.5f + spread * ((b + 0.5f) / EdgeSplit - 0.5f);
-                            int l = rock.Blocks.Slab((x + u) * c.CellMeters, (y + v) * c.CellMeters), k = 0, own = rock.Blocks.Block(l);
+                            int l = rock.Blocks.Slab(rock.OriginX + (x + u) * c.CellMeters, rock.OriginY + (y + v) * c.CellMeters), k = 0, own = rock.Blocks.Block(l);
                             if (up != null) l = own = up[own];
                             bool cut = false;
                             for (int dy = -1; dy <= 1 && !cut; dy++)

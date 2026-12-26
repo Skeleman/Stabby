@@ -26,6 +26,7 @@ switch (args.FirstOrDefault())
     case "footprint": return FootprintRun();
     case "geology": return GeologyRun();
     case "grid": return GridTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Opt("map", "")), biomes, materials).ReadyToPlace(objects, caves));
+    case "wall-trial": return WallTrialRun();
     case "headroom": return HeadRoom.Run(opts, objects);
     case "creatures": return CreaturesRun();
     case "town-map": return TownMapRun();
@@ -140,6 +141,20 @@ int LedgerRun()
     File.WriteAllLines(Path.Combine(dir, "ledger.txt"), lines);
     Console.WriteLine($"-> {dir}");
     return 0;
+}
+
+int WallTrialRun()
+{
+    var dir = Opt("dir", Path.Combine("out", "r68"));
+    if (Opt("dump", "0") != "0")
+    {
+        var c = Config(ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "4096"), CultureInfo.InvariantCulture));
+        var ledger = new ErosionLedger();
+        WallTrial.Capture(ledger, c, dir);
+        WallTrial.Finish(WorldGenerator.Generate(c, biomes, materials, null, null, objects, caves, ledger), dir);
+        return 0;
+    }
+    return WallTrial.Run(opts, WorldFile.Read(File.ReadAllBytes(Path.Combine(dir, "world.stabbymap")), biomes, materials));
 }
 
 int CreaturesRun()

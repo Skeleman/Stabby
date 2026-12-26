@@ -473,6 +473,7 @@ namespace Stabby.World
                 ledger?.Note(ErosionLedger.Breach, h, sea, flux);
                 ledger?.Hand(ErosionLedger.Breach, ErosionLedger.Falls, plucked);
                 Array.Copy(h, open, h.Length);
+                ledger?.BeforeFalls?.Invoke(done + step, h, sea, q, power, slope);
                 for (int pass = 0; pass < c.BlockPasses; pass++)
                 {
                     double lost = blocks.Pass(h, src, q, power, done + step, pass == 0, flux, rec ? sed : null, pass == 0 ? plucked : null);

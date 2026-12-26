@@ -229,6 +229,27 @@ namespace Stabby.World
             return h[yi * n + xi];
         }
 
+        readonly RockMass whole;
+        readonly int[] into;
+        public readonly float OriginX, OriginY;
+
+        public RockMass Window(int x0, int y0, int cells, int split) => new RockMass(this, x0, y0, cells, split);
+
+        RockMass(RockMass from, int x0, int y0, int across, int split)
+        {
+            whole = from; n = across * split; f = 1; bodies = from.bodies; fineCm = from.fineCm / split;
+            Geology = from.Geology; norm = from.norm; partings = from.partings; Blocks = from.Blocks;
+            OriginX = x0 * from.fineCm; OriginY = y0 * from.fineCm;
+            into = new int[n * n]; slab = new int[n * n]; joint = new float[n * n];
+            Workers.For(0, n * n, i =>
+            {
+                int x = i % n, y = i / n;
+                into[i] = (y0 + y / split) * from.n + x0 + x / split;
+                slab[i] = Blocks.Slab(OriginX + (x + 0.5f) * fineCm, OriginY + (y + 0.5f) * fineCm);
+                joint[i] = Blocks.Hard(Blocks.Block(slab[i]));
+            });
+        }
+
         public RockMass(WorldConfig grid, int factor, List<RockBody> list, MaterialLibrary lib, float[] structure, Blocks shared = null)
         {
             n = grid.Size; f = factor; bodies = list;
@@ -502,6 +523,7 @@ namespace Stabby.World
 
         public FormationDef FormationAt(int i, float h)
         {
+            if (whole != null) return whole.FormationAt(into[i], h);
             int m = MassRock(i, h);
             if (m >= 0) return Geology.Body((RockKind)m);
             var g = new GeoSample();
@@ -528,6 +550,7 @@ namespace Stabby.World
 
         public byte KindAt(int i, float h)
         {
+            if (whole != null) return whole.KindAt(into[i], h);
             if (EruptedAt(i, h) != EruptionLayers.None) return (byte)RockKind.Basalt;
             int b = Strongest(i, h);
             return b < 0 ? Fall.Strata : (byte)bodies[b].Rock;
@@ -545,6 +568,7 @@ namespace Stabby.World
 
         float Massive(int i, float h, bool parted)
         {
+            if (whole != null) return whole.Massive(into[i], h, parted);
             byte erupted = EruptedAt(i, h);
             if (erupted == EruptionLayers.Ash) return Eruptions.AshHardness;
             if (erupted == EruptionLayers.Lava) return parted ? Parted(i, h, Eruptions.LavaHardness, KindParted[(int)RockKind.Basalt]) : Eruptions.LavaHardness;

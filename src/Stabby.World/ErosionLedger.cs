@@ -41,6 +41,7 @@ namespace Stabby.World
         }
 
         public readonly List<Stage> Stages = new List<Stage>();
+        public Action<int, float[], bool[], float[], float[], float[]> BeforeFalls;
         Stage at;
         float[] last;
         bool[] lastSea;

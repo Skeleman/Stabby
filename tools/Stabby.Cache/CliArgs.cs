@@ -30,6 +30,8 @@ public static class CliArgs
             ["map", "fingerprint", "features", "heights", "patch", "out"]),
         ("creatures", $"[--map file,file] [--seed 3] [--size {WorldConfig.GameSize}]", ["map", "seed", "size"]),
         ("headroom", "[--only id,id] [--jobs 2] [--spots 4] (places on flat ground that a walker reaches by its feet but not with its whole body, by object kind)", ["only", "jobs", "spots"]),
+        ("wall-trial", "--dump 1 [--seed 3] [--size 4096] [--dir dir] | [--dir dir] [--at x,z,m] [--base name=file;...] [--run a1,a2,b2] [--whole 1] [--poses name=pose;...] (offline test of finer rock wall storage)",
+            ["dump", "seed", "size", "rain", "plates", "dir", "at", "base", "run", "whole", "poses"]),
         ("town-map", $"[--map file] [--seed 3] [--size {WorldConfig.GameSize}] [--out dir] [--degrees 12]", ["map", "seed", "size", "out", "degrees"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
