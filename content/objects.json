@@ -24,71 +24,71 @@
   ],
   "towns": [
     {
-      "id": "hamlet", "tier": "hamlet", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "id": "hamlet", "tier": "hamlet", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "waterM": 400,
       "size": { "buildings": 4, "rings": [] },
-      "streets": { "laneM": 24, "widthM": 4, "layouts": ["bend"] },
+      "streets": { "widthM": 4 },
       "plots": {
-        "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,
+        "setbackM": 1.5, "gapM": 1,
         "fronts": [ { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 1, "garden": 0.8 } ],
         "waterfront": { "setbackM": 16, "reachM": 30, "edgeM": 0, "front": { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 3, "garden": 0.6 } }
       },
       "districts": [
-        { "role": "market", "plazaM": 6 },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [2, 4] }, { "object": "town-building", "place": "lane", "count": [0, 1] } ] },
+        { "role": "market" },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane" }, { "object": "town-building", "place": "lane", "count": [0, 1] } ] },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] },
-        { "role": "harbour", "arc": 2 },
+        { "role": "harbour" },
         { "role": "farm", "fence": "town-wall", "fields": [1, 2], "fieldM": 8, "gapM": 2 }
       ]
     },
     {
-      "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "waterM": 400,
       "size": { "buildings": 16, "rings": [] },
-      "streets": { "laneM": 40, "widthM": 5, "light": "post-lantern", "lightM": 18 },
+      "streets": { "widthM": 5, "light": "post-lantern", "lightM": 18 },
       "plots": {
-        "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,
+        "setbackM": 1.5, "gapM": 1,
         "fronts": [ { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 1, "garden": 0.8 } ],
         "waterfront": { "setbackM": 20, "reachM": 60, "edgeM": 9, "goodsM": 16, "goods": [ { "object": "crate", "count": [0, 3] }, { "object": "barrel", "count": [0, 3] } ], "front": { "gapM": [2, 5], "setbackM": [1.5, 3], "fill": 3, "yard": 0.5, "garden": 0.5 } }
       },
       "districts": [
-        { "role": "market", "plazaM": 13, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [5, 9] }, { "object": "town-building", "place": "lane", "count": [2, 3] } ] },
-        { "role": "harbour", "arc": 2 },
+        { "role": "market", "pieces": [ { "object": "well", "place": "market", "count": [1, 1] }, { "object": "inn", "place": "market", "count": [1, 1] } ] },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane" }, { "object": "town-building", "place": "lane", "count": [2, 3] } ] },
+        { "role": "harbour" },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     },
     {
-      "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "waterM": 400,
       "size": { "buildings": 50, "rings": [60] },
-      "streets": { "laneM": 55, "widthM": 6, "sideLanes": 2, "light": "post-lantern", "lightM": 14 },
+      "streets": { "widthM": 6, "light": "post-lantern", "lightM": 14 },
       "plots": {
-        "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,
+        "setbackM": 1.5, "gapM": 1,
         "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
         "waterfront": { "setbackM": 22, "reachM": 110, "edgeM": 9, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.4, 1.5], "setbackM": [0.6, 1.4], "fill": 3, "yard": 1 } }
       },
-      "wall": { "object": "town-wall", "gateM": 4.5, "gapM": 2, "outM": 4 },
+      "wall": { "object": "town-wall", "gateM": 4.5, "gapM": 2 },
       "districts": [
-        { "role": "market", "plazaM": 17, "squareM": 9, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [3, 5] }, { "object": "inn", "place": "plaza", "count": [1, 1] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [10, 16] }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] },
-        { "role": "craft", "arc": 4 },
-        { "role": "harbour", "arc": 3 },
+        { "role": "market", "pieces": [ { "object": "well", "place": "market", "count": [1, 1] }, { "object": "market-stall", "place": "market", "count": [3, 5] }, { "object": "inn", "place": "market", "count": [1, 1] } ] },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane" }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] },
+        { "role": "craft" },
+        { "role": "harbour" },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     },
     {
-      "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 36, "waterM": 400,
+      "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "waterM": 400,
       "size": { "buildings": 300, "rings": [85, 170] },
-      "streets": { "laneM": 72, "widthM": 6, "sideLanes": 4, "light": "post-lantern", "lightM": 12 },
+      "streets": { "widthM": 6, "light": "post-lantern", "lightM": 12 },
       "plots": {
-        "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,
+        "setbackM": 1.5, "gapM": 1,
         "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [0.6, 2], "setbackM": [0.6, 1.8], "fill": 0.55, "yard": 0.4, "garden": 0.4 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
         "waterfront": { "setbackM": 22, "reachM": 300, "edgeM": 10, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.2, 0.8], "setbackM": [0.6, 1.4], "fill": 3, "yard": 1 } }
       },
-      "wall": { "object": "town-wall", "gateM": 5, "gapM": 2, "outM": 4 },
+      "wall": { "object": "town-wall", "gateM": 5, "gapM": 2 },
       "districts": [
-        { "role": "market", "plazaM": 21, "squareM": 12, "pieces": [ { "object": "well", "place": "centre", "count": [1, 1] }, { "object": "market-stall", "place": "square", "count": [5, 8] }, { "object": "inn", "place": "plaza", "count": [1, 2] } ] },
-        { "role": "residential", "pieces": [ { "object": "house", "place": "lane", "count": [16, 26] }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] },
-        { "role": "craft", "arc": 5 },
-        { "role": "harbour", "arc": 4 },
+        { "role": "market", "pieces": [ { "object": "well", "place": "market", "count": [1, 1] }, { "object": "market-stall", "place": "market", "count": [5, 8] }, { "object": "inn", "place": "market", "count": [1, 2] } ] },
+        { "role": "residential", "pieces": [ { "object": "house", "place": "lane" }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] },
+        { "role": "craft" },
+        { "role": "harbour" },
         { "role": "civic", "pieces": [ { "object": "town-landmark", "place": "landmark", "count": [1, 1] } ] }
       ]
     }

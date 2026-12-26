@@ -20,7 +20,7 @@ namespace Stabby.World
         bool Terrace(PlotHost plan, in ObjectInstance o)
         {
             float r = footprint[o.Def] * o.Size;
-            if (plan.Boxed ? !StandClear(plan, o) : !OffTerraces(plan, o.X, o.Z, r)) return false;
+            if (!StandClear(plan, o)) return false;
             if (!Plotted(o.Def)) return true;
             if (SeatedLevel(plan, o)) return true;
             if (!SeatPlot(o, out var plot, out var fit, plan: plan)) return false;
@@ -69,7 +69,7 @@ namespace Stabby.World
             }
         }
 
-        bool SeatedLevel(in ObjectInstance o)
+        internal bool SeatedLevel(in ObjectInstance o)
         {
             SeatRange(detail, cm, seats[o.Def], o, out float lo, out float hi);
             return hi - lo <= Structures.SeatM && SlopeAt(o.X, o.Z) <= lib.Objects[o.Def].Placement.SlopeMax;
@@ -84,7 +84,7 @@ namespace Stabby.World
         static bool OffTerraces(PlotHost plan, float x, float z, float r)
         {
             foreach (var e in plan.Terraces)
-                if (e.PadGap(x, z, out _) - r < PadWallM) return false;
+                if (e.PadGap(x, z, out _) < Math.Max(r + PadWallM, e.T)) return false;
             foreach (var (ax, az, ar) in plan.Approaches)
                 if ((ax - x) * (ax - x) + (az - z) * (az - z) < (ar + r) * (ar + r)) return false;
             return true;
@@ -130,7 +130,7 @@ namespace Stabby.World
 
         (float x, float z)[] DoorPlaces(in FeatureEdit plot, ObjectInstance o, PlotHost plan = null)
         {
-            if (plan != null && plan.Boxed)
+            if (plan != null)
             {
                 var row = Row(plan, o);
                 var doors = new (float x, float z)[row.Length];
@@ -195,7 +195,7 @@ namespace Stabby.World
             if (plan != null)
             {
                 float room = Math.Min(plan.LaneGap(x, z, out _, out _), plan.GateGap(x, z)) - Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM);
-                room = Math.Min(Math.Min(room, plan.SquareGap(x, z)) - FeatureEdit.PadSteepM - StairGoingM, ApproachRoom(plan, plot, o, x, z));
+                room = Math.Min(room - FeatureEdit.PadSteepM - StairGoingM, ApproachRoom(plan, plot, o, x, z));
                 var s = PadSide.Of(plot, NearestSide(plot, x, z));
                 for (int i = 1; i < DoorSteps && i * StairGoingM <= room; i++)
                     top = Math.Max(top, GroundAt(detail, cm, x + s.Ox * i * StairGoingM, z + s.Oz * i * StairGoingM) + i * StairRiseM);
@@ -386,7 +386,7 @@ namespace Stabby.World
             for (int k = 0; k <= 4; k++)
             {
                 float t = s.Lo + (s.Hi - s.Lo) * 0.25f * k, x = s.X(s.Reach + PadWallM, t), z = s.Z(s.Reach + PadWallM, t);
-                if (Math.Abs(GroundAt(detail, cm, x, z) - plot.Ay) > PadCapM - PlotCapSlackM || plan.InsideGap(x, z) < PlotEdgeM || plan.SquareGap(x, z) < 0f) return false;
+                if (Math.Abs(GroundAt(detail, cm, x, z) - plot.Ay) > PadCapM - PlotCapSlackM || plan.InsideGap(x, z) < PlotEdgeM) return false;
             }
             for (int k = 0; k < held.Length; k++)
             {
@@ -394,7 +394,7 @@ namespace Stabby.World
                 var m = plan.Members[k];
                 if (held[k].Group != held[i].Group)
                 {
-                    if ((plan.Boxed ? MemberGap(plan, plot, m) : plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size) < PlotEdgeM) return false;
+                    if (MemberGap(plan, plot, m) < PlotEdgeM) return false;
                     if (held[k].Seated && RectGap(plot, held[k].Plot, 2f * PlotEdgeM) < 2f * PlotEdgeM) return false;
                 }
                 else if (Facing(s, plot, held[k].Plot) && RectGap(held[i].Plot, held[k].Plot, 0f) <= 0f && RectGap(plot, held[k].Plot, 0f) <= 0f) return false;
@@ -410,7 +410,7 @@ namespace Stabby.World
 
         float MemberGap(PlotHost plan, in FeatureEdit plot, in ObjectInstance m)
         {
-            if (plan.Boxed && seats[m.Def] != null) return RectGap(plot, Stand(plan, m), Math.Max(plot.T, PlotJoinM));
+            if (seats[m.Def] != null) return RectGap(plot, Stand(plan, m), Math.Max(plot.T, PlotJoinM));
             if (!IsTownWall(m.Def)) return plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size;
             Rotate(m, 0.5f * Structures.WallSpan * m.Size, 0, 0, out float dx, out _, out float dz);
             float gap = float.MaxValue;

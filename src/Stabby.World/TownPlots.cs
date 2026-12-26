@@ -410,7 +410,18 @@ namespace Stabby.World
             nearest.Sort((u, v) => u.d2 != v.d2 ? u.d2.CompareTo(v.d2) : u.block.CompareTo(v.block));
             nearest.RemoveAll(u => blocks[u.block].Lots < 2);
             var civic = new List<StreetHouse>[blocks.Count];
-            for (int k = 0; k < kit.Civic.Length && nearest.Count > 0; k++) (civic[nearest[k % nearest.Count].block] ??= new List<StreetHouse>()).Add(kit.Civic[k]);
+            foreach (var h in kit.Civic)
+            {
+                int best = -1, low = int.MaxValue;
+                for (int k = 0; k < nearest.Count; k++)
+                {
+                    int q = blocks[nearest[k].block].Quarter, cost = k;
+                    if (h.Role >= 0 && (q >= kit.QuarterRoles.Length || kit.QuarterRoles[q] != h.Role)) cost += MaxPlots * MaxPlots;
+                    if (!h.Prop) cost += MaxPlots * (civic[nearest[k].block]?.Count ?? 0);
+                    if (cost < low) { low = cost; best = nearest[k].block; }
+                }
+                if (best >= 0) (civic[best] ??= new List<StreetHouse>()).Add(h);
+            }
             var plots = new List<TownPlot>();
             int kinds = kit.Houses.Length, before = 0;
             for (int bi = 0; bi < blocks.Count; bi++)

@@ -122,9 +122,8 @@ namespace Stabby.World
                         if (!js.Contains(o.job)) js.Add(o.job);
                     }
                     var herds = new bool[list.Count - first];
-                    var districts = lib.Towns[p.Town].Districts;
                     for (int j = 0; j < p.Members.Count && j < p.MemberDistricts.Length; j++)
-                        if (p.MemberDistricts[j] >= 0 && districts[p.MemberDistricts[j]].Role == TownDistrict.Farm) herds[Nearest(p.Members[j].X, p.Members[j].Z) - first] = true;
+                        if (p.RoleAt(j) == TownDistrict.Farm) herds[Nearest(p.Members[j].X, p.Members[j].Z) - first] = true;
                     var nrng = new Rng(Rng.Mix(nameRoot ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL)));
                     for (int i = first; i < list.Count; i++)
                     {
@@ -139,7 +138,7 @@ namespace Stabby.World
         bool Ownable(int town, int def)
         {
             foreach (var s in lib.Towns[town].Sites)
-                if (s.Place != TownSite.Centre && s.Place != TownSite.Landmark && lib.Objects[def].Id == s.ObjectId) return true;
+                if (s.Place != TownSite.Market && s.Place != TownSite.Landmark && lib.Objects[def].Id == s.ObjectId) return true;
             return false;
         }
 

@@ -339,9 +339,7 @@ namespace Stabby.World
                 foreach (var p in plans)
                 {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
-                        LaneRuns(p, k, p.LaneClass != null ? 0.5f * p.LaneWidthM : Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), list);
-                    if (p.SquareM > 0) Pave(p.X, p.Z, p.SquareM, list);
-                    for (int k = 0; k + 2 < p.Nodes.Length; k += 3) Pave(p.Nodes[k], p.Nodes[k + 1], p.Nodes[k + 2], list);
+                        LaneRuns(p, k, 0.5f * p.LaneWidthM, list);
                 }
                 Fallbacks.Leave("roads/lanes", list.Count);
                 Fallbacks.Enter("roads/town links", list.Count);
@@ -475,12 +473,12 @@ namespace Stabby.World
             float best = RoadSiteReachM * RoadSiteReachM, tx = 0, tz = 0, ex = 0, ez = 0;
             bool any = false, town = false;
             foreach (var p in plans)
-                for (int s = -1; s <= 1; s += 2)
+                for (int g = 0; g < p.Gates; g++)
                 {
-                    float o2 = p.Radius + RoadHalfM + RoadOutCells * rcm, ox = p.X + s * p.Ux * o2, oz = p.Z + s * p.Uz * o2;
+                    LaneEnd(p, g, out float gx, out float gz, out float ox, out float oz);
                     float d2 = (ox - o.X) * (ox - o.X) + (oz - o.Z) * (oz - o.Z);
                     if (d2 >= best) continue;
-                    best = d2; tx = ox; tz = oz; ex = p.X + s * p.Ux * p.LaneM; ez = p.Z + s * p.Uz * p.LaneM; any = town = true;
+                    best = d2; tx = ox; tz = oz; ex = gx; ez = gz; any = town = true;
                 }
             foreach (var s in list)
             {
@@ -597,11 +595,11 @@ namespace Stabby.World
             var all = new List<(float d2, float tx, float tz, float ex, float ez, bool town)>();
             float best = reach * reach;
             foreach (var p in plans)
-                for (int s = -1; s <= 1; s += 2)
+                for (int g = 0; g < p.Gates; g++)
                 {
-                    float o2 = p.Radius + RoadHalfM + RoadOutCells * rcm, ox = p.X + s * p.Ux * o2, oz = p.Z + s * p.Uz * o2;
+                    LaneEnd(p, g, out float gx, out float gz, out float ox, out float oz);
                     float d2 = (ox - x) * (ox - x) + (oz - z) * (oz - z);
-                    if (d2 < best) all.Add((d2, ox, oz, p.X + s * p.Ux * p.LaneM, p.Z + s * p.Uz * p.LaneM, true));
+                    if (d2 < best) all.Add((d2, ox, oz, gx, gz, true));
                 }
             foreach (var s in net)
             {
@@ -1073,11 +1071,6 @@ namespace Stabby.World
         public bool LaneStepped(TownPlan p, int k, int piece, int pieces, out float climb)
         {
             var l = p.Lanes;
-            if (p.LaneClass == null)
-            {
-                climb = LaneClimb(l[k], l[k + 1], l[k + 2], l[k + 3], piece, pieces);
-                return climb > LaneGrade;
-            }
             climb = StreetClimb(detail, p, k, (piece + 0.5f) / pieces);
             return TownStreets.MayStep(p.LaneClass[k / 4]) && climb > LaneGrade;
         }
@@ -1335,20 +1328,22 @@ namespace Stabby.World
         {
             var pa = plans[a]; var pb = plans[b];
             floodFailed = false;
-            float sa = Side(pa, pb), sb = Side(pb, pa);
-            var ends = new int[4];
-            for (int k = 0; k < 4; k++)
+            int[] sa = GatesTo(pa, pb), sb = GatesTo(pb, pa);
+            var ends = new int[sa.Length + sb.Length];
+            for (int k = 0; k < ends.Length; k++)
             {
-                LaneEnd(k < 2 ? pa : pb, k == 0 ? sa : k == 1 ? -sa : k == 2 ? sb : -sb, out _, out _, out float ox, out float oz);
+                LaneEnd(k < sa.Length ? pa : pb, k < sa.Length ? sa[k] : sb[k - sa.Length], out _, out _, out float ox, out float oz);
                 ends[k] = RoadCell(ox, oz);
             }
-            for (int k = 0; k < 4; k++)
+            var pairs = new List<(int u, int v)>();
+            for (int u = 0; u < sa.Length; u++) for (int v = 0; v < sb.Length; v++) pairs.Add((u, v));
+            pairs.Sort((p, q) => p.u + p.v != q.u + q.v ? (p.u + p.v).CompareTo(q.u + q.v) : p.u.CompareTo(q.u));
+            foreach (var (u, v) in pairs)
             {
-                int from = ends[k / 2], to = ends[2 + k % 2];
+                int from = ends[u], to = ends[sa.Length + v];
                 if (!LandJoins(from, to) || Proved(from, to)) continue;
-                float ua = k < 2 ? sa : -sa, ub = k % 2 == 0 ? sb : -sb;
-                LaneEnd(pa, ua, out float ax, out float az, out float aox, out float aoz);
-                LaneEnd(pb, ub, out float bx, out float bz, out float box, out float boz);
+                LaneEnd(pa, sa[u], out float ax, out float az, out float aox, out float aoz);
+                LaneEnd(pb, sb[v], out float bx, out float bz, out float box, out float boz);
                 var path = Route(from % rn, from / rn, new[] { to }, true, out var jumps, out var bored, out _, ends);
                 if (path == null) continue;
                 var runs = Runs(path, jumps, out var joins);
@@ -1396,15 +1391,24 @@ namespace Stabby.World
             list.Add(new RoadSegment { X0 = ox, Z0 = oz, X1 = ex, Z1 = ez, HalfWidth = half, Kind = RoadSegment.Lane });
         }
 
-        static void Pave(float x, float z, float s, List<RoadSegment> list) => list.Add(new RoadSegment { X0 = x, Z0 = z, X1 = x, Z1 = z, HalfWidth = s, Kind = RoadSegment.Lane });
-
-        static float Side(TownPlan p, TownPlan to) => (to.X - p.X) * p.Ux + (to.Z - p.Z) * p.Uz >= 0 ? 1f : -1f;
-
-        void LaneEnd(TownPlan p, float s, out float x, out float z, out float ox, out float oz)
+        static int[] GatesTo(TownPlan p, TownPlan to)
         {
-            float o = p.Radius + RoadHalfM + RoadOutCells * rcm;
-            x = p.X + s * p.Ux * p.LaneM; z = p.Z + s * p.Uz * p.LaneM;
-            ox = p.X + s * p.Ux * o; oz = p.Z + s * p.Uz * o;
+            var order = new int[p.Gates];
+            var turn = new float[p.Gates];
+            for (int k = 0; k < order.Length; k++)
+            {
+                order[k] = k;
+                p.GateOut(k, 1f, out float x, out float z);
+                turn[k] = (x - p.X) * (to.X - p.X) + (z - p.Z) * (to.Z - p.Z);
+            }
+            Array.Sort(order, (a, b) => turn[a] != turn[b] ? turn[b].CompareTo(turn[a]) : a.CompareTo(b));
+            return order;
+        }
+
+        void LaneEnd(TownPlan p, int gate, out float x, out float z, out float ox, out float oz)
+        {
+            x = p.Arrivals[2 * gate]; z = p.Arrivals[2 * gate + 1];
+            p.GateOut(gate, p.Radius + RoadHalfM + RoadOutCells * rcm, out ox, out oz);
         }
 
         List<int> RoadPath(int sx, int sz, int[] goals, bool tunnels, out List<byte> jumps, out int reached, int[] box = null)

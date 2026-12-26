@@ -56,11 +56,11 @@ namespace Stabby.World
                     if (townMill >= 0 && TownMillAt(plan, out var mill)) plan.Works.Add(mill);
                     break;
                 case "quay":
-                    if (townQuay >= 0 && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
+                    if (townQuay >= 0 && !plan.Works.Exists(o => o.Def == townQuay) && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
                     if (TownLighthouseAt(plan, out int reserve, out var light)) MoveLandmark(plan, reserve, light);
                     break;
                 case "animal-gin":
-                    if (townGin >= 0 && TownRiseAt(plan, townGin, plan.PlazaM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin);
+                    if (townGin >= 0 && TownRiseAt(plan, townGin, 0.5f * plan.LaneWidthM + GinInM, plan.Radius + GinOutM, GinRingM, GinPadM, GinFootM, false, out var gin)) plan.Works.Add(gin);
                     break;
                 case "windmill":
                     if (townWindmill >= 0 && TownRiseAt(plan, townWindmill, plan.Radius + WindmillRingM, plan.Radius + WindmillOutM, WindmillRingM, WindmillPadM, WindmillFootM, true, out var windmill)) plan.Works.Add(windmill);
@@ -78,8 +78,6 @@ namespace Stabby.World
                 {
                     float x = plan.X + Structures.Cos16(j) * t, z = plan.Z + Structures.Sin16(j) * t;
                     if (x < pad || z < pad || x >= worldM - pad || z >= worldM - pad) continue;
-                    float along = (x - plan.X) * plan.Ux + (z - plan.Z) * plan.Uz, across = (x - plan.X) * plan.Uz - (z - plan.Z) * plan.Ux;
-                    if (Math.Abs(across) < pad + RoadHalfM + WorkStepM && Math.Abs(along) > plan.PlazaM) continue;
                     int i = Cell(z) * n + Cell(x);
                     if (w.Sea[i] || w.Water.Lake(i) >= 0 || RiverUnder(x, z, pad, out _, out _)) continue;
                     float y = float.MinValue, low = float.MaxValue;
@@ -298,9 +296,11 @@ namespace Stabby.World
             {
                 plan.Plots = Without(plan.Plots, plot);
                 plan.PlotDistricts = Without(plan.PlotDistricts, plot);
+                plan.PlotOrdinals = Without(plan.PlotOrdinals, plot);
             }
             plan.Members.RemoveAt(reserve);
             plan.MemberDistricts = Without(plan.MemberDistricts, reserve);
+            plan.MemberPlots = Without(plan.MemberPlots, reserve);
             plan.Works.Add(light);
         }
 

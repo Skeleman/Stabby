@@ -33,6 +33,8 @@ static class TownBake
         stage.Towns = [];
         var wild = ObjectField.ManMade(w, detail, stage);
         var plots = wild.LayStreets(town, 0, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), out var p, out var plan);
+        wild.Finish(plan, 0, []);
+        wild.RankPeoples([plan]);
         stage.Towns = [plan];
         var field = ObjectField.ManMade(w, detail, stage);
         say($"new layout: {plots.Buildings.Count} of {row.Buildings} buildings, {plots.Padded} pads, {plots.Levelled} levelled, {plots.Walled} walled, {p.Streets} streets");

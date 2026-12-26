@@ -59,7 +59,8 @@ namespace Stabby.World
                 int next = TownPlots.Beside(q, stood, i);
                 if (next >= 0 && plots.Buildings[q[next].Building].Def == o.Def && plots.Buildings[q[next].Building].Variant == o.Variant) Add(faults, $"the same house stands on plots {i} and {next}, side by side");
             }
-            if (plots.Buildings.Count < least || plots.Buildings.Count > most) Add(faults, $"{plots.Buildings.Count} buildings, outside {least} to {most}");
+            int homes = stood.FindAll(i => !q[i].House.Prop).Count;
+            if (homes < least || homes > most) Add(faults, $"{homes} buildings, outside {least} to {most}");
             return faults;
         }
 

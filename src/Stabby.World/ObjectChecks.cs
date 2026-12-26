@@ -234,13 +234,10 @@ namespace Stabby.World
             {
                 bool lit = p.Works.Exists(o => o.Def == mark && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse);
                 if (p.Resource == TownPlan.Coast) { Add("lighthouse towns", 1); Add("lighthouses", lit ? 1 : 0); }
-                int natural = 0, closed = 0;
-                for (int k = 0; k < TownPlan.Rays; k++) { if (p.Natural(k)) natural++; if (p.Closed(k)) closed++; }
                 Add("towns", 1);
-                Add("towns shaped by terrain", natural > 0 ? 1 : 0);
                 Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
                 Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
-                Add(p.WallM <= 0 ? "towns unwalled" : closed > 0 ? "towns part walled" : "towns ring walled", 1);
+                Add(p.Members.Exists(m => field.IsTownWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
             }
         }
 
@@ -282,9 +279,9 @@ namespace Stabby.World
 
             var towns = field.TownPlans();
             for (int k = 0; k < TownPlan.Resources.Length; k++) Add(TownPlan.Resources[k] + " town", towns.Any(p => p.Resource == k));
-            Add("harbour town", towns.Any(p => p.HarbourArc != 0));
-            Add("craft quarter", towns.Any(p => p.CraftArc != 0));
-            Add("town rows", towns.Any(p => p.Rows));
+            Add("harbour town", towns.Any(p => Array.IndexOf(p.QuarterRoles, TownDistrict.Harbour) >= 0));
+            Add("craft quarter", towns.Any(p => Array.IndexOf(p.QuarterRoles, TownDistrict.Craft) >= 0));
+            Add("town rows", towns.Any(p => p.Members.Exists(m => field.IsRowHouse(m.Def))));
             Add("windmill", towns.Any(p => p.Works.Exists(o => o.Def == field.TownWindmill)));
             Add("animal gin", towns.Any(p => p.Works.Exists(o => o.Def == field.TownGin)));
             Add("toll house", field.TollHouses().Length > 0);
@@ -594,8 +591,12 @@ namespace Stabby.World
             for (int k = 0; k < TownPlan.Rays; k++) outline += p.Edge[k] * p.Edge[(k + 1) % TownPlan.Rays];
             outline *= 0.5f * Structures.Sin16(1);
             var pts = new List<(float x, float z)>();
-            foreach (var (x, z, r) in field.TownItems(p, TownWallSlackM))
-                for (int k = 0; k < TownPlan.Rays; k += 2) pts.Add((x + r * Structures.Cos16(k), z + r * Structures.Sin16(k)));
+            foreach (var m in p.Members)
+            {
+                if (field.IsTownWall(m.Def)) continue;
+                float r = field.Library.Objects[m.Def].FootprintRadius() * m.Size;
+                for (int k = 0; k < TownPlan.Rays; k += 2) pts.Add((m.X + r * Structures.Cos16(k), m.Z + r * Structures.Sin16(k)));
+            }
             pts.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
             var hull = new List<(float x, float z)>();
             for (int pass = 0; pass < 2; pass++)
@@ -688,9 +689,6 @@ namespace Stabby.World
                 int kind = shore ? Structures.Lighthouse : Structures.LandmarkKindFor(p.Resource, p.Tier);
                 if (Structures.LandmarkKindOf(m.Variant) != kind) return $"landmark kind {Structures.LandmarkKindOf(m.Variant)} does not match {kind} for resource {p.Resource} tier {p.Tier}";
                 if (shore && field.ShoreGap(m.X, m.Z, ObjectField.LighthouseShoreM) > ObjectField.LighthouseShoreM) return $"lighthouse at {m.X:F0},{m.Z:F0} stands farther than {ObjectField.LighthouseShoreM:F0} m from the shore";
-                if (shore) continue;
-                float c = (float)Math.Sqrt((m.X - p.X) * (m.X - p.X) + (m.Z - p.Z) * (m.Z - p.Z)), near = field.LandmarkInnerM(p, m.Def);
-                if (c > near && field.LandmarkInnerFits(p, m.Def)) return $"landmark at {m.X:F0},{m.Z:F0} stands {c:F1} m from the centre, outside the inner {near:F1} m where it fits";
             }
             return count == 1 ? null : count == 0 ? "has no landmark" : $"has {count} landmarks";
         }
@@ -750,7 +748,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? LaneStepFault(field, p) ?? RowFault(field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? LaneStepFault(field, p) ?? PlaceFault(w, field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -767,19 +765,8 @@ namespace Stabby.World
                 for (int a = 0; a < p.Members.Count; a++)
                 {
                     var m = p.Members[a];
-                    if (!p.AtNode(m.X, m.Z))
-                    {
-                        float gap = p.LaneGap(m.X, m.Z, out float lx, out float lz);
-                        if (gap < 0.5f * p.LaneWidthM + t.SetbackM) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands {gap:F1} m from a lane"); return; }
-                        if (defs[m.Def].Parts.Count > 0 && (defs[m.Def].Parts[0].Shape == ObjectPart.House || defs[m.Def].Parts[0].Shape == ObjectPart.TownBuilding))
-                        {
-                            float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
-                            if ((fx * (lx - m.X) + fz * (lz - m.Z)) < 0.9f * gap) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} turns from its lane"); return; }
-                        }
-                    }
                     float ra = defs[m.Def].FootprintRadius() * m.Size;
                     bool wall = field.IsTownWall(m.Def);
-                    if (!wall && !p.AtNode(m.X, m.Z) && p.SquareGap(m.X, m.Z) < ra) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on the square"); return; }
                     for (int b = a + 1; b < p.Members.Count; b++)
                     {
                         var o = p.Members[b];
@@ -795,7 +782,7 @@ namespace Stabby.World
                             continue;
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
-                        if (p.Fronted ? field.EavesGap(m, o) < 0f && !field.Joined(m, o) : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (dx * dx + dz * dz < g * g && field.EavesGap(m, o) < 0f && !field.Joined(m, o)) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
@@ -804,8 +791,6 @@ namespace Stabby.World
                     if (wall)
                     {
                         if (p.InsideGap(m.X, m.Z) < -TownWallSlackM) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands outside the outline"); return; }
-                        int k = p.Sector(m.X, m.Z);
-                        if (p.InsideGap(m.X, m.Z) <= TownWallSlackM && p.Closed(k) && p.Closed(k + 1)) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} closes a side its terrain already closes"); return; }
                         int gn = w.Config.Size, wi = Math.Min(gn - 1, (int)(m.Z / w.Config.CellMeters + 0.5f)) * gn + Math.Min(gn - 1, (int)(m.X / w.Config.CellMeters + 0.5f));
                         if (w.Sea[wi] || w.Water.Lake(wi) >= 0) { e.Add($"{at}: wall at {m.X:F0},{m.Z:F0} stands in water"); return; }
                     }
@@ -830,21 +815,6 @@ namespace Stabby.World
                     if (!Structures.RoleInTier(role, p.Tier)) { e.Add($"{at}: role {role} is above tier {p.Tier}"); return; }
                 }
                 if (civic && !smithy && Structures.RoleInTier(Structures.Smithy, p.Tier)) { e.Add($"{at}: has town buildings but no smithy"); return; }
-                if (p.CraftArc > 0)
-                    for (int i = 0; i < p.Members.Count; i++)
-                    {
-                        var m = p.Members[i];
-                        if (defs[m.Def].Parts.Count == 0) continue;
-                        int shape = defs[m.Def].Parts[0].Shape;
-                        bool inside = field.InCraftQuarter(p, m.X, m.Z), crafted = i < p.MemberDistricts.Length && p.MemberDistricts[i] >= 0 && w.Objects.Towns[p.Town].Districts[p.MemberDistricts[i]].Role == TownDistrict.Craft;
-                        if (shape == ObjectPart.TownLandmark && p.InCraft(p.Sector(m.X, m.Z))) { e.Add($"{at}: craft quarter covers the landmark"); return; }
-                        if (shape == ObjectPart.TownBuilding && m.Variant / Structures.Styles == Structures.Smithy && !inside) { e.Add($"{at}: smithy at {m.X:F0},{m.Z:F0} outside the craft quarter"); return; }
-                        if (crafted && !inside) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} labelled craft outside the quarter"); return; }
-                    }
-                string quarterFault = QuarterFault(p, w.Objects.Towns[p.Town]);
-                if (quarterFault != null) { e.Add($"{at}: {quarterFault}"); return; }
-                string harbourFault = HarbourFault(field, p, w.Objects.Towns[p.Town], w.Config.CellMeters);
-                if (harbourFault != null) { e.Add($"{at}: {harbourFault}"); return; }
                 foreach (var m in p.Members)
                     if (defs[m.Def].Parts.Count > 0 && defs[m.Def].Parts[0].Shape == ObjectPart.House)
                         houses.Add(m.Variant + "|" + Structures.HouseSignature(Structures.Layout(ObjectPart.House, ObjectMeshes.Key(defs[m.Def].Id, 0, m.Variant))));
@@ -887,7 +857,6 @@ namespace Stabby.World
                             if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
             }
-            if (plans.Length >= 2 && Array.TrueForAll(plans, p => p.StraightLanes())) e.Add($"all {plans.Length} towns lay out along one straight lane");
             if (plans.Length >= 4)
             {
                 var tiers = new HashSet<int>();
@@ -937,46 +906,13 @@ namespace Stabby.World
             return half;
         }
 
-        static string QuarterFault(TownPlan p, TownDef t)
-        {
-            for (int k = 0; k < t.Districts.Count; k++)
-            {
-                int role = t.Districts[k].Role;
-                if ((role != TownDistrict.Craft || p.CraftArc <= 0) && (role != TownDistrict.Harbour || p.HarbourArc <= 0)) continue;
-                if (Array.IndexOf(p.MemberDistricts, k) < 0) return $"{TownDistrict.RoleNames[role]} district holds no buildings";
-            }
-            return null;
-        }
-
-        static string HarbourFault(ObjectField field, TownPlan p, TownDef t, float cm)
-        {
-            for (int k = 0; k < TownPlan.Rays; k++)
-                if (p.InHarbour(k) && p.InCraft(k)) return $"harbour and craft quarters share sector {k}";
-            int harbour = t.Districts.FindIndex(d => d.Role == TownDistrict.Harbour);
-            if (harbour < 0) return p.HarbourArc > 0 ? "has a harbour quarter but no harbour district" : null;
-            float reach = ObjectField.HarbourShoreM + ObjectField.TownRadius(t) + cm;
-            for (int i = 0; i < p.Plots.Length; i++)
-            {
-                if (p.PlotDistricts[i] != harbour) continue;
-                float x = 0.5f * (p.Plots[i].Ax + p.Plots[i].Bx), z = 0.5f * (p.Plots[i].Az + p.Plots[i].Bz);
-                if (!field.InHarbourQuarter(p, x, z)) return $"plot at {x:F0},{z:F0} labelled harbour off the water side";
-                float gap = field.HarbourGap(x, z, reach);
-                if (gap > reach) return $"harbour plot at {x:F0},{z:F0} lies over {reach:F0} m from the shore";
-            }
-            for (int i = 0; i < p.Members.Count && i < p.MemberDistricts.Length; i++)
-                if (p.MemberDistricts[i] == harbour && !field.InHarbourQuarter(p, p.Members[i].X, p.Members[i].Z)) return $"member at {p.Members[i].X:F0},{p.Members[i].Z:F0} labelled harbour off the water side";
-            return null;
-        }
-
         static string TownRoadFault(ObjectField field, TownPlan p, List<ObjectDef> defs)
         {
-            var t = field.Library.Towns[p.Town];
-            float core = Math.Max(p.PlazaM, p.LaneM) + 0.5f * p.LaneWidthM + t.SetbackM + t.YardM, reach = p.Radius + 2 * ObjectField.RoadHalfM;
+            float reach = p.Radius + 2 * ObjectField.RoadHalfM;
             foreach (var r in field.Roads())
             {
+                if (r.Kind == RoadSegment.Yard || r.Kind == RoadSegment.Path || r.Kind == RoadSegment.Turf) continue;
                 if (Math.Sqrt(ObjectField.PointSegment2(p.X, p.Z, r.X0, r.Z0, r.X1, r.Z1)) > reach) continue;
-                float a2 = (r.X0 - p.X) * (r.X0 - p.X) + (r.Z0 - p.Z) * (r.Z0 - p.Z), b2 = (r.X1 - p.X) * (r.X1 - p.X) + (r.Z1 - p.Z) * (r.Z1 - p.Z);
-                if (a2 <= core * core && b2 <= core * core) continue;
                 foreach (var m in p.Members)
                 {
                     float d = r.Distance(m.X, m.Z);
@@ -993,28 +929,82 @@ namespace Stabby.World
             return null;
         }
 
+        public const float LaneJoinM = 0.05f, FrontTurn = 0.7f;
+
         public static string LaneFault(TownPlan p)
         {
             var l = p.Lanes;
             if (l.Length == 0 || l.Length % 4 != 0) return "has no lanes";
-            bool Joined(float x, float z, int upto)
+            int n = l.Length / 4;
+            var group = new int[n];
+            for (int i = 0; i < n; i++) group[i] = i;
+            bool Touch(int a, int b)
             {
-                if (x == p.X && z == p.Z) return true;
-                for (int k = 0; k < upto; k += 4)
-                    if ((l[k] == x && l[k + 1] == z) || (l[k + 2] == x && l[k + 3] == z)) return true;
+                for (int e = 0; e < 4; e += 2)
+                    if (ObjectField.PointSegment2(l[4 * a + e], l[4 * a + e + 1], l[4 * b], l[4 * b + 1], l[4 * b + 2], l[4 * b + 3]) <= LaneJoinM * LaneJoinM) return true;
                 return false;
             }
-            for (int k = 0; k < l.Length; k += 4)
+            for (int a = 0; a < n; a++)
+                for (int b = a + 1; b < n; b++)
+                {
+                    if (!Touch(a, b) && !Touch(b, a)) continue;
+                    int from = TownStreetChecks.Root(group, a), to = TownStreetChecks.Root(group, b);
+                    if (from != to) group[from] = to;
+                }
+            int all = TownStreetChecks.Root(group, 0);
+            for (int i = 0; i < n; i++)
             {
-                if (!Joined(l[k], l[k + 1], k)) return $"has a lane at {l[k]:F0},{l[k + 1]:F0} that joins no other lane";
+                if (TownStreetChecks.Root(group, i) != all) return $"has a lane at {l[4 * i]:F0},{l[4 * i + 1]:F0} that joins no other lane";
                 for (int e = 0; e < 4; e += 2)
                 {
-                    float dx = l[k + e] - p.X, dz = l[k + e + 1] - p.Z;
-                    if (dx * dx + dz * dz > p.Radius * p.Radius) return $"has a lane reaching past its edge at {l[k + e]:F0},{l[k + e + 1]:F0}";
+                    float dx = l[4 * i + e] - p.X, dz = l[4 * i + e + 1] - p.Z;
+                    if (dx * dx + dz * dz > (p.Radius + LaneJoinM) * (p.Radius + LaneJoinM)) return $"has a lane reaching past its edge at {l[4 * i + e]:F0},{l[4 * i + e + 1]:F0}";
                 }
             }
-            for (int s = -1; s <= 1; s += 2)
-                if (p.LaneGap(p.X + s * p.Ux * p.LaneM, p.Z + s * p.Uz * p.LaneM, out _, out _) > 0.01f) return "has a road end off its lanes";
+            if (p.Gates == 0) return "has no gate";
+            for (int k = 0; k < p.Gates; k++)
+                if (p.LaneGap(p.Arrivals[2 * k], p.Arrivals[2 * k + 1], out _, out _) > p.LaneWidthM) return $"has a gate at {p.Arrivals[2 * k]:F0},{p.Arrivals[2 * k + 1]:F0} off its lanes";
+            return null;
+        }
+
+        public static string PlaceFault(GeneratedWorld w, ObjectField field, TownPlan p)
+        {
+            var defs = field.Library.Objects;
+            var t = field.Library.Towns[p.Town];
+            if (p.MemberDistricts.Length != p.Members.Count || p.MemberPlots.Length != p.Members.Count) return "has members without a quarter";
+            float back = t.Waterfront != null ? t.Waterfront.Front.SetbackHiM : 0f;
+            foreach (var f in t.Fronts) back = Math.Max(back, f.SetbackHiM);
+            back += 0.5f * p.LaneWidthM + TownPlots.FrontGapM + TownPlots.StreetClearM;
+            var seen = new HashSet<(int, int)>();
+            for (int i = 0; i < p.Members.Count; i++)
+            {
+                var m = p.Members[i];
+                int q = p.MemberDistricts[i], o = p.MemberPlots[i];
+                string at = $"{defs[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+                if (q >= ObjectIds.NoDistrict || o >= ObjectIds.NoPlot || (q < 0) != (o < 0)) return $"has {at} on plot {o} of quarter {q}";
+                if (!field.Plotted(m.Def)) continue;
+                if (q >= 0 && !seen.Add((q, o))) return $"has {at} on plot {o} of quarter {q}, which is taken";
+                if (!Features.Dry(w, Math.Min(w.Config.Size - 1, (int)(m.Z / w.Config.CellMeters + 0.5f)) * w.Config.Size + Math.Min(w.Config.Size - 1, (int)(m.X / w.Config.CellMeters + 0.5f)))) return $"has {at} in water";
+                bool level = false;
+                foreach (var pad in p.Plots)
+                {
+                    if (pad.Tread || !pad.Under(m.X, m.Z) || pad.PadGap(m.X, m.Z, out _) > 0f) continue;
+                    level = true;
+                    if (pad.H - FeatureEdit.PadSlackM > ObjectField.PadCapM + LaneJoinM) return $"has {at} on ground levelled by {pad.H - FeatureEdit.PadSlackM:F1} m";
+                }
+                if (!level && !field.SeatedLevel(m)) return $"has {at} on uneven ground";
+                if (defs[m.Def].Parts[0].Shape == ObjectPart.TownLandmark) continue;
+                float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy), reach = back + defs[m.Def].FootprintRadius() * m.Size;
+                bool fronts = false;
+                for (int k = 0; k + 3 < p.Lanes.Length && !fronts; k += 4)
+                {
+                    float ax = p.Lanes[k], az = p.Lanes[k + 1], dx = p.Lanes[k + 2] - ax, dz = p.Lanes[k + 3] - az, l2 = dx * dx + dz * dz;
+                    float s = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((m.X - ax) * dx + (m.Z - az) * dz) / l2)) : 0f;
+                    float tx = ax + s * dx - m.X, tz = az + s * dz - m.Z, far = (float)Math.Sqrt(tx * tx + tz * tz);
+                    fronts = far <= reach && fx * tx + fz * tz >= FrontTurn * far;
+                }
+                if (!fronts) return $"has {at} that fronts no street";
+            }
             return null;
         }
 
@@ -1061,16 +1051,6 @@ namespace Stabby.World
                 if (Math.Abs(px * ux + pz * uz) < half && Math.Abs(pz * ux - px * uz) < wide) { x = px + mx; z = pz + mz; return true; }
             }
             return false;
-        }
-
-        public const float RowClimbLimit = 0.5f;
-
-        public static string RowFault(ObjectField field, TownPlan p)
-        {
-            if (!p.Rows) return null;
-            float climb = field.RowClimb(p), links = field.LinkClimb(p);
-            if (climb > RowClimbLimit) return $"has house rows climbing the slope: {climb:P0} of their length is past the lane grade";
-            return climb > 0 && climb >= links ? $"has house rows climbing {climb:P0} of their length, no less than the links between them ({links:P0})" : null;
         }
 
         public static string LaneStepFault(ObjectField field, TownPlan p)

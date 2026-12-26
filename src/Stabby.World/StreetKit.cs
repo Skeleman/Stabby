@@ -8,7 +8,8 @@ namespace Stabby.World
         public const int SideP = 1, SideN = 2, Front = 4, Back = 8;
         public int Def, Variant, Open;
         public float Size, Lo, Hi, FrontM, BackM, StandLo, StandHi, StandFrontM, StandBackM;
-        public bool Civic;
+        public bool Civic, Prop;
+        public int Role = -1;
         public StreetHouse[] Row;
         public float[] At;
 
@@ -51,6 +52,7 @@ namespace Stabby.World
         public TownFront[] Fronts = Array.Empty<TownFront>();
         public TownFront? Waterside;
         public float LaneWidthM;
+        public int[] QuarterRoles = Array.Empty<int>();
         public const float ClosedM = 0.6f, RowShare = 0.6f;
         public const int RowLeast = 2, RowMost = 5;
         public StreetHouse[] RowMid = Array.Empty<StreetHouse>(), RowEast = Array.Empty<StreetHouse>(), RowWest = Array.Empty<StreetHouse>();
@@ -91,16 +93,17 @@ namespace Stabby.World
         float[] Eaves(int def, int variant)
         {
             if (eaves.TryGetValue((def, variant), out var box)) return box;
-            var part = lib.Objects[def].Parts[0];
+            var parts = lib.Objects[def].Parts;
             box = new[] { float.MaxValue, float.MinValue, float.MaxValue, float.MinValue };
-            foreach (var c in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)).Pieces)
-                for (int k = 0; k < 4; k++)
-                {
-                    float hx = (k & 1) == 0 ? -0.5f * c.Sx : 0.5f * c.Sx, hz = k < 2 ? -0.5f * c.Sz : 0.5f * c.Sz;
-                    float x = c.X + c.C * hx - c.S * hz, z = c.Z + c.S * hx + c.C * hz;
-                    box[0] = Math.Min(box[0], x); box[1] = Math.Max(box[1], x);
-                    box[2] = Math.Min(box[2], z); box[3] = Math.Max(box[3], z);
-                }
+            for (int part = 0; part < parts.Count; part++)
+                foreach (var c in Structures.Layout(parts[part].Shape, ObjectMeshes.Key(lib.Objects[def].Id, part, variant)).Pieces)
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float hx = (k & 1) == 0 ? -0.5f * c.Sx : 0.5f * c.Sx, hz = k < 2 ? -0.5f * c.Sz : 0.5f * c.Sz;
+                        float x = parts[part].OffsetX + parts[part].ScaleX * (c.X + c.C * hx - c.S * hz), z = parts[part].OffsetZ + parts[part].ScaleZ * (c.Z + c.S * hx + c.C * hz);
+                        box[0] = Math.Min(box[0], x); box[1] = Math.Max(box[1], x);
+                        box[2] = Math.Min(box[2], z); box[3] = Math.Max(box[3], z);
+                    }
             return eaves[(def, variant)] = box;
         }
 
@@ -172,7 +175,7 @@ namespace Stabby.World
         StreetHouse House(int def, int variant, float size)
         {
             var part = lib.Objects[def].Parts[0];
-            float[] roof = Eaves(def, variant), seat = SeatBox(seats[def]);
+            float[] roof = Eaves(def, variant), seat = seats[def] != null ? SeatBox(seats[def]) : roof;
             int open = 0;
             foreach (var h in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)).Portals)
                 for (int side = 0; side < 4; side++)
@@ -192,12 +195,29 @@ namespace Stabby.World
             var kit = new StreetKit { Fronts = t.Fronts.ToArray(), Waterside = t.Waterfront?.Front, LaneWidthM = t.LaneWidthM };
             var houses = new List<StreetHouse>();
             var civic = new List<StreetHouse>();
+            var props = new List<StreetHouse>();
+            kit.QuarterRoles = QuarterRoles(p, t);
             foreach (var s in t.Sites)
             {
                 int d = lib.Objects.FindIndex(o => o.Id == s.ObjectId);
-                if (d < 0 || !Plotted(d) || seats[d] == null) continue;
+                if (d < 0) continue;
                 var place = lib.Objects[d].Placement;
                 int shape = lib.Objects[d].Parts[0].Shape;
+                if (s.Place == TownSite.Market)
+                {
+                    int count = s.Min + (int)(new Rng(Rng.Mix(TownStreets.Key(w, landmark) ^ key[d])).NextU32() % (uint)(s.Max - s.Min + 1));
+                    bool prop = shape != ObjectPart.Inn;
+                    for (int k = 0; k < count; k++)
+                    {
+                        var h = House(d, prop ? k % lib.Objects[d].Variants : Structures.InnVariant(style, k), place.SizeMinM);
+                        h.Civic = true;
+                        h.Prop = prop;
+                        h.Role = TownDistrict.Market;
+                        (prop ? props : civic).Add(h);
+                    }
+                    continue;
+                }
+                if (!Plotted(d) || seats[d] == null) continue;
                 if (s.Place == TownSite.Landmark && shape == ObjectPart.TownLandmark)
                     for (float size = place.SizeMaxM; ; size -= 0.25f)
                     {
@@ -208,9 +228,14 @@ namespace Stabby.World
                 if (shape == ObjectPart.House)
                     for (int k = 0; k < Structures.StyledHouses; k++) houses.Add(House(d, Structures.HouseVariant(style, k), place.SizeMaxM));
                 if (shape != ObjectPart.TownBuilding) continue;
-                var roles = TownRoles(new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "street-roles").NextU64() ^ (ulong)landmark)), t.Tier);
+                var roles = TownRoles(new Rng(Rng.Mix(Rng.Stream(w.Config.Seed, "town-roles").NextU64() ^ (ulong)landmark)), t.Tier);
                 if (Structures.RoleInTier(Structures.Smithy, t.Tier)) roles.Insert(0, Structures.Smithy);
-                for (int i = 0; i < roles.Count && i < s.Max; i++) civic.Add(House(d, Structures.TownBuildingVariant(roles[i], style), place.SizeMaxM));
+                for (int i = 0; i < roles.Count && i < s.Max; i++) 
+                {
+                    var h = House(d, Structures.TownBuildingVariant(roles[i], style), place.SizeMaxM);
+                    h.Role = QuarterFor(roles[i]);
+                    civic.Add(h);
+                }
             }
             kit.Houses = houses.ToArray();
             int rowed = lib.Objects.FindIndex(o => o.Id == "row-house");
@@ -229,8 +254,65 @@ namespace Stabby.World
                 kit.RowEast = Array.FindAll(row, h => (h.Open & StreetHouse.SideP) != 0);
                 kit.RowWest = Array.FindAll(row, h => (h.Open & StreetHouse.SideN) != 0);
             }
+            civic.AddRange(props);
             kit.Civic = civic.ToArray();
             return kit;
+        }
+
+        static int QuarterFor(int role) => role == Structures.Smithy || role == Structures.Workshop ? TownDistrict.Craft : role == Structures.Shrine ? TownDistrict.Civic : role == Structures.Granary ? TownDistrict.Harbour : TownDistrict.Market;
+
+        static int[] QuarterRoles(TownStreetPlan p, TownDef t)
+        {
+            int n = p.Quarters;
+            if (n < 2) return Array.Empty<int>();
+            float[] near = new float[n], rise = new float[n], shore = new float[n];
+            var cells = new int[n];
+            for (int c = 0; c < p.Quarter.Length; c++)
+            {
+                int q = p.Quarter[c];
+                if (q < 0 || !p.Extent[c]) continue;
+                float dx = p.OriginX + (c % p.Side + 0.5f) * p.CellM - p.X, dz = p.OriginZ + (c / p.Side + 0.5f) * p.CellM - p.Z;
+                near[q] += (float)Math.Sqrt(dx * dx + dz * dz);
+                rise[q] += p.Height[c];
+                cells[q]++;
+            }
+            for (int s = 0; s < p.Streets; s++)
+                for (int i = p.StreetStart[s]; i + 1 < p.StreetStart[s + 1]; i++)
+                {
+                    if (p.SegClass[i] != StreetClass.Waterside) continue;
+                    int c = p.CellAt(0.5f * (p.Points[2 * i] + p.Points[2 * i + 2]), 0.5f * (p.Points[2 * i + 1] + p.Points[2 * i + 3]));
+                    if (c >= 0 && p.Quarter[c] >= 0) shore[p.Quarter[c]] += p.SegmentM(i);
+                }
+            var roles = new int[n];
+            int open = 0;
+            for (int q = 0; q < n; q++)
+            {
+                roles[q] = TownDistrict.Residential;
+                if (cells[q] == 0) { roles[q] = -1; continue; }
+                near[q] /= cells[q];
+                rise[q] /= cells[q];
+                open++;
+            }
+            void Claim(int role, Func<int, float> cost)
+            {
+                if (open < 2 || !t.Districts.Exists(d => d.Role == role)) return;
+                int best = -1;
+                float low = float.MaxValue;
+                for (int q = 0; q < n; q++)
+                {
+                    if (roles[q] != TownDistrict.Residential) continue;
+                    float at = cost(q);
+                    if (at < low) { low = at; best = q; }
+                }
+                if (best < 0) return;
+                roles[best] = role;
+                open--;
+            }
+            Claim(TownDistrict.Market, q => near[q]);
+            Claim(TownDistrict.Harbour, q => shore[q] > 0f ? -shore[q] : float.MaxValue);
+            Claim(TownDistrict.Craft, q => rise[q]);
+            Claim(TownDistrict.Civic, q => -rise[q]);
+            return roles;
         }
 
         static List<int> TownRoles(Rng rng, int tier)
