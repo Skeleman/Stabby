@@ -307,7 +307,7 @@ namespace Stabby.World
             return along;
         }
 
-        static void Steps(RiverLine l, float cm, bool[] coast, ref Rng rng)
+        public static void Steps(RiverLine l, float cm, bool[] coast, ref Rng rng)
         {
             int m = l.X.Length;
             var along = Along(l);
@@ -352,7 +352,7 @@ namespace Stabby.World
                     for (int j = start; j <= b; j++) { st[j] = ps[b]; l.R[j] = Math.Max(l.R[j], RapidBase); }
                     float drop = PoolDrop(st[start - 1] - st[start], l.D[start]);
                     for (int j = Math.Max(0, start - 2); j < start; j++) l.R[j] = 1f;
-                    for (int j = 0; j < Plunge.Length && start + j < m; j++) l.P[start + j] = Math.Max(l.P[start + j], Plunge[j] * drop);
+                    for (int j = 0; j < Plunge.Length && start + j <= b; j++) l.P[start + j] = Math.Max(l.P[start + j], Plunge[j] * drop);
                     start = b + 1;
                 }
             }
