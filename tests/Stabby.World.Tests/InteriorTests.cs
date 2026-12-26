@@ -60,8 +60,9 @@ public class InteriorTests
                 }
         Assert.True(faults.Count == 0, string.Join("\n", faults.Take(30)) + $"\n{faults.Count} faults");
         var e = new List<string>();
-        WorldChecks.CheckInteriors(Objects, PartShapes.Of(Objects), e);
-        WorldChecks.CheckHeadRoom(Objects, PartShapes.Of(Objects), e);
+        var shapes = PartShapes.Of(Objects);
+        WorldChecks.CheckInteriors(Objects, shapes, e);
+        WorldChecks.CheckHeadRoom(Objects, shapes, e);
         Assert.True(e.Count == 0, string.Join("\n", e));
         foreach (var d in Objects.Objects)
             for (int v = 0; d.Lined && v < d.Variants; v++)

@@ -267,13 +267,10 @@ namespace Stabby.World
             var frame = lining > 0 && tier == 0 ? Template(shape, key) : null;
             var walls = frame != null ? LiningWalls(layout, frame) : null;
             int bare = all.Count, trims = bare, casings = bare;
-            var jointed = all;
+            var jointed = all.ToArray();
             Dictionary<int, int> hidden = null;
             if (lining == LiningRoom)
-            {
-                jointed = new List<StructurePiece>(all);
                 Line(layout, key, walls, out trims, out casings, out hidden);
-            }
             bool walled = layout.Roof.Valid || layout.Rooms.Count > 0 || ObjectPart.IsWalled(shape);
             for (int at = 0; at < all.Count; at++)
             {

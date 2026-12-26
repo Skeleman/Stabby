@@ -75,7 +75,7 @@ public class CaveRockTests
             var box = Sandbox.Mounds(seed: (ulong)seed);
             var geo = GeoFields.Of(box.W);
             for (int i = 0; i < geo.Rock.Length; i++) geo.Rock[i] = (byte)strips[i % box.Size * strips.Length / box.Size];
-            foreach (var g in Features.Rock(box.W, box.Detail).Caves)
+            foreach (var g in Features.Caves(box.W, box.Detail))
             {
                 if (Mines.IsMine(g)) continue;
                 var m = g.Nodes.Find(x => x.Entrance) ?? g.Nodes[0];
