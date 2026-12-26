@@ -837,6 +837,7 @@ public static class ContentLoader
         public string? Style { get; set; }
         public string Surface { get; set; } = "";
         public int Variants { get; set; } = 1;
+        public int[] Lined { get; set; } = Array.Empty<int>();
         public int Key { get; set; }
         public InteractEntry? Interact { get; set; }
         public ObjectLightEntry? Light { get; set; }
@@ -970,7 +971,7 @@ public static class ContentLoader
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
-            var def = new ObjectDef { Id = o.Id, Key = o.Key, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip, Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, o.Surface)) };
+            var def = new ObjectDef { Id = o.Id, Key = o.Key, Name = o.Name, Kind = o.Kind, Color = style != null ? style.StoneColor : Mat(o.Material), Glow = o.Style == null ? Glow(o.Material) : 0, Translucency = o.Style == null ? Translucency(o.Material) : 0, GlowPattern = o.Style == null ? Pattern(o.Material) : 0, KeepHue = o.Style == null && KeepHue(o.Material), Rust = o.Style == null && Rust(o.Material), Variants = o.Variants, Lined = o.Lined, Verb = o.Interact?.Verb, ReachM = o.Interact?.ReachM ?? 0, Style = o.Style, Grip = o.Grip, Surface = Math.Max(0, Array.IndexOf(ObjectDef.SurfaceNames, o.Surface)) };
             int trim = style == null ? 0 : Array.IndexOf(MaterialLibrary.KitNames, style.Trim) + 1;
             if (o.Light != null)
                 def.Light = new ObjectLight { Category = o.Light.Category, Color = Mat(o.Light.Material), Intensity = o.Light.Intensity, RangeM = o.Light.RadiusM, Importance = o.Light.Importance, Flicker = o.Light.Flicker, FlickerHz = o.Light.FlickerHz, LiftM = o.Light.LiftM, ConeDeg = o.Light.ConeDeg, Daylight = o.Light.Daylight, Core = o.Light.Core };
