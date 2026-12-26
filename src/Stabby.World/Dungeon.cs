@@ -5,7 +5,7 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const float KitCellM = 4f, KitStoreyM = 4f, PortalWidthM = 2.4f, PortalHeightM = 2.8f;
-        public const float KitWallM = 0.8f, KitFloorM = 0.4f, KitFrameM = 0.3f, KitRoomHeightM = 4f, KitSlabM = 0.4f, DressedM = 0.04f;
+        public const float KitWallM = 0.8f, KitFloorM = 0.4f, KitFrameM = 0.3f, KitRoomHeightM = 4f, KitSlabM = 0.4f, DressedM = 0.04f, BackM = DressedM + 0.01f;
         public const float RoomM = 3 * KitCellM, StairsM = 2 * KitCellM, StairRiseM = 0.25f, StairTreadM = 0.45f, StairLandingM = 0.4f;
         public const int StairSteps = 16;
         const float JambM = 0.4f, LineStep = 0.4f, LineR = 0.4f;
@@ -53,6 +53,9 @@ namespace Stabby.World
             Box(l, key, f, 0.5f * (x0 + x1), y0, 0.5f * (z0 + z1), x1 - x0, y1 - y0, z1 - z0, Stone, GX, lo, hi, arris: DressedM);
         }
 
+        static void Backing(StructureLayout l, ulong key, in Frame f, float h, float y, float top, float z0, float z1) =>
+            Masonry(l, key, f, -h - BackM, h + BackM, y + BackM, top, z0, z1, 0, 1);
+
         static void Flags(StructureLayout l, ulong key, ref Rng rng, in Frame f, float x0, float x1, float z0, float z1)
         {
             int start = l.Pieces.Count;
@@ -96,12 +99,12 @@ namespace Stabby.World
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 Dressed(l, key, f, sg < 0 ? -j : h, sg < 0 ? -h : j, -KitFloorM, PortalHeightM, zf, e);
-                Masonry(l, key, f, sg < 0 ? -c : j, sg < 0 ? -j : c, -KitFloorM, top, zr, e);
-                Masonry(l, key, f, sg < 0 ? -j : h, sg < 0 ? -h : j, -KitFloorM, top, zr, zf);
+                Masonry(l, key, f, sg < 0 ? -c : h + BackM, sg < 0 ? -h - BackM : c, -KitFloorM, top, zf, e);
+                Masonry(l, key, f, sg < 0 ? -c : h, sg < 0 ? -h : c, -KitFloorM, top, zr, zf);
                 Col(l, f, sg * (h + LineR), e - 0.2f, LineR, -KitFloorM, top);
             }
             Dressed(l, key, f, -j, j, PortalHeightM, lt, zf, e);
-            Masonry(l, key, f, -j, j, lt, top, zf, e);
+            Masonry(l, key, f, -j, j, PortalHeightM + BackM, top, zf, e);
             Masonry(l, key, f, -h, h, PortalHeightM, top, zr, zf);
         }
 
@@ -123,6 +126,7 @@ namespace Stabby.World
                 Dressed(l, key, f, -h, h, PortalHeightM, top, -e, cut - 0.01f, 0, 1);
                 Dressed(l, key, f, -h, h, PortalHeightM, top, cut + 0.01f, e, 0, 1);
                 Dressed(l, key, f, -h, h, PortalHeightM, top, -e, e, 2, 2);
+                Backing(l, key, f, h, PortalHeightM, top, -e - BackM, e + BackM);
                 int chips = rng.Range(1, 4);
                 for (int i = 0; i < chips; i++)
                 {
@@ -135,6 +139,8 @@ namespace Stabby.World
             float ha = rng.Range(-0.9f, -0.6f), hb = rng.Range(0.6f, 0.9f), mz = 0.5f * (ha + hb);
             Dressed(l, key, f, -h, h, PortalHeightM, top, -e, ha);
             Dressed(l, key, f, -h, h, PortalHeightM, top, hb, e);
+            Backing(l, key, f, h, PortalHeightM, top, -e - BackM, ha - BackM);
+            Backing(l, key, f, h, PortalHeightM, top, hb + BackM, e + BackM);
             for (int sg = -1; sg <= 1; sg += 2)
                 Dressed(l, key, f, sg < 0 ? -h : h - 0.5f, sg < 0 ? -h + 0.5f : h, PortalHeightM - 0.15f, PortalHeightM, sg < 0 ? ha - 0.25f : hb, sg < 0 ? ha : hb + 0.25f, 0, 1);
             int n = rng.Range(11, 16);
@@ -197,16 +203,17 @@ namespace Stabby.World
             float w = 2 * i / strips;
             for (int k = 0; k < strips; k++) Dressed(l, key, f, -i, i, KitRoomHeightM, top, -i + k * w + 0.01f, -i + (k + 1) * w - 0.01f, 0, 1);
             Dressed(l, key, f, -i, i, KitRoomHeightM, top, -i, i, 2, 2);
-            Dressed(l, key, f, -i, i, KitRoomHeightM - 0.5f, KitRoomHeightM, -0.3f, 0.3f, 0, 1);
-            Dressed(l, key, f, -0.3f, 0.3f, KitRoomHeightM - 0.5f, KitRoomHeightM, -i, -0.3f, 0, 1);
-            Dressed(l, key, f, -0.3f, 0.3f, KitRoomHeightM - 0.5f, KitRoomHeightM, 0.3f, i, 0, 1);
+            Backing(l, key, f, i, KitRoomHeightM, top, -i - BackM, i + BackM);
+            Dressed(l, key, f, -i - DressedM, i + DressedM, KitRoomHeightM - 0.5f, KitRoomHeightM + DressedM, -0.3f, 0.3f, 0, 1);
+            Dressed(l, key, f, -0.3f, 0.3f, KitRoomHeightM - 0.5f, KitRoomHeightM + DressedM, -i - DressedM, -0.3f + DressedM, 0, 1);
+            Dressed(l, key, f, -0.3f, 0.3f, KitRoomHeightM - 0.5f, KitRoomHeightM + DressedM, 0.3f - DressedM, i + DressedM, 0, 1);
             Box(l, key, f, 0, KitRoomHeightM - 0.56f, 0, 0.5f, 0.06f, 0.5f, trim, GX, 0, 0, Cos16(2), Sin16(2));
         }
 
         static void Pilaster(StructureLayout l, ulong key, ref Rng rng, in Frame side, float i)
         {
             float w = 0.4f + rng.Range(-0.02f, 0.02f);
-            Dressed(side, l, key, i - 0.3f, i, -KitFloorM, KitRoomHeightM - 0.5f, -w, w);
+            Dressed(side, l, key, i - 0.3f, i + DressedM, -KitFloorM, KitRoomHeightM - 0.5f, -w, w);
         }
 
         static void Dressed(in Frame f, StructureLayout l, ulong key, float x0, float x1, float y0, float y1, float z0, float z1) =>
@@ -219,7 +226,7 @@ namespace Stabby.World
             {
                 float x1 = Math.Min(x + rng.Range(0.5f, 0.9f), b);
                 if (b - x1 < 0.25f) x1 = b;
-                Dressed(l, key, side, i - 0.15f * rng.Range(0.85f, 1.05f), i, -0.02f, 0.4f * rng.Range(0.94f, 1f), x + 0.01f, x1 - 0.01f, 0, 0);
+                Dressed(l, key, side, i - 0.15f * rng.Range(0.85f, 1.05f), i + DressedM, -0.02f, 0.4f * rng.Range(0.94f, 1f), x + 0.01f, x1 - 0.01f, 0, 0);
                 x = x1;
             }
         }
@@ -256,6 +263,7 @@ namespace Stabby.World
             {
                 float za = Math.Max(-e, -c + j), zb = Math.Min(e, -c + j + 1), cb = Ceiling(j), ct = (j + 1 < segs ? Ceiling(j + 1) : cb) + KitSlabM;
                 Dressed(l, key, f, -h, h, cb, ct, za, zb);
+                Backing(l, key, f, h, cb, ct, za - BackM, j + 1 < segs ? zb - BackM : zb + BackM);
                 for (int sg = -1; sg <= 1; sg += 2)
                 {
                     Masonry(l, key, f, sg < 0 ? -w : h, sg < 0 ? -h : w, -KitFloorM, ct, za, zb);
@@ -276,11 +284,11 @@ namespace Stabby.World
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 var g = f.Child(0, 0, 0, sg);
-                Dressed(l, key, g, dw, dw + fj, -KitFloorM, dh, -t, t);
+                Dressed(l, key, g, dw, dw + fj + DressedM, -KitFloorM, dh + DressedM, -t, t);
                 Masonry(l, key, g, dw + fj, h, -KitFloorM, PortalHeightM, -t, t);
                 Col(l, g, h, 0, LineR, -KitFloorM, PortalHeightM);
             }
-            Dressed(l, key, f, -dw - fj, dw + fj, dh, PortalHeightM, -t, t);
+            Dressed(l, key, f, -dw - fj - DressedM, dw + fj + DressedM, dh, PortalHeightM + DressedM, -t, t);
             Dressed(l, key, f, -dw, dw, -KitFloorM, 0.04f, -t, t, 0, 1);
             float lx = dw - 0.04f, len = 2 * dw;
             for (int k = 0; k < 4; k++)

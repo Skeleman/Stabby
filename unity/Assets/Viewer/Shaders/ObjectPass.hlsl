@@ -229,7 +229,7 @@ TmOut KitStone(float3 p, float3 n, float3 sc, float4 tone, float fp, float grey)
 float2 CourseRows(float v, bool top)
 {
     float rh = top ? 0.013 : 0.038 - 0.055 * max(v, 0);
-    return float2(top ? v / rh : log(rh / 0.038) / -0.055, rh);
+    return float2(top || v < 0 ? v / rh : log(rh / 0.038) / -0.055, rh);
 }
 
 float CourseH(float ux, float2 rr, float gw, out float3 id, out float2 dh, out float gap)
@@ -260,6 +260,8 @@ float CourseH(float ux, float2 rr, float gw, out float3 id, out float2 dh, out f
     id = float3(r, si, hs);
     return e * (2 - e);
 }
+
+#define COURSE_WALL_M 6
 
 float3 WallCourse(float3 po, float3 no, float3 vo, float fpo, out float3 id, out float dark, out float cf)
 {
@@ -871,7 +873,7 @@ half4 frag(Varyings i) : SV_Target
                 [branch] if (course)
                 {
                     float3 vo = TransformWorldToObjectDir(_WorldSpaceCameraPos - wp);
-                    float3 go = WallCourse(i.pof.xyz, normalize(i.normalOS.xyz), vo, fp / max(i.normalOS.w, 1e-3), cid, dark, cf);
+                    float3 go = WallCourse(i.pof.xyz * max(i.normalOS.w / COURSE_WALL_M, 1), normalize(i.normalOS.xyz), vo, fp / clamp(i.normalOS.w, 1e-3, COURSE_WALL_M), cid, dark, cf);
                     float lg = length(go);
                     cg = lg > 0 ? TransformObjectToWorldDir(go) * lg : 0;
                     tone.yz = lerp(tone.yz, float2(OrgHash(int2((int)cid.x * 31 + (int)cid.y, 17)), cid.z) * 2 - 1, cf);

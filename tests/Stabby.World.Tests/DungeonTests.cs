@@ -183,7 +183,8 @@ public class DungeonTests
         {
             Assert.Null(Structures.DungeonLayoutFault(ObjectMeshes.Key(def.Id, 0, v)));
             RockStaysOutOfTheRooms(def.Id, v);
-            foreach (var (shape, half, high) in new[] { (ObjectPart.DungeonRoom, 5.2f, 4f), (ObjectPart.DungeonCorridor, 1.2f, 2.8f) }) CeilingIsShut(shape, v, half, high);
+            foreach (int shape in new[] { ObjectPart.DungeonRoom, ObjectPart.DungeonCorridor, ObjectPart.DungeonDoor, ObjectPart.DungeonStairs, ObjectPart.DungeonCollapse })
+                foreach (bool ceiling in new[] { true, false }) Assert.True(OpenJoints(shape, v, ceiling, out float worst) == 0, $"kit shape {shape} v{v}: {(ceiling ? "ceiling" : "wall")} joint open {worst:F2} m deep");
         }
     }
 
@@ -228,27 +229,54 @@ public class DungeonTests
             }
     }
 
-    static void CeilingIsShut(int shape, int v, float half, float high)
+    static int OpenJoints(int shape, int v, bool ceiling, out float worst)
     {
-        const float grid = 0.1f;
-        var mesh = Structures.Build(shape, ObjectMeshes.Key("crypt", 0, v), 0);
-        float s = Structures.DungeonSizeM(shape), side = shape == ObjectPart.DungeonRoom ? half : 0.5f * s;
-        int nx = (int)(2 * half / grid), nz = (int)(2 * side / grid), open = 0;
-        var shut = new bool[nx * nz];
-        (float x, float y, float z) P(int i) => (s * mesh.Positions[3 * mesh.Indices[i]], s * mesh.Positions[3 * mesh.Indices[i] + 1], s * mesh.Positions[3 * mesh.Indices[i] + 2]);
-        for (int t = 0; t < mesh.Indices.Length; t += 3)
+        const float grid = 0.02f, joint = Structures.DressedM + 0.02f;
+        bool room = shape == ObjectPart.DungeonRoom, stairs = shape == ObjectPart.DungeonStairs;
+        var mesh = Structures.Build(shape, ObjectMeshes.Key("crypt", 0, v), 0, Structures.Iron);
+        float s = Structures.DungeonSizeM(shape), half = room ? 5.2f : 1.2f, side = room ? half : 0.5f * s, high = room ? Structures.KitRoomHeightM : Structures.PortalHeightM;
+        float u0 = ceiling ? -half : 0, u1 = ceiling ? half : high + (stairs ? Structures.KitStoreyM : 0);
+        int nu = (int)((u1 - u0) / grid), nz = (int)(2 * side / grid), open = 0;
+        worst = 0;
+        for (int sign = ceiling ? 1 : -1; sign <= 1; sign += 2)
         {
-            var (a, b, c) = (P(t), P(t + 1), P(t + 2));
-            float det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);
-            if (Math.Abs(det) < 1e-9f || Math.Min(a.y, Math.Min(b.y, c.y)) < high - 0.6f) continue;
-            for (int k = 0; k < shut.Length; k++)
+            var near = new float[nu * nz];
+            Array.Fill(near, 9f);
+            (float u, float z, float d) P(int i)
             {
-                float x = (k % nx + 0.5f) * grid - half, z = (k / nx + 0.5f) * grid - side;
-                float q = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / det, r = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / det;
-                if (q >= 0 && r >= 0 && q + r <= 1 && a.y + q * (b.y - a.y) + r * (c.y - a.y) < high + 0.1f) shut[k] = true;
+                float x = s * mesh.Positions[3 * mesh.Indices[i]], y = s * mesh.Positions[3 * mesh.Indices[i] + 1], z = s * mesh.Positions[3 * mesh.Indices[i] + 2];
+                return ceiling ? (x, z, y) : (y, z, sign * x);
             }
+            for (int t = 0; t < mesh.Indices.Length; t += 3)
+            {
+                var (a, b, c) = (P(t), P(t + 1), P(t + 2));
+                float det = (b.u - a.u) * (c.z - a.z) - (c.u - a.u) * (b.z - a.z);
+                if (Math.Abs(det) < 1e-9f) continue;
+                int i0 = Math.Max(0, (int)((Math.Min(a.u, Math.Min(b.u, c.u)) - u0) / grid) - 1), i1 = Math.Min(nu - 1, (int)((Math.Max(a.u, Math.Max(b.u, c.u)) - u0) / grid) + 1);
+                int k0 = Math.Max(0, (int)((Math.Min(a.z, Math.Min(b.z, c.z)) + side) / grid) - 1), k1 = Math.Min(nz - 1, (int)((Math.Max(a.z, Math.Max(b.z, c.z)) + side) / grid) + 1);
+                for (int k = k0; k <= k1; k++)
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        float u = (i + 0.5f) * grid + u0, z = (k + 0.5f) * grid - side;
+                        float q = ((u - a.u) * (c.z - a.z) - (c.u - a.u) * (z - a.z)) / det, r = ((b.u - a.u) * (z - a.z) - (u - a.u) * (b.z - a.z)) / det;
+                        if (q < 0 || r < 0 || q + r > 1) continue;
+                        float d = a.d + q * (b.d - a.d) + r * (c.d - a.d);
+                        if (d > (ceiling ? high - 0.7f : half - 0.4f) && d < near[k * nu + i]) near[k * nu + i] = d;
+                    }
+            }
+            for (int k = 0; k < nz; k++)
+                for (int i = 0; i < nu; i++)
+                {
+                    float u = (i + 0.5f) * grid, z = (k + 0.5f) * grid - side, face = ceiling ? high : half;
+                    if (shape == ObjectPart.DungeonCollapse && ceiling && Math.Abs(z) < 0.9f + joint) continue;
+                    if (stairs && ceiling) face += Structures.StairTop((float)Math.Floor(z + side + joint) - side + 0.999f);
+                    if (stairs && !ceiling && (u < Structures.StairTop(z) || u > Structures.StairTop(z) + high)) continue;
+                    float deep = near[k * nu + i] - face;
+                    if (deep <= joint) continue;
+                    open++;
+                    worst = Math.Max(worst, deep);
+                }
         }
-        foreach (bool k in shut) if (!k) open++;
-        Assert.True(open <= 0.05f * shut.Length, $"kit shape {shape} v{v}: {open} of {shut.Length} ceiling samples show the rock behind");
+        return open;
     }
 }
