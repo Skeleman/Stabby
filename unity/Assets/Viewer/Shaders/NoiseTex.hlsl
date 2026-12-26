@@ -23,6 +23,8 @@ float3 NtNoise2(float2 p, int2 s) { return SAMPLE_TEXTURE2D_LOD(_StabbyNoiseG, s
 
 float3 NtNoise2(float2 p) { return NtNoise2(p, int2(0, 0)); }
 
+float3 NtNoiseUnit(float2 p) { return 0.5 * NtNoise2(p); }
+
 float4 NtNoise3(float3 p, int3 s, float lod)
 {
     float fz = floor(p.z), t = p.z - fz;

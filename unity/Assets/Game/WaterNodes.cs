@@ -550,6 +550,7 @@ namespace Stabby.Game
             public NativeList<float> Out;
             public NativeList<int> Indices, Over;
             public NativeList<WaterFoot> Feet;
+            const uint FullHalf = 0x3c00;
             public int V0, Floats;
             public bool Curtains;
 
@@ -588,8 +589,15 @@ namespace Stabby.Game
                 for (int k = 0; k < 4; k++) w[o + k] = u[k];
             }
 
+            bool Faded(int v)
+            {
+                int o = V0 + (v + 1) * Floats;
+                return (math.asuint(Out[o - 2]) & 0xffff) == 0 && math.asuint(Out[o - 1]) >> 16 == FullHalf;
+            }
+
             public void Triangle(int a, int b, int c, bool over)
             {
+                if (!over && Floats == RiverFloats && Faded(a) && Faded(b) && Faded(c)) return;
                 var to = over ? Over : Indices;
                 to.Add(a);
                 to.Add(b);

@@ -81,6 +81,7 @@ shared:unity/Assets/Game/Grass/Wind.hlsl:WindHash unsigned lattice hash tuned fo
 shared:unity/Assets/Game/Grass/Wind.hlsl:WindNoise cubic value noise over WindHash; gust fields must match between grass, foliage and water
 shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:CloudNoise quintic value noise over a masked lattice hash that wraps at the cloud map period
 shared:unity/Assets/Viewer/Shaders/Clouds.hlsl:StratusNoise adds one CloudNoise octave to the stratus base; no hash of its own
+shared:unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoiseUnit halves the shared NtNoise2 texture read to the strength of Noise in Common.hlsl; no hash of its own
 shared:unity/Assets/Game/Resources/Precip.shader:PrecipHash integer hash of the particle index, returns uint bits for several draws
 shared:unity/Assets/Game/Resources/Sky.shader:StarHash integer cell hash on the star lattice
 shared:unity/Assets/Game/Resources/GrassScatter.compute:Rand maps OrgHashU from Organic.hlsl to a unit float per cell and salt; no hash of its own
