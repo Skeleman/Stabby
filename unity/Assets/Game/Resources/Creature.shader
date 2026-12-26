@@ -100,7 +100,7 @@ Shader "Stabby/Creature"
             #pragma multi_compile_fog
             #pragma multi_compile_instancing
             #pragma multi_compile_local _ STABBY_CREATURE_BUFFER
-            #pragma target 4.5 STABBY_CREATURE_BUFFER
+            #pragma target 4.5
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
