@@ -140,6 +140,18 @@ public class WaterQueryTests
             Assert.True(held == BitConverter.ToInt32(plume, 4 * c), $"cell {x},{y} lost its plume");
         }
         Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
+        foreach (float rainMm in new[] { 2e5f, 1e6f }) BanksStopAtTheOpenSea(rainMm);
+    }
+
+    static void BanksStopAtTheOpenSea(float rainMm)
+    {
+        const float cm = Sandbox.CellMeters, shore = 160f, mid = 132f, landM = 3f;
+        var box = Sandbox.Ground((x, z) => x >= shore ? -1f - 0.02f * (x - shore) : landM + 0.03f * (shore - x) + 0.05f * Math.Abs(z - mid), "temperate-forest", (x, _) => x >= shore, rainMm);
+        int n = box.Size, first = (int)(shore / cm) + 2;
+        Assert.Contains(box.W.Water.Rivers, r => r.Cells.Zip(r.Surface).Any(k => !box.W.Sea[k.First] && k.Second > 2f && k.First % n >= first - 3));
+        for (int z = 1; z < n - 2; z++)
+            for (int x = first; x < n - 2; x++)
+                Assert.True(box.Detail.HeightAt(x + 0.5f, z + 0.5f) <= 0, $"rain {rainMm}: a river bank stands {box.Detail.HeightAt(x + 0.5f, z + 0.5f):F2} m out of the open sea at {x},{z}");
     }
 
     readonly struct WaterSheet : IWaterSink
