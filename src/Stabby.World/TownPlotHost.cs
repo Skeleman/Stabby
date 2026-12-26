@@ -56,7 +56,6 @@ namespace Stabby.World
             var plots = TownPlots.Cut(p, TownPlots.Key(w, key), kit, rings, buildings, Stands(p, t));
             Fallbacks.Leave("towns/plots", plots.Plots.Length);
             Fallbacks.Enter("towns/seats");
-            
             SeatPlots(p, plots, t);
             Fallbacks.Leave("towns/seats", plots.Buildings.Count);
             Fallbacks.Enter("towns/grounds");
@@ -508,7 +507,6 @@ namespace Stabby.World
             foreach (int i in homes) plots[i].Reason = reason;
             return reason;
         }
-
 
         byte SeatRow(TownStreetPlan p, StreetHost host, TownDef t, TownPlot[] plots, int[] homes)
         {

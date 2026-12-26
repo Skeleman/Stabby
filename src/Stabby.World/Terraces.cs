@@ -171,7 +171,7 @@ namespace Stabby.World
                 float lo = float.MaxValue, hi = float.MinValue;
                 for (int v = 0; v < lib.Objects[def].Variants; v++)
                 {
-                    float x = Structures.Door(lib.Objects[def].Parts[0].Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, v)).x;
+                    float x = WayIn(def, v).x;
                     if (x < lo) { lo = x; ends.left = v; }
                     if (x > hi) { hi = x; ends.right = v; }
                 }
@@ -181,11 +181,19 @@ namespace Stabby.World
             right = ends.right;
         }
 
+        (float x, float z) WayIn(int def, int variant)
+        {
+            var o = lib.Objects[def];
+            int at = Math.Max(0, o.Parts.FindIndex(p => p.Shape == ObjectPart.InnYard));
+            var part = o.Parts[at];
+            var door = Structures.Door(part.Shape, ObjectMeshes.Key(o.Id, at, variant));
+            return (part.ScaleX * door.x, part.OffsetZ + part.ScaleZ * door.z);
+        }
+
         void DoorSpot(in ObjectInstance o, out float x, out float z)
         {
-            var part = lib.Objects[o.Def].Parts[0];
-            var door = Structures.Door(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant));
-            Rotate(o, part.ScaleX * door.x * o.Size, 0, (part.OffsetZ + part.ScaleZ * door.z) * o.Size, out float dx, out _, out float dz);
+            var door = WayIn(o.Def, o.Variant);
+            Rotate(o, door.x * o.Size, 0, door.z * o.Size, out float dx, out _, out float dz);
             x = o.X + dx;
             z = o.Z + dz;
         }

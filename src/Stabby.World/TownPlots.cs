@@ -498,12 +498,12 @@ namespace Stabby.World
                 if (best >= 0) (civic[best] ??= new List<StreetHouse>()).Add(h);
             }
             var plots = new List<TownPlot>();
-            int kinds = kit.Houses.Length, before = 0;
+            int kinds = kit.Houses.Length, before = 0, homes = plan.Lots - Math.Min(claims.Count, plan.Lots);
             var rank = LookCycle(kit.Houses, key);
             for (int bi = 0; bi < blocks.Count; bi++)
             {
                 var block = blocks[bi];
-                int q = block.Quarter, b = block.Block, label = labels[bi], n = 0, turn = before - (int)((long)before * Math.Min(claims.Count, plan.Lots) / Math.Max(1, plan.Lots));
+                int q = block.Quarter, b = block.Block, label = labels[bi], n = 0, turn = (int)((long)before * Math.Max(homes, kinds) / Math.Max(1, plan.Lots));
                 before += block.Lots;
                 ulong blockKey = Child(Child(key, q), b);
                 if (q == rerollQuarter && b == rerollBlock) blockKey = Rng.Mix(blockKey ^ 0xA24BAED4963EE407UL);
