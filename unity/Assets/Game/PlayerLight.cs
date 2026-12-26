@@ -47,8 +47,8 @@ namespace Stabby.Game
             foreach (var (t, owner) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<GhostOwner>>().WithAll<Player>())
             {
                 if (owner.ValueRO.NetworkId != me.Value) continue;
-                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.Lift, 0);
-                at = PlayerControls.EyeAt(pivot, PlayerControls.Back, PlayerControls.FirstPerson ? 0f : PlayerControls.BoomNow);
+                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.LiftNow, 0);
+                at = PlayerControls.EyeAt(pivot, PlayerControls.Back, PlayerControls.FirstPerson ? 0f : PlayerControls.BoomNow, PlayerControls.LiftNow);
                 found = true;
                 break;
             }
