@@ -3,13 +3,13 @@ src/Stabby.World/Underground.cs src/Stabby.World/CaveRock.cs src/Stabby.World/Ge
 src/Stabby.World/CaveObjects.cs src/Stabby.World/CaveLight.cs src/Stabby.World/CavePools.cs src/Stabby.World/CaveBrooks.cs src/Stabby.World/NpcSites.cs src/Stabby.World/Dungeon.cs src/Stabby.World/DungeonLayout.cs src/Stabby.World/DungeonLinks.cs src/Stabby.World/Shelter.cs -> Caves|Objects
 src/Stabby.World/Mines.cs -> Caves|Objects|Towns
 src/Stabby.World/MineKit.cs -> Caves|Objects
-src/Stabby.World/Walk.cs -> Caves|Roads|Towns
+src/Stabby.World/Walk.cs -> Caves|Roads|Towns|InteriorTests
 src/Stabby.World/EditGrid.cs src/Stabby.World/MetreBins.cs -> Rock|Mesh|Caves|Objects|Towns|Discoveries
 src/Stabby.World/RockSlabs.cs src/Stabby.World/SurfaceNets.cs src/Stabby.World/NearField.cs src/Stabby.World/RockWeathering.cs src/Stabby.World/Relief.cs src/Stabby.World/LodStitch.cs src/Stabby.World/Simplify.cs -> Mesh|Rock|Caves
 src/Stabby.World/Chunks.cs src/Stabby.World/ChunkCodes.cs src/Stabby.World/ChunkZip.cs src/Stabby.World/WorldFile.cs -> Mesh|Objects|Discoveries
 src/Stabby.World/WaterBlock.cs src/Stabby.World/WaterSwell.cs src/Stabby.World/WaterQuery.cs src/Stabby.World/WaterTint.cs -> Water|Mesh|OutputPinTests
 src/Stabby.World/Creature*.cs content/creatures.json content/schemas/creatures.schema.json -> Creatures
-src/Stabby.World/Object*.cs src/Stabby.World/Objects.cs src/Stabby.World/Structure*.cs content/objects.json content/schemas/objects.schema.json -> Objects|Towns|Discoveries|Creatures|Caves
+src/Stabby.World/Object*.cs src/Stabby.World/Objects.cs src/Stabby.World/ColumnParts.cs src/Stabby.World/Structure*.cs content/objects.json content/schemas/objects.schema.json -> Objects|Towns|Discoveries|Creatures|Caves
 src/Stabby.World/Weathering.cs -> Objects|Towns
 src/Stabby.World/Detail.cs src/Stabby.World/FoliageDefs.cs -> Objects|Creatures|Mesh
 src/Stabby.World/Workers.cs -> WorkersTests|OutputPinTests
@@ -19,7 +19,7 @@ src/Stabby.World/MeshBake.cs -> Objects|Materials
 src/Stabby.World/ViewBake.cs -> Terrain|Materials|Water|RuntimeParityTests
 src/Stabby.World/Landforms.cs src/Stabby.World/Cenotes.cs src/Stabby.World/SeaStacks.cs src/Stabby.World/SlotCanyons.cs -> Objects|Terrain|Rock|Mesh|Discoveries
 src/Stabby.World/Dune*.cs src/Stabby.World/BiomeBorder.cs -> Terrain|Objects|Discoveries
-src/Stabby.World/HouseRows.cs src/Stabby.World/Buildings.cs src/Stabby.World/BuildingStyles.cs src/Stabby.World/AdobeHouse.cs -> Towns|Objects
+src/Stabby.World/HouseRows.cs src/Stabby.World/Buildings.cs src/Stabby.World/RowHouses.cs src/Stabby.World/BuildingStyles.cs src/Stabby.World/AdobeHouse.cs -> Towns|Objects
 src/Stabby.World/Towns.cs src/Stabby.World/TownGardens.cs src/Stabby.World/TownGrounds.cs src/Stabby.World/PadWorks.cs src/Stabby.World/EdgeWorks.cs src/Stabby.World/Terraces.cs src/Stabby.World/TownWorks.cs src/Stabby.World/StairWorks.cs src/Stabby.World/StairKit.cs src/Stabby.World/Works.cs src/Stabby.World/PadWorkKit.cs src/Stabby.World/EdgeChecks.cs src/Stabby.World/TownLandmark.cs src/Stabby.World/GradeSteps.cs src/Stabby.World/GradeStepKit.cs src/Stabby.World/Mills.cs src/Stabby.World/Lanterns.cs -> Towns|Objects|Roads
 src/Stabby.World/TownStreet*.cs src/Stabby.World/TownWater*.cs -> Towns
 src/Stabby.World/Peoples.cs src/Stabby.World/Households.cs content/peoples.json content/schemas/peoples.schema.json -> Towns|Content

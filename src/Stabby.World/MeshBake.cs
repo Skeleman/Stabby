@@ -169,7 +169,7 @@ namespace Stabby.World
 
     public sealed class MeshBake : IDisposable
     {
-        public const int Format = 9, Lods = 3;
+        public const int Format = 11, Lods = 3;
         public const string FileName = "objects.stabbymeshes";
         const int Head = BakeFile.Head + 12;
         static readonly byte[] Magic = { (byte)'S', (byte)'T', (byte)'B', (byte)'M' };

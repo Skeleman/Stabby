@@ -25,9 +25,10 @@ namespace Stabby.World
         delegate ObjectMesh Level(int lod, float grow, float keep);
         static readonly ConcurrentDictionary<(int, ulong, int), Lazy<float[]>> growth = new ConcurrentDictionary<(int, ulong, int), Lazy<float[]>>();
 
-        static ObjectMesh Grown(int shape, ulong key, int form, int lod, Level build)
+        static ObjectMesh Grown(int shape, ulong key, int form, int lod, bool thin, Level build)
         {
             lod = Math.Max(0, Math.Min(Levels - 1, lod));
+            if (lod == 0 && !thin) return build(0, 1f, 1f);
             var g = growth.GetOrAdd((shape, key, form), _ => new Lazy<float[]>(() => Growth(build))).Value;
             return build(lod, g[lod], g[Math.Min(Levels - 1, lod + 1)] / g[lod]);
         }

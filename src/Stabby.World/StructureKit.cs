@@ -778,6 +778,12 @@ namespace Stabby.World
             l.Columns.Add(new ObjectColumn { X = f.X + f.U * (f.C * x - f.S * z), Z = f.Z + f.U * (f.S * x + f.C * z), R = f.U * r, Bottom = f.Y + f.U * bottom, Top = f.Y + f.U * top });
         }
 
+        static void Solid(StructureLayout l, in Frame f, int from, float x, float z, float hx, float hz, float bottom, float top)
+        {
+            if (f.Lo > 0) return;
+            l.Boxes.Add(new SolidBox { From = from, To = l.Columns.Count, X = f.X + f.U * (f.C * x - f.S * z), Z = f.Z + f.U * (f.S * x + f.C * z), Hx = f.U * hx, Hz = f.U * hz, C = f.C, S = f.S, Bottom = f.Y + f.U * bottom, Top = f.Y + f.U * top });
+        }
+
         static void Touch(StructureLayout l, in Frame f, float x, float y, float z, float r)
         {
             if (f.Lo > 0) return;
@@ -870,7 +876,9 @@ namespace Stabby.World
                     Box(l, key, f, 0, y, i * 0.315f, 0.56f, 0.07f, 0.07f, Timber, GX, 0, 0);
                     Box(l, key, f, i * 0.315f, y, 0, 0.07f, 0.07f, 0.56f, Timber, GZ, 0, 0);
                 }
+            int from = l.Columns.Count;
             Col(l, f, 0, 0, 0.35f, 0, h);
+            Solid(l, f, from, 0, 0, 0.35f, 0.35f, 0, h);
         }
 
         static void Stall(StructureLayout l, ulong key, in Frame f)

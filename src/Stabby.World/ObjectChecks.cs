@@ -795,7 +795,7 @@ namespace Stabby.World
                             continue;
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
-                        if (p.Fronted ? field.EavesGap(m, o) < 0f : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (p.Fronted ? field.EavesGap(m, o) < 0f && !field.Joined(m, o) : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
@@ -1349,9 +1349,9 @@ namespace Stabby.World
                 if (Math.Abs(vx - mx) <= s && Math.Abs(vz - mz) <= s) meshTop = Math.Max(meshTop, vy);
                 if (vx < b.MinX || vx > b.MaxX || vz < b.MinZ || vz > b.MaxZ || vy < b.MinY) continue;
                 bool solid = false, open = false;
-                for (int dz = -1; dz <= 1; dz++)
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1 && !(solid && open); dz++)
+                    for (int dy = -1; dy <= 1 && !(solid && open); dy++)
+                        for (int dx = -1; dx <= 1 && !(solid && open); dx++)
                         {
                             float d = Walk.Solid(ground, list, Features.LatticeStepM, vx + dx * Features.LatticeStepM, vy + dy * Features.LatticeStepM, vz + dz * Features.LatticeStepM);
                             solid |= d >= 0; open |= d < 0;
@@ -1621,8 +1621,12 @@ namespace Stabby.World
             string f = Structures.HasTemplate(shape) ? InteriorFreezeFault(shape, l) : null;
             if (f == null && t != null) f = InteriorTemplateFault(l, t);
             f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
-            f ??= ShellFault(new Structures.SurfaceGrid(Triangles(shape, key, 0)), l, true);
-            return f ?? (p == 0 && t != null ? LiningFault(Triangles(shape, key, Structures.LiningShell), Triangles(shape, key, Structures.LiningRoom), l, t) : null);
+            bool lined = p == 0 && t != null;
+            if (f != null || l.Rooms.Count == 0) return f;
+            var parts = new ObjectMesh[2];
+            var room = Structures.Build(shape, key, 0, 0, lined ? Structures.LiningRoom : 0, false, parts);
+            f = ShellFault(new Structures.SurfaceGrid(Triangles(parts[0])), l, true);
+            return f ?? (lined ? LiningFault(Triangles(parts[1]), Triangles(room), l, t) : null);
         }
 
         public struct FlatGround : IGroundHeight
@@ -1637,7 +1641,7 @@ namespace Stabby.World
         public static void FloodBox(List<ObjectColumn> cols, out int x0, out int x1, out int z0, out int z1)
         {
             float lx = float.MaxValue, hx = float.MinValue, lz = float.MaxValue, hz = float.MinValue;
-            foreach (var c in cols) { lx = Math.Min(lx, c.X - c.R); hx = Math.Max(hx, c.X + c.R); lz = Math.Min(lz, c.Z - c.R); hz = Math.Max(hz, c.Z + c.R); }
+            foreach (var c in cols) { float r = c.Reach; lx = Math.Min(lx, c.X - r); hx = Math.Max(hx, c.X + r); lz = Math.Min(lz, c.Z - r); hz = Math.Max(hz, c.Z + r); }
             x0 = (int)Math.Floor((lx - FloodMarginM) * FloodPerM); x1 = (int)Math.Ceiling((hx + FloodMarginM) * FloodPerM);
             z0 = (int)Math.Floor((lz - FloodMarginM) * FloodPerM); z1 = (int)Math.Ceiling((hz + FloodMarginM) * FloodPerM);
         }
@@ -1701,9 +1705,8 @@ namespace Stabby.World
             return low;
         }
 
-        public static float[] Triangles(int shape, ulong key, int lining)
+        public static float[] Triangles(ObjectMesh m)
         {
-            var m = Structures.Build(shape, key, 0, 0, lining, false);
             var tris = new float[3 * m.Indices.Length];
             for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
             return tris;
@@ -1730,9 +1733,10 @@ namespace Stabby.World
             for (int side = 0; side < 4; side++)
             {
                 float sx = SideX(side), sz = SideX(side ^ 2);
-                var facing = Toward(lining, l, sx, sz);
-                var outer = Toward(shell, l, sx, sz);
-                var seen = new[] { Toward(both, l, Half * (sx + sz), Half * (sz - sx)), Toward(both, l, Half * (sx - sz), Half * (sz + sx)) };
+                float least = LeastOut(l, sx, sz) - PostViewM * unit;
+                var facing = Toward(lining, l, sx, sz, least);
+                var outer = Toward(shell, l, sx, sz, least);
+                var seen = new Structures.SurfaceGrid[2];
                 foreach (var r in l.Rooms)
                 {
                     float plane = Math.Max(sx * r.X0, sx * r.X1) + Math.Max(sz * r.Z0, sz * r.Z1);
@@ -1760,7 +1764,8 @@ namespace Stabby.World
                         for (int k = -1; k <= 1 && glazed && open > 0; k += 2)
                         {
                             float near = Half * (plane - LiningNearM * unit);
-                            if (seen[(k + 1) / 2].Over(Half * at - k * near, y, near + k * Half * at) - near - k * Half * at > WindowDeepM * unit) through++;
+                            var slant = seen[(k + 1) / 2] ??= k < 0 ? Toward(both, l, Half * (sx + sz), Half * (sz - sx)) : Toward(both, l, Half * (sx - sz), Half * (sz + sx));
+                            if (slant.Over(Half * at - k * near, y, near + k * Half * at) - near - k * Half * at > WindowDeepM * unit) through++;
                         }
                         if (open < 0 && outer.Over(at, y, plane - PostViewM * unit) < facing.Over(at, y, plane - PostViewM * unit) - 0.002f * unit) left++;
                         if (open < 0 ? hit > 0.005f * unit : !blind && hit < OpeningDeepM * unit) { if (open < 0) bare++; else shut++; }
@@ -1811,15 +1816,23 @@ namespace Stabby.World
 
         const float OpeningTrimM = 0.2f, OpeningDeepM = 0.28f, OpeningEdgeM = 0.03f, LiningNearM = 0.06f, PostViewM = 0.5f, WindowDeepM = 0.6f;
 
-        static string ShellFault(Structures.SurfaceGrid tris, StructureLayout l, bool floor)
+        public static string ShellFault(Structures.SurfaceGrid tris, StructureLayout l, bool floor)
         {
             if (l.Rooms.Count == 0) return null;
             const int Side = 12;
             int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, eave = 0, eaveRoom = 0, room = 0;
             var turned = new Structures.SurfaceGrid[4];
             var facing = new Structures.SurfaceGrid[8];
-            for (int c = 0; c < 4; c++) turned[c] = Toward(tris, l, (c & 1) == 0 ? -Half : Half, (c & 2) == 0 ? -Half : Half);
-            for (int k = 0; k < 8; k++) facing[k] = Toward(tris, l, SideX(k & 3), SideX(k & 3 ^ 2), k < 4 ? 0 : EaveFall);
+            for (int c = 0; c < 4; c++)
+            {
+                float sx = (c & 1) == 0 ? -Half : Half, sz = (c & 2) == 0 ? -Half : Half;
+                turned[c] = Toward(tris, l, sx, sz, LeastOut(l, sx, sz) - CornerInM * l.RoomUnit);
+            }
+            for (int k = 0; k < 8; k++)
+            {
+                float sx = SideX(k & 3), sz = SideX(k & 3 ^ 2);
+                facing[k] = Toward(tris, l, sx, sz, LeastOut(l, sx, sz) - EaveInM * l.RoomUnit, k < 4 ? 0 : EaveFall);
+            }
             foreach (var r in l.Rooms)
             {
                 int over = 0, under = 0;
@@ -1864,19 +1877,32 @@ namespace Stabby.World
 
         static float SideX(int side) => side == 0 ? -1 : side == 1 ? 1 : 0;
 
-        static Structures.SurfaceGrid Toward(Structures.SurfaceGrid from, StructureLayout l, float sx, float sz, float fall = 0)
+        static float LeastOut(StructureLayout l, float sx, float sz)
+        {
+            float least = float.MaxValue;
+            foreach (var r in l.Rooms) least = Math.Min(least, Math.Max(sx * r.X0, sx * r.X1) + Math.Max(sz * r.Z0, sz * r.Z1));
+            return least;
+        }
+
+        static Structures.SurfaceGrid Toward(Structures.SurfaceGrid from, StructureLayout l, float sx, float sz, float least = float.NegativeInfinity, float fall = 0)
         {
             var tris = from.T;
             var t = new float[tris.Length];
-            for (int i = 0; i < t.Length; i += 3)
+            int n = 0;
+            for (int i = 0; i < t.Length; i += 9)
             {
-                Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i], tris[i + 2], out float x, out float z);
-                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1] + fall * (sx * x + sz * z));
+                for (int c = 0; c < 9; c += 3)
+                {
+                    Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i + c], tris[i + c + 2], out float x, out float z);
+                    (t[n + c], t[n + c + 1], t[n + c + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + c + 1] + fall * (sx * x + sz * z));
+                }
+                if (Math.Max(t[n + 1], Math.Max(t[n + 4], t[n + 7])) > least - TowardSlackM) n += 9;
             }
+            Array.Resize(ref t, n);
             return new Structures.SurfaceGrid(t);
         }
 
-        const float FloorDropM = 0.1f, CornerInM = 0.4f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
+        const float TowardSlackM = 0.01f, FloorDropM = 0.1f, CornerInM = 0.4f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
         const int CornerRays = 40, EaveRays = 24;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)

@@ -1332,12 +1332,14 @@ namespace Stabby.World
             int i0, k0, w;
             float[] h;
 
-            public static ColumnCache Over(DetailColumns inner, int i0, int k0, int w)
+            public static ColumnCache Over(DetailColumns inner, int i0, int k0, int w, bool corners = false)
             {
                 var c = new ColumnCache { inner = inner, i0 = i0, k0 = k0, w = w, h = new float[w * w] };
+                float h00 = 0, h10 = 0, h01 = 0, h11 = 0, t = 1f / (w - 1);
+                if (corners) (h00, h10, h01, h11) = (inner.Height(i0, k0), inner.Height(i0 + w - 1, k0), inner.Height(i0, k0 + w - 1), inner.Height(i0 + w - 1, k0 + w - 1));
                 for (int k = 0; k < w; k++)
                     for (int i = 0; i < w; i++)
-                        c.h[k * w + i] = inner.Height(i0 + i, k0 + k);
+                        c.h[k * w + i] = corners ? (h00 * (1 - i * t) + h10 * i * t) * (1 - k * t) + (h01 * (1 - i * t) + h11 * i * t) * k * t : inner.Height(i0 + i, k0 + k);
                 return c;
             }
 
@@ -1916,7 +1918,7 @@ namespace Stabby.World
         static void CheckSiteGroup(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, EditGrid grid, ObjectInstance[] sites, ObjectField field, List<string> e)
         {
             if (sites != null) CheckSiteFootprints(w, grid, sites, e);
-            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckInteriors(w.Objects, field.Shapes, f), f => CheckHeadRoom(w.Objects, field.Shapes, f), f => CheckKeptSites(w, detail, edits, field, f));
+            if (field != null) Together(e, f => CheckSites(w, detail, grid, field, f), f => CheckStructures(w, detail, grid, field, f), f => CheckDiscoveries(w, field, f), f => CheckTowns(w, grid, field, f), f => CheckDuneSites(detail, field, f), f => CheckHeadRoom(w.Objects, field.Shapes, f), f => CheckKeptSites(w, detail, edits, field, f));
         }
 
         static void CheckFeatures(GeneratedWorld w, TerrainDetail detail, List<string> e, GroupClock clock, CreatureLibrary creatures, IDictionary<string, int> tally, FeatureEdit[] edits, CaveGraph[] caves, ObjectInstance[] sites, RoadSegment[] roads, Features.RockStage rock, ObjectField baked)

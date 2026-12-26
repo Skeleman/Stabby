@@ -69,7 +69,7 @@ namespace Stabby.World
                 int cx = CellOf(c.X), cz = CellOf(c.Z);
                 x0 = Math.Min(x0, cx); x1 = Math.Max(x1, cx);
                 z0 = Math.Min(z0, cz); z1 = Math.Max(z1, cz);
-                max = Math.Max(max, c.R);
+                max = Math.Max(max, c.Reach);
             }
             r.Grid = new RegionGrid { X0 = x0, Z0 = z0, W = x1 - x0 + 1, H = z1 - z0 + 1, Max = max };
             r.Starts = new int[r.Grid.Cells + 1];

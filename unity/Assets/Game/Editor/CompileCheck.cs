@@ -71,6 +71,8 @@ namespace Stabby.Game.Editor
             bool finished = s == "Completed" && (bool)done.Invoke(null, null);
             if (!finished && t < TimeoutSeconds) return;
             EditorApplication.update -= Poll;
+            try { if (finished) ColumnCheck.Run(); }
+            catch (Exception e) { Debug.LogError($"Stabby column error {e}"); }
             Debug.Log($"Stabby check: exit, Burst {s} after {t:F1} s");
             EditorApplication.Exit(finished ? 0 : 4);
         }

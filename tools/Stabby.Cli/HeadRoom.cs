@@ -113,10 +113,7 @@ static class HeadRoom
     {
         float low = float.PositiveInfinity;
         foreach (var c in list)
-        {
-            float dx = c.X - x, dz = c.Z - z, rr = Walk.Radius + c.R;
-            if (dx * dx + dz * dz < rr * rr && c.Bottom >= from && c.Bottom < low) low = c.Bottom;
-        }
+            if (c.Bottom >= from && c.Bottom < low && c.Touches(x, z, Walk.Radius)) low = c.Bottom;
         return low;
     }
 

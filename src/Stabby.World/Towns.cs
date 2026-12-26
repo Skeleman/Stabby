@@ -299,9 +299,9 @@ namespace Stabby.World
         public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadClearM = 0.2f, PadProbeM = 0.25f;
         public const float WallRimM = 0.25f;
 
-        public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape == ObjectPart.House;
+        public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse;
 
-        public bool Plotted(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.TownBuilding or ObjectPart.TownLandmark;
+        public bool Plotted(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse or ObjectPart.TownBuilding or ObjectPart.TownLandmark;
 
         public bool OnPad(int def) => Plotted(def) || IsGoods(def) || def == TollDef();
 
@@ -313,9 +313,9 @@ namespace Stabby.World
             fit = default;
             var seat = seats[o.Def];
             if (seat == null) return false;
-            SeatRange(detail, cm, seat, o, out fit.Lo, out fit.Hi);
+            RowRange(plan, o, out fit.Lo, out fit.Hi);
             if (!always && fit.Hi - fit.Lo <= PadMinM) return false;
-            if (!RectUnder(o, SeatBox(seat), PadApronM, out plot)) return false;
+            if (!RectUnder(o, RowBox(plan, o), PadApronM, out plot)) return false;
             PlotRange(plan, plot, o, out fit.Least, out fit.Most);
             plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, 0.5f * (fit.Lo + fit.Hi)))));
             return true;
@@ -1779,7 +1779,10 @@ namespace Stabby.World
             if (plan.Boxed)
             {
                 var front = new ObjectInstance { Def = d, Variant = variant, X = x, Z = z, Size = size, Qy = qb, Qw = qa };
-                foreach (var m in plan.Members) if (EavesGap(front, m) < EavesClearM) return false;
+                foreach (var m in plan.Members) if (RowGap(plan, front, m) < EavesClearM) return false;
+                if (plan.Mates != null && plan.Mates.TryGetValue((x, z), out var row))
+                    for (int k = 0; k < row.Length; k++)
+                        if (!plan.Inside(row[k].X, row[k].Z, r) || !Accept(d, row[k].X, row[k].Z, size, qa, qb, out row[k], town: true, terraced: true, variant: row[k].Variant)) return false;
             }
             else foreach (var m in plan.Members)
             {

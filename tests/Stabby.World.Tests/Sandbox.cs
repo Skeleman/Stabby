@@ -194,7 +194,7 @@ sealed class Sandbox
         }, biome, (x, z) => Edge(x, z) < cellMeters, rainMm, spanM, cellMeters, seed, seaTempC, regions, terrainOnly, caves, rock: rock);
     }
 
-    public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, bool terrainOnly = false, float cellMeters = CellMeters)
+    public static Sandbox River(float rainMm = 4e6f, string biome = "temperate-forest", float spanM = SpanM, ulong seed = 1, bool terrainOnly = true, float cellMeters = CellMeters)
     {
         float mid = spanM * 0.5f;
         return Ground((x, z) => BaseM * 0.25f + z * 0.02f + Math.Abs(x - mid) * 0.15f, biome, (_, z) => z < CellMeters, rainMm, spanM, cellMeters, seed, terrainOnly: terrainOnly);

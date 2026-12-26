@@ -112,5 +112,20 @@ public class InteriorTests
         t = Structures.Template(l, key);
         for (int i = 0; i < t.Portals.Length; i++) t.Portals[i].Kind = (byte)Structures.PortalWindow;
         Assert.NotNull(WorldChecks.InteriorTemplateFault(l, t));
+        t = Structures.Template(l, key);
+        var parts = new ObjectMesh[2];
+        float[] inside = WorldChecks.Triangles(Structures.Build(shape, key, 0, 0, Structures.LiningRoom, false, parts)), whole = WorldChecks.Triangles(parts[0]), outside = WorldChecks.Triangles(parts[1]);
+        Assert.Equal(WorldChecks.Triangles(Structures.Build(shape, key, 0, 0, 0, false)), whole);
+        Assert.Equal(WorldChecks.Triangles(Structures.Build(shape, key, 0, 0, Structures.LiningShell, false)), outside);
+        Assert.Null(WorldChecks.ShellFault(new Structures.SurfaceGrid(whole), l, true));
+        Assert.Null(WorldChecks.LiningFault(outside, inside, l, t));
+        float mid = 0.5f * (l.Rooms[0].Y0 + l.Rooms[0].Y1);
+        Assert.Contains("through its floor", WorldChecks.ShellFault(new Structures.SurfaceGrid(Kept(whole, y => y > mid)), l, true));
+        Assert.Contains("through its roof", WorldChecks.ShellFault(new Structures.SurfaceGrid(Kept(whole, y => y < mid)), l, true));
+        Assert.StartsWith("with its lining, ", WorldChecks.LiningFault(outside, Kept(inside, y => y > mid), l, t));
+        Assert.StartsWith("the outside alone", WorldChecks.LiningFault(Kept(outside, y => y < mid), whole, l, t));
+        Assert.StartsWith("the outside keeps", WorldChecks.LiningFault(outside, Kept(inside, y => y < l.Rooms[0].Y0 + 0.01f * (l.Rooms[0].Y1 - l.Rooms[0].Y0) || y > l.Rooms[0].Y1), l, t));
     }
+
+    static float[] Kept(float[] tris, Func<float, bool> keep) => tris.Chunk(9).Where(t => keep((t[1] + t[4] + t[7]) / 3)).SelectMany(t => t).ToArray();
 }
