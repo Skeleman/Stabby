@@ -51,6 +51,10 @@ a dev build (`STABBY_POSES`) read the same lines:
 - Mark `1` uses the numbers as they are. Mark `rule` picks the view again from
   the world in every run; the numbers are the last pick, for F7.
 - A view the bench finds no line for is picked once and written with mark `1`.
+- After a world change, `density-check.sh --poses town,canyon` picks the named
+  `rule` views again, and any other view whose eye is in rock or under water,
+  and leaves a picture of each view in `out/unity/game`. Look at the pictures:
+  only they show whether a view still shows its subject.
 - Every run prints the poses it used (`density pose`, `budget pose`). For a
   main | branch pair, or to compare densities, give those lines with mark `1`
   to all runs: the forest view is picked by its trees, so it can move.
