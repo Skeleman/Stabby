@@ -48,6 +48,7 @@ public class CameraBoomTests(ITestOutputHelper output)
         float b = Clear(new OneRock(), default, 50, 14, 40, 0, 0, 1);
         Assert.InRange(b, 10f, 13.1f);
         EyeStaysInTheRoom();
+        EyeStaysUnderEveryRoof();
         SmallThingsLeaveTheBoomAlone();
         DoorwaysCloseTheBoomOnce();
     }
@@ -67,12 +68,13 @@ public class CameraBoomTests(ITestOutputHelper output)
         public ObjectColumn Column(int region, int k) { Reads[0]++; return T.Column(region, k); }
     }
 
+    static readonly PartShapes Shapes = PartShapes.Of(Objects);
+
     static List<ObjectColumn> Columns(params (string id, int variant, float size, float x, float z)[] at)
     {
-        var shapes = PartShapes.Of(Objects);
         var list = new List<ObjectColumn>();
         foreach (var (id, v, size, x, z) in at)
-            ObjectField.AddColumns(Objects, shapes, new ObjectInstance { Def = Objects.Objects.FindIndex(o => o.Id == id), Variant = v, X = x, Y = 10, Z = z, Qw = 1, Size = size }, list);
+            ObjectField.AddColumns(Objects, Shapes, new ObjectInstance { Def = Objects.Objects.FindIndex(o => o.Id == id), Variant = v, X = x, Y = 10, Z = z, Qw = 1, Size = size }, list);
         return list;
     }
 
@@ -164,6 +166,52 @@ public class CameraBoomTests(ITestOutputHelper output)
         }
     }
 
+    void EyeStaysUnderEveryRoof()
+    {
+        const int across = 7;
+        int rooms = 0, views = 0, raised = 0, bad = 0, onHead = 0;
+        foreach (var def in Objects.Objects)
+            for (int v = 0; v < def.Variants; v++)
+                for (int k = 0; k < def.Parts.Count; k++)
+                {
+                    var part = def.Parts[k];
+                    if (!ObjectPart.IsStructure(part.Shape)) continue;
+                    var layout = Structures.Layout(part.Shape, ObjectMeshes.Key(def.Id, k, v));
+                    if (layout.Rooms.Count == 0) continue;
+                    float size = 0.5f * (def.Placement.SizeMinM + def.Placement.SizeMaxM), c = layout.RoomCos, s = layout.RoomSin, m = 1 / (size * part.ScaleX), up = 1 / (size * part.ScaleY), edge = Walk.Radius * m;
+                    var cols = ColumnRegions.Whole(Columns((def.Id, v, size, 0, 0)));
+                    foreach (var r in layout.Rooms)
+                    {
+                        rooms++;
+                        int before = bad;
+                        for (int g = 0; g < across * across; g++)
+                        {
+                            float u = r.X0 + edge + (r.X1 - r.X0 - 2 * edge) * (g % across) / (across - 1), w = r.Z0 + edge + (r.Z1 - r.Z0 - 2 * edge) * (g / across) / (across - 1);
+                            var foot = new Vector3(0, 10, 0) + size * new Vector3(part.OffsetX + part.ScaleX * (c * u - s * w), part.OffsetY + part.ScaleY * r.Y0, part.OffsetZ + part.ScaleZ * (s * u + c * w));
+                            float floor = foot.Y;
+                            Walk.Step(new Flat(), default(EditArray), cols, Features.LatticeStepM, ref foot.X, ref foot.Y, ref foot.Z, 0, 0, Walk.Reach);
+                            if (foot.Y < floor - 0.5f) continue;
+                            if (foot.Y > floor + 0.3f) raised++;
+                            for (int a = 0; a < 16; a++)
+                            {
+                                var back = Back(a * MathF.PI / 8, new[] { 20, -20, 50 }[(a + g) % 3] * MathF.PI / 180);
+                                var pivot = foot + new Vector3(0, CameraBoom.Lift(cols, foot.X, foot.Y, foot.Z, 2, back.Y, 1.2f), 0);
+                                float boom = Booms(cols, pivot, back).now;
+                                if (boom < 0.6f) onHead++;
+                                var eye = pivot + boom * back;
+                                float x = (eye.X / size - part.OffsetX) / part.ScaleX, y = ((eye.Y - 10) / size - part.OffsetY) / part.ScaleY, z = (eye.Z / size - part.OffsetZ) / part.ScaleZ;
+                                (x, z) = (c * x + s * z, c * z - s * x);
+                                views++;
+                                if (!layout.Rooms.Any(q => x > q.X0 - 1.5f * edge && x < q.X1 + 1.5f * edge && z > q.Z0 - 1.5f * edge && z < q.Z1 + 1.5f * edge && y > q.Y0 - 0.1f * up && y < q.Y1 + 0.1f * up)) bad++;
+                            }
+                        }
+                        if (bad > before) output.WriteLine($"  {def.Id} {v} room at floor {r.Floor}: {bad - before} views from outside the room");
+                    }
+                }
+        output.WriteLine($"{rooms} rooms, {raised} stands on furniture, {views} views, eye above the roof or outside in {bad}, on the head in {onHead}");
+        Assert.True(raised > 100 && 1000 * bad < views, $"the eye leaves the building in {bad} of {views} views from its rooms");
+    }
+
     void SmallThingsLeaveTheBoomAlone()
     {
         var street = Columns(("town-building", 9, 8f, 0, 6.5f), ("town-building", 18, 8f, 9, 6.5f), ("town-building", 9, 8f, 0, -6.5f), ("town-building", 18, 8f, 9, -6.5f));
@@ -183,6 +231,7 @@ public class CameraBoomTests(ITestOutputHelper output)
                 float was = CameraBoom.Eye<Flat, OneList, EditArray, Tally>(new Flat(), default, cols, Features.LatticeStepM, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, 5.5f, 1.2f, 0.5f, 48);
                 before += cols.Reads[0];
                 cols.Reads[0] = 0;
+                CameraBoom.Lift(cols, 0, floor, 0, 2, back.Y, 1.2f);
                 float now = CameraBoom.Inside(cols, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, was, 0.5f);
                 added += cols.Reads[0];
                 if (now != was && Math.Abs(was * back.Z) < 4.3f) moved++;
