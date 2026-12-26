@@ -9,7 +9,7 @@ namespace Stabby.World
         public const float LiningFront = 0.005f, IndoorTone = 128;
         const float LiningThick = 0.02f, LiningCell = 0.75f, SkirtHigh = 0.15f, SkirtDeep = 0.015f, RailHigh = 0.22f, RailDeep = 0.02f, CasingWide = 0.12f, CasingLap = 0.012f, CasingDeep = 0.02f;
         const float FrameDeep = 0.01f, FrameMost = 0.018f, FrameStep = 0.4f, FrameThin = 0.24f, FrameLap = 0.05f, FrameLeast = 0.05f, FrameHidden = 0.8f, PostWide = 0.2f;
-        const float RoomCover = 0.25f, UnderFloor = 0.12f, WallProbe = 0.1f;
+        const float RoomCover = 0.25f, UnderFloor = 0.12f, WallProbe = 0.1f, PlanReach = 2.2f * WallInner;
         const byte ToShell = 0, ToLining = 1, ToNone = 2;
         const int HidEnds = 1, HidUnder = 2, HidTop = 4;
 
@@ -326,7 +326,7 @@ namespace Stabby.World
                 fates.Clear();
                 for (; i < m.Indices.Length && m.Indices[i] < starts[k + 1]; i += 3)
                 {
-                    int f = Facing(tris, 3 * i, out float nx, out float ny, out float nz, out float area);
+                    int f = Facing(tris, 3 * i, out float nx, out float ny, out float nz, out float area) + 125 * InPlan(tris, 9 * (i / 3), t);
                     if (!faces.TryGetValue(f, out var a)) a = new LiningFace { Lx = float.MaxValue, Lz = float.MaxValue, Hx = float.MinValue, Hz = float.MinValue };
                     a.Nx += nx * area; a.Ny += ny * area; a.Nz += nz * area; a.Area += area;
                     for (int c = 0; c < 9; c += 3)
@@ -342,7 +342,7 @@ namespace Stabby.World
                 foreach (var (start, end, what) in l.Inside) if (at >= start && at < end) kind = what;
                 for (int j = i0; j < i; j += 3)
                 {
-                    int f = Facing(tris, 3 * j, out _, out _, out _, out _);
+                    int f = Facing(tris, 3 * j, out _, out _, out _, out _) + 125 * InPlan(tris, 9 * (j / 3), t);
                     if (!fates.TryGetValue(f, out byte fate))
                     {
                         var a = faces[f];
@@ -379,27 +379,55 @@ namespace Stabby.World
             return new ObjectMesh { Positions = pos.ToArray(), Normals = nor.ToArray(), Indices = idx.ToArray(), Tones = tones.ToArray() };
         }
 
+        static int InPlan(float[] tris, int k, InteriorTemplate t)
+        {
+            int within = 0;
+            for (int r = 0; r < t.Rooms.Length; r++)
+            {
+                ref var m = ref t.Rooms[r];
+                bool all = true;
+                for (int c = k; c < k + 9 && all; c += 3)
+                {
+                    ToRoom(t.C, t.S, tris[c], tris[c + 2], out float x, out float z);
+                    all = Math.Max(Math.Max(m.X0 - x, x - m.X1), Math.Max(m.Z0 - z, z - m.Z1)) <= PlanReach * t.Unit;
+                }
+                if (all) within |= 1 << r;
+            }
+            return within;
+        }
+
+        static bool Meet(float lo, float hi, float mid, float shift, float r0, float r1, float least, out float at)
+        {
+            float a = Math.Max(lo + shift, r0), b = Math.Min(hi + shift, r1);
+            at = mid + shift;
+            if (at >= r0 && at <= r1) return true;
+            at = 0.5f * (a + b);
+            return b - a > least;
+        }
+
         static byte Fate(in LiningFace a, float[] tris, InteriorTemplate t, List<LiningWall> walls)
         {
             float u = t.Unit, y = a.Y + WallProbe * u * a.Ny;
             ToRoom(t.C, t.S, a.X, a.Z, out float cx, out float cz);
             ToRoom(t.C, t.S, a.Nx, a.Nz, out float nx, out float nz);
-            float x = cx + WallProbe * u * nx, z = cz + WallProbe * u * nz;
             for (int r = 0; r < t.Rooms.Length; r++)
             {
                 ref var m = ref t.Rooms[r];
-                if (x < m.X0 || x > m.X1 || z < m.Z0 || z > m.Z1) continue;
+                if (!Meet(a.Lx, a.Hx, cx, WallProbe * u * nx, m.X0, m.X1, FrameLeast * u, out float x) || !Meet(a.Lz, a.Hz, cz, WallProbe * u * nz, m.Z0, m.Z1, FrameLeast * u, out float z)) continue;
                 float outside = Math.Max(Math.Max(m.X0 - a.Lx, a.Hx - m.X1), Math.Max(m.Z0 - a.Lz, a.Hz - m.Z1));
-                if (outside > 2.2f * WallInner * u) return ToShell;
+                if (outside > PlanReach * u) continue;
                 if (y >= m.Y1)
                 {
                     if (Array.Exists(t.Rooms, q => x > q.X0 && x < q.X1 && z > q.Z0 && z < q.Z1 && y > q.Y0 && y < q.Y1)) continue;
-                    float over = SurfaceOver(tris, a.X + WallProbe * u * a.Nx, a.Z + WallProbe * u * a.Nz, y);
-                    return !float.IsPositiveInfinity(over) && over - y > RoomCover * u && SurfaceUnder(tris, a.X + WallProbe * u * a.Nx, a.Z + WallProbe * u * a.Nz, y) < m.Y1 + RoomCover * u && (a.Ny < 0.5f || Covered(a, tris, t, y)) ? ToLining : ToShell;
+                    float px = t.C * x - t.S * z, pz = t.S * x + t.C * z, over = SurfaceOver(tris, px, pz, y);
+                    if (float.IsPositiveInfinity(over)) continue;
+                    if (a.Ny < -0.2f || (over - y > RoomCover * u && SurfaceUnder(tris, px, pz, y) < m.Y1 + RoomCover * u && (a.Ny < 0.5f || Covered(a, tris, t, y)))) return ToLining;
+                    continue;
                 }
                 if (a.Y > m.Y1) return ToLining;
                 if (a.Y < m.Y0 - UnderFloor * u || (a.Ny < -0.5f && a.Y < m.Y0 + LiningThick * u)) return ToNone;
-                float back = Math.Max(Math.Max(m.X0 - cx, cx - m.X1), Math.Max(m.Z0 - cz, cz - m.Z1));
+                x -= WallProbe * u * nx; z -= WallProbe * u * nz;
+                float back = Math.Max(Math.Max(m.X0 - x, x - m.X1), Math.Max(m.Z0 - z, z - m.Z1));
                 if (back < -LiningThick * u) return ToLining;
                 for (int s = 4 * r; s < 4 * r + 4; s++)
                 {

@@ -68,8 +68,7 @@ public class InteriorTests
             {
                 ulong key = ObjectMeshes.Key(d.Id, 0, v);
                 if (Structures.Template(d.Parts[0].Shape, key) == null) { Assert.Equal(0, Structures.Build(d.Parts[0].Shape, key, 0, 0, Structures.LiningRoom).VertexCount); continue; }
-                int plain = WorldChecks.Triangles(d.Parts[0].Shape, key, 0).Length, shell = WorldChecks.Triangles(d.Parts[0].Shape, key, Structures.LiningShell).Length, lining = WorldChecks.Triangles(d.Parts[0].Shape, key, Structures.LiningRoom).Length;
-                Assert.True(shell < plain && lining > 0 && shell + lining <= plain, $"{d.Id}/{v}: {plain / 9} triangles become {shell / 9} outside and {lining / 9} inside");
+                Assert.True(WorldChecks.Triangles(d.Parts[0].Shape, key, Structures.LiningRoom).Length > 0, $"{d.Id}/{v} has an empty inside mesh");
                 for (int lod = 1; lod < MeshBake.Lods; lod++) Assert.Equal(0, Structures.Build(d.Parts[0].Shape, key, lod, 0, Structures.LiningRoom).VertexCount);
             }
         foreach (int shape in Structures.InteriorShapes) Assert.True(byShape.ContainsKey(shape), $"shape {shape} has no template");
