@@ -441,8 +441,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     }
     float dsp = fw3 * smoothstep(0.35, 0.65, -fine.x);
     float fh = OrgFade(0.12, fp) * (TmP(16) ? 0 : 1);
-    float4 drift = NtLN3(q, 0.12, 37.9, fh);
-    float4 drift2 = NtLN3(q, 0.31, 41.3, fh);
+    float4 drift = 0, drift2 = 0;
+    [branch] if (fh > 0) { drift = NtRL3(q, 0.12, 37.9, 2); drift2 = NtRL3(q, 0.31, 41.3, 4); }
     float rag = fh * (1.1 * drift2.x + 0.5 * drift.x) + 0.5 * gw * grain.x + 0.3 * fw2 * fine.x;
     float bdk = 0.2 + 0.5 * OrgFade(2, fp) + 0.3 * OrgFade(1, fp);
     float3 sm = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(0.5, 0.5), 12).rgb;

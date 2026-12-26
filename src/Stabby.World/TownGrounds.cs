@@ -6,7 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         const float YardStripM = 5f, YardJoinM = 3f, YardLapM = 0.3f, PathHalfM = 0.7f, BedGapM = 0.6f, BedFrontM = 0.6f, TurfHalfM = 10f, SameWay = 0.98f;
-        const int BedCols = 3, BedRows = 2, TurfRows = 4;
+        const int BedColsMin = 2, BedCols = 3, BedRows = 2, TurfRows = 2;
 
         public RoadSegment[] DrawnRoads()
         {
@@ -22,11 +22,10 @@ namespace Stabby.World
             return all == null ? roads : all.ToArray();
         }
 
-        void LayGrounds(TownStreetPlan p, TownPlan plan, TownPlotPlan plots)
+        void LayGrounds(TownStreetPlan p, TownPlan plan, TownPlotPlan plots, List<RoadSegment> list)
         {
-            var list = new List<RoadSegment>();
             var streets = new StreetHost(p, new StreetIndex(p, plan.Lanes), lib.Towns[plan.Town]);
-            var fronts = lib.Towns[plan.Town].Fronts;
+            var t = lib.Towns[plan.Town];
             ulong root = Rng.Mix(Rng.Stream(w.Config.Seed, "town-grounds").NextU64() ^ ((ulong)(plan.Landmark + 1) * 0x9E3779B97F4A7C15UL));
             int fence = townFence[plan.Town] >= 0 ? townFence[plan.Town] : townWall[plan.Town];
             var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
@@ -35,7 +34,6 @@ namespace Stabby.World
             plan.Terraces.AddRange(plan.Plots);
             foreach (var block in plots.Blocks)
             {
-                var front = fronts[block.Band];
                 var rows = new List<int>();
                 for (int i = block.First; i < block.First + block.Count; i++)
                     if (plots.Plots[i].Reason != TownPlot.Water && plots.Plots[i].Reason != TownPlot.Slope) rows.Add(i);
@@ -48,6 +46,7 @@ namespace Stabby.World
                 for (int a = 0, b; a < rows.Count; a = b)
                 {
                     b = a + 1;
+                    var front = p.Edges[plots.Plots[rows[a]].Edge].Class == StreetClass.Waterside && t.Waterfront != null ? t.Waterfront.Front : t.Fronts[block.Band];
                     while (b < rows.Count && OneRow(plots.Plots[rows[a]], plots.Plots[rows[b - 1]], plots.Plots[rows[b]])) b++;
                     bool yard = new Rng(Rng.Mix(root ^ plots.Plots[rows[a]].Key)).NextFloat() < front.Yard;
                     float paved = yard ? PaveRow(plots.Plots, rows, a, b, list) : 0f;
@@ -106,11 +105,11 @@ namespace Stabby.World
         bool FenceBed(TownPlan plan, PlotHost streets, in TownPlot q, int d, float from, FeatureEdit[] others, List<FeatureEdit> pads)
         {
             float size = lib.Objects[d].Placement.SizeMinM, len = (Structures.WallSpan - Structures.WallOverlap) * size, rim = TownWallHalf(d, size) + PadApronM;
-            for (int cells = BedCols * BedRows; cells > 0; cells--)
+            for (int cells = BedCols * BedRows; cells >= BedColsMin; cells--)
                 for (int rows = BedRows; rows > 0; rows--)
                 {
                     int cols = cells / rows;
-                    if (cols * rows != cells || cols > BedCols || cols * len + 2f * rim > q.Frontage || from + rows * len + 2f * rim > q.Depth) continue;
+                    if (cols * rows != cells || cols < BedColsMin || cols > BedCols || cols * len + 2f * rim > q.Frontage || from + rows * len + 2f * rim > q.Depth) continue;
                     float v = from + rim + 0.5f * rows * len;
                     int had = plan.Members.Count;
                     if (!LevelField(plan, d, size, q.X + q.Nx * v, q.Z + q.Nz * v, q.Ux, q.Uz, q.Nx, q.Nz, len, cols, rows, streets)) continue;
