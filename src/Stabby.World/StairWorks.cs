@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float StairRiseM = 0.2f, StairGoingM = 0.3f, StairEdgeM = 0.05f;
+        public const float StairRiseM = 0.2f, StairGoingM = 0.3f, StairEdgeM = 0.05f, StairScanM = 0.5f;
 
         int stairDef = -2;
         ObjectInstance[][] stairBins, stairWallBins;
@@ -94,17 +94,18 @@ namespace Stabby.World
             n = Math.Min(n, Math.Max(1, (int)(len / StairGoingM)));
             n = Math.Max(n, (int)Math.Ceiling(len / TreadWidth(width, 1)));
             float g = len / n, px = -run.Uz, pz = run.Ux, prev = float.NegativeInfinity;
+            int along = Math.Max(2, (int)Math.Ceiling(g / StairScanM)), side = Math.Max(1, (int)Math.Ceiling(s.HalfWidth / StairScanM));
             run.Going = g;
             run.Tops = new float[n];
             for (int i = 0; i < n; i++)
             {
                 float top = prev;
-                for (int a = 0; a < 3; a++)
+                for (int a = 0; a <= along; a++)
                 {
-                    float t = i * g + (a == 0 ? StairEdgeM : a == 1 ? 0.5f * g : g - StairEdgeM);
-                    for (int b = -1; b <= 1; b++)
+                    float t = (i + (float)a / along) * g;
+                    for (int b = -side; b <= side; b++)
                     {
-                        float off = b * (s.HalfWidth - StairEdgeM);
+                        float off = b * s.HalfWidth / side;
                         top = Math.Max(top, GroundAt(detail, cm, ax + run.Ux * t + px * off, az + run.Uz * t + pz * off));
                     }
                 }
