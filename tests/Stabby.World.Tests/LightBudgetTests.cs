@@ -65,9 +65,11 @@ public class LightBudgetTests
             if (slots[i].Real > 0f) heldR++;
             if (slots[i].Glow > 0f) heldG++;
         }
-        int shadowed = ReferenceChoose(slots, Detail.LightShadowed, Math.Min(caps.Shadowed, caps.Real));
-        ReferenceChoose(slots, Detail.LightUnshadowed, Math.Max(caps.Real - shadowed, 0));
-        ReferenceChoose(slots, Detail.LightGlow, caps.Glow);
+        int casters = Math.Min(caps.Shadowed, caps.Real);
+        int shadowed = ReferenceChoose(slots, Detail.LightShadowed, Detail.LightShadowed, casters);
+        shadowed += ReferenceChoose(slots, Detail.LightShadowed, Detail.LightUnshadowed, casters - shadowed);
+        ReferenceChoose(slots, Detail.LightUnshadowed, Detail.LightUnshadowed, Math.Max(caps.Real - shadowed, 0));
+        ReferenceChoose(slots, Detail.LightGlow, Detail.LightGlow, caps.Glow);
         for (int i = 0; i < n; i++)
         {
             if (slots[i].Target == LightBudget.Unranked) slots[i].Target = Detail.LightEmissive;
@@ -79,7 +81,7 @@ public class LightBudgetTests
         {
             while (true)
             {
-                int best = ReferenceBest(slots, Pending + t, t, false);
+                int best = ReferenceBest(slots, Pending + t, t, -1);
                 if (best < 0) break;
                 ref var b = ref slots[best];
                 bool needS = t == Detail.LightShadowed && b.Shadow <= 0f;
@@ -107,12 +109,12 @@ public class LightBudgetTests
         return c;
     }
 
-    static int ReferenceChoose(LightBudget.Slot[] slots, int tier, int picks)
+    static int ReferenceChoose(LightBudget.Slot[] slots, int tier, int wanted, int picks)
     {
         int taken = 0;
         while (taken < picks)
         {
-            int best = ReferenceBest(slots, LightBudget.Unranked, tier, true);
+            int best = ReferenceBest(slots, LightBudget.Unranked, tier, wanted);
             if (best < 0) break;
             slots[best].Target = (byte)tier;
             taken++;
@@ -120,14 +122,14 @@ public class LightBudgetTests
         return taken;
     }
 
-    static int ReferenceBest(LightBudget.Slot[] slots, int mark, int tier, bool ranking)
+    static int ReferenceBest(LightBudget.Slot[] slots, int mark, int tier, int wanted)
     {
         int best = -1;
         float top = -1f;
         for (int i = 0; i < slots.Length; i++)
         {
             var s = slots[i];
-            if (ranking ? s.Target != mark || s.Wanted > tier : s.Tier != mark) continue;
+            if (wanted >= 0 ? s.Target != mark || s.Wanted > wanted : s.Tier != mark) continue;
             float score = s.Pixels * s.Importance * (s.Previous <= tier ? LightBudget.Stickiness : 1f);
             if (score > top) { top = score; best = i; }
         }
@@ -190,6 +192,14 @@ public class LightBudgetTests
         Assert.Equal(Detail.LightShadowed, s.Items[5].Tier);
         Assert.Equal(Detail.LightGlow, s.Items[0].Tier);
         Assert.Equal(Detail.LightUnshadowed, s.Items[1].Tier);
+        var free = Make(4);
+        for (int i = 0; i < 4; i++) free.Items[i].Wanted = Detail.LightUnshadowed;
+        free.Items[1].Wanted = Detail.LightGlow;
+        Run(ref free, new LightBudget.Caps(2, 12, 8), 120);
+        Assert.Equal(new[] { Detail.LightShadowed, Detail.LightGlow, Detail.LightShadowed, Detail.LightUnshadowed }, free.Items.Select(x => (int)x.Tier));
+        free.Items[3].Wanted = Detail.LightShadowed;
+        Run(ref free, new LightBudget.Caps(2, 12, 8), 120);
+        Assert.Equal(new[] { Detail.LightShadowed, Detail.LightGlow, Detail.LightUnshadowed, Detail.LightShadowed }, free.Items.Select(x => (int)x.Tier));
         var sky = new SkyDef { Stops = { new SkyStop { SunHeight = 0.35f, SunIntensity = 0.8f }, new SkyStop { SunHeight = -0.06f } } };
         float noon = sky.SunShare(new SkyState { Intensity = 0.8f }), moonlit = sky.SunShare(new SkyState { Intensity = 0.18f, Moon = true });
         var f = Make(3);
