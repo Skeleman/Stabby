@@ -5,10 +5,11 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const int WorkLevel = 1, WorkChunks = 8;
+        public const int WorkLevel = 1, WorkChunks = 8, WorkWholes = 16, WorkPatches = 1920, WorkPatch = 4;
+        public const string WorkWhole = "whole";
         public static readonly string[] WorkKinds = { "plain", "steep", "town", "cave", "cliff" };
 
-        static void TallyWork(GeneratedWorld w, TerrainDetail detail, EditGrid grid, IDictionary<string, int> tally)
+        public static void TallyWork(GeneratedWorld w, TerrainDetail detail, EditGrid grid, IDictionary<string, int> tally)
         {
             float size = NearField.NodeSize(WorkLevel), sm = NearField.NodeStep(WorkLevel);
             int across = (int)Math.Ceiling(w.Config.Size * w.Config.CellMeters / size);
@@ -37,13 +38,29 @@ namespace Stabby.World
             for (int k = 0; k < WorkKinds.Length; k++)
             {
                 chunks[k].Sort();
-                int have = chunks[k].Count;
-                for (int i = 0; i < Math.Min(WorkChunks, have); i++)
+                var every = chunks[k];
+                if (every.Count == 0) continue;
+                int have = every.Count, cells = have <= WorkWholes ? NearField.NodeQuads : WorkPatch, from = Math.Min(have, WorkPatches), each = have <= WorkWholes ? 1 : (WorkPatches + from - 1) / from;
+                string kind = $"work {w.Config.Seed} {WorkKinds[k]}";
+                var ran = k < 2 ? Array.Empty<long[]>() : new long[from][];
+                Workers.For(0, ran.Length, i =>
                 {
-                    var (_, nx, nz) = chunks[k][k < 2 || have <= WorkChunks ? i : (2 * i + 1) * have / (2 * WorkChunks)];
-                    var counts = Fallbacks.Measure(() => MeshWorkChunk(detail, grid, nx, nz));
-                    for (int c = 0; c < Fallbacks.WorldKinds; c++) tally[$"work {w.Config.Seed} {WorkKinds[k]} {i} {Fallbacks.Names[c]}"] = (int)Math.Min(counts[c], int.MaxValue);
-                }
+                    int at = (int)((long)i * have / from);
+                    ran[i] = Fallbacks.Measure(() => MeshWorkChunk(detail, grid, every[at].nx, every[at].nz, cells, each));
+                });
+                long checks = 0;
+                foreach (var r in ran) checks += r[Fallbacks.EditChecks];
+                tally[$"{kind} {WorkWhole} chunks"] = have;
+                tally[$"{kind} {WorkWhole} {Fallbacks.Names[Fallbacks.EditChecks]}"] = (int)Math.Min(checks, int.MaxValue);
+                tally[$"{kind} {WorkWhole} {Fallbacks.Names[Fallbacks.MeshPoints]}"] = Math.Max(1, ran.Length) * each * (cells + 1) * (cells + 1);
+                var picked = new long[Math.Min(WorkChunks, have)][];
+                Workers.For(0, picked.Length, i =>
+                {
+                    int at = k < 2 || have <= WorkChunks ? i : (2 * i + 1) * have / (2 * WorkChunks);
+                    picked[i] = k > 1 && have <= WorkWholes ? ran[at] : Fallbacks.Measure(() => MeshWorkChunk(detail, grid, every[at].nx, every[at].nz, NearField.NodeQuads, 1));
+                });
+                for (int i = 0; i < picked.Length; i++)
+                    for (int c = 0; c < Fallbacks.WorldKinds; c++) tally[$"{kind} {i} {Fallbacks.Names[c]}"] = (int)Math.Min(picked[i][c], int.MaxValue);
             }
         }
 
@@ -55,16 +72,24 @@ namespace Stabby.World
             return MeshedAt(grid, NearField.NodeStep(WorkLevel), nx * size, nz * size, nx * size + size, nz * size + size, ids);
         }
 
-        static void MeshWorkChunk(TerrainDetail detail, EditGrid grid, int nx, int nz)
+        static void MeshWorkChunk(TerrainDetail detail, EditGrid grid, int nx, int nz, int cells, int patches)
         {
             float sm = NearField.NodeStep(WorkLevel);
             var cols = new DetailColumns { Detail = detail, StepM = sm };
-            var c = new NetsChunk { X0 = nx * NearField.NodeQuads, Z0 = nz * NearField.NodeQuads, Cells = NearField.NodeQuads, StepM = sm };
             var list = WorkEdits(grid, nx, nz, new List<int>());
-            var f = new NetsBuffers();
-            var over = ColumnCache.Over(cols, c.X0 - 3, c.Z0 - 3, c.Cells + 7);
-            if (list.Count > 0) SurfaceNets.EditedRows(over, list, c, ref f, 2);
-            else SurfaceNets.Heightfield(over, c, ref f);
+            int n = NearField.NodeQuads / cells, spots = n * n;
+            uint first = (uint)nx * 0x9E3779B1u ^ (uint)nz * 0x85EBCA77u;
+            first = (first ^ first >> 15) * 0x2C1B3C6Du;
+            first = (first ^ first >> 13) % (uint)spots;
+            for (int p = 0; p < patches; p++)
+            {
+                int at = ((int)first + p * spots / patches) % spots;
+                var c = new NetsChunk { X0 = nx * NearField.NodeQuads + at % n * cells, Z0 = nz * NearField.NodeQuads + at / n * cells, Cells = cells, StepM = sm };
+                var f = new NetsBuffers();
+                var over = ColumnCache.Over(cols, c.X0 - 3, c.Z0 - 3, c.Cells + 7, cells < NearField.NodeQuads);
+                if (list.Count > 0) SurfaceNets.Edited(over, list, c, ref f);
+                else SurfaceNets.Heightfield(over, c, ref f);
+            }
         }
     }
 }
