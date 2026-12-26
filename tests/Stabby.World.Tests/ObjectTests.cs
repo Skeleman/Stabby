@@ -884,7 +884,7 @@ public class ObjectTests
     public void TorsAndHoodoosStandAsSolidAdds()
     {
         int tors = 0, hoodoos = 0;
-        foreach (var e in Mini.Isle.At(1).Edits)
+        foreach (var e in Mini.Isle.With("a tor and a hoodoo", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor) && p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo)).Edits)
         {
             if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
             if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
@@ -895,7 +895,7 @@ public class ObjectTests
     [Fact]
     public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
     {
-        var p = Mini.Isle.At(1);
+        var p = Mini.Isle.With("a tor", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor));
         float cm = p.W.Config.CellMeters;
         Assert.Contains(p.Edits, x => x.Shape == FeatureEdit.Tor);
         var e = new List<string>();
@@ -1048,6 +1048,13 @@ public class ObjectTests
         deep.Ay = deep.By = -1e3f;
         ObjectField.BoulderOutline(deep, box.Detail, box.W.Config.CellMeters, own);
         Assert.Empty(own);
+        var steep = Sandbox.Slope(52f);
+        float cm = steep.W.Config.CellMeters, x = 0.5f * steep.Span, z = 0.5f * steep.Span, ground = ObjectField.GroundAt(steep.Detail, cm, x, z);
+        foreach (float r in new[] { 2f, 3f, 4f })
+        {
+            float y = ground - 0.9f * r;
+            Assert.Null(WorldChecks.BoulderStampFault(steep.Detail, cm, new FeatureEdit { Kind = FeatureEdit.Add, Shape = FeatureEdit.Boulder, R = r, N = ObjectField.BoulderRelief * r, Ax = x, Ay = y, Az = z, Bx = x, By = y, Bz = z }));
+        }
     }
 
     static bool Sparse(string biome) => biome is "desert" or "wetland" or "mangrove";

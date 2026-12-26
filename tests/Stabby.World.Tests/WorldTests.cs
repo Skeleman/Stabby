@@ -184,7 +184,7 @@ public class WorldTests
     }
 
     [Fact]
-    public void StackedFallPoolsReachingTheLipAboveCount()
+    public void FallPoolsReachTheLipAboveAndEndWithTheirStep()
     {
         var up = new RiverFall { LipX = 0, LipZ = 0, DirX = 0, DirZ = 1, PoolRadius = 15, PoolCentre = 12 };
         var near = up;
@@ -199,6 +199,15 @@ public class WorldTests
         Assert.False(Hydrology.Overlaps(far, up));
         Assert.True(Hydrology.Overlaps(small, up));
         Assert.True(Hydrology.Overlaps(up, small));
+
+        const int knots = 14, last = 6;
+        float[] Of(Func<int, float> v) => Enumerable.Range(0, knots).Select(v).ToArray();
+        var level = Of(_ => 30f);
+        for (int k = 1; k < knots; k++) level[k] = level[k - 1] - 22f * (NearField.StepGradient + 0.001f * (last + 0.7f - k));
+        var line = new RiverLine { X = Of(_ => 0f), Z = Of(k => 22f * k), S = level, W = Of(k => k <= last ? 2f : 9f), D = Of(_ => 1f), Falls = [], Lip = [] };
+        var rng = Rng.Stream(1, "river-steps");
+        NearField.Steps(line, 90f, Enumerable.Range(0, knots).Select(k => k < last).ToArray(), ref rng);
+        Assert.Equal([last], Enumerable.Range(1, knots - 1).Where(k => NearField.StepFall(line, k, out _, out _, out _, out _, out _)));
     }
 
     [Fact]

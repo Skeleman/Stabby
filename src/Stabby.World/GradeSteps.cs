@@ -130,9 +130,11 @@ namespace Stabby.World
         {
             var segs = Roads();
             var list = new List<FeatureEdit>();
-            if (GradeStepDef() >= 0)
-                for (int k = 0; k < segs.Length; k++)
-                    if (Steppable(segs[k])) GradeSteps(segs, k, null, list, null, benched);
+            if (GradeStepDef() < 0) return list.ToArray();
+            landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape));
+            var own = new List<FeatureEdit>[segs.Length];
+            Workers.For(0, segs.Length, k => { if (Steppable(segs[k])) GradeSteps(segs, k, null, own[k] = new List<FeatureEdit>(), null, benched); });
+            foreach (var of in own) if (of != null) list.AddRange(of);
             return list.ToArray();
         }
 

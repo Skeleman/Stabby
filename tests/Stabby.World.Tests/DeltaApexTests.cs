@@ -18,4 +18,18 @@ public class DeltaApexTests
         }).W.Water;
         foreach (var d in hy.Deltas) Assert.True(d.Main >= 0 && d.Main < hy.Rivers.Count);
     }
+
+    [Theory]
+    [InlineData(0.002f, 1)]
+    [InlineData(0.007f, 0)]
+    public void ARiverSplitsOnlyWhereItsFloodsReachTheSea(float slope, int deltas)
+    {
+        const float span = 3240f, mid = span * 0.5f;
+        var w = Sandbox.Island(spanM: span, cellMeters: 45f, rimM: 0f, rainMm: 5000f, terrainOnly: true,
+            land: (x, z) => 1f + slope * z + 0.01f * MathF.Abs(x - mid + 0.3f * (z - mid))).W;
+        Assert.Equal(deltas, w.Water.Deltas.Count);
+        var e = new List<string>();
+        WorldChecks.CheckDeltas(w, e);
+        Assert.Empty(e);
+    }
 }

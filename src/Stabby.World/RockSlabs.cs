@@ -1022,11 +1022,56 @@ namespace Stabby.World
             for (int b = 0; b < built.Count; b++)
                 for (int q = 0; q < built[b].Made.Count; q++) { edits.Add(built[b].Made[q]); from.Add((b, q)); }
             var groups = Clusters(edits);
-            var found = Pieces(w, detail, edits, groups);
-            var moved = new bool[built.Count];
+            var teams = Teams(built, from, groups);
+            Workers.For(0, teams.Count, t => Settle(w, detail, built, forms, gone, edits, from, groups, teams[t]));
+            if (built.Exists(m => m.Moved))
+            {
+                edits.Clear();
+                foreach (var m in built) edits.AddRange(m.Made);
+                groups = Clusters(edits);
+            }
+            var found = new List<List<(int X, int Y, int Z)>>[groups.Count];
+            Workers.For(0, groups.Count, g => found[g] = Pieces(w, detail, edits, groups[g], null, false));
+            return Bricks(found);
+        }
+
+        static List<(List<int> Walls, List<int> Groups)> Teams(List<Built> built, List<(int B, int Q)> from, List<List<int>> groups)
+        {
+            var root = new int[built.Count];
+            for (int b = 0; b < root.Length; b++) root[b] = b;
+            int Find(int b) { while (root[b] != b) b = root[b] = root[root[b]]; return b; }
+            void Link(int a, int b)
+            {
+                a = Find(a);
+                b = Find(b);
+                root[Math.Max(a, b)] = Math.Min(a, b);
+            }
+            var shared = new Dictionary<object, int>();
+            for (int b = 0; b < built.Count; b++)
+            {
+                if (!shared.TryAdd(built[b].Stack, b)) Link(shared[built[b].Stack], b);
+                if (!shared.TryAdd(built[b].Joints, b)) Link(shared[built[b].Joints], b);
+            }
+            foreach (var g in groups) foreach (int q in g) Link(from[g[0]].B, from[q].B);
+            var teams = new List<(List<int> Walls, List<int> Groups)>();
+            var slot = new int[built.Count];
+            for (int b = 0; b < built.Count; b++)
+            {
+                int r = Find(b);
+                if (r == b) { slot[b] = teams.Count; teams.Add((new List<int>(), new List<int>())); }
+                teams[slot[r]].Walls.Add(b);
+            }
+            for (int g = 0; g < groups.Count; g++) teams[slot[Find(from[groups[g][0]].B)]].Groups.Add(g);
+            return teams;
+        }
+
+        static void Settle(GeneratedWorld w, TerrainDetail detail, List<Built> built, List<FeatureEdit> forms, Func<FeatureEdit, bool> gone, List<FeatureEdit> edits, List<(int B, int Q)> from, List<List<int>> groups, (List<int> Walls, List<int> Groups) team)
+        {
+            var seen = new ConcurrentDictionary<(int, int, long), Tile>();
+            var moved = new HashSet<int>();
             int pieces = 0, m3 = 0;
-            for (int g = 0; g < groups.Count; g++)
-                foreach (var piece in found[g])
+            foreach (int g in team.Groups)
+                foreach (var piece in Pieces(w, detail, edits, groups[g], seen, false))
                 {
                     pieces++;
                     m3 += piece.Count;
@@ -1044,25 +1089,23 @@ namespace Stabby.World
                     var s = built[bi].Stack;
                     int c = built[bi].Owner[qi];
                     s.Fallen[c] += piece.Count / Math.Max(1f, s.Len[c]);
-                    moved[bi] = true;
+                    moved.Add(bi);
                 }
             Count(w, pieces, m3);
-            for (int b = 0; b < built.Count; b++)
+            bool any = false;
+            foreach (int b in team.Walls)
             {
-                if (!moved[b] || !built[b].Whole) continue;
+                if (!moved.Contains(b) || !built[b].Whole) continue;
                 var m = built[b];
                 Heaps(m.Joints, m.Stack);
                 var owner = new List<int>();
                 var again = Emit(m.Joints, m.Stack, m.Px, m.Pz, m.Level, owner);
-                if (!again.Exists(e => gone(e) || forms.Exists(f => e.SlabMeets(f)))) { m.Made = again; m.Owner = owner; m.Moved = true; Shut(m); }
+                if (!again.Exists(e => gone(e) || forms.Exists(f => e.SlabMeets(f)))) { m.Made = again; m.Owner = owner; m.Moved = any = true; Shut(m); }
             }
-            if (built.Exists(m => m.Moved))
-            {
-                edits.Clear();
-                foreach (var m in built) edits.AddRange(m.Made);
-                found = Pieces(w, detail, edits, Clusters(edits));
-            }
-            return Bricks(found);
+            if (!any) return;
+            var now = new List<FeatureEdit>();
+            foreach (int b in team.Walls) now.AddRange(built[b].Made);
+            foreach (var g in Clusters(now)) Pieces(w, detail, now, g, seen, true);
         }
 
         static void Meet(List<Built> keep)
@@ -1091,20 +1134,16 @@ namespace Stabby.World
             if (m.ShutFar && m.Owner[last] == m.Stack.Cols - 1) { var e = m.Made[last]; e.SetSlabLimits(e.SlabLimit(false), 0f, e.SlabStrikeAt(false), e.SlabStrikeAt(true)); m.Made[last] = e; }
         }
 
-        static List<List<(int X, int Y, int Z)>>[] Pieces(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> edits, List<List<int>> groups)
+        static List<List<(int X, int Y, int Z)>> Pieces(GeneratedWorld w, TerrainDetail detail, List<FeatureEdit> edits, List<int> group, ConcurrentDictionary<(int, int, long), Tile> seen, bool again)
         {
-            var found = new List<List<(int X, int Y, int Z)>>[groups.Count];
             if (w.SlabPieces == null) Interlocked.CompareExchange(ref w.SlabPieces, new ConcurrentDictionary<long, (FeatureEdit[], List<List<(int, int, int)>>)>(), null);
             var memo = w.SlabPieces;
-            Workers.For(0, groups.Count, g =>
-            {
-                var wall = new FeatureEdit[groups[g].Count];
-                for (int q = 0; q < wall.Length; q++) wall[q] = edits[groups[g][q]];
-                long key = PieceKey(wall);
-                if (memo.TryGetValue(key, out var hit) && Same(hit.Item1, wall)) { found[g] = hit.Item2; return; }
-                found[g] = Fragments(detail, wall, Array.Empty<FeatureEdit>());
-                memo[key] = (wall, found[g]);
-            });
+            var wall = new FeatureEdit[group.Count];
+            for (int q = 0; q < wall.Length; q++) wall[q] = edits[group[q]];
+            long key = PieceKey(wall);
+            if (memo.TryGetValue(key, out var hit) && Same(hit.Item1, wall)) return hit.Item2;
+            var found = Fragments(detail, wall, Array.Empty<FeatureEdit>(), seen, again);
+            memo[key] = (wall, found);
             return found;
         }
 
@@ -1214,7 +1253,26 @@ namespace Stabby.World
         [ThreadStatic] static List<int> fragNear;
         [ThreadStatic] static float[] fragColumn;
 
-        public static List<List<(int X, int Y, int Z)>> Fragments(TerrainDetail detail, FeatureEdit[] wall, FeatureEdit[] falls)
+        sealed class Tile
+        {
+            public FeatureEdit[] Wall;
+            public int[] Of;
+            public int Wide, Deep;
+            public float[] Ground;
+            public int[] Low, Top, Count;
+            public List<int> Runs;
+
+            public bool Is(FeatureEdit[] of, int wide, int deep)
+            {
+                if (Wide != wide || Deep != deep || Of.Length != of.Length) return false;
+                for (int q = 0; q < of.Length; q++) if (!Wall[Of[q]].Equals(of[q])) return false;
+                return true;
+            }
+        }
+
+        public static List<List<(int X, int Y, int Z)>> Fragments(TerrainDetail detail, FeatureEdit[] wall, FeatureEdit[] falls) => Fragments(detail, wall, falls, null, false);
+
+        static List<List<(int X, int Y, int Z)>> Fragments(TerrainDetail detail, FeatureEdit[] wall, FeatureEdit[] falls, ConcurrentDictionary<(int, int, long), Tile> seen, bool again)
         {
             var found = new List<List<(int X, int Y, int Z)>>();
             if (wall.Length == 0) return found;
@@ -1252,12 +1310,30 @@ namespace Stabby.World
             var at = new int[cols + 1];
             var ground = new float[cols];
             var lists = new EditIds[cols];
+            var tile = new Tile[tiles.Count];
             Workers.For(0, tiles.Count, s =>
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
                 var near = fragNear ??= new List<int>();
                 near.Clear();
                 var mine = buckets[t].FindAll(q => src[q].SlabMaybe(ax + ti, az + tk, ax + ti + 15, az + tk + 15));
+                if (seen != null)
+                {
+                    var of = new FeatureEdit[mine.Count];
+                    for (int q = 0; q < of.Length; q++) of[q] = src[mine[q]];
+                    int wide = Math.Min(16, sx - ti), deep = Math.Min(16, nz - tk);
+                    var key = (ax + ti, az + tk, PieceKey(of));
+                    if (seen.TryGetValue(key, out var old) && old.Is(of, wide, deep))
+                    {
+                        tile[s] = old;
+                        Array.Copy(old.Ground, 0, ground, s << 8, 256);
+                        Array.Copy(old.Low, 0, low, s << 8, 256);
+                        Array.Copy(old.Top, 0, top, s << 8, 256);
+                        for (int col = 0; col < 256; col++) if (old.Count[col] >= 0) lists[s << 8 | col].Items = src;
+                        return;
+                    }
+                    if (!again) seen[key] = tile[s] = new Tile { Wall = src, Of = mine.ToArray(), Wide = wide, Deep = deep };
+                }
                 for (int col = s << 8; col < (s + 1) << 8; col++)
                 {
                     int i = ti + (col & 15), k = tk + (col >> 4 & 15);
@@ -1298,6 +1374,13 @@ namespace Stabby.World
             Workers.For(0, tiles.Count, s =>
             {
                 int t = tiles[s], ti = (t % bx) << 4, tk = (t / bx) << 4;
+                var own = tile[s];
+                if (own?.Runs != null)
+                {
+                    made[s] = own.Runs;
+                    for (int col = 0; col < 256; col++) count[(s << 8 | col) + 1] = Math.Max(0, own.Count[col]);
+                    return;
+                }
                 if (fragColumn == null || fragColumn.Length < 5 * tall) fragColumn = new float[5 * tall];
                 var d = fragColumn.AsSpan(0, tall);
                 var hole = fragColumn.AsSpan(tall, tall);
@@ -1319,6 +1402,13 @@ namespace Stabby.World
                         else if (!rock && start >= 0) { runs.Add(start); runs.Add(low[col] + q); count[col + 1]++; start = -1; }
                     }
                 }
+                if (own == null) return;
+                own.Ground = ground.AsSpan(s << 8, 256).ToArray();
+                own.Low = low.AsSpan(s << 8, 256).ToArray();
+                own.Top = top.AsSpan(s << 8, 256).ToArray();
+                own.Count = new int[256];
+                for (int col = 0; col < 256; col++) own.Count[col] = lists[s << 8 | col].Items == null ? -1 : count[(s << 8 | col) + 1];
+                own.Runs = runs;
             });
             for (int col = 0; col < cols; col++) at[col + 1] = at[col] + count[col + 1];
             int total = at[cols];

@@ -1299,17 +1299,54 @@ namespace Stabby.World
             if (e.Bx != e.Ax || e.Bz != e.Az) BoulderDisc(e, e.Bx, e.By, e.Bz, detail, cellMeters, list);
         }
 
+        public const float BoulderEndFrac = 0.1f;
+        const int FootSteps = 8, FootHalvings = 5;
+
         static void BoulderDisc(FeatureEdit e, float x, float y, float z, TerrainDetail detail, float cellMeters, List<ObjectColumn> list)
         {
-            float r = e.R - 0.5f * e.N, ground = GroundAt(detail, cellMeters, x, z), sunk = ground - y;
+            float r = e.R - 0.5f * e.N, ground = GroundAt(detail, cellMeters, x, z);
             float gx = (GroundAt(detail, cellMeters, x + e.R, z) - GroundAt(detail, cellMeters, x - e.R, z)) / (2f * e.R);
             float gz = (GroundAt(detail, cellMeters, x, z + e.R) - GroundAt(detail, cellMeters, x, z - e.R)) / (2f * e.R);
-            float g = (float)Math.Sqrt(gx * gx + gz * gz), k = 1f + g * g, cut = k * r * r - sunk * sunk;
-            if (cut <= 0f || y - r >= ground) return;
-            cut = (float)Math.Sqrt(cut);
-            float up = sunk + g * r <= 0f ? r : (cut - g * sunk) / k, down = sunk - g * r <= 0f ? r : (cut + g * sunk) / k;
-            float move = g > 0f ? 0.5f * (up - down) / g : 0f;
-            list.Add(new ObjectColumn { X = x + gx * move, Z = z + gz * move, R = 0.5f * (up + down), Bottom = ground, Top = y + r });
+            float g = (float)Math.Sqrt(gx * gx + gz * gz), ux = g > 0f ? gx / g : 1f, uz = g > 0f ? gz / g : 0f;
+            if (y - r >= ground || !FootSpan(detail, cellMeters, x, y, z, r, 0f, 0f, ux, uz, out float along, out float half)) return;
+            if (!FootSpan(detail, cellMeters, x, y, z, r, ux * along, uz * along, -uz, ux, out float across, out float wide)) return;
+            var c = new ObjectColumn { X = x + ux * along - uz * across, Z = z + uz * along + ux * across, R = 0.5f * (half + wide), Bottom = ground, Top = y + r };
+            float end = Math.Abs(wide - half);
+            if (end <= BoulderEndFrac * e.R) { list.Add(c); return; }
+            float ox = wide > half ? -uz * end : ux * end, oz = wide > half ? ux * end : uz * end;
+            c.R = Math.Min(half, wide);
+            list.Add(c);
+            c.X += ox; c.Z += oz;
+            list.Add(c);
+            c.X -= 2f * ox; c.Z -= 2f * oz;
+            list.Add(c);
+        }
+
+        static bool FootSpan(TerrainDetail detail, float cellMeters, float x, float y, float z, float r, float sx, float sz, float ux, float uz, out float mid, out float half)
+        {
+            bool In(float t)
+            {
+                float dx = sx + ux * t, dz = sz + uz * t, rise = Math.Max(0f, GroundAt(detail, cellMeters, x + dx, z + dz) - y);
+                return dx * dx + dz * dz + rise * rise < r * r;
+            }
+            float Edge(float inside, float outside)
+            {
+                for (int i = 0; i < FootHalvings; i++)
+                {
+                    float t = 0.5f * (inside + outside);
+                    if (In(t)) inside = t; else outside = t;
+                }
+                return 0.5f * (inside + outside);
+            }
+            int first = int.MaxValue, last = 0;
+            for (int i = -FootSteps; i <= FootSteps; i++)
+                if (In(r * i / FootSteps)) { first = Math.Min(first, i); last = i; }
+            mid = half = 0f;
+            if (first == int.MaxValue) return false;
+            float lo = Edge(r * first / FootSteps, r * (first - 1) / FootSteps), hi = Edge(r * last / FootSteps, r * (last + 1) / FootSteps);
+            mid = 0.5f * (lo + hi);
+            half = 0.5f * (hi - lo);
+            return true;
         }
 
         public const float ContactReach = 0.35f, ContactReachPerM = 0.1f;
