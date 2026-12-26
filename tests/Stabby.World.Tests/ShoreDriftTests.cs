@@ -45,6 +45,7 @@ public class ShoreDriftTests
         MergedChecks.Step("CreepLeavesTheShoreAboveTheLeastLandHeight", () => CreepLeavesTheShoreAboveTheLeastLandHeight(c, sea, (float[])h.Clone()));
         MergedChecks.Step("AShelfAtRestIsNoTerraceAndAFlatOneIs", () => AShelfAtRestIsNoTerraceAndAFlatOneIs(c, sea, h));
         MergedChecks.Step("WavesWearASeaFloorWithoutRipples", () => WavesWearASeaFloorWithoutRipples(c, sea, h));
+        MergedChecks.Step("SandOnASlopingSeaFloorLeavesNoRipples", SandOnASlopingSeaFloorLeavesNoRipples);
         MergedChecks.Step("SandAtTheGridEdgeStaysAndSpreadsAlikeOnEverySide", SandAtTheGridEdgeStaysAndSpreadsAlikeOnEverySide);
         MergedChecks.Step("ASmallIslandGrowsWithSandAtItsEdge", () => Assert.All(new ulong[] { 1, 2 }, seed => Assert.DoesNotContain(Mini.Islet.Ground(seed).Height, float.IsNaN)));
     }
@@ -126,6 +127,22 @@ public class ShoreDriftTests
                 if (Bend(h, i, 1) || Bend(h, i, n)) bent++;
             }
         Assert.True(bent <= 0.04f * cells, $"the worn floor ripples at {bent} of {cells} cells");
+    }
+
+    static void SandOnASlopingSeaFloorLeavesNoRipples()
+    {
+        const int n = 64;
+        var c = new WorldConfig { Seed = 5, Size = n, CellMeters = WorldConfig.CellMetersFor(256) };
+        var rock = new RockMass(c, 1, new List<RockBody>(), ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory)), null);
+        foreach (var coast in new Func<int, int, bool>[] { (x, y) => 2 * x + y >= n, (x, y) => x >= 12 + Math.Abs(y % 16 - 8) })
+        {
+            var sea = Enumerable.Range(0, n * n).Select(i => coast(i % n, i / n)).ToArray();
+            float[] off = Erosion.Offshore(n, sea), h = off.Select((d, i) => sea[i] ? -1f - 40f * Grid.Smoothstep(3, 11, d) : 5f).ToArray();
+            var sand = new Sediment(n * n);
+            new BlockFailure(c, rock, sea, new float[n * n], new bool[n * n]).Waves(h, sand, 0);
+            int bent = Enumerable.Range(0, n * n).Count(i => sea[i] && off[i] >= 4 && i % n < n - 4 && i / n >= 4 && i / n < n - 4 && (Bend(h, i, 1) || Bend(h, i, n)));
+            Assert.True(sand.Depth.Sum() > 1 && bent == 0, $"{sand.Depth.Sum()} m of sand settled and left ripples at {bent} cells");
+        }
     }
 
     static bool Bend(float[] h, int i, int step)
