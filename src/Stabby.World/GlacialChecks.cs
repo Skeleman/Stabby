@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const string ErraticId = "erratic";
 
-        static void CheckGlacial(GeneratedWorld w, List<string> e)
+        public static void CheckGlacial(GeneratedWorld w, List<string> e)
         {
             if (w.Water == null) return;
             int n = w.Config.Size;
