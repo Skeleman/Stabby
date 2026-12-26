@@ -51,7 +51,7 @@ namespace Stabby.Game
 
     public struct GroundData
     {
-        public int N, EditAcross;
+        public int N, EditAcross, DuneStride, DuneAcross;
         public uint Seed, GullySeed, RockSeed, CragSeed, RiverSeed, PartingSeed;
         public float JointAx, JointAz, JointBx, JointBz;
         public float CellMeters, Top;
@@ -60,6 +60,7 @@ namespace Stabby.Game
         public BlobArray<int> PieceSlot, PieceBase, PieceEnd, PieceItems;
         public BlobArray<ulong> PieceBits;
         public BlobArray<RiverPiece> Pieces;
+        public BlobArray<int> DuneTile;
         public BlobArray<ushort> Dune;
         public BlobArray<DuneSpec> DuneSpecs;
         public BlobArray<byte> Relief;
@@ -155,7 +156,10 @@ namespace Stabby.Game
             public int PieceEnd(int k) => Blob.Value.PieceEnd[k];
             public int PieceAt(int k) => Blob.Value.PieceItems[k];
             public RiverPiece Piece(int p) => Blob.Value.Pieces[p];
-            public int Dune(int i) => Blob.Value.Dune.Length == 0 ? 0 : Blob.Value.Dune[i];
+            public int DuneStride => Blob.Value.DuneStride;
+            public int DuneAcross => Blob.Value.DuneAcross;
+            public int DuneTile(int t) => Blob.Value.DuneTile[t];
+            public int DuneCell(int k) => Blob.Value.Dune[k];
             public DuneSpec DuneRegion(int r) => Blob.Value.DuneSpecs[r];
             public int Relief(int i) => Blob.Value.Relief.Length == 0 ? 0 : Blob.Value.Relief[i];
             public int LakeBins => Blob.Value.LakeSlot.Length;
@@ -237,8 +241,10 @@ namespace Stabby.Game
             for (int k = 0; k < c.IndexLength; k++) items[k] = c.PieceAt(k);
             var pieces = b.Allocate(ref root.Pieces, c.PieceCount);
             for (int p = 0; p < c.PieceCount; p++) pieces[p] = c.Piece(p);
-            var dune = b.Allocate(ref root.Dune, c.DuneCount);
-            for (int i = 0; i < c.DuneCount; i++) dune[i] = (ushort)c.Dune(i);
+            root.DuneStride = c.DuneStride;
+            root.DuneAcross = c.DuneAcross;
+            Store(ref b, ref root.DuneTile, detail.Arrays.DuneTiles);
+            Store(ref b, ref root.Dune, detail.Arrays.Dunes);
             var specs = b.Allocate(ref root.DuneSpecs, c.SpecCount);
             for (int r = 0; r < c.SpecCount; r++) specs[r] = c.DuneRegion(r);
             var relief = b.Allocate(ref root.Relief, c.ReliefCount);

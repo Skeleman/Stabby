@@ -101,7 +101,10 @@ namespace Stabby.World
         int PieceEnd(int k);
         int PieceAt(int k);
         RiverPiece Piece(int p);
-        int Dune(int i);
+        int DuneStride { get; }
+        int DuneAcross { get; }
+        int DuneTile(int t);
+        int DuneCell(int k);
         DuneSpec DuneRegion(int r);
         int Relief(int i);
         int LakeBins { get; }
