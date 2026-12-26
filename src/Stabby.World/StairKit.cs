@@ -5,7 +5,7 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const int StairDepths = 4, StairVariants = Styles * StairDepths;
-        public const float StairBury = 0.35f, StairLift = 0.012f;
+        public const float StairBury = 0.35f, StairLift = 0.012f, StairStoneLift = 0.004f;
         public static readonly float[] StairDepth = { 0.14f, 0.25f, 0.5f, 1f };
 
         static void TreadCore(StructureLayout l, ulong key, in Frame f, float front, float back, int m)
@@ -43,14 +43,14 @@ namespace Stabby.World
                 {
                     float s = Math.Min(rng.Range(rough ? 0.2f : 0.28f, rough ? 0.4f : 0.5f), 0.5f - x);
                     Yaw(ref rng, rough ? 0.03f : 0.008f, out float c, out float sn);
-                    Box(l, key, f, x + 0.5f * s, StairLift - 0.06f - rng.Range(0f, (rough ? 0.5f : 0.2f) * StairLift), 0.5f * deep, s - 0.008f, 0.06f, deep, Stone, GX, 0, 1, c, sn);
+                    Box(l, key, f, x + 0.5f * s, StairStoneLift - 0.06f - rng.Range(0f, (rough ? 0.5f : 0.2f) * StairStoneLift), 0.5f * deep, s - 0.008f, 0.06f, deep, Stone, GX, 0, 1, c, sn);
                     x += s;
                 }
-                Box(l, key, f, 0, StairLift - 0.06f, 0.5f * deep, 1f, 0.06f, deep, Stone, GX, 2, Tiers - 1);
+                Box(l, key, f, 0, StairStoneLift - 0.06f, 0.5f * deep, 1f, 0.06f, deep, Stone, GX, 2, Tiers - 1);
             }
             float r = Math.Min(0.2f, 0.5f * deep);
             for (float z = r; z < deep + 0.01f; z += 2 * r)
-                for (float x = -0.5f + r; x < 0.5f; x += 2 * r) Col(l, f, x, Math.Min(z, deep - r), r, -StairBury, style <= StyleAlpine ? StairLift : 0);
+                for (float x = -0.5f + r; x < 0.5f; x += 2 * r) Col(l, f, x, Math.Min(z, deep - r), r, -StairBury, style <= StyleAlpine ? StairStoneLift : 0);
         }
     }
 }
