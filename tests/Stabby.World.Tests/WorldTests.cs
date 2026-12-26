@@ -565,11 +565,35 @@ public class WorldTests
             Assert.Equal(four.MaxBy(a => four.Count(b => a == b)), SurfaceDetail.GroundKind(ids[1][y / 2 * (n / 2) + x / 2]));
         }
         var table = w.Materials.GroundTable();
+        var shoreKinds = SurfaceDetail.ShoreKinds(w.Materials);
+        Assert.Equal(w.Materials.Surface.Bed.Select(b => b.Material).Append(w.Materials.Surface.ShoreGravel).Append(w.Materials.Surface.ShoreMaterial).Distinct().OrderBy(k => k), shoreKinds.Where(k => k != SurfaceDetail.NoGround).Select(k => table[k].Id).OrderBy(k => k));
+        for (int l = 0, m = n; l < 2; l++, m /= 2)
+        {
+            int mixed = 0, hard = 0;
+            for (int y = 2; y < m - 3; y++)
+                for (int x = 2; x < m - 3; x++)
+                {
+                    int i = y * m + x, one = -1;
+                    bool shore = false, many = false;
+                    if (((ids[l][i] | ids[l][i + 1] | ids[l][i + m] | ids[l][i + m + 1]) & SurfaceDetail.ShoreMixFlag) != 0) { mixed++; continue; }
+                    for (int v = 1 - SurfaceDetail.ShoreMixCells; v <= SurfaceDetail.ShoreMixCells; v++)
+                        for (int u = 1 - SurfaceDetail.ShoreMixCells; u <= SurfaceDetail.ShoreMixCells; u++)
+                        {
+                            byte k = SurfaceDetail.GroundKind(ids[l][i + v * m + u]);
+                            if (k == SurfaceDetail.NoGround) continue;
+                            shore |= Array.IndexOf(shoreKinds, k) >= 0;
+                            many |= one >= 0 && one != k;
+                            one = k;
+                        }
+                    if (shore && many) hard++;
+                }
+            Assert.True(mixed > 0 && hard == 0, $"level {l}: {mixed} shore lookups mix, {hard} meet a shore ground and another without mixing");
+        }
         foreach (float cell in new[] { w.Config.CellMeters, WorldConfig.CellMetersFor(2048), WorldConfig.CellMetersFor(4096) })
             for (int l = 0, m = n; l < ids.Length; l++, m /= 2)
             {
                 var codes = ids[l].Select(SurfaceDetail.GroundKind).ToArray();
-                SurfaceDetail.FlagWarp(codes, m, cell * (1 << l), table);
+                SurfaceDetail.FlagGround(codes, m, cell * (1 << l), table, shoreKinds);
                 if (cell == w.Config.CellMeters) Assert.Equal(ids[l], codes);
                 byte At(int x, int y) => codes[Math.Clamp(y, 0, m - 1) * m + Math.Clamp(x, 0, m - 1)];
                 float far = SurfaceDetail.GroundWarpM / (cell * (1 << l));

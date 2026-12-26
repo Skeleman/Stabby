@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 
@@ -1600,7 +1601,7 @@ namespace Stabby.World
             var t = Structures.Template(shape, key);
             string f = Structures.HasTemplate(shape) ? InteriorFreezeFault(shape, l) : null;
             if (f == null && t != null) f = InteriorTemplateFault(l, t);
-            f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
+            f ??= AtSizes(d.Placement, size => DoorFault(lib, shapes, def, p, v, size, l));
             bool lined = p == 0 && t != null;
             if (f != null || l.Rooms.Count == 0) return f;
             var parts = new ObjectMesh[2];
@@ -1608,6 +1609,8 @@ namespace Stabby.World
             f = ShellFault(new Structures.SurfaceGrid(Triangles(parts[0])), l, true);
             return f ?? (lined ? LiningFault(Triangles(parts[1]), Triangles(room), l, t) : null);
         }
+
+        static string AtSizes(ObjectPlacement at, Func<float, string> fault) => fault(at.SizeMinM) ?? (at.SizeMaxM == at.SizeMinM ? null : fault(at.SizeMaxM));
 
         public struct FlatGround : IGroundHeight
         {
@@ -1710,13 +1713,13 @@ namespace Stabby.World
             var wallPosts = Structures.WallPosts(l);
             var onPlane = new List<(float At, float Y, float W, float H, bool Window, bool Blind, bool Arched)>();
             int bare = 0, shut = 0, posts = 0, left = 0, through = 0;
+            var slants = new Structures.SurfaceGrid[4];
             for (int side = 0; side < 4; side++)
             {
                 float sx = SideX(side), sz = SideX(side ^ 2);
                 float least = LeastOut(l, sx, sz) - PostViewM * unit;
                 var facing = Toward(lining, l, sx, sz, least);
                 var outer = Toward(shell, l, sx, sz, least);
-                var seen = new Structures.SurfaceGrid[2];
                 foreach (var r in l.Rooms)
                 {
                     float plane = Math.Max(sx * r.X0, sx * r.X1) + Math.Max(sz * r.Z0, sz * r.Z1);
@@ -1744,7 +1747,8 @@ namespace Stabby.World
                         for (int k = -1; k <= 1 && glazed && open > 0; k += 2)
                         {
                             float near = Half * (plane - LiningNearM * unit);
-                            var slant = seen[(k + 1) / 2] ??= k < 0 ? Toward(both, l, Half * (sx + sz), Half * (sz - sx)) : Toward(both, l, Half * (sx - sz), Half * (sz + sx));
+                            float dx = Half * (sx - k * sz), dz = Half * (sz + k * sx);
+                            var slant = slants[(dx > 0 ? 1 : 0) + (dz > 0 ? 2 : 0)] ??= Toward(both, l, dx, dz);
                             if (slant.Over(Half * at - k * near, y, near + k * Half * at) - near - k * Half * at > WindowDeepM * unit) through++;
                         }
                         if (open < 0 && outer.Over(at, y, plane - PostViewM * unit) < facing.Over(at, y, plane - PostViewM * unit) - 0.002f * unit) left++;
@@ -1867,19 +1871,23 @@ namespace Stabby.World
         static Structures.SurfaceGrid Toward(Structures.SurfaceGrid from, StructureLayout l, float sx, float sz, float least = float.NegativeInfinity, float fall = 0)
         {
             var tris = from.T;
-            var t = new float[tris.Length];
+            var t = ArrayPool<float>.Shared.Rent(tris.Length);
             int n = 0;
-            for (int i = 0; i < t.Length; i += 9)
+            for (int i = 0; i < tris.Length; i += 9)
             {
+                float most = float.NegativeInfinity;
                 for (int c = 0; c < 9; c += 3)
                 {
                     Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i + c], tris[i + c + 2], out float x, out float z);
-                    (t[n + c], t[n + c + 1], t[n + c + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + c + 1] + fall * (sx * x + sz * z));
+                    float along = sx * x + sz * z;
+                    (t[n + c], t[n + c + 1], t[n + c + 2]) = (sx * z - sz * x, along, tris[i + c + 1] + fall * along);
+                    most = Math.Max(most, along);
                 }
-                if (Math.Max(t[n + 1], Math.Max(t[n + 4], t[n + 7])) > least - TowardSlackM) n += 9;
+                if (most > least - TowardSlackM) n += 9;
             }
-            Array.Resize(ref t, n);
-            return new Structures.SurfaceGrid(t);
+            var kept = t.AsSpan(0, n).ToArray();
+            ArrayPool<float>.Shared.Return(t);
+            return new Structures.SurfaceGrid(kept);
         }
 
         const float TowardSlackM = 0.01f, FloorDropM = 0.1f, CornerInM = 0.4f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
@@ -1979,7 +1987,7 @@ namespace Stabby.World
                     {
                         var l = Structures.Layout(d.Parts[p].Shape, ObjectMeshes.Key(d.Id, p, v));
                         if (l.Lanes.Count == 0) continue;
-                        string f = HeadRoomFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? HeadRoomFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
+                        string f = AtSizes(d.Placement, size => HeadRoomFault(lib, shapes, def, p, v, size, l));
                         if (f != null) e.Add($"head room: {d.Id} variant {v}: {f}");
                     }
             }

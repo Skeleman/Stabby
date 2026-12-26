@@ -5,14 +5,17 @@
 # the rows with tools/perf/density-budgets.txt. count lines are 1x ceilings (view * means every view),
 # ratio lines cap the mean per-view 2x/1x growth, time lines only warn. Exit 1 on a count or ratio breach,
 # 2 when the bench cannot run (under 10 GB free, more than 2 other batch editors, failed bake or capture).
+# --poses [name,name] times nothing: at 1x it checks every stored pose, picks the named ones and those inside rock or
+# under water again by their rule, writes them to tools/perf and leaves a picture of each view in out/unity/game.
 set -u
 source_env() { set +u; source tools/scripts/env.sh; set -u; }
 cd "$(dirname "$0")/../.."
 source_env "$@"
-seed=3; csv=""; repeat=1; size=$(sed -n -E 's/.*const int GameSize = ([0-9]+);.*/\1/p' src/Stabby.World/WorldConfig.cs)
+seed=3; csv=""; repeat=1; poses=0; again=""; size=$(sed -n -E 's/.*const int GameSize = ([0-9]+);.*/\1/p' src/Stabby.World/WorldConfig.cs)
 while [ $# -gt 0 ]; do
   case "$1" in
     --seed) seed="$2"; shift 2 ;;
+    --poses) poses=1; shift; case "${1:---}" in --*) ;; *) again="$1"; shift ;; esac ;;
     --compare-only) csv="$2"; shift 2 ;;
     --repeat) repeat="$2"; shift 2 ;;
     *) echo "unknown argument $1"; exit 2 ;;
@@ -42,13 +45,24 @@ if [ -z "$csv" ]; then
     echo "density-check: $label ended after $((SECONDS - t0)) s (exit $rc)"
     return $rc
   }
-  for d in 1 2; do
+  for d in $([ $poses = 1 ] && echo 1 || echo 1 2); do
     map="out/maps/seed$seed-$size$([ "$d" = 1 ] || echo "-d$d").stabbymap"
     if [ -f "$map" ]; then echo "density-check: bake x$d skipped, $map exists"; else
       step "bake x$d" "out/unity/density-bake-$d.log" dotnet run -c Release --project tools/Stabby.Cli -- bake --seed "$seed" --size "$size" --density "$d" \
         || { echo "density-check: bake seed $seed x$d failed, see out/unity/density-bake-$d.log"; exit 2; }
     fi
   done
+  if [ $poses = 1 ]; then
+    file="density-poses-seed$seed.txt"
+    [ -f "tools/perf/$file" ] || { echo "density-check: no tools/perf/$file"; exit 2; }
+    step "pose check" "out/unity/density-poses.log" env STABBY_LISTEN=local STABBY_CAPTURE_ONLY=density STABBY_SEED="$seed" STABBY_POSE_CHECK="${again:-none}" \
+      STABBY_DENSITY_DIR="$(cygpath -w "$PWD/$dir")" timeout 1800 "$UNITY_EXE" -batchmode -projectPath unity -executeMethod Stabby.Game.Editor.GameCapture.Run -logFile - \
+      || { echo "density-check: pose check seed $seed failed, see out/unity/density-poses.log"; exit 2; }
+    grep -ho "density pose.*" out/unity/game/stats.txt | tr -d '\r' | tee "$dir/picked.txt"
+    awk 'NR == FNR { if ($4 == "rule") { name = $3; sub(/^density pose /, ""); picked[name] = $0 } next } { print ($1 in picked) ? picked[$1] : $0 }' \
+      "$dir/picked.txt" "tools/perf/$file" > "$dir/merged.txt" && cp "$dir/merged.txt" "tools/perf/$file"
+    exit 0
+  fi
   for round in $(seq 1 "$repeat"); do for d in 1 2; do
     step "capture x$d round $round of $repeat" "out/unity/density-$d.log" env STABBY_LISTEN=local STABBY_CAPTURE_ONLY=density STABBY_SEED="$seed" STABBY_OBJECT_DENSITY="$d" \
       STABBY_DENSITY_DIR="$(cygpath -w "$PWD/$dir")" timeout 1800 "$UNITY_EXE" -batchmode -projectPath unity -executeMethod Stabby.Game.Editor.GameCapture.Run -logFile - \

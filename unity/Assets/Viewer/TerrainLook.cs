@@ -101,7 +101,7 @@ namespace Stabby.Viewer
         public TileAtlas PlumeTiles;
         public int BareTile, BareAcross, BarePer, BareSide;
         public Vector4[] Palette, GroundC, GroundP, GroundR, GroundF;
-        public Vector4 CaveGround;
+        public Vector4 ShoreKinds, CaveGround;
 
         public void Dispose()
         {
@@ -474,7 +474,7 @@ namespace Stabby.Viewer
                     for (int q = y * n, end = q + n; q < end; q++) bs[q] = (byte)BiomeBorder.CellCode(w, q);
                 });
                 Mips(bed, res);
-                var look = new FieldLook { PlumeTiles = plumeTiles, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, StrataOff = strata, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
+                var look = new FieldLook { PlumeTiles = plumeTiles, Res = res, N = n, TexelM = tm, CellM = cm, Slopes = mips.ToArray(), Bed = bed.ToArray(), Biome = biome, StrataOff = strata, Palette = palette, GroundC = gc, GroundP = gpr, GroundR = grr, GroundF = gfr, ShoreKinds = ShoreKinds(lib), CaveGround = new Vector4(Math.Max(0, lib?.GroundTable().FindIndex(g => g.Id == CaveGroundId) ?? 0), 0, 0, 0) };
                 look.PlumeTable = new NativeArray<float>(plumeTiles.Table, Allocator.Persistent);
                 look.PlumeAtlas = new NativeArray<byte>(plume, Allocator.Persistent);
                 look.BareTable = new NativeArray<float>(cover.Table, Allocator.Persistent);
@@ -544,6 +544,12 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyBareAtlas", bareAtlas);
         }
 
+        static Vector4 ShoreKinds(MaterialLibrary lib)
+        {
+            var k = SurfaceDetail.ShoreKinds(lib);
+            return new Vector4(k[0], k[1], k[2], k[3]);
+        }
+
         public static void FieldGlobals(FieldLook f)
         {
             Shader.SetGlobalVector("_StabbyFieldUV", new Vector4(1f / (f.TexelM * f.Res), 0.5f / f.Res, 1f / (f.CellM * f.N), 0.5f / f.N));
@@ -556,6 +562,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyGroundR", f.GroundR);
             Shader.SetGlobalVectorArray("_StabbyGroundF", f.GroundF);
             Shader.SetGlobalVector("_StabbyCaveGround", f.CaveGround);
+            Shader.SetGlobalVector("_StabbyShoreKinds", f.ShoreKinds);
         }
 
         public sealed class FieldUpload : IDisposable

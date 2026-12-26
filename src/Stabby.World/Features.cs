@@ -1651,6 +1651,19 @@ namespace Stabby.World
             public RockSlabs.Raised Raised;
         }
 
+        public static CaveGraph[] Caves(GeneratedWorld w, TerrainDetail detail)
+        {
+            bool memo = detail.Memoize;
+            detail.Memoize = true;
+            try
+            {
+                var graphs = new List<CaveGraph>();
+                Hollows(w, detail, graphs, out _, out _);
+                return graphs.ToArray();
+            }
+            finally { detail.Memoize = memo; }
+        }
+
         public static RockStage Rock(GeneratedWorld w, TerrainDetail detail)
         {
             bool memo = detail.Memoize;
@@ -1910,11 +1923,32 @@ namespace Stabby.World
         static FeatureEdit[] Terrain(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves, out RockSlabs.Raised raised)
         {
             raised = null;
+            var list = Hollows(w, detail, caves, out var mass, out var craters);
+            if (mass == null) return list.ToArray();
+            Fallbacks.Enter("terrain/craters", list.Count);
+            foreach (var crater in craters)
+                if (!Overlaps(crater, list, 0)) list.Add(crater);
+            Fallbacks.Leave("terrain/craters", list.Count);
+            Fallbacks.Enter("terrain/cenotes", list.Count);
+            Cenotes.Place(w, detail, list);
+            Fallbacks.Leave("terrain/cenotes", list.Count);
+            Fallbacks.Enter("terrain/sea stacks", list.Count);
+            SeaStacks.Place(w, detail, list);
+            Fallbacks.Leave("terrain/sea stacks", list.Count);
+            SlotCanyons.Place(w, detail, list);
+            raised = RockSlabs.Place(w, detail, mass, list);
+            return list.ToArray();
+        }
+
+        static List<FeatureEdit> Hollows(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves, out RockMass mass, out List<FeatureEdit> craters)
+        {
+            mass = null;
+            craters = new List<FeatureEdit>();
             var list = new List<FeatureEdit>();
-            if (w.Biome == null || 16f < MinRadiusSteps * LatticeStepM) return list.ToArray();
+            if (w.Biome == null || 16f < MinRadiusSteps * LatticeStepM) return list;
             if (w.Materials == null) throw new InvalidOperationException("feature placement needs the material library");
             Fallbacks.Enter("terrain/rock mass");
-            var mass = RockMass.Of(w);
+            mass = RockMass.Of(w);
             Fallbacks.Leave("terrain/rock mass");
             int tiles = w.Config.Size / TileCells(w.Config.CellMeters);
             ulong ro = Rng.Stream(w.Config.Seed, "rock-recess").NextU64();
@@ -1930,7 +1964,6 @@ namespace Stabby.World
             var buttes = Biomes.Mask(w, Biomes.Mesa);
             Fallbacks.Leave("terrain/biome masks");
             Fallbacks.Enter("terrain/craters");
-            var craters = new List<FeatureEdit>();
             if (w.Sketch != null) foreach (var v in w.Sketch.Volcanoes) if (Volcanoes.HasPool(w, v)) craters.Add(Volcanoes.Crater(detail, v));
             Fallbacks.Leave("terrain/craters");
             int from = 0;
@@ -2000,19 +2033,7 @@ namespace Stabby.World
             Fallbacks.Enter("terrain/mines", list.Count);
             Mines.Place(w, detail, mass, list, caves);
             Fallbacks.Leave("terrain/mines", list.Count);
-            Fallbacks.Enter("terrain/craters", list.Count);
-            foreach (var crater in craters)
-                if (!Overlaps(crater, list, 0)) list.Add(crater);
-            Fallbacks.Leave("terrain/craters", list.Count);
-            Fallbacks.Enter("terrain/cenotes", list.Count);
-            Cenotes.Place(w, detail, list);
-            Fallbacks.Leave("terrain/cenotes", list.Count);
-            Fallbacks.Enter("terrain/sea stacks", list.Count);
-            SeaStacks.Place(w, detail, list);
-            Fallbacks.Leave("terrain/sea stacks", list.Count);
-            SlotCanyons.Place(w, detail, list);
-            raised = RockSlabs.Place(w, detail, mass, list);
-            return list.ToArray();
+            return list;
         }
 
         static bool Keep(GeneratedWorld w, List<FeatureEdit> tile, List<FeatureEdit> list, List<FeatureEdit> craters)

@@ -311,7 +311,7 @@ namespace Stabby.World
 
         public const byte NoGround = 255;
         public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f;
-        public const int MaxGround = 64, GroundWarpFlag = 64;
+        public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
 
@@ -423,23 +423,67 @@ namespace Stabby.World
             var levels = new List<byte[]> { ids };
             for (int m = n; levels.Count <= mips && m > 1; m /= 2) levels.Add(GroundMip(levels[levels.Count - 1], m));
             var table = w.Materials?.GroundTable() ?? new List<LibraryMaterial>();
-            for (int l = 0; l < levels.Count; l++) FlagWarp(levels[l], n >> l, w.Config.CellMeters * (1 << l), table);
+            var shoreKinds = ShoreKinds(w.Materials);
+            for (int l = 0; l < levels.Count; l++) FlagGround(levels[l], n >> l, w.Config.CellMeters * (1 << l), table, shoreKinds);
             return levels.ToArray();
         }
 
         public static byte GroundKind(byte code) => (code & MaxGround - 1) == MaxGround - 1 ? NoGround : (byte)(code & MaxGround - 1);
 
-        public static void FlagWarp(byte[] ids, int n, float cellM, List<LibraryMaterial> table)
+        public static byte[] ShoreKinds(MaterialLibrary lib)
         {
-            int reach = 1 + (int)(GroundWarpM / cellM), words = (n + 63) / 64;
+            var kinds = new[] { NoGround, NoGround, NoGround, NoGround };
+            var s = lib?.Surface;
+            if (s == null) return kinds;
+            var table = lib.GroundTable();
+            int count = 0;
+            var names = s.Bed.ConvertAll(l => l.Material);
+            names.Add(s.ShoreGravel);
+            names.Add(s.ShoreMaterial);
+            foreach (string id in names)
+            {
+                int k = table.IndexOf(lib.Find(id ?? ""));
+                if (k >= 0 && count < kinds.Length && Array.IndexOf(kinds, (byte)k) < 0) kinds[count++] = (byte)k;
+            }
+            return kinds;
+        }
+
+        public static void FlagGround(byte[] ids, int n, float cellM, List<LibraryMaterial> table, byte[] shoreKinds)
+        {
+            int words = (n + 63) / 64;
             var warps = new bool[NoGround + 1];
             for (int k = 0; k < table.Count; k++) warps[k] = table[k].Ground.Warp > 0;
-            var near = new ulong[words * n];
+            var warp = Near(ids, n, 1 + (int)(GroundWarpM / cellM), warps);
+            var land = new bool[NoGround + 1];
+            for (int k = 0; k < table.Count; k++) land[k] = Array.IndexOf(shoreKinds, (byte)k) < 0;
+            ulong[] seen = Near(ids, n, ShoreMixCells - 1, land), mixed = new ulong[words * n];
+            foreach (byte kind in shoreKinds)
+            {
+                if (kind == NoGround) continue;
+                var one = new bool[NoGround + 1];
+                one[kind] = true;
+                var near = Near(ids, n, ShoreMixCells - 1, one);
+                Workers.For(0, n, y =>
+                {
+                    for (int k = y * words, end = k + words; k < end; k++) { mixed[k] |= seen[k] & near[k]; seen[k] |= near[k]; }
+                });
+            }
+            Workers.For(0, n, y =>
+            {
+                for (int x = 0, i = y * n; x < n; x++, i++)
+                    ids[i] = (byte)(ids[i] & MaxGround - 1 | (int)(warp[y * words + x / 64] >> x & 1) * GroundWarpFlag | (int)(mixed[y * words + x / 64] >> x & 1) * ShoreMixFlag);
+            });
+        }
+
+        static ulong[] Near(byte[] ids, int n, int reach, bool[] of)
+        {
+            int words = (n + 63) / 64;
+            ulong[] near = new ulong[words * n], all = new ulong[words * n];
             Workers.For(0, n, y =>
             {
                 int row = y * words;
                 for (int x = 0, i = y * n; x < n; x++, i++)
-                    if (warps[ids[i]]) near[row + x / 64] |= 1UL << x;
+                    if (of[ids[i]]) near[row + x / 64] |= 1UL << x;
                 ulong before = 0, own = near[row];
                 for (int k = 0; k < words; k++)
                 {
@@ -452,15 +496,11 @@ namespace Stabby.World
             });
             Workers.For(0, n, y =>
             {
-                int first = Math.Max(0, y - reach), last = Math.Min(n - 1, y + reach);
-                for (int k = 0; k < words; k++)
-                {
-                    ulong flags = 0;
-                    for (int v = first; v <= last; v++) flags |= near[v * words + k];
-                    for (int x = 64 * k, end = Math.Min(n, x + 64), i = y * n + x; x < end; x++, i++)
-                        ids[i] = (byte)(ids[i] & MaxGround - 1 | (int)(flags >> x & 1) * GroundWarpFlag);
-                }
+                int last = Math.Min(n - 1, y + reach);
+                for (int v = Math.Max(0, y - reach); v <= last; v++)
+                    for (int k = 0; k < words; k++) all[y * words + k] |= near[v * words + k];
             });
+            return all;
         }
 
         static byte[] GroundMip(byte[] ids, int n)

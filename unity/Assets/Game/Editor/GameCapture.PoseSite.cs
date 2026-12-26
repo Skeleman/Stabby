@@ -21,6 +21,14 @@ namespace Stabby.Game.Editor
             ObjectPart.Mushroom, ObjectPart.Fern, ObjectPart.Wildflowers, ObjectPart.FallenTree, ObjectPart.DatePalm, ObjectPart.AncientTree, ObjectPart.GreatMushroom
         };
 
+        static string PoseFault(Ground ground, GeneratedWorld map, Vector3 eye)
+        {
+            if (ViewPose.Blocked(ground, eye) is string inside) return inside;
+            int n = map.Config.Size, x = Mathf.Clamp(Mathf.RoundToInt(eye.x / map.Config.CellMeters), 0, n - 1), z = Mathf.Clamp(Mathf.RoundToInt(eye.z / map.Config.CellMeters), 0, n - 1), i = z * n + x;
+            float water = CreaturePlan.Wet(map, i) ? map.Water.Surface(i, map.Sea[i], map.HeightOf(i)) : float.MinValue;
+            return eye.y > water ? null : $"the eye at {eye.x:F1},{eye.y:F1},{eye.z:F1} is under water; the water there stands at {water:F1} m";
+        }
+
         static bool AimDenseForest(Camera cam, string id)
         {
             foreach (var w in Unity.Entities.World.All)
