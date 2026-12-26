@@ -141,7 +141,7 @@ namespace Stabby.World
     public static partial class TownStreets
     {
         public const float CellM = 4f, FineM = 2f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
-        public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f, SlantGrade = 0.9f * ObjectField.RoadGrade, EaseGrade = 0.98f * ObjectField.RoadGrade, SlantTurn = 0.0872664626f, TackM = 60f;
+        public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f, SlantGrade = 0.9f * ObjectField.RoadGrade, EaseGrade = 0.98f * ObjectField.RoadGrade, SlantCos = 0.996194698f, SlantSin = 0.0871557427f, TackM = 60f;
         public const int MaxSide = 320, SlantTurns = 15, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
         public static ulong Key(GeneratedWorld w, int town) => Rng.Mix(Rng.Stream(w.Config.Seed, "towns").NextU64() ^ ((ulong)(town + 1) * 0x9E3779B97F4A7C15UL));
@@ -921,10 +921,14 @@ namespace Stabby.World
                 float up = gx * hx + gz * hz < 0f ? -1f : 1f, ux = up * gx / g, uz = up * gz / g, lean = ux * hz - uz * hx;
                 if (!(g > 0f) || easy && (tack == 0 || lean * tack >= 0f || leg >= TackM)) { tack = 0; leg = 0f; return; }
                 int first = tack != 0 ? tack : lean < 0f ? -1 : 1;
+                float cos = 1f, sin = 0f;
                 for (int k = 0; k < 2 * SlantTurns; k++)
                 {
                     int way = k < SlantTurns ? first : -first;
-                    float turn = (k % SlantTurns + 1) * SlantTurn, cos = (float)Math.Cos(turn), sin = way * (float)Math.Sin(turn), kx = ux * cos - uz * sin, kz = ux * sin + uz * cos;
+                    if (k == SlantTurns) { cos = 1f; sin = 0f; }
+                    float turned = cos * SlantCos - sin * SlantSin;
+                    sin = sin * SlantCos + cos * SlantSin; cos = turned;
+                    float kx = ux * cos - uz * sin * way, kz = ux * sin * way + uz * cos;
                     if (!(Climb(x, z, kx, kz) <= SlantGrade) || !Clear(x, z, x + kx * Reach, z + kz * Reach)) continue;
                     if (!(Extend(f, fx, fz, open, false, x + kx * StepM, z + kz * StepM) < cur)) continue;
                     leg = way == tack ? leg + StepM : StepM;
