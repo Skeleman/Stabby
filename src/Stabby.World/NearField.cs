@@ -532,6 +532,12 @@ namespace Stabby.World
             return Lerp2(c.Amp(i00), c.Amp(i10), c.Amp(i01), c.Amp(i11), tx, tz);
         }
 
+        static float OffsetAt<T>(in T c, float gx, float gz, int i00, int i10, int i01, int i11, float tx, float tz) where T : struct, INearCells
+        {
+            if (WorldConfig.ReferenceStrideFor(c.CellMeters) != 1) ReferenceCell(c, gx, gz, out i00, out i10, out i01, out i11, out tx, out tz);
+            return Lerp2(c.Offset(i00), c.Offset(i10), c.Offset(i01), c.Offset(i11), tx, tz);
+        }
+
         internal static void ReferenceCell<T>(in T c, float gx, float gz, out int i00, out int i10, out int i01, out int i11, out float tx, out float tz) where T : struct, INearCells
         {
             int stride = WorldConfig.ReferenceStrideFor(c.CellMeters), m = NodeLayout.Across(c.N, stride);
@@ -692,7 +698,7 @@ namespace Stabby.World
             float cm = c.CellMeters, sx = Base(c, gx + 0.5f, gz) - Base(c, gx - 0.5f, gz), sz = Base(c, gx, gz + 0.5f) - Base(c, gx, gz - 0.5f);
             float grad = (float)Math.Sqrt(sx * sx + sz * sz), slope = Math.Min(grad / cm, CutBandM / (CutReach * CutMaxM));
             if (Math.Abs(b) >= CutReach * r * slope + 1e-3f) return b;
-            float x = gx * cm, z = gz * cm, off = Lerp2(c.Offset(i00), c.Offset(i10), c.Offset(i01), c.Offset(i11), tx, tz);
+            float x = gx * cm, z = gz * cm, off = OffsetAt(c, gx, gz, i00, i10, i01, i11, tx, tz);
             float width = Math.Max(RockWeathering.GrooveHardM + (RockWeathering.GrooveSoftM - RockWeathering.GrooveHardM) * (1 - hard), CutFlare * r);
             float px = gx - (float)Math.Round(gx), pz = gz - (float)Math.Round(gz);
             float k = r * RockWeathering.Joints(c.RockSeed, c.JointAx, c.JointAz, c.JointBx, c.JointBz, x, z, b + off, width) * (1 - Grid.Smoothstep(r, CutReach * r, Math.Abs(b) / Math.Max(slope, 1e-4f))) * Grid.Smoothstep(0, CoastPin * CoastPin, px * px + pz * pz);
@@ -1055,7 +1061,7 @@ namespace Stabby.World
             float gz = Lerp2(Dz(c, ax, az), Dz(c, bx, az), Dz(c, ax, bz), Dz(c, bx, bz), tx, tz) / cm;
             float slope2 = gx * gx + gz * gz, slope = (float)Math.Sqrt(slope2), inv = 1f / (float)Math.Sqrt(slope2 + 1e-6f);
             float dx = -gx * inv, dz = -gz * inv;
-            float off = Lerp2(c.Offset(az * n + ax), c.Offset(az * n + bx), c.Offset(bz * n + ax), c.Offset(bz * n + bx), tx, tz);
+            float off = OffsetAt(c, x / cm, z / cm, az * n + ax, az * n + bx, bz * n + ax, bz * n + bx, tx, tz);
             float hard = Lerp2(c.Hard(az * n + ax), c.Hard(az * n + bx), c.Hard(bz * n + ax), c.Hard(bz * n + bx), tx, tz), sf = Grid.Smoothstep(0.05f, 0.6f, slope);
             float ga = Math.Min(GullyDepthM * (0.4f + 1 - hard) * sf, GullyFrac * a);
             float fine = 0, turn = slope * cm * cm / (1e-3f + Lerp2(Turn(c, ax, az), Turn(c, bx, az), Turn(c, ax, bz), Turn(c, bx, bz), tx, tz));
@@ -1091,7 +1097,7 @@ namespace Stabby.World
                 ca = ca * face - CragFloorM;
                 if (ca > 0) fine += Crag(c, x, z, dx, dz, ca);
                 float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open * (1 - Grid.Smoothstep(LedgeGradeLo, LedgeGradeHi, local));
-                if (la > 0) la *= LedgeKeep(Slip(c, ax, az), Slip(c, bx, az), Slip(c, ax, bz), Slip(c, bx, bz), tx, tz);
+                if (la > 0) la *= LedgeKeepAt(c, x / cm, z / cm, az * n + ax, az * n + bx, bz * n + ax, bz * n + bx, tx, tz);
                 if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, Layering(c, b + off));
             }
             if (oa > OutcropFloorM)
@@ -1107,11 +1113,17 @@ namespace Stabby.World
         public static float LedgeKeep(float s00, float s10, float s01, float s11, float tx, float tz) =>
             1 - Lerp2(Grid.Smoothstep(LedgeSlipLoM, LedgeSlipHiM, s00), Grid.Smoothstep(LedgeSlipLoM, LedgeSlipHiM, s10), Grid.Smoothstep(LedgeSlipLoM, LedgeSlipHiM, s01), Grid.Smoothstep(LedgeSlipLoM, LedgeSlipHiM, s11), tx, tz);
 
-        static float Slip<T>(T c, int x, int z) where T : struct, INearCells
+        static float LedgeKeepAt<T>(in T c, float gx, float gz, int i00, int i10, int i01, int i11, float tx, float tz) where T : struct, INearCells
         {
-            int n = c.N;
-            float o = c.Offset(z * n + x), most = 0;
-            for (int d = 0; d < 8; d++) most = Math.Max(most, Math.Abs(c.Offset(Clamp(z + Grid.DY[d], n) * n + Clamp(x + Grid.DX[d], n)) - o));
+            if (WorldConfig.ReferenceStrideFor(c.CellMeters) != 1) ReferenceCell(c, gx, gz, out i00, out i10, out i01, out i11, out tx, out tz);
+            return LedgeKeep(Slip(c, i00), Slip(c, i10), Slip(c, i01), Slip(c, i11), tx, tz);
+        }
+
+        static float Slip<T>(in T c, int node) where T : struct, INearCells
+        {
+            int m = NodeLayout.Across(c.N, WorldConfig.ReferenceStrideFor(c.CellMeters)), x = node % m, z = node / m;
+            float o = c.Offset(node), most = 0;
+            for (int d = 0; d < 8; d++) most = Math.Max(most, Math.Abs(c.Offset(Clamp(z + Grid.DY[d], m) * m + Clamp(x + Grid.DX[d], m)) - o));
             return most;
         }
 

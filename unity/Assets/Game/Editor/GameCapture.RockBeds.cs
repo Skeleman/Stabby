@@ -47,7 +47,7 @@ namespace Stabby.Game.Editor
             var target = new Vector3(pick % n * cm, 0, pick / n * cm);
             target.y = ground.HeightAt(target.x, target.z);
             var dn3 = new Vector3(down.x, 0, down.y);
-            GameStatus.Lines["~rockbeds"] = $"rockbeds wall at {target.x:F0},{target.y:F0},{target.z:F0}, {wall:F0} m over 30 m, offset {offs[pick]:F1}";
+            GameStatus.Lines["~rockbeds"] = $"rockbeds wall at {target.x:F0},{target.y:F0},{target.z:F0}, {wall:F0} m over 30 m, offset {offs[NodeLayout.Nearest(n, map.Config.ReferenceStride, pick)]:F1}";
             cam.fieldOfView = 60f;
             foreach (float back in new[] { 10f, 40f })
             {

@@ -406,15 +406,18 @@ namespace Stabby.Viewer
 
         static (Color, Vector2) ColorAt(Source s, float gx, float gy, float h)
         {
-            int n = s.Size, x0 = Mathf.Min((int)gx, n - 2), y0 = Mathf.Min((int)gy, n - 2), a = y0 * n + x0, m = s.LookM;
+            int n = s.Size, stride = WorldConfig.ReferenceStrideFor(s.Cm), across = NodeLayout.Across(n, stride), m = s.LookM;
             TerrainLook.NodeCell(gx, s.LookStride, m, out int cx, out float tx);
             TerrainLook.NodeCell(gy, s.LookStride, m, out int cy, out float ty);
             int k = cy * m + cx;
+            TerrainLook.NodeCell(gx, stride, across, out int x0, out float ox);
+            TerrainLook.NodeCell(gy, stride, across, out int y0, out float oy);
+            int a = y0 * across + x0;
             var bc = s.Colors;
             var off = s.Strata.Offsets;
             float bare = s.Strata.Cover.At(gx, gy);
             var c = TerrainLook.Shade(TerrainLook.Bilinear(bc[k], bc[k + 1], bc[k + m], bc[k + m + 1], tx, ty), h, s.Strata.Beach.At(gx, gy), bare);
-            return (new Color(c.x, c.y, c.z), new Vector2(TerrainLook.Bilinear(off[a], off[a + 1], off[a + n], off[a + n + 1], gx - x0, gy - y0), c.w));
+            return (new Color(c.x, c.y, c.z), new Vector2(TerrainLook.Bilinear(off[a], off[a + 1], off[a + across], off[a + across + 1], ox, oy), c.w));
         }
 
         void BuildSea() => Attach("Sea", transform, WaterGeometry.ToMesh(WaterGeometry.Sea(Size, src.Cm)));

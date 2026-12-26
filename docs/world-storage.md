@@ -26,9 +26,9 @@ through 4096 and 6144.
 |---|---|
 | Height | finest, 2048 to 8192 |
 | Soil (ground index) | half the height resolution |
-| Detail fields (Amp, Hard, Relief, Beach) | 11.25 m |
+| Detail fields (Amp, Hard, Relief, Beach), strata offsets | 11.25 m |
 | Dunes | terrain cell, in 90 m tiles found through the area grid (`Dunes.Pack`); a world without dunes stores nothing |
-| Strata offsets, biome+variant zone (u16) | 45 m, blended by `BiomeBorder.Warp` |
+| Biome+variant zone (u16) | 45 m, blended by `BiomeBorder.Warp` |
 | Climate | its 45 m nodes, no longer expanded to every cell |
 | Lakes | feature list |
 | Rivers | segment graph |

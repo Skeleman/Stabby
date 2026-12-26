@@ -92,6 +92,7 @@ namespace Stabby.World
         readonly int[] block;
         public readonly Blocks Blocks;
         readonly List<RockBody> bodies;
+        readonly NodeLayout nodes;
         readonly float[] off;
         readonly float norm;
         readonly int[] start;
@@ -246,6 +247,7 @@ namespace Stabby.World
             fineCm = grid.CellMeters / f;
             Geology = new Geology(grid, lib);
             norm = Geology.Norm;
+            nodes = grid.ReferenceLayout;
             off = lib.Offsets(grid);
             partings = Partings.Seed(grid.Seed);
             var rows = new List<(int x, short b, float w)>[n];
@@ -341,7 +343,7 @@ namespace Stabby.World
             var plates = Plates.Generate(grid);
             uint deep = Rng.Stream(grid.Seed, "geology-pluton").NextU32(), wobble = Rng.Stream(grid.Seed, "geology-fold").NextU32();
             rate = grid.PlateUpliftRate; plutonHard = grid.PlutonHardness; plutonFade = grid.PlutonFadeM;
-            lift = new float[n * n]; fold = new float[n * n]; pluton = new float[n * n];
+            lift = new float[n * n]; fold = new float[nodes.Count]; pluton = new float[n * n];
             float span = n * f;
             Workers.For(0, n, y =>
             {
@@ -351,10 +353,11 @@ namespace Stabby.World
                     float u = (x * f + half + 0.5f) / span, v = (y * f + half + 0.5f) / span;
                     plates.Sample(u, v, out _, out float squeeze, out float across);
                     lift[i] = structure == null ? 0 : WorldSketch.StructureAt(structure, u, v);
+                    pluton[i] = grid.PlutonDepthM * (1 + 0.5f * Noise.Fbm(deep, u * 6f, v * 6f, 4)) * (1 - 0.4f * squeeze);
+                    if (x % nodes.Stride != 0 || y % nodes.Stride != 0) continue;
                     float s = across / grid.FoldWavelength + 0.3f * Noise.Fbm(wobble, u * 10f, v * 10f, 3);
                     float tri = 1 - Math.Abs(2 * (s - (float)Math.Floor(s)) - 1);
-                    fold[i] = squeeze * (grid.FoldAmplitudeM * (2 * Grid.Smoothstep(0, 1, tri) - 1) + grid.ThrustThrowM * (float)Math.Floor(across / grid.ThrustSpacing));
-                    pluton[i] = grid.PlutonDepthM * (1 + 0.5f * Noise.Fbm(deep, u * 6f, v * 6f, 4)) * (1 - 0.4f * squeeze);
+                    fold[y / nodes.Stride * nodes.M + x / nodes.Stride] = squeeze * (grid.FoldAmplitudeM * (2 * Grid.Smoothstep(0, 1, tri) - 1) + grid.ThrustThrowM * (float)Math.Floor(across / grid.ThrustSpacing));
                 }
             });
         }
@@ -493,12 +496,26 @@ namespace Stabby.World
             return g.Strength;
         }
 
-        public float Offset(int i) => (lift == null ? off[i] : fold[i] - lift[i] * rate * Years + off[i]) - Geology.BaseM;
+        float Node(int k) => (lift == null ? off[k] : fold[k] - lift[Cell(k)] * rate * Years + off[k]) - Geology.BaseM;
+
+        int Cell(int k) => nodes.Stride == 1 ? k : (k / nodes.M * n + k % nodes.M) * nodes.Stride;
+
+        public float Offset(int i)
+        {
+            if (nodes.Stride == 1) return Node(i);
+            nodes.Corners(i % n, i / n, out int a, out int right, out int down, out float tx, out float ty);
+            float top = Node(a), bottom = 0;
+            if (tx != 0) top += (Node(a + right) - top) * tx;
+            if (ty == 0) return top;
+            bottom = Node(a + down);
+            if (tx != 0) bottom += (Node(a + down + right) - bottom) * tx;
+            return top + (bottom - top) * ty;
+        }
 
         public float[] BandOffsets(float[] baseOff = null)
         {
             var o = (float[])(baseOff ?? off).Clone();
-            for (int i = 0; i < o.Length; i++) o[i] += (lift == null ? 0 : fold[i] - lift[i] * rate * Years) - Geology.BaseM;
+            for (int k = 0; k < o.Length; k++) o[k] += (lift == null ? 0 : fold[k] - lift[Cell(k)] * rate * Years) - Geology.BaseM;
             return o;
         }
 

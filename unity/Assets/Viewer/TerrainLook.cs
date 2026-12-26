@@ -529,7 +529,7 @@ namespace Stabby.Viewer
             slopeField = Field("Slopes", f.Res, GraphicsFormat.R16G16_SFloat, f.Slopes.Length, FilterMode.Trilinear, 4);
             bedField = Field("Bed", f.Res, GraphicsFormat.R32_SFloat, f.Bed.Length, FilterMode.Trilinear, 1);
             biomeField = Field("Biomes", f.N, GraphicsFormat.R8_UNorm, 1, FilterMode.Point, 1);
-            strataOffField = Field("Strata offsets", f.N, GraphicsFormat.R32_SFloat, 1, FilterMode.Bilinear, 1);
+            strataOffField = Field("Strata offsets", NodeLayout.Across(f.N, WorldConfig.ReferenceStrideFor(f.CellM)), GraphicsFormat.R32_SFloat, 1, FilterMode.Bilinear, 1);
             Shader.SetGlobalTexture("_StabbySlope", slopeField);
             Shader.SetGlobalTexture("_StabbyBed", bedField);
             Shader.SetGlobalTexture("_StabbyBiome", biomeField);
@@ -547,6 +547,8 @@ namespace Stabby.Viewer
         public static void FieldGlobals(FieldLook f)
         {
             Shader.SetGlobalVector("_StabbyFieldUV", new Vector4(1f / (f.TexelM * f.Res), 0.5f / f.Res, 1f / (f.CellM * f.N), 0.5f / f.N));
+            float step = WorldConfig.ReferenceStrideFor(f.CellM), across = NodeLayout.Across(f.N, (int)step);
+            Shader.SetGlobalVector("_StabbyStrataUV", new Vector4(f.N / (step * across), (0.5f - 0.5f / step) / across, 0, 0));
             Shader.SetGlobalVector("_StabbyPlumeUV", new Vector4(1f / f.CellM, f.N - 1, f.PlumeTiles.Tile, f.PlumeTiles.Per));
             Shader.SetGlobalVector("_StabbyBareUV", new Vector4(1f / f.CellM, f.N - 1, f.BareTile, f.BarePer));
             Shader.SetGlobalVector("_StabbySand", new Vector4(Sand.x, Sand.y, Sand.z, 0));

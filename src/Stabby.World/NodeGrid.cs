@@ -30,6 +30,17 @@ namespace Stabby.World
 
         public static int First(int cell, int stride) => (cell + stride - 1) / stride;
 
+        public void Corners(float x, float y, out int a, out int right, out int down, out float tx, out float ty)
+        {
+            float gx = Math.Max(0f, Math.Min(x / Stride, M - 1)), gy = Math.Max(0f, Math.Min(y / Stride, M - 1));
+            int x0 = Math.Min((int)gx, Math.Max(0, M - 2)), y0 = Math.Min((int)gy, Math.Max(0, M - 2));
+            a = y0 * M + x0;
+            right = M > 1 ? 1 : 0;
+            down = M > 1 ? M : 0;
+            tx = gx - x0;
+            ty = gy - y0;
+        }
+
         public int[] Sources(Func<int, bool> usable)
         {
             var src = new int[Count];
@@ -104,13 +115,8 @@ namespace Stabby.World
 
         public float At(int x, int y)
         {
-            int m = Layout.M, s = Layout.Stride;
-            float gx = Math.Min((float)x / s, m - 1), gy = Math.Min((float)y / s, m - 1);
-            int x0 = Math.Min((int)gx, Math.Max(0, m - 2)), y0 = Math.Min((int)gy, Math.Max(0, m - 2));
-            if (m == 1) return Nodes[0];
-            float tx = gx - x0, ty = gy - y0;
-            int a = y0 * m + x0;
-            float top = Nodes[a] + (Nodes[a + 1] - Nodes[a]) * tx, bottom = Nodes[a + m] + (Nodes[a + m + 1] - Nodes[a + m]) * tx;
+            Layout.Corners(x, y, out int a, out int right, out int down, out float tx, out float ty);
+            float top = Nodes[a] + (Nodes[a + right] - Nodes[a]) * tx, bottom = Nodes[a + down] + (Nodes[a + down + right] - Nodes[a + down]) * tx;
             return top + (bottom - top) * ty;
         }
     }

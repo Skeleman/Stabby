@@ -3104,7 +3104,7 @@ namespace Stabby.Game.Editor
                 var target = new Vector3(picks[k] % n * cm, 0, picks[k] / n * cm);
                 target.y = ground.HeightAt(target.x, target.z);
                 var dn = new Vector3(downs[k].x, 0, downs[k].y);
-                GameStatus.Lines["~cliff " + kinds[k]] = $"{kinds[k]} cliff at {target.x:F0},{target.y:F0},{target.z:F0}, offset {offs[picks[k]]:F1}, {Mathf.Sqrt(dist[k]):F0} m from the player";
+                GameStatus.Lines["~cliff " + kinds[k]] = $"{kinds[k]} cliff at {target.x:F0},{target.y:F0},{target.z:F0}, offset {offs[NodeLayout.Nearest(n, map.Config.ReferenceStride, picks[k])]:F1}, {Mathf.Sqrt(dist[k]):F0} m from the player";
                 for (int r = 0; r < 4; r++)
                 {
                     var eye = target + dn * back[r] + Vector3.up * up[r];

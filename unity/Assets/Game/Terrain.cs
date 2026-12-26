@@ -1256,14 +1256,17 @@ namespace Stabby.Game
                 LodStitch.Close(ref seam, chunk, side, start, start + run, coarse, near);
             }
 
+            int step = WorldConfig.ReferenceStrideFor(cm), nodesAcross = NodeLayout.Across(n, step);
             float3 lo = float.MaxValue, hi = float.MinValue;
             for (int v = 0; v < Verts.Length; v++)
             {
                 var p = Verts[v];
                 float gx = math.clamp(p.Pos.x / cm, 0, top), gy = math.clamp(p.Pos.z / cm, 0, top);
-                int ax = math.min((int)gx, n - 2), ay = math.min((int)gy, n - 2), a = ay * n + ax;
+                TerrainLook.NodeCell(gx, step, nodesAcross, out int ax, out float tx);
+                TerrainLook.NodeCell(gy, step, nodesAcross, out int ay, out float ty);
+                int a = ay * nodesAcross + ax;
                 ref var offs = ref look.Offsets.Length != 0 ? ref look.Offsets : ref g.Offset;
-                float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + n], offs[a + n + 1], gx - ax, gy - ay);
+                float off = TerrainLook.Bilinear(offs[a], offs[a + 1], offs[a + nodesAcross], offs[a + nodesAcross + 1], tx, ty);
                 var col = TerrainLook.Shade(look.ColorAt(gx, gy), p.Pos.y, look.Beach(gx, gy), look.Bare(gx, gy));
                 float cover = Cover(edits, cached, s, p.Pos, p.Normal.y, out float stone, out float boulderBase, out bool boulder, out bool earth, out float rock), lift = earth ? 0 : Lift(cover) * (1 - Sand(edits, p.Pos)), mix = Mix(col.w, lift, stone, rock);
                 stone *= 1 - math.max(rock, 0);

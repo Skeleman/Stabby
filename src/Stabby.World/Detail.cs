@@ -32,7 +32,7 @@ namespace Stabby.World
             Workers.Invoke(
                 () => amp = WetDistance(w, false),
                 () => sea = WetDistance(w, true),
-                () => offsets = strata ? RockMass.Of(w).BandOffsets() : new float[n * n],
+                () => offsets = strata ? RockMass.Of(w).BandOffsets() : new float[w.Config.ReferenceLayout.Count],
                 () => hard = strata ? Hard(w) : Array.Empty<byte>(),
                 () => bare = strata ? Bare(w) : Array.Empty<byte>(),
                 () => { pieces = NearField.Pieces(w, lineStarts, order); NearField.Index(pieces, w.Config.ReferenceLayout.M, w.Config.ReferenceCellMeters, out index, out items); });
@@ -73,7 +73,7 @@ namespace Stabby.World
             n = w.Config.Size;
             cm = w.Config.CellMeters;
             int m = w.Config.ReferenceLayout.M;
-            if (stored.Amp.Length != m * m || stored.Offsets.Length != n * n || !CellMap.Fits(m, stored.PieceBins, stored.PieceLocal, stored.PieceEnds) || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || !Dunes.Fits(n, cm, stored.DuneTiles, stored.Dunes) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != m * m)
+            if (stored.Amp.Length != m * m || stored.Offsets.Length != m * m || !CellMap.Fits(m, stored.PieceBins, stored.PieceLocal, stored.PieceEnds) || (stored.Hard.Length != 0 && stored.Hard.Length != n * n) || (stored.Bare.Length != 0 && stored.Bare.Length != n * n) || !Dunes.Fits(n, cm, stored.DuneTiles, stored.Dunes) || (stored.Relief != null && stored.Relief.Length != 0 && stored.Relief.Length != m * m)
                 || stored.Tints.Length != stored.Pieces.Length + stored.LakePieces.Length || !Array.TrueForAll(stored.Spans, p => p.Count > 0 && p.First >= 0 && p.First + p.Count <= stored.Tints.Length))
                 throw new FormatException($"stored terrain detail does not fit a {n}x{n} world");
             arrays = stored;

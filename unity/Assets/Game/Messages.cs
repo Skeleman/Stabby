@@ -221,9 +221,9 @@ namespace Stabby.Game
             root.Top = (n - 1) * c.CellMeters;
             var h = b.Allocate(ref root.Height, nn);
             var a = b.Allocate(ref root.Amp, c.AmpCount);
-            var o = b.Allocate(ref root.Offset, nn);
-            for (int i = 0; i < nn; i++) { h[i] = c.Height(i); o[i] = c.Offset(i); }
-            for (int i = 0; i < c.AmpCount; i++) a[i] = c.Amp(i);
+            var o = b.Allocate(ref root.Offset, c.AmpCount);
+            for (int i = 0; i < nn; i++) h[i] = c.Height(i);
+            for (int i = 0; i < c.AmpCount; i++) { a[i] = c.Amp(i); o[i] = c.Offset(i); }
             var layer = b.Allocate(ref root.Layer, c.LayerCount);
             for (int k = 0; k < c.LayerCount; k++) layer[k] = c.LayerAt(k);
             var hard = b.Allocate(ref root.Hard, c.HardCount);

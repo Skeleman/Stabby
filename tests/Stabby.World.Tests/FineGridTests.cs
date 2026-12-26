@@ -18,6 +18,19 @@ public class FineGridTests
         var near = p.Detail.Cells;
         int across = NodeLayout.Across(near.N, WorldConfig.ReferenceStrideFor(cm));
         Assert.Equal(across * across, near.AmpCount);
+        Assert.Equal(near.AmpCount, p.Detail.Offsets.Length);
+        var w = Mini.Fine.Ground(1);
+        var rock = RockMass.Of(w);
+        var stored = new NodeField(w.Config.ReferenceLayout);
+        Assert.Equal(2, stored.Layout.Stride);
+        rock.BandOffsets().CopyTo(stored.Nodes, 0);
+        int n = w.Config.Size;
+        for (int i = 0; i < n * n; i++)
+        {
+            float o = rock.Offset(i);
+            Assert.InRange(Math.Abs(stored[i] - o), 0, 0.01f);
+            if (i % n % 2 == 1 && i % n < n - 1) Assert.InRange(Math.Abs(2 * o - rock.Offset(i - 1) - rock.Offset(i + 1)), 0, 0.01f);
+        }
         var at = Rng.Stream(1, "fine-range");
         for (int k = 0; k < 200; k++)
         {

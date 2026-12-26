@@ -799,7 +799,6 @@ namespace Stabby.World
 
         public float[] Offsets(WorldConfig c)
         {
-            int n = c.Size;
             float cm = c.CellMeters, scale = cm / Math.Max(1f, OffsetWavelengthM);
             var r = Rng.Stream(c.Seed, "strata");
             uint seed = r.NextU32();
@@ -809,11 +808,13 @@ namespace Stabby.World
             ty *= TiltPerKm * cm / 1000f / norm;
             var fb = Faults(c);
             bool faults = FaultThrowM > 0 || fb.Dip > 0;
-            var off = new float[n * n];
-            Workers.For(0, n, y =>
+            int step = c.ReferenceStride, m = c.ReferenceLayout.M;
+            var off = new float[m * m];
+            Workers.For(0, m, v =>
             {
-                for (int x = 0; x < n; x++)
-                    off[y * n + x] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y + (faults ? fb.Offset(x, y, out _, out _) : 0f);
+                int y = v * step;
+                for (int u = 0, x = 0; u < m; u++, x += step)
+                    off[v * m + u] = OffsetAmplitudeM * Noise.Fbm(seed, x * scale, y * scale, 3) + tx * x + ty * y + (faults ? fb.Offset(x, y, out _, out _) : 0f);
             });
             return off;
         }
