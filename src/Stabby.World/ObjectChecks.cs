@@ -236,6 +236,7 @@ namespace Stabby.World
                 bool lit = p.Works.Exists(o => o.Def == mark && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse);
                 if (p.Resource == TownPlan.Coast) { Add("lighthouse towns", 1); Add("lighthouses", lit ? 1 : 0); }
                 Add("towns", 1);
+                if (p.Members.Count == 0) continue;
                 Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
                 Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
                 Add(p.Members.Exists(m => field.IsTownWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
@@ -598,6 +599,7 @@ namespace Stabby.World
                 float r = field.Library.Objects[m.Def].FootprintRadius() * m.Size;
                 for (int k = 0; k < TownPlan.Rays; k += 2) pts.Add((m.X + r * Structures.Cos16(k), m.Z + r * Structures.Sin16(k)));
             }
+            if (pts.Count == 0) return float.MaxValue;
             pts.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
             var hull = new List<(float x, float z)>();
             for (int pass = 0; pass < 2; pass++)

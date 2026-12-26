@@ -262,25 +262,24 @@ namespace Stabby.World
 
         static int[] LookCycle(StreetHouse[] houses, ulong key)
         {
-            var rank = new int[houses.Length];
-            var order = new List<StreetHouse>();
-            Array.Fill(rank, -1);
+            var cycle = new int[houses.Length];
+            var taken = new bool[houses.Length];
             for (int at = 0; at < houses.Length; at++)
             {
                 int best = -1, least = int.MaxValue;
                 for (int v = 0; v < houses.Length; v++)
                 {
-                    if (rank[v] >= 0) continue;
+                    if (taken[v]) continue;
                     int alike = 0;
-                    for (int back = 1; back <= UnlikeLooks && back <= at; back++) alike += houses[v].Alike(order[at - back]);
+                    for (int back = 1; back <= UnlikeLooks && back <= at; back++) alike += houses[v].Alike(houses[cycle[at - back]]);
                     if (alike > least || alike == least && Child(key, v) >= Child(key, best)) continue;
                     least = alike;
                     best = v;
                 }
-                rank[best] = at;
-                order.Add(houses[best]);
+                cycle[at] = best;
+                taken[best] = true;
             }
-            return rank;
+            return cycle;
         }
 
         public static TownPlotPlan Cut(TownStreetPlan p, ulong key, StreetKit kit, float[] rings, int buildings, Func<TownPlot[], bool> stands, int rerollQuarter = -1, int rerollBlock = -1)
@@ -498,13 +497,14 @@ namespace Stabby.World
                 if (best >= 0) (civic[best] ??= new List<StreetHouse>()).Add(h);
             }
             var plots = new List<TownPlot>();
-            int kinds = kit.Houses.Length, before = 0, homes = plan.Lots - Math.Min(claims.Count, plan.Lots);
-            var rank = LookCycle(kit.Houses, key);
+            int kinds = kit.Houses.Length, before = 0;
+            var cycle = LookCycle(kit.Houses, key);
             for (int bi = 0; bi < blocks.Count; bi++)
             {
                 var block = blocks[bi];
-                int q = block.Quarter, b = block.Block, label = labels[bi], n = 0, turn = (int)((long)before * Math.Max(homes, kinds) / Math.Max(1, plan.Lots));
-                before += block.Lots;
+                int q = block.Quarter, b = block.Block, label = labels[bi], n = 0, turn = before, civics = civic[bi] == null ? 0 : civic[bi].Count;
+                foreach (var c in claims) if (c.Block == bi) civics++;
+                before += Math.Max(0, block.Lots - civics);
                 ulong blockKey = Child(Child(key, q), b);
                 if (q == rerollQuarter && b == rerollBlock) blockKey = Rng.Mix(blockKey ^ 0xA24BAED4963EE407UL);
                 var asked = civic[bi];
@@ -568,11 +568,13 @@ namespace Stabby.World
                         }
                         least = Math.Min(least, hard[v]);
                     }
-                    for (int v = 0; v < kinds; v++)
+                    int fit = 0, nth = 0;
+                    foreach (int v in hard) if (v == least) fit++;
+                    foreach (int v in cycle)
                     {
                         if (hard[v] != least || least == int.MaxValue) continue;
                         var h = kit.Houses[v];
-                        int cost = Used * uses[v] + (rank[v] - turn % kinds + kinds) % kinds * Used / kinds;
+                        int cost = Used * uses[v] + (nth++ - turn % fit + fit) % fit * Used / fit;
                         if (behind && (h.Open & StreetHouse.Back) == 0) cost += BlankBack;
                         if (Left(rest - h.WidthM(gap), gap) > tight + run.Front.GapHiM) cost += Waste;
                         foreach (var m in made)

@@ -15,6 +15,7 @@ namespace Stabby.World
     public struct TownSiteGround
     {
         public float ReachedM2, FlatM2, LandM2, PlotM2, EasyM2;
+        public bool Open;
     }
 
     public sealed class StreetGround
@@ -1065,6 +1066,14 @@ namespace Stabby.World
                 return best;
             }
 
+            int WayOut() => Arrival(cx, cz, 0f, 0f, (side / 2 - 3f) * CellM, -1f);
+
+            bool Leaves()
+            {
+                int c = WayOut();
+                return c >= 0 && Trace(t, tx, tz, pass, false, Px(c), Pz(c), -1, SnapM, cx, cz, out _) != Stuck;
+            }
+
             int Anchor(bool water)
             {
                 int best = -1;
@@ -1148,6 +1157,7 @@ namespace Stabby.World
                     if (c < 0) Fallbacks.Add(Fallbacks.StreetArrivals);
                     Lay(c);
                 }
+                if (count > 0 && starts.Count == 0) Lay(WayOut());
                 arrived = starts.Count;
                 if (!Waterfront(front)) Lay(Anchor(true));
                 Lay(Anchor(false));
@@ -1362,7 +1372,7 @@ namespace Stabby.World
                     Accept();
                 }
                 float cell = CellM * CellM;
-                return new TownSiteGround { ReachedM2 = reached, FlatM2 = flat, LandM2 = landCells * cell, PlotM2 = plotCells * cell, EasyM2 = easyCells * cell };
+                return new TownSiteGround { Open = live && Leaves(), ReachedM2 = reached, FlatM2 = flat, LandM2 = landCells * cell, PlotM2 = plotCells * cell, EasyM2 = easyCells * cell };
             }
 
             float Late(int c)

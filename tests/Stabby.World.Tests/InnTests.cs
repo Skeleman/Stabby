@@ -221,15 +221,13 @@ public class InnTests
     {
         var (w, detail, _, field) = Mini.Main.At(1);
         int d = Objects.Objects.FindIndex(o => o.Id == "inn"), seen = 0;
-        var seat = ObjectField.Seats(Objects.Objects[d]);
         int across = field.ChunksAcross;
         for (int c = 0; c < across * across; c++)
             foreach (var o in field.Sites(c % across, c / across))
             {
                 if (o.Def != d) continue;
                 seen++;
-                ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
-                Assert.True(hi - lo <= Structures.SeatM && o.Y <= lo, $"{o.X:F0},{o.Z:F0}: seats {lo:F2}..{hi:F2}, y {o.Y:F2}");
+                Assert.Null(WorldChecks.SeatFault(w, detail, field, o));
             }
         Assert.True(seen > 0, "no inn placed");
     }

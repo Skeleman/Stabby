@@ -247,10 +247,10 @@ namespace Stabby.World
                             if (close) continue;
                             palms.Add(px); palms.Add(pz);
                         }
-                        if (RoadBarred(d, false) && OnRoad(px, pz, footprint[d] * (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow))) continue;
+                        float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow, foot = footprint[d] * size;
+                        if (RoadBarred(d, false) && (OnRoad(px, pz, foot) || InTownGround(px, pz, foot, false, canopy[d]))) continue;
                         if (px >= x0 && pz >= z0 && px < x0 + sx && pz < z0 + sz)
                         {
-                            float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;
                             var o = new ObjectInstance { Def = d, Variant = variant, X = px, Y = y - pl.Sink * size, Z = pz, Size = size };
                             Yaw(qa, qb, false, ref o);
                             o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);

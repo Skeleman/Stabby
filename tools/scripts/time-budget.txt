@@ -91,7 +91,6 @@ test WorldTests.DryHillsGrowRimLipsOverhangsAndCaves 15 checks the rim lips, ove
 test WaterQueryTests.SamplesEachLiquidKind 6 samples each liquid kind on small authored worlds
 test WaterQueryTests.CpuSwellMatchesShaderSwell 4 compiles the shader swell with Roslyn and compares 6000 samples
 test WaterQueryTests.SeaMouthsMarkThePlumeAndHideTheSeaUnderTheRibbon 3 builds the plume texture from the sea mouths of the authored cliff isle
-test TownTests.HillsideLanesWindAcrossTheSlope 10 builds up to 32 hillside hamlet boxes and checks their lane grades
 test TownTests.SlopingTownsLevelTheirFieldsAndGardens 45 builds the hillside hamlet boxes and checks their fields, gardens and crops
 test HouseholdTests.TownHouseholdsAreConsistentAndCarryNamesAndJobs 10 builds the households of a small authored world and decodes town chunks once for the consistency and name checks
 test ShedTests.ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking 8 sheds the default world once and checks its objects, ground and packing refusal
