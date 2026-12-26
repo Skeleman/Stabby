@@ -167,6 +167,7 @@ namespace Stabby.World
             }
             Edge(l, key, f.Child(0, 0, 0, -1), c, top, KitFrameM);
             Dressed(l, key, f, -h, h, PortalHeightM, top, -e, cut - 0.4f);
+            Backing(l, key, f, h, PortalHeightM, top, -e - BackM, cut - 0.4f - BackM);
             for (int sg = -1; sg <= 1; sg += 2)
             {
                 float z = cut;
