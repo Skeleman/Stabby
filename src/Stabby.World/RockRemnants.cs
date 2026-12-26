@@ -105,6 +105,15 @@ namespace Stabby.World
             return hi - lo <= steep * 2f * reach;
         }
 
+        static bool DryUnder(GeneratedWorld w, in FeatureEdit e)
+        {
+            float cm = w.Config.CellMeters;
+            for (int y = (int)Math.Round(e.MinZ / cm); y <= (int)Math.Round(e.MaxZ / cm); y++)
+                for (int x = (int)Math.Round(e.MinX / cm); x <= (int)Math.Round(e.MaxX / cm); x++)
+                    if (!Features.Dry(w, y * w.Config.Size + x)) return false;
+            return true;
+        }
+
         static List<Spot> Spots(GeneratedWorld w, int tx, int ty, ulong stream)
         {
             int n = w.Config.Size, t = Features.TileCells(w.Config.CellMeters), pad = Landforms.Pad(w, 0f);
@@ -167,7 +176,7 @@ namespace Stabby.World
                 else m = Pillar(w, detail, mass, sets, p, top, Math.Min(rad, SlimMaxR), at, ref r, made);
                 if (made.Count == 0 || output.Count + made.Count > Landforms.TileBudget) continue;
                 bool clear = true;
-                foreach (var e in made) clear &= Features.Inside(e, cm) && !Features.Overlaps(e, list, from);
+                foreach (var e in made) clear &= Features.Inside(e, cm) && DryUnder(w, e) && !Features.Overlaps(e, list, from);
                 foreach (var o in kept)
                 {
                     float dx = o.X - m.X, dz = o.Z - m.Z, gap = o.Reach + m.Reach + SlotM;

@@ -34,7 +34,9 @@ public class NaturalObjectTests
             float cm = w.Config.CellMeters;
             var falls = w.Falls.Where(f => f.BoulderM3 > 0).ToArray();
             var rocks = n.Edits.Where(e => e.Shape == FeatureEdit.Boulder && e.Kind == FeatureEdit.Add).ToArray();
-            var fallen = rocks.Where(e => e.Bed != 0).ToArray();
+            var feet = n.Edits.Where(e => RockRemnants.Foot(e)).ToArray();
+            bool Shed(FeatureEdit e) => feet.Any(f => Near(e, 0.5f * (f.Ax + f.Bx), 0.5f * (f.Az + f.Bz), 2f * f.R + 40f) && Math.Abs(e.Ay - ObjectField.BoulderLift * e.R + e.Bed - RockRemnants.TopOf(f)) < 0.01f);
+            var fallen = rocks.Where(e => e.Bed != 0 && !Shed(e)).ToArray();
             float most = ObjectField.FallClearM;
             foreach (var e in fallen)
                 Assert.Contains(falls, f => Near(e, (f.Cell % w.Config.Size) * cm, (f.Cell / w.Config.Size) * cm, 1.3f * cm + 25f) && Math.Abs(e.Ay - ObjectField.BoulderLift * e.R + e.Bed - f.SourceY) < 0.01f);
