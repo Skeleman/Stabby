@@ -252,7 +252,7 @@ namespace Stabby.World
         [ThreadStatic] static List<StructurePiece> buildUsed;
         [ThreadStatic] static List<int> buildStarts;
 
-        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0, int lining = 0, bool shade = true)
+        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0, int lining = 0, bool shade = true, ObjectMesh[] parts = null)
         {
             int tier = Math.Max(0, Math.Min(Tiers - 1, lod));
             if (lining == LiningRoom && (tier > 0 || Template(shape, key) == null)) return new ObjectMesh { Positions = Array.Empty<float>(), Normals = Array.Empty<float>(), Indices = Array.Empty<int>(), Tones = Array.Empty<float>() };
@@ -342,6 +342,14 @@ namespace Stabby.World
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
             if (shade) Occlude(mesh, used, starts);
+            if (parts != null)
+            {
+                int whole = 0;
+                for (int at = 0; at < bare; at++) if (all[at].Lo == 0) whole++;
+                int end = Array.FindIndex(mesh.Indices, i => i >= starts[whole]);
+                var body = parts[0] = end < 0 ? mesh : new ObjectMesh { Positions = mesh.Positions, Normals = mesh.Normals, Tones = mesh.Tones, Indices = mesh.Indices.AsSpan(0, end).ToArray() };
+                if (frame != null) parts[1] = Split(body, layout, frame, walls, starts, bare, trims, casings, hidden, false);
+            }
             return frame == null ? mesh : Split(mesh, layout, frame, walls, starts, bare, trims, casings, hidden, lining == LiningRoom);
         }
 
