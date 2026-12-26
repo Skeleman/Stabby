@@ -374,11 +374,11 @@ namespace Stabby.World
             return false;
         }
 
-        public bool LevelPlot(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads)
+        public bool LevelPlot(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads, PlotHost lanes = null)
         {
             foreach (var (x, z) in PadRim(plot))
             {
-                float d = RoadSide(x, z, out _, out _);
+                float d = lanes == null ? RoadSide(x, z, out _, out _) : lanes.LaneGap(x, z, out _, out _);
                 if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
             }
             if (plot.T < PadWallM) return false;

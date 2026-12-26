@@ -28,7 +28,7 @@ namespace Stabby.World
             var t = lib.Towns[plan.Town];
             ulong root = Rng.Mix(Rng.Stream(w.Config.Seed, "town-grounds").NextU64() ^ ((ulong)(plan.Landmark + 1) * 0x9E3779B97F4A7C15UL));
             int fence = townFence[plan.Town] >= 0 ? townFence[plan.Town] : townWall[plan.Town];
-            var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
+            var others = NearEdits(p);
             var pads = new List<FeatureEdit>(plots.Pads);
             var laid = new List<FeatureEdit>(plan.Plots);
             plan.Terraces.AddRange(plan.Plots);
@@ -114,7 +114,7 @@ namespace Stabby.World
                     int had = plan.Members.Count;
                     if (!LevelField(plan, d, size, q.X + q.Nx * v, q.Z + q.Nz * v, q.Ux, q.Uz, q.Nx, q.Nz, len, cols, rows, streets)) continue;
                     var plot = plan.Terraces[plan.Terraces.Count - 1];
-                    if (plan.Terraces.FindIndex(e => e.T > PadWallM && RectGap(plot, e, e.T) < e.T) == plan.Terraces.Count - 1 && LevelPlot(plot, Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM) + PadRoadM, TownStyle(plan), others, pads)) return true;
+                    if (plan.Terraces.FindIndex(e => e.T > PadWallM && RectGap(plot, e, e.T) < e.T) == plan.Terraces.Count - 1 && LevelPlot(plot, Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM) + PadRoadM, TownStyle(plan), others, pads, streets)) return true;
                     plan.Members.RemoveRange(had, plan.Members.Count - had);
                     plan.Terraces.RemoveAt(plan.Terraces.Count - 1);
                     plan.Fields.RemoveAt(plan.Fields.Count - 1);

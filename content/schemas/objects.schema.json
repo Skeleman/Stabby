@@ -228,7 +228,7 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["id", "biomes", "seekM", "reliefM", "waterM", "streets", "plots", "districts"],
+        "required": ["id", "biomes", "seekM", "reliefM", "waterM", "size", "streets", "plots", "districts"],
         "additionalProperties": false,
         "properties": {
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
@@ -239,6 +239,15 @@
           "tier": { "enum": ["hamlet", "village", "town", "city"] },
           "quality": { "type": "integer", "minimum": 0 },
           "share": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+          "size": {
+            "type": "object",
+            "required": ["buildings", "rings"],
+            "additionalProperties": false,
+            "properties": {
+              "buildings": { "type": "integer", "minimum": 1 },
+              "rings": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 } }
+            }
+          },
           "streets": {
             "type": "object",
             "required": ["laneM", "widthM"],

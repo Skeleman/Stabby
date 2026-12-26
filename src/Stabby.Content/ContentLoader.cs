@@ -692,6 +692,12 @@ namespace Stabby.Content
                     Id = t.String("id", ""), Biomes = t.Strings("biomes", new List<string>()), SeekM = t.Float("seekM", 0), ReliefM = t.Float("reliefM", 0), WaterM = t.Float("waterM", 0),
                     Tier = Array.IndexOf(TownDef.TierNames, t.String("tier", "village")), Quality = t.Int("quality", 0), Share = t.Float("share", 1),
                 };
+                var size = t.Object("size");
+                if (size != null)
+                {
+                    town.Buildings = size.Int("buildings", 0); town.Rings = size.Floats("rings", Array.Empty<float>());
+                    size.End();
+                }
                 var streets = t.Object("streets");
                 if (streets == null) errors.Add("town " + town.Id + ": needs streets");
                 else

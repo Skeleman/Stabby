@@ -43,12 +43,28 @@ namespace Stabby.World
                 Plans = Array.Empty<TownPlan>(), Towns = c.Towns, HotX = c.HotX, HotZ = c.HotZ, HotR = c.HotR,
             });
 
+        FeatureEdit[] NearEdits(TownStreetPlan p)
+        {
+            float x = p.OriginX, z = p.OriginZ, side = p.Side * p.CellM;
+            return Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail && e.MinX < x + side && e.MaxX > x && e.MinZ < z + side && e.MaxZ > z);
+        }
+
+        public TownPlotPlan LayStreets(int town, int landmark, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, out TownStreetPlan p, out TownPlan plan)
+        {
+            var t = lib.Towns[town];
+            p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t), front: t.Waterfront);
+            plan = StreetTown(p, detail, lib, town, landmark);
+            var plots = TownPlots.Cut(p, TownPlots.Key(w, key), StreetKit(p, t, landmark), rings, buildings);
+            SeatPlots(p, plots, t);
+            Settle(p, plan, plots);
+            return plots;
+        }
+
         public void SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t)
         {
             var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p), out _));
-            var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
+            var others = NearEdits(p);
             var all = new List<FeatureEdit>();
-            Roads();
             Keeps();
             float clear = Math.Max(RoadHalfM, 0.5f * t.LaneWidthM) + PadRoadM;
             int style = StyleAt(p.X, p.Z);
@@ -118,7 +134,7 @@ namespace Stabby.World
                         int at = Array.FindIndex(stand, e => !e.Tread && e.Under(x, z) && e.PadGap(x, z, out _) <= 0f);
                         q.Pad = -1;
                         if (at < 0) continue;
-                        if (LevelPlot(stand[at], clear, style, others, pads)) q.Pad = pads.Count - 2;
+                        if (LevelPlot(stand[at], clear, style, others, pads, host)) q.Pad = pads.Count - 2;
                         else failed.Add(i);
                     }
                     int twin = failed.Count == 0 ? TownPlots.Twins(plots.Plots, seated.ConvertAll(Homes).SelectMany(i => i).ToArray()) : -1;

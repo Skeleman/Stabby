@@ -25,6 +25,7 @@
   "towns": [
     {
       "id": "hamlet", "tier": "hamlet", "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "size": { "buildings": 4, "rings": [] },
       "streets": { "laneM": 24, "widthM": 4, "layouts": ["bend"] },
       "plots": {
         "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,
@@ -41,6 +42,7 @@
     },
     {
       "id": "village", "tier": "village", "quality": 1, "share": 0.3, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "size": { "buildings": 16, "rings": [] },
       "streets": { "laneM": 40, "widthM": 5, "light": "post-lantern", "lightM": 18 },
       "plots": {
         "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,
@@ -56,6 +58,7 @@
     },
     {
       "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 30, "waterM": 400,
+      "size": { "buildings": 50, "rings": [60] },
       "streets": { "laneM": 55, "widthM": 6, "sideLanes": 2, "light": "post-lantern", "lightM": 14 },
       "plots": {
         "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,
@@ -73,6 +76,7 @@
     },
     {
       "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "reliefM": 36, "waterM": 400,
+      "size": { "buildings": 300, "rings": [85, 170] },
       "streets": { "laneM": 72, "widthM": 6, "sideLanes": 4, "light": "post-lantern", "lightM": 12 },
       "plots": {
         "setbackM": 1.5, "yardM": 8, "gapM": 1, "slotM": 2, "jitterM": 0.8,

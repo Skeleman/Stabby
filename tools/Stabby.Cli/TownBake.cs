@@ -24,42 +24,17 @@ static class TownBake
         return (int)(mid + ViewZ * away) * c.Size + (int)(mid + ViewX * away);
     }
 
-    public static TownPlan[] Today(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage stage, int tier)
-    {
-        var all = w.Objects.Towns.ToList();
-        int town = all.FindIndex(t => t.Tier == tier);
-        TownPlan[] plans;
-        try
-        {
-            w.Objects.Towns.RemoveAll(t => t != all[town]);
-            plans = ObjectField.ManMade(w, detail, stage).TownPlans();
-        }
-        finally
-        {
-            w.Objects.Towns.Clear();
-            w.Objects.Towns.AddRange(all);
-        }
-        if (plans.Length == 0) return ObjectField.ManMade(w, detail, stage).TownPlans();
-        foreach (var p in plans) p.Town = town;
-        return plans;
-    }
-
     public static TownPlan[] Streets(GeneratedWorld w, TerrainDetail detail, Features.NaturalStage stage, int tier, Action<string> say, TownWater water = TownWater.Corner)
     {
         var row = TownGround.Tiers[tier];
         int town = w.Objects.Towns.FindIndex(t => t.Tier == tier);
-        var t = w.Objects.Towns[town];
         float mid = w.Config.Size * w.Config.CellMeters * 0.5f;
         ulong key = TownStreets.Key(w, 0);
         stage.Towns = [];
         var wild = ObjectField.ManMade(w, detail, stage);
-        var p = TownStreets.Plan(w, detail, wild.Rivers, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), keeps: wild.StreetKeeps(t), front: t.Waterfront);
-        var plan = ObjectField.StreetTown(p, detail, w.Objects, town, 0);
+        var plots = wild.LayStreets(town, 0, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), out var p, out var plan);
         stage.Towns = [plan];
         var field = ObjectField.ManMade(w, detail, stage);
-        var plots = TownPlots.Cut(p, TownPlots.Key(w, key), field.StreetKit(p, t), row.Rings, row.Buildings);
-        field.SeatPlots(p, plots, t);
-        field.Settle(p, plan, plots);
         say($"new layout: {plots.Buildings.Count} of {row.Buildings} buildings, {plots.Padded} pads, {plots.Levelled} levelled, {plots.Walled} walled, {p.Streets} streets");
         say(Ramps(field, plan));
         var lots = plan.Grounds.GroupBy(g => g.Kind).ToDictionary(g => g.Key, g => g.Count());

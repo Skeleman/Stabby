@@ -302,7 +302,8 @@ namespace Stabby.World
         public List<TownSite> Sites = new List<TownSite>();
         public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };
         public static readonly string[] LayoutNames = { "straight", "bend", "tee", "fork", "cross" };
-        public int Tier, Quality, SideLanes, FieldsMin, FieldsMax;
+        public int Tier, Quality, SideLanes, FieldsMin, FieldsMax, Buildings;
+        public float[] Rings = Array.Empty<float>();
         public float Share = 1, SquareM, GateM, LaneLightM;
         public string Wall = "", LaneLight = "", Fence = "";
         public List<int> Layouts = new List<int>();
@@ -706,6 +707,9 @@ namespace Stabby.World
                     }
                 if (centres > 1) errors.Add("town " + t.Id + ": at most one centre site");
                 if (t.Tier < 0) errors.Add("town " + t.Id + ": unknown tier");
+                bool rising = true;
+                for (int k = 0; k < t.Rings.Length; k++) rising &= t.Rings[k] > (k == 0 ? 0f : t.Rings[k - 1]);
+                if (!(t.Buildings > 0) || !rising || t.Fronts.Count != t.Rings.Length + 1) errors.Add("town " + t.Id + ": needs buildings above 0, rings in rising order and one front more than rings");
                 if (!(t.Quality >= 0 && t.Share > 0 && t.Share <= 1 && t.SideLanes >= 0 && t.SquareM >= 0 && t.SquareM < t.PlazaM && t.FieldsMin >= 0 && t.FieldsMax >= t.FieldsMin)) errors.Add("town " + t.Id + ": tier settings out of range");
                 foreach (var l in t.Layouts) if (l < 0) errors.Add("town " + t.Id + ": unknown layout");
                 if (!string.IsNullOrEmpty(t.Wall) || t.GateM > 0)

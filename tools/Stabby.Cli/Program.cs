@@ -281,9 +281,8 @@ Checked Bake()
     if (authored != null) played.Sketch = authored;
     clock?.Stage("mound write, decode, ready to place");
     float cm = played.Config.CellMeters, spawnX = mound >= 0 ? mound % played.Config.Size * cm : float.NaN, spawnZ = mound >= 0 ? mound / played.Config.Size * cm : float.NaN;
-    bool streets = Opt("streets", "0") != "0";
     var ground = GroundBake.Run(played, GroundBake.KeyOf(files, density), true, out var detail, out _, out var baked, spawnX: spawnX, spawnZ: spawnZ,
-        towns: town < 0 ? null : (d, s) => streets ? TownBake.Streets(played, d, s, town, Console.WriteLine, TownBake.Water(Opt("water", "corner"))) : TownBake.Today(played, d, s, town));
+        towns: town < 0 ? null : (d, s) => TownBake.Streets(played, d, s, town, Console.WriteLine, TownBake.Water(Opt("water", "corner"))));
     if (town >= 0) TownBake.Report(played, detail, baked, Console.WriteLine);
     clock?.Stage("ground bake");
     long groundMs = sw.ElapsedMilliseconds + decodeMs;
