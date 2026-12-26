@@ -13,11 +13,7 @@ namespace Stabby.World
 
         public abstract float InsideGap(float x, float z);
         public bool Inside(float x, float z, float r) => InsideGap(x, z) >= r;
-        public abstract bool AtNode(float x, float z);
-        public abstract float SquareGap(float x, float z);
         public abstract float GateGap(float x, float z);
         public abstract float LaneGap(float x, float z, out float qx, out float qz);
-        internal abstract float GapM(ObjectLibrary lib);
-        internal virtual bool Boxed => false;
     }
 }

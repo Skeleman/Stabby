@@ -1133,11 +1133,17 @@ namespace Stabby.World
 
         public float FootReach => Math.Max(Math.Max(MaxX - Ax, Ax - MinX), Math.Max(MaxZ - Az, Az - MinZ)) + (Crusts ? CrustExtent : 0f);
 
-        public float FootGap(float x, float z)
+        public void FootBox(out float x0, out float z0, out float x1, out float z1)
         {
             float ext = Crusts ? CrustExtent : 0f;
-            float cx = Math.Max(Math.Min(MinX, Ax - ext), Math.Min(x, Math.Max(MaxX, Ax + ext)));
-            float cz = Math.Max(Math.Min(MinZ, Az - ext), Math.Min(z, Math.Max(MaxZ, Az + ext)));
+            x0 = Math.Min(MinX, Ax - ext); z0 = Math.Min(MinZ, Az - ext);
+            x1 = Math.Max(MaxX, Ax + ext); z1 = Math.Max(MaxZ, Az + ext);
+        }
+
+        public float FootGap(float x, float z)
+        {
+            FootBox(out float x0, out float z0, out float x1, out float z1);
+            float cx = Math.Max(x0, Math.Min(x, x1)), cz = Math.Max(z0, Math.Min(z, z1));
             return (float)Math.Sqrt((cx - x) * (cx - x) + (cz - z) * (cz - z));
         }
 

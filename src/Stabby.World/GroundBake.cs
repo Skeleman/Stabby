@@ -27,7 +27,7 @@ namespace Stabby.World
 
     public sealed class GroundBake
     {
-        public const int Format = 49, Sections = 10, Stored = 3;
+        public const int Format = 51, Sections = 10, Stored = 3;
 
         public ulong Key;
         public DetailArrays Detail;
@@ -260,10 +260,10 @@ namespace Stabby.World
             o.Int(f.Plans.Length);
             foreach (var p in f.Plans)
             {
-                o.Int(p.Town); o.Int(p.Landmark); o.Int(p.Layout);
-                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.PlazaM); o.Float(p.LaneM); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.SquareM); o.Float(p.WallM); o.Float(p.GateM); o.Byte((byte)p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
-                o.Raw(p.Lanes); o.Raw(p.Nodes); o.Raw(p.Edge); o.Int(p.Stops); o.Int(p.CraftFrom); o.Int(p.CraftArc); o.Int(p.HarbourFrom); o.Int(p.HarbourArc); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
-                Write(o, p.Plots); o.Raw(p.MemberDistricts); o.Raw(p.PlotDistricts); o.Int(p.People); o.Int(p.Rank); o.Raw(p.Mix);
+                o.Int(p.Town); o.Int(p.Landmark);
+                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.WallM); o.Float(p.GateM); o.Byte((byte)p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
+                o.Raw(p.Lanes); o.Raw(Array.ConvertAll(p.LaneClass, c => (byte)c)); o.Raw(p.Arrivals); o.Raw(p.Edge); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
+                Write(o, p.Plots); o.Raw(p.MemberDistricts); o.Raw(p.MemberPlots); o.Raw(p.PlotDistricts); o.Raw(p.PlotOrdinals); o.Raw(p.QuarterRoles); o.Int(p.People); o.Int(p.Rank); o.Raw(p.Mix);
             }
             o.Int(f.Towns.Length);
             foreach (var t in f.Towns) { o.Str(t.Kind); o.Float(t.X); o.Float(t.Y); }
@@ -321,24 +321,24 @@ namespace Stabby.World
             {
                 var p = new TownPlan
                 {
-                    Town = i.Int(), Landmark = i.Int(), Layout = i.Int(),
-                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), PlazaM = i.Float(), LaneM = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), SquareM = i.Float(), WallM = i.Float(), GateM = i.Float(), Resource = i.Byte(), MineX = i.Float(), MineZ = i.Float(),
+                    Town = i.Int(), Landmark = i.Int(),
+                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), WallM = i.Float(), GateM = i.Float(), Resource = i.Byte(), MineX = i.Float(), MineZ = i.Float(),
                 };
                 p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
-                p.Nodes = i.Raw<float>() ?? Array.Empty<float>();
+                p.LaneClass = Array.ConvertAll(i.Raw<byte>() ?? Array.Empty<byte>(), c => (StreetClass)c);
+                if (4 * p.LaneClass.Length != p.Lanes.Length) throw new FormatException("ground bake town plan has no street classes");
+                p.Arrivals = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no arrivals");
                 p.Edge = i.Raw<float>();
-                p.Stops = i.Int();
-                p.CraftFrom = i.Int();
-                p.CraftArc = i.Int();
-                p.HarbourFrom = i.Int();
-                p.HarbourArc = i.Int();
                 if (p.Edge == null || p.Edge.Length != TownPlan.Rays) throw new FormatException("ground bake town plan has no outline");
                 p.Members.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no members"));
                 p.Works.AddRange(i.Raw<ObjectInstance>() ?? throw new FormatException("ground bake town plan has no works"));
                 p.Plots = ReadEdits(i);
                 p.MemberDistricts = i.Raw<int>();
+                p.MemberPlots = i.Raw<int>();
                 p.PlotDistricts = i.Raw<int>();
-                if (p.MemberDistricts == null || p.PlotDistricts == null) throw new FormatException("ground bake town plan has no districts");
+                p.PlotOrdinals = i.Raw<int>();
+                p.QuarterRoles = i.Raw<int>() ?? Array.Empty<int>();
+                if (p.MemberDistricts == null || p.MemberPlots == null || p.PlotDistricts == null || p.PlotOrdinals == null) throw new FormatException("ground bake town plan has no districts");
                 p.People = i.Int();
                 p.Rank = i.Int();
                 p.Mix = i.Raw<float>() ?? Array.Empty<float>();

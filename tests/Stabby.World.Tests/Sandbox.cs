@@ -104,8 +104,6 @@ sealed class Sandbox
     {
         const float midX = 180f, midZ = 135f, top = 20f, across = 0.12f, along = 0.3f, crest = 11.25f, foot = 45f, dam = 3f, half = 0.5f * CellMeters;
         var objects = ContentLoader.LoadObjects(ContentLoader.FindContentRoot(AppContext.BaseDirectory), TestWorlds.Biomes.Select(b => b.Id).ToList());
-        var hamlet = objects.Towns.Single(t => t.Id == "hamlet");
-        (hamlet.LaneM, hamlet.Layouts) = (40f, [Array.IndexOf(TownDef.LayoutNames, "straight")]);
         var box = Ground((x, z) => BaseM + (x + z < foot ? dam : Math.Max(0f, top + across * (x - half - midX) - along * Math.Clamp(Math.Abs(z - half - midZ) - crest, 0f, foot - crest))),
             "temperate-forest", spanM: SpanM, seed: seed, objects: objects);
         box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = midX / CellMeters, Y = midZ / CellMeters });
@@ -123,6 +121,14 @@ sealed class Sandbox
             return BaseM + rise * (1f - Grid.Smoothstep(top, foot, MathF.Abs(x - mid))) - depth * MathF.Max(0f, 1f - d);
         }, "temperate-forest", (x, z) => z < Math.Max(CellMeters, cellMeters) && MathF.Min(x, RidgeSpanM - x) < Math.Max(CellMeters, cellMeters), spanM: RidgeSpanM, cellMeters: cellMeters, seed: seed, caves: caves);
         foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / cellMeters, Y = mid / cellMeters });
+        return box;
+    }
+
+    public static Sandbox Crossing(ulong seed = 1)
+    {
+        const float mid = RidgeSpanM * 0.5f, fall = 0.02f, bank = 0.04f, side = 450f, rain = 1.2e4f;
+        var box = Ground((x, z) => BaseM * 0.25f + z * fall + MathF.Abs(x - mid) * bank, "temperate-forest", (_, z) => z < CellMeters, rain, RidgeSpanM, seed: seed);
+        foreach (float x in new[] { side, RidgeSpanM - side }) box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = x / CellMeters, Y = mid / CellMeters });
         return box;
     }
 

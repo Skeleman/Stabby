@@ -15,6 +15,7 @@ namespace Stabby.World
     public struct TownSiteGround
     {
         public float ReachedM2, FlatM2, LandM2, PlotM2, EasyM2;
+        public bool Open;
     }
 
     public sealed class StreetGround
@@ -140,7 +141,7 @@ namespace Stabby.World
 
     public static partial class TownStreets
     {
-        public const float CellM = 4f, FineM = 2f, LotM2 = 600f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
+        public const float CellM = 4f, FineM = 2f, LotM2 = 600f, StreetLotM2 = 400f, CoreM2 = 800f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
         public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f, SlantGrade = 0.9f * ObjectField.RoadGrade, EaseGrade = 0.98f * ObjectField.RoadGrade, SlantCos = 0.996194698f, SlantSin = 0.0871557427f, TackM = 60f;
         public const int MaxSide = 320, SlantTurns = 17, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
@@ -152,7 +153,8 @@ namespace Stabby.World
 
         public static float LevelShare(float g2) => 1f - FeatureEdit.PadFaceGrade * (float)Math.Sqrt(g2);
 
-        public static float BandM(int buildings) => (Math.Min(WantedSide(buildings), MaxSide) / 2 - 3f) * CellM;
+        public static float HalfM(int buildings) => Math.Min(WantedSide(buildings), MaxSide) / 2 * CellM;
+        public static float BandM(int buildings) => HalfM(buildings) - 3f * CellM;
 
         public static float GradeCap(StreetClass c) =>
             c == StreetClass.Bridge ? float.PositiveInfinity : c == StreetClass.Stair ? ObjectField.LaneStairGrade : MayStep(c) ? ObjectField.TrailGrade : ObjectField.RoadGrade;
@@ -185,10 +187,10 @@ namespace Stabby.World
             }
         }
 
-        public static TownSiteGround Reach(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] arrivals, float capM = ObjectField.PadCapM)
+        public static TownSiteGround Reach(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] arrivals, float capM = ObjectField.PadCapM, float[] keeps = null)
         {
             var site = new Site(w, detail, rivers, key, x, z, buildings, capM);
-            site.Raster();
+            site.Raster(keeps);
             site.Mains(arrivals);
             return site.Measure();
         }
@@ -249,9 +251,9 @@ namespace Stabby.World
             for (int c = 0; c < p.RasterCells; c++)
                 if (p.Block[c] >= 0 && p.Quarter[c] >= 0) index.Near(c, p.Quarter[c], p.DepthCap(c) + TownStreetChecks.DepthSlackM, DepthLoM, served);
             Graph(p, served);
-            int nodes = p.Nodes.Length / 2, count = p.Edges.Length, kept = 0;
+            int nodes = p.Nodes.Length / 2, count = p.Edges.Length;
             var keep = new bool[count];
-            int[] shared = new int[nodes], up = new int[nodes], deg = new int[nodes];
+            int[] shared = new int[nodes], up = new int[nodes];
             for (int i = 0; i < nodes; i++) shared[i] = i;
             for (int k = 0; k < count; k++)
             {
@@ -261,11 +263,10 @@ namespace Stabby.World
                 shared[TownStreetChecks.Root(shared, e.A)] = TownStreetChecks.Root(shared, e.B);
             }
             var spare = new List<int>();
-            var added = new List<int>();
             for (int q = 0; q < p.Quarters; q++)
             {
                 Array.Copy(shared, up, nodes);
-                spare.Clear(); added.Clear();
+                spare.Clear();
                 for (int k = 0; k < count; k++)
                 {
                     var e = p.Edges[k];
@@ -275,53 +276,9 @@ namespace Stabby.World
                     up[TownStreetChecks.Root(up, e.A)] = TownStreetChecks.Root(up, e.B);
                 }
                 if (spare.Count == 0) continue;
-                spare.Sort((x, y) => p.Edges[x].Length != p.Edges[y].Length ? p.Edges[x].Length.CompareTo(p.Edges[y].Length) : x.CompareTo(y));
-                foreach (int k in spare)
-                {
-                    int ra = TownStreetChecks.Root(up, p.Edges[k].A), rb = TownStreetChecks.Root(up, p.Edges[k].B);
-                    if (ra == rb) continue;
-                    up[ra] = rb;
-                    keep[k] = true;
-                    added.Add(k);
-                }
-                Array.Clear(deg, 0, nodes);
-                for (int k = 0; k < count; k++)
-                    if (keep[k] && (p.Edges[k].Quarter < 0 || p.Edges[k].Quarter == q)) { deg[p.Edges[k].A]++; deg[p.Edges[k].B]++; }
-                for (bool again = true; again;)
-                {
-                    again = false;
-                    foreach (int k in added)
-                    {
-                        if (!keep[k] || (deg[p.Edges[k].A] > 1 && deg[p.Edges[k].B] > 1)) continue;
-                        keep[k] = false;
-                        deg[p.Edges[k].A]--; deg[p.Edges[k].B]--;
-                        again = true;
-                    }
-                }
+                Tie(p, spare, up, keep, k => p.Edges[k].Quarter < 0 || p.Edges[k].Quarter == q);
             }
-            for (int k = 0; k < count; k++)
-                if (keep[k]) kept++;
-            if (kept == count) return;
-            var pts = new List<float>();
-            var cls = new List<StreetClass>();
-            var own = new List<short>();
-            var from = new List<int>();
-            for (int k = 0, s = 0; k < count; k++)
-            {
-                var e = p.Edges[k];
-                while (e.First >= p.StreetStart[s + 1]) s++;
-                if (!keep[k]) continue;
-                bool joined = k > 0 && keep[k - 1] && p.Edges[k - 1].First >= p.StreetStart[s] && p.Edges[k - 1].First + p.Edges[k - 1].Count - 1 == e.First;
-                if (joined) cls[cls.Count - 1] = p.SegClass[e.First];
-                else { from.Add(pts.Count / 2); own.Add(p.StreetQuarter[s]); }
-                for (int i = joined ? e.First + 1 : e.First; i < e.First + e.Count; i++)
-                {
-                    pts.Add(p.Points[2 * i]); pts.Add(p.Points[2 * i + 1]);
-                    cls.Add(p.SegClass[i < e.First + e.Count - 1 ? i : i - 1]);
-                }
-            }
-            from.Add(pts.Count / 2);
-            p.Points = pts.ToArray(); p.SegClass = cls.ToArray(); p.StreetQuarter = own.ToArray(); p.StreetStart = from.ToArray();
+            Keep(p, keep);
         }
 
         static long Weld(float x, float z) => ((long)BitConverter.SingleToInt32Bits(x) << 32) | (uint)BitConverter.SingleToInt32Bits(z);
@@ -378,7 +335,7 @@ namespace Stabby.World
             readonly TerrainDetail detail;
             readonly RiverGrid rivers;
             readonly ulong streetKey, quarterKey;
-            readonly float cx, cz, ox, oz, wanted, nominal, capM, seatM;
+            readonly float cx, cz, ox, oz, wanted, nominal, capM, seatM, padM;
             readonly int side, n, fs;
             readonly int[] ring = new int[8];
             float[] fine;
@@ -407,10 +364,12 @@ namespace Stabby.World
                 if (w.Objects != null)
                     foreach (var o in w.Objects.Objects)
                         if (o.Parts.Count > 0 && o.Parts[0].Shape == ObjectPart.House) seatM = Math.Max(seatM, o.Placement.SizeMaxM);
+                foreach (float at in Structures.HouseSeat) padM = Math.Max(padM, Math.Abs(at) * seatM);
+                padM += ObjectField.PadApronM + ObjectField.PadBatterM;
                 streetKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-streets").NextU64() ^ key);
                 quarterKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-quarters").NextU64() ^ key);
                 cx = x; cz = z;
-                wanted = buildings * LotM2;
+                wanted = CoreM2 + buildings * StreetLotM2;
                 nominal = NominalM(buildings);
                 int want = WantedSide(buildings);
                 Fallbacks.Add(Fallbacks.StreetRaster, want > MaxSide);
@@ -573,6 +532,16 @@ namespace Stabby.World
                 return h < Math.Max(level, WaterQuery.LakeHeight(w, wx, wz));
             }
 
+            bool PadDry(float x, float z)
+            {
+                float cm = w.Config.CellMeters;
+                int size = w.Config.Size;
+                for (int b = Math.Max(0, (int)((z - padM) / cm) - 1); b <= Math.Min(size - 1, (int)((z + padM) / cm) + 1); b++)
+                    for (int a = Math.Max(0, (int)((x - padM) / cm) - 1); a <= Math.Min(size - 1, (int)((x + padM) / cm) + 1); a++)
+                        if (!Features.Dry(w, b * size + a)) return false;
+                return true;
+            }
+
             byte Stream(float x, float z)
             {
                 if (rivers == null) return TownStreetPlan.Land;
@@ -617,6 +586,7 @@ namespace Stabby.World
                     break;
                 }
                 uint grain = (uint)(streetKey >> 32);
+                var kept = Kept(keeps);
                 for (int j = 1; j < side - 1; j++)
                     for (int i = 1; i < side - 1; i++)
                     {
@@ -624,7 +594,7 @@ namespace Stabby.World
                         float x = Px(c), z = Pz(c), dx = x - cx, dz = z - cz, h = height[c];
                         if (dx * dx + dz * dz > rim * rim || float.IsNaN(h)) continue;
                         float east = height[c + 1], west = height[c - 1], south = height[c + side], north = height[c - side];
-                        if (float.IsNaN(east) || float.IsNaN(west) || float.IsNaN(south) || float.IsNaN(north) || Kept(keeps, x, z)) continue;
+                        if (float.IsNaN(east) || float.IsNaN(west) || float.IsNaN(south) || float.IsNaN(north) || kept[c]) continue;
                         float sx = (east - west) / (2f * CellM), sz = (south - north) / (2f * CellM), g2 = sx * sx + sz * sz;
                         byte water = Flooded(x, z, h) ? TownStreetPlan.Wet : Stream(x, z);
                         kind[c] = water != TownStreetPlan.Land ? water : g2 > ObjectField.LaneStairGrade * ObjectField.LaneStairGrade || Face(i, j) ? TownStreetPlan.Cliff : TownStreetPlan.Land;
@@ -633,6 +603,7 @@ namespace Stabby.World
                         if (!ford)
                         {
                             span[c] = Seat(x, z, sx, sz, g2);
+                            if (span[c] > Structures.SeatM && !PadDry(x, z)) span[c] = Inf;
                             plot[c] = span[c] <= easy ? TownStreetPlan.FlatPlot : span[c] <= most ? TownStreetPlan.WalledPlot : TownStreetPlan.NoPlot;
                             landCells++;
                             if (plot[c] != TownStreetPlan.NoPlot) plotCells++;
@@ -650,11 +621,22 @@ namespace Stabby.World
                     }
             }
 
-            static bool Kept(float[] keeps, float x, float z)
+            bool[] Kept(float[] keeps)
             {
-                for (int k = 0; keeps != null && k + 2 < keeps.Length; k += 3)
-                    if ((keeps[k] - x) * (keeps[k] - x) + (keeps[k + 1] - z) * (keeps[k + 1] - z) < keeps[k + 2] * keeps[k + 2]) return true;
-                return false;
+                var kept = new bool[n];
+                for (int k = 0; keeps != null && k + 4 < keeps.Length; k += 5)
+                {
+                    float r = keeps[k + 4];
+                    int i0 = Math.Max(0, (int)((keeps[k] - r - ox) / CellM)), i1 = Math.Min(side - 1, (int)((keeps[k + 2] + r - ox) / CellM));
+                    int j0 = Math.Max(0, (int)((keeps[k + 1] - r - oz) / CellM)), j1 = Math.Min(side - 1, (int)((keeps[k + 3] + r - oz) / CellM));
+                    for (int j = j0; j <= j1; j++)
+                        for (int i = i0; i <= i1; i++)
+                        {
+                            float x = Px(j * side + i), z = Pz(j * side + i), dx = x - Math.Max(keeps[k], Math.Min(x, keeps[k + 2])), dz = z - Math.Max(keeps[k + 1], Math.Min(z, keeps[k + 3]));
+                            if (dx * dx + dz * dz < r * r) kept[j * side + i] = true;
+                        }
+                }
+                return kept;
             }
 
             bool Face(int i, int j)
@@ -1058,6 +1040,14 @@ namespace Stabby.World
                 return best;
             }
 
+            int WayOut() => Arrival(cx, cz, 0f, 0f, (side / 2 - 3f) * CellM, -1f);
+
+            bool Leaves()
+            {
+                int c = WayOut();
+                return c >= 0 && Trace(t, tx, tz, pass, false, Px(c), Pz(c), -1, SnapM, cx, cz, out _) != Stuck;
+            }
+
             int Anchor(bool water)
             {
                 int best = -1;
@@ -1141,6 +1131,7 @@ namespace Stabby.World
                     if (c < 0) Fallbacks.Add(Fallbacks.StreetArrivals);
                     Lay(c);
                 }
+                if (count > 0 && starts.Count == 0) Lay(WayOut());
                 arrived = starts.Count;
                 if (!Waterfront(front)) Lay(Anchor(true));
                 Lay(Anchor(false));
@@ -1356,7 +1347,7 @@ namespace Stabby.World
                     Accept();
                 }
                 float cell = CellM * CellM;
-                return new TownSiteGround { ReachedM2 = reached, FlatM2 = flat, LandM2 = landCells * cell, PlotM2 = plotCells * cell, EasyM2 = easyCells * cell };
+                return new TownSiteGround { Open = live && Leaves(), ReachedM2 = reached, FlatM2 = flat, LandM2 = landCells * cell, PlotM2 = plotCells * cell, EasyM2 = easyCells * cell };
             }
 
             float Late(int c)

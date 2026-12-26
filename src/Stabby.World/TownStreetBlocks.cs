@@ -363,6 +363,10 @@ namespace Stabby.World
                 touched.Clear();
                 if (!Hill(p)) Beyond(q, p, px, pz, ax, az);
                 Smooth(leg, q, at);
+                Unloop(leg, ref at);
+                Stop(leg, at, 1, q);
+                int had = leg.Count, met = Stop(leg, at, -1, q);
+                if (met >= 0) { j1 = met; at -= (had - leg.Count) / 2; }
                 if (Steep(leg))
                 {
                     if (leg.Count == 2 * at + 2) return false;
@@ -413,9 +417,7 @@ namespace Stabby.World
                         path.Insert(0, vz); path.Insert(0, vx);
                         for (int k = path.Count - 4; k >= 0; k -= 2)
                         {
-                            int met = Met(path[k + 2], path[k + 3], path[k], path[k + 1], q);
-                            leg.Add(met < 0 ? path[k] : pts[2 * met]); leg.Add(met < 0 ? path[k + 1] : pts[2 * met + 1]);
-                            if (met >= 0) break;
+                            leg.Add(path[k]); leg.Add(path[k + 1]);
                         }
                     }
                 }
@@ -423,12 +425,57 @@ namespace Stabby.World
                 touched.Clear();
             }
 
-            int Met(float ax, float az, float bx, float bz, int q)
+            int Crossed(float ax, float az, float bx, float bz, int q)
             {
-                int v = Near(bx, bz, SnapM, q, false);
-                if (v < 0) return -1;
-                for (int a = Math.Max(0, v - 1); a <= v && a + 1 < pts.Count / 2; a++)
-                    if (starts.BinarySearch(a + 1) < 0 && ObjectField.LegsCross(ax, az, bx, bz, pts[2 * a], pts[2 * a + 1], pts[2 * a + 2], pts[2 * a + 3], out _, out _)) return v;
+                const float Reach = 2f * StepM * 1.25f;
+                float mx = 0.5f * (ax + bx), mz = 0.5f * (az + bz), r = 0.5f * (float)Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) + Reach, first = Inf;
+                int best = -1;
+                for (int j = Math.Max(0, (int)((mz - r - oz) / CellM)); j <= Math.Min(side - 1, (int)((mz + r - oz) / CellM)); j++)
+                    for (int i = Math.Max(0, (int)((mx - r - ox) / CellM)); i <= Math.Min(side - 1, (int)((mx + r - ox) / CellM)); i++)
+                        for (int v = head[j * side + i]; v >= 0; v = next[v])
+                        {
+                            if (v == 0 || starts.BinarySearch(v) >= 0 || (pown[v] != -1 && pown[v] != q)) continue;
+                            float x0 = pts[2 * v - 2], z0 = pts[2 * v - 1], x1 = pts[2 * v], z1 = pts[2 * v + 1];
+                            if ((ax == x0 && az == z0) || (ax == x1 && az == z1) || (bx == x0 && bz == z0) || (bx == x1 && bz == z1)) continue;
+                            if (!ObjectField.LegsCross(ax, az, bx, bz, x0, z0, x1, z1, out float x, out float z)) continue;
+                            float far = (x - ax) * (x - ax) + (z - az) * (z - az);
+                            if (!(far < first)) continue;
+                            first = far;
+                            best = (x - x0) * (x - x0) + (z - z0) * (z - z0) < (x - x1) * (x - x1) + (z - z1) * (z - z1) ? v - 1 : v;
+                        }
+                return best;
+            }
+
+            static void Unloop(List<float> p, ref int at)
+            {
+                for (int i = 0; i + 2 < p.Count / 2; i++)
+                    for (int j = p.Count / 2 - 1; j > i + 1; j--)
+                    {
+                        float x = p[2 * i], z = p[2 * i + 1];
+                        int from = i + 1, to = j;
+                        if (p[2 * j] == x && p[2 * j + 1] == z) { }
+                        else if (j + 1 < p.Count / 2 && ObjectField.LegsCross(x, z, p[2 * i + 2], p[2 * i + 3], p[2 * j], p[2 * j + 1], p[2 * j + 2], p[2 * j + 3], out x, out z))
+                        {
+                            p[2 * i + 2] = x; p[2 * i + 3] = z;
+                            from = i + 2;
+                        }
+                        else continue;
+                        p.RemoveRange(2 * from, 2 * (to - from + 1));
+                        if (at > to) at -= to - from + 1; else if (at >= from) at = from - 1;
+                        break;
+                    }
+            }
+
+            int Stop(List<float> p, int from, int way, int q)
+            {
+                for (int i = from; i + way >= 0 && i + way < p.Count / 2; i += way)
+                {
+                    int to = i + way, met = -1;
+                    for (int v; (v = Crossed(p[2 * i], p[2 * i + 1], p[2 * to], p[2 * to + 1], q)) >= 0 && v != met; met = v) { p[2 * to] = pts[2 * v]; p[2 * to + 1] = pts[2 * v + 1]; }
+                    if (met < 0) continue;
+                    if (way > 0) p.RemoveRange(2 * to + 2, p.Count - 2 * to - 2); else p.RemoveRange(0, 2 * to);
+                    return met;
+                }
                 return -1;
             }
 

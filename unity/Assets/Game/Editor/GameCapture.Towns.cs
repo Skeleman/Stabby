@@ -35,7 +35,7 @@ namespace Stabby.Game.Editor
             var u = new Vector3(town.Ux, 0, town.Uz).normalized;
             var side = new Vector3(-u.z, 0, u.x);
             var centre = new Vector3(town.X, ground.HeightAt(town.X, town.Z), town.Z);
-            var eye = centre - u * (town.LaneM + TownEyeBack) + side * 6f;
+            var eye = centre - u * (town.Radius + TownEyeBack) + side * 6f;
             eye.y = Mathf.Max(ground.HeightAt(eye.x, eye.z), centre.y) + TownEyeUp;
             cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(centre + Vector3.up * 2f - eye));
             for (var w = Settle(180); w.MoveNext();) yield return null;
@@ -56,7 +56,7 @@ namespace Stabby.Game.Editor
             var above = mid - new Vector3(laid.Ux, 0, laid.Uz).normalized * (laid.Radius * TownAboveBack) + Vector3.up * (laid.Radius * TownAboveUp);
             cam.transform.SetPositionAndRotation(above, Quaternion.LookRotation(mid - above));
             for (var w = Settle(180); w.MoveNext();) yield return null;
-            GameStatus.Lines["~" + name] = $"{name}: tier {laid.Tier} layout {laid.Layout} at {laid.X:F0},{laid.Z:F0}, {laid.Lanes.Length / 4} lanes, {laid.Members.Count} sites, radius {laid.Radius:F0}, wall {laid.WallM:F0}, square {laid.SquareM:F0}";
+            GameStatus.Lines["~" + name] = $"{name}: tier {laid.Tier} at {laid.X:F0},{laid.Z:F0}, {laid.Lanes.Length / 4} lanes, {laid.Members.Count} sites, radius {laid.Radius:F0}, wall {laid.WallM:F0}";
             Shot(cam, dir, name);
         }
     }

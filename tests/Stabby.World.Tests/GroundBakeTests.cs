@@ -204,7 +204,14 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         Assert.NotEmpty(fresh.BogPools());
         Assert.Equal(fresh.BogPools(), adopted.BogPools());
         Assert.Equal(fresh.TownPlans().Length, adopted.TownPlans().Length);
-        Assert.Equal(fresh.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)), adopted.TownPlans().Select(p => (p.CraftFrom, p.CraftArc, p.HarbourFrom, p.HarbourArc)));
+        Assert.Equal(fresh.TownPlans().Select(p => (p.X, p.Tier)), adopted.TownPlans().Select(p => (p.X, p.Tier)));
+        foreach (var (live, back) in fresh.TownPlans().Zip(adopted.TownPlans()))
+        {
+            Assert.Equal(live.QuarterRoles, back.QuarterRoles);
+            Assert.Equal(live.MemberPlots, back.MemberPlots);
+            Assert.Equal(live.PlotOrdinals, back.PlotOrdinals);
+            Assert.Equal(live.Arrivals, back.Arrivals);
+        }
     }
 
     [Fact]

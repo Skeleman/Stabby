@@ -55,7 +55,7 @@ A turning wheel and white water at a weir, roofs lined along both banks, one bri
 
 ## Exists today / to build
 
-- Exists: river proximity in `SiteQuality`; `Orient` already aligns the main lane to the nearest river; road bridges over wide rivers.
+- Exists: river proximity in `SiteQuality`; a waterside street follows the bank (`TownStreets.cs`); road bridges over wide rivers.
 - To build: river fall as a site score, mill and wheel objects (an animated part), the race, in-town bridges on narrower water.
 
 ## Open questions

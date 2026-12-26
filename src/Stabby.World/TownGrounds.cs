@@ -5,20 +5,19 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float YardStripM = 5f, YardJoinM = 3f, YardLapM = RoadSegment.GroundLapM, PathHalfM = 0.7f, BedGapM = 0.6f, TurfHalfM = 10f, SameWay = 0.98f;
-        const int BedColsMin = 2, BedCols = 3, BedRows = 2, TurfRows = 2;
+        const float YardStripM = 5f, YardJoinM = 3f, YardLapM = RoadSegment.GroundLapM, PathHalfM = 0.7f, BedGapM = 0.6f, SameWay = 0.98f;
+        const int BedColsMin = 2, BedCols = 3, BedRows = 2;
 
         public RoadSegment[] DrawnRoads()
         {
             var roads = Roads();
             List<RoadSegment> all = null;
-            for (int pass = 0; pass < 2; pass++)
-                foreach (var p in TownPlans())
-                {
-                    if (p.Grounds == null) continue;
-                    all ??= new List<RoadSegment>(roads);
-                    foreach (var s in p.Grounds) if (s.Kind == RoadSegment.Turf == (pass == 1)) all.Add(s);
-                }
+            foreach (var p in TownPlans())
+            {
+                if (p.Grounds == null) continue;
+                all ??= new List<RoadSegment>(roads);
+                all.AddRange(p.Grounds);
+            }
             return all == null ? roads : all.ToArray();
         }
 
@@ -28,7 +27,7 @@ namespace Stabby.World
             var t = lib.Towns[plan.Town];
             ulong root = Rng.Mix(Rng.Stream(w.Config.Seed, "town-grounds").NextU64() ^ ((ulong)(plan.Landmark + 1) * 0x9E3779B97F4A7C15UL));
             int fence = townFence[plan.Town] >= 0 ? townFence[plan.Town] : townWall[plan.Town];
-            var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
+            var others = NearEdits(p);
             var pads = new List<FeatureEdit>(plots.Pads);
             var laid = new List<FeatureEdit>(plan.Plots);
             plan.Terraces.AddRange(plan.Plots);
@@ -36,7 +35,7 @@ namespace Stabby.World
             {
                 var rows = new List<int>();
                 for (int i = block.First; i < block.First + block.Count; i++)
-                    if (plots.Plots[i].Reason != TownPlot.Water && plots.Plots[i].Reason != TownPlot.Slope) rows.Add(i);
+                    if (plots.Plots[i].Reason != TownPlot.Water && plots.Plots[i].Reason != TownPlot.Slope && plots.Plots[i].Edge >= 0) rows.Add(i);
                 rows.Sort((a, b) =>
                 {
                     var u = plots.Plots[a];
@@ -63,7 +62,6 @@ namespace Stabby.World
             }
             plan.Terraces.Clear();
             plan.Plots = laid.ToArray();
-            TurfStrips(p, list);
             plan.Grounds = list.ToArray();
         }
 
@@ -114,30 +112,12 @@ namespace Stabby.World
                     int had = plan.Members.Count;
                     if (!LevelField(plan, d, size, q.X + q.Nx * v, q.Z + q.Nz * v, q.Ux, q.Uz, q.Nx, q.Nz, len, cols, rows, streets)) continue;
                     var plot = plan.Terraces[plan.Terraces.Count - 1];
-                    if (plan.Terraces.FindIndex(e => e.T > PadWallM && RectGap(plot, e, e.T) < e.T) == plan.Terraces.Count - 1 && LevelPlot(plot, Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM) + PadRoadM, TownStyle(plan), others, pads)) return true;
+                    if (plan.Terraces.FindIndex(e => e.T > PadWallM && RectGap(plot, e, e.T) < e.T) == plan.Terraces.Count - 1 && LevelPlot(plot, Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM) + PadRoadM, TownStyle(plan), others, pads, streets)) return true;
                     plan.Members.RemoveRange(had, plan.Members.Count - had);
                     plan.Terraces.RemoveAt(plan.Terraces.Count - 1);
                     plan.Fields.RemoveAt(plan.Fields.Count - 1);
                 }
             return false;
-        }
-
-        static void TurfStrips(TownStreetPlan p, List<RoadSegment> list)
-        {
-            for (int row = 0; row + TurfRows <= p.Side; row += TurfRows)
-            {
-                float z = p.OriginZ + (row + 0.5f * TurfRows) * p.CellM;
-                for (int i = 0, from = -1; i <= p.Side; i++)
-                {
-                    int held = 0;
-                    for (int j = 0; j < TurfRows && i < p.Side; j++) if (p.Extent[(row + j) * p.Side + i]) held++;
-                    if (held >= TurfRows / 2 && from < 0) from = i;
-                    if (held >= TurfRows / 2 || from < 0) continue;
-                    float x0 = p.OriginX + from * p.CellM, x1 = p.OriginX + i * p.CellM, inset = Math.Min(0.5f * TurfHalfM, 0.5f * (x1 - x0));
-                    list.Add(new RoadSegment { X0 = x0 + inset, Z0 = z, X1 = x1 - inset, Z1 = z, HalfWidth = TurfHalfM, Kind = RoadSegment.Turf });
-                    from = -1;
-                }
-            }
         }
     }
 }

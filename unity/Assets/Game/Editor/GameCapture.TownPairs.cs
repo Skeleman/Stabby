@@ -54,7 +54,7 @@ namespace Stabby.Game.Editor
                     var eye = at - u * (r * PairBack) + side * (r * PairSide) + Vector3.up * (r * PairUp);
                     eye.y = Mathf.Max(eye.y, ground.HeightAt(eye.x, eye.z) + 20f);
                     poses.Add(("townpair-" + PairTiers[t], eye, at));
-                    GameStatus.Lines["~townpair " + PairTiers[t]] = $"{PairTiers[t]}: tier {p.Tier} at {p.X:F0},{p.Z:F0}, radius {p.Radius:F0}, wall {p.WallM:F0}, square {p.SquareM:F0}, {p.Members.Count} sites";
+                    GameStatus.Lines["~townpair " + PairTiers[t]] = $"{PairTiers[t]}: tier {p.Tier} at {p.X:F0},{p.Z:F0}, radius {p.Radius:F0}, wall {p.WallM:F0}, {p.Members.Count} sites";
                 }
                 GameStatus.Lines["~townpairs poses"] = "poses " + string.Join(";", poses.Select(x => string.Format(CultureInfo.InvariantCulture, "{0},{1:F1},{2:F1},{3:F1},{4:F1},{5:F1},{6:F1}", x.name, x.eye.x, x.eye.y, x.eye.z, x.at.x, x.at.y, x.at.z)));
             }

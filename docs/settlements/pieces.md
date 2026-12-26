@@ -39,7 +39,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 |---|---|
 | Parameters | role, share of town area, min and max blocks, siting terms (see `districts.md`), style narrowing, building role weights |
 | Terrain | Claims blocks by score; a district with no valid ground is dropped and its share goes to residential |
-| Today | Missing. The nearest thing is the `Place` of a `TownSite` (centre, plaza, square, lane) |
+| Today | Quarters between the streets, each with one role (`districts.md`, Implemented) |
 
 ## Block and plot
 
@@ -49,7 +49,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 | Terrain | Flat and gentle: plots take ground as it is with a level pad per building. Moderate: plots step, each on its own pad. Steep: only with a terrace (below). Cliff and water: never |
 | Rule | Every plot fronts a street. Buildings face their frontage. Corner plots take the larger building |
 | Variety | Each plot draws its building options (plan, door, window, roof and the rest) from the town kit by the rules in `styles.md`; neighbours never share a combination. Options are kit data, so a plot has no special cases |
-| Today | Missing. `LayTown` steps slots along both sides of a lane with `TownYardM` and `TownSetbackM`, and rejects by each object's `slopeMax` |
+| Today | `TownPlots.cs` cuts each block into plots that front a street; `SeatPlots` levels a pad per building within the pad cap |
 
 ## Street
 
@@ -58,7 +58,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 | Parameters | class (spine, cross, alley), width (alley 2.5 m, cross 4 m, spine 6-8 m), max grade, surface material, light spacing |
 | Rule | The spine follows the town's guiding line: river bank, shore, valley floor, contour or incoming road. Cross streets leave it at intervals set by block depth. A street may not exceed moderate grade; where it would, it turns along the contour or becomes a stair |
 | Terrain | Flat: near-straight with slight bends. Moderate: follows contours, switchbacks upslope. Steep: only as stairs or walkways |
-| Today | `TownLanes` lays a main lane with bend, tee, fork or cross and side lanes; `Orient` already turns it along a river or contour. On a hillside `RowLanes` lays contour lanes with stepped links (`districts.md`, House rows). Streets extend this, they do not replace the segment kind |
+| Today | `TownStreets.cs` lays main, cross, lane and waterside streets with a grade cap per class; steeper cross streets and lanes become steps |
 
 ## Square
 
@@ -66,7 +66,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 |---|---|
 | Parameters | role (market, landing, forecourt, well), size 10-60 m across, levelled or stepped, centre object |
 | Rule | A square sits where two or more streets of spine or cross class meet. It is levelled as one pad; on moderate ground it is cut into the hill with a retaining wall on the high side |
-| Today | Plaza ring and market square ring around the centre (`plazaM`, `squareM`) with well, inn and stalls |
+| Today | Missing as a piece of its own. The inn, stalls and well stand in the market quarter |
 
 ## Landmark plot
 

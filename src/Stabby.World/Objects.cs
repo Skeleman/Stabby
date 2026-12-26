@@ -1185,6 +1185,12 @@ namespace Stabby.World
         static bool InPlan(in FeatureEdit f, float x, float y, float z, float r, int site)
             => (f.Shape != FeatureEdit.Vault || (site <= 0 && y <= f.MaxY)) && x + r >= f.MinX && x - r <= f.MaxX && z + r >= f.MinZ && z - r <= f.MaxZ;
 
+        public bool DryAt(float x, float z)
+        {
+            foreach (int p in Rivers.Near(x, z, 0f)) if (Rivers.Distance(p, x, z) < Rivers.Half[p]) return false;
+            return Ashore(Cell(x), Cell(z), GroundAt(detail, cm, x, z), false);
+        }
+
         bool Ashore(int gx, int gz, float y, bool bank)
         {
             for (int dz = -rstep; dz <= rstep; dz++)
