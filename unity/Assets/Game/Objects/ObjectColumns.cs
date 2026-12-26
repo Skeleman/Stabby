@@ -57,7 +57,7 @@ namespace Stabby.Game
     public struct ColumnVariant
     {
         public float Height, RootRadius, RootCentre, RootThick;
-        public int Start, Count;
+        public int Start, Count, BoxStart, BoxCount;
     }
 
     public struct ColumnShapes
@@ -68,6 +68,7 @@ namespace Stabby.Game
         public UnsafeList<ColumnPart> Parts;
         public UnsafeList<ColumnVariant> Variants;
         public UnsafeList<ObjectColumn> Templates;
+        public UnsafeList<SolidBox> Boxes;
 
         public bool IsCreated => Defs.IsCreated;
 
@@ -79,6 +80,7 @@ namespace Stabby.Game
                 Parts = new UnsafeList<ColumnPart>(64, Allocator.Persistent),
                 Variants = new UnsafeList<ColumnVariant>(256, Allocator.Persistent),
                 Templates = new UnsafeList<ObjectColumn>(1024, Allocator.Persistent),
+                Boxes = new UnsafeList<SolidBox>(64, Allocator.Persistent),
             };
             for (int d = 0; d < lib.Objects.Count; d++)
             {
@@ -100,11 +102,16 @@ namespace Stabby.Game
                     };
                     for (int v = 0; v < def.Variants; v++)
                     {
-                        var cv = new ColumnVariant { Height = shapes.Heights[d][pi][v], Start = s.Templates.Length };
+                        var cv = new ColumnVariant { Height = shapes.Heights[d][pi][v], Start = s.Templates.Length, BoxStart = s.Boxes.Length };
                         if (local != null)
                         {
                             foreach (var c in local[v]) s.Templates.Add(c);
                             cv.Count = local[v].Length;
+                            if (shapes.Boxes[d][pi]?[v] is SolidBox[] boxes)
+                            {
+                                foreach (var b in boxes) s.Boxes.Add(b);
+                                cv.BoxCount = boxes.Length;
+                            }
                         }
                         if (cp.Kind == Log && cp.Rooted) ObjectMeshes.RootPlate(ObjectMeshes.Key(def.Id, pi, v), out cv.RootRadius, out cv.RootCentre, out cv.RootThick);
                         s.Variants.Add(cv);
@@ -129,9 +136,17 @@ namespace Stabby.Game
                 if (p.Kind == Local)
                 {
                     float rs = math.min(p.ScaleX, p.ScaleZ) * o.Size;
-                    for (int k = v.Start; k < v.Start + v.Count; k++)
+                    int box = 0;
+                    for (int k = 0; ; k++)
                     {
-                        var c = Templates[k];
+                        for (; box < v.BoxCount && Boxes[v.BoxStart + box].From <= k; box++)
+                        {
+                            var b = Boxes[v.BoxStart + box];
+                            k = b.To;
+                            list.Add(b.Place(o, p.OffsetX, p.OffsetY, p.OffsetZ, p.ScaleX, p.ScaleY, p.ScaleZ));
+                        }
+                        if (k >= v.Count) break;
+                        var c = Templates[v.Start + k];
                         Rotate(o, (p.OffsetX + c.X * p.ScaleX) * o.Size, (p.OffsetY + c.Bottom * p.ScaleY) * o.Size, (p.OffsetZ + c.Z * p.ScaleZ) * o.Size, out float lx, out float ly, out float lz);
                         list.Add(new ObjectColumn { X = lx + o.X, Z = lz + o.Z, R = c.R * rs, Bottom = ly + o.Y, Top = ly + o.Y + (c.Top - c.Bottom) * p.ScaleY * o.Size });
                     }
@@ -186,6 +201,7 @@ namespace Stabby.Game
             Parts.Dispose();
             Variants.Dispose();
             Templates.Dispose();
+            Boxes.Dispose();
         }
     }
 
@@ -230,7 +246,7 @@ namespace Stabby.Game
                 int cx = CellOf(c.X), cz = CellOf(c.Z);
                 x0 = math.min(x0, cx); x1 = math.max(x1, cx);
                 z0 = math.min(z0, cz); z1 = math.max(z1, cz);
-                max = math.max(max, c.R);
+                max = math.max(max, c.Reach);
             }
             r.Grid = new RegionGrid { X0 = x0, Z0 = z0, W = x1 - x0 + 1, H = z1 - z0 + 1, Max = max };
             int cells = r.Grid.Cells;

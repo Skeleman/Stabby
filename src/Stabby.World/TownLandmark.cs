@@ -126,7 +126,7 @@ namespace Stabby.World
                 Pitched(l, key, f.Child(0, h + Bay - Plate, 0), hz, hz, rr, Plate - 0.35f * rr, Plate + hz * rr, 0, 1, roof, true);
                 top = h + Bay + hz * rr;
             }
-            Col(l, f, 0, 0, 0.6f * w, -1.5f, top);
+            Shaft(l, f, w, top);
         }
 
         static void LighthouseTower(StructureLayout l, ulong key, in Frame f, float w, float h, int style)
@@ -162,7 +162,15 @@ namespace Stabby.World
             Pitched(l, key, f.Child(0, cap - Plate, 0), hz, hz, rr, Plate - 0.35f * rr, Plate + hz * rr, 0, 1, Iron, true);
             float top = cap + hz * rr;
             Box(l, key, f, 0, top - 0.1f, 0, 0.12f, 0.6f, 0.12f, Iron, GV, 0, 1);
-            Col(l, f, 0, 0, 0.6f * w, -1.5f, top + 0.5f);
+            Shaft(l, f, w, top + 0.5f);
+        }
+
+        static void Shaft(StructureLayout l, in Frame f, float w, float top)
+        {
+            int from = l.Columns.Count;
+            Col(l, f, 0, 0, 0.6f * w, -1.5f, top);
+            Solid(l, f, from, 0, 0, 0.5f * w + 0.2f, 0.5f * w + 0.2f, -1.5f, 0.6f);
+            Solid(l, f, l.Columns.Count, 0, 0, 0.5f * w, 0.5f * w, -1.5f, top);
         }
 
         static void MarketHallBody(StructureLayout l, ulong key, in Frame f, int style, float hx, float hz)
@@ -204,7 +212,9 @@ namespace Stabby.World
             for (int j = 0; j < nz; j++) Lane(l, f, -hx - 1.5f, hz * ((2 * j + 1f) / nz - 1), hx + 1.5f, hz * ((2 * j + 1f) / nz - 1), 0.2f);
             Crate(l, key, f.Child(-0.5f * hx, 0.2f, 0.3f));
             Crate(l, key, f.Child(0.45f * hx, 0.2f, -0.4f, Cos16(1), Sin16(1)));
+            int from = l.Columns.Count;
             for (int i = -1; i <= 1; i += 2) Col(l, f, 0.5f * hx * i, 0, hz + ov, floor, ridge + ch + cz * 1.2f);
+            Solid(l, f, from, 0, 0, hx + ov, hz + ov, floor, ridge + ch + cz * 1.2f);
         }
     }
 }

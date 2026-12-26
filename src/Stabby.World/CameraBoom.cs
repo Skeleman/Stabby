@@ -384,8 +384,7 @@ namespace Stabby.World
 
             public void Visit(in ObjectColumn c, Span<float> _)
             {
-                float dx = c.X - X, dz = c.Z - Z, reach = ObjectRadius + c.R;
-                if (c.Top <= Y && c.Top > Best && dx * dx + dz * dz < reach * reach) Best = c.Top;
+                if (c.Top <= Y && c.Top > Best && c.Touches(X, Z, ObjectRadius)) Best = c.Top;
             }
         }
 
@@ -395,8 +394,7 @@ namespace Stabby.World
 
             public void Visit(in ObjectColumn c, Span<float> _)
             {
-                float dx = c.X - X, dz = c.Z - Z, reach = ObjectRadius + c.R;
-                if (c.Top < Best && c.Top >= Top - Walk.StepUp && dx * dx + dz * dz < reach * reach) Best = c.Top;
+                if (c.Top < Best && c.Top >= Top - Walk.StepUp && c.Touches(X, Z, ObjectRadius)) Best = c.Top;
             }
         }
 
@@ -408,8 +406,19 @@ namespace Stabby.World
 
             public void Visit(in ObjectColumn c, Span<float> tops)
             {
-                float dx = c.X - X, dz = c.Z - Z, reach = WallReachM + c.R;
+                float dx = c.X - X, dz = c.Z - Z, reach = WallReachM + c.Reach;
                 if (c.Top < Head || c.Bottom > Floor || dx * dx + dz * dz > reach * reach) return;
+                if (c.IsBox)
+                {
+                    c.Sides(out float hx, out float hz, out float ac, out float az);
+                    for (int k = 0; k < Rays; k++)
+                    {
+                        if (ObjectColumn.Ahead(dx, dz, hx, hz, ac, az, out float near) && near < tops[Rays + k]) (tops[k], tops[Rays + k]) = (c.Top, near);
+                        (dx, dz) = (dx * TurnC - dz * TurnS, dx * TurnS + dz * TurnC);
+                        (ac, az) = (ac * TurnC - az * TurnS, ac * TurnS + az * TurnC);
+                    }
+                    return;
+                }
                 for (int k = 0; k < Rays; k++)
                 {
                     if (dx > 0f && Math.Abs(dz) < c.R && dx - c.R < tops[Rays + k]) (tops[k], tops[Rays + k]) = (c.Top, dx - c.R);

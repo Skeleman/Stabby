@@ -77,7 +77,7 @@ public class ObjectRegionTests
             var owners = new List<ulong>();
             for (int k = 0; k < n; k++)
             {
-                columns.Add(new ObjectColumn { X = rng.NextU32() % 200 - 40f, Z = rng.NextU32() % 120 + 5f, R = rng.NextU32() % 4 + 0.5f, Bottom = 0, Top = 2 });
+                columns.Add(new ObjectColumn { X = rng.NextU32() % 200 - 40f, Z = rng.NextU32() % 120 + 5f, R = k % 5 == 4 ? ObjectColumn.Box(rng.NextU32() % 6 + 0.5f, 0.3f, 0.8f, 0.6f) : rng.NextU32() % 4 + 0.5f, Bottom = 0, Top = 2 });
                 owners.Add((ulong)k);
             }
             var r = ColumnRegion.Of(n, columns, owners);
@@ -85,6 +85,7 @@ public class ObjectRegionTests
             Assert.Equal(n, r.Owners.Length);
             if (n == 0) { Assert.Single(r.Starts); continue; }
             Assert.Equal(r.Grid.Cells + 1, r.Starts.Length);
+            Assert.Equal(columns.Max(c => c.Reach), r.Grid.Max);
             int Cell(ObjectColumn c) => (ColumnRegion.CellOf(c.Z) - r.Grid.Z0) * r.Grid.W + ColumnRegion.CellOf(c.X) - r.Grid.X0;
             var order = Enumerable.Range(0, n).OrderBy(k => Cell(columns[k])).ToList();
             Assert.Equal(order.Select(k => (ulong)k), r.Owners);

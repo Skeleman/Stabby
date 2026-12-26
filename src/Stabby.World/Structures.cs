@@ -15,6 +15,7 @@ namespace Stabby.World
     {
         public readonly List<StructurePiece> Pieces = new List<StructurePiece>();
         public readonly List<ObjectColumn> Columns = new List<ObjectColumn>();
+        public readonly List<SolidBox> Boxes = new List<SolidBox>();
         public readonly List<ObjectColumn> Contacts = new List<ObjectColumn>();
         public readonly List<ObjectColumn> Lush = new List<ObjectColumn>();
         public readonly List<StructureLight> Lights = new List<StructureLight>();

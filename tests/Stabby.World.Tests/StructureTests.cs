@@ -96,6 +96,14 @@ public class StructureTests
                     Assert.True(Math.Abs(c.X) + c.R <= 0.56f && Math.Abs(c.Z) + c.R <= 0.56f, $"column at {c.X:F2},{c.Z:F2} r {c.R:F2}");
                     Assert.True(c.Top > c.Bottom);
                 });
+                int at = 0;
+                foreach (var b in l.Boxes)
+                {
+                    float wide = Math.Abs(b.C * b.Hx) + Math.Abs(b.S * b.Hz), deep = Math.Abs(b.S * b.Hx) + Math.Abs(b.C * b.Hz);
+                    Assert.True(Math.Abs(b.X) + wide <= 0.56f && Math.Abs(b.Z) + deep <= 0.56f && b.Top > b.Bottom, $"box at {b.X:F2},{b.Z:F2} half {wide:F2},{deep:F2}");
+                    Assert.True(b.From >= at && b.To >= b.From && b.To <= l.Columns.Count, $"box stands for {b.From}..{b.To} after {at}");
+                    at = b.To;
+                }
                 Assert.Contains(l.Pieces, p => p.Hi < Structures.Tiers - 1);
                 Assert.Contains(l.Pieces, p => p.Lo == 2);
             }
