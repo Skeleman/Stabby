@@ -83,10 +83,10 @@ namespace Stabby.World
             }
         }
 
-        public bool HoldsBox(float minX, float minZ, float maxX, float maxZ, bool outline = true)
+        public bool HoldsBox(float minX, float minZ, float maxX, float maxZ)
         {
             float fx = Math.Max(minX, Math.Min(X, maxX)), fz = Math.Max(minZ, Math.Min(Z, maxZ));
-            return (fx - X) * (fx - X) + (fz - Z) * (fz - Z) < Radius * Radius && (!outline || Inside(fx, fz, 0));
+            return (fx - X) * (fx - X) + (fz - Z) * (fz - Z) < Radius * Radius;
         }
 
         public void GateOut(int k, float d, out float x, out float z)
@@ -612,7 +612,7 @@ namespace Stabby.World
             return true;
         }
 
-        public static bool FootOnTown(TownPlan p, in FeatureEdit f)
+        public bool FootOnTown(TownPlan p, in FeatureEdit f)
         {
             foreach (var plot in p.Plots)
                 if (plot.MinX < f.MaxX && plot.MaxX > f.MinX && plot.MinZ < f.MaxZ && plot.MaxZ > f.MinZ) return true;
@@ -624,6 +624,8 @@ namespace Stabby.World
                 for (int q = 0; q <= steps; q++)
                     if (f.FootGap(p.Lanes[k] + dx * q / steps, p.Lanes[k + 1] + dz * q / steps) < lane) return true;
             }
+            foreach (var m in p.Members)
+                if (f.FootGap(m.X, m.Z) < (IsTownWall(m.Def) ? 0.5f * p.LaneWidthM : footprint[m.Def] * m.Size)) return true;
             return false;
         }
 

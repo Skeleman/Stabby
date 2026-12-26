@@ -839,7 +839,7 @@ namespace Stabby.World
                 foreach (var f in grid.Edits)
                 {
                     if (f.Shape == FeatureEdit.Pad || f.Shape == FeatureEdit.Trail) continue;
-                    if (f.Footprinted ? p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, false) && ObjectField.FootOnTown(p, f) : p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ, true)) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
+                    if (p.HoldsBox(f.MinX, f.MinZ, f.MaxX, f.MaxZ) && field.FootOnTown(p, f)) { e.Add($"{at} holds a feature edit of shape {f.Shape}"); return; }
                 }
                 foreach (var s in field.Discoveries())
                 {
@@ -852,7 +852,7 @@ namespace Stabby.World
                         foreach (var o in decoded.Get(cx, cz))
                         {
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef()) continue;
-                            if (field.IsEdgeScree(o) || field.IsSown(o)) continue;
+                            if (field.IsEdgeScree(o) || field.IsSown(o) || field.IsGoods(o.Def)) continue;
                             if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
                             if (field.IsCanopy(o.Def) && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
