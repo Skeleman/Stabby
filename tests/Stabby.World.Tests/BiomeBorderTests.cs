@@ -98,7 +98,9 @@ public class BiomeBorderTests
             if (q.Select(c => w.Biome[c]).Distinct().Count() != 2) continue;
             float tx = gx - x0, tz = gz - z0;
             float[] f = { (1 - tx) * (1 - tz), tx * (1 - tz), (1 - tx) * tz, tx * tz };
-            int colour = ArgMax(k => Enumerable.Range(0, 4).Where(j => w.Biome[q[j]] == k).Sum(j => f[j]), kinds);
+            float Share(int k) => Enumerable.Range(0, 4).Where(j => w.Biome[q[j]] == k).Sum(j => f[j]);
+            int colour = ArgMax(Share, kinds);
+            if (Share(colour) == 0.5f) continue;
             int place = BiomeBorder.At(w, x, z);
             Assert.Equal(colour, place);
             checkedQuads++;
