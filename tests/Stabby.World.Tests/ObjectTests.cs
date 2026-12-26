@@ -820,7 +820,7 @@ public class ObjectTests
     public void TorsAndHoodoosStandAsSolidAdds()
     {
         int tors = 0, hoodoos = 0;
-        foreach (var e in Mini.Isle.At(1).Edits)
+        foreach (var e in Mini.Isle.With("a tor and a hoodoo", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor) && p.Edits.Any(e => e.Shape == FeatureEdit.Hoodoo)).Edits)
         {
             if (e.Shape == FeatureEdit.Tor) { Assert.Equal(FeatureEdit.Add, e.Kind); tors++; }
             if (e.Shape == FeatureEdit.Hoodoo) { Assert.Equal(FeatureEdit.Add, e.Kind); hoodoos++; }
@@ -831,7 +831,7 @@ public class ObjectTests
     [Fact]
     public void TorBasesSitWholeOnGroundAndAPieceOverASlopeFails()
     {
-        var p = Mini.Isle.At(1);
+        var p = Mini.Isle.With("a tor", p => p.Edits.Any(e => e.Shape == FeatureEdit.Tor));
         float cm = p.W.Config.CellMeters;
         Assert.Contains(p.Edits, x => x.Shape == FeatureEdit.Tor);
         var e = new List<string>();
