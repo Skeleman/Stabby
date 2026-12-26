@@ -195,6 +195,19 @@ public class WaterQueryTests
         return nodes;
     }
 
+    static void GroundJustUnderALakeHoldsItsWater(GeneratedWorld w)
+    {
+        int n = w.Config.Size;
+        int Lake(int i) => Enumerable.Range(0, 8).Select(k => w.Water.Lake(i + Grid.DY[k] * n + Grid.DX[k])).Max();
+        int cell = Enumerable.Range(n + 1, n * (n - 2) - 2).First(i => i % n > 0 && i % n < n - 1 && !w.Sea[i] && !w.Water.IsRiver[i] && WaterQuery.LakeOf(w.Water, i) < 0 && Lake(i) >= 0);
+        float was = w.Height[cell];
+        w.Height[cell] = w.Water.Lakes[Lake(cell)].Level - 0.4f * WaterQuery.LakeLift;
+        var e = new List<string>();
+        WorldChecks.CheckBedGround(w, w.Ground, e);
+        w.Height[cell] = was;
+        Assert.DoesNotContain(e, x => x.Contains("without its water"));
+    }
+
     static void GravelOnATidalBedIsCaught(GeneratedWorld w)
     {
         var e = new List<string>();
@@ -238,6 +251,7 @@ public class WaterQueryTests
                 Assert.Equal(line.MouthY + WaterQuery.LakeLift, WaterQuery.LakeHeight(w, (int)MathF.Round(lines[i].X[k] / cm), (int)MathF.Round(lines[i].Z[k] / cm)), 0.01f);
         }
         Assert.True(fades > 0, "no river fades out under a lake");
+        GroundJustUnderALakeHoldsItsWater(w);
 
         WaterSheet Mesh(IEnumerable<(int Level, float X, float Z)> nodes, bool scaled)
         {
