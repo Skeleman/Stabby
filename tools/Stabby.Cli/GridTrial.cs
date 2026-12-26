@@ -246,7 +246,7 @@ static class GridTrial
 
     static readonly string[] Shapes = { "overhang", "arch", "cave", "cave room", "boulder", "tor", "hoodoo", "spring", "lip", "bridge", "speleothem", "crystal cell", "sink", "13", "shaft", "vault", "mine", "butte", "cenote", "sea stack", "slot canyon", "cliff", "pad", "trail", "slabs", "fall" };
 
-    static readonly string[] RoadKinds = { "dirt", "ford", "lane", "tunnel", "bridge" };
+    static readonly string[] RoadKinds = { "dirt", "ford", "lane", "tunnel", "bridge", "yard", "path", "turf" };
 
     static void Features(GeneratedWorld w, string path)
     {

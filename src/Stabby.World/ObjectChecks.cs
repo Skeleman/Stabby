@@ -105,7 +105,7 @@ namespace Stabby.World
                     if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
-                    if (!seen[13] && def.Placement.SoilNeed > 0 && !WaterQuery.Grows(w, gx, gz, ground)) Fail(13, " roots where the water washes the ground");
+                    if (!seen[13] && !field.Rooted(o.Def, o.X, o.Z, ground)) Fail(13, " roots where the water washes the ground");
                     bool oasis = def.Placement.Oasis != null, cenote = def.Placement.PerCenote > 0 && field.CenoteFoot(o.X, o.Z, out cenoteFoot);
                     if (!seen[4] && !oasis)
                     {
@@ -726,14 +726,17 @@ namespace Stabby.World
             var placed = new Dictionary<ulong, (float X, float Z)>();
             var homes = new HashSet<ulong>();
             var jobOf = new Dictionary<ulong, int>();
+            string washed = null;
             foreach (int c in chunks)
                 foreach (var o in decoded.Get(c % across, c / across))
                 {
                     placed[o.Id] = (o.X, o.Z);
                     if (field.IsHouse(o.Def)) homes.Add(o.Id);
+                    if (washed == null && field.IsCrop(o.Def) && !field.Rooted(o.Def, o.X, o.Z, field.GroundAt(o.X, o.Z))) washed = $"crop {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} roots where the water washes the ground";
                     int job = field.JobOf(o.Def, o.Variant);
                     if (job != HouseholdJob.None) jobOf[o.Id] = job;
                 }
+            if (washed != null) e.Add(washed);
             string kin = ObjectField.HouseholdFault(field.Households(), plans.Length, w.Objects.Peoples.Count, placed, homes, jobOf);
             if (kin != null) e.Add("households: " + kin);
             string named = ObjectField.NameJobFault(field.Households(), w.Objects.Peoples, jobOf);
@@ -790,7 +793,7 @@ namespace Stabby.World
                             continue;
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
-                        if (dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (p.Fronted ? field.EavesGap(m, o) < 0f : dx * dx + dz * dz < g * g) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
@@ -988,7 +991,7 @@ namespace Stabby.World
             return null;
         }
 
-        static string LaneFault(TownPlan p)
+        public static string LaneFault(TownPlan p)
         {
             var l = p.Lanes;
             if (l.Length == 0 || l.Length % 4 != 0) return "has no lanes";
@@ -1068,24 +1071,26 @@ namespace Stabby.World
             return climb > 0 && climb >= links ? $"has house rows climbing {climb:P0} of their length, no less than the links between them ({links:P0})" : null;
         }
 
-        static string LaneStepFault(ObjectField field, TownPlan p)
+        public static string LaneStepFault(ObjectField field, TownPlan p)
         {
             var l = p.Lanes;
-            RoadSegment[] segs = null;
+            RoadSegment[] stairs = null;
             for (int k = 0; k + 3 < l.Length; k += 4)
             {
                 int pieces = ObjectField.LanePieces(l[k], l[k + 1], l[k + 2], l[k + 3]);
                 for (int i = 0; i < pieces; i++)
                 {
-                    float g = field.LaneClimb(l[k], l[k + 1], l[k + 2], l[k + 3], i, pieces);
-                    if (g <= ObjectField.LaneGrade) continue;
+                    bool steps = field.LaneStepped(p, k, i, pieces, out float g);
+                    if (!steps && p.LaneClass == null) continue;
                     float t = (i + 0.5f) / pieces, x = l[k] + (l[k + 2] - l[k]) * t, z = l[k + 1] + (l[k + 3] - l[k + 1]) * t;
-                    if (g > ObjectField.LaneStairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the lane stair grade";
-                    segs ??= field.Roads();
+                    if (steps && g > ObjectField.LaneStairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the lane stair grade";
+                    if (!steps && g > TownStreets.GradeCap(p.LaneClass[k / 4])) return $"has a {p.LaneClass[k / 4]} street at {x:F0},{z:F0} climbing {g:F2} as a ramp, past the street grade";
+                    stairs ??= Array.FindAll(field.Roads(), s => s.Kind == RoadSegment.Lane && s.Steps != 0);
                     bool stepped = false;
-                    foreach (var s in segs)
-                        if (s.Kind == RoadSegment.Lane && s.Steps != 0 && ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < 0.01f) { stepped = true; break; }
-                    if (!stepped) return $"has a lane at {x:F0},{z:F0} climbing {g:F2} without steps";
+                    foreach (var s in stairs)
+                        if (ObjectField.PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < 0.01f) { stepped = true; break; }
+                    if (steps && !stepped) return $"has a lane at {x:F0},{z:F0} climbing {g:F2} without steps";
+                    if (!steps && stepped) return $"has a {p.LaneClass[k / 4]} street at {x:F0},{z:F0} climbing {g:F2} on steps";
                 }
             }
             return null;
@@ -1592,23 +1597,237 @@ namespace Stabby.World
             return null;
         }
 
-        public static void CheckInteriors(ObjectLibrary lib, List<string> e)
+        public static void CheckInteriors(ObjectLibrary lib, PartShapes shapes, List<string> e)
         {
-            foreach (var d in lib.Objects)
+            for (int def = 0; def < lib.Objects.Count; def++)
+            {
+                var d = lib.Objects[def];
                 for (int p = 0; p < d.Parts.Count; p++)
                 {
                     int shape = d.Parts[p].Shape;
-                    if (!Structures.HasTemplate(shape)) continue;
-                    for (int v = 0; v < d.Variants; v++)
+                    for (int v = 0; v < d.Variants && ObjectPart.IsStructure(shape); v++)
                     {
                         ulong key = ObjectMeshes.Key(d.Id, p, v);
                         var l = Structures.Layout(shape, key);
-                        string f = InteriorFreezeFault(shape, l);
+                        string f = Structures.HasTemplate(shape) ? InteriorFreezeFault(shape, l) : null;
                         var t = Structures.Template(shape, key);
                         if (f == null && t != null) f = InteriorTemplateFault(l, t);
-                        if (f != null) { e.Add($"interiors: {d.Id} variant {v}: {f}"); return; }
+                        f ??= DoorFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l) ?? DoorFault(lib, shapes, def, p, v, d.Placement.SizeMaxM, l);
+                        f ??= ShellFault(shape, key, l);
+                        if (f != null) e.Add($"interiors: {d.Id} variant {v}: {f}");
                     }
                 }
+            }
+        }
+
+        public struct FlatGround : IGroundHeight
+        {
+            public float H;
+
+            public float HeightAt(float x, float z) => H;
+        }
+
+        public const float FloodPerM = 4f, FloodMarginM = Walk.Radius + 1.5f;
+
+        public static void FloodBox(List<ObjectColumn> cols, out int x0, out int x1, out int z0, out int z1)
+        {
+            float lx = float.MaxValue, hx = float.MinValue, lz = float.MaxValue, hz = float.MinValue;
+            foreach (var c in cols) { lx = Math.Min(lx, c.X - c.R); hx = Math.Max(hx, c.X + c.R); lz = Math.Min(lz, c.Z - c.R); hz = Math.Max(hz, c.Z + c.R); }
+            x0 = (int)Math.Floor((lx - FloodMarginM) * FloodPerM); x1 = (int)Math.Ceiling((hx + FloodMarginM) * FloodPerM);
+            z0 = (int)Math.Floor((lz - FloodMarginM) * FloodPerM); z1 = (int)Math.Ceiling((hz + FloodMarginM) * FloodPerM);
+        }
+
+        public static HashSet<(int X, int Z, float Y)> Flood(List<ObjectColumn> cols, float ground, (int X, int Z, float Y)? from = null, bool body = true, Func<float, float, float, bool> shut = null, bool toEdge = false)
+        {
+            var table = ColumnRegions.Whole(cols);
+            var flat = new FlatGround { H = ground };
+            FloodBox(cols, out int x0, out int x1, out int z0, out int z1);
+            var seen = new HashSet<(int X, int Z, float Y)>();
+            if (from != null) seen.Add(from.Value);
+            for (int x = x0; x <= x1 && from == null; x++) { seen.Add((x, z0, ground)); seen.Add((x, z1, ground)); }
+            for (int z = z0; z <= z1 && from == null; z++) { seen.Add((x0, z, ground)); seen.Add((x1, z, ground)); }
+            var open = new Queue<(int X, int Z, float Y)>(seen);
+            while (open.Count > 0)
+            {
+                var p = open.Dequeue();
+                if (toEdge && (p.X == x0 || p.X == x1 || p.Z == z0 || p.Z == z1)) break;
+                for (int k = 0; k < 9; k++)
+                {
+                    int nx = p.X + k / 3 - 1, nz = p.Z + k % 3 - 1;
+                    if (k == 4 || nx < x0 || nx > x1 || nz < z0 || nz > z1) continue;
+                    float x = p.X / FloodPerM, y = p.Y, z = p.Z / FloodPerM, tx = nx / FloodPerM, tz = nz / FloodPerM;
+                    bool moved = body
+                        ? Walk.Step(flat, default(NoEdits), table, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach)
+                        : Walk.Step(flat, default(NoEdits), new ColumnsBelow<ColumnRegions> { Table = table, Top = y + Walk.StepUp }, 1, ref x, ref y, ref z, tx - x, tz - z, Walk.Reach);
+                    if (moved && x == tx && z == tz && !(shut != null && shut(x, y, z)) && seen.Add((nx, nz, y))) open.Enqueue((nx, nz, y));
+                }
+            }
+            return seen;
+        }
+
+        static bool WalkTo<T>(T table, ref float x, ref float y, ref float z, float tx, float tz, List<(float X, float Y, float Z)> path = null) where T : struct, IColumnTable
+        {
+            float dx = tx - x, dz = tz - z, x0 = x, z0 = z;
+            int n = Math.Max(1, (int)Math.Ceiling(2 * (float)Math.Sqrt(dx * dx + dz * dz) / Walk.Radius));
+            for (int k = 1; k <= n; k++)
+            {
+                float nx = x0 + dx * k / n, nz = z0 + dz * k / n;
+                Walk.Step(default(FlatGround), default(NoEdits), table, 1, ref x, ref y, ref z, nx - x, nz - z, Walk.Reach);
+                if (Math.Abs(x - nx) > 1e-3f || Math.Abs(z - nz) > 1e-3f) return false;
+                path?.Add((x, y, z));
+            }
+            return true;
+        }
+
+        static (float Under, float X, float Z) LowestOver(float[] tris, ObjectPart p, float size, float sink, List<(float X, float Y, float Z)> path)
+        {
+            const int Sub = 4;
+            const float Rise = 0.3f;
+            var low = (Under: float.PositiveInfinity, X: 0f, Z: 0f);
+            for (int i = 1; i < path.Count; i++)
+                for (int k = 0; k <= Sub; k++)
+                {
+                    var (a, b) = (path[i - 1], path[i]);
+                    float t = (float)k / Sub, x = a.X + (b.X - a.X) * t, z = a.Z + (b.Z - a.Z) * t, y = 2 * k <= Sub ? a.Y : b.Y;
+                    float over = Structures.SurfaceOver(tris, (x / size - p.OffsetX) / p.ScaleX, (z / size - p.OffsetZ) / p.ScaleZ, ((y + sink + Rise) / size - p.OffsetY) / p.ScaleY);
+                    float under = size * (p.OffsetY + p.ScaleY * over) - sink - y;
+                    if (under < low.Under) low = (under, x, z);
+                }
+            return low;
+        }
+
+        static string ShellFault(int shape, ulong key, StructureLayout l)
+        {
+            if (l.Rooms.Count == 0) return null;
+            const int Side = 12;
+            var m = Structures.Build(shape, key, 0);
+            var tris = new float[3 * m.Indices.Length];
+            for (int i = 0; i < tris.Length; i++) tris[i] = m.Positions[3 * m.Indices[i / 3] + i % 3];
+            int sky = 0, skyRoom = 0, gap = 0, gapRoom = 0, slit = 0, slitRoom = 0, eave = 0, eaveRoom = 0, room = 0;
+            var turned = new float[4][];
+            var facing = new float[8][];
+            for (int c = 0; c < 4; c++) turned[c] = Toward(tris, l, (c & 1) == 0 ? -Half : Half, (c & 2) == 0 ? -Half : Half);
+            for (int k = 0; k < 8; k++) facing[k] = Toward(tris, l, SideX(k & 3), SideX(k & 3 ^ 2), k < 4 ? 0 : EaveFall);
+            foreach (var r in l.Rooms)
+            {
+                int over = 0, under = 0;
+                float mid = 0.5f * (r.Y0 + r.Y1), e = 0.005f * l.RoomUnit;
+                for (int i = 0; i < Side * Side; i++)
+                {
+                    float u = (i % Side + 0.5f) / Side, v = (i / Side + 0.5f) / Side, x = r.X0 + (r.X1 - r.X0) * u, z = r.Z0 + (r.Z1 - r.Z0) * v;
+                    if (float.IsPositiveInfinity(Structures.SurfaceOver(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid))) over++;
+                    x = r.X0 + e + (r.X1 - r.X0 - 2 * e) * (i % Side) / (Side - 1);
+                    z = r.Z0 + e + (r.Z1 - r.Z0 - 2 * e) * (i / Side) / (Side - 1);
+                    if (Structures.SurfaceUnder(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid) < r.Y0 - FloorDropM * l.RoomUnit) under++;
+                }
+                if (over > sky) (sky, skyRoom) = (over, room);
+                if (under > gap) (gap, gapRoom) = (under, room);
+                int open = 0;
+                for (int i = 0; i < 4 * CornerRays; i++)
+                {
+                    float sx = (i & 1) == 0 ? -1 : 1, sz = (i & 2) == 0 ? -1 : 1, x = sx < 0 ? r.X0 : r.X1, z = sz < 0 ? r.Z0 : r.Z1;
+                    int ray = i / 4;
+                    float side = Half * (sx * z - sz * x) + (ray % 5 - 2) * 0.01f * l.RoomUnit, y = r.Y0 + (r.Y1 - r.Y0) * (ray / 5 + 0.5f) / (CornerRays / 5);
+                    if (float.IsPositiveInfinity(Structures.SurfaceOver(turned[i & 3], side, y, Half * (sx * x + sz * z) - CornerInM * l.RoomUnit))) open++;
+                }
+                if (open > slit) (slit, slitRoom) = (open, room);
+                open = 0;
+                for (int i = 0; i < 4 * EaveRays; i++)
+                {
+                    int side = i & 3, low = i / 4 & 1;
+                    float sx = SideX(side), sz = SideX(side ^ 2), at = (i / 4 + 0.5f) / EaveRays, into = EaveInM * l.RoomUnit;
+                    float x = sx != 0 ? (sx < 0 ? r.X0 : r.X1) - sx * into : r.X0 + (r.X1 - r.X0) * at, z = sz != 0 ? (sz < 0 ? r.Z0 : r.Z1) - sz * into : r.Z0 + (r.Z1 - r.Z0) * at;
+                    float outward = sx * x + sz * z, top = Structures.SurfaceOver(tris, l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid);
+                    float y = low == 0 ? top - EaveUnderM * l.RoomUnit : r.Y1 + EaveUpM * l.RoomUnit + EaveFall * into;
+                    if (top >= r.Y1 && y < top && float.IsPositiveInfinity(Structures.SurfaceOver(facing[side + 4 * low], sx * z - sz * x, y + low * EaveFall * outward, outward))) open++;
+                }
+                if (open > eave) (eave, eaveRoom) = (open, room);
+                room++;
+            }
+            if (sky > 0) return $"room {skyRoom} shows the sky through its roof at {sky} of {Side * Side} points";
+            if (gap > 0) return $"room {gapRoom} shows the ground through its floor at {gap} of {Side * Side} points";
+            if (slit > 0) return $"room {slitRoom} is open at its corners at {slit} of {4 * CornerRays} points";
+            return eave > 0 ? $"room {eaveRoom} is open under its eaves at {eave} of {4 * EaveRays} points" : null;
+        }
+
+        static float SideX(int side) => side == 0 ? -1 : side == 1 ? 1 : 0;
+
+        static float[] Toward(float[] tris, StructureLayout l, float sx, float sz, float fall = 0)
+        {
+            var t = new float[tris.Length];
+            for (int i = 0; i < t.Length; i += 3)
+            {
+                Structures.ToRoom(l.RoomCos, l.RoomSin, tris[i], tris[i + 2], out float x, out float z);
+                (t[i], t[i + 1], t[i + 2]) = (sx * z - sz * x, sx * x + sz * z, tris[i + 1] + fall * (sx * x + sz * z));
+            }
+            return t;
+        }
+
+        const float FloorDropM = 0.1f, CornerInM = 0.4f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
+        const int CornerRays = 40, EaveRays = 24;
+
+        public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
+        {
+            var p = lib.Objects[def].Parts[part];
+            float sink = lib.Objects[def].Placement.Sink * size;
+            List<ObjectColumn> cols = null;
+            var reached = new Dictionary<int, HashSet<(int X, int Z, float Y)>>();
+            float[] tris = null;
+            var path = new List<(float X, float Y, float Z)>();
+            var all = new List<string>();
+            foreach (var q in l.Portals)
+            {
+                if (q.Kind != Structures.PortalDoor) continue;
+                if (cols == null) ObjectField.AddColumns(lib, shapes, new ObjectInstance { Def = def, Variant = variant, Y = -sink, Qw = 1, Size = size }, cols = new List<ObjectColumn>());
+                var table = ColumnRegions.Whole(cols);
+                var w = l.Lanes.Find(a => Math.Abs(0.5f * (a.X0 + a.X1) - q.X) < 1e-4f && Math.Abs(0.5f * (a.Z0 + a.Z1) - q.Z) < 1e-4f);
+                float ox = size * (p.OffsetX + p.ScaleX * w.X0), oz = size * (p.OffsetZ + p.ScaleZ * w.Z0), ix = size * (p.OffsetX + p.ScaleX * w.X1), iz = size * (p.OffsetZ + p.ScaleZ * w.Z1);
+                float sill = size * (p.OffsetY + p.ScaleY * w.Y) - sink, x = 0.5f * (ox + ix), z = 0.5f * (oz + iz), y = sill;
+                string at = $"at size {size:F1} the door at {x:F2},{z:F2} with its sill {sill:F2} m up";
+                if (w.X0 == w.X1 && w.Z0 == w.Z1) { all.Add($"{at} has no lane"); continue; }
+                Walk.Step(default(FlatGround), default(NoEdits), table, 1, ref x, ref y, ref z, 0, 0, Walk.Reach);
+                float sx = x, sz = z;
+                path.Clear();
+                if (!WalkTo(table, ref x, ref y, ref z, ox, oz)) { all.Add($"{at} lets a body out only {Math.Sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz)):F2} m"); }
+                else
+                {
+                    float outside = y;
+                    int behind = RoomAt(l, w.X1, w.Y, w.Z1);
+                    bool Shut(float ax, float ay, float az) => behind >= 0 && RoomAt(l, (ax / size - p.OffsetX) / p.ScaleX, ((ay + sink) / size - p.OffsetY) / p.ScaleY, (az / size - p.OffsetZ) / p.ScaleZ) == behind;
+                    if (!reached.TryGetValue(behind, out var ground)) reached[behind] = ground = Flood(cols, 0, shut: Shut);
+                    bool up = false, down = false;
+                    foreach (var s in ground)
+                    {
+                        float fx = s.X / FloodPerM, fy = s.Y, fz = s.Z / FloodPerM;
+                        if (up = Math.Abs(fx - ox) < 1 / FloodPerM && Math.Abs(fz - oz) < 1 / FloodPerM && WalkTo(table, ref fx, ref fy, ref fz, ox, oz) && Math.Abs(fy - outside) < 0.01f) break;
+                    }
+                    FloodBox(cols, out int x0, out int x1, out int z0, out int z1);
+                    for (int k = 0; k < 4 && !down; k++)
+                    {
+                        int nx = (int)Math.Floor(ox * FloodPerM) + k % 2, nz = (int)Math.Floor(oz * FloodPerM) + k / 2;
+                        float fx = ox, fy = outside, fz = oz;
+                        if (!WalkTo(table, ref fx, ref fy, ref fz, nx / FloodPerM, nz / FloodPerM)) continue;
+                        foreach (var s in Flood(cols, 0, (nx, nz, fy), shut: Shut, toEdge: true)) if (down = s.X == x0 || s.X == x1 || s.Z == z0 || s.Z == z1) break;
+                    }
+                    if (!up) all.Add($"{at} cannot be reached from open ground without going through the room behind it, a body stands {outside:F2} m up in front of it");
+                    if (!down) all.Add($"{at} does not lead to open ground, a body stands {outside:F2} m up in front of it");
+                    path.Add((x, y, z));
+                    if (!WalkTo(table, ref x, ref y, ref z, ix, iz, path)) all.Add($"{at} lets a body in only to {Math.Sqrt((x - sx) * (x - sx) + (z - sz) * (z - sz)):F2} m from it");
+                    else if (!WalkTo(table, ref x, ref y, ref z, ox, oz)) all.Add($"{at} does not let a body out again");
+                    else
+                    {
+                        var low = LowestOver(tris ??= Structures.SurfaceTris(l, true), p, size, sink, path);
+                        if (low.Under < Walk.Height) all.Add($"{at} has a part {low.Under:F2} m over the way through at {low.X:F2},{low.Z:F2}, a body stands {Walk.Height:F1} m");
+                    }
+                }
+            }
+            return all.Count > 0 ? string.Join("; ", all) : null;
+        }
+
+        static int RoomAt(StructureLayout l, float x, float y, float z)
+        {
+            Structures.ToRoom(l.RoomCos, l.RoomSin, x, z, out float rx, out float rz);
+            return l.Rooms.FindIndex(m => rx > m.X0 && rx < m.X1 && rz > m.Z0 && rz < m.Z1 && y > m.Y0 - 0.1f * (m.Y1 - m.Y0) && y < m.Y1);
         }
 
         public static string HeadRoomFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)

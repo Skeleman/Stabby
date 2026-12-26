@@ -24,9 +24,10 @@ namespace Stabby.World
         {
             int v = Deck("town-landmark", key, LandmarkVariants), kind = v / Styles, style = v % Styles, start = l.Pieces.Count;
             bool adobe = style == StyleAdobe;
-            float front = 0;
+            float mid = 0, front = 0;
             Fit(l, f, g =>
             {
+                mid = g.X;
                 var rng = Rng.Stream(key, "town-landmark");
                 float hk = rng.Range(0.95f, 1.08f);
                 if (kind == 0)
@@ -37,10 +38,11 @@ namespace Stabby.World
                 }
                 else if (kind == Lighthouse)
                 {
-                    float w = 3.4f, z = 2.2f;
-                    var s = Home(l, key, g.Child(0, 0, z, 1, 0, 0, Tiers - 1, 0.9f), 1, rng.Range(0, 4), style, -1);
-                    LighthouseTower(l, key, g.Child(0, 0, z - 0.9f * s.Hz - 0.5f * w + 0.3f), w, 13 * hk, style);
-                    front = (z + 0.9f * s.Hz) * g.U;
+                    float w = 3.4f, z = 1.2f, hs = 1.2f;
+                    var s = Home(l, key, g.Child(0, 0, z, 1, 0, 0, Tiers - 1, hs), 1, rng.Range(0, 4), style, -1);
+                    float tz = z - hs * s.Hz - 0.5f * w + 0.3f;
+                    LighthouseTower(l, key, g.Child(Aside(l, g, 0, tz, 0.6f * w), 0, tz), w, 13 * hk, style);
+                    front = (z + hs * s.Hz) * g.U;
                 }
                 else if (kind == MarketHall)
                 {
@@ -57,12 +59,13 @@ namespace Stabby.World
                 {
                     float sc = kind == 1 ? 1.2f : 1.3f, w = kind == 1 ? 2.8f : 3.2f, h = (kind == 1 ? 10 : 13) * hk;
                     var s = Home(l, key, g.Child(0, 0, 1.2f, 1, 0, 0, Tiers - 1, sc), 1, rng.Range(0, 4), style, -1);
-                    LandmarkTower(l, key, g.Child(0, 0, 1.2f - s.Hz * sc - 0.5f * w + 0.3f), w, h, style, adobe || kind == 2, false, 2);
+                    float tz = 1.2f - s.Hz * sc - 0.5f * w + 0.3f;
+                    LandmarkTower(l, key, g.Child(Aside(l, g, 0, tz, 0.6f * w), 0, tz), w, h, style, adobe || kind == 2, false, 2);
                     front = (1.2f + s.Hz * sc) * g.U;
                 }
             }, FitReach, LandmarkTop);
             Restyle(l, start, style);
-            l.DoorX = 0;
+            l.DoorX = mid;
             l.DoorZ = front;
         }
 

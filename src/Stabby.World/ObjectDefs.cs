@@ -48,6 +48,7 @@ namespace Stabby.World
         public static bool OverWater(int shape) => shape == Bridge || shape == WaterMill || shape == Quay;
         public static bool IsFixture(int shape) => shape == WallTorch || (shape >= HangingLantern && shape <= HandTorch);
         public static bool IsDungeon(int shape) => shape >= DungeonCorridor && shape <= Dungeon;
+        public static bool IsWalled(int shape) => IsDungeon(shape) || shape == Ruin || shape == Watchtower || shape == SunkenTemple || shape == Windmill || shape == TownWall;
         public static bool IsMine(int shape) => shape >= MineTimber && shape <= MineCart;
         public static bool NaturalRock(ObjectPart p) => IsStone(p.Shape) && !IsStructure(p.Shape) && p.Glow <= 0f && p.Translucency <= 0f;
         public static bool IsStone(int shape) => shape == Rock || shape == RockSlab || shape == BasaltColumns || shape == Crystals || shape == Dripstone || shape == DripColumn || IsStructure(shape);
@@ -273,12 +274,18 @@ namespace Stabby.World
         public bool Fits(int place) => Role == Civic ? place == TownSite.Landmark : Role == Market ? place != TownSite.Lane && place != TownSite.Landmark : (Role == Residential || Role == Craft || Role == Harbour) && place == TownSite.Lane;
     }
 
+    public struct TownFront
+    {
+        public float GapLoM, GapHiM, SetbackLoM, SetbackHiM, Fill, Yard, Garden;
+    }
+
     public sealed class TownDef
     {
         public string Id;
         public List<string> Biomes = new List<string>();
         public float SeekM, ReliefM, WaterM, PlazaM, LaneM, LaneWidthM;
         public float SetbackM, YardM, GapM, SlotM, JitterM, WallGapM, WallOutM, FieldM, FieldGapM;
+        public List<TownFront> Fronts = new List<TownFront>();
         public List<TownDistrict> Districts = new List<TownDistrict>();
         public List<TownSite> Sites = new List<TownSite>();
         public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };

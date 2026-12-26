@@ -387,6 +387,8 @@ namespace Stabby.World
                 for (int x = 0; x < n; x++)
                     level[y * n + x] = Math.Max(0, LakeHeight(w, x, y));
             });
+            float[] still = (float[])level.Clone(), near = new float[n * n];
+            Array.Fill(near, float.MaxValue);
             foreach (var r in w.Water.Rivers)
                 for (int k = 0; k < r.Cells.Count; k++)
                 {
@@ -395,7 +397,12 @@ namespace Stabby.World
                     int cx = (int)Math.Round(r.X[k]), cy = (int)Math.Round(r.Y[k]);
                     for (int y = Math.Max(cy - reach, 0); y <= Math.Min(cy + reach, n - 1); y++)
                         for (int x = Math.Max(cx - reach, 0); x <= Math.Min(cx + reach, n - 1); x++)
-                            level[y * n + x] = Math.Max(level[y * n + x], s);
+                        {
+                            float d = (x - r.X[k]) * (x - r.X[k]) + (y - r.Y[k]) * (y - r.Y[k]);
+                            if (d >= near[y * n + x]) continue;
+                            near[y * n + x] = d;
+                            level[y * n + x] = Math.Max(still[y * n + x], s);
+                        }
                 }
             return level;
         }

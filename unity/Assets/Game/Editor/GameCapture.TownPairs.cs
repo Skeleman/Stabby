@@ -60,7 +60,7 @@ namespace Stabby.Game.Editor
             }
             if (poses.Count == 0) { GameStatus.Lines["~townpairs"] = GameStatus.Failure = "townpairs: no poses"; yield break; }
             cam.fieldOfView = 60f;
-            for (var w = ShowHour(TownShotHour); w.MoveNext();) yield return null;
+            for (var w = ShowHour(float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_TOWN_HOUR"), NumberStyles.Float, CultureInfo.InvariantCulture, out float hour) ? hour : TownShotHour); w.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
             foreach (var (name, eye, at) in poses)
             {

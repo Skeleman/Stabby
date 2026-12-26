@@ -12,7 +12,45 @@ public class StairTests(ITestOutputHelper output)
     public void EveryStairVariantBuilds()
     {
         for (int v = 0; v < Structures.StairVariants; v++)
-            Assert.NotEmpty(ObjectMeshes.Build(ObjectPart.RoadStair, ObjectMeshes.Key("road-stair", 0, v), 0).Positions);
+            foreach (int lod in new[] { 0, 2 })
+            {
+                var mesh = ObjectMeshes.Build(ObjectPart.RoadStair, ObjectMeshes.Key("road-stair", 0, v), lod);
+                Assert.NotEmpty(mesh.Positions);
+                float low = LowestTop(mesh, Structures.StairDepth[v % Structures.StairDepths], out float x, out float z);
+                Assert.True(low >= -0.002f, $"variant {v} lod {lod}: the tread is open to {low:F3} at {x:F2},{z:F2}, below the ground it stands on");
+            }
+    }
+
+    static (float X, float Y, float Z) At(ObjectMesh mesh, int corner) => (mesh.Positions[3 * mesh.Indices[corner]], mesh.Positions[3 * mesh.Indices[corner] + 1], mesh.Positions[3 * mesh.Indices[corner] + 2]);
+
+    static float LowestTop(ObjectMesh mesh, float deep, out float x, out float z)
+    {
+        const float step = 0.004f, inset = 0.012f;
+        int nx = (int)((1f - 2 * inset) / step), nz = (int)((deep - 2 * inset) / step);
+        var top = new float[nx * nz];
+        Array.Fill(top, float.NegativeInfinity);
+        for (int t = 0; t < mesh.Indices.Length; t += 3)
+        {
+            var (a, b, c) = (At(mesh, t), At(mesh, t + 1), At(mesh, t + 2));
+            float area = (b.X - a.X) * (c.Z - a.Z) - (c.X - a.X) * (b.Z - a.Z);
+            if (Math.Abs(area) < 1e-9f) continue;
+            int Cell(float v, int n) => Math.Clamp((int)(v / step), 0, n);
+            int i0 = Cell(Math.Min(a.X, Math.Min(b.X, c.X)) + 0.5f - inset, nx), i1 = Cell(Math.Max(a.X, Math.Max(b.X, c.X)) + 0.5f - inset + step, nx);
+            int j0 = Cell(Math.Min(a.Z, Math.Min(b.Z, c.Z)) - inset, nz), j1 = Cell(Math.Max(a.Z, Math.Max(b.Z, c.Z)) - inset + step, nz);
+            for (int j = j0; j < j1; j++)
+                for (int i = i0; i < i1; i++)
+                {
+                    float px = -0.5f + inset + i * step, pz = inset + j * step;
+                    float u = ((px - a.X) * (c.Z - a.Z) - (c.X - a.X) * (pz - a.Z)) / area, v = ((b.X - a.X) * (pz - a.Z) - (px - a.X) * (b.Z - a.Z)) / area;
+                    if (u < -1e-4f || v < -1e-4f || u + v > 1.0001f) continue;
+                    top[j * nx + i] = Math.Max(top[j * nx + i], a.Y + u * (b.Y - a.Y) + v * (c.Y - a.Y));
+                }
+        }
+        int at = 0;
+        for (int k = 1; k < top.Length; k++) if (top[k] < top[at]) at = k;
+        x = -0.5f + inset + at % nx * step;
+        z = inset + at / nx * step;
+        return top[at];
     }
 
     [Fact]
@@ -40,8 +78,13 @@ public class StairTests(ITestOutputHelper output)
             for (int i = 0; i < run.Tops.Length; i++)
             {
                 if (i > 0) Assert.True(run.Tops[i] >= run.Tops[i - 1]);
-                float x = run.Ax + run.Ux * (i + 0.5f) * run.Going, z = run.Az + run.Uz * (i + 0.5f) * run.Going;
-                Assert.True(run.Tops[i] >= ObjectField.GroundAt(detail, w.Config.CellMeters, x, z) - 1e-3f);
+                for (int a = 0; a <= 8; a++)
+                    for (int b = -8; b <= 8; b++)
+                    {
+                        float t = (i + a / 8f) * run.Going, off = b / 8f * s.HalfWidth;
+                        float over = ObjectField.GroundAt(detail, w.Config.CellMeters, run.Ax + run.Ux * t - run.Uz * off, run.Az + run.Uz * t + run.Ux * off) - run.Tops[i];
+                        Assert.True(over <= 0.01f, $"tread {i} of {run.Tops.Length}: the ground stands {over:F3} m above it, {t:F2} m up and {off:F2} m off the middle");
+                    }
                 float tx = run.Ax + run.Ux * i * run.Going, tz = run.Az + run.Uz * i * run.Going;
                 var key = ((int)(tx / field.ChunkMeters), (int)(tz / field.ChunkMeters));
                 if (!cache.TryGetValue(key, out var objs)) cache[key] = objs = field.ChunkOf(key.Item1, key.Item2, d);

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Numerics;
+using Stabby.Content;
 using Stabby.World;
 using Xunit.Abstractions;
 
@@ -46,6 +47,225 @@ public class CameraBoomTests(ITestOutputHelper output)
     {
         float b = Clear(new OneRock(), default, 50, 14, 40, 0, 0, 1);
         Assert.InRange(b, 10f, 13.1f);
+        EyeStaysInTheRoom();
+        EyeStaysUnderEveryRoof();
+        SmallThingsLeaveTheBoomAlone();
+        DoorwaysCloseTheBoomOnce();
+    }
+
+    static readonly string Root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
+    static readonly ObjectLibrary Objects = ContentLoader.LoadObjects(Root, ContentLoader.LoadBiomes(Root).Select(b => b.Id).ToList());
+
+    struct Tally : IColumnTable
+    {
+        public ColumnRegions T;
+        public int[] Reads;
+        public float CellM => T.CellM;
+        public float RegionM => T.RegionM;
+        public int Across => T.Across;
+        public bool Grid(int region, out RegionGrid g) => T.Grid(region, out g);
+        public int Start(int region, int cell) => T.Start(region, cell);
+        public ObjectColumn Column(int region, int k) { Reads[0]++; return T.Column(region, k); }
+    }
+
+    static readonly PartShapes Shapes = PartShapes.Of(Objects);
+
+    static List<ObjectColumn> Columns(params (string id, int variant, float size, float x, float z)[] at)
+    {
+        var list = new List<ObjectColumn>();
+        foreach (var (id, v, size, x, z) in at)
+            ObjectField.AddColumns(Objects, Shapes, new ObjectInstance { Def = Objects.Objects.FindIndex(o => o.Id == id), Variant = v, X = x, Y = 10, Z = z, Qw = 1, Size = size }, list);
+        return list;
+    }
+
+    static Vector3 Back(float yaw, float pitch) => new(-MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), -MathF.Cos(pitch) * MathF.Cos(yaw));
+
+    static (float was, float now) Booms<TO>(TO cols, Vector3 pivot, Vector3 back) where TO : struct, IColumnTable
+    {
+        float was = CameraBoom.Eye<Flat, OneList, EditArray, TO>(new Flat(), default, cols, Features.LatticeStepM, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, 5.5f, 1.2f, 0.5f, 48);
+        return (was, CameraBoom.Inside(cols, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, was, 0.5f));
+    }
+
+    void EyeStaysInTheRoom()
+    {
+        foreach (var (id, size, v) in new[] { ("house", 8f, 0), ("house", 8f, 14), ("house", 8f, 42), ("house", 8f, 49), ("house", 8f, 56), ("inn", 19f, 0), ("inn", 19f, 5), ("town-building", 8f, 9), ("town-building", 8f, 18), ("town-building", 8f, 15), ("crypt-dungeon", 16f, 0) })
+        {
+            var part = Objects.Objects[Objects.Objects.FindIndex(o => o.Id == id)].Parts[0];
+            ulong key = ObjectMeshes.Key(id, 0, v);
+            var cols = ColumnRegions.Whole(Columns((id, v, size, 0, 0)));
+            var layout = Structures.Layout(part.Shape, key);
+            var mesh = Structures.Build(part.Shape, key, 0);
+            Vector3 World(float x, float y, float z) => new Vector3(0, 10, 0) + size * new Vector3(part.OffsetX + part.ScaleX * x, part.OffsetY + part.ScaleY * y, part.OffsetZ + part.ScaleZ * z);
+            var tris = mesh.Indices.Chunk(3).Select(t => (P: t.Select(i => World(mesh.Positions[3 * i], mesh.Positions[3 * i + 1], mesh.Positions[3 * i + 2])).ToArray(), Shell: mesh.Tones[4 * t[0] + 3] < 0)).ToArray();
+            Assert.Equal(layout.Inside.Count > 0, tris.Any(t => !t.Shell));
+            var rooms = new List<(Vector3 lo, Vector3 hi, Func<Vector3, Vector3> toWorld, Func<Vector3, Vector3> toRoom)>();
+            foreach (var r in layout.Rooms)
+                rooms.Add((new(r.X0, r.Y0, r.Z0), new(r.X1, r.Y1, r.Z1), p => World(layout.RoomCos * p.X - layout.RoomSin * p.Z, p.Y, layout.RoomSin * p.X + layout.RoomCos * p.Z), p =>
+                {
+                    float x = ((p.X / size) - part.OffsetX) / part.ScaleX, y = ((p.Y - 10) / size - part.OffsetY) / part.ScaleY, z = ((p.Z / size) - part.OffsetZ) / part.ScaleZ;
+                    return new(layout.RoomCos * x + layout.RoomSin * z, y, -layout.RoomSin * x + layout.RoomCos * z);
+                }));
+            if (id == "crypt-dungeon")
+            {
+                var vaults = new List<DungeonVault>();
+                Structures.DungeonVaults(key, vaults);
+                foreach (var d in vaults) rooms.Add((new(d.X0, d.Y0 + Structures.VaultFloor, d.Z0), new(d.X1, d.Y1, d.Z1), p => p + new Vector3(0, 10, 0), p => p - new Vector3(0, 10, 0)));
+            }
+            int views = 0, was = 0, now = 0, tight = 0, veiled = 0, holes = 0;
+            foreach (var (lo, hi, toWorld, toRoom) in rooms)
+                for (int g = 0; g < 25; g++)
+                {
+                    var foot = toWorld(new(lo.X + (hi.X - lo.X) * (g % 5 + 0.5f) / 5, lo.Y, lo.Z + (hi.Z - lo.Z) * (g / 5 + 0.5f) / 5));
+                    if (Obstacles.Top(cols, foot.X, foot.Z, Walk.Radius, foot.Y + 0.5f, foot.Y + Walk.Height) > float.NegativeInfinity) continue;
+                    var pivot = foot + new Vector3(0, 2, 0);
+                    var close = tris.Where(t => Vector3.Distance((t.P[0] + t.P[1] + t.P[2]) / 3, pivot) < 5.5f + Vector3.Distance(t.P[0], (t.P[0] + t.P[1] + t.P[2]) / 3) + Vector3.Distance(t.P[1], t.P[2])).ToArray();
+                    var fades = close.Where(t => !t.Shell).ToArray();
+                    for (int a = 0; a < 24; a++)
+                    {
+                        var back = Back(a % 8 * MathF.PI / 4, new[] { -20, 20, 50 }[a / 8] * MathF.PI / 180);
+                        var (old, b) = Booms(cols, pivot, back);
+                        views++;
+                        bool leaf = false;
+                        bool stuck = Behind(close, pivot, b, out var why);
+                        if (old == b ? stuck : Behind(close, pivot, old, out _)) was++;
+                        else if (b < 0.3f && old > 0.9f) tight++;
+                        if (stuck)
+                        {
+                            now++;
+                            output.WriteLine($"  {id} {v} foot {foot} yaw {a % 8 * 45} pitch {a / 8} boom {b:F2} {why}");
+                        }
+                        if (leaf) veiled++;
+                        var side = 0.87f * CameraBoom.TubeRadius * Vector3.Normalize(new Vector3(-back.Z, 0, back.X));
+                        if (b >= 1 && (Behind(fades, pivot + side, b - 0.34f, out _) || Behind(fades, pivot - side, b - 0.34f, out _))) holes++;
+
+                        bool Behind((Vector3[] P, bool Shell)[] set, Vector3 from, float boom, out string why)
+                        {
+                            why = "";
+                            float at = float.PositiveInfinity;
+                            var n = Vector3.Zero;
+                            foreach (var (t, _) in set)
+                            {
+                                Vector3 way = boom * back, e = t[1] - t[0], f = t[2] - t[0], p = Vector3.Cross(way, f), q = Vector3.Cross(from - t[0], e);
+                                float det = Vector3.Dot(e, p), u = Vector3.Dot(from - t[0], p) / det, w = Vector3.Dot(way, q) / det, s = Vector3.Dot(f, q) / det;
+                                if (!(u >= 0 && w >= 0 && u + w <= 1 && s >= 0 && s <= 1)) continue;
+                                var m = Vector3.Normalize(Vector3.Cross(e, f));
+                                var h = toRoom(from + s * way);
+                                float metre = id == "crypt-dungeon" ? 1 : 1 / size, inset = 0.05f * metre, up = from.Y + s * way.Y - foot.Y;
+                                if (up > 0.05f && toWorld(hi).Y - foot.Y - up > 0.25f && h.X > lo.X + inset && h.X < hi.X - inset && h.Z > lo.Z + inset && h.Z < hi.Z - inset) { leaf = true; continue; }
+                                if (s < at) { at = s; n = m; }
+                            }
+                            why = $"hit {from + at * boom * back} normal {n}";
+                            return at <= 1;
+                        }
+                    }
+                }
+            output.WriteLine($"{id} {v}: {rooms.Count} rooms, {views} views, behind a wall or roof {was} before, {now} now, needlessly on the head {tight}, a leaf or furnishing before the player {veiled}, cleared tube through a wall {holes}");
+            Assert.True(was > 0 && 1000 * now < views, $"{id} {v}: the eye is behind a wall or roof in {now} of {views} views");
+            Assert.True(20 * tight < views, $"{id} {v}: the eye sits on the head in {tight} of {views} views that had room behind");
+            Assert.True(holes == 0, $"{id} {v}: the cleared tube opens a wall in {holes} of {views} views");
+        }
+    }
+
+    void EyeStaysUnderEveryRoof()
+    {
+        const int across = 7;
+        int rooms = 0, views = 0, raised = 0, bad = 0, onHead = 0;
+        foreach (var def in Objects.Objects)
+            for (int v = 0; v < def.Variants; v++)
+                for (int k = 0; k < def.Parts.Count; k++)
+                {
+                    var part = def.Parts[k];
+                    if (!ObjectPart.IsStructure(part.Shape)) continue;
+                    var layout = Structures.Layout(part.Shape, ObjectMeshes.Key(def.Id, k, v));
+                    if (layout.Rooms.Count == 0) continue;
+                    float size = 0.5f * (def.Placement.SizeMinM + def.Placement.SizeMaxM), c = layout.RoomCos, s = layout.RoomSin, m = 1 / (size * part.ScaleX), up = 1 / (size * part.ScaleY), edge = Walk.Radius * m;
+                    var cols = ColumnRegions.Whole(Columns((def.Id, v, size, 0, 0)));
+                    foreach (var r in layout.Rooms)
+                    {
+                        rooms++;
+                        int before = bad;
+                        for (int g = 0; g < across * across; g++)
+                        {
+                            float u = r.X0 + edge + (r.X1 - r.X0 - 2 * edge) * (g % across) / (across - 1), w = r.Z0 + edge + (r.Z1 - r.Z0 - 2 * edge) * (g / across) / (across - 1);
+                            var foot = new Vector3(0, 10, 0) + size * new Vector3(part.OffsetX + part.ScaleX * (c * u - s * w), part.OffsetY + part.ScaleY * r.Y0, part.OffsetZ + part.ScaleZ * (s * u + c * w));
+                            float floor = foot.Y;
+                            Walk.Step(new Flat(), default(EditArray), cols, Features.LatticeStepM, ref foot.X, ref foot.Y, ref foot.Z, 0, 0, Walk.Reach);
+                            if (foot.Y < floor - 0.5f) continue;
+                            if (foot.Y > floor + 0.3f) raised++;
+                            for (int a = 0; a < 16; a++)
+                            {
+                                var back = Back(a * MathF.PI / 8, new[] { 20, -20, 50 }[(a + g) % 3] * MathF.PI / 180);
+                                var pivot = foot + new Vector3(0, CameraBoom.Lift(cols, foot.X, foot.Y, foot.Z, 2, back.Y, 1.2f), 0);
+                                float boom = Booms(cols, pivot, back).now;
+                                if (boom < 0.6f) onHead++;
+                                var eye = pivot + boom * back;
+                                float x = (eye.X / size - part.OffsetX) / part.ScaleX, y = ((eye.Y - 10) / size - part.OffsetY) / part.ScaleY, z = (eye.Z / size - part.OffsetZ) / part.ScaleZ;
+                                (x, z) = (c * x + s * z, c * z - s * x);
+                                views++;
+                                if (!layout.Rooms.Any(q => x > q.X0 - 1.5f * edge && x < q.X1 + 1.5f * edge && z > q.Z0 - 1.5f * edge && z < q.Z1 + 1.5f * edge && y > q.Y0 - 0.1f * up && y < q.Y1 + 0.1f * up)) bad++;
+                            }
+                        }
+                        if (bad > before) output.WriteLine($"  {def.Id} {v} room at floor {r.Floor}: {bad - before} views from outside the room");
+                    }
+                }
+        output.WriteLine($"{rooms} rooms, {raised} stands on furniture, {views} views, eye above the roof or outside in {bad}, on the head in {onHead}");
+        Assert.True(raised > 100 && 1000 * bad < views, $"the eye leaves the building in {bad} of {views} views from its rooms");
+    }
+
+    void SmallThingsLeaveTheBoomAlone()
+    {
+        var street = Columns(("town-building", 9, 8f, 0, 6.5f), ("town-building", 18, 8f, 9, 6.5f), ("town-building", 9, 8f, 0, -6.5f), ("town-building", 18, 8f, 9, -6.5f));
+        var trunk = new[] { new ObjectColumn { Z = -0.8f, R = 0.3f, Bottom = 9, Top = 22 } };
+        var post = new[] { new ObjectColumn { Z = -0.6f, R = 0.1f, Bottom = 9, Top = 12.6f } };
+        var fence = Enumerable.Range(-20, 41).Select(k => new ObjectColumn { X = 0.4f * k, Z = -0.7f, R = 0.25f, Bottom = 9, Top = 12.4f }).ToArray();
+        foreach (var (name, things) in new[] { ("open ground", []), ("trunk", trunk), ("post", post), ("fence", fence), ("street", street), ("street and trunk", street.Concat(trunk)), ("street and post", street.Concat(post)), ("room", (IEnumerable<ObjectColumn>)Columns(("house", 14, 8f, 0, 0))) })
+        {
+            var cols = new Tally { T = ColumnRegions.Whole(things.ToList()), Reads = new int[1] };
+            float floor = name == "room" ? 10.55f : 10f;
+            int before = 0, added = 0, moved = 0;
+            for (int a = 0; a < 24; a++)
+            {
+                var pivot = new Vector3(0, floor + 2, 0);
+                var back = Back(a % 8 * MathF.PI / 4, new[] { -10, 20, 50 }[a / 8] * MathF.PI / 180);
+                cols.Reads[0] = 0;
+                float was = CameraBoom.Eye<Flat, OneList, EditArray, Tally>(new Flat(), default, cols, Features.LatticeStepM, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, 5.5f, 1.2f, 0.5f, 48);
+                before += cols.Reads[0];
+                cols.Reads[0] = 0;
+                CameraBoom.Lift(cols, 0, floor, 0, 2, back.Y, 1.2f);
+                float now = CameraBoom.Inside(cols, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, was, 0.5f);
+                added += cols.Reads[0];
+                if (now != was && Math.Abs(was * back.Z) < 4.3f) moved++;
+            }
+            output.WriteLine($"{name}: column reads a frame {before / 24f:F0}, {added / 24f:F0} more for the room, boom moved in {moved} of 24 views");
+            if (name == "open ground") Assert.Equal(0, added);
+            if (name != "room") Assert.Equal(0, moved);
+        }
+    }
+
+    void DoorwaysCloseTheBoomOnce()
+    {
+        foreach (var (id, size, v) in new[] { ("house", 8f, 0), ("house", 8f, 14), ("inn", 19f, 0) })
+        {
+            var part = Objects.Objects[Objects.Objects.FindIndex(o => o.Id == id)].Parts[0];
+            var layout = Structures.Layout(part.Shape, ObjectMeshes.Key(id, 0, v));
+            var cols = ColumnRegions.Whole(Columns((id, v, size, 0, 0)));
+            foreach (var lane in layout.Lanes)
+            {
+                Vector3 At(float x, float z) => new Vector3(0, 12, 0) + size * new Vector3(part.OffsetX + part.ScaleX * x, part.OffsetY + part.ScaleY * lane.Y, part.OffsetZ + part.ScaleZ * z);
+                Vector3 a = At(lane.X0, lane.Z0), b = At(lane.X1, lane.Z1);
+                var way = Vector3.Normalize(b - a);
+                float yaw = MathF.Atan2(way.X, way.Z);
+                foreach (float turn in new[] { 0f, 0.5f, 1f })
+                {
+                    var back = Back(yaw + turn * MathF.PI, 20 * MathF.PI / 180);
+                    var line = new List<float>();
+                    for (var at = a - 2 * way; Vector3.Dot(b + 1.5f * way - at, way) > 0; at += 0.05f * way) line.Add(Booms(cols, at, back).now);
+                    var jumps = line.Zip(line.Skip(1), (p, q) => q - p).Where(d => Math.Abs(d) > 0.5f).ToList();
+                    output.WriteLine($"{id} {v} door {lane.X0:F2},{lane.Z0:F2} turn {turn}: jumps " + string.Join(" ", jumps.Select(d => $"{d:F1}")));
+                    Assert.DoesNotContain(jumps.SkipWhile(d => d < 0), d => d < 0);
+                }
+            }
+        }
     }
 
     [Fact]
@@ -107,11 +327,10 @@ public class CameraBoomTests(ITestOutputHelper output)
                         float yaw = b * MathF.PI / 4;
                         var back = new Vector3(-MathF.Cos(pitch) * MathF.Sin(yaw), MathF.Sin(pitch), -MathF.Cos(pitch) * MathF.Cos(yaw));
                         var cell = new OneList { E = pillar };
-                        float was = CameraBoom.Clear<Flat, OneList, EditArray, NoColumns>(new Flat(), cell, default, Features.LatticeStepM, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, boom, min, margin, samples);
                         float now = CameraBoom.Eye<Flat, OneList, EditArray, NoColumns>(new Flat(), cell, default, Features.LatticeStepM, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, boom, min, margin, samples);
                         views++;
                         Vector3 right = Vector3.Normalize(new Vector3(-back.Z, 0, back.X)), rise = Vector3.Cross(-back, right);
-                        if (Crosses(close, pivot, was * back)) sampler++;
+                        if (sampler == 0 && Crosses(close, pivot, CameraBoom.Clear<Flat, OneList, EditArray, NoColumns>(new Flat(), cell, default, Features.LatticeStepM, pivot.X, pivot.Y, pivot.Z, back.X, back.Y, back.Z, boom, min, margin, samples) * back)) sampler++;
                         if (Crosses(close, pivot, now * back)) behind++;
                         bool Cut(Vector3 eye)
                         {
@@ -121,7 +340,7 @@ public class CameraBoomTests(ITestOutputHelper output)
                         if (!Cut(pivot) && Cut(pivot + now * back)) cut++;
                     }
             }
-        output.WriteLine($"{views} views, eye behind the drawn rock {sampler} by the sampler alone, {behind} now, near clip cut {cut}");
+        output.WriteLine($"{views} views, eye behind the drawn rock {behind}, near clip cut {cut}");
         Assert.True(sampler > 0, "no view tells the drawn rock from the sampler");
         Assert.Equal(0, behind);
         Assert.Equal(0, cut);

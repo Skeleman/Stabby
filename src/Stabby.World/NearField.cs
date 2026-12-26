@@ -124,7 +124,7 @@ namespace Stabby.World
         public const float GradeStepM = 3f, GateRun = 1f, ToeDrop = 2f, TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
         public const float CragWarpM = 9f, CragWarpWaveM = 40f, LedgeMaxM = 4.5f, LedgeGradeLo = 6f, LedgeGradeHi = 12f, LedgeSlipLoM = 4f, LedgeSlipHiM = 10f, LedgeWarpM = 1.5f, LedgeWarpWaveM = 35f, LedgeRagM = 0.15f, LedgeRagWaveM = 4f;
         public const float BendFull = 0.05f, BarSkew = 0.6f, BarLiftFrac = 0.5f, CutShrink = 0.6f, BankNoise = 0.4f, BankNoiseM = 9f, BedNoise = 0.15f, BedNoiseM = 7f;
-        public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, RapidBase = 0.35f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
+        public const float StepGradient = 0.025f, StepDropMin = 1.2f, StepDropMax = 3.5f, StepSpan = 4f, RapidBase = 0.35f, RapidFullGradient = 0.1f, BoulderFrac = 0.45f, BoulderM = 5f, PoolDropPerDepth = 2.5f, MaxBankSlope = 2f, HoldStageM = 0.5f;
         public const int Chaikin = 2, StepReach = 4, StepMinPieces = 3;
         static readonly float[] Plunge = { 0.55f, 0.5f, 0.25f };
         public const int NodeQuads = 64, NodeLevels = 9;
@@ -338,6 +338,14 @@ namespace Stabby.World
                     float target = rng.Range(StepDropMin, StepDropMax);
                     int b = start;
                     while (b < end && (ps[start] - ps[b] < target || b - start + 1 < StepMinPieces)) b++;
+                    float half = 0;
+                    for (int j = start - 1; j <= b; j++) half = Math.Max(half, l.W[j]);
+                    if (2 * half > StepSpan * target)
+                    {
+                        for (int j = start; j <= b; j++) l.R[j] = Math.Max(l.R[j], RapidBase + (1 - RapidBase) * Math.Min(1, (g[j] - StepGradient) / (RapidFullGradient - StepGradient)));
+                        start = b + 1;
+                        continue;
+                    }
                     for (int j = start; j <= b; j++) { st[j] = ps[b]; l.R[j] = Math.Max(l.R[j], RapidBase); }
                     float drop = PoolDrop(st[start - 1] - st[start], l.D[start]);
                     for (int j = Math.Max(0, start - 2); j < start; j++) l.R[j] = 1f;

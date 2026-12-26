@@ -4,7 +4,9 @@ namespace Stabby.World
 {
     public static class CameraBoom
     {
-        public const float ObjectRadius = 0.35f, SlopeDriftPerM = 0.5f, RockNear = 0.2f, EyeGap = 0.2f, BodySlack = 0.1f, NearPadM = 1f + FeatureEdit.FlankPadM;
+        public const float ObjectRadius = 0.35f, TubeRadius = Walk.Radius, SlopeDriftPerM = 0.5f, RockNear = 0.2f, EyeGap = 0.2f, BodySlack = 0.1f, NearPadM = 1f + FeatureEdit.FlankPadM;
+        const float WallReachM = 8f, FloorReachM = 4f, RoofGap = 0.2f, RoomStepM = 0.1f, RoomSpanM = 1.5f;
+        const int OpenRays = 6;
         public const int MaxSamples = 64;
 
         struct Slopes
@@ -315,6 +317,106 @@ namespace Stabby.World
         static float Share(float d, float l) => l > 0 ? Math.Max(0f, Math.Min(1f, d / l)) : 0f;
 
         static float Length(Point p) => (float)Math.Sqrt(Point.Dot(p, p));
+
+        public static float Lift<TO>(TO o, float x, float y, float z, float lift, float by, float least) where TO : struct, IColumnTable
+            => Room(o, x, y + lift, z, out float roof) ? Math.Max(0f, Math.Min(lift, roof - RoofGap - y - Math.Max(0f, by) * least)) : lift;
+
+        public static float Inside<TO>(TO o, float px, float py, float pz, float bx, float by, float bz, float b, float margin) where TO : struct, IColumnTable
+        {
+            bool home = Room(o, px, py, pz, out float roof);
+            if (home)
+            {
+                if (by > 0f) b = Math.Max(0f, Math.Min(b, (roof - RoofGap - py) / by));
+                int n = (int)Math.Ceiling(b / RoomStepM);
+                for (int k = 1; k <= n; k++)
+                {
+                    float t = b * k / n, y = py + by * t;
+                    if (!(Obstacles.Top(o, px + bx * t, pz + bz * t, ObjectRadius, y - margin, y + margin) > float.NegativeInfinity)) continue;
+                    b = b * (k - 1) / n;
+                    break;
+                }
+            }
+            float end = b + ObjectRadius, lo = 0f, hi = Math.Min(end, RoomSpanM);
+            while (Same(hi))
+            {
+                if (hi >= end) return b;
+                lo = hi;
+                hi = Math.Min(end, hi + RoomSpanM);
+            }
+            for (int k = 0; k < 6; k++)
+            {
+                float mid = 0.5f * (lo + hi);
+                if (Same(mid)) lo = mid;
+                else hi = mid;
+            }
+            return Math.Max(0f, lo - ObjectRadius);
+
+            bool Same(float t) => Room(o, px + bx * t, py, pz + bz * t, out float over) == home && !(home && by > 0f && py + by * Math.Min(t, b) > over - RoofGap);
+        }
+
+        static bool Room<TO>(TO o, float x, float y, float z, out float roof) where TO : struct, IColumnTable
+        {
+            roof = float.NegativeInfinity;
+            var floor = new Floors { X = x, Y = y, Z = z, Best = float.NegativeInfinity };
+            Obstacles.Near(o, x, z, ObjectRadius, ref floor, default);
+            if (floor.Best < y - FloorReachM) return false;
+            Span<float> tops = stackalloc float[2 * Walls.Rays];
+            tops.Slice(0, Walls.Rays).Fill(float.NegativeInfinity);
+            tops.Slice(Walls.Rays).Fill(float.PositiveInfinity);
+            var under = new Lowest { X = x, Z = z, Top = floor.Best, Best = floor.Best };
+            Obstacles.Near(o, x, z, ObjectRadius, ref under, default);
+            var walls = new Walls { X = x, Z = z, Floor = floor.Best, Head = Math.Min(under.Best + Walk.Height, y) };
+            Obstacles.Near(o, x, z, WallReachM, ref walls, tops);
+            int open = 0;
+            for (int i = 0; i < Walls.Rays; i++)
+            {
+                if (tops[i] == float.NegativeInfinity) open++;
+                for (int k = i; k > 0 && tops[k] < tops[k - 1]; k--) (tops[k - 1], tops[k]) = (tops[k], tops[k - 1]);
+            }
+            if (open > OpenRays) return false;
+            roof = tops[open + (Walls.Rays - open) / 8];
+            return true;
+        }
+
+        struct Floors : IColumnVisitor
+        {
+            public float X, Y, Z, Best;
+
+            public void Visit(in ObjectColumn c, Span<float> _)
+            {
+                float dx = c.X - X, dz = c.Z - Z, reach = ObjectRadius + c.R;
+                if (c.Top <= Y && c.Top > Best && dx * dx + dz * dz < reach * reach) Best = c.Top;
+            }
+        }
+
+        struct Lowest : IColumnVisitor
+        {
+            public float X, Z, Top, Best;
+
+            public void Visit(in ObjectColumn c, Span<float> _)
+            {
+                float dx = c.X - X, dz = c.Z - Z, reach = ObjectRadius + c.R;
+                if (c.Top < Best && c.Top >= Top - Walk.StepUp && dx * dx + dz * dz < reach * reach) Best = c.Top;
+            }
+        }
+
+        struct Walls : IColumnVisitor
+        {
+            public const int Rays = 16;
+            const float TurnC = 0.92387953f, TurnS = 0.38268343f;
+            public float X, Z, Floor, Head;
+
+            public void Visit(in ObjectColumn c, Span<float> tops)
+            {
+                float dx = c.X - X, dz = c.Z - Z, reach = WallReachM + c.R;
+                if (c.Top < Head || c.Bottom > Floor || dx * dx + dz * dz > reach * reach) return;
+                for (int k = 0; k < Rays; k++)
+                {
+                    if (dx > 0f && Math.Abs(dz) < c.R && dx - c.R < tops[Rays + k]) (tops[k], tops[Rays + k]) = (c.Top, dx - c.R);
+                    (dx, dz) = (dx * TurnC - dz * TurnS, dx * TurnS + dz * TurnC);
+                }
+            }
+        }
 
         public static bool HidesBody(bool hidden, float x, float y, float z, float radius, float height, float near)
         {

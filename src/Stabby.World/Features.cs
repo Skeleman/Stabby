@@ -148,8 +148,14 @@ namespace Stabby.World
             return len <= 0f ? CliffSpan * W : W * (Math.Abs(across) + Math.Max(Math.Abs(D), Math.Abs(F)) * Math.Abs(along)) / len;
         }
 
-        float SpreadX => Shape == Cliff ? CliffSpread(Bz - Az, Bx - Ax) : Spread;
-        float SpreadZ => Shape == Cliff ? CliffSpread(Bx - Ax, Bz - Az) : Spread;
+        readonly float VaultSpread(float across, float along)
+        {
+            float len = (float)Math.Sqrt(across * across + along * along);
+            return len <= 0f ? W : W * Math.Abs(across) / len;
+        }
+
+        float SpreadX => Shape == Cliff ? CliffSpread(Bz - Az, Bx - Ax) : Shape == Vault ? VaultSpread(Bz - Az, Bx - Ax) : Spread;
+        float SpreadZ => Shape == Cliff ? CliffSpread(Bx - Ax, Bz - Az) : Shape == Vault ? VaultSpread(Bx - Ax, Bz - Az) : Spread;
 
         public float MinX => Math.Min(Ax, Bx) - R - SpreadX;
         public float MaxX => Math.Max(Ax, Bx) + R + SpreadX;
@@ -1610,9 +1616,14 @@ namespace Stabby.World
 
         public static bool Inside(FeatureEdit e, float cellMeters)
         {
+            return Inside(e.MinX, e.MaxX, e.MinZ, e.MaxZ, cellMeters);
+        }
+
+        public static bool Inside(float minX, float maxX, float minZ, float maxZ, float cellMeters)
+        {
             float span = TileCells(cellMeters) * cellMeters, m = MarginCells(cellMeters) * cellMeters;
-            float x0 = (float)Math.Floor(e.MinX / span) * span, z0 = (float)Math.Floor(e.MinZ / span) * span;
-            return e.MinX >= x0 + m && e.MaxX <= x0 + span - m && e.MinZ >= z0 + m && e.MaxZ <= z0 + span - m;
+            float x0 = (float)Math.Floor(minX / span) * span, z0 = (float)Math.Floor(minZ / span) * span;
+            return minX >= x0 + m && maxX <= x0 + span - m && minZ >= z0 + m && maxZ <= z0 + span - m;
         }
 
         public static FeatureEdit[] Place(GeneratedWorld w, TerrainDetail detail) => Place(w, detail, out _);
@@ -1667,6 +1678,7 @@ namespace Stabby.World
             public float[] Bogs, Oases, Quicksand;
             public Geothermal Hotspots;
             public WorldSketch Sketch;
+            public TownPlan[] Towns;
         }
 
         public static NaturalStage Natural(GeneratedWorld w, TerrainDetail detail, RockStage rock)
@@ -1803,7 +1815,7 @@ namespace Stabby.World
             var vaults = field.DungeonEdits();
             Fallbacks.Leave("built/dungeon edits", vaults.Length);
             discoveries = field.Discoveries();
-            roads = field.Roads();
+            roads = field.DrawnRoads();
             Fallbacks.Enter("built/tunnel edits");
             var tunnels = field.TunnelEdits(out var bores);
             Fallbacks.Leave("built/tunnel edits", tunnels.Length);

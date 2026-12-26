@@ -244,7 +244,7 @@ namespace Stabby.World
                 spots.Sort((a, b) => a.far != b.far ? a.far.CompareTo(b.far) : a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
                 bool laid = false;
                 foreach (var (_, x, z, nx, nz) in spots)
-                    if (laid = LevelField(plan, d, size, x, z, nz, -nx, nx, nz, len, hu, rows)) break;
+                    if (laid = LevelField(plan, d, size, x, z, nz, -nx, nx, nz, len, 3, rows)) break;
                 foreach (var (_, x, z, nx, nz) in spots)
                     if (laid || (laid = FenceField(plan, d, size, x, z, nz, -nx, nx, nz, len, hu, rows))) break;
                 if (!laid && rows-- > 1) f--;
@@ -252,14 +252,26 @@ namespace Stabby.World
             }
         }
 
-        bool LevelField(TownPlan plan, int d, float size, float cx, float cz, float dx, float dz, float nx, float nz, float len, float hu, int rows)
+        bool LevelField(TownPlan plan, int d, float size, float cx, float cz, float dx, float dz, float nx, float nz, float len, int cols, int rows, PlotHost streets = null)
         {
-            float hn = 0.5f * rows * len, rim = TownWallHalf(d, size) + PadApronM, half = hu + rim, lo = float.MaxValue, hi = float.MinValue;
+            float hn = 0.5f * rows * len, hu = 0.5f * cols * len, rim = TownWallHalf(d, size) + PadApronM, half = hu + rim, lo = float.MaxValue, hi = float.MinValue;
             var plot = new FeatureEdit
             {
                 Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = PadBatterM, W = hn + rim, F = FeatureEdit.PadTilled,
                 Ax = cx - dx * half, Az = cz - dz * half, Bx = cx + dx * half, Bz = cz + dz * half,
             };
+            float reach = PadReach(plot) + plot.T;
+            foreach (var m in plan.Members)
+            {
+                float r = footprint[m.Def] * m.Size, mx = m.X - cx, mz = m.Z - cz;
+                if (mx * mx + mz * mz < (reach + r) * (reach + r)) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - r);
+            }
+            if (plot.T < PadWallM) return false;
+            foreach (var e in plan.Terraces) plot.T = Math.Min(plot.T, RectGap(plot, e, plot.T));
+            foreach (var (ax, az, ar) in plan.Approaches) plot.T = Math.Min(plot.T, plot.PadGap(ax, az, out _) - ar);
+            if (plot.T < PadWallM) return false;
+            plot.T = Math.Min(plot.T, LaneRoom(streets ?? plan, plot));
+            if (plot.T < PadWallM) return false;
             for (int j = -4; j <= 4; j++)
                 for (int i = -4; i <= 4; i++)
                 {
@@ -269,10 +281,6 @@ namespace Stabby.World
                 }
             if (hi - lo > 2f * (PadCapM - PlotCapSlackM)) return false;
             plot.Ay = plot.By = 0.5f * (lo + hi);
-            foreach (var m in plan.Members) plot.T = Math.Min(plot.T, plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size);
-            foreach (var e in plan.Terraces) plot.T = Math.Min(plot.T, RectGap(plot, e, plot.T));
-            foreach (var (ax, az, ar) in plan.Approaches) plot.T = Math.Min(plot.T, plot.PadGap(ax, az, out _) - ar);
-            plot.T = Math.Min(plot.T, LaneRoom(plan, plot));
             if (!PlotStands(plot)) return false;
             int per = Math.Max(1, lib.Objects[d].Variants / Structures.Styles), style = TownStyle(plan);
             var pieces = new List<ObjectInstance>();
@@ -285,8 +293,9 @@ namespace Stabby.World
                 o.Variant = style + Structures.Styles * (int)(Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4)) % (ulong)per);
                 pieces.Add(o);
             }
-            for (int k = -1; k <= 1; k++) Piece(k * len, hn, false);
-            for (int k = -1; k <= 1; k += 2) Piece(k * len, -hn, false);
+            for (int k = 0; k < cols; k++) Piece((k - 0.5f * (cols - 1)) * len, hn, false);
+            for (int k = 0; k < cols; k++)
+                if (k != cols / 2) Piece((k - 0.5f * (cols - 1)) * len, -hn, false);
             for (int k = -1; k <= 1; k += 2)
                 for (int j = 0; j < rows; j++) Piece(k * hu, (j + 0.5f) * len - hn, true);
             if (pieces.Exists(o => NearKeep(o))) return false;
@@ -399,7 +408,8 @@ namespace Stabby.World
                         path |= plot.PadGap(sx, sz, out _) < GardenGapM + PlotEdgeM + 0.5f && Math.Abs((sx - x) * ux + (sz - z) * uz) < CropPathM;
                     if (path) continue;
                     float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * 0.3f * grow;
-                    if (OnRoad(x, z, footprint[def] * size) || !Ashore(Cell(x), Cell(z), GroundAt(detail, cm, x, z), false)) continue;
+                    float y = GroundAt(detail, cm, x, z);
+                    if (OnRoad(x, z, footprint[def] * size) || !Ashore(Cell(x), Cell(z), y, false) || !Rooted(def, x, z, y)) continue;
                     int home = BiomeBorder.At(w, x, z);
                     if (home < 0 || (pl.Biomes.Count > 0 && !pl.Biomes.Contains(w.BiomeIds[home]))) continue;
                     var o = new ObjectInstance { Def = def, Variant = variant, X = x, Z = z, Y = top - pl.Sink * size, Size = size };

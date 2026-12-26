@@ -5,12 +5,12 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const float KitCellM = 4f, KitStoreyM = 4f, PortalWidthM = 2.4f, PortalHeightM = 2.8f;
-        public const float KitWallM = 0.8f, KitFloorM = 0.4f, KitFrameM = 0.3f, KitRoomHeightM = 4f, KitSlabM = 0.4f;
+        public const float KitWallM = 0.8f, KitFloorM = 0.4f, KitFrameM = 0.3f, KitRoomHeightM = 4f, KitSlabM = 0.4f, DressedM = 0.04f;
         public const float RoomM = 3 * KitCellM, StairsM = 2 * KitCellM, StairRiseM = 0.25f, StairTreadM = 0.45f, StairLandingM = 0.4f;
         public const int StairSteps = 16;
         const float JambM = 0.4f, LineStep = 0.4f, LineR = 0.4f;
 
-        public const float DungeonM = 16f, DungeonPlotM = 48f, FloorColumnStepM = 1f, FloorColumnR = 0.5f;
+        public const float DungeonM = 16f, FloorColumnStepM = 1f, FloorColumnR = 0.5f;
 
         public static float DungeonSizeM(int shape) => shape == ObjectPart.Dungeon ? DungeonM : shape == ObjectPart.DungeonRoom ? RoomM : shape == ObjectPart.DungeonStairs ? StairsM : KitCellM;
 
@@ -50,7 +50,7 @@ namespace Stabby.World
         static void Dressed(StructureLayout l, ulong key, in Frame f, float x0, float x1, float y0, float y1, float z0, float z1, int lo = 0, int hi = Tiers - 1)
         {
             if (x1 - x0 < 0.01f || y1 - y0 < 0.01f || z1 - z0 < 0.01f) return;
-            Box(l, key, f, 0.5f * (x0 + x1), y0, 0.5f * (z0 + z1), x1 - x0, y1 - y0, z1 - z0, Stone, GX, lo, hi);
+            Box(l, key, f, 0.5f * (x0 + x1), y0, 0.5f * (z0 + z1), x1 - x0, y1 - y0, z1 - z0, Stone, GX, lo, hi, arris: DressedM);
         }
 
         static void Flags(StructureLayout l, ulong key, ref Rng rng, in Frame f, float x0, float x1, float z0, float z1)

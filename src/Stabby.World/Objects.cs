@@ -399,6 +399,8 @@ namespace Stabby.World
 
         int Cell(float m) => Math.Min(n - 1, (int)(m / cm + 0.5f));
 
+        public bool Rooted(int def, float x, float z, float ground) => !grows[def] || WaterQuery.Grows(w, Cell(x), Cell(z), ground);
+
         public static float GroundAt(TerrainDetail d, float cellMeters, float x, float z) => d.HeightAt(x / cellMeters, z / cellMeters);
 
         public bool OnPlot(float x, float z, out float top)
@@ -1077,7 +1079,7 @@ namespace Stabby.World
             float hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
             if (!Clear(gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
-            if (grows[d] && !WaterQuery.Grows(w, gx, gz, y)) return false;
+            if (!Rooted(d, x, z, y)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
             float gzs = (GroundAt(detail, cm, x, z + s) - GroundAt(detail, cm, x, z - s)) / (2 * s);
@@ -1672,6 +1674,11 @@ namespace Stabby.World
         }
     }
 
+    public interface IColumnVisitor
+    {
+        void Visit(in ObjectColumn c, Span<float> tops);
+    }
+
     public static class Obstacles
     {
         public static readonly ObjectColumn Dead = new ObjectColumn { Bottom = float.PositiveInfinity, Top = float.NegativeInfinity };
@@ -1682,10 +1689,29 @@ namespace Stabby.World
 
         public static float Top<T>(T t, float x, float z, float r, float bottom, float top, out float under) where T : struct, IColumnTable
         {
-            float best = float.NegativeInfinity;
-            under = float.PositiveInfinity;
+            var tops = new Tops { X = x, Z = z, R = r, Bottom = bottom, Top = top, Best = float.NegativeInfinity, Under = float.PositiveInfinity };
+            Near(t, x, z, r, ref tops, default);
+            under = tops.Under;
+            return tops.Best;
+        }
+
+        struct Tops : IColumnVisitor
+        {
+            public float X, Z, R, Bottom, Top, Best, Under;
+
+            public void Visit(in ObjectColumn c, Span<float> _)
+            {
+                float dx = c.X - X, dz = c.Z - Z, rr = R + c.R;
+                if (dx * dx + dz * dz >= rr * rr) return;
+                if (c.Bottom >= Top) Under = Math.Min(Under, c.Bottom);
+                else if (c.Top > Bottom && c.Top > Best) Best = c.Top;
+            }
+        }
+
+        public static void Near<T, TV>(T t, float x, float z, float r, ref TV visitor, Span<float> tops) where T : struct, IColumnTable where TV : struct, IColumnVisitor
+        {
             int across = t.Across;
-            if (across <= 0) return best;
+            if (across <= 0) return;
             float size = t.RegionM, cell = t.CellM;
             int rx = (int)Math.Floor(x / size), rz = (int)Math.Floor(z / size);
             for (int qz = Math.Max(0, rz - 1); qz <= Math.Min(across - 1, rz + 1); qz++)
@@ -1700,17 +1726,9 @@ namespace Stabby.World
                     for (int cz = z0; cz <= z1; cz++)
                     {
                         int row = (cz - g.Z0) * g.W - g.X0;
-                        for (int k = t.Start(region, row + x0), e = t.Start(region, row + x1 + 1); k < e; k++)
-                        {
-                            var c = t.Column(region, k);
-                            float dx = c.X - x, dz = c.Z - z, rr = r + c.R;
-                            if (dx * dx + dz * dz >= rr * rr) continue;
-                            if (c.Bottom >= top) under = Math.Min(under, c.Bottom);
-                            else if (c.Top > bottom && c.Top > best) best = c.Top;
-                        }
+                        for (int k = t.Start(region, row + x0), e = t.Start(region, row + x1 + 1); k < e; k++) visitor.Visit(t.Column(region, k), tops);
                     }
                 }
-            return best;
         }
     }
 }

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
-    public sealed class TownPlan
+    public sealed class TownPlan : PlotHost
     {
         public const int Straight = 0, Bend = 1, Tee = 2, Fork = 3, Cross = 4, Layouts = 5;
         public const int Farm = 0, Mine = 1, Coast = 2, River = 3, Crossroads = 4, Pass = 5, Height = 6;
@@ -15,16 +15,18 @@ namespace Stabby.World
         public int Town, Landmark, Layout, Tier;
         public int People = -1, Rank;
         public float[] Mix = Array.Empty<float>();
-        public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, LaneWidthM, SquareM, WallM, GateM;
+        public float X, Z, Ux, Uz, Radius, PlazaM, LaneM, SquareM, WallM, GateM;
         public float[] Lanes = Array.Empty<float>(), Nodes = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public int[] MemberDistricts = Array.Empty<int>(), PlotDistricts = Array.Empty<int>();
-        public readonly List<ObjectInstance> Members = new List<ObjectInstance>();
         public readonly List<ObjectInstance> Works = new List<ObjectInstance>();
-        internal readonly List<FeatureEdit> Terraces = new List<FeatureEdit>(), Fields = new List<FeatureEdit>();
-        internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
+        internal readonly List<FeatureEdit> Fields = new List<FeatureEdit>();
+        internal override float GapM(ObjectLibrary lib) => lib.Towns[Town].GapM;
 
         public bool Rows { get; internal set; }
+        public bool Fronted { get; internal set; }
+        public StreetClass[] LaneClass { get; internal set; }
+        public RoadSegment[] Grounds { get; internal set; }
         internal bool AllPlotted;
 
         public const int Rays = 16;
@@ -63,7 +65,7 @@ namespace Stabby.World
             z = Z + (Uz * c + Ux * s) * d;
         }
 
-        public float InsideGap(float x, float z)
+        public override float InsideGap(float x, float z)
         {
             float dx = x - X, dz = z - Z;
             if (Edge == null) return Radius - (float)Math.Sqrt(dx * dx + dz * dz);
@@ -83,7 +85,6 @@ namespace Stabby.World
             return inside ? gap : -gap;
         }
 
-        public bool Inside(float x, float z, float r) => InsideGap(x, z) >= r;
 
         public bool HoldsBox(float minX, float minZ, float maxX, float maxZ, bool outline = true)
         {
@@ -91,7 +92,7 @@ namespace Stabby.World
             return (fx - X) * (fx - X) + (fz - Z) * (fz - Z) < Radius * Radius && (!outline || Inside(fx, fz, 0));
         }
 
-        public bool AtNode(float x, float z)
+        public override bool AtNode(float x, float z)
         {
             if (x == X && z == Z) return true;
             for (int k = 0; k + 2 < Nodes.Length; k += 3)
@@ -99,7 +100,7 @@ namespace Stabby.World
             return false;
         }
 
-        public float SquareGap(float x, float z)
+        public override float SquareGap(float x, float z)
         {
             float best = float.MaxValue;
             if (SquareM > 0) best = (float)Math.Sqrt((x - X) * (x - X) + (z - Z) * (z - Z)) - SquareM;
@@ -111,7 +112,7 @@ namespace Stabby.World
             return best;
         }
 
-        public float GateGap(float x, float z)
+        public override float GateGap(float x, float z)
         {
             float best = float.MaxValue;
             for (int s = -1; s <= 1; s += 2)
@@ -124,7 +125,7 @@ namespace Stabby.World
             return (float)Math.Sqrt(best);
         }
 
-        public float LaneGap(float x, float z, out float qx, out float qz)
+        public override float LaneGap(float x, float z, out float qx, out float qz)
         {
             float best = float.MaxValue;
             qx = X; qz = Z;
@@ -304,9 +305,9 @@ namespace Stabby.World
 
         public bool OnPad(int def) => Plotted(def) || def == TollDef();
 
-        bool SeatPlot(in ObjectInstance o, out FeatureEdit plot, bool always = false, TownPlan plan = null) => SeatPlot(o, out plot, out _, always, plan);
+        bool SeatPlot(in ObjectInstance o, out FeatureEdit plot, bool always = false, PlotHost plan = null) => SeatPlot(o, out plot, out _, always, plan);
 
-        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, out PlotFit fit, bool always = false, TownPlan plan = null)
+        bool SeatPlot(ObjectInstance o, out FeatureEdit plot, out PlotFit fit, bool always = false, PlotHost plan = null)
         {
             plot = default;
             fit = default;
@@ -314,25 +315,38 @@ namespace Stabby.World
             if (seat == null) return false;
             SeatRange(detail, cm, seat, o, out fit.Lo, out fit.Hi);
             if (!always && fit.Hi - fit.Lo <= PadMinM) return false;
+            if (!RectUnder(o, SeatBox(seat), PadApronM, out plot)) return false;
+            PlotRange(plan, plot, o, out fit.Least, out fit.Most);
+            plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, 0.5f * (fit.Lo + fit.Hi)))));
+            return true;
+        }
+
+        static float[] SeatBox(float[] seat)
+        {
             float a0 = float.MaxValue, a1 = float.MinValue, b0 = float.MaxValue, b1 = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
                 a0 = Math.Min(a0, seat[k]); a1 = Math.Max(a1, seat[k]);
                 b0 = Math.Min(b0, seat[k + 1]); b1 = Math.Max(b1, seat[k + 1]);
             }
+            return new[] { a0, a1, b0, b1 };
+        }
+
+        static bool RectUnder(in ObjectInstance o, float[] box, float apron, out FeatureEdit plot)
+        {
+            plot = default;
+            float a0 = box[0], a1 = box[1], b0 = box[2], b1 = box[3];
             Rotate(o, 0.5f * (a0 + a1) * o.Size, 0, 0.5f * (b0 + b1) * o.Size, out float mx, out _, out float mz);
             Rotate(o, 1, 0, 0, out float ux, out _, out float uz);
-            float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + PadApronM;
+            float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * (a1 - a0) * o.Size + apron;
             if (ul < 1e-4f) return false;
             ux /= ul; uz /= ul;
             plot = new FeatureEdit
             {
                 Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = PadBatterM,
                 Ax = o.X + mx - ux * half, Az = o.Z + mz - uz * half, Bx = o.X + mx + ux * half, Bz = o.Z + mz + uz * half,
-                W = 0.5f * (b1 - b0) * o.Size + PadApronM,
+                W = 0.5f * (b1 - b0) * o.Size + apron,
             };
-            PlotRange(plan, plot, o, out fit.Least, out fit.Most);
-            plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, 0.5f * (fit.Lo + fit.Hi)))));
             return true;
         }
 
@@ -606,7 +620,7 @@ namespace Stabby.World
             Quarters(p);
             SiteRoles(p);
             p.Plots = BuildingPlots(p);
-            p.AllPlotted = !DropUnplotted(p);
+            p.AllPlotted = !DropUnplotted(p, p.Plots);
             return p;
         }
 
@@ -1096,7 +1110,7 @@ namespace Stabby.World
                 foreach (var b in boxes)
                     if (ok && (b.x - cx) * (b.x - cx) + (b.z - cz) * (b.z - cz) < (b.r + reach + t.GapM) * (b.r + reach + t.GapM)) ok = false;
                 if (!ok) continue;
-                if (LevelField(plan, d, size, cx, cz, dx, dz, nx, nz, len, hu, 2))
+                if (LevelField(plan, d, size, cx, cz, dx, dz, nx, nz, len, 3, 2))
                 {
                     boxes.Add((cx, cz, reach));
                     got++;
@@ -1139,14 +1153,7 @@ namespace Stabby.World
         void StyleTown(TownPlan p)
         {
             int style = TownStyle(p);
-            var roles = new List<int>();
-            for (int r = 1; r < Structures.Roles; r++) if (Structures.RoleInTier(r, p.Tier)) roles.Add(r);
-            var rng = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "town-roles");
-            for (int i = roles.Count - 1; i > 0; i--)
-            {
-                int j = (int)(rng.NextU32() % (uint)(i + 1));
-                (roles[i], roles[j]) = (roles[j], roles[i]);
-            }
+            var roles = TownRoles(Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "town-roles"), p.Tier);
             var hr = Rng.Stream((ulong)p.Landmark ^ w.Config.Seed, "town-house-styles");
             int next = 0;
             uint used = 0;
@@ -1759,18 +1766,27 @@ namespace Stabby.World
             qb = (uz > 0 ? -1f : 1f) * (float)Math.Sqrt(Math.Max(0, 0.5f * (1 - ux)));
         }
 
-        bool TryMember(TownPlan plan, int d, float x, float z, float size, float qa, float qb)
+        bool TryMember(PlotHost plan, int d, float x, float z, float size, float qa, float qb, int variant = 0)
         {
-            var t = lib.Towns[plan.Town];
-            float r = footprint[d] * size;
-            foreach (var m in plan.Members)
+            float r = footprint[d] * size, apart = plan.GapM(lib);
+            if (plan.Boxed)
             {
-                float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + t.GapM;
+                var front = new ObjectInstance { Def = d, Variant = variant, X = x, Z = z, Size = size, Qy = qb, Qw = qa };
+                foreach (var m in plan.Members) if (EavesGap(front, m) < EavesClearM) return false;
+            }
+            else foreach (var m in plan.Members)
+            {
+                float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + apart;
                 if (dx * dx + dz * dz < g * g) return false;
             }
             if (!plan.Inside(x, z, r) || (!plan.AtNode(x, z) && plan.SquareGap(x, z) < r)) return false;
             float least = lib.Objects[d].Placement.SizeMinM;
-            if (!Accept(d, x, z, size, qa, qb, out var o, town: true, terraced: true) || !Terrace(plan, o)) return size > least && TryMember(plan, d, x, z, least, qa, qb);
+            if (!Accept(d, x, z, size, qa, qb, out var o, town: true, terraced: true, variant: variant) || !Terrace(plan, o)) return size > least && TryMember(plan, d, x, z, least, qa, qb, variant);
+            if (plan.Boxed)
+            {
+                plan.Members.Add(o);
+                return true;
+            }
             int same = 0;
             foreach (var m in plan.Members) if (m.Def == d) same++;
             ulong start = Rng.Mix(key[d] ^ ((ulong)(uint)(int)Math.Floor(x * 4) << 32) ^ (uint)(int)Math.Floor(z * 4));

@@ -18,14 +18,24 @@ namespace Stabby.World
 
     public static partial class Structures
     {
-        public const int DungeonSpanI = 5, DungeonSpanJ = 10, DungeonTries = 40, DungeonRoomsMin = 4, DungeonRoomsMax = 8;
+        public const int DungeonSpanI = 5, DungeonSpanJ = 11, DungeonHallCells = 2, DungeonRoomsMin = 4, DungeonRoomsMax = 8;
         public const float DungeonZ0 = -20.5f, DungeonFloorY = -8f, DungeonDoorChance = 0.25f, DungeonStubChance = 0.3f, DungeonBreachChance = 0.75f;
-        public const float VaultR = 1.2f, VaultInset = 0.375f * VaultR, VaultFloor = 0.08f, VaultReach = 0.6f, VaultPorch = 1.2f;
+        public const float DungeonPlotM = 2 * (DungeonZ0 + KitCellM * (DungeonSpanJ + 0.5f));
+        public const float VaultR = 0.8f, VaultInset = VaultR - 0.75f, VaultFloor = 0.08f, VaultReach = 0.6f, VaultPorch = 1.2f;
         static readonly float[] DungeonSeats = { 0, -22.1f / DungeonM, 1.9f / DungeonM, -23.5f / DungeonM, -1.9f / DungeonM, -23.5f / DungeonM, 1.4f / DungeonM, -20.2f / DungeonM, -1.4f / DungeonM, -20.2f / DungeonM };
 
         static int CellIndex(int i, int j) => j * (2 * DungeonSpanI + 1) + i + DungeonSpanI;
 
         static bool FreeCell(bool[] used, int i, int j) => i >= -DungeonSpanI && i <= DungeonSpanI && j >= 0 && j <= DungeonSpanJ && !used[CellIndex(i, j)];
+
+        static bool HallFits(bool[] used, int i, int j, int d, int len)
+        {
+            int dx = RoomDx[d], dz = RoomDz[d], ni = i + (len + 3) * dx, nj = j + (len + 3) * dz;
+            for (int k = 2; k <= len + 1; k++) if (!FreeCell(used, i + k * dx, j + k * dz)) return false;
+            for (int a = -1; a <= 1; a++)
+                for (int b = -1; b <= 1; b++) if (!FreeCell(used, ni + a, nj + b)) return false;
+            return true;
+        }
 
         static DungeonPiece Cell(int shape, int i, int j, float c, float s) =>
             new DungeonPiece { Shape = shape, X = KitCellM * i, Y = DungeonFloorY, Z = DungeonZ0 + KitCellM * j, C = c, S = s, Scale = 1 };
@@ -48,18 +58,18 @@ namespace Stabby.World
             var open = new List<int> { 4 };
             Claim(used, 0, 6);
             int target = rng.Range(DungeonRoomsMin, DungeonRoomsMax);
-            for (int t = 0; t < DungeonTries && ri.Count < target; t++)
+            var fits = new List<(int R, int D, int Len)>();
+            while (ri.Count < target)
             {
+                fits.Clear();
+                for (int k = 0; k < ri.Count; k++)
+                    for (int e = 0; e < 4; e++)
+                        for (int m = 1; m <= DungeonHallCells; m++)
+                            if ((open[k] & (1 << e)) == 0 && HallFits(used, ri[k], rj[k], e, m)) fits.Add((k, e, m));
+                if (fits.Count == 0) break;
                 Fallbacks.Add(Fallbacks.DungeonDraws);
-                int r = rng.Range(0, ri.Count), d = rng.Range(0, 4), len = rng.Range(1, 4);
-                if ((open[r] & (1 << d)) != 0) continue;
+                var (r, d, len) = fits[rng.Range(0, fits.Count)];
                 int dx = RoomDx[d], dz = RoomDz[d], ni = ri[r] + (len + 3) * dx, nj = rj[r] + (len + 3) * dz;
-                if (ni < 1 - DungeonSpanI || ni > DungeonSpanI - 1 || nj < 1 || nj > DungeonSpanJ - 1) continue;
-                bool free = true;
-                for (int k = 2; k <= len + 1 && free; k++) free = FreeCell(used, ri[r] + k * dx, rj[r] + k * dz);
-                for (int a = -1; a <= 1 && free; a++)
-                    for (int b = -1; b <= 1 && free; b++) free = FreeCell(used, ni + a, nj + b);
-                if (!free) continue;
                 for (int k = 2; k <= len + 1; k++)
                 {
                     int ci = ri[r] + k * dx, cj = rj[r] + k * dz;
@@ -71,7 +81,7 @@ namespace Stabby.World
                 open[r] |= 1 << d;
                 ri.Add(ni); rj.Add(nj); open.Add(1 << ((d + 2) & 3));
             }
-            Fallbacks.Add(Fallbacks.DungeonTries, ri.Count < target);
+            Fallbacks.Add(Fallbacks.DungeonGridFull, ri.Count < target);
             Fallbacks.Add(Fallbacks.DungeonRooms, ri.Count);
             for (int r = 0; r < ri.Count; r++)
                 for (int d = 0; d < 4; d++)
@@ -304,18 +314,20 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float DungeonCoverM = 0.5f;
+        public const float DungeonCoverM = 0.5f, SiteInset = 0.45f;
 
-        public void DungeonEditsOf(ObjectInstance o, List<FeatureEdit> list, List<bool> bare = null)
+        public void DungeonEditsOf(ObjectInstance o, List<FeatureEdit> list, List<bool> bare = null) => DungeonEditsOf(lib.Objects[o.Def].Id, o, list, bare);
+
+        public static void DungeonEditsOf(string id, ObjectInstance o, List<FeatureEdit> list, List<bool> bare = null)
         {
             var vaults = new List<DungeonVault>();
-            Structures.DungeonVaults(ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant), vaults);
+            Structures.DungeonVaults(ObjectMeshes.Key(id, 0, o.Variant), vaults);
             float u = o.Size / Structures.DungeonM, r = Structures.VaultR * u, inset = Structures.VaultInset;
             foreach (var v in vaults)
             {
                 float x0 = v.X0 + inset, x1 = v.X1 - inset, y0 = v.Y0 + inset, y1 = v.Y1 - inset, z0 = v.Z0 + inset, z1 = v.Z1 - inset;
                 float ym = 0.5f * (y0 + y1), xm = 0.5f * (x0 + x1), zm = 0.5f * (z0 + z1);
-                bool alongX = x1 - x0 >= z1 - z0;
+                bool alongX = v.X1 - SiteInset - (v.X0 + SiteInset) >= v.Z1 - SiteInset - (v.Z0 + SiteInset);
                 float ax = alongX ? x0 : xm, az = alongX ? zm : z0, bx = alongX ? x1 : xm, bz = alongX ? zm : z1;
                 Rotate(o, ax * u, ym * u, az * u, out float wax, out float way, out float waz);
                 Rotate(o, bx * u, ym * u, bz * u, out float wbx, out float wby, out float wbz);
@@ -338,6 +350,21 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        readonly struct VaultSite
+        {
+            public readonly float Ax, Az, Bx, Bz, W, Reach, MinX, MaxX, MinZ, MaxZ;
+
+            public VaultSite(in FeatureEdit v, float u)
+            {
+                float ex = v.Bx - v.Ax, ez = v.Bz - v.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
+                float pull = (SiteInset - Structures.VaultInset) * u, t = len > 0 ? pull / len : 0;
+                Ax = v.Ax + t * ex; Az = v.Az + t * ez; Bx = v.Bx - t * ex; Bz = v.Bz - t * ez;
+                W = v.W - pull; Reach = v.R + v.W;
+                MinX = Math.Min(Ax, Bx) - Reach; MaxX = Math.Max(Ax, Bx) + Reach;
+                MinZ = Math.Min(Az, Bz) - Reach; MaxZ = Math.Max(Az, Bz) + Reach;
+            }
+        }
+
         public string DungeonFault(ObjectInstance o)
         {
             var layout = Structures.DungeonLayoutFault(ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant));
@@ -345,11 +372,11 @@ namespace Stabby.World
             var vaults = new List<FeatureEdit>();
             var bare = new List<bool>();
             DungeonEditsOf(o, vaults, bare);
-            float span = ChunkMeters, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span;
+            float span = ChunkMeters, cx0 = (float)Math.Floor(o.X / span) * span, cz0 = (float)Math.Floor(o.Z / span) * span, u = o.Size / Structures.DungeonM;
             for (int q = 0; q < vaults.Count; q++)
             {
-                var b = vaults[q];
-                if (!Features.Inside(b, cm)) return "dungeon vault leaves its tile interior";
+                var b = new VaultSite(vaults[q], u);
+                if (!Features.Inside(vaults[q], cm) || !Features.Inside(b.MinX, b.MaxX, b.MinZ, b.MaxZ, cm)) return "dungeon vault leaves its tile interior";
                 if (b.MinX < cx0 || b.MaxX >= Math.Min(cx0 + span, worldM) || b.MinZ < cz0 || b.MaxZ >= Math.Min(cz0 + span, worldM)) return "dungeon vault leaves its object chunk";
                 foreach (var f in edits)
                     if (f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault && b.MaxX >= f.MinX && b.MinX <= f.MaxX && b.MaxZ >= f.MinZ && b.MinZ <= f.MaxZ) return "dungeon vault overlaps a terrain feature";
@@ -361,8 +388,8 @@ namespace Stabby.World
                     int gx = Math.Max(0, Math.Min(n - 1, (int)(x / cm + 0.5f))), gz = Math.Max(0, Math.Min(n - 1, (int)(z / cm + 0.5f)));
                     if (w.Sea[gz * n + gx]) return "dungeon vault lies under the sea";
                     if (w.Water.Lake(gz * n + gx) >= 0) return "dungeon vault lies under a lake";
-                    if (RiverGap(x, z, b.R + b.W + 2) <= b.R + b.W + 2) return "dungeon vault lies under a river";
-                    if (!bare[q] && GroundAt(detail, cm, x, z) < b.MaxY + DungeonCoverM) return "dungeon vault breaks the surface";
+                    if (RiverGap(x, z, b.Reach + 2) <= b.Reach + 2) return "dungeon vault lies under a river";
+                    if (!bare[q] && GroundAt(detail, cm, x, z) < vaults[q].MaxY + DungeonCoverM) return "dungeon vault breaks the surface";
                 }
             }
             return null;

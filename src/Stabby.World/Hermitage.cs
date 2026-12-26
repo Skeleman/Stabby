@@ -12,7 +12,7 @@ namespace Stabby.World
             float hx = rng.Range(1.9f, 2.2f), hz = rng.Range(1.5f, 1.7f), rr = rng.Range(1.0f, 1.15f), e = 0.7f, verge = rng.Range(0.5f, 0.6f);
             sc = rng.NextFloat() < 0.5f ? -1 : 1;
             bool stone = rng.NextFloat() < 0.5f;
-            float y0 = Plate - e * rr, y1 = Plate + hz * rr, ytop = y1 + 0.7f;
+            float y0 = EaveEdge(Plate, e * rr, HutScale), y1 = Plate + hz * rr, ytop = y1 + 0.7f;
             const int nf = 2;
             int door = rng.Range(0, nf);
             dx = -hx + 2 * hx * (door + 0.5f) / nf;
@@ -53,12 +53,7 @@ namespace Stabby.World
                 Box(l, key, f, px, 0.35f, pz, 0.3f, Plate - 0.35f, 0.3f, Timber, GV, 0, 1);
             }
 
-            for (float z = -hz + 0.25f; z < hz - 0.1f; z += 0.2f)
-            {
-                float cut = rng.Range(-0.6f * hx, 0.6f * hx), w = Math.Min(0.19f, hz - 0.12f - z);
-                Box(l, key, f, 0.5f * (-hx + 0.15f + cut), 0.5f, z, cut + hx - 0.15f - 0.01f, 0.05f, w, Plank, GX, 0, 0);
-                Box(l, key, f, 0.5f * (hx - 0.15f + cut), 0.5f, z, hx - 0.15f - cut - 0.01f, 0.05f, w, Plank, GX, 0, 0);
-            }
+            BoardFloor(l, key, ref rng, f, hx, hz);
 
             Roof(l, key, ref rng, f, hx, hz, rr, y0, y1, verge, nf);
             Gables(l, key, f, hx, hz, rr, sc);

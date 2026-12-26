@@ -66,10 +66,9 @@ Shader "Stabby/VertexLit"
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "CastBias.hlsl"
             #include "TerrainStitch.hlsl"
             #include "CastProbe.hlsl"
-
-            float3 _LightDirection;
 
             struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; uint4 offset : TEXCOORD3; UNITY_VERTEX_INPUT_INSTANCE_ID };
 
@@ -81,7 +80,7 @@ Shader "Stabby/VertexLit"
                 float3 p = StitchPosition(i.positionOS.xyz, i.offset.xyz, i.strata.y, stitch, lift, t);
                 float3 wp = TransformObjectToWorld(p + float3(0, lift, 0));
                 float3 wn = TransformObjectToWorldNormal(normalize(lerp(StitchOct(i.normals.xy), StitchOct(i.normals.zw), t)));
-                float4 cs = TransformWorldToHClip(ApplyShadowBias(wp, wn, _LightDirection));
+                float4 cs = TransformWorldToHClip(CastBias(wp, wn, 1));
                 #if UNITY_REVERSED_Z
                 cs.z = min(cs.z, UNITY_NEAR_CLIP_VALUE);
                 #else

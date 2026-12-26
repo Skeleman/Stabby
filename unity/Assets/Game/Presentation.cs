@@ -15,6 +15,7 @@ namespace Stabby.Game
     public partial class ClientViewSystem : SystemBase
     {
         static readonly Color[] Colors = { new Color(0.85f, 0.25f, 0.2f), new Color(0.2f, 0.45f, 0.9f), new Color(0.95f, 0.8f, 0.2f), new Color(0.3f, 0.75f, 0.35f) };
+        static readonly int TubeId = Shader.PropertyToID("_StabbyTube"), TubeWayId = Shader.PropertyToID("_StabbyTubeWay");
         const float Scale = 0.9f;
 
         Mesh mesh;
@@ -124,6 +125,7 @@ namespace Stabby.Game
             GameStatus.Capsules = shown.CalculateEntityCount();
 
             var cam = Camera.main;
+            Shader.SetGlobalVector(TubeId, Vector4.zero);
             if (cam == null || GameStatus.HoldCamera || !SystemAPI.TryGetSingleton<NetworkId>(out var me)) return;
             bool hasGround = SystemAPI.TryGetSingleton<Ground>(out var ground);
             var cols = SystemAPI.TryGetSingleton<ObjectColumns>(out var oc) ? oc : default;
@@ -138,10 +140,13 @@ namespace Stabby.Game
                     cam.transform.SetPositionAndRotation(t.ValueRO.Position + new float3(0, PlayerControls.EyeHeight, 0), Quaternion.LookRotation(-back));
                     continue;
                 }
-                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.Lift, 0);
-                float boom = PlayerControls.EaseBoom(hasGround ? PlayerControls.BoomClear(ground, cols, pivot, back) : PlayerControls.Boom, UnityEngine.Time.unscaledDeltaTime);
-                var eye = pivot + back * boom;
+                float lift = PlayerControls.EaseLift(hasGround ? PlayerControls.LiftUnder(cols, t.ValueRO.Position, back) : PlayerControls.Lift, UnityEngine.Time.unscaledDeltaTime);
+                var pivot = t.ValueRO.Position + new float3(0, lift, 0);
+                float boom = PlayerControls.EaseBoom(hasGround ? PlayerControls.BoomInside(cols, pivot, back, PlayerControls.BoomClear(ground, cols, pivot, back)) : PlayerControls.Boom, UnityEngine.Time.unscaledDeltaTime);
+                float3 eye = PlayerControls.EyeAt(pivot, back, boom, lift);
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-back));
+                Shader.SetGlobalVector(TubeId, new float4(eye, boom));
+                Shader.SetGlobalVector(TubeWayId, new float4(-back, 1f / (CameraBoom.TubeRadius * CameraBoom.TubeRadius)));
             }
             cam.nearClipPlane = PlayerControls.NearClip;
             if (local != Entity.Null) SetLocalHidden(local, PlayerControls.FirstPerson || HidesBody(local, cam));
@@ -189,6 +194,7 @@ namespace Stabby.Game
             var cam = Camera.main;
             var at = cam != null ? cam.transform.position : Vector3.zero;
             Debug.Log($"Hitch {ms:F0} ms at frame {frames - 10}, t {UnityEngine.Time.realtimeSinceStartup:F1} s, pos ({at.x:F0}, {at.y:F0}, {at.z:F0}), gc {gcs}, heap {System.GC.GetTotalMemory(false) >> 20} MB, terrain {GameStatus.TerrainMs:F1} ms {GameStatus.TerrainStage}");
+            GameWorkers.Hitch(frames - 10, ms);
         }
     }
 }

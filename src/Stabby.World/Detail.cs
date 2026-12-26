@@ -96,6 +96,14 @@ namespace Stabby.World
         public bool Released => released;
         public NearView View => view;
 
+        public static NearArrays WaterShape(GeneratedWorld w)
+        {
+            int m = w.Config.ReferenceLayout.M;
+            var pieces = NearField.Pieces(w);
+            NearField.Index(pieces, m, w.Config.ReferenceCellMeters, out var index, out var items);
+            return Near(w, new DetailArrays { Amp = new float[m * m], Offsets = Array.Empty<float>(), Pieces = pieces.ToArray(), PieceBins = index.Start, PieceLocal = index.Local, PieceEnds = index.Value, Items = items });
+        }
+
         static NearArrays Near(GeneratedWorld w, DetailArrays a)
         {
             var j = new Joints(w.Config.Seed);

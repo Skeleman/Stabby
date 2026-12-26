@@ -208,6 +208,7 @@ namespace Stabby.World
             f.oasisPools = s.Oases;
             f.quicksandPools = s.Quicksand;
             f.sketch = s.Sketch; f.hotspots = s.Hotspots;
+            if (s.Towns != null) { f.townPlans = s.Towns; f.townChunks = f.BinTowns(s.Towns); }
             return f;
         }
 

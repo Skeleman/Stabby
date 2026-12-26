@@ -6,12 +6,18 @@ namespace Stabby.World
 {
     public struct RoadSegment
     {
-        public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4;
+        public const int Dirt = 0, Ford = 1, Lane = 2, Tunnel = 3, Bridge = 4, Yard = 5, Path = 6, Turf = 7;
+        public const float GroundLapM = 0.8f;
         public float X0, Z0, X1, Z1, HalfWidth;
         public int Kind;
         public int Steps;
 
         public float Distance(float x, float z) => (float)Math.Sqrt(ObjectField.PointSegment2(x, z, X0, Z0, X1, Z1));
+        public float Outside(float x, float z)
+        {
+            float d = Distance(x, z) - HalfWidth;
+            return Kind > Bridge ? Math.Max(d, -GroundLapM) : d;
+        }
     }
 
     public struct RoadTone
@@ -28,8 +34,8 @@ namespace Stabby.World
 
         public void Add(int k, in RoadSegment s, float x, float z)
         {
-            if (s.Kind == RoadSegment.Tunnel || s.Kind == RoadSegment.Bridge) return;
-            float d = s.Distance(x, z) - s.HalfWidth;
+            if (s.Kind == RoadSegment.Tunnel || s.Kind == RoadSegment.Bridge || s.Kind == RoadSegment.Turf) return;
+            float d = s.Outside(x, z);
             if (d > near || (d == near && k >= id)) return;
             near = d;
             id = k;
@@ -88,7 +94,7 @@ namespace Stabby.World
         public const float RoadToneM = 1.5f;
         public const int RoadShares = 15, RoadCodeStep = 16;
 
-        public static int RoadClass(RoadSegment s) => s.Steps != 0 ? 1 : IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : IsTrail(s) ? 0 : 1;
+        public static int RoadClass(RoadSegment s) => s.Steps != 0 ? 1 : IsSquare(s) || s.Kind == RoadSegment.Yard ? 3 : s.Kind == RoadSegment.Path ? 0 : s.Kind == RoadSegment.Lane ? 2 : IsTrail(s) ? 0 : 1;
 
         public bool RoadsIn(float x0, float z0, float x1, float z1)
         {
@@ -104,7 +110,12 @@ namespace Stabby.World
             return tone.Code;
         }
 
-        public static void RoadCells(RoadSegment[] segs, int across, out int[] start, out int[] items) => MetreBins.Build(segs.Length, k => RoadBox(segs[k], 2f * RoadToneM), across, out start, out items);
+        public static void RoadCells(RoadSegment[] segs, int across, out int[] start, out int[] items)
+        {
+            int paved = segs.Length;
+            while (paved > 0 && segs[paved - 1].Kind == RoadSegment.Turf) paved--;
+            MetreBins.Build(paved, k => RoadBox(segs[k], 2f * RoadToneM), across, out start, out items);
+        }
 
         public static bool TrailLandmark(int kind) => kind == Ruin || kind == Monument || kind == Overlook || kind == Hilltop || kind == Hermit || kind == Dungeon || kind == SaltTower;
 
@@ -327,7 +338,7 @@ namespace Stabby.World
                 foreach (var p in plans)
                 {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
-                        LaneRuns(p.Lanes[k], p.Lanes[k + 1], p.Lanes[k + 2], p.Lanes[k + 3], Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), list);
+                        LaneRuns(p, k, p.LaneClass != null ? 0.5f * p.LaneWidthM : Math.Min(RoadHalfM, 0.5f * p.LaneWidthM), list);
                     if (p.SquareM > 0) Pave(p.X, p.Z, p.SquareM, list);
                     for (int k = 0; k + 2 < p.Nodes.Length; k += 3) Pave(p.Nodes[k], p.Nodes[k + 1], p.Nodes[k + 2], list);
                 }
@@ -1048,14 +1059,57 @@ namespace Stabby.World
             return steep;
         }
 
-        void LaneRuns(float x0, float z0, float x1, float z1, float half, List<RoadSegment> list)
+        public bool LaneStepped(TownPlan p, int k, int piece, int pieces, out float climb)
         {
+            var l = p.Lanes;
+            if (p.LaneClass == null)
+            {
+                climb = LaneClimb(l[k], l[k + 1], l[k + 2], l[k + 3], piece, pieces);
+                return climb > LaneGrade;
+            }
+            climb = StreetClimb(detail, p, k, (piece + 0.5f) / pieces);
+            return TownStreets.MayStep(p.LaneClass[k / 4]) && climb > LaneGrade;
+        }
+
+        static float StreetClimb(TerrainDetail detail, TownPlan p, int k, float at)
+        {
+            var l = p.Lanes;
+            float back = StreetRunM(p, k, -1, at * LaneM(l, k), out float ax, out float az), on = StreetRunM(p, k, 1, (1f - at) * LaneM(l, k), out float bx, out float bz), len = back + on;
+            return len < 1e-6f ? 0f : Math.Abs(detail.Sample(bx, bz) - detail.Sample(ax, az)) / len;
+        }
+
+        static float LaneM(float[] l, int k) => (float)Math.Sqrt((l[k + 2] - l[k]) * (l[k + 2] - l[k]) + (l[k + 3] - l[k + 1]) * (l[k + 3] - l[k + 1]));
+
+        static float StreetRunM(TownPlan p, int k, int way, float left, out float x, out float z)
+        {
+            var l = p.Lanes;
+            int end = way > 0 ? 2 : 0;
+            for (float gone = left; ; k += 4 * way)
+            {
+                int next = k + 4 * way;
+                bool last = next < 0 || next + 3 >= l.Length || l[k + end] != l[next + 2 - end] || l[k + end + 1] != l[next + 3 - end]
+                    || (p.LaneClass[k / 4] == StreetClass.Bridge) != (p.LaneClass[next / 4] == StreetClass.Bridge);
+                if (gone < BenchNodeM && !last)
+                {
+                    gone += LaneM(l, next);
+                    continue;
+                }
+                float len = LaneM(l, k), over = Math.Max(0f, gone - BenchNodeM), t = len < 1e-6f ? 0f : Math.Min(1f, over / len);
+                x = l[k + end] + (l[k + 2 - end] - l[k + end]) * t;
+                z = l[k + end + 1] + (l[k + 3 - end] - l[k + end + 1]) * t;
+                return Math.Min(gone, BenchNodeM);
+            }
+        }
+
+        void LaneRuns(TownPlan p, int lane, float half, List<RoadSegment> list)
+        {
+            float x0 = p.Lanes[lane], z0 = p.Lanes[lane + 1], x1 = p.Lanes[lane + 2], z1 = p.Lanes[lane + 3];
             int pieces = LanePieces(x0, z0, x1, z1);
             float dx = x1 - x0, dz = z1 - z0, sx = x0, sz = z0;
             bool run = false;
             for (int k = 0; k < pieces; k++)
             {
-                bool steep = LaneClimb(x0, z0, x1, z1, k, pieces) > LaneGrade;
+                bool steep = LaneStepped(p, lane, k, pieces, out _);
                 if (k > 0 && steep != run)
                 {
                     float t = (float)k / pieces, ex = x0 + dx * t, ez = z0 + dz * t;
@@ -1676,7 +1730,7 @@ namespace Stabby.World
 
         BinIds RoadsNear(float x, float z, float r) => new BinIds(roadStart, roadItems, EditGrid.CellsAcross(worldM), x - r, z - r, x + r, z + r);
 
-        internal static float PointSegment2(float x, float z, float ax, float az, float bx, float bz)
+        public static float PointSegment2(float x, float z, float ax, float az, float bx, float bz)
         {
             float dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
             float t = l2 > 1e-9f ? Math.Max(0f, Math.Min(1f, ((x - ax) * dx + (z - az) * dz) / l2)) : 0f;
