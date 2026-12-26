@@ -848,7 +848,8 @@ Shader "Stabby/Water"
                 UNITY_BRANCH if (look && fres > SsrFres && opacity < 0.5)
                 {
                     float2 gs2 = g - rip * (1 - visc);
-                    float4 hit = Ssr(i.positionWS, reflect(-v, normalize(lerp(normalize(float3(-gs2.x, 1, -gs2.y)), float3(0, 1, 0), graze))), dist);
+                    float3 rs = reflect(-v, normalize(lerp(normalize(float3(-gs2.x, 1, -gs2.y)), float3(0, 1, 0), graze)));
+                    float4 hit = Ssr(i.positionWS, float3(rs.x, abs(rs.y), rs.z), dist);
                     refl = lerp(skyR, hit.rgb, hit.a);
                 }
                 c = lerp(c, refl, fres);
