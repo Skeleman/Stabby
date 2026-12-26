@@ -39,10 +39,13 @@ namespace Stabby.World
         readonly HashSet<int> met = new HashSet<int>();
         readonly List<(int Cell, float Key)> pile = new List<(int Cell, float Key)>();
 
+        readonly Joints joints;
+
         public BlockFailure(WorldConfig c, RockMass rock, bool[] sea, float[] slope, bool[] pad)
         {
             this.c = c; this.rock = rock; this.sea = sea; this.slope = slope; this.pad = pad;
             n = c.Size;
+            joints = new Joints(c.Seed);
             bool parents = c.CellMeters > Blocks.CoarsestCellM;
             count = rock.Blocks.Count(parents);
             label = new int[n * n];
@@ -718,7 +721,7 @@ namespace Stabby.World
             if (!tall && !lone && f.Top <= seat) return 0;
             int own = Slab(cells[a]);
             float ledge, grade, pick = rock.Blocks.Draw(own, step, 2), tilt = rock.Blocks.Draw(own, step, 3);
-            if (lone) { ledge = f.Hold + 0.35f * pick * free; grade = BedGrade * tilt; }
+            if (lone) { ledge = f.Hold + 0.35f * pick * free; grade = 0; }
             else if (f.Top > seat) { ledge = seat - SeatLoss * (0.3f + pick) * (seat - next); grade = BedGrade * tilt; }
             else { ledge = f.Low; grade = c.MassRockSlope * (JointLo + (JointHi - JointLo) * tilt); }
             float mx = 0, my = 0;
@@ -732,12 +735,35 @@ namespace Stabby.World
                 float along = Math.Max(0, (cells[k] % n - fx) * ux + (cells[k] / n - fy) * uy);
                 aim[k - a] = Math.Max(f.Low + Erosion.MinLandHeight, ledge + grade * along);
             }
+            if (lone) Tilt(a, e, f.Peak, f.Top, aim, 0);
             float volume = Drop(b, a, e, h, src, aim, sed);
             if (volume > 0) deep = Math.Max(deep, f.Top - ledge);
             return volume;
         }
 
+        void Tilt(int a, int e, int peak, float top, float[] aim, int off)
+        {
+            var fractures = rock.FormationAt(peak, top)?.Fractures;
+            if (fractures == null) return;
+            for (int s = 0; s < fractures.Count; s++)
+            {
+                if (!fractures[s].Gentle) continue;
+                var j = joints.Set(Slab(cells[a]), fractures[s], s);
+                float low = float.MaxValue;
+                for (int pass = 0; pass < 2; pass++)
+                    for (int k = a; k < e; k++)
+                    {
+                        if (aim[off + k - a] == float.MaxValue) continue;
+                        float at = (j.SlopeX * (cells[k] % n - cells[a] % n) + j.SlopeZ * (cells[k] / n - cells[a] / n)) * c.CellMeters;
+                        if (pass == 0) low = Math.Min(low, at);
+                        else aim[off + k - a] += at - low;
+                    }
+                return;
+            }
+        }
+
         [ThreadStatic] static float[] Aim;
+        [ThreadStatic] static int[] Feet;
 
         static float[] Aims(int count) => Aim == null || Aim.Length < 2 * count ? Aim = new float[Math.Max(256, 2 * count)] : Aim;
 
@@ -779,6 +805,7 @@ namespace Stabby.World
         {
             int from = start[b], edge = start[b + 1];
             var aim = Aims(edge - from);
+            var feet = Feet == null || Feet.Length < edge - from ? Feet = new int[Math.Max(256, edge - from)] : Feet;
             bool any = false;
             for (int k = from; k < edge; k++)
             {
@@ -799,13 +826,23 @@ namespace Stabby.World
                             at = hl < hr ? l : r;
                         }
                 }
-                float gone = h[i] - Math.Max(to, Erosion.MinLandHeight);
-                aim[k - from] = at < 0 || gone <= 0 ? h[i] : h[i] - gone;
-                if (at < 0 || gone <= 0) continue;
+                aim[k - from] = at < 0 || h[i] <= Math.Max(to, Erosion.MinLandHeight) ? float.MaxValue : Math.Max(to, Erosion.MinLandHeight);
+                feet[k - from] = at;
+            }
+            for (int k = from; k < edge;)
+            {
+                int first = k, own = Slab(cells[k]), peak = cells[k];
+                for (; k < edge && Slab(cells[k]) == own; k++) if (h[cells[k]] > h[peak]) peak = cells[k];
+                Tilt(first, k, peak, h[peak], aim, first - from);
+            }
+            for (int k = from; k < edge; k++)
+            {
+                float gone = h[cells[k]] - aim[k - from];
+                if (gone <= 0) { aim[k - from] = h[cells[k]]; continue; }
                 any = true;
                 if (gone <= most) continue;
                 most = gone;
-                foot[b] = at;
+                foot[b] = feet[k - from];
                 under[b] = gone;
             }
             return any ? Drop(b, from, edge, h, src, aim, sed) * c.CellMeters * c.CellMeters : 0;
