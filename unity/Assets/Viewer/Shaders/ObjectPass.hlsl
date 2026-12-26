@@ -252,11 +252,11 @@ float CourseH(float ux, float2 rr, float gw, out float3 id, out float2 dh, out f
     float top = 1 - 0.22 * hs * hs;
     float du = min(fx - lo, hi - fx) * lr, dv = min(fv, top - fv) * rh;
     float2 dir = du < dv ? float2(fx - lo < hi - fx ? 1 : -1, 0) : float2(0, fv < top - fv ? 1 : -1);
-    float3 nz = OrgNoise2(float2(ux, y * rh) * 160 + 9.1);
-    float d = min(du, dv) + 0.45 * gw * nz.x;
+    float3 nz = OrgNoise2(float2(ux, y * rh) * 45 + 9.1);
+    float d = min(du, dv) + 0.9 * gw * nz.x;
     float e = saturate((d - 0.5 * gw) / (2.5 * gw));
     float dhd = e > 0 && e < 1 ? (2 - 2 * e) / (2.5 * gw) : 0;
-    dh = dhd * (dir + 72 * gw * nz.yz);
+    dh = dhd * (dir + 40.5 * gw * nz.yz);
     gap = 1 - saturate((d - 0.2 * gw) / gw);
     id = float3(r, si, hs);
     return e * (2 - e);
@@ -369,11 +369,11 @@ float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp
     float rim = 0.35 + 0.9 * salt + 0.35 * big.x + 0.12 * f1 * a.x;
     float band = smoothstep(rim, 0.4 * rim, above);
     float ledge = smoothstep(0.55, 0.9, n.y) * smoothstep(0.1, 0.55, big.x + 0.4 * f1 * a.x);
-    float crust = salt * saturate(band + 0.7 * ledge) * smoothstep(-0.35, 0.25, f1 * a.x + 0.6 * f3 * b.x);
+    float crust = salt * saturate(band + 0.7 * ledge) * saturate(0.55 + 0.45 * f1 * a.x + 0.25 * f3 * b.x);
     float3 g = crust * (0.08 * f1 * a.yzw + 0.05 * f3 * b.yzw);
     g -= n * dot(g, n);
     n = normalize(n - g);
-    albedo = lerp(albedo, float3(0.66, 0.65, 0.61) * (0.9 + 0.12 * f3 * b.x), 0.75 * crust);
+    albedo = lerp(albedo, lerp(dot(albedo, Luma).xxx, float3(0.66, 0.65, 0.61), 0.25), 0.75 * crust);
     tmRough = lerp(tmRough, LookRough() + _StabbyLook.w, crust);
     float sun = saturate(dot(n, NoonSun));
     float bleach = dust * (0.25 + 0.2 * sun) * (1 - crust);

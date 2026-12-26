@@ -104,6 +104,24 @@ namespace Stabby.World
                 }
             }
             if (edge && edges == 0) Add(faults, "the water street has no built edge");
+            int goods = 0;
+            foreach (var m in plan.Members)
+            {
+                if (!plan.Inside(m.X, m.Z, 0f)) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands outside the town outline");
+                if (!field.IsGoods(m.Def)) continue;
+                goods++;
+                if (plan.LaneGap(m.X, m.Z, out _, out _) < 0.5f * plan.LaneWidthM + field.Library.Towns[plan.Town].SetbackM) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands in the water street");
+                if (Array.Exists(plan.Grounds, g => g.HalfWidth == ObjectField.LinkHalfM && g.Kind == RoadSegment.Yard && g.Distance(m.X, m.Z) < g.HalfWidth)) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands on the way to the quay");
+                if (!Array.Exists(plan.Plots, e => e.Bank && e.PadGap(m.X, m.Z, out _) <= 0f)) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands off the water edge");
+                if (Array.Exists(plan.Plots, e => ObjectField.Shoves(e, m.X, m.Z))) Add(faults, $"{field.Library.Objects[m.Def].Id} at {Text(m.X)}, {Text(m.Z)} stands on a pad's batter");
+            }
+            if (edges > 0 && goods == 0 && field.Library.Towns[plan.Town].Waterfront.Goods.Count > 0) Add(faults, "the water edge is bare");
+            foreach (var e in plan.Plots)
+            {
+                if (!e.Tilled) continue;
+                float bx = 0.5f * (e.Ax + e.Bx), bz = 0.5f * (e.Az + e.Bz);
+                if (!Array.Exists(plots.Plots, q => q.Building >= 0 && q.Into(bx, bz) >= 0f && q.Into(bx, bz) <= q.Depth && Math.Abs(q.Along(bx, bz)) <= 0.5f * q.Frontage)) Add(faults, $"the bed at {Text(bx)}, {Text(bz)} belongs to no house");
+            }
             if (landing)
             {
                 int quay = plan.Works.FindIndex(o => o.Def == field.TownQuay);

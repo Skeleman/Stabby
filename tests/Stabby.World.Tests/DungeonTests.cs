@@ -232,6 +232,7 @@ public class DungeonTests
     static int OpenJoints(int shape, int v, bool ceiling, out float worst)
     {
         const float grid = 0.02f, joint = Structures.DressedM + 0.02f;
+        float allowed = ceiling ? 0.01f : joint;
         bool room = shape == ObjectPart.DungeonRoom, stairs = shape == ObjectPart.DungeonStairs;
         var mesh = Structures.Build(shape, ObjectMeshes.Key("crypt", 0, v), 0, Structures.Iron);
         float s = Structures.DungeonSizeM(shape), half = room ? 5.2f : 1.2f, side = room ? half : 0.5f * s, high = room ? Structures.KitRoomHeightM : Structures.PortalHeightM;
@@ -272,7 +273,7 @@ public class DungeonTests
                     if (stairs && ceiling) face += Structures.StairTop((float)Math.Floor(z + side + joint) - side + 0.999f);
                     if (stairs && !ceiling && (u < Structures.StairTop(z) || u > Structures.StairTop(z) + high)) continue;
                     float deep = near[k * nu + i] - face;
-                    if (deep <= joint) continue;
+                    if (deep <= allowed) continue;
                     open++;
                     worst = Math.Max(worst, deep);
                 }

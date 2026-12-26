@@ -30,7 +30,7 @@ namespace Stabby.Game.Editor
             var cells = new int[specCount];
             for (int i = 0; i < n * n; i++)
             {
-                int p = cellsView.Dune(i);
+                int p = Dunes.Pack(cellsView, i);
                 if ((p & 255) >= 128) cells[(p >> 8) - 1]++;
             }
             int region = 0;
@@ -40,7 +40,7 @@ namespace Stabby.Game.Editor
             double sx = 0, sz = 0;
             for (int i = 0; i < n * n; i++)
             {
-                int p = cellsView.Dune(i);
+                int p = Dunes.Pack(cellsView, i);
                 if ((p & 255) >= 128 && (p >> 8) - 1 == region) { sx += i % n; sz += i / n; }
             }
             var centre = new Vector3((float)(sx / cells[region]) * cm, 0f, (float)(sz / cells[region]) * cm);
