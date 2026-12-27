@@ -201,6 +201,11 @@ namespace Stabby.World
         void DoorEdge(in FeatureEdit plot, in ObjectInstance o, out float x, out float z)
         {
             DoorSpot(o, out float dx, out float dz);
+            PadEdge(plot, dx, dz, out x, out z);
+        }
+
+        static void PadEdge(in FeatureEdit plot, float dx, float dz, out float x, out float z)
+        {
             var s = PadSide.Of(plot, NearestSide(plot, dx, dz));
             float t = (dx - s.Cx) * s.Tx + (dz - s.Cz) * s.Tz, off = s.Reach + FeatureEdit.PadSteepM + PadWallProbeM;
             x = s.X(off, t);
@@ -212,6 +217,7 @@ namespace Stabby.World
             least = float.MinValue;
             most = float.MaxValue;
             foreach (var (x, z) in DoorPlaces(plot, o, plan)) DoorRange(plan, plot, o, x, z, ref least, ref most);
+            if (plan != null) BackDoorRange(plan, plot, o, ref most);
         }
 
         void DoorRange(PlotHost plan, in FeatureEdit plot, in ObjectInstance o, float x, float z, ref float least, ref float most)
@@ -319,6 +325,24 @@ namespace Stabby.World
             {
                 DoorEdge(plot, m, out float x, out float z);
                 DoorRange(plan, plot, o, x, z, ref least, ref most);
+            }
+            BackDoorRange(plan, plot, o, ref most);
+        }
+
+        void BackDoorRange(PlotHost plan, in FeatureEdit plot, in ObjectInstance o, ref float most)
+        {
+            foreach (var m in Row(plan, o))
+            {
+                DoorSpot(m, out float fx, out float fz);
+                foreach (var d in DoorYards(m.Def, m.Variant))
+                {
+                    Rotate(m, d[0] * m.Size, 0, d[1] * m.Size, out float dx, out _, out float dz);
+                    if (Math.Abs(m.X + dx - fx) + Math.Abs(m.Z + dz - fz) <= DoorFlightM) continue;
+                    PadEdge(plot, m.X + dx, m.Z + dz, out float x, out float z);
+                    float least = float.MinValue, top = float.MaxValue;
+                    DoorRange(plan, plot, o, x, z, ref least, ref top);
+                    most = Math.Min(most, Math.Max(top, least + DoorSunkM + DoorDropM));
+                }
             }
         }
 

@@ -693,6 +693,11 @@ namespace Stabby.World
             }
             for (int m = lx.Count - 1; m > 0 && (tx - lx[m]) * (lx[m] - lx[m - 1]) + (tz - lz[m]) * (lz[m] - lz[m - 1]) < 0; m--)
             {
+                if (town && RoadFault(lx[m - 1], lz[m - 1], tx, tz, out _) != null)
+                {
+                    float ax = lx[m] - lx[m - 1], az = lz[m] - lz[m - 1], at = ((tx - lx[m - 1]) * ax + (tz - lz[m - 1]) * az) / (ax * ax + az * az);
+                    if (at > 0f) { lx[m] = lx[m - 1] + ax * at; lz[m] = lz[m - 1] + az * at; break; }
+                }
                 lx.RemoveAt(m);
                 lz.RemoveAt(m);
             }

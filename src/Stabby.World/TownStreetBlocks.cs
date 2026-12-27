@@ -427,7 +427,7 @@ namespace Stabby.World
 
             int Crossed(float ax, float az, float bx, float bz, int q)
             {
-                const float Reach = 2f * StepM * 1.25f;
+                const float Reach = 2f * StepM * 1.25f, Touch = -1e-3f;
                 float mx = 0.5f * (ax + bx), mz = 0.5f * (az + bz), r = 0.5f * (float)Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) + Reach, first = Inf;
                 int best = -1;
                 for (int j = Math.Max(0, (int)((mz - r - oz) / CellM)); j <= Math.Min(side - 1, (int)((mz + r - oz) / CellM)); j++)
@@ -437,7 +437,7 @@ namespace Stabby.World
                             if (v == 0 || starts.BinarySearch(v) >= 0 || (pown[v] != -1 && pown[v] != q)) continue;
                             float x0 = pts[2 * v - 2], z0 = pts[2 * v - 1], x1 = pts[2 * v], z1 = pts[2 * v + 1];
                             if ((ax == x0 && az == z0) || (ax == x1 && az == z1) || (bx == x0 && bz == z0) || (bx == x1 && bz == z1)) continue;
-                            if (!ObjectField.LegsCross(ax, az, bx, bz, x0, z0, x1, z1, out float x, out float z)) continue;
+                            if (!ObjectField.LegsCross(ax, az, bx, bz, x0, z0, x1, z1, out float x, out float z, Touch)) continue;
                             float far = (x - ax) * (x - ax) + (z - az) * (z - az);
                             if (!(far < first)) continue;
                             first = far;

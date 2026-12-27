@@ -53,6 +53,19 @@ public class TownTests
         Assert.Equal(20, p.WallAt(4));
         Assert.Equal(50, p.WallAt(0));
         Assert.Equal(35, p.WallAt(12));
+
+        Array.Fill(p.Edge, 4f);
+        foreach (var (d, k) in new[] { (23f, 1), (25f, 3), (40f, 4) })
+        {
+            p.Ray(k, d, out float x, out float z);
+            p.Take(x, z, 4f, 0.5f);
+            Assert.True(p.Inside(x, z, 4f));
+        }
+        Assert.InRange(p.Edge.Max(), 44f, 45f);
+
+        Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, 0.1f, 5, 10, out _, out _, -1e-3f));
+        Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, -0.02f, 5, 10, out _, out _));
+        Assert.True(ObjectField.LegsCross(0, 0, 10, 0, 5, -0.02f, 5, 10, out _, out _, -1e-3f), "a leg that ends just past a lane is not joined to it");
     }
 
     [Fact]

@@ -173,6 +173,13 @@ public class StructureTests
             if (!(hz >= 0 && hy > 0.05f)) bad.Add($"hall {style}: a body stands at {hx:F2},{hy:F2},{hz:F2}, not on the plinth");
         }
 
+        var platform = new List<ObjectColumn>();
+        for (float px = -2; px <= 2; px += 0.25f)
+            for (float pz = 0.05f; pz <= 4; pz += 0.25f) platform.Add(new ObjectColumn { X = px, Z = pz, R = 0.2f, Bottom = 0, Top = 1.5f });
+        float bx = 0, by = 0, bz = -1;
+        for (int k = 0; k < 20; k++) Walk.Step(new Bank(), default(NoEdits), ColumnRegions.Whole(platform), 1, ref bx, ref by, ref bz, 0, 0.1f, 1);
+        if (by > 1.2f) bad.Add($"a bank inside one step lifts a body {by:F2} m onto a deck");
+
         int railed = 0;
         for (int v = Structures.HouseVariant(Structures.StyleStilt, 0); v < Structures.HouseVariant(Structures.StyleTropical, 0); v++)
         {
@@ -276,5 +283,10 @@ public class StructureTests
     struct Flat : IGroundHeight
     {
         public float HeightAt(float x, float z) => 0;
+    }
+
+    struct Bank : IGroundHeight
+    {
+        public float HeightAt(float x, float z) => z < -0.52f ? 0 : 1f;
     }
 }
