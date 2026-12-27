@@ -131,12 +131,35 @@ float TmGroundWarp(float4 s, float2 f)
     return dot(TmBilinear(f), k) / 15.0;
 }
 
-float2 TmStoneCell(float2 p, float q, int salt, out float r, out int2 ci)
+struct TmStoneField
 {
-    float2 s = p * q, cl = floor(s);
+    float2 p;
+    float2x2 to, back;
+    float fit;
+};
+
+TmStoneField TmStoneWarp(float2 p)
+{
+    float f = _StabbyCoatB[1].y / 6;
+    float3 a = NtLN2(p, f, 27.1, 1), b = NtLN2(p, f, 61.7, 1);
+    TmStoneField o;
+    o.p = p + 2.0 / (6 * f) * float2(a.x, b.x);
+    float2x2 j = float2x2(1, 0, 0, 1) + (2.0 / 6) * float2x2(a.yz, b.yz);
+    float d = determinant(j), wide = 0.5 * (length(float2(j._11 + j._22, j._12 - j._21)) + length(float2(j._11 - j._22, j._12 + j._21)));
+    o.to = j;
+    o.back = float2x2(j._22, -j._12, -j._21, j._11) / max(d, 0.1);
+    o.fit = min(1, 1 / wide) * clamp(2.5 * d - 0.25, 1e-3, 1);
+    return o;
+}
+
+float2 TmStoneCell(TmStoneField w, float2 off, float q, int salt, out float r, out int2 ci)
+{
+    float2 s = (w.p + mul(w.to, off)) * q, cl = floor(s);
     ci = (int2)cl + OrgShift(q);
-    r = 0.18 + 0.17 * OrgHash(int3(ci, salt + 2));
-    return s - cl - 0.25 - 0.5 * float2(OrgHash(int3(ci, salt)), OrgHash(int3(ci, salt + 1)));
+    r = 0.2 + 0.22 * OrgHash(int3(ci, salt + 2));
+    float2 d = s - cl - r - (1 - 2 * r) * float2(OrgHash(int3(ci, salt)), OrgHash(int3(ci, salt + 1)));
+    r *= w.fit;
+    return mul(w.back, d);
 }
 
 void TmShoreMix(float2 p, float2 f, int sh, int2 hi, float hw, float4 nz, float4 s, inout int4 id, inout float4 bw, inout float4 w)
@@ -230,7 +253,8 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
         {
             float q1 = OrgQ(_StabbyCoatB[1].y), q2 = OrgQ(_StabbyCoatB[1].y * 2.3), r1, r2, f0 = OrgF(0), w0 = OrgFade(f0, fp);
             int2 c1, c2;
-            float2 d1 = TmStoneCell(rp, q1, 21, r1, c1), d2 = TmStoneCell(rp, q2, 41, r2, c2);
+            TmStoneField sw = TmStoneWarp(rp);
+            float2 d1 = TmStoneCell(sw, 0, q1, 21, r1, c1), d2 = TmStoneCell(sw, 0, q2, 41, r2, c2);
             float b1 = sqrt(saturate(1 - dot(d1, d1) / (r1 * r1))) * r1 / 0.35;
             float b2 = OrgFade(_StabbyCoatB[1].y * 2.3, fp) * sqrt(saturate(1 - dot(d2, d2) / (r2 * r2))) * r2 / 0.35;
             float ga = w0 * NtLN2(rp, f0, 95.3, w0).x, gb = w1 * NtLN2(rp, f1, 97.1, w1).x;
