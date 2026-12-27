@@ -29,6 +29,7 @@ switch (args.FirstOrDefault())
     case "headroom": return HeadRoom.Run(opts, objects);
     case "creatures": return CreaturesRun();
     case "town-map": return TownMapRun();
+    case "town-ends": return TownEnds.Run(Opt("map", ""), biomes, materials, objects, caves, Console.WriteLine);
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();

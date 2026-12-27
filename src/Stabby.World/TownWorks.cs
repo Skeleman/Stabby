@@ -59,6 +59,7 @@ namespace Stabby.World
                     if (townQuay >= 0 && !plan.Works.Exists(o => o.Def == townQuay) && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
                     if (TownLighthouseAt(plan, out int reserve, out var light)) {
                         MoveLandmark(plan, reserve, light);
+                        EndLanes(plan);
                         if (plan.GateM == 0f) { Outline(plan); Surround(plan); }
                     }
                     break;

@@ -531,7 +531,7 @@ public class TownTests
         var drawn = field.DrawnRoads();
         int unpaved = town.Plots.Count(q => q.Building >= 0 && !built.Grounds.Any(g => g.Distance(q.Bx, q.Bz) <= g.HalfWidth + TownPlots.FrontGapM)), kept = field.Roads().Length;
         Assert.True(unpaved == 0 && drawn.Length == kept + built.Grounds.Length && Array.FindIndex(drawn, g => g.Kind > RoadSegment.Bridge) == kept, $"{size}; {steep:0} m of lane or stair; {unpaved} houses without a yard or a path, {built.Grounds.Length} ground strips");
-        Assert.Null(WorldChecks.LaneFault(built) ?? WorldChecks.LaneCrossFault(built));
+        Assert.Null(WorldChecks.LaneFault(built) ?? WorldChecks.LaneCrossFault(built) ?? WorldChecks.RoadEndFault(field, built));
         string climbs = WorldChecks.LaneStepFault(field, built) ?? "no fault";
         Assert.True(climbs == "no fault", $"{size}: {climbs}");
         int ramp = -1, stair = -1;
