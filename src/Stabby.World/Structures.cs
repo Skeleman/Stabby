@@ -26,7 +26,7 @@ namespace Stabby.World
         public readonly List<InteriorSlot> Slots = new List<InteriorSlot>();
         public readonly List<StructureLane> Lanes = new List<StructureLane>();
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
-        public float[] Seat;
+        public float[] Seat, Deck;
         public RoofTemplate Roof;
     }
 

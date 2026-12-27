@@ -489,6 +489,13 @@ public class TownTests
         stage.Towns = [built];
         field = ObjectField.ManMade(box.W, box.Detail, stage);
         field.Settle(p, built, town);
+        if (tier == 0)
+        {
+            var aside = ObjectField.StreetTown(p, box.Detail, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
+            aside.X += 60f;
+            field.Settle(p, aside, town);
+            Assert.True(field.AmongHomes(aside, aside.X, aside.Z) && WorldChecks.TownAreaRatio(field, aside) <= WorldChecks.TownAreaRatioMax, $"{size}: a hamlet sited 60 m aside keeps its centre {aside.X - p.X:F0},{aside.Z - p.Z:F0} from there, {WorldChecks.TownAreaRatio(field, aside):F2}x its houses");
+        }
         if (front != null)
         {
             var wet = TownStreetChecks.WaterFaults(p, town, built, field, box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea);
@@ -496,6 +503,25 @@ public class TownTests
         }
         int banks = built.Plots.Count(q => q.Bank), beds = built.Plots.Count(q => q.Tilled), walls = built.Members.Count(o => field.IsTownWall(o.Def)), goods = built.Members.Count(o => field.IsGoods(o.Def));
         Assert.Equal((town.Buildings.Count(o => !field.IsGoods(o.Def)), town.Padded), (built.Members.Count - walls - goods, built.Plots.Length - beds - banks));
+        foreach (var o in built.Members)
+        {
+            if (field.DeckBox(o.Def, o.Variant) is not { } deck || !built.Plots.Any(q => q.PadGap(o.X, o.Z, out _) <= 0f)) continue;
+            const float gap = ObjectField.DeckGapM - 0.05f;
+            for (int k = 0; k < 40; k++)
+            {
+                float t = k % 10 / 9f, x0 = deck[0] * o.Size - gap, x1 = deck[1] * o.Size + gap, z0 = deck[2] * o.Size - gap, z1 = deck[3] * o.Size + gap;
+                ObjectField.Rotate(o, k < 20 ? x0 + t * (x1 - x0) : k < 30 ? x0 : x1, 0, k >= 20 ? z0 + t * (z1 - z0) : k < 10 ? z0 : z1, out float dx, out _, out float dz);
+                Assert.True(built.Plots.Any(q => q.PadGap(o.X + dx, o.Z + dz, out _) <= 0f), $"{size}: the bank at {o.X + dx:F1},{o.Z + dz:F1} stands a step from the raised deck of {Objects.Objects[o.Def].Id} {o.Variant}");
+            }
+        }
+        if (built.Members.Exists(Gated))
+        {
+            var paved = field.Fresh([.. stage.Edits, .. built.Plots], []);
+            var inns = Enumerable.Range(0, paved.EdgePads.Length).Where(q => built.Members.Exists(o => Gated(o) && paved.EdgePads[q].PadGap(o.X, o.Z, out _) <= 0f)).ToHashSet();
+            var gates = paved.PadDoors(false).Where(d => inns.Contains(d.pad)).ToHashSet();
+            Assert.True(gates.Count > 0 && gates.SetEquals(paved.PadDoors(true).Where(d => inns.Contains(d.pad))), $"{size}: steps climb to an inn's fence, its yard has {gates.Count} gates");
+        }
+        static bool Gated(ObjectInstance o) => Objects.Objects[o.Def].Parts.Exists(q => q.Shape == ObjectPart.InnYard);
         int rows = built.Members.Count(o => field.IsRowHouse(o.Def)), shared = town.Plots.Where(u => u.Row > 0 && u.Building >= 0).GroupBy(u => (u.Quarter, u.Block, u.Row)).Count(g => g.Count() > 1);
         Assert.True(tier < 2 || rows > 0 && shared > 0, $"{rows} row houses in {shared} rows: {seats}");
         int lanterns = built.Members.Count(o => field.IsRowHouse(o.Def) && Structures.RowLantern(o.Variant));

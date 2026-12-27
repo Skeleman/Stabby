@@ -67,7 +67,7 @@ namespace Stabby.World
 
         public Func<TownPlot[], bool> Stands(TownStreetPlan p, TownDef t)
         {
-            var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p), out _, out _));
+            var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p, p.X, p.Z), out _, out _));
             var others = NearEdits(p);
             Keeps();
             float clear = Math.Max(RoadHalfM, 0.5f * t.LaneWidthM) + PadRoadM;
@@ -91,7 +91,7 @@ namespace Stabby.World
 
         public void SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t)
         {
-            var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p), out _, out _));
+            var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p, p.X, p.Z), out _, out _));
             var others = NearEdits(p);
             var all = new List<FeatureEdit>();
             Keeps();
@@ -257,29 +257,28 @@ namespace Stabby.World
         {
             var t = lib.Towns[town];
             var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, Edge = new float[TownPlan.Rays] };
-            plan.Radius = plan.WallM = StreetRadius(p);
+            plan.Radius = plan.WallM = StreetRadius(p, p.X, p.Z);
             plan.Lanes = JoinedLanes(p, plan.Radius, out var classes, out var cuts);
             plan.LaneClass = classes;
-            for (int i = 0; i < plan.Lanes.Length; i += 2)
-                plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt((plan.Lanes[i] - p.X) * (plan.Lanes[i] - p.X) + (plan.Lanes[i + 1] - p.Z) * (plan.Lanes[i + 1] - p.Z)));
+            ReachLanes(plan);
             PaveOver(detail, plan);
             plan.Arrivals = GatesOf(cuts, plan);
             return plan;
         }
 
-        static float StreetRadius(TownStreetPlan p)
+        static float StreetRadius(TownStreetPlan p, float x, float z)
         {
             float radius = 0f;
             for (int c = 0; c < p.Extent.Length; c++)
             {
                 if (!p.Extent[c]) continue;
-                float dx = p.OriginX + (c % p.Side + 0.5f) * p.CellM - p.X, dz = p.OriginZ + (c / p.Side + 0.5f) * p.CellM - p.Z;
+                float dx = p.OriginX + (c % p.Side + 0.5f) * p.CellM - x, dz = p.OriginZ + (c / p.Side + 0.5f) * p.CellM - z;
                 radius = Math.Max(radius, (float)Math.Sqrt(dx * dx + dz * dz) + p.CellM);
             }
             foreach (var line in WaterChains(p))
                 for (int i = 0; i < line.Count; i++)
                 {
-                    float dx = line.Pts[2 * i] - p.X, dz = line.Pts[2 * i + 1] - p.Z;
+                    float dx = line.Pts[2 * i] - x, dz = line.Pts[2 * i + 1] - z;
                     radius = Math.Max(radius, (float)Math.Sqrt(dx * dx + dz * dz) + p.CellM);
                 }
             return radius;
@@ -418,7 +417,47 @@ namespace Stabby.World
             bank.CopyTo(plan.Plots, plan.Plots.Length - bank.Count);
             LayGrounds(p, plan, plots, strips);
             Name(plan, plots);
+            Recentre(p, plan);
             Enclose(plan);
+        }
+
+        void Recentre(TownStreetPlan p, TownPlan plan)
+        {
+            float mx = 0f, mz = 0f;
+            int homes = 0;
+            foreach (var m in plan.Members)
+                if (!IsTownWall(m.Def)) { mx += m.X; mz += m.Z; homes++; }
+            if (homes == 0 || AmongHomes(plan, plan.X, plan.Z)) return;
+            float x = mx /= homes, z = mz /= homes, best = float.MaxValue;
+            for (int k = 0; k < plan.Lanes.Length; k += 4)
+            {
+                float ax = plan.Lanes[k], az = plan.Lanes[k + 1], bx = plan.Lanes[k + 2] - ax, bz = plan.Lanes[k + 3] - az, l2 = bx * bx + bz * bz;
+                float t = l2 > 0f ? Math.Max(0f, Math.Min(1f, ((mx - ax) * bx + (mz - az) * bz) / l2)) : 0f, px = ax + t * bx, pz = az + t * bz;
+                float d2 = (px - mx) * (px - mx) + (pz - mz) * (pz - mz);
+                if (d2 < best && AmongHomes(plan, px, pz)) { best = d2; x = px; z = pz; }
+            }
+            plan.X = x;
+            plan.Z = z;
+            plan.Radius = plan.WallM = StreetRadius(p, x, z);
+            ReachLanes(plan);
+        }
+
+        static void ReachLanes(TownPlan plan)
+        {
+            for (int i = 0; i < plan.Lanes.Length; i += 2)
+                plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt((plan.Lanes[i] - plan.X) * (plan.Lanes[i] - plan.X) + (plan.Lanes[i + 1] - plan.Z) * (plan.Lanes[i + 1] - plan.Z)));
+        }
+
+        public bool AmongHomes(TownPlan plan, float x, float z)
+        {
+            for (int k = 0; k < TownPlan.Rays; k++)
+            {
+                float c = Structures.Cos16(k), s = Structures.Sin16(k), most = float.MinValue;
+                foreach (var m in plan.Members)
+                    if (!IsTownWall(m.Def)) most = Math.Max(most, (m.X - x) * c + (m.Z - z) * s + footprint[m.Def] * m.Size);
+                if (most < 0f) return false;
+            }
+            return true;
         }
 
         static void Name(TownPlan plan, TownPlotPlan plots)
