@@ -12,7 +12,11 @@ namespace Stabby.Game
         static float? renderScale;
         static int? shadowRes, vsync;
         static UpscalingFilterSelection? filter;
+        static UniversalRendererData primed;
+        static DepthPrimingMode priming;
         static bool hooked;
+        public static bool ObjectsLast { get; private set; }
+        public static string[] HiddenKinds { get; private set; } = System.Array.Empty<string>();
 
         public static string Arg(string name, string variable)
         {
@@ -59,6 +63,18 @@ namespace Stabby.Game
             if (Off("grass")) GrassViewSystem.Paused = true;
             if (Off("castreach")) ObjectInstances.CastReach = false;
             if (Off("objects")) ObjectInstances.Drawing = false;
+            if (Off("priming") && asset != null)
+                foreach (var data in asset.rendererDataList)
+                    if (data is UniversalRendererData d && d.depthPrimingMode != DepthPrimingMode.Disabled)
+                    {
+                        (primed, priming) = (d, d.depthPrimingMode);
+                        d.depthPrimingMode = DepthPrimingMode.Disabled;
+                        Debug.Log($"Depth priming off, was {priming}");
+                        break;
+                    }
+            ObjectsLast = Off("objectsfirst");
+            HiddenKinds = (Arg("hide-kinds", "STABBY_HIDE_KINDS") ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries);
+            if (Arg("pass-times", "STABBY_PASS_TIMES") == "1") PassTimes.Begin();
             if (!hooked) { hooked = true; Application.quitting += Restore; }
             Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}");
         }
@@ -73,6 +89,7 @@ namespace Stabby.Game
         static void Restore()
         {
             if (vsync != null) { QualitySettings.vSyncCount = vsync.Value; vsync = null; }
+            if (primed != null) { primed.depthPrimingMode = priming; primed = null; }
             var asset = UniversalRenderPipeline.asset;
             if (asset == null) return;
             if (renderScale != null) { asset.renderScale = renderScale.Value; asset.upscalingFilter = filter.Value; renderScale = null; }

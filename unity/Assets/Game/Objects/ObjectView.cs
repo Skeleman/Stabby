@@ -807,8 +807,9 @@ namespace Stabby.Game
                 castFoliagePrefab = Prefab(ShadowCastingMode.On, foliageMaterialId, true);
                 flatFoliagePrefab = Prefab(ShadowCastingMode.Off, foliageMaterialId, true);
             }
+            HideKinds();
             if (ObjectInstances.Supported)
-                instances = new ObjectInstances(meshes, new[] { material, structureMaterial, foliageMaterial }, shadowMesh, foliageMesh, structureMesh, foliageMaterial != null,
+                instances = new ObjectInstances(ShownMeshes(), new[] { material, structureMaterial, foliageMaterial }, shadowMesh, foliageMesh, structureMesh, foliageMaterial != null,
                     defPartsNative, colorNative, leafNative, shadowNative, boundsNative, defLods, slotsNative);
             return true;
         }
@@ -1296,7 +1297,7 @@ namespace Stabby.Game
                 {
                     uint item = parts[range.x + k];
                     var o = objects[(int)(item >> 8)];
-                    if (!Hidden(o.Id)) counts[Group(meshBase[o.Def][(int)(item & 255)] + o.Variant)]++;
+                    if (!Hidden(o.Id) && !KindHidden(o.Def)) counts[Group(meshBase[o.Def][(int)(item & 255)] + o.Variant)]++;
                 }
             }
             var prefabs = groupPrefabs;
@@ -1328,7 +1329,7 @@ namespace Stabby.Game
                 {
                     uint item = parts[range.x + k];
                     var s = objects[(int)(item >> 8)];
-                    if (Hidden(s.Id)) continue;
+                    if (Hidden(s.Id) || KindHidden(s.Def)) continue;
                     shown++;
                     int p = (int)(item & 255);
                     int mesh = meshBase[s.Def][p] + s.Variant, group = Group(mesh);
@@ -1465,6 +1466,11 @@ namespace Stabby.Game
             if (material == null)
             {
                 material = new Material(Shader.Find("Stabby/Object")) { name = "Stabby objects", enableInstancing = true };
+                if (GraphicsSwitches.ObjectsLast)
+                {
+                    material.renderQueue = (int)RenderQueue.AlphaTest;
+                    Debug.Log("Objects draw after the ground");
+                }
                 structureMaterial = new Material(material) { name = "Stabby structures" };
                 structureMaterial.SetFloat("_ShadowCull", (float)CullMode.Off);
                 structureMaterial.SetFloat("_ShadowNormal", 0f);
