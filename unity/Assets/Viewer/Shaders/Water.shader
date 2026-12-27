@@ -73,7 +73,7 @@ Shader "Stabby/Water"
             static const float SetFreq[8] = { 1, 1.29, 1.67, 2.15, 2.78, 3.59, 4.63, 5.97 };
             static const float SetSteep[8] = { 0.37, 0.31, 0.26, 0.21, 0.17, 0.135, 0.105, 0.08 };
             static const int RipOctaves = 3;
-            static const float RipFreq = 0.9, RipLac = 2.45, RipPxLo = 2.5, RipPxHi = 14, RipSlope = 0.11, RipDecay = 0.85, RipPeriod = 10, RipPhase = 0.6, RipWander = 0.35, RipStretch = 0.9, RipStretchVar = 0.35, RipCross = 0.7, RipDrift = 0.25, RipCalm = 0.35, RipLake = 0.7, RipBlur = 0.5, RiverBroad = 0.5, RiverBroadTime = 0.25;
+            static const float RipFreq = 0.9, RipLac = 2.45, RipPxLo = 2.5, RipPxHi = 14, RipSlope = 0.11, RipDecay = 0.85, RipPeriod = 10, RipPhase = 0.6, RipWander = 0.35, RipStretch = 1.45, RipCross = 0.7, RipDrift = 0.25, RipCalm = 0.35, RipLake = 0.7, RipBlur = 0.5, RiverBroad = 0.5, RiverAmp2 = 1.14, RiverBroadTime = 0.25;
             static const float RushSlow = 0.15, RushFast = 1.5, RushNarrowW = 6, RushNarrow = 0.8, RushSteep = 25;
             static const float FetchLong = 2, SwellFetch = 1.5, RunDepth = 1.5, RunLand = 0.8, RunMax = 0.15, RunGain = 2, RunFlat = 0.4, RunSlope = 0.2, LapGapLo = 0.15, LapGapHi = 0.7;
             static const float FootCover = 0.9, PlumeSpeedMax = 3, PlumeRun = 0.6, PlumeLift = 0.35, PlumeEdgeM = 0.4;
@@ -154,7 +154,7 @@ Shader "Stabby/Water"
 
             float4 Ssr(float3 p, float3 r, float dist)
             {
-                float stepL = SsrStart * (1 + dist * 0.03), along = 0;
+                float stepL = SsrStart * (1 + dist * 0.03), along = 0, last = 0;
                 UNITY_LOOP for (int k = 0; k < SsrSteps; k++)
                 {
                     along += stepL;
@@ -166,10 +166,18 @@ Shader "Stabby/Water"
                     float gap = cs.w - SsrDepth(suv);
                     if (gap > 0 && gap < stepL * 2 + 0.3)
                     {
+                        float reach = stepL * 2 + 0.3;
+                        if (last < 0)
+                        {
+                            cs = TransformWorldToHClip(p + r * (along - stepL * gap / max(gap - last, 1e-4)));
+                            sp = ComputeScreenPos(cs);
+                            suv = sp.xy / sp.w;
+                        }
                         float2 e = saturate(min(suv, 1 - suv) * 8);
                         float3 col = SAMPLE_TEXTURE2D_X_LOD(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, UnityStereoTransformScreenSpaceTex(suv), 0).rgb;
-                        return float4(col, e.x * e.y * (1 - 0.5 * k / (float)SsrSteps));
+                        return float4(col, e.x * e.y * (1 - 0.5 * k / (float)SsrSteps) * saturate(2 - 2 * gap / reach));
                     }
+                    last = gap;
                     stepL *= SsrGrow;
                 }
                 return 0;
@@ -679,7 +687,10 @@ Shader "Stabby/Water"
                     float2 a = Broad(cq - float2(dr * rp, 0), t * RiverBroadTime, fade, BroadFlowMix);
                     float2 b = Broad(cq - float2(dr * frac(rp + 0.5), 0) + 0.37, t * RiverBroadTime, fade, BroadFlowMix);
                     float2 gc = lerp(a, b, rw) * rsqrt(rw * rw + (1 - rw) * (1 - rw));
-                    g = (gc.x / stretch * fd + gc.y * sd) * (RiverBroad * (0.45 + 0.9 * saturate(0.5 + 0.8 * Noise(cw * float2(0.05, 0.12) + 27.1).x)));
+                    float ra = RiverBroad * (0.45 + 0.9 * saturate(0.5 + 0.8 * Noise(cw * float2(0.05, 0.12) + 27.1).x));
+                    float ron = smoothstep(BroadPxLo, BroadPxHi, 1 / max(fp * rpx * wv.x, 1e-5));
+                    g = (gc.x / stretch * fd + gc.y * sd) * (ra * ron);
+                    broadLost = RiverAmp2 * ra * ra * (1 - ron * ron);
                     float rough = speed * (1 + RushNarrow * saturate(1 - i.chan.y / RushNarrowW)) * (1 + RushSteep * slope);
                     rush = lerp(RipCalm, 1, smoothstep(RushSlow, RushFast, rough));
                     UNITY_BRANCH if (white > 0.01)
@@ -727,7 +738,9 @@ Shader "Stabby/Water"
                     slick = swell * smoothstep(0.05, 0.45, sn) * saturate(2 - fr * L3.x * 20);
                 }
                 float gs = wv.z * (chop ? ChopStrength : 0.15 + 0.85 * ripple) * (1 - 0.85 * slick);
-                g *= gs * (1 + white + 0.5 * churn);
+                float gk = gs * (1 + white + 0.5 * churn);
+                g *= gk;
+                if (river) broadLost *= gk * gk;
                 g += wv.z * 3 * wg;
                 float ripLost = 0;
                 float2 rip = 0;
@@ -739,8 +752,7 @@ Shader "Stabby/Water"
                     {
                         float seaward = i.curt.x < 0.001 ? saturate(i.curt.w) : 0;
                         float run = lerp(speed, RipDrift, seaward);
-                        float rs = lerp(1 + RipStretch * saturate(speed) * (1 + RipStretchVar * pn.z), 1, seaward);
-                        rg = Ripples(cw + float2(0, wander), fd, sd, run, true, max(rs, 0.5), fpx, po, ripLost) * (rush * (1 + white));
+                        rg = Ripples(cw + float2(0, wander), fd, sd, run, true, RipStretch, fpx, po, ripLost) * (rush * (1 + white));
                     }
                     else
                     {
@@ -751,7 +763,7 @@ Shader "Stabby/Water"
                             float pv = length(plume.xy), pl;
                             float2 pd = pv > 1e-3 ? plume.xy / pv : wd, ps = float2(pd.y, -pd.x);
                             float3 pq = NtNoise2(xz * 0.004 + 61.7);
-                            float2 pg = Ripples(float2(dot(xz, pd), dot(xz, ps) + RipWander * pq.y), pd, ps, max(pv * PlumeRun, RipDrift), true, 1 + RipStretch * saturate(pv) * (1 + RipStretchVar * pq.z), fpx, RipPhase * pq.x, pl);
+                            float2 pg = Ripples(float2(dot(xz, pd), dot(xz, ps) + RipWander * pq.y), pd, ps, max(pv * PlumeRun, RipDrift), true, RipStretch, fpx, RipPhase * pq.x, pl);
                             rg = lerp(rg, pg, plume.z);
                             ripLost = lerp(ripLost, pl, plume.z);
                         }
@@ -993,7 +1005,8 @@ Shader "Stabby/Water"
                 if (river && i.fall.y > 0 && L3.w >= 0) alpha = max(alpha * smoothstep(0, PoolShore, depth), FootCover * max(white, churn));
                 UNITY_BRANCH if (i.chan.y > 0 && i.curt.x < 0.001)
                 {
-                    alpha *= 1 - saturate(i.curt.w);
+                    float mix2 = saturate(i.curt.w) * saturate(i.curt.w);
+                    alpha *= 1 - mix2 * mix2;
                 }
                 float wet = look ? WetAlpha * (1 - plume.z) * (1 - opacity) * smoothstep(0, WetIn * edgeBand, reach) * (1 - smoothstep(edgeBand, WetSpan * edgeBand, reach)) : 0;
                 float wa = max(alpha, wet);

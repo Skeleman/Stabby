@@ -77,7 +77,7 @@ namespace Stabby.World
 
     public sealed class WaterParts
     {
-        const float MinHalfM = 6f, MouthLead = 0.5f, MouthFadeWidths = 1f;
+        const float MinHalfM = 6f, MouthClear = 1.5f, MouthFadeWidths = 1f;
         public const float FootGap = 0.5f, FootMax = 0.95f;
 
         public WaterLake[] Lakes;
@@ -199,8 +199,8 @@ namespace Stabby.World
             line.Mouth = coast <= last;
             line.Total = along[last];
             float coastS = line.Mouth ? along[coast] : 0, end = reach[last];
-            line.FadeFrom = coastS - MouthLead * cm;
-            line.FadeTo = coastS + Math.Max(MouthFadeWidths * 2 * end, cm);
+            line.FadeFrom = coastS + MouthClear * cm;
+            line.FadeTo = line.FadeFrom + Math.Max(MouthFadeWidths * 2 * end, cm);
             line.Drawn = last;
             if (line.Mouth) for (int k = last; k >= 0; k--) if (along[k] >= line.FadeTo) line.Drawn = k;
             int stored = 0, firstFall = falls.Count;

@@ -436,11 +436,15 @@ namespace Stabby.World
         {
             int last = line.Knots - 1;
             var q = knots[k - from];
-            var a = knots[Math.Max(k - 1, 0) - from];
-            var z = knots[Math.Min(k + 1, last) - from];
             var row = new WaterRow { X = q.X, Z = q.Z, Y = q.S + WaterQuery.RiverLift, Slope = q.Slope, Half = pool.Widen(q.Along, Math.Max(q.W, MinHalfM)), Fade = FadeAt(line, q.Along), Tint = TintOf(q.Mix, q.Current) };
-            float dx = z.X - a.X, dz = z.Z - a.Z, len = Length(dx, dz);
-            if (len >= 1e-5f) { row.DirX = dx / len; row.DirZ = dz / len; }
+            for (int j = 1; j <= WaterQuery.SlopeReach; j++)
+            {
+                var a = knots[Math.Max(k - j, 0) - from];
+                var z = knots[Math.Min(k + j, last) - from];
+                float dx = z.X - a.X, dz = z.Z - a.Z, len = Length(dx, dz);
+                if (len >= 1e-5f) { row.DirX = dx / len; row.DirZ = dz / len; }
+                if (len >= q.W) break;
+            }
             var i0 = knots[Math.Max(k - TurnReach, 0) - from];
             var i1 = knots[Math.Min(k + TurnReach, last) - from];
             float ix = q.X - i0.X, iz = q.Z - i0.Z, ox = i1.X - q.X, oz = i1.Z - q.Z, li = Length(ix, iz), lo = Length(ox, oz);
@@ -502,12 +506,8 @@ namespace Stabby.World
             }
             if (k1 != last || !line.Mouth || line.FadeTo <= line.Total) return;
             var end = knots[last - from];
-            var up = knots[last - 1 - from];
-            float reach = line.FadeTo - line.Total, dx = end.X - up.X, dz = end.Z - up.Z, len = Length(dx, dz);
-            if (len < 1e-5f) return;
+            float reach = line.FadeTo - line.Total;
             int steps = Math.Max(2, (int)Math.Ceiling(reach / Math.Max(MouthStepM, m.RowM)));
-            row.DirX = dx / len;
-            row.DirZ = dz / len;
             row.Half = Math.Max(end.W, MinHalfM);
             row.Slope = 0;
             for (int i = 1; i <= steps; i++)
