@@ -610,14 +610,14 @@ namespace Stabby.World
             {
                 byte ask = s > most ? WallStands : WallAsk(plan, d, ax + dx * h * s, az + dz * h * s, dx, dz);
                 if (s <= most && ask == WallStands) { if (from < 0) from = s; continue; }
-                if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, h * from, h * (s - 1), before, ask)) return false;
+                if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, len, h * from, h * (s - 1), before, ask)) return false;
                 from = -1;
                 before = ask;
             }
             return true;
         }
 
-        bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float lo, float hi, byte before, byte after)
+        bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float side, float lo, float hi, byte before, byte after)
         {
             bool gateLo = before == WallGate, gateHi = after == WallGate;
             var pl = lib.Objects[d].Placement;
@@ -629,6 +629,9 @@ namespace Stabby.World
                 hi += more * (1f - share);
             }
             if (hi - lo < WallSampleM) return true;
+            float mid = 0.5f * (lo + hi), back = Math.Max(0f, Math.Min(side, mid)) - mid;
+            lo += back;
+            hi += back;
             if (WallPieces(plan, d, ax, az, dx, dz, lo, hi)) return true;
             if (before == WallWater) lo += WallShyM;
             if (after == WallWater) hi -= WallShyM;
