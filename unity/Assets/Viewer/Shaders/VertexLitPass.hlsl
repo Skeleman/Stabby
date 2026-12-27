@@ -112,6 +112,30 @@ Varyings vert(Attributes i)
 float SinterRim(float p) { return smoothstep(0.55, 0.93, p) * (1 - smoothstep(0.93, 1, p)); }
 float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if (w > 0) r = OrgRL3(p, f, c, 1); return r; }
 
+struct RoadPick { float3 wear, fine; float fp, kind, seam, ci, lat, hw, cover; int pi; bool hides; };
+
+RoadPick RoadCover(Varyings i, float ny, float fp)
+{
+    RoadPick r;
+    float road = i.sky.z;
+    r.fp = fp;
+    r.wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
+    r.fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
+    r.kind = i.lane.z / max(road, 1e-3);
+    float pick = r.kind + 0.5 + 0.45 * clamp(r.wear.x, -1, 1);
+    r.seam = abs(pick - round(pick));
+    r.ci = clamp(floor(pick), 0, 5);
+    r.pi = r.ci > 4.5 ? 1 : (int)r.ci;
+    r.lat = length(i.lane.xy);
+    r.hw = r.pi == 0 ? _StabbyRoadHalf.x : r.pi == 1 ? _StabbyRoadHalf.y : 0;
+    float fray = _StabbyRoadD[r.pi].w;
+    float frayed = (0.08 + 0.3 * fray) * r.wear.x + 0.1 * fray * r.fine.x;
+    r.cover = r.hw > 0 ? (1 - smoothstep(-0.45, 0.45, r.lat - r.hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
+    r.cover *= lerp(smoothstep(0.6, 0.75, ny), 1, i.lane.w);
+    r.hides = r.cover > 0.9999 && r.ci < 4.5 && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
+    return r;
+}
+
 half4 frag(Varyings i) : SV_Target
 {
     [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
@@ -168,7 +192,10 @@ half4 frag(Varyings i) : SV_Target
     tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
     float3 ng = n;
     tmFace = i.foot.z > 0.5 ? face : n;
-    TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone);
+    RoadPick rp = (RoadPick)0;
+    float rfp = max(max(length(ddx(fq)), length(ddy(fq))) * 0.7, 1e-4);
+    [branch] if (i.sky.z > 0.01) rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
+    TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, rp.hides);
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot(floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
@@ -303,23 +330,13 @@ half4 frag(Varyings i) : SV_Target
     }
     [branch] if (i.sky.z > 0.01)
     {
-        float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(ddx(q)), length(ddy(q))) * 0.7, 1e-4);
-        float road = i.sky.z;
-        float3 wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
-        float3 fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
-        float kind = i.lane.z / max(road, 1e-3), pick = kind + 0.5 + 0.45 * clamp(wear.x, -1, 1), seam = abs(pick - round(pick));
-        float ci = clamp(floor(pick), 0, 5);
-        int pi = ci > 4.5 ? 1 : (int)ci;
+        float3 wear = rp.wear, fine = rp.fine;
+        float fp = rp.fp, kind = rp.kind, seam = rp.seam, ci = rp.ci, lat = rp.lat, hw = rp.hw, cover = rp.cover;
+        int pi = rp.pi;
         float4 ra = _StabbyRoadA[pi], rb = _StabbyRoadB[pi], rc = _StabbyRoadC[pi], rd = _StabbyRoadD[pi];
         float kin = clamp(kind, 0, 4);
         if (ci < 4.5) rc.rgb = lerp(_StabbyRoadC[(int)kin].rgb, _StabbyRoadC[min((int)kin + 1, 4)].rgb, frac(kin));
         float pat = ci > 4.5 ? 0 : rd.x;
-        float lat = length(i.lane.xy);
-        float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
-        float frayed = (0.08 + 0.3 * rd.w) * wear.x + 0.1 * rd.w * fine.x;
-        float cover = hw > 0 ? (1 - smoothstep(-0.45, 0.45, lat - hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
-        cover *= lerp(smoothstep(0.6, 0.75, 0.5 * (ng.y + tmFace.y)), 1, i.lane.w);
         float2 n2 = RoadSide(i.lane.xy);
         float2 along = float2(-n2.y, n2.x);
         float sw = dot(i.lane.xy, n2) + 0.12 * OrgL2(i.xz, 0.35, 7.7).x + 0.04 * OrgL2(i.xz, 1.5, 2.2).x;
