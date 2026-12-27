@@ -124,7 +124,7 @@ namespace Stabby.Viewer
     {
         public const float BandStepM = 1f;
 
-        public static float FadeScale = 1f;
+        public static float FadeScale = 1f, NearScale = 1f;
 
         static Texture2D strataTexture, patternTexture, groundTable, groundTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
 

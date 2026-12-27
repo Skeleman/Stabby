@@ -2030,7 +2030,7 @@ namespace Stabby.Game
         {
             Vector4 sd = Shader.GetGlobalVector(DetailId), su = Shader.GetGlobalVector(SurfaceId);
             float b = sd.x > 0 ? sd.x : 2.857f, a = sd.y > 0 ? sd.y : 2.7f;
-            float coarse = su.x > 0 ? a * a / (b * su.x) : float.MaxValue;
+            float coarse = su.x > 0 ? Stabby.Viewer.TerrainLook.NearScale * a * a / (b * su.x) : float.MaxValue;
             int far = TerrainTree.Levels;
             if (farMaterial != material)
                 for (int l = 0; l < TerrainTree.Levels; l++)

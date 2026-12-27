@@ -115,7 +115,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         }
         float dug = saturate(2 * dot(earth, float3(w, u, v))), bared = smoothstep(0, 0.5, max(saturate(col.a - 1), st.y)) * smoothstep(0.95, 0.8, fn.y), turf = dug * (1 - bared);
         mix = lerp(mix, min(mix, st.y), turf);
-        float jn = OrgNoise2(xa * 0.27 + 41.7).x;
+        float jn = NtNoise2(xa * 0.27 + 41.7).x;
         TmGroundOut gd;
         TmGroundAt(xa, uv, hw, max(d * _Eye.w, 1e-4), ContactRock(), false, gd);
         float m = saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn);
@@ -132,10 +132,10 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float cmin = _GrassB.w, gate = cmin + (1 - cmin) * Rand(cell, 3);
         if (gw * 1.2 <= gate) continue;
         float sw = _StabbyStrataWobble.w;
-        float hn = 0.65 * OrgNoise2(xa * sw * 2.7 + 5.3).x + 0.35 * OrgNoise2(xa * sw * 0.6 + 1.9).x;
+        float hn = 0.65 * NtNoise2(xa * sw * 2.7 + 5.3).x + 0.35 * NtNoise2(xa * sw * 0.6 + 1.9).x;
         float2 dw = mul(float2x2(0.8, -0.6, 0.6, 0.8), xa);
-        float dirt = smoothstep(0.35, 1.0, OrgNoise2(dw * 0.035 + 31.3).x + 0.5 * OrgNoise2(dw * 0.09 + 7.1).x);
-        float cl = OrgL2(xa - orgO.xz, _StabbyCoatB[0].y, 3.7).x;
+        float dirt = smoothstep(0.35, 1.0, NtNoise2(dw * 0.035 + 31.3).x + 0.5 * NtNoise2(dw * 0.09 + 7.1).x);
+        float cl = NtL2(xa - orgO.xz, _StabbyCoatB[0].y, 3.7).x;
         gw *= saturate(0.85 + 0.45 * cl + 0.04 * hn) * (1 - 0.05 * dirt) * 1.2;
         if (gw <= gate) continue;
         float2 cg = xa * _GrassE.w, cf = frac(cg), bo = 0;

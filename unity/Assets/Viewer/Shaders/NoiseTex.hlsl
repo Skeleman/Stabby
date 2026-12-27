@@ -43,6 +43,44 @@ float3 NtN2(float2 p, float w)
     return r;
 }
 
+float3 NtL2(float2 l, float f, float2 c)
+{
+    float q = OrgQ(f);
+    return NtNoise2(l * q + c, OrgShift(q));
+}
+
+float3 NtLN2(float2 l, float f, float c, float w)
+{
+    float3 r = 0;
+    [branch] if (w > 0) r = NtL2(l, f, c);
+    return r;
+}
+
+float3 NtRL2(float2 l, float f, float2 c, int k)
+{
+    if (k == 0) return NtL2(l, f, c);
+    int2 i;
+    float2x2 r;
+    float2 p = OrgRotPos2(l, OrgQ(f), c, k, i, r);
+    float3 v = NtNoise2(p, i);
+    return float3(v.x, mul(v.yz, r));
+}
+
+float3 NtFbm2(float2 p, float freq, float amp, int octaves, float fp)
+{
+    float3 s = 0;
+    for (int k = 0; k < octaves; k++)
+    {
+        float w = OrgFade(freq, fp);
+        if (w <= 0) break;
+        float q = OrgQ(freq);
+        s += amp * w * NtRL2(p, freq, k * 19.31, k) / float3(q, 1, 1);
+        freq *= 2.03;
+        amp *= 0.6;
+    }
+    return s;
+}
+
 float4 NtL3(float3 l, float f, float3 c)
 {
     float q = OrgQ(f);
