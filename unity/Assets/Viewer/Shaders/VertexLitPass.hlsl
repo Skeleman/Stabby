@@ -313,7 +313,7 @@ half4 frag(Varyings i) : SV_Target
         int pi = ci > 4.5 ? 1 : (int)ci;
         float4 ra = _StabbyRoadA[pi], rb = _StabbyRoadB[pi], rc = _StabbyRoadC[pi], rd = _StabbyRoadD[pi];
         float kin = clamp(kind, 0, 4);
-        rc.rgb = lerp(_StabbyRoadC[(int)kin].rgb, _StabbyRoadC[min((int)kin + 1, 4)].rgb, frac(kin));
+        if (ci < 4.5) rc.rgb = lerp(_StabbyRoadC[(int)kin].rgb, _StabbyRoadC[min((int)kin + 1, 4)].rgb, frac(kin));
         float pat = ci > 4.5 ? 0 : rd.x;
         float lat = length(i.lane.xy);
         float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
