@@ -1063,7 +1063,7 @@ namespace Stabby.World
 
         bool RoadBarred(int d, bool town) => !town && lib.Objects[d].Placement.Cave <= 0;
 
-        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool terraced = false, bool site = false, bool built = false, int variant = 0, bool shared = false, bool banked = false)
+        bool Accept(int d, float x, float z, float size, float qa, float qb, out ObjectInstance o, bool bank = false, bool town = false, bool terraced = false, bool site = false, bool built = false, int variant = 0, bool shared = false, bool banked = false, float lean = float.NaN)
         {
             o = default;
             if (!bank && !Open(d, x, z)) return false;
@@ -1078,7 +1078,8 @@ namespace Stabby.World
             float y = GroundAt(detail, cm, x, z);
             float hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
-            if (!Clear(gx, gz, x, y, z, r, bank, pl.Discovery, town, shared)) return false;
+            bool leans = !float.IsNaN(lean);
+            if (!Clear(gx, gz, x, y, z, r, bank, pl.Discovery, town, shared, leans)) return false;
             if (!Rooted(d, x, z, y)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
@@ -1102,7 +1103,22 @@ namespace Stabby.World
             if (!town && lib.Objects[d].Variants == Structures.InnVariants && lib.Objects[d].Parts[0].Shape == ObjectPart.Inn) o.Variant = Structures.InnVariant(StyleAt(x, z), variant);
             if (rooted[d] && PitFloat(lib, detail, cm, o) > 0) return false;
             if ((built || town) && NearKeep(o, town)) return false;
-            return SeatOn(ref o, padded);
+            if (leans) Lean(ref o, lean);
+            return SeatOn(ref o, padded, leans);
+        }
+
+        static void Lean(ref ObjectInstance o, float grade)
+        {
+            float cos = 1f / (float)Math.Sqrt(1f + grade * grade), c = (float)Math.Sqrt(0.5f * (1f + cos)), s = 0.5f * grade * cos / c, yw = o.Qw, yy = o.Qy;
+            o.Qx = yy * s; o.Qy = yy * c; o.Qz = yw * s; o.Qw = yw * c;
+        }
+
+        bool Wet(float x, float z)
+        {
+            int i = Cell(z) * n + Cell(x);
+            if (w.Sea[i] || w.Water.Lake(i) >= 0) return true;
+            foreach (int p in Rivers.Near(x, z, 0f)) if (Rivers.Distance(p, x, z) < Rivers.Half[p]) return true;
+            return false;
         }
 
         bool NearKeep(ObjectInstance o, bool anyVariant = false)
@@ -1123,11 +1139,11 @@ namespace Stabby.World
             return false;
         }
 
-        bool SeatOn(ref ObjectInstance o, bool padded = false)
+        bool SeatOn(ref ObjectInstance o, bool padded = false, bool leans = false)
         {
             var seat = seats[o.Def];
             if (seat == null) return true;
-            SeatRange(detail, cm, seat, o, out float lo, out float hi);
+            SeatRange(detail, cm, seat, o, out float lo, out float hi, leans);
             if (hi - lo > Structures.SeatM && !padded) return false;
             o.Y = lo - lib.Objects[o.Def].Placement.Sink * o.Size;
             return true;
@@ -1147,13 +1163,13 @@ namespace Stabby.World
             return pts?.ToArray();
         }
 
-        public static void SeatRange(TerrainDetail detail, float cellMeters, float[] seat, ObjectInstance o, out float lo, out float hi)
+        public static void SeatRange(TerrainDetail detail, float cellMeters, float[] seat, ObjectInstance o, out float lo, out float hi, bool leans = false)
         {
             lo = float.MaxValue; hi = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
-                Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float rx, out _, out float rz);
-                float g = GroundAt(detail, cellMeters, o.X + rx, o.Z + rz);
+                Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float rx, out float ry, out float rz);
+                float g = GroundAt(detail, cellMeters, o.X + rx, o.Z + rz) - (leans ? ry : 0f);
                 lo = Math.Min(lo, g); hi = Math.Max(hi, g);
             }
         }
@@ -1216,9 +1232,9 @@ namespace Stabby.World
             return true;
         }
 
-        bool Clear(int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false)
+        bool Clear(int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false, bool shore = false)
         {
-            if (!Ashore(gx, gz, y, bank)) return false;
+            if (shore ? Wet(x, z) : !Ashore(gx, gz, y, bank)) return false;
             if (!shared)
                 foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
                 {
@@ -1228,7 +1244,7 @@ namespace Stabby.World
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                 }
-            return bank || OffRivers(x, y, z, r);
+            return bank || (shore ? RiverGap(x, z, 0.5f * r) >= 0.5f * r : OffRivers(x, y, z, r));
         }
 
         bool InRiver(int item, float x, float y, float z, float r)

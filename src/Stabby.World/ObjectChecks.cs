@@ -103,7 +103,7 @@ namespace Stabby.World
                 {
                     if (!seen[1] && w.Sea[i]) Fail(1, " stands in the sea");
                     int lake = w.Water.Lake(i), site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
-                    if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
+                    if (!seen[2] && site < 0 && (lake >= 0 || (!field.IsTownWall(o.Def) && (lake = NearLake(w, gx, gz, ground)) >= 0))) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
                     if (!seen[13] && !field.Rooted(o.Def, o.X, o.Z, ground)) Fail(13, " roots where the water washes the ground");
@@ -752,7 +752,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? PlaceFault(w, field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallGap(p) ?? PlaceFault(w, field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -1138,7 +1138,7 @@ namespace Stabby.World
             var def = w.Objects.Objects[o.Def];
             var seat = ObjectField.Seats(def);
             if (seat == null) return null;
-            ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
+            ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi, field.IsTownWall(o.Def));
             if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             float sink = def.Placement.Sink * o.Size;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
