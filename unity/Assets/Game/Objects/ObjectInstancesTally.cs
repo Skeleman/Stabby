@@ -60,6 +60,30 @@ namespace Stabby.Game
             UnsafeUtility.MemClear(tallyRuns.GetUnsafePtr(), (long)tallyRuns.Length * sizeof(int));
         }
 
+        public struct Part
+        {
+            public int Slot, Def, Span;
+            public byte Group, Mat;
+            public float3 Pos;
+            public float4 Sphere, Fade;
+        }
+
+        public void TakeParts(UnityEngine.Plane[] planes, bool foliage, List<Part> into)
+        {
+            into.Clear();
+            JobPoll.Teardown(JobHandle.CombineDependencies(cullDeps, chain));
+            for (int s = 0; s < pubPages * Page; s++)
+            {
+                if ((pubCmd[s] & SpanMask) == 0) continue;
+                Drawn(pubCmd[s], 1, false, out int span, out _);
+                if (!foliage && (spanGroup[span] & 2) != 0) continue;
+                var at = pubSphere[s];
+                bool inside = true;
+                foreach (var p in planes) inside &= math.dot(p.normal, at.xyz) + p.distance >= -at.w;
+                if (inside) into.Add(new Part { Slot = s, Def = slots[s].Def, Span = span, Group = spanGroup[span], Mat = spanMat[span], Pos = new float3(o2w[s * 12 + 9], o2w[s * 12 + 10], o2w[s * 12 + 11]), Sphere = at, Fade = new float4(fade[4 * s], fade[4 * s + 1], fade[4 * s + 2], fade[4 * s + 3]) });
+            }
+        }
+
         [BurstCompile]
         struct TallyJob : IJob
         {
@@ -109,15 +133,29 @@ namespace Stabby.Game
 
         static string Sum(IEnumerable<TallyRow> rows) => $"{rows.Sum(r => (long)r.Count)} parts {rows.Sum(r => r.Vertices) / 1000} kv {rows.Sum(r => r.Triangles) / 1000} kt";
 
+        string[] MeshNames()
+        {
+            var names = new string[meshes.Length / Stride];
+            for (int d = 0; d < lib.Objects.Count; d++)
+                for (int p = 0; p < lib.Objects[d].Meshes; p++)
+                    for (int v = 0; v < lib.Objects[d].Variants; v++) names[meshBase[d][p] + v] = lib.Objects[d].Id + (p < lib.Objects[d].Parts.Count ? "/" + p : "/lining");
+            return names;
+        }
+
+        public List<(string name, UnityEngine.Mesh mesh, ObjectInstances.Part part)> DrawnParts(UnityEngine.Plane[] planes, bool foliage)
+        {
+            var parts = new List<ObjectInstances.Part>();
+            instances?.TakeParts(planes, foliage, parts);
+            var names = MeshNames();
+            return parts.ConvertAll(p => (names[p.Span / Stride] + " " + TierNames[p.Span % Stride], meshes[p.Span], p));
+        }
+
         public void DrawTally(string head, List<string> lines)
         {
             if (instances == null) return;
             var drawn = new List<(int span, bool light, int mask, int count, float least, float disc)>();
             instances.TakeTally(drawn);
-            var names = new string[meshes.Length / Stride];
-            for (int d = 0; d < lib.Objects.Count; d++)
-                for (int p = 0; p < lib.Objects[d].Meshes; p++)
-                    for (int v = 0; v < lib.Objects[d].Variants; v++) names[meshBase[d][p] + v] = lib.Objects[d].Id + (p < lib.Objects[d].Parts.Count ? "/" + p : "/lining");
+            var names = MeshNames();
             List<TallyRow> Rows(Func<(int span, bool light, int mask, int count, float least, float disc), bool> keep) =>
                 drawn.Where(keep).Select(t => new TallyRow
                 {

@@ -184,6 +184,7 @@ namespace Stabby.Game.Editor
                 for (var w = BudgetExtras(cam, split); w.MoveNext();) yield return w.Current;
                 lines.Add(BudgetHead(name, baseMs, parts, sum) + $", {split[0]}, eye {p.x:F0},{p.y:F0},{p.z:F0}, objects pending {ObjectViewSystem.Pending}, {GrassViewSystem.Counts()}, {(GameStatus.Live.TryGetValue("terrain", out var terrain) ? terrain() : "no terrain")}");
                 if (!string.IsNullOrEmpty(blocks)) lines.Add($"budget {name} {TerrainBlocks(cam, blocks == "dump" && BudgetH == askedLines ? Path.Combine(dir, "blocks-" + name) : null)}");
+                if (System.Environment.GetEnvironmentVariable("STABBY_BUDGET_PARTS") == "1") ObjectParts(cam, name, lines);
                 budgetView = -1;
                 budgetDone = v + 1;
                 GameStatus.Lines["~budget"] = string.Join("\n", lines);
