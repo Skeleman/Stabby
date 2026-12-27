@@ -162,3 +162,4 @@ BuildingStyles.cs:alpine names the alpine building style, not the alpine biome
 DiscoveryChecks.cs:bog labels bog pools in check messages, not the bog variant
 Dunes.cs:dunes is the dune field's Rng stream name; renaming it would shift every dune
 ObjectDefs.cs:conifer names the conifer tree shape, not the conifer variant
+PassTimes diagnostic MonoBehaviour, made only by the -stabby-pass-times switch; reads managed profiler recorders once a second
