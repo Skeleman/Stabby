@@ -1,6 +1,8 @@
+using System.Collections.Generic;
 using Stabby.World;
 using Unity.Collections;
 using Unity.Entities;
+using UnityEngine;
 
 namespace Stabby.Game
 {
@@ -16,6 +18,37 @@ namespace Stabby.Game
         NativeList<HideTile> hideTiles;
 
         bool Hidden(ulong id) => hidden.IsCreated && hidden.Contains(id);
+
+        bool[] kindHidden;
+
+        bool KindHidden(int def) => kindHidden != null && kindHidden[def];
+
+        void HideKinds()
+        {
+            kindHidden = null;
+            var names = GraphicsSwitches.HiddenKinds;
+            if (names.Length == 0) return;
+            kindHidden = new bool[lib.Objects.Count];
+            var unknown = new List<string>(names);
+            for (int d = 0; d < kindHidden.Length; d++)
+                if (System.Array.IndexOf(names, lib.Objects[d].Id) >= 0)
+                {
+                    kindHidden[d] = true;
+                    unknown.Remove(lib.Objects[d].Id);
+                }
+            Debug.Log($"Object kinds hidden: {string.Join(", ", names)}{(unknown.Count > 0 ? "; unknown: " + string.Join(", ", unknown) : "")}");
+        }
+
+        Mesh[] ShownMeshes()
+        {
+            if (kindHidden == null) return meshes;
+            var shown = (Mesh[])meshes.Clone();
+            for (int d = 0; d < kindHidden.Length; d++)
+                if (kindHidden[d])
+                    for (int p = 0; p < meshBase[d].Length; p++)
+                        System.Array.Clear(shown, meshBase[d][p] * Stride, lib.Objects[d].Variants * Stride);
+            return shown;
+        }
 
         void DisposeHidden()
         {
