@@ -863,6 +863,66 @@ public class ObjectTests
             Assert.Equal(0.5f, Obstacles.Top(cols, 5 + a * c30 - b * s30, a * s30 + b * c30, 0.01f, -1, 1));
         foreach (var (a, b) in new[] { (1.05f, 0f), (0f, 0.55f), (-1.05f, 0f), (0f, -0.55f) })
             Assert.Equal(float.NegativeInfinity, Obstacles.Top(cols, 5 + a * c30 - b * s30, a * s30 + b * c30, 0.01f, -1, 1));
+
+        static float Round(float v) => MathF.Round(v * 1000) / 1000;
+        foreach (float top in new[] { 0.65f, 0.95f, 1.15f, 2.5f })
+        {
+            int lifted = 0, held = 0, pushes = 0;
+            foreach (var low in new[] { Box(0, top), ColumnRegions.Whole(new List<ObjectColumn> { new ObjectColumn { X = 5, Z = 0, R = 0.8f, Bottom = 0, Top = top } }) })
+                for (int turn = 0; turn < 72; turn++)
+                    foreach (float stride in new[] { 0.005f, 0.067f, 0.12f })
+                    {
+                        float ux = MathF.Cos(turn * MathF.PI / 36), uz = MathF.Sin(turn * MathF.PI / 36), off = 0.09f * (turn % 9 - 4), back = stride < 0.01f ? 1.7f : 2.5f;
+                        x = Round(5 - back * ux - off * uz); y = 0; z = Round(-back * uz + off * ux);
+                        float high = 0;
+                        for (int k = 0; k < (stride < 0.01f ? 260 : 60); k++)
+                        {
+                            Walk.Step(flat, none, low, 1, ref x, ref y, ref z, stride * ux, stride * uz, 0.4f);
+                            high = Math.Max(high, y);
+                            x = Round(x); y = Round(y); z = Round(z);
+                        }
+                        pushes++;
+                        if (high > 0) { lifted++; continue; }
+                        foreach (float step in new[] { 0.005f, 0.067f })
+                        {
+                            float ax = x, ay = y, az = z;
+                            for (int k = 0; k < 4; k++) Walk.Step(flat, none, low, 1, ref ax, ref ay, ref az, -step * ux, -step * uz, 0.4f);
+                            if ((ax - x) * (ax - x) + (az - z) * (az - z) < step * step || ay > 0) held++;
+                        }
+                    }
+            Assert.True(lifted == 0 && held == 0, $"an object {top:F2} m high, positions rounded to 1 mm: {lifted} of {pushes} pushes lift the body, {held} hold it");
+
+            var table = Box(0, top);
+            foreach (float deep in new[] { 0.001f, 0.015f })
+                foreach (var (ux, uz) in new[] { (s30, -c30), (0.8f * c30 + 0.6f * s30, 0.8f * s30 - 0.6f * c30) })
+                    foreach (float step in new[] { 0.002f, 0.01f, 0.1f })
+                    {
+                        float gone = wide + Walk.Radius - deep;
+                        x = 5 + gone * s30; y = 0; z = -gone * c30;
+                        for (int k = 0; k < 20; k++) Walk.Step(flat, none, table, 1, ref x, ref y, ref z, step * ux, step * uz, 0.4f);
+                        Assert.True(y == 0 && Off(x, z) >= Walk.Radius && -In(x, z).Across > gone + 5 * step, $"{deep * 1000:F0} mm inside an object {top:F2} m high, strides of {step:F3} m: at {x:F3},{y:F2},{z:F3}");
+                    }
+            if (top > Walk.StepUp) continue;
+            x = 5; y = 0; z = 0;
+            Walk.Step(flat, none, table, 1, ref x, ref y, ref z, 0, 0, Walk.Reach);
+            Assert.Equal(top, y, 3);
+            for (int k = 0; k < 40; k++) Walk.Step(flat, none, table, 1, ref x, ref y, ref z, 0.1f, 0, 0.4f);
+            Assert.True(x > 8.9f && y == 0, $"walked off an object {top:F2} m high to {x:F2},{y:F2}");
+            x = 3; y = 0; z = 0;
+            float vel = 7;
+            bool landed = false;
+            const float dt = 1 / 60f;
+            for (int k = 0; k < 90 && !landed; k++)
+            {
+                float air = y + vel * dt, fall = Math.Max(0, y - air);
+                vel -= 20 * dt;
+                if (air > y) y = air;
+                Walk.Step(flat, none, table, 1, ref x, ref y, ref z, 0.067f, 0, fall);
+                x = Round(x); y = Round(y); z = Round(z);
+                landed = vel <= 0 && y > air + 1e-3f;
+            }
+            Assert.True(landed && Math.Abs(y - top) < 0.002f, $"a jump at an object {top:F2} m high ends at {x:F2},{y:F2}");
+        }
         for (int turn = 0; turn < 64; turn++)
         {
             float c = MathF.Cos(turn * MathF.PI / 32), s = MathF.Sin(turn * MathF.PI / 32);

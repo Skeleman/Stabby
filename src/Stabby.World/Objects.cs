@@ -1793,6 +1793,28 @@ namespace Stabby.World
             }
         }
 
+        public static float Rest<T>(T t, float x, float z, float y, out bool grazes) where T : struct, IColumnTable
+        {
+            var rests = new Rests { X = x, Z = z, Y = y, Best = float.NegativeInfinity };
+            Near(t, x, z, Walk.Radius, ref rests, default);
+            grazes = rests.Grazes;
+            return rests.Best <= y + Walk.StepUp ? rests.Best : float.NegativeInfinity;
+        }
+
+        struct Rests : IColumnVisitor
+        {
+            public float X, Z, Y, Best;
+            public bool Grazes;
+
+            public void Visit(in ObjectColumn c, Span<float> _)
+            {
+                if (c.Bottom >= Y + Walk.StepUp || !c.Touches(X, Z, Walk.Radius)) return;
+                bool within = c.Touches(X, Z, Walk.Radius - Walk.Skin);
+                if (within || c.Top <= Y + Walk.ObjectStep) Best = Math.Max(Best, c.Top);
+                else Grazes = true;
+            }
+        }
+
         public static void Near<T, TV>(T t, float x, float z, float r, ref TV visitor, Span<float> tops) where T : struct, IColumnTable where TV : struct, IColumnVisitor
         {
             int across = t.Across;
