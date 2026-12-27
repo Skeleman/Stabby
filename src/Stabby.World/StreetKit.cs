@@ -149,6 +149,76 @@ namespace Stabby.World
             return gap;
         }
 
+        readonly Dictionary<(int def, int variant), float[][]> yards = new Dictionary<(int def, int variant), float[][]>();
+
+        float[][] DoorYards(int def, int variant)
+        {
+            if (yards.TryGetValue((def, variant), out var found)) return found;
+            var part = lib.Objects[def].Parts[0];
+            var way = WayIn(def, variant);
+            var list = new List<float[]>();
+            if (Plotted(def) && seats[def] != null)
+                foreach (var q in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)).Portals)
+                {
+                    float x = part.OffsetX + part.ScaleX * q.X, z = part.OffsetZ + part.ScaleZ * q.Z;
+                    if (q.Kind == Structures.PortalDoor && (Math.Abs(x - way.x) > 1e-3f || Math.Abs(z - way.z) > 1e-3f)) list.Add(new[] { x, z, ((q.Facing + 2) & 15) / 4 });
+                }
+            return yards[(def, variant)] = list.ToArray();
+        }
+
+        bool DoorsClear(in ObjectInstance o, in ObjectInstance by)
+        {
+            float dx = o.X - by.X, dz = o.Z - by.Z, far = 2f * (o.Size + by.Size);
+            if (dx * dx + dz * dz > far * far) return true;
+            foreach (var d in DoorYards(o.Def, o.Variant))
+            {
+                RectUnder(o, DoorYard(o, d), 0f, out var yard);
+                RectUnder(by, Eaves(by.Def, by.Variant), 0f, out var house);
+                if (RectGap(yard, house, 1f) < EavesClearM) return false;
+            }
+            return true;
+        }
+
+        float[] DoorYard(in ObjectInstance o, float[] door)
+        {
+            var seat = SeatBox(seats[o.Def]);
+            float half = 0.5f * DoorFlightM / o.Size, deep = (PadApronM + FeatureEdit.PadSteepM + DoorFlightM) / o.Size, x = door[0], z = door[1];
+            switch ((int)door[2])
+            {
+                case 0: return new[] { x, seat[1] + deep, z - half, z + half };
+                case 1: return new[] { x - half, x + half, z, seat[3] + deep };
+                case 2: return new[] { seat[0] - deep, x, z - half, z + half };
+                default: return new[] { x - half, x + half, seat[2] - deep, z };
+            }
+        }
+
+        bool DoorsOffLanes(PlotHost plan, in ObjectInstance o)
+        {
+            foreach (var d in DoorYards(o.Def, o.Variant))
+            {
+                RectUnder(o, DoorYard(o, d), 0f, out var yard);
+                foreach (var (x, z) in PadRim(yard)) if (OnLane(plan, x, z)) return false;
+            }
+            return true;
+        }
+
+        static bool OnLane(PlotHost plan, float x, float z) => Math.Min(plan.LaneGap(x, z, out _, out _), plan.GateGap(x, z)) < Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM);
+
+        bool DoorsOffLanes(PlotHost plan, in FeatureEdit plot, in ObjectInstance o, int side)
+        {
+            var s = PadSide.Of(plot, side);
+            float off = s.Reach + FeatureEdit.PadSteepM + DoorFlightM;
+            foreach (var m in Row(plan, o))
+                foreach (var d in DoorYards(m.Def, m.Variant))
+                {
+                    Rotate(m, d[0] * m.Size, 0, d[1] * m.Size, out float dx, out _, out float dz);
+                    if (NearestSide(plot, m.X + dx, m.Z + dz) != side) continue;
+                    float t = (m.X + dx - s.Cx) * s.Tx + (m.Z + dz - s.Cz) * s.Tz;
+                    for (int k = -1; k <= 1; k++) if (OnLane(plan, s.X(off, t + 0.5f * k * DoorFlightM), s.Z(off, t + 0.5f * k * DoorFlightM))) return false;
+                }
+            return true;
+        }
+
         float[] RowBox(PlotHost plan, in ObjectInstance o)
         {
             var box = SeatBox(seats[o.Def]);

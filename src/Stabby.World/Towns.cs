@@ -606,7 +606,13 @@ namespace Stabby.World
         {
             float r = footprint[d] * size;
             var front = new ObjectInstance { Def = d, Variant = variant, X = x, Z = z, Size = size, Qy = qb, Qw = qa };
-            foreach (var m in plan.Members) if (RowGap(plan, front, m) < EavesClearM) return false;
+            foreach (var m in plan.Members)
+            {
+                if (RowGap(plan, front, m) < EavesClearM) return false;
+                foreach (var u in Row(plan, front))
+                    foreach (var v in Row(plan, m)) if (!DoorsClear(u, v) || !DoorsClear(v, u)) return false;
+            }
+            foreach (var u in Row(plan, front)) if (!DoorsOffLanes(plan, u)) return false;
             if (plan.Mates != null && plan.Mates.TryGetValue((x, z), out var row))
                 for (int k = 0; k < row.Length; k++)
                     if (!plan.Inside(row[k].X, row[k].Z, r) || !Accept(d, row[k].X, row[k].Z, size, qa, qb, out row[k], town: true, terraced: true, variant: row[k].Variant)) return false;

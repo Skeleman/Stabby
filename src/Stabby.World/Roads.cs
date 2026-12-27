@@ -1546,8 +1546,8 @@ namespace Stabby.World
                     doors ??= DoorsteadsOn(p);
                     void Serve(float px, float pz, float wide)
                     {
-                        float t = Math.Max(0f, Math.Min(len, ((px - x) * dx + (pz - z) * dz) / len)), ox = x + dx * t / len - px, oz = z + dz * t / len - pz;
-                        if (ox * ox + oz * oz <= wide * wide) keep = Math.Min(keep, Math.Max(0f, t - s.HalfWidth));
+                        float t = Math.Max(0f, ((px - x) * dx + (pz - z) * dz) / len), ox = x + dx * t / len - px, oz = z + dz * t / len - pz;
+                        if (t < len && ox * ox + oz * oz <= wide * wide) keep = Math.Min(keep, Math.Max(0f, t - s.HalfWidth));
                     }
                     foreach (var d in doors) Serve(d.x, d.z, 0.5f * s.HalfWidth);
                     for (int k = 0; k < list.Count; k++)
