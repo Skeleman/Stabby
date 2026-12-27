@@ -483,7 +483,7 @@ namespace Stabby.World
         public const float WallSampleM = 0.25f, CrossM = 3f, CrossStrideM = 0.1f;
         const int CrossSteps = 600;
 
-        public const byte WallStands = 0, WallGate = 1, WallWater = 2, WallCliff = 3;
+        public const byte WallStands = 0, WallGate = 1, WallWater = 2, WallCliff = 3, WallSteep = 4;
 
         float WallClear(TownPlan plan, int d)
         {
@@ -493,11 +493,17 @@ namespace Stabby.World
 
         public byte WallAsk(TownPlan plan, int d, float x, float z, float dx, float dz)
         {
+            byte ask = WallGround(plan, d, x, z);
+            return ask == WallSteep ? WalksIn(plan, x, z, dx, dz) ? WallStands : WallCliff : ask;
+        }
+
+        byte WallGround(TownPlan plan, int d, float x, float z)
+        {
             var t = lib.Towns[plan.Town];
             float road = RoadHalfM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM) + t.GapM;
             if (plan.GateWay(x, z) < Math.Max(0.5f * plan.GateM, Math.Max(WallClear(plan, d), road))) return WallGate;
             if (Wet(x, z)) return WallWater;
-            return SlopeAt(x, z) > lib.Objects[d].Placement.SlopeMax && !WalksIn(plan, x, z, dx, dz) ? WallCliff : WallStands;
+            return SlopeAt(x, z) > lib.Objects[d].Placement.SlopeMax ? WallSteep : WallStands;
         }
 
         public bool WalksIn(TownPlan plan, float x, float z, float dx, float dz)
@@ -605,16 +611,35 @@ namespace Stabby.World
             dx /= len; dz /= len;
             int most = Math.Max(1, (int)Math.Ceiling(len / WallSampleM)), from = -1;
             float h = len / most;
+            var asks = new byte[most + 1];
+            for (int s = 0; s <= most; s++) asks[s] = WallGround(plan, d, ax + dx * h * s, az + dz * h * s);
+            if (SteepAcross(plan, d, asks, ax, az, dx, dz, h)) return false;
             byte before = WallStands;
             for (int s = 0; s <= most + 1; s++)
             {
-                byte ask = s > most ? WallStands : WallAsk(plan, d, ax + dx * h * s, az + dz * h * s, dx, dz);
+                byte ask = s > most ? WallStands : asks[s];
+                if (ask == WallSteep) ask = WalksIn(plan, ax + dx * h * s, az + dz * h * s, dx, dz) ? WallStands : WallCliff;
                 if (s <= most && ask == WallStands) { if (from < 0) from = s; continue; }
                 if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, len, h * from, h * (s - 1), before, ask)) return false;
                 from = -1;
                 before = ask;
             }
             return true;
+        }
+
+        bool SteepAcross(TownPlan plan, int d, byte[] asks, float ax, float az, float dx, float dz, float h)
+        {
+            int need = (int)Math.Ceiling(((Structures.WallSpan - Structures.WallOverlap) * lib.Objects[d].Placement.SizeMaxM + WallShyM) / h), body = Math.Max(1, (int)(2f * Walk.Radius / h));
+            for (int s = 0, from = 0; s < asks.Length; s++)
+            {
+                if (asks[s] != WallSteep) { from = s + 1; continue; }
+                if (s - from < need) continue;
+                int at = from;
+                while (at <= s && WalksIn(plan, ax + dx * h * at, az + dz * h * at, dx, dz)) at += body;
+                if (at > s) return true;
+                from = at + 1;
+            }
+            return false;
         }
 
         bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float side, float lo, float hi, byte before, byte after)
