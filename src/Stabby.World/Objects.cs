@@ -1244,7 +1244,7 @@ namespace Stabby.World
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                 }
-            return bank || shore || OffRivers(x, y, z, r);
+            return bank || (shore ? RiverGap(x, z, 0.5f * r) >= 0.5f * r : OffRivers(x, y, z, r));
         }
 
         bool InRiver(int item, float x, float y, float z, float r)

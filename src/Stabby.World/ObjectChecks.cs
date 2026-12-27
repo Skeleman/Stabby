@@ -103,7 +103,7 @@ namespace Stabby.World
                 {
                     if (!seen[1] && w.Sea[i]) Fail(1, " stands in the sea");
                     int lake = w.Water.Lake(i), site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
-                    if (!seen[2] && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
+                    if (!seen[2] && site < 0 && (lake >= 0 || (!field.IsTownWall(o.Def) && (lake = NearLake(w, gx, gz, ground)) >= 0))) Fail(2, $" stands in lake {lake}");
                     if (!seen[3] && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
                     if (!seen[13] && !field.Rooted(o.Def, o.X, o.Z, ground)) Fail(13, " roots where the water washes the ground");

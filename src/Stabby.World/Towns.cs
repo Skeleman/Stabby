@@ -480,9 +480,10 @@ namespace Stabby.World
             return true;
         }
 
-        public const float WallSampleM = 0.25f, WallCliff = LaneStairGrade;
+        public const float WallSampleM = 0.25f, CrossM = 3f, CrossStrideM = 0.1f;
+        const int CrossSteps = 600;
 
-        const byte WallStands = 0, WallGate = 1, WallEnds = 2;
+        public const byte WallStands = 0, WallGate = 1, WallWater = 2, WallCliff = 3;
 
         float WallClear(TownPlan plan, int d)
         {
@@ -490,12 +491,27 @@ namespace Stabby.World
             return 0.5f * plan.LaneWidthM + t.SetbackM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM);
         }
 
-        byte WallAsk(TownPlan plan, int d, float x, float z)
+        public byte WallAsk(TownPlan plan, int d, float x, float z, float dx, float dz)
         {
             var t = lib.Towns[plan.Town];
             float road = RoadHalfM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM) + t.GapM;
             if (plan.GateWay(x, z) < Math.Max(0.5f * plan.GateM, Math.Max(WallClear(plan, d), road))) return WallGate;
-            return Wet(x, z) || SlopeAt(x, z) > WallCliff ? WallEnds : WallStands;
+            if (Wet(x, z)) return WallWater;
+            return SlopeAt(x, z) > lib.Objects[d].Placement.SlopeMax && !WalksIn(plan, x, z, dx, dz) ? WallCliff : WallStands;
+        }
+
+        public bool WalksIn(TownPlan plan, float x, float z, float dx, float dz)
+        {
+            float ix = -dz, iz = dx;
+            if (ix * (plan.X - x) + iz * (plan.Z - z) < 0f) { ix = -ix; iz = -iz; }
+            var ground = new DetailGround { Detail = detail };
+            float px = x - CrossM * ix, pz = z - CrossM * iz, py = detail.Sample(px, pz);
+            for (int k = 0; k < CrossSteps; k++)
+            {
+                Walk.Step(ground, EditBins.Cell(px, pz), Features.LatticeStepM, ref px, ref py, ref pz, CrossStrideM * ix, CrossStrideM * iz, Walk.Reach);
+                if ((px - x) * ix + (pz - z) * iz >= CrossM) return true;
+            }
+            return false;
         }
 
         float WallLean(int d, float x, float z, float size, float dx, float dz)
@@ -514,7 +530,7 @@ namespace Stabby.World
             return sum / over;
         }
 
-        public const float WallPushM = 3f;
+        public const float WallPushM = 3f, WallShyM = 1.5f * Walk.Radius;
         const int WallPushes = 9;
 
         bool OutlineWall(TownPlan plan, int d)
@@ -592,17 +608,18 @@ namespace Stabby.World
             byte before = WallStands;
             for (int s = 0; s <= most + 1; s++)
             {
-                byte ask = s > most ? WallStands : WallAsk(plan, d, ax + dx * h * s, az + dz * h * s);
+                byte ask = s > most ? WallStands : WallAsk(plan, d, ax + dx * h * s, az + dz * h * s, dx, dz);
                 if (s <= most && ask == WallStands) { if (from < 0) from = s; continue; }
-                if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, h * from, h * (s - 1), before == WallGate, ask == WallGate)) return false;
+                if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, h * from, h * (s - 1), before, ask)) return false;
                 from = -1;
                 before = ask;
             }
             return true;
         }
 
-        bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float lo, float hi, bool gateLo, bool gateHi)
+        bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float lo, float hi, byte before, byte after)
         {
+            bool gateLo = before == WallGate, gateHi = after == WallGate;
             var pl = lib.Objects[d].Placement;
             float step = Structures.WallSpan - Structures.WallOverlap, least = step * pl.SizeMinM;
             if (hi - lo < least && !(gateLo && gateHi))
@@ -611,8 +628,17 @@ namespace Stabby.World
                 lo -= more * share;
                 hi += more * (1f - share);
             }
-            float len = hi - lo;
-            if (len < WallSampleM) return true;
+            if (hi - lo < WallSampleM) return true;
+            if (WallPieces(plan, d, ax, az, dx, dz, lo, hi)) return true;
+            if (before == WallWater) lo += WallShyM;
+            if (after == WallWater) hi -= WallShyM;
+            return (before == WallWater || after == WallWater) && hi - lo >= least && WallPieces(plan, d, ax, az, dx, dz, lo, hi);
+        }
+
+        bool WallPieces(TownPlan plan, int d, float ax, float az, float dx, float dz, float lo, float hi)
+        {
+            var pl = lib.Objects[d].Placement;
+            float len = hi - lo, step = Structures.WallSpan - Structures.WallOverlap;
             int count = Math.Max(1, (int)Math.Ceiling(len / (step * pl.SizeMaxM))), start = plan.Members.Count;
             for (int more = 0; more < 2; more++)
             {
@@ -642,11 +668,12 @@ namespace Stabby.World
                 plan.Ray(k & (TownPlan.Rays - 1), plan.WallAt(k), out float ax, out float az);
                 plan.Ray((k + 1) & (TownPlan.Rays - 1), plan.WallAt(k + 1), out float bx, out float bz);
                 float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (len < 1e-3f) continue;
                 int most = Math.Max(1, (int)Math.Ceiling(len / WallSampleM));
                 for (int s = 0; s < most; s++)
                 {
                     float x = ax + dx * s / most, z = az + dz * s / most;
-                    if (WallAsk(plan, d, x, z) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
+                    if (WallAsk(plan, d, x, z, dx / len, dz / len) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
                     open += len / most;
                     if (open > 2f * Walk.Radius) return $"has a wall with a walkable gap that is no gate at {x:F0},{z:F0}";
                 }

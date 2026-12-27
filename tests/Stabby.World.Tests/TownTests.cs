@@ -554,6 +554,41 @@ public class TownTests
         Assert.True(tier < 3 || ramp >= 0 && stair >= 0, $"{size}; ramp {ramp}, stair {stair}");
         int beyond = built.Members.Count(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) >= built.Radius), bare = town.Plots.Count(u => u.Pad >= 0 && built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) > 0f);
         Assert.True(beyond == 0 && bare == 0, $"the town plan leaves {beyond} buildings outside its {built.Radius:0} m and {bare} without their pad");
+        if (tier == 3 && cliffM == 12f) WallHoldsAndItsGatesOpen(box, field, built);
+    }
+
+    static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p)
+    {
+        field.Finish(p, 0, []);
+        int d = Objects.Objects.FindIndex(o => o.Id == Objects.Towns[p.Town].Wall);
+        var walls = p.Members.Where(o => o.Def == d).ToList();
+        Assert.True(p.GateM > 0f && p.Gates > 0 && walls.Count > 0, $"{walls.Count} wall pieces, {p.Gates} gates");
+        Assert.Null(field.WallGap(p));
+        var shapes = PartShapes.Of(Objects);
+        float Left(List<ObjectInstance> standing, float x, float z, float tx, float tz)
+        {
+            var list = new List<ObjectColumn>();
+            foreach (var o in standing) ObjectField.AddColumns(Objects, shapes, o, list);
+            var cols = ColumnRegions.Whole(list);
+            float y = box.Detail.Sample(x, z), l = Far(x, z, tx, tz);
+            for (int k = (int)(20f * l); k > 0 && l > 0.2f; k--, l = Far(x, z, tx, tz))
+                Walk.Step(new DetailGround { Detail = box.Detail }, default(NoEdits), cols, 1f, ref x, ref y, ref z, 0.1f * (tx - x) / l, 0.1f * (tz - z) / l, 1f);
+            return l;
+        }
+        for (int k = 0; k < p.Gates; k++)
+        {
+            p.GateOut(k, p.Radius, out float x, out float z);
+            float left = Left(walls, x, z, p.Arrivals[2 * k], p.Arrivals[2 * k + 1]);
+            Assert.True(left <= 0.2f, $"the wall stops a walker {left:F1} m before gate {k} at {p.Arrivals[2 * k]:F0},{p.Arrivals[2 * k + 1]:F0}");
+        }
+        var gone = walls.MaxBy(o => o.Size);
+        var rest = walls.Where(o => !o.Equals(gone)).ToList();
+        ObjectField.Rotate(gone, 0f, 0f, 2f, out float ox, out _, out float oz);
+        Assert.True(Left(walls, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) > 1f && Left(rest, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) <= 0.2f, $"the piece at {gone.X:F0},{gone.Z:F0} stops no walker");
+        p.Members.Remove(gone);
+        Assert.Contains("walkable gap", field.WallGap(p), StringComparison.Ordinal);
+
+        static float Far(float x, float z, float tx, float tz) => MathF.Sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z));
     }
 
     static readonly int[] HeadingSeeds = { 16, 8, 4, 1 };
