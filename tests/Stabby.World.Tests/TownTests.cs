@@ -554,12 +554,12 @@ public class TownTests
         Assert.True(tier < 3 || ramp >= 0 && stair >= 0, $"{size}; ramp {ramp}, stair {stair}");
         int beyond = built.Members.Count(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) >= built.Radius), bare = town.Plots.Count(u => u.Pad >= 0 && built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) > 0f);
         Assert.True(beyond == 0 && bare == 0, $"the town plan leaves {beyond} buildings outside its {built.Radius:0} m and {bare} without their pad");
-        if (tier == 3 && cliffM == 12f) WallHoldsAndItsGatesOpen(box, field, built);
+        if (tier == 3 && cliffM == 12f || water == TownWater.Sea) WallHoldsAndItsGatesOpen(box, field, built, water == TownWater.Sea);
     }
 
-    static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p)
+    static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)
     {
-        field.Finish(p, 0, []);
+        field.Finish(p, shore ? 1 : 0, []);
         int d = Objects.Objects.FindIndex(o => o.Id == Objects.Towns[p.Town].Wall);
         var walls = p.Members.Where(o => o.Def == d).ToList();
         Assert.True(p.GateM > 0f && p.Gates > 0 && walls.Count > 0, $"{walls.Count} wall pieces, {p.Gates} gates");
@@ -587,6 +587,30 @@ public class TownTests
         Assert.True(Left(walls, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) > 1f && Left(rest, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) <= 0.2f, $"the piece at {gone.X:F0},{gone.Z:F0} stops no walker");
         p.Members.Remove(gone);
         Assert.Contains("walkable gap", field.WallGap(p), StringComparison.Ordinal);
+        if (!shore) return;
+        p.Members.Add(gone);
+        Assert.Null(field.WallGap(p));
+        int ends = 0;
+        foreach (var o in walls)
+            for (int way = -1; way <= 1; way += 2)
+            {
+                ObjectField.Rotate(o, way, 0f, 0f, out float ux, out _, out float uz);
+                float half = 0.5f * Structures.WallSpan * o.Size, back = 2f * Walk.Radius + 2f * ObjectField.WallSampleM;
+                float ex = o.X + half * ux, ez = o.Z + half * uz;
+                if (!field.InWater(ex, ez) || walls.Exists(m => !m.Equals(o) && field.WallCovers(m, ex, ez))) continue;
+                float sx = ex, sz = ez;
+                while (field.InWater(sx, sz)) { sx -= 0.1f * ux; sz -= 0.1f * uz; }
+                sx -= back * ux;
+                sz -= back * uz;
+                if (field.InWater(sx, sz) || walls.Exists(m => !m.Equals(o) && field.WallCovers(m, sx, sz))) continue;
+                ends++;
+                var pulled = o;
+                while (field.WallCovers(pulled, sx, sz)) { pulled.X -= 0.1f * ux; pulled.Z -= 0.1f * uz; }
+                p.Members[p.Members.IndexOf(o)] = pulled;
+                Assert.Contains("walkable gap", field.WallGap(p), StringComparison.Ordinal);
+                p.Members[p.Members.IndexOf(pulled)] = o;
+            }
+        Assert.True(ends >= 2, $"{ends} wall ends stand in the water");
 
         static float Far(float x, float z, float tx, float tz) => MathF.Sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z));
     }

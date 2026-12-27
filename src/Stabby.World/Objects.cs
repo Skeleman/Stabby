@@ -1113,12 +1113,12 @@ namespace Stabby.World
             o.Qx = yy * s; o.Qy = yy * c; o.Qz = yw * s; o.Qw = yw * c;
         }
 
-        bool Wet(float x, float z)
+        WaterQuery openWater;
+
+        public bool InWater(float x, float z)
         {
-            int i = Cell(z) * n + Cell(x);
-            if (w.Sea[i] || w.Water.Lake(i) >= 0) return true;
-            foreach (int p in Rivers.Near(x, z, 0f)) if (Rivers.Distance(p, x, z) < Rivers.Half[p]) return true;
-            return false;
+            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, null)).Sample(x, z, 0f);
+            return s.Wet && s.Depth > s.Swell;
         }
 
         bool NearKeep(ObjectInstance o, bool anyVariant = false)
@@ -1234,7 +1234,7 @@ namespace Stabby.World
 
         bool Clear(int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false, bool shore = false)
         {
-            if (shore ? Wet(x, z) : !Ashore(gx, gz, y, bank)) return false;
+            if (shore ? InWater(x, z) : !Ashore(gx, gz, y, bank)) return false;
             if (!shared)
                 foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
                 {
@@ -1244,7 +1244,7 @@ namespace Stabby.World
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                 }
-            return bank || (shore ? RiverGap(x, z, 0.5f * r) >= 0.5f * r : OffRivers(x, y, z, r));
+            return bank || shore || OffRivers(x, y, z, r);
         }
 
         bool InRiver(int item, float x, float y, float z, float r)

@@ -89,6 +89,7 @@ static class TownEnds
             bool wants = t.GateM > 0 && (p.Tier >= ObjectField.TownWallTier || TownPlan.Defended(p.Resource));
             say($"{t.Id} {p.X:F0},{p.Z:F0} tier {p.Tier} {TownPlan.Resources[p.Resource]} r {p.Radius:F0}: gates {p.Gates} with road {live} without {dead}; loose street ends {open}, road ends {hang}; off-street m {stray}; line cuts {cuts.Count} off gate {cut}; wall {(p.GateM > 0 ? wall + " pieces" : wants ? "WANTED, dropped" : "none")}, line corners wet {wet} steep {steep}");
             if (p.GateM > 0) say(WallLine(field, objects, water, p));
+            if (p.GateM > 0) WaterEnds(field, objects, water, p, say);
             foreach (var l in lines.Distinct()) say(l);
             say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? "ok"));
             int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, wants ? 1 : 0, lines.Count];
@@ -96,6 +97,41 @@ static class TownEnds
         }
         say($"all: gates {sum[0]}, with road {sum[1]}, without {sum[2]}, loose street ends {sum[3]}, road ends {sum[4]}, off-street m {sum[5]}, off-gate cuts {sum[6]}, walled {sum[7]} of {sum[8]} wanted");
         return 0;
+    }
+
+    static void WaterEnds(ObjectField field, ObjectLibrary objects, WaterQuery water, TownPlan p, Action<string> say)
+    {
+        int d = objects.Objects.FindIndex(o => o.Id == objects.Towns[p.Town].Wall);
+        var walls = p.Members.Where(m => m.Def == d).ToArray();
+        var line = new List<(float x, float z, byte ask, bool wall, bool wet, bool walks, float m)>();
+        for (int k = 0; k < TownPlan.Rays; k++)
+        {
+            p.Ray(k, p.WallAt(k), out float ax, out float az);
+            p.Ray((k + 1) % TownPlan.Rays, p.WallAt((k + 1) % TownPlan.Rays), out float bx, out float bz);
+            float dx = bx - ax, dz = bz - az, len = MathF.Sqrt(dx * dx + dz * dz);
+            int most = Math.Max(1, (int)MathF.Ceiling(len / ObjectField.WallSampleM));
+            for (int s = 0; s < most && len > 1e-3f; s++)
+            {
+                float x = ax + dx * s / most, z = az + dz * s / most;
+                line.Add((x, z, field.WallAsk(p, d, x, z, dx / len, dz / len), walls.Any(m => field.WallCovers(m, x, z)), water.Sample(x, z, 0).Depth > 0, field.WalksIn(p, x, z, dx / len, dz / len), len / most));
+            }
+        }
+        for (int i = 0; i < line.Count; i++)
+            foreach (int way in new[] { 1, line.Count - 1 })
+            {
+                if (!line[i].wall || line[(i + way) % line.Count].wall) continue;
+                float gap = 0, walk = 0;
+                int at = (i + way) % line.Count, left = line.Count;
+                bool drawn = false, cell = false;
+                for (; left > 0 && !line[at].wall && line[at].ask != ObjectField.WallGate; left--, at = (at + way) % line.Count)
+                {
+                    cell |= line[at].ask == ObjectField.WallWater;
+                    if (drawn = line[at].wet) break;
+                    gap += line[at].m;
+                    if (line[at].walks) walk += line[at].m;
+                }
+                if (cell || drawn) say($"  water end {line[i].x:F1},{line[i].z:F1}: {gap:F2} m to the {(drawn ? "waterline" : "next wall or gate, no water")} at {line[at].x:F1},{line[at].z:F1}, {walk:F2} m of it walkable");
+            }
     }
 
     static string WallLine(ObjectField field, ObjectLibrary objects, WaterQuery water, TownPlan p)
