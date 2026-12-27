@@ -1547,20 +1547,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     tmCrag = min(tmCrag, m);
     TmOut o;
     tmRough = LookRough();
-    float c = 1 - m, gk = max(tmScar, m);
     tmGP = 0;
-    [branch] if (every || m < 1) tmGP.xy = TmGroundPatch(wa);
-    float land = 0.42 * clamp(3 * tmLand, -1, 1) + clamp(20 * tmCurvL, -0.15, 0.15);
-    float lt = lerp(1 + clamp(land, -0.32, 0.32), 1, gk);
-    tmLandT = float3(lt * lt, c * 0.55 * saturate(3 * tmMid), c * 0.45 * saturate(-3 * tmMid));
-    [branch] if (hidden)
-    {
-        o.albedo = 0;
-        o.grad = n;
-        tmGrass = 0;
-        tmLitter = 0;
-        return o;
-    }
+    tmLandT = float3(1, 0, 0);
     [branch] if (_StabbyDetailOff > 0)
     {
         float3 st = SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2(u0, 0.5), dux, duy).rgb;
@@ -1571,30 +1559,40 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     TM_DBG(30, m.xxx)
     float nw = TmNearW(fp);
     tmNear = nw;
-    float up = max(saturate((sl - 0.3) / 0.25), tmVariant.x * (1 - tmScar)), tg = c * up * cw.x;
-    float cr = dot(cw, _StabbyCoatRough);
-    cr += gd.a * (gd.feel.y - cr);
-    float cRough = c * (cr + 0.5 * _StabbyLook.w * br);
+    float c = 1 - m;
     float tone = 1;
     float4 grade = float4(1, 0, 0, 0);
     [branch] if (every || m < 1)
     {
-        float flm = 1;
+        float gk = max(tmScar, m), flm = 1;
         [branch] if (run > 1e-4 && gk < 1)
         {
             float2 fln = TmFallLine(wa, n, fp, gpn);
             flm = clamp(1 + (0.35 + 0.65 * gfw) * run * (1.3 * fln.x + 1.0 * fln.y), 0.55, 1.5);
         }
+        tmGP.xy = TmGroundPatch(wa);
         float2 plant = cw.x * tmGP.xy;
+        float land = 0.42 * clamp(3 * tmLand, -1, 1) + clamp(20 * tmCurvL, -0.15, 0.15);
         float2 tf = 1 + clamp(land + float2(0, 0.18 * plant.y - 0.22 * plant.x), -0.32, 0.32);
         TM_DBG(6, 0.5 * tf.y * tf.y)
         TM_DBG(7, float3(tmGP.y, 0, tmGP.x))
         tf = lerp(tf, 1, gk);
+        tmLandT = float3(tf.x * tf.x, c * 0.55 * saturate(3 * tmMid), c * 0.45 * saturate(-3 * tmMid));
         tone = tf.y * tf.y * lerp(flm, 1, gk);
         grade = float4(1 + c * (0.3 * plant.x - 0.25 * plant.y), c * 0.55 * saturate(3 * tmMid + 0.3 * plant.y), c * 0.45 * saturate(-3 * tmMid + 0.4 * plant.x), c * silt);
         TM_DBG(55, float3(tf.y * tf.y, c * silt, m))
         TM_DBG(9, c * silt)
     }
+    [flatten] if (hidden)
+    {
+        m = 0;
+        c = 0;
+        nw = 0;
+    }
+    float up = max(saturate((sl - 0.3) / 0.25), tmVariant.x * (1 - tmScar)), tg = c * up * cw.x;
+    float cr = dot(cw, _StabbyCoatRough);
+    cr += gd.a * (gd.feel.y - cr);
+    float cRough = c * (cr + 0.5 * _StabbyLook.w * br);
     o.albedo = 0;
     o.grad = 0;
     tmGrass = tg;
@@ -1743,7 +1741,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     o.albedo = TmTone(max(0, lerp(dot(o.albedo, Luma), o.albedo, grade.x)), float3(tone, grade.yz));
     o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, grade.w);
     float wet = 0;
-    [branch] if (hs < 4.8 && !TmP(2048))
+    [branch] if (hs < 4.8 && !hidden && !TmP(2048))
     {
         float2 wd = TmWetten(o.albedo, wp, hs, fp, wr);
         wet = wd.x;
