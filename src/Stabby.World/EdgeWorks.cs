@@ -623,6 +623,7 @@ namespace Stabby.World
                 DoorSpot(o, out float x, out float z);
                 Spot(o.X, o.Z, x, z);
                 if (!stairs) return;
+                if (WayInPart(o.Def) > 0) return;
                 var part = lib.Objects[o.Def].Parts[0];
                 foreach (var q in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant)).Portals)
                 {

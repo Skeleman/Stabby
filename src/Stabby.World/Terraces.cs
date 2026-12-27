@@ -181,10 +181,12 @@ namespace Stabby.World
             right = ends.right;
         }
 
+        int WayInPart(int def) => Math.Max(0, lib.Objects[def].Parts.FindIndex(p => p.Shape == ObjectPart.InnYard));
+
         (float x, float z) WayIn(int def, int variant)
         {
             var o = lib.Objects[def];
-            int at = Math.Max(0, o.Parts.FindIndex(p => p.Shape == ObjectPart.InnYard));
+            int at = WayInPart(def);
             var part = o.Parts[at];
             var door = Structures.Door(part.Shape, ObjectMeshes.Key(o.Id, at, variant));
             return (part.ScaleX * door.x, part.OffsetZ + part.ScaleZ * door.z);
