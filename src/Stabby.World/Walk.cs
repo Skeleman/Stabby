@@ -152,9 +152,14 @@ namespace Stabby.World
                 if (Slide(g, e, o, s, ref x, ref y, ref z, l, ux, uz, fall)) return true;
             }
             var c = At(g, e, x, z, s);
-            float rest = Obstacles.Top(o, x, z, Radius, y - Reach, y + StepUp);
-            float f = Math.Max(Floor(e, c, y + StepUp, y - Reach), rest <= y + StepUp ? rest : float.NegativeInfinity);
+            float f = Math.Max(Floor(e, c, y + StepUp, y - Reach), Obstacles.Rest(o, x, z, y, out bool grazes));
             if (!float.IsNaN(f)) y = f >= y - fall ? f : y - fall;
+            if (grazes && l > 1e-6f && l < 2 * Skin)
+            {
+                float k = 2 * Skin / l, ux = dx / l, uz = dz / l;
+                if (Try(g, e, o, s, y, x + k * dx, z + k * dz, ux, uz, 0, out f)) { x += k * dx; z += k * dz; y = f; return true; }
+                if (Slide(g, e, o, s, ref x, ref y, ref z, 2 * Skin, ux, uz, 0)) return true;
+            }
             if (l <= 1e-6f || Overhead(o, x, y, z) >= y + Height) return false;
             var low = new ColumnsBelow<TO> { Table = o, Top = y + StepUp };
             if (!Try(g, e, low, s, y, x + dx, z + dz, dx / l, dz / l, 0, out f)) return Slide(g, e, low, s, ref x, ref y, ref z, l, dx / l, dz / l, 0);

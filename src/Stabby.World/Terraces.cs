@@ -425,7 +425,7 @@ namespace Stabby.World
                 }
                 else if (Facing(s, plot, held[k].Plot) && RectGap(held[i].Plot, held[k].Plot, 0f) <= 0f && RectGap(plot, held[k].Plot, 0f) <= 0f) return false;
             }
-            return LaneRoom(plan, plot) >= PlotEdgeM && DoorsReach(plan, plot, plan.Members[i]);
+            return LaneRoom(plan, plot) >= PlotEdgeM && DoorsOffLanes(plan, plot, plan.Members[i], side) && DoorsReach(plan, plot, plan.Members[i]);
         }
 
         static bool Facing(in PadSide s, in FeatureEdit plot, in FeatureEdit other)

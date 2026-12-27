@@ -310,7 +310,7 @@ namespace Stabby.World
                         Box(l, key, f0, x, lift - 0.25f, z, 0.62f, 0.12f, 0.62f, Stone, GX, 0, 1);
                     }
                     else Box(l, key, f0, x, -1.2f, z, 0.24f, lift - 0.24f + 1.2f, 0.24f, Timber, GV, 0, 1);
-                    Col(l, f0, x, z, staddles ? 0.3f : 0.15f, -1.2f, lift - 0.24f);
+                    Col(l, f0, x, z, staddles ? 0.3f : 0.15f, -1.2f, top);
                 }
             int from = l.Columns.Count;
             for (float x = -hx + 0.4f; x < hx; x += 0.8f)

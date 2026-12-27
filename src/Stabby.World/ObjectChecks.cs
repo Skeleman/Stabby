@@ -752,7 +752,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? LaneStepFault(field, p) ?? PlaceFault(w, field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? LaneStepFault(field, p) ?? PlaceFault(w, field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -929,6 +929,18 @@ namespace Stabby.World
                     }
                     else if (d < r.HalfWidth + 0.5f * defs[m.Def].FootprintRadius() * m.Size) return $"{defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on a road";
                 }
+            }
+            return null;
+        }
+
+        public static string DeadGateFault(ObjectField field, TownPlan p)
+        {
+            for (int k = 0; k < p.Gates; k++)
+            {
+                float x = p.Arrivals[2 * k], z = p.Arrivals[2 * k + 1];
+                int met = 0;
+                foreach (var r in field.Roads()) if (r.X0 == x && r.Z0 == z || r.X1 == x && r.Z1 == z) met++;
+                if (met == 1 && !field.DoorsAt(p, x, z, TownPlots.FrontHiM)) return $"has a street to {x:F0},{z:F0} that no road goes on from";
             }
             return null;
         }

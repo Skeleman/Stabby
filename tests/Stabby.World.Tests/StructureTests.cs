@@ -132,12 +132,13 @@ public class StructureTests
             return parts;
         }
         var bad = new List<string>();
-        void Stops(string id, int variant, float size, float most)
+        void Stops(string id, int variant, float size, float most, bool platform = false)
         {
             var parts = Solids(id, variant, size);
             var table = ColumnRegions.Whole(parts);
             WorldChecks.FloodBox(parts, out int x0, out int x1, out int z0, out int z1);
-            float per = WorldChecks.FloodPerM, high = 0;
+            float per = WorldChecks.FloodPerM, high = 0, deck = platform ? Structures.Layout(Objects.Objects.First(q => q.Id == id).Parts[0].Shape, ObjectMeshes.Key(id, 0, variant)).Boxes[0].Top * size : 0;
+            int climbs = 0;
             for (int side = 0; side < 4; side++)
             {
                 bool alongX = side < 2;
@@ -146,19 +147,23 @@ public class StructureTests
                 for (int k = from; k <= to; k++)
                 {
                     float wx = alongX ? start : k / per, wy = 0, wz = alongX ? k / per : start;
+                    bool up = false;
                     for (float gone = 0; gone < span; gone += 0.15f)
                     {
                         float was = wy;
                         Walk.Step(new Flat(), default(NoEdits), table, 1, ref wx, ref wy, ref wz, alongX ? 0.15f * sign : 0, alongX ? 0 : 0.15f * sign, 1);
                         high = Math.Max(high, wy - was);
+                        up |= platform && wy > deck - 0.05f;
                     }
+                    if (up) climbs++;
                 }
             }
+            if (platform && climbs > (0.85f + 2 * Walk.Radius + 2 * 0.3f) * per + 0.01f) bad.Add($"{id} {variant}: bodies climb the deck {deck:F2} m up from {climbs} lines {1 / per:F2} m apart, more than the steps are wide");
             if (high > most) bad.Add($"{id} {variant} at size {size:F1} lifts a body {high:F2} m in one step");
         }
         for (int v = 0; v < 3; v++) Stops("market-stall", v, 3, 0.1f);
-        for (int v = 0; v < Structures.TownBuildingVariants; v++) Stops("town-building", v, 8, Walk.ObjectStep);
-        for (int v = 0; v < Structures.HouseVariants; v++) Stops("house", v, 8, Walk.ObjectStep);
+        for (int v = 0; v < Structures.TownBuildingVariants; v++) Stops("town-building", v, 8, Walk.ObjectStep, v / Structures.Styles == Structures.Granary);
+        for (int v = 0; v < Structures.HouseVariants; v++) Stops("house", v, 8, Walk.ObjectStep, Structures.StyleOfHouse(v) is Structures.StyleStilt or Structures.StyleTropical);
 
         for (int style = 0; style < Structures.Styles; style++)
         {
