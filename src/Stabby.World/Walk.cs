@@ -98,7 +98,7 @@ namespace Stabby.World
             float f = Floor(e, c, top, y - Reach);
             float feet = f >= y - fall ? f : y - fall;
             float rock = Obstacles.Top(o, nx, nz, Radius, feet, top, out float under);
-            if (rock > Math.Max(y, feet) + ObjectStep) return false;
+            if (rock > y + ObjectStep) return false;
             if (under < Math.Max(feet, rock) + Height) return false;
             if (rock > feet) feet = rock;
             if (Density(e, c, feet + Height) >= 0 || Density(e, c, feet + 0.5f * Height) >= 0) return false;
