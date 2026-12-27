@@ -1568,7 +1568,9 @@ namespace Stabby.World
         {
             for (bool on = true; on && (town == null || !AtGate(town, x, z));)
             {
-                int met = Met(x, z, out int at);
+                int at = -1, met = 0;
+                for (int k = 0; k < list.Count; k++)
+                    if (list[k].X0 == x && list[k].Z0 == z || list[k].X1 == x && list[k].Z1 == z) { at = k; met++; }
                 if (met != 1 || list[at].Kind != RoadSegment.Lane) break;
                 var s = list[at];
                 bool tail = s.X1 == x && s.Z1 == z;
@@ -1579,32 +1581,19 @@ namespace Stabby.World
                     float t = Math.Max(0f, ((px - x) * dx + (pz - z) * dz) / len), ox = x + dx * t / len - px, oz = z + dz * t / len - pz;
                     if (t < len && ox * ox + oz * oz <= wide * wide) keep = Math.Min(keep, Math.Max(0f, t - s.HalfWidth));
                 }
-                void Meet(float px, float pz, float wide)
-                {
-                    if ((px != nx || pz != nz) && PointSegment2(px, pz, s.X0, s.Z0, s.X1, s.Z1) <= wide * wide && Met(px, pz, out _) != 2) Serve(px, pz, wide);
-                }
                 foreach (var d in doors) Serve(d.x, d.z, 0.5f * s.HalfWidth);
                 for (int k = 0; k < list.Count; k++)
                 {
                     if (k == at) continue;
                     var o = list[k];
-                    Meet(o.X0, o.Z0, s.HalfWidth + o.HalfWidth);
-                    Meet(o.X1, o.Z1, s.HalfWidth + o.HalfWidth);
+                    if (o.X0 != nx || o.Z0 != nz) Serve(o.X0, o.Z0, WorldChecks.LaneJoinM);
+                    if (o.X1 != nx || o.Z1 != nz) Serve(o.X1, o.Z1, WorldChecks.LaneJoinM);
                 }
                 on = keep >= len;
                 if (on) { list.RemoveAt(at); classes?.RemoveAt(at); x = nx; z = nz; continue; }
                 x += dx * keep / len; z += dz * keep / len;
                 if (tail) { s.X1 = x; s.Z1 = z; } else { s.X0 = x; s.Z0 = z; }
                 list[at] = s;
-            }
-
-            int Met(float px, float pz, out int last)
-            {
-                int n = 0;
-                last = -1;
-                for (int k = 0; k < list.Count; k++)
-                    if (list[k].X0 == px && list[k].Z0 == pz || list[k].X1 == px && list[k].Z1 == pz) { last = k; n++; }
-                return n;
             }
         }
 
