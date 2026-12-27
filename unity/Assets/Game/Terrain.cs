@@ -968,22 +968,27 @@ namespace Stabby.Game
             return false;
         }
 
+        static float Fray(float3 p, int kind) => RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f + kind * new float2(37.3f, 71.9f)));
+
         static float Road(NativeList<RoadSegment> roads, NativeEdits treads, float3 p, float up, out int code, out float2 off)
         {
             code = 0;
             off = 0;
             if (roads.Length == 0) return 0;
             float2 course = 0;
-            float road = 0, stair = 0, near = float.MaxValue, best = float.MaxValue, widest = 0, edge = RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f));
+            float road = 0, stair = 0, near = float.MaxValue, best = float.MaxValue, widest = 0, edge = Fray(p, 0), laneFray = Fray(p, LaneCode), squareFray = Fray(p, SquareCode);
             for (int q = 0; q < roads.Length; q++)
             {
                 var s = roads[q];
                 float d = s.Distance(p.x, p.z) - s.HalfWidth + edge, w = 1 - math.smoothstep(-RoadFadeM, RoadFadeM, d);
                 bool st = s.Steps != 0;
+                int kind = ObjectField.RoadClass(s);
+                float meet = st || kind < LaneCode ? d : d - (kind == LaneCode ? laneFray : squareFray);
                 if (s.Kind > RoadSegment.Bridge)
                 {
                     w = math.min(w, 1 - stair);
                     d = math.max(d, -RoadSegment.GroundLapM);
+                    meet = math.max(meet, -RoadSegment.GroundLapM);
                 }
                 if (st) stair = math.max(stair, w);
                 else road = math.max(road, w);
@@ -997,9 +1002,9 @@ namespace Stabby.Game
                     float lat = math.dot(v, side);
                     course = side * (math.abs(lat) < CourseLeastM ? CourseLeastM : lat);
                 }
-                if (d >= near) continue;
-                near = d;
-                code = ObjectField.RoadClass(s);
+                if (meet >= near) continue;
+                near = meet;
+                code = kind;
                 off = v - ab * math.saturate(math.dot(v, ab) / math.max(sq, 1e-6f));
             }
             if (code == LaneCode && best < float.MaxValue) off = course;
@@ -1014,7 +1019,7 @@ namespace Stabby.Game
         }
 
         const float CourseLeastM = 0.01f;
-        const int LaneCode = 2, TilledCode = 4, StairsCode = 5, TreadCode = 8;
+        const int LaneCode = 2, SquareCode = 3, TilledCode = 4, StairsCode = 5, TreadCode = 8;
         const float TilledFadeM = 0.25f;
 
         static float Tilled(NativeList<FeatureEdit> beds, float3 p, out float2 off)

@@ -308,9 +308,12 @@ half4 frag(Varyings i) : SV_Target
         float road = i.sky.z;
         float3 wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
         float3 fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
-        float ci = clamp(floor(i.lane.z / max(road, 1e-3) + 0.5 + 0.45 * clamp(wear.x, -1, 1)), 0, 5);
+        float kind = i.lane.z / max(road, 1e-3), pick = kind + 0.5 + 0.45 * clamp(wear.x, -1, 1), seam = abs(pick - round(pick));
+        float ci = clamp(floor(pick), 0, 5);
         int pi = ci > 4.5 ? 1 : (int)ci;
         float4 ra = _StabbyRoadA[pi], rb = _StabbyRoadB[pi], rc = _StabbyRoadC[pi], rd = _StabbyRoadD[pi];
+        float kin = clamp(kind, 0, 4);
+        rc.rgb = lerp(_StabbyRoadC[(int)kin].rgb, _StabbyRoadC[min((int)kin + 1, 4)].rgb, frac(kin));
         float pat = ci > 4.5 ? 0 : rd.x;
         float lat = length(i.lane.xy);
         float hw = pi == 0 ? _StabbyRoadHalf.x : pi == 1 ? _StabbyRoadHalf.y : 0;
@@ -370,7 +373,7 @@ half4 frag(Varyings i) : SV_Target
                 float hx = RoadStone(l2 + float2(e, 0), pat, along, basis, idx);
                 float hz = RoadStone(l2 + float2(0, e), pat, along, basis, idz);
                 float depth = pat > 3.5 ? 0.012 : 0.03;
-                sv = float3(lerp(sv.xy, float2(id, h0), sc / laid), laid);
+                sv = float3(lerp(sv.xy, float2(id, h0 * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
                 grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
