@@ -620,7 +620,7 @@ Shader "Stabby/Water"
                 float4 wv = L2;
                 float slope = i.color.b * SlopeRange;
                 if (i.chan.y > 0 && dot(i.color.rg * 2 - 1, i.color.rg * 2 - 1) > 0.01) wv.x = lerp(max(wv.x, 1 / (ChannelWaves * 2 * i.chan.y)), wv.x, smoothstep(ChurnLo, ChurnHi, slope * L4.y));
-                wv.x /= 1 + (FetchLong - 1) * i.swell.x;
+                wv.x /= 1 + (FetchLong - 1) * (i.swell.w >= 0 ? i.chan.x : i.swell.x);
                 float t = StabbyTime * wv.y * pace;
                 float2 xz = i.positionWS.xz + (i.color.rg * 2 - 1) * drop;
                 float2 q = xz * wv.x;
