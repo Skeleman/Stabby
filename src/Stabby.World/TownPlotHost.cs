@@ -410,6 +410,7 @@ namespace Stabby.World
             plan.Members.AddRange(plots.Buildings);
             plan.Plots = new FeatureEdit[plots.Pads.Length / 2];
             for (int k = 0; k < plan.Plots.Length; k++) plan.Plots[k] = plots.Pads[2 * k];
+            EndLanes(plan);
             plan.People = TownPeople(plan.Landmark, plan.X, plan.Z);
             var strips = new List<RoadSegment>();
             var bank = Waterside(p, plan, strips);

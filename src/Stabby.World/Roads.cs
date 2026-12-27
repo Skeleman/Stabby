@@ -460,6 +460,12 @@ namespace Stabby.World
 
         float SiteDisc(ObjectInstance o) => footprint[o.Def] * o.Size + RoadHalfM;
 
+        public bool SiteBeside(float x, float z)
+        {
+            Roads();
+            return siteList.Exists(o => (o.X - x) * (o.X - x) + (o.Z - z) * (o.Z - z) <= (SiteDisc(o) + 2f * RoadClearM) * (SiteDisc(o) + 2f * RoadClearM));
+        }
+
         void EmitRoadSites(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
         {
             Roads();
@@ -1534,40 +1540,71 @@ namespace Stabby.World
 
         void EndAtDoors(TownPlan p, List<RoadSegment> list)
         {
-            List<(float x, float z)> doors = null;
-            for (int g = 0; g < p.Gates; g++)
+            var doors = DoorsteadsOn(p);
+            for (int g = 0; g < p.Gates; g++) EndAtDoor(p.Arrivals[2 * g], p.Arrivals[2 * g + 1], list, doors);
+        }
+
+        void EndLanes(TownPlan p)
+        {
+            var doors = DoorsteadsOn(p);
+            if (doors.Count == 0) return;
+            var classes = new List<StreetClass>(p.LaneClass);
+            var list = new List<RoadSegment>();
+            for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
+                list.Add(new RoadSegment { X0 = p.Lanes[k], Z0 = p.Lanes[k + 1], X1 = p.Lanes[k + 2], Z1 = p.Lanes[k + 3], HalfWidth = 0.5f * p.LaneWidthM, Kind = RoadSegment.Lane });
+            for (int k = 0; k + 1 < p.Lanes.Length; k += 2) EndAtDoor(p.Lanes[k], p.Lanes[k + 1], list, doors, p, classes);
+            p.LaneClass = classes.ToArray();
+            p.Lanes = new float[4 * list.Count];
+            for (int k = 0; k < list.Count; k++) { p.Lanes[4 * k] = list[k].X0; p.Lanes[4 * k + 1] = list[k].Z0; p.Lanes[4 * k + 2] = list[k].X1; p.Lanes[4 * k + 3] = list[k].Z1; }
+        }
+
+        static bool AtGate(TownPlan p, float x, float z)
+        {
+            for (int g = 0; g < p.Gates; g++) if (p.Arrivals[2 * g] == x && p.Arrivals[2 * g + 1] == z) return true;
+            return false;
+        }
+
+        static void EndAtDoor(float x, float z, List<RoadSegment> list, List<(float x, float z)> doors, TownPlan town = null, List<StreetClass> classes = null)
+        {
+            for (bool on = true; on && (town == null || !AtGate(town, x, z));)
             {
-                float x = p.Arrivals[2 * g], z = p.Arrivals[2 * g + 1];
-                for (bool on = true; on;)
+                int met = Met(x, z, out int at);
+                if (met != 1 || list[at].Kind != RoadSegment.Lane) break;
+                var s = list[at];
+                bool tail = s.X1 == x && s.Z1 == z;
+                float nx = tail ? s.X0 : s.X1, nz = tail ? s.Z0 : s.Z1, dx = nx - x, dz = nz - z, len = (float)Math.Sqrt(dx * dx + dz * dz), keep = len;
+                if (len < LaneSliverM) break;
+                void Serve(float px, float pz, float wide)
                 {
-                    int at = -1, met = 0;
-                    for (int k = 0; k < list.Count; k++)
-                        if (list[k].X0 == x && list[k].Z0 == z || list[k].X1 == x && list[k].Z1 == z) { at = k; met++; }
-                    if (met != 1 || list[at].Kind != RoadSegment.Lane) break;
-                    var s = list[at];
-                    bool tail = s.X1 == x && s.Z1 == z;
-                    float nx = tail ? s.X0 : s.X1, nz = tail ? s.Z0 : s.Z1, dx = nx - x, dz = nz - z, len = (float)Math.Sqrt(dx * dx + dz * dz), keep = len;
-                    if (len < LaneSliverM) break;
-                    doors ??= DoorsteadsOn(p);
-                    void Serve(float px, float pz, float wide)
-                    {
-                        float t = Math.Max(0f, ((px - x) * dx + (pz - z) * dz) / len), ox = x + dx * t / len - px, oz = z + dz * t / len - pz;
-                        if (t < len && ox * ox + oz * oz <= wide * wide) keep = Math.Min(keep, Math.Max(0f, t - s.HalfWidth));
-                    }
-                    foreach (var d in doors) Serve(d.x, d.z, 0.5f * s.HalfWidth);
-                    for (int k = 0; k < list.Count; k++)
-                    {
-                        if (k == at) continue;
-                        var o = list[k];
-                        if (o.X0 != nx || o.Z0 != nz) Serve(o.X0, o.Z0, s.HalfWidth + o.HalfWidth);
-                        if (o.X1 != nx || o.Z1 != nz) Serve(o.X1, o.Z1, s.HalfWidth + o.HalfWidth);
-                    }
-                    on = keep >= len;
-                    if (on) { list.RemoveAt(at); x = nx; z = nz; continue; }
-                    x += dx * keep / len; z += dz * keep / len;
-                    if (tail) { s.X1 = x; s.Z1 = z; } else { s.X0 = x; s.Z0 = z; }
-                    list[at] = s;
+                    float t = Math.Max(0f, ((px - x) * dx + (pz - z) * dz) / len), ox = x + dx * t / len - px, oz = z + dz * t / len - pz;
+                    if (t < len && ox * ox + oz * oz <= wide * wide) keep = Math.Min(keep, Math.Max(0f, t - s.HalfWidth));
                 }
+                void Meet(float px, float pz, float wide)
+                {
+                    if ((px != nx || pz != nz) && PointSegment2(px, pz, s.X0, s.Z0, s.X1, s.Z1) <= wide * wide && Met(px, pz, out _) != 2) Serve(px, pz, wide);
+                }
+                foreach (var d in doors) Serve(d.x, d.z, 0.5f * s.HalfWidth);
+                for (int k = 0; k < list.Count; k++)
+                {
+                    if (k == at) continue;
+                    var o = list[k];
+                    Meet(o.X0, o.Z0, s.HalfWidth + o.HalfWidth);
+                    Meet(o.X1, o.Z1, s.HalfWidth + o.HalfWidth);
+                }
+                on = keep >= len;
+                if (on) { list.RemoveAt(at); classes?.RemoveAt(at); x = nx; z = nz; continue; }
+                x += dx * keep / len; z += dz * keep / len;
+                if (tail) { s.X1 = x; s.Z1 = z; } else { s.X0 = x; s.Z0 = z; }
+                list[at] = s;
+            }
+
+            int Met(float px, float pz, out int last)
+            {
+                int n = 0;
+                last = -1;
+                for (int k = 0; k < list.Count; k++)
+                    if (list[k].X0 == px && list[k].Z0 == pz || list[k].X1 == px && list[k].Z1 == pz) { last = k; n++; }
+                return n;
             }
         }
 

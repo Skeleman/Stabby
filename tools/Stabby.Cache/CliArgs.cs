@@ -30,6 +30,7 @@ public static class CliArgs
         ("creatures", $"[--map file,file] [--seed 3] [--size {WorldConfig.GameSize}]", ["map", "seed", "size"]),
         ("headroom", "[--only id,id] [--jobs 2] [--spots 4] (places on flat ground that a walker reaches by its feet but not with its whole body, by object kind)", ["only", "jobs", "spots"]),
         ("town-map", $"[--map file] [--seed 3] [--size {WorldConfig.GameSize}] [--out dir] [--degrees 12] [--water all]", ["map", "seed", "size", "out", "degrees", "water"]),
+        ("town-ends", "--map file (how each town's roads, streets, gates and wall meet)", ["map"]),
         ("thread-trace", "--log file [--minutes 5] [--name Stabby] [--id N] (Windows only)", ["log", "minutes", "name", "id"]),
         ("scenarios", "[--scan N] [--only name] [--out dir] [--rain mm] [--plates 0]", ["scan", "only", "out", "rain", "plates"]),
     ];

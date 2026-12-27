@@ -752,7 +752,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? LaneStepFault(field, p) ?? PlaceFault(w, field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? PlaceFault(w, field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -942,6 +942,21 @@ namespace Stabby.World
                 foreach (var r in field.Roads()) if (r.X0 == x && r.Z0 == z || r.X1 == x && r.Z1 == z) met++;
                 if (met == 1 && !field.DoorsAt(p, x, z, TownPlots.FrontHiM)) return $"has a street to {x:F0},{z:F0} that no road goes on from";
             }
+            return null;
+        }
+
+        public static string RoadEndFault(ObjectField field, TownPlan p)
+        {
+            var near = Array.FindAll(field.Roads(), r => r.Kind != RoadSegment.Yard && r.Kind != RoadSegment.Path && r.Distance(p.X, p.Z) <= p.Radius + ObjectField.RoadHalfM);
+            foreach (var r in near)
+                for (int e = 0; e < 2; e++)
+                {
+                    float x = e == 0 ? r.X0 : r.X1, z = e == 0 ? r.Z0 : r.Z1;
+                    if ((x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) > p.Radius * p.Radius) continue;
+                    if (Array.FindAll(near, o => o.Distance(x, z) <= LaneJoinM).Length > 1) continue;
+                    if (r.Kind == RoadSegment.Lane) { if (!field.DoorsAt(p, x, z, TownPlots.FrontHiM)) return $"has a street that ends at nothing at {x:F0},{z:F0}"; }
+                    else if (!ObjectField.IsTrail(r) && !field.SiteBeside(x, z)) return $"has a road that ends at nothing at {x:F0},{z:F0}";
+                }
             return null;
         }
 
