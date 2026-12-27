@@ -502,7 +502,7 @@ namespace Stabby.World
             var t = lib.Towns[plan.Town];
             float road = RoadHalfM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM) + t.GapM;
             if (plan.GateWay(x, z) < Math.Max(0.5f * plan.GateM, Math.Max(WallClear(plan, d), road))) return WallGate;
-            if (Wet(x, z)) return WallWater;
+            if (InWater(x, z)) return WallWater;
             return SlopeAt(x, z) > lib.Objects[d].Placement.SlopeMax ? WallSteep : WallStands;
         }
 
@@ -657,6 +657,8 @@ namespace Stabby.World
             float mid = 0.5f * (lo + hi), back = Math.Max(0f, Math.Min(side, mid)) - mid;
             lo += back;
             hi += back;
+            float wadeLo = before == WallWater ? WallSampleM : 0f, wadeHi = after == WallWater ? WallSampleM : 0f;
+            if (wadeLo + wadeHi > 0f && WallPieces(plan, d, ax, az, dx, dz, lo - wadeLo, hi + wadeHi)) return true;
             if (WallPieces(plan, d, ax, az, dx, dz, lo, hi)) return true;
             if (before == WallWater) lo += WallShyM;
             if (after == WallWater) hi -= WallShyM;
@@ -709,7 +711,7 @@ namespace Stabby.World
             return null;
         }
 
-        bool WallCovers(in ObjectInstance m, float x, float z)
+        public bool WallCovers(in ObjectInstance m, float x, float z)
         {
             float half = 0.5f * Structures.WallSpan * m.Size, thick = TownWallHalf(m.Def, m.Size);
             Rotate(m, half, 0f, 0f, out float hx, out _, out float hz);
