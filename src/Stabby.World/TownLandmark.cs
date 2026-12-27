@@ -179,6 +179,7 @@ namespace Stabby.World
             int post = adobe ? Adobe : Timber;
             float pw = adobe ? 0.5f : 0.3f, floor = 3f, wall = 2.2f, top = floor + 0.25f + wall, ov = 0.2f;
             Box(l, key, f, 0, -1.2f, 0, 2 * hx + 0.8f, 1.4f, 2 * hz + 0.8f, Stone, GX, 0, 2);
+            Solid(l, f, l.Columns.Count, 0, 0, hx + 0.4f, hz + 0.4f, -1.2f, 0.2f);
             int nx = Math.Max(2, (int)Math.Round(2 * hx / 2.1f)), nz = Math.Max(1, (int)Math.Round(2 * hz / 2.1f));
             for (int i = 0; i <= nx; i++)
                 for (int j = 0; j <= nz; j++)
