@@ -258,9 +258,16 @@ public class StructureTests
                 seen++;
                 if (Objects.Objects[o.Def].Parts[0].Shape == ObjectPart.Wall) walls.Add(o);
                 if (Objects.Objects[o.Def].Parts[0].Shape == ObjectPart.WallHead) heads.Add(o);
-                ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
+                ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi, field.IsTownWall(o.Def));
                 if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
                 Assert.True(hi - lo <= Structures.SeatM && o.Y <= lo, $"{Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0}: seats {lo:F2}..{hi:F2}, y {o.Y:F2}");
+                if (field.IsTownWall(o.Def))
+                {
+                    float rise = 2 * (o.Qx * o.Qy + o.Qw * o.Qz), most = Objects.Objects[o.Def].Placement.SlopeMax;
+                    Assert.Equal(0f, 2 * (o.Qy * o.Qz - o.Qw * o.Qx), 1e-4f);
+                    Assert.True(Math.Abs(rise) <= most * Math.Sqrt(1 - rise * rise) + 1e-3, $"town wall at {o.X:F0},{o.Z:F0} leans {rise:F2}");
+                    continue;
+                }
                 Assert.Equal(0f, o.Qx);
                 Assert.Equal(0f, o.Qz);
             }
