@@ -452,6 +452,7 @@ namespace Stabby.World
 
         public static void CheckRoads(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e)
         {
+            foreach (int town in field.CutOffTowns()) e.Add($"town at landmark {town} could reach a neighbour but has no road to one");
             int had = e.Count;
             CheckRoadsButBenchShare(w, grid, field, e, out int hill, out int level);
             if (level >= BenchShare * hill) return;
