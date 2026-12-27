@@ -118,6 +118,8 @@ RoadPick RoadCover(Varyings i, float ny, float fp)
 {
     RoadPick r;
     float road = i.sky.z;
+    float2 o = OrgOrigin(_WorldSpaceCameraPos);
+    orgO = float3(o.x, 0, o.y);
     r.fp = fp;
     r.wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
     r.fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
