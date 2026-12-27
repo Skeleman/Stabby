@@ -73,7 +73,7 @@ Shader "Stabby/Water"
             static const float SetFreq[8] = { 1, 1.29, 1.67, 2.15, 2.78, 3.59, 4.63, 5.97 };
             static const float SetSteep[8] = { 0.37, 0.31, 0.26, 0.21, 0.17, 0.135, 0.105, 0.08 };
             static const int RipOctaves = 3;
-            static const float RipFreq = 0.9, RipLac = 2.45, RipPxLo = 2.5, RipPxHi = 14, RipSlope = 0.11, RipDecay = 0.85, RipPeriod = 10, RipPhase = 0.6, RipCross = 0.7, RipDrift = 0.25, RipCalm = 0.35, RipLake = 0.7, RipBlur = 0.5, RiverBroad = 0.5, RiverAmp2 = 1.14, RiverBroadTime = 0.25;
+            static const float RipFreq = 0.9, RipLac = 2.45, RipPxLo = 2.5, RipPxHi = 14, RipSlope = 0.11, RipDecay = 0.85, RipPeriod = 10, RipShift = 2.5, RipFlow = 0.7, RipPhase = 0.6, RipCross = 0.7, RipDrift = 0.25, RipCalm = 0.35, RipLake = 0.7, RipBlur = 0.5, RiverBroad = 0.5, RiverAmp2 = 1.14, RiverBroadTime = 0.25;
             static const float RushSlow = 0.15, RushFast = 1.5, RushNarrowW = 6, RushNarrow = 0.8, RushSteep = 25;
             static const float FetchLong = 2, SwellFetch = 1.5, RunDepth = 1.5, RunLand = 0.8, RunMax = 0.15, RunGain = 2, RunFlat = 0.4, RunSlope = 0.2, LapGapLo = 0.15, LapGapHi = 0.7;
             static const float FootCover = 0.9, PlumeSpeedMax = 3, PlumeRun = 0.6, PlumeLift = 0.35, PlumeEdgeM = 0.4;
@@ -301,8 +301,8 @@ Shader "Stabby/Water"
 
             float2 Ripples(float2 cq, float2 fd, float2 sd, float2 run, bool advect, float stretch, float fpx, float po, out float lost)
             {
-                float ph = frac(StabbyTime / RipPeriod + po), wab = advect ? abs(1 - 2 * ph) : 0, rr = rsqrt(wab * wab + (1 - wab) * (1 - wab));
-                float2 d0 = advect ? run * RipPeriod * ph : run * StabbyTime, d1 = run * RipPeriod * frac(ph + 0.5);
+                float ph = frac(StabbyTime / RipShift + po), wab = advect ? abs(1 - 2 * ph) : 0, rr = rsqrt(wab * wab + (1 - wab) * (1 - wab));
+                float2 d0 = advect ? run * RipShift * (ph - 0.5) : run * StabbyTime, d1 = run * RipShift * (frac(ph + 0.5) - 0.5);
                 float2 g = 0;
                 float f = RipFreq, a = RipSlope;
                 lost = 0;
@@ -751,7 +751,7 @@ Shader "Stabby/Water"
                     {
                         float seaward = i.curt.x < 0.001 ? saturate(i.curt.w) : 0;
                         float run = lerp(speed, RipDrift, seaward);
-                        rg = Ripples(xz, float2(1, 0), float2(0, 1), fd * run, true, 1, fpx, po, ripLost) * (rush * (1 + white));
+                        rg = Ripples(xz, float2(1, 0), float2(0, 1), fd * run, true, 1, fpx, po, ripLost) * (rush * (1 + white) * RipFlow);
                     }
                     else
                     {
