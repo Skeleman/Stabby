@@ -20,7 +20,7 @@ public class TownWorksTests
         {
             string at = $"{TownPlan.Resources[p.Resource]} town at {p.X:F0},{p.Z:F0}";
             if (p.Resource != TownPlan.River && p.Resource != TownPlan.Coast) continue;
-            var o = Assert.Single(p.Works, m => m.Def != mark);
+            var o = Assert.Single(p.Works, m => m.Def != mark && !field.IsTownGate(m.Def));
             float fx = 2 * o.Qw * o.Qy, fz = 1 - 2 * o.Qy * o.Qy;
             if (p.Resource == TownPlan.River)
             {

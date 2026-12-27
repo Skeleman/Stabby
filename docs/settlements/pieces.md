@@ -27,7 +27,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 | Street | Movement; sets the grain of the town | lane segments |
 | Square | Open space where streets meet | ground edit, lane segments |
 | Landmark plot | The one place the town is known for | plot, ground edit |
-| Wall and gate | Edge and entry | wall run |
+| Wall and gate | Edge and entry. The gate exists: `TownGate.cs`, `town-gate`, 10 variants in 5 styles | wall run |
 | Retaining wall and terrace | Flat land on a slope | ground edit, wall run |
 | Stair and walkway cut | Foot routes across levels | stair rule, ground edit |
 | Bridge | Streets over water or a gap | bridge rule |
