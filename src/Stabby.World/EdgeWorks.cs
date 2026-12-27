@@ -653,9 +653,9 @@ namespace Stabby.World
             return found;
         }
 
-        public IEnumerable<(int pad, int side, float t)> PadDoors()
+        public IEnumerable<(int pad, int side, float t)> PadDoors(bool all)
         {
-            foreach (var d in EdgeDoors(false))
+            foreach (var d in EdgeDoors(all))
                 foreach (var (x, z) in d.Value)
                 {
                     int side = NearestSide(edgePads[d.Key], x, z);
@@ -670,57 +670,89 @@ namespace Stabby.World
             if (doors != null)
                 foreach (var d in doors)
                 {
-                    float off = (d.x - s.Cx) * s.Ox + (d.z - s.Cz) * s.Oz, t = (d.x - s.Cx) * s.Tx + (d.z - s.Cz) * s.Tz;
-                    if (NearestSide(e, d.x, d.z) != s.Side || !Flight(e, q, s, off, t, out var f)) continue;
+                    float t = (d.x - s.Cx) * s.Tx + (d.z - s.Cz) * s.Tz;
+                    if (NearestSide(e, d.x, d.z) != s.Side || !Flight(e, q, s, t, out var f)) continue;
                     flights.Add(f);
                     gaps.Add((t - 0.5f * DoorFlightM, t + 0.5f * DoorFlightM));
                 }
             return gaps;
         }
 
-        bool Flight(in FeatureEdit e, int q, in PadSide s, float door, float t, out EdgeFlight f)
+        bool Flight(in FeatureEdit e, int q, in PadSide s, float t, out EdgeFlight f)
         {
             f = default;
             int d = StairDef();
             float foot = s.Reach + FeatureEdit.PadSteepM, half = 0.5f * DoorFlightM;
-            if (d < 0 || door < s.Reach - DoorSetM || t - half < s.Lo || t + half > s.Hi) return false;
-            float top = s.Top(e, s.X(foot, t), s.Z(foot, t));
-            if (top - EdgeGround(s.X(foot + PadWallProbeM, t), s.Z(foot + PadWallProbeM, t)) < DoorDropM) return false;
+            if (d < 0 || t - half < s.Lo || t + half > s.Hi) return false;
+            float top = s.Top(e, s.X(foot, t), s.Z(foot, t)), drop = top - EdgeGround(s.X(foot + PadWallProbeM, t), s.Z(foot + PadWallProbeM, t));
+            if (drop < DoorDropM) return false;
             int depth = 0;
             while (depth < Structures.StairDepths - 1 && Structures.StairDepth[depth] * DoorFlightM < StairGoingM) depth++;
-            float fx = -s.Ox, fz = -s.Oz, qw = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + fz))), qy = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - fz)));
-            if (fx < 0) qy = -qy;
-            int style = Math.Max(0, Math.Min(Structures.Styles - 1, e.PadStyle));
-            float tall = Structures.StairBury * DoorFlightM;
             var treads = new List<ObjectInstance>();
+            Descend(e, d, depth, s.X(foot, t), s.Z(foot, t), s.Ox, s.Oz, top, 0, treads);
+            if (treads.Count == 0 && drop > EdgeRule.WorkM) Turned(e, d, depth, s, foot, t, top, treads);
+            f = new EdgeFlight { Pad = q, Side = s.Side, T = t, Treads = treads.ToArray() };
+            return treads.Count > 0;
+        }
+
+        void Turned(in FeatureEdit e, int d, int depth, in PadSide s, float foot, float t, float top, List<ObjectInstance> treads)
+        {
+            int flat = Structures.StairDepths - 1;
+            float half = 0.5f * DoorFlightM, going = Structures.StairDepth[flat] * DoorFlightM;
+            var landing = new List<ObjectInstance>();
+            if (!Tread(e, d, flat, s.X(foot + going, t), s.Z(foot + going, t), s.Ox, s.Oz, top + 0.01f, true, landing, out _)) return;
+            List<ObjectInstance> best = null;
+            for (int way = -1; way <= 1; way += 2)
+            {
+                var run = new List<ObjectInstance>();
+                Descend(e, d, depth, s.X(foot + half, t + way * half), s.Z(foot + half, t + way * half), way * s.Tx, way * s.Tz, top, 1, run);
+                if (run.Count > 0 && (best == null || run.Count < best.Count)) best = run;
+            }
+            if (best == null) return;
+            treads.AddRange(landing);
+            treads.AddRange(best);
+        }
+
+        void Descend(in FeatureEdit e, int d, int depth, float x, float z, float ox, float oz, float top, int first, List<ObjectInstance> treads)
+        {
             float left = float.MaxValue;
             int landed = 0;
-            for (int i = 0; i < DoorSteps; i++)
+            for (int i = first; i < DoorSteps; i++)
             {
-                float at = foot + i * StairGoingM, y = top + 0.01f - i * StairRiseM, low = float.MaxValue;
-                bool shut = false;
-                for (int k = -1; k <= 1; k++)
-                {
-                    float x = s.X(at, t + k * half), z = s.Z(at, t + k * half);
-                    shut |= EdgeCrossed(e, x, z, 0.05f) || (i > 0 && Occupied(e, x, z));
-                    low = Math.Min(low, EdgeGround(x, z));
-                }
-                if (shut) break;
-                left = y - low;
-                if (y - low < StairBuryLipM) break;
-                for (int k = 0; k < EdgeTiers && (k == 0 || y - k * 0.95f * tall > low); k++)
-                    treads.Add(new ObjectInstance { Def = d, Variant = style * Structures.StairDepths + depth, Size = DoorFlightM, X = s.X(at, t), Y = y - k * 0.95f * tall, Z = s.Z(at, t), Qy = qy, Qw = qw });
+                float at = i * StairGoingM;
+                if (!Tread(e, d, depth, x + ox * at, z + oz * at, ox, oz, top + 0.01f - i * StairRiseM, i > 0, treads, out float over)) break;
+                left = over;
+                if (over < StairBuryLipM) break;
                 if (left <= 1.5f * StairRiseM) landed = treads.Count;
             }
             if (left > 1.5f * StairRiseM) treads.RemoveRange(landed, treads.Count - landed);
-            f = new EdgeFlight { Pad = q, Side = s.Side, T = t, Treads = treads.ToArray() };
-            return treads.Count > 0;
+        }
+
+        bool Tread(in FeatureEdit e, int d, int depth, float x, float z, float ox, float oz, float y, bool clear, List<ObjectInstance> treads, out float over)
+        {
+            float half = 0.5f * DoorFlightM, tall = Structures.StairBury * DoorFlightM, low = float.MaxValue;
+            over = 0f;
+            for (int k = -1; k <= 1; k++)
+            {
+                float px = x - oz * k * half, pz = z + ox * k * half;
+                if (EdgeCrossed(e, px, pz, 0.05f) || clear && Occupied(e, px, pz)) return false;
+                low = Math.Min(low, EdgeGround(px, pz));
+            }
+            over = y - low;
+            if (over < StairBuryLipM) return true;
+            float qw = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - oz))), qy = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + oz)));
+            if (ox > 0) qy = -qy;
+            int style = Math.Max(0, Math.Min(Structures.Styles - 1, e.PadStyle));
+            for (int k = 0; k < EdgeTiers && (k == 0 || y - k * 0.95f * tall > low); k++)
+                treads.Add(new ObjectInstance { Def = d, Variant = style * Structures.StairDepths + depth, Size = DoorFlightM, X = x, Y = y - k * 0.95f * tall, Z = z, Qy = qy, Qw = qw });
+            return true;
         }
 
         const float StairBuryLipM = 0.02f;
 
         bool Occupied(in FeatureEdit own, float x, float z)
         {
+            var solid = new List<ObjectColumn>();
             foreach (var p in builder.Plans())
             {
                 float dx = x - p.X, dz = z - p.Z, r = p.Radius + 30f;
@@ -729,7 +761,12 @@ namespace Stabby.World
                 {
                     if (own.PadGap(o.X, o.Z, out _) <= 0f) continue;
                     float ox = o.X - x, oz = o.Z - z, f = footprint[o.Def] * o.Size;
-                    if (ox * ox + oz * oz < f * f) return true;
+                    if (ox * ox + oz * oz >= f * f) continue;
+                    solid.Clear();
+                    ColumnsOf(o, solid);
+                    if (solid.Count == 0) return true;
+                    foreach (var c in solid)
+                        if (c.Bottom < o.Y + Walk.Height && c.Top > o.Y && c.Touches(x, z, Walk.Skin)) return true;
                 }
             }
             return false;

@@ -393,6 +393,7 @@ namespace Stabby.World
                 Trails(plans, list);
                 Fallbacks.Leave("roads/trails", list.Count);
                 stepBlocks = null; latticeBlocks = null; rangeBlocks = null; pathNodes = null; pathHeap = null;
+                foreach (var p in plans) EndAtDoors(p, list);
                 Fallbacks.Enter("roads/index");
                 var segs = list.ToArray();
                 IndexRoads(segs);
@@ -1512,6 +1513,61 @@ namespace Stabby.World
             if (b == null) b = new byte[StepBlock * StepBlock * 25];
             return ref b[(cz % StepBlock * StepBlock + cx % StepBlock) * 25 + dir];
         }
+
+        List<(float x, float z)> DoorsteadsOn(TownPlan p)
+        {
+            var found = new List<(float x, float z)>();
+            foreach (var o in p.Members)
+            {
+                if (!Plotted(o.Def)) continue;
+                DoorSpot(o, out float x, out float z);
+                p.LaneGap(x, z, out float qx, out float qz);
+                found.Add((qx, qz));
+            }
+            return found;
+        }
+
+        void EndAtDoors(TownPlan p, List<RoadSegment> list)
+        {
+            List<(float x, float z)> doors = null;
+            for (int g = 0; g < p.Gates; g++)
+            {
+                float x = p.Arrivals[2 * g], z = p.Arrivals[2 * g + 1];
+                for (bool on = true; on;)
+                {
+                    int at = -1, met = 0;
+                    for (int k = 0; k < list.Count; k++)
+                        if (list[k].X0 == x && list[k].Z0 == z || list[k].X1 == x && list[k].Z1 == z) { at = k; met++; }
+                    if (met != 1 || list[at].Kind != RoadSegment.Lane) break;
+                    var s = list[at];
+                    bool tail = s.X1 == x && s.Z1 == z;
+                    float nx = tail ? s.X0 : s.X1, nz = tail ? s.Z0 : s.Z1, dx = nx - x, dz = nz - z, len = (float)Math.Sqrt(dx * dx + dz * dz), keep = len;
+                    if (len < LaneSliverM) break;
+                    doors ??= DoorsteadsOn(p);
+                    void Serve(float px, float pz, float wide)
+                    {
+                        float t = Math.Max(0f, Math.Min(len, ((px - x) * dx + (pz - z) * dz) / len)), ox = x + dx * t / len - px, oz = z + dz * t / len - pz;
+                        if (ox * ox + oz * oz <= wide * wide) keep = Math.Min(keep, Math.Max(0f, t - s.HalfWidth));
+                    }
+                    foreach (var d in doors) Serve(d.x, d.z, 0.5f * s.HalfWidth);
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        if (k == at) continue;
+                        var o = list[k];
+                        if (o.X0 != nx || o.Z0 != nz) Serve(o.X0, o.Z0, s.HalfWidth + o.HalfWidth);
+                        if (o.X1 != nx || o.Z1 != nz) Serve(o.X1, o.Z1, s.HalfWidth + o.HalfWidth);
+                    }
+                    on = keep >= len;
+                    if (on) { list.RemoveAt(at); x = nx; z = nz; continue; }
+                    x += dx * keep / len; z += dz * keep / len;
+                    if (tail) { s.X1 = x; s.Z1 = z; } else { s.X0 = x; s.Z0 = z; }
+                    list[at] = s;
+                }
+            }
+        }
+
+        public bool DoorsAt(TownPlan p, float x, float z, float reach) =>
+            DoorsteadsOn(p).Exists(d => (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z) <= reach * reach);
 
         static void Gateway(float rx, float rz, float ox, float oz, float ex, float ez, float half, List<RoadSegment> list)
         {
