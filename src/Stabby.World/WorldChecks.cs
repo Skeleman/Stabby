@@ -9,7 +9,7 @@ namespace Stabby.World
         public const float SurfaceTolerance = 1e-3f;
         public const float CorridorFollowShare = 0.7f;
         public const float LowCoastShare = 0.5f;
-        public const float CliffMinRise = 30f, CliffBeachM = 90f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
+        public const float CliffMinRise = 30f, CliffBeachM = 90f, BeachMaxDepth = 4f, BeachShelfStep = 0.1f, BeachShelfM = 11.25f, BeachShelfShare = 0.25f, ShoreToeMaxBend = 3f, BeachTerraceShare = 0.05f, TerraceDepthM = 3f, TerraceMeters = 60f, BeachRippleBend = 0.05f, BeachRippleShare = 0.04f;
         public const int ShoreToeMinPairs = 20;
 
         static int FirstUndrained(GeneratedWorld w)
@@ -3243,18 +3243,19 @@ namespace Stabby.World
             if (w.Config.CellMeters <= TerraceMeters && beaches < LowCoastShare * shores) e.Add($"world coast is {100f * beaches / Math.Max(1, shores):F0}% low beach of {shores} cells");
         }
 
-        static void CheckBeachShelf(GeneratedWorld w, List<string> e)
+        public static void CheckBeachShelf(GeneratedWorld w, List<string> e)
         {
-            int n = w.Config.Size, pairs = 0, flat = 0;
-            for (int y = 2; y < n - 2; y++)
-                for (int x = 2; x < n - 2; x++)
+            int n = w.Config.Size, span = Math.Max(1, (int)Math.Round(BeachShelfM / w.Config.CellMeters)), pairs = 0, flat = 0;
+            for (int y = 1 + span; y < n - 1 - span; y++)
+                for (int x = 1 + span; x < n - 1 - span; x++)
                 {
                     int i = y * n + x;
                     if (!w.Sea[i] || TouchesLand(w, n, i, 0)) continue;
                     for (int d = 0; d < 8; d++)
                     {
-                        int j = i + Grid.DY[d] * n + Grid.DX[d];
-                        if (!w.Sea[j] || !TouchesLand(w, n, j, 0.5f)) continue;
+                        int step = Grid.DY[d] * n + Grid.DX[d], j = i + step, k = 1;
+                        while (k < span && w.Sea[j] && !TouchesLand(w, n, j, 0)) { j += step; k++; }
+                        if (k < span || !w.Sea[j] || !TouchesLand(w, n, j, 0.5f)) continue;
                         pairs++;
                         if (w.Height[i] > w.Height[j] - BeachShelfStep) flat++;
                         break;

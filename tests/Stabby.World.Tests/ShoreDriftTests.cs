@@ -94,15 +94,22 @@ public class ShoreDriftTests
     {
         int n = c.Size;
         var off = Erosion.Offshore(n, sea);
-        List<string> Faults(Func<int, float> height)
+        List<string> Faults(Func<int, float> height, float cell = 0)
         {
-            var w = new GeneratedWorld { Config = c, Sketch = new WorldSketch { Beach = Enumerable.Repeat(1f, n * n).ToArray() }, Sea = CellBits.Of(n * n, i => sea[i]), Height = Enumerable.Range(0, n * n).Select(height).ToArray() };
+            var w = new GeneratedWorld { Config = cell > 0 ? new WorldConfig { Seed = c.Seed, Size = n, CellMeters = cell } : c, Sketch = new WorldSketch { Beach = Enumerable.Repeat(1f, n * n).ToArray() }, Sea = CellBits.Of(n * n, i => sea[i]), Height = Enumerable.Range(0, n * n).Select(height).ToArray() };
             var e = new List<string>();
-            WorldChecks.CheckBeachTerrace(w, off, e);
+            if (cell > 0) WorldChecks.CheckBeachShelf(w, e);
+            else WorldChecks.CheckBeachTerrace(w, off, e);
             return e;
         }
         Assert.Empty(Faults(i => sea[i] ? Erosion.WaveBase(c, off[i] * c.CellMeters) : flat[i]));
         Assert.Matches(@"^beach seabed sits on the -1 m terrace at (\d+) of \1 near-shore cells$", Assert.Single(Faults(i => flat[i])));
+        foreach (float cell in new[] { 11.25f, 5.625f })
+        {
+            Assert.Empty(Faults(i => sea[i] ? -1 - 0.0155f * off[i] * cell : flat[i], cell));
+            Assert.Matches(@"^beach seabed is flat beside the shore at (\d+) of \1 cells$", Assert.Single(Faults(i => flat[i], cell)));
+            Assert.Single(Faults(i => sea[i] ? -1 - 0.0075f * off[i] * cell : flat[i], cell));
+        }
     }
 
     static void WavesWearASeaFloorWithoutRipples(WorldConfig c, bool[] sea, float[] h)
