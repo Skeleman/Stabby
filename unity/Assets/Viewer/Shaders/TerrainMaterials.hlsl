@@ -1711,7 +1711,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
         }
     }
     float3 rest = coatColor;
-    [branch] if (nw < 1 && cw.y * up > 0.02) rest = lerp(rest, TmSoilMean(wp, coatColor), cw.y * up);
     pa = pa * (1 - pt) + ps * pt + (1 - nw) * c * rest;
     float wr = 1 + (1 - m) * gd.a * (gd.feel.z - 1);
     [branch] if (m > 0.01)
