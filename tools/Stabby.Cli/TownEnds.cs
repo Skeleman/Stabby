@@ -63,7 +63,7 @@ static class TownEnds
                     float x = r.X0 + (r.X1 - r.X0) * k / n, z = r.Z0 + (r.Z1 - r.Z0) * k / n;
                     bool inside = p.InsideGap(x, z) > 0;
                     if (inside && !street && p.LaneGap(x, z, out _, out _) > p.LaneWidthM && p.GateGap(x, z) > p.LaneWidthM) stray++;
-                    if (k > 0 && inside != was) cuts.Add((x, z, p.GateGap(x, z), street));
+                    if (k > 0 && inside != was) cuts.Add((x, z, p.GateWay(x, z), street));
                     was = inside;
                 }
             }

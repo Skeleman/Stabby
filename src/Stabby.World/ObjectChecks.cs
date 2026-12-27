@@ -752,7 +752,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? PlaceFault(w, field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallGap(p) ?? PlaceFault(w, field, p);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -1138,7 +1138,7 @@ namespace Stabby.World
             var def = w.Objects.Objects[o.Def];
             var seat = ObjectField.Seats(def);
             if (seat == null) return null;
-            ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
+            ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi, field.IsTownWall(o.Def));
             if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             float sink = def.Placement.Sink * o.Size;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";

@@ -115,6 +115,15 @@ namespace Stabby.World
             return best == float.MaxValue ? best : (float)Math.Sqrt(best);
         }
 
+        public float GateWay(float x, float z)
+        {
+            float best = GateGap(x, z);
+            best = best == float.MaxValue ? best : best * best;
+            for (int k = 0; k + 3 < Lanes.Length; k += 4)
+                if (LaneClass[k / 4] <= StreetClass.Main) best = Math.Min(best, ObjectField.PointSegment2(x, z, Lanes[k], Lanes[k + 1], Lanes[k + 2], Lanes[k + 3]));
+            return best == float.MaxValue ? best : (float)Math.Sqrt(best);
+        }
+
         public override float LaneGap(float x, float z, out float qx, out float qz)
         {
             float best = float.MaxValue;
@@ -446,12 +455,12 @@ namespace Stabby.World
 
         ulong MemberDraw(TownPlan plan) => Rng.Mix(TownStreets.Key(w, plan.Landmark) ^ (ulong)(plan.Members.Count + 1) * 0x9E3779B97F4A7C15UL);
 
-        bool TryWall(TownPlan plan, int d, float x, float z, float size, float dx, float dz)
+        bool TryWall(TownPlan plan, int d, float x, float z, float size, float dx, float dz, float lean = float.NaN)
         {
             var t = lib.Towns[plan.Town];
             float rx = x - plan.X, rz = z - plan.Z, rd = (float)Math.Sqrt(rx * rx + rz * rz), over = rd + footprint[d] * size - plan.Radius + WallRimM;
             if (over > 0 && rd > over) { x -= rx / rd * over; z -= rz / rd * over; }
-            float half = 0.5f * Structures.WallSpan * size, thick = TownWallHalf(d, size);
+            float half = 0.5f * Structures.WallSpan * size / (float.IsNaN(lean) ? 1f : (float)Math.Sqrt(1f + lean * lean)), thick = TownWallHalf(d, size);
             float ax = x - dx * half, az = z - dz * half, bx = x + dx * half, bz = z + dz * half;
             foreach (var m in plan.Members)
                 if (!IsTownWall(m.Def) && (float)Math.Sqrt(PointSegment2(m.X, m.Z, ax, az, bx, bz)) < footprint[m.Def] * m.Size + thick + t.GapM) return false;
@@ -464,38 +473,192 @@ namespace Stabby.World
                 if (plan.LaneGap(sx, sz, out _, out _) < clear || plan.GateGap(sx, sz) < RoadHalfM + thick + t.GapM || !OffTerraces(plan, sx, sz, thick) || FeetGap(sx, sz) < clear) return false;
             }
             Facing(-dz, dx, out float qa, out float qb);
-            if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
+            if (!Accept(d, x, z, size, qa, qb, out var o, town: true, lean: lean)) return false;
             int per = Math.Max(1, lib.Objects[d].Variants / Structures.Styles);
             o.Variant = TownStyle(plan) + Structures.Styles * (int)(MemberDraw(plan) % (ulong)per);
             plan.Members.Add(o);
             return true;
         }
 
-        bool OutlineWall(TownPlan plan, int d)
+        public const float WallSampleM = 0.25f, WallCliff = LaneStairGrade;
+
+        const byte WallStands = 0, WallGate = 1, WallEnds = 2;
+
+        float WallClear(TownPlan plan, int d)
         {
             var t = lib.Towns[plan.Town];
-            int rays = TownPlan.Rays;
-            var rad = new float[rays];
-            for (int k = 0; k < rays; k++) rad[k] = plan.WallAt(k);
-            var pl = lib.Objects[d].Placement;
-            float step = Structures.WallSpan - Structures.WallOverlap, longest = step * pl.SizeMaxM;
-            for (int k = 0; k < rays; k++)
+            return 0.5f * plan.LaneWidthM + t.SetbackM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM);
+        }
+
+        byte WallAsk(TownPlan plan, int d, float x, float z)
+        {
+            var t = lib.Towns[plan.Town];
+            float road = RoadHalfM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM) + t.GapM;
+            if (plan.GateWay(x, z) < Math.Max(0.5f * plan.GateM, Math.Max(WallClear(plan, d), road))) return WallGate;
+            return Wet(x, z) || SlopeAt(x, z) > WallCliff ? WallEnds : WallStands;
+        }
+
+        float WallLean(int d, float x, float z, float size, float dx, float dz)
+        {
+            Facing(-dz, dx, out float qa, out float qb);
+            float l = (float)Math.Sqrt(qa * qa + qb * qb), sum = 0f, over = 0f;
+            var o = new ObjectInstance { Def = d, Qw = qa / l, Qy = qb / l };
+            var seat = seats[d];
+            for (int k = 0; k < seat.Length; k += 2)
             {
-                int k1 = (k + 1) % rays;
-                plan.Ray(k, rad[k], out float ax, out float az);
-                plan.Ray(k1, rad[k1], out float bx, out float bz);
-                float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
-                if (len < 1e-3f) continue;
-                int count = Math.Max(1, (int)Math.Ceiling(len / longest));
-                float size = len / (count * step);
-                for (int i = 0; i < count; i++)
+                float u = seat[k] * size;
+                Rotate(o, u, 0f, seat[k + 1] * size, out float rx, out _, out float rz);
+                sum += u * GroundAt(detail, cm, x + rx, z + rz);
+                over += u * u;
+            }
+            return sum / over;
+        }
+
+        public const float WallPushM = 3f;
+        const int WallPushes = 9;
+
+        bool OutlineWall(TownPlan plan, int d)
+        {
+            const int rays = TownPlan.Rays, all = WallPushes;
+            var edge = (float[])plan.Edge.Clone();
+            float size = lib.Objects[d].Placement.SizeMaxM, radius = plan.Radius;
+            foreach (float reach in edge) plan.Radius = Math.Max(plan.Radius, reach + all * WallPushM + footprint[d] * size + WallRimM);
+            var tried = new sbyte[rays * all * all];
+            int[] push;
+            bool open;
+            do
+            {
+                push = WallRing(tried);
+                if (push == null) break;
+                for (int k = 0; k < rays; k++) plan.Edge[k] = edge[k] + push[k] * WallPushM;
+                open = false;
+                for (int k = 0; k < rays; k++)
                 {
-                    float f = (i + 0.5f) / count;
-                    float x = ax + dx * f, z = az + dz * f;
-                    if (!TryWall(plan, d, x, z, size, dx / len, dz / len) && plan.GateGap(x, z) > 0.5f * (plan.GateM + Structures.WallSpan * size)) return false;
+                    int at = (k * all + push[k]) * all + push[(k + 1) % rays];
+                    if (tried[at] != 0) continue;
+                    int start = plan.Members.Count;
+                    tried[at] = WallSide(plan, d, k) ? (sbyte)1 : (sbyte)-1;
+                    plan.Members.RemoveRange(start, plan.Members.Count - start);
+                    open |= tried[at] < 0;
                 }
             }
+            while (open);
+            plan.Radius = radius;
+            if (push == null) return false;
+            foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * size + WallRimM);
+            for (int k = 0; k < rays; k++) if (!WallSide(plan, d, k)) return false;
+            return WorldChecks.TownAreaRatio(this, plan) <= WorldChecks.TownAreaRatioMax && WallGap(plan) == null;
+        }
+
+        static int[] WallRing(sbyte[] tried)
+        {
+            const int rays = TownPlan.Rays, all = WallPushes, none = int.MaxValue / 2;
+            int least = none;
+            int[] ring = null;
+            var cost = new int[all];
+            var next = new int[all];
+            var back = new int[rays * all];
+            for (int first = 0; first < all; first++)
+            {
+                for (int i = 0; i < all; i++) cost[i] = i == first ? 0 : none;
+                for (int k = 0; k < rays; k++)
+                {
+                    for (int j = 0; j < all; j++)
+                    {
+                        next[j] = none;
+                        for (int i = 0; i < all; i++)
+                            if (tried[(k * all + i) * all + j] >= 0 && cost[i] + j < next[j]) { next[j] = cost[i] + j; back[k * all + j] = i; }
+                    }
+                    (cost, next) = (next, cost);
+                }
+                if (cost[first] >= least) continue;
+                least = cost[first];
+                ring = new int[rays];
+                for (int k = rays - 1, j = first; k >= 0; k--) ring[k] = j = back[k * all + j];
+            }
+            return ring;
+        }
+
+        bool WallSide(TownPlan plan, int d, int side)
+        {
+            int k1 = (side + 1) % TownPlan.Rays;
+            plan.Ray(side, plan.WallAt(side), out float ax, out float az);
+            plan.Ray(k1, plan.WallAt(k1), out float bx, out float bz);
+            float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len < 1e-3f) return true;
+            dx /= len; dz /= len;
+            int most = Math.Max(1, (int)Math.Ceiling(len / WallSampleM)), from = -1;
+            float h = len / most;
+            byte before = WallStands;
+            for (int s = 0; s <= most + 1; s++)
+            {
+                byte ask = s > most ? WallStands : WallAsk(plan, d, ax + dx * h * s, az + dz * h * s);
+                if (s <= most && ask == WallStands) { if (from < 0) from = s; continue; }
+                if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, h * from, h * (s - 1), before == WallGate, ask == WallGate)) return false;
+                from = -1;
+                before = ask;
+            }
             return true;
+        }
+
+        bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float lo, float hi, bool gateLo, bool gateHi)
+        {
+            var pl = lib.Objects[d].Placement;
+            float step = Structures.WallSpan - Structures.WallOverlap, least = step * pl.SizeMinM;
+            if (hi - lo < least && !(gateLo && gateHi))
+            {
+                float more = least - (hi - lo), share = gateLo ? 0f : gateHi ? 1f : 0.5f;
+                lo -= more * share;
+                hi += more * (1f - share);
+            }
+            float len = hi - lo;
+            if (len < WallSampleM) return true;
+            int count = Math.Max(1, (int)Math.Ceiling(len / (step * pl.SizeMaxM))), start = plan.Members.Count;
+            for (int more = 0; more < 2; more++)
+            {
+                bool all = true;
+                float slot = len / count;
+                for (int i = 0; i < count && all; i++)
+                {
+                    float x = ax + dx * (lo + (i + 0.5f) * slot), z = az + dz * (lo + (i + 0.5f) * slot);
+                    float lean = WallLean(d, x, z, slot / step, dx, dz), size = slot / step * (float)Math.Sqrt(1f + lean * lean);
+                    all = size <= pl.SizeMaxM && TryWall(plan, d, x, z, size, dx, dz, lean);
+                }
+                if (all) return true;
+                plan.Members.RemoveRange(start, plan.Members.Count - start);
+                count++;
+            }
+            return false;
+        }
+
+        public string WallGap(TownPlan plan)
+        {
+            int d = townWall[plan.Town];
+            if (plan.GateM <= 0f || d < 0) return null;
+            var walls = plan.Members.FindAll(m => m.Def == d);
+            float open = 0f;
+            for (int k = 0; k < 2 * TownPlan.Rays; k++)
+            {
+                plan.Ray(k & (TownPlan.Rays - 1), plan.WallAt(k), out float ax, out float az);
+                plan.Ray((k + 1) & (TownPlan.Rays - 1), plan.WallAt(k + 1), out float bx, out float bz);
+                float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                int most = Math.Max(1, (int)Math.Ceiling(len / WallSampleM));
+                for (int s = 0; s < most; s++)
+                {
+                    float x = ax + dx * s / most, z = az + dz * s / most;
+                    if (WallAsk(plan, d, x, z) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
+                    open += len / most;
+                    if (open > 2f * Walk.Radius) return $"has a wall with a walkable gap that is no gate at {x:F0},{z:F0}";
+                }
+            }
+            return null;
+        }
+
+        bool WallCovers(in ObjectInstance m, float x, float z)
+        {
+            float half = 0.5f * Structures.WallSpan * m.Size, thick = TownWallHalf(m.Def, m.Size);
+            Rotate(m, half, 0f, 0f, out float hx, out _, out float hz);
+            return PointSegment2(x, z, m.X - hx, m.Z - hz, m.X + hx, m.Z + hz) <= thick * thick;
         }
 
         bool FenceField(TownPlan plan, int d, float size, float cx, float cz, float dx, float dz, float nx, float nz, float len, float hu, int rows)

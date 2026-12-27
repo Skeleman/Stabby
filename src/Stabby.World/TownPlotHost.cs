@@ -550,11 +550,8 @@ namespace Stabby.World
                 var edge = (float[])plan.Edge.Clone();
                 float radius = plan.Radius;
                 int members = plan.Members.Count;
-                for (int k = 0; k < TownPlan.Rays; k++)
-                {
-                    plan.Edge[k] += off;
-                    plan.Radius = Math.Max(plan.Radius, plan.Edge[k] + footprint[d] * size + WallRimM);
-                }
+                TakeGround(plan, t, WallClear(plan, d));
+                for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
                 plan.GateM = t.GateM;
                 if (!OutlineWall(plan, d))
                 {
@@ -566,6 +563,24 @@ namespace Stabby.World
                 }
             }
             Surround(plan);
+        }
+
+        static void TakeGround(TownPlan plan, TownDef t, float clear)
+        {
+            foreach (var q in plan.Plots)
+                for (int s = 0; s < 4; s++)
+                {
+                    var e = PadSide.Of(q, s);
+                    for (int c = 0; c <= 2; c++)
+                    {
+                        float run = e.Lo + 0.5f * c * (e.Hi - e.Lo);
+                        plan.Take(e.X(e.Reach, run), e.Z(e.Reach, run), Math.Max(OutlineStepM, q.T + PadWallM - t.WallGapM), OutlineStepM);
+                    }
+                }
+            for (int k = 0; k + 3 < plan.Lanes.Length; k += 4)
+                if (plan.LaneClass[k / 4] > StreetClass.Main)
+                    for (int c = 0; c <= 4; c++)
+                        plan.Take(plan.Lanes[k] + 0.25f * c * (plan.Lanes[k + 2] - plan.Lanes[k]), plan.Lanes[k + 1] + 0.25f * c * (plan.Lanes[k + 3] - plan.Lanes[k + 1]), clear - t.WallGapM + OutlineStepM, OutlineStepM);
         }
 
         static void Surround(TownPlan plan)
