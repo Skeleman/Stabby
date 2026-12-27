@@ -101,6 +101,7 @@ LodeFlatReliefM debt: relief test is interleaved with rise or rim scoring in its
 LoneInnReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
 MonumentReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
 OverlookReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out
+GateBuryM keeps a town gate pier foot below the ground it stands on, a gate in a wall and not a landmark site fit
 PadWallBuryM sinks a town pad retaining wall below its cut toe, not a landmark site fit
 RuinReliefM debt: generic Fitness probe loop also feeds rise and score terms; move to siteFit when that loop splits
 SaltPanReliefM debt: relief test is interleaved with rise or rim scoring in its Fit; move to siteFit when the scoring is split out

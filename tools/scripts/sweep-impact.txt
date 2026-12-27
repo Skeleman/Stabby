@@ -85,6 +85,8 @@ src/Stabby.World/AreaStatic.cs objects,sites,roads
 src/Stabby.World/Peoples.cs objects,sites,roads
 src/Stabby.World/Households.cs objects,sites,roads
 src/Stabby.World/TownLandmark.cs objects,sites
+src/Stabby.World/TownGate.cs objects,sites
+src/Stabby.World/TownGates.cs objects,sites,roads
 src/Stabby.World/PadWorks.cs objects,sites,roads
 src/Stabby.World/EdgeWorks.cs objects,sites,roads
 src/Stabby.World/Terraces.cs objects,sites,roads
