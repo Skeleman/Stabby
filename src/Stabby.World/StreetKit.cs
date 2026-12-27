@@ -181,7 +181,7 @@ namespace Stabby.World
 
         float[] DoorYard(in ObjectInstance o, float[] door)
         {
-            var seat = SeatBox(seats[o.Def]);
+            var seat = StandBox(o.Def, o.Variant, o.Size);
             float half = 0.5f * DoorFlightM / o.Size, deep = (PadApronM + FeatureEdit.PadSteepM + DoorFlightM) / o.Size, x = door[0], z = door[1];
             switch ((int)door[2])
             {
@@ -219,16 +219,42 @@ namespace Stabby.World
             return true;
         }
 
+        public const float DeckGapM = Walk.Radius + 0.4f;
+        readonly Dictionary<(int def, int variant), float[]> decks = new Dictionary<(int def, int variant), float[]>();
+
+        public float[] DeckBox(int def, int variant)
+        {
+            if (decks.TryGetValue((def, variant), out var found)) return found;
+            var part = lib.Objects[def].Parts[0];
+            var deck = Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)).Deck;
+            return decks[(def, variant)] = deck == null ? null : new[] { part.OffsetX + part.ScaleX * deck[0], part.OffsetX + part.ScaleX * deck[1], part.OffsetZ + part.ScaleZ * deck[2], part.OffsetZ + part.ScaleZ * deck[3] };
+        }
+
+        float[] StandBox(int def, int variant, float size)
+        {
+            var box = SeatBox(seats[def]);
+            var deck = DeckBox(def, variant);
+            if (deck == null) return box;
+            float gap = (DeckGapM - PadApronM) / size;
+            for (int k = 0; k < 4; k += 2)
+            {
+                box[k] = Math.Min(box[k], deck[k] - gap);
+                box[k + 1] = Math.Max(box[k + 1], deck[k + 1] + gap);
+            }
+            return box;
+        }
+
         float[] RowBox(PlotHost plan, in ObjectInstance o)
         {
-            var box = SeatBox(seats[o.Def]);
+            var box = StandBox(o.Def, o.Variant, o.Size);
             if (plan?.Mates == null) return box;
-            float lo = box[0], hi = box[1];
             Rotate(o, 1f, 0f, 0f, out float ux, out _, out float uz);
             foreach (var m in Row(plan, o))
             {
                 float at = ((m.X - o.X) * ux + (m.Z - o.Z) * uz) / o.Size;
-                box[0] = Math.Min(box[0], lo + at); box[1] = Math.Max(box[1], hi + at);
+                var own = StandBox(m.Def, m.Variant, m.Size);
+                box[0] = Math.Min(box[0], own[0] + at); box[1] = Math.Max(box[1], own[1] + at);
+                box[2] = Math.Min(box[2], own[2]); box[3] = Math.Max(box[3], own[3]);
             }
             return box;
         }
@@ -253,7 +279,7 @@ namespace Stabby.World
         StreetHouse House(int def, int variant, float size)
         {
             var part = lib.Objects[def].Parts[0];
-            float[] roof = Eaves(def, variant), seat = seats[def] != null ? SeatBox(seats[def]) : roof;
+            float[] roof = Eaves(def, variant), seat = seats[def] != null ? StandBox(def, variant, size) : roof;
             int open = 0;
             var layout = Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant));
             foreach (var h in layout.Portals)
