@@ -489,6 +489,13 @@ public class TownTests
         stage.Towns = [built];
         field = ObjectField.ManMade(box.W, box.Detail, stage);
         field.Settle(p, built, town);
+        if (tier == 0)
+        {
+            var aside = ObjectField.StreetTown(p, box.Detail, box.W.Objects, box.W.Objects.Towns.IndexOf(def), 0);
+            aside.X += 60f;
+            field.Settle(p, aside, town);
+            Assert.True(field.AmongHomes(aside, aside.X, aside.Z) && WorldChecks.TownAreaRatio(field, aside) <= WorldChecks.TownAreaRatioMax, $"{size}: a hamlet sited 60 m aside keeps its centre {aside.X - p.X:F0},{aside.Z - p.Z:F0} from there, {WorldChecks.TownAreaRatio(field, aside):F2}x its houses");
+        }
         if (front != null)
         {
             var wet = TownStreetChecks.WaterFaults(p, town, built, field, box.W.Config, def.Waterfront.EdgeM > 0f, water == TownWater.Sea);
