@@ -61,7 +61,7 @@ Shader "Stabby/Water"
             static const float CurtainPath = 6, CurtainBend = 0.05, CurtainSpill = 1.5, CurtainFlutter = 0.07, CurtainRipple = 0.06, CurtainBulge = 0.05, CurtainSink = 0.5, CurtainFroth = 0.7, CurtainDrown = 0.3, StrandLong = 0.13, StrandFlow = 1.2;
             static const float SwWayMip = 5, SwWayFloor = 0.002;
             static const float WakeTilt = 0.25, WakeCrest = 0.45;
-            static const float SeaSnap = 2, CrestShare = 0.06, CrestPxLo = 1, CrestPxHi = 3;
+            static const float SwLeanPx = 14, SwLean = 0.425, SwLeanWarp = 4, SwFarCut = 0.5, SeaSnap = 2, CrestShare = 0.06, CrestPxLo = 1, CrestPxHi = 3;
             static const float2x2 Spin = float2x2(-0.737, -0.675, 0.675, -0.737);
             static const int ChopOctaves = 4;
             static const float ChopLacunarity = 1.93, ChopGain = 0.78, ChopPxLo = 2.5, ChopPxHi = 6, ChopWarp = 0.35, ChopStrength = 0.5, ChopBroad = 0.45, ChopFloorA2 = 0.0015, ChopLostBlur = 0.15;
@@ -114,14 +114,16 @@ Shader "Stabby/Water"
                     float2 sg = 0;
                     UNITY_UNROLL for (int k = 0; k < SwTrains; k++)
                     {
-                        float a = oa * SwTrainP[k] * saturate(gate * SwTrainL[k] - 1), dka, dkb;
+                        float a = oa * SwTrainP[k] * saturate(gate * SwTrainL[k] - 1), dka, dkb, dm;
                         float2 da = SwTrainD[k], db = float2(-da.y, da.x);
                         float ca = dot(da, way), cb = dot(db, way), ik = il * SwTrainInvL[k];
                         float2 ka = (ca < 0 ? -da : da) * ik, kb = (cb < 0 ? -db : db) * ik;
                         float ph = SwTrainPh[k] + warp * (k + 1) - tr * SwTrainRate[k];
                         float aa = a * abs(ca), ab = a * abs(cb);
                         sum += aa * SwWave(dot(xz, ka) + ph, SwTrainS[k], dka) + ab * SwWave(dot(xz, kb) + ph + 0.41, SwTrainS[k], dkb);
-                        sg += aa * dka * (ka + wg * (k + 1)) + ab * dkb * (kb + wg * (k + 1));
+                        float far = saturate(2 - p.y * SwTrainL[k] / (s * SwLeanPx)), m = SwWave(warp * SwLeanWarp + SwTrainPh[k], 0, dm);
+                        m *= (1.5 - 0.5 * m * m) * SwLean * far;
+                        sg += (1 - SwFarCut * far) * (aa * (1 + m) * dka * (ka + wg * (k + 1)) + ab * (1 - m) * dkb * (kb + wg * (k + 1)));
                     }
                     h += group * sum;
                     grad += group * sg + gw * dg * gd / SwGroupL * sum;
