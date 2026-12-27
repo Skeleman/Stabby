@@ -115,7 +115,7 @@ namespace Stabby.World
                 }
                 plan.Members.RemoveRange(start, plan.Members.Count - start);
                 plan.Radius = radius;
-                if (why == GateStands || now == GateNoWall) why = now;
+                if (why == GateStands) why = now;
             }
             return why;
         }
