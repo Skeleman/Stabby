@@ -127,7 +127,7 @@ namespace Stabby.Game
             void Pass(string name, List<TallyRow> rows)
             {
                 if (rows.Count == 0) { lines.Add($"tally {head} {name}: nothing"); return; }
-                lines.Add($"tally {head} {name}: {Sum(rows)}, smallest {rows.Min(r => r.Least):F2} m; " + string.Join(", ", rows.GroupBy(r => r.Tier).OrderBy(g => g.Key).Select(g => TierNames[g.Key] + " " + Sum(g))));
+                lines.Add($"tally {head} {name}: {rows.Count} draws, {Sum(rows)}, smallest {rows.Min(r => r.Least):F2} m; " + string.Join(", ", rows.GroupBy(r => r.Tier).OrderBy(g => g.Key).Select(g => TierNames[g.Key] + " " + Sum(g))));
                 double all = Math.Max(rows.Sum(r => r.Vertices), 1);
                 var top = rows.GroupBy(r => (r.Kind, r.Tier)).OrderByDescending(g => g.Sum(r => r.Vertices)).Take(10).ToList();
                 lines.Add($"tally {head} {name} top 10 hold {top.Sum(g => g.Sum(r => r.Vertices)) / all:P0}: " + string.Join("; ", top.Select(g =>
