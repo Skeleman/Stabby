@@ -180,6 +180,7 @@ namespace Stabby.World
                     var marks = LandmarkTowns();
                     Fallbacks.Leave("towns/landmarks", marks.Count);
                     var spots = SiteTowns(marks);
+                    TownWays(spots);
                     for (int i = 0; i < spots.Count; i++)
                     {
                         var s = spots[i];

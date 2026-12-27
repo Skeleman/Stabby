@@ -137,7 +137,7 @@ namespace Stabby.World
         bool OverWork(float x0, float z0, float x1, float z1, float len)
         {
             int pieces = Math.Max(1, (int)Math.Ceiling(len / BridgeSampleM));
-            foreach (var p in TownPlans())
+            foreach (var p in RoadTowns())
                 foreach (var o in p.Works)
                 {
                     float g = Math.Max(MillClearM / Structures.WaterMillM * o.Size, Structures.QuayLengthM + QuayHalfM) + RoadHalfM;

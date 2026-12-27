@@ -9,13 +9,15 @@ public class RoadTests
     [Fact]
     public void RoadsLinkTownsAndPassTheCheck()
     {
-        var (w, _, edits, field) = Mini.Main.At(1);
-        int links = field.Roads().Count(s => s.Kind != RoadSegment.Lane);
-        var errors = new List<string>();
-        WorldChecks.CheckRoads(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
-        WorldChecks.CheckTrails(w, field, errors);
-        Assert.True(errors.Count == 0, string.Join("; ", errors));
-        Assert.True(links > 0, "no road links");
+        foreach (var (w, _, edits, field) in new[] { Mini.Main.At(1), Mini.Fords.At(1) })
+        {
+            int links = field.Roads().Count(s => s.Kind != RoadSegment.Lane);
+            var errors = new List<string>();
+            WorldChecks.CheckRoads(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors);
+            WorldChecks.CheckTrails(w, field, errors);
+            Assert.True(errors.Count == 0, string.Join("; ", errors));
+            Assert.True(links > 0, "no road links");
+        }
     }
 
     [Fact]

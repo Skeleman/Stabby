@@ -69,6 +69,9 @@ namespace Stabby.World
         readonly float rcm;
         RoadSegment[] roads, roadDraft;
         readonly AsyncLocal<bool> drafting = new AsyncLocal<bool>();
+        readonly HashSet<int> joinTowns = new HashSet<int>(), roadTowns = new HashSet<int>();
+        readonly Dictionary<(int from, int to), (float x, float z)> townWays = new Dictionary<(int from, int to), (float x, float z)>();
+        TownPlan[] townSpots;
         int[] roadStart, roadItems;
         ObjectInstance[][] roadSites;
         Dictionary<int, List<int>> siteCells;
@@ -330,6 +333,7 @@ namespace Stabby.World
                 var list = new List<RoadSegment>();
                 laidBridges.Clear();
                 var plans = TownPlans();
+                roadTowns.Clear();
                 Fallbacks.Enter("roads/tunnel start");
                 TunnelStart();
                 Fallbacks.Leave("roads/tunnel start");
@@ -363,7 +367,9 @@ namespace Stabby.World
                     for (int k = 0; k < Math.Min(RoadLinks, order.Count); k++)
                     {
                         int b = order[k];
-                        if (linked.Add(Math.Min(a, b) * plans.Length + Math.Max(a, b))) Link(plans, a, b, list);
+                        if (!linked.Add(Math.Min(a, b) * plans.Length + Math.Max(a, b)) || !Link(plans, a, b, list)) continue;
+                        roadTowns.Add(plans[a].Landmark);
+                        roadTowns.Add(plans[b].Landmark);
                     }
                 }
                 landParts = null;
@@ -1216,7 +1222,7 @@ namespace Stabby.World
                     if (Rivers.Half[p] > FordHalfM) return "crosses a river too wide to ford";
                     ford = true;
                 }
-            foreach (var p in TownPlans())
+            foreach (var p in RoadTowns())
             {
                 float g = p.Radius + RoadHalfM;
                 if (PointSegment2(p.X, p.Z, x0, z0, x1, z1) < g * g) return "crosses a town";
@@ -1349,7 +1355,76 @@ namespace Stabby.World
             return x >= 0 && z >= 0 && x < floodW && z < floodH;
         }
 
-        void Link(TownPlan[] plans, int a, int b, List<RoadSegment> list)
+        TownPlan[] RoadTowns() => townPlans ?? (Monitor.IsEntered(townLock) ? townSpots : null) ?? TownPlans();
+
+        public int[] CutOffTowns()
+        {
+            Roads();
+            var cut = new List<int>(joinTowns);
+            cut.RemoveAll(roadTowns.Contains);
+            cut.Sort();
+            return cut.ToArray();
+        }
+
+        void TownWays(List<TownSpot> spots)
+        {
+            townWays.Clear();
+            joinTowns.Clear();
+            Fallbacks.Enter("towns/ways");
+            townSpots = spots.ConvertAll(s => new TownPlan { Landmark = s.Landmark, X = s.X, Z = s.Z, Radius = s.Radius }).ToArray();
+            TunnelStart();
+            stepBlocks = null;
+            for (int a = 0; a < spots.Count; a++)
+                for (int b = a + 1; b < spots.Count; b++)
+                    if (RoadPicks(spots, a, b) || RoadPicks(spots, b, a)) TownWay(a, b);
+            townSpots = null;
+            stepBlocks = null;
+            bridgeSeen = null;
+            Fallbacks.Leave("towns/ways", townWays.Count);
+        }
+
+        void TownWay(int a, int b)
+        {
+            var pa = townSpots[a]; var pb = townSpots[b];
+            float[] wa = SidesTo(pa, pb), wb = SidesTo(pb, pa);
+            floodFailed = false;
+            int[] sa = GatesTo(pa, pb), sb = GatesTo(pb, pa);
+            var starts = new int[sa.Length][];
+            var stops = new int[sb.Length][];
+            int u = 0, v = 0;
+            foreach (var pair in GatePairs(sa.Length, sb.Length))
+            {
+                var from = starts[pair.u] ??= GateCells(pa, sa[pair.u]);
+                var to = stops[pair.v] ??= GateCells(pb, sb[pair.v]);
+                if (GateRoute(from, to, null, out _, out _) == null) continue;
+                (u, v) = pair;
+                joinTowns.Add(pa.Landmark); joinTowns.Add(pb.Landmark);
+                break;
+            }
+            townWays[(a, b)] = (wa[2 * sa[u]], wa[2 * sa[u] + 1]);
+            townWays[(b, a)] = (wb[2 * sb[v]], wb[2 * sb[v] + 1]);
+        }
+
+        static float[] SidesTo(TownPlan p, TownPlan to)
+        {
+            var sides = new float[2 * TownRing + 2];
+            float dx = to.X - p.X, dz = to.Z - p.Z, l = (float)Math.Sqrt(dx * dx + dz * dz);
+            sides[0] = dx / l; sides[1] = dz / l;
+            for (int k = 0; k < TownRing; k++) FanDir(k, 0.70710678f, out sides[2 * k + 2], out sides[2 * k + 3]);
+            p.Arrivals = new float[sides.Length];
+            for (int k = 0; k < sides.Length; k += 2) { p.Arrivals[k] = p.X + sides[k] * p.Radius; p.Arrivals[k + 1] = p.Z + sides[k + 1] * p.Radius; }
+            return sides;
+        }
+
+        static List<(int u, int v)> GatePairs(int us, int vs)
+        {
+            var pairs = new List<(int u, int v)>();
+            for (int u = 0; u < us; u++) for (int v = 0; v < vs; v++) pairs.Add((u, v));
+            pairs.Sort((p, q) => p.u + p.v != q.u + q.v ? (p.u + p.v).CompareTo(q.u + q.v) : p.u.CompareTo(q.u));
+            return pairs;
+        }
+
+        bool Link(TownPlan[] plans, int a, int b, List<RoadSegment> list)
         {
             var pa = plans[a]; var pb = plans[b];
             floodFailed = false;
@@ -1360,10 +1435,7 @@ namespace Stabby.World
             foreach (var cells in starts) box.AddRange(cells);
             foreach (var cells in stops) box.AddRange(cells);
             var ends = box.ToArray();
-            var pairs = new List<(int u, int v)>();
-            for (int u = 0; u < sa.Length; u++) for (int v = 0; v < sb.Length; v++) pairs.Add((u, v));
-            pairs.Sort((p, q) => p.u + p.v != q.u + q.v ? (p.u + p.v).CompareTo(q.u + q.v) : p.u.CompareTo(q.u));
-            foreach (var (u, v) in pairs)
+            foreach (var (u, v) in GatePairs(sa.Length, sb.Length))
             {
                 LaneEnd(pa, sa[u], out float ax, out float az, out float aox, out float aoz);
                 LaneEnd(pb, sb[v], out float bx, out float bz, out float bgx, out float bgz);
@@ -1382,8 +1454,9 @@ namespace Stabby.World
                 if (!KeepPath(list, laid, true)) { list.RemoveRange(gate, list.Count - gate); continue; }
                 Gateway(lx[lx.Count - 1], lz[lz.Count - 1], bgx, bgz, bx, bz, RoadHalfM, list);
                 Commit(bored);
-                return;
+                return true;
             }
+            return false;
         }
 
         List<int> GateRoute(int[] starts, int[] stops, int[] box, out List<byte> jumps, out List<Bored> bored)

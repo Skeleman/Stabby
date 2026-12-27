@@ -118,34 +118,31 @@ namespace Stabby.World
             return false;
         }
 
+        static bool RoadPicks(List<TownSpot> spots, int a, int b)
+        {
+            float Far2(int p, int q) => (spots[p].X - spots[q].X) * (spots[p].X - spots[q].X) + (spots[p].Z - spots[q].Z) * (spots[p].Z - spots[q].Z);
+            float d2 = Far2(a, b);
+            if (d2 >= RoadReachM * RoadReachM) return false;
+            int nearer = 0;
+            for (int c = 0; c < spots.Count; c++)
+                if (c != a && c != b && (Far2(a, c) < d2 || Far2(a, c) == d2 && spots[c].Landmark < spots[b].Landmark)) nearer++;
+            return nearer < RoadLinks;
+        }
+
         float[] ArrivalsOf(List<TownSpot> spots, int at)
         {
             var ways = new List<(int landmark, float x, float z)>();
             var me = spots[at];
-            float Far2(int a, int b) => (spots[a].X - spots[b].X) * (spots[a].X - spots[b].X) + (spots[a].Z - spots[b].Z) * (spots[a].Z - spots[b].Z);
-            bool Picks(int a, int b)
-            {
-                float d2 = Far2(a, b);
-                if (d2 >= RoadReachM * RoadReachM) return false;
-                int nearer = 0;
-                for (int c = 0; c < spots.Count; c++)
-                    if (c != a && c != b && (Far2(a, c) < d2 || Far2(a, c) == d2 && spots[c].Landmark < spots[b].Landmark)) nearer++;
-                return nearer < RoadLinks;
-            }
             for (int b = 0; b < spots.Count; b++)
-            {
-                if (b == at || !Picks(at, b) && !Picks(b, at)) continue;
-                float l = (float)Math.Sqrt(Far2(at, b));
-                ways.Add((spots[b].Landmark, (spots[b].X - me.X) / l, (spots[b].Z - me.Z) / l));
-            }
+                if (townWays.TryGetValue((at, b), out var way)) ways.Add((spots[b].Landmark, way.x, way.z));
             ways.Sort((a, b) => a.landmark.CompareTo(b.landmark));
             var found = new List<float>();
             foreach (var (_, x, z) in ways) { found.Add(x); found.Add(z); }
             if (ways.Count > 0) return found.ToArray();
-            int way = (int)(new Rng(Rng.Mix(TownStreets.Key(w, me.Landmark) ^ 0x3C79AC492BA7B653UL)).NextU32() % (uint)TownRing);
+            int turn = (int)(new Rng(Rng.Mix(TownStreets.Key(w, me.Landmark) ^ 0x3C79AC492BA7B653UL)).NextU32() % (uint)TownRing);
             for (int k = 0; k <= TownRing / 2; k += TownRing / 2)
             {
-                FanDir(way + k, 0.70710678f, out float ux, out float uz);
+                FanDir(turn + k, 0.70710678f, out float ux, out float uz);
                 found.Add(ux); found.Add(uz);
             }
             return found.ToArray();

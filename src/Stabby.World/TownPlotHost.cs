@@ -301,14 +301,19 @@ namespace Stabby.World
             var reached = new HashSet<(float x, float z)> { (p.X, p.Z) };
             var left = new List<(int a, int b)>();
             var mains = new List<int>();
+            float band = (p.Side / 2 - 3f) * p.CellM - 0.5f;
+            bool AtBand(int i) => (p.Points[2 * i] - p.X) * (p.Points[2 * i] - p.X) + (p.Points[2 * i + 1] - p.Z) * (p.Points[2 * i + 1] - p.Z) >= band * band;
             bool Inside(int i) => (p.Points[2 * i] - p.X) * (p.Points[2 * i] - p.X) + (p.Points[2 * i + 1] - p.Z) * (p.Points[2 * i + 1] - p.Z) <= radiusM * radiusM;
             for (int k = 0; k < p.Streets; k++)
             {
                 int a = p.StreetStart[k], b = p.StreetStart[k + 1] - 1;
                 while (a < b && !Inside(a) && !Joins(a)) a++;
                 while (b > a && !Inside(b) && !Joins(b)) b--;
-                if (a > p.StreetStart[k] && p.SegClass[a - 1] == StreetClass.Main) mains.Add(a);
-                if (b < p.StreetStart[k + 1] - 1 && p.SegClass[b] == StreetClass.Main) mains.Add(b);
+                if (p.Role[k] is StreetClass.Main or StreetClass.Spine)
+                {
+                    if (a > p.StreetStart[k] || AtBand(a) && !Joins(a)) mains.Add(a);
+                    if (b < p.StreetStart[k + 1] - 1 || AtBand(b) && !Joins(b)) mains.Add(b);
+                }
                 if (b > a) left.Add((a, b));
             }
             void Piece(int a, int b)
