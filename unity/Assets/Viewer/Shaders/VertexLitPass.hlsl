@@ -462,7 +462,7 @@ half4 frag(Varyings i) : SV_Target
     Light l = GetMainLight();
     [branch] if (GetMainLightShadowFade(float3(xv.x, h, xv.y)) < 1)
     {
-        float2 sj = 0.08 * float2(OrgL2(xv, 0.9, 113.1).x, OrgL2(xv, 0.9, 117.9).x) + 0.03 * float2(OrgL2(xv, OrgF(0), 121.3).x, OrgL2(xv, OrgF(0), 125.7).x);
+        float2 sj = 0.0276 * NtLN2(xv, 0.9, 113.1, 1).yz + 0.0104 * NtLN2(xv, OrgF(0), 121.3, 1).yz;
         l = GetMainLight(TransformWorldToShadowCoord(float3(xv.x + sj.x, h, xv.y + sj.y)), float3(xv.x, h, xv.y), half4(1, 1, 1, 1));
     }
     l.shadowAttenuation = FarShade(float3(xv.x, h, xv.y), l.shadowAttenuation);
