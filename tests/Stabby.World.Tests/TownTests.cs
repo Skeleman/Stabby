@@ -59,7 +59,7 @@ public class TownTests
     public void EachTownRaisesOneLandmarkOnHighCentralGround()
     {
         int mark = Objects.Objects.FindIndex(o => o.Id == "town-landmark"), high = 0, central = 0, plans = 0;
-        foreach (var (w, detail, _, field) in Mini.Main.All.Concat(Mini.Fords.All))
+        foreach (var (w, detail, _, field) in Mini.Main.All.Concat(Mini.Fords.All).Concat(Mini.Seeded.All))
         {
             foreach (var p in field.TownPlans())
             {

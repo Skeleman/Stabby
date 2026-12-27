@@ -51,8 +51,10 @@ public sealed class FootprintLogTests
         var town = WorkReport.Baseline(Towns(), [small.Seed], small.Size);
         float step = NearField.NodeStep(WorldChecks.WorkLevel), side = NearField.NodeSize(WorldChecks.WorkLevel);
         var edits = Mini.Main.At(1).Edits;
-        var busiest = edits.Where(e => e.HousePlot).Select(e => (X: side * MathF.Floor(e.Ax / side), Z: side * MathF.Floor(e.Az / side))).Distinct().Select(c => edits.Where(e => e.MeshedIn(step, c.X, c.Z, c.X + side, c.Z + side)).ToArray()).MaxBy(l => l.Length)!;
-        var said = WorkReport.Compare(Towns([.. busiest, .. busiest, .. busiest, .. busiest]), [small.Seed], small.Size, town);
+        var held = edits.Where(e => e.HousePlot).Select(e => (X: side * MathF.Floor(e.Ax / side), Z: side * MathF.Floor(e.Az / side))).Distinct().Select(c => edits.Where(e => e.MeshedIn(step, c.X, c.Z, c.X + side, c.Z + side)).ToArray()).ToArray();
+        var busiest = held.MaxBy(l => l.Length)!;
+        int copies = 2 * (held.Sum(l => l.Length) / busiest.Length + 1);
+        var said = WorkReport.Compare(Towns([.. Enumerable.Repeat(busiest, copies).SelectMany(l => l)]), [small.Seed], small.Size, town);
         Assert.Contains(said, l => l.StartsWith("  WARN work town edit-checks-per-point: ", StringComparison.Ordinal));
     }
 }
