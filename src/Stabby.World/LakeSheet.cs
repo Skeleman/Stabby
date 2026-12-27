@@ -17,7 +17,7 @@ namespace Stabby.World
 
     public struct LakeCorner
     {
-        public float Height, Swell, Depth;
+        public float Height, Swell, Fetch, Depth;
         public WaterMix Mix;
         public int Liquid, Count;
     }
@@ -136,6 +136,7 @@ namespace Stabby.World
                     int own = c.LakeOf(j * n + i), id = own >= 0 ? own : At(c, i, j);
                     k.Swell = Math.Min(k.Swell, own < 0 ? 0 : c.Swell(own));
                     if (id < 0) continue;
+                    k.Fetch = Math.Max(k.Fetch, c.Swell(id));
                     if (id != had) mix = c.Mix(id, X - 0.5f, Y - 0.5f);
                     had = id;
                     Add(ref sum, mix, 1);
@@ -217,6 +218,7 @@ namespace Stabby.World
                 if (p.Count == 0) continue;
                 to.Height += t * p.Height;
                 to.Swell += t * p.Swell;
+                to.Fetch = Math.Max(to.Fetch, p.Fetch);
                 to.Depth += t * p.Depth;
                 Add(ref to.Mix, p.Mix, t);
                 if (to.Liquid < 0) to.Liquid = p.Liquid;
@@ -229,12 +231,13 @@ namespace Stabby.World
                 to.Depth = Math.Max(0, to.Height - c.HeightOf(j * c.N + i));
                 to.Mix = c.Mix(id, i, j);
                 to.Liquid = c.Liquid(id);
+                to.Fetch = c.Swell(id);
                 sum = 1;
             }
             ids[at] = sink.Vertices;
             sink.Add(new WaterVertex
             {
-                X = x, Y = to.Height / sum, Z = z, R = 0.5f, G = 0.5f, A = LiquidCodes.Lake,
+                X = x, Y = to.Height / sum, Z = z, R = 0.5f, G = 0.5f, A = LiquidCodes.Lake, U = to.Fetch,
                 Reach = new WaterVec(0, 0, 0, to.Liquid),
                 Fall = new WaterVec(to.Swell / sum, 1 + to.Depth / sum, quad, 0),
                 Tint = new WaterVec(to.Mix.A / sum, to.Mix.B / sum, to.Mix.C / sum, 0),
