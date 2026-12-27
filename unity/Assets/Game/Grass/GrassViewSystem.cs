@@ -31,7 +31,7 @@ namespace Stabby.Game
             GraphicsBuffer args;
             MaterialPropertyBlock[] lods;
 
-            public GrassPass() { renderPassEvent = RenderPassEvent.AfterRenderingOpaques; }
+            public GrassPass() { renderPassEvent = RenderPassEvent.BeforeRenderingOpaques; }
 
             public void Setup(Material m, GraphicsBuffer a, MaterialPropertyBlock[] l)
             {
