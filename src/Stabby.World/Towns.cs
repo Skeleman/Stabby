@@ -71,14 +71,19 @@ namespace Stabby.World
             return qa * qa + qb * qb;
         }
 
-        internal void Take(float x, float z, float r, float stepM)
+        public void Take(float x, float z, float r, float stepM)
         {
             float dx = x - X, dz = z - Z, a = dx * Ux + dz * Uz, b = dx * -Uz + dz * Ux;
             while (!Inside(x, z, r))
             {
                 uint near = 0;
                 for (int k = 0; k < Rays; k++)
-                    if (SideGap2(k, a, b, out bool holds, out bool within) < r * r || holds && !within) near |= 1u << k | 1u << ((k + 1) & (Rays - 1));
+                {
+                    if (SideGap2(k, a, b, out bool holds, out bool within) >= r * r && (!holds || within)) continue;
+                    int next = (k + 1) & (Rays - 1);
+                    if (Edge[k] <= Edge[next]) near |= 1u << k;
+                    if (Edge[next] <= Edge[k]) near |= 1u << next;
+                }
                 for (int k = 0; k < Rays; k++) if ((near >> k & 1) != 0) Edge[k] += stepM;
             }
         }
@@ -344,6 +349,12 @@ namespace Stabby.World
             return n;
         }
 
+        float WallGap(in ObjectInstance o, float x, float z)
+        {
+            Rotate(o, 0.5f * Structures.WallSpan * o.Size, 0, 0, out float dx, out _, out float dz);
+            return (float)Math.Sqrt(PointSegment2(x, z, o.X - dx, o.Z - dz, o.X + dx, o.Z + dz)) - TownWallHalf(o.Def, o.Size);
+        }
+
         public float TownWallHalf(int def, float size) => 0.5f * Structures.WallBase * size * lib.Objects[def].Parts[0].ScaleZ;
 
         void InitTowns()
@@ -422,13 +433,12 @@ namespace Stabby.World
             return q;
         }
 
-        public static bool LegsCross(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz, out float x, out float z)
+        public static bool LegsCross(float ax, float az, float bx, float bz, float cx, float cz, float dx, float dz, out float x, out float z, float end = 0.02f)
         {
             x = z = 0;
             float rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx;
             if (Math.Abs(den) < 1e-6f) return false;
             float qx = cx - ax, qz = cz - az, t = (qx * sz - qz * sx) / den, u = (qx * rz - qz * rx) / den;
-            const float end = 0.02f;
             if (t <= end || t >= 1 - end || u <= end || u >= 1 - end) return false;
             x = ax + t * rx; z = az + t * rz;
             return true;
@@ -735,6 +745,9 @@ namespace Stabby.World
             foreach (var plot in p.Plots)
                 if (plot.PadGap(x, z, out _) < plot.T + r) return true;
             if (dx * dx + dz * dz >= reach * reach) return false;
+            if (whole)
+                foreach (var m in p.Members)
+                    if (IsTownWall(m.Def) && WallGap(m, x, z) < r) return true;
             if ((whole && p.InsideGap(x, z) > -r) || (canopy && p.Settled(x, z, r))) return true;
             float pr = 0.5f * p.LaneWidthM + r;
             if (dx * dx + dz * dz < pr * pr) return true;
