@@ -15,6 +15,7 @@ namespace Stabby.Game
         static UniversalRendererData primed;
         static DepthPrimingMode priming;
         static bool hooked;
+        public static bool ObjectsLast { get; private set; }
         public static string[] HiddenKinds { get; private set; } = System.Array.Empty<string>();
 
         public static string Arg(string name, string variable)
@@ -71,6 +72,7 @@ namespace Stabby.Game
                         Debug.Log($"Depth priming off, was {priming}");
                         break;
                     }
+            ObjectsLast = Off("objectsfirst");
             HiddenKinds = (Arg("hide-kinds", "STABBY_HIDE_KINDS") ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries);
             if (Arg("pass-times", "STABBY_PASS_TIMES") == "1") PassTimes.Begin();
             if (!hooked) { hooked = true; Application.quitting += Restore; }

@@ -1466,6 +1466,11 @@ namespace Stabby.Game
             if (material == null)
             {
                 material = new Material(Shader.Find("Stabby/Object")) { name = "Stabby objects", enableInstancing = true };
+                if (GraphicsSwitches.ObjectsLast)
+                {
+                    material.renderQueue = (int)RenderQueue.AlphaTest;
+                    Debug.Log("Objects draw after the ground");
+                }
                 structureMaterial = new Material(material) { name = "Stabby structures" };
                 structureMaterial.SetFloat("_ShadowCull", (float)CullMode.Off);
                 structureMaterial.SetFloat("_ShadowNormal", 0f);
