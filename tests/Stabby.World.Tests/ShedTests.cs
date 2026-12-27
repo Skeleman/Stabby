@@ -6,7 +6,7 @@ namespace Stabby.World.Tests;
 [Trait("Area", "Towns")]
 public class ShedTests
 {
-    static T Copy<T>(T o) => (T)typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(o, null)!;
+    internal static T Copy<T>(T o) => (T)typeof(object).GetMethod("MemberwiseClone", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(o, null)!;
 
     [Fact]
     public void ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking()

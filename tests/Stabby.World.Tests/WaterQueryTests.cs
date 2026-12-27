@@ -195,8 +195,10 @@ public class WaterQueryTests
         return nodes;
     }
 
-    static void GroundJustUnderALakeHoldsItsWater(GeneratedWorld w)
+    static void GroundJustUnderALakeHoldsItsWater(GeneratedWorld shared)
     {
+        var w = ShedTests.Copy(shared);
+        w.Height = [.. shared.Height];
         int n = w.Config.Size;
         int Lake(int i) => Enumerable.Range(0, 8).Select(k => w.Water.Lake(i + Grid.DY[k] * n + Grid.DX[k])).Max();
         int cell = Enumerable.Range(n + 1, n * (n - 2) - 2).First(i => i % n > 0 && i % n < n - 1 && !w.Sea[i] && !w.Water.IsRiver[i] && WaterQuery.LakeOf(w.Water, i) < 0 && Lake(i) >= 0);
@@ -204,7 +206,7 @@ public class WaterQueryTests
         w.Height[cell] = w.Water.Lakes[Lake(cell)].Level - 0.4f * WaterQuery.LakeLift;
         var e = new List<string>();
         WorldChecks.CheckBedGround(w, w.Ground, e);
-        w.Height[cell] = was;
+        Assert.Equal(was, shared.Height[cell]);
         Assert.DoesNotContain(e, x => x.Contains("without its water"));
     }
 
