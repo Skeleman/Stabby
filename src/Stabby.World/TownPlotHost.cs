@@ -550,6 +550,7 @@ namespace Stabby.World
                 var edge = (float[])plan.Edge.Clone();
                 float radius = plan.Radius;
                 int members = plan.Members.Count;
+                plan.Works.RemoveAll(o => IsTownGate(o.Def));
                 TakeGround(plan, t, WallClear(plan, d));
                 for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
                 plan.GateM = t.GateM;

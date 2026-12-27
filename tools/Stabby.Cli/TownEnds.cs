@@ -90,6 +90,7 @@ static class TownEnds
             say($"{t.Id} {p.X:F0},{p.Z:F0} tier {p.Tier} {TownPlan.Resources[p.Resource]} r {p.Radius:F0}: gates {p.Gates} with road {live} without {dead}; loose street ends {open}, road ends {hang}; off-street m {stray}; line cuts {cuts.Count} off gate {cut}; wall {(p.GateM > 0 ? wall + " pieces" : wants ? "WANTED, dropped" : "none")}, line corners wet {wet} steep {steep}");
             if (p.GateM > 0) say(WallLine(field, objects, water, p));
             if (p.GateM > 0) WaterEnds(field, objects, water, p, say);
+            if (p.GateM > 0) Gateways(field, objects, p, say);
             foreach (var l in lines.Distinct()) say(l);
             say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? "ok"));
             int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, wants ? 1 : 0, lines.Count];
@@ -97,6 +98,29 @@ static class TownEnds
         }
         say($"all: gates {sum[0]}, with road {sum[1]}, without {sum[2]}, loose street ends {sum[3]}, road ends {sum[4]}, off-street m {sum[5]}, off-gate cuts {sum[6]}, walled {sum[7]} of {sum[8]} wanted");
         return 0;
+    }
+
+    static void Gateways(ObjectField field, ObjectLibrary objects, TownPlan p, Action<string> say)
+    {
+        int d = objects.Objects.FindIndex(o => o.Id == objects.Towns[p.Town].Wall);
+        var walls = p.Members.Where(m => m.Def == d).ToArray();
+        foreach (var c in p.WallRoads())
+        {
+            p.Ray(c.Side, p.WallAt(c.Side), out float ax, out float az);
+            p.Ray((c.Side + 1) & (TownPlan.Rays - 1), p.WallAt(c.Side + 1), out float bx, out float bz);
+            float ex = bx - ax, ez = bz - az, len = MathF.Sqrt(ex * ex + ez * ez), y = field.GroundAt(c.X, c.Z), left = 99f, right = 99f;
+            foreach (var m in walls)
+                for (int s = -20; s <= 20; s++)
+                {
+                    ObjectField.Rotate(m, s / 40f * Structures.WallSpan * m.Size, 0f, 0f, out float ox, out _, out float oz);
+                    float vx = m.X + ox - c.X, vz = m.Z + oz - c.Z, far = MathF.Sqrt(vx * vx + vz * vz);
+                    if (vz * c.Ux < vx * c.Uz) left = MathF.Min(left, far); else right = MathF.Min(right, far);
+                }
+            string Rise(float across, float along) => (field.GroundAt(c.X - c.Uz * across + c.Ux * along, c.Z + c.Ux * across + c.Uz * along) - y).ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+            var gate = field.GatesOf(p).Where(g => (g.X - c.X) * (g.X - c.X) + (g.Z - c.Z) * (g.Z - c.Z) < 25f).ToArray();
+            string stands = gate.Length > 0 ? $"gate {objects.Objects[gate[0].Def].Id} v{gate[0].Variant} size {gate[0].Size:F1} y {gate[0].Y - y:F2} clear {2f * (Structures.GateHalfM - 0.2f) * gate[0].Size * Structures.TownGateU:F1} m, id {gate[0].Id:x}" : "plain opening, " + ObjectField.GateWhys[field.GateWhy(p, c)];
+            say($"  gateway {c.X:F0},{c.Z:F0}: opening {left:F1}+{right:F1} m, road turned {MathF.Asin(MathF.Min(1f, MathF.Abs(c.Ux * ex + c.Uz * ez) / len)) * 57.2958f:F0} degrees from square, corner {MathF.Min(c.T, 1f - c.T) * len:F1} m off; ground 4 m left {Rise(-4f, 0f)}, right {Rise(4f, 0f)}, 2 m out {Rise(0f, 2f)}, in {Rise(0f, -2f)}; {stands}");
+        }
     }
 
     static void WaterEnds(ObjectField field, ObjectLibrary objects, WaterQuery water, TownPlan p, Action<string> say)

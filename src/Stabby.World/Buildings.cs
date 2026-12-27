@@ -25,6 +25,7 @@ namespace Stabby.World
                 case ObjectPart.RowHouse: RowHouse(l, key, Frame.Root(HouseU)); break;
                 case ObjectPart.TownBuilding: TownBuilding(l, key, Frame.Root(HouseU)); l.Seat = HouseSeat; break;
                 case ObjectPart.TownLandmark: TownLandmark(l, key, Frame.Root(1 / 12f)); l.Seat = HouseSeat; break;
+                case ObjectPart.TownGate: TownGate(l, key, Frame.Root(TownGateU)); l.Seat = TownGateSeat; break;
                 case ObjectPart.Bones: Bones(l, key, Frame.Root(BonesU)); l.Seat = BonesSeat; break;
                 case ObjectPart.InnYard: Yard(l, key, Frame.Root(YardU)); l.Seat = YardSeat; break;
                 case ObjectPart.Table: Table(l, key, Frame.Root(1 / 1.6f)); break;

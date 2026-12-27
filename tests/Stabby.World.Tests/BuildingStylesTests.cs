@@ -41,6 +41,7 @@ public class BuildingStylesTests
     {
         for (int v = 0; v < Structures.HouseVariants; v++) Sound(ObjectPart.House, "house", v);
         for (int v = 0; v < Structures.TownBuildingVariants; v++) Sound(ObjectPart.TownBuilding, "town-building", v);
+        for (int v = 0; v < Structures.Styles * Structures.TownGateLooks; v++) Sound(ObjectPart.TownGate, "town-gate", v);
         var rows = new string[Structures.RowHouseVariants];
         System.Threading.Tasks.Parallel.For(0, rows.Length, v =>
         {

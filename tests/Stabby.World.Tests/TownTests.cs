@@ -564,6 +564,9 @@ public class TownTests
         var walls = p.Members.Where(o => o.Def == d).ToList();
         Assert.True(p.GateM > 0f && p.Gates > 0 && walls.Count > 0, $"{walls.Count} wall pieces, {p.Gates} gates");
         Assert.Null(field.WallGap(p));
+        var gates = field.GatesOf(p);
+        Assert.True(gates.Count > 0, $"no gate stands in {p.WallRoads().Count} openings: " + string.Join(", ", p.WallRoads().Select(c => ObjectField.GateWhys[field.GateWhy(p, c)])));
+        Assert.Null(field.GateFault(p));
         var shapes = PartShapes.Of(Objects);
         float Left(List<ObjectInstance> standing, float x, float z, float tx, float tz)
         {
@@ -578,9 +581,10 @@ public class TownTests
         for (int k = 0; k < p.Gates; k++)
         {
             p.GateOut(k, p.Radius, out float x, out float z);
-            float left = Left(walls, x, z, p.Arrivals[2 * k], p.Arrivals[2 * k + 1]);
+            float left = Left([.. walls, .. gates], x, z, p.Arrivals[2 * k], p.Arrivals[2 * k + 1]);
             Assert.True(left <= 0.2f, $"the wall stops a walker {left:F1} m before gate {k} at {p.Arrivals[2 * k]:F0},{p.Arrivals[2 * k + 1]:F0}");
         }
+        foreach (var g in gates) GateOpensAndMeetsTheWall(field, p, g, walls, Left);
         var gone = walls.MaxBy(o => o.Size);
         var rest = walls.Where(o => !o.Equals(gone)).ToList();
         ObjectField.Rotate(gone, 0f, 0f, 2f, out float ox, out _, out float oz);
@@ -613,6 +617,53 @@ public class TownTests
         Assert.True(ends >= 2, $"{ends} wall ends stand in the water");
 
         static float Far(float x, float z, float tx, float tz) => MathF.Sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z));
+    }
+
+    static void GateOpensAndMeetsTheWall(ObjectField field, TownPlan p, ObjectInstance g, List<ObjectInstance> walls, Func<List<ObjectInstance>, float, float, float, float, float> left)
+    {
+        float u = g.Size * Structures.TownGateU, pier = Structures.GateHalfM + 0.5f * Structures.GatePierM;
+        (float X, float Z) At(float x, float z)
+        {
+            ObjectField.Rotate(g, x * u, 0f, z * u, out float ox, out _, out float oz);
+            return (g.X + ox, g.Z + oz);
+        }
+        float Through(List<ObjectInstance> standing, float across, float way)
+        {
+            var (ax, az) = At(across, 5f * way);
+            var (bx, bz) = At(across, -5f * way);
+            return left(standing, ax, az, bx, bz);
+        }
+        List<ObjectInstance> all = [.. walls, g];
+        foreach (float across in new[] { -2.4f, 0f, 2.4f })
+            foreach (float way in new[] { 1f, -1f })
+                Assert.True(Through(all, across, way) <= 0.2f, $"the gate at {g.X:F0},{g.Z:F0} stops a walker {across} m off its middle going {way}");
+        Assert.True(Through(all, pier, 1f) > 1f && Through(all, -pier, 1f) > 1f, $"a pier of the gate at {g.X:F0},{g.Z:F0} stops no walker");
+        var moved = g;
+        (moved.X, moved.Z) = At(pier, 0f);
+        int at = p.Works.IndexOf(g);
+        p.Works[at] = moved;
+        Assert.Contains("a road runs into a pier", field.GateFault(p), StringComparison.Ordinal);
+        Assert.True(Through([.. walls, moved], 0f, 1f) > 1f, $"a pier moved into the road at {g.X:F0},{g.Z:F0} stops no walker");
+        p.Works[at] = g;
+        foreach (float side in new[] { -1f, 1f })
+        {
+            var (px, pz) = At(side * (pier + 0.5f * Structures.GatePierM - 0.5f), 0f);
+            var beside = walls.MinBy(o =>
+            {
+                ObjectField.Rotate(o, 0.5f * Structures.WallSpan * o.Size, 0f, 0f, out float hx, out _, out float hz);
+                return ObjectField.PointSegment2(px, pz, o.X - hx, o.Z - hz, o.X + hx, o.Z + hz);
+            });
+            int k = p.Members.IndexOf(beside);
+            p.Members.RemoveAt(k);
+            Assert.Contains("walkable gap", field.WallGap(p), StringComparison.Ordinal);
+            p.Members.Insert(k, beside);
+            ObjectField.Rotate(beside, 0f, 0f, 2f, out float ox, out _, out float oz);
+            float X(float s) => beside.X + s * ox;
+            float Z(float s) => beside.Z + s * oz;
+            Assert.True(left(all, X(1f), Z(1f), X(-1f), Z(-1f)) > 1f && left(all.Where(o => !o.Equals(beside)).ToList(), X(1f), Z(1f), X(-1f), Z(-1f)) <= 0.2f, $"the wall beside the gate at {g.X:F0},{g.Z:F0} stops no walker");
+        }
+        Assert.Null(field.WallGap(p));
+        Assert.Null(field.GateFault(p));
     }
 
     static readonly int[] HeadingSeeds = { 16, 8, 4, 1 };
