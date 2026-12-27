@@ -735,7 +735,7 @@ namespace Stabby.Content
                 var wall = t.Object("wall");
                 if (wall != null)
                 {
-                    town.Wall = wall.String("object", ""); town.GateM = wall.Float("gateM", 0); town.WallGapM = wall.Float("gapM", 0);
+                    town.Wall = wall.String("object", ""); town.GateM = wall.Float("gateM", 0); town.WallGapM = wall.Float("gapM", 0); town.Gate = wall.String("gate", "");
                     wall.End();
                 }
                 foreach (var d in t.Objects("districts"))

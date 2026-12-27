@@ -3,6 +3,12 @@ using System.Collections.Generic;
 
 namespace Stabby.World
 {
+    public struct RoadCut
+    {
+        public float X, Z, Ux, Uz, T;
+        public int Side;
+    }
+
     public sealed class TownPlan : PlotHost
     {
         public const int Farm = 0, Mine = 1, Coast = 2, River = 3, Crossroads = 4, Pass = 5, Height = 6;
@@ -122,6 +128,38 @@ namespace Stabby.World
             for (int k = 0; k + 3 < Lanes.Length; k += 4)
                 if (LaneClass[k / 4] <= StreetClass.Main) best = Math.Min(best, ObjectField.PointSegment2(x, z, Lanes[k], Lanes[k + 1], Lanes[k + 2], Lanes[k + 3]));
             return best == float.MaxValue ? best : (float)Math.Sqrt(best);
+        }
+
+        public List<RoadCut> WallRoads()
+        {
+            var cuts = new List<RoadCut>();
+            for (int k = 0; k + 3 < Lanes.Length; k += 4)
+                if (LaneClass[k / 4] <= StreetClass.Main) CutWall(cuts, Lanes[k], Lanes[k + 1], Lanes[k + 2], Lanes[k + 3]);
+            for (int g = 0; g < Gates; g++)
+            {
+                GateOut(g, Radius + ObjectField.GardenReachM, out float ox, out float oz);
+                CutWall(cuts, Arrivals[2 * g], Arrivals[2 * g + 1], ox, oz);
+            }
+            return cuts;
+        }
+
+        void CutWall(List<RoadCut> cuts, float x0, float z0, float x1, float z1)
+        {
+            float rx = x1 - x0, rz = z1 - z0, len = (float)Math.Sqrt(rx * rx + rz * rz);
+            if (len < 1e-3f) return;
+            rx /= len; rz /= len;
+            for (int k = 0; k < Rays; k++)
+            {
+                Ray(k, WallAt(k), out float ax, out float az);
+                Ray((k + 1) & (Rays - 1), WallAt(k + 1), out float bx, out float bz);
+                float ex = bx - ax, ez = bz - az, cross = rx * ez - rz * ex, px = ax - x0, pz = az - z0;
+                if (Math.Abs(cross) < 1e-4f) continue;
+                float along = (px * ez - pz * ex) / cross, t = (px * rz - pz * rx) / cross;
+                if (along < 0f || along > len || t < 0f || t >= 1f) continue;
+                float x = x0 + rx * along, z = z0 + rz * along, sign = rx * (x - X) + rz * (z - Z) < 0f ? -1f : 1f;
+                if (cuts.Exists(c => (c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) < LaneWidthM * LaneWidthM)) continue;
+                cuts.Add(new RoadCut { X = x, Z = z, Ux = sign * rx, Uz = sign * rz, Side = k, T = t });
+            }
         }
 
         public override float LaneGap(float x, float z, out float qx, out float qz)
@@ -372,6 +410,7 @@ namespace Stabby.World
             townGoods = new bool[lib.Objects.Count];
             townWall = new int[lib.Towns.Count];
             townFence = new int[lib.Towns.Count];
+            townGate = new int[lib.Towns.Count];
             townSites = new int[lib.Towns.Count][];
             for (int ti = 0; ti < lib.Towns.Count; ti++)
             {
@@ -385,6 +424,8 @@ namespace Stabby.World
                 townSites[ti] = sites.ToArray();
                 townWall[ti] = string.IsNullOrEmpty(t.Wall) ? -1 : lib.Objects.FindIndex(o => o.Id == t.Wall);
                 if (townWall[ti] >= 0) townMember[townWall[ti]] = true;
+                townGate[ti] = string.IsNullOrEmpty(t.Gate) ? -1 : lib.Objects.FindIndex(o => o.Id == t.Gate);
+                if (townGate[ti] >= 0) townMember[townGate[ti]] = true;
                 townFence[ti] = string.IsNullOrEmpty(t.Fence) ? -1 : lib.Objects.FindIndex(o => o.Id == t.Fence);
                 if (townFence[ti] >= 0) townMember[townFence[ti]] = true;
                 int lamp = string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight);
@@ -455,7 +496,7 @@ namespace Stabby.World
 
         ulong MemberDraw(TownPlan plan) => Rng.Mix(TownStreets.Key(w, plan.Landmark) ^ (ulong)(plan.Members.Count + 1) * 0x9E3779B97F4A7C15UL);
 
-        bool TryWall(TownPlan plan, int d, float x, float z, float size, float dx, float dz, float lean = float.NaN)
+        bool TryWall(TownPlan plan, int d, float x, float z, float size, float dx, float dz, float lean = float.NaN, bool atGate = false)
         {
             var t = lib.Towns[plan.Town];
             float rx = x - plan.X, rz = z - plan.Z, rd = (float)Math.Sqrt(rx * rx + rz * rz), over = rd + footprint[d] * size - plan.Radius + WallRimM;
@@ -464,13 +505,16 @@ namespace Stabby.World
             float ax = x - dx * half, az = z - dz * half, bx = x + dx * half, bz = z + dz * half;
             foreach (var m in plan.Members)
                 if (!IsTownWall(m.Def) && (float)Math.Sqrt(PointSegment2(m.X, m.Z, ax, az, bx, bz)) < footprint[m.Def] * m.Size + thick + t.GapM) return false;
-            float clear = 0.5f * plan.LaneWidthM + t.SetbackM + thick;
+            if (!IsTownWall(d))
+                foreach (var g in plan.Works)
+                    if (IsTownGate(g.Def) && (float)Math.Sqrt(PointSegment2(g.X, g.Z, ax, az, bx, bz)) < footprint[g.Def] * g.Size + thick + t.GapM) return false;
+            float clear = 0.5f * plan.LaneWidthM + t.SetbackM + thick, lane = atGate ? clear - t.SetbackM : clear, road = atGate ? lane : RoadHalfM + thick + t.GapM;
             foreach (var (ox, oz, r) in OasisKeeps())
                 if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + thick) * (r + thick)) return false;
             for (int k = 0; k <= 4; k++)
             {
                 float sx = ax + (bx - ax) * 0.25f * k, sz = az + (bz - az) * 0.25f * k;
-                if (plan.LaneGap(sx, sz, out _, out _) < clear || plan.GateGap(sx, sz) < RoadHalfM + thick + t.GapM || !OffTerraces(plan, sx, sz, thick) || FeetGap(sx, sz) < clear) return false;
+                if (plan.LaneGap(sx, sz, out _, out _) < lane || plan.GateGap(sx, sz) < road || !OffTerraces(plan, sx, sz, thick) || FeetGap(sx, sz) < clear) return false;
             }
             Facing(-dz, dx, out float qa, out float qb);
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true, lean: lean)) return false;
@@ -569,7 +613,9 @@ namespace Stabby.World
             if (push == null) return false;
             foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * size + WallRimM);
             for (int k = 0; k < rays; k++) if (!WallSide(plan, d, k)) return false;
-            return WorldChecks.TownAreaRatio(this, plan) <= WorldChecks.TownAreaRatioMax && WallGap(plan) == null;
+            if (WorldChecks.TownAreaRatio(this, plan) > WorldChecks.TownAreaRatioMax || WallGap(plan) != null) return false;
+            WallGates(plan, d);
+            return true;
         }
 
         static int[] WallRing(sbyte[] tried)
@@ -665,7 +711,7 @@ namespace Stabby.World
             return (before == WallWater || after == WallWater) && hi - lo >= least && WallPieces(plan, d, ax, az, dx, dz, lo, hi);
         }
 
-        bool WallPieces(TownPlan plan, int d, float ax, float az, float dx, float dz, float lo, float hi)
+        bool WallPieces(TownPlan plan, int d, float ax, float az, float dx, float dz, float lo, float hi, bool atGate = false)
         {
             var pl = lib.Objects[d].Placement;
             float len = hi - lo, step = Structures.WallSpan - Structures.WallOverlap;
@@ -678,7 +724,7 @@ namespace Stabby.World
                 {
                     float x = ax + dx * (lo + (i + 0.5f) * slot), z = az + dz * (lo + (i + 0.5f) * slot);
                     float lean = WallLean(d, x, z, slot / step, dx, dz), size = slot / step * (float)Math.Sqrt(1f + lean * lean);
-                    all = size <= pl.SizeMaxM && TryWall(plan, d, x, z, size, dx, dz, lean);
+                    all = size <= pl.SizeMaxM && TryWall(plan, d, x, z, size, dx, dz, lean, atGate);
                 }
                 if (all) return true;
                 plan.Members.RemoveRange(start, plan.Members.Count - start);
@@ -692,6 +738,9 @@ namespace Stabby.World
             int d = townWall[plan.Town];
             if (plan.GateM <= 0f || d < 0) return null;
             var walls = plan.Members.FindAll(m => m.Def == d);
+            var spans = new List<(float ax, float az, float bx, float bz)>();
+            string beside = GateGaps(plan, walls, spans);
+            if (beside != null) return beside;
             float open = 0f;
             for (int k = 0; k < 2 * TownPlan.Rays; k++)
             {
@@ -703,7 +752,7 @@ namespace Stabby.World
                 for (int s = 0; s < most; s++)
                 {
                     float x = ax + dx * s / most, z = az + dz * s / most;
-                    if (WallAsk(plan, d, x, z, dx / len, dz / len) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
+                    if (InSpan(spans, x - plan.X, z - plan.Z) || WallAsk(plan, d, x, z, dx / len, dz / len) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
                     open += len / most;
                     if (open > 2f * Walk.Radius) return $"has a wall with a walkable gap that is no gate at {x:F0},{z:F0}";
                 }
@@ -815,6 +864,11 @@ namespace Stabby.World
             {
                 float dx = m.X - x, dz = m.Z - z, g = r + footprint[m.Def] * m.Size + (m.Def == d ? TownLampSpaceM : TownLampEdgeM);
                 if (dx * dx + dz * dz < g * g) return false;
+            }
+            foreach (var g in plan.Works)
+            {
+                float dx = g.X - x, dz = g.Z - z, gap = r + footprint[g.Def] * g.Size + TownLampEdgeM;
+                if (dx * dx + dz * dz < gap * gap) return false;
             }
             Facing(-fz, fx, out float qa, out float qb);
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;

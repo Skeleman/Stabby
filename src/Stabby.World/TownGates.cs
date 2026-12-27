@@ -1,0 +1,306 @@
+using System;
+using System.Collections.Generic;
+
+namespace Stabby.World
+{
+    public sealed partial class ObjectField
+    {
+        public const byte GateStands = 0, GateSteep = 1, GateHouse = 2, GateRoad = 3, GateWater = 4, GateNoWall = 5;
+        public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
+        public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateWallsM = 45f;
+        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, GateLeastPiece = 0.6f;
+        const int GateShifts = 5, GateDrops = 6;
+
+        int[] townGate;
+
+        public bool IsTownGate(int def) => townGate != null && Array.IndexOf(townGate, def) >= 0 && def >= 0;
+
+        public List<ObjectInstance> GatesOf(TownPlan plan) => plan.Works.FindAll(o => IsTownGate(o.Def));
+
+        float TownGateSize(TownPlan plan, int gate, int wall)
+        {
+            var pl = lib.Objects[gate].Placement;
+            var w = lib.Objects[wall];
+            float tall = Structures.WallHeight * 1.15f * w.Placement.SizeMaxM * w.Parts[0].ScaleY;
+            float need = Math.Max((0.5f * plan.LaneWidthM + 0.2f) / Structures.GateHalfM, tall / Structures.GateMeetM) / Structures.TownGateU;
+            return Math.Max(pl.SizeMinM, Math.Min(pl.SizeMaxM, need));
+        }
+
+        static void GateAt(in ObjectInstance o, float x, float z, out float wx, out float wz)
+        {
+            float u = o.Size * Structures.TownGateU;
+            Rotate(o, x * u, 0f, z * u, out float rx, out _, out float rz);
+            wx = o.X + rx;
+            wz = o.Z + rz;
+        }
+
+        static void GateIn(in ObjectInstance o, float x, float z, out float lx, out float lz)
+        {
+            float u = o.Size * Structures.TownGateU;
+            Rotate(o, 1f, 0f, 0f, out float ax, out _, out float az);
+            Rotate(o, 0f, 0f, 1f, out float bx, out _, out float bz);
+            lx = ((x - o.X) * ax + (z - o.Z) * az) / u;
+            lz = ((x - o.X) * bx + (z - o.Z) * bz) / u;
+        }
+
+        static void WallEnds(in ObjectInstance m, out float ax, out float az, out float bx, out float bz)
+        {
+            Rotate(m, 0.5f * Structures.WallSpan * m.Size, 0f, 0f, out float hx, out _, out float hz);
+            ax = m.X - hx; az = m.Z - hz;
+            bx = m.X + hx; bz = m.Z + hz;
+        }
+
+        void WallGates(TownPlan plan, int wall)
+        {
+            int gate = townGate[plan.Town];
+            if (gate < 0) return;
+            var cuts = plan.WallRoads();
+            foreach (var cut in cuts)
+                if (TryGate(plan, gate, wall, cut, cuts, true) != GateStands) Fallbacks.Add(Fallbacks.GatesPlain);
+        }
+
+        public byte GateWhy(TownPlan plan, in RoadCut cut)
+        {
+            int gate = townGate[plan.Town], wall = townWall[plan.Town];
+            return gate < 0 || wall < 0 ? GateNoWall : TryGate(plan, gate, wall, cut, plan.WallRoads(), false);
+        }
+
+        byte TryGate(TownPlan plan, int gate, int wall, in RoadCut cut, List<RoadCut> cuts, bool keep)
+        {
+            float size = TownGateSize(plan, gate, wall), radius = plan.Radius;
+            byte why = GateStands;
+            int per = Math.Max(1, lib.Objects[gate].Variants / Structures.Styles);
+            Facing(cut.Ux, cut.Uz, out float qa, out float qb);
+            for (int s = 0; s < GateShifts; s++)
+            {
+                float x = cut.X - s * cut.Ux, z = cut.Z - s * cut.Uz;
+                byte now = GateSteep;
+                int start = plan.Members.Count;
+                if (Accept(gate, x, z, size, qa, qb, out var o, town: true))
+                {
+                    now = GateStand(plan, o);
+                    if (now == GateStands)
+                    {
+                        plan.Radius = radius;
+                        for (int c = 0; c < 4; c++)
+                        {
+                            GateAt(o, c < 2 ? 5.2f : -5.2f, c % 2 == 0 ? 1.5f : -1.5f, out float px, out float pz);
+                            plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt((px - plan.X) * (px - plan.X) + (pz - plan.Z) * (pz - plan.Z)) + footprint[wall] * lib.Objects[wall].Placement.SizeMaxM + WallRimM);
+                        }
+                        var drop = new List<int>();
+                        if (GateFlank(plan, wall, o, cut, cuts, 1, drop) && GateFlank(plan, wall, o, cut, cuts, -1, drop))
+                        {
+                            if (keep)
+                            {
+                                var had = new List<ObjectInstance>(plan.Members);
+                                drop.Sort();
+                                for (int k = drop.Count - 1; k >= 0; k--) plan.Members.RemoveAt(drop[k]);
+                                o.Variant = TownStyle(plan) + Structures.Styles * (int)(MemberDraw(plan) % (ulong)per);
+                                plan.Works.Add(o);
+                                if (WallGap(plan) == null) return GateStands;
+                                plan.Works.RemoveAt(plan.Works.Count - 1);
+                                plan.Members.Clear();
+                                plan.Members.AddRange(had);
+                            }
+                            else
+                            {
+                                plan.Members.RemoveRange(start, plan.Members.Count - start);
+                                plan.Radius = radius;
+                                return GateStands;
+                            }
+                        }
+                        now = GateNoWall;
+                    }
+                }
+                plan.Members.RemoveRange(start, plan.Members.Count - start);
+                plan.Radius = radius;
+                if (why == GateStands || now == GateNoWall) why = now;
+            }
+            return why;
+        }
+
+        byte GateStand(TownPlan plan, in ObjectInstance o)
+        {
+            var t = lib.Towns[plan.Town];
+            float u = o.Size * Structures.TownGateU, hz = 0.5f * Structures.GateDeepM, far = Structures.GateHalfM + Structures.GatePierM;
+            GateAt(o, -far, 0f, out float ax, out float az);
+            GateAt(o, far, 0f, out float bx, out float bz);
+            foreach (var m in plan.Members)
+                if (!IsTownWall(m.Def) && (float)Math.Sqrt(PointSegment2(m.X, m.Z, ax, az, bx, bz)) < footprint[m.Def] * m.Size + hz * u + t.GapM) return GateHouse;
+            foreach (var (ox, oz, r) in OasisKeeps())
+                if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + hz * u) * (r + hz * u)) return GateHouse;
+            byte pier = GatePiers(plan, o);
+            if (pier != GateStands) return pier;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                GateAt(o, side * (far - 0.5f * Structures.GatePierM), 0f, out float x, out float z);
+                if (!OffTerraces(plan, x, z, hz * u) || FeetGap(x, z) < 0.5f * plan.LaneWidthM + t.SetbackM) return GateHouse;
+            }
+            return GateStands;
+        }
+
+        byte GatePiers(TownPlan plan, in ObjectInstance o)
+        {
+            float u = o.Size * Structures.TownGateU, hz = 0.5f * Structures.GateDeepM;
+            for (int side = -1; side <= 1; side += 2)
+                for (int i = 0; i <= 2; i++)
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        GateAt(o, side * (Structures.GateHalfM + 0.5f * i * Structures.GatePierM), j * hz, out float x, out float z);
+                        float up = GroundAt(detail, cm, x, z) - o.Y;
+                        if (InWater(x, z)) return GateWater;
+                        if (up < -(Structures.GateFootM - GateBuryM) * u || up > GateUphillM * u) return GateSteep;
+                        if (Math.Min(plan.GateWay(x, z), plan.LaneGap(x, z, out _, out _)) < 0.5f * plan.LaneWidthM) return GateRoad;
+                    }
+            return GateStands;
+        }
+
+        public string GateFault(TownPlan plan)
+        {
+            var gates = GatesOf(plan);
+            if (gates.Count == 0) return null;
+            var cuts = plan.WallRoads();
+            foreach (var o in gates)
+            {
+                byte pier = GatePiers(plan, o);
+                if (pier != GateStands) return $"has a town gate at {o.X:F0},{o.Z:F0} whose pier fails: {GateWhys[pier]}";
+                if (!cuts.Exists(c => (c.X - o.X) * (c.X - o.X) + (c.Z - o.Z) * (c.Z - o.Z) < GateShifts * GateShifts)) return $"has a town gate at {o.X:F0},{o.Z:F0} with no road through it";
+                float u = o.Size * Structures.TownGateU;
+                for (int i = -5; i <= 5; i++)
+                    for (int j = -3; j <= 3; j++)
+                    {
+                        GateAt(o, 0.5f * i, 0.5f * j, out float x, out float z);
+                        if (o.Y + Structures.GateBeamM * u - GroundAt(detail, cm, x, z) < Structures.GateClearM) return $"has a town gate at {o.X:F0},{o.Z:F0} with less than {Structures.GateClearM} m of clear height";
+                    }
+            }
+            return null;
+        }
+
+        bool GateFlank(TownPlan plan, int wall, in ObjectInstance gate, in RoadCut cut, List<RoadCut> cuts, int hand, List<int> drop)
+        {
+            float cx = cut.X - plan.X, cz = cut.Z - plan.Z, limit = float.MaxValue;
+            float Turn(float x, float z)
+            {
+                float dx = x - plan.X, dz = z - plan.Z, dot = cx * dx + cz * dz;
+                return dot <= 0f ? float.MaxValue : hand * (cx * dz - cz * dx) / dot;
+            }
+            foreach (var c in cuts)
+            {
+                float turn = Turn(c.X, c.Z);
+                if (turn > 1e-4f) limit = Math.Min(limit, 0.5f * turn);
+            }
+            var near = new List<(float turn, int at)>();
+            for (int i = 0; i < plan.Members.Count; i++)
+            {
+                var m = plan.Members[i];
+                if (m.Def != wall || drop.Contains(i)) continue;
+                float turn = Turn(m.X, m.Z);
+                if (turn > 0f && turn < limit && (m.X - cut.X) * (m.X - cut.X) + (m.Z - cut.Z) * (m.Z - cut.Z) < GateWallsM * GateWallsM) near.Add((turn, i));
+            }
+            near.Sort();
+            GateAt(gate, 1f, 0f, out float tx, out float tz);
+            float sign = Turn(tx, tz) > Turn(gate.X, gate.Z) ? 1f : -1f, u = gate.Size * Structures.TownGateU, far = Structures.GateHalfM + Structures.GatePierM;
+            var pl = lib.Objects[wall].Placement;
+            float step = Structures.WallSpan - Structures.WallOverlap;
+            var asks = new List<(float cost, int j, float ax, float az, float px, float pz)>();
+            for (int j = 0; j < Math.Min(GateDrops, near.Count); j++)
+            {
+                WallEnds(plan.Members[near[j].at], out float ax, out float az, out float bx, out float bz);
+                if (Turn(bx, bz) < Turn(ax, az)) (ax, az, bx, bz) = (bx, bz, ax, az);
+                float ox = bx - ax, oz = bz - az, ol = (float)Math.Sqrt(ox * ox + oz * oz);
+                for (int v = -1; v <= 1; v++)
+                    for (int b = 0; b < 2; b++)
+                    {
+                        GateAt(gate, sign * (far - (b == 0 ? 0.35f : 0.95f)), v * GateSideM, out float px, out float pz);
+                        float dx = ax - px, dz = az - pz, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                        if (len < 1f || len > GateRelayM) continue;
+                        float bend = (dx * ox + dz * oz) / (len * ol);
+                        GateIn(gate, ax, az, out float lx, out float lz);
+                        GateIn(gate, px, pz, out float qx, out float qz);
+                        float face = sign * (lx - qx) * u / len;
+                        if (bend < GateKinkCos || face < GateKinkCos) continue;
+                        float slot = len / Math.Max(1, (int)Math.Ceiling(len / (step * pl.SizeMaxM))) / step, small = Math.Max(0f, pl.SizeMinM - slot) / pl.SizeMinM;
+                        if (small > 1f - GateLeastPiece) continue;
+                        asks.Add((4f * (1f - bend) + (1f - face) + 0.08f * j + small + 0.02f * Math.Abs(v), j, ax, az, px, pz));
+                    }
+            }
+            asks.Sort();
+            foreach (var a in asks)
+            {
+                int start = plan.Members.Count;
+                float dx = a.px - a.ax, dz = a.pz - a.az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (!WallPieces(plan, wall, a.ax, a.az, dx / len, dz / len, 0f, len, true)) continue;
+                bool inside = true;
+                for (int k = start; k < plan.Members.Count; k++) inside &= plan.InsideGap(plan.Members[k].X, plan.Members[k].Z) >= -WorldChecks.TownWallSlackM;
+                if (!inside) { plan.Members.RemoveRange(start, plan.Members.Count - start); continue; }
+                for (int k = 0; k < a.j; k++) drop.Add(near[k].at);
+                return true;
+            }
+            return false;
+        }
+
+        static string GateChain(TownPlan plan, List<ObjectInstance> walls, in ObjectInstance gate, float sign, out float ex, out float ez)
+        {
+            float far = Structures.GateHalfM + Structures.GatePierM, hz = 0.5f * Structures.GateDeepM, body = 2f * Walk.Radius;
+            ex = gate.X; ez = gate.Z;
+            var seen = new HashSet<int>();
+            int at = -1;
+            float nx = 0f, nz = 0f, fx = 0f, fz = 0f;
+            for (int i = 0; i < walls.Count && at < 0; i++)
+            {
+                WallEnds(walls[i], out float ax, out float az, out float bx, out float bz);
+                for (int e = 0; e < 2 && at < 0; e++)
+                {
+                    GateIn(gate, e == 0 ? ax : bx, e == 0 ? az : bz, out float lx, out float lz);
+                    if (sign * lx < Structures.GateHalfM || sign * lx > far || Math.Abs(lz) > hz) continue;
+                    at = i;
+                    (nx, nz, fx, fz) = e == 0 ? (ax, az, bx, bz) : (bx, bz, ax, az);
+                }
+            }
+            while (at >= 0)
+            {
+                ex = nx; ez = nz;
+                seen.Add(at);
+                if (Math.Abs(plan.InsideGap(nx, nz)) < GateOnLineM && Math.Abs(plan.InsideGap(fx, fz)) < GateOnLineM) return null;
+                at = -1;
+                float best = body * body;
+                float tx = fx, tz = fz;
+                for (int i = 0; i < walls.Count; i++)
+                {
+                    if (seen.Contains(i)) continue;
+                    WallEnds(walls[i], out float ax, out float az, out float bx, out float bz);
+                    float da = (ax - tx) * (ax - tx) + (az - tz) * (az - tz), db = (bx - tx) * (bx - tx) + (bz - tz) * (bz - tz);
+                    if (Math.Min(da, db) >= best) continue;
+                    best = Math.Min(da, db);
+                    at = i;
+                    (nx, nz, fx, fz) = da < db ? (ax, az, bx, bz) : (bx, bz, ax, az);
+                }
+                ex = tx; ez = tz;
+            }
+            return $"has a wall with a walkable gap beside the gate at {gate.X:F0},{gate.Z:F0}";
+        }
+
+        const float GateOnLineM = 0.3f;
+
+        string GateGaps(TownPlan plan, List<ObjectInstance> walls, List<(float ax, float az, float bx, float bz)> spans)
+        {
+            foreach (var g in GatesOf(plan))
+            {
+                string gap = GateChain(plan, walls, g, -1f, out float ax, out float az) ?? "";
+                if (gap.Length > 0) return gap;
+                gap = GateChain(plan, walls, g, 1f, out float bx, out float bz);
+                if (gap != null) return gap;
+                ax -= plan.X; az -= plan.Z; bx -= plan.X; bz -= plan.Z;
+                spans.Add(ax * bz - az * bx >= 0f ? (ax, az, bx, bz) : (bx, bz, ax, az));
+            }
+            return null;
+        }
+
+        static bool InSpan(List<(float ax, float az, float bx, float bz)> spans, float x, float z)
+        {
+            foreach (var (ax, az, bx, bz) in spans)
+                if (ax * z - az * x >= 0f && x * bz - z * bx >= 0f && x * (ax + bx) + z * (az + bz) > 0f) return true;
+            return false;
+        }
+    }
+}
