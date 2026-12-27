@@ -16,7 +16,7 @@ namespace Stabby.World
 
     public static class Walk
     {
-        public const float StepUp = 1.2f, Height = 1.8f, Radius = 0.4f, FallSpeed = 25f, Probe = 0.2f, Reach = 64f, Skin = 0.02f;
+        public const float StepUp = 1.2f, ObjectStep = 0.6f, Height = 1.8f, Radius = 0.4f, FallSpeed = 25f, Probe = 0.2f, Reach = 64f, Skin = 0.02f;
         const int SlideSteps = 8, SlideHalvings = 2;
 
         internal struct Column
@@ -98,7 +98,7 @@ namespace Stabby.World
             float f = Floor(e, c, top, y - Reach);
             float feet = f >= y - fall ? f : y - fall;
             float rock = Obstacles.Top(o, nx, nz, Radius, feet, top, out float under);
-            if (rock > top) return false;
+            if (rock > Math.Max(y, feet) + ObjectStep) return false;
             if (under < Math.Max(feet, rock) + Height) return false;
             if (rock > feet) feet = rock;
             if (Density(e, c, feet + Height) >= 0 || Density(e, c, feet + 0.5f * Height) >= 0) return false;

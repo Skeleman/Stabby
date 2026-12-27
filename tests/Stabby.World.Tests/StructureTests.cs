@@ -124,6 +124,72 @@ public class StructureTests
         float x = 6, y = 0, z = 1;
         for (int k = 0; k < 80; k++) Walk.Step(new Flat(), default(NoEdits), cols, 1, ref x, ref y, ref z, 0.1f, 0, 1);
         Assert.True(x < 10 && y < Walk.StepUp, $"walked to {x:F2},{y:F2}");
+
+        List<ObjectColumn> Solids(string id, int variant, float size)
+        {
+            var parts = new List<ObjectColumn>();
+            ObjectField.AddColumns(Objects, shapes, new ObjectInstance { Def = Objects.Objects.FindIndex(q => q.Id == id), Variant = variant, Qw = 1, Size = size }, parts);
+            return parts;
+        }
+        var bad = new List<string>();
+        void Stops(string id, int variant, float size, float most)
+        {
+            var parts = Solids(id, variant, size);
+            var table = ColumnRegions.Whole(parts);
+            WorldChecks.FloodBox(parts, out int x0, out int x1, out int z0, out int z1);
+            float per = WorldChecks.FloodPerM, high = 0;
+            for (int side = 0; side < 4; side++)
+            {
+                bool alongX = side < 2;
+                int from = alongX ? z0 : x0, to = alongX ? z1 : x1, sign = 1 - 2 * (side & 1);
+                float start = (alongX ? side == 0 ? x0 : x1 : side == 2 ? z0 : z1) / per, span = (alongX ? x1 - x0 : z1 - z0) / per;
+                for (int k = from; k <= to; k++)
+                {
+                    float wx = alongX ? start : k / per, wy = 0, wz = alongX ? k / per : start;
+                    for (float gone = 0; gone < span; gone += 0.15f)
+                    {
+                        float was = wy;
+                        Walk.Step(new Flat(), default(NoEdits), table, 1, ref wx, ref wy, ref wz, alongX ? 0.15f * sign : 0, alongX ? 0 : 0.15f * sign, 1);
+                        high = Math.Max(high, wy - was);
+                    }
+                }
+            }
+            if (high > most) bad.Add($"{id} {variant} at size {size:F1} lifts a body {high:F2} m in one step");
+        }
+        for (int v = 0; v < 3; v++) Stops("market-stall", v, 3, 0.1f);
+        for (int v = 0; v < Structures.TownBuildingVariants; v++) Stops("town-building", v, 8, Walk.ObjectStep);
+        for (int v = 0; v < Structures.HouseVariants; v++) Stops("house", v, 8, Walk.ObjectStep);
+
+        for (int style = 0; style < Structures.Styles; style++)
+        {
+            var table = ColumnRegions.Whole(Solids("town-landmark", Structures.LandmarkVariant(Structures.MarketHall, style), 8));
+            float hx = 0, hy = 0, hz = -12;
+            for (int k = 0; k < 300 && hz < 0; k++) Walk.Step(new Flat(), default(NoEdits), table, 1, ref hx, ref hy, ref hz, 0, 0.1f, 1);
+            if (!(hz >= 0 && hy > 0.05f)) bad.Add($"hall {style}: a body stands at {hx:F2},{hy:F2},{hz:F2}, not on the plinth");
+        }
+
+        int railed = 0;
+        for (int v = Structures.HouseVariant(Structures.StyleStilt, 0); v < Structures.HouseVariant(Structures.StyleTropical, 0); v++)
+        {
+            var deck = Structures.Layout(ObjectPart.House, ObjectMeshes.Key("house", 0, v)).Boxes[0];
+            var table = ColumnRegions.Whole(Solids("house", v, 8));
+            float front = 8 * (deck.Z + deck.Hz), half = 8 * deck.Hx, top = 8 * deck.Top;
+            int off = 0, tried = 0;
+            for (float from = 0.5f - half; from <= half - 0.5f; from += 0.1f)
+            {
+                float wx = from, wy = top, wz = front - 0.75f;
+                Walk.Step(new Flat(), default(NoEdits), table, 1, ref wx, ref wy, ref wz, 0, 0, 1);
+                if (Math.Abs(wy - top) > 0.05f) continue;
+                tried++;
+                for (int k = 0; k < 6; k++) Walk.Step(new Flat(), default(NoEdits), table, 1, ref wx, ref wy, ref wz, 0, 0.2f, 1);
+                if (wz > front) off++;
+            }
+            railed += tried;
+            if (off > 14) bad.Add($"house {v}: {off} of {tried} bodies walk through the railing");
+            if (off == 0) bad.Add($"house {v}: the railing leaves no way down");
+        }
+        Assert.True(railed > 0, "no railed veranda was walked");
+        Assert.True(bad.Count == 0, string.Join("\n", bad));
     }
 
     [Fact]

@@ -353,7 +353,9 @@ namespace Stabby.World
             for (int s = -1; s <= 1; s += 2)
             {
                 float a = s < 0 ? -hx : gap + 0.6f, b = s < 0 ? gap - 0.6f : hx;
-                if (b - a > 0.1f) Box(l, key, f0, 0.5f * (a + b), y + 0.8f, z, b - a, 0.08f, 0.1f, Timber, GX, 0, 1);
+                if (b - a <= 0.1f) continue;
+                Box(l, key, f0, 0.5f * (a + b), y + 0.8f, z, b - a, 0.08f, 0.1f, Timber, GX, 0, 1);
+                Solid(l, f0, l.Columns.Count, 0.5f * (a + b) + s * 0.05f, z, 0.5f * (b - a) - 0.05f, 0.05f, y, y + 0.88f);
             }
         }
 
