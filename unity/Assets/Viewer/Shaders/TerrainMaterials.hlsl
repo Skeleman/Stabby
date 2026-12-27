@@ -820,11 +820,11 @@ TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
     return o;
 }
 
-float TmPebbles(float2 p, float freq, float amp, float dens, int salt, out float2 grad, out float ring, out float tint)
+float TmPebbles(TmStoneField w, float2 off, float freq, float amp, float dens, int salt, out float2 grad, out float ring, out float tint)
 {
     float q = OrgQ(freq), r;
     int2 ci;
-    float2 dv = TmStoneCell(p, q, salt, r, ci);
+    float2 dv = TmStoneCell(w, off, q, salt, r, ci);
     float d2 = dot(dv, dv) / (r * r), sq = sqrt(max(1 - d2, 0.02));
     float keep = step(OrgHash(int3(ci, salt + 4)), dens), inside = step(d2, 1) * keep;
     grad = -amp * inside * dv / (r * sq);
@@ -895,6 +895,39 @@ void TmBrokenAt(float2 p, float fp)
 
 #include "Assets/Viewer/Shaders/StoneBed.hlsl"
 
+static const float TmStoneShare = 0.16;
+
+float TmSoilStones(float3 wp, float4 G, float gx)
+{
+    float2 rel = TmRelief();
+    float bx = _StabbyCoatB[1].x * (1 - 0.75 * gx + 0.7 * G.y - 0.75 * G.z - G.w) * rel.x * saturate(1 - 2 * rel.y);
+    [branch] if (G.y > 0.01) bx *= lerp(1, saturate(2.2 * OrgMacro(wp, 13.7) - 0.6), G.y / max(tmGA, 1e-3));
+    return bx * (1 - StoneBedW());
+}
+
+float3 TmStoneTone(float3 base, float4 G, float own, float tint, float t)
+{
+    float ia = 1 / max(tmGA, 1e-3);
+    float3 stone = lerp(float3(0.32, 0.29, 0.25), float3(0.22, 0.2, 0.18), tint * 2 + 0.5);
+    stone = lerp(stone, lerp(float3(0.44, 0.41, 0.36), float3(0.21, 0.19, 0.17), tint * 2 + 0.5), saturate(G.y * ia));
+    stone = lerp(stone, base * (1.1 + 0.6 * t), 0.5 * saturate(G.z * ia));
+    return lerp(stone, base * (1.15 + 0.7 * t), own);
+}
+
+float TmStoneRest(float bx, float dn, float w1, float w2)
+{
+    float s = TmStoneShare * saturate(dn) * step(1e-6, bx);
+    return 1 - (1 - s * (1 - w1)) * (1 - s * (1 - w2));
+}
+
+float3 TmSoilMean(float3 wp, float3 base)
+{
+    float4 G = tmGA * tmGK;
+    float gx = G.x + 1 - tmGA;
+    float pw = TmStoneRest(TmSoilStones(wp, G, gx), 1 - 0.7 * gx - 0.8 * G.z, 0, 0);
+    return lerp(TmSoilTone(base), TmStoneTone(base, G, saturate(TmOwn()), 0, 0), pw * (1 - 0.6 * gx));
+}
+
 TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, float4 B, float3 cb)
 {
     float2 p = wp.xz;
@@ -902,9 +935,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float2 rel = TmRelief();
     float own = saturate(TmOwn());
     float gx = G.x + 1 - tmGA, dn = 1 - 0.7 * gx - 0.8 * G.z;
-    float bx = B.x * (1 - 0.75 * gx + 0.7 * G.y - 0.75 * G.z - G.w) * rel.x * saturate(1 - 2 * rel.y);
-    [branch] if (G.y > 0.01) bx *= lerp(1, saturate(2.2 * OrgMacro(wp, 13.7) - 0.6), G.y / max(tmGA, 1e-3));
-    bx *= 1 - StoneBedW();
+    float bx = TmSoilStones(wp, G, gx);
     float big = 0;
     [branch] if (tmCave > 0)
     {
@@ -914,29 +945,30 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
         big = tmCave * smoothstep(0.2, 0.8, 1.3 * near + 0.8 * pm);
     }
     float fpk = OrgFade(B.y, fp);
-    float2 gp, gq;
+    float2 gp, gq, so = 0;
+    TmStoneField sw = (TmStoneField)0;
+    [branch] if (bx > 0 && fpk + tmCave > 0) sw = TmStoneWarp(p);
     float ring, tint, ring2, tint2;
     float pk = B.z * fpk * saturate(2 - fp * OrgRefPx() * _StabbySurface.y);
     [branch] if (pk > 0 && bx > 0)
     {
         float nv = max(dot(v, n), 0.3), top = bx * 0.35 / B.y;
-        float2 q = p;
         for (int k = 0; k < 2; k++)
         {
-            float hq = max(TmPebbles(q, B.y, bx, dn, 21, gp, ring, tint), TmPebbles(q, B.y * 2.3, bx, dn, 41, gq, ring2, tint2)) - top;
-            q = p + v.xz * (hq * pk / nv);
+            float hq = max(TmPebbles(sw, so, B.y, bx, dn, 21, gp, ring, tint), TmPebbles(sw, so, B.y * 2.3, bx, dn, 41, gq, ring2, tint2)) - top;
+            so = v.xz * (hq * pk / nv);
         }
-        p = q;
+        p += so;
     }
     float h1 = 0, h2 = 0, fq = OrgFade(B.y * 2.3, fp);
     gp = 0; gq = 0; ring = 0; ring2 = 0; tint = 0; tint2 = 0;
-    [branch] if (fpk > 0 && bx > 0) h1 = TmPebbles(p, B.y, bx * fpk, dn, 21, gp, ring, tint);
-    [branch] if (fq > 0 && bx > 0) h2 = TmPebbles(p, B.y * 2.3, bx * fq, dn, 41, gq, ring2, tint2);
+    [branch] if (fpk > 0 && bx > 0) h1 = TmPebbles(sw, so, B.y, bx * fpk, dn, 21, gp, ring, tint);
+    [branch] if (fq > 0 && bx > 0) h2 = TmPebbles(sw, so, B.y * 2.3, bx * fq, dn, 41, gq, ring2, tint2);
     [branch] if (big > 0 && bx > 0)
     {
         float2 g0;
         float r0, t0, f0 = OrgFade(B.y * 0.45, fp);
-        float h0 = TmPebbles(p, B.y * 0.45, bx * f0 * big, 1, 61, g0, r0, t0);
+        float h0 = TmPebbles(sw, so, B.y * 0.45, bx * f0 * big, 1, 61, g0, r0, t0);
         if (h0 > max(h1, h2)) { h1 = h0; gp = g0; ring = r0; tint = t0; fpk = f0; }
     }
     TM_DBGMAX(37, saturate(max(h1, h2) / max(B.x, 1e-4)))
@@ -950,11 +982,8 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     float3 c = soil * (1 + ga * grain.x) * (1 + (0.6 - 0.4 * cold) * clod.x * TmCoatF());
     float pw = h1 >= h2 ? fpk * step(1e-6, h1) : fq * step(1e-6, h2);
     float t = h1 >= h2 ? tint : tint2;
-    float ia = 1 / max(tmGA, 1e-3);
-    float3 stone = lerp(float3(0.32, 0.29, 0.25), float3(0.22, 0.2, 0.18), tint * 2 + 0.5);
-    stone = lerp(stone, lerp(float3(0.44, 0.41, 0.36), float3(0.21, 0.19, 0.17), tint * 2 + 0.5), saturate(G.y * ia));
-    stone = lerp(stone, base * (1.1 + 0.6 * t), 0.5 * saturate(G.z * ia));
-    stone = lerp(stone, base * (1.15 + 0.7 * t), own);
+    pw += (1 - pw) * TmStoneRest(bx, dn, fpk, fq);
+    float3 stone = TmStoneTone(base, G, own, tint, t);
     c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave) * (1 - 0.6 * gx));
     c *= 1 - 0.35 * (1 - 0.7 * tmCave) * max(ring * fpk, ring2 * fq) * (1 - pw);
     StoneBedApply(wp.xz, v, n, fp, c, g);
@@ -1681,7 +1710,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
             pg += pt * ew * e.grad;
         }
     }
-    pa = pa * (1 - pt) + ps * pt + (1 - nw) * c * coatColor;
+    float3 rest = coatColor;
+    [branch] if (nw < 1 && cw.y * up > 0.02) rest = lerp(rest, TmSoilMean(wp, coatColor), cw.y * up);
+    pa = pa * (1 - pt) + ps * pt + (1 - nw) * c * rest;
     float wr = 1 + (1 - m) * gd.a * (gd.feel.z - 1);
     [branch] if (m > 0.01)
     {
