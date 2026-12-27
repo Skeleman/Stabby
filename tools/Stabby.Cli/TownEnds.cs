@@ -16,7 +16,7 @@ static class TownEnds
         var roads = g.Field.Roads.Where(r => r.Kind != RoadSegment.Yard && r.Kind != RoadSegment.Path).ToArray();
         var sum = new int[10];
         float Slope(float x, float z) => MathF.Sqrt(MathF.Pow(field.GroundAt(x + 2, z) - field.GroundAt(x - 2, z), 2) + MathF.Pow(field.GroundAt(x, z + 2) - field.GroundAt(x, z - 2), 2)) / 4f;
-        say($"seed {w.Config.Seed} size {w.Config.Size}: towns {g.Field.Plans.Length}, roads {roads.Length}, bridges {roads.Count(r => r.Kind == RoadSegment.Bridge)}, lanes {g.Field.Plans.Sum(p => p.Lanes.Length / 4)}, doors {g.Field.Plans.Sum(p => p.Members.Count(m => field.Plotted(m.Def)))}, plot steps {field.PadDoors(false).Count()}");
+        say($"seed {w.Config.Seed} size {w.Config.Size}: towns {g.Field.Plans.Length}, roads {roads.Length}, bridges {roads.Count(r => r.Kind == RoadSegment.Bridge)}, lanes {g.Field.Plans.Sum(p => p.Lanes.Length / 4)}, doors {g.Field.Plans.Sum(p => p.Members.Count(m => field.Plotted(m.Def)))}, plot step treads {g.Edits.Count(e => e.Tread)}");
         foreach (var p in g.Field.Plans)
         {
             var t = objects.Towns[p.Town];
