@@ -354,12 +354,15 @@ public class WaterQueryTests
         int a = shader.IndexOf("float SwWave(", StringComparison.Ordinal), b = shader.IndexOf("float2 ShoreWay(", StringComparison.Ordinal);
         Assert.True(a >= 0 && b > a, "shader swell functions not found");
         string body = shader[a..b];
-        foreach (var v in new[] { "dg", "dwa", "dwb", "dka", "dkb", "ds" }) body = body.Replace(", " + v + ")", ", out " + v + ")");
+        foreach (var v in new[] { "dg", "dwa", "dwb", "dka", "dkb", "dm", "ds" }) body = body.Replace(", " + v + ")", ", out " + v + ")");
         body = body.Replace("UNITY_BRANCH", "").Replace("UNITY_UNROLL", "");
         body = Regex.Replace(body, @"\bfloat(\w*)\s+(\w+)\(", "public static float$1 $2(");
         string consts = Regex.Replace(WaterSwell.Hlsl(), @"^#.*$", "", RegexOptions.Multiline);
         consts = Regex.Replace(consts, @"static const (\w+) (\w+)\[\d+\] = \{", "public static readonly $1[] $2 = {");
         consts = Regex.Replace(consts, @"static const float2 (\w+) =", "public static readonly float2 $1 =");
+        var lean = Regex.Match(shader, @"static const float SwLeanPx = [^;]*;");
+        Assert.True(lean.Success, "shader far lean constants not found");
+        consts += Regex.Replace(lean.Value, @"\b(SwLean|SwFarCut) = [\d.]+", "$1 = 0") + "\n";
         consts = consts.Replace("static const", "public const");
         string code = Literals(consts + body);
         code = Regex.Replace(code, @"(?<![\w.])float2\(", "new float2(");
