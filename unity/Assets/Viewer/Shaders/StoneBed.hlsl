@@ -14,7 +14,7 @@ float StoneBedW()
 
 void StoneBedApply(float2 p, float3 v, float3 n, float fp, inout float3 c, inout float2 g)
 {
-    float w = StoneBedW();
+    float w = tmNear > 0 ? StoneBedW() : 0;
     [branch] if (w > 0.001)
     {
         uint gi = tmGI & 0xffffff;
@@ -30,7 +30,7 @@ void StoneBedApply(float2 p, float3 v, float3 n, float fp, inout float3 c, inout
         }
         float4 a = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl, lod);
         float4 r = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl + 1, lod);
-        w = saturate((w - 0.5 + 2.4 * w * (1 - w) * (r.b - 0.5)) * lerp(8, 2, saturate(lod * 0.25)) + 0.5);
+        w = saturate((w - 0.5 + 2.4 * w * (1 - w) * (r.b - 0.5)) * lerp(8, 2, saturate(lod * 0.25)) + 0.5) * tmNear;
         float3 gc = tmGA * _StabbyGroundC[gi].rgb, lw = float3(0.3, 0.55, 0.15);
         float3 tint = clamp(lerp(dot(tmGC, lw) / max(dot(gc, lw), 1e-3), tmGC / max(gc, 1e-3), 0.3), 0.6, 1.5);
         c = lerp(c, a.rgb * a.rgb * r.a * tint, w);
