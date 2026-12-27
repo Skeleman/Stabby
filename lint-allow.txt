@@ -38,6 +38,9 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmMicro micro streaks are stre
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmBorderValue value-noise lattice floor mirrors BiomeBorder.Warp in C#; its output is the warp itself
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallCrack crack fade follows the bed thickness of the wall strata, keyed by bed index
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallBeds bed, ledge and joint fades follow per-band bed thickness in strata-aligned coordinates
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmRockRelief bed index and joint index scale the row of the noise read, a per-bed key in strata coordinates, not a detail frequency
+unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallField wobble of the wall-detail texture read is tied to that map's texels, in map UV
+unity/Assets/Viewer/Shaders/Water.shader:Sheet waterline jitter is a metre-scale macro pattern, two octaves of the EdgeNoise frequency
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:Wood rings, rays and fibres run in stretched trunk and grain coordinates
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:CourseH course jitter runs in course-local coordinates keyed by row
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:Built thatch and shingle strands are stretched along the strand direction
