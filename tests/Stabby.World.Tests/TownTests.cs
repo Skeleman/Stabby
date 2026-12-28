@@ -568,7 +568,37 @@ public class TownTests
         Assert.True(tier < 3 || ramp >= 0 && stair >= 0, $"{size}; ramp {ramp}, stair {stair}");
         int beyond = built.Members.Count(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) >= built.Radius), bare = town.Plots.Count(u => u.Pad >= 0 && built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) > 0f);
         Assert.True(beyond == 0 && bare == 0, $"the town plan leaves {beyond} buildings outside its {built.Radius:0} m and {bare} without their pad");
-        if (tier == 3 && cliffM == 12f || water == TownWater.Sea) WallHoldsAndItsGatesOpen(box, field, built, water == TownWater.Sea);
+        if (tier == 3 && degrees == 12f || water == TownWater.Sea) WallHoldsAndItsGatesOpen(box, field, built, water == TownWater.Sea);
+    }
+
+    static float Feet(Sandbox box, ObjectField field, float x, float z) => field.OnPlot(x, z, out float top) ? MathF.Max(top, box.Detail.Sample(x, z)) : box.Detail.Sample(x, z);
+
+    static void PropsBesideRaiseTheWall(Sandbox site, ObjectField field, TownPlan p, int wall)
+    {
+        const float reach = 20f, crate = 1.6f, tall = 2.9f;
+        var laid = p.Members.ToArray();
+        float Off(ObjectInstance a, ObjectInstance b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)) - 0.5f * a.Size;
+        var bare = laid.Where(o => o.Def == wall).MaxBy(o => laid.Where(m => m.Def != wall).Concat(p.Works).Min(m => Off(m, o)));
+        ObjectField.Rotate(bare, 0f, 0f, 1f, out float nx, out _, out float nz);
+        float l = MathF.Sqrt(nx * nx + nz * nz) * (nx * (p.X - bare.X) + nz * (p.Z - bare.Z) < 0f ? -1f : 1f);
+        ObjectInstance Crate(float off, float size)
+        {
+            var o = new ObjectInstance { Def = Objects.Objects.FindIndex(o => o.Id == "crate"), X = bare.X + off * nx / l, Z = bare.Z + off * nz / l, Size = size, Qw = 1f };
+            o.Y = Feet(site, field, o.X, o.Z);
+            return o;
+        }
+        foreach (var crates in new[] { new[] { Crate(2.5f + 0.5f * crate, crate) }, [Crate(1.5f + 0.5f * tall, tall), Crate(1.5f + tall + 0.5f * crate, crate)] })
+        {
+            p.Members.AddRange(crates);
+            var low = field.SurveyWall(p);
+            Assert.True(low.FromInside > 0 && low.FromOutside == 0, $"{crates.Length} crates beside the wall at {bare.X:F0},{bare.Z:F0} let {low.FromInside} jumps out and {low.FromOutside} in");
+            field.WallTops(p);
+            Assert.Null(field.WallFault(p));
+            var raised = p.Members.Take(laid.Length).Where((o, i) => o.Def == wall && MathF.Abs(o.Y - laid[i].Y) > 0.1f).ToList();
+            Assert.True(raised.Count > 0 && raised.All(o => Off(o, crates[0]) < reach), $"{raised.Count} pieces rose, up to {raised.Select(o => Off(o, crates[0])).DefaultIfEmpty().Max():F1} m from the crates");
+            p.Members.Clear();
+            p.Members.AddRange(laid);
+        }
     }
 
     static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)
@@ -582,6 +612,8 @@ public class TownTests
         Assert.True(gates.Count > 0, $"no gate stands in {p.WallRoads().Count} openings: " + string.Join(", ", p.WallRoads().Select(c => ObjectField.GateWhys[field.GateWhy(p, c)])));
         Assert.Null(field.GateFault(p));
         Assert.Null(field.WallFault(p));
+        Assert.DoesNotContain(walls, o => o.Y > Feet(box, field, o.X, o.Z) + ObjectField.WallStepM);
+        PropsBesideRaiseTheWall(box, field, p, d);
         var shapes = PartShapes.Of(Objects);
         float Left(List<ObjectInstance> standing, float x, float z, float tx, float tz)
         {
@@ -608,7 +640,9 @@ public class TownTests
         p.Members.Remove(gone);
         Assert.Contains("walkable gap", field.WallGap(p), StringComparison.Ordinal);
         var low = gone;
-        low.Y -= Objects.Towns[p.Town].WallHeightM - Walk.JumpRise;
+        var part = new List<ObjectColumn>();
+        ObjectField.AddColumns(Objects, shapes, gone, part);
+        low.Y -= part.Min(c => c.Top) - Feet(box, field, gone.X, gone.Z) - Walk.JumpRise;
         p.Members.Add(low);
         var bad = field.SurveyWall(p);
         Assert.True(bad.FromOutside > 0 && bad.FromInside > 0 && bad.Steps == 2 && bad.Lowest < Objects.Towns[p.Town].WallHeightM, $"a piece lowered to {bad.Lowest:F2} m is jumped {bad.FromOutside} and {bad.FromInside} times and has {bad.Steps} steps");

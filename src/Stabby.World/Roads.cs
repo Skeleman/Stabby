@@ -1417,6 +1417,72 @@ namespace Stabby.World
             townWays[(b, a)] = (wb[2 * sb[v]], wb[2 * sb[v] + 1]);
         }
 
+        void RejoinTowns(List<TownPlan> plans, Func<int, List<TownPlan>, TownPlan> lay)
+        {
+            if (joinTowns.Count == 0) return;
+            Fallbacks.Enter("towns/rejoin");
+            var tried = new HashSet<(int from, int to, float x, float z)>();
+            foreach (var way in townWays) tried.Add((way.Key.from, way.Key.to, way.Value.x, way.Value.z));
+            int laid = 0;
+            for (bool moved = true; moved;)
+            {
+                moved = false;
+                townSpots = plans.ToArray();
+                ResetWays();
+                var joined = new HashSet<int>();
+                foreach (var (a, b) in townWays.Keys)
+                    if (a < b && !(joined.Contains(a) && joined.Contains(b)) && Link(townSpots, a, b, new List<RoadSegment>())) { joined.Add(a); joined.Add(b); }
+                var again = new HashSet<int>();
+                foreach (var (a, b) in new List<(int from, int to)>(townWays.Keys))
+                {
+                    if (!joinTowns.Contains(plans[a].Landmark) || joined.Contains(a) || again.Contains(a) || again.Contains(b)) continue;
+                    if (OtherSide(a, b, tried)) again.Add(a);
+                    else if (OtherSide(b, a, tried)) again.Add(b);
+                }
+                foreach (int k in again)
+                {
+                    plans[k] = lay(k, plans.FindAll(p => p.Landmark != plans[k].Landmark));
+                    laid++;
+                    moved = true;
+                }
+            }
+            townSpots = null;
+            ResetWays();
+            Fallbacks.Leave("towns/rejoin", laid);
+        }
+
+        bool OtherSide(int from, int to, HashSet<(int from, int to, float x, float z)> tried)
+        {
+            var laid = townSpots[from];
+            var p = townSpots[from] = new TownPlan { Landmark = laid.Landmark, X = laid.X, Z = laid.Z, Radius = laid.Radius };
+            var other = townSpots[to];
+            var sides = SidesTo(p, other);
+            floodFailed = false;
+            bool found = false;
+            foreach (int gate in GatesTo(p, other))
+            {
+                var way = (from, to, sides[2 * gate], sides[2 * gate + 1]);
+                if (tried.Contains(way)) continue;
+                var cells = GateCells(p, gate);
+                foreach (int back in GatesTo(other, p))
+                    if (GateRoute(cells, GateCells(other, back), null, out _, out _) != null) { found = true; break; }
+                if (!found) continue;
+                tried.Add(way);
+                townWays[(from, to)] = (way.Item3, way.Item4);
+                break;
+            }
+            townSpots[from] = laid;
+            return found;
+        }
+
+        void ResetWays()
+        {
+            TunnelStart();
+            laidBridges.Clear();
+            stepBlocks = null;
+            bridgeSeen = null;
+        }
+
         static float[] SidesTo(TownPlan p, TownPlan to)
         {
             var sides = new float[2 * TownRing + 2];
