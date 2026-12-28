@@ -911,6 +911,23 @@ namespace Stabby.World
             return half;
         }
 
+        static float SeatDistance(in ObjectInstance m, float[] seat, in RoadSegment r)
+        {
+            const int Side = 5;
+            float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue, d = float.MaxValue;
+            for (int k = 0; k < seat.Length; k += 2)
+            {
+                x0 = Math.Min(x0, seat[k]); x1 = Math.Max(x1, seat[k]);
+                z0 = Math.Min(z0, seat[k + 1]); z1 = Math.Max(z1, seat[k + 1]);
+            }
+            for (int i = 0; i < Side * Side; i++)
+            {
+                ObjectField.Rotate(m, (x0 + (x1 - x0) * (i % Side) / (Side - 1)) * m.Size, 0, (z0 + (z1 - z0) * (i / Side) / (Side - 1)) * m.Size, out float bx, out _, out float bz);
+                d = Math.Min(d, r.Distance(m.X + bx, m.Z + bz));
+            }
+            return d;
+        }
+
         static string TownRoadFault(ObjectField field, TownPlan p, List<ObjectDef> defs)
         {
             float reach = p.Radius + 2 * ObjectField.RoadHalfM;
@@ -928,7 +945,7 @@ namespace Stabby.World
                         for (int k = 0; k <= 4; k++) wd = Math.Min(wd, r.Distance(ax + (bx - ax) * 0.25f * k, az + (bz - az) * 0.25f * k));
                         if (wd < r.HalfWidth + field.TownWallHalf(m.Def, m.Size)) return $"a wall at {m.X:F0},{m.Z:F0} stands on a road";
                     }
-                    else if (d < r.HalfWidth + 0.5f * defs[m.Def].FootprintRadius() * m.Size) return $"{defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on a road";
+                    else if ((field.SeatOf(m.Def, m.Variant) is { } seat ? SeatDistance(m, seat, r) : d - 0.5f * defs[m.Def].FootprintRadius() * m.Size) < r.HalfWidth) return $"{defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on a road";
                 }
             }
             return null;
