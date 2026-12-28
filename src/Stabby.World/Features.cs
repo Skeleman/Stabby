@@ -1717,18 +1717,26 @@ namespace Stabby.World
             return true;
         }
 
-        static bool PadFree(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing)
+        public const int PadFits = 0, PadEdge = 1, PadWater = 2, PadEdit = 3, PadDeep = 4;
+
+        static bool PadFree(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing) => PadBlock(w, plot, existing, out _) == PadFits;
+
+        public static int PadBlock(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing, out int by)
         {
+            by = -1;
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
-            if (plot.T <= 0f || plot.MinX < cm || plot.MinZ < cm || plot.MaxX > (n - 2) * cm || plot.MaxZ > (n - 2) * cm) return false;
+            if (plot.T <= 0f || plot.MinX < cm || plot.MinZ < cm || plot.MaxX > (n - 2) * cm || plot.MaxZ > (n - 2) * cm) return PadEdge;
             for (int gz = (int)(plot.MinZ / cm) - 1; gz <= (int)(plot.MaxZ / cm) + 1; gz++)
                 for (int gx = (int)(plot.MinX / cm) - 1; gx <= (int)(plot.MaxX / cm) + 1; gx++)
-                    if (!Dry(w, gz * n + gx)) return false;
+                    if (!Dry(w, gz * n + gx)) return PadWater;
             if (existing != null)
                 foreach (var e in existing)
-                    if (e.MinX < plot.MaxX && e.MaxX > plot.MinX && e.MinZ < plot.MaxZ && e.MaxZ > plot.MinZ && e.MinY < plot.MaxY && e.MaxY > plot.MinY) return false;
-            return true;
+                {
+                    by++;
+                    if (e.MinX < plot.MaxX && e.MaxX > plot.MinX && e.MinZ < plot.MaxZ && e.MaxZ > plot.MinZ && e.MinY < plot.MaxY && e.MaxY > plot.MinY) return PadEdit;
+                }
+            return PadFits;
         }
 
         static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, NaturalStage stage, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)

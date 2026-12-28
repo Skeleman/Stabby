@@ -9,6 +9,49 @@ namespace Stabby.World
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f;
         internal const int BenchTilts = 3, RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
 
+        public static bool Trodden(in RoadSegment s) => s.Kind != RoadSegment.Tunnel && s.Kind != RoadSegment.Bridge && s.Kind != RoadSegment.Ford && s.Steps == 0;
+
+        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f;
+
+        public static float TiltMost(in RoadSegment s) => RoadClass(s) == 0 ? TrailTiltMost : RoadTiltMost;
+
+        public string TiltCause(FeatureEdit[] edits, in RoadTilt t)
+        {
+            var s = Roads()[t.Seg];
+            if (t.Levelled) return "levelled bed, still tilts";
+            if (!Steppable(s)) return "class not covered";
+            float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len < BenchNodeM) return "piece too short";
+            int n = Math.Max(1, (int)Math.Round(len / BenchNodeM));
+            float step = len / n, ux = dx / len, uz = dz / len, wide = s.HalfWidth + (IsTrail(s) ? TrailBenchEdgeM : RoadBenchEdgeM);
+            int i = Math.Min(n - 1, (int)(((t.X - s.X0) * ux + (t.Z - s.Z0) * uz) / step));
+            float most = 0f;
+            for (int q = 0; q < BenchTilts; q++)
+            {
+                float a = step * (i + (q + 0.5f) / BenchTilts), cx = s.X0 + ux * a, cz = s.Z0 + uz * a;
+                most = Math.Max(most, Math.Abs(GroundAt(cx - uz * wide, cz + ux * wide) - GroundAt(cx + uz * wide, cz - ux * wide)) / (2f * wide));
+            }
+            if (most <= BenchFlat) return "under the old limit";
+            var plot = new FeatureEdit
+            {
+                Shape = FeatureEdit.Pad, Kind = FeatureEdit.Carve, R = 0.5f, W = wide, T = BenchStartT, P = t.Seg + 1,
+                Ax = s.X0 + ux * step * i, Az = s.Z0 + uz * step * i, Bx = s.X0 + ux * step * (i + 1), Bz = s.Z0 + uz * step * (i + 1),
+            };
+            plot.Ay = GroundAt(plot.Ax, plot.Az); plot.By = GroundAt(plot.Bx, plot.Bz);
+            float cap = IsTrail(s) ? TrailBenchCapM : RoadBenchCapM;
+            var others = Array.FindAll(edits, e => e.Shape != FeatureEdit.Trail && !e.PadRoad && !e.Tread);
+            float reach = PadFall(detail, cm, ref plot, cap, BenchBank, BenchStepM);
+            if (reach > cap) return "too deep a cut";
+            plot.H = cap + FeatureEdit.PadSlackM;
+            return Features.PadBlock(w, plot, others, out int by) switch
+            {
+                Features.PadEdge => "map edge",
+                Features.PadWater => "water",
+                Features.PadEdit => "ground edit: " + (others[by].HousePlot ? "house plot" : others[by].Tilled ? "garden plot" : others[by].Bank ? "bank plot" : FeatureEdit.ShapeNames[others[by].Shape]),
+                _ => "dropped with a neighbour",
+            };
+        }
+
         FeatureEdit[] benches;
         int[] benchStart, benchItems;
 

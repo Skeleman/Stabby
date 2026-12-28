@@ -30,6 +30,7 @@ switch (args.FirstOrDefault())
     case "creatures": return CreaturesRun();
     case "town-map": return TownMapRun();
     case "town-ends": return TownEnds.Run(Opt("map", ""), biomes, materials, objects, caves, Console.WriteLine);
+    case "road-tilt": return RoadTiltTable.Run(Opt("map", ""), ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture), int.Parse(Opt("worst", "0"), CultureInfo.InvariantCulture), biomes, materials, objects, caves, Console.WriteLine);
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
