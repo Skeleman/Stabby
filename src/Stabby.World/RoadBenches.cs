@@ -391,7 +391,24 @@ namespace Stabby.World
                         Below = front == 1 ? Math.Max(top + PlotDropM, ground) : float.MaxValue,
                     });
                 });
+            foreach (var p in builder.Plans())
+                foreach (var o in p.Members) if (Plotted(o.Def) && !Unpadded(o)) Bare(o);
+            foreach (var o in builder.Tolls()) Bare(o);
             return doors;
+
+            void Bare(ObjectInstance o)
+            {
+                var seat = SeatOf(o.Def, o.Variant);
+                if (seat == null || Array.Exists(plots, e => e.Under(o.X, o.Z) && e.PadGap(o.X, o.Z, out _) <= 0f)) return;
+                SeatRange(GroundAt, seat, o, out float lo, out float hi);
+                float mid = 0.5f * (lo + hi), give = 0.5f * Structures.SeatM - DoorGiveM;
+                for (int k = 0; k < seat.Length; k += 2)
+                {
+                    Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float dx, out _, out float dz);
+                    float x = o.X + dx, z = o.Z + dz, ground = GroundAt(x, z);
+                    doors.Add(new BenchDoor { X = x, Z = z, Ground = ground, Above = Math.Min(ground, mid - give), Below = Math.Max(ground, mid + give) });
+                }
+            }
         }
 
         static bool Outside(BenchPiece p, BenchNode v, List<BenchPiece> pieces) =>
@@ -507,7 +524,9 @@ namespace Stabby.World
                         if (nodes[hi].H - nodes[lo].H <= p.Rise + 1e-3f) continue;
                         int turn = down == 1 ? hi : lo;
                         if (held[turn]) continue;
-                        nodes[turn].H = down == 1 ? nodes[lo].H + p.Rise : nodes[hi].H - p.Rise;
+                        float h = down == 1 ? Math.Max(Math.Min(nodes[hi].H, nodes[hi].Least), nodes[lo].H + p.Rise) : nodes[hi].H - p.Rise;
+                        if (Math.Abs(h - nodes[turn].H) < 1e-3f) continue;
+                        nodes[turn].H = h;
                         moved = true;
                     }
                     if (!moved) break;
