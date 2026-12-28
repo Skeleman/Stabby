@@ -416,12 +416,12 @@ half4 frag(Varyings i) : SV_Target
             {
                 float edging, id;
                 float2 rg;
-                float h0 = RingStone(i.lane.xy + 0.005 * fine.yz, -16 * i.sky.w, 0.012 + 0.5 * sqrt(abs(rdet)), fp, edging, id, rg);
+                float h0 = RingStone(i.lane.xy + 0.005 * fine.yz, -16 * i.sky.w, 0.006 + 0.5 * sqrt(abs(rdet)), fp, edging, id, rg);
                 sc = max(sc, laid * edging * RoadFade(0, fp, abs(rdet)));
                 sv.xy = lerp(sv.xy, float2(id + 0.2 * fine.x, h0), sc);
                 rc.rgb = lerp(rc.rgb, rb.rgb, edging);
                 rb = ra;
-                grad2 += rg * (0.012 * sc) + 0.03 * fine.yz * sc;
+                grad2 += rg * (0.005 * sc) + 0.03 * fine.yz * sc;
                 rough = lerp(rough, lerp(0.92, 0.78, h0), sc);
             }
             else [branch] if (sc > 0.01)
