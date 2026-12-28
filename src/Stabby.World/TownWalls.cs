@@ -105,12 +105,31 @@ namespace Stabby.World
                     {
                         float px = fx + r * run.Dx, pz = fz + r * run.Dz, y = feet(px, pz), up = y;
                         if (y - foot > Walk.StepUp + slope * r) { run.Open = r - RunStepM; break; }
-                        clear = clear && Stands(props, px, pz, ref up);
+                        bool stood = Stands(props, px, pz, ref up);
+                        clear = clear && stood;
                         run.Over = Math.Max(run.Over, (clear ? up : y) + RiseAfter(r));
+                        if (stood && !clear && up > y) run.Over = Math.Max(run.Over, Vault(props, run, r, up));
                     }
                     runs.Add(run);
                 }
             }
+        }
+
+        static float Vault(ColumnRegions props, in RunUp way, float run, float y)
+        {
+            const float dt = RunStepM / Walk.SprintSpeed;
+            float up = Walk.JumpSpeed;
+            for (float r = run - RunStepM; r > 0f; r -= RunStepM)
+            {
+                y += (up - 0.5f * Walk.Gravity * dt) * dt;
+                up -= Walk.Gravity * dt;
+                float top = Obstacles.Top(props, way.X + r * way.Dx, way.Z + r * way.Dz, Walk.Radius - Walk.Skin, y + 1e-3f, y + Walk.Height);
+                if (top <= y) continue;
+                if (top > y + Walk.ObjectStep) return float.MinValue;
+                y = top;
+                up = Math.Max(0f, up);
+            }
+            return y + (up > 0f ? 0.5f * up * up / Walk.Gravity : 0f);
         }
 
         static bool Within(in ObjectInstance a, float ax, float az, float la, float sx, float sz, in ObjectInstance b, float bx, float bz, float lb, float hb)
@@ -264,7 +283,7 @@ namespace Stabby.World
                             }
                             float px = way.X + run * way.Dx, pz = way.Z + run * way.Dz, stand = feet(px, pz);
                             if (!Stands(cols, px, pz, ref stand)) continue;
-                            if (low > Math.Max(over, stand + RiseAfter(run)) || !JumpsWall(walls, cols, way, into * ix, into * iz, thick, run, stand)) continue;
+                            if (low > (clear ? Math.Max(over, stand + RiseAfter(run)) : way.Over) || !JumpsWall(walls, cols, way, into * ix, into * iz, thick, run, stand)) continue;
                             outside |= way.Outside;
                             inside |= !way.Outside;
                             break;
