@@ -198,7 +198,7 @@ namespace Stabby.World
             public ObjectInstance[] Treads;
         }
 
-        const float FallSeenShare = 0.58f, FallTail = 0.4545f, FallLeast = 0.25f, FallWidest = 0.7f, FallToeSlope = 0.8f, FallToeM = 80f, FallStepM = 2f, FallLedgeShare = 0.25f, FallRestSlope = 1f, FallRestLean = 0.35f;
+        const float FallSeenShare = 0.58f, FallTail = 0.4545f, FallLeast = 0.25f, FallWorn = 0.6f, FallWidest = 0.7f, FallToeSlope = 0.8f, FallToeM = 80f, FallStepM = 2f, FallLedgeShare = 0.25f, FallRestSlope = 1f, FallRestLean = 0.35f;
         int cutScreeDef = -2, fallBlockDef = -2;
         FeatureEdit[] edgePads;
         int[][] edgeBins;
@@ -810,7 +810,7 @@ namespace Stabby.World
             if (d < 0) return;
             var pl = lib.Objects[d].Placement;
             float ex = e.Bx - e.Ax, ez = e.Bz - e.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = ex / len, uz = ez / len;
-            float largest = Math.Min(Math.Min(pl.SizeMaxM, FallWidest * len), (float)FMath.Pow(FallSeenShare * e.F, 1f / 3f)) * rng.Range(0.65f, 1f), least = Math.Max(pl.SizeMinM, FallLeast * largest);
+            float largest = Math.Min(Math.Min(pl.SizeMaxM, FallWidest * len), (float)FMath.Pow(FallSeenShare * e.F, 1f / 3f)) * rng.Range(0.65f, 1f), age = rng.NextFloat(), least = Math.Max(pl.SizeMinM, (FallLeast + FallWorn * age) * largest);
             Span<float> toe = stackalloc float[3];
             for (int k = 0; k < 3; k++) toe[k] = FallToe(e, 0.2f + 0.3f * k, ux, uz);
             float size = largest;

@@ -851,7 +851,7 @@ namespace Stabby.Game
                     if (e.Shape == FeatureEdit.Scar)
                     {
                         if (earth || !e.ScarDepth(p.x, p.z, out float depth)) continue;
-                        return depth > 0 ? math.clamp(Lattice(columns, step, p.x, p.z) - p.y, 0, depth) : 0;
+                        return depth > 0 ? math.clamp(Lattice(columns, step, p.x, p.z) - p.y, 0, math.min(depth, OpenCover)) : 0;
                     }
                     if (cover == float.MaxValue) cover = columns.At(p.x, p.z) - p.y;
                     if (e.Shape == FeatureEdit.Pad)
@@ -890,7 +890,9 @@ namespace Stabby.Game
             return CaveDark.Of(inside, lit, cover);
         }
 
-        static float Lift(float cover) => cover < 0 ? math.smoothstep(0.3f, 0.9f, -cover) : math.smoothstep(2f, 6f, cover);
+        const float OpenCover = 6f;
+
+        static float Lift(float cover) => cover < 0 ? math.smoothstep(0.3f, 0.9f, -cover) : math.smoothstep(2f, OpenCover, cover);
 
         const float SinterFadeM = 0.9f;
 
