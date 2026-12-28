@@ -5,114 +5,728 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchFlat = 0.1f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
-        public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f;
-        internal const int BenchTilts = 3, RoadBenchSmooth = 3, TrailBenchSmooth = 1, BenchProfilePasses = 3;
+        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f, BedClimbMost = 1f;
+        public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
+        public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f, LaneBenchEdgeM = 0.3f;
+        const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchLeastGrade = 0.05f, BenchOver = 0.02f, PitchAlong = 0.7f, BenchJoinM = 12f;
+        internal const int RoadBenchSmooth = 3;
+        const int RoadBenchPasses = 8, TrailBenchPasses = 2, BenchRounds = 12, BenchSweeps = 64;
+
+        public static float TiltMost(in RoadSegment s) => RoadClass(s) == 0 ? TrailTiltMost : RoadTiltMost;
+
+        public static bool Trodden(in RoadSegment s) => s.Kind != RoadSegment.Tunnel && s.Kind != RoadSegment.Bridge && s.Kind != RoadSegment.Ford && s.Steps == 0;
+
+        public static bool Benched(in RoadSegment s) => s.Steps == 0 && (s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Lane);
+
+        static float BenchWide(in RoadSegment s) => s.HalfWidth + (IsTrail(s) ? TrailBenchEdgeM : s.Kind == RoadSegment.Lane ? LaneBenchEdgeM : RoadBenchEdgeM);
+
+        static float BenchCap(in RoadSegment s) => IsTrail(s) ? TrailBenchCapM : RoadBenchCapM;
+
+        public struct BenchGap
+        {
+            public int Seg;
+            public float From, To;
+            public string Why;
+        }
+
+        sealed class BenchNode
+        {
+            public float X, Z, Raw, Most = float.MaxValue, Least = float.MinValue, H, Ax, Az, Pitch, PitchMost, L, W;
+            public bool Pinned, Fixed, Kept, Landing;
+            public readonly List<(int piece, bool far)> Arms = new List<(int, bool)>();
+            public BenchPad Pad;
+        }
+
+        sealed class BenchPiece
+        {
+            public int Seg, A, B;
+            public float From, To, Dx, Dz, Wide, Rise, BackA, BackB, Above, Below;
+            public bool Want, Squeezed;
+            public BenchPad Pad;
+            public float Len => To - From;
+        }
+
+        sealed class BenchPad
+        {
+            public FeatureEdit Plot;
+            public FeatureEdit[] Edits;
+            public string Why;
+        }
+
+        struct BenchDoor
+        {
+            public float X, Z, Ground, Above, Below;
+        }
+
+        struct BenchLink
+        {
+            public int Node, Piece;
+            public float Share;
+        }
+
+        struct BenchSquare
+        {
+            public int Seg;
+            public float X, Z, R, H, Ux, Uz, Pitch;
+            public float At(float x, float z) => H + Pitch * Math.Max(-R, Math.Min(R, (x - X) * Ux + (z - Z) * Uz));
+        }
 
         FeatureEdit[] benches;
         int[] benchStart, benchItems;
+        List<BenchGap> benchGaps;
+
+        public List<BenchGap> BenchGaps => benchGaps;
 
         public FeatureEdit[] BenchEdits(FeatureEdit[] existing, FeatureEdit[] pads)
         {
             var segs = Roads();
-            var others = new List<FeatureEdit>();
-            foreach (var e in existing ?? Array.Empty<FeatureEdit>())
-                if (e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail) others.Add(e);
-            others.AddRange(pads ?? Array.Empty<FeatureEdit>());
-            var near = others.ToArray();
+            var near = Array.FindAll(existing ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
+            var squares = BenchSquares(segs);
+            var nodes = new List<BenchNode>();
+            var pieces = BenchPieces(segs, squares, nodes);
+            var gaps = new List<BenchGap>();
+            var doors = BenchDoors(Array.FindAll(pads, e => e.Kind == FeatureEdit.Carve));
+            BenchWants(segs, pieces, nodes, doors, gaps);
+            MetreBins.Build(doors.Count, i => new MetreBox { X0 = doors[i].X, Z0 = doors[i].Z, X1 = doors[i].X, Z1 = doors[i].Z }, EditGrid.CellsAcross(worldM), out var doorStart, out var doorItems);
+            bool AtDoor(BenchPad pad, BenchNode a, BenchNode b, ref bool moved)
+            {
+                if (!Blocks(pad, doors, doorStart, doorItems, EditGrid.CellsAcross(worldM), out var d)) return false;
+                bool kept = Keep(a, d, pieces) | Keep(b, d, pieces);
+                moved |= kept;
+                return !kept;
+            }
+            var links = BenchLinks(pieces, nodes);
+            for (int round = 0; round < BenchRounds; round++)
+            {
+                BenchHeights(segs, pieces, nodes, links);
+                BenchJoints(segs, pieces, nodes);
+                Workers.For(0, pieces.Count, i => { if (pieces[i].Want) Fit(segs, PiecePlot(pieces[i], nodes, segs), ref pieces[i].Pad, near); });
+                Workers.For(0, nodes.Count, i => { if (nodes[i].Landing) Fit(segs, LandingPlot(nodes[i], pieces), ref nodes[i].Pad, near); });
+                bool dropped = false;
+                foreach (var p in pieces)
+                {
+                    if (!p.Want) continue;
+                    string why = p.Pad.Why;
+                    BenchNode a = nodes[p.A], b = nodes[p.B];
+                    if (why == null && p.Pad.Plot.PadClimb > BedClimbMost) why = "too steep";
+                    if (why == null && (AtDoor(p.Pad, a, b, ref dropped) || a.Landing && AtDoor(a.Pad, a, a, ref dropped) || b.Landing && AtDoor(b.Pad, b, b, ref dropped))) why = "blocks a door";
+                    if (why == null) continue;
+                    gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = why });
+                    p.Want = false;
+                    dropped = true;
+                }
+                if (!dropped) break;
+            }
             var into = new List<FeatureEdit>();
-            for (int k = 0; k < segs.Length; k++)
-                if (Steppable(segs[k])) Bench(segs[k], k, near, into);
+            foreach (var v in nodes)
+            {
+                if (!v.Landing) continue;
+                if (v.Pad.Why == null) { into.AddRange(v.Pad.Edits); continue; }
+                foreach (var a in v.Arms)
+                {
+                    var p = pieces[a.piece];
+                    if (p.Want) gaps.Add(new BenchGap { Seg = p.Seg, From = a.far ? p.To - p.BackB : p.From, To = a.far ? p.To : p.From + p.BackA, Why = v.Pad.Why });
+                }
+            }
+            foreach (var p in pieces) if (p.Want) into.AddRange(p.Pad.Edits);
+            foreach (var q in squares)
+            {
+                BenchPad pad = null;
+                Fit(segs, SquarePlot(q), ref pad, near);
+                if (pad.Why == null) into.AddRange(pad.Edits);
+                else gaps.Add(new BenchGap { Seg = q.Seg, Why = pad.Why });
+            }
+            benchGaps = gaps;
             var result = into.ToArray();
             IndexBenches(Array.FindAll(result, e => e.Kind == FeatureEdit.Carve));
             return result;
         }
 
+        static bool Blocks(BenchPad pad, List<BenchDoor> doors, int[] start, int[] items, int across, out BenchDoor door)
+        {
+            door = default;
+            if (pad.Why != null) return false;
+            foreach (var e in pad.Edits)
+            {
+                if (e.Kind != FeatureEdit.Carve) continue;
+                foreach (int i in new BinIds(start, items, across, e.MinX, e.MinZ, e.MaxX, e.MaxZ))
+                {
+                    door = doors[i];
+                    float h = BenchTo(e, door.X, door.Z, door.Ground);
+                    if (h > door.Below + DoorGiveM || Math.Min(h, e.CutTo(door.X, door.Z, door.Ground)) < door.Above - DoorGiveM) return true;
+                }
+            }
+            return false;
+        }
+
+        static bool Keep(BenchNode v, in BenchDoor d, List<BenchPiece> pieces)
+        {
+            float h = Math.Max(d.Above, Math.Min(d.Below, v.H));
+            if (v.Pinned || v.Fixed || v.Kept || h == v.H || h > v.Most || h < v.Least || v.Arms.Exists(a => !pieces[a.piece].Want)) return false;
+            v.Raw = v.H = h;
+            return v.Kept = true;
+        }
+
+        static float BenchTo(in FeatureEdit e, float x, float z, float h)
+        {
+            float p = e.PadGap(x, z, out float top);
+            if (p >= e.T) return h;
+            float lift = e.H * p / e.T;
+            return Math.Max(top - lift, Math.Min(top + lift, h));
+        }
+
+        public string TiltCause(in RoadTilt t)
+        {
+            var s = Roads()[t.Seg];
+            if (!Benched(s)) return "class not covered";
+            float along = IsSquare(s) ? 0f : (t.X - s.X0) * (s.X1 - s.X0) / Length(s) + (t.Z - s.Z0) * (s.Z1 - s.Z0) / Length(s);
+            foreach (var g in benchGaps ?? new List<BenchGap>()) if (g.Seg == t.Seg && along >= g.From && along <= g.To) return g.Why;
+            return OnPlot(t.X, t.Z, out _) ? "under a plot" : t.Levelled ? "levelled bed, still tilts" : "no bed";
+        }
+
+        static float Length(in RoadSegment s) => (float)Math.Sqrt((s.X1 - s.X0) * (s.X1 - s.X0) + (s.Z1 - s.Z0) * (s.Z1 - s.Z0));
+
+        List<BenchSquare> BenchSquares(RoadSegment[] segs)
+        {
+            var list = new List<BenchSquare>();
+            for (int k = 0; k < segs.Length; k++)
+            {
+                if (!Benched(segs[k]) || !IsSquare(segs[k])) continue;
+                var s = segs[k];
+                float tilt = WorldChecks.Plane(s.X0, s.Z0, s.HalfWidth, GroundAt, out float gx, out float gz, out float twist, out float mid), most = BenchWantShare * TiltMost(s);
+                if (tilt <= most && twist <= most) continue;
+                float ux = tilt > 0f ? gx / tilt : 1f, uz = tilt > 0f ? gz / tilt : 0f;
+                list.Add(new BenchSquare { Seg = k, X = s.X0, Z = s.Z0, R = BenchWide(s), H = mid, Ux = ux, Uz = uz, Pitch = Math.Min(tilt, most) });
+            }
+            return list;
+        }
+
+        List<BenchPiece> BenchPieces(RoadSegment[] segs, List<BenchSquare> squares, List<BenchNode> nodes)
+        {
+            var pieces = new List<BenchPiece>();
+            var at = new Dictionary<(int, int), int>();
+            int Node(float x, float z)
+            {
+                var key = ((int)Math.Round(8f * x), (int)Math.Round(8f * z));
+                if (at.TryGetValue(key, out int v)) return v;
+                nodes.Add(new BenchNode { X = x, Z = z, Raw = GroundAt(x, z) });
+                return at[key] = nodes.Count - 1;
+            }
+            var cuts = new List<(float t, int node)>[segs.Length];
+            for (int k = 0; k < segs.Length; k++)
+            {
+                var s = segs[k];
+                if (s.Kind == RoadSegment.Yard || s.Kind == RoadSegment.Path || IsSquare(s)) continue;
+                for (int end = 0; end < 2; end++)
+                {
+                    float x = end == 0 ? s.X0 : s.X1, z = end == 0 ? s.Z0 : s.Z1;
+                    int v = Node(x, z);
+                    if (!Benched(s)) { nodes[v].Pinned = true; continue; }
+                    foreach (int o in RoadsNear(x, z, 0f))
+                    {
+                        var r = segs[o];
+                        float dx = r.X1 - r.X0, dz = r.Z1 - r.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                        if (o == k || !Benched(r) || len <= 0f) continue;
+                        float t = ((x - r.X0) * dx + (z - r.Z0) * dz) / len, off = Math.Abs((x - r.X0) * dz - (z - r.Z0) * dx) / len;
+                        if (t > r.HalfWidth && t < len - r.HalfWidth && off < r.HalfWidth) (cuts[o] ??= new List<(float, int)>()).Add((t, v));
+                    }
+                }
+            }
+            for (int k = 0; k < segs.Length; k++)
+            {
+                var s = segs[k];
+                if (!Benched(s) || IsSquare(s)) continue;
+                float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz), ux = dx / len, uz = dz / len;
+                var stops = new List<(float t, int node, bool inside)> { (0f, Node(s.X0, s.Z0), false) };
+                if (cuts[k] != null)
+                {
+                    cuts[k].Sort((a, b) => a.t != b.t ? a.t.CompareTo(b.t) : a.node.CompareTo(b.node));
+                    foreach (var (t, v) in cuts[k]) if (t - stops[stops.Count - 1].t > s.HalfWidth) stops.Add((t, v, false));
+                }
+                stops.Add((len, Node(s.X1, s.Z1), false));
+                foreach (var q in squares)
+                {
+                    if (!Crosses(q, s.X0, s.Z0, ux, uz, len, out float t0, out float t1)) continue;
+                    stops.RemoveAll(p => p.t >= t0 && p.t <= t1);
+                    foreach (var (t, enters) in new[] { (t0, true), (t1, false) })
+                    {
+                        if (t <= 0f || t >= len) continue;
+                        float x = s.X0 + ux * t, z = s.Z0 + uz * t;
+                        nodes.Add(new BenchNode { X = x, Z = z, Raw = q.At(x, z), Fixed = true });
+                        stops.Add((t, nodes.Count - 1, enters));
+                    }
+                    stops.Sort((a, b) => a.t.CompareTo(b.t));
+                }
+                for (int i = 0; i + 1 < stops.Count; i++)
+                {
+                    if (stops[i].inside) continue;
+                    float from = stops[i].t, span = stops[i + 1].t - from;
+                    int n = Math.Max(1, (int)Math.Round(span / BenchNodeM)), last = stops[i].node;
+                    for (int j = 1; j <= n; j++)
+                    {
+                        float to = from + span * j / n;
+                        int v = stops[i + 1].node;
+                        if (j < n)
+                        {
+                            nodes.Add(new BenchNode { X = s.X0 + ux * to, Z = s.Z0 + uz * to, Raw = GroundAt(s.X0 + ux * to, s.Z0 + uz * to) });
+                            v = nodes.Count - 1;
+                        }
+                        nodes[last].Arms.Add((pieces.Count, false));
+                        nodes[v].Arms.Add((pieces.Count, true));
+                        pieces.Add(new BenchPiece { Seg = k, A = last, B = v, From = from + span * (j - 1) / n, To = to, Dx = ux, Dz = uz, Wide = BenchWide(s) });
+                        last = v;
+                    }
+                }
+            }
+            return pieces;
+        }
+
+        static bool Crosses(in BenchSquare q, float x, float z, float ux, float uz, float len, out float t0, out float t1)
+        {
+            t0 = 0f; t1 = len;
+            for (int axis = 0; axis < 2; axis++)
+            {
+                float nx = axis == 0 ? q.Ux : -q.Uz, nz = axis == 0 ? q.Uz : q.Ux, p = (x - q.X) * nx + (z - q.Z) * nz, d = ux * nx + uz * nz;
+                if (Math.Abs(d) < 1e-4f) { if (Math.Abs(p) >= q.R) return false; continue; }
+                float a = (-q.R - p) / d, b = (q.R - p) / d;
+                t0 = Math.Max(t0, Math.Min(a, b));
+                t1 = Math.Min(t1, Math.Max(a, b));
+            }
+            return t0 < t1;
+        }
+
+        void BenchWants(RoadSegment[] segs, List<BenchPiece> pieces, List<BenchNode> nodes, List<BenchDoor> doors, List<BenchGap> gaps)
+        {
+            var most = new float[pieces.Count];
+            var least = new float[pieces.Count];
+            var walls = new List<(ObjectInstance o, float x, float z)>();
+            foreach (var plan in TownPlans())
+                foreach (var m in plan.Members) if (IsRingWall(m.Def)) walls.Add((m, m.X - plan.X, m.Z - plan.Z));
+            Workers.For(0, pieces.Count, i =>
+            {
+                var p = pieces[i];
+                var s = segs[p.Seg];
+                int n = Math.Max(2, (int)Math.Ceiling(p.Len / BenchProbeM));
+                float low = float.MaxValue;
+                for (int q = 0; q <= n; q++)
+                {
+                    float t = p.From + p.Len * q / n, x = s.X0 + p.Dx * t, z = s.Z0 + p.Dz * t;
+                    float l = GroundAt(x + p.Dz * s.HalfWidth, z - p.Dx * s.HalfWidth), r = GroundAt(x - p.Dz * s.HalfWidth, z + p.Dx * s.HalfWidth);
+                    p.Want |= Math.Abs(l - r) > BenchWantShare * TiltMost(s) * 2f * s.HalfWidth;
+                    low = Math.Min(low, Math.Min(GroundAt(x + p.Dz * p.Wide, z - p.Dx * p.Wide), GroundAt(x - p.Dz * p.Wide, z + p.Dx * p.Wide)));
+                }
+                float mx = s.X0 + p.Dx * 0.5f * (p.From + p.To), mz = s.Z0 + p.Dz * 0.5f * (p.From + p.To), reach = WallReachM + p.Wide + 0.5f * p.Len;
+                bool walled = walls.Exists(q =>
+                {
+                    float dx = mx - q.o.X, dz = mz - q.o.Z, r = reach + 0.5f * Structures.WallSpan * q.o.Size;
+                    return dx * dx + dz * dz < r * r && dx * q.x + dz * q.z > 0f;
+                });
+                most[i] = low + (walled ? WallMarginM : BenchFillM);
+                least[i] = float.MinValue;
+                float ax = s.X0 + p.Dx * p.From, az = s.Z0 + p.Dz * p.From, bx = s.X0 + p.Dx * p.To, bz = s.Z0 + p.Dz * p.To;
+                foreach (int c in WetNear(Math.Min(ax, bx) - p.Wide, Math.Min(az, bz) - p.Wide, Math.Max(ax, bx) + p.Wide, Math.Max(az, bz) + p.Wide))
+                    least[i] = Math.Max(least[i], w.Surface(c) + Features.RoadDryM + WaterRimM);
+                float above = float.MinValue, below = float.MaxValue;
+                foreach (var d in doors)
+                {
+                    float t = (d.X - s.X0) * p.Dx + (d.Z - s.Z0) * p.Dz;
+                    if (t < p.From - DoorClearM || t > p.To + DoorClearM || Math.Abs((d.X - s.X0) * p.Dz - (d.Z - s.Z0) * p.Dx) > p.Wide + DoorMeetM) continue;
+                    above = Math.Max(above, d.Above);
+                    below = Math.Min(below, d.Below);
+                }
+                p.Squeezed = above > below + PlotGiveM;
+                if (above > below) above = below = 0.5f * (above + below);
+                (p.Above, p.Below) = (above, below);
+                least[i] = Math.Max(least[i], above);
+                most[i] = Math.Min(most[i], below);
+            });
+            var off = new float[nodes.Count];
+            for (int v = 0; v < off.Length; v++) off[v] = nodes[v].Fixed || nodes[v].Arms.Exists(a => pieces[a.piece].Want) ? 0f : BenchJoinM;
+            for (bool nearer = true; nearer;)
+            {
+                nearer = false;
+                foreach (var p in pieces)
+                {
+                    float a = Math.Min(off[p.A], off[p.B] + p.Len), b = Math.Min(off[p.B], off[p.A] + p.Len);
+                    nearer |= a < off[p.A] || b < off[p.B];
+                    (off[p.A], off[p.B]) = (a, b);
+                }
+            }
+            foreach (var p in pieces) p.Want |= off[p.A] + p.Len + off[p.B] < BenchJoinM;
+            for (bool more = true; more;)
+            {
+                more = false;
+                foreach (var p in pieces)
+                {
+                    if (!p.Want || !p.Squeezed && !Outside(p, nodes[p.A], pieces) && !Outside(p, nodes[p.B], pieces)) continue;
+                    p.Want = false;
+                    p.Squeezed = true;
+                    more = true;
+                    gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = "between two doors" });
+                }
+            }
+            for (int i = 0; i < pieces.Count; i++)
+                foreach (int v in new[] { pieces[i].A, pieces[i].B })
+                {
+                    nodes[v].Most = Math.Min(nodes[v].Most, Math.Max(most[i], nodes[v].Raw - BenchCap(segs[pieces[i].Seg]) * 0.5f));
+                    nodes[v].Least = Math.Max(nodes[v].Least, least[i]);
+                }
+        }
+
+        List<BenchDoor> BenchDoors(FeatureEdit[] plots)
+        {
+            var doors = new List<BenchDoor>();
+            for (int front = 0; front < 2; front++)
+                EachDoor(front == 0, (ox, oz, x, z) =>
+                {
+                    int q = Array.FindIndex(plots, e => e.Under(ox, oz) && e.PadGap(ox, oz, out _) <= 0f);
+                    if (q < 0) return;
+                    var s = PadSide.Of(plots[q], NearestSide(plots[q], x, z));
+                    float off = s.Reach + FeatureEdit.PadSteepM + PadWallProbeM, t = (x - s.Cx) * s.Tx + (z - s.Cz) * s.Tz, px = s.X(off, t), pz = s.Z(off, t);
+                    float top = s.Top(plots[q], px, pz), ground = GroundAt(px, pz);
+                    doors.Add(new BenchDoor
+                    {
+                        X = px, Z = pz, Ground = ground,
+                        Above = front == 0 ? Math.Min(top - PlotDropM, ground) : float.MinValue,
+                        Below = front == 1 ? Math.Max(top + PlotDropM, ground) : float.MaxValue,
+                    });
+                });
+            foreach (var p in builder.Plans())
+                foreach (var o in p.Members) if (Plotted(o.Def) && !Unpadded(o)) Bare(o);
+            foreach (var o in builder.Tolls()) Bare(o);
+            return doors;
+
+            void Bare(ObjectInstance o)
+            {
+                var seat = SeatOf(o.Def, o.Variant);
+                if (seat == null || Array.Exists(plots, e => e.Under(o.X, o.Z) && e.PadGap(o.X, o.Z, out _) <= 0f)) return;
+                SeatRange(GroundAt, seat, o, out float lo, out float hi);
+                float mid = 0.5f * (lo + hi), give = 0.5f * Structures.SeatM - DoorGiveM;
+                for (int k = 0; k < seat.Length; k += 2)
+                {
+                    Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float dx, out _, out float dz);
+                    float x = o.X + dx, z = o.Z + dz, ground = GroundAt(x, z);
+                    doors.Add(new BenchDoor { X = x, Z = z, Ground = ground, Above = Math.Min(ground, mid - give), Below = Math.Max(ground, mid + give) });
+                }
+            }
+        }
+
+        static bool Outside(BenchPiece p, BenchNode v, List<BenchPiece> pieces) =>
+            v.Arms.Exists(a => pieces[a.piece].Squeezed && !pieces[a.piece].Want) && (v.Raw > p.Below + DoorGiveM || v.Raw < p.Above - DoorGiveM);
+
+        List<int> WetNear(float minX, float minZ, float maxX, float maxZ)
+        {
+            int n = w.Config.Size;
+            var wet = new List<int>();
+            for (int gz = Math.Max(0, (int)(minZ / cm) - 1); gz <= Math.Min(n - 1, (int)(maxZ / cm) + 1); gz++)
+                for (int gx = Math.Max(0, (int)(minX / cm) - 1); gx <= Math.Min(n - 1, (int)(maxX / cm) + 1); gx++)
+                    if (!Features.Dry(w, gz * n + gx)) wet.Add(gz * n + gx);
+            return wet;
+        }
+
+        List<BenchLink> BenchLinks(List<BenchPiece> pieces, List<BenchNode> nodes)
+        {
+            var links = new List<BenchLink>();
+            if (pieces.Count == 0) return links;
+            MetreBins.Build(pieces.Count, i =>
+            {
+                BenchNode a = nodes[pieces[i].A], b = nodes[pieces[i].B];
+                float r = pieces[i].Wide;
+                return new MetreBox { X0 = Math.Min(a.X, b.X) - r, Z0 = Math.Min(a.Z, b.Z) - r, X1 = Math.Max(a.X, b.X) + r, Z1 = Math.Max(a.Z, b.Z) + r };
+            }, EditGrid.CellsAcross(worldM), out var start, out var items);
+            for (int v = 0; v < nodes.Count; v++)
+            {
+                var q = nodes[v];
+                float wide = 0f;
+                foreach (var a in q.Arms) wide = Math.Max(wide, pieces[a.piece].Wide);
+                if (wide <= 0f) continue;
+                foreach (int i in new BinIds(start, items, EditGrid.CellsAcross(worldM), q.X - wide, q.Z - wide, q.X + wide, q.Z + wide))
+                {
+                    var p = pieces[i];
+                    if (p.A == v || p.B == v) continue;
+                    float dx = q.X - nodes[p.A].X, dz = q.Z - nodes[p.A].Z, share = (dx * p.Dx + dz * p.Dz) / p.Len;
+                    if (share > 0f && share < 1f && Math.Abs(dx * p.Dz - dz * p.Dx) < wide + p.Wide) links.Add(new BenchLink { Node = v, Piece = i, Share = share });
+                }
+            }
+            return links;
+        }
+
+        static bool Meet(List<BenchPiece> pieces, List<BenchNode> nodes, List<BenchLink> links, bool[] held)
+        {
+            bool moved = false;
+            foreach (var l in links)
+            {
+                int a = pieces[l.Piece].A, b = pieces[l.Piece].B;
+                float gap = nodes[l.Node].H - nodes[a].H - l.Share * (nodes[b].H - nodes[a].H);
+                float own = held[l.Node] ? 0f : 1f, sa = held[a] ? 0f : 1f - l.Share, sb = held[b] ? 0f : l.Share, weight = own + sa * sa + sb * sb;
+                if (Math.Abs(gap) <= BenchMeetM || weight <= 0f) continue;
+                float step = gap / Math.Max(BenchLeast, weight);
+                moved |= Shift(nodes[l.Node], -own * step) | Shift(nodes[a], sa * step) | Shift(nodes[b], sb * step);
+            }
+            return moved;
+        }
+
+        static bool Shift(BenchNode v, float by)
+        {
+            float h = Math.Max(v.Least, Math.Min(v.H + by, Math.Max(v.H, v.Most)));
+            if (by == 0f || Math.Abs(h - v.H) < 1e-3f) return false;
+            v.H = h;
+            return true;
+        }
+
+        static void BenchHeights(RoadSegment[] segs, List<BenchPiece> pieces, List<BenchNode> nodes, List<BenchLink> links)
+        {
+            var held = new bool[nodes.Count];
+            var passes = new int[nodes.Count];
+            for (int v = 0; v < nodes.Count; v++)
+            {
+                var q = nodes[v];
+                q.H = q.Raw;
+                held[v] = q.Pinned || q.Fixed || q.Kept || q.Arms.Exists(a => !pieces[a.piece].Want);
+                foreach (var a in q.Arms) passes[v] = Math.Max(passes[v], IsTrail(segs[pieces[a.piece].Seg]) ? TrailBenchPasses : RoadBenchPasses);
+            }
+            Corners(pieces, nodes);
+            foreach (var v in nodes) if (v.Landing) v.PitchMost = PitchMost(segs, pieces, v);
+            foreach (var p in pieces)
+            {
+                float grade = IsTrail(segs[p.Seg]) ? TrailGrade : RoadGrade, a = Math.Max(0f, p.BackA), b = Math.Max(0f, p.BackB);
+                p.Rise = grade * Math.Max(0f, p.Len - a - b) + Climb(nodes[p.A], p, a, grade) + Climb(nodes[p.B], p, b, grade);
+            }
+            var next = new float[nodes.Count];
+            for (int pass = 0; pass < RoadBenchPasses; pass++)
+            {
+                for (int v = 0; v < nodes.Count; v++)
+                {
+                    var q = nodes[v];
+                    next[v] = q.H;
+                    if (held[v] || q.Arms.Count < 2 || pass >= passes[v]) continue;
+                    float sum = 0f, weight = 0f;
+                    foreach (var (i, far) in q.Arms)
+                    {
+                        float share = 1f / pieces[i].Len;
+                        sum += share * nodes[far ? pieces[i].A : pieces[i].B].H;
+                        weight += share;
+                    }
+                    next[v] = 0.5f * (q.H + sum / weight);
+                }
+                for (int v = 0; v < nodes.Count; v++) nodes[v].H = next[v];
+                Meet(pieces, nodes, links, held);
+            }
+            for (int v = 0; v < nodes.Count; v++) if (!held[v]) nodes[v].H = Math.Max(nodes[v].Least, Math.Min(nodes[v].H, nodes[v].Most));
+            for (int down = 1; down >= 0; down--)
+                for (int sweep = 0; sweep < BenchSweeps; sweep++)
+                {
+                    bool moved = Meet(pieces, nodes, links, held);
+                    foreach (var p in pieces)
+                    {
+                        if (!p.Want) continue;
+                        int hi = nodes[p.A].H > nodes[p.B].H ? p.A : p.B, lo = hi == p.A ? p.B : p.A;
+                        if (nodes[hi].H - nodes[lo].H <= p.Rise + 1e-3f) continue;
+                        int turn = down == 1 ? hi : lo;
+                        if (held[turn]) continue;
+                        float h = down == 1 ? Math.Max(Math.Min(nodes[hi].H, nodes[hi].Least), nodes[lo].H + p.Rise) : nodes[hi].H - p.Rise;
+                        if (Math.Abs(h - nodes[turn].H) < 1e-3f) continue;
+                        nodes[turn].H = h;
+                        moved = true;
+                    }
+                    if (!moved) break;
+                }
+            for (int sweep = 0; sweep < BenchSweeps; sweep++)
+                if (!EaseClimb(pieces, nodes, held)) break;
+        }
+
+        static float Climb(BenchNode v, BenchPiece p, float back, float grade)
+        {
+            float along = Math.Abs(p.Dx * v.Ax + p.Dz * v.Az);
+            return !v.Landing || along < PitchAlong ? 0f : back * Math.Min(grade, v.PitchMost * along);
+        }
+
+        static bool EaseClimb(List<BenchPiece> pieces, List<BenchNode> nodes, bool[] held)
+        {
+            bool moved = false;
+            for (int v = 0; v < nodes.Count; v++)
+            {
+                var q = nodes[v];
+                if (held[v]) continue;
+                bool over = false;
+                float sum = 0f, weight = 0f;
+                foreach (var (i, far) in q.Arms)
+                {
+                    float h = nodes[far ? pieces[i].A : pieces[i].B].H, share = 1f / Math.Max(BenchLeastGrade * pieces[i].Len, pieces[i].Rise);
+                    over |= Math.Abs(h - q.H) * share > 1f + BenchOver;
+                    sum += share * h;
+                    weight += share;
+                }
+                if (over) moved |= Shift(q, sum / weight - q.H);
+            }
+            return moved;
+        }
+
+        static float PitchMost(RoadSegment[] segs, List<BenchPiece> pieces, BenchNode v)
+        {
+            float skew = 0.05f, most = TrailTiltMost;
+            foreach (var a in v.Arms)
+            {
+                var p = pieces[a.piece];
+                if (!p.Want) continue;
+                skew = Math.Max(skew, Math.Abs(p.Dz * v.Ax - p.Dx * v.Az));
+                most = Math.Min(most, TiltMost(segs[p.Seg]));
+            }
+            return BenchPitchShare * most / skew;
+        }
+
+        static (float x, float z) Away(List<BenchPiece> pieces, (int piece, bool far) a)
+        {
+            var p = pieces[a.piece];
+            return a.far ? (-p.Dx, -p.Dz) : (p.Dx, p.Dz);
+        }
+
+        static void Corners(List<BenchPiece> pieces, List<BenchNode> nodes)
+        {
+            foreach (var v in nodes)
+            {
+                v.Landing = false;
+                var arms = v.Arms.FindAll(a => pieces[a.piece].Want);
+                float widest = 0f;
+                foreach (var a in arms) widest = Math.Max(widest, pieces[a.piece].Wide);
+                bool straight = arms.Count == 2 && Dot(pieces, arms[0], arms[1]) < StraightCos;
+                foreach (var a in arms)
+                {
+                    var p = pieces[a.piece];
+                    float back = v.Fixed ? -p.Wide : arms.Count == 1 ? v.Arms.Count == 1 && !v.Pinned ? -p.Wide : 0f : 0f;
+                    foreach (var b in arms)
+                    {
+                        if (b == a) continue;
+                        float cos = Dot(pieces, a, b), sin = (float)Math.Sqrt(Math.Max(0f, 1f - cos * cos)), wide = pieces[b.piece].Wide;
+                        if (straight) back = -p.Wide * sin / (1f - cos);
+                        else if (cos >= StraightCos) back = Math.Max(back, cos > AcuteCos ? CornerMost * widest : Math.Min(CornerMost * widest, (wide + p.Wide * cos) / sin));
+                    }
+                    back = Math.Min(back, CornerShare * p.Len);
+                    if (a.far) p.BackB = back; else p.BackA = back;
+                }
+                if (arms.Count < 2 || straight || v.Fixed) continue;
+                v.Landing = true;
+                var (dx, dz) = Away(pieces, arms[0]);
+                if (arms.Count == 2)
+                {
+                    var (ex, ez) = Away(pieces, arms[1]);
+                    float nx = dx - ex, nz = dz - ez, l = (float)Math.Sqrt(nx * nx + nz * nz);
+                    if (l > 0.1f) { dx = nx / l; dz = nz / l; }
+                }
+                else
+                    foreach (var a in arms)
+                        if (pieces[a.piece].Wide >= widest) { (dx, dz) = Away(pieces, a); break; }
+                (v.Ax, v.Az, v.L, v.W) = (dx, dz, 0f, arms.Count == 2 ? widest : 0f);
+                foreach (var a in arms)
+                {
+                    var p = pieces[a.piece];
+                    var (ox, oz) = Away(pieces, a);
+                    float back = Math.Max(0f, a.far ? p.BackB : p.BackA);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        float x = ox * back - side * oz * p.Wide, z = oz * back + side * ox * p.Wide;
+                        v.L = Math.Max(v.L, Math.Abs(x * dx + z * dz));
+                        if (arms.Count > 2) v.W = Math.Max(v.W, Math.Abs(z * dx - x * dz));
+                    }
+                }
+            }
+        }
+
+        static float Dot(List<BenchPiece> pieces, (int piece, bool far) a, (int piece, bool far) b)
+        {
+            var (ax, az) = Away(pieces, a);
+            var (bx, bz) = Away(pieces, b);
+            return ax * bx + az * bz;
+        }
+
+        static void BenchJoints(RoadSegment[] segs, List<BenchPiece> pieces, List<BenchNode> nodes)
+        {
+            Corners(pieces, nodes);
+            foreach (var v in nodes)
+            {
+                v.Pitch = 0f;
+                if (!v.Landing) continue;
+                float sum = 0f, weight = 0f;
+                foreach (var a in v.Arms)
+                {
+                    var p = pieces[a.piece];
+                    if (!p.Want) continue;
+                    var (ox, oz) = Away(pieces, a);
+                    float along = ox * v.Ax + oz * v.Az;
+                    if (Math.Abs(along) < PitchAlong) continue;
+                    sum += (nodes[a.far ? p.A : p.B].H - v.H) * along;
+                    weight += p.Len * Math.Abs(along);
+                }
+                if (weight <= 0f) continue;
+                float lim = PitchMost(segs, pieces, v);
+                v.Pitch = Math.Max(-lim, Math.Min(lim, sum / weight));
+            }
+        }
+
+        static FeatureEdit PiecePlot(BenchPiece p, List<BenchNode> nodes, RoadSegment[] segs)
+        {
+            var s = segs[p.Seg];
+            float ya = Start(nodes[p.A], p.BackA, 1f), yb = Start(nodes[p.B], p.BackB, -1f);
+            float ta = p.From + Math.Max(0f, p.BackA), tb = p.To - Math.Max(0f, p.BackB), grade = (yb - ya) / (tb - ta);
+            if (p.BackA < 0f) { ta += p.BackA; if (!nodes[p.A].Fixed) ya += grade * p.BackA; }
+            if (p.BackB < 0f) { tb -= p.BackB; if (!nodes[p.B].Fixed) yb -= grade * p.BackB; }
+            return new FeatureEdit
+            {
+                Ax = s.X0 + p.Dx * ta, Az = s.Z0 + p.Dz * ta, Bx = s.X0 + p.Dx * tb, Bz = s.Z0 + p.Dz * tb,
+                Ay = ya, By = yb, W = p.Wide, T = BenchStartT, P = p.Seg + 1, F = 3,
+            };
+
+            float Start(BenchNode v, float back, float sign) => v.Landing && back > 0f ? v.H + v.Pitch * back * sign * (p.Dx * v.Ax + p.Dz * v.Az) : v.H;
+        }
+
+        static FeatureEdit LandingPlot(BenchNode v, List<BenchPiece> pieces)
+        {
+            int seg = int.MaxValue;
+            foreach (var a in v.Arms) if (pieces[a.piece].Want) seg = Math.Min(seg, pieces[a.piece].Seg);
+            return new FeatureEdit
+            {
+                Ax = v.X - v.Ax * v.L, Az = v.Z - v.Az * v.L, Bx = v.X + v.Ax * v.L, Bz = v.Z + v.Az * v.L,
+                Ay = v.H - v.Pitch * v.L, By = v.H + v.Pitch * v.L, W = v.W, T = BenchStartT, P = seg + 1, F = 3,
+            };
+        }
+
+        static FeatureEdit SquarePlot(in BenchSquare q) => new FeatureEdit
+        {
+            Ax = q.X - q.Ux * q.R, Az = q.Z - q.Uz * q.R, Bx = q.X + q.Ux * q.R, Bz = q.Z + q.Uz * q.R,
+            Ay = q.H - q.Pitch * q.R, By = q.H + q.Pitch * q.R, W = q.R, T = BenchStartT, P = q.Seg + 1, F = 15,
+        };
+
+        void Fit(RoadSegment[] segs, FeatureEdit plot, ref BenchPad pad, FeatureEdit[] near)
+        {
+            if (pad != null && Same(pad.Plot, plot)) return;
+            pad = new BenchPad { Plot = plot };
+            var s = segs[(int)plot.P - 1];
+            float cap = BenchCap(s), pad0 = plot.W + (cap + FeatureEdit.PadSlackM) / BenchBank;
+            float minX = Math.Min(plot.Ax, plot.Bx) - pad0, maxX = Math.Max(plot.Ax, plot.Bx) + pad0, minZ = Math.Min(plot.Az, plot.Bz) - pad0, maxZ = Math.Max(plot.Az, plot.Bz) + pad0;
+            near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
+            int sides = (int)plot.F, style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
+            plot.F = 0;
+            int work = PadWork(plot, GroundAt, sides);
+            foreach (int c in WetNear(minX, minZ, maxX, maxZ))
+            {
+                float x = (c % w.Config.Size + 0.5f) * cm, z = (c / w.Config.Size + 0.5f) * cm;
+                if (plot.PadGap(x, z, out _) < WaterWallM) work |= (z - s.Z0) * (s.X1 - s.X0) < (x - s.X0) * (s.Z1 - s.Z0) ? 16 : 32;
+            }
+            if (work > 0) plot.F = work | style << 8;
+            plot.D = EdgeSoil(plot);
+            var into = new List<FeatureEdit>(2);
+            int why = Features.PadFits, by = -1;
+            foreach (float bank in new[] { BenchBank, (cap + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM })
+                if (Features.Pad(w, detail, plot, cap, near, into, out why, out by, bank, BenchStepM)) { pad.Edits = into.ToArray(); return; }
+            pad.Why = why == Features.PadEdge ? "map edge" : why == Features.PadWater ? "water" : why == Features.PadDeep ? "too deep" : "ground edit: " + FeatureEdit.ShapeNames[near[by].Shape];
+        }
+
+        static bool Same(in FeatureEdit a, in FeatureEdit b) => a.Ax == b.Ax && a.Az == b.Az && a.Bx == b.Bx && a.Bz == b.Bz && a.Ay == b.Ay && a.By == b.By && a.W == b.W;
+
         void IndexBenches(FeatureEdit[] cuts)
         {
             if (cuts.Length > 0) MetreBins.Build(cuts.Length, q => new MetreBox { X0 = cuts[q].MinX, Z0 = cuts[q].MinZ, X1 = cuts[q].MaxX, Z1 = cuts[q].MaxZ }, EditGrid.CellsAcross(worldM), out benchStart, out benchItems);
             benches = cuts;
-        }
-
-        public static float BenchFit(in RoadSegment s) => Math.Min(WorldChecks.CliffSlope, (IsTrail(s) ? TrailBenchCapM : RoadBenchCapM) / BenchReach(s));
-
-        public static float BenchReach(in RoadSegment s)
-        {
-            bool trail = IsTrail(s);
-            float cap = trail ? TrailBenchCapM : RoadBenchCapM;
-            return s.HalfWidth + (trail ? TrailBenchEdgeM : RoadBenchEdgeM) + (cap + FeatureEdit.PadSlackM) / BenchBank;
-        }
-
-        void Bench(in RoadSegment s, int k, FeatureEdit[] near, List<FeatureEdit> into)
-        {
-            bool trail = IsTrail(s);
-            float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (len < BenchNodeM) return;
-            int n = Math.Max(1, (int)Math.Round(len / BenchNodeM));
-            float step = len / n, ux = dx / len, uz = dz / len, px = -uz, pz = ux;
-            float wide = s.HalfWidth + (trail ? TrailBenchEdgeM : RoadBenchEdgeM), cap = trail ? TrailBenchCapM : RoadBenchCapM;
-            float rise = (trail ? TrailGrade : RoadGrade) * step;
-            int style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
-            var raw = new float[n + 1];
-            for (int i = 0; i <= n; i++) raw[i] = GroundAt(detail, cm, s.X0 + ux * step * i, s.Z0 + uz * step * i);
-            var want = new bool[n];
-            for (int i = 0; i < n; i++)
-            {
-                for (int q = 0; q < BenchTilts && !want[i]; q++)
-                {
-                    float t = step * (i + (q + 0.5f) / BenchTilts), cx = s.X0 + ux * t, cz = s.Z0 + uz * t;
-                    want[i] = Math.Abs(GroundAt(detail, cm, cx + px * wide, cz + pz * wide) - GroundAt(detail, cm, cx - px * wide, cz - pz * wide)) > BenchFlat * 2f * wide;
-                }
-            }
-            float pad = BenchReach(s);
-            float minX = Math.Min(s.X0, s.X1) - pad, maxX = Math.Max(s.X0, s.X1) + pad, minZ = Math.Min(s.Z0, s.Z1) - pad, maxZ = Math.Max(s.Z0, s.Z1) + pad;
-            near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
-            var top = new float[n + 1];
-            var fit = new List<FeatureEdit>();
-            for (bool dropped = true; dropped;)
-            {
-                dropped = false;
-                fit.Clear();
-                Profile(raw, want, top, trail ? TrailBenchSmooth : RoadBenchSmooth, rise);
-                for (int i = 0; i < n; i++)
-                {
-                    if (!want[i]) continue;
-                    var plot = new FeatureEdit
-                    {
-                        Ax = s.X0 + ux * step * i, Az = s.Z0 + uz * step * i, Bx = s.X0 + ux * step * (i + 1), Bz = s.Z0 + uz * step * (i + 1),
-                        Ay = top[i], By = top[i + 1], W = wide, T = BenchStartT, P = k + 1,
-                    };
-                    int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z), 3);
-                    if (work > 0) plot.F = work | style << 8;
-                    plot.D = EdgeSoil(plot);
-                    if (!Features.Pad(w, detail, plot, cap, near, fit, BenchBank, BenchStepM)) { want[i] = false; dropped = true; }
-                }
-            }
-            into.AddRange(fit);
-        }
-
-        internal static void Profile(float[] raw, bool[] want, float[] top, int r, float rise)
-        {
-            Array.Copy(raw, top, raw.Length);
-            for (int i = 0, n = want.Length; i < n;)
-            {
-                if (!want[i]) { i++; continue; }
-                int j = i;
-                while (j < n && want[j]) j++;
-                for (int q = i + 1; q < j; q++)
-                {
-                    int a = Math.Max(i, q - r), b = Math.Min(j, q + r);
-                    float sum = 0f;
-                    for (int c = a; c <= b; c++) sum += raw[c];
-                    top[q] = sum / (b - a + 1);
-                }
-                for (int pass = 0; pass < BenchProfilePasses; pass++)
-                {
-                    for (int q = i + 1; q < j; q++) top[q] = Math.Max(top[q - 1] - rise, Math.Min(top[q - 1] + rise, top[q]));
-                    for (int q = j - 1; q > i; q--) top[q] = Math.Max(top[q + 1] - rise, Math.Min(top[q + 1] + rise, top[q]));
-                }
-                i = j;
-            }
         }
 
         BinIds BenchesNear(float x, float z, float r) => new BinIds(benchStart, benchItems, EditGrid.CellsAcross(worldM), x - r, z - r, x + r, z + r);
@@ -127,17 +741,12 @@ namespace Stabby.World
             return false;
         }
 
+        public float BenchGround(float x, float z) => BenchGround(x, z, GroundAt(x, z));
+
         public float BenchGround(float x, float z, float h)
         {
             if (benches.Length == 0) return h;
-            foreach (int q in BenchesNear(x, z, 0f))
-            {
-                var e = benches[q];
-                float p = e.PadGap(x, z, out float top);
-                if (p >= e.T) continue;
-                float lift = e.H * p / e.T;
-                h = Math.Max(top - lift, Math.Min(top + lift, h));
-            }
+            foreach (int q in BenchesNear(x, z, 0f)) h = BenchTo(benches[q], x, z, h);
             return h;
         }
     }

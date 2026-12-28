@@ -178,8 +178,8 @@ namespace Stabby.World
         {
             var placed = new FeatureEdit[solid.Length + plots.Length + benches.Length];
             solid.CopyTo(placed, 0);
-            plots.CopyTo(placed, solid.Length);
-            benches.CopyTo(placed, solid.Length + plots.Length);
+            benches.CopyTo(placed, solid.Length);
+            plots.CopyTo(placed, solid.Length + benches.Length);
             return Fresh(placed, Discoveries());
         }
 

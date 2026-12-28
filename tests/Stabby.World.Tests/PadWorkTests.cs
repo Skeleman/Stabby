@@ -57,6 +57,13 @@ public class PadWorkTests
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
         Assert.Contains(field.EdgeWalls, w => w.Piece.Variant != ObjectField.PadSpoilVariant);
         Assert.Null(WorldChecks.EdgeFault(grid, field));
+        int at = field.EdgeWalls.FindIndex(w => w.Piece.Variant != ObjectField.PadSpoilVariant);
+        var held = field.EdgeWalls[at];
+        var askew = held;
+        askew.Piece.Qx = 0.2f * held.Piece.Qy;
+        askew.Piece.Qz = 0.2f * held.Piece.Qw;
+        field.EdgeWalls[at] = askew;
+        Assert.Contains("leaves the line of its bed", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls.Clear();
         Assert.Contains("without a retaining wall", WorldChecks.EdgeFault(grid, field));
     }

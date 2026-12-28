@@ -1156,13 +1156,15 @@ namespace Stabby.World
             return pts?.ToArray();
         }
 
-        public static void SeatRange(TerrainDetail detail, float cellMeters, float[] seat, ObjectInstance o, out float lo, out float hi)
+        public static void SeatRange(TerrainDetail detail, float cellMeters, float[] seat, ObjectInstance o, out float lo, out float hi) => SeatRange((x, z) => GroundAt(detail, cellMeters, x, z), seat, o, out lo, out hi);
+
+        public static void SeatRange(Func<float, float, float> ground, float[] seat, ObjectInstance o, out float lo, out float hi)
         {
             lo = float.MaxValue; hi = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
                 Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float rx, out _, out float rz);
-                float g = GroundAt(detail, cellMeters, o.X + rx, o.Z + rz);
+                float g = ground(o.X + rx, o.Z + rz);
                 lo = Math.Min(lo, g); hi = Math.Max(hi, g);
             }
         }

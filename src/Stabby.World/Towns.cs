@@ -1056,11 +1056,32 @@ namespace Stabby.World
                 ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 o.Id = m.Id != 0 ? m.Id : scatter;
                 if ((seats[d] != null && Plotted(d) || IsTownWall(d) && !IsRingWall(d) || IsGoods(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
-                else if (Plotted(d)) SeatOn(ref o);
+                else if (!IsRingWall(d) && !OnPlot(o.X, o.Z, out _))
+                {
+                    if (Plotted(d)) SeatOn(ref o);
+                    SeatOnBench(ref o);
+                }
                 list.Add(o);
             }
         }
 
-        public bool Unpadded(in ObjectInstance o) => seats[o.Def] != null && Plotted(o.Def) && !OnPlot(o.X, o.Z, out _) && !SeatedLevel(o);
+        public bool Unpadded(in ObjectInstance o) => seats[o.Def] != null && !IsRingWall(o.Def) && !OnPlot(o.X, o.Z, out _) && (Plotted(o.Def) ? !SeatedLevel(o) : CutUnder(o));
+
+        bool CutUnder(ObjectInstance o) => Buried(o, SeatOnBench(ref o));
+
+        public bool Buried(in ObjectInstance o, float high) => high - o.Y > Structures.SeatM + lib.Objects[o.Def].Placement.Sink * o.Size + 0.05f;
+
+        float SeatOnBench(ref ObjectInstance o)
+        {
+            var seat = SeatOf(o.Def, o.Variant);
+            float bare = GroundAt(o.X, o.Z), benched = BenchGround(o.X, o.Z), high = benched;
+            if (seat != null)
+            {
+                SeatRange(GroundAt, seat, o, out bare, out _);
+                SeatRange(BenchGround, seat, o, out benched, out high);
+            }
+            o.Y += benched - bare;
+            return high;
+        }
     }
 }

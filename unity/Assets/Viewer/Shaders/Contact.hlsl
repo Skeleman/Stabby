@@ -88,7 +88,7 @@ float3 LushTint(float3 g)
 
 float ContactBand(float size, float thick)
 {
-    return min(min(0.5, 0.14 + 0.22 * size), 0.8 * thick);
+    return min(min(0.5, 0.14 + 0.22 * size), min(0.8 * thick, 0.4 * size));
 }
 
 float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice, float above)
