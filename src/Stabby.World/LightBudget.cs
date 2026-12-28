@@ -194,6 +194,8 @@ namespace Stabby.World
 
         public static float Flame(float sun, float dark) => 1f - sun * (1f - dark);
 
+        public static float Indoor(float rangeM, float distanceM) => distanceM > rangeM ? rangeM * rangeM / (distanceM * distanceM) : 1f;
+
         public static void Fade(ref Slot s, float gain)
         {
             s.Importance *= gain;

@@ -72,7 +72,7 @@ namespace Stabby.World
     public struct StructureLight
     {
         public float X, Y, Z;
-        public int Shape;
+        public int Shape, Indoor;
     }
 
     public static partial class Structures
@@ -234,8 +234,25 @@ namespace Stabby.World
             else if (ObjectPart.IsDungeon(shape)) Dungeon(shape, key, l, trim > 0 ? trim : Iron);
             else if (ObjectPart.IsMine(shape)) Mine(shape, key, l);
             else Built(shape, key, l);
+            LitPanes(l);
             GroundContacts(shape, l);
             return l;
+        }
+
+        static void LitPanes(StructureLayout l)
+        {
+            foreach (var a in l.Lights)
+                if (a.Indoor != 0)
+                    foreach (var r in l.Rooms)
+                        if (a.Y >= r.Y0 && a.Y <= r.Y1)
+                            for (int k = 0; k < l.Pieces.Count; k++)
+                            {
+                                var p = l.Pieces[k];
+                                float mid = p.Y + 0.5f * p.Sy;
+                                if (p.M != Glass || p.Mossy || mid < r.Y0 || mid > r.Y1) continue;
+                                p.Mossy = true;
+                                l.Pieces[k] = p;
+                            }
         }
 
         public const int GroundStampMax = 8;

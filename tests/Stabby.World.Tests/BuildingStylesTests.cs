@@ -15,6 +15,11 @@ public class BuildingStylesTests
         var l = Structures.Layout(shape, k);
         Assert.True(l.DoorZ > 0, $"{id} {v}: door at {l.DoorZ}");
         Assert.True(l.Pieces.Min(p => p.Y) <= Structures.GroundY, $"{id} {v}: lowest piece at {l.Pieces.Min(p => p.Y)}");
+        foreach (var q in l.Slots.Where(q => q.Role == Structures.SlotHearth))
+            Assert.True(l.Lights.Any(f => f.Indoor != 0 && f.Shape == ObjectPart.FirePit && Math.Abs(f.X - NoiseTextures.FromHalf(q.X)) + Math.Abs(f.Z - NoiseTextures.FromHalf(q.Z)) < 0.1f && l.Rooms.Any(r => r.Floor == 0 && f.Y >= r.Y0 && f.Y <= r.Y1)), $"{id} {v}: the hearth has no fire");
+        Assert.True(!l.Slots.Any(q => q.Role == Structures.SlotBed || q.Role == Structures.SlotTable) || l.Lights.Any(f => f.Indoor != 0), $"{id} {v}: a home with no light inside");
+        foreach (var q in l.Pieces.Where(q => q.M == Structures.Glass))
+            Assert.True(q.Mossy == l.Lights.Any(f => f.Indoor != 0 && l.Rooms.Any(r => f.Y >= r.Y0 && f.Y <= r.Y1 && q.Y + 0.5f * q.Sy >= r.Y0 && q.Y + 0.5f * q.Sy <= r.Y1)), $"{id} {v}: a pane at {q.Y} does not match the light behind it");
         int prev = int.MaxValue;
         for (int lod = 0; lod < Structures.Tiers; lod++)
         {
@@ -53,7 +58,7 @@ public class BuildingStylesTests
         for (int s = 0; s < Structures.Styles; s++)
             foreach (var (from, to) in new[] { (0, Structures.RowMiddles), (Structures.RowMiddles, Structures.RowMiddles + 2), (Structures.RowMiddles + 2, Structures.RowLooks) })
             {
-                int lit = Enumerable.Range(from, to - from).Count(k => Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, Structures.RowHouseVariant(s, k))).Lights.Any(q => q.Shape == ObjectPart.HangingLantern));
+                int lit = Enumerable.Range(from, to - from).Count(k => Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, Structures.RowHouseVariant(s, k))).Lights.Any(q => q.Shape == ObjectPart.HangingLantern && q.Indoor == 0));
                 Assert.True(Math.Abs(lit - Structures.LanternShare * (to - from)) < 1f, $"style {s}: {lit} of row looks {from} to {to - 1} have a door lantern");
             }
     }
