@@ -229,8 +229,8 @@ TmOut KitStone(float3 p, float3 n, float3 sc, float4 tone, float fp, float grey)
 
 float2 CourseRows(float v, bool top)
 {
-    float rh = top ? 0.013 : 0.038 - 0.055 * max(v, 0);
-    return float2(top || v < 0 ? v / rh : log(rh / 0.038) / -0.055, rh);
+    float rh = top ? 0.013 : max(0.038 - 0.055 * max(v, 0), 0.017);
+    return float2(top || v < 0 ? v / rh : log(rh / 0.038) / -0.055 + max(v - 0.021 / 0.055, 0) / rh, rh);
 }
 
 float CourseH(float ux, float2 rr, float gw, out float3 id, out float2 dh, out float gap)
