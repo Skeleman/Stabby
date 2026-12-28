@@ -1990,6 +1990,7 @@ namespace Stabby.Game
         readonly List<BatchMeshID>[] poolIds = Lists<BatchMeshID>();
         readonly int[] created = new int[TerrainTree.Tiers];
         const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers;
+        static readonly SubMeshDescriptor[] PartRanges = new SubMeshDescriptor[1 + TerrainNode.MaxParts];
         NativeArray<float4> planes;
         readonly Plane[] frustum = new Plane[6];
         JobHandle lodHandle, nodesHandle;
@@ -2611,15 +2612,16 @@ namespace Stabby.Game
             gb.Verts.SetData(p.Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>()).GetSubArray(0, nv * UnsafeUtility.SizeOf<TerrainPacked>()).Reinterpret<TerrainPacked>(1), 0, 0, nv);
             gb.Indices.SetData(p.Tris.AsArray(), 0, 0, ni);
             Refilled(p.Key, mesh, ni);
-            mesh.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = b, vertexCount = nv }, Quiet);
+            PartRanges[0] = new SubMeshDescriptor(0, ni) { bounds = b, vertexCount = nv };
             nd.Parts = 0;
             for (int k = 0, at = 0; k < TerrainNode.MaxParts; k++)
             {
                 int count = (int)p.Bounds[2][k];
-                mesh.SetSubMesh(k + 1, new SubMeshDescriptor(at, count) { bounds = b, vertexCount = nv }, Quiet);
+                PartRanges[k + 1] = new SubMeshDescriptor(at, count) { bounds = b, vertexCount = nv };
                 nd.Parts |= count > 0 ? 1 << k : 0;
                 at += count;
             }
+            mesh.SetSubMeshes(PartRanges, Quiet);
             mesh.bounds = b;
             nd.Vertices = nv;
             nd.Tier = tier;
