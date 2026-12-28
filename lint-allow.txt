@@ -168,6 +168,5 @@ Dunes.cs:dunes is the dune field's Rng stream name; renaming it would shift ever
 ObjectDefs.cs:conifer names the conifer tree shape, not the conifer variant
 PassTimes diagnostic MonoBehaviour, made only by the -stabby-pass-times switch; reads managed profiler recorders once a second
 PlayerLightSystem reads the test light key from the managed keyboard and the light kind from the content file once
-PlayerLightSystem.Query reads the one local player position while the test light is on
 PlayerLightSystem.kind yields a managed LightKind; nothing to release
 WarpLanding.Step compares the player position with the warp target to know it has arrived; not a detail distance

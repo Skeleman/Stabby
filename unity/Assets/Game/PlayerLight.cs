@@ -3,8 +3,6 @@ using Stabby.Viewer;
 using Stabby.World;
 using Unity.Entities;
 using Unity.Mathematics;
-using Unity.NetCode;
-using Unity.Transforms;
 
 namespace Stabby.Game
 {
@@ -41,19 +39,10 @@ namespace Stabby.Game
                 WarpHud.Show(on ? "test light on" : "test light off");
                 if (!on && emitter != Entity.Null) { EntityManager.DestroyEntity(emitter); emitter = Entity.Null; }
             }
-            if (!on || !SystemAPI.TryGetSingleton<NetworkId>(out var me)) return;
-            bool found = false;
-            float3 at = default;
+            if (!on || !DebugReadoutSystem.Have) return;
             float behind = PlayerControls.FirstPerson ? 0f : PlayerControls.BoomNow, power = Intensity + PerMetreBehind * behind;
-            foreach (var (t, owner) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<GhostOwner>>().WithAll<Player>())
-            {
-                if (owner.ValueRO.NetworkId != me.Value) continue;
-                var pivot = t.ValueRO.Position + new float3(0, PlayerControls.LiftNow, 0);
-                at = PlayerControls.EyeAt(pivot, PlayerControls.Back, behind, PlayerControls.LiftNow);
-                found = true;
-                break;
-            }
-            if (!found) return;
+            var pivot = DebugReadoutSystem.Position + new float3(0, PlayerControls.LiftNow, 0);
+            float3 at = PlayerControls.EyeAt(pivot, PlayerControls.Back, behind, PlayerControls.LiftNow);
             if (SystemAPI.TryGetSingleton<Ground>(out var ground))
             {
                 float rock = NearestSeen(ground, SystemAPI.TryGetSingleton<ObjectColumns>(out var cols) ? cols : default, at, behind);
