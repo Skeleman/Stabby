@@ -82,7 +82,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 |---|---|
 | Parameters | wall object, height, tower spacing 40-70 m, gate count, gatehouse object, which districts lie inside |
 | Rule | The wall follows the outline of the districts it encloses, offset outward, simplified to long runs. It prefers the crest of rises and the bank of water. A gate stands wherever a spine or incoming road crosses the line. Water and cliff replace wall where they already defend |
-| Terrain | Wall segments step on slope; `town-wall` already allows grade up to 0.4 |
+| Terrain | `town-wall` stands upright; `WallTops` picks one straight top line per run, up to grade 0.8 in steps of 0.1, and buries the foot |
 | Today | `RingWall` builds a circle with one gate gap on the main axis; `Snug` clips lanes to it. No gatehouse or tower object |
 
 ## Retaining wall and terrace

@@ -17,6 +17,7 @@ namespace Stabby.World
     public static class Walk
     {
         public const float StepUp = 1.2f, ObjectStep = 0.6f, Height = 1.8f, Radius = 0.4f, FallSpeed = 25f, Probe = 0.2f, Reach = 64f, Skin = 0.02f;
+        public const float Speed = 6f, SprintSpeed = Speed * 1.8f, JumpSpeed = 7f, Gravity = 20f, JumpRise = 0.5f * JumpSpeed * JumpSpeed / Gravity;
         const int SlideSteps = 8, SlideHalvings = 2;
 
         internal struct Column

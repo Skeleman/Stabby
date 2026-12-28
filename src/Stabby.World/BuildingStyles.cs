@@ -113,10 +113,19 @@ namespace Stabby.World
 
         public const int TownWallLooks = 2;
 
+        public const int TownWallGrades = 9;
+        public const float TownWallGradeStep = 0.1f;
+
+        public static float TownWallGrade(int variant) => TownWallGradeStep * (variant / Styles);
+
         static void TownWall(ulong key, StructureLayout l)
         {
-            int style = Deck("town-wall", key, TownWallLooks * Styles) % Styles, m = TownWallMat(style);
-            Wall(key, l);
+            int ring = 0;
+            while (ring < Styles * TownWallGrades && ObjectMeshes.Key("town-wall", 0, ring) != key) ring++;
+            bool tall = ring < Styles * TownWallGrades;
+            int style = (tall ? ring : Deck("field-wall", key, TownWallLooks * Styles)) % Styles, m = TownWallMat(style);
+            if (tall) RingWall(key, l, TownWallGrade(ring) / RingScaleY);
+            else Wall(key, l);
             for (int i = 0; i < l.Pieces.Count; i++) { var p = l.Pieces[i]; p.M = m; l.Pieces[i] = p; }
         }
 

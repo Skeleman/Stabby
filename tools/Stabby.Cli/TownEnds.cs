@@ -89,6 +89,7 @@ static class TownEnds
             bool wants = t.GateM > 0 && (p.Tier >= ObjectField.TownWallTier || TownPlan.Defended(p.Resource));
             say($"{t.Id} {p.X:F0},{p.Z:F0} tier {p.Tier} {TownPlan.Resources[p.Resource]} r {p.Radius:F0}: gates {p.Gates} with road {live} without {dead}; loose street ends {open}, road ends {hang}; off-street m {stray}; line cuts {cuts.Count} off gate {cut}; wall {(p.GateM > 0 ? wall + " pieces" : wants ? "WANTED, dropped" : "none")}, line corners wet {wet} steep {steep}");
             if (p.GateM > 0) say(WallLine(field, objects, water, p));
+            if (p.GateM > 0) say(Survey(field, p));
             if (p.GateM > 0) WaterEnds(field, objects, water, p, say);
             if (p.GateM > 0) Gateways(field, objects, p, say);
             foreach (var l in lines.Distinct()) say(l);
@@ -98,6 +99,13 @@ static class TownEnds
         }
         say($"all: gates {sum[0]}, with road {sum[1]}, without {sum[2]}, loose street ends {sum[3]}, road ends {sum[4]}, off-street m {sum[5]}, off-gate cuts {sum[6]}, walled {sum[7]} of {sum[8]} wanted");
         return 0;
+    }
+
+    static string Survey(ObjectField field, TownPlan p)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var s = field.SurveyWall(p);
+        return $"  wall survey: pieces {s.Pieces}, jumped from outside {100f * s.FromOutside / Math.Max(1, s.Tries):F0} % and inside {100f * s.FromInside / Math.Max(1, s.Tries):F0} % of {s.Tries} spots, joints {s.Joints}, top steps {s.Steps} (worst {s.WorstStep:F2} m), slits {s.Slits}, leaning {s.Leaning}, below least size {s.Small}, loose feet {s.Loose}, height {s.Lowest:F1}-{s.Highest:F1} m, gates {field.GatesOf(p).Count}, plots {p.Plots.Length}, buildings {field.Housed(p)}, {clock.ElapsedMilliseconds} ms; first: {s.Fault ?? "none"}";
     }
 
     static void Gateways(ObjectField field, ObjectLibrary objects, TownPlan p, Action<string> say)

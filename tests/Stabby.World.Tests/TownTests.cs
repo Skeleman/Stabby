@@ -567,6 +567,7 @@ public class TownTests
         var gates = field.GatesOf(p);
         Assert.True(gates.Count > 0, $"no gate stands in {p.WallRoads().Count} openings: " + string.Join(", ", p.WallRoads().Select(c => ObjectField.GateWhys[field.GateWhy(p, c)])));
         Assert.Null(field.GateFault(p));
+        Assert.Null(field.WallFault(p));
         var shapes = PartShapes.Of(Objects);
         float Left(List<ObjectInstance> standing, float x, float z, float tx, float tz)
         {
@@ -591,6 +592,12 @@ public class TownTests
         Assert.True(Left(walls, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) > 1f && Left(rest, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) <= 0.2f, $"the piece at {gone.X:F0},{gone.Z:F0} stops no walker");
         p.Members.Remove(gone);
         Assert.Contains("walkable gap", field.WallGap(p), StringComparison.Ordinal);
+        var low = gone;
+        low.Y -= Objects.Towns[p.Town].WallHeightM - Walk.JumpRise;
+        p.Members.Add(low);
+        var bad = field.SurveyWall(p);
+        Assert.True(bad.FromOutside > 0 && bad.FromInside > 0 && bad.Steps == 2 && bad.Lowest < Objects.Towns[p.Town].WallHeightM, $"a piece lowered to {bad.Lowest:F2} m is jumped {bad.FromOutside} and {bad.FromInside} times and has {bad.Steps} steps");
+        p.Members.Remove(low);
         if (!shore) return;
         p.Members.Add(gone);
         Assert.Null(field.WallGap(p));
@@ -660,7 +667,7 @@ public class TownTests
             ObjectField.Rotate(beside, 0f, 0f, 2f, out float ox, out _, out float oz);
             float X(float s) => beside.X + s * ox;
             float Z(float s) => beside.Z + s * oz;
-            Assert.True(left(all, X(1f), Z(1f), X(-1f), Z(-1f)) > 1f && left(all.Where(o => !o.Equals(beside)).ToList(), X(1f), Z(1f), X(-1f), Z(-1f)) <= 0.2f, $"the wall beside the gate at {g.X:F0},{g.Z:F0} stops no walker");
+            Assert.True(left(all, X(1f), Z(1f), X(-1f), Z(-1f)) > 1f && left(all.Where(o => o.Equals(g) || !field.WallCovers(o, beside.X, beside.Z)).ToList(), X(1f), Z(1f), X(-1f), Z(-1f)) <= 0.2f, $"the wall beside the gate at {g.X:F0},{g.Z:F0} stops no walker");
         }
         Assert.Null(field.WallGap(p));
         Assert.Null(field.GateFault(p));

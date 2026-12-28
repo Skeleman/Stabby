@@ -8,7 +8,7 @@ namespace Stabby.World
         public const byte GateStands = 0, GateSteep = 1, GateHouse = 2, GateRoad = 3, GateWater = 4, GateNoWall = 5;
         public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
         public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateSinkM = 0.6f, GateWallsM = 45f;
-        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, GateLeastPiece = 0.6f;
+        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f;
         const int GateShifts = 5, GateDrops = 6;
 
         int[] townGate;
@@ -20,9 +20,7 @@ namespace Stabby.World
         float TownGateSize(TownPlan plan, int gate, int wall)
         {
             var pl = lib.Objects[gate].Placement;
-            var w = lib.Objects[wall];
-            float tall = Structures.WallHeight * 1.15f * w.Placement.SizeMaxM * w.Parts[0].ScaleY;
-            float need = Math.Max((0.5f * plan.LaneWidthM + 0.2f) / Structures.GateHalfM, tall / Structures.GateMeetM) / Structures.TownGateU;
+            float need = Math.Max((0.5f * plan.LaneWidthM + 0.2f) / Structures.GateHalfM, lib.Towns[plan.Town].WallHeightM / Structures.GateMeetM) / Structures.TownGateU;
             return Math.Max(pl.SizeMinM, Math.Min(pl.SizeMaxM, need));
         }
 
@@ -222,7 +220,7 @@ namespace Stabby.World
             GateAt(gate, 1f, 0f, out float tx, out float tz);
             float sign = Turn(tx, tz) > Turn(gate.X, gate.Z) ? 1f : -1f, u = gate.Size * Structures.TownGateU, far = Structures.GateHalfM + Structures.GatePierM;
             var pl = lib.Objects[wall].Placement;
-            float step = Structures.WallSpan - Structures.WallOverlap;
+            float least = (Structures.WallSpan - Structures.WallOverlap) * pl.SizeMinM, turn0 = WallTurnM(wall);
             var asks = new List<(float cost, int j, float ax, float az, float px, float pz)>();
             for (int j = 0; j < Math.Min(GateDrops, near.Count); j++)
             {
@@ -240,18 +238,19 @@ namespace Stabby.World
                         GateIn(gate, px, pz, out float qx, out float qz);
                         float face = sign * (lx - qx) * u / len;
                         if (bend < GateKinkCos || face < GateKinkCos) continue;
-                        float slot = len / Math.Max(1, (int)Math.Ceiling(len / (step * pl.SizeMaxM))) / step, small = Math.Max(0f, pl.SizeMinM - slot) / pl.SizeMinM;
-                        if (small > 1f - GateLeastPiece) continue;
-                        asks.Add((4f * (1f - bend) + (1f - face) + 0.08f * j + small + 0.02f * Math.Abs(v), j, ax, az, px, pz));
+                        float small = Math.Max(0f, least - len);
+                        if (small > (b == 0 ? 1.2f : 0.6f) * u) continue;
+                        asks.Add((4f * (1f - bend) + (1f - face) + 0.08f * j + small / least + 0.02f * Math.Abs(v), j, ax, az, px, pz));
                     }
             }
             asks.Sort();
-            foreach (var a in asks)
+            for (int part = WallTurnParts; part >= 0; part--) foreach (var a in asks)
             {
                 int start = plan.Members.Count;
                 float dx = a.px - a.ax, dz = a.pz - a.az, len = (float)Math.Sqrt(dx * dx + dz * dz);
-                if (!WallPieces(plan, wall, a.ax, a.az, dx / len, dz / len, 0f, len, true)) continue;
-                bool inside = true;
+                float end = Math.Max(len, least);
+                if (!WallPieces(plan, wall, a.ax, a.az, dx / len, dz / len, -turn0 * part / WallTurnParts, end, true)) continue;
+                bool inside = part == 0 || WallShut(plan.Members[near[a.j].at], plan.Members[start]);
                 for (int k = start; k < plan.Members.Count; k++) inside &= plan.InsideGap(plan.Members[k].X, plan.Members[k].Z) >= -WorldChecks.TownWallSlackM;
                 if (!inside) { plan.Members.RemoveRange(start, plan.Members.Count - start); continue; }
                 for (int k = 0; k < a.j; k++) drop.Add(near[k].at);
@@ -262,7 +261,7 @@ namespace Stabby.World
 
         static string GateChain(TownPlan plan, List<ObjectInstance> walls, in ObjectInstance gate, float sign, out float ex, out float ez)
         {
-            float far = Structures.GateHalfM + Structures.GatePierM, hz = 0.5f * Structures.GateDeepM, body = 2f * Walk.Radius;
+            float far = Structures.GateHalfM + Structures.GatePierM, deep = 0.5f * Structures.GateDeepM, body = 2f * Walk.Radius;
             ex = gate.X; ez = gate.Z;
             var seen = new HashSet<int>();
             int at = -1;
@@ -273,7 +272,7 @@ namespace Stabby.World
                 for (int e = 0; e < 2 && at < 0; e++)
                 {
                     GateIn(gate, e == 0 ? ax : bx, e == 0 ? az : bz, out float lx, out float lz);
-                    if (sign * lx < Structures.GateHalfM || sign * lx > far || Math.Abs(lz) > hz) continue;
+                    if (sign * lx < Structures.GateHalfM || sign * lx > far || Math.Abs(lz) > deep) continue;
                     at = i;
                     (nx, nz, fx, fz) = e == 0 ? (ax, az, bx, bz) : (bx, bz, ax, az);
                 }
@@ -285,17 +284,18 @@ namespace Stabby.World
                 if (Math.Abs(plan.InsideGap(nx, nz)) < GateOnLineM && Math.Abs(plan.InsideGap(fx, fz)) < GateOnLineM) return null;
                 at = -1;
                 float best = body * body;
-                float tx = fx, tz = fz;
+                float tx = fx, tz = fz, ox = nx, oz = nz, gx = 0f, gz = 0f, hx = 0f, hz = 0f;
                 for (int i = 0; i < walls.Count; i++)
                 {
                     if (seen.Contains(i)) continue;
                     WallEnds(walls[i], out float ax, out float az, out float bx, out float bz);
-                    float da = (ax - tx) * (ax - tx) + (az - tz) * (az - tz), db = (bx - tx) * (bx - tx) + (bz - tz) * (bz - tz);
-                    if (Math.Min(da, db) >= best) continue;
-                    best = Math.Min(da, db);
+                    float near = PointSegment2(tx, tz, ax, az, bx, bz);
+                    if (near >= best) continue;
+                    best = near;
                     at = i;
-                    (nx, nz, fx, fz) = da < db ? (ax, az, bx, bz) : (bx, bz, ax, az);
+                    (gx, gz, hx, hz) = (bx - ax) * (tx - ox) + (bz - az) * (tz - oz) > 0f ? (ax, az, bx, bz) : (bx, bz, ax, az);
                 }
+                (nx, nz, fx, fz) = (gx, gz, hx, hz);
                 ex = tx; ez = tz;
             }
             return $"has a wall with a walkable gap beside the gate at {gate.X:F0},{gate.Z:F0}";
