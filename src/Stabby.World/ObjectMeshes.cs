@@ -385,47 +385,112 @@ namespace Stabby.World
             return b.Finish();
         }
 
-        static readonly int[] SlabBreaks = { 7, 4, 2, 0 };
+        const int SlabFaces = 9, SlabDraws = 12;
+        const float SlabRough = 0.035f, SlabWear = 0.09f, SlabWearIn = 0.16f;
+        static readonly int[] SlabChips = { 12, 6, 0, 0 }, SlabSplits = { 2, 1, 0, 0 };
 
         public static void SlabForm(ulong key, out float high, out float deep)
         {
             var rng = new Rng(Rng.Mix(key ^ 0x51AB0F0A11E5EEDUL));
-            deep = rng.Range(0.4f, 0.95f);
-            high = deep * rng.Range(0.3f, 0.95f);
+            deep = rng.Range(0.5f, 0.95f);
+            high = deep * rng.Range(0.45f, 0.95f);
         }
 
         internal static ObjectMesh RockSlab(ulong key, int lod)
         {
             SlabForm(key, out float high, out float deep);
             var rng = new Rng(Rng.Mix(key ^ 0xB0CCA5ED9E5EEDUL));
-            float hx = 0.5f, hy = 0.5f * high, hz = 0.5f * deep;
-            var planes = new float[(6 + SlabBreaks[0]) * 4];
-            for (int k = 0; k < 6 + SlabBreaks[0]; k++)
+            uint rough = rng.NextU32();
+            int faces = rng.Range(SlabFaces, SlabFaces + 5), count = faces + SlabChips[lod];
+            var planes = new float[(faces + SlabChips[0]) * 4];
+            planes[1] = -1f;
+            planes[3] = 0.5f;
+            for (int k = 1; k < faces; k++)
             {
-                float x, y, z, off;
-                if (k < 6)
+                float most = 2f;
+                for (int c = 0; c < SlabDraws; c++)
                 {
-                    int axis = k >> 1;
-                    float side = (k & 1) == 0 ? 1f : -1f, lean = k == 3 ? 0f : 0.16f;
-                    x = axis == 0 ? side : rng.Range(-lean, lean);
-                    y = axis == 1 ? side : rng.Range(-lean, lean);
-                    z = axis == 2 ? side : rng.Range(-lean, lean);
-                    off = 0f;
+                    Unit(ref rng, out float x, out float y, out float z);
+                    float near = -1f;
+                    for (int q = 0; q < k; q++) near = Math.Max(near, x * planes[q * 4] + y * planes[q * 4 + 1] + z * planes[q * 4 + 2]);
+                    if (near >= most) continue;
+                    most = near;
+                    planes[k * 4] = x; planes[k * 4 + 1] = y; planes[k * 4 + 2] = z;
                 }
-                else
-                {
-                    x = rng.Range(0.25f, 1f) * (rng.NextFloat() < 0.5f ? -1f : 1f) / hx;
-                    y = rng.Range(0f, 1f) * (rng.NextFloat() < 0.25f ? -1f : 1f) / hy;
-                    z = rng.Range(0.25f, 1f) * (rng.NextFloat() < 0.5f ? -1f : 1f) / hz;
-                    off = rng.Range(0.12f, 0.4f);
-                }
-                float reach = Math.Abs(x) * hx + Math.Abs(y) * hy + Math.Abs(z) * hz, cut = k < 6 ? 2f * reach - 2f * (k < 2 ? hx : k < 4 ? hy : hz) : off * reach;
-                planes[k * 4] = x; planes[k * 4 + 1] = y; planes[k * 4 + 2] = z; planes[k * 4 + 3] = reach - cut + y * hy;
+                planes[k * 4 + 3] = rng.Range(0.6f, 1f);
             }
-            return Hull(planes, 6 + SlabBreaks[lod]);
+            var core = Hull(planes, faces).P;
+            float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue;
+            for (int v = 0; v < core.Count; v += 3)
+            {
+                x0 = Math.Min(x0, core[v]); x1 = Math.Max(x1, core[v]); y0 = Math.Min(y0, core[v + 1]); y1 = Math.Max(y1, core[v + 1]); z0 = Math.Min(z0, core[v + 2]); z1 = Math.Max(z1, core[v + 2]);
+            }
+            for (int k = faces; k < count; k++)
+            {
+                int a = rng.Range(1, faces), c = a;
+                float turn = 2f;
+                for (int q = 1; q < faces; q++)
+                {
+                    float apart = Math.Abs(planes[a * 4] * planes[q * 4] + planes[a * 4 + 1] * planes[q * 4 + 1] + planes[a * 4 + 2] * planes[q * 4 + 2] - 0.2f) + 0.6f * rng.NextFloat();
+                    if (q == a || apart >= turn) continue;
+                    turn = apart;
+                    c = q;
+                }
+                float w = rng.Range(0.3f, 0.7f);
+                Unit(ref rng, out float ox, out float oy, out float oz);
+                float x = w * planes[a * 4] + (1f - w) * planes[c * 4] + 0.25f * ox, y = w * planes[a * 4 + 1] + (1f - w) * planes[c * 4 + 1] + 0.25f * oy, z = w * planes[a * 4 + 2] + (1f - w) * planes[c * 4 + 2] + 0.25f * oz, l = 1f / (float)Math.Sqrt(x * x + y * y + z * z + 1e-9f), far = 0f, cut = rng.NextFloat();
+                x *= l; y *= l; z *= l;
+                for (int v = 0; v < core.Count; v += 3) far = Math.Max(far, core[v] * x + core[v + 1] * y + core[v + 2] * z);
+                planes[k * 4] = x; planes[k * 4 + 1] = y; planes[k * 4 + 2] = z; planes[k * 4 + 3] = far * (0.97f - 0.17f * cut * cut);
+            }
+            var b = Hull(planes, count);
+            for (int k = 0; k < SlabSplits[lod]; k++) b = Split(b);
+            for (int v = 0; v < b.P.Count; v += 3)
+            {
+                float x = b.P[v], y = b.P[v + 1], z = b.P[v + 2], own = float.MaxValue, next = float.MaxValue, less = 0f;
+                if (SlabSplits[lod] > 0)
+                {
+                    for (int q = 0; q < count; q++)
+                    {
+                        float off = planes[q * 4 + 3] - planes[q * 4] * x - planes[q * 4 + 1] * y - planes[q * 4 + 2] * z;
+                        if (off < own) { next = own; own = off; }
+                        else next = Math.Min(next, off);
+                    }
+                    float worn = FeatureEdit.Value(rough, 4f * x, 4f * y, 4f * z);
+                    less = SlabRough * (FeatureEdit.Value(rough ^ 0x9E37u, 2.3f * x, 2.3f * y, 2.3f * z) + 0.5f * FeatureEdit.Value(rough ^ 0x51EDu, 6f * x, 6f * y, 6f * z)) + SlabWear * worn * worn * Math.Max(0f, 1f - next / SlabWearIn);
+                }
+                x *= 1f - less; z *= 1f - less;
+                if (y > planes[3] * -0.99f) y -= less * (y - y0);
+                b.P[v] = (x - 0.5f * (x0 + x1)) / (x1 - x0);
+                b.P[v + 1] = high * (y - y0) / (y1 - y0);
+                b.P[v + 2] = deep * (z - 0.5f * (z0 + z1)) / (z1 - z0);
+            }
+            return b.Finish();
         }
 
-        static ObjectMesh Hull(float[] planes, int count)
+        static Builder Split(Builder from)
+        {
+            var b = Builder.New();
+            b.P.AddRange(from.P);
+            var mid = new Dictionary<long, int>();
+            int Half(int a, int c)
+            {
+                long key = a < c ? ((long)a << 32) | (uint)c : ((long)c << 32) | (uint)a;
+                if (!mid.TryGetValue(key, out int m)) mid[key] = m = b.Add(0.5f * (from.P[a * 3] + from.P[c * 3]), 0.5f * (from.P[a * 3 + 1] + from.P[c * 3 + 1]), 0.5f * (from.P[a * 3 + 2] + from.P[c * 3 + 2]));
+                return m;
+            }
+            for (int k = 0; k < from.I.Count; k += 3)
+            {
+                int a = from.I[k], c = from.I[k + 1], d = from.I[k + 2], ac = Half(a, c), cd = Half(c, d), da = Half(d, a);
+                b.Tri(a, ac, da);
+                b.Tri(c, cd, ac);
+                b.Tri(d, da, cd);
+                b.Tri(ac, cd, da);
+            }
+            return b;
+        }
+
+        static Builder Hull(float[] planes, int count)
         {
             var b = Builder.New();
             for (int k = 0; k < count; k++)
@@ -461,7 +526,7 @@ namespace Stabby.World
                 foreach (var p in ring) b.Add(p.X, p.Y, p.Z);
                 for (int i = 2; i < ring.Count; i++) b.Tri(first, first + i - 1, first + i);
             }
-            return b.Finish();
+            return b;
         }
 
         public static float RockHeight(ulong key)

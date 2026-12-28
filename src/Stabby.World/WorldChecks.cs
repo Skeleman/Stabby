@@ -1491,17 +1491,17 @@ namespace Stabby.World
         static void CheckFallsMeshed(TerrainDetail detail, EditGrid grid, List<string> e)
         {
             var placed = grid.Edits;
-            var bricks = new List<int>();
-            for (int q = 0; q < placed.Length; q++) if (placed[q].Shape == FeatureEdit.Fall) bricks.Add(q);
-            int stride = Math.Max(1, bricks.Count / FallSamples), n = (bricks.Count + stride - 1) / stride;
+            var scars = new List<int>();
+            for (int q = 0; q < placed.Length; q++) if (placed[q].Shape == FeatureEdit.Scar) scars.Add(q);
+            int stride = Math.Max(1, scars.Count / FallSamples), n = (scars.Count + stride - 1) / stride;
             var faults = new string[n];
             float sm = NearField.NodeStep(0);
-            Workers.For(0, n, b => faults[b] = Fault(placed[bricks[b * stride]]));
+            Workers.For(0, n, b => faults[b] = Fault(placed[scars[b * stride]]));
             foreach (var fault in faults) if (fault != null) e.Add(fault);
-            string Fault(FeatureEdit br)
+            string Fault(FeatureEdit scar)
             {
-                float m = FallMarginM, x0 = (float)Math.Floor(br.MinX - m), y0 = br.Ay - m, z0 = (float)Math.Floor(br.MinZ - m);
-                int nx = (int)((br.MaxX - br.MinX + 2 * m) / sm) + 1, ny = (int)((br.By - br.Ay + 2 * m) / sm) + 1, nz = (int)((br.MaxZ - br.MinZ + 2 * m) / sm) + 1;
+                float m = FallMarginM, x0 = (float)Math.Floor(scar.MinX - m), y0 = scar.MinY - m, z0 = (float)Math.Floor(scar.MinZ - m);
+                int nx = (int)((scar.MaxX - scar.MinX + 2 * m) / sm) + 1, ny = (int)((scar.MaxY - scar.MinY + 2 * m) / sm) + 1, nz = (int)((scar.MaxZ - scar.MinZ + 2 * m) / sm) + 1;
                 float x1 = x0 + nx * sm, z1 = z0 + nz * sm;
                 var ids = new List<int>();
                 grid.Near(x0, z0, x1, z1, ids);
@@ -1535,7 +1535,7 @@ namespace Stabby.World
                 }
                 for (int c = 0; c < solid.Length; c++)
                     if (solid[c] && !seen[c])
-                        return $"rock at {x0 + c % nx * sm:F0},{y0 + c / nx % ny * sm:F0},{z0 + c / nx / ny * sm:F0} floats at the {sm:F0} m mesh step beside a fallen brick";
+                        return $"rock at {x0 + c % nx * sm:F0},{y0 + c / nx % ny * sm:F0},{z0 + c / nx / ny * sm:F0} floats at the {sm:F0} m mesh step beside a rock fall";
                 return null;
             }
         }
@@ -1826,7 +1826,7 @@ namespace Stabby.World
                 Together(e,
                     f => { if (field != null) CheckObjects(w, detail, grid, field, baked != null, f); },
                     f => CheckLandforms(w, detail, edits, f),
-                    f => CheckSlabs(detail, edits, f),
+                    f => CheckScars(detail, edits, f),
                     f => CheckPockets(w, detail, grid, f),
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
@@ -1883,7 +1883,7 @@ namespace Stabby.World
             float s = cave || x.Shape == FeatureEdit.Shaft ? (x.Fine ? 0.5f : 1f) * NearField.NodeStep(0) : LatticeStepM;
             var group = new List<FeatureEdit>();
             foreach (var y in edits)
-                if (((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape))) && Features.TileOf(y, cm) == tile || x.Shape == FeatureEdit.Fall && y.Shape == FeatureEdit.Slabs)
+                if ((y.Shape == x.Shape || (x.Shape == FeatureEdit.Bridge && FeatureEdit.IsCaveCarve(y.Shape))) && Features.TileOf(y, cm) == tile
                     && y.MinX < x.MaxX && y.MaxX > x.MinX && y.MinZ < x.MaxZ && y.MaxZ > x.MinZ)
                 {
                     group.Add(y);
@@ -1919,48 +1919,22 @@ namespace Stabby.World
             }
         }
 
-        static bool SharesJoint(FeatureEdit x, FeatureEdit y)
+        public static void CheckScars(TerrainDetail detail, FeatureEdit[] edits, List<string> e)
         {
-            if (x.H != y.H || x.P != y.P || x.Coarse != y.Coarse) return x.F == 0f && y.D == 0f;
-            if (x.F != y.D || x.SlabLimit(true) != y.SlabLimit(false) || x.SlabStrikeAt(true) != y.SlabStrikeAt(false)) return false;
-            float foot = x.S, near = 0.25f * x.H / 255f;
-            for (int k = 0; k < x.SlabCount; foot = x.SlabTop(k++))
+            foreach (var x in edits)
             {
-                float from = y.S;
-                for (int j = 0; j < y.SlabCount; from = y.SlabTop(j++))
-                    if (Math.Abs(from - foot) < near && Math.Abs(y.SlabTop(j) - x.SlabTop(k)) < near
-                        && (FeatureEdit.SlabNibble(x.JointFar, k) != FeatureEdit.SlabNibble(y.JointNear, j) || FeatureEdit.SlabNibble(x.RiseFar, k) != FeatureEdit.SlabNibble(y.RiseNear, j))) return false;
-            }
-            return true;
-        }
-
-        public static void CheckSlabs(TerrainDetail detail, FeatureEdit[] edits, List<string> e)
-        {
-            for (int q = 0; q < edits.Length; q++)
-            {
-                var x = edits[q];
-                if (x.Shape != FeatureEdit.Slabs) continue;
-                string at = $"slab stack at {x.Ax:F0},{x.Az:F0}";
+                if (x.Shape != FeatureEdit.Scar) continue;
+                string at = $"rock fall at {x.Ax:F0},{x.Az:F0}";
                 if (x.Kind != FeatureEdit.Carve) { e.Add(at + " adds solid"); return; }
-                if (Math.Max(Math.Abs(x.D), Math.Abs(x.F)) > FeatureEdit.SlabMaxMitre) { e.Add(at + " has a joint too sharp to mitre"); return; }
-                if (Math.Min(x.Ay, x.By) < 1f) { e.Add(at + " cuts its foot below the sea"); return; }
-                if (q + 1 < edits.Length && edits[q + 1].Shape == FeatureEdit.Slabs && edits[q + 1].Ax == x.Bx && edits[q + 1].Az == x.Bz && edits[q + 1].P == x.P && edits[q + 1].Coarse == x.Coarse && !SharesJoint(x, edits[q + 1])) { e.Add(at + " does not share its joint with the next stack"); return; }
-                float was = x.S, ex = x.Bx - x.Ax, ez = x.Bz - x.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
-                for (int k = 0; k < x.SlabCount; k++)
-                {
-                    float top = x.SlabTop(k);
-                    if (top <= was) { e.Add($"{at} has an empty slab {k}"); return; }
-                    was = top;
-                    if (x.SlabBack(k) > FeatureEdit.SlabDeepM) { e.Add($"{at} sets slab {k} back {x.SlabBack(k):F1} m"); return; }
-                }
-                if (!x.SlabTopped) { e.Add(at + " leaves rock over its top slab"); return; }
-                float mx = 0.5f * (x.Ax + x.Bx) - ez / len * x.W, mz = 0.5f * (x.Az + x.Bz) + ex / len * x.W;
+                if (x.MinY < 1f) { e.Add(at + " cuts its foot below the sea"); return; }
+                if (x.W > FeatureEdit.ScarDeepM) { e.Add($"{at} cuts {x.W:F1} m into the wall"); return; }
+                float ex = x.Bx - x.Ax, ez = x.Bz - x.Az, len = (float)Math.Sqrt(ex * ex + ez * ez), mx = 0.5f * (x.Ax + x.Bx) - ez / len * x.W, mz = 0.5f * (x.Az + x.Bz) + ex / len * x.W;
                 if (detail.Sample(mx, mz) > x.MaxY) { e.Add(at + " stops below the rim"); return; }
             }
         }
 
         public const int PocketSamples = 400;
-        public const float PocketColumnM = 2f, PocketStepM = 0.5f, PocketHighM = 1f, PocketRoofM = 0.75f, PocketReachM = 12f, PocketBridge = 0.5f;
+        public const float PocketColumnM = 2f, PocketStepM = 0.5f, PocketHighM = 1f, PocketRoofM = 0.75f, PocketReachM = 12f, PocketBridge = 0.5f, PocketShallowM = 1f;
 
         public static void CheckPockets(GeneratedWorld w, TerrainDetail detail, EditGrid grid, List<string> e)
         {
@@ -2012,7 +1986,7 @@ namespace Stabby.World
                             for (float r = PocketColumnM / 2f; r < deep; r += PocketColumnM / 2f)
                                 if (!Roofed(x + r * dx / l, y, z + r * dz / l)) { deep = r; break; }
                         }
-                        if (firm < PocketBridge * deep) return $"{x:F0},{y:F0},{z:F0}: {roof:F1} m of rock, {firm:F1} m of it firm, over a pocket {deep:F0} m deep";
+                        if (deep > PocketShallowM && firm < PocketBridge * deep) return $"{x:F0},{y:F0},{z:F0}: {roof:F1} m of rock, {firm:F1} m of it firm, over a pocket {deep:F0} m deep";
                         roof = 0f;
                         open = 0f;
                     }
@@ -2043,14 +2017,14 @@ namespace Stabby.World
                         if (x.Under(i * cm, j * cm) && !Features.Dry(w, j * n + i)) { e.Add(at + " stands in water"); return; }
                 foreach (var y in edits)
                     if (!Landforms.Of(y.Shape) && y.Shape != FeatureEdit.Boulder && y.Shape != FeatureEdit.Trail && !y.Tread && !y.PadRoad && Features.TileOf(y, cm) == tile
-                        && (y.Shape == FeatureEdit.Slabs ? y.SlabMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add($"{at} overlaps a terrain feature (shape {y.Shape} at {y.Ax:F0},{y.Az:F0})"); return; }
+                        && (y.Shape == FeatureEdit.Scar ? y.ScarMeets(x) : x.MinX < y.MaxX && x.MaxX > y.MinX && x.MinY < y.MaxY && x.MaxY > y.MinY && x.MinZ < y.MaxZ && x.MaxZ > y.MinZ)) { e.Add($"{at} overlaps a terrain feature (shape {y.Shape} at {y.Ax:F0},{y.Az:F0})"); return; }
             }
         }
 
         public static void CheckTiles(FeatureEdit[] edits, float cm, List<string> e)
         {
             foreach (var x in edits)
-                if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Slabs && x.Shape != FeatureEdit.Fall && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
+                if (x.Shape != FeatureEdit.Boulder && x.Shape != FeatureEdit.Spring && x.Shape != FeatureEdit.Pad && x.Shape != FeatureEdit.Trail && x.Shape != FeatureEdit.Cliff && x.Shape != FeatureEdit.Scar && !Features.Inside(x, cm)) { e.Add($"feature edit at {x.Ax:F0},{x.Az:F0} leaves its tile interior"); return; }
         }
 
         public static void CheckSeaStacks(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectField field, List<string> e)

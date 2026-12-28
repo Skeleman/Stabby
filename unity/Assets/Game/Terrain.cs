@@ -848,9 +848,9 @@ namespace Stabby.Game
                 ref var e = ref edits.Ref(q);
                 if (e.Shape != FeatureEdit.Trail && p.x >= e.MinX && p.x <= e.MaxX && p.z >= e.MinZ && p.z <= e.MaxZ)
                 {
-                    if (e.Shape == FeatureEdit.Slabs)
+                    if (e.Shape == FeatureEdit.Scar)
                     {
-                        if (earth || !e.SlabDepth(p.x, p.z, out float depth)) continue;
+                        if (earth || !e.ScarDepth(p.x, p.z, out float depth)) continue;
                         return depth > 0 ? math.clamp(Lattice(columns, step, p.x, p.z) - p.y, 0, depth) : 0;
                     }
                     if (cover == float.MaxValue) cover = columns.At(p.x, p.z) - p.y;

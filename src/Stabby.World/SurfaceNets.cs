@@ -688,14 +688,13 @@ namespace Stabby.World
             float x = ni * s, z = nk * s;
             int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1, clear = int.MaxValue;
             bool raised = false;
-            var wave = new FeatureEdit.SlabWave();
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 float yLo, yHi, open = float.MinValue;
-                if (e.Shape == FeatureEdit.Slabs) e.SlabColumn(x, z, ref wave, out yLo, out yHi, out open);
+                if (e.Shape == FeatureEdit.Scar) e.ScarSpan(x, z, out yLo, out yHi, out open);
                 else e.Column(x, z, out yLo, out yHi);
                 if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) { top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); raised = true; } }
                 else if (yHi > yLo)

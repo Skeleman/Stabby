@@ -784,7 +784,7 @@ namespace Stabby.World
             if ((townMember[d] || townGoods[d]) && stageDef < 0 && !builtOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Town(d, chunk, list, ref ordinal);
             if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) builder.Crops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
-            if ((d == CutScreeDef() || d == SlabBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
+            if ((d == CutScreeDef() || d == FallBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if (d == BridgeDef() || d == TollDef() || d == BarrierDef() || d == PadWorkDef() || d == StairDef() || d == GradeStepDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Works(d, chunk, list, ref ordinal);
@@ -1215,12 +1215,12 @@ namespace Stabby.World
             return true;
         }
 
-        bool OffEdits(float x, float y, float z, float r, bool slabs = false)
+        bool OffEdits(float x, float y, float z, float r, bool scars = false)
         {
             foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
             {
                 ref var f = ref EditBins.Edits[e];
-                if (Bulk(f) && !f.Link && !(slabs && f.Shape == FeatureEdit.Slabs) && InPlan(f, x, y, z, r, 0)) return false;
+                if (Bulk(f) && !f.Link && !(scars && f.Shape == FeatureEdit.Scar) && InPlan(f, x, y, z, r, 0)) return false;
             }
             return true;
         }
