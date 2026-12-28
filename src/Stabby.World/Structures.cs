@@ -817,7 +817,7 @@ namespace Stabby.World
             }
         }
 
-        public const float RingScaleY = 1.5f, RingBody = 0.86f, RingCope = 0.04f, RingFoot = 0.29f, RingDeep = 0.2f, RingTop = RingBody + RingCope - CopeSink;
+        public const float RingScaleY = 1.65f, RingBody = 0.86f, RingCope = 0.04f, RingFoot = 0.29f, RingDeep = 0.2f, RingTop = RingBody + RingCope - CopeSink;
         const int RingCourses = 13, RingColumns = 21;
         const float CopeSink = 0.004f;
 
