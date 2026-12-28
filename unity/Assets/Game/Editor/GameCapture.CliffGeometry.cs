@@ -28,6 +28,7 @@ namespace Stabby.Game.Editor
             for (var h = ShowHour(11f); h.MoveNext();) yield return null;
             var poses = new List<(string name, Vector3 eye, Vector3 at)>();
             var hours = new List<float>();
+            var phases = new List<float>();
             var given = System.Environment.GetEnvironmentVariable("STABBY_CLIFF_POSES");
             if (!string.IsNullOrEmpty(given))
                 foreach (var spec in given.Split(';'))
@@ -37,6 +38,7 @@ namespace Stabby.Game.Editor
                     float F(int i) => float.Parse(v[i], CultureInfo.InvariantCulture);
                     poses.Add((parts[0], new Vector3(F(0), F(1), F(2)), new Vector3(F(3), F(4), F(5))));
                     hours.Add(v.Length > 6 ? F(6) : 11f);
+                    phases.Add(v.Length > 7 ? F(7) : Stabby.World.SkyDef.FullMoon);
                 }
             else
             {
@@ -62,7 +64,7 @@ namespace Stabby.Game.Editor
                     buried.Add($"{p.name} eye {under:F1} m under ground");
                     continue;
                 }
-                if (k < hours.Count) for (var h = ShowHour(hours[k]); h.MoveNext();) yield return null;
+                if (k < hours.Count) for (var h = ShowHour(hours[k], phases[k]); h.MoveNext();) yield return null;
                 cam.transform.SetPositionAndRotation(p.eye, Quaternion.LookRotation(p.at - p.eye));
                 double waited = LoadWaitTotal();
                 for (var w = Settle(240); w.MoveNext();) yield return null;
