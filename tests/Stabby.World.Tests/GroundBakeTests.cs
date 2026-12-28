@@ -213,6 +213,19 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(live.PlotOrdinals, back.PlotOrdinals);
             Assert.Equal(live.Arrivals, back.Arrivals);
         }
+        foreach (var (live, back) in fresh.TownGraphs().Zip(adopted.TownGraphs()))
+        {
+            Assert.Equal(live.Nodes, back.Nodes);
+            Assert.Equal(live.Links, back.Links);
+            Assert.Equal(live.Doors, back.Doors);
+            Assert.NotEmpty(live.Doors);
+        }
+        int met = Array.FindIndex(fresh.TownGraphs(), t => t.Nodes.Any(n => (n.Marks & StreetNode.Road) != 0));
+        Assert.True(met >= 0, "no town has a street that meets a road");
+        var (town, streets) = (fresh.TownPlans()[met], fresh.TownGraphs()[met]);
+        Assert.Null(WorldChecks.GraphFault(fresh, town, streets));
+        for (int n = 0; n < streets.Nodes.Length; n++) streets.Nodes[n].Marks &= StreetNode.Gate;
+        Assert.Contains("no street links to", WorldChecks.GraphFault(fresh, town, streets), StringComparison.Ordinal);
     }
 
     [Fact]

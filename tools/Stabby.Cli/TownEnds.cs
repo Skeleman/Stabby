@@ -13,6 +13,9 @@ static class TownEnds
         var g = w.Bake?.Ground ?? throw new InvalidOperationException(map + " holds no baked ground");
         var detail = new TerrainDetail(w, g.Detail);
         var field = new ObjectField(w, detail, g.Edits, objects, g.Discoveries).Adopt(g.Field);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var graphs = field.TownGraphs();
+        say($"street graphs derived in {clock.ElapsedMilliseconds} ms");
         var roads = g.Field.Roads.Where(r => r.Kind != RoadSegment.Yard && r.Kind != RoadSegment.Path).ToArray();
         var sum = new int[10];
         var water = new WaterQuery(w, detail, NearField.Lines(w), g.Brooks, field.LiquidPools());
@@ -93,7 +96,7 @@ static class TownEnds
             if (p.GateM > 0) WaterEnds(field, objects, water, p, say);
             if (p.GateM > 0) Gateways(field, objects, p, say);
             foreach (var l in lines.Distinct()) say(l);
-            say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? "ok"));
+            say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? WorldChecks.GraphFault(field, p, graphs[Array.IndexOf(g.Field.Plans, p)]) ?? "ok"));
             int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, wants ? 1 : 0, lines.Count];
             for (int k = 0; k < add.Length; k++) sum[k] += add[k];
         }

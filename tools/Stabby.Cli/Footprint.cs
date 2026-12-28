@@ -351,10 +351,11 @@ static class Footprint
             foreach (var part in name.Split('.')) held = held?.GetType().GetField(part, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)?.GetValue(held);
             if (held != null) index.Visit(held, "Objects." + name);
         }
+        ObjectField Kept() => Adopted(Field(), kept.Field);
+        index.Visit(Kept().TownGraphs(), "Objects.townGraphs");
         rep.Rows.AddRange(index.Rows);
         rep.Totals.Add(("objects.index.bytes", index.Rows.Sum(r => r.Bytes)));
         if (!timed) return;
-        ObjectField Kept() => Adopted(Field(), kept.Field);
         int across = f.ChunksAcross, step = Math.Max(1, across * across / 256), count = (across * across + step - 1) / step;
         long Fresh(int runs, Func<ObjectField> make, Action<ObjectField> act)
         {
@@ -374,6 +375,7 @@ static class Footprint
         rep.Totals.Add(("objects.quicksand.us", Fresh(5, () => { var o = Field(); o.BogPools(); return o; }, o => o.QuicksandPools())));
         rep.Totals.Add(("objects.discoveries.us", Fresh(3, () => new ObjectField(w, detail, kept.Edits, objects), o => o.Discoveries())));
         rep.Totals.Add(("objects.roads.us", Fresh(5, Field, o => o.Roads())));
+        rep.Totals.Add(("objects.towngraphs.us", Fresh(5, Kept, o => o.TownGraphs())));
         ulong sum = 14695981039346656037UL;
         var placed = Field();
         for (int c = 0; c < across * across; c++)

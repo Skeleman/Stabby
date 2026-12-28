@@ -76,6 +76,7 @@ src/Stabby.World/Towns.cs objects,sites,roads
 src/Stabby.World/TownWalls.cs objects,sites,roads
 src/Stabby.World/TownSites.cs objects,sites,roads
 src/Stabby.World/TownAnchors.cs objects,sites,roads
+src/Stabby.World/TownGraph.cs objects,sites,roads
 src/Stabby.World/TownStreet*.cs objects,sites,roads
 src/Stabby.World/TownPlot*.cs objects,sites,roads
 src/Stabby.World/TownWater*.cs objects,sites,roads
