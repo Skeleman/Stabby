@@ -178,7 +178,14 @@ float3 OrgLN2(float2 l, float f, float c, float w)
     return r;
 }
 
-float4 OrgLN3(float3 l, float f, float c, float w)
+float4 OrgRPN3(float3 p, float f, float3 c, int k, float w)
+{
+    float4 r = 0;
+    [branch] if (w > 0) r = OrgRP3(p, f, c, k);
+    return r;
+}
+
+float4 OrgLN3(float3 l, float f, float3 c, float w)
 {
     float4 r = 0;
     [branch] if (w > 0) r = OrgL3(l, f, c);
