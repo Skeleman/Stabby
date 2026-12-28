@@ -186,16 +186,17 @@ public class TownTests
     {
         const float CornerM = 6f;
         int house = Objects.Objects.FindIndex(o => o.Id == "house"), seen = 0;
-        var plans = Hamlets.Value.Concat(HillHamlets.Value).SelectMany(b => b.Place.Field.TownPlans()).ToList();
-        foreach (var p in plans)
+        var plans = Hamlets.Value.Concat(HillHamlets.Value).SelectMany(b => b.Place.Field.TownPlans().Select(p => (b.Place.Field, p))).ToList();
+        foreach (var (field, p) in plans)
             foreach (var m in p.Members)
             {
                 if (m.Def != house) continue;
                 seen++;
+                field.DoorSpot(m, out float x, out float z);
                 float fx = 2 * (m.Qx * m.Qz + m.Qw * m.Qy), fz = 1 - 2 * (m.Qx * m.Qx + m.Qy * m.Qy);
-                float reach = p.LaneGap(m.X, m.Z, out float qx, out float qz) + CornerM, met = 0f;
-                while (met < reach && p.LaneGap(m.X + fx * met, m.Z + fz * met, out _, out _) > 0.5f) met += 0.5f;
-                Assert.True(met < reach, $"house at {m.X:F0},{m.Z:F0} faces {fx:F2},{fz:F2} and meets no lane in {reach:F1} m, nearest lane point {qx:F0},{qz:F0}");
+                float reach = p.LaneGap(x, z, out float qx, out float qz) + CornerM, met = 0f;
+                while (met < reach && p.LaneGap(x + fx * met, z + fz * met, out _, out _) > 0.5f) met += 0.5f;
+                Assert.True(met < reach, $"house at {m.X:F0},{m.Z:F0} with its door at {x:F0},{z:F0} faces {fx:F2},{fz:F2} and meets no lane in {reach:F1} m, nearest lane point {qx:F0},{qz:F0}");
             }
         Assert.True(seen > 0, "no house placed");
     }
@@ -458,7 +459,7 @@ public class TownTests
         Assert.True(town.Landmark >= 0 && town.Plots[town.Landmark].Building >= 0 && town.Capped == 0 && town.ClaimMisses == 0, $"{seats}; landmark {town.Landmark}, {town.Capped} capped, {town.ClaimMisses} claims missed");
         if (redraw)
         {
-            int b = Array.FindIndex(town.Blocks, town.Blocks.Length / 2, u => u.Count > 1);
+            int b = Array.FindIndex(town.Blocks, u => u.Count == town.Blocks.Max(o => o.Count));
             var redrawn = Cut(town.Blocks[b].Quarter, town.Blocks[b].Block);
             Assert.Equal(same.Length, redrawn.Blocks.Length);
             Assert.NotEqual(cuts[b], redrawn.Record(b));
@@ -599,7 +600,8 @@ public class TownTests
             Assert.True(left <= 0.2f, $"the wall stops a walker {left:F1} m before gate {k} at {p.Arrivals[2 * k]:F0},{p.Arrivals[2 * k + 1]:F0}");
         }
         foreach (var g in gates) GateOpensAndMeetsTheWall(field, p, g, walls, Left);
-        var gone = walls.MaxBy(o => o.Size);
+        bool Between(ObjectInstance o) => walls.Count(a => (a.X, a.Z) != (o.X, o.Z) && Far(a.X, a.Z, o.X, o.Z) < 0.55f * Structures.WallSpan * (a.Size + o.Size)) >= 2;
+        var gone = walls.Where(Between).MaxBy(o => o.Size);
         var rest = walls.Where(o => !o.Equals(gone)).ToList();
         ObjectField.Rotate(gone, 0f, 0f, 2f, out float ox, out _, out float oz);
         Assert.True(Left(walls, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) > 1f && Left(rest, gone.X + ox, gone.Z + oz, gone.X - ox, gone.Z - oz) <= 0.2f, $"the piece at {gone.X:F0},{gone.Z:F0} stops no walker");

@@ -158,10 +158,10 @@ namespace Stabby.World
             var way = WayIn(def, variant);
             var list = new List<float[]>();
             if (Plotted(def) && seats[def] != null)
-                foreach (var q in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)).Portals)
+                foreach (var q in Structures.OuterDoors(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)))
                 {
                     float x = part.OffsetX + part.ScaleX * q.X, z = part.OffsetZ + part.ScaleZ * q.Z;
-                    if (q.Kind == Structures.PortalDoor && (Math.Abs(x - way.x) > 1e-3f || Math.Abs(z - way.z) > 1e-3f)) list.Add(new[] { x, z, ((q.Facing + 2) & 15) / 4 });
+                    if (Math.Abs(x - way.x) > 1e-3f || Math.Abs(z - way.z) > 1e-3f) list.Add(new[] { x, z, ((q.Facing + 2) & 15) / 4 });
                 }
             return yards[(def, variant)] = list.ToArray();
         }
@@ -230,9 +230,26 @@ namespace Stabby.World
             return decks[(def, variant)] = deck == null ? null : new[] { part.OffsetX + part.ScaleX * deck[0], part.OffsetX + part.ScaleX * deck[1], part.OffsetZ + part.ScaleZ * deck[2], part.OffsetZ + part.ScaleZ * deck[3] };
         }
 
+        readonly System.Collections.Concurrent.ConcurrentDictionary<(int def, int variant), float[]> variantSeats = new System.Collections.Concurrent.ConcurrentDictionary<(int def, int variant), float[]>();
+
+        public float[] SeatOf(int def, int variant)
+        {
+            var seat = seats[def];
+            if (seat == null || !Plotted(def)) return seat;
+            if (variantSeats.TryGetValue((def, variant), out var found)) return found;
+            var part = lib.Objects[def].Parts[0];
+            var box = Structures.Stand(Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant)));
+            if (box != null)
+            {
+                float x0 = part.OffsetX + part.ScaleX * box[0], x1 = part.OffsetX + part.ScaleX * box[1], z0 = part.OffsetZ + part.ScaleZ * box[2], z1 = part.OffsetZ + part.ScaleZ * box[3];
+                seat = new[] { 0.5f * (x0 + x1), 0.5f * (z0 + z1), x1, z1, x0, z1, x1, z0, x0, z0 };
+            }
+            return variantSeats[(def, variant)] = seat;
+        }
+
         float[] StandBox(int def, int variant, float size)
         {
-            var box = SeatBox(seats[def]);
+            var box = SeatBox(SeatOf(def, variant));
             var deck = DeckBox(def, variant);
             if (deck == null) return box;
             float gap = (DeckGapM - PadApronM) / size;
@@ -284,7 +301,7 @@ namespace Stabby.World
             var layout = Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[def].Id, 0, variant));
             foreach (var h in layout.Portals)
                 for (int side = 0; side < 4; side++)
-                    if (((h.Facing - 4 * side + 2) & 15) <= 4) open |= side == 0 ? StreetHouse.SideP : side == 1 ? StreetHouse.Front : side == 2 ? StreetHouse.SideN : StreetHouse.Back;
+                    if (h.Kind != Structures.PortalStair && ((h.Facing - 4 * side + 2) & 15) <= 4) open |= side == 0 ? StreetHouse.SideP : side == 1 ? StreetHouse.Front : side == 2 ? StreetHouse.SideN : StreetHouse.Back;
             return new StreetHouse
             {
                 Def = def, Variant = variant, Size = size, Signs = Structures.HouseSignature(layout).Split('|'), Open = open == 0 ? StreetHouse.Front : open, Civic = part.Shape == ObjectPart.TownBuilding,
@@ -324,11 +341,7 @@ namespace Stabby.World
                 }
                 if (!Plotted(d) || seats[d] == null) continue;
                 if (s.Place == TownSite.Landmark && shape == ObjectPart.TownLandmark)
-                    for (float size = place.SizeMaxM; ; size -= 0.25f)
-                    {
-                        kit.Landmark = House(d, Structures.LandmarkVariant(Structures.LandmarkKindFor(resource, t.Tier), style), Math.Max(size, place.SizeMinM));
-                        if (size <= place.SizeMinM || (kit.Landmark.WidthM(0f) <= TownPlots.FrontHiM && kit.DepthM(kit.Landmark, 0f) <= TownPlots.LandmarkDepthM)) break;
-                    }
+                    kit.Landmark = House(d, Structures.LandmarkVariant(Structures.LandmarkKindFor(resource, t.Tier), style), place.SizeMaxM);
                 if (s.Place != TownSite.Lane) continue;
                 if (shape == ObjectPart.House)
                     for (int k = 0; k < Structures.StyledHouses; k++) houses.Add(House(d, Structures.HouseVariant(style, k), place.SizeMaxM));

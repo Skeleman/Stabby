@@ -1039,11 +1039,13 @@ namespace Stabby.World
                 if ((seats[d] != null && Plotted(d) || IsTownWall(d) && !IsRingWall(d) || IsGoods(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 else if (!IsRingWall(d) && !OnPlot(o.X, o.Z, out _))
                 {
+                    if (Plotted(d)) SeatOn(ref o);
+                    var seat = SeatOf(d, o.Variant);
                     float bare = GroundAt(o.X, o.Z), benched = BenchGround(o.X, o.Z);
-                    if (seats[d] != null)
+                    if (seat != null)
                     {
-                        SeatRange(GroundAt, seats[d], o, out bare, out _);
-                        SeatRange(BenchGround, seats[d], o, out benched, out _);
+                        SeatRange(GroundAt, seat, o, out bare, out _);
+                        SeatRange(BenchGround, seat, o, out benched, out _);
                     }
                     o.Y += benched - bare;
                 }

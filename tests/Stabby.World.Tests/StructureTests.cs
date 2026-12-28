@@ -158,16 +158,16 @@ public class StructureTests
                     if (up) climbs++;
                 }
             }
-            if (platform && climbs > (0.85f + 2 * Walk.Radius + 2 * 0.3f) * per + 0.01f) bad.Add($"{id} {variant}: bodies climb the deck {deck:F2} m up from {climbs} lines {1 / per:F2} m apart, more than the steps are wide");
+            if (platform && climbs > (Structures.PorchWide + 2 * Walk.Radius + 2 * 0.3f) * per + 0.01f) bad.Add($"{id} {variant}: bodies climb the deck {deck:F2} m up from {climbs} lines {1 / per:F2} m apart, more than the steps are wide");
             if (high > most) bad.Add($"{id} {variant} at size {size:F1} lifts a body {high:F2} m in one step");
         }
         for (int v = 0; v < 3; v++) Stops("market-stall", v, 3, 0.1f);
-        for (int v = 0; v < Structures.TownBuildingVariants; v++) Stops("town-building", v, 8, Walk.ObjectStep, v / Structures.Styles == Structures.Granary);
-        for (int v = 0; v < Structures.HouseVariants; v++) Stops("house", v, 8, Walk.ObjectStep, Structures.StyleOfHouse(v) is Structures.StyleStilt or Structures.StyleTropical);
+        for (int v = 0; v < Structures.TownBuildingVariants; v++) Stops("town-building", v, 14, Walk.ObjectStep, v / Structures.Styles == Structures.Granary);
+        for (int v = 0; v < Structures.HouseVariants; v++) Stops("house", v, 14, Walk.ObjectStep, Structures.StyleOfHouse(v) is Structures.StyleStilt or Structures.StyleTropical);
 
         for (int style = 0; style < Structures.Styles; style++)
         {
-            var table = ColumnRegions.Whole(Solids("town-landmark", Structures.LandmarkVariant(Structures.MarketHall, style), 8));
+            var table = ColumnRegions.Whole(Solids("town-landmark", Structures.LandmarkVariant(Structures.MarketHall, style), 14));
             float hx = 0, hy = 0, hz = -12;
             for (int k = 0; k < 300 && hz < 0; k++) Walk.Step(new Flat(), default(NoEdits), table, 1, ref hx, ref hy, ref hz, 0, 0.1f, 1);
             if (!(hz >= 0 && hy > 0.05f)) bad.Add($"hall {style}: a body stands at {hx:F2},{hy:F2},{hz:F2}, not on the plinth");
@@ -184,8 +184,8 @@ public class StructureTests
         for (int v = Structures.HouseVariant(Structures.StyleStilt, 0); v < Structures.HouseVariant(Structures.StyleTropical, 0); v++)
         {
             var deck = Structures.Layout(ObjectPart.House, ObjectMeshes.Key("house", 0, v)).Boxes[0];
-            var table = ColumnRegions.Whole(Solids("house", v, 8));
-            float front = 8 * (deck.Z + deck.Hz), half = 8 * deck.Hx, top = 8 * deck.Top;
+            var table = ColumnRegions.Whole(Solids("house", v, 14));
+            float front = 14 * (deck.Z + deck.Hz), half = 14 * deck.Hx, top = 14 * deck.Top;
             int off = 0, tried = 0;
             for (float from = 0.5f - half; from <= half - 0.5f; from += 0.1f)
             {
@@ -253,7 +253,7 @@ public class StructureTests
         foreach (var chunk in chunks)
             foreach (var o in chunk)
             {
-                var seat = ObjectField.Seats(Objects.Objects[o.Def]);
+                var seat = field.SeatOf(o.Def, o.Variant);
                 if (seat == null) continue;
                 seen++;
                 if (Objects.Objects[o.Def].Parts[0].Shape == ObjectPart.Wall) walls.Add(o);

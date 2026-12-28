@@ -72,7 +72,7 @@ static class TownFronts
                     foreach (var h in l.Portals)
                     {
                         ObjectField.Rotate(o, MathF.Cos(h.Facing * MathF.PI / 8f), 0f, MathF.Sin(h.Facing * MathF.PI / 8f), out float fx, out _, out float fz);
-                        eye |= fx * dx + fz * dz > 0.7f;
+                        eye |= h.Kind != Structures.PortalStair && fx * dx + fz * dz > 0.7f;
                     }
                     if (!eye) blind[band]++;
                 }
