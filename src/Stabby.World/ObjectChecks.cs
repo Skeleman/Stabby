@@ -137,6 +137,7 @@ namespace Stabby.World
                     float plot = 0f;
                     bool levelled = (field.OnPad(o.Def) || field.IsTownWall(o.Def) || field.IsCrop(o.Def)) && field.OnPlot(o.X, o.Z, out plot);
                     if (levelled) foot = plot;
+                    else if (field.IsTownMember(o.Def) && !field.IsRingWall(o.Def) && !field.OnPlot(o.X, o.Z, out _)) foot += field.BenchLift(o, out _);
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
                     if (!seen[8] && !oasis && !cenote && !scree && !levelled)
                     {

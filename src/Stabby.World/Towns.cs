@@ -1135,15 +1135,21 @@ namespace Stabby.World
 
         float SeatOnBench(ref ObjectInstance o)
         {
+            o.Y += BenchLift(o, out float high);
+            return high;
+        }
+
+        public float BenchLift(in ObjectInstance o, out float high)
+        {
             var seat = SeatOf(o.Def, o.Variant);
-            float bare = GroundAt(o.X, o.Z), benched = BenchGround(o.X, o.Z), high = benched;
+            float bare = GroundAt(o.X, o.Z), benched = BenchGround(o.X, o.Z);
+            high = benched;
             if (seat != null)
             {
                 SeatRange(GroundAt, seat, o, out bare, out _);
                 SeatRange(BenchGround, seat, o, out benched, out high);
             }
-            o.Y += benched - bare;
-            return high;
+            return benched - bare;
         }
     }
 }
