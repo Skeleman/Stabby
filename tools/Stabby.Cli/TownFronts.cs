@@ -94,18 +94,21 @@ static class TownFronts
         say($"{"",-8}{"houses",7}{"plot",14}{"wall",14}{"eaves",14}{"eaves gap",14}{"wall gap",14}{"setback",14}{"housed",8}{"empty",10}{"twins",10}{"blind",10}");
         for (int k = 0; k < bands; k++)
             say($"{names[k],-8}{rows[k].Plot.Count,7}{Both(rows[k].Plot),14}{Both(rows[k].Wall),14}{Both(rows[k].Eaves),14}{Both(rows[k].Gap),14}{Both(rows[k].Open),14}{Both(rows[k].Back),14}{(street[k] > 0f ? 100f * covered[k] / street[k] : 0f),6:0} %{$"{apart[k]}/{pairs[k]}",10}{$"{twins[k]}/{pairs[k]}",10}{$"{blind[k]}/{seen[k]}",10}");
-        Built(p, plots, field, bands, Band, names, say);
+        var homes = plots.Buildings.ConvertAll(o => Corners(field, o));
+        Built(p, plots, homes, bands, Band, names, say);
+        var yards = built.Where(o => field.IsYardWall(o.Def) && !field.Unpadded(o)).ToList();
+        say($"with {yards.Count} yard wall pieces");
+        Built(p, plots, [.. homes, .. yards.Select(o => Corners(field, o))], bands, Band, names, say);
         Rows(plots, field, bands, Band, names, say);
     }
 
     static readonly string[] Causes = ["corner", "bend", "short end", "slope", "lane or square", "other"];
 
-    static void Built(TownStreetPlan p, TownPlotPlan plots, ObjectField field, int bands, Func<float, float, int> band, string[] names, Action<string> say)
+    static void Built(TownStreetPlan p, TownPlotPlan plots, List<float[]> walls, int bands, Func<float, float, int> band, string[] names, Action<string> say)
     {
         const float StepM = 0.5f, GapM = 3f;
         const int Listed = 8;
         float half = 0.5f * plots.LaneWidthM;
-        var walls = plots.Buildings.ConvertAll(o => Corners(field, o));
         var gaps = Enumerable.Range(0, bands).Select(_ => new List<float>()).ToArray();
         int[] all = new int[bands], hit = new int[bands];
         var lost = new float[bands, Causes.Length];

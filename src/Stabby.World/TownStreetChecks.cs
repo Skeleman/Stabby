@@ -80,16 +80,18 @@ namespace Stabby.World
             const float step = TownPlots.NudgeM;
             var kit = plots.Kit;
             var q = plots.Plots;
-            if (kit.RowMid.Length == 0) return;
+            if (kit.Rows.Length == 0) return;
+            var set = kit.Rows[0];
+            foreach (var narrow in kit.Rows) if (narrow.HomeM < set.HomeM) set = narrow;
             float half = 0.5f * plots.LaneWidthM, deep = 0f;
-            foreach (var row in new[] { kit.RowWest, kit.RowEast }) foreach (var h in row) deep = Math.Max(deep, kit.DepthM(h, 0f));
+            foreach (var row in new[] { set.West, set.East }) foreach (var h in row) deep = Math.Max(deep, kit.DepthM(h, 0f));
             foreach (var b in plots.Blocks)
                 for (int i = b.First; i + 1 < b.First + b.Count; i++)
                 {
                     var u = q[i];
                     var v = q[i + 1];
                     if (u.Edge != v.Edge || u.Side != v.Side || u.Front.RowLo < StreetKit.RowLeast) continue;
-                    float width = StreetKit.RowLeast * kit.RowM + kit.EndsM(u.Front.GapLoM) + step, free = 0f;
+                    float width = StreetKit.RowLeast * set.HomeM + set.EndsM(u.Front.GapLoM) + step, free = 0f;
                     for (float at = u.At + u.Frontage; at + width <= v.At; at += step)
                         if (Takes(at, width)) free = Math.Max(free, at + width - u.At - u.Frontage);
                     if (free > 0f) Add(faults, $"a row in the centre breaks for {Text(v.At - u.At - u.Frontage)} m between plots {i} and {i + 1} at {Text(u.X)}, {Text(u.Z)}, where two more homes fit");

@@ -241,7 +241,7 @@ namespace Stabby.World
                 if (p.Members.Count == 0) continue;
                 Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
                 Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
-                Add(p.Members.Exists(m => field.IsTownWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
+                Add(p.Members.Exists(m => field.IsTownWall(m.Def) && !field.IsYardWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
                 Add("towns asking a wall", p.WallAsked ? 1 : 0);
                 Add("towns missing a wall", p.WallAsked && p.GateM <= 0f ? 1 : 0);
             }
@@ -656,7 +656,7 @@ namespace Stabby.World
                 }
                 foreach (var p in plans)
                     foreach (var m in p.Members)
-                        if (f.Under(m.X, m.Z) && f.PadGap(m.X, m.Z, out _) > 0f) return $"{at} moves the ground under {w.Objects.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+                        if (!field.IsYardWall(m.Def) && f.Under(m.X, m.Z) && f.PadGap(m.X, m.Z, out _) > 0f) return $"{at} moves the ground under {w.Objects.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
             }
             return null;
         }
@@ -664,7 +664,7 @@ namespace Stabby.World
         static string GardenFault(ObjectField field, TownPlan p, int fields)
         {
             int fences = 0;
-            foreach (var m in p.Members) if (field.IsTownWall(m.Def) && (p.GateM <= 0f || p.InsideGap(m.X, m.Z) > TownWallSlackM)) fences++;
+            foreach (var m in p.Members) if (field.IsTownWall(m.Def) && !field.IsYardWall(m.Def) && (p.GateM <= 0f || p.InsideGap(m.X, m.Z) > TownWallSlackM)) fences++;
             if (fences < fields * FieldFences) return $"wants {fields} fenced fields but has {fences} fence pieces";
             foreach (var a in p.Plots)
             {
@@ -781,6 +781,11 @@ namespace Stabby.World
                             var wm = wall ? m : o;
                             var bm = wall ? o : m;
                             WallSpan(wm, out float ax, out float az, out float bx, out float bz);
+                            if (field.IsYardWall(wm.Def) && field.Plotted(bm.Def))
+                            {
+                                if (field.YardBlocked(bm, ax, az, bx, bz, field.TownWallHalf(wm.Def, wm.Size))) { e.Add($"{at}: a yard wall at {wm.X:F0},{wm.Z:F0} bars {defs[bm.Def].Id}"); return; }
+                                continue;
+                            }
                             float need = defs[bm.Def].FootprintRadius() * bm.Size + field.TownWallHalf(wm.Def, wm.Size);
                             if (Math.Sqrt(ObjectField.PointSegment2(bm.X, bm.Z, ax, az, bx, bz)) < need) { e.Add($"{at}: {defs[bm.Def].Id} at {bm.X:F0},{bm.Z:F0} overlaps its wall"); return; }
                             continue;
@@ -1156,6 +1161,7 @@ namespace Stabby.World
             var seat = field.SeatOf(o.Def, o.Variant);
             if (seat == null) return null;
             if (field.IsRingWall(o.Def)) return field.WallLoose(o) is var loose && loose > 0f ? $" floats {loose:F2} m above its lowest ground" : null;
+            if (field.IsYardWall(o.Def)) return field.YardWallFault(o);
             ObjectField.SeatRange(field.BenchGround, seat, o, out float lo, out float hi);
             if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";

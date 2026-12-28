@@ -265,6 +265,11 @@ public class StructureTests
                     Assert.True(field.WallLoose(o) <= 0f, $"town wall at {o.X:F0},{o.Z:F0} has its foot {field.WallLoose(o):F2} m above the ground");
                     continue;
                 }
+                if (field.IsYardWall(o.Def))
+                {
+                    Assert.Null(field.YardWallFault(o));
+                    continue;
+                }
                 ObjectField.SeatRange(field.BenchGround, seat, o, out float lo, out float hi);
                 if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
                 Assert.True(hi - lo <= Structures.SeatM && o.Y <= lo, $"{Objects.Objects[o.Def].Id} at {o.X:F0},{o.Z:F0}: seats {lo:F2}..{hi:F2}, y {o.Y:F2}");

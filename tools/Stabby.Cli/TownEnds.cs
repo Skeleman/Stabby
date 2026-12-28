@@ -83,7 +83,7 @@ static class TownEnds
                 side++;
             }
             foreach (var m in p.Members)
-                if (field.IsTownWall(m.Def) && p.GateM > 0 && Math.Abs(p.InsideGap(m.X, m.Z)) < 1f)
+                if (field.IsRingWall(m.Def) && p.GateM > 0 && Math.Abs(p.InsideGap(m.X, m.Z)) < 1f)
                 {
                     wall++;
                     if (!field.DryAt(m.X, m.Z)) lines.Add($"  wall in water {m.X:F0},{m.Z:F0}");

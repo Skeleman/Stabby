@@ -275,7 +275,7 @@ namespace Stabby.World
             return byChunk;
         }
 
-        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadClearM = 0.2f, PadProbeM = 0.25f;
+        public const float PadMinM = 0.08f, PadCapM = 1.5f, PadBatterM = 1.5f, PadApronM = 0.4f, PadWallM = 0.3f, PadRoadM = 0.3f, PadClearM = 0.2f, PadProbeM = 0.25f, LaneSillM = 0.6f;
         public const float WallRimM = 0.25f;
 
         public bool IsHouse(int def) => lib.Objects[def].Parts.Count > 0 && lib.Objects[def].Parts[0].Shape is ObjectPart.House or ObjectPart.RowHouse;
@@ -296,8 +296,17 @@ namespace Stabby.World
             if (!always && fit.Hi - fit.Lo <= PadMinM) return false;
             if (!RectUnder(o, StandBox(o.Def, o.Variant, o.Size), PadApronM, out plot)) return false;
             PlotRange(plan, plot, o, out fit.Least, out fit.Most);
-            plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, 0.5f * (fit.Lo + fit.Hi)))));
+            plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, LaneLevel(plan, plot, o, 0.5f * (fit.Lo + fit.Hi))))));
             return true;
+        }
+
+        float LaneLevel(PlotHost plan, in FeatureEdit plot, in ObjectInstance o, float level)
+        {
+            if (plan == null) return level;
+            DoorEdge(plot, o, out float x, out float z);
+            if (plan.LaneGap(x, z, out float lx, out float lz) > 0.5f * plan.LaneWidthM + FeatureEdit.PadSteepM + PadWallProbeM + DoorMeetM) return level;
+            float lane = GroundAt(detail, cm, lx, lz);
+            return Math.Max(lane - LaneSillM, Math.Min(lane + LaneSillM, level));
         }
 
         static float[] SeatBox(float[] seat)
@@ -396,7 +405,7 @@ namespace Stabby.World
 
         public bool IsTownMember(int def) => townMember != null && townMember[def];
 
-        public bool IsTownWall(int def) => townWall != null && (Array.IndexOf(townWall, def) >= 0 || Array.IndexOf(townFence, def) >= 0);
+        public bool IsTownWall(int def) => townWall != null && (Array.IndexOf(townWall, def) >= 0 || Array.IndexOf(townFence, def) >= 0 || IsYardWall(def));
 
         public bool IsRingWall(int def) => townWall != null && Array.IndexOf(townWall, def) >= 0;
 
@@ -424,6 +433,7 @@ namespace Stabby.World
             townWall = new int[lib.Towns.Count];
             townFence = new int[lib.Towns.Count];
             townGate = new int[lib.Towns.Count];
+            townYard = new int[lib.Towns.Count];
             townSites = new int[lib.Towns.Count][];
             for (int ti = 0; ti < lib.Towns.Count; ti++)
             {
@@ -439,6 +449,8 @@ namespace Stabby.World
                 if (townWall[ti] >= 0) townMember[townWall[ti]] = true;
                 townGate[ti] = string.IsNullOrEmpty(t.Gate) ? -1 : lib.Objects.FindIndex(o => o.Id == t.Gate);
                 if (townGate[ti] >= 0) townMember[townGate[ti]] = true;
+                townYard[ti] = string.IsNullOrEmpty(t.YardWall) ? -1 : lib.Objects.FindIndex(o => o.Id == t.YardWall);
+                if (townYard[ti] >= 0) townMember[townYard[ti]] = true;
                 string fence = string.IsNullOrEmpty(t.Fence) ? t.BedFence : t.Fence;
                 townFence[ti] = string.IsNullOrEmpty(fence) ? -1 : lib.Objects.FindIndex(o => o.Id == fence);
                 if (townFence[ti] >= 0) townMember[townFence[ti]] = true;
@@ -619,7 +631,9 @@ namespace Stabby.World
                     if (!WallSide(plan, d, k)) return false;
                     first[k + 1] = plan.Members.Count;
                 }
-                foreach (int i in WallsHung(plan, d, first[0]))
+                var loose = WallsHung(plan, d, first[0]);
+                loose.AddRange(WallsSlit(plan.Members.GetRange(first[0], plan.Members.Count - first[0])));
+                foreach (int i in loose)
                 {
                     int k = Array.FindLastIndex(first, from => from <= first[0] + i);
                     tried[(k * all + push[k]) * all + push[(k + 1) % rays]] = -1;
@@ -1086,7 +1100,8 @@ namespace Stabby.World
                 if (Unpadded(o)) continue;
                 ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 o.Id = m.Id != 0 ? m.Id : scatter;
-                if ((seats[d] != null && Plotted(d) || IsTownWall(d) && !IsRingWall(d) || IsGoods(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
+                if (IsYardWall(d)) YardSeat(plots, ref o);
+                else if ((seats[d] != null && Plotted(d) || IsTownWall(d) && !IsRingWall(d) || IsGoods(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
                 else if (!IsRingWall(d) && !OnPlot(o.X, o.Z, out _))
                 {
                     if (Plotted(d)) SeatOn(ref o);
@@ -1096,7 +1111,7 @@ namespace Stabby.World
             }
         }
 
-        public bool Unpadded(in ObjectInstance o) => seats[o.Def] != null && !IsRingWall(o.Def) && !OnPlot(o.X, o.Z, out _) && (Plotted(o.Def) ? !SeatedLevel(o) : CutUnder(o));
+        public bool Unpadded(in ObjectInstance o) => IsYardWall(o.Def) ? YardWallCut(o) : seats[o.Def] != null && !IsRingWall(o.Def) && !OnPlot(o.X, o.Z, out _) && (Plotted(o.Def) ? !SeatedLevel(o) : CutUnder(o));
 
         bool CutUnder(ObjectInstance o) => Buried(o, SeatOnBench(ref o));
 
