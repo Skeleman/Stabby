@@ -1827,6 +1827,7 @@ namespace Stabby.World
                     f => { if (field != null) CheckObjects(w, detail, grid, field, baked != null, f); },
                     f => CheckLandforms(w, detail, edits, f),
                     f => CheckSlabs(detail, edits, f),
+                    f => CheckPockets(w, detail, grid, f),
                     f => CheckCenotes(w, detail, edits, field, f),
                     f => CheckSlotCanyons(w, detail, edits, field, f),
                     f => CheckCliffs(w, detail, edits, field, f),
@@ -1956,6 +1957,67 @@ namespace Stabby.World
                 float mx = 0.5f * (x.Ax + x.Bx) - ez / len * x.W, mz = 0.5f * (x.Az + x.Bz) + ex / len * x.W;
                 if (detail.Sample(mx, mz) > x.MaxY) { e.Add(at + " stops below the rim"); return; }
             }
+        }
+
+        public const int PocketSamples = 400;
+        public const float PocketColumnM = 2f, PocketStepM = 0.5f, PocketHighM = 1f, PocketRoofM = 0.75f, PocketReachM = 12f, PocketBridge = 0.5f;
+
+        public static void CheckPockets(GeneratedWorld w, TerrainDetail detail, EditGrid grid, List<string> e)
+        {
+            var cuts = Array.FindAll(grid.Edits, x => x.WallCut);
+            if (cuts.Length == 0) return;
+            var mass = RockMass.Of(w);
+            var bins = new EditGrid(cuts, w.Config.Size * w.Config.CellMeters);
+            int stride = Math.Max(1, cuts.Length / PocketSamples), n = (cuts.Length + stride - 1) / stride;
+            var found = new string[n];
+            Workers.For(0, n, k => found[k] = Pocket(w, detail, mass, bins, cuts[k * stride]));
+            int shut = 0;
+            string first = null;
+            foreach (var f in found) if (f != null) { shut++; first ??= f; }
+            if (shut > 0) e.Add($"{shut} of {n} sampled cliff cuts close a pocket under rock too weak or thin to bridge it, first at {first}");
+        }
+
+        static string Pocket(GeneratedWorld w, TerrainDetail detail, RockMass mass, EditGrid bins, FeatureEdit cut)
+        {
+            float cm = w.Config.CellMeters;
+            int size = w.Config.Size;
+            var ids = new List<int>();
+            bins.Near(cut.MinX - PocketReachM, cut.MinZ - PocketReachM, cut.MaxX + PocketReachM, cut.MaxZ + PocketReachM, ids);
+            var near = new FeatureEdit[ids.Count];
+            for (int q = 0; q < near.Length; q++) near[q] = bins.Edits[ids[q]];
+            var list = new EditArray { Items = near };
+            bool Rock(float x, float y, float z) => Features.Edit(list, detail.Sample(x, z) - y, x, y, z, true) > 0;
+            bool Roofed(float x, float y, float z)
+            {
+                float top = detail.Sample(x, z);
+                for (float up = y; up < top; up += PocketStepM) if (Rock(x, up, z)) return true;
+                return false;
+            }
+            for (float z = cut.MinZ + 0.5f * PocketColumnM; z < cut.MaxZ; z += PocketColumnM)
+                for (float x = cut.MinX + 0.5f * PocketColumnM; x < cut.MaxX; x += PocketColumnM)
+                {
+                    int cell = Math.Min(size - 1, (int)Math.Round(z / cm)) * size + Math.Min(size - 1, (int)Math.Round(x / cm));
+                    float top = Math.Min(detail.Sample(x, z), cut.MaxY + PocketReachM), roof = 0f, open = 0f, under = 0f;
+                    for (float y = top - 0.5f * PocketStepM; y > cut.MinY; y -= PocketStepM)
+                    {
+                        if (Rock(x, y, z)) { if (open > 0f) { roof = 0f; open = 0f; } roof += PocketStepM; under = y; continue; }
+                        if (roof < PocketRoofM) { roof = 0f; continue; }
+                        open += PocketStepM;
+                        if (open < PocketHighM) continue;
+                        float firm = 0f, deep = PocketReachM;
+                        for (float up = under; up < under + roof && RockMass.Hold(w.Config, mass.Hardness(cell, up)) >= w.Config.StandHold; up += PocketStepM) firm += PocketStepM;
+                        for (int d = 0; d < 8; d++)
+                        {
+                            float dx = d == 0 || d == 1 || d == 7 ? 1f : d == 3 || d == 4 || d == 5 ? -1f : 0f, dz = d >= 1 && d <= 3 ? 1f : d >= 5 ? -1f : 0f, l = (float)Math.Sqrt(dx * dx + dz * dz);
+                            for (float r = PocketColumnM / 2f; r < deep; r += PocketColumnM / 2f)
+                                if (!Roofed(x + r * dx / l, y, z + r * dz / l)) { deep = r; break; }
+                        }
+                        if (firm < PocketBridge * deep) return $"{x:F0},{y:F0},{z:F0}: {roof:F1} m of rock, {firm:F1} m of it firm, over a pocket {deep:F0} m deep";
+                        roof = 0f;
+                        open = 0f;
+                    }
+                }
+            return null;
         }
 
         public static void CheckLandforms(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, List<string> e)

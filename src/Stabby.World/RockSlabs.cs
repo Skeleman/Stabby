@@ -12,6 +12,8 @@ namespace Stabby.World
         const float SlabIntact = -1000f, SlabLimitM = 0.25f, SlabProbeM = 1f, SlabSkinM = 0.25f, SlabSlackM = 0.05f, SlabGapM = 1f;
         internal const float SlabHeapShare = 0.5f, SlabHeapM = 8f;
 
+        public bool WallCut => Shape == Slabs || Shape == Fall;
+
         static int SlabByte(ulong lo, ulong hi, int k) => (int)((k < 8 ? lo >> (8 * k) : hi >> (8 * (k - 8))) & 255);
 
         static void SlabByte(ref ulong lo, ref ulong hi, int k, int v)
