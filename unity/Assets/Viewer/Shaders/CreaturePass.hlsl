@@ -124,7 +124,8 @@ half4 frag(Varyings i) : SV_Target
     float above = max(wp.y - ground, 0);
     float ao = lerp(0.8, 1, smoothstep(0, min(0.6 * size, 0.5), above)) * lerp(1, 0.6, saturate(-n.y));
     Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
-    float sky = CaveSky(wp);
+    float3 room;
+    float sky = CaveSky(wp, room);
     l.color *= sky;
     float3 bounce = _StabbyGround.rgb;
     [branch] if (_StabbyFieldUV.z > 0)
@@ -132,7 +133,7 @@ half4 frag(Varyings i) : SV_Target
         float3 lit = i.ground * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb);
         bounce = lerp(_StabbyGround.rgb, lerp(_StabbyGround.rgb, lit, 0.5), smoothstep(2.5 * size + 2, 0, above));
     }
-    float3 ambient = CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5), sky);
+    float3 ambient = CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5), sky) + room;
     float3 v = normalize(_WorldSpaceCameraPos - wp);
     float wrap = eye ? saturate(dot(n, l.direction)) : saturate((dot(n, l.direction) + 0.35) / 1.35);
     float rim = eye ? 0 : pow(1 - saturate(dot(n, v)), 4) * 0.25 * saturate(dot(-v, l.direction) + 0.3);

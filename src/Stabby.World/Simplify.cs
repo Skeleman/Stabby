@@ -2,18 +2,22 @@ using System;
 
 namespace Stabby.World
 {
-    public interface ISimplifyMesh
+    public interface IFaceMesh
     {
-        int VertexCount { get; }
         int CornerCount { get; }
         float X(int v);
         float Y(int v);
         float Z(int v);
+        int Corner(int k);
+        void SetCorner(int k, int v);
+    }
+
+    public interface ISimplifyMesh : IFaceMesh
+    {
+        int VertexCount { get; }
         float NX(int v);
         float NY(int v);
         float NZ(int v);
-        int Corner(int k);
-        void SetCorner(int k, int v);
         void Truncate(int corners);
         void Begin(int ints, int floats);
         int GetInt(int k);
@@ -26,8 +30,47 @@ namespace Stabby.World
     {
         public const float FaceToleranceM = 0.2f;
         public const float GroundNy = 0.6f;
+        const float SliverShare = 0.03f, SliverGain = 2f;
         const int Passes = 10, Link = 32;
         const float FlipDot = 0.3f, FaceDot = 0.9f, BendDot = 0.97f, BladeDot = 0.5f;
+
+        public static void Slivers<T>(ref T m) where T : struct, IFaceMesh
+        {
+            for (int k = 0; k + 5 < m.CornerCount; k += 3)
+            {
+                int a = m.Corner(k), p = m.Corner(k + 1), q = m.Corner(k + 2), u = m.Corner(k + 3), v = m.Corner(k + 4), w = m.Corner(k + 5);
+                bool low = u == q && v == p;
+                if (!low && !(u == p && w == q)) continue;
+                int c = low ? w : v;
+                float one = Share(m, a, p, q, out float ax, out float ay, out float az), two = Share(m, q, p, c, out float bx, out float by, out float bz);
+                float now = Math.Min(one, two);
+                if (now < SliverShare)
+                {
+                    float then = Math.Min(Share(m, a, p, c, out float cx, out float cy, out float cz), Share(m, a, c, q, out float dx, out float dy, out float dz));
+                    if (one < two) { ax = bx; ay = by; az = bz; }
+                    if (then > SliverGain * now && ax * cx + ay * cy + az * cz > 0 && ax * dx + ay * dy + az * dz > 0)
+                    {
+                        m.SetCorner(k + 1, low ? p : c);
+                        m.SetCorner(k + 2, low ? c : q);
+                        m.SetCorner(k + 3, a);
+                        m.SetCorner(k + 4, low ? c : p);
+                        m.SetCorner(k + 5, low ? q : c);
+                    }
+                }
+                k += 3;
+            }
+        }
+
+        static float Share<T>(in T m, int a, int b, int c, out float nx, out float ny, out float nz) where T : struct, IFaceMesh
+        {
+            float x = m.X(a), y = m.Y(a), z = m.Z(a);
+            float ux = m.X(b) - x, uy = m.Y(b) - y, uz = m.Z(b) - z, wx = m.X(c) - x, wy = m.Y(c) - y, wz = m.Z(c) - z, ex = wx - ux, ey = wy - uy, ez = wz - uz;
+            nx = uy * wz - uz * wy;
+            ny = uz * wx - ux * wz;
+            nz = ux * wy - uy * wx;
+            float longest = Math.Max(ux * ux + uy * uy + uz * uz, Math.Max(wx * wx + wy * wy + wz * wz, ex * ex + ey * ey + ez * ez));
+            return longest > 0 ? (float)Math.Sqrt(nx * nx + ny * ny + nz * nz) / longest : 0;
+        }
 
         public static void Faces<T>(ref T m, float tolerance, float x0, float z0, float x1, float z1) where T : struct, ISimplifyMesh
         {
@@ -42,6 +85,7 @@ namespace Stabby.World
                 m.SetInt(stamp + v, -1);
                 for (int q = 0; q < 11; q++) m.SetFloat(11 * v + q, 0);
             }
+            Slivers(ref m);
             float ox = 0, oy = 0, oz = 0;
             if (nv > 0) { ox = m.X(0); oy = m.Y(0); oz = m.Z(0); }
             for (int t = 0; t < nt; t++) AddPlane(ref m, t, locked, ox, oy, oz);
