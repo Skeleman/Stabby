@@ -1544,6 +1544,8 @@ namespace Stabby.World
         public readonly ObjectColumn[] Columns, Contacts, Grounds, Lush;
         public readonly SolidBox[] Boxes;
         public readonly StructureLight[] Lights;
+        public readonly RoomLight[] Rooms;
+        public readonly RoomOpening[] Openings;
         public readonly RoofTemplate Roof;
 
         public PartShape(int shape, ulong key)
@@ -1562,6 +1564,8 @@ namespace Stabby.World
             if (l.Boxes.Count > 0) Boxes = l.Boxes.ToArray();
             if (l.Lights.Count > 0) Lights = l.Lights.ToArray();
             Roof = l.Roof;
+            var t = Structures.Template(shape, key);
+            if (t != null) Daylight.Of(t, out Rooms, out Openings);
         }
 
         internal PartShape(GroundBake.In i)
@@ -1571,6 +1575,8 @@ namespace Stabby.World
             Columns = i.Raw<ObjectColumn>(); Contacts = i.Raw<ObjectColumn>(); Grounds = i.Raw<ObjectColumn>(); Lush = i.Raw<ObjectColumn>();
             Boxes = i.Raw<SolidBox>();
             Lights = i.Raw<StructureLight>();
+            Rooms = i.Raw<RoomLight>();
+            Openings = i.Raw<RoomOpening>();
             if (i.Bool()) Roof = new RoofTemplate { OffsetX = i.Float(), OffsetZ = i.Float(), Hx = i.Float(), Hz = i.Float(), Y = i.Float(), Round = i.Bool(), Valid = true };
         }
 
@@ -1581,6 +1587,8 @@ namespace Stabby.World
             o.Raw(Columns); o.Raw(Contacts); o.Raw(Grounds); o.Raw(Lush);
             o.Raw(Boxes);
             o.Raw(Lights);
+            o.Raw(Rooms);
+            o.Raw(Openings);
             o.Bool(Roof.Valid);
             if (Roof.Valid) { o.Float(Roof.OffsetX); o.Float(Roof.OffsetZ); o.Float(Roof.Hx); o.Float(Roof.Hz); o.Float(Roof.Y); o.Bool(Roof.Round); }
         }
@@ -1592,6 +1600,8 @@ namespace Stabby.World
         public ObjectColumn[][][][] Columns, Contacts, Lush, Grounds;
         public SolidBox[][][][] Boxes;
         public StructureLight[][][][] Lights;
+        public RoomLight[][][][] Rooms;
+        public RoomOpening[][][][] Openings;
         public RoofTemplate[][][] Roofs;
 
         public static PartShapes Of(ObjectLibrary lib) => Of(lib, (part, key) => new PartShape(part.Shape, key));
@@ -1599,7 +1609,7 @@ namespace Stabby.World
         public static PartShapes Of(ObjectLibrary lib, Func<ObjectPart, ulong, PartShape> of)
         {
             int n = lib.Objects.Count;
-            var s = new PartShapes { Heights = new float[n][][], Seats = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Boxes = new SolidBox[n][][][], Lights = new StructureLight[n][][][], Roofs = new RoofTemplate[n][][] };
+            var s = new PartShapes { Heights = new float[n][][], Seats = new float[n][][], Columns = new ObjectColumn[n][][][], Contacts = new ObjectColumn[n][][][], Lush = new ObjectColumn[n][][][], Grounds = new ObjectColumn[n][][][], Boxes = new SolidBox[n][][][], Lights = new StructureLight[n][][][], Rooms = new RoomLight[n][][][], Openings = new RoomOpening[n][][][], Roofs = new RoofTemplate[n][][] };
             for (int d = 0; d < n; d++)
             {
                 var def = lib.Objects[d];
@@ -1611,6 +1621,8 @@ namespace Stabby.World
                 s.Grounds[d] = new ObjectColumn[def.Parts.Count][][];
                 s.Boxes[d] = new SolidBox[def.Parts.Count][][];
                 s.Lights[d] = new StructureLight[def.Parts.Count][][];
+                s.Rooms[d] = new RoomLight[def.Parts.Count][][];
+                s.Openings[d] = new RoomOpening[def.Parts.Count][][];
                 s.Roofs[d] = new RoofTemplate[def.Parts.Count][];
                 for (int p = 0; p < def.Parts.Count; p++)
                 {
@@ -1626,6 +1638,8 @@ namespace Stabby.World
                         Keep(ref s.Lush[d][p], shape.Lush);
                         Keep(ref s.Boxes[d][p], shape.Boxes);
                         Keep(ref s.Lights[d][p], shape.Lights);
+                        Keep(ref s.Rooms[d][p], shape.Rooms);
+                        Keep(ref s.Openings[d][p], shape.Openings);
                         if (ObjectPart.IsStructure(def.Parts[p].Shape)) (s.Roofs[d][p] ??= new RoofTemplate[def.Variants])[v] = shape.Roof;
 
                         void Keep<T>(ref T[][] all, T[] one)

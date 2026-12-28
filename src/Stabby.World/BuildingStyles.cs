@@ -470,7 +470,7 @@ namespace Stabby.World
             if (adobe)
             {
                 var ar = Rng.Stream(key, "adobe-house");
-                AdobeWall(l, key, ref rng, ref ar, front, 2 * hx, kf, wt, head, plan == 3 && sc > 0);
+                AdobeWall(l, key, ref rng, ref ar, front, 2 * hx, kf, wt, head, plan == 3 && sc > 0, true);
                 AdobeWall(l, key, ref rng, ref ar, back, 2 * hx, kb, wt, head);
                 AdobeWall(l, key, ref rng, ref ar, east, 2 * hz, ke, wt, head);
                 AdobeWall(l, key, ref rng, ref ar, west, 2 * hz, kw, wt, head);

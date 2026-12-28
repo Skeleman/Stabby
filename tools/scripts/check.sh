@@ -246,7 +246,7 @@ nc=$(git diff "$base" -- '*.cs' '*.shader' '*.hlsl' '*.compute' | grep -c -E "^\
 say "new comment lines: $nc (reason lines only, rule 7)"
 say "total: $((SECONDS - t0)) s"
 [ $merge = 1 ] && [ $((SECONDS - t0)) -gt 720 ] && say "SLOW merge check: $((SECONDS - t0)) s, budget 720 s"
-if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ]; then
+if [ $fail = 0 ] && [ $alltests = 1 ] && [ $nounity = 0 ] && { [ $gen = 0 ] || [ "$mode" != scoped ]; }; then
   dirty=$(git status --porcelain --untracked-files=no | cut -c4- | grep -v -E '^unity/(Assets/Scenes/|ProjectSettings/|Assets/[^/]+\.asset$)')
   if [ -z "$dirty" ]; then
     mkdir -p "$passes"; find "$passes" -type f -mtime +7 -delete 2> /dev/null

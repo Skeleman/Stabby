@@ -74,6 +74,11 @@ public class ObjectTests
         Assert.Equal(Objects.Objects.SelectMany(o => Enumerable.Range(0, Math.Max(1, o.Variants)).Select(v => Shelter.Template(o, v))), Shelter.Templates(Objects.Objects, shapes.Roofs, out int[] starts));
         Assert.Equal(starts[house + 1] - starts[house], Objects.Objects[house].Variants);
         Assert.Contains(shapes.Roofs[house], r => r != null && r[0].Valid);
+        var rooms = Daylight.Templates(Objects.Objects, shapes, out int[] roomStarts, out var openings);
+        Assert.Equal(starts[^1], roomStarts.Length - 1);
+        Assert.Equal(rooms.Length, roomStarts[^1]);
+        Assert.True(roomStarts[starts[house] + 1] > roomStarts[starts[house]]);
+        Assert.All(rooms, r => Assert.InRange(r.First + r.Count, 0, openings.Length));
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "fire", Importance = 1 });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
@@ -1154,7 +1159,7 @@ public class ObjectTests
             long rebuilt = Fallbacks.Measure(() => held = MeshBake.Held(bake, parts, int.MaxValue))[Fallbacks.MeshRebuilt];
             return (held, rebuilt);
         }
-        var few = new ObjectLibrary { Objects = Objects.Objects.Where(o => o.Id is "small-rock" or "fallen-slab" or "wildflowers-yellow" or "market-stall" or "crate" or "great-mushroom").ToList() };
+        var few = new ObjectLibrary { Objects = Objects.Objects.Where(o => o.Id is "small-rock" or "fallen-slab" or "wildflowers-yellow" or "market-stall" or "crate" or "great-mushroom" or "hermit-hut").ToList() };
         void SameShapes(MeshBake? file, long missing)
         {
             var got = new PartShapes();
@@ -1162,6 +1167,7 @@ public class ObjectTests
             Assert.All(typeof(PartShapes).GetFields(), f => Assert.Equal(f.GetValue(PartShapes.Of(few)), f.GetValue(got)));
         }
         var parts = MeshBake.Parts(few);
+        int shaped = few.Objects.Sum(o => o.Parts.Count * o.Variants);
         var (built, rebuilt) = Held(null, parts);
         Assert.Equal(parts.Count, rebuilt);
         Assert.Equal([0, 1, 2], built.Select(p => p.Lods[0].Uvs).Distinct().Order());
@@ -1182,7 +1188,7 @@ public class ObjectTests
         Assert.All(typeof(PartShape).GetFields().Where(f => f.FieldType.IsArray), f => Assert.Contains(parts, p => f.GetValue(new PartShape(p.part.Shape, p.key)) is Array { Length: > 0 }));
         Assert.Contains(parts, p => new PartShape(p.part.Shape, p.key).Roof.Valid);
         SameShapes(bake, 0);
-        SameShapes(null, parts.Count);
+        SameShapes(null, shaped);
 
         using var less = MeshBake.Open(new MemoryStream(Stored(built.Skip(1), null)), 7)!;
         var (mended, one) = Held(less, parts);
@@ -1200,7 +1206,7 @@ public class ObjectTests
         var last = Held(cut, parts).held[^1];
         Assert.False(MeshBake.Read(cut, last, MeshBake.Lods - 1, new byte[last.Lods[^1].VertexBytes], new byte[last.Lods[^1].IndexBytes]));
         torn.SetLength(BakeFile.Head);
-        SameShapes(cut, parts.Count);
+        SameShapes(cut, shaped);
     }
 
     [Fact]

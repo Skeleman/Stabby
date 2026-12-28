@@ -378,6 +378,7 @@ namespace Stabby.World
                         var a = faces[f];
                         float n = Math.Max(1e-12f, (float)Math.Sqrt(a.Nx * a.Nx + a.Ny * a.Ny + a.Nz * a.Nz)), s = Math.Max(1e-12f, a.Area);
                         a.Nx /= n; a.Ny /= n; a.Nz /= n; a.X /= s; a.Y /= s; a.Z /= s;
+                        faces[f] = a;
                         if (at >= bare)
                         {
                             var p = l.Pieces[at];
@@ -391,6 +392,7 @@ namespace Stabby.World
                         fates[f] = fate;
                     }
                     if (fate != (room ? ToLining : ToShell)) continue;
+                    bool pane = !room && l.Pieces[at].M == Glass && Inward(faces[f], t);
                     for (int c = 0; c < 3; c++)
                     {
                         int v = m.Indices[j + c];
@@ -400,13 +402,27 @@ namespace Stabby.World
                             for (int q = 0; q < 3; q++) { pos.Add(m.Positions[3 * v + q]); nor.Add(m.Normals[3 * v + q]); }
                             for (int q = 0; q < 3; q++) tones.Add(m.Tones[4 * v + q]);
                             float w = m.Tones[4 * v + 3];
-                            tones.Add(!room ? w : w > 0 ? w + IndoorTone : w - IndoorTone);
+                            tones.Add(!room && !pane ? w : w > 0 ? w + IndoorTone : w - IndoorTone);
                         }
                         idx.Add(keep[v]);
                     }
                 }
             }
             return new ObjectMesh { Positions = pos.ToArray(), Normals = nor.ToArray(), Indices = idx.ToArray(), Tones = tones.ToArray() };
+        }
+
+        static bool Inward(in LiningFace a, InteriorTemplate t)
+        {
+            ToRoom(t.C, t.S, a.X, a.Z, out float x, out float z);
+            ToRoom(t.C, t.S, a.Nx, a.Nz, out float nx, out float nz);
+            foreach (var m in t.Rooms)
+            {
+                if (a.Y < m.Y0 || a.Y > m.Y1) continue;
+                float out0 = Math.Max(Math.Max(m.X0 - x, x - m.X1), Math.Max(m.Z0 - z, z - m.Z1));
+                float px = Math.Min(Math.Max(x, m.X0), m.X1) - x, pz = Math.Min(Math.Max(z, m.Z0), m.Z1) - z;
+                if (out0 < PlanReach * t.Unit && px * nx + pz * nz > 0.7f * (float)Math.Sqrt(px * px + pz * pz) && px * px + pz * pz > 0) return true;
+            }
+            return false;
         }
 
         static int InPlan(float[] tris, int k, InteriorTemplate t)
@@ -464,7 +480,7 @@ namespace Stabby.World
                     var w = walls[s];
                     ToRoom(w.W.C, w.W.S, a.X - w.W.X, a.Z - w.W.Z, out float wx, out float wz);
                     if (wz < -LiningThick * u) continue;
-                    foreach (var h in w.Holes) if (wx > h.X0 * u && wx < h.X1 * u && a.Y - w.W.Y > h.Y0 * u && a.Y - w.W.Y < h.Y1 * u) return ToShell;
+                    foreach (var h in w.Holes) if (wx > h.X0 * u && wx < h.X1 * u && a.Y - w.W.Y > h.Y0 * u && a.Y - w.W.Y < h.Y1 * u) return h.Blind ? ToNone : ToShell;
                 }
                 return ToNone;
             }

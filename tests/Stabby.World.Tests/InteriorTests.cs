@@ -57,6 +57,8 @@ public class InteriorTests
                     if (f != null) faults.Add($"{d.Id}/{v}: {f}");
                     if (!byShape.TryGetValue(d.Parts[p].Shape, out var list)) byShape[d.Parts[p].Shape] = list = new List<InteriorTemplate>();
                     list.Add(t);
+                    string? dim = DaylightFault(t);
+                    if (dim != null) faults.Add($"{d.Id}/{v}: {dim}");
                 }
         Assert.True(faults.Count == 0, string.Join("\n", faults.Take(30)) + $"\n{faults.Count} faults");
         var e = new List<string>();
@@ -95,6 +97,34 @@ public class InteriorTests
         Console.WriteLine($"{all.Length} templates, {all.Sum(t => t.Bytes)} bytes");
     }
 
+    static string? DaylightFault(InteriorTemplate t)
+    {
+        Daylight.Of(t, out var rooms, out var openings);
+        if (rooms.Length != t.Rooms.Length) return "a room has no daylight record";
+        foreach (var part in rooms)
+        {
+            var r = Daylight.Place(part, new ObjectInstance { X = 40, Y = 5, Z = 70, Qy = 0.6f, Qw = 0.8f, Size = 3 });
+            float corner = float.MaxValue, near = 0;
+            for (int k = 0; k < 4; k++) corner = Math.Min(corner, At(r, (k & 1) == 0 ? -r.Hx : r.Hx, -r.Hy, (k & 2) == 0 ? -r.Hz : r.Hz));
+            for (int q = r.First; q < r.First + r.Count; q++)
+            {
+                var o = openings[q];
+                if (Math.Abs(o.X * o.Nx + o.Z * o.Nz) > 1.5f * Math.Max(r.Hx, r.Hz)) return "an opening lies off its room";
+                near = Math.Max(near, At(r, Math.Clamp(o.X, -r.Hx, r.Hx), Math.Clamp(o.Y, -r.Hy, r.Hy), Math.Clamp(o.Z, -r.Hz, r.Hz)));
+            }
+            if (r.Count > 0 && near <= corner) return $"a room is no brighter at its openings ({near:F2}) than in its corners ({corner:F2})";
+            if (r.Count == 0 && near + r.Level > 0) return "a closed room holds daylight";
+        }
+        return rooms.Any(r => r.Level > 0) ? null : "no room gets daylight";
+
+        float At(in RoomLight r, float x, float y, float z)
+        {
+            float day = Daylight.Base(r);
+            for (int q = r.First; q < r.First + r.Count; q++) day += Daylight.From(openings[q], x, y, z);
+            return day;
+        }
+    }
+
     [Theory]
     [InlineData(ObjectPart.Inn, "inn")]
     [InlineData(ObjectPart.Hermitage, "hermitage")]
@@ -120,6 +150,9 @@ public class InteriorTests
         Assert.Equal(WorldChecks.Triangles(Structures.Build(shape, key, 0, 0, Structures.LiningShell, false)), outside);
         Assert.Null(WorldChecks.ShellFault(new Structures.SurfaceGrid(whole), l, true));
         Assert.Null(WorldChecks.LiningFault(outside, inside, l, t));
+        var panes = Structures.Build(shape, key, 0, 0, Structures.LiningShell).Tones.Chunk(4).Where(q => q[0] >= 30).ToLookup(q => Math.Abs(q[3]) >= Structures.IndoorTone);
+        Assert.NotEmpty(panes[true]);
+        Assert.NotEmpty(panes[false]);
         float mid = 0.5f * (l.Rooms[0].Y0 + l.Rooms[0].Y1);
         Assert.Contains("through its floor", WorldChecks.ShellFault(new Structures.SurfaceGrid(Kept(whole, y => y > mid)), l, true));
         Assert.Contains("through its roof", WorldChecks.ShellFault(new Structures.SurfaceGrid(Kept(whole, y => y < mid)), l, true));
