@@ -374,7 +374,9 @@ namespace Stabby.World
                 for (int k = i; k > 0 && tops[k] < tops[k - 1]; k--) (tops[k - 1], tops[k]) = (tops[k], tops[k - 1]);
             }
             if (open > OpenRays) return false;
-            roof = tops[open + (Walls.Rays - open) / 8];
+            var over = new Ceiling { X = x, Z = z, Head = walls.Head, Best = tops[open + (Walls.Rays - open) / 8] };
+            Obstacles.Near(o, x, z, ObjectRadius, ref over, default);
+            roof = over.Best;
             return true;
         }
 
@@ -395,6 +397,16 @@ namespace Stabby.World
             public void Visit(in ObjectColumn c, Span<float> _)
             {
                 if (c.Top < Best && c.Top >= Top - Walk.StepUp && c.Touches(X, Z, ObjectRadius)) Best = c.Top;
+            }
+        }
+
+        struct Ceiling : IColumnVisitor
+        {
+            public float X, Z, Head, Best;
+
+            public void Visit(in ObjectColumn c, Span<float> _)
+            {
+                if (c.Bottom >= Head && c.Bottom < Best && c.Touches(X, Z, ObjectRadius)) Best = c.Bottom;
             }
         }
 

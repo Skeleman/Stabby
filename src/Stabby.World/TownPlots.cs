@@ -70,7 +70,6 @@ namespace Stabby.World
     {
         public const float FrontHiM = 12f, DepthHiM = 25f;
         public const float StepM = 1f, NudgeM = 0.5f, ProbeM = 2f, GraceM = 6f, CornerM = 10f, CornerSlideM = 3f, ClaimStepM = 2f, StreetClearM = 0.5f, FrontGapM = 2f, RowBendM = 0.6f, ColumnM = 6f, OverlapSlackM = 0.25f, RowSlackM = 0.05f, BackStreetM = 14f, SideStreetM = 4f, FarTwinM = 24f, RoomShare = 0.85f;
-        public const float LandmarkDepthM = 12.5f;
         public const int MaxPlots = 2047, ClaimTries = 256, ClaimSkip = 4, DepthRows = 5;
         const int Twin = 1000000, Blank = 100000, Waste = 10000, FarTwin = 2000, BlankBack = 300, Used = 40000, UnlikeLooks = 3;
 
@@ -209,7 +208,7 @@ namespace Stabby.World
             StreetHouse only = null;
             foreach (var h in kit.Houses)
             {
-                if (!Fits(kit, q, h)) continue;
+                if (h != q.House && !Fits(kit, q, h)) continue;
                 if (only != null) return null;
                 only = h;
             }
@@ -228,7 +227,7 @@ namespace Stabby.World
             for (int k = 0; k < plan.Plots.Length; k++)
             {
                 var m = plan.Plots[k];
-                float dx = m.X - q.X, dz = m.Z - q.Z, d2 = dx * dx + dz * dz, near = 0.5f * (m.Frontage + q.Frontage) + ProbeM;
+                float dx = m.X - q.X, dz = m.Z - q.Z, hx = dx + m.Nx * m.Off - q.Nx * q.Off, hz = dz + m.Nz * m.Off - q.Nz * q.Off, d2 = Math.Min(dx * dx + dz * dz, hx * hx + hz * hz), near = 0.5f * (m.Frontage + q.Frontage) + ProbeM;
                 if (k == i || m.Reason != TownPlot.Built && m.Reason != TownPlot.Spare || d2 >= Math.Max(near * near, FarTwinM * FarTwinM)) continue;
                 int at = Array.IndexOf(kit.Houses, m.House);
                 if (at >= 0 && (k >= block.First && k < block.First + block.Count && d2 < near * near || OnlyFit(kit, m) == m.House)) free[at] = false;
