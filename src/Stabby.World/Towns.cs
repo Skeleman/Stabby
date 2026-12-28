@@ -21,6 +21,7 @@ namespace Stabby.World
         public int People = -1, Rank;
         public float[] Mix = Array.Empty<float>();
         public float X, Z, Ux, Uz, Radius, WallM, GateM;
+        public bool WallAsked;
         public float[] Lanes = Array.Empty<float>(), Arrivals = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public int[] MemberDistricts = Array.Empty<int>(), MemberPlots = Array.Empty<int>(), PlotDistricts = Array.Empty<int>(), PlotOrdinals = Array.Empty<int>(), QuarterRoles = Array.Empty<int>();
@@ -674,7 +675,7 @@ namespace Stabby.World
                 byte ask = s > most ? WallStands : asks[s];
                 if (ask == WallSteep) ask = WalksIn(plan, ax + dx * h * s, az + dz * h * s, dx, dz) ? WallStands : WallCliff;
                 if (s <= most && ask == WallStands) { if (from < 0) from = s; continue; }
-                if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, len, h * from, h * (s - 1), before, ask)) return false;
+                if (from >= 0 && !WallRun(plan, d, side, ax, az, dx, dz, len, h * from, h * (s - 1), before, ask)) return false;
                 from = -1;
                 before = ask;
             }
@@ -696,7 +697,7 @@ namespace Stabby.World
             return false;
         }
 
-        bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float side, float lo, float hi, byte before, byte after)
+        bool WallRun(TownPlan plan, int d, int k, float ax, float az, float dx, float dz, float side, float lo, float hi, byte before, byte after)
         {
             bool gateLo = before == WallGate, gateHi = after == WallGate;
             var pl = lib.Objects[d].Placement;
@@ -721,9 +722,25 @@ namespace Stabby.World
             }
             if (wadeLo + wadeHi > 0f && WallPieces(plan, d, ax, az, dx, dz, lo - wadeLo, hi + wadeHi)) return true;
             if (WallPieces(plan, d, ax, az, dx, dz, lo, hi)) return true;
+            if ((gateLo && back < 0f || gateHi && back > 0f) && WallRoundCorner(plan, d, k, ax, az, dx, dz, gateLo ? lo - back : hi - back, least, gateLo)) return true;
             if (before == WallWater) lo += WallShyM;
             if (after == WallWater) hi -= WallShyM;
             return (before == WallWater || after == WallWater) && hi - lo >= least && WallPieces(plan, d, ax, az, dx, dz, lo, hi);
+        }
+
+        bool WallRoundCorner(TownPlan plan, int d, int k, float ax, float az, float dx, float dz, float gate, float least, bool ahead)
+        {
+            int corner = ahead ? k + 1 : k, next = (ahead ? k + 2 : k + TownPlan.Rays - 1) % TownPlan.Rays;
+            plan.Ray(corner % TownPlan.Rays, plan.WallAt(corner), out float cx, out float cz);
+            plan.Ray(next, plan.WallAt(next), out float nx, out float nz);
+            nx -= cx; nz -= cz;
+            float px = ax + dx * gate, pz = az + dz * gate, sx = cx - px, sz = cz - pz, len = (float)Math.Sqrt(nx * nx + nz * nz), apart = least * least - sx * sx - sz * sz;
+            if (len < 1e-3f || apart <= 0f) return false;
+            nx /= len; nz /= len;
+            float along = sx * nx + sz * nz, t = (float)Math.Sqrt(along * along + apart) - along;
+            if (t > len) return false;
+            float qx = cx + nx * t, qz = cz + nz * t, ux = (qx - px) / least, uz = (qz - pz) / least;
+            return ahead ? WallPieces(plan, d, px, pz, ux, uz, 0f, least) : WallPieces(plan, d, qx, qz, -ux, -uz, 0f, least);
         }
 
         float WallTurnM(int d) => 0.8f * TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM);

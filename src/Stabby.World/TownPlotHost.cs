@@ -581,7 +581,8 @@ namespace Stabby.World
         {
             int d = townWall[plan.Town];
             plan.GateM = 0f;
-            if (d >= 0 && t.GateM > 0f && (t.Tier >= TownWallTier || TownPlan.Defended(plan.Resource) || hub > 0))
+            plan.WallAsked = d >= 0 && t.GateM > 0f && (t.Tier >= TownWallTier || TownPlan.Defended(plan.Resource) || hub > 0);
+            if (plan.WallAsked)
             {
                 float size = lib.Objects[d].Placement.SizeMaxM, off = t.WallGapM + TownWallHalf(d, size);
                 var edge = (float[])plan.Edge.Clone();

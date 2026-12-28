@@ -567,6 +567,7 @@ public class TownTests
         Assert.True(tier < 3 || ramp >= 0 && stair >= 0, $"{size}; ramp {ramp}, stair {stair}");
         int beyond = built.Members.Count(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) >= built.Radius), bare = town.Plots.Count(u => u.Pad >= 0 && built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) > 0f);
         Assert.True(beyond == 0 && bare == 0, $"the town plan leaves {beyond} buildings outside its {built.Radius:0} m and {bare} without their pad");
+        if (tier == 0 && water == TownWater.Corner) CityWallStandsWithAGateByItsCorner(box, field, p, town);
         if (tier == 2 && cliffM == 0f) WallHoldsAndItsGatesOpen(box, field, built, water == TownWater.Sea);
     }
 
@@ -609,6 +610,19 @@ public class TownTests
             p.Members.Clear();
             p.Members.AddRange(laid);
         }
+    }
+
+    static void CityWallStandsWithAGateByItsCorner(Sandbox box, ObjectField field, TownStreetPlan p, TownPlotPlan town)
+    {
+        const float asideM = 6f;
+        var plan = ObjectField.StreetTown(p, box.Detail, box.W.Objects, Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier), 0);
+        field.Settle(p, plan, town);
+        float reach = plan.Edge.Max(), turn = MathF.Atan2(plan.Arrivals[1] - plan.Z, plan.Arrivals[0] - plan.X) - asideM / reach;
+        (plan.Ux, plan.Uz) = (MathF.Cos(turn), MathF.Sin(turn));
+        Array.Fill(plan.Edge, reach);
+        field.Finish(plan, 0, []);
+        Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
+        Assert.DoesNotContain(plan.Members, m => field.IsTownWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
     }
 
     static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)

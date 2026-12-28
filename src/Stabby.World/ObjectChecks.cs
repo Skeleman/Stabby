@@ -241,6 +241,8 @@ namespace Stabby.World
                 Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
                 Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
                 Add(p.Members.Exists(m => field.IsTownWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
+                Add("towns asking a wall", p.WallAsked ? 1 : 0);
+                Add("towns missing a wall", p.WallAsked && p.GateM <= 0f ? 1 : 0);
             }
         }
 

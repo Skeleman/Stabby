@@ -203,7 +203,11 @@ namespace Stabby.World
         {
             var got = new WallSurvey { Lowest = float.MaxValue };
             int d = townWall[plan.Town];
-            if (plan.GateM <= 0f || d < 0) return got;
+            if (plan.GateM <= 0f || d < 0)
+            {
+                if (plan.WallAsked) got.Fault = "asks for a wall and has none";
+                return got;
+            }
             var walls = plan.Members.FindAll(m => m.Def == d);
             var shapes = PartShapes.Of(lib);
             var list = new List<ObjectColumn>();
