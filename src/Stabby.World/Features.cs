@@ -872,6 +872,8 @@ namespace Stabby.World
             return (float)Math.Sqrt(a * a + b * b);
         }
 
+        public float PadClimb => Math.Abs(By - Ay) / Math.Max(1e-3f, (float)Math.Sqrt((Bx - Ax) * (Bx - Ax) + (Bz - Az) * (Bz - Az)));
+
         float PadRise(float p) => H * p / T * (Kind == Carve ? p / T : 1f);
 
         public float Lay(float x, float z, float h)

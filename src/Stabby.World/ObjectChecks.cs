@@ -524,6 +524,8 @@ namespace Stabby.World
         static string BenchFault(EditGrid grid, ObjectField field, RoadSegment[] segs, out int hill, out int level)
         {
             hill = level = 0;
+            foreach (var e in grid.Edits)
+                if (e.PadRoad && e.PadClimb > ObjectField.BedClimbMost) return $"road bed at {e.Ax:F0},{e.Az:F0} climbs {100 * e.PadClimb:F0} % in one ramp";
             var tilts = RoadTilts(grid, field);
             for (int k = 0; k < segs.Length; k++)
             {

@@ -5,10 +5,10 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f;
+        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f, BedClimbMost = 1f;
         public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f, LaneBenchEdgeM = 0.3f;
-        const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchJoinM = 12f;
+        const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchLeastGrade = 0.05f, BenchOver = 0.02f, PitchAlong = 0.7f, BenchJoinM = 12f;
         internal const int RoadBenchSmooth = 3;
         const int RoadBenchPasses = 8, TrailBenchPasses = 2, BenchRounds = 12, BenchSweeps = 64;
 
@@ -31,7 +31,7 @@ namespace Stabby.World
 
         sealed class BenchNode
         {
-            public float X, Z, Raw, Most = float.MaxValue, Least = float.MinValue, H, Ax, Az, Pitch, L, W;
+            public float X, Z, Raw, Most = float.MaxValue, Least = float.MinValue, H, Ax, Az, Pitch, PitchMost, L, W;
             public bool Pinned, Fixed, Kept, Landing;
             public readonly List<(int piece, bool far)> Arms = new List<(int, bool)>();
             public BenchPad Pad;
@@ -108,6 +108,7 @@ namespace Stabby.World
                     if (!p.Want) continue;
                     string why = p.Pad.Why;
                     BenchNode a = nodes[p.A], b = nodes[p.B];
+                    if (why == null && p.Pad.Plot.PadClimb > BedClimbMost) why = "too steep";
                     if (why == null && (AtDoor(p.Pad, a, b, ref dropped) || a.Landing && AtDoor(a.Pad, a, a, ref dropped) || b.Landing && AtDoor(b.Pad, b, b, ref dropped))) why = "blocks a door";
                     if (why == null) continue;
                     gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = why });
@@ -468,7 +469,12 @@ namespace Stabby.World
                 foreach (var a in q.Arms) passes[v] = Math.Max(passes[v], IsTrail(segs[pieces[a.piece].Seg]) ? TrailBenchPasses : RoadBenchPasses);
             }
             Corners(pieces, nodes);
-            foreach (var p in pieces) p.Rise = Math.Max((IsTrail(segs[p.Seg]) ? TrailGrade : RoadGrade) * Math.Max(0f, p.Len - Math.Max(0f, p.BackA) - Math.Max(0f, p.BackB)), 0f);
+            foreach (var v in nodes) if (v.Landing) v.PitchMost = PitchMost(segs, pieces, v);
+            foreach (var p in pieces)
+            {
+                float grade = IsTrail(segs[p.Seg]) ? TrailGrade : RoadGrade, a = Math.Max(0f, p.BackA), b = Math.Max(0f, p.BackB);
+                p.Rise = grade * Math.Max(0f, p.Len - a - b) + Climb(nodes[p.A], p, a, grade) + Climb(nodes[p.B], p, b, grade);
+            }
             var next = new float[nodes.Count];
             for (int pass = 0; pass < RoadBenchPasses; pass++)
             {
@@ -506,6 +512,48 @@ namespace Stabby.World
                     }
                     if (!moved) break;
                 }
+            for (int sweep = 0; sweep < BenchSweeps; sweep++)
+                if (!EaseClimb(pieces, nodes, held)) break;
+        }
+
+        static float Climb(BenchNode v, BenchPiece p, float back, float grade)
+        {
+            float along = Math.Abs(p.Dx * v.Ax + p.Dz * v.Az);
+            return !v.Landing || along < PitchAlong ? 0f : back * Math.Min(grade, v.PitchMost * along);
+        }
+
+        static bool EaseClimb(List<BenchPiece> pieces, List<BenchNode> nodes, bool[] held)
+        {
+            bool moved = false;
+            for (int v = 0; v < nodes.Count; v++)
+            {
+                var q = nodes[v];
+                if (held[v]) continue;
+                bool over = false;
+                float sum = 0f, weight = 0f;
+                foreach (var (i, far) in q.Arms)
+                {
+                    float h = nodes[far ? pieces[i].A : pieces[i].B].H, share = 1f / Math.Max(BenchLeastGrade * pieces[i].Len, pieces[i].Rise);
+                    over |= Math.Abs(h - q.H) * share > 1f + BenchOver;
+                    sum += share * h;
+                    weight += share;
+                }
+                if (over) moved |= Shift(q, sum / weight - q.H);
+            }
+            return moved;
+        }
+
+        static float PitchMost(RoadSegment[] segs, List<BenchPiece> pieces, BenchNode v)
+        {
+            float skew = 0.05f, most = TrailTiltMost;
+            foreach (var a in v.Arms)
+            {
+                var p = pieces[a.piece];
+                if (!p.Want) continue;
+                skew = Math.Max(skew, Math.Abs(p.Dz * v.Ax - p.Dx * v.Az));
+                most = Math.Min(most, TiltMost(segs[p.Seg]));
+            }
+            return BenchPitchShare * most / skew;
         }
 
         static (float x, float z) Away(List<BenchPiece> pieces, (int piece, bool far) a)
@@ -579,21 +627,19 @@ namespace Stabby.World
             {
                 v.Pitch = 0f;
                 if (!v.Landing) continue;
-                float sum = 0f, weight = 0f, skew = 0f, most = TrailTiltMost;
+                float sum = 0f, weight = 0f;
                 foreach (var a in v.Arms)
                 {
                     var p = pieces[a.piece];
                     if (!p.Want) continue;
                     var (ox, oz) = Away(pieces, a);
                     float along = ox * v.Ax + oz * v.Az;
-                    skew = Math.Max(skew, Math.Abs(oz * v.Ax - ox * v.Az));
-                    most = Math.Min(most, TiltMost(segs[p.Seg]));
-                    if (Math.Abs(along) < 0.7f) continue;
+                    if (Math.Abs(along) < PitchAlong) continue;
                     sum += (nodes[a.far ? p.A : p.B].H - v.H) * along;
                     weight += p.Len * Math.Abs(along);
                 }
                 if (weight <= 0f) continue;
-                float lim = BenchPitchShare * most / Math.Max(0.05f, skew);
+                float lim = PitchMost(segs, pieces, v);
                 v.Pitch = Math.Max(-lim, Math.Min(lim, sum / weight));
             }
         }

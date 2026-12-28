@@ -89,7 +89,7 @@ namespace Stabby.World
         static bool Idle(ObjectField field, in FeatureEdit e, in ObjectInstance o)
         {
             e.PadGap(o.X, o.Z, out float top);
-            if (o.Y < top - ObjectField.EdgeLevelM) return false;
+            if (o.Y < top - ObjectField.EdgeIdleM) return false;
             for (int k = -1; k <= 1; k++)
             {
                 ObjectField.Rotate(o, 0.4f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
