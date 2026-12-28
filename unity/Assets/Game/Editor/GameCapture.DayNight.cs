@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using UnityEngine;
 
 namespace Stabby.Game.Editor
@@ -8,7 +9,16 @@ namespace Stabby.Game.Editor
         public const float PinnedMidday = 12f, NightHour = 0f, DuskHour = 18.15f, DawnHour = 24f - DuskHour, PinnedShaderTime = 100f;
         static readonly int TimePinId = Shader.PropertyToID("_StabbyTimePin");
 
-        static void PinClock(bool on) => Shader.SetGlobalVector(TimePinId, on ? new Vector4(1, PinnedShaderTime, 0, 0) : Vector4.zero);
+        static readonly float[] ShaderTimes = (System.Environment.GetEnvironmentVariable("STABBY_SHADER_TIME") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(PinnedShaderTime).ToArray();
+        static float shaderTime = ShaderTimes[0];
+
+        static void PinClock(bool on) => Shader.SetGlobalVector(TimePinId, on ? new Vector4(1, shaderTime, 0, 0) : Vector4.zero);
+
+        static void ShowTime(float seconds)
+        {
+            shaderTime = seconds;
+            PinClock(true);
+        }
 
         public static void PinTime()
         {

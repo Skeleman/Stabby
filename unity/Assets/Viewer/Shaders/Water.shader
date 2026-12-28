@@ -225,7 +225,7 @@ Shader "Stabby/Water"
                 float2 g = 0;
                 float bw = 1 - smoothstep(ChopPxLo, ChopPxHi * 2, 1 / fpq);
                 UNITY_BRANCH if (bw > 0)
-                    g = 0.6 * bw * mul(Broad(mul(Turn, p0 - way * (t * 0.05 / ChopBroad)) * ChopBroad + float2(0, 7.7), 0, 0, m), Turn);
+                    g = 0.6 * bw * mul(Broad(mul(Turn, p0 - SwGroupDir * (t * 0.05 / ChopBroad)) * ChopBroad + float2(0, 7.7), 0, 0, m), Turn);
                 float2 warp = 0;
                 float2x2 r = Veer;
                 float f = 1, a = 1;
@@ -246,7 +246,7 @@ Shader "Stabby/Water"
                     }
                     lost += amp * amp * (1 - on);
                     {
-                        float2 p = mul(r, p0 - way * (t * sqrt(Gravity * wx / (TWO_PI * f)))) * f + warp + k * 17.3;
+                        float2 p = mul(r, p0 - SwGroupDir * (t * sqrt(Gravity * wx / (TWO_PI * f)))) * f + warp + k * 17.3;
                         float3 nz = Noise(p);
                         float ridge = k >= 2 && k <= 4 ? 0.6 : 0;
                         float2 d = nz.yz * (1 - ridge * (1 + nz.x * rsqrt(nz.x * nz.x + 0.12)));
@@ -288,7 +288,7 @@ Shader "Stabby/Water"
                     sw += lerp(d0, d1, bl) * (sqrt(lost * FarShare * FarShare + carry) * rsqrt((1 - bl) * (1 - bl) + bl * bl));
                     lost *= 1 - FarShare * FarShare;
                 }
-                float gust = lerp(GustLo, GustHi, smoothstep(-0.4, 0.4, Noise(wq * 0.6 - way * (GustDrift * t) + 4.1).x));
+                float gust = lerp(GustLo, GustHi, smoothstep(-0.4, 0.4, Noise(wq * 0.6 - SwGroupDir * (GustDrift * t) + 4.1).x));
                 lost *= gust * gust;
                 return (g + sw) * (gust * (0.55 + 0.6 * smoothstep(-0.35, 0.45, w1.x + 0.5 * w2.x)));
             }
@@ -678,17 +678,17 @@ Shader "Stabby/Water"
                     pn = NtNoise2(cw * float2(0.04, 0.01) + 41.3);
                     po = RipPhase * pn.x;
                     float rp = frac(StabbyTime / RipPeriod + po), rw = abs(1 - 2 * rp);
-                    float stretch = 1.05 + 0.45 * churn;
-                    float2 cq = cw * float2(1 / stretch, 1) * wv.x;
+                    float stretch = 1 + 0.43 * churn;
+                    float2 cq = cw * float2(1 / 1.05, stretch) * wv.x;
                     cq.y += 0.8 * Noise(cq * float2(0.9, 0.35) + 9.1).x + 0.9 * Noise(cw * float2(0.03, 0.09) + 2.3).x;
                     cq.x += 0.6 * Noise(cq * float2(0.35, 0.9) + 4.4).x;
-                    float dr = speed * RipPeriod * wv.x / stretch;
+                    float dr = speed * RipPeriod * wv.x / 1.05;
                     float2 a = Broad(cq - float2(dr * rp, 0), t * RiverBroadTime, fade, BroadFlowMix);
                     float2 b = Broad(cq - float2(dr * frac(rp + 0.5), 0) + 0.37, t * RiverBroadTime, fade, BroadFlowMix);
                     float2 gc = lerp(a, b, rw) * rsqrt(rw * rw + (1 - rw) * (1 - rw));
                     float ra = RiverBroad * (0.45 + 0.9 * saturate(0.5 + 0.8 * Noise(cw * float2(0.05, 0.12) + 27.1).x));
                     float ron = smoothstep(BroadPxLo, BroadPxHi, 1 / max(fp * rpx * wv.x, 1e-5));
-                    g = (gc.x / stretch * fd + gc.y * sd) * (ra * ron);
+                    g = (gc.x / (1.05 * stretch) * fd + gc.y * sd) * (ra * ron);
                     broadLost = RiverAmp2 * ra * ra * (1 - ron * ron);
                     float rough = speed * (1 + RushNarrow * saturate(1 - i.chan.y / RushNarrowW)) * (1 + RushSteep * slope);
                     rush = lerp(RipCalm, 1, smoothstep(RushSlow, RushFast, rough));
@@ -723,7 +723,7 @@ Shader "Stabby/Water"
                 {
                     float ride = lerp(0.55, 1.45, saturate(0.5 + 0.5 * swH / max(swp.x * SwPeak * 0.5, 1e-3)));
                     float broadShare = BroadShare * BroadShare * saturate(broadPx / BroadPxLo), gc = wv.z * ChopStrength;
-                    g = SeaChop(q, t, wv.x, fpw * wv.x, ride, way, broadShare * broadLost / max(gc * gc, 1e-6), lost);
+                    g = SeaChop(q, t, L2.x / FetchLong, fpw * wv.x, ride, way, broadShare * broadLost / max(gc * gc, 1e-6), lost);
                     broadLost *= 1 - broadShare;
                     chop = true;
                 }
