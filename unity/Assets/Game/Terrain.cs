@@ -1251,7 +1251,7 @@ namespace Stabby.Game
             }
 
             float3 lo = float.MaxValue, hi = float.MinValue;
-            bool paved = false;
+            float paved = 0;
             for (int v = 0; v < Verts.Length; v++)
             {
                 var p = Verts[v];
@@ -1272,7 +1272,7 @@ namespace Stabby.Game
                     code = TilledCode;
                 }
                 p.Lane = new half2(lane);
-                paved |= road > 0.01f;
+                paved = math.max(paved, road);
                 p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
@@ -1342,7 +1342,7 @@ namespace Stabby.Game
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
-            Bounds[2] = paved ? 1 : 0;
+            Bounds[2] = paved;
             var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
             int size = UnsafeUtility.SizeOf<TerrainPacked>();
             for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
@@ -2495,7 +2495,7 @@ namespace Stabby.Game
             mesh.bounds = b;
             nd.Vertices = nv;
             nd.Tier = tier;
-            nd.Paved = p.Bounds[2].x > 0 ? 1 : 0;
+            nd.Paved = p.Bounds[2].x > 0.01f ? 1 : 0;
             if (p.Verts.Length > 30000) UnityEngine.Debug.LogWarning($"terrain big node L{l} {c} {p.Verts.Length} verts {p.Tris.Length / 3} tris y {lo.y}..{hi.y}");
             meshes[p.Key] = mesh;
             if (tier < 0) nd.Mesh = graphics.RegisterMesh(mesh);
