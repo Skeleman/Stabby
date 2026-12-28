@@ -151,8 +151,8 @@ namespace Stabby.World
         static bool Fit(GeneratedWorld w, TerrainDetail detail, float foot, float rim, float wide, ref FeatureEdit scar)
         {
             float g = Math.Max(1f, wide / WideSamples), side = Math.Min(SpreadMostM, 1.3f * wide + 8f), back = Math.Min(SpreadMostM, scar.W + (rim - Math.Min(scar.Ay, scar.By)) * scar.H + 0.5f * wide + 6f);
-            scar.N = side;
-            scar.Step = back;
+            scar.N = side + g;
+            scar.Step = back + g;
             float ux = (scar.Bx - scar.Ax) / wide, uz = (scar.Bz - scar.Az) / wide, mx = 0.5f * (scar.Ax + scar.Bx), mz = 0.5f * (scar.Az + scar.Bz);
             float most = 0f, inward = 0f, low = float.MaxValue, high = float.MinValue, m3 = 0f, over = scar.ScarNoise + 0.625f * scar.R, rise = scar.ScarRise;
             int nu = (int)((0.5f * wide + side) / g), nq = (int)(back / g);
