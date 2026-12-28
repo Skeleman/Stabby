@@ -785,7 +785,7 @@
       "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 14, "sink": 0.2 }
     },
     {
-      "id": "row-house", "key": 126, "name": "Row house", "kind": "structure", "material": "fieldstone-grey", "variants": 60,
+      "id": "row-house", "key": 126, "name": "Row house", "kind": "structure", "material": "fieldstone-grey", "variants": 50,
       "parts": [ { "id": "house", "shape": "row-house" } ],
       "placement": { "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 14, "sizeMaxM": 14, "sink": 0.005, "alignToSlope": 0 }
     },

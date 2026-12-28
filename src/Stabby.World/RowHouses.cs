@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const int RowLooks = 12, RowHouseVariants = RowLooks * Styles, RowMiddles = 8, RowOpenEast = 1, RowOpenWest = 2;
+        public const int RowLooks = 10, RowHouseVariants = RowLooks * Styles, RowMiddles = 6, RowOpenEast = 1, RowOpenWest = 2;
         public const float RowLapM = 0.02f, LanternShare = 0.55f;
         const float PartyOut = 0.22f, PartyIn = 0.1f, RowStairFoot = 0.45f, RowTop = 8.6f;
         internal static readonly float[] RowSeat = { 0, 0, 0.23f, 0.36f, -0.23f, 0.36f, 0.23f, -0.36f, -0.23f, -0.36f };
@@ -34,9 +34,9 @@ namespace Stabby.World
             bool adobe = style == StyleAdobe;
             var roofs = StyleKits[style][KitRoofing];
             int rf = Array.IndexOf(KitOptionNames[KitRoofing], roofs[k % roofs.Length]), m = RoofingMat[rf], gable = style == StyleTemperate ? (k + k / 3) % 3 : 0;
-            float hx = 2.75f + 0.045f * (k * 7 % RowLooks), hz = 4.25f + 0.068f * (k * 5 % RowLooks), dy = k % 3 == 0 ? 0 : rng.Range(2.45f, 2.65f), wt = Plate + dy;
+            float hx = 2.75f + 0.055f * (k * 7 % RowLooks), hz = 4.25f + 0.083f * (k * 3 % RowLooks), dy = k % 3 == 0 ? 0 : rng.Range(2.45f, 2.65f), wt = Plate + dy;
             float hd = dy > 0 && !adobe ? hz + 0.15f : hz, mu = f.Metres, head = DoorHead(mu);
-            float rr = Math.Min(rng.Range(0.8f, 1.0f) * StylePitch(style), (RowTop - wt) / (hx - 0.2f)), th = RoofDepth(m) / rr, hr = hx + 0.2f - 1.4f * th, trim = 0.4f * th, y1 = Plate + hr * rr;
+            float rr = Math.Min(rng.Range(0.8f, 1.0f) * StylePitch(style), (RowTop - wt) / (hx - 0.2f)), th = RoofDepth(m) / rr, hr = hx + 0.18f - 1.4f * th, trim = 0.4f * th + 0.02f, y1 = Plate + hr * rr;
             float sc = open == RowOpenEast ? -1 : open == RowOpenWest ? 1 : rng.NextFloat() < 0.5f ? -1 : 1;
             int door = rng.Range(0, 2);
             var kf = new[] { 2, 2 };
