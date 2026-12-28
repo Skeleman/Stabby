@@ -334,7 +334,7 @@ namespace Stabby.World
             return worst;
         }
 
-        const float WallEaseM = 0.6f, WallMarginM = 0.15f, WallReachM = 10f, WallNeedStepM = 0.5f, LowTopM = 1.5f, RunStepM = 0.25f, WallBinM = 0.01f, WallKinkM3 = 0.02f, WallDipM2 = 10f;
+        const float WallEaseM = 0.6f, WallMarginM = 0.15f, WallReachM = 10f, WallNeedStepM = 0.5f, LowTopM = 1.5f, RunStepM = 0.25f, WallBinM = 0.01f, WallKinkM3 = 0.02f, WallDipM2 = 10f, WallCloseM = 0.5f * WallStepM;
         const int JumpSpareSteps = 20;
 
         public void WallTops(TownPlan plan)
@@ -417,7 +417,9 @@ namespace Stabby.World
             var top = new float[m + 1];
             var full = new float[m];
             var ends = new float[2 * m];
-            var needs = new float[m][];
+            var high = new float[m + 1];
+            var grades = new int[m];
+            var needs = new float[2][][] { new float[m][], new float[m][] };
             Array.Fill(top, float.MinValue);
             void Axis(int k, out float x, out float z, out float dx, out float dz, out float len)
             {
@@ -437,76 +439,140 @@ namespace Stabby.World
                 Axis(k - 1, out x, out z, out dx, out dz, out _);
                 to[k - 1] = (jx - x) * dx + (jz - z) * dz;
             }
+            const float grade = Structures.TownWallGradeStep;
+            var none = ColumnRegions.Whole(new List<ObjectColumn>());
             Workers.For(0, m, k =>
             {
                 Axis(k, out float x, out float z, out float dx, out float dz, out float len);
                 int d = walls[chain[k] >> 1].Def;
                 float beside = TownWallHalf(d, walls[chain[k] >> 1].Size) + Walk.Radius + WallStepM;
                 var feet = FeetNear(plan, x + dx * 0.5f * len, z + dz * 0.5f * len, 0.5f * len + beside + WallReachM);
-                var near = ColumnRegions.Whole(Beside(props, walls[chain[k] >> 1], beside + WallReachM + Walk.Radius));
+                var by = Beside(props, walls[chain[k] >> 1], beside + WallReachM + Walk.Radius);
+                var near = ColumnRegions.Whole(by);
                 var runs = new List<RunUp>();
-                needs[k] = new float[Math.Max(1, (int)Math.Ceiling(len / WallNeedStepM)) + 1];
-                for (int s = 0; s < needs[k].Length; s++)
+                for (int with = 0; with < 2; with++)
                 {
-                    float u = len * s / (needs[k].Length - 1);
-                    needs[k][s] = WallNeed(plan, d, x + dx * u, z + dz * u, -dz, dx, beside, feet, near, runs);
-                }
-            });
-            for (int k = 0; k < m; k++)
-            {
-                Axis(k, out float x, out float z, out float dx, out float dz, out float len);
-                int n = needs[k].Length - 1;
-                for (int q = 0; q <= n; q++)
-                {
-                    int s = q == 0 ? 0 : q == 1 ? n : q - 1;
-                    float u = len * s / n, f = Math.Max(0f, Math.Min(1f, (u - from[k]) / (to[k] - from[k]))), need = needs[k][s];
-                    if (q < 2) ends[2 * k + q] = need;
-                    if (s == 0) top[k] = Math.Max(top[k], need);
-                    if (s == n) top[k + 1] = Math.Max(top[k + 1], need);
-                    float more = need - top[k] - (top[k + 1] - top[k]) * f;
-                    if (more <= 0f) continue;
-                    if (f > 0f) top[k + 1] += more;
-                    if (f < 1f) top[k] += more;
-                }
-                for (int e = 0; e < 2; e++)
-                    if (e == 0 ? k == 0 : k == m - 1)
-                        foreach (var g in plan.Works)
-                        {
-                            if (!IsTownGate(g.Def)) continue;
-                            GateIn(g, x + dx * len * e, z + dz * len * e, out float lx, out float lz);
-                            if (Math.Abs(lx) <= Structures.GateHalfM + Structures.GatePierM && Math.Abs(lz) <= 0.5f * Structures.GateDeepM) top[k + e] = Math.Max(top[k + e], g.Y + lib.Towns[plan.Town].WallHeightM);
-                        }
-            }
-            const float grade = Structures.TownWallGradeStep, most = grade * (Structures.TownWallGrades - 1);
-            for (int k = 0; k < m; k++) top[k + 1] = Math.Max(top[k + 1], top[k] - most * (to[k] - from[k]));
-            for (int k = m - 1; k >= 0; k--) top[k] = Math.Max(top[k], top[k + 1] - most * (to[k] - from[k]));
-            const int grades = 2 * Structures.TownWallGrades - 1, bins = (int)(WallEaseM / WallBinM) + 1, states = grades * bins;
-            var cost = new float[(m + 1) * states];
-            var at = new float[(m + 1) * states];
-            var back = new int[(m + 1) * states];
-            Array.Fill(cost, float.MaxValue);
-            for (int s = 0; s < states; s++) { cost[s] = 0f; at[s] = top[0] + s % bins * WallBinM; }
-            for (int k = 0; k < m; k++)
-                for (int s = 0; s < states; s++)
-                {
-                    int now = k * states + s;
-                    if (cost[now] == float.MaxValue) continue;
-                    for (int g = 0; g < grades; g++)
+                    if (with == 1 && by.Count == 0) { needs[1][k] = needs[0][k]; break; }
+                    var need = needs[with][k] = new float[Math.Max(1, (int)Math.Ceiling(len / WallNeedStepM)) + 1];
+                    for (int s = 0; s < need.Length; s++)
                     {
-                        float len = to[k] - from[k], slope = grade * (g + 1 - Structures.TownWallGrades), y = at[now] + slope * len, over = y - top[k + 1];
-                        if (over < -1e-3f || over > WallEaseM) continue;
-                        float dip = Math.Max(0f, Math.Max(ends[2 * k] - at[now] + slope * from[k], ends[2 * k + 1] - y - slope * (full[k] - to[k])));
-                        int next = (k + 1) * states + g * bins + Math.Max(0, Math.Min(bins - 1, (int)(over / WallBinM)));
-                        float sum = cost[now] + len * over * over + WallDipM2 * dip + (k > 0 ? WallKinkM3 * (g - s / bins) * (g - s / bins) : 0f);
-                        if (sum < cost[next]) (cost[next], at[next], back[next]) = (sum, y, now);
+                        float u = len * s / (need.Length - 1);
+                        need[s] = WallNeed(plan, d, x + dx * u, z + dz * u, -dz, dx, beside, feet, with == 0 ? none : near, runs);
                     }
                 }
-            int end = m * states;
-            for (int s = 1; s < states; s++) if (cost[m * states + s] < cost[end]) end = m * states + s;
-            for (int k = m - 1; k >= 0; end = back[end], k--)
+            });
+            Raise(needs[0]);
+            Fit(0, m);
+            var bare = (float[])ends.Clone();
+            Raise(needs[1]);
+            float Dip(float[] end, int k) => Math.Max(0f, Math.Max(end[2 * k] - high[k] + grade * grades[k] * from[k], end[2 * k + 1] - high[k] - grade * grades[k] * (full[k] - from[k])));
+            bool Worse(int k) => k >= 0 && k < m && Dip(ends, k) > Dip(bare, k) + 1e-3f;
+            bool Short(int k) => high[k] < top[k] - 1e-3f || Worse(k - 1) || Worse(k);
+            for (int k = 0; k <= m; k++)
             {
-                int g = (end - (k + 1) * states) / bins + 1 - Structures.TownWallGrades;
-                WallStand(plan, walls, chain[k], g, at[back[end]] - grade * g * from[k]);
+                if (!Short(k)) continue;
+                int a = Math.Max(0, k - 1), b = k;
+                for (int j = b + 1; j <= Math.Min(m, b + 2); j++) if (Short(j)) b = j;
+                b = Math.Min(m, b + 1);
+                bool closed = false;
+                for (int grow = 0; !closed; grow++)
+                    for (int left = 0; left <= grow && !closed; left++)
+                    {
+                        int low = Math.Max(0, a - left);
+                        k = Math.Min(m, b + grow - left);
+                        closed = Fit(low, k) || low == 0 && k == m;
+                    }
+            }
+            for (int k = 0; k < m; k++) WallStand(plan, walls, chain[k], grades[k], high[k] - grade * grades[k] * from[k]);
+
+            void Raise(float[][] needs)
+            {
+                for (int k = 0; k < m; k++)
+                {
+                    Axis(k, out float x, out float z, out float dx, out float dz, out float len);
+                    int n = needs[k].Length - 1;
+                    for (int q = 0; q <= n; q++)
+                    {
+                        int s = q == 0 ? 0 : q == 1 ? n : q - 1;
+                        float u = len * s / n, f = Math.Max(0f, Math.Min(1f, (u - from[k]) / (to[k] - from[k]))), need = needs[k][s];
+                        if (q < 2) ends[2 * k + q] = need;
+                        if (s == 0) top[k] = Math.Max(top[k], need);
+                        if (s == n) top[k + 1] = Math.Max(top[k + 1], need);
+                        float more = need - top[k] - (top[k + 1] - top[k]) * f;
+                        if (more <= 0f) continue;
+                        if (f > 0f) top[k + 1] += more;
+                        if (f < 1f) top[k] += more;
+                    }
+                    for (int e = 0; e < 2; e++)
+                        if (e == 0 ? k == 0 : k == m - 1)
+                            foreach (var g in plan.Works)
+                            {
+                                if (!IsTownGate(g.Def)) continue;
+                                GateIn(g, x + dx * len * e, z + dz * len * e, out float lx, out float lz);
+                                if (Math.Abs(lx) <= Structures.GateHalfM + Structures.GatePierM && Math.Abs(lz) <= 0.5f * Structures.GateDeepM) top[k + e] = Math.Max(top[k + e], g.Y + lib.Towns[plan.Town].WallHeightM);
+                            }
+                }
+                const float most = grade * (Structures.TownWallGrades - 1);
+                for (int k = 0; k < m; k++) top[k + 1] = Math.Max(top[k + 1], top[k] - most * (to[k] - from[k]));
+                for (int k = m - 1; k >= 0; k--) top[k] = Math.Max(top[k], top[k + 1] - most * (to[k] - from[k]));
+            }
+
+            bool Fit(int a, int b)
+            {
+                const int slopes = 2 * Structures.TownWallGrades - 1, bins = (int)(WallEaseM / WallBinM) + 1, states = slopes * bins;
+                var cost = new float[(b - a + 1) * states];
+                var at = new float[cost.Length];
+                var back = new int[cost.Length];
+                Array.Fill(cost, float.MaxValue);
+                if (a == 0) for (int s = 0; s < states; s++) { cost[s] = 0f; at[s] = top[0] + s % bins * WallBinM; }
+                else
+                {
+                    int s = (grades[a - 1] + Structures.TownWallGrades - 1) * bins;
+                    (cost[s], at[s]) = (0f, high[a]);
+                }
+                for (int k = a; k < b; k++)
+                {
+                    int shifts = (a > 0 || b < m) && k + 1 < b ? 1 : 0;
+                    for (int s = 0; s < states; s++)
+                    {
+                        int now = (k - a) * states + s;
+                        if (cost[now] == float.MaxValue) continue;
+                        for (int g = 0; g < slopes; g++)
+                        {
+                            float len = to[k] - from[k], slope = grade * (g + 1 - Structures.TownWallGrades), y = at[now] + slope * len, over = y - top[k + 1];
+                            if (over < -1e-3f || over > WallEaseM) continue;
+                            float dip = Math.Max(0f, Math.Max(ends[2 * k] - at[now] + slope * from[k], ends[2 * k + 1] - y - slope * (full[k] - to[k])));
+                            float sum = cost[now] + len * over * over + WallDipM2 * dip + (k > 0 ? WallKinkM3 * (g - s / bins) * (g - s / bins) : 0f);
+                            for (int j = -shifts; j <= shifts; j++)
+                            {
+                                float start = over + j * WallCloseM, with = sum + WallDipM2 * WallCloseM * Math.Abs(j);
+                                if (start < -1e-3f || start > WallEaseM) continue;
+                                int next = (k + 1 - a) * states + g * bins + Math.Max(0, Math.Min(bins - 1, (int)(start / WallBinM)));
+                                if (with < cost[next]) (cost[next], at[next], back[next]) = (with, top[k + 1] + start, now);
+                            }
+                        }
+                    }
+                }
+                int end = -1, last = (b - a) * states;
+                float best = float.MaxValue;
+                for (int s = 0; s < states; s++)
+                {
+                    if (cost[last + s] == float.MaxValue) continue;
+                    float sum = cost[last + s], off = b < m ? Math.Abs(at[last + s] - high[b]) : 0f;
+                    int bend = b < m ? grades[b] + Structures.TownWallGrades - 1 - s / bins : 0;
+                    if (off > WallCloseM) continue;
+                    sum += WallDipM2 * off + WallKinkM3 * bend * bend;
+                    if (sum < best) (best, end) = (sum, last + s);
+                }
+                if (end < 0) return false;
+                if (b == m) high[m] = at[end];
+                for (int k = b - 1; k >= a; k--)
+                {
+                    grades[k] = (end - (k + 1 - a) * states) / bins + 1 - Structures.TownWallGrades;
+                    end = back[end];
+                    high[k] = at[end];
+                }
+                return true;
             }
         }
 
