@@ -192,7 +192,7 @@ namespace Stabby.World
             return (part.ScaleX * door.x, part.OffsetZ + part.ScaleZ * door.z);
         }
 
-        void DoorSpot(in ObjectInstance o, out float x, out float z)
+        internal void DoorSpot(in ObjectInstance o, out float x, out float z)
         {
             var door = WayIn(o.Def, o.Variant);
             Rotate(o, door.x * o.Size, 0, door.z * o.Size, out float dx, out _, out float dz);

@@ -748,12 +748,13 @@ namespace Stabby.World
             if (named != null) e.Add("household names: " + named);
             string pad = PadFault(w, grid, field, plans);
             if (pad != null) { e.Add(pad); return; }
+            var graphs = field.TownGraphs();
             foreach (var p in plans)
             {
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p) ?? GraphFault(field, p, graphs[Array.IndexOf(plans, p)]);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -1001,11 +1002,8 @@ namespace Stabby.World
         public static string PlaceFault(GeneratedWorld w, ObjectField field, TownPlan p)
         {
             var defs = field.Library.Objects;
-            var t = field.Library.Towns[p.Town];
             if (p.MemberDistricts.Length != p.Members.Count || p.MemberPlots.Length != p.Members.Count) return "has members without a quarter";
-            float back = t.Waterfront != null ? t.Waterfront.Front.SetbackHiM : 0f;
-            foreach (var f in t.Fronts) back = Math.Max(back, f.SetbackHiM);
-            back += 0.5f * p.LaneWidthM + TownPlots.FrontGapM + TownPlots.StreetClearM + ObjectField.SeatBackM;
+            float back = FrontReachM(field, p);
             var seen = new HashSet<(int, int)>();
             for (int i = 0; i < p.Members.Count; i++)
             {
