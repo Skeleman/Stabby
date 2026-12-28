@@ -329,9 +329,12 @@ public class CarvedMeshTests
         Span<int> pick = stackalloc int[EditRow.Most];
         Span<float> minX = stackalloc float[EditRow.Most], maxX = stackalloc float[EditRow.Most];
         var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
+        Span<NearEdit> held = stackalloc NearEdit[Features.NearMost];
+        Span<EditAt> reach = stackalloc EditAt[Features.NearMost];
+        int pads = 0, picked = 0;
         foreach (var at in picks)
         {
-            var all = new EditArray { Items = picks.Concat(Enumerable.Repeat(at, copies)).ToArray() };
+            var all = new EditArray { Items = picks.Concat(Enumerable.Repeat(at, copies)).Concat(PadsOver(at)).ToArray() };
             for (int n = 0; n < 40; n++)
             {
                 float x = at.MinX - 2 + rng.NextFloat() * (at.MaxX - at.MinX + 4), z = at.MinZ - 2 + rng.NextFloat() * (at.MaxZ - at.MinZ + 4);
@@ -346,6 +349,15 @@ public class CarvedMeshTests
                     Assert.Equal(want, Features.Edit(near, d, x, y, z, smooth));
                     if (want != d) changed++;
                 }
+                int count = Features.Gather(all, x - 0.5f, x + 0.5f, y - 1, y + 1, z - 0.5f, z + 0.5f, held), column = Features.Reach(all, held, count, x, z, y - 1, y + 1, reach);
+                if (count >= 0) picked++;
+                for (int q = 0; q < count; q++) if (held[q].Sort == NearEdit.Twin) pads++;
+                for (float up = -1; up <= 1; up += 0.25f)
+                {
+                    float want = Features.Edit(all, d, x, y + up, z, true);
+                    Assert.Equal(want, Features.Edit(all, held, count, d, x, y + up, z));
+                    Assert.Equal(want, Features.Edit(all, held, reach, column, d, x, y + up, z));
+                }
                 foreach (var e in picks)
                 {
                     if (!e.Beyond(x, z, d)) continue;
@@ -355,8 +367,25 @@ public class CarvedMeshTests
                 }
             }
         }
-        output.WriteLine($"{picks.Count} edits, {culled} bounds skipped, {changed} values changed by an edit");
-        Assert.True(culled > 100 && changed > 100);
+        output.WriteLine($"{picks.Count} edits, {culled} bounds skipped, {changed} values changed by an edit, {picked} lists picked, {pads} pads checked once for both halves");
+        Assert.True(culled > 100 && changed > 100 && picked > 100 && pads > 100);
+    }
+
+    static IEnumerable<FeatureEdit> PadsOver(FeatureEdit at)
+    {
+        float x = 0.5f * (at.MinX + at.MaxX), z = 0.5f * (at.MinZ + at.MaxZ), half = 0.2f * (at.MaxX - at.MinX), wide = 0.2f * (at.MaxZ - at.MinZ);
+        for (int n = 0; n < 4; n++)
+        {
+            float mx = x + (n - 1.5f) * half, tilt = n % 2;
+            var pad = new FeatureEdit
+            {
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = 2.5f, H = 3f, W = wide, F = n < 2 ? 15 << 4 * n : n == 2 ? 5 : 0,
+                Ax = mx - half, Az = z - tilt, Bx = mx + half, Bz = z + tilt, Ay = at.Ay - 0.3f * n, By = at.Ay - 0.3f * n + tilt,
+            };
+            yield return pad;
+            pad.Kind = FeatureEdit.Add;
+            yield return pad;
+        }
     }
 
     [Fact]
