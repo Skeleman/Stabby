@@ -1601,21 +1601,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     tmLitter = c * up * gd.lit.x;
     float3 mr = 0, bank = 0;
     float lc = 0;
-    float scr = 0;
-    [branch] if (nw > 0 && m > 0 && m < 1 && sl < 0.95)
-    {
-        float wcr = TmP(1) ? 0 : TmWallField(wa).a;
-        scr = saturate(6 * m * (1 - m) * (1 + 0.8 * wcr)) * smoothstep(0.95, lerp(0.6, 0.45, wcr), sl);
-    }
-    float ew = 1 - saturate(cw.z + cw.w);
-    TmOut e, q;
-    e.albedo = coatColor;
-    e.grad = 0;
-    q.albedo = 0;
-    q.grad = 0;
+    float3 ka = 0, kg = 0;
     tmSide = cw.w > 0.02 ? 0 : TmSide(tmFace, jk.x + 0.5 * jn.x);
-    [branch] if (nw > 0 && !TmP(1024) && ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp);
-    bank = lerp(coatColor, e.albedo, ew * nw);
     [branch] if (every || c > 0.01)
     {
         float3 org = orgO, gp = TmTurn(wp, tmSide);
@@ -1699,8 +1686,27 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
         orgO = org;
         k.grad = TmTurn(k.grad, tmSide);
         tmGrass = tg * (1 - cov);
-        q.albedo = c * lerp(bank * (1 + 0.1 * mr.x), k.albedo, up);
-        q.grad = c * (up * k.grad * (1 + gd.a * (gd.feel.x - 1)) + (1 - up) * ew * nw * e.grad);
+        ka = k.albedo;
+        kg = k.grad;
+    }
+    float scr = 0;
+    [branch] if (nw > 0 && m > 0 && m < 1 && sl < 0.95)
+    {
+        float wcr = TmP(1) ? 0 : TmWallField(wa).a;
+        scr = saturate(6 * m * (1 - m) * (1 + 0.8 * wcr)) * smoothstep(0.95, lerp(0.6, 0.45, wcr), sl);
+    }
+    float ew = 1 - saturate(cw.z + cw.w);
+    TmOut e, q;
+    e.albedo = coatColor;
+    e.grad = 0;
+    q.albedo = 0;
+    q.grad = 0;
+    [branch] if (nw > 0 && !TmP(1024) && ew > 0.01 && ((up < 0.99 && c > 0.01) || scr > 0.01)) e = TmEarth(wp, n, coatColor, fp);
+    bank = lerp(coatColor, e.albedo, ew * nw);
+    [branch] if (every || c > 0.01)
+    {
+        q.albedo = c * lerp(bank * (1 + 0.1 * mr.x), ka, up);
+        q.grad = c * (up * kg * (1 + gd.a * (gd.feel.x - 1)) + (1 - up) * ew * nw * e.grad);
         TM_DBGN(24, n, ew * e.grad)
     }
     float3 pa = q.albedo, pg = q.grad, ps = 0;
