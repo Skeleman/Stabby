@@ -89,6 +89,7 @@ namespace Stabby.Game
         public DriveLevels Levels;
         public byte Want;
         public bool Walking, Placed;
+        public Detour Detour;
     }
 
     public struct CreaturePrefab : IComponentData

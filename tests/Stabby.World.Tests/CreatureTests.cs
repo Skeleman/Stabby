@@ -749,6 +749,35 @@ public class CreatureTests
         Assert.True(run > 40);
         Assert.True(maxZ > 5);
         Assert.True(Math.Abs(x) > 20);
+
+        foreach (float step in new[] { 1 / 60f, 8 / 60f })
+            foreach (float from in new[] { 20f, 36f })
+            {
+                float px = 0, pz = from, heading = 1f, move = 0, fastest = 0, turned = 0, far = 0, ashore = from > 30 ? -1 : 0, least = float.MaxValue;
+                bool wet = false;
+                var detour = new Detour();
+                int ticks = (int)(60 / step), window = (int)(10 / step);
+                for (int i = 0; i < ticks; i++)
+                {
+                    float was = heading, ox = px, oz = pz;
+                    move += (1 - move) * 1.2f * step;
+                    if (detour.Walk(ref heading, 0, 1.2f, Footing.FeelM, px, pz, ref ground, step))
+                    {
+                        px += (float)Math.Sin(heading) * move * 1.4f * step;
+                        pz += (float)Math.Cos(heading) * move * 1.4f * step;
+                    }
+                    else move = 0;
+                    turned += Math.Abs(heading - was);
+                    fastest = Math.Max(fastest, Math.Abs(heading - was) / step);
+                    if (ashore < 0 && !ground.Blocked(px, pz)) ashore = i * step;
+                    wet |= ashore >= 0 && ground.Blocked(px, pz);
+                    if (i % window == 0) far = 0;
+                    far += (float)Math.Sqrt((px - ox) * (px - ox) + (pz - oz) * (pz - oz));
+                    if (i % window == window - 1) least = Math.Min(least, far);
+                }
+                Assert.True(fastest <= 1.25f && !wet && least > 2, $"from {from} at step {step:F3}: turned at up to {fastest:F1} rad/s, {turned / 6.2832f / 6:F1} turns in 10 s, {(wet ? "entered" : "kept off")} the water, moved {least:F2} m in the slowest 10 s");
+                Assert.InRange(ashore, 0, 20);
+            }
     }
 
     [Fact]
