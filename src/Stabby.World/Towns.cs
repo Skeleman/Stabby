@@ -515,12 +515,13 @@ namespace Stabby.World
                 foreach (var g in plan.Works)
                     if (IsTownGate(g.Def) && (float)Math.Sqrt(PointSegment2(g.X, g.Z, ax, az, bx, bz)) < footprint[g.Def] * g.Size + thick + t.GapM) return false;
             float clear = 0.5f * plan.LaneWidthM + t.SetbackM + thick, lane = atGate ? clear - t.SetbackM : clear, road = atGate ? lane : RoadHalfM + thick + t.GapM;
-            foreach (var (ox, oz, r) in OasisKeeps())
-                if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + thick) * (r + thick)) return false;
+            if (!IsRingWall(d))
+                foreach (var (ox, oz, r) in OasisKeeps())
+                    if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + thick) * (r + thick)) return false;
             for (int k = 0; k <= 4; k++)
             {
                 float sx = ax + (bx - ax) * 0.25f * k, sz = az + (bz - az) * 0.25f * k;
-                if (plan.LaneGap(sx, sz, out _, out _) < lane || plan.GateGap(sx, sz) < road || !OffTerraces(plan, sx, sz, thick) || FeetGap(sx, sz) < clear) return false;
+                if (plan.LaneGap(sx, sz, out _, out _) < lane || plan.GateGap(sx, sz) < road || !OffTerraces(plan, sx, sz, thick) || (IsRingWall(d) ? OnFeet(sx, sz, thick) : FeetGap(sx, sz) < clear)) return false;
             }
             Facing(-dz, dx, out float qa, out float qb);
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
@@ -954,8 +955,16 @@ namespace Stabby.World
                     if (f.FootGap(p.Lanes[k] + dx * q / steps, p.Lanes[k + 1] + dz * q / steps) < lane) return $"the lane at {p.Lanes[k] + dx * q / steps:F0},{p.Lanes[k + 1] + dz * q / steps:F0}";
             }
             foreach (var m in p.Members)
-                if (f.FootGap(m.X, m.Z) < (IsTownWall(m.Def) ? 0.5f * p.LaneWidthM : footprint[m.Def] * m.Size)) return $"{lib.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+                if (IsRingWall(m.Def) ? !f.Oasis && FootOnWall(m, f) : f.FootGap(m.X, m.Z) < (IsTownWall(m.Def) ? 0.5f * p.LaneWidthM : footprint[m.Def] * m.Size)) return $"{lib.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
             return null;
+        }
+
+        bool FootOnWall(in ObjectInstance m, in FeatureEdit f)
+        {
+            WallEnds(m, out float ax, out float az, out float bx, out float bz);
+            for (int k = 0; k <= 4; k++)
+                if (Touches(f, ax + (bx - ax) * 0.25f * k, az + (bz - az) * 0.25f * k, TownWallHalf(m.Def, m.Size))) return true;
+            return false;
         }
 
         public float TownWater(float x, float z, float reach)
@@ -1043,6 +1052,8 @@ namespace Stabby.World
             return false;
         }
 
+        bool ByTownWall(TownPlan p, float x, float z, float r) => p.Members.Exists(m => IsTownWall(m.Def) && WallGap(m, x, z) < r);
+
         public bool OnTownGround(TownPlan p, float x, float z, float r, bool whole, bool canopy = false)
         {
             float dx = x - p.X, dz = z - p.Z;
@@ -1052,9 +1063,7 @@ namespace Stabby.World
             foreach (var plot in p.Plots)
                 if (plot.PadGap(x, z, out _) < plot.T + r) return true;
             if (dx * dx + dz * dz >= reach * reach) return false;
-            if (whole)
-                foreach (var m in p.Members)
-                    if (IsTownWall(m.Def) && WallGap(m, x, z) < r) return true;
+            if (whole && ByTownWall(p, x, z, r)) return true;
             if ((whole && p.InsideGap(x, z) > -r) || (canopy && p.Settled(x, z, r))) return true;
             float pr = 0.5f * p.LaneWidthM + r;
             if (dx * dx + dz * dz < pr * pr) return true;
@@ -1073,11 +1082,32 @@ namespace Stabby.World
                 ulong scatter = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 o.Id = m.Id != 0 ? m.Id : scatter;
                 if ((seats[d] != null && Plotted(d) || IsTownWall(d) && !IsRingWall(d) || IsGoods(d)) && OnPlot(o.X, o.Z, out float top)) o.Y = top - lib.Objects[d].Placement.Sink * o.Size;
-                else if (Plotted(d)) SeatOn(ref o);
+                else if (!IsRingWall(d) && !OnPlot(o.X, o.Z, out _))
+                {
+                    if (Plotted(d)) SeatOn(ref o);
+                    SeatOnBench(ref o);
+                }
                 list.Add(o);
             }
         }
 
-        public bool Unpadded(in ObjectInstance o) => seats[o.Def] != null && Plotted(o.Def) && !OnPlot(o.X, o.Z, out _) && !SeatedLevel(o);
+        public bool Unpadded(in ObjectInstance o) => seats[o.Def] != null && !IsRingWall(o.Def) && !OnPlot(o.X, o.Z, out _) && (Plotted(o.Def) ? !SeatedLevel(o) : CutUnder(o));
+
+        bool CutUnder(ObjectInstance o) => Buried(o, SeatOnBench(ref o));
+
+        public bool Buried(in ObjectInstance o, float high) => high - o.Y > Structures.SeatM + lib.Objects[o.Def].Placement.Sink * o.Size + 0.05f;
+
+        float SeatOnBench(ref ObjectInstance o)
+        {
+            var seat = SeatOf(o.Def, o.Variant);
+            float bare = GroundAt(o.X, o.Z), benched = BenchGround(o.X, o.Z), high = benched;
+            if (seat != null)
+            {
+                SeatRange(GroundAt, seat, o, out bare, out _);
+                SeatRange(BenchGround, seat, o, out benched, out high);
+            }
+            o.Y += benched - bare;
+            return high;
+        }
     }
 }

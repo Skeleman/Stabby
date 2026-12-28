@@ -1110,7 +1110,7 @@ namespace Stabby.World
 
         public bool InWater(float x, float z)
         {
-            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, null)).Sample(x, z, 0f);
+            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, OasisLiquidPools())).Sample(x, z, 0f);
             return s.Wet && s.Depth > s.Swell;
         }
 
@@ -1156,13 +1156,15 @@ namespace Stabby.World
             return pts?.ToArray();
         }
 
-        public static void SeatRange(TerrainDetail detail, float cellMeters, float[] seat, ObjectInstance o, out float lo, out float hi)
+        public static void SeatRange(TerrainDetail detail, float cellMeters, float[] seat, ObjectInstance o, out float lo, out float hi) => SeatRange((x, z) => GroundAt(detail, cellMeters, x, z), seat, o, out lo, out hi);
+
+        public static void SeatRange(Func<float, float, float> ground, float[] seat, ObjectInstance o, out float lo, out float hi)
         {
             lo = float.MaxValue; hi = float.MinValue;
             for (int k = 0; k < seat.Length; k += 2)
             {
                 Rotate(o, seat[k] * o.Size, 0, seat[k + 1] * o.Size, out float rx, out _, out float rz);
-                float g = GroundAt(detail, cellMeters, o.X + rx, o.Z + rz);
+                float g = ground(o.X + rx, o.Z + rz);
                 lo = Math.Min(lo, g); hi = Math.Max(hi, g);
             }
         }
@@ -1232,7 +1234,7 @@ namespace Stabby.World
                 foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
                 {
                     ref var f = ref EditBins.Edits[e];
-                    if (!Bulk(f) || f.Link) continue;
+                    if (!Bulk(f) || f.Link || shore && f.Footprinted) continue;
                     if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;

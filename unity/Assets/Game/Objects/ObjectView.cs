@@ -29,6 +29,15 @@ namespace Stabby.Game
         public static float Pack(float shadow, float road) => shadow + 2f * road;
 
         public static float Road(float packed) => math.floor(0.5f * packed);
+
+        public static float Contact(float size, in float4x4 ltw, in AABB b, float ground)
+        {
+            if (size <= 0) return size;
+            float top = math.transform(ltw, b.Center).y + math.dot(math.abs(new float3(ltw.c0.y, ltw.c1.y, ltw.c2.y)), b.Extents);
+            return math.clamp(top - ground, math.min(ShownLeastM, size), size);
+        }
+
+        const float ShownLeastM = 0.1f;
     }
 
     [MaterialProperty("_Leaf")]
@@ -1442,11 +1451,12 @@ namespace Stabby.Game
                 var c = ColorBase[mesh];
                 var scale = dp.Scale * s.Size;
                 float ground = dp.Ground == GroundDungeon ? s.P.y + Structures.DungeonFloorY : dp.Ground == GroundField ? s.Field : s.Ground;
-                Ltw[w.E] = new LocalToWorld { Value = math.mul(float4x4.TRS(s.P, s.Q, new float3(1)), float4x4.TRS(dp.Offset * s.Size, quaternion.identity, scale)) };
+                var ltw = math.mul(float4x4.TRS(s.P, s.Q, new float3(1)), float4x4.TRS(dp.Offset * s.Size, quaternion.identity, scale));
+                Ltw[w.E] = new LocalToWorld { Value = ltw };
                 Rb[w.E] = new RenderBounds { Value = Bounds[mesh] };
                 Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : w.Structure ? Structure : Material, Ids[m]);
                 Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), w.Structure ? SiteAlpha(c.w, s.Site) : c.w) };
-                Fade[w.E] = new ObjectFade { Value = new float4(1, ObjectFade.Pack(shadow ? 1 : 0, s.Road), ground, s.Contact) };
+                Fade[w.E] = new ObjectFade { Value = new float4(1, ObjectFade.Pack(shadow ? 1 : 0, s.Road), ground, ObjectFade.Contact(s.Contact, ltw, Bounds[mesh], ground)) };
                 if (w.Foliage)
                 {
                     var l = LeafBase[mesh];

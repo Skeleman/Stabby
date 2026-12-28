@@ -101,6 +101,26 @@ namespace Stabby.World
             return best;
         }
 
+        bool OnFeet(float x, float z, float r)
+        {
+            foreach (var f in FootBlockers)
+                if (!f.Oasis && Touches(f, x, z, r)) return true;
+            return false;
+        }
+
+        bool Touches(in FeatureEdit f, float x, float z, float r)
+        {
+            if (f.FootGap(x, z) >= r) return false;
+            for (int k = 0; k <= 8; k++)
+            {
+                float s = k == 8 ? 0f : r / (float)Math.Sqrt(Grid.DX[k] * Grid.DX[k] + Grid.DY[k] * Grid.DY[k]);
+                float px = k == 8 ? x : x + s * Grid.DX[k], pz = k == 8 ? z : z + s * Grid.DY[k], g = GroundAt(detail, cm, px, pz);
+                for (float y = g; y == g || f.Kind == FeatureEdit.Add && y < f.MaxY; y += 1f)
+                    if (f.Reach(px, y, pz, out _)) return true;
+            }
+            return false;
+        }
+
         bool OnFoot(in FeatureEdit plot)
         {
             foreach (var f in FootBlockers)

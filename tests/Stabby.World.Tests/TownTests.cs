@@ -621,6 +621,7 @@ public class TownTests
         (plan.Ux, plan.Uz) = (MathF.Cos(turn), MathF.Sin(turn));
         Array.Fill(plan.Edge, reach);
         field.Finish(plan, 0, []);
+        Assert.True(plan.GateM > 0f, "no wall stands");
         Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
         Assert.DoesNotContain(plan.Members, m => field.IsTownWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
     }

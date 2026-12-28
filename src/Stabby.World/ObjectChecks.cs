@@ -113,6 +113,7 @@ namespace Stabby.World
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
+                        if (field.IsRingWall(o.Def)) ids.RemoveAll(f => edits[f].Footprinted);
                         if (field.IsEdgeScree(o)) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Slabs);
                         ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
@@ -460,7 +461,7 @@ namespace Stabby.World
             CheckRoadsButBenchShare(w, grid, field, e, out int hill, out int level);
             if (level >= BenchShare * hill) return;
             e.RemoveRange(had, e.Count - had);
-            e.Add($"only {level} of {hill} hillside road and trail samples sit on a level bed");
+            e.Add($"only {level} of {hill} road and trail spots on a slope lie level across");
         }
 
         public static void CheckRoadsButBenchShare(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e, out int hill, out int level)
@@ -498,7 +499,7 @@ namespace Stabby.World
                     float off = field.ContactField(new ObjectInstance { Def = field.GradeStepDef(), X = g.X, Y = g.Top, Z = g.Z }) - (g.Top - g.Rise);
                     if (Math.Abs(off) > ObjectField.StepGuessM) { e.Add($"grade step at {g.X:F0},{g.Z:F0} reads its foot {off:F2} m off the tread below it"); return; }
                 }
-            string bench = BenchFault(w, grid, field, segs, out int hills, out int levels);
+            string bench = BenchFault(grid, field, segs, out int hills, out int levels);
             if (bench != null) { e.Add(bench); return; }
             hill = hills; level = levels;
             string edge = EdgeFault(grid, field);
@@ -521,37 +522,51 @@ namespace Stabby.World
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
         }
 
-        public const float BenchLevel = 0.1f, BenchSampleM = 4f, BenchShare = 0.65f, BenchProbeM = 2f;
+        public const float BenchShare = 0.95f, BenchSlack = 0.005f;
 
-        static string BenchFault(GeneratedWorld w, EditGrid grid, ObjectField field, RoadSegment[] segs, out int hill, out int level)
+        static string BenchFault(EditGrid grid, ObjectField field, RoadSegment[] segs, out int hill, out int level)
         {
-            var detail = field.GroundDetail;
-            var ground = new DetailGround { Detail = detail };
-            float cm = w.Config.CellMeters;
             hill = level = 0;
+            foreach (var e in grid.Edits)
+                if (e.PadRoad && e.PadClimb > ObjectField.BedClimbMost) return $"road bed at {e.Ax:F0},{e.Az:F0} climbs {100 * e.PadClimb:F0} % in one ramp";
+            var tilts = RoadTilts(grid, field);
             for (int k = 0; k < segs.Length; k++)
             {
-                var s = segs[k];
-                if (!ObjectField.Steppable(s)) continue;
-                float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz), half = s.HalfWidth, end = 2f * half;
-                if (len < 2f * end) continue;
-                float ux = dx / len, uz = dz / len, px = -uz, pz = ux, fit = ObjectField.BenchFit(s);
-                for (float t = end; t <= len - end; t += BenchSampleM)
+                if (!ObjectField.Benched(segs[k])) continue;
+                float most = ObjectField.TiltMost(segs[k]) + BenchSlack;
+                foreach (var t in tilts[k])
                 {
-                    float cx = s.X0 + ux * t, cz = s.Z0 + uz * t, lx = cx - px * half, lz = cz - pz * half, rx = cx + px * half, rz = cz + pz * half;
-                    float l = ObjectField.GroundAt(detail, cm, lx, lz), r = ObjectField.GroundAt(detail, cm, rx, rz), slope = Math.Abs(r - l) / (2f * half);
-                    bool hillside = slope > BenchLevel && slope <= fit && !NearWater(w, cx, cz, ObjectField.BenchReach(s));
-                    if (hillside) hill++;
-                    if (!OnRoadPad(grid, k, cx, cz, out float top)) continue;
-                    if (OtherPad(grid, k, lx, lz) || OtherPad(grid, k, rx, rz)) { if (hillside) hill--; continue; }
-                    float sl = Walk.Surface(ground, grid.Cell(lx, lz), Features.LatticeStepM, lx, lz, top + BenchProbeM, top - BenchProbeM);
-                    float sr = Walk.Surface(ground, grid.Cell(rx, rz), Features.LatticeStepM, rx, rz, top + BenchProbeM, top - BenchProbeM);
-                    float tilt = Math.Abs(sr - sl) / (2f * half);
-                    if (tilt > BenchLevel) return $"road bed at {cx:F0},{cz:F0} tilts {tilt:F2} across its tread";
-                    if (hillside) level++;
+                    float off = Math.Max(t.Tilt, t.Twist);
+                    if (t.Natural > CliffSlope || t.Natural <= most && off <= most) continue;
+                    hill++;
+                    if (off <= most) level++;
+                    else if (t.Levelled && OwnBed(grid, segs[k], k, t)) return $"road bed at {t.X:F0},{t.Z:F0} tilts {t.Tilt:F2} across its tread";
                 }
             }
             return null;
+        }
+
+        static bool OwnBed(EditGrid grid, in RoadSegment s, int k, in RoadTilt t)
+        {
+            float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz), ox = len > 0f ? s.HalfWidth * dz / len : 0f, oz = len > 0f ? -s.HalfWidth * dx / len : 0f;
+            int bed = -1;
+            for (int side = -1; side <= 1; side++)
+            {
+                float x = t.X + side * ox, z = t.Z + side * oz;
+                var c = grid.Cell(x, z);
+                int on = -1;
+                for (int q = 0; q < c.Count; q++)
+                {
+                    var f = c.At(q);
+                    if (f.Shape == FeatureEdit.Trail && f.Groove(x, z) > 0f && Math.Max(ObjectField.SegDist(s, f.Ax, f.Az), ObjectField.SegDist(s, f.Bx, f.Bz)) > PadFlatM) return false;
+                    if (f.Shape != FeatureEdit.Pad || f.Kind != FeatureEdit.Carve || f.PadGap(x, z, out _) >= f.T) continue;
+                    if (on >= 0 || f.P != k + 1 || f.PadGap(x, z, out _) > 0f) return false;
+                    on = c.Ids[c.Start + q];
+                }
+                if (on < 0 || bed >= 0 && on != bed) return false;
+                bed = on;
+            }
+            return true;
         }
 
         static bool OnRoadPad(EditGrid grid, int k, float x, float z, out float top)
@@ -561,28 +576,7 @@ namespace Stabby.World
             for (int q = 0; q < c.Count; q++)
             {
                 var f = c.At(q);
-                if (f.PadRoad && f.P == k + 1 && f.Kind == FeatureEdit.Carve && f.PadGap(x, z, out top) <= 0f) return true;
-            }
-            return false;
-        }
-
-        static bool NearWater(GeneratedWorld w, float x, float z, float r)
-        {
-            int n = w.Config.Size;
-            float cm = w.Config.CellMeters;
-            for (int gz = Math.Max(0, (int)((z - r) / cm) - 1); gz <= Math.Min(n - 1, (int)((z + r) / cm) + 1); gz++)
-                for (int gx = Math.Max(0, (int)((x - r) / cm) - 1); gx <= Math.Min(n - 1, (int)((x + r) / cm) + 1); gx++)
-                    if (!Features.Dry(w, gz * n + gx)) return true;
-            return false;
-        }
-
-        static bool OtherPad(EditGrid grid, int k, float x, float z)
-        {
-            var c = grid.Cell(x, z);
-            for (int q = 0; q < c.Count; q++)
-            {
-                var f = c.At(q);
-                if (f.Shape == FeatureEdit.Pad && f.Kind == FeatureEdit.Carve && f.P != k + 1 && f.PadGap(x, z, out _) < f.T) return true;
+                if (f.PadRoad && f.Kind == FeatureEdit.Carve && f.PadGap(x, z, out top) <= 0f) return true;
             }
             return false;
         }
@@ -1152,15 +1146,13 @@ namespace Stabby.World
 
         public static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
         {
-            var def = w.Objects.Objects[o.Def];
             var seat = field.SeatOf(o.Def, o.Variant);
             if (seat == null) return null;
             if (field.IsRingWall(o.Def)) return field.WallLoose(o) is var loose && loose > 0f ? $" floats {loose:F2} m above its lowest ground" : null;
-            ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);
+            ObjectField.SeatRange(field.BenchGround, seat, o, out float lo, out float hi);
             if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
-            float sink = def.Placement.Sink * o.Size;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
-            if (hi - o.Y > Structures.SeatM + sink + 0.05f) return $" is buried {hi - o.Y:F2} m at its highest seat";
+            if (field.Buried(o, hi)) return $" is buried {hi - o.Y:F2} m at its highest seat";
             return null;
         }
 

@@ -90,13 +90,19 @@ namespace Stabby.Game.Editor
                     var off = PairPlayerM * new Vector3(eye.x - at.x, 0, eye.z - at.z).normalized;
                     PutPlayer(server, id, new float2(eye.x + off.x, eye.z + off.z), ground.HeightAt(eye.x + off.x, eye.z + off.z), new float2(at.x, at.z));
                     for (var w = Settle(240); w.MoveNext();) yield return null;
-                    Shot(cam, null, "warmup");
-                    Shot(cam, dir, hours.Length > 1 ? $"{name}-{hour}h" : name);
+                    foreach (float seconds in ShaderTimes)
+                    {
+                        ShowTime(seconds);
+                        for (var w = Settle(TimeSettle); ShaderTimes.Length > 1 && w.MoveNext();) yield return null;
+                        Shot(cam, null, "warmup");
+                        Shot(cam, dir, (hours.Length > 1 ? $"{name}-{hour}h" : name) + (ShaderTimes.Length > 1 ? $"-{seconds.ToString(CultureInfo.InvariantCulture)}s" : ""));
+                    }
                 }
             }
         }
 
         const float FarM = 1e6f;
+        const int TimeSettle = 8;
 
         static bool Placed(ObjectField field, string id, int variant, out ObjectInstance pick)
         {

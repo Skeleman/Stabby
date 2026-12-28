@@ -190,12 +190,15 @@ namespace Stabby.World
         public float OasisFoot(float x, float z)
         {
             var b = OasisPools();
+            float bare = GroundAt(detail, cm, x, z);
             for (int k = 0; k < b.Length; k += OasisStride)
             {
                 float dx = x - b[k], dz = z - b[k + 1], reach = OasisFootM(b, k);
-                if (dx * dx + dz * dz < reach * reach) return OasisGround(OasisEdit(b[k], b[k + 1], b[k + 2], b[k + 3], b[k + 4], b[k + 5] + OasisHeadM), x, z);
+                if (dx * dx + dz * dz >= reach * reach) continue;
+                var e = OasisEdit(b[k], b[k + 1], b[k + 2], b[k + 3], b[k + 4], b[k + 5] + OasisHeadM);
+                return e.Reach(x, bare, z, out _) ? OasisGround(e, x, z) : bare;
             }
-            return GroundAt(detail, cm, x, z);
+            return bare;
         }
 
         public static int OasisKind(string s) => s == "palm" ? OasisPalm : s == "reeds" ? OasisReeds : s == "grass" ? OasisGrass : s == "shrub" ? OasisShrub : 0;
@@ -247,10 +250,11 @@ namespace Stabby.World
                             if (close) continue;
                             palms.Add(px); palms.Add(pz);
                         }
-                        if (RoadBarred(d, false) && OnRoad(px, pz, footprint[d] * (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow))) continue;
+                        float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;
+                        if (RoadBarred(d, false) && OnRoad(px, pz, footprint[d] * size)) continue;
+                        if (Array.Exists(builder.Plans(), p => ByTownWall(p, px, pz, footprint[d] * size))) continue;
                         if (px >= x0 && pz >= z0 && px < x0 + sx && pz < z0 + sz)
                         {
-                            float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * grow;
                             var o = new ObjectInstance { Def = d, Variant = variant, X = px, Y = y - pl.Sink * size, Z = pz, Size = size };
                             Yaw(qa, qb, false, ref o);
                             o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
