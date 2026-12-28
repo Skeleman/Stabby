@@ -349,7 +349,7 @@ namespace Stabby.World
             var top = new float[m + 1];
             var full = new float[m];
             var ends = new float[2 * m];
-            var runs = new List<RunUp>();
+            var needs = new float[m][];
             Array.Fill(top, float.MinValue);
             void Axis(int k, out float x, out float z, out float dx, out float dz, out float len)
             {
@@ -369,16 +369,28 @@ namespace Stabby.World
                 Axis(k - 1, out x, out z, out dx, out dz, out _);
                 to[k - 1] = (jx - x) * dx + (jz - z) * dz;
             }
+            Workers.For(0, m, k =>
+            {
+                Axis(k, out float x, out float z, out float dx, out float dz, out float len);
+                int d = walls[chain[k] >> 1].Def;
+                float beside = TownWallHalf(d, walls[chain[k] >> 1].Size) + Walk.Radius + WallStepM;
+                var feet = FeetNear(plan, x + dx * 0.5f * len, z + dz * 0.5f * len, 0.5f * len + beside + WallReachM);
+                var runs = new List<RunUp>();
+                needs[k] = new float[Math.Max(1, (int)Math.Ceiling(len / WallNeedStepM)) + 1];
+                for (int s = 0; s < needs[k].Length; s++)
+                {
+                    float u = len * s / (needs[k].Length - 1);
+                    needs[k][s] = WallNeed(plan, d, x + dx * u, z + dz * u, -dz, dx, beside, feet, runs);
+                }
+            });
             for (int k = 0; k < m; k++)
             {
                 Axis(k, out float x, out float z, out float dx, out float dz, out float len);
-                float beside = TownWallHalf(walls[chain[k] >> 1].Def, walls[chain[k] >> 1].Size) + Walk.Radius + WallStepM;
-                var feet = FeetNear(plan, x + dx * 0.5f * len, z + dz * 0.5f * len, 0.5f * len + beside + WallReachM);
-                int n = Math.Max(1, (int)Math.Ceiling(len / WallNeedStepM));
+                int n = needs[k].Length - 1;
                 for (int q = 0; q <= n; q++)
                 {
                     int s = q == 0 ? 0 : q == 1 ? n : q - 1;
-                    float u = len * s / n, f = Math.Max(0f, Math.Min(1f, (u - from[k]) / (to[k] - from[k]))), need = WallNeed(plan, walls[chain[k] >> 1].Def, x + dx * u, z + dz * u, -dz, dx, beside, feet, runs);
+                    float u = len * s / n, f = Math.Max(0f, Math.Min(1f, (u - from[k]) / (to[k] - from[k]))), need = needs[k][s];
                     if (q < 2) ends[2 * k + q] = need;
                     if (s == 0) top[k] = Math.Max(top[k], need);
                     if (s == n) top[k + 1] = Math.Max(top[k + 1], need);
