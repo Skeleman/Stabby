@@ -121,7 +121,7 @@ namespace Stabby.World
         public const float CutMaxM = 4f, CutFlare = 2f, CutReach = 3f, CutBandM = 40f, CutFloorM = 0.05f, CoastPin = 0.35f;
         public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CrackM = 42f, CrackJitter = 0.9f, CrackAlongM = 45f, CrackLo = 0.4f, CrackHi = 0.8f, CrackFade = 0.5f, CrackSoftM = 14f, CrackSharpM = 2.5f, CrackDepth = 0.4f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
-        public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f;
+        public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f, RimRiseM = 0.4f, RimSoftM = 0.4f, RimDropM = 4f, RimSlopeLo = 0.3f, RimSlopeHi = 0.9f;
         public const int OutcropOctaves = 3;
         public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 3.5f, OutcropGradSoft = 0.2f, OutcropGateSpan = 0.15f, OutcropRoundM = 1.4f, OutcropRoundMax = 0.35f;
         public const float GradeStepM = 3f, GateRun = 1f, ToeDrop = 2f, TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
@@ -1058,7 +1058,7 @@ namespace Stabby.World
             float off = Lerp2(c.Offset(az * n + ax), c.Offset(az * n + bx), c.Offset(bz * n + ax), c.Offset(bz * n + bx), tx, tz);
             float hard = Lerp2(c.Hard(az * n + ax), c.Hard(az * n + bx), c.Hard(bz * n + ax), c.Hard(bz * n + bx), tx, tz), sf = Grid.Smoothstep(0.05f, 0.6f, slope);
             float ga = Math.Min(GullyDepthM * (0.4f + 1 - hard) * sf, GullyFrac * a);
-            float fine = 0, turn = slope * cm * cm / (1e-3f + Lerp2(Turn(c, ax, az), Turn(c, bx, az), Turn(c, ax, bz), Turn(c, bx, bz), tx, tz));
+            float fine = 0, relief = 0, crown = 0, turn = slope * cm * cm / (1e-3f + Lerp2(Turn(c, ax, az), Turn(c, bx, az), Turn(c, ax, bz), Turn(c, bx, bz), tx, tz));
             ga = Math.Min(ga, TurnFrac * turn);
             if (ga > 0)
             {
@@ -1089,19 +1089,23 @@ namespace Stabby.World
                 float local = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * ca)) / cm;
                 float face = Grid.Smoothstep(CragSlopeLo, CragSlopeHi, local), open = Grid.Smoothstep(CragFloorM, 4 * CragFloorM, ca);
                 ca = ca * face - CragFloorM;
-                if (ca > 0) fine += Crag(c, x, z, dx, dz, ca);
+                if (ca > 0) relief += Crag(c, x, z, dx, dz, ca);
                 float la = Math.Min(Math.Min(LedgeMaxM * Math.Min(1f, a), TurnFrac * turn), SeaShare * Math.Max(0, b)) * face * open * (1 - Grid.Smoothstep(LedgeGradeLo, LedgeGradeHi, local));
                 if (la > 0) la *= LedgeKeep(Slip(c, ax, az), Slip(c, bx, az), Slip(c, ax, bz), Slip(c, bx, bz), tx, tz);
-                if (la > 0) fine += la / LedgeMaxM * Ledge(c, x, z, b + off, Layering(c, b + off));
+                if (la > 0) relief += la / LedgeMaxM * Ledge(c, x, z, b + off, Layering(c, b + off));
             }
             if (oa > OutcropFloorM)
             {
                 float crest = Lerp2(Crest(c, ax, az), Crest(c, bx, az), Crest(c, ax, bz), Crest(c, bx, bz), tx, tz);
                 float steep = BaseGrade(c, x / cm, z / cm, Math.Max(GradeStepM, GateRun * oa)) / cm;
                 float gate = Math.Max(Grid.Smoothstep(OutcropSlopeLo, Math.Max(OutcropSlopeHi, OutcropSlopeLo + OutcropGateSpan * climb), Math.Min(slope, steep)), crest) * (1 + CrestTooth * crest);
-                if (gate > 0) fine += gate * Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
+                if (gate > 0) relief += gate * Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
+                crown = crest * oa;
             }
-            return fine;
+            if (relief <= RimRiseM - RimSoftM) return fine + relief;
+            float near = Base(c, x / cm - dx, z / cm - dz) - b, back = Base(c, x / cm - 2 * dx, z / cm - 2 * dz) - b;
+            float rise = Math.Max(0, Math.Min(near, back - near));
+            return fine + PolyMin(relief, RimRiseM + crown * Grid.Smoothstep(0, RimDropM, -back) + rise * Grid.Smoothstep(RimSlopeLo, RimSlopeHi, rise / cm), RimSoftM);
         }
 
         public static float LedgeKeep(float s00, float s10, float s01, float s11, float tx, float tz) =>
