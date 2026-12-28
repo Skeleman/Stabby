@@ -11,8 +11,13 @@ namespace Stabby.World
         static void TreadCore(StructureLayout l, ulong key, in Frame f, float front, float back, int m)
         {
             Box(l, key, f, 0, -StairBury, 0.5f * (front + back), 1f, StairBury, back - front, m, GV);
+            Saw(l);
+        }
+
+        static void Saw(StructureLayout l)
+        {
             var p = l.Pieces[l.Pieces.Count - 1];
-            if (m == Stone) p.Q = Sawn;
+            if (p.M == Stone) p.Q = Sawn;
             else p.Coursed = true;
             l.Pieces[l.Pieces.Count - 1] = p;
         }
@@ -26,7 +31,12 @@ namespace Stabby.World
             if (style == StyleAdobe)
             {
                 TreadCore(l, key, f, 0, deep, Adobe);
-                Box(l, key, f, 0, StairLift - 0.07f, 0.035f, 1.01f, 0.07f, 0.07f, Stone, GX, 0, 1);
+                for (int k = 0; k < 4; k++)
+                {
+                    bool whole = k == 3;
+                    Box(l, key, f, whole ? 0 : (k - 1) * 0.337f, StairLift - 0.035f, 0.03f, whole ? 1.01f : 0.337f, 0.035f, 0.08f, Stone, GX, whole ? 1 : 0, whole ? 1 : 0);
+                    Saw(l);
+                }
             }
             else if (style == StyleStilt || style == StyleTropical)
             {

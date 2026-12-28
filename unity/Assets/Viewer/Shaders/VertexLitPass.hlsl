@@ -37,7 +37,7 @@ float TmBare(float2 xz)
 }
 
 struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float4 lane : TEXCOORD9; nointerpolation float2 course : TEXCOORD10; };
+struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float4 lane : TEXCOORD9; float4 courseA : TEXCOORD10; float4 courseB : TEXCOORD11; };
 
 float2 RoadSide(float2 off)
 {
@@ -45,33 +45,74 @@ float2 RoadSide(float2 off)
     return dot(n, float2(0.83, 0.557)) < 0 ? -n : n;
 }
 
-float2 RoadCourse(float2 side)
+void RoadCourse(float2 side, out float4 a, out float4 b)
 {
-    float2 along = float2(-side.y, side.x);
-    float a = round(atan2(along.y, along.x) * (8 / PI)) * (PI / 8);
-    return float2(cos(a), sin(a));
+    int k = (int)round(atan2(side.x, -side.y) * (8 / PI)) & 7;
+    a = k == int4(0, 1, 2, 3);
+    b = k == int4(4, 5, 6, 7);
 }
 
-float RoadStone(float2 w, float pat, float2 along, float4 basis, out float id)
+float2 RoadAlong(float4 a, float4 b, out float gap)
+{
+    float w[8] = { a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w };
+    float most = -1, next = -1;
+    int k = 0;
+    [unroll] for (int q = 0; q < 8; q++)
+    {
+        next = max(next, min(most, w[q]));
+        k = w[q] > most ? q : k;
+        most = max(most, w[q]);
+    }
+    gap = (most - next) / max(most + next, 1e-3);
+    float2 d;
+    sincos(k * (PI / 8), d.y, d.x);
+    return d;
+}
+
+float RoadStone(float2 w, float pat, float2 along, float4 basis, float3 lip, out float id, out float2 to)
 {
     [branch] if (pat < 2.5)
     {
-        float3 c = OrgCells2(w, OrgF(0), 2.1, 0.85);
+        float3 c = OrgCells2(w, OrgF(0), 2.1, 0.85, to);
         id = c.z;
-        return smoothstep(0, 0.32, c.y);
+        return smoothstep(0, 2 * lip.z * OrgF(0), c.y);
     }
     [branch] if (pat < 3.5)
     {
         float ri, cj;
-        float by = OrgBand(dot(w, along) * OrgF(0) + basis.x, 0.18, ri);
+        float2 across = float2(along.y, -along.x);
+        float y = dot(w, along) * OrgF(0) + basis.x, by = OrgBand(y, min(0.5, lip.x * OrgF(0)), ri);
+        to = along * ((ri + 0.5 - y) / OrgF(0));
         ri += basis.z;
-        float bx = OrgBand(dot(w, float2(along.y, -along.x)) * OrgF(0) * 0.7 + basis.y + 0.5 * (ri - 2 * floor(ri * 0.5)) + 0.2 * OrgHash(int3((int)ri, 0, 13)), 0.12, cj);
+        float x = dot(w, across) * OrgF(0) * 0.7 + basis.y + 0.5 * (ri - 2 * floor(ri * 0.5)) + 0.2 * OrgHash(int3((int)ri, 0, 13)), bx = OrgBand(x, min(0.5, lip.y * OrgF(0) * 0.7), cj);
+        to += across * ((cj + 0.5 - x) / (OrgF(0) * 0.7));
         id = OrgHash(int3((int)ri, (int)(cj + basis.w), 11));
         return by * bx;
     }
-    float3 f = OrgCells2(w, OrgF(-1), 4.7, 0.7);
+    float3 f = OrgCells2(w, OrgF(-1), 4.7, 0.7, to);
     id = f.z;
-    return smoothstep(0, 0.07, f.y);
+    return smoothstep(0, 2 * lip.z * OrgF(-1), f.y);
+}
+
+float RoadFade(int k, float fp, float area)
+{
+    float f = max(0.7 * sqrt(area), 2 * fp / max(_StabbySurface.x, 2));
+    return 0.5 * (OrgRungW(k, f) + OrgRungW(k, 2 * f));
+}
+
+struct RoadMeet { float2 at, slope, along; float4 basis; float3 lip; float over, under, share; bool meet; };
+
+float RoadLaid(float2 w, RoadMeet m, out float id, out bool under)
+{
+    float2 to;
+    under = false;
+    float h = RoadStone(w, m.over, m.along, m.basis, m.lip, id, to);
+    [branch] if (m.meet && saturate(m.share + dot(m.slope, w + to - m.at)) + 0.4 * (frac(id * 57.31) - 0.5) < 0.5)
+    {
+        h = RoadStone(w, m.under, m.along, m.basis, m.lip, id, to);
+        under = true;
+    }
+    return h;
 }
 
 Varyings vert(Attributes i)
@@ -104,7 +145,8 @@ Varyings vert(Attributes i)
     [branch] if (sw < -1) rk = TmRoadCode(sw, road, onStep);
     o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 4.5 ? 1 : 0);
     o.lane = float4(i.cover.zw, rk * road, onStep);
-    o.course = RoadCourse(RoadSide(i.cover.zw));
+    o.courseA = o.courseB = 0;
+    [branch] if (rk > 0.5 && rk < 4.5 && abs(_StabbyRoadD[(int)rk].x - 3) < 0.5) RoadCourse(RoadSide(i.cover.zw), o.courseA, o.courseB);
     o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
     return o;
 }
@@ -344,6 +386,10 @@ half4 frag(Varyings i) : SV_Target
 #if !defined(STABBY_TERRAIN_BARE)
     [branch] if (i.sky.z > 0.01)
     {
+        float roadKind = i.lane.z / max(i.sky.z, 1e-3);
+        float2 rdx = ddx(i.xz), rdy = ddy(i.xz), roadSlope = float2(ddx(roadKind), ddy(roadKind));
+        float rdet = rdx.x * rdy.y - rdx.y * rdy.x;
+        roadSlope = float2(roadSlope.x * rdy.y - roadSlope.y * rdx.y, roadSlope.y * rdx.x - roadSlope.x * rdy.x) / (abs(rdet) > 1e-12 ? rdet : 1e12);
 #if !defined(STABBY_TERRAIN_PAVED)
         float3 rq = float3(i.xz.x, h, i.xz.y);
         RoadPick rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), max(max(length(ddx(rq)), length(ddy(rq))) * 0.7, 1e-4));
@@ -395,21 +441,40 @@ half4 frag(Varyings i) : SV_Target
         else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
         [branch] if (pat > 1.5)
         {
-            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * OrgRungW(pat > 3.5 ? -1 : 0, fp);
+            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * RoadFade(pat > 3.5 ? -1 : 0, fp, abs(rdet));
             sv = float3(0.5, 0.35, laid);
             [branch] if (sc > 0.01)
             {
-                float2 o2 = OrgOrigin(_WorldSpaceCameraPos), l2 = OrgWarp2(i.xz, 1.3, 0.05, 5.3);
-                along = i.course;
+                float2 o2 = OrgOrigin(_WorldSpaceCameraPos), l2 = OrgWarp2(i.xz, 0.8, 0.045, 5.3);
+                float turn;
+                along = RoadAlong(i.courseA, i.courseB, turn);
+                turn = pat > 2.5 && pat < 3.5 ? smoothstep(0.02, 0.12, turn) : 1;
                 float by = dot(o2, along) * OrgF(0), bx = dot(o2, float2(along.y, -along.x)) * OrgF(0) * 0.7;
                 float4 basis = float4(by - floor(by), bx - floor(bx), floor(by), floor(bx));
-                float id, idx, idz, e = 0.02;
-                float h0 = RoadStone(l2, pat, along, basis, id);
-                float hx = RoadStone(l2 + float2(e, 0), pat, along, basis, idx);
-                float hz = RoadStone(l2 + float2(0, e), pat, along, basis, idz);
-                float depth = pat > 3.5 ? 0.012 : 0.03;
-                sv = float3(lerp(sv.xy, float2(id, h0 * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
-                grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
+                RoadMeet rm = (RoadMeet)0;
+                rm.at = l2; rm.along = along; rm.basis = basis; rm.over = pat;
+                float2 across = float2(along.y, -along.x);
+                rm.lip = 0.03 + 0.7 * float3(max(abs(dot(rdx, along)), abs(dot(rdy, along))), max(abs(dot(rdx, across)), abs(dot(rdy, across))), sqrt(abs(rdet)));
+                float3 chip = OrgDetail2(i.xz, 3, 2, 6.9, fp);
+                float low = floor(kind), sa = _StabbyRoadD[clamp((int)low, 0, 4)].x, sb = _StabbyRoadD[clamp((int)low + 1, 0, 4)].x;
+                rm.meet = low < 3.5 && kind - low > 0.01 && kind - low < 0.99 && min(sa, sb) > 1.5 && max(sa, sb) < 4.5 && sa != sb;
+                if (rm.meet)
+                {
+                    rm.over = max(sa, sb); rm.under = min(sa, sb);
+                    rm.share = sb > sa ? kind - low : 1 - kind + low;
+                    rm.slope = sb > sa ? roadSlope : -roadSlope;
+                    seam = 1;
+                }
+                bool under, ux, uz;
+                float id, idx, idz, e = clamp(fp, 0.004, 0.02);
+                float h0 = RoadLaid(l2, rm, id, under);
+                float hx = RoadLaid(l2 + float2(e, 0), rm, idx, ux);
+                float hz = RoadLaid(l2 + float2(0, e), rm, idz, uz);
+                if (ux != under) hx = h0;
+                if (uz != under) hz = h0;
+                float depth = pat > 3.5 ? 0.012 : 0.02;
+                sv = float3(lerp(sv.xy, float2(id + 0.3 * chip.x, h0 * turn * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
+                grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc + 0.09 * chip.yz * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
             grad2 -= 0.03 * wear.yz * laid;
