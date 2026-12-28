@@ -1500,8 +1500,9 @@ namespace Stabby.World
             foreach (var fault in faults) if (fault != null) e.Add(fault);
             string Fault(FeatureEdit scar)
             {
-                float m = FallMarginM, x0 = (float)Math.Floor(scar.MinX - m), y0 = scar.MinY - m, z0 = (float)Math.Floor(scar.MinZ - m);
-                int nx = (int)((scar.MaxX - scar.MinX + 2 * m) / sm) + 1, ny = (int)((scar.MaxY - scar.MinY + 2 * m) / sm) + 1, nz = (int)((scar.MaxZ - scar.MinZ + 2 * m) / sm) + 1;
+                int j0 = (int)Math.Floor((scar.MinY - FallMarginM) / sm);
+                float m = FallMarginM, x0 = (float)Math.Floor(scar.MinX - m), y0 = j0 * sm, z0 = (float)Math.Floor(scar.MinZ - m);
+                int nx = (int)((scar.MaxX - scar.MinX + 2 * m) / sm) + 1, ny = (int)((scar.MaxY - scar.MinY + 2 * m) / sm) + 2, nz = (int)((scar.MaxZ - scar.MinZ + 2 * m) / sm) + 1;
                 float x1 = x0 + nx * sm, z1 = z0 + nz * sm;
                 var ids = new List<int>();
                 grid.Near(x0, z0, x1, z1, ids);
@@ -1509,11 +1510,13 @@ namespace Stabby.World
                 foreach (int q in ids) if (placed[q].MeshedIn(sm, x0, z0, x1, z1)) meshed.Add(placed[q].AtStep(sm));
                 var list = new EditArray { Items = meshed.ToArray() };
                 var solid = new bool[nx * ny * nz];
+                float[] column = new float[ny], work = new float[4 * ny];
                 for (int k = 0; k < nz; k++)
                     for (int i = 0; i < nx; i++)
                     {
-                        float x = x0 + i * sm, z = z0 + k * sm, g = detail.Sample(x, z);
-                        for (int j = 0; j < ny; j++) solid[(k * ny + j) * nx + i] = Features.Edit(list, g - (y0 + j * sm), x, y0 + j * sm, z, true) > 0;
+                        float x = x0 + i * sm, z = z0 + k * sm;
+                        Features.EditColumn(list, detail.Sample(x, z), 1f, x, z, sm, j0, ny, column, work.AsSpan(0, ny), work.AsSpan(ny, ny), work.AsSpan(2 * ny, ny), work.AsSpan(3 * ny, ny));
+                        for (int j = 0; j < ny; j++) solid[(k * ny + j) * nx + i] = column[j] > 0;
                     }
                 var seen = new bool[solid.Length];
                 var stack = new Stack<int>();
