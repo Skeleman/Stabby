@@ -1502,7 +1502,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     cw.y += cw.x * (1 - gr);
     cw.x *= gr;
     gd.fam = max(gd.fam, float2(cw.y + cw.z, cw.x + cw.w));
-    float silt = saturate(cw.x + cw.y) * (1 - gr);
     TM_DBG(2, mul(cw, float4x3(0.25, 0.75, 0.2, 0.5, 0.32, 0.14, 0.95, 0.85, 0.45, 1, 1, 1)))
     TM_DBG(50, cw.xyz)
     TM_DBG(51, float3(cw.w, tk.a, gr))
@@ -1511,6 +1510,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1);
     float3 jk = NtN2(wa * 1.3 + 13.9, fk);
     float br = 0.12 * fj * jn.x + 0.35 * fk * jk.x;
+    float seepH = max(0, 0.7 * hs + saturate(2 * hs) * (0.45 * fj * jn.x + 0.25 * fk * jk.x - clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4)));
+    float silt = saturate(cw.y) * (1 - smoothstep(0, 2.2, seepH));
     [branch] if (cw.w > 0) br += cw.w * (0.3 * NtLN2(wp.xz, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * NtLN2(wp.xz, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * NtLN2(wp.xz, f4, 77.1, 1).x);
     float sl = n.y;
     float cf = saturate(cw.x + cw.y), fd = 0;
@@ -1738,9 +1739,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     o.albedo = TmTone(max(0, lerp(dot(o.albedo, Luma), o.albedo, grade.x)), float3(tone, grade.yz));
     o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, grade.w);
     float wet = 0;
-    [branch] if (hs < 4.8 && !TmP(2048))
+    [branch] if (hs < 7 && !TmP(2048))
     {
-        float2 wd = TmWetten(o.albedo, wp, hs, fp, wr);
+        float2 wd = TmWetten(o.albedo, wp, lerp(seepH, hs, cw.x), fp, wr);
         wet = wd.x;
         float damp = wd.y;
         tmGrass *= 1 - 0.85 * smoothstep(0.45, 1, wet);
