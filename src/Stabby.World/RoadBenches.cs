@@ -206,8 +206,7 @@ namespace Stabby.World
             {
                 if (!Benched(segs[k]) || !IsSquare(segs[k])) continue;
                 var s = segs[k];
-                float tilt = WorldChecks.Plane(s.X0, s.Z0, s.HalfWidth, GroundAt, out float gx, out float gz, out float twist, out float mid), most = BenchWantShare * TiltMost(s);
-                if (tilt <= most && twist <= most) continue;
+                float tilt = WorldChecks.Plane(s.X0, s.Z0, s.HalfWidth, GroundAt, out float gx, out float gz, out _, out float mid), most = BenchWantShare * TiltMost(s);
                 float ux = tilt > 0f ? gx / tilt : 1f, uz = tilt > 0f ? gz / tilt : 0f;
                 list.Add(new BenchSquare { Seg = k, X = s.X0, Z = s.Z0, R = BenchWide(s), H = mid, Ux = ux, Uz = uz, Pitch = Math.Min(tilt, most) });
             }

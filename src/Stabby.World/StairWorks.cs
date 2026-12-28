@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float StairRiseM = 0.2f, StairGoingM = 0.3f, StairEdgeM = 0.05f, StairScanM = 0.5f;
+        public const float StairRiseM = 0.2f, StairGoingM = 0.3f, StairEdgeM = 0.05f, StairScanM = 0.1f;
 
         int stairDef = -2;
         ObjectInstance[][] stairBins, stairWallBins;
