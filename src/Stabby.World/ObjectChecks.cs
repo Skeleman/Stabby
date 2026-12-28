@@ -694,6 +694,8 @@ namespace Stabby.World
             return count == 1 ? null : count == 0 ? "has no landmark" : $"has {count} landmarks";
         }
 
+        const int PavingTiles = 12;
+
         public static void CheckTowns(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e)
         {
             var defs = w.Objects.Objects;
@@ -851,7 +853,7 @@ namespace Stabby.World
                 int z0 = Math.Max(0, (int)((p.Z - p.Radius) / span)), z1 = Math.Min(across - 1, (int)((p.Z + p.Radius) / span));
                 for (int cz = z0; cz <= z1; cz++)
                     for (int cx = x0; cx <= x1; cx++)
-                        foreach (var o in field.ChunkWithFine(cx, cz))
+                        foreach (var o in decoded.Get(cx, cz))
                         {
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef()) continue;
                             if (field.IsEdgeScree(o) || field.IsSown(o) || field.IsGoods(o.Def)) continue;
@@ -860,6 +862,8 @@ namespace Stabby.World
                             if (field.InTownGround(o.X, o.Z, foot, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
                             if (field.IsCanopy(o.Def) && defs[o.Def].Placement.Oasis == null && p.Settled(o.X, o.Z, foot)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
+                foreach (var o in field.FineOnPaving(p, PavingTiles))
+                    if (!field.IsSown(o) && p.Paved(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} stands on the paving of {at}"); return; }
             }
             if (plans.Length >= 4)
             {

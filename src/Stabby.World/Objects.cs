@@ -631,6 +631,22 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        public List<ObjectInstance> FineOnPaving(TownPlan p, int tiles)
+        {
+            var list = new List<ObjectInstance>();
+            var done = new HashSet<int>();
+            if (fineReach <= 0 || p.Grounds == null) return list;
+            float sub = ChunkMeters / fineSubs;
+            int wide = across * fineSubs, step = Math.Max(1, p.Grounds.Length / tiles);
+            for (int k = 0; k < p.Grounds.Length; k += step)
+            {
+                var g = p.Grounds[k];
+                int x = (int)(0.5f * (g.X0 + g.X1) / sub), z = (int)(0.5f * (g.Z0 + g.Z1) / sub);
+                if (x >= 0 && z >= 0 && x < wide && z < wide && done.Add(z * wide + x)) list.AddRange(FineTile(x / fineSubs, z / fineSubs, z % fineSubs * fineSubs + x % fineSubs));
+            }
+            return list;
+        }
+
         int[] SpawnFineTiles(int every, float spawnX, float spawnZ)
         {
             var near = new List<int>();
