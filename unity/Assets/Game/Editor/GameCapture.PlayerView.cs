@@ -10,7 +10,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewReachM = 90f, PlayerViewHallFirst = 10000f;
+        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewReachM = 90f, PlayerViewHallFirst = 10000f, PlayerViewWallM = 12f;
 
         static System.Collections.IEnumerator PlayerViewTour(Camera cam, string dir)
         {
@@ -102,6 +102,18 @@ namespace Stabby.Game.Editor
             for (var s = Settle(30); s.MoveNext();) yield return null;
 
             for (var s = ShowHour(PlayerViewNight, PlayerViewNewMoon); s.MoveNext();) yield return null;
+            float wall = 0f;
+            if (FindGround(out var rock))
+                for (int a = 0; a < 36; a++)
+                {
+                    math.sincos(a * math.PI / 18f, out float sin, out float cos);
+                    float d = 1f;
+                    while (d < 60f && rock.Open(new float3(spot.x + sin * d, spotY + 1.6f, spot.y + cos * d))) d += 0.25f;
+                    if (math.abs(d - PlayerViewWallM) >= math.abs(wall - PlayerViewWallM)) continue;
+                    wall = d;
+                    face = spot + new float2(sin, cos);
+                }
+            GameStatus.Lines["~playerview-wall"] = $"playerview: faces a cave wall {wall:F1} m away";
             PutPlayer(server, id, spot, spotY, face);
             PlayerControls.Yaw = math.degrees(math.atan2(face.x - spot.x, face.y - spot.y));
             PlayerControls.Pitch = 10f;

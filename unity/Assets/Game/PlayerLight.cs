@@ -11,7 +11,7 @@ namespace Stabby.Game
     [WorldSystemFilter(WorldSystemFilterFlags.ClientSimulation)]
     public partial class PlayerLightSystem : SystemBase
     {
-        const float RangeM = 40f, Intensity = 14f, PerMetreBehind = 8f;
+        const float RangeM = 40f, Intensity = 14f, PerMetreBehind = 6f;
         static readonly float3 Warm = new float3(1f, 0.82f, 0.6f);
 
         Task<LightKind> kind;
