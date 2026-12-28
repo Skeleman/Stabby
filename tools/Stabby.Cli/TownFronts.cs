@@ -9,8 +9,9 @@ static class TownFronts
 
     readonly record struct Stood(int Plot, float Lo, float Hi, float WallLo, float WallHi, float Setback, int Variant);
 
-    public static void Report(TownStreetPlan p, TownPlotPlan plots, IReadOnlyList<ObjectInstance> built, ObjectLibrary lib, float[] rings, Action<string> say)
+    public static void Report(TownStreetPlan p, TownPlotPlan plots, IReadOnlyList<ObjectInstance> built, ObjectField field, float[] rings, Action<string> say)
     {
+        var lib = field.Library;
         int bands = rings.Length + 1;
         var names = bands == 1 ? new[] { "all" } : bands == 2 ? ["core", "edge"] : new[] { "core", "middle", "edge" };
         var rows = Enumerable.Range(0, bands).Select(_ => (Plot: new List<float>(), Wall: new List<float>(), Eaves: new List<float>(), Gap: new List<float>(), Open: new List<float>(), Back: new List<float>())).ToArray();
@@ -93,6 +94,113 @@ static class TownFronts
         say($"{"",-8}{"houses",7}{"plot",14}{"wall",14}{"eaves",14}{"eaves gap",14}{"wall gap",14}{"setback",14}{"housed",8}{"empty",10}{"twins",10}{"blind",10}");
         for (int k = 0; k < bands; k++)
             say($"{names[k],-8}{rows[k].Plot.Count,7}{Both(rows[k].Plot),14}{Both(rows[k].Wall),14}{Both(rows[k].Eaves),14}{Both(rows[k].Gap),14}{Both(rows[k].Open),14}{Both(rows[k].Back),14}{(street[k] > 0f ? 100f * covered[k] / street[k] : 0f),6:0} %{$"{apart[k]}/{pairs[k]}",10}{$"{twins[k]}/{pairs[k]}",10}{$"{blind[k]}/{seen[k]}",10}");
+        Built(p, plots, field, bands, Band, names, say);
+        Rows(plots, field, bands, Band, names, say);
+    }
+
+    static void Built(TownStreetPlan p, TownPlotPlan plots, ObjectField field, int bands, Func<float, float, int> band, string[] names, Action<string> say)
+    {
+        const float StepM = 0.5f, GapM = 3f;
+        float half = 0.5f * plots.LaneWidthM;
+        var walls = plots.Buildings.ConvertAll(o => Corners(field, o));
+        var gaps = Enumerable.Range(0, bands).Select(_ => new List<float>()).ToArray();
+        int[] all = new int[bands], hit = new int[bands];
+        for (int ei = 0; ei < p.Edges.Length; ei++)
+        {
+            var e = p.Edges[ei];
+            if (e.Class == StreetClass.Bridge) continue;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float open = -1f;
+                for (int i = e.First; i < e.First + e.Count - 1; i++)
+                {
+                    float l = p.SegmentM(i), ax = p.Points[2 * i], az = p.Points[2 * i + 1];
+                    if (l < 1e-3f) continue;
+                    float ux = (p.Points[2 * i + 2] - ax) / l, uz = (p.Points[2 * i + 3] - az) / l, nx = -uz * side, nz = ux * side;
+                    for (float s = 0.5f * StepM; s < l; s += StepM)
+                    {
+                        float x = ax + ux * s + nx * half, z = az + uz * s + nz * half;
+                        if (Crossed(p, e, x + nx, z + nz, half)) { open = -1f; continue; }
+                        int k = band(x, z);
+                        bool stands = walls.Exists(c => Hits(c, x, z, nx, nz));
+                        all[k]++;
+                        if (!stands) { if (open >= 0f) open += StepM; continue; }
+                        hit[k]++;
+                        if (open > 0f) gaps[k].Add(open);
+                        open = 0f;
+                    }
+                }
+            }
+        }
+        say($"{"",-8}{"street front",14}{"built on",10}{"gaps",7}{"over 3 m",10}{"longest",10}");
+        for (int k = 0; k < bands; k++)
+            say(string.Create(CultureInfo.InvariantCulture, $"{names[k],-8}{all[k] * StepM,12:F0} m{(all[k] > 0 ? 100f * hit[k] / all[k] : 0f),8:F0} %{gaps[k].Count,7}{gaps[k].Count(g => g > GapM),10}{gaps[k].DefaultIfEmpty(0f).Max(),8:F1} m"));
+    }
+
+    static void Rows(TownPlotPlan plots, ObjectField field, int bands, Func<float, float, int> band, string[] names, Action<string> say)
+    {
+        var homes = plots.Buildings.FindAll(o => field.IsRowHouse(o.Def));
+        var root = Enumerable.Range(0, homes.Count).ToArray();
+        int Root(int i) => root[i] == i ? i : root[i] = Root(root[i]);
+        var steps = new List<float>();
+        for (int a = 0; a < homes.Count; a++)
+            for (int b = a + 1; b < homes.Count; b++)
+                if (field.Joined(homes[a], homes[b])) { root[Root(a)] = Root(b); steps.Add(MathF.Abs(homes[a].Y - homes[b].Y)); }
+        say($"{"",-8}{"rows",6}{"row homes",11}{"homes / row",13}{"longest",9}{"row m",12}{"others",8}");
+        for (int k = 0; k < bands; k++)
+        {
+            var rows = Enumerable.Range(0, homes.Count).GroupBy(Root).Where(g => band(homes[g.Key].X, homes[g.Key].Z) == k).ToList();
+            var long_ = rows.Select(g => g.Sum(i => Width(Corners(field, homes[i])))).Order().ToList();
+            int others = plots.Buildings.Count(o => !field.IsRowHouse(o.Def) && band(o.X, o.Z) == k);
+            say(string.Create(CultureInfo.InvariantCulture, $"{names[k],-8}{rows.Count,6}{rows.Sum(g => g.Count()),11}{(rows.Count > 0 ? rows.Average(g => g.Count()) : 0),13:F1}{(rows.Count > 0 ? rows.Max(g => g.Count()) : 0),9}{(long_.Count > 0 ? $"{long_[long_.Count / 2]:F0} / {long_[^1]:F0}" : "-"),12}{others,8}"));
+        }
+        say(string.Create(CultureInfo.InvariantCulture, $"party walls: {steps.Count}, {steps.Count(d => d > 0.05f)} with a step, highest {steps.DefaultIfEmpty(0f).Max():F2} m"));
+    }
+
+    static float Width(float[] c) => MathF.Sqrt((c[2] - c[0]) * (c[2] - c[0]) + (c[3] - c[1]) * (c[3] - c[1]));
+
+    static float[] Corners(ObjectField field, ObjectInstance o)
+    {
+        var def = field.Library.Objects[o.Def];
+        var l = Structures.Layout(def.Parts[0].Shape, ObjectMeshes.Key(def.Id, 0, o.Variant));
+        float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue, inner = Structures.WallInner * l.RoomUnit;
+        void Take(float x, float z) { x0 = MathF.Min(x0, x); x1 = MathF.Max(x1, x); z0 = MathF.Min(z0, z); z1 = MathF.Max(z1, z); }
+        foreach (var m in l.Rooms)
+            for (int k = 0; k < 4; k++)
+            {
+                float x = (k & 1) == 0 ? m.X0 - inner : m.X1 + inner, z = k < 2 ? m.Z0 - inner : m.Z1 + inner;
+                Take(l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z);
+            }
+        if (l.Rooms.Count == 0) foreach (var c in l.Pieces) Take(c.X, c.Z);
+        var r = new float[8];
+        for (int k = 0; k < 4; k++)
+        {
+            ObjectField.Rotate(o, (k is 0 or 3 ? x0 : x1) * o.Size, 0f, (k < 2 ? z0 : z1) * o.Size, out float rx, out _, out float rz);
+            r[2 * k] = o.X + rx; r[2 * k + 1] = o.Z + rz;
+        }
+        return r;
+    }
+
+    static bool Hits(float[] c, float x, float z, float nx, float nz)
+    {
+        if ((c[0] - x) * (c[0] - x) + (c[1] - z) * (c[1] - z) > 1600f) return false;
+        for (int k = 0; k < 4; k++)
+        {
+            int m = (k + 1) & 3;
+            float ax = c[2 * k] - x, az = c[2 * k + 1] - z, bx = c[2 * m] - x, bz = c[2 * m + 1] - z, sa = ax * -nz + az * nx, sb = bx * -nz + bz * nx;
+            if (sa > 0f == sb > 0f) continue;
+            float t = sa / (sa - sb), d = (ax + (bx - ax) * t) * nx + (az + (bz - az) * t) * nz;
+            if (d >= 0f && d <= SeenM) return true;
+        }
+        return false;
+    }
+
+    static bool Crossed(TownStreetPlan p, in StreetEdge e, float x, float z, float half)
+    {
+        for (int s = 0; s < p.Streets; s++)
+            for (int i = p.StreetStart[s]; i + 1 < p.StreetStart[s + 1]; i++)
+                if ((i < e.First || i > e.First + e.Count - 2) && ObjectField.PointSegment2(x, z, p.Points[2 * i], p.Points[2 * i + 1], p.Points[2 * i + 2], p.Points[2 * i + 3]) < half * half) return true;
+        return false;
     }
 
     static bool Faces(TownStreetPlan p, TownPlotPlan plots, IReadOnlyList<ObjectInstance> built, in ObjectInstance o, float dx, float dz)
