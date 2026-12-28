@@ -37,7 +37,7 @@ float TmBare(float2 xz)
 }
 
 struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
-struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float4 lane : TEXCOORD9; nointerpolation float2 course : TEXCOORD10; };
+struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float4 lane : TEXCOORD9; float4 courseA : TEXCOORD10; float4 courseB : TEXCOORD11; };
 
 float2 RoadSide(float2 off)
 {
@@ -45,11 +45,28 @@ float2 RoadSide(float2 off)
     return dot(n, float2(0.83, 0.557)) < 0 ? -n : n;
 }
 
-float2 RoadCourse(float2 side)
+void RoadCourse(float2 side, out float4 a, out float4 b)
 {
-    float2 along = float2(-side.y, side.x);
-    float a = round(atan2(along.y, along.x) * (8 / PI)) * (PI / 8);
-    return float2(cos(a), sin(a));
+    int k = (int)round(atan2(side.x, -side.y) * (8 / PI)) & 7;
+    a = k == int4(0, 1, 2, 3);
+    b = k == int4(4, 5, 6, 7);
+}
+
+float2 RoadAlong(float4 a, float4 b, out float gap)
+{
+    float w[8] = { a.x, a.y, a.z, a.w, b.x, b.y, b.z, b.w };
+    float most = -1, next = -1;
+    int k = 0;
+    [unroll] for (int q = 0; q < 8; q++)
+    {
+        next = max(next, min(most, w[q]));
+        k = w[q] > most ? q : k;
+        most = max(most, w[q]);
+    }
+    gap = (most - next) / max(most + next, 1e-3);
+    float2 d;
+    sincos(k * (PI / 8), d.y, d.x);
+    return d;
 }
 
 float RoadStone(float2 w, float pat, float2 along, float4 basis, out float id)
@@ -104,7 +121,8 @@ Varyings vert(Attributes i)
     [branch] if (sw < -1) rk = TmRoadCode(sw, road, onStep);
     o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 4.5 ? 1 : 0);
     o.lane = float4(i.cover.zw, rk * road, onStep);
-    o.course = RoadCourse(RoadSide(i.cover.zw));
+    o.courseA = o.courseB = 0;
+    [branch] if (rk > 0.5 && rk < 4.5 && abs(_StabbyRoadD[(int)rk].x - 3) < 0.5) RoadCourse(RoadSide(i.cover.zw), o.courseA, o.courseB);
     o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
     return o;
 }
@@ -389,8 +407,10 @@ half4 frag(Varyings i) : SV_Target
             sv = float3(0.5, 0.35, laid);
             [branch] if (sc > 0.01)
             {
-                float2 o2 = OrgOrigin(_WorldSpaceCameraPos), l2 = OrgWarp2(i.xz, 1.3, 0.05, 5.3);
-                along = i.course;
+                float2 o2 = OrgOrigin(_WorldSpaceCameraPos), l2 = OrgWarp2(i.xz, 0.8, 0.045, 5.3);
+                float turn;
+                along = RoadAlong(i.courseA, i.courseB, turn);
+                turn = pat > 2.5 && pat < 3.5 ? smoothstep(0.02, 0.12, turn) : 1;
                 float by = dot(o2, along) * OrgF(0), bx = dot(o2, float2(along.y, -along.x)) * OrgF(0) * 0.7;
                 float4 basis = float4(by - floor(by), bx - floor(bx), floor(by), floor(bx));
                 float id, idx, idz, e = 0.02;
@@ -398,7 +418,7 @@ half4 frag(Varyings i) : SV_Target
                 float hx = RoadStone(l2 + float2(e, 0), pat, along, basis, idx);
                 float hz = RoadStone(l2 + float2(0, e), pat, along, basis, idz);
                 float depth = pat > 3.5 ? 0.012 : 0.03;
-                sv = float3(lerp(sv.xy, float2(id, h0 * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
+                sv = float3(lerp(sv.xy, float2(id, h0 * turn * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
                 grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
