@@ -1288,12 +1288,14 @@ namespace Stabby.World
         public Span<float> MinX, MaxX;
         public int Count;
         public bool Full, Shaped, Far;
+        public uint Shapes;
         public float MidZ, HalfZ, Z0, Z1;
 
         public void Fill<TEdits>(TEdits edits, float z0, float z1, bool far) where TEdits : struct, IEditList
         {
             Count = 0;
             Full = Shaped = false;
+            Shapes = 0;
             Far = far;
             Z0 = z0;
             Z1 = z1;
@@ -1304,8 +1306,9 @@ namespace Stabby.World
                 var e = edits.At(q);
                 bool keep = far && e.RoundsFar;
                 if (!keep && (e.MaxZ < z0 || e.MinZ > z1)) continue;
-                if (Count == Pick.Length) { Full = true; Fallbacks.Add(Fallbacks.EditRowFull); return; }
+                if (Count == Pick.Length) { Full = true; Shapes = uint.MaxValue; Fallbacks.Add(Fallbacks.EditRowFull); return; }
                 Pick[Count] = q;
+                if (e.MaxZ >= z0 && e.MinZ <= z1) Shapes |= 1u << e.Shape;
                 Shaped |= e.Shape == FeatureEdit.Scar || e.Shape == FeatureEdit.Pad;
                 MinX[Count] = keep ? float.MinValue : e.MinX;
                 MaxX[Count++] = keep ? float.MaxValue : e.MaxX;
@@ -1318,11 +1321,16 @@ namespace Stabby.World
         public TCols Columns;
         public TEdits Edits;
         public float StepM;
+        public uint Without;
+
+        const uint Ways = 1u << FeatureEdit.Trail | 1u << FeatureEdit.Cliff, Hollows = 1u << FeatureEdit.Cave | 1u << FeatureEdit.CaveRoom, Stones = 1u << FeatureEdit.Boulder;
+
+        bool Any(uint shapes) => (shapes & ~Without) != 0;
 
         public float Density(int i, int j, int k) => Features.Apply(Columns, Edits, Columns.Height(i, k) - j * StepM, i, j, k, StepM);
-        public bool Sharp(int i, int j, int k) => Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
-        public bool Round(int i, int j, int k) => Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
-        public bool Rough(int i, int j, int k) => Features.Roughs(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public bool Sharp(int i, int j, int k) => Any(~(Ways | 1u << FeatureEdit.Scar)) && Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public bool Round(int i, int j, int k) => Any(Stones) && Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public bool Rough(int i, int j, int k) => Any(StepM < NearField.NodeStep(0) ? ~(Ways | Stones | 1u << FeatureEdit.Pad) : Hollows) && Features.Roughs(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public float Base(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
         public float Ground(float x, float z) => Columns.At(x, z);
 

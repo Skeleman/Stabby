@@ -162,7 +162,7 @@ namespace Stabby.World
                 {
                     float u = i * g, q = end * nq * g, x = mx + u * ux - q * uz, z = mz + u * uz + q * ux;
                     var c = plan.At(x, z);
-                    if (c.Ok && c.Level(over, -rise) is var edge && edge < float.MaxValue && edge < detail.Sample(x, z)) return false;
+                    if (c.Ok && c.Level(over, -rise) is var edge && edge < float.MaxValue && edge < detail.Smooth(x, z) + NearField.OutcropMaxM && edge < detail.Sample(x, z)) return false;
                 }
             for (int j = -nq; j <= nq; j++)
                 for (int i = -nu; i <= nu; i++)
@@ -172,6 +172,7 @@ namespace Stabby.World
                     if (!c.Ok) continue;
                     float lo = c.Level(over, -rise);
                     if (lo == float.MaxValue) continue;
+                    if (lo >= detail.Smooth(x, z) + NearField.OutcropMaxM) continue;
                     float ground = detail.Sample(x, z);
                     if (lo >= ground) continue;
                     if (Math.Abs(i) == nu || Math.Abs(j) == nq) return false;

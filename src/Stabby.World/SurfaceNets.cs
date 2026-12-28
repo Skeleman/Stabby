@@ -556,7 +556,7 @@ namespace Stabby.World
                 for (int i = 0; i < w; i++)
                 {
                     var near = new CellEdits<TEdits>(edits, row, (bx + i - CellReach) * s, (bx + i + 1 + CellReach) * s);
-                    var solid = new EditedSolid<TCols, CellEdits<TEdits>> { Columns = columns, Edits = near, StepM = s };
+                    var solid = new EditedSolid<TCols, CellEdits<TEdits>> { Columns = columns, Edits = near, StepM = s, Without = ~row.Shapes };
                     int ci = bx + i, ck = bz + k, col = 3 * (k * w + i);
                     float h00 = H(ref sink, rw, i, k), h10 = H(ref sink, rw, i + 1, k);
                     float h01 = H(ref sink, rw, i, k + 1), h11 = H(ref sink, rw, i + 1, k + 1);
