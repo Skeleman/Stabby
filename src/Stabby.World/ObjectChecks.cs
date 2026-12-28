@@ -1822,7 +1822,7 @@ namespace Stabby.World
                             var slant = slants[(dx > 0 ? 1 : 0) + (dz > 0 ? 2 : 0)] ??= Toward(both, l, dx, dz);
                             if (slant.Over(Half * at - k * near, y, near + k * Half * at) - near - k * Half * at > WindowDeepM * unit) through++;
                         }
-                        if (open < 0 && outer.Over(at, y, plane - PostViewM * unit) < facing.Over(at, y, plane - PostViewM * unit) - 0.002f * unit) left++;
+                        if ((open < 0 || blind) && outer.Over(at, y, plane - PostViewM * unit) < facing.Over(at, y, plane - PostViewM * unit) - 0.002f * unit) left++;
                         if (open < 0 ? hit > 0.005f * unit : !blind && hit < OpeningDeepM * unit) { if (open < 0) bare++; else shut++; }
                     }
                 }

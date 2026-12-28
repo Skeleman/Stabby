@@ -473,6 +473,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         tmRough = lerp(tmRough * 0.3, tmRough, came);
         grad = lerp(0.16 * mid.yzw * fm + 0.05 * fib.yzw * ff, 0.1 * fib.yzw * ff, came);
         shade = 0.25 * came;
+        [branch] if (indoors) emberGlow = _StabbyRoomDay * ((1 - came) * (0.55 + 0.25 * bull));
     }
     else if (mat == 6)
     {
@@ -752,7 +753,8 @@ half4 frag(Varyings i) : SV_Target
     float la = length(ddx(wp)), lb = length(ddy(wp));
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
     float3 n = normalize(i.normalWS);
-    float sky = CaveSky(wp + n * 0.75), aired = smoothstep(0.93, 0.99, sky);
+    float3 room;
+    float sky = CaveSky(wp + n * 0.75, room), aired = smoothstep(0.93, 0.99, sky);
     float open = indoors ? 0 : aired;
     wGrow *= open;
     wDust *= open;
@@ -983,7 +985,8 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (_StabbyFieldUV.z > 0) bounce = lerp(_StabbyGround.rgb, i.ground * (_MainLightColor.rgb * saturate(_MainLightPosition.y) + _StabbySky.rgb), smoothstep(2.5 * size + 2, 0, above));
     [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
     bounce = lerp(dot(bounce, Luma), bounce, glass ? 0 : 0.5 * aired * (1 - occ));
-    float3 ambient = CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5, lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5))), sky) * (1 - 0.55 * occ);
+    float side = lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5));
+    float3 ambient = (CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5, side), sky) + room * side) * (1 - 0.55 * occ);
     float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;
     return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.pof.w), 1);
 }

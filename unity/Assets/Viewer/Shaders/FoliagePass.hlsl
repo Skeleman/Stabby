@@ -75,7 +75,8 @@ half4 frag(Varyings i) : SV_Target
     float3 dp1 = ddx(wp), dp2 = ddy(wp);
     Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
     l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
-    float sky = CaveSky(wp);
+    float3 room;
+    float sky = CaveSky(wp, room);
     l.color *= sky;
     float above = max(wp.y - fade.z, 0);
     [branch] if (imp)
@@ -145,7 +146,7 @@ half4 frag(Varyings i) : SV_Target
     float ndl = dot(n, l.direction);
     float leafy = imp ? trans : leaf ? 1 : 0;
     float diffuse = lerp(saturate(ndl), saturate((ndl + 0.6) / 1.6), leafy);
-    float3 ambient = CaveLit(HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5), sky);
+    float3 ambient = CaveLit(HemiAmbient(_StabbyGround.rgb, n.y * 0.5 + 0.5), sky) + room;
     float vl = saturate(dot(-v, l.direction));
     float back = vl * vl * vl * 0.8 + saturate(-ndl) * 0.35;
     float3 direct = l.color * l.shadowAttenuation;
