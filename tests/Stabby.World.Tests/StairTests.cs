@@ -64,7 +64,7 @@ public class StairTests(ITestOutputHelper output)
     public void SteppedSegmentsGetTreadsThatSitOnTheGround()
     {
         var box = Mini.Steps.With("a stair run", p => p.Field.Roads().Any(s => ObjectField.IsStepped(s) && p.Field.StairOf(s).Tops != null));
-        var (w, detail, field) = (box.W, box.Detail, box.Field);
+        var field = box.Field;
         int d = field.StairDef(), runs = 0;
         Assert.True(d >= 0);
         var cache = new Dictionary<(int, int), ObjectInstance[]>();
@@ -82,7 +82,7 @@ public class StairTests(ITestOutputHelper output)
                     for (int b = -8; b <= 8; b++)
                     {
                         float t = (i + a / 8f) * run.Going, off = b / 8f * s.HalfWidth;
-                        float over = ObjectField.GroundAt(detail, w.Config.CellMeters, run.Ax + run.Ux * t - run.Uz * off, run.Az + run.Uz * t + run.Ux * off) - run.Tops[i];
+                        float over = field.BenchGround(run.Ax + run.Ux * t - run.Uz * off, run.Az + run.Uz * t + run.Ux * off) - run.Tops[i];
                         Assert.True(over <= 0.01f, $"tread {i} of {run.Tops.Length}: the ground stands {over:F3} m above it, {t:F2} m up and {off:F2} m off the middle");
                     }
                 float tx = run.Ax + run.Ux * i * run.Going, tz = run.Az + run.Uz * i * run.Going;
@@ -102,8 +102,7 @@ public class StairTests(ITestOutputHelper output)
         int pieces = 0, covered = 0;
         foreach (var (seed, pin) in Mini.Each(Mini.Steps))
         {
-            var (w, detail, field) = (pin.W, pin.Detail, pin.Field);
-            float cm = w.Config.CellMeters;
+            var field = pin.Field;
             var segs = field.Roads();
             for (int k = 0; k < segs.Length; k++)
             {
@@ -114,7 +113,7 @@ public class StairTests(ITestOutputHelper output)
                     for (int e = -1; e <= 1; e++)
                     {
                         ObjectField.Rotate(o, e * 0.75f * o.Size, -o.Size, 0, out float bx, out float by, out float bz);
-                        float x = o.X + bx, z = o.Z + bz, ground = ObjectField.GroundAt(detail, cm, x, z);
+                        float x = o.X + bx, z = o.Z + bz, ground = field.BenchGround(x, z);
                         Assert.True(o.Y + by <= ground + tol, $"seed {seed} seg {k}: wall bottom {o.Y + by:F2} above ground {ground:F2} at {x:F1},{z:F1}");
                     }
                 }
@@ -145,8 +144,8 @@ public class StairTests(ITestOutputHelper output)
 
     internal static List<(int K, int Side, int I, float Depth)> DeepTreads(TestWorlds.Placed p)
     {
-        var (detail, field) = (p.Detail, p.Field);
-        float cm = p.W.Config.CellMeters, margin = 0.15f;
+        var field = p.Field;
+        const float margin = 0.15f;
         var segs = field.Roads();
         var found = new List<(int, int, int, float)>();
         for (int k = 0; k < segs.Length; k++)
@@ -162,7 +161,7 @@ public class StairTests(ITestOutputHelper output)
                 for (int i = 0; i < run.Tops.Length; i++)
                 {
                     float t = (i + 0.5f) * g, x = run.Ax + run.Ux * t + side * px * probe, z = run.Az + run.Uz * t + side * pz * probe;
-                    float bank = ObjectField.GroundAt(detail, cm, x, z);
+                    float bank = field.BenchGround(x, z);
                     if (Math.Abs(bank - run.Tops[i]) <= FeatureEdit.PadSteepM + margin) continue;
                     if (near.Any(o => Dist(x, z, o) < o.HalfWidth + 1f)) continue;
                     found.Add((k, side, i, bank - run.Tops[i]));

@@ -304,7 +304,7 @@
     { "id": "lichen-grey",      "name": "Lichen grey",      "color": "#837f77" },
     { "id": "lichen-yellow",    "name": "Lichen yellow",    "color": "#b0ae72" },
     { "id": "pale-stone",       "name": "Pale stone",       "color": "#958f84" },
-    { "id": "fired-brick",      "name": "Fired brick",      "color": "#9b6851" },
+    { "id": "fired-brick",      "name": "Fired brick",      "color": "#98713f" },
     { "id": "wet-gravel",       "name": "Wet gravel",       "color": "#6e685e" },
     { "id": "river-cobble",     "name": "River cobble",     "color": "#76716a" },
     { "id": "mossy-stone",      "name": "Mossy stone",      "color": "#6c7363" },

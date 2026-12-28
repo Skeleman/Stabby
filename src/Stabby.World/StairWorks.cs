@@ -84,7 +84,7 @@ namespace Stabby.World
         public StairRun StairOf(in RoadSegment s)
         {
             float ax = s.X0, az = s.Z0, bx = s.X1, bz = s.Z1;
-            float h0 = GroundAt(detail, cm, ax, az), h1 = GroundAt(detail, cm, bx, bz);
+            float h0 = BenchGround(ax, az), h1 = BenchGround(bx, bz);
             if (h1 < h0) { ax = s.X1; az = s.Z1; bx = s.X0; bz = s.Z0; }
             float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz), width = 2 * s.HalfWidth;
             var run = new StairRun { Ax = ax, Az = az, Length = len, Width = width };
@@ -106,7 +106,7 @@ namespace Stabby.World
                     for (int b = -side; b <= side; b++)
                     {
                         float off = b * s.HalfWidth / side;
-                        top = Math.Max(top, GroundAt(detail, cm, ax + run.Ux * t + px * off, az + run.Uz * t + pz * off));
+                        top = Math.Max(top, BenchGround(ax + run.Ux * t + px * off, az + run.Uz * t + pz * off));
                     }
                 }
                 run.Tops[i] = prev = top;
@@ -158,7 +158,7 @@ namespace Stabby.World
             return list;
         }
 
-        float Bank(in StairRun run, float ox, float oz, float off, float t) => GroundAt(detail, cm, run.Ax + run.Ux * t + ox * off, run.Az + run.Uz * t + oz * off);
+        float Bank(in StairRun run, float ox, float oz, float off, float t) => BenchGround(run.Ax + run.Ux * t + ox * off, run.Az + run.Uz * t + oz * off);
 
         void StairSide(RoadSegment[] segs, int k, in StairRun run, float half, int side, int wall, int variant, Action<ObjectInstance> work)
         {

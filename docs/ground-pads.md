@@ -67,9 +67,9 @@ A building without a pad may sit on ground that falls up to `Structures.SeatM` (
 Rule: a road, lane, street or square tilts at most `RoadTiltMost` (3 %) across, a trail at most `TrailTiltMost` (6 %). `ObjectField.BenchEdits` (`RoadBenches.cs`) makes the beds, `WorldChecks.RoadTilts` measures them.
 
 - Chain: every segment is cut into pieces of about `BenchNodeM` (8 m) between nodes, and segments share the node where they meet, also where one ends on the side of another. A piece is wanted where the ground across the tread tilts more than `BenchWantShare` of the limit; gaps shorter than `BenchJoinM` (12 m) between wanted pieces close.
-- Heights: node heights follow the ground along the road, smoothed and held to the road or trail grade. Where fixed nodes force a steeper climb, it is spread over all the pieces between them, landings included, and a bed steeper than `BedClimbMost` (1:1) is left out. A node stays within `BenchFillM` (1.1 m) of the low edge of the tread, so the bed moves into the hill rather than onto a tall wall. It stays clear of water beside it, within `PlotDropM` of the level at a house door it passes, and outside a town wall it only cuts, so no bed becomes a step to jump the wall from. A run ends on the natural ground.
+- Heights: node heights follow the ground along the road, smoothed and held to the road or trail grade. Where fixed nodes force a steeper climb, it is spread over all the pieces between them, landings included, and a bed steeper than `BedClimbMost` (1:1) is left out. A node stays within `BenchFillM` (1.1 m) of the low edge of the tread, so the bed moves into the hill rather than onto a tall wall. It stays clear of water beside it, within `PlotDropM` of the level at a house door it passes, and outside a town wall it only cuts, so no bed becomes a step to jump the wall from. A run ends on the natural ground, unless that leaves a bed steeper than both its grade and the ground: then the bed carries on into the next piece (`CarryOn`) until the drop fits. A flight of lane steps counts as a piece too, at `LaneStairGrade`; it gets a bed only this way, and its treads stand on that bed.
 - Joints: pieces of a bend meet on a level landing, and where two roads lie side by side their beds take one height.
-- Squares: a bed on the plane that fits the ground best, its fall held to the limit, without twist.
+- Squares: a bed on the plane that fits the ground best, its fall held to the limit, without twist. The bed reaches `SquareRimM` (0.8 m) past the paving, so banks and walls start outside a level rim.
 - Edges: each piece is one pad, `RoadBenchEdgeM`, `LaneBenchEdgeM` or `TrailBenchEdgeM` wider than the tread, with banks at `BenchBank` (1.5 across to 1 up) and the edge works below. A low side over `EdgeRule.WorkM` or beside water stands on a `pad-work` wall.
 - Left out: a piece whose cut or fill passes `RoadBenchCapM` or `TrailBenchCapM`, or that meets water or an earlier edit such as a cave. A piece squeezed between doors that ask for different levels keeps its natural fall. After the beds are fitted, each door is checked against the ground the bed and its bank leave there: a bed that would strand it is held to the level the door needs, as long as that stays within the fill limits above, and left out otherwise. `BenchGaps` keeps the reason, and `Stabby.Cli road-tilt` prints the tilts and reasons per road class.
 - The worn hollow of a trail stops before the tread of a wider road (`WiderRoad`), so it never dips a road bed.
@@ -83,7 +83,7 @@ Routes are drawn by `Roads.cs`. Its search charges for climb at the middle of ea
 ## Limits
 
 - Pads mesh at the finest terrain step only; coarser levels show the natural ground (at most `PadCapM` different).
-- Object placement and roads read the ground without pads; only town goods and grade steps on a road bed follow its height.
+- Object placement and roads read the ground without pads; only town goods, grade steps and lane stairs on a road bed follow its height.
 
 ## Edge works
 

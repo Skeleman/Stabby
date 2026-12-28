@@ -959,6 +959,12 @@ namespace Stabby.World
                 float lap = s.HalfWidth - (float)Math.Sqrt(ObjectField.PointSegment2(s.X0, s.Z0, r.X0, r.Z0, r.X1, r.Z1));
                 if (lap > LaneJoinM) return $"has a street {lap:F2} m inside the square at {s.X0:F0},{s.Z0:F0}";
             }
+            float rim = ObjectField.SquareRimM, most = rim * (ObjectField.RoadTiltMost + BenchSlack);
+            for (int k = 0; k < TownPlan.Rays; k++)
+            {
+                float ux = Structures.Cos16(k), uz = Structures.Sin16(k), step = field.BenchGround(s.X0 + ux * (s.HalfWidth + rim), s.Z0 + uz * (s.HalfWidth + rim)) - field.BenchGround(s.X0 + ux * s.HalfWidth, s.Z0 + uz * s.HalfWidth);
+                if (Math.Abs(step) > most) return $"has a square at {s.X0:F0},{s.Z0:F0} with {step:F2} m of bank against its edge";
+            }
             return null;
         }
 
