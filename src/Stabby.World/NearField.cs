@@ -121,7 +121,7 @@ namespace Stabby.World
         public const float CutMaxM = 4f, CutFlare = 2f, CutReach = 3f, CutBandM = 40f, CutFloorM = 0.05f, CoastPin = 0.35f;
         public const float NoHard = 0.5f, NoLake = -1e9f, LakeGapM = 0.25f, LakeHoldK = 3f;
         public const float CragFrac = 0.5f, CragMaxM = 10f, CragSlopeLo = 0.35f, CragSlopeHi = 1.2f, CragGridLo = 0.1f, CragGridHi = 0.25f, CrackM = 42f, CrackJitter = 0.9f, CrackAlongM = 45f, CrackLo = 0.4f, CrackHi = 0.8f, CrackFade = 0.5f, CrackSoftM = 14f, CrackSharpM = 2.5f, CrackDepth = 0.4f, CragFloorM = 0.25f, CragWeightFloor = 0.25f;
-        public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f, RimRiseM = 0.4f, RimSoftM = 0.4f, RimDropM = 4f, RimSlopeLo = 0.3f, RimSlopeHi = 0.9f;
+        public const float BareThinM = 0.15f, BareDeepM = 0.8f, OutcropFrac = 6f, OutcropMaxM = 24f, OutcropFloorM = 0.05f, OutcropHardLo = 0.12f, OutcropHardHi = 0.5f, OutcropSlopeLo = 0.45f, OutcropSlopeHi = 0.9f, OutcropCellM = 30f, OutcropStretch = 1.3f, OutcropLacunarity = 0.38f, OutcropGain = 0.45f, OutcropMean = 0.3f, OutcropReach = 1.7f, OutcropTilt = 0.5f, OutcropCapHi = 1f, OutcropCapVary = 0.2f, CrestLo = 0.6f, CrestHi = 1.4f, CrestTooth = 0.3f, OutcropSharpLo = 0.5f, OutcropSharpHi = 0.9f, OutcropScree = 0.3f, OutcropScreeBlend = 0.1f, OutcropAimLo = 0.02f, OutcropAimHi = 0.1f, RimRiseM = 0.4f, RimDropM = 4f, RimSlopeLo = 0.3f, RimSlopeHi = 0.9f, RimBendLo = 0.25f, RimBendHi = 0.6f;
         public const int OutcropOctaves = 3;
         public const float OutcropWarpM = 1.2f, OutcropWarpWaveM = 17f, OutcropJitterLo = 0.15f, OutcropJitter = 0.7f, OutcropOctagon = 0.72f, OutcropScarp = 0.5f, OutcropLiftLo = 0.35f, OutcropCapLo = 0.25f, OutcropCapSoft = 0.55f, OutcropFaceLo = 0.45f, OutcropFaceHi = 0.9f, OutcropSteepLo = 0.3f, OutcropSteepHi = 1.5f, OutcropSteepCap = 4f, OutcropSteepFall = 0.35f, OutcropSteepReach = 2.2f, OutcropGradMax = 3.5f, OutcropGradSoft = 0.2f, OutcropGateSpan = 0.15f, OutcropRoundM = 1.4f, OutcropRoundMax = 0.35f;
         public const float GradeStepM = 3f, GateRun = 1f, ToeDrop = 2f, TurnFrac = 1.5f, TurnLoM = 1f, TurnHiM = 5f;
@@ -1102,10 +1102,22 @@ namespace Stabby.World
                 if (gate > 0) relief += gate * Outcrop(c, c.CragSeed + 101u, x, z, b, dx, dz, slope, Math.Max(Math.Max(slope, steep), climb), turn, oa - OutcropFloorM, crest, Grid.Smoothstep(OutcropSharpLo, OutcropSharpHi, hard) * Grid.Smoothstep(OutcropFaceLo, OutcropFaceHi, slope));
                 crown = crest * oa;
             }
-            if (relief <= RimRiseM - RimSoftM) return fine + relief;
-            float near = Base(c, x / cm - dx, z / cm - dz) - b, back = Base(c, x / cm - 2 * dx, z / cm - 2 * dz) - b;
-            float rise = Math.Max(0, Math.Min(near, back - near));
-            return fine + PolyMin(relief, RimRiseM + crown * Grid.Smoothstep(0, RimDropM, -back) + rise * Grid.Smoothstep(RimSlopeLo, RimSlopeHi, rise / cm), RimSoftM);
+            float hold = Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, slope);
+            return hold <= 0 || relief <= 0 ? fine + relief : fine + relief + hold * RimHold(c, x / cm, z / cm, dx, dz, relief, Math.Min(RimRiseM, a), crown);
+        }
+
+        static float Between<T>(T c, float gx, float gz) where T : struct, INearCells
+        {
+            int n = c.N, x0 = (int)Math.Floor(gx), z0 = (int)Math.Floor(gz), ax = Clamp(x0, n), bx = Clamp(x0 + 1, n), az = Clamp(z0, n) * n, bz = Clamp(z0 + 1, n) * n;
+            return Lerp2(c.Height(az + ax), c.Height(az + bx), c.Height(bz + ax), c.Height(bz + bx), gx - x0, gz - z0);
+        }
+
+        static float RimHold<T>(T c, float gx, float gz, float dx, float dz, float relief, float least, float crown) where T : struct, INearCells
+        {
+            float own = Between(c, gx, gz), near = Between(c, gx - dx, gz - dz) - own, back = Between(c, gx - 2 * dx, gz - 2 * dz) - own;
+            float rise = Math.Max(0, Math.Min(near, back - near)), bend = Grid.Smoothstep(RimBendLo, RimBendHi, (own - Between(c, gx + dx, gz + dz) - rise) / c.CellMeters);
+            if (bend <= 0) return 0;
+            return bend * (PolyMin(relief, least + crown * Grid.Smoothstep(0, RimDropM, -back) + rise * Grid.Smoothstep(RimSlopeLo, RimSlopeHi, rise / c.CellMeters), least) - relief);
         }
 
         public static float LedgeKeep(float s00, float s10, float s01, float s11, float tx, float tz) =>
