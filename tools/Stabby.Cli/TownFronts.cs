@@ -154,6 +154,13 @@ static class TownFronts
             int others = plots.Buildings.Count(o => !field.IsRowHouse(o.Def) && band(o.X, o.Z) == k);
             say(string.Create(CultureInfo.InvariantCulture, $"{names[k],-8}{rows.Count,6}{rows.Sum(g => g.Count()),11}{(rows.Count > 0 ? rows.Average(g => g.Count()) : 0),13:F1}{(rows.Count > 0 ? rows.Max(g => g.Count()) : 0),9}{(long_.Count > 0 ? $"{long_[long_.Count / 2]:F0} / {long_[^1]:F0}" : "-"),12}{others,8}"));
         }
+        foreach (var (name, rank) in new (string, Func<IGrouping<int, int>, float>)[] { ("longest", g => g.Count()), ("steepest", g => g.Max(i => homes[i].Y) - g.Min(i => homes[i].Y)) })
+            foreach (var g in Enumerable.Range(0, homes.Count).GroupBy(Root).OrderByDescending(rank).Take(3))
+            {
+                var o = homes[g.OrderBy(i => (homes[i].X, homes[i].Z)).ElementAt(g.Count() / 2)];
+                ObjectField.Rotate(o, 0f, 0f, 1f, out float fx, out _, out float fz);
+                say(string.Create(CultureInfo.InvariantCulture, $"{name} row: {g.Count()} homes at {o.X:F1},{o.Y:F1},{o.Z:F1} facing {fx:F2},{fz:F2}, {g.Max(i => homes[i].Y) - g.Min(i => homes[i].Y):F2} m from first floor to last"));
+            }
         say(string.Create(CultureInfo.InvariantCulture, $"party walls: {steps.Count}, {steps.Count(d => d > 0.05f)} with a step, highest {steps.DefaultIfEmpty(0f).Max():F2} m"));
     }
 
