@@ -146,7 +146,7 @@ namespace Stabby.World
         public float At(float x, float z) => Detail.Sample(x, z);
     }
 
-    public struct NetsBuffers : INetsSink
+    public struct NetsBuffers : INetsSink, IFaceMesh
     {
         public List<float> Verts;
         public List<int> Tris;
@@ -179,6 +179,13 @@ namespace Stabby.World
         {
             Tris.Add(a); Tris.Add(b); Tris.Add(c);
         }
+
+        public int CornerCount => Tris.Count;
+        public float X(int v) => Verts[6 * v];
+        public float Y(int v) => Verts[6 * v + 1];
+        public float Z(int v) => Verts[6 * v + 2];
+        public int Corner(int k) => Tris[k];
+        public void SetCorner(int k, int v) => Tris[k] = v;
 
         public bool SameSurfaceAs(NetsBuffers o)
         {
@@ -336,6 +343,7 @@ namespace Stabby.World
             });
             sink.Verts.AddRange(verts);
             foreach (var t in tris) sink.Tris.AddRange(t);
+            Simplify.Slivers(ref sink);
         }
 
         struct BandSink : INetsSink

@@ -6,10 +6,16 @@ using Unity.Entities;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.Experimental.Rendering;
 using Stopwatch = System.Diagnostics.Stopwatch;
 
 namespace Stabby.Game
 {
+    public struct CaveVoxel
+    {
+        public byte Dark, Day;
+    }
+
     public static class CaveDark
     {
         public const float SkyReach = 1.4f, RoofDark = 0.8f, RoofDepthM = 16f;
@@ -70,7 +76,7 @@ namespace Stabby.Game
         static readonly int VolumeId = Shader.PropertyToID("_StabbyCaveDark"), MinId = Shader.PropertyToID("_StabbyCaveDarkMin"), InvId = Shader.PropertyToID("_StabbyCaveDarkInv");
 
         Texture3D texture;
-        NativeArray<byte> voxels;
+        NativeArray<CaveVoxel> voxels;
         RoofSource roofs;
         JobHandle job;
         bool running;
@@ -98,7 +104,7 @@ namespace Stabby.Game
                 running = false;
                 if (texture == null)
                 {
-                    texture = new Texture3D(Across, Tall, Across, TextureFormat.R8, false) { name = "CaveDark", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    texture = new Texture3D(Across, Tall, Across, GraphicsFormat.R8G8_UNorm, TextureCreationFlags.None) { name = "CaveDark", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
                     Shader.SetGlobalTexture(VolumeId, texture);
                 }
                 texture.SetPixelData(voxels, 0);
@@ -115,12 +121,13 @@ namespace Stabby.Game
             center = p;
             if (!voxels.IsCreated)
             {
-                voxels = new NativeArray<byte>(Across * Tall * Across, Allocator.Persistent);
+                voxels = new NativeArray<CaveVoxel>(Across * Tall * Across, Allocator.Persistent);
                 roofs = new RoofSource();
             }
             pending = math.floor((p - 0.5f * TexelM * new float3(Across, Tall, Across)) / TexelM) * TexelM;
             var gather = roofs.Gather(World, pending.xz - ShelterSystem.RoofReachM, pending.xz + Across * TexelM + ShelterSystem.RoofReachM, default);
             job = new CaveDarkJob { Ground = SystemAPI.GetSingleton<Ground>(), Min = pending, Roofs = roofs.Roofs.AsDeferredJobArray(), Voxels = voxels }.Schedule(Across * Across, 16, gather);
+            job = roofs.Light(pending, voxels, job);
             clock.Restart();
             running = true;
         }
@@ -132,14 +139,14 @@ namespace Stabby.Game
         public Ground Ground;
         public float3 Min;
         [ReadOnly] public NativeArray<Roof> Roofs;
-        [NativeDisableParallelForRestriction] public NativeArray<byte> Voxels;
+        [NativeDisableParallelForRestriction] public NativeArray<CaveVoxel> Voxels;
 
         public void Execute(int c)
         {
             const int n = CaveDarkSystem.Across, tall = CaveDarkSystem.Tall;
             const float texel = CaveDarkSystem.TexelM;
             int i = c % n, k = c / n, at = i + n * tall * k;
-            for (int j = 0; j < tall; j++) Voxels[at + n * j] = 0;
+            for (int j = 0; j < tall; j++) Voxels[at + n * j] = default;
             ref var g = ref Ground.Blob.Value;
             float x = Min.x + (i + 0.5f) * texel, z = Min.z + (k + 0.5f) * texel;
             int cell = EditGrid.CellOf(z, g.EditAcross) * g.EditAcross + EditGrid.CellOf(x, g.EditAcross);
@@ -166,7 +173,7 @@ namespace Stabby.Game
                         var e = g.Edits[f];
                         if (CaveLight.Lit(e)) CaveDark.Add(e, g.CaveLight[f], p, ref inside, ref sky);
                     }
-                    Voxels[at + n * j] = (byte)math.round(255f * CaveDark.Of(inside, sky, cover));
+                    Voxels[at + n * j] = new CaveVoxel { Dark = (byte)math.round(255f * CaveDark.Of(inside, sky, cover)) };
                 }
             }
             for (int r = 0; r < Roofs.Length; r++)
@@ -179,7 +186,7 @@ namespace Stabby.Game
                 {
                     float y = Min.y + (j + 0.5f) * texel;
                     byte v = (byte)math.round(255f * under * CaveDark.Below(roof, y));
-                    if (v > Voxels[at + n * j]) Voxels[at + n * j] = v;
+                    if (v > Voxels[at + n * j].Dark) Voxels[at + n * j] = new CaveVoxel { Dark = v };
                 }
             }
         }

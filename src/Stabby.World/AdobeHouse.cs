@@ -30,7 +30,7 @@ namespace Stabby.World
             Box(l, key, w, x, y0, z0 + 0.5f * sz, sx, h, sz, m, GX, 0, 1, 1, 0, 0, -t, t, arris);
         }
 
-        static void AdobeWall(StructureLayout l, ulong key, ref Rng rng, ref Rng ar, in Frame w, float len, int[] kind, float wt, float head, bool flip = false)
+        static void AdobeWall(StructureLayout l, ulong key, ref Rng rng, ref Rng ar, in Frame w, float len, int[] kind, float wt, float head, bool flip = false, bool shaded = false)
         {
             int n = kind.Length;
             head = Math.Max(2.57f, head);
@@ -51,6 +51,53 @@ namespace Stabby.World
                 ArchedWindow(l, key, w, mid, Plate + 1.05f, Plate + 1.7f, 0.205f, 0.32f);
             }
             Slab(l, key, w, 0.5f * (x + e), e - x, -0.3f, top, wt);
+            AdobeFace(l, key, w, len, kind, wt, shaded);
+        }
+
+        static void AdobeFace(StructureLayout l, ulong key, in Frame w, float len, int[] kind, float wt, bool shaded)
+        {
+            var r = Rng.Stream(Rng.Mix(key ^ (ulong)l.Pieces.Count), "adobe-face");
+            int n = kind.Length;
+            float h = 0.5f * len, e = h - 0.36f, shade = r.NextFloat(), beam = r.Range(0.62f, 0.85f);
+            for (float x = -e; x < e - 0.3f;)
+            {
+                float sx = Math.Min(r.Range(0.8f, 1.9f), e - x), up = r.NextFloat() < 0.35f ? 0 : r.Range(0.1f, 0.33f);
+                if (e - x - sx < 0.5f) sx = e - x;
+                if (up > 0) Box(l, key, w, x + 0.5f * sx, wt + 0.4f, -0.02f, sx, 0.1f + up, 0.26f, Plaster, GX, 0, 1, 1, 0, 0, 0, 0, 0.12f);
+                x += sx;
+            }
+            int beams = Math.Max(2, (int)(2 * e / beam));
+            for (int i = 0; i < beams; i++)
+            {
+                float x = -e + 2 * e * (i + 0.5f) / beams, y = wt + 0.02f;
+                bool door = false;
+                for (int k = 0; k < n; k++) door |= kind[k] == 1 && wt < Plate + 0.5f && Math.Abs(x + h - len * (k + 0.5f) / n) < 0.95f;
+                if (!door) Box(l, key, w, x, y, 0.3f, 0.13f, 0.14f, r.Range(0.5f, 0.66f), Timber, GZ, 0, 1);
+            }
+            for (int i = 0; i < n; i++)
+            {
+                float mid = -h + len * (i + 0.5f) / n;
+                if (kind[i] == 2)
+                {
+                    if (shaded && shade < 0.6f) Awning(l, key, w, mid);
+                    else Niche(l, key, w, mid, 1.45f, 2.55f);
+                }
+                if (kind[i] != 0 && wt >= Plate + 0.5f) Niche(l, key, w, mid, Plate + 0.88f, Plate + 1.86f);
+            }
+        }
+
+        static void Niche(StructureLayout l, ulong key, in Frame w, float mid, float y0, float y1)
+        {
+            for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.56f, y0, 0.26f, 0.17f, y1 - y0, 0.36f, Plaster, GX, 0, 1, 1, 0, 0, 0, 0, 0.07f);
+            Box(l, key, w, mid, y0 - 0.1f, 0.27f, 1.32f, 0.12f, 0.4f, Plaster, GX, 0, 1, 1, 0, 0, 0, 0, 0.06f);
+            Box(l, key, w, mid, y1 - 0.02f, 0.27f, 1.5f, 0.13f, 0.42f, Timber, GX, 0, 1);
+        }
+
+        static void Awning(StructureLayout l, ulong key, in Frame w, float mid)
+        {
+            Box(l, key, w, mid, 2.46f, 0.96f, 1.3f, 0.86f, 0.03f, Cloth, GX, 0, 1, 1, 0, 0, -1.15f);
+            Box(l, key, w, mid, 2.42f, 0.96f, 1.42f, 0.07f, 0.07f, Timber, GX, 0, 1);
+            for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.6f, 1.95f, 0.14f, 0.06f, 0.96f, 0.06f, Timber, GV, 0, 0, 1, 0, 0, 1.03f);
         }
 
         static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid, float head, bool flip, int m = Plaster)

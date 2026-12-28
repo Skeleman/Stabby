@@ -473,6 +473,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         tmRough = lerp(tmRough * 0.3, tmRough, came);
         grad = lerp(0.16 * mid.yzw * fm + 0.05 * fib.yzw * ff, 0.1 * fib.yzw * ff, came);
         shade = 0.25 * came;
+        [branch] if (indoors) emberGlow = _StabbySky.rgb * (_StabbyRoomDay * 1.5 * (1 - came) * (0.8 + 0.35 * bull));
     }
     else if (mat == 6)
     {

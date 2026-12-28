@@ -28,7 +28,7 @@ namespace Stabby.Game
         public static SkyState Shown;
         public static SkyDef Loaded;
 
-        static readonly int SkyId = Shader.PropertyToID("_StabbySky"), GroundId = Shader.PropertyToID("_StabbyGround"), ClockId = Shader.PropertyToID("_StabbyClock");
+        static readonly int SkyId = Shader.PropertyToID("_StabbySky"), RoomDayId = Shader.PropertyToID("_StabbyRoomDay"), GroundId = Shader.PropertyToID("_StabbyGround"), ClockId = Shader.PropertyToID("_StabbyClock");
         static readonly int ZenithId = Shader.PropertyToID("_StabbyZenith"), HorizonId = Shader.PropertyToID("_StabbyHorizon"), GlowId = Shader.PropertyToID("_StabbyGlow");
         static readonly int SunDirId = Shader.PropertyToID("_StabbySunDir"), SunTintId = Shader.PropertyToID("_StabbySunTint");
         static readonly int MoonDirId = Shader.PropertyToID("_StabbyMoonDir"), MoonTintId = Shader.PropertyToID("_StabbyMoonTint"), StarsId = Shader.PropertyToID("_StabbyStars");
@@ -141,6 +141,7 @@ namespace Stabby.Game
             Shader.SetGlobalVector(MoonDirId, new Vector4(s.MoonX, s.MoonY, s.MoonZ, s.MoonGlow));
             Shader.SetGlobalColor(MoonTintId, new Color(sky.MoonColor.R, sky.MoonColor.G, sky.MoonColor.B).linear);
             Shader.SetGlobalFloat(StarsId, s.Stars);
+            Shader.SetGlobalFloat(RoomDayId, s.Moon ? 0 : Mathf.SmoothStep(0, 1, s.SunHeight / 0.25f));
             Shader.SetGlobalColor(SkyId, Grey(s.AmbientSky, o, skyScale).linear);
             Shader.SetGlobalColor(GroundId, (new Color(s.AmbientGround.R, s.AmbientGround.G, s.AmbientGround.B) * skyScale).linear);
             var c = sky.Cumulus;
