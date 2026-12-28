@@ -5,6 +5,7 @@ float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyGrime[16];
 float _StabbyClock;
 float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
 static float3 emberGlow;
+static bool litPane;
 static float iceWrap;
 static float grimeAmp;
 static float tmSheen;
@@ -474,6 +475,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         grad = lerp(0.16 * mid.yzw * fm + 0.05 * fib.yzw * ff, 0.1 * fib.yzw * ff, came);
         shade = 0.25 * came;
         [branch] if (indoors) emberGlow = _StabbyRoomDay * ((1 - came) * (0.55 + 0.25 * bull));
+        else if (litPane) emberGlow = lerp(_StabbyKit[37].rgb, _StabbyKit[38].rgb, 0.45 + 0.35 * bull + 0.2 * big.x) * ((1 - came) * 0.9 * saturate(1 - 8 * dot(_StabbyRoomDay, Luma)));
     }
     else if (mat == 6)
     {
@@ -740,6 +742,7 @@ half4 frag(Varyings i) : SV_Target
     i.tone.w -= draped ? 64 : 0;
     bool mossy = i.tone.w > 31.5;
     i.tone.w -= mossy ? 32 : 0;
+    litPane = mossy;
     bool flat = i.tone.w > 15.5;
     i.tone.w -= flat ? 16 : 0;
     float4 base = _BaseColor;

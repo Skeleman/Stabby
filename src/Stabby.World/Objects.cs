@@ -1504,7 +1504,7 @@ namespace Stabby.World
                 foreach (var a in anchors[o.Variant])
                 {
                     Rotate(o, (p.OffsetX + a.X * p.ScaleX) * o.Size, (p.OffsetY + a.Y * p.ScaleY) * o.Size, (p.OffsetZ + a.Z * p.ScaleZ) * o.Size, out float lx, out float ly, out float lz);
-                    list.Add(new StructureLight { X = lx + o.X, Y = ly + o.Y, Z = lz + o.Z, Shape = a.Shape });
+                    list.Add(new StructureLight { X = lx + o.X, Y = ly + o.Y, Z = lz + o.Z, Shape = a.Shape, Indoor = a.Indoor });
                 }
             }
         }

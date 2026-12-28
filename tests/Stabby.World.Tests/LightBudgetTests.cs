@@ -285,6 +285,13 @@ public class LightBudgetTests
         var s = Make(40);
         var c = Run(ref s, LightBudget.Caps.None, 2);
         Assert.Equal(40, c.Shadowed);
+        var street = Make(2);
+        street.Items[1] = street.Items[0];
+        street.Items[0].Importance *= LightBudget.Indoor(6f, 12f);
+        Run(ref street, new LightBudget.Caps(0, 1, 4), 2);
+        Assert.Equal(Detail.LightUnshadowed, street.Items[1].Tier);
+        Assert.Equal(1f, LightBudget.Indoor(6f, 5f));
+        Assert.Equal(0.25f, LightBudget.Indoor(6f, 12f), 5);
         var a = Make(40);
         var b = Make(40);
         Run(ref a, new LightBudget.Caps(2, 12, 16), 30);

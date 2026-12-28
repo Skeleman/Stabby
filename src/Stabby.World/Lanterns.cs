@@ -2,7 +2,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float HangingLanternM = 0.5f, PostLanternM = 1f, HandTorchM = 0.6f;
+        public const float HangingLanternM = 0.5f, PostLanternM = 1f, HandTorchM = 0.6f, BedsideShare = 0.75f;
 
         static void WallTorch(StructureLayout l, ulong key, in Frame f)
         {
@@ -32,8 +32,13 @@ namespace Stabby.World
             float g = rng.Range(0.11f, 0.14f), h = rng.Range(0.16f, 0.21f), drop = rng.Range(0.06f, 0.14f);
             int turn = rng.Range(0, 16);
             var r = f.Child(0, 0, 0, Cos16(turn), Sin16(turn));
-            float top = -drop - 0.05f, low = top - h;
             Box(l, key, r, 0, -drop, 0, 0.012f, drop, 0.012f, Iron, GV, 0, 1);
+            LanternBody(l, key, r, g, h, -drop - 0.05f, 0);
+        }
+
+        static void LanternBody(StructureLayout l, ulong key, in Frame r, float g, float h, float top, int indoor)
+        {
+            float low = top - h;
             Box(l, key, r, 0, top, 0, g + 0.05f, 0.05f, g + 0.05f, Iron, GV);
             Box(l, key, r, 0, top + 0.05f, 0, 0.5f * g, 0.03f, 0.5f * g, Iron, GV, 0, 0, Cos16(2), Sin16(2));
             Box(l, key, r, 0, low, 0, g, h, g, Ember, GV);
@@ -41,7 +46,28 @@ namespace Stabby.World
             float e = 0.5f * g;
             for (int k = 0; k < 4; k++)
                 Box(l, key, r, (k & 1) == 0 ? -e : e, low, (k & 2) == 0 ? -e : e, 0.016f, h, 0.016f, Iron, GV, 0, 0);
-            l.Lights.Add(new StructureLight { X = r.X, Y = r.Y + r.U * (low + 0.5f * h), Z = r.Z, Shape = ObjectPart.HangingLantern });
+            l.Lights.Add(new StructureLight { X = r.X, Y = r.Y + r.U * (low + 0.5f * h), Z = r.Z, Shape = ObjectPart.HangingLantern, Indoor = indoor });
+        }
+
+        static void BedsideLantern(StructureLayout l, ulong key, in Frame f, in ObjectColumn seat)
+        {
+            var rng = Rng.Stream(key, "bedside-lantern");
+            if (rng.NextFloat() >= BedsideShare) return;
+            float g = rng.Range(0.12f, 0.15f), h = rng.Range(0.17f, 0.22f);
+            int turn = rng.Range(0, 16);
+            var r = f.Child(rng.Range(-0.12f, 0.12f), (seat.Top - f.Y) / f.U, rng.Range(-0.12f, 0.12f), Cos16(turn), Sin16(turn));
+            LanternBody(l, key, r, g, h, h + 0.03f, 1);
+        }
+
+        static void HearthFire(StructureLayout l, ulong key, in Frame h, float x, float sc)
+        {
+            var rng = Rng.Stream(key, "hearth-fire");
+            float bed = rng.Range(0.75f, 0.95f), glow = rng.Range(0.05f, 0.09f), z = rng.Range(-0.06f, 0.06f);
+            int turn = rng.Range(6, 10);
+            Box(l, key, h, x - sc * 0.03f, Fy + 0.1f, 0, 0.36f, glow, bed, Ember, GZ);
+            Box(l, key, h, x - sc * 0.06f, Fy + 0.24f, z, 0.11f, 0.11f, rng.Range(0.34f, 0.46f), Ember, GZ, 0, 1, Cos16(turn), Sin16(turn));
+            var p = h.Child(x - sc * 0.55f, Fy + 0.75f, z);
+            l.Lights.Add(new StructureLight { X = p.X, Y = p.Y, Z = p.Z, Shape = ObjectPart.FirePit, Indoor = 1 });
         }
 
         static void Bracket(StructureLayout l, ulong key, in Frame f, float reach)

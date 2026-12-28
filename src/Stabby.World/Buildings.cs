@@ -644,6 +644,7 @@ namespace Stabby.World
             }
             Col(l, f, x, 0, HearthR, -0.35f, Fy + 1);
             Slot(l, h.Child(x, Fy, 0, -sc, 0), SlotHearth);
+            HearthFire(l, key, h, x, sc);
         }
 
         static void Interior(StructureLayout l, ref Rng rng, in Frame f, float sc, float hx, float hz, float dx)

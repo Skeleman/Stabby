@@ -90,6 +90,7 @@ namespace Stabby.Game.Editor
                     var off = PairPlayerM * new Vector3(eye.x - at.x, 0, eye.z - at.z).normalized;
                     PutPlayer(server, id, new float2(eye.x + off.x, eye.z + off.z), ground.HeightAt(eye.x + off.x, eye.z + off.z), new float2(at.x, at.z));
                     for (var w = Settle(240); w.MoveNext();) yield return null;
+                    for (var w = SettleLights(view, $"townpairs {name} {hour}h"); w.MoveNext();) yield return null;
                     foreach (float seconds in ShaderTimes)
                     {
                         ShowTime(seconds);

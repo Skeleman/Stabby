@@ -964,6 +964,8 @@ namespace Stabby.Game
             return new ChunkParts { Chunk = c, Base = minBase, Keys = keys, Ranges = spans, Objects = objects, Parts = parts, Lights = emitters };
         }
 
+        const string IndoorLight = "candle";
+
         List<LightEmitter> LightsIn(List<ObjectInstance> placed)
         {
             List<LightEmitter> lights = null;
@@ -977,10 +979,11 @@ namespace Stabby.Game
                 {
                     var a = anchors[k];
                     var light = a.Shape < 0 ? lib.Objects[o.Def].Light : lib.EmitterFor(a.Shape)?.Light;
-                    var kind = light == null ? null : lib.LightNamed(light.Category);
+                    var kind = light == null ? null : lib.LightNamed(a.Indoor != 0 ? IndoorLight : light.Category);
                     if (kind == null) continue;
                     var e = LightEmitter.Of(kind, new float3(a.X, a.Y, a.Z), Decode(light.Color), light.RangeM, light.Intensity);
-                    if (light.Importance > 0) e.Importance = light.Importance;
+                    if (light.Importance > 0 && a.Indoor == 0) e.Importance = light.Importance;
+                    e.Indoor = a.Indoor != 0;
                     e.Flicker = light.Flicker;
                     e.FlickerHz = light.FlickerHz;
                     e.Sky = light.Daylight;
