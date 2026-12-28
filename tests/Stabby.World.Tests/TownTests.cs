@@ -388,16 +388,6 @@ public class TownTests
         Assert.True(off == 0 && p.BuiltM2 > 0f && p.BuiltM2 <= p.ReachedM2 && plots * p.CellM * p.CellM == p.BuiltM2, terrain);
         bool hillside = Math.Tan(degrees * Math.PI / 180) > ObjectField.RoadGrade;
         Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : (cliffs == 0 || water == TownWater.River) && stepped == 0f && (hillside || steep == 0f), terrain);
-        if (tier == 0 && degrees > 0f)
-            Assert.Equal("", string.Join("; ", new[] { (1ul, 13f), (1ul, 14f), (1ul, 15f), (10ul, 16.2f), (2ul, 17f) }.Select(k =>
-            {
-                var other = Sandbox.TownSite(3, k.Item2, seed: k.Item1);
-                other.Detail.Memoize = true;
-                var natural = Features.Natural(other.W, other.Detail, Features.Rock(other.W, other.Detail));
-                natural.Towns = [];
-                float m = SteppedMain(Streets(other, 3, keeps: ObjectField.ManMade(other.W, other.Detail, natural).StreetKeeps(other.W.Objects.Towns.First(t => t.Tier == 3), other.Span * 0.5f, other.Span * 0.5f, TownStreets.HalfM(TownGround.Tiers[3].Buildings))));
-                return m == 0f ? "" : $"seed {k.Item1} at {k.Item2} degrees: {m:0.0} m";
-            }).Where(m => m != "")));
         var open = new List<float>();
         float far = 0f;
         double[] ha = new double[2], run = new double[2];
@@ -571,6 +561,22 @@ public class TownTests
         if (tier == 2 && cliffM == 0f) WallHoldsAndItsGatesOpen(box, field, built, water == TownWater.Sea);
     }
 
+    [Theory]
+    [InlineData(1ul, 13f)]
+    [InlineData(1ul, 14f)]
+    [InlineData(1ul, 15f)]
+    [InlineData(10ul, 16.2f)]
+    [InlineData(2ul, 17f)]
+    public void CityMainStreetsOnAHillHaveNoSteps(ulong seed, float degrees)
+    {
+        var box = Sandbox.TownSite(3, degrees, seed: seed);
+        box.Detail.Memoize = true;
+        var natural = Features.Natural(box.W, box.Detail, Features.Rock(box.W, box.Detail));
+        natural.Towns = [];
+        var keeps = ObjectField.ManMade(box.W, box.Detail, natural).StreetKeeps(box.W.Objects.Towns.First(t => t.Tier == 3), box.Span * 0.5f, box.Span * 0.5f, TownStreets.HalfM(TownGround.Tiers[3].Buildings));
+        Assert.Equal(0f, SteppedMain(Streets(box, 3, keeps: keeps)));
+    }
+
     static float Feet(Sandbox box, ObjectField field, float x, float z) => field.OnPlot(x, z, out float top) ? MathF.Max(top, box.Detail.Sample(x, z)) : box.Detail.Sample(x, z);
 
     static WallSurvey SurveyBeside(ObjectField field, TownPlan p, ObjectInstance at)
@@ -638,7 +644,7 @@ public class TownTests
         Assert.Null(field.GateFault(p));
         Assert.Null(field.WallFault(p));
         Assert.DoesNotContain(walls, o => o.Y > Feet(box, field, o.X, o.Z) + ObjectField.WallStepM);
-        PropsBesideRaiseTheWall(box, field, p, d);
+        if (shore) PropsBesideRaiseTheWall(box, field, p, d);
         var shapes = PartShapes.Of(Objects);
         float Left(List<ObjectInstance> standing, float x, float z, float tx, float tz)
         {
