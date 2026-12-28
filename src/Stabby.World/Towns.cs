@@ -284,9 +284,9 @@ namespace Stabby.World
             fit = default;
             var seat = seats[o.Def];
             if (seat == null) return false;
-            RowRange(plan, o, out fit.Lo, out fit.Hi);
+            SeatRange(detail, cm, SeatOf(o.Def, o.Variant), o, out fit.Lo, out fit.Hi);
             if (!always && fit.Hi - fit.Lo <= PadMinM) return false;
-            if (!RectUnder(o, RowBox(plan, o), PadApronM, out plot)) return false;
+            if (!RectUnder(o, StandBox(o.Def, o.Variant, o.Size), PadApronM, out plot)) return false;
             PlotRange(plan, plot, o, out fit.Least, out fit.Most);
             plot.Ay = plot.By = Math.Max(fit.Hi - PadCapM, Math.Min(fit.Lo + PadCapM, Math.Max(fit.Least, Math.Min(fit.Most, 0.5f * (fit.Lo + fit.Hi)))));
             return true;
@@ -926,14 +926,10 @@ namespace Stabby.World
             var front = new ObjectInstance { Def = d, Variant = variant, X = x, Z = z, Size = size, Qy = qb, Qw = qa };
             foreach (var m in plan.Members)
             {
-                if (RowGap(plan, front, m) < EavesClearM) return false;
-                foreach (var u in Row(plan, front))
-                    foreach (var v in Row(plan, m)) if (!DoorsClear(u, v) || !DoorsClear(v, u)) return false;
+                if (EavesGap(front, m) < EavesClearM && !Joined(front, m)) return false;
+                if (!DoorsClear(front, m) || !DoorsClear(m, front)) return false;
             }
-            foreach (var u in Row(plan, front)) if (!DoorsOffLanes(plan, u)) return false;
-            if (plan.Mates != null && plan.Mates.TryGetValue((x, z), out var row))
-                for (int k = 0; k < row.Length; k++)
-                    if (!plan.Inside(row[k].X, row[k].Z, r) || !Accept(d, row[k].X, row[k].Z, size, qa, qb, out row[k], town: true, terraced: true, variant: row[k].Variant)) return false;
+            if (!DoorsOffLanes(plan, front)) return false;
             if (!banked && !plan.Inside(x, z, r)) return false;
             float least = lib.Objects[d].Placement.SizeMinM;
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true, terraced: true, variant: variant, banked: banked) || !Terrace(plan, o)) return size > least && TryMember(plan, d, x, z, least, qa, qb, variant, banked);

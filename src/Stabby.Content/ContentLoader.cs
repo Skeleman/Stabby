@@ -1051,7 +1051,7 @@ namespace Stabby.Content
         static float Glow(Json j, string field, MaterialLibrary materials) => materials?.Find(j.String(field, ""))?.Glow ?? 0f;
         static bool Front(Json f, string town, List<string> errors, out TownFront front)
         {
-            float[] gap = f.Floats("gapM", null), setback = f.Floats("setbackM", null);
+            float[] gap = f.Floats("gapM", null), setback = f.Floats("setbackM", null), rows = f.Floats("rows", null);
             float fill = f.Float("fill", 0), yard = f.Float("yard", 0), garden = f.Float("garden", 0);
             f.End();
             front = default;
@@ -1060,7 +1060,12 @@ namespace Stabby.Content
                 errors.Add("town " + town + ": a front needs a rising gapM pair, a rising setbackM pair a fill in 0..4, and yard and garden in 0..1");
                 return false;
             }
-            front = new TownFront { GapLoM = gap[0], GapHiM = gap[1], SetbackLoM = setback[0], SetbackHiM = setback[1], Fill = fill, Yard = yard, Garden = garden };
+            if (rows != null && (rows.Length != 2 || !(rows[0] >= 1) || !(rows[1] >= rows[0]) || rows[0] % 1 != 0 || rows[1] % 1 != 0))
+            {
+                errors.Add("town " + town + ": the rows of a front are a rising pair of whole numbers from 1");
+                return false;
+            }
+            front = new TownFront { RowLo = rows == null ? 1 : (int)rows[0], RowHi = rows == null ? 1 : (int)rows[1], GapLoM = gap[0], GapHiM = gap[1], SetbackLoM = setback[0], SetbackHiM = setback[1], Fill = fill, Yard = yard, Garden = garden };
             return true;
         }
 
