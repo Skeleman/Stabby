@@ -104,15 +104,13 @@ float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if 
 
 struct RoadPick { float3 wear, fine; float fp, kind, seam, ci, lat, hw, cover; int pi; bool hides; };
 
-RoadPick RoadCover(Varyings i, float ny, float fp)
+RoadPick RoadFrom(Varyings i, float ny, float fp, float3 wear, float3 fine)
 {
     RoadPick r;
     float road = i.sky.z;
-    float2 o = OrgOrigin(_WorldSpaceCameraPos);
-    orgO = float3(o.x, 0, o.y);
     r.fp = fp;
-    r.wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp);
-    r.fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
+    r.wear = wear;
+    r.fine = fine;
     r.kind = i.lane.z / max(road, 1e-3);
     float pick = r.kind + 0.5 + 0.45 * clamp(r.wear.x, -1, 1);
     r.seam = abs(pick - round(pick));
@@ -126,6 +124,14 @@ RoadPick RoadCover(Varyings i, float ny, float fp)
     r.cover *= lerp(smoothstep(0.6, 0.75, ny), 1, i.lane.w);
     r.hides = r.cover > 0.9999 && r.ci < 4.5 && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
     return r;
+}
+
+RoadPick RoadCover(Varyings i, float ny, float fp)
+{
+    float2 o = OrgOrigin(_WorldSpaceCameraPos);
+    orgO = float3(o.x, 0, o.y);
+    float3 wear = OrgDetail2(OrgWarp2(i.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp), fine = OrgDetail2(i.xz, 1, 3, 6.3, fp);
+    return RoadFrom(i, ny, fp, wear, fine);
 }
 
 half4 frag(Varyings i) : SV_Target
@@ -187,10 +193,15 @@ half4 frag(Varyings i) : SV_Target
 #if defined(STABBY_TERRAIN_BARE)
     const bool roadHides = false;
 #else
-    RoadPick rp = (RoadPick)0;
+    uint3 roadNoise = 0;
+    bool roadHides = false;
     float rfp = max(max(length(ddx(fq)), length(ddy(fq))) * 0.7, 1e-4);
-    [branch] if (i.sky.z > 0.01) rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
-    bool roadHides = rp.hides;
+    [branch] if (i.sky.z > 0.01)
+    {
+        RoadPick r0 = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
+        roadHides = r0.hides;
+        roadNoise = f32tof16(r0.wear) | f32tof16(r0.fine) << 16;
+    }
 #endif
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
@@ -330,6 +341,7 @@ half4 frag(Varyings i) : SV_Target
     {
         float2 rdx = ddx(i.xz), rdy = ddy(i.xz);
         float rdet = rdx.x * rdy.y - rdx.y * rdy.x;
+        RoadPick rp = RoadFrom(i, 0.5 * (ng.y + tmFace.y), rfp, f16tof32(roadNoise), f16tof32(roadNoise >> 16));
         float3 wear = rp.wear, fine = rp.fine;
         float fp = rp.fp, kind = rp.kind, seam = rp.seam, ci = rp.ci, lat = rp.lat, hw = rp.hw, cover = rp.cover;
         int pi = rp.pi;
