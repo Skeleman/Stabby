@@ -526,6 +526,7 @@ namespace Stabby.World
             Fallbacks.Enter("towns/gardens");
             TownGardens(plan);
             Fallbacks.Leave("towns/gardens");
+            WallTops(plan);
             Fallbacks.Enter("towns/anchors");
             Unplaced(ref plan.MemberDistricts, plan.Members.Count);
             Unplaced(ref plan.MemberPlots, plan.Members.Count);

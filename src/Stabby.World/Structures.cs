@@ -27,6 +27,7 @@ namespace Stabby.World
         public readonly List<StructureLane> Lanes = new List<StructureLane>();
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
         public float[] Seat, Deck;
+        public float Shear;
         public RoofTemplate Roof;
     }
 
@@ -340,6 +341,7 @@ namespace Stabby.World
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
             if (shade) Occlude(mesh, used, starts);
+            if (layout.Shear != 0) Shear(mesh, layout.Shear);
             if (parts != null)
             {
                 int whole = 0;
@@ -783,6 +785,41 @@ namespace Stabby.World
             }
         }
 
+        public const float RingScaleY = 1.5f, RingBody = 0.86f, RingCope = 0.04f, RingFoot = 0.29f, RingDeep = 0.2f, RingTop = RingBody + RingCope - CopeSink;
+        const int RingCourses = 13, RingColumns = 21;
+        const float CopeSink = 0.004f;
+
+        static void RingWall(ulong key, StructureLayout l, float shear)
+        {
+            var rng = new Rng(Rng.Mix(key ^ 0x6A09E667F3BCC909UL));
+            float slope = 0.5f * WallBase * WallBatter / RingBody, course = (RingBody - RingFoot) / RingCourses;
+            for (int j = 0; j <= RingCourses; j++)
+            {
+                float yb = j == 0 ? -RingDeep : RingFoot + (j - 1) * course, ch = j == 0 ? RingFoot + RingDeep : course;
+                Course(l, key, 0f, yb, WallSpan, ch, WallBase * (1 - WallBatter * (yb + 0.5f * ch) / RingBody), slope);
+            }
+            Cope(l, key, ref rng, 1, -1, -0.5f * WallSpan, 0.5f * WallSpan, RingBody, WallBase * (1 - WallBatter), RingCope);
+            l.Shear = shear;
+            for (int k = 0; k < RingColumns; k++)
+            {
+                float x = WallSpan * (k / (RingColumns - 1f) - 0.5f);
+                l.Columns.Add(new ObjectColumn { X = x, Z = 0, R = 0.5f * WallBase, Bottom = Math.Min(0f, shear * x) - RingDeep, Top = RingTop + shear * x });
+            }
+        }
+
+        static void Shear(ObjectMesh mesh, float shear)
+        {
+            var p = mesh.Positions;
+            var n = mesh.Normals;
+            for (int v = 0; v < p.Length; v += 3)
+            {
+                p[v + 1] += shear * p[v];
+                float nx = n[v] - shear * n[v + 1], l = (float)Math.Sqrt(nx * nx + n[v + 1] * n[v + 1] + n[v + 2] * n[v + 2]);
+                if (l < 1e-6f) continue;
+                n[v] = nx / l; n[v + 1] /= l; n[v + 2] /= l;
+            }
+        }
+
         public const float HeadLong = 0.13f, HeadWide = 0.17f;
 
         static void WallHead(ulong key, StructureLayout l)
@@ -820,14 +857,19 @@ namespace Stabby.World
         const float QuoinLong = 0.05f, QuoinShort = 0.62f, QuoinProud = 0.004f, QuoinSquare = 0.99f;
         const float CourseRow = 0.038f, CourseShrink = 0.055f, CourseDecay = 0.9464851f;
 
+        static void Course(StructureLayout l, ulong key, float x, float yb, float span, float ch, float w, float slope)
+        {
+            Add(l, key, x, yb, 0, span, ch, w, 1, 0, 0, Tiers - 1, 1, 0, 0, slope);
+            var body = l.Pieces[l.Pieces.Count - 1];
+            body.Coursed = true;
+            l.Pieces[l.Pieces.Count - 1] = body;
+        }
+
         static void Run(StructureLayout l, ulong key, ref Rng rng, int j, float a, float e, float yb, float ch, float w, float slope, bool endA, bool endB)
         {
             float span = e - a;
             if (span < 0.004f) return;
-            Add(l, key, 0.5f * (a + e), yb, 0, span, ch, w, 1, 0, 0, Tiers - 1, 1, 0, 0, slope);
-            var body = l.Pieces[l.Pieces.Count - 1];
-            body.Coursed = true;
-            l.Pieces[l.Pieces.Count - 1] = body;
+            Course(l, key, 0.5f * (a + e), yb, span, ch, w, slope);
             for (int side = -1; side <= 1; side += 2)
             {
                 float len = ch * rng.Range(1.1f, 2.4f) * ((j & 1) == 1 ? 0.7f : 1f);
@@ -848,9 +890,10 @@ namespace Stabby.World
             }
         }
 
-        static void Cope(StructureLayout l, ulong key, ref Rng rng, float gapA, float gapB, float a, float e, float h, float w)
+        static void Cope(StructureLayout l, ulong key, ref Rng rng, float gapA, float gapB, float a, float e, float h, float w, float even = 0)
         {
             float t = a, lean = rng.Range(-0.12f, 0.12f), tall = rng.Range(0.036f, 0.046f);
+            if (even > 0) tall = even;
             while (e - t > 0.012f)
             {
                 lean = Math.Max(-0.15f, Math.Min(0.15f, lean + rng.Range(-0.03f, 0.03f)));
@@ -859,15 +902,15 @@ namespace Stabby.World
                 Yaw(ref rng, 0.04f, out float c, out float s);
                 if (xc < gapA - 0.5f * th || xc > gapB + 0.5f * th)
                 {
-                    Add(l, key, xc, h - 0.004f, rng.Range(-0.002f, 0.002f), th, sy, sz, c, s, 0, 1, SlabSquare, lean);
+                    Add(l, key, xc, h - CopeSink, rng.Range(-0.002f, 0.002f), th, sy, sz, c, s, 0, 1, SlabSquare, lean);
                     Calm(l);
                 }
                 t += th * rng.Range(0.97f, 1.03f);
             }
             float ea = gapA < gapB ? Math.Min(e, gapA) : e;
-            if (ea - a > 0.012f) { Add(l, key, 0.5f * (a + ea), h - 0.004f, 0, ea - a, 0.97f * tall, w, 1, 0, 2, 2, StoneSquare); Calm(l); }
+            if (ea - a > 0.012f) { Add(l, key, 0.5f * (a + ea), h - CopeSink, 0, ea - a, 0.97f * tall, w, 1, 0, 2, 2, StoneSquare); Calm(l); }
             float eb = Math.Max(a, gapB);
-            if (gapA < gapB && e - eb > 0.012f) { Add(l, key, 0.5f * (eb + e), h - 0.004f, 0, e - eb, 0.97f * tall, w, 1, 0, 2, 2, StoneSquare); Calm(l); }
+            if (gapA < gapB && e - eb > 0.012f) { Add(l, key, 0.5f * (eb + e), h - CopeSink, 0, e - eb, 0.97f * tall, w, 1, 0, 2, 2, StoneSquare); Calm(l); }
         }
 
         static void Calm(StructureLayout l)

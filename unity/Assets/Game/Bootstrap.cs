@@ -75,7 +75,7 @@ namespace Stabby.Game
         public const int PieceBytes = 1024;
         public const int PiecesPerTick = 256, BacklogBytes = 96 * 1024;
         public const int ReliableWindow = 128;
-        public const float WalkSpeed = 6f, SprintSpeed = WalkSpeed * 1.8f, JumpSpeed = 7f, Gravity = 20f;
+        public const float WalkSpeed = Stabby.World.Walk.Speed, SprintSpeed = Stabby.World.Walk.SprintSpeed, JumpSpeed = Stabby.World.Walk.JumpSpeed, Gravity = Stabby.World.Walk.Gravity;
         public static float GraphicsQuality = 1f, GraphicsScale = 1f;
         static Stabby.World.QualityLevel graphicsLevel;
         public static string GraphicsLevel = "";

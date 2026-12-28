@@ -686,6 +686,8 @@ public static class ContentLoader
         public string Gate { get; set; } = "";
         public float GateM { get; set; }
         public float GapM { get; set; }
+        public float HeightM { get; set; }
+        public string Beds { get; set; } = "";
     }
 
     sealed class TownDistrictEntry
@@ -1037,7 +1039,7 @@ public static class ContentLoader
                 }
             }
             else errors.Add("town " + town.Id + ": needs plots");
-            if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.Gate = wl.Gate; }
+            if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.Gate = wl.Gate; town.WallHeightM = wl.HeightM; town.BedFence = wl.Beds; }
             foreach (var d in t.Districts)
             {
                 var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM };

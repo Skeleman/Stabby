@@ -26,7 +26,7 @@ namespace Stabby.World
             var streets = new StreetHost(p, new StreetIndex(p, plan.Lanes), lib.Towns[plan.Town]);
             var t = lib.Towns[plan.Town];
             ulong root = Rng.Mix(Rng.Stream(w.Config.Seed, "town-grounds").NextU64() ^ ((ulong)(plan.Landmark + 1) * 0x9E3779B97F4A7C15UL));
-            int fence = townFence[plan.Town] >= 0 ? townFence[plan.Town] : townWall[plan.Town];
+            int fence = townFence[plan.Town];
             var others = NearEdits(p);
             var pads = new List<FeatureEdit>(plots.Pads);
             var laid = new List<FeatureEdit>(plan.Plots);

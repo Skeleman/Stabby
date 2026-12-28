@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const float TownGateU = 1 / 12f, GateHalfM = 3.2f, GatePierM = 2f, GateDeepM = 3f, GateFootM = 2.1f, GateClearM = 3f, GateMeetM = 3.2f, GateBeamM = 4.3f, GateBaseM = 1.6f;
         public const int TownGateLooks = 2;
-        const float GateLeafM = 0.14f, GatePierTop = 4.65f, GateDeck = 4.85f;
+        const float GateLeafM = 0.14f, GateLeafDropM = 1.2f, GatePierTop = 4.65f, GateDeck = 4.85f;
 
         static readonly float[] TownGateSeat = { 0, 0, 0, 0.12f, 0, -0.12f };
 
@@ -50,7 +50,7 @@ namespace Stabby.World
                 Col(l, p, 0, -0.6f, 1.1f, -GateFootM, top);
                 Solid(l, p, from, 0, 0, 0.5f * GatePierM, hz, -GateFootM, top);
                 Solid(l, p, l.Columns.Count, 0, 0, 0.5f * GatePierM + 0.18f, hz + 0.18f, -GateFootM, 0.15f);
-                Solid(l, p, l.Columns.Count, inner - 0.5f * GateLeafM, 0, 0.5f * GateLeafM, hz - 0.08f, 0.15f, 3.6f);
+                Solid(l, p, l.Columns.Count, inner - 0.5f * GateLeafM, 0, 0.5f * GateLeafM, hz - 0.08f, -GateLeafDropM, 3.6f);
                 Solid(l, p, l.Columns.Count, inner - 0.27f, 0, 0.3f, hz - 0.1f, 3.72f, GateBeamM);
                 if (!towers) continue;
                 Box(l, key, p, 0, top, 0, GatePierM + 0.5f, 0.25f, GateDeepM + 0.5f, trim, GX, 0, adobe ? 2 : 1);
@@ -93,7 +93,7 @@ namespace Stabby.World
         static void Leaf(StructureLayout l, ulong key, in Frame p, float inner)
         {
             float x = inner - 0.5f * GateLeafM + 0.02f, wide = GateDeepM - 0.16f;
-            Box(l, key, p, x, 0.16f, 0, GateLeafM, 3.44f, wide, Plank, GV, 0, 2);
+            Box(l, key, p, x, -GateLeafDropM, 0, GateLeafM, 3.6f + GateLeafDropM, wide, Plank, GV, 0, 2);
             for (int k = 0; k < 3; k++)
             {
                 Box(l, key, p, inner - GateLeafM + 0.01f, 0.5f + 1.25f * k, 0, 0.06f, 0.2f, wide - 0.06f, Timber, GZ, 0, 1);
