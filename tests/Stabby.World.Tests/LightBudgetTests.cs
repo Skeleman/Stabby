@@ -180,6 +180,13 @@ public class LightBudgetTests
         Assert.Equal(1f, s.Items[0].ShadowWeight);
         Assert.Equal(1f, s.Items[13].RealWeight);
         Assert.Equal(0f, s.Items[13].ShadowWeight);
+        var aid = Make(41);
+        aid.Items[40].Free = true;
+        aid.Items[40].Pixels = 5000f;
+        Assert.Equal(c, Run(ref aid, caps, 120));
+        Assert.Equal(s.Items, aid.Items[..40]);
+        Assert.Equal(Detail.LightUnshadowed, aid.Items[40].Tier);
+        Assert.Equal((1f, 0f), (aid.Items[40].RealWeight, aid.Items[40].ShadowWeight));
     }
 
     [Fact]

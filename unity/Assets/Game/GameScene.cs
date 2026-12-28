@@ -12,6 +12,11 @@ namespace Stabby.Game
 
         void Start() => GameStatus.Mark("scene");
 
+        static bool ColumnsSettled(Unity.Entities.World view) => view?.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
+
+        public static bool Shown(Unity.Entities.World view, Camera cam) =>
+            cam != null && GameStatus.TerrainNearBehind == 0 && ColumnsSettled(view) && ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+
         void Update()
         {
             warm.Watch();
@@ -26,8 +31,7 @@ namespace Stabby.Game
             if (builtAt < 0f) builtAt = now;
             if (lastSeen >= 0f && ObjectViewSystem.PendingWhy == 512) meshWait += now - lastSeen;
             lastSeen = now;
-            bool columns = view?.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
-            bool ready = cam != null && GameStatus.TerrainNearBehind == 0 && columns && ObjectViewSystem.ReadyAround(cam.transform.position, ReadyWithin);
+            bool columns = ColumnsSettled(view), ready = Shown(view, cam);
             if (now - lastLog >= 1f)
             {
                 lastLog = now;
