@@ -52,7 +52,14 @@ float2 TmBorderUV(float2 xz, float scale, float offset)
 
 float2 TmBiomeUV(float2 xz, float4 fieldUV) { return TmBorderUV(xz, fieldUV.z, fieldUV.w); }
 
-float TmStrataOff(float2 uv) { return SAMPLE_TEXTURE2D_LOD(_StabbyStrataOff, sampler_LinearClamp, uv, 0).r; }
+float TmStrataOff(float2 uv)
+{
+    float2 size;
+    _StabbyStrataOff.GetDimensions(size.x, size.y);
+    float2 p = uv * size - 0.5, f = frac(p);
+    float4 g = GATHER_TEXTURE2D(_StabbyStrataOff, sampler_LinearClamp, (p - f + 1) / size);
+    return lerp(lerp(g.w, g.z, f.x), lerp(g.x, g.y, f.x), f.y);
+}
 
 float4 TmBiomeCodes(float2 c)
 {
