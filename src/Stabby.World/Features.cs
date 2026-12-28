@@ -181,7 +181,7 @@ namespace Stabby.World
                 return c.Ok && SlabReach(ref c, y, out dist);
             }
             if (Shape == Fall) return FallReach(x, y, z, out dist);
-            if (Shape == Pad) return Plot(x, y, z, out dist);
+            if (Shape == Pad) return Plot(x, y, z, out dist, out floor);
             if (Recessed) return Recess(x, y, z, out dist);
             if (W > 0f) return Slab(x, y, z, out dist);
             float ex = Bx - Ax, ey = By - Ay, ez = Bz - Az, px = x - Ax, py = y - Ay, pz = z - Az;
@@ -903,10 +903,13 @@ namespace Stabby.World
         public bool Tread => Shape == Pad && PadStyle == PadTread;
         public bool HousePlot => Shape == Pad && !Tread && !PadRoad && !Tilled && !Bank;
 
-        bool Plot(float x, float y, float z, out float dist)
+        bool Plot(float x, float y, float z, out float dist) => Plot(x, y, z, out dist, out _);
+
+        bool Plot(float x, float y, float z, out float dist, out float floor)
         {
             float p = PadGap(x, z, out float top, out int sides);
             dist = R;
+            floor = float.MaxValue;
             if (p >= T) return false;
             float rise = PadRise(p);
             int cut = Kind == Carve && p > 0f ? sides & PadCuts : 0;
@@ -920,6 +923,7 @@ namespace Stabby.World
                     rest = H * Math.Max(0f, p * p - c * c) / (T * T);
                 }
                 dist = HoleR - Cut(y - top - rest, -CutFace(x, y, z, top, g), CutToe(g));
+                floor = HoleR + top + rest - y;
                 return true;
             }
             dist = Kind == Carve ? top + rise - y + HoleR : R - (top - rise - y);
@@ -1393,7 +1397,13 @@ namespace Stabby.World
 
         static void Dig<TEdits>(TEdits edits, int q, in FeatureEdit e, float cut, float join, float x, float y, float z, ref float hole, ref float laid, ref int owner) where TEdits : struct, IEditList
         {
-            float fin = hole < float.MaxValue && owner >= 0 ? e.FinClose(edits.At(owner), hole, cut, x, y, z) : 0f;
+            float fin = 0f;
+            if (hole < float.MaxValue && owner >= 0)
+            {
+                var other = edits.At(owner);
+                fin = e.FinClose(other, hole, cut, x, y, z);
+                join = Math.Max(join, e.CutCorner(other, hole - cut, x, y, z));
+            }
             if (cut < hole) owner = q;
             hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, cut, join) - fin : cut;
             laid = FeatureEdit.Cut(laid, cut, join) - fin;
@@ -1717,7 +1727,13 @@ namespace Stabby.World
             if (plot.PadCuts != 0)
             {
                 int px = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Ax + plot.Bx) / cm))), pz = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Az + plot.Bz) / cm)));
-                plot.Bed = RockMass.Of(w).Offset(pz * n + px);
+                var mass = RockMass.Of(w);
+                float tx = 0.5f * (plot.Ax + plot.Bx) / cm - px, tz = 0.5f * (plot.Az + plot.Bz) / cm - pz;
+                int at = pz * n + px, east = px < n - 1 ? 1 : 0, south = pz < n - 1 ? n : 0;
+                float a = mass.Offset(at), b = mass.Offset(at + east), c = mass.Offset(at + south), d = mass.Offset(at + east + south);
+                plot.Bed = a + (b - a) * tx + (c - a) * tz + (a - b - c + d) * tx * tz;
+                plot.N = FeatureEdit.PadDip((b - a + (a - b - c + d) * tz) / cm);
+                plot.S = FeatureEdit.PadDip((c - a + (a - b - c + d) * tx) / cm);
             }
             into.Add(plot);
             plot.Kind = FeatureEdit.Add;

@@ -20,7 +20,7 @@ namespace Stabby.World
     {
         public const float PadFaceMaxM = 2.6f, PadFaceGrade = 0.5f, PadFaceGapM = 0.25f, PadScarFullM = 0.45f, PadRockFadeM = 0.2f, PadFineM = 0.8f;
         const float CutBedM = 1.8f, CutBedWaveM = 22f, CutBedWave = 0.7f, CutBlockM = 4.5f, CutJointM = 6f, CutJointSoft = 0.45f, CutRagM = 0.12f, CutRagWaveM = 5f, CutLean = 0.7f, CutBedOut = 0.25f, CutBlockOut = 0.15f, CutBankM = 1.5f, CutBankRough = 1.1f, CutBankLean = 0.35f, CutFaceMinM = 0.04f, CutProbeM = 0.1f;
-        const float CutWornShare = 0.28f, CutWearRunM = 3.1f, CutToeSoilM = 0.6f, CutToeRockM = 0.25f, CutLipSoilM = 1.1f, CutLipFadeM = 0.35f, CutLipFromM = 0.15f, CutLipFullM = 1.2f, CutSinkM = 0.03f, CutSetRunM = 14f, PadTurfM = 1f, PadTurfRimM = 0.75f;
+        const float CutSetM = 1.3f, CutWornShare = 0.28f, CutWearRunM = 3.1f, CutToeSoilM = 0.6f, CutToeRockM = 0.25f, CutLipSoilM = 1.1f, CutLipFadeM = 0.35f, CutLipFromM = 0.15f, CutLipFullM = 1.2f, CutSinkM = 0.03f, CutSetRunM = 14f, PadTurfM = 1f, PadTurfRimM = 0.75f;
         const int CutBedsUp = 3;
         const uint PadFaceSeed = 0x5CA12E5Fu;
 
@@ -34,15 +34,12 @@ namespace Stabby.World
         {
             float lim = PadFaceRun - PadFaceGapM, up = Math.Max(0f, y - top);
             if (!PadRock) return g - CutClamp(lim, CutBankLean * up + CutBankRough * (Value(PadFaceSeed, x / CutBankM, y / CutBankM, z / CutBankM) - 0.4f));
-            float wave = CutBedWave * Value(PadFaceSeed, x / CutBedWaveM, 0f, z / CutBedWaveM) + CutRagM * Value(PadFaceSeed + 3u, x / CutRagWaveM, y / CutRagWaveM, z / CutRagWaveM) + Bed / CutBedM, u = y / CutBedM + wave, foot = top / CutBedM + wave;
+            float wave = CutBedWave * Value(PadFaceSeed, x / CutBedWaveM, 0f, z / CutBedWaveM) + CutRagM * Value(PadFaceSeed + 3u, x / CutRagWaveM, y / CutRagWaveM, z / CutRagWaveM) + (Bed + N * (x - 0.5f * (Ax + Bx)) + S * (z - 0.5f * (Az + Bz))) / CutBedM, u = y / CutBedM + wave, foot = top / CutBedM + wave;
             int bed = (int)Math.Floor(u);
-            float below = (u - bed) * CutBedM, above = CutBedM - below, worn = CutWornShare * (0.5f + Value(PadFaceSeed + 5u, x / CutWearRunM, y / CutWearRunM, z / CutWearRunM));
-            float here = g - CutLedge(x, z, bed, foot, lim), low = g - CutLedge(x, z, bed - 1, foot, lim), high = g - CutLedge(x, z, bed + 1, foot, lim);
-            low -= worn * Math.Min(CutBedM, low - here);
-            here -= CutWear(worn * Math.Min(CutBedM, here - high), above);
-            return here > 0f
-                ? Math.Min(here, Math.Min(Math.Max(low, below), Math.Max(high, above)))
-                : Math.Max(here, Math.Max(Math.Min(low, -below), Math.Min(high, -above)));
+            float above = CutBedM * (bed + 1 - u), band = CutSetM * (0.75f + 0.5f * Value(PadFaceSeed + 5u, x / CutWearRunM, y / CutWearRunM, z / CutWearRunM)), here = CutLedge(x, z, bed, foot, lim);
+            if (above >= band) return g - here;
+            float t = 1f - above / band, step = CutLedge(x, z, bed + 1, foot, lim) - here, lean = 6f * t * (1f - t) * step / band;
+            return (g - here - step * t * t * (3f - 2f * t)) / (float)Math.Sqrt(1f + lean * lean);
         }
 
         static float CutWear(float radius, float below)
@@ -66,6 +63,30 @@ namespace Stabby.World
         }
 
         public float CutJoin(float k, float kc) => Shape == Pad ? Math.Max(0f, Math.Min(k, kc) - (1f - Features.JoinBlend) * R * Blend) : Features.JoinBlend * Math.Min(k, kc);
+
+        const float CutCornerM = 1.6f, CutCornerFrom = 0.1f, CutCornerFull = 0.7f, PadDipMost = 0.3f;
+
+        public static float PadDip(float slope) => Math.Max(-PadDipMost, Math.Min(PadDipMost, slope));
+
+        public float CutCorner(in FeatureEdit other, float apart, float x, float y, float z)
+        {
+            if (Math.Abs(apart) >= CutCornerM || !CutOut(x, z, out float ax, out float az, out float top) || !other.CutOut(x, z, out float bx, out float bz, out float beside)) return 0f;
+            float up = Ramp(0f, CutLipFadeM, y - Math.Max(top, beside));
+            return up <= 0f ? 0f : CutCornerM * up * Ramp(CutCornerFrom, CutCornerFull, 1f - ax * bx - az * bz) * (0.5f + 0.5f * Value(PadFaceSeed + 6u, x / CutWearRunM, y / CutWearRunM, z / CutWearRunM));
+        }
+
+        bool CutOut(float x, float z, out float ox, out float oz, out float top)
+        {
+            ox = oz = top = 0f;
+            if (PadCuts == 0 || Kind != Carve || PadGap(x, z, out top, out int sides) <= 0f || (sides & PadCuts) == 0) return false;
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
+            float px = x - 0.5f * (Ax + Bx), pz = z - 0.5f * (Az + Bz), along = px * ux + pz * uz, across = pz * ux - px * uz;
+            float a = (sides & PadCuts & 12) != 0 ? along - Math.Sign(along) * 0.5f * len : 0f, b = (sides & PadCuts & 3) != 0 ? across - Math.Sign(across) * W : 0f, far = (float)Math.Sqrt(a * a + b * b);
+            if (far <= 0f) return false;
+            ox = (a * ux - b * uz) / far;
+            oz = (a * uz + b * ux) / far;
+            return true;
+        }
 
         public const float FinM = 2f * CaveBrooks.FineStepM, FinProbeM = 0.1f, FinFacing = 0.2f, FinFacingRun = 0.3f;
 
