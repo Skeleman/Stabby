@@ -355,6 +355,7 @@ public class WaterQueryTests
         var shader = File.ReadAllText(Path.Combine(Repo, "unity", "Assets", "Viewer", "Shaders", "Water.shader"));
         int a = shader.IndexOf("float SwWave(", StringComparison.Ordinal), b = shader.IndexOf("float2 ShoreWay(", StringComparison.Ordinal);
         Assert.True(a >= 0 && b > a, "shader swell functions not found");
+        Assert.DoesNotMatch(@"\bway\s*\*\s*\(?\s*(GustDrift \* )?(t|StabbyTime)\b", shader);
         string body = shader[a..b];
         foreach (var v in new[] { "dg", "dwa", "dwb", "dka", "dkb", "dm", "ds" }) body = body.Replace(", " + v + ")", ", out " + v + ")");
         body = body.Replace("UNITY_BRANCH", "").Replace("UNITY_UNROLL", "");
