@@ -108,7 +108,7 @@ static class TownEnds
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var s = field.SurveyWall(p);
-        return $"  wall survey: pieces {s.Pieces}, jumped from outside {100f * s.FromOutside / Math.Max(1, s.Tries):F0} % and inside {100f * s.FromInside / Math.Max(1, s.Tries):F0} % of {s.Tries} spots, joints {s.Joints}, top steps {s.Steps} (worst {s.WorstStep:F2} m), slits {s.Slits}, leaning {s.Leaning}, below least size {s.Small}, loose feet {s.Loose}, height {s.Lowest:F1}-{s.Highest:F1} m, gates {field.GatesOf(p).Count}, plots {p.Plots.Length}, buildings {field.Housed(p)}, {clock.ElapsedMilliseconds} ms; first: {s.Fault ?? "none"}";
+        return $"  wall survey: pieces {s.Pieces}, jumped from outside at {s.FromOutside} and inside at {s.FromInside} of {s.Tries} spots, joints {s.Joints}, top steps {s.Steps} (worst {s.WorstStep:F2} m), slits {s.Slits}, leaning {s.Leaning}, below least size {s.Small}, loose feet {s.Loose}, height {s.Lowest:F1}-{s.Highest:F1} m, gates {field.GatesOf(p).Count}, plots {p.Plots.Length}, buildings {field.Housed(p)}, {clock.ElapsedMilliseconds} ms; first: {s.Fault ?? "none"}";
     }
 
     static void Gateways(ObjectField field, ObjectLibrary objects, TownPlan p, Action<string> say)

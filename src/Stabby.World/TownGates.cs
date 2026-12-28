@@ -8,7 +8,7 @@ namespace Stabby.World
         public const byte GateStands = 0, GateSteep = 1, GateHouse = 2, GateRoad = 3, GateWater = 4, GateNoWall = 5;
         public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
         public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateSinkM = 0.6f, GateWallsM = 45f;
-        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f;
+        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f;
         const int GateShifts = 5, GateDrops = 6;
 
         int[] townGate;
@@ -54,7 +54,45 @@ namespace Stabby.World
             if (gate < 0) return;
             var cuts = plan.WallRoads();
             foreach (var cut in cuts)
-                if (TryGate(plan, gate, wall, cut, cuts, true) != GateStands) Fallbacks.Add(Fallbacks.GatesPlain);
+                if (TryGate(plan, gate, wall, cut, cuts, true) != GateStands)
+                {
+                    Fallbacks.Add(Fallbacks.GatesPlain);
+                    for (int hand = -1; hand <= 1; hand += 2) PlainFlank(plan, wall, cut, cuts, hand);
+                }
+        }
+
+        void PlainFlank(TownPlan plan, int wall, in RoadCut cut, List<RoadCut> cuts, int hand)
+        {
+            var near = FlankWalls(plan, wall, cut, cuts, hand, new List<int>());
+            if (near.Count == 0) return;
+            plan.Ray(cut.Side, plan.WallAt(cut.Side), out float ax, out float az);
+            plan.Ray(cut.Side + 1, plan.WallAt(cut.Side + 1), out float bx, out float bz);
+            float ex = bx - ax, ez = bz - az, el = (float)Math.Sqrt(ex * ex + ez * ez);
+            ex /= el; ez /= el;
+            if (Turn(plan, cut, hand, cut.X + ex, cut.Z + ez) < 0f) { ex = -ex; ez = -ez; }
+            var pl = lib.Objects[wall].Placement;
+            float least = (Structures.WallSpan - Structures.WallOverlap) * pl.SizeMinM, open = float.MaxValue;
+            var asks = new List<(float cost, int j, float ax, float az, float px, float pz)>();
+            for (int j = 0; j < Math.Min(GateDrops, near.Count); j++)
+            {
+                FlankEnds(plan, near[j].at, cut, hand, out ax, out az, out bx, out bz);
+                float ox = bx - ax, oz = bz - az, ol = (float)Math.Sqrt(ox * ox + oz * oz);
+                if (j == 0) open = (float)Math.Sqrt((ax - cut.X) * (ax - cut.X) + (az - cut.Z) * (az - cut.Z));
+                for (float off = (0.5f * plan.LaneWidthM + TownWallHalf(wall, pl.SizeMaxM) + PlainVergeM) / Math.Max(0.1f, Math.Abs(ex * cut.Uz - ez * cut.Ux)); off < open - WallSampleM; off += WallSampleM)
+                {
+                    float px = cut.X + ex * off, pz = cut.Z + ez * off, dx = ax - px, dz = az - pz, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                    if (len < least || len > GateRelayM || dx * ox + dz * oz < GateKinkCos * len * ol) continue;
+                    asks.Add((off + 0.08f * j, j, ax, az, px, pz));
+                }
+            }
+            var had = new List<ObjectInstance>(plan.Members);
+            var drop = new List<int>();
+            if (!FlankRelay(plan, wall, near, asks, drop)) return;
+            drop.Sort();
+            for (int k = drop.Count - 1; k >= 0; k--) plan.Members.RemoveAt(drop[k]);
+            if (WallGap(plan) == null) return;
+            plan.Members.Clear();
+            plan.Members.AddRange(had);
         }
 
         public byte GateWhy(TownPlan plan, in RoadCut cut)
@@ -197,35 +235,15 @@ namespace Stabby.World
 
         bool GateFlank(TownPlan plan, int wall, in ObjectInstance gate, in RoadCut cut, List<RoadCut> cuts, int hand, List<int> drop)
         {
-            float cx = cut.X - plan.X, cz = cut.Z - plan.Z, limit = float.MaxValue;
-            float Turn(float x, float z)
-            {
-                float dx = x - plan.X, dz = z - plan.Z, dot = cx * dx + cz * dz;
-                return dot <= 0f ? float.MaxValue : hand * (cx * dz - cz * dx) / dot;
-            }
-            foreach (var c in cuts)
-            {
-                float turn = Turn(c.X, c.Z);
-                if (turn > 1e-4f) limit = Math.Min(limit, 0.5f * turn);
-            }
-            var near = new List<(float turn, int at)>();
-            for (int i = 0; i < plan.Members.Count; i++)
-            {
-                var m = plan.Members[i];
-                if (m.Def != wall || drop.Contains(i)) continue;
-                float turn = Turn(m.X, m.Z);
-                if (turn > 0f && turn < limit && (m.X - cut.X) * (m.X - cut.X) + (m.Z - cut.Z) * (m.Z - cut.Z) < GateWallsM * GateWallsM) near.Add((turn, i));
-            }
-            near.Sort();
+            var near = FlankWalls(plan, wall, cut, cuts, hand, drop);
             GateAt(gate, 1f, 0f, out float tx, out float tz);
-            float sign = Turn(tx, tz) > Turn(gate.X, gate.Z) ? 1f : -1f, u = gate.Size * Structures.TownGateU, far = Structures.GateHalfM + Structures.GatePierM;
+            float sign = Turn(plan, cut, hand, tx, tz) > Turn(plan, cut, hand, gate.X, gate.Z) ? 1f : -1f, u = gate.Size * Structures.TownGateU, far = Structures.GateHalfM + Structures.GatePierM;
             var pl = lib.Objects[wall].Placement;
-            float least = (Structures.WallSpan - Structures.WallOverlap) * pl.SizeMinM, turn0 = WallTurnM(wall);
+            float least = (Structures.WallSpan - Structures.WallOverlap) * pl.SizeMinM;
             var asks = new List<(float cost, int j, float ax, float az, float px, float pz)>();
             for (int j = 0; j < Math.Min(GateDrops, near.Count); j++)
             {
-                WallEnds(plan.Members[near[j].at], out float ax, out float az, out float bx, out float bz);
-                if (Turn(bx, bz) < Turn(ax, az)) (ax, az, bx, bz) = (bx, bz, ax, az);
+                FlankEnds(plan, near[j].at, cut, hand, out float ax, out float az, out float bx, out float bz);
                 float ox = bx - ax, oz = bz - az, ol = (float)Math.Sqrt(ox * ox + oz * oz);
                 for (int v = -1; v <= 1; v++)
                     for (int b = 0; b < 2; b++)
@@ -243,6 +261,44 @@ namespace Stabby.World
                         asks.Add((4f * (1f - bend) + (1f - face) + 0.08f * j + small / least + 0.02f * Math.Abs(v), j, ax, az, px, pz));
                     }
             }
+            return FlankRelay(plan, wall, near, asks, drop);
+        }
+
+        static float Turn(TownPlan plan, in RoadCut cut, int hand, float x, float z)
+        {
+            float cx = cut.X - plan.X, cz = cut.Z - plan.Z, dx = x - plan.X, dz = z - plan.Z, dot = cx * dx + cz * dz;
+            return dot <= 0f ? float.MaxValue : hand * (cx * dz - cz * dx) / dot;
+        }
+
+        static List<(float turn, int at)> FlankWalls(TownPlan plan, int wall, in RoadCut cut, List<RoadCut> cuts, int hand, List<int> drop)
+        {
+            float limit = float.MaxValue;
+            foreach (var c in cuts)
+            {
+                float turn = Turn(plan, cut, hand, c.X, c.Z);
+                if (turn > 1e-4f) limit = Math.Min(limit, 0.5f * turn);
+            }
+            var near = new List<(float turn, int at)>();
+            for (int i = 0; i < plan.Members.Count; i++)
+            {
+                var m = plan.Members[i];
+                if (m.Def != wall || drop.Contains(i)) continue;
+                float turn = Turn(plan, cut, hand, m.X, m.Z);
+                if (turn > 0f && turn < limit && (m.X - cut.X) * (m.X - cut.X) + (m.Z - cut.Z) * (m.Z - cut.Z) < GateWallsM * GateWallsM) near.Add((turn, i));
+            }
+            near.Sort();
+            return near;
+        }
+
+        static void FlankEnds(TownPlan plan, int at, in RoadCut cut, int hand, out float ax, out float az, out float bx, out float bz)
+        {
+            WallEnds(plan.Members[at], out ax, out az, out bx, out bz);
+            if (Turn(plan, cut, hand, bx, bz) < Turn(plan, cut, hand, ax, az)) (ax, az, bx, bz) = (bx, bz, ax, az);
+        }
+
+        bool FlankRelay(TownPlan plan, int wall, List<(float turn, int at)> near, List<(float cost, int j, float ax, float az, float px, float pz)> asks, List<int> drop)
+        {
+            float least = (Structures.WallSpan - Structures.WallOverlap) * lib.Objects[wall].Placement.SizeMinM, turn0 = WallTurnM(wall);
             asks.Sort();
             for (int part = WallTurnParts; part >= 0; part--) foreach (var a in asks)
             {
