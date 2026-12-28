@@ -106,4 +106,4 @@ An object in a town is named by its quarter and its plot's place in that quarter
 
 - Yards and clutter do not differ by quarter. There are no tannery, smelter, warehouse, boat shed or net rack kinds, and style does not vary by quarter.
 - No slum, wealthy quarter, keep quarter or gate suburb.
-- The wall is one ring. A road gate gets the `town-gate` structure (`TownGates.cs` `WallGates`) and the wall runs into its piers; a gate too steep, too near a house or out of the wall's reach stays a plain opening and is counted as `town-gates-plain`. The wall has no towers.
+- The wall is one ring. A road gate gets the `town-gate` structure (`TownGates.cs` `WallGates`) and the wall runs into its piers; a gate too steep, too near a house or out of the wall's reach stays a plain opening, as wide as the road plus a verge measured along the wall (`PlainFlank`), and is counted as `town-gates-plain`. The wall has no towers.
