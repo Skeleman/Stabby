@@ -65,6 +65,22 @@ float RoadFade(int k, float fp, float area)
     return 0.5 * (OrgRungW(k, f) + OrgRungW(k, 2 * f));
 }
 
+float RingStone(float2 v, float ring, float lip, float fp, out float edging, out float id, out float2 g)
+{
+    float d = max(length(v), 0.01), e = ring - d, wide = 1 / OrgF(0), narrow = 1 / OrgF(1);
+    bool rim = e < wide;
+    edging = saturate((wide - e) / max(fp, 0.004) + 0.5) * saturate(2 * wide / fp);
+    float w = rim ? wide : narrow, t = (rim ? e : e - wide) / w, row = rim ? -1 : floor(t);
+    float mid = rim ? ring - 0.5 * w : ring - wide - (row + 0.5) * w;
+    float n = max(round(3.14159 * max(mid, 0.1) / w), 3);
+    float s = (atan2(v.y, v.x) * 0.159155 + 0.5) * n + OrgHash(int2((int)row, 53));
+    id = OrgHash(int2((int)fmod(floor(s), n), (int)row * 7 + 11));
+    float2 f = frac(float2(t, s)), j = (0.5 - abs(f - 0.5)) * float2(w, 6.28318 * d / n), u = v / d;
+    float x = saturate(min(j.x, j.y) / (2 * lip));
+    g = (j.x < j.y ? u * (f.x < 0.5 ? -1 : 1) : float2(-u.y, u.x) * (f.y < 0.5 ? 1 : -1)) * 3 * x * (1 - x) / lip;
+    return x * x * (3 - 2 * x);
+}
+
 Varyings vert(Attributes i)
 {
     Varyings o;
@@ -93,8 +109,8 @@ Varyings vert(Attributes i)
     float dk = lerp(i.mix.z, i.mix.w, t);
     float road = 0, rk = 0, onStep = 0;
     [branch] if (sw < -1) rk = TmRoadCode(sw, road, onStep);
-    o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 4.5 ? 1 : 0);
-    o.lane = float4(i.cover.zw, rk * road, onStep);
+    o.sky = float4(1 - dk * (1 - _StabbyCaveDarkOff), dk, road, rk > 15.5 ? (16 - rk) / 16 : rk > 4.5 ? 1 : 0);
+    o.lane = float4(i.cover.zw + (rk > 15.5 ? p.positionWS.xz - i.positionOS.xz : 0), (rk > 15.5 ? 2 : rk) * road, onStep);
     o.fog = float4(StabbyFogColor(p.positionWS), ComputeFogFactor(p.positionCS.z));
     return o;
 }
@@ -122,7 +138,12 @@ RoadPick RoadFrom(Varyings i, float ny, float fp, float3 wear, float3 fine)
     float frayed = (0.08 + 0.3 * fray) * r.wear.x + 0.1 * fray * r.fine.x;
     r.cover = r.hw > 0 ? (1 - smoothstep(-0.45, 0.45, r.lat - r.hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
     r.cover *= lerp(smoothstep(0.6, 0.75, ny), 1, i.lane.w);
-    r.hides = r.cover > 0.9999 && r.ci < 4.5 && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
+    [flatten] if (r.lat < -16 * i.sky.w)
+    {
+        r.pi = r.ci = 5;
+        r.cover = 1;
+    }
+    r.hides = r.cover > 0.9999 && (r.ci < 4.5 || r.pi == 5) && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
     return r;
 }
 
@@ -348,7 +369,7 @@ half4 frag(Varyings i) : SV_Target
         float4 ra = _StabbyRoadA[pi], rb = _StabbyRoadB[pi], rc = _StabbyRoadC[pi], rd = _StabbyRoadD[pi];
         float kin = clamp(kind, 0, 4);
         if (ci < 4.5) rc.rgb = lerp(_StabbyRoadC[(int)kin].rgb, _StabbyRoadC[min((int)kin + 1, 4)].rgb, frac(kin));
-        float pat = ci > 4.5 ? 0 : rd.x;
+        float pat = ci > 4.5 && pi != 5 ? 0 : rd.x;
         float2 n2 = RoadSide(i.lane.xy);
         float2 along = float2(-n2.y, n2.x);
         float sw = dot(i.lane.xy, n2) + 0.12 * OrgL2(i.xz, 0.35, 7.7).x + 0.04 * OrgL2(i.xz, 1.5, 2.2).x;
@@ -357,7 +378,7 @@ half4 frag(Varyings i) : SV_Target
         float rs = pat > 0.5 && pat < 1.5 ? rb.w * fr * saturate(0.7 + 0.6 * wear.x) : 0;
         float rut = (1 - smoothstep(0, 1, u)) * rs;
         float2 grad2 = 0.03 * wear.yz + 0.05 * fine.yz + n2 * (0.6 * rs * u * (1 - u) * sign(abs(sw) - rd.y) * sign(sw));
-        [branch] if (pat > 3.5)
+        [branch] if (pat > 3.5 && pat < 4.5)
         {
             float fx = frac(sw / (2 * rd.y) + 0.5) - 0.5, s = 2 * abs(fx), ff = OrgRungW(0, fp);
             rut = rb.w * lerp(0.45, smoothstep(0.3, 0.95, s + 0.2 * wear.x + 0.15 * fine.x), ff);
@@ -389,9 +410,21 @@ half4 frag(Varyings i) : SV_Target
         else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
         [branch] if (pat > 1.5)
         {
-            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * RoadFade(pat > 2.5 ? -1 : 0, fp, abs(rdet));
+            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * RoadFade(pat > 4.5 ? 1 : pat > 2.5 ? -1 : 0, fp, abs(rdet));
             sv = float3(0.5, 0.35, laid);
-            [branch] if (sc > 0.01)
+            [branch] if (pat > 4.5)
+            {
+                float edging, id;
+                float2 rg;
+                float h0 = RingStone(i.lane.xy + 0.005 * fine.yz, -16 * i.sky.w, 0.012 + 0.5 * sqrt(abs(rdet)), fp, edging, id, rg);
+                sc = max(sc, laid * edging * RoadFade(0, fp, abs(rdet)));
+                sv.xy = lerp(sv.xy, float2(id + 0.2 * fine.x, h0), sc);
+                rc.rgb = lerp(rc.rgb, rb.rgb, edging);
+                rb = ra;
+                grad2 += rg * (0.012 * sc) + 0.03 * fine.yz * sc;
+                rough = lerp(rough, lerp(0.92, 0.78, h0), sc);
+            }
+            else [branch] if (sc > 0.01)
             {
                 float2 l2 = OrgWarp2(i.xz, 0.8, 0.045, 5.3);
                 float lip = 0.03 + 0.7 * sqrt(abs(rdet));

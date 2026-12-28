@@ -747,7 +747,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p) ?? GraphFault(field, p, graphs[Array.IndexOf(plans, p)]);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? SquareFault(field, p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p) ?? GraphFault(field, p, graphs[Array.IndexOf(plans, p)]);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -931,6 +931,7 @@ namespace Stabby.World
                 foreach (var m in p.Members)
                 {
                     float d = r.Distance(m.X, m.Z);
+                    if (d == 0f && ObjectField.IsSquare(r) && AtSquare(field, p, m)) continue;
                     if (field.IsTownWall(m.Def))
                     {
                         WallSpan(m, out float ax, out float az, out float bx, out float bz);
@@ -940,6 +941,23 @@ namespace Stabby.World
                     }
                     else if ((field.SeatOf(m.Def, m.Variant) is { } seat ? SeatDistance(m, seat, r) : d - 0.5f * defs[m.Def].FootprintRadius() * m.Size) < r.HalfWidth) return $"{defs[m.Def].Id} at {m.X:F0},{m.Z:F0} stands on a road";
                 }
+            }
+            return null;
+        }
+
+        static bool AtSquare(ObjectField field, TownPlan p, in ObjectInstance m) => m.X == p.Square.X0 && m.Z == p.Square.Z0 && field.Library.Objects[m.Def].Id == field.Library.Towns[p.Town].SquareObject;
+
+        public static string SquareFault(ObjectField field, TownPlan p)
+        {
+            var s = p.Square;
+            if (s.HalfWidth <= 0f) return null;
+            if (Array.FindAll(field.Roads(), r => ObjectField.IsSquare(r) && r.X0 == s.X0 && r.Z0 == s.Z0 && r.HalfWidth == s.HalfWidth).Length != 1) return $"has a square at {s.X0:F0},{s.Z0:F0} that is not one road";
+            if (p.Members.FindAll(m => AtSquare(field, p, m)).Count != 1) return $"has a square at {s.X0:F0},{s.Z0:F0} with nothing in its middle";
+            foreach (var r in field.Roads())
+            {
+                if (r.Kind != RoadSegment.Lane || ObjectField.IsSquare(r)) continue;
+                float lap = s.HalfWidth - (float)Math.Sqrt(ObjectField.PointSegment2(s.X0, s.Z0, r.X0, r.Z0, r.X1, r.Z1));
+                if (lap > LaneJoinM) return $"has a street {lap:F2} m inside the square at {s.X0:F0},{s.Z0:F0}";
             }
             return null;
         }
@@ -960,11 +978,11 @@ namespace Stabby.World
         {
             var near = Array.FindAll(field.Roads(), r => r.Kind != RoadSegment.Yard && r.Kind != RoadSegment.Path && r.Distance(p.X, p.Z) <= p.Radius + ObjectField.RoadHalfM);
             foreach (var r in near)
-                for (int e = 0; e < 2; e++)
+                for (int e = 0; e < 2 && !ObjectField.IsSquare(r); e++)
                 {
                     float x = e == 0 ? r.X0 : r.X1, z = e == 0 ? r.Z0 : r.Z1;
                     if ((x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) > p.Radius * p.Radius) continue;
-                    if (Array.FindAll(near, o => o.Distance(x, z) <= LaneJoinM).Length > 1) continue;
+                    if (Array.FindAll(near, o => o.Distance(x, z) - (ObjectField.IsSquare(o) ? o.HalfWidth : 0f) <= LaneJoinM).Length > 1) continue;
                     if (r.Kind == RoadSegment.Lane) { if (!field.DoorsAt(p, x, z, TownPlots.FrontHiM)) return $"has a street that ends at nothing at {x:F0},{z:F0}"; }
                     else if (!ObjectField.IsTrail(r) && !field.SiteBeside(x, z)) return $"has a road that ends at nothing at {x:F0},{z:F0}";
                 }
@@ -1104,6 +1122,7 @@ namespace Stabby.World
                     bool steps = field.LaneStepped(p, k, i, pieces, out float g);
                     if (!steps && p.LaneClass == null) continue;
                     float t = (i + 0.5f) / pieces, x = l[k] + (l[k + 2] - l[k]) * t, z = l[k + 1] + (l[k + 3] - l[k + 1]) * t;
+                    if (ObjectField.OnSquare(p.Square, x, z)) continue;
                     if (steps && g > ObjectField.LaneStairGrade) return $"has a lane at {x:F0},{z:F0} climbing {g:F2}, past the lane stair grade";
                     if (!steps && g > TownStreets.GradeCap(p.LaneClass[k / 4])) return $"has a {p.LaneClass[k / 4]} street at {x:F0},{z:F0} climbing {g:F2} as a ramp, past the street grade";
                     stairs ??= Array.FindAll(field.Roads(), s => s.Kind == RoadSegment.Lane && s.Steps != 0);

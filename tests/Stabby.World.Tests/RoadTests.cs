@@ -34,7 +34,7 @@ public class RoadTests
         var lib = new ObjectLibrary();
         lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = "a", Pattern = "ruts" });
         lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = "a", Pattern = "gravel" });
-        lib.Roads.Classes = new[] { "a", "a", "a", "b", "a" };
+        lib.Roads.Classes = new[] { "a", "a", "a", "b", "a", "a" };
         var errors = ObjectLibrary.Validate(lib);
         Assert.Contains(errors, e => e.Contains("ruts need"));
         Assert.Contains(errors, e => e.Contains("unknown pattern"));
@@ -65,7 +65,7 @@ public class RoadTests
                 float x = open[k].X0 + d, z = open[k].Z0 - 0.5f * d;
                 float side = float.MaxValue;
                 bool hit = false;
-                var edge = new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MaxValue };
+                var edge = Enumerable.Repeat(float.MaxValue, RoadDef.ClassNames.Length).ToArray();
                 foreach (var s in open)
                 {
                     float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0;

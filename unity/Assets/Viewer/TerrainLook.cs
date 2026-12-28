@@ -744,7 +744,7 @@ namespace Stabby.Viewer
             {
                 var sd = rd?.SurfaceOf(c) ?? new RoadSurfaceDef { GroundColor = 0x8a7860u, RutColor = 0x5e5040u, StoneColor = 0x76716au, Wear = 0.6f, Centre = 0.5f, Fray = 0.5f };
                 look.RoadA[c] = C(sd.GroundColor, sd.Wear);
-                look.RoadB[c] = C(sd.RutColor, sd.Ruts);
+                look.RoadB[c] = C(sd.EdgeColor != 0 ? sd.EdgeColor : sd.RutColor, sd.Ruts);
                 look.RoadC[c] = C(sd.StoneColor, sd.Strength);
                 look.RoadD[c] = new Vector4(math.max(sd.PatternIndex, 0), sd.RutSpacingM * 0.5f, sd.Centre, sd.Fray);
             }

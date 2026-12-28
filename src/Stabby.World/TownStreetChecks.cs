@@ -310,6 +310,11 @@ namespace Stabby.World
             qx = x; qz = z;
             int side = p.Side, ci = (int)Math.Floor((x - p.OriginX) / p.CellM), cj = (int)Math.Floor((z - p.OriginZ) / p.CellM), reach = (int)Math.Ceiling((reachM + longest * 0.5f) / p.CellM) + 1;
             float best = float.MaxValue;
+            if (p.Square.HalfWidth > 0f)
+            {
+                float at = p.Square.SquareGap(p.LaneHalfM, x, z, out float px, out float pz);
+                if (at <= reachM) { best = at; qx = px; qz = pz; }
+            }
             for (int ring = 0; ring <= reach && best > (ring - 1) * p.CellM - 0.5f * longest; ring++)
                 for (int j = Math.Max(0, cj - ring); j <= Math.Min(side - 1, cj + ring); j++)
                     for (int i = ci - ring; i <= ci + ring; i += Math.Abs(j - cj) == ring ? 1 : 2 * ring)

@@ -77,6 +77,8 @@ namespace Stabby.World
         TownPlotPlan CutStreets(TownDef t, int landmark, ulong key, float x, float z, int buildings, int lots, float[] rings, float[] arrivals, out TownStreetPlan p, out StreetKit kit)
         {
             p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront, lots: lots);
+            p.Square = SquareOf(p, t);
+            p.LaneHalfM = 0.5f * t.LaneWidthM;
             Fallbacks.Enter("towns/plots");
             kit = StreetKit(p, t, landmark);
             var plots = TownPlots.Cut(p, TownPlots.Key(w, key), kit, rings, buildings, Stands(p, t));
@@ -85,6 +87,21 @@ namespace Stabby.World
             SeatPlots(p, plots, t);
             Fallbacks.Leave("towns/seats", plots.Buildings.Count);
             return plots;
+        }
+
+        static RoadSegment SquareOf(TownStreetPlan p, TownDef t)
+        {
+            if (t.SquareM <= 0f) return default;
+            float lo = float.MaxValue, hi = float.MinValue, reach = t.SquareM + p.CellM;
+            for (float z = p.Z - reach; z <= p.Z + reach; z += p.CellM)
+                for (float x = p.X - reach; x <= p.X + reach; x += p.CellM)
+                {
+                    if ((x - p.X) * (x - p.X) + (z - p.Z) * (z - p.Z) > reach * reach) continue;
+                    int c = p.CellAt(x, z);
+                    if (c < 0 || p.Kind[c] != TownStreetPlan.Land) return default;
+                    lo = Math.Min(lo, p.Height[c]); hi = Math.Max(hi, p.Height[c]);
+                }
+            return hi - lo > RoadBenchCapM ? default : new RoadSegment { X0 = p.X, Z0 = p.Z, X1 = p.X, Z1 = p.Z, HalfWidth = t.SquareM, Kind = RoadSegment.Lane };
         }
 
         public Func<TownPlot[], bool> Stands(TownStreetPlan p, TownDef t)
@@ -292,7 +309,7 @@ namespace Stabby.World
         public static TownPlan StreetTown(TownStreetPlan p, TerrainDetail detail, ObjectLibrary lib, int town, int landmark)
         {
             var t = lib.Towns[town];
-            var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, Edge = new float[TownPlan.Rays] };
+            var plan = new TownPlan { Town = town, Tier = t.Tier, Landmark = landmark, X = p.X, Z = p.Z, Ux = 1f, LaneWidthM = t.LaneWidthM, Square = p.Square, Edge = new float[TownPlan.Rays] };
             plan.Radius = plan.WallM = StreetRadius(p, p.X, p.Z);
             plan.Lanes = JoinedLanes(p, plan.Radius, out var classes, out var cuts);
             plan.LaneClass = classes;
@@ -555,6 +572,7 @@ namespace Stabby.World
             plan.Terraces.AddRange(plan.Plots);
             WallTown(plan, t, hub);
             FarmFields(plan, t);
+            SquareCentre(plan, t);
             LaneLights(plan, t, string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight));
             Fallbacks.Enter("towns/works");
             TownWorks(plan, built);

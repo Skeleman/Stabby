@@ -197,7 +197,7 @@
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-              "pattern": { "enum": ["dirt", "ruts", "cobbles", "flagstones", "furrows"] },
+              "pattern": { "enum": ["dirt", "ruts", "cobbles", "flagstones", "furrows", "rings"] },
               "strength": { "type": "number", "minimum": 0, "maximum": 1 },
               "ruts": { "type": "number", "minimum": 0, "maximum": 1 },
               "rutSpacingM": { "type": "number", "minimum": 0, "exclusiveMaximum": 4 },
@@ -206,20 +206,22 @@
               "wear": { "type": "number", "minimum": 0, "maximum": 1 },
               "ground": { "type": "string" },
               "rut": { "type": "string" },
-              "stone": { "type": "string" }
+              "stone": { "type": "string" },
+              "edge": { "type": "string" }
             }
           }
         },
         "classes": {
           "type": "object",
-          "required": ["trail", "road", "lane", "square", "tilled"],
+          "required": ["trail", "road", "lane", "square", "tilled", "circle"],
           "additionalProperties": false,
           "properties": {
             "trail": { "type": "string" },
             "road": { "type": "string" },
             "lane": { "type": "string" },
             "square": { "type": "string" },
-            "tilled": { "type": "string" }
+            "tilled": { "type": "string" },
+            "circle": { "type": "string" }
           }
         }
       }
@@ -254,7 +256,16 @@
             "properties": {
               "widthM": { "type": "number", "exclusiveMinimum": 0 },
               "light": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-              "lightM": { "type": "number", "minimum": 4 }
+              "lightM": { "type": "number", "minimum": 4 },
+              "square": {
+                "type": "object",
+                "required": ["radiusM", "centre"],
+                "additionalProperties": false,
+                "properties": {
+                  "radiusM": { "type": "integer", "minimum": 5, "maximum": 15 },
+                  "centre": { "type": "string", "pattern": "^[a-z][a-z-]*$" }
+                }
+              }
             }
           },
           "plots": {

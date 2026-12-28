@@ -18,6 +18,13 @@ namespace Stabby.World
             float d = Distance(x, z) - HalfWidth;
             return Kind > Bridge ? Math.Max(d, -GroundLapM) : d;
         }
+
+        public float SquareGap(float laneHalfM, float x, float z, out float qx, out float qz)
+        {
+            float dx = x - X0, dz = z - Z0, r = HalfWidth - laneHalfM, d = (float)Math.Sqrt(dx * dx + dz * dz), s = d > r ? r / d : 1f;
+            qx = X0 + dx * s; qz = Z0 + dz * s;
+            return Math.Max(0f, d - r);
+        }
     }
 
     public struct RoadTone
@@ -96,10 +103,12 @@ namespace Stabby.World
         public static bool IsSquare(RoadSegment s) => s.Kind == RoadSegment.Lane && s.X0 == s.X1 && s.Z0 == s.Z1;
         public static bool IsTrail(RoadSegment s) => (s.Kind == RoadSegment.Dirt || s.Kind == RoadSegment.Ford) && s.HalfWidth < RoadHalfM;
 
+        public static bool OnSquare(in RoadSegment square, float x, float z) => square.HalfWidth > 0f && square.Distance(x, z) < square.HalfWidth;
+
         public const float RoadToneM = 1.5f;
         public const int RoadShares = 15, RoadCodeStep = 16;
 
-        public static int RoadClass(RoadSegment s) => s.Steps != 0 ? 1 : IsSquare(s) || s.Kind == RoadSegment.Yard ? 3 : s.Kind == RoadSegment.Path ? 0 : s.Kind == RoadSegment.Lane ? 2 : IsTrail(s) ? 0 : 1;
+        public static int RoadClass(RoadSegment s) => s.Steps != 0 ? 1 : IsSquare(s) ? 5 : s.Kind == RoadSegment.Yard ? 3 : s.Kind == RoadSegment.Path ? 0 : s.Kind == RoadSegment.Lane ? 2 : IsTrail(s) ? 0 : 1;
 
         public bool RoadsIn(float x0, float z0, float x1, float z1)
         {
@@ -356,6 +365,7 @@ namespace Stabby.World
                 {
                     for (int k = 0; k + 3 < p.Lanes.Length; k += 4)
                         LaneRuns(p, k, 0.5f * p.LaneWidthM, list);
+                    if (p.Square.HalfWidth > 0f) list.Add(p.Square);
                 }
                 Fallbacks.Leave("roads/lanes", list.Count);
                 Fallbacks.Enter("roads/town links", list.Count);
@@ -1111,6 +1121,7 @@ namespace Stabby.World
             float len = LaneM(l, k), half = 0.5f * p.LaneWidthM;
             if (len < 1e-6f) return false;
             float dx = (l[k + 2] - l[k]) / len, dz = (l[k + 3] - l[k + 1]) / len, x = l[k] + dx * along, z = l[k + 1] + dz * along;
+            if (OnSquare(p.Square, x, z)) return true;
             for (int o = 0; o + 3 < l.Length; o += 4)
             {
                 if (o == k || TownStreets.MayStep(p.LaneClass[o / 4])) continue;
@@ -1150,15 +1161,29 @@ namespace Stabby.World
             }
         }
 
+        const float SquareSliverM = 0.02f;
+
         void LaneRuns(TownPlan p, int lane, float half, List<RoadSegment> list)
         {
             float x0 = p.Lanes[lane], z0 = p.Lanes[lane + 1], x1 = p.Lanes[lane + 2], z1 = p.Lanes[lane + 3];
             int pieces = LanePieces(x0, z0, x1, z1);
             float len = LaneM(p.Lanes, lane), at = 0f;
             bool run = false;
+            float into = 0f, outOf = 0f;
+            if (p.Square.HalfWidth > 0f && len > 0f)
+            {
+                float cx = p.Square.X0 - x0, cz = p.Square.Z0 - z0, along = (cx * (x1 - x0) + cz * (z1 - z0)) / len, in2 = p.Square.HalfWidth * p.Square.HalfWidth - (cx * cx + cz * cz - along * along);
+                if (in2 > 0f) { into = along - (float)Math.Sqrt(in2); outOf = along + (float)Math.Sqrt(in2); }
+            }
             void Lay(float to)
             {
-                float a = at / len, b = to >= len ? 1f : to / len;
+                if (outOf <= at || into >= to) { Put(at, to); return; }
+                if (into - at > SquareSliverM) Put(at, into);
+                if (to - outOf > SquareSliverM) Put(outOf, to);
+            }
+            void Put(float from, float to)
+            {
+                float a = from / len, b = to >= len ? 1f : to / len;
                 list.Add(new RoadSegment { X0 = x0 + (x1 - x0) * a, Z0 = z0 + (z1 - z0) * a, X1 = to >= len ? x1 : x0 + (x1 - x0) * b, Z1 = to >= len ? z1 : z0 + (z1 - z0) * b, HalfWidth = half, Kind = RoadSegment.Lane, Steps = run ? 1 : 0 });
             }
             void Turn(float m, bool steps)
@@ -1611,7 +1636,7 @@ namespace Stabby.World
             {
                 if (!Plotted(o.Def)) continue;
                 DoorSpot(o, out float x, out float z);
-                p.LaneGap(x, z, out float qx, out float qz);
+                p.StreetGap(x, z, out float qx, out float qz);
                 found.Add((qx, qz));
             }
             return found;

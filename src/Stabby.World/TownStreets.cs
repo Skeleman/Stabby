@@ -30,6 +30,8 @@ namespace Stabby.World
 
         public float X, Z, OriginX, OriginZ, CellM, WantedM2, BuiltM2, ReachedM2, FlatM2;
         public int Side, Quarters;
+        public RoadSegment Square;
+        public float LaneHalfM;
         public long RasterBytes;
         public float[] Height, Cost, Reach, QuarterDepth, Points, Nodes;
         public byte[] Kind, Plot;

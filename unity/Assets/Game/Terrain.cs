@@ -972,7 +972,7 @@ namespace Stabby.Game
 
         static float Fray(float3 p, int kind) => RoadFadeM * (0.5f + 0.5f * noise.snoise(new float2(p.x, p.z) * 0.35f + kind * new float2(37.3f, 71.9f)));
 
-        static float Road(NativeList<RoadSegment> roads, NativeEdits treads, float3 p, float up, out int code, out float2 off)
+        static float Road(NativeList<RoadSegment> roads, NativeEdits treads, float3 p, float up, float cell, out int code, out float2 off)
         {
             code = 0;
             off = 0;
@@ -982,6 +982,7 @@ namespace Stabby.Game
             for (int q = 0; q < roads.Length; q++)
             {
                 var s = roads[q];
+                if (ObjectField.IsSquare(s)) continue;
                 float d = s.Distance(p.x, p.z) - s.HalfWidth + edge, w = 1 - math.smoothstep(-RoadFadeM, RoadFadeM, d);
                 bool st = s.Steps != 0;
                 int kind = ObjectField.RoadClass(s);
@@ -1011,17 +1012,31 @@ namespace Stabby.Game
             }
             if (code == LaneCode && best < float.MaxValue) off = course;
             float len = math.length(off);
-            if (len > 64f) off *= 64f / len;
+            if (len > OffMostM) off *= OffMostM / len;
             bool step = road > 0 && OnTread(treads, p);
             float least = step ? StairUp : RoadUp;
             road *= math.smoothstep(least, least + 0.15f, up);
             stair *= math.smoothstep(StairUp, StairUp + 0.15f, up);
             code = stair > road ? StairsCode : step ? code + TreadCode : code;
-            return math.max(road, stair);
+            road = math.max(road, stair);
+            for (int q = 0; q < roads.Length; q++)
+            {
+                var s = roads[q];
+                if (!ObjectField.IsSquare(s)) continue;
+                float2 v = p.xz - new float2(s.X0, s.Z0);
+                float d = math.length(v), gap = d - s.HalfWidth;
+                if (gap > RingLaneCells * cell || d > OffMostM) continue;
+                off = v;
+                if (gap > RingCells * cell) return road;
+                code = RingCode + (int)s.HalfWidth;
+                return math.max(road, RingLeast);
+            }
+            return road;
         }
 
-        const float CourseLeastM = 0.01f;
-        const int LaneCode = 2, SquareCode = 3, TilledCode = 4, StairsCode = 5, TreadCode = 8;
+        const float CourseLeastM = 0.01f, OffMostM = 64f;
+        const int LaneCode = 2, SquareCode = 3, TilledCode = 4, StairsCode = 5, TreadCode = 8, RingCode = 16;
+        const float RingCells = 1.5f, RingLaneCells = 3f, RingLeast = 0.02f;
         const float TilledFadeM = 0.25f;
 
         static float Tilled(NativeList<FeatureEdit> beds, float3 p, out float2 off)
@@ -1123,7 +1138,7 @@ namespace Stabby.Game
             {
                 var r = g.Roads[f];
                 if (r.Kind == RoadSegment.Tunnel || r.Kind == RoadSegment.Bridge) continue;
-                float pad = r.HalfWidth + 2 * RoadFadeM;
+                float pad = r.HalfWidth + 2 * RoadFadeM + (ObjectField.IsSquare(r) ? RingLaneCells * s : 0);
                 if (math.max(r.X0, r.X1) + pad <= x0m || math.min(r.X0, r.X1) - pad >= x1m || math.max(r.Z0, r.Z1) + pad <= z0m || math.min(r.Z0, r.Z1) - pad >= z1m) continue;
                 roads.Add(r);
             }
@@ -1265,7 +1280,7 @@ namespace Stabby.Game
                 p.Color = new float4(col.xyz, 1 + stone);
                 int code = 0;
                 float2 lane = 0;
-                float road = cover > 0.5f && !earth ? 0 : Road(roads, treads, p.Pos, p.Normal.y, out code, out lane);
+                float road = cover > 0.5f && !earth ? 0 : Road(roads, treads, p.Pos, p.Normal.y, s, out code, out lane);
                 if (road <= 0.01f && beds.Length != 0)
                 {
                     road = Tilled(beds, p.Pos, out lane);

@@ -614,6 +614,7 @@ public static class ContentLoader
         public string Ground { get; set; } = "";
         public string Rut { get; set; } = "";
         public string Stone { get; set; } = "";
+        public string Edge { get; set; } = "";
     }
 
     sealed class BridgeEntry
@@ -651,6 +652,13 @@ public static class ContentLoader
         public float WidthM { get; set; }
         public string Light { get; set; } = "";
         public float LightM { get; set; }
+        public TownSquareEntry? Square { get; set; }
+    }
+
+    sealed class TownSquareEntry
+    {
+        public int RadiusM { get; set; }
+        public string Centre { get; set; } = "";
     }
 
     sealed class TownPlotsEntry
@@ -1025,6 +1033,7 @@ public static class ContentLoader
             if (t.Streets is { } st)
             {
                 town.LaneWidthM = st.WidthM; town.LaneLight = st.Light; town.LaneLightM = st.LightM;
+                if (st.Square is { } sq) { town.SquareM = sq.RadiusM; town.SquareObject = sq.Centre; }
             }
             else errors.Add("town " + town.Id + ": needs streets");
             if (t.Plots is { } pl)
@@ -1058,7 +1067,7 @@ public static class ContentLoader
         }
         if (file.Roads?.Bridge is { } rb) lib.Roads = new RoadDef { BridgeObject = rb.Object, SpanM = rb.SpanM, RiverM = rb.RiverWidthM, ClearM = rb.ClearM };
         foreach (var e in file.Roads?.Surfaces ?? new())
-            lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = e.Id, Pattern = e.Pattern, Strength = e.Strength, Ruts = e.Ruts, RutSpacingM = e.RutSpacingM, Centre = e.Centre, Fray = e.Fray, Wear = e.Wear, Ground = e.Ground, Rut = e.Rut, Stone = e.Stone, GroundColor = Mat(e.Ground), RutColor = Mat(e.Rut), StoneColor = Mat(e.Stone) });
+            lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = e.Id, Pattern = e.Pattern, Strength = e.Strength, Ruts = e.Ruts, RutSpacingM = e.RutSpacingM, Centre = e.Centre, Fray = e.Fray, Wear = e.Wear, Ground = e.Ground, Rut = e.Rut, Stone = e.Stone, Edge = e.Edge, GroundColor = Mat(e.Ground), RutColor = Mat(e.Rut), StoneColor = Mat(e.Stone), EdgeColor = e.Edge == "" ? 0 : Mat(e.Edge) });
         if (file.Roads?.Classes is { } rc)
             for (int c = 0; c < RoadDef.ClassNames.Length; c++) lib.Roads.Classes[c] = rc.TryGetValue(RoadDef.ClassNames[c], out var v) ? v : "";
         if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, RiverPixels = file.Terrain.RiverPixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels };

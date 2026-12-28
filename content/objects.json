@@ -59,7 +59,7 @@
     {
       "id": "town", "tier": "town", "quality": 2, "share": 0.15, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "waterM": 400,
       "size": { "buildings": 50, "rings": [60] },
-      "streets": { "widthM": 6, "light": "post-lantern", "lightM": 14 },
+      "streets": { "widthM": 6, "light": "post-lantern", "lightM": 14, "square": { "radiusM": 9, "centre": "well" } },
       "plots": {
         "setbackM": 1.5, "gapM": 1,
         "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
@@ -77,7 +77,7 @@
     {
       "id": "city", "tier": "city", "quality": 3, "share": 0.1, "biomes": ["steppe", "temperate-forest", "temperate-rain", "boreal", "savanna", "tropical-forest"], "seekM": 3000, "waterM": 400,
       "size": { "buildings": 300, "rings": [85, 170] },
-      "streets": { "widthM": 6, "light": "post-lantern", "lightM": 12 },
+      "streets": { "widthM": 6, "light": "post-lantern", "lightM": 12, "square": { "radiusM": 12, "centre": "well" } },
       "plots": {
         "setbackM": 1.5, "gapM": 1,
         "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [0.6, 2], "setbackM": [0.6, 1.8], "fill": 0.55, "yard": 0.4, "garden": 0.4 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
@@ -101,9 +101,10 @@
       { "id": "town-lane", "pattern": "cobbles", "strength": 0.85, "ruts": 0, "rutSpacingM": 0, "centre": 0.5, "fray": 0.25, "wear": 0.5, "ground": "dirt-road", "rut": "rut-dirt", "stone": "fieldstone-grey" },
       { "id": "town-square", "pattern": "cobbles", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.3, "wear": 0.45, "ground": "dirt-road", "rut": "rut-dirt", "stone": "river-cobble" },
       { "id": "flagged-square", "pattern": "flagstones", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.2, "wear": 0.35, "ground": "dirt-road", "rut": "rut-dirt", "stone": "pale-stone" },
-      { "id": "tilled-bed", "pattern": "furrows", "strength": 0, "ruts": 0.8, "rutSpacingM": 0.75, "centre": 0, "fray": 0.3, "wear": 0.6, "ground": "forest-soil", "rut": "loam", "stone": "river-cobble" }
+      { "id": "tilled-bed", "pattern": "furrows", "strength": 0, "ruts": 0.8, "rutSpacingM": 0.75, "centre": 0, "fray": 0.3, "wear": 0.6, "ground": "forest-soil", "rut": "loam", "stone": "river-cobble" },
+      { "id": "brick-circle", "pattern": "rings", "strength": 0.95, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0, "wear": 0.3, "ground": "dirt-road", "rut": "rut-dirt", "stone": "fired-brick", "edge": "pale-stone" }
     ],
-    "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square", "tilled": "tilled-bed" }
+    "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square", "tilled": "tilled-bed", "circle": "brick-circle" }
   },
   "retiredKeys": [],
   "objects": [

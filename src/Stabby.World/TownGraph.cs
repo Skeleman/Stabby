@@ -86,7 +86,7 @@ namespace Stabby.World
             }
             void Join(float x, float z, byte marks)
             {
-                if (p.LaneGap(x, z, out _, out _) <= WorldChecks.LaneJoinM) Node(x, z, marks);
+                if (p.StreetGap(x, z, out _, out _) <= WorldChecks.LaneJoinM) Node(x, z, marks);
             }
             for (int k = 0; k < l.Length; k += 2) Node(l[k], l[k + 1], 0);
             for (int k = 0; k < p.Gates; k++) Join(p.Arrivals[2 * k], p.Arrivals[2 * k + 1], StreetNode.Gate);
@@ -188,7 +188,7 @@ namespace Stabby.World
             foreach (var r in Roads())
             {
                 if (r.Kind == RoadSegment.Yard || r.Kind == RoadSegment.Path || r.Distance(p.X, p.Z) > p.Radius + RoadHalfM) continue;
-                bool street = p.LaneGap(r.X0, r.Z0, out _, out _) <= WorldChecks.LaneJoinM && p.LaneGap(r.X1, r.Z1, out _, out _) <= WorldChecks.LaneJoinM;
+                bool street = p.StreetGap(r.X0, r.Z0, out _, out _) <= WorldChecks.LaneJoinM && p.StreetGap(r.X1, r.Z1, out _, out _) <= WorldChecks.LaneJoinM;
                 if (!street) into.Add(r);
             }
             return into;
@@ -251,7 +251,7 @@ namespace Stabby.World
                     if (Meets(into[a], into[b]) || Meets(into[b], into[a])) Tie(a, b);
             }
             int town = TownStreetChecks.Root(group, n);
-            bool Reaches(float x, float z) => p.InsideGap(x, z) > LaneJoinM || p.LaneGap(x, z, out _, out _) <= p.LaneWidthM;
+            bool Reaches(float x, float z) => p.InsideGap(x, z) > LaneJoinM || p.StreetGap(x, z, out _, out _) <= p.LaneWidthM;
             for (int a = 0; a < n; a++)
             {
                 if (TownStreetChecks.Root(group, a) == town) continue;

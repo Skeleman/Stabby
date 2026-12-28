@@ -22,7 +22,7 @@ float4 _StabbyCanopyUV;
 float4 _StabbyBiomeColors[32], _StabbyTones[128], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64], _StabbyShoreKinds;
 float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
-float4 _StabbyRoadA[5], _StabbyRoadB[5], _StabbyRoadC[5], _StabbyRoadD[5];
+float4 _StabbyRoadA[6], _StabbyRoadB[6], _StabbyRoadC[6], _StabbyRoadD[6];
 static const float3 TmSoilRgb = float3(0.16, 0.11, 0.07);
 
 float TmBorderLattice(int x, int z, uint salt)
@@ -401,7 +401,7 @@ float3 TmRoadTone(float4 ra, float4 rb, float4 rc, float pat, float3 under, floa
 
 float3 TmRoadGround(float2 road, float3 under, float3 coat, float worn)
 {
-    int pi = (int)clamp(road.x, 0, 4);
+    int pi = (int)clamp(road.x, 0, 5);
     float4 rc = _StabbyRoadC[pi];
     float pat = _StabbyRoadD[pi].x;
     float3 a = TmRoadTone(_StabbyRoadA[pi], _StabbyRoadB[pi], rc, pat, under, coat, worn, 0, 0, 0, float3(0.5, 0.35, pat > 1.5 ? rc.w : 0));

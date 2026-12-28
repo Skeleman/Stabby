@@ -704,6 +704,12 @@ namespace Stabby.Content
                 {
                     town.LaneWidthM = streets.Float("widthM", 0);
                     town.LaneLight = streets.String("light", ""); town.LaneLightM = streets.Float("lightM", 0);
+                    var square = streets.Object("square");
+                    if (square != null)
+                    {
+                        town.SquareM = square.Float("radiusM", 0); town.SquareObject = square.String("centre", "");
+                        square.End();
+                    }
                     streets.End();
                 }
                 var plots = t.Object("plots");
@@ -785,12 +791,13 @@ namespace Stabby.Content
                         Id = sj.String("id", ""), Pattern = sj.String("pattern", "dirt"),
                         Strength = sj.Float("strength", 0), Ruts = sj.Float("ruts", 0), RutSpacingM = sj.Float("rutSpacingM", 0),
                         Centre = sj.Float("centre", 0), Fray = sj.Float("fray", 0), Wear = sj.Float("wear", 0),
-                        Ground = sj.String("ground", ""), Rut = sj.String("rut", ""), Stone = sj.String("stone", ""),
+                        Ground = sj.String("ground", ""), Rut = sj.String("rut", ""), Stone = sj.String("stone", ""), Edge = sj.String("edge", ""),
                     };
                     string at = "roads.surfaces." + sd.Id;
                     sd.GroundColor = Material(sj, "ground", at, materials, errors);
                     sd.RutColor = Material(sj, "rut", at, materials, errors);
                     sd.StoneColor = Material(sj, "stone", at, materials, errors);
+                    if (sd.Edge != "") sd.EdgeColor = Material(sj, "edge", at, materials, errors);
                     rd.Surfaces.Add(sd);
                     sj.End();
                 }

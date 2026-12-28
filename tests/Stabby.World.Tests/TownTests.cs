@@ -30,7 +30,9 @@ public class TownTests
         {
             if (p.Tier >= 1) Assert.Contains(p.Members, m => Objects.Objects[m.Def].Id == "well");
             Assert.True(p.Members.Count(m => Objects.Objects[m.Def].Id == "house") >= 2, $"town at {p.X:F0},{p.Z:F0} has {p.Members.Count} sites");
+            if (p.Tier < 2) Assert.Equal(0f, p.Square.HalfWidth);
         }
+        Assert.Contains(plans, p => p.Tier >= 2 && p.Square.HalfWidth > 0f && field.Roads().Count(r => ObjectField.IsSquare(r) && p.Inside(r.X0, r.Z0, 0f)) == 1);
         Assert.True(plans.Length >= 4, $"{plans.Length} towns");
         const float mid = 200f, shore = 55f, moat = 100f;
         static float Out(float x, float z) => MathF.Sqrt((x - mid) * (x - mid) + (z - mid) * (z - mid)) - shore;

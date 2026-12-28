@@ -327,6 +327,7 @@ namespace Stabby.World
                 int shape = lib.Objects[d].Parts[0].Shape;
                 if (s.Place == TownSite.Market)
                 {
+                    if (p.Square.HalfWidth > 0f && s.ObjectId == t.SquareObject) continue;
                     int count = s.Min + (int)(new Rng(Rng.Mix(TownStreets.Key(w, landmark) ^ key[d])).NextU32() % (uint)(s.Max - s.Min + 1));
                     bool prop = shape != ObjectPart.Inn;
                     for (int k = 0; k < count; k++)

@@ -294,7 +294,7 @@ namespace Stabby.World
     {
         public string Id;
         public List<string> Biomes = new List<string>();
-        public float SeekM, WaterM, LaneWidthM;
+        public float SeekM, WaterM, LaneWidthM, SquareM;
         public float SetbackM, GapM, WallGapM, FieldM, FieldGapM;
         public List<TownFront> Fronts = new List<TownFront>();
         public TownWaterfront Waterfront;
@@ -302,9 +302,10 @@ namespace Stabby.World
         public List<TownSite> Sites = new List<TownSite>();
         public static readonly string[] TierNames = { "hamlet", "village", "town", "city" };
         public int Tier, Quality, FieldsMin, FieldsMax, Buildings;
+        public const float SquareLeastM = 5f, SquareMostM = 15f;
         public float[] Rings = Array.Empty<float>();
         public float Share = 1, GateM, WallHeightM, LaneLightM;
-        public string Wall = "", Gate = "", LaneLight = "", Fence = "", BedFence = "";
+        public string Wall = "", Gate = "", LaneLight = "", SquareObject = "", Fence = "", BedFence = "";
 
         public void Resolve()
         {
@@ -319,20 +320,20 @@ namespace Stabby.World
 
     public sealed class RoadSurfaceDef
     {
-        public static readonly string[] Patterns = { "dirt", "ruts", "cobbles", "flagstones", "furrows" };
-        public string Id = "", Pattern = "dirt", Ground = "", Rut = "", Stone = "";
+        public static readonly string[] Patterns = { "dirt", "ruts", "cobbles", "flagstones", "furrows", "rings" };
+        public string Id = "", Pattern = "dirt", Ground = "", Rut = "", Stone = "", Edge = "";
         public float Strength, Ruts, RutSpacingM, Centre, Fray, Wear;
-        public uint GroundColor, RutColor, StoneColor;
+        public uint GroundColor, RutColor, StoneColor, EdgeColor;
         public int PatternIndex => Array.IndexOf(Patterns, Pattern);
     }
 
     public sealed class RoadDef
     {
-        public static readonly string[] ClassNames = { "trail", "road", "lane", "square", "tilled" };
+        public static readonly string[] ClassNames = { "trail", "road", "lane", "square", "tilled", "circle" };
         public string BridgeObject = "";
         public float SpanM, RiverM, ClearM;
         public List<RoadSurfaceDef> Surfaces = new List<RoadSurfaceDef>();
-        public string[] Classes = { "", "", "", "", "" };
+        public string[] Classes = { "", "", "", "", "", "" };
         public RoadSurfaceDef SurfaceOf(int cls) => Surfaces.Find(s => s.Id == Classes[cls]);
     }
 
@@ -728,6 +729,12 @@ namespace Stabby.World
                     if (ld == null || ld.Kind != Structure || ld.Placement.PerHectare > 0 || !(t.LaneLightM >= 4)) errors.Add("town " + t.Id + ": laneLight " + t.LaneLight + " must be a structure placed only by towns, laneLightM at least 4");
                 }
             }
+            foreach (var t in lib.Towns)
+            {
+                if (t.SquareM == 0f && t.SquareObject == "") continue;
+                var cd = lib.Objects.Find(o => o.Id == t.SquareObject);
+                if (cd == null || cd.Kind != Structure || cd.Placement.PerHectare > 0 || !(t.SquareM >= TownDef.SquareLeastM && t.SquareM <= TownDef.SquareMostM && t.SquareM == (float)Math.Floor(t.SquareM))) errors.Add($"town {t.Id}: square needs a radius of {TownDef.SquareLeastM} to {TownDef.SquareMostM} whole metres and a centre that is a structure placed only by towns");
+            }
             var rd = lib.Roads;
             for (int i = 0; i < rd.Surfaces.Count; i++)
             {
@@ -736,6 +743,7 @@ namespace Stabby.World
                 if (string.IsNullOrEmpty(sd.Id) || rd.Surfaces.FindIndex(o => o.Id == sd.Id) != i) errors.Add(at + ": id missing or duplicated");
                 if (sd.PatternIndex < 0) errors.Add(at + ": unknown pattern " + sd.Pattern);
                 if ((sd.Pattern == "ruts" || sd.Pattern == "furrows") && !(sd.RutSpacingM > 0 && sd.Ruts > 0)) errors.Add(at + ": ruts need rutSpacingM and ruts above 0");
+                if ((sd.Pattern == "rings") != (sd.Edge != "")) errors.Add(at + ": edge names the border stones of a rings pattern and only of one");
                 if (!(sd.Strength >= 0 && sd.Strength <= 1 && sd.Ruts >= 0 && sd.Ruts <= 1 && sd.Centre >= 0 && sd.Centre <= 1 && sd.Fray >= 0 && sd.Fray <= 1 && sd.Wear >= 0 && sd.Wear <= 1 && sd.RutSpacingM >= 0 && sd.RutSpacingM < 4)) errors.Add(at + ": strengths must be in 0..1, rutSpacingM in 0..4");
             }
             for (int c = 0; c < RoadDef.ClassNames.Length; c++)

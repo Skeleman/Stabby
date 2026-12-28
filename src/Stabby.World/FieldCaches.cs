@@ -98,6 +98,7 @@ namespace Stabby.World
             townChunks = BinTowns(c.Plans);
             anchorChunks = null;
             areaIndex = null;
+            foreach (var p in c.Plans) p.Square = Array.Find(c.Roads, r => IsSquare(r) && r.Distance(p.X, p.Z) < p.Radius);
             townPlans = c.Plans;
             lock (bogLock) bogPools = c.BogPools;
             if (c.QuicksandPools != null) lock (quicksandLock) quicksandPools = c.QuicksandPools;

@@ -66,7 +66,7 @@ Town ground work must not become a town-only path. Each piece builds on a system
 |---|---|
 | Parameters | role (market, landing, forecourt, well), size 10-60 m across, levelled or stepped, centre object |
 | Rule | A square sits where two or more streets of spine or cross class meet. It is levelled as one pad; on moderate ground it is cut into the hill with a retaining wall on the high side |
-| Today | Missing as a piece of its own. The inn, stalls and well stand in the market quarter |
+| Today | Towns and cities get one round square (`streets.square` in `content/objects.json`): a disc road segment, levelled as a road bed, with the well in its middle and streets ending at its border. The square is left out where the ground falls more than a road bed may cut |
 
 ## Landmark plot
 

@@ -719,7 +719,7 @@ namespace Stabby.World
         public void TownGroundContrast(RoadDef roads, List<TownDef> towns, List<string> errors)
         {
             var paved = new List<LibraryMaterial>();
-            foreach (string cls in new[] { "road", "lane", "square" })
+            foreach (string cls in new[] { "road", "lane", "square", "circle" })
                 if (roads.SurfaceOf(Array.IndexOf(RoadDef.ClassNames, cls)) is RoadSurfaceDef s && Find(s.Strength > 0 ? s.Stone : s.Ground) is LibraryMaterial m) paved.Add(m);
             var seen = new HashSet<string>();
             foreach (var town in towns)

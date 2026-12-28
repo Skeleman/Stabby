@@ -28,6 +28,7 @@ namespace Stabby.World
         internal readonly List<FeatureEdit> Fields = new List<FeatureEdit>();
 
         public StreetClass[] LaneClass { get; internal set; }
+        public RoadSegment Square { get; internal set; }
         public RoadSegment[] Grounds { get; internal set; }
 
         public const int Rays = 16;
@@ -163,6 +164,16 @@ namespace Stabby.World
         }
 
         public override float LaneGap(float x, float z, out float qx, out float qz)
+        {
+            float gap = StreetGap(x, z, out qx, out qz);
+            if (Square.HalfWidth <= 0f) return gap;
+            float square = Square.SquareGap(0.5f * LaneWidthM, x, z, out float sx, out float sz);
+            if (square >= gap) return gap;
+            qx = sx; qz = sz;
+            return square;
+        }
+
+        public float StreetGap(float x, float z, out float qx, out float qz)
         {
             float best = float.MaxValue;
             qx = X; qz = Z;
@@ -859,6 +870,31 @@ namespace Stabby.World
                     }
                 }
                 rest = a - sl;
+            }
+        }
+
+        void SquareCentre(TownPlan plan, TownDef t)
+        {
+            int d = plan.Square.HalfWidth > 0f ? lib.Objects.FindIndex(o => o.Id == t.SquareObject) : -1;
+            if (d < 0) return;
+            float x = plan.Square.X0, z = plan.Square.Z0;
+            LanesFrom(plan, x, z, out float fx, out float fz);
+            Facing(fx, fz, out float qa, out float qb);
+            if (!Accept(d, x, z, lib.Objects[d].Placement.SizeMinM, qa, qb, out var o, town: true, banked: true)) return;
+            o.Variant = (int)(MemberDraw(plan) % (ulong)lib.Objects[d].Variants);
+            plan.Members.Add(o);
+        }
+
+        static void LanesFrom(TownPlan plan, float x, float z, out float fx, out float fz)
+        {
+            fx = 0f; fz = 1f;
+            float best = float.MaxValue;
+            for (int k = 0; k + 3 < plan.Lanes.Length; k += 4)
+            {
+                float d2 = PointSegment2(x, z, plan.Lanes[k], plan.Lanes[k + 1], plan.Lanes[k + 2], plan.Lanes[k + 3]);
+                if (d2 >= best) continue;
+                best = d2;
+                fx = plan.Lanes[k + 2] - plan.Lanes[k]; fz = plan.Lanes[k + 3] - plan.Lanes[k + 1];
             }
         }
 
