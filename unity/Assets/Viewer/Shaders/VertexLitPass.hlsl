@@ -94,6 +94,12 @@ float RoadStone(float2 w, float pat, float2 along, float4 basis, out float id, o
     return smoothstep(0, 0.07, f.y);
 }
 
+float RoadFade(int k, float fp, float area)
+{
+    float f = max(0.7 * sqrt(area), 2 * fp / max(_StabbySurface.x, 2));
+    return 0.5 * (OrgRungW(k, f) + OrgRungW(k, 2 * f));
+}
+
 struct RoadMeet { float2 at, slope, along; float4 basis; float over, under, share; bool meet; };
 
 float RoadLaid(float2 w, RoadMeet m, out float id, out bool under)
@@ -425,7 +431,7 @@ half4 frag(Varyings i) : SV_Target
         else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
         [branch] if (pat > 1.5)
         {
-            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * OrgRungW(pat > 3.5 ? -1 : 0, fp);
+            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * RoadFade(pat > 3.5 ? -1 : 0, fp, abs(rdet));
             sv = float3(0.5, 0.35, laid);
             [branch] if (sc > 0.01)
             {
