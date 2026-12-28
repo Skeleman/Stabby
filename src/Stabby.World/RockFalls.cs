@@ -173,7 +173,7 @@ namespace Stabby.World
             if (m3 < Math.Max(LeastM3, LeastFill * wide * wide * scar.W) || low < 1f) return false;
             scar.N = Math.Max(0f, most - 0.5f * wide) + 1.5f * g;
             scar.Step = inward + 1.5f * g;
-            scar.D = high + RimSlackM;
+            scar.D = high + RimSlackM * (1f + 2f * g);
             scar.F = m3;
             scar.P = low;
             return true;
