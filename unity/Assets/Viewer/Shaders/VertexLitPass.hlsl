@@ -225,11 +225,11 @@ half4 frag(Varyings i) : SV_Target
     }
 #endif
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
-    ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
+    low = lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot(floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
     [branch] if (tmMode == 60) tmDbg = tmRough;
-    [branch] if (tmMode == 61) tmDbg = ao;
+    [branch] if (tmMode == 61) tmDbg = ao * low;
     [branch] if (tmMode > 0 && tmMode != 13 && tmMode != 62) return half4(tmDbg, 1);
 #endif
     n = m.grad;
@@ -465,8 +465,10 @@ half4 frag(Varyings i) : SV_Target
         tmRough = lerp(tmRough, saturate(rough), cover);
         tmGrass *= 1 - cover;
         n = normalize(n - grad * cover);
+        low = lerp(low, 1, cover);
     }
 #endif
+    ao *= low;
     float wrap = 0, ice = 0, glint = 0;
     [branch] if (i.peat.x < -0.01)
     {
