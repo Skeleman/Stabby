@@ -1733,7 +1733,7 @@ namespace Stabby.Game
                     {
                         for (int k = 0; k < nd.PartCount && nd.Drawn != 0; k++) Show(nd.Part(k), 0);
                         if (nd.Cast != 0) Show(nd.Caster, 0);
-                        Stats[Hidden] += nd.Drawn + nd.Cast;
+                        Stats[Hidden] += nd.Drawn * nd.PartCount + nd.Cast;
                         nd.Drawn = 0;
                         nd.Cast = 0;
                         Stats[Hidden] += Wet(ref nd, false);
