@@ -427,6 +427,18 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float wsh = 0, wcr = 0, wro = 1;
     [branch] if (wall > 0 && !TmP(8)) TmWallBeds(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, wall, fp, jw, wg, wt, wsh, wcr, wro);
     TM_DBGN(22, n, wg)
+    float3 rib = 0;
+    float ribT = 0, ribD = 0, ribW = smoothstep(0.04, 0.2, fp) * smoothstep(0.88, 0.62, n.y) * (TmP(4) ? 0 : 1);
+    [branch] if (ribW > 0)
+    {
+        float3 rq = q * float3(1, 0.28, 1);
+        float r6 = ribW * OrgFade(OrgF(-5), fp), r5 = ribW * OrgFade(OrgF(-4), fp), r4 = ribW * OrgFade(OrgF(-3), fp);
+        float4 x6 = NtRLN3(rq, -5, 11.3, r6), x5 = NtRLN3(rq + 6 * float3(x6.x, 0, -x6.x), -4, 27.9, r5), x4 = NtRLN3(rq, -3, 53.3, r4);
+        rib = (0.5 * r6 * clamp(6 * x6.x, -1, 1) * x6.yzw + 0.45 * r5 * clamp(6 * x5.x, -1, 1) * x5.yzw + 0.3 * r4 * x4.yzw) * float3(1, 0.28, 1);
+        ribD = smoothstep(0.72, 0.4, n.y) * (0.35 * r6 * smoothstep(0.16, 0, abs(x6.x)) + 0.4 * r5 * smoothstep(0.14, 0, abs(x5.x)) * smoothstep(-0.3, 0.3, x6.x + x4.x));
+        rib *= 0.45 + 0.55 * smoothstep(-0.4, 0.5, x6.y + 0.5 * x5.z);
+        ribT = 0.14 * r6 * x6.x + 0.14 * r5 * x5.x + 0.14 * r4 * x4.x + 0.22 * ribW * layered * OrgFade(1.0 / 13, fp) * bt;
+    }
     float vg = smoothstep(0.4226, 0.2588, n.y);
     float4 bump = NtFbm3(q, ra.w, ra.z, 3, fp);
     float gw = TmNearK() * OrgRungW(0, fp) * (TmP(16) ? 0 : 1), fw2 = TmNearK() * OrgRungW(1, fp) * (TmP(16) ? 0 : 1);
@@ -457,7 +469,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float2 lux = float2(abs(dux.x) * ly + lx, 0), luy = float2(abs(duy.x) * ly + lx, 0);
     float3 sr = lerp(sm * (1 + 0.1 * bh * float3(1.1, 1, 0.85)), SAMPLE_TEXTURE2D_GRAD(_StabbyStrata, sampler_StabbyStrata, float2((level + rag) / period, 0.5), lux, luy).rgb, bdk);
     TmOut o;
-    o.grad = g + wg + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * dg;
+    o.grad = g + wg + rib + (0.4 - 0.1 * stone) * bump.yzw + 0.3 * ra.x * lerp(1, wro, wall) * dg;
     [branch] if (tmVariant.x > 0) o.grad -= tmVariant.x * (1 - _StabbyVariantA[(int)tmVariant.y].y) * o.grad;
     tmRough = _StabbyRockC.z + _StabbyLook.w * (0.55 - hard + 0.4 * gw * grain.x);
     float speck = smoothstep(-0.6, 0.6, fine.x) - 0.5;
@@ -542,7 +554,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float litw = 1;
 #endif
     c *= (1 - 0.22 * litw * wsh) * (1 - 0.4 * litw * saturate(wcr)) * (1 - (0.1 + 0.05 * wall) * saturate(-hr / (_StabbyRockB.y * 1.2 + 1e-4)));
-    c *= 1 + 0.3 * (1 - 0.5 * stone) * bump.x * ra.w;
+    c *= (1 + 0.3 * (1 - 0.5 * stone) * bump.x * ra.w) * (1 + ribT) * (1 - ribD);
     float up = saturate(n.y), dn = saturate((0.05 - n.y) * 2.5);
     float cl = dot(c, lw);
     c = lerp(c, lerp(cl, c, 0.5) * 1.15, 0.3 * up * up);
