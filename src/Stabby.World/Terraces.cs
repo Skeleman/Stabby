@@ -22,7 +22,7 @@ namespace Stabby.World
             float r = footprint[o.Def] * o.Size;
             if (!StandClear(plan, o)) return false;
             if (!Plotted(o.Def)) return true;
-            if (SeatedLevel(plan, o)) return true;
+            if (SeatedLevel(o)) return true;
             if (!SeatPlot(o, out var plot, out var fit, plan: plan)) return false;
             foreach (var m in plan.Members) plot.T = Math.Min(plot.T, MemberGap(plan, plot, m));
             foreach (var e in plan.Terraces)
@@ -49,24 +49,6 @@ namespace Stabby.World
             if (plot.Ay < fit.Least || plot.Ay > fit.Most) return false;
             plot.T = Math.Min(plot.T, LaneRoom(plan, plot));
             return PlotStands(plot);
-        }
-
-        bool SeatedLevel(PlotHost plan, in ObjectInstance o)
-        {
-            if (plan.Mates == null) return SeatedLevel(o);
-            foreach (var m in Row(plan, o)) if (!SeatedLevel(m)) return false;
-            return true;
-        }
-
-        void RowRange(PlotHost plan, in ObjectInstance o, out float lo, out float hi)
-        {
-            SeatRange(detail, cm, SeatOf(o.Def, o.Variant), o, out lo, out hi);
-            if (plan?.Mates == null) return;
-            foreach (var m in Row(plan, o))
-            {
-                SeatRange(detail, cm, SeatOf(m.Def, m.Variant), m, out float l, out float h);
-                lo = Math.Min(lo, l); hi = Math.Max(hi, h);
-            }
         }
 
         internal bool SeatedLevel(in ObjectInstance o)
@@ -170,10 +152,8 @@ namespace Stabby.World
         {
             if (plan != null)
             {
-                var row = Row(plan, o);
-                var doors = new (float x, float z)[row.Length];
-                for (int k = 0; k < row.Length; k++) DoorEdge(plot, row[k], out doors[k].x, out doors[k].z);
-                return doors;
+                DoorEdge(plot, o, out float x, out float z);
+                return new[] { (x, z) };
             }
             DoorEnds(o.Def, out int left, out int right);
             var places = new (float x, float z)[2];
@@ -261,11 +241,10 @@ namespace Stabby.World
         {
             var s = PadSide.Of(plot, NearestSide(plot, x, z));
             float room = float.MaxValue;
-            foreach (var lead in plan.Members)
-            foreach (var m in Row(plan, lead))
+            foreach (var m in plan.Members)
             {
                 float dx = m.X - x, dz = m.Z - z, off = dx * s.Ox + dz * s.Oz, r = footprint[m.Def] * m.Size, side = Math.Max(0f, Math.Abs(dx * s.Tx + dz * s.Tz) - 0.5f * DoorFlightM);
-                if (off <= 0f || side >= r || (lead.X == o.X && lead.Z == o.Z)) continue;
+                if (off <= 0f || side >= r || (m.X == o.X && m.Z == o.Z)) continue;
                 room = Math.Min(room, off - (float)Math.Sqrt(r * r - side * side) - StairGoingM);
             }
             return room;
@@ -343,28 +322,22 @@ namespace Stabby.World
         {
             least = float.MinValue;
             most = float.MaxValue;
-            foreach (var m in Row(plan, o))
-            {
-                DoorEdge(plot, m, out float x, out float z);
-                DoorRange(plan, plot, o, x, z, ref least, ref most);
-            }
+            DoorEdge(plot, o, out float x, out float z);
+            DoorRange(plan, plot, o, x, z, ref least, ref most);
             BackDoorRange(plan, plot, o, ref most);
         }
 
         void BackDoorRange(PlotHost plan, in FeatureEdit plot, in ObjectInstance o, ref float most)
         {
-            foreach (var m in Row(plan, o))
+            DoorSpot(o, out float fx, out float fz);
+            foreach (var d in DoorYards(o.Def, o.Variant))
             {
-                DoorSpot(m, out float fx, out float fz);
-                foreach (var d in DoorYards(m.Def, m.Variant))
-                {
-                    Rotate(m, d[0] * m.Size, 0, d[1] * m.Size, out float dx, out _, out float dz);
-                    if (Math.Abs(m.X + dx - fx) + Math.Abs(m.Z + dz - fz) <= DoorFlightM) continue;
-                    PadEdge(plot, m.X + dx, m.Z + dz, out float x, out float z);
-                    float least = float.MinValue, top = float.MaxValue;
-                    DoorRange(plan, plot, o, x, z, ref least, ref top);
-                    most = Math.Min(most, Math.Max(top, least + DoorSunkM + DoorDropM));
-                }
+                Rotate(o, d[0] * o.Size, 0, d[1] * o.Size, out float dx, out _, out float dz);
+                if (Math.Abs(o.X + dx - fx) + Math.Abs(o.Z + dz - fz) <= DoorFlightM) continue;
+                PadEdge(plot, o.X + dx, o.Z + dz, out float x, out float z);
+                float least = float.MinValue, top = float.MaxValue;
+                DoorRange(plan, plot, o, x, z, ref least, ref top);
+                most = Math.Min(most, Math.Max(top, least + DoorSunkM + DoorDropM));
             }
         }
 
@@ -374,7 +347,7 @@ namespace Stabby.World
             for (int i = plan.Members.Count - 1; i >= 0; i--)
             {
                 var m = plan.Members[i];
-                if (!Plotted(m.Def) || seats[m.Def] == null || SeatedLevel(plan, m) || Array.Exists(plots, q => !q.Tread && q.Under(m.X, m.Z) && q.PadGap(m.X, m.Z, out _) <= 0f)) continue;
+                if (!Plotted(m.Def) || seats[m.Def] == null || SeatedLevel(m) || Array.Exists(plots, q => !q.Tread && q.Under(m.X, m.Z) && q.PadGap(m.X, m.Z, out _) <= 0f)) continue;
                 plan.Members.RemoveAt(i);
             }
             return plan.Members.Count < had;
@@ -482,7 +455,7 @@ namespace Stabby.World
 
         float MemberGap(PlotHost plan, in FeatureEdit plot, in ObjectInstance m)
         {
-            if (seats[m.Def] != null) return RectGap(plot, Stand(plan, m), Math.Max(plot.T, PlotJoinM));
+            if (seats[m.Def] != null) return RectGap(plot, Stand(m), Math.Max(plot.T, PlotJoinM));
             if (!IsTownWall(m.Def)) return plot.PadGap(m.X, m.Z, out _) - footprint[m.Def] * m.Size;
             Rotate(m, 0.5f * Structures.WallSpan * m.Size, 0, 0, out float dx, out _, out float dz);
             float gap = float.MaxValue;

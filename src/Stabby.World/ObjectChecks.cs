@@ -785,6 +785,7 @@ namespace Stabby.World
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
                         if (dx * dx + dz * dz < g * g && field.EavesGap(m, o) < 0f && !field.Joined(m, o)) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (Math.Abs(m.Y - o.Y) > Structures.PartyFootM && field.Joined(m, o)) { e.Add($"{at}: row houses at {m.X:F0},{m.Z:F0} step {Math.Abs(m.Y - o.Y):F1} m, open under the party wall"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }

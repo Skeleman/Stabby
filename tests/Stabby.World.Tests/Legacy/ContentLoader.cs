@@ -678,6 +678,7 @@ public static class ContentLoader
         public float Fill { get; set; }
         public float Yard { get; set; }
         public float Garden { get; set; }
+        public int[] Rows { get; set; } = { 1, 1 };
     }
 
     sealed class TownWallEntry
@@ -1030,7 +1031,7 @@ public static class ContentLoader
             if (t.Plots is { } pl)
             {
                 town.SetbackM = pl.SetbackM; town.GapM = pl.GapM;
-                TownFront Front(TownFrontEntry f) => new TownFront { GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill, Yard = f.Yard, Garden = f.Garden };
+                TownFront Front(TownFrontEntry f) => new TownFront { RowLo = f.Rows[0], RowHi = f.Rows[1], GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill, Yard = f.Yard, Garden = f.Garden };
                 foreach (var f in pl.Fronts) town.Fronts.Add(Front(f));
                 if (pl.Waterfront is { } wf)
                 {

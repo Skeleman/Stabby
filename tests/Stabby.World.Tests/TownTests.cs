@@ -444,6 +444,13 @@ public class TownTests
         string seats = $"{town.Plots.Length} plots, {town.Buildings.Count} buildings of {wanted}: " + string.Join(", ", TownPlot.ReasonNames.Select((name, k) => $"{name} {why[k]}"));
         var lost = TownStreetChecks.PlotFaults(p, town, field, TownPlots.Least(wanted), TownPlots.Most(wanted));
         Assert.True(lost.Count == 0, $"{lost.Count} plot faults ({seats}): " + string.Join("; ", lost.Take(6)));
+        if (tier == 2 && redraw && degrees == 0f && front == null)
+        {
+            var broken = new TownPlotPlan { Kit = town.Kit, LaneWidthM = town.LaneWidthM, Pads = town.Pads, Kinds = town.Kinds, Plots = town.Plots.Where(u => u.Row % 2 == 0).ToArray() };
+            broken.Buildings.AddRange(town.Buildings);
+            broken.Blocks = town.Blocks.Select(u => { u.First = Array.FindIndex(broken.Plots, o => o.Quarter == u.Quarter && o.Block == u.Block); u.Count = broken.Plots.Count(o => o.Quarter == u.Quarter && o.Block == u.Block); return u; }).ToArray();
+            Assert.Contains(TownStreetChecks.PlotFaults(p, broken, field, 0, wanted), f => f.StartsWith("a row in the centre breaks", StringComparison.Ordinal));
+        }
         Assert.True(why[TownPlot.Shallow] == 0 && town.Plots.All(u => u.House != null && u.Frontage >= u.House.WidthM(0f) - TownPlots.OverlapSlackM && u.Depth >= kit.DepthM(u.House, 0f) - TownPlots.OverlapSlackM), $"a plot is smaller than the house drawn for it: {seats}");
         Assert.True(town.Landmark >= 0 && town.Plots[town.Landmark].Building >= 0 && town.Capped == 0 && town.ClaimMisses == 0, $"{seats}; landmark {town.Landmark}, {town.Capped} capped, {town.ClaimMisses} claims missed");
         if (redraw)
