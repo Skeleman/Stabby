@@ -161,7 +161,7 @@ namespace Stabby.World
         static bool Keep(BenchNode v, in BenchDoor d, List<BenchPiece> pieces)
         {
             float h = Math.Max(d.Above, Math.Min(d.Below, v.H));
-            if (v.Pinned || v.Fixed || v.Kept || h == v.H || v.Arms.Exists(a => !pieces[a.piece].Want)) return false;
+            if (v.Pinned || v.Fixed || v.Kept || h == v.H || h > v.Most || h < v.Least || v.Arms.Exists(a => !pieces[a.piece].Want)) return false;
             v.Raw = v.H = h;
             return v.Kept = true;
         }
