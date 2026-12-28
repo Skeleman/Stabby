@@ -260,12 +260,7 @@ namespace Stabby.World
                 var beside = Beside(props, o, JumpRuns[JumpRuns.Length - 1] + 2.5f);
                 beside.AddRange(near);
                 var cols = ColumnRegions.Whole(beside);
-                var bare = FeetNear(plan, o.X, o.Z, half + thick + JumpRuns[JumpRuns.Length - 1]);
-                Func<float, float, float> feet = (px, pz) =>
-                {
-                    float y = bare(px, pz), bed = BenchGround(px, pz, y);
-                    return bed == y || OnPlot(px, pz, out _) ? y : bed;
-                };
+                var feet = FeetNear(plan, o.X, o.Z, half + thick + JumpRuns[JumpRuns.Length - 1]);
                 float ix = -uz, iz = ux;
                 if (ix * (plan.X - o.X) + iz * (plan.Z - o.Z) < 0f) { ix = -ix; iz = -iz; }
                 bool ledges = gates.Exists(g => (g.X - o.X) * (g.X - o.X) + (g.Z - o.Z) * (g.Z - o.Z) < GateRelayM * GateRelayM);
@@ -345,6 +340,13 @@ namespace Stabby.World
         const float WallEaseM = 0.6f, WallMarginM = 0.15f, WallReachM = 10f, WallNeedStepM = 0.5f, LowTopM = 1.5f, RunStepM = 0.25f, WallBinM = 0.01f, WallKinkM3 = 0.02f, WallDipM2 = 10f, WallCloseM = 0.5f * WallStepM;
         const int JumpSpareSteps = 20;
 
+        public void WallsOnBeds()
+        {
+            if (benches.Length == 0) return;
+            foreach (var plan in TownPlans()) WallTops(plan);
+            townChunks = BinTowns(townPlans);
+        }
+
         public void WallTops(TownPlan plan)
         {
             int d = townWall[plan.Town];
@@ -413,7 +415,8 @@ namespace Stabby.World
                 float y = OasisFoot(px, pz);
                 foreach (var f in pads)
                     if (f.Under(px, pz) && f.PadGap(px, pz, out float top) <= 0f) return Math.Max(top, y);
-                return y;
+                float bed = BenchGround(px, pz, y);
+                return bed == y || OnPlot(px, pz, out _) ? y : bed;
             };
         }
 

@@ -1682,6 +1682,7 @@ namespace Stabby.World
                 Fallbacks.Leave("built/pads", pads.Length);
                 Fallbacks.Enter("built/benches");
                 var benches = field.BenchEdits(edits, pads);
+                field.WallsOnBeds();
                 Fallbacks.Leave("built/benches", benches.Length);
                 Fallbacks.Enter("built/trail edits");
                 var trails = field.TrailEdits();
