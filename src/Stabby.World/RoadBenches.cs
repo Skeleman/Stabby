@@ -8,7 +8,7 @@ namespace Stabby.World
         public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f;
         public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f, LaneBenchEdgeM = 0.3f;
-        const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, BenchLeast = 0.5f, BenchJoinM = 12f;
+        const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchJoinM = 12f;
         internal const int RoadBenchSmooth = 3;
         const int RoadBenchPasses = 8, TrailBenchPasses = 2, BenchRounds = 12, BenchSweeps = 64;
 
@@ -32,7 +32,7 @@ namespace Stabby.World
         sealed class BenchNode
         {
             public float X, Z, Raw, Most = float.MaxValue, Least = float.MinValue, H, Ax, Az, Pitch, L, W;
-            public bool Pinned, Fixed, Landing;
+            public bool Pinned, Fixed, Kept, Landing;
             public readonly List<(int piece, bool far)> Arms = new List<(int, bool)>();
             public BenchPad Pad;
         }
@@ -55,7 +55,7 @@ namespace Stabby.World
 
         struct BenchDoor
         {
-            public float X, Z, Above, Below;
+            public float X, Z, Ground, Above, Below;
         }
 
         struct BenchLink
@@ -85,7 +85,16 @@ namespace Stabby.World
             var nodes = new List<BenchNode>();
             var pieces = BenchPieces(segs, squares, nodes);
             var gaps = new List<BenchGap>();
-            BenchWants(segs, pieces, nodes, BenchDoors(Array.FindAll(pads, e => e.Kind == FeatureEdit.Carve)), gaps);
+            var doors = BenchDoors(Array.FindAll(pads, e => e.Kind == FeatureEdit.Carve));
+            BenchWants(segs, pieces, nodes, doors, gaps);
+            MetreBins.Build(doors.Count, i => new MetreBox { X0 = doors[i].X, Z0 = doors[i].Z, X1 = doors[i].X, Z1 = doors[i].Z }, EditGrid.CellsAcross(worldM), out var doorStart, out var doorItems);
+            bool AtDoor(BenchPad pad, BenchNode a, BenchNode b, ref bool moved)
+            {
+                if (!Blocks(pad, doors, doorStart, doorItems, EditGrid.CellsAcross(worldM), out var d)) return false;
+                bool kept = Keep(a, d, pieces) | Keep(b, d, pieces);
+                moved |= kept;
+                return !kept;
+            }
             var links = BenchLinks(pieces, nodes);
             for (int round = 0; round < BenchRounds; round++)
             {
@@ -96,8 +105,12 @@ namespace Stabby.World
                 bool dropped = false;
                 foreach (var p in pieces)
                 {
-                    if (!p.Want || p.Pad.Why == null) continue;
-                    gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = p.Pad.Why });
+                    if (!p.Want) continue;
+                    string why = p.Pad.Why;
+                    BenchNode a = nodes[p.A], b = nodes[p.B];
+                    if (why == null && (AtDoor(p.Pad, a, b, ref dropped) || a.Landing && AtDoor(a.Pad, a, a, ref dropped) || b.Landing && AtDoor(b.Pad, b, b, ref dropped))) why = "blocks a door";
+                    if (why == null) continue;
+                    gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = why });
                     p.Want = false;
                     dropped = true;
                 }
@@ -126,6 +139,39 @@ namespace Stabby.World
             var result = into.ToArray();
             IndexBenches(Array.FindAll(result, e => e.Kind == FeatureEdit.Carve));
             return result;
+        }
+
+        static bool Blocks(BenchPad pad, List<BenchDoor> doors, int[] start, int[] items, int across, out BenchDoor door)
+        {
+            door = default;
+            if (pad.Why != null) return false;
+            foreach (var e in pad.Edits)
+            {
+                if (e.Kind != FeatureEdit.Carve) continue;
+                foreach (int i in new BinIds(start, items, across, e.MinX, e.MinZ, e.MaxX, e.MaxZ))
+                {
+                    door = doors[i];
+                    float h = BenchTo(e, door.X, door.Z, door.Ground);
+                    if (h > door.Below + DoorGiveM || h < door.Above - DoorGiveM) return true;
+                }
+            }
+            return false;
+        }
+
+        static bool Keep(BenchNode v, in BenchDoor d, List<BenchPiece> pieces)
+        {
+            float h = Math.Max(d.Above, Math.Min(d.Below, v.H));
+            if (v.Pinned || v.Fixed || v.Kept || h == v.H || v.Arms.Exists(a => !pieces[a.piece].Want)) return false;
+            v.Raw = v.H = h;
+            return v.Kept = true;
+        }
+
+        static float BenchTo(in FeatureEdit e, float x, float z, float h)
+        {
+            float p = e.PadGap(x, z, out float top);
+            if (p >= e.T) return h;
+            float lift = e.H * p / e.T;
+            return Math.Max(top - lift, Math.Min(top + lift, h));
         }
 
         public string TiltCause(in RoadTilt t)
@@ -339,7 +385,7 @@ namespace Stabby.World
                     float top = s.Top(plots[q], px, pz), ground = GroundAt(px, pz);
                     doors.Add(new BenchDoor
                     {
-                        X = px, Z = pz,
+                        X = px, Z = pz, Ground = ground,
                         Above = front == 0 ? Math.Min(top - PlotDropM, ground) : float.MinValue,
                         Below = front == 1 ? Math.Max(top + PlotDropM, ground) : float.MaxValue,
                     });
@@ -348,7 +394,7 @@ namespace Stabby.World
         }
 
         static bool Outside(BenchPiece p, BenchNode v, List<BenchPiece> pieces) =>
-            v.Arms.Exists(a => pieces[a.piece].Squeezed && !pieces[a.piece].Want) && (v.Raw > p.Below || v.Raw < p.Above);
+            v.Arms.Exists(a => pieces[a.piece].Squeezed && !pieces[a.piece].Want) && (v.Raw > p.Below + DoorGiveM || v.Raw < p.Above - DoorGiveM);
 
         List<int> WetNear(float minX, float minZ, float maxX, float maxZ)
         {
@@ -418,7 +464,7 @@ namespace Stabby.World
             {
                 var q = nodes[v];
                 q.H = q.Raw;
-                held[v] = q.Pinned || q.Fixed || q.Arms.Exists(a => !pieces[a.piece].Want);
+                held[v] = q.Pinned || q.Fixed || q.Kept || q.Arms.Exists(a => !pieces[a.piece].Want);
                 foreach (var a in q.Arms) passes[v] = Math.Max(passes[v], IsTrail(segs[pieces[a.piece].Seg]) ? TrailBenchPasses : RoadBenchPasses);
             }
             Corners(pieces, nodes);
@@ -630,17 +676,12 @@ namespace Stabby.World
             return false;
         }
 
+        public float BenchGround(float x, float z) => BenchGround(x, z, GroundAt(x, z));
+
         public float BenchGround(float x, float z, float h)
         {
             if (benches.Length == 0) return h;
-            foreach (int q in BenchesNear(x, z, 0f))
-            {
-                var e = benches[q];
-                float p = e.PadGap(x, z, out float top);
-                if (p >= e.T) continue;
-                float lift = e.H * p / e.T;
-                h = Math.Max(top - lift, Math.Min(top + lift, h));
-            }
+            foreach (int q in BenchesNear(x, z, 0f)) h = BenchTo(benches[q], x, z, h);
             return h;
         }
     }

@@ -157,7 +157,6 @@ rule5:FeatureEdit.ProfileSeed:literal-seed pending rule 5 clean-up
 rule5:FeatureEdit.SlabWaveSeed:literal-seed pending rule 5 clean-up
 rule5:ObjectField.EdgeCut:trig pending rule 5 clean-up
 rule5:ObjectField.EdgeFill:trig pending rule 5 clean-up
-rule5:ObjectField.Mitres:trig pending rule 5 clean-up
 rule5:ObjectField.StairSpan:trig pending rule 5 clean-up
 rule5:ObjectField.TownQuayAt:trig pending rule 5 clean-up
 rule5:Structures.ArrisGrid:trig pending rule 5 clean-up
