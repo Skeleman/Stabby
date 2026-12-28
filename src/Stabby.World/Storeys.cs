@@ -31,8 +31,7 @@ namespace Stabby.World
             {
                 float y = (i + 1) * step, z = run * (i + 0.5f);
                 Box(l, key, t, 0, y - 0.05f, z - 0.015f, wide, 0.05f, run + 0.03f, Plank, GX);
-                Box(l, key, t, 0, i * step, run * i + 0.0125f, wide - 0.02f, step - 0.05f, 0.025f, Plank, GX);
-                Box(l, key, t, open * (edge - 0.02f), 0, z, 0.03f, y - 0.05f, run, Plank, GV);
+                Box(l, key, t, 0, 0, z, wide - 0.01f, y - 0.05f, run, Plank, GX);
                 Solid(l, t, l.Columns.Count, 0, z, edge, 0.5f * run, -0.05f, y);
             }
             Box(l, key, t, 0, 0, len + 0.0125f, wide, rise - 0.04f, 0.025f, Plank, GV);
