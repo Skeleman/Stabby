@@ -1631,6 +1631,7 @@ namespace Stabby.World
             string f = Structures.HasTemplate(shape) ? InteriorFreezeFault(shape, l) : null;
             if (f == null && t != null) f = InteriorTemplateFault(l, t);
             f ??= AtSizes(d.Placement, size => DoorFault(lib, shapes, def, p, v, size, l));
+            f ??= RoomWalkFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l);
             bool lined = p == 0 && t != null;
             if (f != null || l.Rooms.Count == 0) return f;
             var parts = new ObjectMesh[2];
@@ -1977,6 +1978,35 @@ namespace Stabby.World
                     }
                 }
             }
+            return all.Count > 0 ? string.Join("; ", all) : null;
+        }
+
+        const float RoomMiddleM = 0.75f, StoreyTallM = 4f;
+
+        public static string RoomWalkFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
+        {
+            if (l.Rooms.Count == 0 && l.Deck == null) return null;
+            var p = lib.Objects[def].Parts[part];
+            float sink = lib.Objects[def].Placement.Sink * size;
+            var cols = new List<ObjectColumn>();
+            ObjectField.AddColumns(lib, shapes, new ObjectInstance { Def = def, Variant = variant, Y = -sink, Qw = 1, Size = size }, cols);
+            var ground = Flood(cols, 0);
+            var all = new List<string>();
+            bool Reaches(float x, float z, float y, float hx, float hz)
+            {
+                float wx = size * (p.OffsetX + p.ScaleX * x), wz = size * (p.OffsetZ + p.ScaleZ * z), wy = size * (p.OffsetY + p.ScaleY * y) - sink;
+                foreach (var s in ground)
+                    if (Math.Abs(s.X / FloodPerM - wx) < hx && Math.Abs(s.Z / FloodPerM - wz) < hz && Math.Abs(s.Y - wy) < 0.2f) return true;
+                return false;
+            }
+            for (int r = 0; r < l.Rooms.Count; r++)
+            {
+                var m = l.Rooms[r];
+                float cx = 0.5f * (m.X0 + m.X1), cz = 0.5f * (m.Z0 + m.Z1), tall = size * p.ScaleY * (m.Y1 - m.Y0);
+                if (tall > StoreyTallM) all.Add($"room {r} is {tall:F2} m tall, two storeys without a floor between them");
+                if (!Reaches(l.RoomCos * cx - l.RoomSin * cz, l.RoomSin * cx + l.RoomCos * cz, m.Y0, RoomMiddleM, RoomMiddleM)) all.Add($"nobody can walk from the ground to the middle of room {r} on floor {m.Floor}");
+            }
+            if (l.Deck is { } d && !Reaches(0.5f * (d[0] + d[1]), 0.5f * (d[2] + d[3]), d[4], 0.5f * size * p.ScaleX * (d[1] - d[0]), 0.5f * size * p.ScaleZ * (d[3] - d[2]))) all.Add("nobody can walk from the ground onto its deck");
             return all.Count > 0 ? string.Join("; ", all) : null;
         }
 

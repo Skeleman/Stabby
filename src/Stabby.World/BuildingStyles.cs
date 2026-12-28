@@ -326,7 +326,7 @@ namespace Stabby.World
                 for (float z = -hz + 0.4f; z < hz + front; z += 0.8f)
                     Col(l, f0, x, z, 0.5f, lift - 0.24f, z < hz ? lift + Fy : top);
             Solid(l, f0, from, 0, cz, hx + 0.25f, hz + 0.25f + 0.5f * front, lift - 0.24f, top);
-            l.Deck = new[] { f0.X - f0.U * (hx + 0.25f), f0.X + f0.U * (hx + 0.25f), f0.Z - f0.U * (hz + 0.25f), f0.Z + f0.U * (hz + 0.25f + front) };
+            l.Deck = new[] { f0.X - f0.U * (hx + 0.25f), f0.X + f0.U * (hx + 0.25f), f0.Z - f0.U * (hz + 0.25f), f0.Z + f0.U * (hz + 0.25f + front), f0.Y + f0.U * top };
             Solid(l, f0, l.Columns.Count, 0, 0, hx, hz, lift - 0.24f, lift + Fy);
         }
 
