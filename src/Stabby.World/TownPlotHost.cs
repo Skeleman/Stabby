@@ -48,20 +48,42 @@ namespace Stabby.World
         public TownPlotPlan LayStreets(int town, int landmark, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, out TownStreetPlan p, out TownPlan plan)
         {
             var t = lib.Towns[town];
-            p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront);
-            Fallbacks.Enter("towns/plots");
-            var kit = StreetKit(p, t, landmark);
-            var plots = TownPlots.Cut(p, TownPlots.Key(w, key), kit, rings, buildings, Stands(p, t));
-            Fallbacks.Leave("towns/plots", plots.Plots.Length);
-            Fallbacks.Enter("towns/seats");
-            SeatPlots(p, plots, t);
-            Fallbacks.Leave("towns/seats", plots.Buildings.Count);
+            var plots = CutStreets(t, landmark, key, x, z, buildings, buildings, rings, arrivals, out p, out var kit);
+            for (int grow = 1, lots = buildings; grow <= MostGrowths && Homes(plots) < buildings && p.BuiltM2 >= p.WantedM2; grow++)
+            {
+                lots += buildings - Homes(plots);
+                var wider = CutStreets(t, landmark, key, x, z, buildings, lots, rings, arrivals, out var q, out var next);
+                if (Homes(wider) <= Homes(plots)) continue;
+                plots = wider; p = q; kit = next;
+            }
             Fallbacks.Enter("towns/grounds");
             TownStreets.DropIdle(p, plots);
             plan = StreetTown(p, detail, lib, town, landmark);
             plan.QuarterRoles = kit.QuarterRoles;
             Settle(p, plan, plots);
             Fallbacks.Leave("towns/grounds");
+            return plots;
+        }
+
+        const int MostGrowths = 3;
+
+        static int Homes(TownPlotPlan plots)
+        {
+            int n = 0;
+            foreach (var q in plots.Plots) if (q.Building >= 0 && !q.House.Prop) n++;
+            return n;
+        }
+
+        TownPlotPlan CutStreets(TownDef t, int landmark, ulong key, float x, float z, int buildings, int lots, float[] rings, float[] arrivals, out TownStreetPlan p, out StreetKit kit)
+        {
+            p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront, lots: lots);
+            Fallbacks.Enter("towns/plots");
+            kit = StreetKit(p, t, landmark);
+            var plots = TownPlots.Cut(p, TownPlots.Key(w, key), kit, rings, buildings, Stands(p, t));
+            Fallbacks.Leave("towns/plots", plots.Plots.Length);
+            Fallbacks.Enter("towns/seats");
+            SeatPlots(p, plots, t);
+            Fallbacks.Leave("towns/seats", plots.Buildings.Count);
             return plots;
         }
 
@@ -91,6 +113,19 @@ namespace Stabby.World
 
         public void SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t)
         {
+            var cut = (TownPlot[])plots.Plots.Clone();
+            for (int owed = 0, last = int.MaxValue; ;)
+            {
+                int unseated = SeatPlots(p, plots, t, owed) - owed;
+                if (unseated <= 0 || unseated >= last) return;
+                last = unseated;
+                owed += unseated;
+                cut.CopyTo(plots.Plots, 0);
+            }
+        }
+
+        int SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t, int owed)
+        {
             var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p, p.X, p.Z), out _, out _));
             var others = NearEdits(p);
             var all = new List<FeatureEdit>();
@@ -117,7 +152,7 @@ namespace Stabby.World
                 int look = Array.IndexOf(plots.Kit.Houses, plots.Plots[i].House);
                 if (look >= 0) uses[look]++;
             }
-            for (int b = 0, owed = 0; b < plots.Blocks.Length; b++)
+            for (int b = 0; b < plots.Blocks.Length; b++)
             {
                 var block = plots.Blocks[b];
                 int lots = block.Lots + owed;
@@ -251,6 +286,7 @@ namespace Stabby.World
                 owed = Math.Max(0, lots - standing);
             }
             plots.Pads = all.ToArray();
+            return owed;
         }
 
         public static TownPlan StreetTown(TownStreetPlan p, TerrainDetail detail, ObjectLibrary lib, int town, int landmark)

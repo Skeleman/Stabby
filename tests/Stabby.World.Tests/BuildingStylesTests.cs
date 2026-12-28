@@ -24,7 +24,7 @@ public class BuildingStylesTests
             for (int p = 0; p < m.Positions.Length; p += 3)
             {
                 float x = m.Positions[p], y = m.Positions[p + 1], z = m.Positions[p + 2];
-                if (!(Math.Abs(x) <= 0.56f && Math.Abs(z) <= 0.56f && y <= 1.05f && y >= -0.05f - 0.5f * Structures.SkirtShare)) Assert.Fail($"{id} {v} lod {lod}: vertex at {x * 8:F2},{y * 8:F2},{z * 8:F2} m");
+                if (!(Math.Abs(x) <= 0.56f && Math.Abs(z) <= 0.56f && y <= 1.05f && y >= -0.05f - 0.5f * Structures.SkirtShare)) Assert.Fail($"{id} {v} lod {lod}: vertex at {x * 14:F2},{y * 14:F2},{z * 14:F2} m");
             }
             prev = m.TriangleCount;
         }
@@ -61,8 +61,8 @@ public class BuildingStylesTests
     static void PartyWalls(int v)
     {
         var l = Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, v));
-        float front = l.Pieces.Max(p => p.Z + 0.5f * (Math.Abs(p.S) * p.Sx + Math.Abs(p.C) * p.Sz)) * 8;
-        Assert.True(front <= 4.17f, $"row house {v}: front at {front:F2} m");
+        float front = l.Pieces.Max(p => p.Z + 0.5f * (Math.Abs(p.S) * p.Sx + Math.Abs(p.C) * p.Sz)) * 14;
+        Assert.True(front <= 7.28f, $"row house {v}: front at {front:F2} m");
         for (int s = -1; s <= 1; s += 2)
         {
             int side = s > 0 ? Structures.RowOpenEast : Structures.RowOpenWest;
@@ -71,8 +71,8 @@ public class BuildingStylesTests
             Assert.Empty(windows);
             float face = l.Pieces.Max(p => s * p.X + 0.5f * (Math.Abs(p.C) * p.Sx + Math.Abs(p.S) * p.Sz));
             for (float y = -0.2f; y < 3.3f; y += 0.25f)
-                for (float z = -3f; z <= 3.01f; z += 0.5f)
-                    Assert.True(l.Pieces.Any(p => p.Hi == Structures.Tiers - 1 && p.Lo == 0 && p.S == 0 && p.Y <= y / 8 && p.Y + p.Sy >= y / 8 && Math.Abs(p.Z - z / 8) <= 0.5f * p.Sz && Math.Abs(s * p.X + 0.5f * p.Sx - face) < 1e-4f), $"row house {v}: party wall open at y {y:F2} z {z:F2}");
+                for (float z = -4f; z <= 4.01f; z += 0.5f)
+                    Assert.True(l.Pieces.Any(p => p.Hi == Structures.Tiers - 1 && p.Lo == 0 && p.S == 0 && p.Y <= y / 14 && p.Y + p.Sy >= y / 14 && Math.Abs(p.Z - z / 14) <= 0.5f * p.Sz && Math.Abs(s * p.X + 0.5f * p.Sx - face) < 1e-4f), $"row house {v}: party wall open at y {y:F2} z {z:F2}");
         }
     }
 
@@ -200,7 +200,7 @@ public class BuildingStylesTests
         Assert.True(bad.Count == 0, $"{bad.Count} of {hips + gables} roofs: " + string.Join("; ", bad));
     }
 
-    const float Eps = 0.003f, Reach = 0.05f;
+    const float Eps = 0.0017f, Reach = 0.0286f;
 
     static float Above(in StructurePiece r, float px, float py, float pz)
     {

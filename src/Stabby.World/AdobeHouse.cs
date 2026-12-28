@@ -45,25 +45,28 @@ namespace Stabby.World
                     Slab(l, key, w, mid, 1.1f, head, top, wt);
                     AdobeDoor(l, key, ref rng, w, mid, head, flip);
                 }
-                else if (kind[i] == 2) AdobeWindow(l, key, ref ar, w, mid, wt);
+                else if (kind[i] == 2) AdobeWindow(l, key, ref ar, w, mid);
+                if (kind[i] == 0 || wt < Plate + 0.5f) continue;
+                Round(l, key, w, mid, Plate + 0.95f, 0.15f, 0.1f, 0.85f, 0.85f, Adobe, GX, RoundLog, 0, 1, 0, 1);
+                ArchedWindow(l, key, w, mid, Plate + 1.05f, Plate + 1.7f, 0.205f, 0.32f);
             }
             Slab(l, key, w, 0.5f * (x + e), e - x, -0.3f, top, wt);
         }
 
-        static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid, float head, bool flip)
+        static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid, float head, bool flip, int m = Plaster)
         {
             Box(l, key, w, mid, -0.3f, 0.04f, 1.1f, 0.85f, 0.36f, Stone, GX, 0, 1);
             for (int s = -1; s <= 1; s += 2)
             {
-                Box(l, key, w, mid + s * 0.47f, head - 0.32f, 0.02f, 0.16f, 0.32f, 0.26f, Plaster, GX, 0, 1);
-                Box(l, key, w, mid + s * 0.33f, head - 0.15f, 0.02f, 0.12f, 0.15f, 0.26f, Plaster, GX, 0, 1);
+                Box(l, key, w, mid + s * 0.47f, head - 0.32f, 0.02f, 0.16f, 0.32f, 0.26f, m, GX, 0, 1);
+                Box(l, key, w, mid + s * 0.33f, head - 0.15f, 0.02f, 0.12f, 0.15f, 0.26f, m, GX, 0, 1);
             }
             DoorLeaf(l, key, ref rng, Hinge(w, mid, 0.55f, flip), head - 0.89f, 0.32f);
             Fill(l, key, w, mid, 0.55f, 0, 1.1f, head - 0.55f, 1, 1);
             Portal(l, w, mid, 0.5f * (head + 0.55f), 0.55f, 0.5f * (head - 0.55f), PortalDoor);
         }
 
-        static void AdobeWindow(StructureLayout l, ulong key, ref Rng ar, in Frame w, float mid, float wt)
+        static void AdobeWindow(StructureLayout l, ulong key, ref Rng ar, in Frame w, float mid)
         {
             if (ar.NextFloat() < 0.4f)
             {
@@ -80,11 +83,6 @@ namespace Stabby.World
                 Box(l, key, w, mid, 1.66f, 0.25f, 0.04f, 0.68f, 0.03f, Timber, GV, 0, 0);
                 Box(l, key, w, mid, 1.98f, 0.25f, 0.68f, 0.04f, 0.03f, Timber, GX, 0, 0);
                 Box(l, key, w, mid, 1.49f, 0.2f, 0.8f, 0.08f, 0.16f, Timber, GX, 0, 0);
-            }
-            if (wt > Plate + 0.5f)
-            {
-                Round(l, key, w, mid, 3.35f, 0.15f, 0.1f, 0.7f, 0.7f, Adobe, GX, RoundLog, 0, 1, 0, 1);
-                ArchedWindow(l, key, w, mid, 3.45f, 3.95f, 0.205f, 0.25f);
             }
         }
 
@@ -120,8 +118,7 @@ namespace Stabby.World
                 if (i == bdoor || i == bdoor + 1 && bdoor >= 0 || Math.Abs(x) < 0.3f || Math.Abs(Math.Abs(x) - e) < 0.3f) continue;
                 Fin(l, key, back, -x);
             }
-            if (plan == 2) Gallery(l, key, front, hx, dx);
-            else Canopy(l, key, front, dx);
+            Canopy(l, key, front, dx);
         }
 
         static void Canopy(StructureLayout l, ulong key, in Frame w, float dx)
@@ -134,26 +131,6 @@ namespace Stabby.World
             Box(l, key, w, dx, 3.3f, 0.4f, 1.5f, 0.3f, 0.24f, Plank, GX, 0, 1, 1, 0, 0, -2);
             Box(l, key, w, dx, 3.26f, 0.83f, 1.6f, 0.08f, 0.4f, Plank, GX, 0, 1);
             Box(l, key, w, dx, 3.2f, 1.02f, 1.7f, 0.14f, 0.08f, Timber, GX, 0, 1);
-        }
-
-        static void Gallery(StructureLayout l, ulong key, in Frame w, float hx, float dx)
-        {
-            float a = hx - 0.4f;
-            Box(l, key, w, 0, 3.2f, 0.6f, 2 * a, 0.1f, 1.0f, Plank, GX, 0, 1);
-            Box(l, key, w, 0, 3.1f, 1.08f, 2 * a, 0.18f, 0.1f, Timber, GX, 0, 1);
-            int k = Math.Max(2, (int)Math.Round(2 * (a - 0.2f) / 1.3f) + 1);
-            for (int i = 0; i < k; i++)
-            {
-                float x = -(a - 0.2f) + 2 * (a - 0.2f) * i / (k - 1);
-                Box(l, key, w, x, 3.04f, 0.6f, 0.16f, 0.16f, 1.05f, Timber, GZ, 0, 1);
-                Brace(l, key, w, x, 3.04f);
-            }
-            int np = Math.Max(2, (int)(2 * (a - 0.05f) / 0.55f) + 1);
-            for (int i = 0; i < np; i++)
-                Box(l, key, w, -(a - 0.05f) + 2 * (a - 0.05f) * i / (np - 1), 3.3f, 1.02f, 0.08f, 0.8f, 0.08f, Timber, GV, 0, 1);
-            Box(l, key, w, 0, 4.05f, 1.02f, 2 * a, 0.1f, 0.12f, Timber, GX, 0, 1);
-            Fill(l, key, w, dx, 3.3f, 0.15f, 0.8f, 0.95f, 0, 1);
-            PaneArch(l, key, w, dx, 3.85f, 0.15f, 0.8f, 0, 1, Plank);
         }
     }
 }

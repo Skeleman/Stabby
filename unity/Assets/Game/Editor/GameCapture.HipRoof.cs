@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Stabby.World;
 using Unity.Mathematics;
@@ -8,7 +10,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float HipHour = 10f, HipFov = 40f;
+        const float HipHour = 10f, HipFov = 40f, HipPoseFov = 70f;
 
         static System.Collections.IEnumerator HipRoofTour(Camera cam, string dir)
         {
@@ -25,22 +27,20 @@ namespace Stabby.Game.Editor
                 var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
                 if (q.CalculateEntityCount() == 1) { ground = q.GetSingleton<Ground>(); found = true; }
             }
-            var pick = variantOnly?.Split(':');
-            string id = pick != null && pick.Length == 2 ? pick[0] : "town-building";
-            int di = lib == null ? -1 : lib.Objects.FindIndex(o => o.Id == id);
-            if (di < 0 || map == null || !found) { GameStatus.Lines["~hiproof"] = GameStatus.Failure = "hiproof: no " + id + ", map or ground"; yield break; }
+            if (lib == null || map == null || !found) { GameStatus.Lines["~hiproof"] = GameStatus.Failure = "hiproof: no library, map or ground"; yield break; }
+            var shots = HipShots();
             var colorOf = typeof(ObjectViewSystem).GetMethod("ColorBase", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-            var def = lib.Objects[di];
             string tag = "gv" + WorldConfig.GeneratorVersion;
-            int[] variants = pick != null && pick.Length == 2 ? System.Array.ConvertAll(pick[1].Split(','), int.Parse) : new[] { 10, 11 };
-            float size = 0.5f * (def.Placement.SizeMinM + def.Placement.SizeMaxM);
             if (!KitSite(ground, map, 60f, out var start)) { GameStatus.Lines["~hiproof"] = GameStatus.Failure = "hiproof: no dry flat strip"; yield break; }
-            cam.fieldOfView = HipFov;
             for (var w = ShowHour(HipHour, KitMoon); w.MoveNext();) yield return null;
             var shader = Shader.Find("Stabby/Object");
             var lines = new System.Text.StringBuilder();
-            foreach (int v in variants)
+            foreach (var (id, v, poses) in shots)
             {
+                int di = lib.Objects.FindIndex(o => o.Id == id);
+                if (di < 0) { GameStatus.Lines["~hiproof"] = GameStatus.Failure = "hiproof: no " + id; yield break; }
+                var def = lib.Objects[di];
+                float size = 0.5f * (def.Placement.SizeMinM + def.Placement.SizeMaxM);
                 var go = new GameObject("hiproof-" + v);
                 float gx = start.x + 30f, gz = start.y, gy = ground.HeightAt(gx, gz);
                 go.transform.position = new Vector3(gx, gy, gz);
@@ -66,15 +66,45 @@ namespace Stabby.Game.Editor
                 var corner = new Vector3(b.max.x, b.min.y + 0.72f * b.size.y, b.max.z);
                 var target = Vector3.Lerp(corner, b.center + Vector3.up * 0.3f * b.size.y, 0.35f);
                 var eye = corner + new Vector3(1f, 0.55f, 1f).normalized * 0.6f * b.extents.magnitude;
-                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
-                for (var w = Settle(60); w.MoveNext();) yield return null;
-                Shot(cam, null, "warmup");
-                Shot(cam, dir, $"hiproof-{id}-v{v}-{tag}", 1280, 720);
+                cam.fieldOfView = HipFov;
+                var views = new List<(string name, Vector3 eye, Vector3 at)>();
+                if (poses.Count == 0) views.Add(($"hiproof-{id}-v{v}-{tag}", eye, target));
+                else cam.fieldOfView = HipPoseFov;
+                foreach (var (name, from, at) in poses) views.Add((name, go.transform.position + from, go.transform.position + at));
+                foreach (var (name, from, at) in views)
+                {
+                    cam.transform.SetPositionAndRotation(from, Quaternion.LookRotation(at - from));
+                    for (var w = Settle(60); w.MoveNext();) yield return null;
+                    Shot(cam, null, "warmup");
+                    Shot(cam, dir, name, 1280, 720);
+                }
                 lines.Append($"v{v} bounds {b.size.x:F1}x{b.size.y:F1}x{b.size.z:F1} at {gx:F0},{gz:F0}; ");
                 Object.Destroy(go);
                 yield return null;
             }
             GameStatus.Lines["~hiproof"] = $"hiproof {tag}: GV {WorldConfig.GeneratorVersion} {lines}";
+        }
+
+        static List<(string id, int variant, List<(string name, Vector3 eye, Vector3 at)> poses)> HipShots()
+        {
+            var shots = new List<(string id, int variant, List<(string name, Vector3 eye, Vector3 at)> poses)>();
+            var given = System.Environment.GetEnvironmentVariable("STABBY_VARIANT_POSES");
+            if (string.IsNullOrEmpty(given))
+            {
+                var pick = variantOnly?.Split(':');
+                bool own = pick != null && pick.Length == 2;
+                foreach (int v in own ? System.Array.ConvertAll(pick[1].Split(','), int.Parse) : new[] { 10, 11 }) shots.Add((own ? pick[0] : "town-building", v, new List<(string, Vector3, Vector3)>()));
+                return shots;
+            }
+            foreach (var row in given.Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                var c = row.Split(',');
+                int v = int.Parse(c[2]);
+                float F(int i) => float.Parse(c[i], CultureInfo.InvariantCulture);
+                if (shots.Count == 0 || shots[shots.Count - 1].id != c[1] || shots[shots.Count - 1].variant != v) shots.Add((c[1], v, new List<(string, Vector3, Vector3)>()));
+                shots[shots.Count - 1].poses.Add((c[0], new Vector3(F(3), F(4), F(5)), new Vector3(F(6), F(7), F(8))));
+            }
+            return shots;
         }
     }
 }

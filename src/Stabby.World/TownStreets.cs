@@ -141,7 +141,7 @@ namespace Stabby.World
 
     public static partial class TownStreets
     {
-        public const float CellM = 4f, FineM = 2f, LotM2 = 600f, StreetLotM2 = 400f, CoreM2 = 800f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
+        public const float CellM = 4f, FineM = 2f, LotM2 = 600f, StreetLotM2 = 670f, CoreM2 = 800f, GentleGrade = 0.1f, StepM = 2f, SnapM = 3f, JoinM = 8f, StreetPull = 0.7f, Wander = 0.25f, WanderM = 96f, SpineTurn = 0.25f;
         public const float StreetSide = 1f, SideCapM = 40f, DepthLoM = 18f, DepthHiM = 25f, LongLoM = 70f, LongHiM = 110f, ShortM = 12f, KeepOff = 0.8f, AnchorRiseM = 8f, ContourM = 400f, Eps = 0.002f, CornerM = 0.05f, CornerOff = 0.4f, SlantGrade = 0.9f * ObjectField.RoadGrade, EaseGrade = 0.98f * ObjectField.RoadGrade, SlantCos = 0.996194698f, SlantSin = 0.0871557427f, TackM = 60f;
         public const int MaxSide = 320, SlantTurns = 17, MaxArrivals = 8, MaxSteps = 4096, MinCuts = 8, CutCells = 48, MaxStale = 2, MaxQuarters = 31, QuarterSliver = 12, BlockSliver = 6;
 
@@ -195,9 +195,9 @@ namespace Stabby.World
             return site.Measure();
         }
 
-        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null, TownWaterfront front = null)
+        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null, TownWaterfront front = null, int lots = 0)
         {
-            var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM);
+            var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM, Math.Max(buildings, lots));
             Fallbacks.Enter("towns/raster");
             site.Raster(keeps, ground);
             Fallbacks.Leave("towns/raster");
@@ -358,7 +358,7 @@ namespace Stabby.World
             float built, reached, flat;
             bool live;
 
-            public Site(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float capM)
+            public Site(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float capM, int lots = 0)
             {
                 this.w = w; this.detail = detail; this.rivers = rivers; this.capM = capM;
                 if (w.Objects != null)
@@ -369,7 +369,7 @@ namespace Stabby.World
                 streetKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-streets").NextU64() ^ key);
                 quarterKey = Rng.Mix(Rng.Stream(w.Config.Seed, "town-quarters").NextU64() ^ key);
                 cx = x; cz = z;
-                wanted = CoreM2 + buildings * StreetLotM2;
+                wanted = CoreM2 + Math.Max(buildings, lots) * StreetLotM2;
                 nominal = NominalM(buildings);
                 int want = WantedSide(buildings);
                 Fallbacks.Add(Fallbacks.StreetRaster, want > MaxSide);
