@@ -630,6 +630,7 @@ public class TownTests
         Assert.True(plan.GateM > 0f, "no wall stands");
         Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
         Assert.DoesNotContain(plan.Members, m => field.IsTownWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
+        PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsTownWall(m.Def)).Def);
     }
 
     static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)
@@ -644,7 +645,6 @@ public class TownTests
         Assert.Null(field.GateFault(p));
         Assert.Null(field.WallFault(p));
         Assert.DoesNotContain(walls, o => o.Y > Feet(box, field, o.X, o.Z) + ObjectField.WallStepM);
-        if (shore) PropsBesideRaiseTheWall(box, field, p, d);
         var shapes = PartShapes.Of(Objects);
         float Left(List<ObjectInstance> standing, float x, float z, float tx, float tz)
         {
