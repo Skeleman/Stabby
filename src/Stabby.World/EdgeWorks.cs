@@ -294,8 +294,8 @@ namespace Stabby.World
 
         int[][] EdgeBins()
         {
-            var order = new List<FeatureEdit>(Array.FindAll(plots, e => !e.Tread));
-            order.AddRange(benches);
+            var order = new List<FeatureEdit>(benches);
+            order.AddRange(Array.FindAll(plots, e => !e.Tread));
             order.AddRange(Array.FindAll(plots, e => e.Tread));
             var seen = new HashSet<(int, int, int)>();
             order.RemoveAll(e => e.PadRoad && !seen.Add(((int)Math.Round(5f * (e.Ax + e.Bx)), (int)Math.Round(5f * (e.Az + e.Bz)), (int)Math.Round(10f * e.W))));
@@ -407,7 +407,6 @@ namespace Stabby.World
                 var scree = new List<ObjectInstance>();
                 var spoil = new List<EdgeWall>();
                 int wall = PadWorkDef(), rubble = CutScreeDef();
-                var mitre = Mitres();
                 var wallRng = Rng.Stream(w.Config.Seed, "edge-walls");
                 var screeRng = Rng.Stream(w.Config.Seed, "edge-scree");
                 for (int q = 0; q < edgePads.Length; q++)
@@ -418,7 +417,7 @@ namespace Stabby.World
                     for (int side = 0; side < 4; side++)
                     {
                         var s = PadSide.Of(e, side);
-                        if (s.Fill && wall >= 0) EdgeFill(e, q, s, wall, at, mitre, ref wallRng, walls, flights);
+                        if (s.Fill && wall >= 0) EdgeFill(e, q, s, wall, at, ref wallRng, walls, flights);
                         else DoorFlights(e, q, s, at, flights);
                         if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
                     }
@@ -459,49 +458,13 @@ namespace Stabby.World
             return Array.ConvertAll(lists, l => l?.ToArray());
         }
 
-        Dictionary<(int q, int side, bool hi), float> Mitres()
-        {
-            var ends = new Dictionary<(int x, int z), List<(int q, bool hi)>>();
-            for (int q = 0; q < edgePads.Length; q++)
-            {
-                var e = edgePads[q];
-                if (!e.PadRoad) continue;
-                for (int k = 0; k < 2; k++)
-                {
-                    var key = k == 0 ? ((int)Math.Round(e.Ax * 10f), (int)Math.Round(e.Az * 10f)) : ((int)Math.Round(e.Bx * 10f), (int)Math.Round(e.Bz * 10f));
-                    if (!ends.TryGetValue(key, out var l)) ends[key] = l = new List<(int, bool)>();
-                    l.Add((q, k == 1));
-                }
-            }
-            var found = new Dictionary<(int, int, bool), float>();
-            foreach (var l in ends.Values)
-            {
-                if (l.Count != 2 || edgePads[l[0].q].P == edgePads[l[1].q].P) continue;
-                for (int k = 0; k < 2; k++)
-                {
-                    var (q, hi) = l[k];
-                    PadSide a = PadSide.Of(edgePads[q], 1), b = PadSide.Of(edgePads[l[1 - k].q], 1);
-                    float ax = hi ? a.Ux : -a.Ux, az = hi ? a.Uz : -a.Uz, bx = l[1 - k].hi ? -b.Ux : b.Ux, bz = l[1 - k].hi ? -b.Uz : b.Uz;
-                    float turn = (float)Math.Atan2(ax * bz - az * bx, ax * bx + az * bz);
-                    for (int side = 0; side < 2; side++)
-                    {
-                        var s = PadSide.Of(edgePads[q], side);
-                        if (s.Ox * bx + s.Oz * bz < 0f) found[(q, side, hi)] = Math.Min(3f, (s.Reach + FeatureEdit.PadSteepM) * (float)Math.Tan(0.5f * Math.Min(2f, Math.Abs(turn))));
-                    }
-                }
-            }
-            return found;
-        }
-
-        void EdgeFill(in FeatureEdit e, int q, PadSide s, int wall, List<(float x, float z)> doors, Dictionary<(int q, int side, bool hi), float> mitre, ref Rng rng, List<EdgeWall> walls, List<EdgeFlight> flights)
+        void EdgeFill(in FeatureEdit e, int q, PadSide s, int wall, List<(float x, float z)> doors, ref Rng rng, List<EdgeWall> walls, List<EdgeFlight> flights)
         {
             float foot = s.Reach + FeatureEdit.PadSteepM, lo = s.Lo, hi = s.Hi;
             if (s.Side < 2)
             {
                 if ((e.PadFills & 4) != 0) lo -= FeatureEdit.PadSteepM;
                 if ((e.PadFills & 8) != 0) hi += FeatureEdit.PadSteepM;
-                if (mitre.TryGetValue((q, s.Side, false), out float m)) lo -= m;
-                if (mitre.TryGetValue((q, s.Side, true), out m)) hi += m;
             }
             if (hi - lo < 0.5f * EdgeStepM) return;
             int steps = Math.Max(1, (int)Math.Ceiling((hi - lo) / EdgeStepM));
@@ -618,20 +581,8 @@ namespace Stabby.World
         Dictionary<int, List<(float x, float z)>> EdgeDoors(bool stairs)
         {
             var found = new Dictionary<int, List<(float, float)>>();
-            void Add(in ObjectInstance o)
-            {
-                DoorSpot(o, out float x, out float z);
-                Spot(o.X, o.Z, x, z);
-                if (!stairs) return;
-                if (WayInPart(o.Def) > 0) return;
-                var part = lib.Objects[o.Def].Parts[0];
-                foreach (var q in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant)).Portals)
-                {
-                    if (q.Kind != Structures.PortalDoor) continue;
-                    Rotate(o, o.Size * (part.OffsetX + part.ScaleX * q.X), 0, o.Size * (part.OffsetZ + part.ScaleZ * q.Z), out float dx, out _, out float dz);
-                    if (Math.Abs(o.X + dx - x) + Math.Abs(o.Z + dz - z) > DoorFlightM) Spot(o.X, o.Z, o.X + dx, o.Z + dz);
-                }
-            }
+            EachDoor(stairs, Spot);
+            return found;
             void Spot(float ox, float oz, float x, float z)
             {
                 var list = edgeBins[Bin(oz, edgeAcross) * edgeAcross + Bin(ox, edgeAcross)];
@@ -644,14 +595,31 @@ namespace Stabby.World
                     return;
                 }
             }
+        }
+
+        void EachDoor(bool stairs, Action<float, float, float, float> spot)
+        {
+            void Add(in ObjectInstance o)
+            {
+                DoorSpot(o, out float x, out float z);
+                spot(o.X, o.Z, x, z);
+                if (!stairs) return;
+                if (WayInPart(o.Def) > 0) return;
+                var part = lib.Objects[o.Def].Parts[0];
+                foreach (var q in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant)).Portals)
+                {
+                    if (q.Kind != Structures.PortalDoor) continue;
+                    Rotate(o, o.Size * (part.OffsetX + part.ScaleX * q.X), 0, o.Size * (part.OffsetZ + part.ScaleZ * q.Z), out float dx, out _, out float dz);
+                    if (Math.Abs(o.X + dx - x) + Math.Abs(o.Z + dz - z) > DoorFlightM) spot(o.X, o.Z, o.X + dx, o.Z + dz);
+                }
+            }
             foreach (var p in builder.Plans())
                 foreach (var o in p.Members)
                     if (Plotted(o.Def)) Add(o);
             if (stairs)
                 foreach (var p in builder.Plans())
-                    foreach (var (_, x, z) in GardenStairs(p)) Spot(x, z, x, z);
+                    foreach (var (_, x, z) in GardenStairs(p)) spot(x, z, x, z);
             foreach (var o in builder.Tolls()) Add(o);
-            return found;
         }
 
         public IEnumerable<(int pad, int side, float t)> PadDoors(bool all)

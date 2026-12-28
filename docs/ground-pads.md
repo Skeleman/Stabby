@@ -64,18 +64,26 @@ A building without a pad may sit on ground that falls up to `Structures.SeatM` (
 
 ## Road benches
 
-`ObjectField.BenchEdits` (`RoadBenches.cs`) cuts uphill and fills downhill along every steppable road and trail. Each segment is split into pieces of about `BenchNodeM` (8 m). A piece is wanted where the ground across the tread tilts more than `BenchFlat` (0.1) at any of `BenchTilts` points along it; flat ground is left alone and a cut past the cap is dropped. `BenchFit` is the steepest cross slope whose banks still fit the cap, never above `WorldChecks.CliffSlope`. Node tops follow the ground, box-averaged over `RoadBenchSmooth` nodes for roads and `TrailBenchSmooth` for trails and clamped to the road or trail grade; the ends of each run meet the natural ground. Each piece is one pad from its node top to the next, `RoadBenchEdgeM` or `TrailBenchEdgeM` wider than the tread, with banks fitted at `BenchBank` (1.5 across to 1 up). A piece whose cut or fill passes `RoadBenchCapM` or `TrailBenchCapM`, or whose box meets an earlier edit or town plot, is dropped and the profile is redone.
+Rule: a road, lane, street or square tilts at most `RoadTiltMost` (3 %) across, a trail at most `TrailTiltMost` (6 %). `ObjectField.BenchEdits` (`RoadBenches.cs`) makes the beds, `WorldChecks.RoadTilts` measures them.
 
-- Road pads carry the segment index plus one in `P`; `PadRoad` tells them from town plots, which `PadFault` and `InTownGround` ignore. Their edges follow the shared edge rule below.
-- Wild objects keep off benches and their banks through `OnBench`; grade steps read the benched ground through `BenchGround`.
-- `WorldChecks.CheckRoads` (`BenchFault`): a benched sample is level across its tread within `BenchLevel`, except where another pad meets it, and at least `BenchShare` (65 %) of hillside samples sit on a level bed. Hillside samples tilt between `BenchLevel` and `BenchFit` and keep clear of water, which pads may not touch.
+- Chain: every segment is cut into pieces of about `BenchNodeM` (8 m) between nodes, and segments share the node where they meet, also where one ends on the side of another. A piece is wanted where the ground across the tread tilts more than `BenchWantShare` of the limit; gaps shorter than `BenchJoinM` (12 m) between wanted pieces close.
+- Heights: node heights follow the ground along the road, smoothed and held to the road or trail grade. A node stays within `BenchFillM` (1.1 m) of the low edge of the tread, so the bed moves into the hill rather than onto a tall wall. It stays clear of water beside it, within `PlotDropM` of the level at a house door it passes, and outside a town wall it only cuts, so no bed becomes a step to jump the wall from. A run ends on the natural ground.
+- Joints: pieces of a bend meet on a level landing, and where two roads lie side by side their beds take one height.
+- Squares: a bed on the plane that fits the ground best, its fall held to the limit, without twist.
+- Edges: each piece is one pad, `RoadBenchEdgeM`, `LaneBenchEdgeM` or `TrailBenchEdgeM` wider than the tread, with banks at `BenchBank` (1.5 across to 1 up) and the edge works below. A low side over `EdgeRule.WorkM` or beside water stands on a `pad-work` wall.
+- Left out: a piece whose cut or fill passes `RoadBenchCapM` or `TrailBenchCapM`, or that meets water or an earlier edit such as a cave. A piece squeezed between doors that ask for different levels keeps its natural fall. `BenchGaps` keeps the reason, and `Stabby.Cli road-tilt` prints the tilts and reasons per road class.
+- The worn hollow of a trail stops before the tread of a wider road (`WiderRoad`), so it never dips a road bed.
+- Beds are laid before town plots, so a plot keeps its own level where both touch.
+- Road pads carry the segment index plus one in `P`; `PadRoad` tells them from town plots, which `PadFault` and `InTownGround` ignore.
+- Wild objects keep off beds and their banks through `OnBench`. Grade steps and town goods read the ground through `BenchGround`; ring walls keep their planned height, their footings reach below any cut.
+- `WorldChecks.CheckRoads` (`BenchFault`): at least `BenchShare` (95 %) of the spots on a slope lie level within the limit, and a tread that lies whole on one bed always does. Ground steeper than `CliffSlope` across is not counted.
 
 Routes are drawn by `Roads.cs`. Its search charges for climb at the middle of each step as well as the ends, and for cross slope (`SideFit`), so a route traverses or switches back on a hillside. Straightening keeps a shortcut only when its climb cost is within `PullClimb` of the routed line. Grade steps then fall only on the short steep stretches that are left.
 
 ## Limits
 
 - Pads mesh at the finest terrain step only; coarser levels show the natural ground (at most `PadCapM` different).
-- Object placement and roads read the ground without pads, so pads never move objects.
+- Object placement and roads read the ground without pads; only town goods and grade steps on a road bed follow its height.
 
 ## Edge works
 

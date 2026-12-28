@@ -15,7 +15,7 @@ namespace Stabby.World
         public const float WallStepM = 0.05f, WallSlitM = 0.03f, WallJoinM = 0.8f;
         static readonly float[] JumpRuns = { 0.6f, 1.8f, 3.2f, 4.6f, 6f, 7.5f };
 
-        float FeetAt(float x, float z) => OnPlot(x, z, out float top) ? Math.Max(top, detail.Sample(x, z)) : detail.Sample(x, z);
+        float FeetAt(float x, float z) => OnPlot(x, z, out float top) ? Math.Max(top, detail.Sample(x, z)) : BenchGround(x, z, detail.Sample(x, z));
 
         static List<(int a, int ea, int b, int eb)> WallJoints(List<ObjectInstance> walls)
         {
@@ -223,7 +223,8 @@ namespace Stabby.World
                 ux /= ul; uz /= ul;
                 var near = Beside(list, o, JumpRuns[JumpRuns.Length - 1] + 2.5f);
                 var cols = ColumnRegions.Whole(near);
-                var feet = FeetNear(plan, o.X, o.Z, half + thick + JumpRuns[JumpRuns.Length - 1]);
+                var bare = FeetNear(plan, o.X, o.Z, half + thick + JumpRuns[JumpRuns.Length - 1]);
+                Func<float, float, float> feet = (px, pz) => OnPlot(px, pz, out _) ? bare(px, pz) : BenchGround(px, pz, bare(px, pz));
                 float ix = -uz, iz = ux;
                 if (ix * (plan.X - o.X) + iz * (plan.Z - o.Z) < 0f) { ix = -ix; iz = -iz; }
                 bool ledges = gates.Exists(g => (g.X - o.X) * (g.X - o.X) + (g.Z - o.Z) * (g.Z - o.Z) < GateRelayM * GateRelayM);

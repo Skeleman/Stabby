@@ -17,6 +17,8 @@ public class RoadTests
             WorldChecks.CheckTrails(w, field, errors);
             Assert.True(errors.Count == 0, string.Join("; ", errors));
             Assert.True(links > 0, "no road links");
+            WorldChecks.CheckRoads(w, new EditGrid(edits.Where(e => !e.PadRoad).ToArray(), w.Config.Size * w.Config.CellMeters), field, errors);
+            Assert.Contains("lie level across", Assert.Single(errors));
         }
     }
 

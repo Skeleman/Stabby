@@ -1680,8 +1680,8 @@ namespace Stabby.World
                 if (pads.Length + benches.Length + trails.Length + treads.Length == 0) return edits;
                 var all = new FeatureEdit[edits.Length + pads.Length + benches.Length + trails.Length + treads.Length];
                 edits.CopyTo(all, 0);
-                pads.CopyTo(all, edits.Length);
-                benches.CopyTo(all, edits.Length + pads.Length);
+                benches.CopyTo(all, edits.Length);
+                pads.CopyTo(all, edits.Length + benches.Length);
                 trails.CopyTo(all, edits.Length + pads.Length + benches.Length);
                 treads.CopyTo(all, edits.Length + pads.Length + benches.Length + trails.Length);
                 return all;
@@ -1692,7 +1692,9 @@ namespace Stabby.World
             }
         }
 
-        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into, float bank = 0f, float stepM = FeatureEdit.PadStepM)
+        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into, float bank = 0f, float stepM = FeatureEdit.PadStepM) => Pad(w, detail, plot, capM, existing, into, out _, out _, bank, stepM);
+
+        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into, out int why, out int by, float bank = 0f, float stepM = FeatureEdit.PadStepM)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -1700,9 +1702,13 @@ namespace Stabby.World
             plot.Kind = FeatureEdit.Carve;
             plot.R = 0.5f;
             plot.H = capM + FeatureEdit.PadSlackM;
-            if (!PadFree(w, plot, existing)) return false;
+            why = PadFits;
+            by = -1;
+            if (bank <= 0f && (why = PadBlock(w, plot, existing, out by)) != PadFits) return false;
             float reach = ObjectField.PadFall(detail, cm, ref plot, capM, bank, stepM);
-            if (reach > capM || (bank > 0f && !PadFree(w, plot, existing))) return false;
+            if (reach > capM) why = PadDeep;
+            else if (bank > 0f) why = PadBlock(w, plot, existing, out by);
+            if (why != PadFits) return false;
             plot.H = reach + FeatureEdit.PadSlackM;
             if (into == null) return true;
             plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM;
@@ -1718,8 +1724,7 @@ namespace Stabby.World
         }
 
         public const int PadFits = 0, PadEdge = 1, PadWater = 2, PadEdit = 3, PadDeep = 4;
-
-        static bool PadFree(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing) => PadBlock(w, plot, existing, out _) == PadFits;
+        internal const float RoadDryM = 0.3f;
 
         public static int PadBlock(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing, out int by)
         {
@@ -1729,7 +1734,7 @@ namespace Stabby.World
             if (plot.T <= 0f || plot.MinX < cm || plot.MinZ < cm || plot.MaxX > (n - 2) * cm || plot.MaxZ > (n - 2) * cm) return PadEdge;
             for (int gz = (int)(plot.MinZ / cm) - 1; gz <= (int)(plot.MaxZ / cm) + 1; gz++)
                 for (int gx = (int)(plot.MinX / cm) - 1; gx <= (int)(plot.MaxX / cm) + 1; gx++)
-                    if (!Dry(w, gz * n + gx)) return PadWater;
+                    if (!Dry(w, gz * n + gx) && (!plot.PadRoad || Wets(w, plot, gx, gz, cm))) return PadWater;
             if (existing != null)
                 foreach (var e in existing)
                 {
@@ -1737,6 +1742,13 @@ namespace Stabby.World
                     if (e.MinX < plot.MaxX && e.MaxX > plot.MinX && e.MinZ < plot.MaxZ && e.MaxZ > plot.MinZ && e.MinY < plot.MaxY && e.MaxY > plot.MinY) return PadEdit;
                 }
             return PadFits;
+        }
+
+        static bool Wets(GeneratedWorld w, in FeatureEdit road, int gx, int gz, float cm)
+        {
+            int i = gz * w.Config.Size + gx;
+            float gap = road.PadGap((gx + 0.5f) * cm, (gz + 0.5f) * cm, out float top), water = w.Water.Surface(i, w.Sea[i], w.HeightOf(i));
+            return gap < road.T || top < water + RoadDryM;
         }
 
         static FeatureEdit[] Placed(GeneratedWorld w, TerrainDetail detail, NaturalStage stage, out CaveGraph[] caves, out ObjectInstance[] discoveries, out RoadSegment[] roads, out ObjectField field)

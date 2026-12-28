@@ -142,10 +142,14 @@ namespace Stabby.World
             if (len < 1e-3f) return null;
             int n = Math.Max(1, (int)Math.Ceiling(len / FeatureEdit.TrailPieceM));
             float w = r.HalfWidth + RoadClearM, nx = -ez / len * w, nz = ex / len * w;
-            var list = new FeatureEdit[n];
+            float apart = w + FeatureEdit.TrailWobbleM, step = TrailTrimM / len;
+            var list = new List<FeatureEdit>(n);
             for (int k = 0; k < n; k++)
             {
                 float t0 = (float)k / n, t1 = (float)(k + 1) / n;
+                while (t0 < t1 && WiderRoad(segs, r, r.X0 + ex * t0, r.Z0 + ez * t0, apart)) t0 += step;
+                while (t0 < t1 && WiderRoad(segs, r, r.X0 + ex * t1, r.Z0 + ez * t1, apart)) t1 -= step;
+                if (t0 >= t1) continue;
                 float ax = r.X0 + ex * t0, az = r.Z0 + ez * t0, bx = r.X0 + ex * t1, bz = r.Z0 + ez * t1;
                 float low = float.MaxValue, high = float.MinValue;
                 for (int a = 0; a <= 4; a++)
@@ -156,9 +160,18 @@ namespace Stabby.World
                         high = Math.Max(high, h);
                     }
                 ulong h64 = (stream ^ ((ulong)i * 0x9E3779B97F4A7C15UL) ^ ((ulong)k * 0xC2B2AE3D27D4EB4FUL)) * 0x94D049BB133111EBUL;
-                list[k] = FeatureEdit.TrailPiece(ax, az, bx, bz, r.HalfWidth, RoadClearM, low, high, (h64 >> 40) / 16777216f);
+                list.Add(FeatureEdit.TrailPiece(ax, az, bx, bz, r.HalfWidth, RoadClearM, low, high, (h64 >> 40) / 16777216f));
             }
-            return list;
+            return list.ToArray();
+        }
+
+        const float TrailTrimM = 0.5f;
+
+        bool WiderRoad(RoadSegment[] segs, in RoadSegment trail, float x, float z, float apart)
+        {
+            foreach (int q in RoadsNear(x, z, apart))
+                if (segs[q].HalfWidth > trail.HalfWidth && Trodden(segs[q]) && SegDist(segs[q], x, z) < segs[q].HalfWidth + apart) return true;
+            return false;
         }
 
         public FeatureEdit[] TunnelEdits(out CaveGraph[] graphs)

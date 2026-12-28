@@ -8,12 +8,13 @@ static class RoadTiltTable
     static readonly string[] Kinds = ["trail", "country road", "town lane", "square", "yard", "garden path"];
     static readonly float[] Limits = [0.03f, 0.05f, 0.06f, 0.1f];
 
-    public static int Run(string map, ulong seed, int size, int worst, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, Action<string> say)
+    public static int Run(string map, ulong seed, int size, int worst, bool place, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, Action<string> say)
     {
         GeneratedWorld w;
         FeatureEdit[] edits;
         ObjectField field;
-        if (map != "")
+        ObjectField? builder = null;
+        if (map != "" && !place)
         {
             w = WorldFile.Read(File.ReadAllBytes(map), biomes, materials).ReadyToPlace(objects, caves);
             var g = w.Bake?.Ground ?? throw new InvalidOperationException(map + " holds no baked ground");
@@ -22,19 +23,23 @@ static class RoadTiltTable
         }
         else
         {
-            var made = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.GameCellMeters }, biomes, materials, null, null, objects, caves);
-            w = WorldFile.Read(WorldFile.Write(made), biomes, materials).ReadyToPlace(objects, caves);
+            if (map == "")
+            {
+                var made = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.GameCellMeters }, biomes, materials, null, null, objects, caves);
+                w = WorldFile.Read(WorldFile.Write(made), biomes, materials).ReadyToPlace(objects, caves);
+            }
+            else w = WorldFile.Read(File.ReadAllBytes(map), biomes, materials).ReadyToPlace(objects, caves);
             var detail = new TerrainDetail(w);
-            edits = Features.Place(w, detail, out _, out var sites, out _, out _);
+            edits = Features.Place(w, detail, out _, out var sites, out _, out builder);
             field = new ObjectField(w, detail, edits, objects, sites);
         }
-        Print(w, edits, field, worst, say);
+        Print(w, edits, field, builder ?? field, worst, say);
         return 0;
     }
 
     static int KindOf(in RoadSegment s) => s.Kind == RoadSegment.Yard ? 4 : s.Kind == RoadSegment.Path ? 5 : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
 
-    static void Print(GeneratedWorld w, FeatureEdit[] edits, ObjectField field, int worst, Action<string> say)
+    static void Print(GeneratedWorld w, FeatureEdit[] edits, ObjectField field, ObjectField builder, int worst, Action<string> say)
     {
         var segs = field.Roads();
         var grid = new EditGrid(edits, w.Config.Size * w.Config.CellMeters);
@@ -51,13 +56,23 @@ static class RoadTiltTable
             float most = ObjectField.TiltMost(segs[own[0].Seg]);
             say($"| {Kinds[c]} | {all / 1000:F1} | {string.Join(" | ", Limits.Select(l => Share(t => t.Tilt > l)))} | {100 * most:F0} % | {Share(t => t.Tilt > most)} | {Share(t => t.Natural > most)} |");
         }
+        foreach (var c in new[] { 0, 1, 2 })
+        {
+            var steps = WorldChecks.RoadTilts(grid, field).Where(l => l.Count > 1 && KindOf(segs[l[0].Seg]) == c).SelectMany(l => l.Zip(l.Skip(1), (a, b) => Math.Abs(b.Surface - a.Surface) / a.Span)).ToArray();
+            if (steps.Length == 0) continue;
+            float limit = c == 0 ? ObjectField.TrailGrade : c == 1 ? ObjectField.RoadGrade : ObjectField.LaneStairGrade;
+            say($"{Kinds[c]} along: over {100 * limit:F0} % on {100.0 * steps.Count(g => g > limit) / steps.Length:F2} % of {steps.Length} spots, steepest {100 * steps.Max():F0} %");
+        }
         var squares = tilts.Where(t => KindOf(segs[t.Seg]) == 3).ToArray();
         if (squares.Length > 0) say($"squares: {squares.Length}, twist over 3 % on {squares.Count(t => t.Twist > 0.03f)}, worst {100 * squares.Max(t => t.Twist):F1} %");
+        var errors = new List<string>();
+        WorldChecks.CheckRoadsButBenchShare(w, grid, field, errors, out int hill, out int level);
+        say($"on a slope: {level} of {hill} spots lie level across, {100.0 * level / Math.Max(1, hill):F1} %, the check wants {100 * WorldChecks.BenchShare:F0} %{string.Concat(errors.Select(x => "; " + x))}");
         var over = tilts.Where(t => t.Tilt > ObjectField.TiltMost(segs[t.Seg])).ToArray();
         say("");
         say("| class | why it is left | m | share of class |");
         say("|---|---|---|---|");
-        var why = over.Select(t => (t, cause: field.TiltCause(edits, t))).ToArray();
+        var why = over.Select(t => (t, cause: builder.TiltCause(t))).ToArray();
         for (int c = 0; c < Kinds.Length; c++)
         {
             float all = tilts.Where(t => KindOf(segs[t.Seg]) == c).Sum(t => t.Span);
