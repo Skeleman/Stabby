@@ -198,17 +198,13 @@ half4 frag(Varyings i) : SV_Target
     tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
     float3 ng = n;
     tmFace = i.foot.z > 0.5 ? face : n;
-#if defined(STABBY_TERRAIN_BARE)
-    const bool roadHides = false;
-#else
+#if defined(STABBY_TERRAIN_PAVED)
     RoadPick rp = (RoadPick)0;
     float rfp = max(max(length(ddx(fq)), length(ddy(fq))) * 0.7, 1e-4);
     [branch] if (i.sky.z > 0.01) rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
-#if defined(STABBY_TERRAIN_PAVED)
     bool roadHides = rp.hides;
 #else
     const bool roadHides = false;
-#endif
 #endif
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
@@ -348,6 +344,10 @@ half4 frag(Varyings i) : SV_Target
 #if !defined(STABBY_TERRAIN_BARE)
     [branch] if (i.sky.z > 0.01)
     {
+#if !defined(STABBY_TERRAIN_PAVED)
+        float3 rq = float3(i.xz.x, h, i.xz.y);
+        RoadPick rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), max(max(length(ddx(rq)), length(ddy(rq))) * 0.7, 1e-4));
+#endif
         float3 wear = rp.wear, fine = rp.fine;
         float fp = rp.fp, kind = rp.kind, seam = rp.seam, ci = rp.ci, lat = rp.lat, hw = rp.hw, cover = rp.cover;
         int pi = rp.pi;
