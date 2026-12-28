@@ -169,7 +169,7 @@ namespace Stabby.Game
 
     struct TerrainNode
     {
-        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Wet;
+        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Wet, Paved;
         public float MorphEnd;
         public Entity Entity, Caster, Lake, River, Mist;
         public BatchMeshID Mesh;
@@ -591,7 +591,7 @@ namespace Stabby.Game
                 Rows = new NativeArray<UnsafeList<int>>(w, Allocator.Persistent),
                 TileVerts = new NativeList<TerrainVertex>(256, Allocator.Persistent),
                 TileTris = new NativeList<int>(1024, Allocator.Persistent),
-                TileBounds = new NativeArray<float3>(2, Allocator.Persistent),
+                TileBounds = new NativeArray<float3>(3, Allocator.Persistent),
             };
             for (int p = 0; p < w; p++) b.Rows[p] = new UnsafeList<int>(TerrainTree.Indices / w, Allocator.Persistent);
             return b;
@@ -665,6 +665,7 @@ namespace Stabby.Game
                 Tris.Clear();
                 Bounds[0] = float.MaxValue;
                 Bounds[1] = float.MinValue;
+                Bounds[2] = 0;
             }
             int c = Verts.Length, n = From.Length, size = UnsafeUtility.SizeOf<TerrainPacked>();
             Verts.ResizeUninitialized(c + n);
@@ -673,6 +674,7 @@ namespace Stabby.Game
             for (int t = 0; t < FromTris.Length; t++) Tris.Add(FromTris[t] + c);
             Bounds[0] = math.min(Bounds[0], FromBounds[0]);
             Bounds[1] = math.max(Bounds[1], FromBounds[1]);
+            Bounds[2] = math.max(Bounds[2], FromBounds[2]);
         }
     }
 
@@ -1249,6 +1251,7 @@ namespace Stabby.Game
             }
 
             float3 lo = float.MaxValue, hi = float.MinValue;
+            bool paved = false;
             for (int v = 0; v < Verts.Length; v++)
             {
                 var p = Verts[v];
@@ -1269,6 +1272,7 @@ namespace Stabby.Game
                     code = TilledCode;
                 }
                 p.Lane = new half2(lane);
+                paved |= road > 0.01f;
                 p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
@@ -1338,6 +1342,7 @@ namespace Stabby.Game
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
+            Bounds[2] = paved ? 1 : 0;
             var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
             int size = UnsafeUtility.SizeOf<TerrainPacked>();
             for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
@@ -1910,8 +1915,8 @@ namespace Stabby.Game
         readonly int[] shownLevels = new int[TerrainTree.Levels + 1], castLevels = new int[TerrainTree.Levels + 1];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
-        BatchMaterialID material, farMaterial, waterMaterial, seaMaterial, mistMaterial;
-        Material farMat;
+        BatchMaterialID material, farMaterial, bareMaterial, farBareMaterial, waterMaterial, seaMaterial, mistMaterial;
+        Material farMat, bareMat, farBareMat;
         int farLevel = TerrainTree.Levels, farWant = TerrainTree.Levels;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
@@ -2031,6 +2036,13 @@ namespace Stabby.Game
             return quads.Allowed(view.PixelsPerMetre, view.Quality);
         }
 
+        void DropMaterials()
+        {
+            if (farMat != null) UnityEngine.Object.Destroy(farMat);
+            if (bareMat != null) UnityEngine.Object.Destroy(bareMat);
+            if (farBareMat != null) UnityEngine.Object.Destroy(farBareMat);
+        }
+
         void FarTier()
         {
             Vector4 sd = Shader.GetGlobalVector(DetailId), su = Shader.GetGlobalVector(SurfaceId);
@@ -2053,12 +2065,12 @@ namespace Stabby.Game
             {
                 var nd = kv.Value;
                 if (nd.Built == 0 || nd.Entity == Entity.Null) continue;
-                var info = new MaterialMeshInfo(Tier(kv.Key), nd.Mesh);
+                var info = new MaterialMeshInfo(Tier(kv.Key, nd.Paved), nd.Mesh);
                 Queue(new TerrainWrite { Entity = nd.Entity, Kind = 2, Mesh = info, Box = nd.Box });
             }
         }
 
-        BatchMaterialID Tier(int key) => tree.Level(key) >= farLevel ? farMaterial : material;
+        BatchMaterialID Tier(int key, int paved) => tree.Level(key) >= farLevel ? paved != 0 ? farMaterial : farBareMaterial : paved != 0 ? material : bareMaterial;
 
         int buildBudget = 1, buildThreads = 1;
         bool startupDone;
@@ -2078,13 +2090,19 @@ namespace Stabby.Game
             graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
             var scene = UnityEngine.Object.FindFirstObjectByType<GameScene>();
             material = graphics.RegisterMaterial(scene != null ? scene.TerrainMaterial : null);
-            farMaterial = material;
+            farMaterial = bareMaterial = farBareMaterial = material;
             if (scene != null && scene.TerrainMaterial != null)
             {
-                if (farMat != null) UnityEngine.Object.Destroy(farMat);
+                DropMaterials();
                 farMat = new Material(scene.TerrainMaterial) { name = "TerrainFar" };
                 farMat.EnableKeyword("STABBY_TERRAIN_FAR");
                 farMaterial = graphics.RegisterMaterial(farMat);
+                bareMat = new Material(scene.TerrainMaterial) { name = "TerrainBare" };
+                bareMat.EnableKeyword("STABBY_TERRAIN_BARE");
+                bareMaterial = graphics.RegisterMaterial(bareMat);
+                farBareMat = new Material(farMat) { name = "TerrainFarBare" };
+                farBareMat.EnableKeyword("STABBY_TERRAIN_BARE");
+                farBareMaterial = graphics.RegisterMaterial(farBareMat);
             }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
             seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
@@ -2377,7 +2395,7 @@ namespace Stabby.Game
             {
                 Verts = new NativeList<TerrainVertex>(TerrainTree.Vertices, Allocator.Persistent),
                 Tris = new NativeList<int>(TerrainTree.Indices, Allocator.Persistent),
-                Bounds = new NativeArray<float3>(2, Allocator.Persistent),
+                Bounds = new NativeArray<float3>(3, Allocator.Persistent),
                 Build = build,
             };
         }
@@ -2477,6 +2495,7 @@ namespace Stabby.Game
             mesh.bounds = b;
             nd.Vertices = nv;
             nd.Tier = tier;
+            nd.Paved = p.Bounds[2].x > 0 ? 1 : 0;
             if (p.Verts.Length > 30000) UnityEngine.Debug.LogWarning($"terrain big node L{l} {c} {p.Verts.Length} verts {p.Tris.Length / 3} tris y {lo.y}..{hi.y}");
             meshes[p.Key] = mesh;
             if (tier < 0) nd.Mesh = graphics.RegisterMesh(mesh);
@@ -2492,7 +2511,7 @@ namespace Stabby.Game
             box.Min = math.min(box.Min, lo);
             box.Max = math.max(box.Max, hi);
             nd.Box = box;
-            nd.Entity = Take(nd.Mesh, box, Tier(p.Key), out nd.Caster);
+            nd.Entity = Take(nd.Mesh, box, Tier(p.Key, nd.Paved), out nd.Caster);
             nd.Drawn = 0;
             nd.Stitch = -1;
             nodes[p.Key] = nd;
@@ -3039,7 +3058,7 @@ namespace Stabby.Game
             Owned.Release(packing, sp => sp.Dispose());
             water?.Dispose();
             foreach (var mesh in statics) UnityEngine.Object.Destroy(mesh);
-            if (farMat != null) UnityEngine.Object.Destroy(farMat);
+            DropMaterials();
             if (tree.Offset.IsCreated) { tree.Offset.Dispose(); tree.Dim.Dispose(); tree.Range.Dispose(); tree.Fine.Dispose(); }
             if (nodes.IsCreated) nodes.Dispose();
             if (split.IsCreated) split.Dispose();

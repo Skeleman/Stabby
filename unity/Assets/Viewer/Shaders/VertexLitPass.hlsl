@@ -194,10 +194,15 @@ half4 frag(Varyings i) : SV_Target
     tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
     float3 ng = n;
     tmFace = i.foot.z > 0.5 ? face : n;
+#if defined(STABBY_TERRAIN_BARE)
+    const bool roadHides = false;
+#else
     RoadPick rp = (RoadPick)0;
     float rfp = max(max(length(ddx(fq)), length(ddy(fq))) * 0.7, 1e-4);
     [branch] if (i.sky.z > 0.01) rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
-    TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, rp.hides);
+    bool roadHides = rp.hides;
+#endif
+    TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot(floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
@@ -330,6 +335,7 @@ half4 frag(Varyings i) : SV_Target
         tmRough = lerp(tmRough, lerp(_StabbyFertile.w, _StabbyFertileDamp.w, damp), cover);
         n = normalize(n - grad * cover);
     }
+#if !defined(STABBY_TERRAIN_BARE)
     [branch] if (i.sky.z > 0.01)
     {
         float3 wear = rp.wear, fine = rp.fine;
@@ -422,6 +428,7 @@ half4 frag(Varyings i) : SV_Target
         tmGrass *= 1 - cover;
         n = normalize(n - grad * cover);
     }
+#endif
     float wrap = 0, ice = 0, glint = 0;
     [branch] if (i.peat.x < -0.01)
     {
