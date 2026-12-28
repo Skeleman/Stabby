@@ -955,17 +955,19 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     G = tmGA * tmGK;
     float3 clod = A.x * cb * (1 - 0.3 * G.z - 0.6 * G.w) * rel.x;
     float fg = TmNearK() * OrgRungW(2, fp), ga = A.z * fg * (1 + 0.8 * G.x - 0.4 * G.z - 0.65 * G.w) * (1 + 0.5 * tmCave);
-    float3 grain = NtLN2(p, OrgF(2), 9.1, fg);
-    float2 g = clod.yz + (h1 >= h2 ? gp : gq) + 0.4 * ga * grain.yz;
+    float fl = TmNearK() * OrgRungW(1, fp), fc = TmNearK() * OrgRungW(3, fp);
+    float3 patch = NtLN2(p, OrgF(-1), 33.7, fl), lump = NtLN2(p, OrgF(1), 15.7, fl), grain = NtLN2(p, OrgF(2), 9.1, fg), crumb = NtLN2(p, OrgF(3), 21.3, fc);
+    float loose = smoothstep(-0.35, 0.35, patch.x + 0.3 * lump.x), crease = fl * loose * smoothstep(0.16, 0, abs(lump.x + 0.25 * grain.x));
+    float2 g = clod.yz + (h1 >= h2 ? gp : gq) + ga * ((0.04 + 0.17 * loose) * (lump.x < 0 ? -1 : 1) * lump.yz + (0.06 + 0.12 * loose) * grain.yz + 0.12 * fc * crumb.yz);
     float cold = 1 - smoothstep(0.22, 0.42, TmChroma(base));
     float3 soil = TmSoilTone(base);
-    float3 c = soil * (1 + ga * grain.x) * (1 + (0.6 - 0.4 * cold) * clod.x * TmCoatF());
+    float3 c = soil * (1 + ga * (0.35 * grain.x + 0.6 * fc * crumb.x + 0.35 * lump.x)) * (1 - 0.2 * crease * (1 - 0.65 * G.w)) * (1 + 0.16 * fl * patch.x * float3(1, 0.85, 0.6)) * (1 + (0.6 - 0.4 * cold) * clod.x * TmCoatF());
     float pw = h1 >= h2 ? fpk * step(1e-6, h1) : fq * step(1e-6, h2);
     float t = h1 >= h2 ? tint : tint2;
     pw += (1 - pw) * TmStoneRest(bx, dn, fpk, fq);
     float3 stone = TmStoneTone(base, G, own, tint, t);
     c = lerp(c, stone * (1 + B.w * t * (1 - 0.5 * tmCave)), pw * (1 - 0.4 * tmCave) * (1 - 0.6 * gx));
-    c *= 1 - 0.35 * (1 - 0.7 * tmCave) * max(ring * fpk, ring2 * fq) * (1 - pw);
+    c *= 1 - 0.2 * (1 - 0.7 * tmCave) * max(ring * fpk, ring2 * fq) * (1 - pw);
     StoneBedApply(wp.xz, v, n, fp, c, g);
     c *= tmBroken.x;
     g += tmBroken.yz;
@@ -1517,17 +1519,19 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float fb = fl2.y * (1 - stone);
     float bf = br * (1 - 0.85 * fb);
     tmCrag = (1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)) * (1 - tmVariant.x);
-    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + bf, tmCrag));
-    float dh = 14 * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br;
+    float lie = clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4);
+    float mb = (0.3 * fj * jn.x + 0.12 * fk * jk.x + br - 0.12 * fj * jn.x - 0.35 * fk * jk.x - lie) * (1 - 0.85 * fb);
+    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + mb, tmCrag));
+    float dh = 14 * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br + 3 * lie;
     float wpk = OrgFade(OrgF(0), fp);
     [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))
     {
         float rwq = OrgFade(OrgF(1), fp);
         float rpk = wpk * (0.6 * NtLN2(wp.xz, OrgF(0), 101.3, wpk).x + 0.4 * rwq * NtLN2(wp.xz, OrgF(1), 103.9, rwq).x);
-        m = lerp(m, TmCover(m - 0.5 + 0.35 * rpk, 0.25), wpk);
-        dh -= 1.2 * rpk;
+        m = lerp(m, TmCover(m - 0.5 + 0.18 * rpk, 0.45), wpk);
+        dh -= 0.5 * rpk;
     }
-    m *= (1 - tmScar) * (1 - gd.a * TmCover(dh, 0.12 + saturate(0.08 * fp)));
+    m *= (1 - tmScar) * (1 - gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)));
     tmCrag = min(tmCrag, m);
     TmOut o;
     tmRough = LookRough();
