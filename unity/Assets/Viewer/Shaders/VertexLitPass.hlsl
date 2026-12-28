@@ -112,7 +112,7 @@ Varyings vert(Attributes i)
 float SinterRim(float p) { return smoothstep(0.55, 0.93, p) * (1 - smoothstep(0.93, 1, p)); }
 float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if (w > 0) r = OrgRL3(p, f, c, 1); return r; }
 
-struct RoadPick { float3 wear, fine; float fp, kind, seam, ci, lat, hw, cover; int pi; bool hides; };
+struct RoadPick { float3 wear, fine; float fp, kind, seam, ci, lat, hw, cover; int pi; };
 
 RoadPick RoadCover(Varyings i, float ny, float fp)
 {
@@ -134,8 +134,15 @@ RoadPick RoadCover(Varyings i, float ny, float fp)
     float frayed = (0.08 + 0.3 * fray) * r.wear.x + 0.1 * fray * r.fine.x;
     r.cover = r.hw > 0 ? (1 - smoothstep(-0.45, 0.45, r.lat - r.hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
     r.cover *= lerp(smoothstep(0.6, 0.75, ny), 1, i.lane.w);
-    r.hides = r.cover > 0.9999 && r.ci < 4.5 && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
     return r;
+}
+
+bool RoadHides(Varyings i, float ny)
+{
+    float road = i.sky.z, kind = i.lane.z / max(road, 1e-3), k = round(kind);
+    int pi = (int)clamp(k, 0, 4);
+    float4 rd = _StabbyRoadD[pi];
+    return pi > 1 && k < 4.5 && abs(kind - k) < 0.04 && road > 0.646 + 0.48 * rd.w && max(ny, i.lane.w) > 0.75 && rd.x > 1.5 && _StabbyRoadC[pi].w > 0.5;
 }
 
 half4 frag(Varyings i) : SV_Target
@@ -194,10 +201,8 @@ half4 frag(Varyings i) : SV_Target
     tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
     float3 ng = n;
     tmFace = i.foot.z > 0.5 ? face : n;
-    RoadPick rp = (RoadPick)0;
     float rfp = max(max(length(ddx(fq)), length(ddy(fq))) * 0.7, 1e-4);
-    [branch] if (i.sky.z > 0.01) rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
-    TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, rp.hides);
+    TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, RoadHides(i, 0.5 * (ng.y + tmFace.y)));
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot(floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
@@ -332,6 +337,7 @@ half4 frag(Varyings i) : SV_Target
     }
     [branch] if (i.sky.z > 0.01)
     {
+        RoadPick rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
         float3 wear = rp.wear, fine = rp.fine;
         float fp = rp.fp, kind = rp.kind, seam = rp.seam, ci = rp.ci, lat = rp.lat, hw = rp.hw, cover = rp.cover;
         int pi = rp.pi;
