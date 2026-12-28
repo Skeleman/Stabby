@@ -530,17 +530,22 @@ namespace Stabby.World
             for (int k = 0; k < segs.Length; k++)
             {
                 if (!ObjectField.Benched(segs[k])) continue;
-                float most = ObjectField.TiltMost(segs[k]) + BenchSlack;
                 foreach (var t in tilts[k])
                 {
-                    float off = Math.Max(t.Tilt, t.Twist);
-                    if (t.Natural > CliffSlope || t.Natural <= most && off <= most) continue;
+                    if (!OnSlope(segs[k], t, out bool flat)) continue;
                     hill++;
-                    if (off <= most) level++;
+                    if (flat) level++;
                     else if (t.Levelled && OwnBed(grid, segs[k], k, t)) return $"road bed at {t.X:F0},{t.Z:F0} tilts {t.Tilt:F2} across its tread";
                 }
             }
             return null;
+        }
+
+        public static bool OnSlope(in RoadSegment s, in RoadTilt t, out bool level)
+        {
+            float most = ObjectField.TiltMost(s) + BenchSlack, off = Math.Max(t.Tilt, t.Twist);
+            level = off <= most;
+            return t.Natural <= CliffSlope && (t.Natural > most || !level);
         }
 
         static bool OwnBed(EditGrid grid, in RoadSegment s, int k, in RoadTilt t)

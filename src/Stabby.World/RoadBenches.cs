@@ -9,6 +9,8 @@ namespace Stabby.World
         public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f, LaneBenchEdgeM = 0.3f;
         const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchLeastGrade = 0.05f, BenchOver = 0.02f, PitchAlong = 0.7f, BenchJoinM = 12f;
+        const float SteepClimb = 0.95f * BedClimbMost;
+        const string TooDeep = "too deep";
         internal const int RoadBenchSmooth = 3;
         const int RoadBenchPasses = 8, TrailBenchPasses = 2, BenchRounds = 12, BenchSweeps = 64;
 
@@ -41,7 +43,7 @@ namespace Stabby.World
         {
             public int Seg, A, B;
             public float From, To, Dx, Dz, Wide, Rise, BackA, BackB, Above, Below;
-            public bool Want, Squeezed;
+            public bool Want, Squeezed, Steep, Deep;
             public BenchPad Pad;
             public float Len => To - From;
         }
@@ -103,14 +105,21 @@ namespace Stabby.World
                 Workers.For(0, pieces.Count, i => { if (pieces[i].Want) Fit(segs, PiecePlot(pieces[i], nodes, segs), ref pieces[i].Pad, near); });
                 Workers.For(0, nodes.Count, i => { if (nodes[i].Landing) Fit(segs, LandingPlot(nodes[i], pieces), ref nodes[i].Pad, near); });
                 bool dropped = false;
-                foreach (var p in pieces)
+                foreach (var p in pieces) p.Deep = p.Want && p.Pad.Why == TooDeep;
+                for (int i = 0; i < pieces.Count; i++)
                 {
+                    var p = pieces[i];
                     if (!p.Want) continue;
                     string why = p.Pad.Why;
                     BenchNode a = nodes[p.A], b = nodes[p.B];
                     if (why == null && p.Pad.Plot.PadClimb > BedClimbMost) why = "too steep";
                     if (why == null && (AtDoor(p.Pad, a, b, ref dropped) || a.Landing && AtDoor(a.Pad, a, a, ref dropped) || b.Landing && AtDoor(b.Pad, b, b, ref dropped))) why = "blocks a door";
                     if (why == null) continue;
+                    if (p.Deep && round < BenchRounds - 1 && (!p.Steep || !Deepest(i, pieces, nodes)))
+                    {
+                        dropped = p.Steep = true;
+                        continue;
+                    }
                     gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = why });
                     p.Want = false;
                     dropped = true;
@@ -140,6 +149,21 @@ namespace Stabby.World
             var result = into.ToArray();
             IndexBenches(Array.FindAll(result, e => e.Kind == FeatureEdit.Carve));
             return result;
+        }
+
+        static (float, float, int) Moved(int i, List<BenchPiece> pieces, List<BenchNode> nodes)
+        {
+            BenchNode a = nodes[pieces[i].A], b = nodes[pieces[i].B];
+            return (Math.Max(Math.Abs(a.H - a.Raw), Math.Abs(b.H - b.Raw)), Math.Abs(a.Raw - b.Raw) / pieces[i].Len, -i);
+        }
+
+        static bool Deepest(int i, List<BenchPiece> pieces, List<BenchNode> nodes)
+        {
+            var own = Moved(i, pieces, nodes);
+            foreach (int v in new[] { pieces[i].A, pieces[i].B })
+                foreach (var a in nodes[v].Arms)
+                    if (a.piece != i && pieces[a.piece].Deep && Moved(a.piece, pieces, nodes).CompareTo(own) > 0) return false;
+            return true;
         }
 
         static bool Blocks(BenchPad pad, List<BenchDoor> doors, int[] start, int[] items, int across, out BenchDoor door)
@@ -489,7 +513,7 @@ namespace Stabby.World
             foreach (var v in nodes) if (v.Landing) v.PitchMost = PitchMost(segs, pieces, v);
             foreach (var p in pieces)
             {
-                float grade = IsTrail(segs[p.Seg]) ? TrailGrade : RoadGrade, a = Math.Max(0f, p.BackA), b = Math.Max(0f, p.BackB);
+                float grade = p.Steep ? SteepClimb : IsTrail(segs[p.Seg]) ? TrailGrade : RoadGrade, a = Math.Max(0f, p.BackA), b = Math.Max(0f, p.BackB);
                 p.Rise = grade * Math.Max(0f, p.Len - a - b) + Climb(nodes[p.A], p, a, grade) + Climb(nodes[p.B], p, b, grade);
             }
             var next = new float[nodes.Count];
@@ -718,7 +742,7 @@ namespace Stabby.World
             int why = Features.PadFits, by = -1;
             foreach (float bank in new[] { BenchBank, (cap + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM })
                 if (Features.Pad(w, detail, plot, cap, near, into, out why, out by, bank, BenchStepM)) { pad.Edits = into.ToArray(); return; }
-            pad.Why = why == Features.PadEdge ? "map edge" : why == Features.PadWater ? "water" : why == Features.PadDeep ? "too deep" : "ground edit: " + FeatureEdit.ShapeNames[near[by].Shape];
+            pad.Why = why == Features.PadEdge ? "map edge" : why == Features.PadWater ? "water" : why == Features.PadDeep ? TooDeep : "ground edit: " + FeatureEdit.ShapeNames[near[by].Shape];
         }
 
         static bool Same(in FeatureEdit a, in FeatureEdit b) => a.Ax == b.Ax && a.Az == b.Az && a.Bx == b.Bx && a.Bz == b.Bz && a.Ay == b.Ay && a.By == b.By && a.W == b.W;
