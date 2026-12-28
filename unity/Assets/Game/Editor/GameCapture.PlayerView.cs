@@ -10,7 +10,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewReachM = 90f, PlayerViewHallFirst = 10000f, PlayerViewWallM = 12f;
+        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewReachM = 90f, PlayerViewHallFirst = 10000f, PlayerViewWallM = 12f, PlayerViewHallM = 60f;
 
         static System.Collections.IEnumerator PlayerViewTour(Camera cam, string dir)
         {
@@ -102,18 +102,27 @@ namespace Stabby.Game.Editor
             for (var s = Settle(30); s.MoveNext();) yield return null;
 
             for (var s = ShowHour(PlayerViewNight, PlayerViewNewMoon); s.MoveNext();) yield return null;
-            float wall = 0f;
+            float wall = PlayerViewHallM;
             if (FindGround(out var rock))
+            {
+                var eye = new float3(spot.x, spotY + 1.6f, spot.y);
                 for (int a = 0; a < 36; a++)
                 {
                     math.sincos(a * math.PI / 18f, out float sin, out float cos);
-                    float d = 1f;
-                    while (d < 60f && rock.Open(new float3(spot.x + sin * d, spotY + 1.6f, spot.y + cos * d))) d += 0.25f;
-                    if (math.abs(d - PlayerViewWallM) >= math.abs(wall - PlayerViewWallM)) continue;
+                    var dir3 = new float3(sin, 0f, cos);
+                    float d = 1f, drop = 0f;
+                    while (d < wall && rock.Open(eye + dir3 * d)) d += 0.25f;
+                    if (d >= wall) continue;
+                    var stand = eye + dir3 * math.max(0f, d - PlayerViewWallM);
+                    while (drop < 5f && rock.Open(stand - new float3(0f, drop, 0f))) drop += 0.1f;
+                    if (drop >= 5f) continue;
                     wall = d;
-                    face = spot + new float2(sin, cos);
+                    spot = stand.xz;
+                    spotY = stand.y - drop;
+                    face = spot + dir3.xz;
                 }
-            GameStatus.Lines["~playerview-wall"] = $"playerview: faces a cave wall {wall:F1} m away";
+            }
+            GameStatus.Lines["~playerview-wall"] = $"playerview: cave wall {wall:F1} m from the hall's middle, seen from {math.min(wall, PlayerViewWallM):F1} m";
             PutPlayer(server, id, spot, spotY, face);
             PlayerControls.Yaw = math.degrees(math.atan2(face.x - spot.x, face.y - spot.y));
             PlayerControls.Pitch = 10f;
