@@ -142,7 +142,7 @@ bool RoadHides(Varyings i, float ny)
     float road = i.sky.z, kind = i.lane.z / max(road, 1e-3), k = round(kind);
     int pi = (int)clamp(k, 0, 4);
     float4 rd = _StabbyRoadD[pi];
-    return pi > 1 && k < 4.5 && abs(kind - k) < 0.04 && road > 0.646 + 0.48 * rd.w && max(ny, i.lane.w) > 0.75 && rd.x > 1.5 && _StabbyRoadC[pi].w > 0.5;
+    return pi > 1 && k < 4.5 && abs(kind - k) < 0.04 && road > 0.646 + 0.48 * rd.w && (ny > 0.75 || i.lane.w > 0.999) && rd.x > 1.5 && _StabbyRoadC[pi].w > 0.5;
 }
 
 half4 frag(Varyings i) : SV_Target
