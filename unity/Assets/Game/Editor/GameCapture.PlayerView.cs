@@ -10,7 +10,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewReachM = 90f, PlayerViewHallFirst = 10000f, PlayerViewWallM = 12f, PlayerViewHallM = 60f;
+        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewCloseM = 2f, PlayerViewReachM = 90f, PlayerViewHallFirst = 10000f, PlayerViewWallM = 12f, PlayerViewHallM = 60f;
 
         static System.Collections.IEnumerator PlayerViewTour(Camera cam, string dir)
         {
@@ -140,6 +140,14 @@ namespace Stabby.Game.Editor
             for (var s = Settle(60); s.MoveNext();) yield return null;
             Shot(cam, dir, "playerview-cave-light-firstperson");
             PlayerControls.FirstPerson = false;
+            var close = math.lerp(spot, face, math.min(wall, PlayerViewWallM) - PlayerViewCloseM);
+            float fall = -2f;
+            while (FindGround(out rock) && fall < 5f && rock.Open(new float3(close.x, spotY + 1.6f - fall, close.y))) fall += 0.1f;
+            PutPlayer(server, id, close, spotY + 1.6f - fall, face + close - spot);
+            for (var s = Settle(240); s.MoveNext();) yield return null;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "playerview-cave-light-close");
+            GameStatus.Lines["~playerview-close"] = $"playerview: {PlayerViewCloseM:F1} m from the cave wall, light {PlayerLightSystem.State}";
         }
 
         static System.Collections.IEnumerator SettleLights(Unity.Entities.World view, string tag)
