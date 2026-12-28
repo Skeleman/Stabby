@@ -76,8 +76,11 @@ namespace Stabby.World
 
         static void TowerWall(StructureLayout l, ulong key, in Frame w, float x, float y, float wide, float top, int m)
         {
-            if (m == Stone) Masonry(l, key, w, x - 0.5f * wide, x + 0.5f * wide, y, top, -WallInner, TowerOut);
-            else Box(l, key, w, x, y, 0.5f * (TowerOut - WallInner), wide, top - y, WallInner + TowerOut, m, GX);
+            Box(l, key, w, x, y, 0.5f * (TowerOut - WallInner), wide, top - y, WallInner + TowerOut, m, GX);
+            if (m != Stone) return;
+            var p = l.Pieces[l.Pieces.Count - 1];
+            p.Q = Sawn;
+            l.Pieces[l.Pieces.Count - 1] = p;
         }
 
         static float TowerBody(StructureLayout l, ulong key, in Frame f, float hw, int storeys, float side, int style, bool roofed)
