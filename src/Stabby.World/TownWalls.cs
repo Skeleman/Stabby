@@ -88,22 +88,25 @@ namespace Stabby.World
             return t < Walk.JumpSpeed / Walk.Gravity ? Walk.JumpRise : Walk.JumpSpeed * t - 0.5f * Walk.Gravity * t * t;
         }
 
-        void RunUps(Func<float, float, float> feet, int d, float x, float z, float ox, float oz, float beside, float reach, List<RunUp> runs)
+        void RunUps(Func<float, float, float> feet, ColumnRegions props, int d, float x, float z, float ox, float oz, float beside, float reach, List<RunUp> runs)
         {
             runs.Clear();
             float slope = lib.Objects[d].Placement.SlopeMax;
             for (int side = -1; side <= 1; side += 2)
             {
-                float nx = side * ox, nz = side * oz, fx = x + beside * nx, fz = z + beside * nz, foot = feet(fx, fz);
+                float nx = side * ox, nz = side * oz, fx = x + beside * nx, fz = z + beside * nz, foot = feet(fx, fz), on = foot;
+                bool stands = Stands(props, fx, fz, ref on);
                 for (int k = 1 - FanCos.Length; k < FanCos.Length; k++)
                 {
                     float cos = FanCos[Math.Abs(k)], sin = k < 0 ? -FanSin[-k] : FanSin[k];
-                    var run = new RunUp { X = fx, Z = fz, Dx = cos * nx - sin * nz, Dz = cos * nz + sin * nx, Open = reach, Over = foot + Walk.JumpRise, Outside = side > 0 };
+                    var run = new RunUp { X = fx, Z = fz, Dx = cos * nx - sin * nz, Dz = cos * nz + sin * nx, Open = reach, Over = (stands ? on : foot) + Walk.JumpRise, Outside = side > 0 };
+                    bool clear = stands;
                     for (float r = RunStepM; r <= reach; r += RunStepM)
                     {
-                        float y = feet(fx + r * run.Dx, fz + r * run.Dz);
+                        float px = fx + r * run.Dx, pz = fz + r * run.Dz, y = feet(px, pz), up = y;
                         if (y - foot > Walk.StepUp + slope * r) { run.Open = r - RunStepM; break; }
-                        run.Over = Math.Max(run.Over, y + RiseAfter(r));
+                        clear = clear && Stands(props, px, pz, ref up);
+                        run.Over = Math.Max(run.Over, (clear ? up : y) + RiseAfter(r));
                     }
                     runs.Add(run);
                 }
@@ -122,6 +125,14 @@ namespace Stabby.World
             reach += 0.5f * o.Size;
             foreach (var c in all) if ((c.X - o.X) * (c.X - o.X) + (c.Z - o.Z) * (c.Z - o.Z) < reach * reach) near.Add(c);
             return near;
+        }
+
+        List<ObjectColumn> PropsOf(TownPlan plan, PartShapes shapes, int wall)
+        {
+            var props = new List<ObjectColumn>();
+            foreach (var o in plan.Members) if (o.Def != wall) AddColumns(lib, shapes, o, props);
+            foreach (var o in plan.Works) if (!IsTownGate(o.Def)) AddColumns(lib, shapes, o, props);
+            return props;
         }
 
         static float LowTop(List<ObjectColumn> near, float x, float z)
@@ -177,6 +188,7 @@ namespace Stabby.World
             var walls = plan.Members.FindAll(m => m.Def == d);
             var shapes = PartShapes.Of(lib);
             var list = new List<ObjectColumn>();
+            var props = PropsOf(plan, shapes, d);
             var tops = new float[2 * walls.Count];
             string fault = null;
             void Say(string what, float x, float z) => fault ??= $"has a wall {what} at {x:F0},{z:F0}";
@@ -222,7 +234,9 @@ namespace Stabby.World
                 float ul = (float)Math.Sqrt(ux * ux + uz * uz), half = 0.5f * Structures.WallSpan * o.Size * ul, thick = TownWallHalf(d, o.Size) + Walk.Radius + 0.05f;
                 ux /= ul; uz /= ul;
                 var near = Beside(list, o, JumpRuns[JumpRuns.Length - 1] + 2.5f);
-                var cols = ColumnRegions.Whole(near);
+                var beside = Beside(props, o, JumpRuns[JumpRuns.Length - 1] + 2.5f);
+                beside.AddRange(near);
+                var cols = ColumnRegions.Whole(beside);
                 var feet = FeetNear(plan, o.X, o.Z, half + thick + JumpRuns[JumpRuns.Length - 1]);
                 float ix = -uz, iz = ux;
                 if (ix * (plan.X - o.X) + iz * (plan.Z - o.Z) < 0f) { ix = -ix; iz = -iz; }
@@ -233,17 +247,23 @@ namespace Stabby.World
                     float t = half * ((2f * s + 1f) / n - 1f), x = o.X + ux * t, z = o.Z + uz * t;
                     bool outside = false, inside = false;
                     float low = LowTop(near, x, z) - Walk.ObjectStep - 0.5f * WallNeedStepM;
-                    RunUps(feet, d, x, z, -ix, -iz, thick, JumpRuns[JumpRuns.Length - 1], runs);
+                    RunUps(feet, cols, d, x, z, -ix, -iz, thick, JumpRuns[JumpRuns.Length - 1], runs);
                     foreach (var way in runs)
                     {
                         if (!ledges && low > way.Over || (way.Outside ? outside : inside)) continue;
                         float into = way.Outside ? 1f : -1f, over = float.MinValue, from = 0f;
+                        bool clear = true;
                         foreach (float run in JumpRuns)
                         {
                             if (run > way.Open) break;
-                            for (; from <= run; from += RunStepM) over = Math.Max(over, feet(way.X + from * way.Dx, way.Z + from * way.Dz) + RiseAfter(from));
+                            for (; from <= run; from += RunStepM)
+                            {
+                                float fx = way.X + from * way.Dx, fz = way.Z + from * way.Dz, y = feet(fx, fz), up = y;
+                                clear = clear && Stands(cols, fx, fz, ref up);
+                                over = Math.Max(over, (clear ? up : y) + RiseAfter(from));
+                            }
                             float px = way.X + run * way.Dx, pz = way.Z + run * way.Dz, stand = feet(px, pz);
-                            if (ledges && !Stands(cols, px, pz, ref stand)) continue;
+                            if (!Stands(cols, px, pz, ref stand)) continue;
                             if (low > Math.Max(over, stand + RiseAfter(run)) || !JumpsWall(walls, cols, way, into * ix, into * iz, thick, run, stand)) continue;
                             outside |= way.Outside;
                             inside |= !way.Outside;
@@ -297,7 +317,7 @@ namespace Stabby.World
         const float WallEaseM = 0.6f, WallMarginM = 0.15f, WallReachM = 10f, WallNeedStepM = 0.5f, LowTopM = 1.5f, RunStepM = 0.25f, WallBinM = 0.01f, WallKinkM3 = 0.02f, WallDipM2 = 10f;
         const int JumpSpareSteps = 20;
 
-        void WallTops(TownPlan plan)
+        public void WallTops(TownPlan plan)
         {
             int d = townWall[plan.Town];
             if (plan.GateM <= 0f || d < 0) return;
@@ -308,21 +328,49 @@ namespace Stabby.World
             Array.Fill(link, -1);
             foreach (var (a, ea, b, eb) in WallJoints(walls)) { link[2 * a + ea] = 2 * b + eb; link[2 * b + eb] = 2 * a + ea; }
             var done = new bool[walls.Count];
+            var props = PropsOf(plan, PartShapes.Of(lib), d);
             for (int pass = 0; pass < 2; pass++)
                 for (int end = 0; end < link.Length; end++)
                 {
                     if (done[end >> 1] || (pass == 0 && link[end] >= 0)) continue;
                     var chain = new List<int>();
                     for (int e = end; e >= 0 && !done[e >> 1]; e = link[e ^ 1]) { done[e >> 1] = true; chain.Add(e); }
-                    WallChain(plan, walls, chain);
+                    WallChain(plan, walls, chain, props);
                 }
             for (int i = 0; i < at.Count; i++) plan.Members[at[i]] = walls[i];
         }
 
-        float WallNeed(TownPlan plan, int d, float x, float z, float nx, float nz, float beside, Func<float, float, float> feet, List<RunUp> runs)
+        bool WallHangs(in ObjectInstance o) => o.Y > FeetAt(o.X, o.Z) + WallStepM || WallLoose(o) > 0f;
+
+        List<int> WallsHung(TownPlan plan, int d, int from)
+        {
+            var hung = new List<int>();
+            for (int grow = 1; grow >= 0; grow--)
+            {
+                var laid = plan.Members.GetRange(from, plan.Members.Count - from);
+                hung.Clear();
+                WallTops(plan);
+                for (int i = 0; i < laid.Count; i++) if (WallHangs(plan.Members[from + i])) hung.Add(i);
+                plan.Members.RemoveRange(from, laid.Count);
+                plan.Members.AddRange(laid);
+                if (hung.Count == 0) break;
+                for (int i = 0; i < hung.Count * grow; i++)
+                {
+                    var o = laid[hung[i]];
+                    Rotate(o, 1f, 0f, 0f, out float ux, out _, out float uz);
+                    float ul = (float)Math.Sqrt(ux * ux + uz * uz);
+                    if (!TryWall(plan, d, o.X, o.Z, lib.Objects[d].Placement.SizeMaxM, ux / ul, uz / ul)) continue;
+                    plan.Members[from + hung[i]] = plan.Members[plan.Members.Count - 1];
+                    plan.Members.RemoveAt(plan.Members.Count - 1);
+                }
+            }
+            return hung;
+        }
+
+        float WallNeed(TownPlan plan, int d, float x, float z, float nx, float nz, float beside, Func<float, float, float> feet, ColumnRegions props, List<RunUp> runs)
         {
             float need = Math.Max(feet(x, z), Math.Max(feet(x + beside * nx, z + beside * nz), feet(x - beside * nx, z - beside * nz))) + lib.Towns[plan.Town].WallHeightM;
-            RunUps(feet, d, x, z, nx, nz, beside, WallReachM, runs);
+            RunUps(feet, props, d, x, z, nx, nz, beside, WallReachM, runs);
             foreach (var run in runs) need = Math.Max(need, run.Over + Walk.ObjectStep + WallMarginM);
             return need;
         }
@@ -341,7 +389,7 @@ namespace Stabby.World
             };
         }
 
-        void WallChain(TownPlan plan, List<ObjectInstance> walls, List<int> chain)
+        void WallChain(TownPlan plan, List<ObjectInstance> walls, List<int> chain, List<ObjectColumn> props)
         {
             int m = chain.Count;
             var from = new float[m];
@@ -375,12 +423,13 @@ namespace Stabby.World
                 int d = walls[chain[k] >> 1].Def;
                 float beside = TownWallHalf(d, walls[chain[k] >> 1].Size) + Walk.Radius + WallStepM;
                 var feet = FeetNear(plan, x + dx * 0.5f * len, z + dz * 0.5f * len, 0.5f * len + beside + WallReachM);
+                var near = ColumnRegions.Whole(Beside(props, walls[chain[k] >> 1], beside + WallReachM + Walk.Radius));
                 var runs = new List<RunUp>();
                 needs[k] = new float[Math.Max(1, (int)Math.Ceiling(len / WallNeedStepM)) + 1];
                 for (int s = 0; s < needs[k].Length; s++)
                 {
                     float u = len * s / (needs[k].Length - 1);
-                    needs[k][s] = WallNeed(plan, d, x + dx * u, z + dz * u, -dz, dx, beside, feet, runs);
+                    needs[k][s] = WallNeed(plan, d, x + dx * u, z + dz * u, -dz, dx, beside, feet, near, runs);
                 }
             });
             for (int k = 0; k < m; k++)

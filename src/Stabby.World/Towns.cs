@@ -581,6 +581,7 @@ namespace Stabby.World
             float size = lib.Objects[d].Placement.SizeMaxM, radius = plan.Radius;
             foreach (float reach in edge) plan.Radius = Math.Max(plan.Radius, reach + all * WallPushM + footprint[d] * size + WallRimM);
             var tried = new sbyte[rays * all * all];
+            var first = new int[rays + 1];
             int[] push;
             bool open;
             do
@@ -598,12 +599,28 @@ namespace Stabby.World
                     plan.Members.RemoveRange(start, plan.Members.Count - start);
                     open |= tried[at] < 0;
                 }
+                if (open) continue;
+                float wide = plan.Radius;
+                plan.Radius = radius;
+                foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * size + WallRimM);
+                first[0] = plan.Members.Count;
+                for (int k = 0; k < rays; k++)
+                {
+                    if (!WallSide(plan, d, k)) return false;
+                    first[k + 1] = plan.Members.Count;
+                }
+                foreach (int i in WallsHung(plan, d, first[0]))
+                {
+                    int k = Array.FindLastIndex(first, from => from <= first[0] + i);
+                    tried[(k * all + push[k]) * all + push[(k + 1) % rays]] = -1;
+                    open = true;
+                }
+                if (!open) break;
+                plan.Members.RemoveRange(first[0], plan.Members.Count - first[0]);
+                plan.Radius = wide;
             }
             while (open);
-            plan.Radius = radius;
             if (push == null) return false;
-            foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * size + WallRimM);
-            for (int k = 0; k < rays; k++) if (!WallSide(plan, d, k)) return false;
             if (WorldChecks.TownAreaRatio(this, plan) > WorldChecks.TownAreaRatioMax || WallGap(plan) != null) return false;
             WallGates(plan, d);
             return true;
