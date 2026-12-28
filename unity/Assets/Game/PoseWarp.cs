@@ -67,7 +67,8 @@ namespace Stabby.Game
                         ecb.Dispose();
                         held = true;
                         GameStatus.HoldCamera = true;
-                        WarpHud.Show($"pose {pose.Name}  {at + 1}/{n}  (F8 releases camera)");
+                        var map = World.GetExistingSystemManaged<ClientMapSystem>().Map;
+                        WarpLanding.Expect($"Pose {pose.Name}, {(map == null ? "" : WarpLanding.Biome(map, spot))}   {at + 1} of {n}   (F8 releases camera)", spot);
                     }
                 }
             }

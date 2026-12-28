@@ -116,7 +116,7 @@ namespace Stabby.Game
                 for (int i = 0; i < lit.Length; i++)
                 {
                     var e = lit[i];
-                    if (e.Sky || e.ConeDeg > 0f || e.RangeM <= 0f) continue;
+                    if (e.Sky || e.Slot.Free || e.ConeDeg > 0f || e.RangeM <= 0f) continue;
                     float d = ((Vector3)e.Position - eye).sqrMagnitude;
                     int at = PrecipLightCount;
                     while (at > 0 && precipNear[at - 1] > d) at--;

@@ -5,6 +5,7 @@ namespace Stabby.Game
     public sealed class WarpHud : MonoBehaviour
     {
         const float ShowSeconds = 2f;
+        const int MinFontPx = 22, LinesTall = 36;
         static WarpHud hud;
         string text;
         float until;
@@ -20,11 +21,11 @@ namespace Stabby.Game
             hud = go.AddComponent<WarpHud>();
         }
 
-        public static void Show(string line)
+        public static void Show(string line, float seconds = ShowSeconds)
         {
             Ensure();
             hud.text = line;
-            hud.until = Time.unscaledTime + ShowSeconds;
+            hud.until = Time.unscaledTime + seconds;
         }
 
         void Draw(Rect r, string line)
@@ -37,11 +38,14 @@ namespace Stabby.Game
 
         void OnGUI()
         {
-            style ??= new GUIStyle(GUI.skin.label) { fontSize = 22, fontStyle = FontStyle.Bold };
-            if (Readout != null) Draw(new Rect(20, 10, Screen.width - 40, 36), Readout);
-            if (DebugKeys.HelpOn) Draw(new Rect(20, 50, Screen.width - 40, Screen.height - 120), DebugKeys.HelpText());
+            style ??= new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
+            int px = style.fontSize = Mathf.Max(MinFontPx, Screen.height / LinesTall);
+            float wide = Screen.width - 2 * px;
+            if (Readout != null) Draw(new Rect(px, px / 2, wide, 2 * px), Readout);
+            if (DebugKeys.HelpOn) Draw(new Rect(px, 5 * px / 2, wide, Screen.height - 6 * px), DebugKeys.HelpText());
             if (text == null || Time.unscaledTime > until) return;
-            Draw(new Rect(20, Screen.height - 60, Screen.width - 40, 40), text);
+            float tall = style.CalcHeight(new GUIContent(text), wide);
+            Draw(new Rect(px, Screen.height - px - tall, wide, tall), text);
         }
     }
 }

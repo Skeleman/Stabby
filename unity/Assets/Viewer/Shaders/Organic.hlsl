@@ -351,13 +351,14 @@ float3 OrgCellEdge2(float2 l, float f, float c, float jitter, out float2 edge)
     return float3(d1, d2 - d1, id);
 }
 
-float3 OrgCells2(float2 l, float f, float c, float jitter)
+float3 OrgCells2(float2 l, float f, float c, float jitter, out float2 to)
 {
     float q = OrgQ(f);
     float2 p = l * q + c;
     float2 fl = floor(p), fr = p - fl;
     int2 i = (int2)fl + OrgShift(q);
     float d1 = 8, d2 = 8, id = 0;
+    to = 0;
     for (int y = -1; y <= 1; y++)
         for (int x = -1; x <= 1; x++)
         {
@@ -366,12 +367,19 @@ float3 OrgCells2(float2 l, float f, float c, float jitter)
             float3 hc = OrgMix4(m ^ uint4(3 * 0xcb1ab31fu, 5 * 0xcb1ab31fu, 7 * 0xcb1ab31fu, 0)).xyz * (1.0 / 4294967296.0);
             float2 o = float2(x, y) + 0.5 + jitter * (hc.xy - 0.5) - fr;
             float d = dot(o, o);
-            if (d < d1) { d2 = d1; d1 = d; id = hc.z; }
+            if (d < d1) { d2 = d1; d1 = d; id = hc.z; to = o; }
             else if (d < d2) d2 = d;
         }
     d1 = sqrt(d1);
     d2 = sqrt(d2);
+    to /= q;
     return float3(d1, d2 - d1, id);
+}
+
+float3 OrgCells2(float2 l, float f, float c, float jitter)
+{
+    float2 to;
+    return OrgCells2(l, f, c, jitter, to);
 }
 
 float OrgBand(float x, float sharp, out float id)

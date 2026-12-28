@@ -572,11 +572,9 @@ namespace Stabby.Game
                         if (gap > 0.3f) aim = math.atan2(ahead.x, ahead.y);
                         run *= gap > YoungFollow ? YoungRun : gap < 1 ? 0.9f : 1;
                     }
-                    s.Heading = HerdMind.Toward(s.Heading, aim, 3 * dt);
                     s.Move = math.lerp(s.Move, run, math.min(1, 2.5f * dt));
-                    float2 next = s.Position + new float2(math.sin(s.Heading), math.cos(s.Heading)) * (s.Move * s.WalkSpeed * dt);
-                    float2 feel = s.Position + new float2(math.sin(s.Heading), math.cos(s.Heading)) * Footing.FeelM;
-                    if (ground.Blocked(next.x, next.y) || ground.Crosses(s.Position.x, s.Position.y, feel.x, feel.y)) s.Move = 0;
+                    float reach = math.max(Footing.FeelM, s.Move * s.WalkSpeed * dt);
+                    if (!b.Detour.Walk(ref s.Heading, aim, 3, reach, s.Position.x, s.Position.y, ref ground, dt)) s.Move = 0;
                     break;
             }
             s.Position += new float2(math.sin(s.Heading), math.cos(s.Heading)) * (s.Move * s.WalkSpeed * dt);
@@ -605,18 +603,14 @@ namespace Stabby.Game
                 b.Placed = false;
                 return false;
             }
-            s.Heading = HerdMind.Toward(s.Heading, math.atan2(to.x, to.y), 3 * dt);
             s.Move = math.lerp(s.Move, math.min(1, d / 1.5f), math.min(1, 1.5f * dt));
-            float2 fwd = new float2(math.sin(s.Heading), math.cos(s.Heading));
-            float feel = math.min(Footing.FeelM, d);
-            if (s.Move > 0.05f && ground.Crosses(s.Position.x, s.Position.y, s.Position.x + fwd.x * feel, s.Position.y + fwd.y * feel))
+            if (!b.Detour.Walk(ref s.Heading, math.atan2(to.x, to.y), 3, math.min(Footing.FeelM, d), s.Position.x, s.Position.y, ref ground, dt))
             {
-                if (d <= Drives.Reach || want == Drives.Drink && NearWater(s.Position, b.Water, ref ground)) { s.Act = want; return true; }
-                s.Move *= 0.5f;
-                s.Heading += (s.Seed & 1) == 0 ? 1.2f : -1.2f;
+                if (d <= Drives.Reach || want == Drives.Drink && NearWater(s.Position, b.Water, ref ground)) s.Act = want;
+                s.Move = 0;
                 return true;
             }
-            s.Position += fwd * (s.Move * s.WalkSpeed * dt);
+            s.Position += new float2(math.sin(s.Heading), math.cos(s.Heading)) * (s.Move * s.WalkSpeed * dt);
             return true;
         }
 
@@ -657,22 +651,14 @@ namespace Stabby.Game
             }
             float2 toHome = b.Home - s.Position;
             bool lag = math.lengthsq(toHome) > follow * follow;
-            if (lag)
-            {
-                b.Walking = true;
-                s.Heading = HerdMind.Toward(s.Heading, math.atan2(toHome.x, toHome.y), 1.2f * dt);
-            }
+            if (lag) b.Walking = true;
             float2 fwd = new float2(math.sin(s.Heading), math.cos(s.Heading));
             float steer = math.clamp(0.02f * (fwd.y * toHome.x - fwd.x * toHome.y), -0.8f, 0.8f);
             s.Move = math.lerp(s.Move, b.Walking ? (lag ? hurry : 1) : 0, math.min(1, 1.2f * dt));
-            if (s.Move > 0.05f && ground.Crosses(s.Position.x, s.Position.y, s.Position.x + fwd.x * Footing.FeelM, s.Position.y + fwd.y * Footing.FeelM))
-            {
-                s.Move *= 0.5f;
-                s.Heading += b.Turn >= 0 ? 1.2f : -1.2f;
-                return;
-            }
-            s.Heading += (b.Turn * 0.4f + steer) * dt * s.Move;
-            s.Position += fwd * (s.Move * s.WalkSpeed * dt);
+            if (!b.Walking && s.Move < 0.05f) { s.Move = 0; return; }
+            float aim = lag ? math.atan2(toHome.x, toHome.y) : s.Heading + (b.Turn * 0.4f + steer) * dt * s.Move;
+            if (!b.Detour.Walk(ref s.Heading, aim, 1.2f, Footing.FeelM, s.Position.x, s.Position.y, ref ground, dt)) { s.Move = 0; return; }
+            s.Position += new float2(math.sin(s.Heading), math.cos(s.Heading)) * (s.Move * s.WalkSpeed * dt);
         }
     }
 

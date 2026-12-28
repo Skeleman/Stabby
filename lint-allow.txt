@@ -31,6 +31,7 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmTone biome tone mottle is a 
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmGrassPatch worn and drift patches are macro patterns at multiples of the coat patch wavelength, like TmTone
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmFieldTexels floor picks the 4 field texels for the border weights; callers pass the border-warped UV, so no straight line shows
 unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmGroundTaps floor picks the 4 index texels for TmGroundAt, which passes the noise- and warp-displaced UV, and for contact tone, whose bilinear weights under an object base never show a line
+unity/Assets/Viewer/Shaders/BiomeField.hlsl:TmStrataOff frac is the bilinear weight between the 4 gathered offset texels, at full float precision; the blend is continuous, so no line shows
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmFleck fleck cells are a structural Voronoi lattice, warped by the caller
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmSwash swash ripples are wind-aligned waves warped by noise inside the phase
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmShore step only skips the noise above 3 m, where the shore is already zero
@@ -166,3 +167,6 @@ DiscoveryChecks.cs:bog labels bog pools in check messages, not the bog variant
 Dunes.cs:dunes is the dune field's Rng stream name; renaming it would shift every dune
 ObjectDefs.cs:conifer names the conifer tree shape, not the conifer variant
 PassTimes diagnostic MonoBehaviour, made only by the -stabby-pass-times switch; reads managed profiler recorders once a second
+PlayerLightSystem reads the test light key from the managed keyboard and the light kind from the content file once
+PlayerLightSystem.kind yields a managed LightKind; nothing to release
+WarpLanding.Step compares the player position with the warp target to know it has arrived; not a detail distance

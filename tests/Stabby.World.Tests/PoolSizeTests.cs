@@ -16,6 +16,14 @@ public class PoolSizeTests
     }
 
     [Fact]
+    public void OnlyAScreenArgumentKeepsTheWindowItAskedFor()
+    {
+        Assert.True(ScreenArgs.Given("Stabby.exe -screen-width 1280".Split(' ')));
+        Assert.True(ScreenArgs.Given("Stabby.exe -Screen-Fullscreen 0".Split(' ')));
+        Assert.False(ScreenArgs.Given("Stabby.exe -stabby-quality high -logFile a-screen-b".Split(' ')));
+    }
+
+    [Fact]
     public void TrimmedPoolsDoNotTrimAgainUntilTheyShrinkFurther()
     {
         for (int need = 0; need < 100000; need += 997)

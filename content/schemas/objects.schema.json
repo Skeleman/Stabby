@@ -197,7 +197,7 @@
             "additionalProperties": false,
             "properties": {
               "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
-              "pattern": { "enum": ["dirt", "ruts", "cobbles", "setts", "flagstones", "furrows"] },
+              "pattern": { "enum": ["dirt", "ruts", "cobbles", "flagstones", "furrows"] },
               "strength": { "type": "number", "minimum": 0, "maximum": 1 },
               "ruts": { "type": "number", "minimum": 0, "maximum": 1 },
               "rutSpacingM": { "type": "number", "minimum": 0, "exclusiveMaximum": 4 },

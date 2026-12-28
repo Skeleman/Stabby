@@ -132,15 +132,34 @@ public class SkyTests
         Assert.Equal(1f, full.Illumination, 5);
     }
 
+    static float OnLevelGround(float hour, float phase)
+    {
+        var s = Sky.At(hour, phase);
+        float Bright(Rgb c) => 0.2126f * c.R + 0.7152f * c.G + 0.0722f * c.B;
+        return Bright(s.AmbientSky) + Bright(s.Light) * s.Intensity * Math.Max(0, -s.DirY);
+    }
+
     [Fact]
-    public void NewMoonNightsAreNearlyBlack()
+    public void DuskNeverDipsBelowTheNightThatFollows()
+    {
+        foreach (float phase in new[] { 0f, 0.25f, SkyDef.FullMoon })
+        {
+            float midnight = OnLevelGround(24, phase);
+            for (float h = 17; h < 24; h += 0.1f)
+                Assert.True(OnLevelGround(h, phase) > 0.9f * midnight, $"hour {h:F1} phase {phase}: {OnLevelGround(h, phase):F3} under midnight {midnight:F3}");
+        }
+        Assert.True(OnLevelGround(19, 0) > 0.2f * OnLevelGround(18, 0));
+    }
+
+    [Fact]
+    public void NewMoonNightsAreTheDarkest()
     {
         var full = Sky.At(0, SkyDef.FullMoon);
         var dark = Sky.At(0, 0);
         Assert.Equal(full.Intensity * Sky.NewMoonLight, dark.Intensity, 5);
         Assert.True(dark.Intensity < 0.01f);
-        Assert.True(dark.AmbientSky.R + dark.AmbientSky.G + dark.AmbientSky.B < 0.03f);
-        Assert.True(dark.Sky.R + dark.Sky.G + dark.Sky.B < 0.04f);
+        Assert.True(dark.AmbientSky.R + dark.AmbientSky.G + dark.AmbientSky.B < 0.09f);
+        Assert.True(dark.Sky.R + dark.Sky.G + dark.Sky.B < 0.09f);
         Assert.True(dark.Sky.B > 0);
         Assert.True(full.Intensity > 5 * dark.Intensity);
         var noon = Sky.At(12, 0);
@@ -155,7 +174,7 @@ public class SkyTests
     {
         var full = Sky.At(0, SkyDef.FullMoon);
         var dark = Sky.At(0, 0);
-        Assert.True(dark.Zenith.R + dark.Zenith.G + dark.Zenith.B < 0.02f);
+        Assert.True(dark.Zenith.R + dark.Zenith.G + dark.Zenith.B < 0.04f);
         Assert.Equal(0f, dark.MoonGlow, 6);
         Assert.True(full.MoonGlow > 0 && full.MoonGlow <= Sky.MoonGlow);
         Assert.True(full.Stars < dark.Stars && dark.Stars <= Sky.StarBrightness);

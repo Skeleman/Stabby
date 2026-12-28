@@ -33,8 +33,9 @@ namespace Stabby.Game
         public static readonly DebugKey HourBack = new DebugKey(Key.LeftBracket, "[", "hold: scrub time of day back");
         public static readonly DebugKey HourFwd = new DebugKey(Key.RightBracket, "]", "hold: scrub time of day forward");
         public static readonly DebugKey HourPin = new DebugKey(Key.Backslash, "\\", "pin or unpin the time of day");
+        public static readonly DebugKey Light = new DebugKey(Key.L, "L", "test light on your character, on or off");
 
-        public static readonly DebugKey[] All = { Help, CopyPos, Caves, Features, Biomes, Towns, Pose, PoseRelease, GoPos, Noon, HourBack, HourFwd, HourPin };
+        public static readonly DebugKey[] All = { Help, CopyPos, Caves, Features, Biomes, Towns, Pose, PoseRelease, GoPos, Noon, HourBack, HourFwd, HourPin, Light };
         public static bool HelpOn;
 
         public static string HelpText()

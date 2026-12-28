@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Compile Include="../../unity/Assets/Game/PoolSize.cs" Link="Linked/PoolSize.cs" />
+    <Compile Include="../../unity/Assets/Game/ScreenArgs.cs" Link="Linked/ScreenArgs.cs" />
   </ItemGroup>
 
   <ItemGroup>
