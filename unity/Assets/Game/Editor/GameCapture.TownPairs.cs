@@ -80,9 +80,11 @@ namespace Stabby.Game.Editor
             if (server == null || id < 0) { GameStatus.Lines["~townpairs"] = GameStatus.Failure = "townpairs: no server or network id"; yield break; }
             cam.fieldOfView = !string.IsNullOrEmpty(given) ? HipPoseFov : 60f;
             var hours = (System.Environment.GetEnvironmentVariable("STABBY_TOWN_HOUR") ?? TownShotHour.ToString(CultureInfo.InvariantCulture)).Split(',');
+            float phase = float.TryParse(System.Environment.GetEnvironmentVariable(DayNightSystem.PhaseVariable), NumberStyles.Float, CultureInfo.InvariantCulture, out var moon) ? moon : SkyDef.FullMoon;
+            var layer = System.Environment.GetEnvironmentVariable("STABBY_TOWN_LAYER");
             foreach (var hour in hours)
             {
-                for (var w = ShowHour(float.Parse(hour, CultureInfo.InvariantCulture)); w.MoveNext();) yield return null;
+                for (var w = ShowHour(float.Parse(hour, CultureInfo.InvariantCulture), phase); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 foreach (var (name, eye, at) in poses)
                 {
@@ -94,9 +96,19 @@ namespace Stabby.Game.Editor
                     foreach (float seconds in ShaderTimes)
                     {
                         ShowTime(seconds);
+                        var file = (hours.Length > 1 ? $"{name}-{hour}h" : name) + (ShaderTimes.Length > 1 ? $"-{seconds.ToString(CultureInfo.InvariantCulture)}s" : "");
                         for (var w = Settle(TimeSettle); ShaderTimes.Length > 1 && w.MoveNext();) yield return null;
+                        if (!string.IsNullOrEmpty(layer))
+                        {
+                            BudgetLayer(cam, layer, true);
+                            for (var w = Settle(TimeSettle); w.MoveNext();) yield return null;
+                            Shot(cam, null, "warmup");
+                            Shot(cam, dir, $"{file}-no-{layer}");
+                            BudgetLayer(cam, layer, false);
+                            for (var w = Settle(TimeSettle); w.MoveNext();) yield return null;
+                        }
                         Shot(cam, null, "warmup");
-                        Shot(cam, dir, (hours.Length > 1 ? $"{name}-{hour}h" : name) + (ShaderTimes.Length > 1 ? $"-{seconds.ToString(CultureInfo.InvariantCulture)}s" : ""));
+                        Shot(cam, dir, file);
                     }
                 }
             }

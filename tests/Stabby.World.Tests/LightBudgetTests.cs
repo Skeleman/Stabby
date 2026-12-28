@@ -257,6 +257,7 @@ public class LightBudgetTests
             float real = s.Items[0].RealWeight, glow = s.Items[0].GlowWeight;
             Assert.True(lastReal - real <= 0.05f && real <= lastReal);
             Assert.True(glow - lastGlow <= 0.05f && glow >= lastGlow);
+            Assert.All(s.Items, x => Assert.Equal(1f, x.RealWeight + LightBudget.Spill(x, x.Pixels, 0f), 5));
             lastReal = real;
             lastGlow = glow;
         }
@@ -264,6 +265,9 @@ public class LightBudgetTests
         Assert.Equal(Detail.LightUnshadowed, s.Items[1].Tier);
         Assert.Equal(1f, s.Items[1].RealWeight);
         Assert.Equal(0f, s.Items[0].RealWeight);
+        float dark = s.Items[0].Pixels;
+        Assert.Equal((1f, 0f, 0f), (LightBudget.Spill(s.Items[0], dark, LightBudget.SpillSunFull), LightBudget.Spill(s.Items[0], dark, LightBudget.SpillSunOut), LightBudget.Spill(s.Items[0], dark / LightBudget.SpillShare, 0f)));
+        Assert.InRange(LightBudget.Spill(s.Items[0], dark / 0.75f, 0f), 0.4f, 0.6f);
         var near = Make(20);
         near.Items[19].Wanted = Detail.LightEmissive;
         caps = new LightBudget.Caps(2, 12, 48);
