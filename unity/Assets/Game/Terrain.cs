@@ -674,7 +674,8 @@ namespace Stabby.Game
             for (int t = 0; t < FromTris.Length; t++) Tris.Add(FromTris[t] + c);
             Bounds[0] = math.min(Bounds[0], FromBounds[0]);
             Bounds[1] = math.max(Bounds[1], FromBounds[1]);
-            Bounds[2] = math.max(Bounds[2], FromBounds[2]);
+            float3 had = Bounds[2], add = FromBounds[2];
+            Bounds[2] = new float3(math.max(had.xy, add.xy), (had.z * c + add.z * n) / math.max(c + n, 1));
         }
     }
 
@@ -1251,7 +1252,7 @@ namespace Stabby.Game
             }
 
             float3 lo = float.MaxValue, hi = float.MinValue;
-            float paved = 0, local = 0;
+            float paved = 0, local = 0, stones = 0;
             for (int v = 0; v < Verts.Length; v++)
             {
                 var p = Verts[v];
@@ -1273,6 +1274,7 @@ namespace Stabby.Game
                 }
                 p.Lane = new half2(lane);
                 paved = math.max(paved, road);
+                if (road > 0.5f && (code == 2 || code == 3)) stones++;
                 p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
@@ -1343,7 +1345,7 @@ namespace Stabby.Game
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
-            Bounds[2] = new float3(paved, local, 0);
+            Bounds[2] = new float3(paved, local, stones / math.max(Verts.Length, 1));
             var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
             int size = UnsafeUtility.SizeOf<TerrainPacked>();
             for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
@@ -1917,9 +1919,9 @@ namespace Stabby.Game
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
         BatchMaterialID material, waterMaterial, seaMaterial, mistMaterial;
-        static readonly string[] CoverKeywords = { null, "STABBY_TERRAIN_BARE", "STABBY_TERRAIN_PLAIN" };
-        readonly BatchMaterialID[] groundMaterials = new BatchMaterialID[6];
-        readonly Material[] groundMats = new Material[6];
+        static readonly string[] CoverKeywords = { null, "STABBY_TERRAIN_BARE", "STABBY_TERRAIN_PLAIN", "STABBY_TERRAIN_PAVED" };
+        readonly BatchMaterialID[] groundMaterials = new BatchMaterialID[8];
+        readonly Material[] groundMats = new Material[8];
         int farLevel = TerrainTree.Levels, farWant = TerrainTree.Levels;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
@@ -2051,7 +2053,7 @@ namespace Stabby.Game
             float b = sd.x > 0 ? sd.x : 2.857f, a = sd.y > 0 ? sd.y : 2.7f;
             float coarse = su.x > 0 ? Stabby.Viewer.TerrainLook.NearScale * a * a / (b * su.x) : float.MaxValue;
             int far = TerrainTree.Levels;
-            if (groundMats[3] != null)
+            if (groundMats[4] != null)
                 for (int l = 0; l < TerrainTree.Levels; l++)
                     if (TerrainTree.Step(l) * viewQuality / quads.QuadPixels >= coarse) { far = l; break; }
             float end = far < TerrainTree.Levels ? TerrainTree.Step(far) * viewQuality / quads.QuadPixels : 0;
@@ -2072,7 +2074,7 @@ namespace Stabby.Game
             }
         }
 
-        BatchMaterialID Tier(int key, int cover) => groundMaterials[(tree.Level(key) >= farLevel ? 3 : 0) + cover];
+        BatchMaterialID Tier(int key, int cover) => groundMaterials[(tree.Level(key) >= farLevel ? 4 : 0) + cover];
 
         int buildBudget = 1, buildThreads = 1;
         bool startupDone;
@@ -2099,8 +2101,8 @@ namespace Stabby.Game
                 for (int k = 1; k < groundMats.Length; k++)
                 {
                     var mat = groundMats[k] = new Material(scene.TerrainMaterial) { name = "Terrain" + k };
-                    if (k >= 3) mat.EnableKeyword("STABBY_TERRAIN_FAR");
-                    if (k % 3 != 0) mat.EnableKeyword(CoverKeywords[k % 3]);
+                    if (k >= 4) mat.EnableKeyword("STABBY_TERRAIN_FAR");
+                    if (k % 4 != 0) mat.EnableKeyword(CoverKeywords[k % 4]);
                     groundMaterials[k] = graphics.RegisterMaterial(mat);
                 }
             }
@@ -2495,7 +2497,7 @@ namespace Stabby.Game
             mesh.bounds = b;
             nd.Vertices = nv;
             nd.Tier = tier;
-            nd.Cover = p.Bounds[2].x > 0.01f ? 0 : p.Bounds[2].y > 0.005f ? 1 : 2;
+            nd.Cover = p.Bounds[2].x > 0.01f ? p.Bounds[2].z > 0.5f ? 3 : 0 : p.Bounds[2].y > 0.005f ? 1 : 2;
             if (p.Verts.Length > 30000) UnityEngine.Debug.LogWarning($"terrain big node L{l} {c} {p.Verts.Length} verts {p.Tris.Length / 3} tris y {lo.y}..{hi.y}");
             meshes[p.Key] = mesh;
             if (tier < 0) nd.Mesh = graphics.RegisterMesh(mesh);

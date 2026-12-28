@@ -204,7 +204,11 @@ half4 frag(Varyings i) : SV_Target
     RoadPick rp = (RoadPick)0;
     float rfp = max(max(length(ddx(fq)), length(ddy(fq))) * 0.7, 1e-4);
     [branch] if (i.sky.z > 0.01) rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
+#if defined(STABBY_TERRAIN_PAVED)
     bool roadHides = rp.hides;
+#else
+    const bool roadHides = false;
+#endif
 #endif
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
