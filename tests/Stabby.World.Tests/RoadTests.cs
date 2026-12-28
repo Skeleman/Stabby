@@ -9,7 +9,7 @@ public class RoadTests
     [Fact]
     public void RoadsLinkTownsAndPassTheCheck()
     {
-        foreach (var (w, _, edits, field) in new[] { Mini.Main.At(1), Mini.Fords.At(1) })
+        foreach (var (w, _, edits, field) in new[] { Mini.Main.At(1), Mini.Main.At(19), Mini.Fords.At(1) })
         {
             int links = field.Roads().Count(s => s.Kind != RoadSegment.Lane);
             var errors = new List<string>();
