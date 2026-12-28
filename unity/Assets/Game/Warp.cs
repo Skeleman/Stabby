@@ -38,6 +38,7 @@ namespace Stabby.Game
 
         protected override void OnUpdate()
         {
+            WarpLanding.Step(World);
             var kb = Keyboard.current;
             if (kb == null) return;
             int key = DebugKeys.Caves.Down(kb) ? 0 : DebugKeys.Features.Down(kb) ? 1 : DebugKeys.Biomes.Down(kb) ? 2 : DebugKeys.Towns.Down(kb) ? 3 : -1;
@@ -85,7 +86,7 @@ namespace Stabby.Game
                 return;
             }
             Send(conn, spot, new float2(tg.X, tg.Z));
-            WarpHud.Show($"{tg.Name}  {at[key] + 1}/{n}");
+            WarpLanding.Expect($"{(key == 2 ? "" : tg.Name + ", ")}{WarpLanding.Biome(w, key == 3 ? new float2(tg.X, tg.Z) : spot)}   {at[key] + 1} of {n}", spot);
         }
 
         void Send(Entity conn, float2 spot, float2 face)
@@ -118,7 +119,7 @@ namespace Stabby.Game
             math.sincos(math.radians(yaw), out float sy, out float cy);
             Send(conn, spot, spot + new float2(sy, cy) * 10f);
             if (hour.HasValue) DayNightSystem.PinnedHour = hour;
-            WarpHud.Show($"warp: {pos.x:F1} {pos.z:F1}");
+            WarpLanding.Expect($"Pasted spot, {WarpLanding.Biome(w, spot)}", spot);
         }
 
         static List<Target> Build(int key, GeneratedWorld w, GroundParts parts, ObjectField field)
@@ -129,7 +130,7 @@ namespace Stabby.Game
                 foreach (var g in parts.Caves)
                     foreach (var node in g.Nodes)
                         if (node.Entrance && CaveBrooks.Open(w, node))
-                            list.Add(new Target { Name = $"{g.Class} entrance", X = node.X, Z = node.Z, Y = node.Y, StandoffM = CaveStandoffM, Hx = node.Hx, Hz = node.Hz });
+                            list.Add(new Target { Name = Plain($"{g.Class} entrance"), X = node.X, Z = node.Z, Y = node.Y, StandoffM = CaveStandoffM, Hx = node.Hx, Hz = node.Hz });
             }
             else if (key == 1)
             {
@@ -139,7 +140,7 @@ namespace Stabby.Game
                     string name = FeatureName(e.Shape);
                     if (name == null || Landforms.Of(e.Shape)) continue;
                     long cell = ((long)e.Shape << 40) | ((long)(int)(e.Ax / FeatureMergeM) << 20) | (long)(int)(e.Az / FeatureMergeM);
-                    if (seen.Add(cell)) list.Add(new Target { Name = name, X = e.Ax, Z = e.Az, Y = float.NaN, StandoffM = FeatureStandoffM + e.R });
+                    if (seen.Add(cell)) list.Add(new Target { Name = Plain(name), X = e.Ax, Z = e.Az, Y = float.NaN, StandoffM = FeatureStandoffM + e.R });
                 }
             }
             else if (key == 2)
@@ -160,12 +161,20 @@ namespace Stabby.Game
                     if (d < best[b]) { best[b] = d; pick[b] = i; }
                 }
                 for (int b = 0; b < kinds; b++)
-                    if (pick[b] >= 0) list.Add(new Target { Name = $"biome {w.BiomeIds[b]}", X = pick[b] % size * cm, Z = pick[b] / size * cm, Y = float.NaN, StandoffM = BiomeStandoffM });
+                    if (pick[b] >= 0) list.Add(new Target { Name = Biomes.Def(w, b).Name, X = pick[b] % size * cm, Z = pick[b] / size * cm, Y = float.NaN, StandoffM = BiomeStandoffM });
             }
             else
                 foreach (var p in field.TownPlans())
-                    list.Add(new Target { Name = $"town {w.Objects.Towns[p.Town].Id}", X = p.X, Z = p.Z, Y = float.NaN, StandoffM = p.Radius + TownStandoffM, Hx = p.Ux, Hz = p.Uz });
+                    list.Add(new Target { Name = TownName(w, field, p), X = p.X, Z = p.Z, Y = float.NaN, StandoffM = p.Radius + TownStandoffM, Hx = p.Ux, Hz = p.Uz });
             return list;
+        }
+
+        static string Plain(string id) => char.ToUpperInvariant(id[0]) + id.Substring(1).Replace('-', ' ');
+
+        static string TownName(GeneratedWorld w, ObjectField field, TownPlan p)
+        {
+            string style = Structures.StyleIds[field.TownStyle(p)];
+            return $"{Plain(TownDef.TierNames[w.Objects.Towns[p.Town].Tier])}, {w.Objects.Styles.Find(s => s.Id == style)?.Name ?? Plain(style)} style";
         }
 
         static string FeatureName(int shape) => shape switch
