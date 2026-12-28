@@ -80,7 +80,7 @@ namespace Stabby.Game
         RoofSource roofs;
         JobHandle job;
         bool running;
-        int builds;
+        int builds, held;
         readonly Stopwatch clock = new Stopwatch();
         float3 pending, center = float.MaxValue;
 
@@ -117,15 +117,17 @@ namespace Stabby.Game
             var cam = Camera.main;
             if (cam == null) return;
             float3 p = cam.transform.position, d = math.abs(p - center);
-            if (d.x < MoveM && d.z < MoveM && d.y < 0.5f * MoveM) return;
-            center = p;
+            bool moved = d.x >= MoveM || d.z >= MoveM || d.y >= 0.5f * MoveM;
+            if (!moved && roofs.Near(World, pending.xz - ShelterSystem.RoofReachM, pending.xz + Across * TexelM + ShelterSystem.RoofReachM) == held) return;
+            if (moved) center = p;
             if (!voxels.IsCreated)
             {
                 voxels = new NativeArray<CaveVoxel>(Across * Tall * Across, Allocator.Persistent);
                 roofs = new RoofSource();
             }
-            pending = math.floor((p - 0.5f * TexelM * new float3(Across, Tall, Across)) / TexelM) * TexelM;
+            pending = math.floor((center - 0.5f * TexelM * new float3(Across, Tall, Across)) / TexelM) * TexelM;
             var gather = roofs.Gather(World, pending.xz - ShelterSystem.RoofReachM, pending.xz + Across * TexelM + ShelterSystem.RoofReachM, default);
+            held = roofs.Held;
             job = new CaveDarkJob { Ground = SystemAPI.GetSingleton<Ground>(), Min = pending, Roofs = roofs.Roofs.AsDeferredJobArray(), Voxels = voxels }.Schedule(Across * Across, 16, gather);
             job = roofs.Light(pending, voxels, job);
             clock.Restart();

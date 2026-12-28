@@ -378,6 +378,7 @@ namespace Stabby.World
                         var a = faces[f];
                         float n = Math.Max(1e-12f, (float)Math.Sqrt(a.Nx * a.Nx + a.Ny * a.Ny + a.Nz * a.Nz)), s = Math.Max(1e-12f, a.Area);
                         a.Nx /= n; a.Ny /= n; a.Nz /= n; a.X /= s; a.Y /= s; a.Z /= s;
+                        faces[f] = a;
                         if (at >= bare)
                         {
                             var p = l.Pieces[at];
@@ -479,7 +480,7 @@ namespace Stabby.World
                     var w = walls[s];
                     ToRoom(w.W.C, w.W.S, a.X - w.W.X, a.Z - w.W.Z, out float wx, out float wz);
                     if (wz < -LiningThick * u) continue;
-                    foreach (var h in w.Holes) if (wx > h.X0 * u && wx < h.X1 * u && a.Y - w.W.Y > h.Y0 * u && a.Y - w.W.Y < h.Y1 * u) return ToShell;
+                    foreach (var h in w.Holes) if (wx > h.X0 * u && wx < h.X1 * u && a.Y - w.W.Y > h.Y0 * u && a.Y - w.W.Y < h.Y1 * u) return h.Blind ? ToNone : ToShell;
                 }
                 return ToNone;
             }

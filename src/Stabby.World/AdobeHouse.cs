@@ -97,7 +97,7 @@ namespace Stabby.World
         {
             Box(l, key, w, mid, 2.46f, 0.96f, 1.3f, 0.86f, 0.03f, Cloth, GX, 0, 1, 1, 0, 0, -1.15f);
             Box(l, key, w, mid, 2.42f, 0.96f, 1.42f, 0.07f, 0.07f, Timber, GX, 0, 1);
-            for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.6f, 1.95f, 0.14f, 0.06f, 0.96f, 0.06f, Timber, GV, 0, 0, 1, 0, 0, 1.03f);
+            for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.6f, 1.72f, 0.57f, 0.06f, 0.96f, 0.06f, Timber, GV, 0, 0, 1, 0, 0, 1.03f);
         }
 
         static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid, float head, bool flip, int m = Plaster)

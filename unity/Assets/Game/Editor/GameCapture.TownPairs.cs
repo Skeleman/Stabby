@@ -2,13 +2,15 @@ using System.Globalization;
 using System.Linq;
 using Stabby.Viewer;
 using Stabby.World;
+using Unity.Mathematics;
+using Unity.NetCode;
 using UnityEngine;
 
 namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float PairBack = 1.25f, PairUp = 0.85f, PairSide = 0.35f;
+        const float PairBack = 1.25f, PairUp = 0.85f, PairSide = 0.35f, PairPlayerM = 14f;
         static readonly string[] PairTiers = { "hamlet", "village", "town", "city" };
 
         static System.Collections.IEnumerator TownPairsTour(Camera cam, string dir)
@@ -67,6 +69,15 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~townpairs poses"] = "poses " + string.Join(";", poses.Select(x => string.Format(CultureInfo.InvariantCulture, "{0},{1:F1},{2:F1},{3:F1},{4:F1},{5:F1},{6:F1}", x.name, x.eye.x, x.eye.y, x.eye.z, x.at.x, x.at.y, x.at.z)));
             }
             if (poses.Count == 0) { GameStatus.Lines["~townpairs"] = GameStatus.Failure = "townpairs: no poses"; yield break; }
+            var server = ServerWorld();
+            var view = ViewWorld();
+            int id = -1;
+            if (view != null)
+            {
+                using var nq = view.EntityManager.CreateEntityQuery(typeof(NetworkId));
+                if (nq.CalculateEntityCount() == 1) id = nq.GetSingleton<NetworkId>().Value;
+            }
+            if (server == null || id < 0) { GameStatus.Lines["~townpairs"] = GameStatus.Failure = "townpairs: no server or network id"; yield break; }
             cam.fieldOfView = !string.IsNullOrEmpty(given) ? HipPoseFov : 60f;
             var hours = (System.Environment.GetEnvironmentVariable("STABBY_TOWN_HOUR") ?? TownShotHour.ToString(CultureInfo.InvariantCulture)).Split(',');
             foreach (var hour in hours)
@@ -76,6 +87,8 @@ namespace Stabby.Game.Editor
                 foreach (var (name, eye, at) in poses)
                 {
                     cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at - eye));
+                    var off = PairPlayerM * new Vector3(eye.x - at.x, 0, eye.z - at.z).normalized;
+                    PutPlayer(server, id, new float2(eye.x + off.x, eye.z + off.z), ground.HeightAt(eye.x + off.x, eye.z + off.z), new float2(at.x, at.z));
                     for (var w = Settle(240); w.MoveNext();) yield return null;
                     Shot(cam, null, "warmup");
                     Shot(cam, dir, hours.Length > 1 ? $"{name}-{hour}h" : name);
@@ -90,8 +103,6 @@ namespace Stabby.Game.Editor
             pick = default;
             int d = field.Library.Objects.FindIndex(o => o.Id == id), n = field.ChunksAcross, chunk = -1, row = -1;
             float best = float.MaxValue;
-            var dress = (System.Environment.GetEnvironmentVariable("STABBY_TOWN_DRESS") ?? "0,0").Split(',');
-            var near = new Vector2(float.Parse(dress[0], CultureInfo.InvariantCulture), float.Parse(dress[1], CultureInfo.InvariantCulture));
             for (int c = 0; d >= 0 && c < n * n; c++)
             {
                 var list = field.Chunk(c % n, c / n);
@@ -99,7 +110,8 @@ namespace Stabby.Game.Editor
                 {
                     var o = list[i];
                     if (o.Def != d || Dressed.Contains((c, i)) && o.Variant != variant) continue;
-                    float score = o.Variant == variant ? new Vector2(o.X - home.x, o.Z - home.z).magnitude : FarM + (new Vector2(o.X, o.Z) - near).magnitude;
+                    float score = new Vector2(o.X - home.x, o.Z - home.z).magnitude;
+                    if (o.Variant != variant) score = FarM - score;
                     if (score >= best) continue;
                     best = score;
                     pick = o;

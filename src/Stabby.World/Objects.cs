@@ -1565,7 +1565,7 @@ namespace Stabby.World
             if (l.Lights.Count > 0) Lights = l.Lights.ToArray();
             Roof = l.Roof;
             var t = Structures.Template(shape, key);
-            if (t != null) Daylight.Of(l, t, out Rooms, out Openings);
+            if (t != null) Daylight.Of(t, out Rooms, out Openings);
         }
 
         internal PartShape(GroundBake.In i)

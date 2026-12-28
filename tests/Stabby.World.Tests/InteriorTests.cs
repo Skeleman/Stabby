@@ -57,7 +57,7 @@ public class InteriorTests
                     if (f != null) faults.Add($"{d.Id}/{v}: {f}");
                     if (!byShape.TryGetValue(d.Parts[p].Shape, out var list)) byShape[d.Parts[p].Shape] = list = new List<InteriorTemplate>();
                     list.Add(t);
-                    string? dim = DaylightFault(Structures.Layout(d.Parts[p].Shape, t.Key), t);
+                    string? dim = DaylightFault(t);
                     if (dim != null) faults.Add($"{d.Id}/{v}: {dim}");
                 }
         Assert.True(faults.Count == 0, string.Join("\n", faults.Take(30)) + $"\n{faults.Count} faults");
@@ -97,9 +97,9 @@ public class InteriorTests
         Console.WriteLine($"{all.Length} templates, {all.Sum(t => t.Bytes)} bytes");
     }
 
-    static string? DaylightFault(StructureLayout l, InteriorTemplate t)
+    static string? DaylightFault(InteriorTemplate t)
     {
-        Daylight.Of(l, t, out var rooms, out var openings);
+        Daylight.Of(t, out var rooms, out var openings);
         if (rooms.Length != t.Rooms.Length) return "a room has no daylight record";
         foreach (var part in rooms)
         {
@@ -150,6 +150,9 @@ public class InteriorTests
         Assert.Equal(WorldChecks.Triangles(Structures.Build(shape, key, 0, 0, Structures.LiningShell, false)), outside);
         Assert.Null(WorldChecks.ShellFault(new Structures.SurfaceGrid(whole), l, true));
         Assert.Null(WorldChecks.LiningFault(outside, inside, l, t));
+        var panes = Structures.Build(shape, key, 0, 0, Structures.LiningShell).Tones.Chunk(4).Where(q => q[0] >= 30).ToLookup(q => Math.Abs(q[3]) >= Structures.IndoorTone);
+        Assert.NotEmpty(panes[true]);
+        Assert.NotEmpty(panes[false]);
         float mid = 0.5f * (l.Rooms[0].Y0 + l.Rooms[0].Y1);
         Assert.Contains("through its floor", WorldChecks.ShellFault(new Structures.SurfaceGrid(Kept(whole, y => y > mid)), l, true));
         Assert.Contains("through its roof", WorldChecks.ShellFault(new Structures.SurfaceGrid(Kept(whole, y => y < mid)), l, true));

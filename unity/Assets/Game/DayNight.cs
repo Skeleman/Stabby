@@ -141,11 +141,11 @@ namespace Stabby.Game
             Shader.SetGlobalVector(MoonDirId, new Vector4(s.MoonX, s.MoonY, s.MoonZ, s.MoonGlow));
             Shader.SetGlobalColor(MoonTintId, new Color(sky.MoonColor.R, sky.MoonColor.G, sky.MoonColor.B).linear);
             Shader.SetGlobalFloat(StarsId, s.Stars);
-            Shader.SetGlobalFloat(RoomDayId, s.Moon ? 0 : Mathf.SmoothStep(0, 1, s.SunHeight / 0.25f));
             Shader.SetGlobalColor(SkyId, Grey(s.AmbientSky, o, skyScale).linear);
             Shader.SetGlobalColor(GroundId, (new Color(s.AmbientGround.R, s.AmbientGround.G, s.AmbientGround.B) * skyScale).linear);
             var c = sky.Cumulus;
             var lit = new Color(s.Light.R, s.Light.G, s.Light.B).linear * s.Intensity * sunScale;
+            Shader.SetGlobalVector(RoomDayId, s.Moon ? Vector4.zero : (Vector4)(0.8f * skyColor.linear + 0.48f * lit) * Mathf.SmoothStep(0, 1, s.SunHeight / 0.25f));
             Shader.SetGlobalVector(CloudShapeId, new Vector4(c.HeightM, c.ThicknessM, 1f / c.ScaleM, 0));
             Shader.SetGlobalVector(CloudLightId, new Vector4(lit.r, lit.g, lit.b, c.Density));
             for (int k = 0; k < sheetShape.Length; k++)

@@ -15,8 +15,6 @@ namespace Stabby.World
             v = (y - Y) / Scale;
             w = Cos * dz - Sin * dx;
         }
-
-        public readonly float Out(float u, float v, float w) => Scale * Math.Max(Math.Abs(u) - Hx, Math.Max(Math.Abs(v) - Hy, Math.Abs(w) - Hz));
     }
 
     public struct RoomOpening
@@ -26,8 +24,8 @@ namespace Stabby.World
 
     public static class Daylight
     {
-        public const float Most = 0.7f, ReachM = 0.6f;
-        const float Glazing = 6f, Spread = 0.28f, Beam = 1.1f, Slant = 0.3f;
+        public const float UpM = 1f;
+        const float Glazing = 6f, Spread = 0.4f, Beam = 1.1f, Slant = 0.3f;
 
         public static float Base(in RoomLight r) => Spread * r.Level;
 
@@ -38,7 +36,7 @@ namespace Stabby.World
             return Beam * (Slant + (1 - Slant) * facing) * o.Area / (o.Area + d2);
         }
 
-        public static void Of(StructureLayout l, InteriorTemplate t, out RoomLight[] rooms, out RoomOpening[] openings)
+        public static void Of(InteriorTemplate t, out RoomLight[] rooms, out RoomOpening[] openings)
         {
             int n = t.Rooms.Length;
             rooms = new RoomLight[n];
@@ -52,7 +50,7 @@ namespace Stabby.World
             }
             foreach (var p in t.Portals)
             {
-                if (p.RoomA >= n || Structures.BlindWindow(l, p)) continue;
+                if (p.RoomA >= n) continue;
                 bool stair = p.Kind == Structures.PortalStair;
                 float area = 4 * NoiseTextures.FromHalf(p.HalfW) * NoiseTextures.FromHalf(p.HalfH);
                 Structures.ToRoom(t.C, t.S, Structures.Cos16(p.Facing), Structures.Sin16(p.Facing), out float fx, out float fz);
@@ -72,7 +70,7 @@ namespace Stabby.World
             var all = new List<RoomOpening>();
             for (int r = 0; r < n; r++)
             {
-                rooms[r].Level = Math.Min(1, sum[r]);
+                rooms[r].Level = (float)Math.Sqrt(Math.Min(1, sum[r]));
                 rooms[r].First = all.Count;
                 foreach (var (room, source, open) in from)
                 {

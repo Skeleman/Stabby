@@ -40,12 +40,14 @@ namespace Stabby.Game
             return new RoomLightJob { Lists = near, Starts = starts, RoomStarts = roomStarts, Rooms = rooms, Openings = openings, Min = min, Voxels = voxels }.Schedule(dep);
         }
 
-        void Near(Unity.Entities.World world, float2 min, float2 max)
+        public int Held => near.Length;
+
+        public int Near(Unity.Entities.World world, float2 min, float2 max)
         {
             near.Clear();
             objects ??= world.GetExistingSystemManaged<ObjectColumnsSystem>();
             var field = objects?.Field;
-            if (field == null) return;
+            if (field == null) return 0;
             if (!templates.IsCreated)
             {
                 templates = new NativeArray<RoofTemplate>(Shelter.Templates(objects.Library.Objects, field.Shapes.Roofs, out var first), Allocator.Persistent);
@@ -57,6 +59,7 @@ namespace Stabby.Game
             for (int cz = math.max(0, lo.y); cz <= math.min(across - 1, hi.y); cz++)
                 for (int cx = math.max(0, lo.x); cx <= math.min(across - 1, hi.x); cx++)
                     if (objects.Objects(cx + cz * across, out var list)) near.Add(list);
+            return near.Length;
         }
 
         public void Dispose()
@@ -128,7 +131,7 @@ namespace Stabby.Game
             const float texel = CaveDarkSystem.TexelM;
             int3 size = new int3(CaveDarkSystem.Across, CaveDarkSystem.Tall, CaveDarkSystem.Across);
             float hx = r.Scale * (r.Hx * math.abs(r.Cos) + r.Hz * math.abs(r.Sin)), hz = r.Scale * (r.Hx * math.abs(r.Sin) + r.Hz * math.abs(r.Cos));
-            float3 c = new float3(r.X, r.Y, r.Z) - Min, h = new float3(hx, r.Scale * r.Hy, hz) + Daylight.ReachM;
+            float3 c = new float3(r.X, r.Y, r.Z) - Min, h = new float3(hx, r.Scale * r.Hy, hz) + new float3(0, Daylight.UpM, 0);
             int3 lo = math.max(0, (int3)math.ceil((c - h) / texel - 0.5f)), hi = math.min(size - 1, (int3)math.floor((c + h) / texel - 0.5f));
             for (int k = lo.z; k <= hi.z; k++)
                 for (int j = lo.y; j <= hi.y; j++)
@@ -136,13 +139,13 @@ namespace Stabby.Game
                     {
                         float3 p = Min + (new float3(i, j, k) + 0.5f) * texel;
                         r.Into(p.x, p.y, p.z, out float u, out float v, out float w);
-                        if (r.Out(u, v, w) > Daylight.ReachM) continue;
+                        if (math.abs(u) > r.Hx || math.abs(w) > r.Hz) continue;
                         u = math.clamp(u, -r.Hx, r.Hx);
                         v = math.clamp(v, -r.Hy, r.Hy);
                         w = math.clamp(w, -r.Hz, r.Hz);
                         float day = Daylight.Base(r);
                         for (int q = r.First; q < r.First + r.Count; q++) day += Daylight.From(Openings[q], u, v, w);
-                        byte b = (byte)math.round(255f * math.min(Daylight.Most, day));
+                        byte b = (byte)math.round(255f * math.min(1f, day));
                         int at = i + size.x * (j + size.y * k);
                         var voxel = Voxels[at];
                         if (b <= voxel.Day) continue;
