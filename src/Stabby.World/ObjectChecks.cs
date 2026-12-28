@@ -1581,6 +1581,11 @@ namespace Stabby.World
             {
                 var p = t.Portals[i];
                 if (p.RoomA >= t.Rooms.Length) return $"portal {i} has no room";
+                if (p.Kind == Structures.PortalStair)
+                {
+                    if (p.RoomB >= t.Rooms.Length || t.Rooms[p.RoomA].Floor + 1 != t.Rooms[p.RoomB].Floor || !Structures.InPlan(t, p.RoomA, p.X, p.Z) || !Structures.InPlan(t, p.RoomB, p.X, p.Z)) return $"stair {i} joins rooms {p.RoomA} and {p.RoomB}, which are not one above the other";
+                    continue;
+                }
                 Structures.ToRoom(t.C, t.S, Structures.Cos16(p.Facing), Structures.Sin16(p.Facing), out float fx, out float fz);
                 if (Math.Max(Math.Abs(fx), Math.Abs(fz)) < 0.5f * (1 + Structures.Cos16(1))) return $"portal {i} faces off the room axes";
                 var m = t.Rooms[p.RoomA];
@@ -1632,12 +1637,37 @@ namespace Stabby.World
             if (f == null && t != null) f = InteriorTemplateFault(l, t);
             f ??= AtSizes(d.Placement, size => DoorFault(lib, shapes, def, p, v, size, l));
             f ??= RoomWalkFault(lib, shapes, def, p, v, d.Placement.SizeMinM, l);
+            f ??= StairFault(l);
             bool lined = p == 0 && t != null;
             if (f != null || l.Rooms.Count == 0) return f;
             var parts = new ObjectMesh[2];
             var room = Structures.Build(shape, key, 0, 0, lined ? Structures.LiningRoom : 0, false, parts);
             f = ShellFault(new Structures.SurfaceGrid(Triangles(parts[0])), l, true);
             return f ?? (lined ? LiningFault(Triangles(parts[1]), Triangles(room), l, t) : null);
+        }
+
+        public const float StairRiseM = 0.25f, StairRunM = 0.25f, StairWideM = 0.9f, StairHeadM = 2.1f, LadderRiseM = 0.4f, StairSlackM = 0.005f;
+
+        public static string StairFault(StructureLayout l)
+        {
+            if (l.Stairs.Count == 0) return null;
+            float u = l.RoomUnit;
+            var tris = new Structures.SurfaceGrid(Structures.SurfaceTris(l, true));
+            for (int i = 0; i < l.Stairs.Count; i++)
+            {
+                var s = l.Stairs[i];
+                float most = s.Ladder ? LadderRiseM : StairRiseM, least = s.Ladder ? 0 : StairRunM;
+                if (s.Rise > (most + StairSlackM) * u || s.Run < (least - StairSlackM) * u || 2 * s.HalfW < StairWideM * u) return $"stair {i} rises {s.Rise / u:F2} m over {s.Run / u:F2} m and is {2 * s.HalfW / u:F2} m wide";
+                int n = (int)Math.Round((s.Y1 - s.Y0) / s.Rise);
+                float dx = (s.X1 - s.X0) / (n - 1), dz = (s.Z1 - s.Z0) / (n - 1), run = (float)Math.Sqrt(dx * dx + dz * dz);
+                for (int k = 0; k <= n; k++)
+                    for (int e = -1; e <= 1; e++)
+                    {
+                        float across = 0.45f * StairWideM * u * e / run, y = s.Y0 + s.Rise * k, x = s.X0 + dx * (k - 0.5f) - dz * across, z = s.Z0 + dz * (k - 0.5f) + dx * across, over = tris.Over(x, z, y + 0.1f * u) - y;
+                        if (over < StairHeadM * u) return $"stair {i} leaves {over / u:F2} m head room over tread {k} of {n}";
+                    }
+            }
+            return null;
         }
 
         static string AtSizes(ObjectPlacement at, Func<float, string> fault) => fault(at.SizeMinM) ?? (at.SizeMaxM == at.SizeMinM ? null : fault(at.SizeMaxM));
@@ -1760,6 +1790,7 @@ namespace Stabby.World
                     for (int i = 0; i < t.Portals.Length; i++)
                     {
                         var q = t.Portals[i];
+                        if (q.Kind == Structures.PortalStair) continue;
                         Structures.ToRoom(l.RoomCos, l.RoomSin, q.X, q.Z, out float px, out float pz);
                         if (Math.Abs(sx * px + sz * pz - plane) < OpeningDeepM * unit) onPlane.Add((sx * pz - sz * px, q.Y, NoiseTextures.FromHalf(q.HalfW), NoiseTextures.FromHalf(q.HalfH), q.Kind == Structures.PortalWindow, Structures.BlindWindow(l, q), l.Arched[i]));
                     }
@@ -1823,7 +1854,7 @@ namespace Stabby.World
                     }
                     return true;
                 }
-                if (l.Rooms.Exists(In) && !l.Portals.Exists(Opening)) for (int c = i; c < i + 9; c++) all.Add(tris[c]);
+                if (l.Rooms.Exists(In) && !l.Portals.Exists(q => q.Kind != Structures.PortalStair && Opening(q))) for (int c = i; c < i + 9; c++) all.Add(tris[c]);
             }
             return all.ToArray();
         }
@@ -1847,6 +1878,11 @@ namespace Stabby.World
                 float sx = SideX(k & 3), sz = SideX(k & 3 ^ 2);
                 facing[k] = Toward(tris, l, sx, sz, LeastOut(l, sx, sz) - EaveInM * l.RoomUnit, k < 4 ? 0 : EaveFall);
             }
+            bool Hole(float x, float z, float y)
+            {
+                float wx = l.RoomCos * x - l.RoomSin * z, wz = l.RoomSin * x + l.RoomCos * z, near = StairHoleM * l.RoomUnit;
+                return l.Stairs.Exists(s => s.Over(wx, wz, near) && (Math.Abs(s.Y1 - y) < near || s.Y1 > y && RoomAt(l, s.X1, s.Y1 + near, s.Z1) < 0));
+            }
             foreach (var r in l.Rooms)
             {
                 int over = 0, under = 0;
@@ -1854,9 +1890,10 @@ namespace Stabby.World
                 for (int i = 0; i < Side * Side; i++)
                 {
                     float u = (i % Side + 0.5f) / Side, v = (i / Side + 0.5f) / Side, x = r.X0 + (r.X1 - r.X0) * u, z = r.Z0 + (r.Z1 - r.Z0) * v;
-                    if (float.IsPositiveInfinity(tris.Over(l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid))) over++;
+                    if (!Hole(x, z, r.Y1) && float.IsPositiveInfinity(tris.Over(l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid))) over++;
                     x = r.X0 + e + (r.X1 - r.X0 - 2 * e) * (i % Side) / (Side - 1);
                     z = r.Z0 + e + (r.Z1 - r.Z0 - 2 * e) * (i / Side) / (Side - 1);
+                    if (Hole(x, z, r.Y0)) continue;
                     if (tris.Under(l.RoomCos * x - l.RoomSin * z, l.RoomSin * x + l.RoomCos * z, mid) < r.Y0 - FloorDropM * l.RoomUnit) under++;
                 }
                 if (over > sky) (sky, skyRoom) = (over, room);
@@ -1920,7 +1957,7 @@ namespace Stabby.World
             return new Structures.SurfaceGrid(kept);
         }
 
-        const float TowardSlackM = 0.01f, FloorDropM = 0.1f, CornerInM = 0.4f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
+        const float TowardSlackM = 0.01f, FloorDropM = 0.1f, CornerInM = 0.4f, StairHoleM = 0.2f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
         const int CornerRays = 40, EaveRays = 24;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)

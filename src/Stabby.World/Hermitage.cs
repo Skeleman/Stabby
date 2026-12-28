@@ -76,11 +76,7 @@ namespace Stabby.World
 
             var r = f.Child(0, 0, 0, 1, 0, 0, 0);
             float bx = -sc * (hx - 0.55f), bz = -hz + 1.1f;
-            Slot(l, r.Child(bx, Fy, bz, 0, 1), SlotBed);
-            Box(l, key, r, bx, Fy, bz, 0.8f, 0.4f, 1.9f, Plank, GZ);
-            Box(l, key, r, bx, Fy + 0.4f, bz + 0.1f, 0.72f, 0.1f, 1.6f, Cloth, GZ);
-            Box(l, key, r, bx, Fy + 0.4f, bz - 0.75f, 0.5f, 0.14f, 0.3f, Cloth, GX);
-            Col(l, f, bx, bz, 0.5f, -0.35f, Fy + 0.5f);
+            Bed(l, key, r.Child(bx, Fy, bz), -0.35f - Fy);
             Yaw(ref rng, 0.3f, out float c, out float s);
             Box(l, key, r, -sc * (hx - 1.6f), Fy, -hz + 0.6f, 0.35f, 0.45f, 0.35f, Timber, GV, 0, 0, c, s);
             Slot(l, r.Child(-sc * (hx - 1.6f), Fy, -hz + 0.6f, c, s), SlotStool);

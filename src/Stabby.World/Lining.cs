@@ -33,6 +33,7 @@ namespace Stabby.World
                     for (int i = 0; i < t.Portals.Length; i++)
                     {
                         var p = t.Portals[i];
+                        if (p.Kind == PortalStair) continue;
                         ToRoom(a.W.C, a.W.S, p.X - a.W.X, p.Z - a.W.Z, out float x, out float z);
                         x /= t.Unit; z /= t.Unit;
                         float y = (p.Y - a.W.Y) / t.Unit, w = NoiseTextures.FromHalf(p.HalfW) / t.Unit, h = NoiseTextures.FromHalf(p.HalfH) / t.Unit;

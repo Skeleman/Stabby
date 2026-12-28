@@ -606,18 +606,20 @@ namespace Stabby.World
 
         struct Frame
         {
-            public float X, Y, Z, C, S, U;
+            public float X, Y, Z, C, S, U, Size;
             public int Lo, Hi;
 
-            public Frame(float x, float y, float z, float c, float s, float u, int lo, int hi)
+            public Frame(float x, float y, float z, float c, float s, float u, int lo, int hi, float size = 8)
             {
-                X = x; Y = y; Z = z; C = c; S = s; U = u; Lo = lo; Hi = hi;
+                X = x; Y = y; Z = z; C = c; S = s; U = u; Lo = lo; Hi = hi; Size = size;
             }
 
-            public static Frame Root(float u) => new Frame(0, 0, 0, 1, 0, u, 0, Tiers - 1);
+            public static Frame Root(float u, float size = 8) => new Frame(0, 0, 0, 1, 0, u, 0, Tiers - 1, size);
+
+            public float Metres => U * Size;
 
             public Frame Child(float x, float y, float z, float c = 1, float s = 0, int lo = 0, int hi = Tiers - 1, float scale = 1) =>
-                new Frame(X + U * (C * x - S * z), Y + U * y, Z + U * (S * x + C * z), C * c - S * s, S * c + C * s, U * scale, Math.Max(Lo, lo), Math.Min(Hi, hi));
+                new Frame(X + U * (C * x - S * z), Y + U * y, Z + U * (S * x + C * z), C * c - S * s, S * c + C * s, U * scale, Math.Max(Lo, lo), Math.Min(Hi, hi), Size);
         }
 
         static void Cover(StructureLayout l, in Frame f, float hx, float hz, float y)
@@ -689,7 +691,7 @@ namespace Stabby.World
             }
         }
 
-        public const int PortalDoor = 0, PortalWindow = 1;
+        public const int PortalDoor = 0, PortalWindow = 1, PortalStair = 2;
         const float DoorLaneM = 1.2f;
         public const int SlotHearth = 0, SlotBar = 1, SlotMug = 2, SlotShelf = 3, SlotWare = 4, SlotBarrel = 5, SlotTable = 6, SlotBench = 7, SlotCrate = 8, SlotBed = 9, SlotStool = 10;
 
@@ -733,7 +735,7 @@ namespace Stabby.World
             l.Lanes.Add(new StructureLane { X0 = a.X, Z0 = a.Z, X1 = b.X, Z1 = b.Z, Y = a.Y });
         }
 
-        static float BodyRoom(in Frame f) => (Walk.Radius + Walk.Skin) * HouseU / f.U;
+        static float BodyRoom(in Frame f) => (Walk.Radius + Walk.Skin) / f.Metres;
 
         static float DoorHead(float metresPerUnit) => Fy + Walk.Height / metresPerUnit + 0.04f;
 

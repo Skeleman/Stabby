@@ -25,6 +25,7 @@ namespace Stabby.World
         public readonly List<bool> Arched = new List<bool>();
         public readonly List<InteriorSlot> Slots = new List<InteriorSlot>();
         public readonly List<StructureLane> Lanes = new List<StructureLane>();
+        public readonly List<StructureStair> Stairs = new List<StructureStair>();
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
         public float[] Seat, Deck;
         public float Shear;
@@ -105,7 +106,7 @@ namespace Stabby.World
 
         static readonly System.Collections.Concurrent.ConcurrentDictionary<ulong, InteriorTemplate> TemplateCache = new System.Collections.Concurrent.ConcurrentDictionary<ulong, InteriorTemplate>();
 
-        public static readonly int[] InteriorShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.HermitHut, ObjectPart.Hermitage, ObjectPart.RowHouse };
+        public static readonly int[] InteriorShapes = { ObjectPart.Inn, ObjectPart.House, ObjectPart.TownBuilding, ObjectPart.HermitHut, ObjectPart.Hermitage, ObjectPart.RowHouse, ObjectPart.TownLandmark };
 
         public static bool HasTemplate(int shape) => Array.IndexOf(InteriorShapes, shape) >= 0;
 
@@ -132,6 +133,7 @@ namespace Stabby.World
             for (int i = 0; i < t.Portals.Length; i++)
             {
                 ref var p = ref t.Portals[i];
+                if (p.Kind == PortalStair) continue;
                 ToRoom(t.C, t.S, p.X, p.Z, out float px, out float pz);
                 ToRoom(t.C, t.S, Cos16(p.Facing), Sin16(p.Facing), out float fx, out float fz);
                 int best = -1, inner = -1;
@@ -179,6 +181,13 @@ namespace Stabby.World
         {
             ToRoom(t.C, t.S, NoiseTextures.FromHalf(s.X), NoiseTextures.FromHalf(s.Z), out float x, out float z);
             return InRoom(t.Rooms[r], x, NoiseTextures.FromHalf(s.Y), z);
+        }
+
+        public static bool InPlan(InteriorTemplate t, int r, float x, float z)
+        {
+            ToRoom(t.C, t.S, x, z, out float a, out float b);
+            var m = t.Rooms[r];
+            return a > m.X0 && a < m.X1 && b > m.Z0 && b < m.Z1;
         }
 
         public static bool InRoom(in StructureRoom m, float x, float y, float z)
