@@ -31,6 +31,9 @@ namespace Stabby.Game
         public BlobArray<byte> CoverAtlas;
         public int CoverTile, CoverAcross, CoverPer, CoverSide, BeachPer, BeachSide;
         public BlobArray<WaterItem> WaterItems;
+        public BlobArray<float> GroundTable;
+        public BlobArray<byte> GroundAtlas, GroundRest;
+        public int GroundPer, GroundSide;
         public BlobArray<WaterPlume> WaterPlumes;
 
         public float Bare(float gx, float gy)
@@ -47,6 +50,22 @@ namespace Stabby.Game
             if (k < 0.5f) return -k;
             int a = TerrainLook.CoverTexel(k, gx, gy, CoverTile, BeachPer, BeachSide, out float tx, out float ty);
             return TerrainLook.Bilinear(BeachAtlas[a], BeachAtlas[a + 1], BeachAtlas[a + BeachSide], BeachAtlas[a + BeachSide + 1], tx, ty);
+        }
+
+        public int RestIn(int2 lo, int2 hi)
+        {
+            int most = 0;
+            for (int q = lo.y / CoverTile; q <= hi.y / CoverTile; q++)
+                for (int p = lo.x / CoverTile; p <= hi.x / CoverTile; p++)
+                {
+                    float k = GroundTable[q * CoverAcross + p];
+                    if (k < 0.5f) { most = math.max(most, GroundRest[(int)-k]); continue; }
+                    int slot = (int)k - 1, at = (slot / GroundPer * GroundSide + slot % GroundPer) * (CoverTile + 1);
+                    int2 tile = new int2(p, q) * CoverTile, from = math.max(lo - tile, 0), to = math.min(hi - tile, CoverTile - 1);
+                    for (int y = from.y; y <= to.y; y++)
+                        for (int x = from.x; x <= to.x; x++) most = math.max(most, GroundRest[GroundAtlas[at + y * GroundSide + x]]);
+                }
+            return most;
         }
 
         public float3 ColorAt(float gx, float gy)
@@ -169,13 +188,22 @@ namespace Stabby.Game
 
     struct TerrainNode
     {
-        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Wet, Paved;
+        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Wet;
         public float MorphEnd;
-        public Entity Entity, Caster, Lake, River, Mist;
+        public Entity Entity, Caster, Second, Third, Lake, River, Mist;
+        public int Parts;
         public BatchMeshID Mesh;
         public AABB Box;
 
-        public const int Waters = 3;
+        public const int Waters = 3, MaxParts = 3;
+        public int PartCount => math.countbits(Parts);
+        public Entity Part(int slot) => slot == 0 ? Entity : slot == 1 ? Second : Third;
+        public int Kind(int slot)
+        {
+            int bits = Parts;
+            for (; slot > 0; slot--) bits &= bits - 1;
+            return math.tzcnt(bits);
+        }
         public Entity Water(int k) => k == 0 ? Lake : k == 1 ? River : Mist;
         public bool HasWater => Lake != Entity.Null || River != Entity.Null || Mist != Entity.Null;
     }
@@ -647,6 +675,36 @@ namespace Stabby.Game
     }
 
     [BurstCompile]
+    struct TerrainPartJob : IJob
+    {
+        public const int NoRock = 1 << 30;
+        [ReadOnly] public NativeList<TerrainVertex> Verts;
+        public NativeList<int> Tris;
+        public NativeArray<float3> Bounds;
+
+        public void Execute()
+        {
+            var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
+            int size = UnsafeUtility.SizeOf<TerrainPacked>(), n = 0;
+            var open = new NativeList<int>(Tris.Length, Allocator.Temp);
+            var clear = new NativeList<int>(Tris.Length, Allocator.Temp);
+            for (int t = 0; t < Tris.Length; t += 3)
+            {
+                bool rock = (Tris[t] & NoRock) == 0, road = false;
+                Tris[t] &= ~NoRock;
+                for (int k = 0; k < 3 && !road; k++) road = raw.ReinterpretLoad<TerrainPacked>(Tris[t + k] * size).Cover.y < -1;
+                for (int k = 0; k < 3; k++)
+                    if (!rock) clear.Add(Tris[t + k]);
+                    else if (road) Tris[n++] = Tris[t + k];
+                    else open.Add(Tris[t + k]);
+            }
+            Bounds[2] = new float3(n, open.Length, clear.Length);
+            for (int t = 0; t < open.Length; t++) Tris[n++] = open[t];
+            for (int t = 0; t < clear.Length; t++) Tris[n++] = clear[t];
+        }
+    }
+
+    [BurstCompile]
     struct TerrainAppendJob : IJob
     {
         public bool First;
@@ -665,7 +723,6 @@ namespace Stabby.Game
                 Tris.Clear();
                 Bounds[0] = float.MaxValue;
                 Bounds[1] = float.MinValue;
-                Bounds[2] = 0;
             }
             int c = Verts.Length, n = From.Length, size = UnsafeUtility.SizeOf<TerrainPacked>();
             Verts.ResizeUninitialized(c + n);
@@ -674,7 +731,6 @@ namespace Stabby.Game
             for (int t = 0; t < FromTris.Length; t++) Tris.Add(FromTris[t] + c);
             Bounds[0] = math.min(Bounds[0], FromBounds[0]);
             Bounds[1] = math.max(Bounds[1], FromBounds[1]);
-            Bounds[2] = math.max(Bounds[2], FromBounds[2]);
         }
     }
 
@@ -1069,6 +1125,24 @@ namespace Stabby.Game
             return true;
         }
 
+        public const int Uncovered = 255, SnowCover = 254;
+        const int TellLevel = 3;
+        const float NoShare = 0.04f, NoCrag = 0.88f, HoldMargin = 0.07f;
+
+        static float2 Slope(NativeArray<float> h, int w, float tm, float2 at)
+        {
+            int2 c = math.clamp((int2)math.floor(at), 1, w - 3);
+            float2 f = math.saturate(at - c);
+            float2 S(int i, int k) => new float2(h[k * w + i + 1] - h[k * w + i - 1], h[(k + 1) * w + i] - h[(k - 1) * w + i]) / (2 * tm);
+            return math.lerp(math.lerp(S(c.x, c.y), S(c.x + 1, c.y), f.x), math.lerp(S(c.x, c.y + 1), S(c.x + 1, c.y + 1), f.x), f.y);
+        }
+
+        static float Lie(NativeArray<float> h, int w, float tm, float2 at)
+        {
+            float Bend(float d) => (Slope(h, w, tm, at + new float2(d, 0)).x - Slope(h, w, tm, at - new float2(d, 0)).x + Slope(h, w, tm, at + new float2(0, d)).y - Slope(h, w, tm, at - new float2(0, d)).y) / (2 * d * tm);
+            return math.clamp(6 * Bend(1.5f) + 14 * Bend(7.5f), -0.4f, 0.4f);
+        }
+
         static int2 Edge(int a, int b) => new int2(math.min(a, b), math.max(a, b));
 
         public void Execute()
@@ -1251,7 +1325,14 @@ namespace Stabby.Game
             }
 
             float3 lo = float.MaxValue, hi = float.MinValue;
-            float paved = 0;
+            bool tell = Chunk.Level <= TellLevel;
+            int rest = tell ? look.RestIn(math.max((int2)((new float2(x0m, z0m) - SurfaceDetail.GroundWarpM) / cm), 0), math.min((int2)((new float2(x1m, z1m) + SurfaceDetail.GroundWarpM) / cm) + 1, n - 1)) : 0;
+            float hold = rest > 200 ? 2 : rest * 0.005f + HoldMargin, tc = ViewBake.FieldCells(g.N), tm = tc * cm;
+            int res = ViewBake.FieldRes(g.N), fx = (int)math.floor(x0m / tm) - 9, fz = (int)math.floor(z0m / tm) - 9, fw = tell ? (int)math.ceil((x1m - x0m) / tm) + 20 : 0;
+            var field = new NativeArray<float>(fw * fw, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            for (int k = 0; k < fw; k++)
+                for (int i = 0; i < fw; i++) field[k * fw + i] = ViewBake.FieldHeight(Chunk.Ground.Cells, math.clamp(fx + i, 0, res - 1), math.clamp(fz + k, 0, res - 1), tc, true);
+            var flat = new NativeArray<float>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int v = 0; v < Verts.Length; v++)
             {
                 var p = Verts[v];
@@ -1272,7 +1353,6 @@ namespace Stabby.Game
                     code = TilledCode;
                 }
                 p.Lane = new half2(lane);
-                paved = math.max(paved, road);
                 p.Strata = new float4(off + stone * (boulderBase - p.Pos.y), mix, cover, road > 0.01f ? -1 - 2 * code - road : Sinter(edits, crusts, p.Pos, cover));
                 float peat = Peat(edits, p.Pos), ice = peat > 0 ? 0 : Ice(edits, light, p.Pos, cover, false), glass = peat > 0 || ice > 0.01f ? 0 : Ice(edits, light, p.Pos, cover, true), coat = math.max(ice, glass);
                 float green = peat > 0 || coat > 0.01f ? 0 : Fertile(fertile, p.Pos);
@@ -1305,10 +1385,26 @@ namespace Stabby.Game
                         made.Dark = p.Dark.y;
                     }
                 }
+                flat[v] = 2;
+                if (tell)
+                {
+                    float2 at = p.Pos.xz / tm - new float2(fx, fz);
+                    float share = 1.6f * math.max(math.max(mix, p.StitchNormal.w), earth ? 0 : look.Bare(gx, gy) * math.saturate(p.Pos.y / 6)) - Lie(field, fw, tm, at), lean = stitch ? math.min(p.Normal.y, p.StitchNormal.y) : p.Normal.y, up = earth ? lean : math.min(lean, math.rsqrt(1 + math.lengthsq(Slope(field, fw, tm, at))));
+                    flat[v] = boulder || rest == SnowCover ? 2 : share > NoShare ? hold : earth ? -1 : NoCrag;
+                    if (up < flat[v]) flat[v] = 2;
+                }
                 lo = math.min(lo, p.Pos);
                 hi = math.max(hi, p.Pos);
                 if (v >= kept && p.Stitch.w >= TerrainTree.SeamBit) p.Pos = Verts[v - (v - kept) % 4].Pos;
                 Verts[v] = p;
+            }
+
+            for (int t = 0; t < Tris.Length; t += 3)
+            {
+                int a = Tris[t], b = Tris[t + 1], c = Tris[t + 2];
+                float need = math.max(flat[a], math.max(flat[b], flat[c]));
+                float3 f = math.cross(Verts[b].Pos - Verts[a].Pos, Verts[c].Pos - Verts[a].Pos);
+                if (need < 2 && math.abs(f.y) >= need * math.length(f)) Tris[t] = a | TerrainPartJob.NoRock;
             }
 
             int first = Verts.Length;
@@ -1335,14 +1431,14 @@ namespace Stabby.Game
                             int u = used[v];
                             if (u >= 0 && rimEdges.Contains(Edge(a, u)) && rimEdges.Contains(Edge(u, b)) && (via == b || Verts[u].Pos.y < Verts[via].Pos.y)) via = u;
                         }
-                    if (via != b) { Tris.Add(via); Tris.Add(b); Tris.Add(b2); }
                 }
-                Tris.Add(a); Tris.Add(via); Tris.Add(a2);
-                Tris.Add(via); Tris.Add(b2); Tris.Add(a2);
+                int mark = math.max(flat[a], math.max(flat[b], flat[via])) < 2 ? TerrainPartJob.NoRock : 0;
+                if (via != b) { Tris.Add(via | mark); Tris.Add(b); Tris.Add(b2); }
+                Tris.Add(a | mark); Tris.Add(via); Tris.Add(a2);
+                Tris.Add(via | mark); Tris.Add(b2); Tris.Add(a2);
             }
             Bounds[0] = lo;
             Bounds[1] = hi;
-            Bounds[2] = paved;
             var raw = Verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
             int size = UnsafeUtility.SizeOf<TerrainPacked>();
             for (int v = 0; v < Verts.Length; v++) raw.ReinterpretStore(v * size, TerrainPacked.Of(Verts[v], stitch));
@@ -1635,7 +1731,7 @@ namespace Stabby.Game
                 {
                     if (Evicts.Length >= EvictBudget && (nd.Drawn != 0 || nd.Cast != 0 || nd.Wet != 0))
                     {
-                        if (nd.Drawn != 0) Show(nd.Entity, 0);
+                        for (int k = 0; k < nd.PartCount && nd.Drawn != 0; k++) Show(nd.Part(k), 0);
                         if (nd.Cast != 0) Show(nd.Caster, 0);
                         Stats[Hidden] += nd.Drawn + nd.Cast;
                         nd.Drawn = 0;
@@ -1651,7 +1747,7 @@ namespace Stabby.Game
                 if (show != (nd.Drawn != 0))
                 {
                     nd.Drawn = show ? 1 : 0;
-                    Show(nd.Entity, nd.Drawn);
+                    for (int k = 0; k < nd.PartCount; k++) Show(nd.Part(k), nd.Drawn);
                 }
                 Wet(ref nd, want && nd.HasWater);
                 MinMaxAABB nb = Tree.Box(key);
@@ -1681,7 +1777,7 @@ namespace Stabby.Game
                     if (mask != nd.Stitch || end != nd.MorphEnd)
                     {
                         var stitch = new float4(mask, MorphStart * end, end, TerrainTree.Step(l));
-                        Writes.Add(new TerrainWrite { Entity = nd.Entity, Kind = 1, Value = stitch });
+                        for (int k = 0; k < nd.PartCount; k++) Writes.Add(new TerrainWrite { Entity = nd.Part(k), Kind = 1, Value = stitch });
                         Writes.Add(new TerrainWrite { Entity = nd.Caster, Kind = 1, Value = stitch });
                         nd.Stitch = mask;
                         nd.MorphEnd = end;
@@ -1915,8 +2011,8 @@ namespace Stabby.Game
         readonly int[] shownLevels = new int[TerrainTree.Levels + 1], castLevels = new int[TerrainTree.Levels + 1];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
-        BatchMaterialID material, farMaterial, bareMaterial, farBareMaterial, waterMaterial, seaMaterial, mistMaterial;
-        Material farMat, bareMat, farBareMat;
+        BatchMaterialID material, farMaterial, bareMaterial, rocklessMaterial, farRocklessMaterial, farBareMaterial, waterMaterial, seaMaterial, mistMaterial;
+        Material farMat, bareMat, farBareMat, rocklessMat, farRocklessMat;
         int farLevel = TerrainTree.Levels, farWant = TerrainTree.Levels;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
@@ -2040,6 +2136,8 @@ namespace Stabby.Game
         {
             if (farMat != null) UnityEngine.Object.Destroy(farMat);
             if (bareMat != null) UnityEngine.Object.Destroy(bareMat);
+            if (rocklessMat != null) UnityEngine.Object.Destroy(rocklessMat);
+            if (farRocklessMat != null) UnityEngine.Object.Destroy(farRocklessMat);
             if (farBareMat != null) UnityEngine.Object.Destroy(farBareMat);
         }
 
@@ -2065,12 +2163,11 @@ namespace Stabby.Game
             {
                 var nd = kv.Value;
                 if (nd.Built == 0 || nd.Entity == Entity.Null) continue;
-                var info = new MaterialMeshInfo(Tier(kv.Key, nd.Paved), nd.Mesh);
-                Queue(new TerrainWrite { Entity = nd.Entity, Kind = 2, Mesh = info, Box = nd.Box });
+                Dress(kv.Key, nd);
             }
         }
 
-        BatchMaterialID Tier(int key, int paved) => tree.Level(key) >= farLevel ? paved != 0 ? farMaterial : farBareMaterial : paved != 0 ? material : bareMaterial;
+        BatchMaterialID Tier(int key, int part) => tree.Level(key) >= farLevel ? part == 1 ? farBareMaterial : part == 2 ? farRocklessMaterial : farMaterial : part == 1 ? bareMaterial : part == 2 ? rocklessMaterial : material;
 
         int buildBudget = 1, buildThreads = 1;
         bool startupDone;
@@ -2090,7 +2187,7 @@ namespace Stabby.Game
             graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
             var scene = UnityEngine.Object.FindFirstObjectByType<GameScene>();
             material = graphics.RegisterMaterial(scene != null ? scene.TerrainMaterial : null);
-            farMaterial = bareMaterial = farBareMaterial = material;
+            farMaterial = bareMaterial = farBareMaterial = rocklessMaterial = farRocklessMaterial = material;
             if (scene != null && scene.TerrainMaterial != null)
             {
                 DropMaterials();
@@ -2103,6 +2200,12 @@ namespace Stabby.Game
                 farBareMat = new Material(farMat) { name = "TerrainFarBare" };
                 farBareMat.EnableKeyword("STABBY_TERRAIN_BARE");
                 farBareMaterial = graphics.RegisterMaterial(farBareMat);
+                rocklessMat = new Material(scene.TerrainMaterial) { name = "TerrainRockless" };
+                rocklessMat.EnableKeyword("STABBY_TERRAIN_ROCKLESS");
+                rocklessMaterial = graphics.RegisterMaterial(rocklessMat);
+                farRocklessMat = new Material(farMat) { name = "TerrainFarRockless" };
+                farRocklessMat.EnableKeyword("STABBY_TERRAIN_ROCKLESS");
+                farRocklessMaterial = graphics.RegisterMaterial(farRocklessMat);
             }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
             seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
@@ -2184,6 +2287,22 @@ namespace Stabby.Game
             root.CoverAcross = cover.Across;
             root.CoverPer = cover.Per;
             root.CoverSide = cover.Side;
+            var kinds = lib.GroundTable();
+            var rests = p.Look.Allocate(ref root.GroundRest, 256);
+            for (int k = 0; k < 256; k++)
+            {
+                int kind = SurfaceDetail.GroundKind((byte)k);
+                var gr = kind < kinds.Count ? kinds[kind].Ground : null;
+                rests[k] = (byte)(gr == null || gr.BiomeTone || gr.Coverage < 1 && gr.Under == null ? TerrainMeshJob.Uncovered : gr.Coat == SurfaceDetail.Snow ? TerrainMeshJob.SnowCover : math.min((int)math.ceil(gr.Repose * 200), 200));
+            }
+            var ground = p.Strata.Ground;
+            var tiles = ground.Levels[0];
+            var gt = p.Look.Allocate(ref root.GroundTable, tiles.Table.Length);
+            for (int i = 0; i < gt.Length; i++) gt[i] = tiles.Table[i];
+            var ga = p.Look.Allocate(ref root.GroundAtlas, tiles.Side * tiles.Side);
+            for (int i = 0; i < ga.Length; i++) ga[i] = ground.Atlas[i / tiles.Side * ground.Width + i % tiles.Side];
+            root.GroundPer = tiles.Per;
+            root.GroundSide = tiles.Side;
             WaterItems(ref p.Look, ref root, world, detail, sources, p.Offset, p.Dim);
             t.Mark("blob");
             return p;
@@ -2255,10 +2374,10 @@ namespace Stabby.Game
                 for (int ix = 0; ix < d; ix++) roots.Add(tree.Key(TerrainTree.Root, ix, iz));
             FineNodes();
             builtSmooth = SmoothOnly;
-            while (spare.Length < 2 * SpareFill)
+            while (spare.Length < (1 + TerrainNode.MaxParts) * SpareFill)
             {
                 do Spare();
-                while (spare.Length < 2 * SpareFill && frame.Elapsed.TotalMilliseconds < ApplyMs);
+                while (spare.Length < (1 + TerrainNode.MaxParts) * SpareFill && frame.Elapsed.TotalMilliseconds < ApplyMs);
                 yield return $"pool {spare.Length}";
             }
             readyTimes.Mark("pool");
@@ -2370,6 +2489,7 @@ namespace Stabby.Game
                 b.Handle = h;
             }
             else b.Handle = TerrainBuild.Schedule(chunk, look, SlabRows, buildThreads, b.Build, b.Verts, b.Tris, b.Bounds);
+            b.Handle = new TerrainPartJob { Verts = b.Verts, Tris = b.Tris, Bounds = b.Bounds }.Schedule(b.Handle);
             b.Water = ScheduleWater(key, ref b.Handle);
             pending.Add(b);
             nd.Pending = 1;
@@ -2492,10 +2612,17 @@ namespace Stabby.Game
             gb.Indices.SetData(p.Tris.AsArray(), 0, 0, ni);
             Refilled(p.Key, mesh, ni);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, ni) { bounds = b, vertexCount = nv }, Quiet);
+            nd.Parts = 0;
+            for (int k = 0, at = 0; k < TerrainNode.MaxParts; k++)
+            {
+                int count = (int)p.Bounds[2][k];
+                mesh.SetSubMesh(k + 1, new SubMeshDescriptor(at, count) { bounds = b, vertexCount = nv }, Quiet);
+                nd.Parts |= count > 0 ? 1 << k : 0;
+                at += count;
+            }
             mesh.bounds = b;
             nd.Vertices = nv;
             nd.Tier = tier;
-            nd.Paved = p.Bounds[2].x > 0.01f ? 1 : 0;
             if (p.Verts.Length > 30000) UnityEngine.Debug.LogWarning($"terrain big node L{l} {c} {p.Verts.Length} verts {p.Tris.Length / 3} tris y {lo.y}..{hi.y}");
             meshes[p.Key] = mesh;
             if (tier < 0) nd.Mesh = graphics.RegisterMesh(mesh);
@@ -2511,7 +2638,8 @@ namespace Stabby.Game
             box.Min = math.min(box.Min, lo);
             box.Max = math.max(box.Max, hi);
             nd.Box = box;
-            nd.Entity = Take(nd.Mesh, box, Tier(p.Key, nd.Paved), out nd.Caster);
+            Take(ref nd, box);
+            Dress(p.Key, nd);
             nd.Drawn = 0;
             nd.Stitch = -1;
             nodes[p.Key] = nd;
@@ -2525,7 +2653,7 @@ namespace Stabby.Game
             mesh.indexBufferTarget |= GraphicsBuffer.Target.Raw;
             mesh.SetVertexBufferParams(vertices, Layout);
             mesh.SetIndexBufferParams(indices, IndexFormat.UInt32);
-            mesh.subMeshCount = 1;
+            mesh.SetSubMeshes(new SubMeshDescriptor[1 + TerrainNode.MaxParts], Quiet);
             mesh.UploadMeshData(true);
             return mesh;
         }
@@ -2596,17 +2724,22 @@ namespace Stabby.Game
             return e;
         }
 
-        Entity Take(BatchMeshID mesh, AABB box, BatchMaterialID mat, out Entity caster)
+        void Take(ref TerrainNode nd, AABB box)
         {
             if (spare.Length == 0) Spare();
             int n = spare.Length;
-            var e = spare[n - 2];
-            caster = spare[n - 1];
-            spare.ResizeUninitialized(n - 2);
-            var info = new MaterialMeshInfo(material, mesh);
-            Queue(new TerrainWrite { Entity = e, Kind = 2, Mesh = new MaterialMeshInfo(mat, mesh), Box = box });
-            Queue(new TerrainWrite { Entity = caster, Kind = 2, Mesh = info, Box = box });
-            return e;
+            nd.Third = spare[n - 4];
+            nd.Second = spare[n - 3];
+            nd.Entity = spare[n - 2];
+            nd.Caster = spare[n - 1];
+            spare.ResizeUninitialized(n - 4);
+            Queue(new TerrainWrite { Entity = nd.Caster, Kind = 2, Mesh = new MaterialMeshInfo(material, nd.Mesh), Box = box });
+        }
+
+        void Dress(int key, in TerrainNode nd)
+        {
+            for (int k = 0; k < nd.PartCount; k++)
+                Queue(new TerrainWrite { Entity = nd.Part(k), Kind = 2, Mesh = new MaterialMeshInfo(Tier(key, nd.Kind(k)), nd.Mesh, (ushort)(nd.Kind(k) + 1)), Box = nd.Box });
         }
 
         void Spare()
@@ -2617,11 +2750,11 @@ namespace Stabby.Game
                 prototype = Prototype(ShadowCastingMode.Off);
                 casterPrototype = Prototype(ShadowCastingMode.ShadowsOnly);
             }
-            using var made = em.Instantiate(prototype, SpareBatch, Allocator.Temp);
+            using var made = em.Instantiate(prototype, TerrainNode.MaxParts * SpareBatch, Allocator.Temp);
             using var casters = em.Instantiate(casterPrototype, SpareBatch, Allocator.Temp);
             for (int i = 0; i < SpareBatch; i++)
             {
-                spare.Add(made[i]);
+                for (int k = 0; k < TerrainNode.MaxParts; k++) spare.Add(made[TerrainNode.MaxParts * i + k]);
                 spare.Add(casters[i]);
             }
         }
@@ -2870,7 +3003,7 @@ namespace Stabby.Game
                 }
                 var nd = nodes[key];
                 if (nd.Drawn == 0 && nd.Cast == 0 && nd.Wet == 0) continue;
-                if (nd.Drawn != 0) Show(nd.Entity, false);
+                for (int k = 0; k < nd.PartCount && nd.Drawn != 0; k++) Show(nd.Part(k), false);
                 if (nd.Cast != 0) Show(nd.Caster, false);
                 for (int k = 0; k < TerrainNode.Waters && nd.Wet != 0; k++)
                     if (nd.Water(k) != Entity.Null) Show(nd.Water(k), false);
@@ -3003,8 +3136,10 @@ namespace Stabby.Game
             var nd = nodes[key];
             if (nd.Entity != Entity.Null)
             {
-                Show(nd.Entity, false);
+                for (int k = 0; k < nd.PartCount; k++) Show(nd.Part(k), false);
                 if (nd.Cast != 0) Show(nd.Caster, false);
+                spare.Add(nd.Third);
+                spare.Add(nd.Second);
                 spare.Add(nd.Entity);
                 spare.Add(nd.Caster);
             }
