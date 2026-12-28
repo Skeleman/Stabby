@@ -773,6 +773,11 @@ half4 frag(Varyings i) : SV_Target
     float g11 = dot(qa, qa), g12 = dot(qa, qb), g22 = dot(qb, qb);
     float gy = (dyf.x * dyf.x * g22 - 2 * dyf.x * dyf.y * g12 + dyf.y * dyf.y * g11) / max(g11 * g22 - g12 * g12, 1e-20);
     float4 th = float4(yf, gy < 1e-6 ? 0.05 : clamp(rsqrt(gy), 0.01, 3), max(length(float2(ddx(suq), ddy(suq))), 1e-5), i.seed.x);
+#ifdef STABBY_DEPTH_CLIPS
+    int cutter = (int)floor(i.tone.x * 0.5);
+    bool cuts = base.a < 0.5 && (cutter == 4 || cutter == 7 || cutter == 9 || cutter == 10 || cutter == 13);
+    [branch] if (!cuts) return 0;
+#endif
     [branch] if (base.a > 0.475 && base.a < 0.5)
     {
         float3 q = wp - i.origin;
