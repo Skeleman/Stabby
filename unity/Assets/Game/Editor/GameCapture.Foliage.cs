@@ -81,15 +81,8 @@ namespace Stabby.Game.Editor
             Shader.SetGlobalFloat("_StabbyFoliageWindOff", 1f);
             foreach (bool blend in new[] { false, true })
             {
-                foreach (var w in Unity.Entities.World.All)
-                {
-                    if (w.Name != GameSettings.ViewClient) continue;
-                    w.EntityManager.CompleteAllTrackedJobs();
-                    var query = w.EntityManager.CreateEntityQuery(typeof(ObjectLodTables));
-                    var tables = query.GetSingleton<ObjectLodTables>().Defs;
-                    foreach (int d in defs) { var def = tables[d]; def.Thin = blend ? new Unity.Mathematics.float2(kind.ThinPixels[0], kind.ThinPixels[1]) : 0; tables[d] = def; }
-                    query.Dispose();
-                }
+                Shot(cam, null, "drain");
+                SetThin(defs, blend ? new Unity.Mathematics.float2(kind.ThinPixels[0], kind.ThinPixels[1]) : 0);
                 for (int tier = 0; tier < 2; tier++)
                 {
                     float at = kind.LodPixels[tier], from = kind.ThinPixels[tier];
@@ -109,6 +102,18 @@ namespace Stabby.Game.Editor
             }
             Shader.SetGlobalFloat("_StabbyFoliageWindOff", 0f);
             GameStatus.Lines["~foliage switch"] = $"foliage switch: flower {root.x:F1},{root.y:F1},{root.z:F1} size {size:F2} m, {kind.LodPixels[0]} px at {size * ppm / kind.LodPixels[0]:F1} m, {kind.LodPixels[1]} px at {size * ppm / kind.LodPixels[1]:F1} m; {FoliageAround(target, 3f)}";
+        }
+
+        static unsafe void SetThin(int[] defs, Unity.Mathematics.float2 thin)
+        {
+            foreach (var w in Unity.Entities.World.All)
+            {
+                if (w.Name != GameSettings.ViewClient) continue;
+                w.EntityManager.CompleteAllTrackedJobs();
+                using var query = w.EntityManager.CreateEntityQuery(typeof(ObjectLodTables));
+                var at = (ObjectDefLod*)Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(query.GetSingleton<ObjectLodTables>().Defs);
+                foreach (int d in defs) at[d].Thin = thin;
+            }
         }
 
         static bool FoliageClear(Vector3 eye, Vector3 target)
