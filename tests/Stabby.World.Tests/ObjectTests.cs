@@ -699,6 +699,23 @@ public class ObjectTests
                 Assert.Equal(next.Count, kept);
                 Assert.True(dropped > kept);
             }
+        foreach (var (shape, rows) in new[] { (ObjectPart.Reed, new[] { 3, 2, 1 }), (ObjectPart.Fern, new[] { 8, 4, 2 }), (ObjectPart.Wildflowers, new[] { 3, 2, 1 }) })
+            for (int lod = 0; lod < 2; lod++)
+            {
+                var key = ObjectMeshes.Key("tree", 0, 5);
+                var m = ObjectMeshes.Build(shape, key, lod);
+                var n = ObjectMeshes.Build(shape, key, lod + 1);
+                int per = 2 * rows[lod] + 2, nper = 2 * rows[lod + 1] + 2, cards = m.VertexCount / per, next = n.VertexCount / nper;
+                for (int k = 0; k < cards; k++)
+                    for (int e = 0; e < 4; e++)
+                    {
+                        int v = k * per + (e < 2 ? e : per - 4 + e), w = k * nper + (e < 2 ? e : nper - 4 + e);
+                        float s = m.Pivots[4 * v + 3];
+                        if (k >= next) { Assert.InRange(s, 0f, 0.99f); continue; }
+                        for (int c = 0; c < 3; c++) Assert.Equal(n.Positions[3 * w + c], m.Pivots[4 * v + c] + s * (m.Positions[3 * v + c] - m.Pivots[4 * v + c]), 3);
+                    }
+            }
+        Assert.All(Objects.Kinds.Where(k => k.Wind), k => Assert.Equal(k.LodPixels.Length, k.ThinPixels.Length));
     }
 
     [Fact]

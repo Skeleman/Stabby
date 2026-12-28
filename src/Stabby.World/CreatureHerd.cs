@@ -133,7 +133,10 @@ namespace Stabby.World
             Mode = Steer(want, x, z, look, ref ground) ? HerdMode.Flee : HerdMode.Alert;
         }
 
-        bool Steer<T>(float want, float x, float z, float look, ref T ground) where T : struct, IHerdGround
+        bool Steer<T>(float want, float x, float z, float look, ref T ground) where T : struct, IHerdGround =>
+            Search(want, x, z, look, 1, ref ground, out Heading) > 0;
+
+        public static int Search<T>(float want, float x, float z, float look, int from, ref T ground, out float heading) where T : struct, IHerdGround
         {
             int best = -1;
             float pick = want;
@@ -141,17 +144,20 @@ namespace Stabby.World
                 for (int side = k == 0 ? 1 : -1; side <= 1 && best < Probes; side += 2)
                 {
                     float h = want + side * k * (float)Math.PI / Turns;
-                    int clear = ClearRun(h, x, z, look, ref ground);
+                    int clear = ClearRun(h, x, z, look, from, ref ground);
                     if (clear > best) { best = clear; pick = h; }
                 }
-            Heading = pick;
-            return best > 0;
+            heading = pick;
+            return best;
         }
 
-        public static int ClearRun<T>(float heading, float x, float z, float look, ref T ground) where T : struct, IHerdGround
+        public static int ClearRun<T>(float heading, float x, float z, float look, ref T ground) where T : struct, IHerdGround =>
+            ClearRun(heading, x, z, look, 1, ref ground);
+
+        static int ClearRun<T>(float heading, float x, float z, float look, int from, ref T ground) where T : struct, IHerdGround
         {
             float dx = (float)Math.Sin(heading) * look / Probes, dz = (float)Math.Cos(heading) * look / Probes;
-            for (int p = 1; p <= Probes; p++)
+            for (int p = from; p <= Probes; p++)
                 if (ground.Crosses(x + dx * (p - 1), z + dz * (p - 1), x + dx * p, z + dz * p)) return p - 1;
             return Probes;
         }
@@ -163,6 +169,49 @@ namespace Stabby.World
             float d = target - heading;
             d -= (float)Math.Floor((d + Math.PI) / (2 * Math.PI)) * 2f * (float)Math.PI;
             return heading + Math.Max(-maxStep, Math.Min(maxStep, d));
+        }
+    }
+
+    public struct DryEnd<T> : IHerdGround where T : struct, IHerdGround
+    {
+        public T Ground;
+
+        public bool Blocked(float x, float z) => Ground.Blocked(x, z);
+        public bool Crosses(float x0, float z0, float x1, float z1) => Ground.Blocked(x1, z1);
+    }
+
+    public struct Detour
+    {
+        public const float Hold = 2f, Retry = 1f, Look = HerdMind.Probes * Footing.FeelM, Aligned = 1e-3f;
+
+        public float Heading, Left;
+        public bool Open;
+
+        public bool Walk<T>(ref float heading, float aim, float turn, float feel, float x, float z, ref T ground, float dt) where T : struct, IHerdGround
+        {
+            Left = Math.Max(0, Left - dt);
+            Open &= Left > 0;
+            heading = HerdMind.Toward(heading, Open ? Heading : aim, turn * dt);
+            bool wet = ground.Blocked(x, z), set = Open && Math.Abs(HerdMind.Toward(0, Heading - heading, 4)) < Aligned;
+            if (wet ? set : !ground.Crosses(x, z, x + (float)Math.Sin(heading) * feel, z + (float)Math.Cos(heading) * feel)) return true;
+            if (Open ? !set : Left > 0) return false;
+            Open = wet ? Ashore(heading, x, z, ref ground) : Around(heading, aim, x, z, ref ground);
+            Left = Open ? Hold + Math.Abs(Heading - heading) / turn : Retry;
+            return false;
+        }
+
+        bool Around<T>(float heading, float aim, float x, float z, ref T ground) where T : struct, IHerdGround
+        {
+            Heading = HerdMind.Toward(heading, aim, 4);
+            return HerdMind.ClearRun(Heading, x, z, Look, ref ground) == HerdMind.Probes || HerdMind.Search(heading, x, z, Look, 1, ref ground, out Heading) > 0;
+        }
+
+        bool Ashore<T>(float heading, float x, float z, ref T ground) where T : struct, IHerdGround
+        {
+            var dry = new DryEnd<T> { Ground = ground };
+            for (float look = Footing.FeelM; look <= Drives.Shore; look *= 2)
+                if (HerdMind.Search(heading, x, z, look, HerdMind.Probes, ref dry, out Heading) == HerdMind.Probes) return true;
+            return false;
         }
     }
 

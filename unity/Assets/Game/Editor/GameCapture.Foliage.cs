@@ -13,6 +13,7 @@ namespace Stabby.Game.Editor
             GameStatus.HoldCamera = true;
             cam.fieldOfView = 60f;
             for (var w = ShowHour(SlotHour, SlotMoon); w.MoveNext();) yield return null;
+            if (variantOnly == "switch") { for (var w = FoliageSwitch(cam, dir); w.MoveNext();) yield return null; yield break; }
             string tag = string.IsNullOrEmpty(variantOnly) ? "after" : variantOnly;
             string[] names = { "forest-near", "meadow-near", "forest-mid", "meadow-mid" };
             string viewsPath = Path.Combine(dir, "foliage-views.txt");
@@ -61,6 +62,53 @@ namespace Stabby.Game.Editor
                 GameStatus.Lines["~foliage " + names[v]] = $"foliage {names[v]}: eye {eye.x:F0},{eye.y:F0},{eye.z:F0}; 4k render {gpu[1]:F2} ms (min {gpu[0]:F2}); {FoliageAround(target, 15f)}";
             }
             if (saved == null) File.WriteAllLines(viewsPath, lines);
+        }
+
+        static System.Collections.IEnumerator FoliageSwitch(Camera cam, string dir)
+        {
+            string[] ids = { "wildflowers-yellow", "wildflowers-white", "wildflowers-violet" };
+            if (!(AimBiome(cam, "steppe") || AimBiome(cam, "shrubland")) || !FoliageSubject(cam.transform.position, ids, 3f, false, out var target)) throw new System.InvalidOperationException("foliage switch: no flowers");
+            var field = FoliageField(out float span);
+            var root = target - new Vector3(0, 0.3f, 0);
+            float size = 0f;
+            foreach (var o in field.ChunkWithFine((int)(root.x / span), (int)(root.z / span)))
+                if (new Vector3(o.X - root.x, o.Y - root.y, o.Z - root.z).sqrMagnitude < 1e-4f && ids.Contains(field.Library.Objects[o.Def].Id)) size = field.Library.Objects[o.Def].Parts[0].Longest * o.Size;
+            var kind = field.Library.Kinds.Find(k => k.Id == "undergrowth");
+            var defs = Enumerable.Range(0, field.Library.Objects.Count).Where(i => field.Library.Objects[i].Kind == kind.Id).ToArray();
+            float ppm = Detail.PixelsPerMetreAt(cam.fieldOfView);
+            var toEye = new Vector3(-0.77f, 0.35f, -0.64f).normalized;
+            Vector3 Eye(float px) => root + toEye * (size * ppm / px);
+            Shader.SetGlobalFloat("_StabbyFoliageWindOff", 1f);
+            foreach (bool blend in new[] { false, true })
+            {
+                foreach (var w in Unity.Entities.World.All)
+                {
+                    if (w.Name != GameSettings.ViewClient) continue;
+                    w.EntityManager.CompleteAllTrackedJobs();
+                    var query = w.EntityManager.CreateEntityQuery(typeof(ObjectLodTables));
+                    var tables = query.GetSingleton<ObjectLodTables>().Defs;
+                    foreach (int d in defs) { var def = tables[d]; def.Thin = blend ? new Unity.Mathematics.float2(kind.ThinPixels[0], kind.ThinPixels[1]) : 0; tables[d] = def; }
+                    query.Dispose();
+                }
+                for (int tier = 0; tier < 2; tier++)
+                {
+                    float at = kind.LodPixels[tier], from = kind.ThinPixels[tier];
+                    var steps = new (string Name, float Start, float Px)[] { ("1-before", from * 1.6f, from * 1.05f), ("2-during", from * 1.6f, (from + at) * 0.5f), ("3-last", from * 1.6f, at * 0.92f), ("4-first", at * 0.5f, at * 0.92f) };
+                    foreach (var step in steps)
+                    {
+                        foreach (float px in new[] { 6f, step.Start, step.Px })
+                        {
+                            var eye = Eye(px);
+                            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(target - eye));
+                            for (var w = Settle(px == step.Px ? 120 : 40); w.MoveNext();) yield return null;
+                        }
+                        Shot(cam, null, "warmup");
+                        Shot(cam, dir, $"flower-{(blend ? "new" : "main")}-tier{tier}-{step.Name}", ShotLines * 32 / 9, ShotLines * 2);
+                    }
+                }
+            }
+            Shader.SetGlobalFloat("_StabbyFoliageWindOff", 0f);
+            GameStatus.Lines["~foliage switch"] = $"foliage switch: flower {root.x:F1},{root.y:F1},{root.z:F1} size {size:F2} m, {kind.LodPixels[0]} px at {size * ppm / kind.LodPixels[0]:F1} m, {kind.LodPixels[1]} px at {size * ppm / kind.LodPixels[1]:F1} m; {FoliageAround(target, 3f)}";
         }
 
         static bool FoliageClear(Vector3 eye, Vector3 target)

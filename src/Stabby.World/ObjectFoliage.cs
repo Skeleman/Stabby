@@ -213,6 +213,12 @@ namespace Stabby.World
             for (int k = 0; k < sides; k++) o.Tri(last + k, apex, last + k + 1);
         }
 
+        static float Kept(int card, int[] counts, int lod, float keep)
+        {
+            int here = counts[lod], next = lod + 1 < counts.Length ? counts[lod + 1] : here;
+            return card < next ? keep : (card - next) / (float)(here - next);
+        }
+
         static void Card(Out o, V at, V up, V face, float size, float width, int cell, bool flip, V center, float crownH, float crownV, float bend, float phase, float flutterPhase, float aoLow, V wobble)
         {
             var right = V.Cross(up, face).Norm() * (0.5f * size * width);
@@ -239,9 +245,9 @@ namespace Stabby.World
             o.Tri(first, first + 2, first + 3);
         }
 
-        public static ObjectMesh Reed(ulong key, int lod) => Grown(ObjectPart.Reed, key, 0, lod, false, (l, grow, keep) => Reed(key, l, grow));
+        public static ObjectMesh Reed(ulong key, int lod, bool thin = true) => Grown(ObjectPart.Reed, key, 0, lod, thin, (l, grow, keep) => Reed(key, l, grow, keep));
 
-        static ObjectMesh Reed(ulong key, int lod, float grow)
+        static ObjectMesh Reed(ulong key, int lod, float grow, float keep)
         {
             int[] counts = { 9, 6, 3 }, rows = { 3, 2, 1 };
             lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
@@ -250,6 +256,7 @@ namespace Stabby.World
             float du = 1f / CellsAcross, e = 0.004f;
             float u0 = (Reeds % CellsAcross) * du + e, v0 = (Reeds / CellsAcross) * du + e, span = du - 2 * e;
             int r = rows[lod];
+            o.Pin = true;
             for (int c = 0; c < counts[0]; c++)
             {
                 var face = Flat(ref rng);
@@ -258,6 +265,7 @@ namespace Stabby.World
                 float h = rng.Range(0.7f, 1f), width = rng.Range(0.42f, 0.6f) * grow, phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
                 bool flip = rng.NextFloat() < 0.5f;
                 if (c >= counts[lod]) continue;
+                o.Thin = Kept(c, counts, lod, keep);
                 var right = new V(-face.Z, 0, face.X) * (0.5f * width * h);
                 var outward = new V(foot.X, 0, foot.Z).Length > 1e-3f ? new V(foot.X, 0, foot.Z).Norm() : face;
                 float tag = 1f + 0.15f * (2f * phase - 1f);
@@ -268,6 +276,7 @@ namespace Stabby.World
                     var mid = foot + new V(0, h * y, 0) + lean * (h * y * y);
                     var n = (face * 0.4f + outward * 0.45f + new V(0, 0.35f + 0.3f * y, 0)).Norm();
                     float v = v0 + span * y, ao = 0.3f + 0.7f * y, bend = y * y, flutter = 0.15f + 0.85f * y;
+                    o.At = mid;
                     o.Add(mid - right, n, flip ? u0 + span : u0, v, ao, tag, bend, flutter, phase, flutterPhase);
                     o.Add(mid + right, n, flip ? u0 : u0 + span, v, ao, tag, bend, flutter, phase, flutterPhase);
                 }
@@ -281,9 +290,9 @@ namespace Stabby.World
             return o.Finish(1f);
         }
 
-        public static ObjectMesh Fern(ulong key, int lod) => Grown(ObjectPart.Fern, key, 0, lod, false, (l, grow, keep) => Fern(key, l, grow));
+        public static ObjectMesh Fern(ulong key, int lod, bool thin = true) => Grown(ObjectPart.Fern, key, 0, lod, thin, (l, grow, keep) => Fern(key, l, grow, keep));
 
-        static ObjectMesh Fern(ulong key, int lod, float grow)
+        static ObjectMesh Fern(ulong key, int lod, float grow, float keep)
         {
             int[] counts = { 16, 10, 5 }, rows = { 8, 4, 2 };
             lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
@@ -292,6 +301,7 @@ namespace Stabby.World
             float du = 1f / CellsAcross, e = 0.004f;
             float u0 = (Fronds % CellsAcross) * du + e, v0 = (Fronds / CellsAcross) * du + e, span = du - 2 * e;
             int r = rows[lod];
+            o.Pin = true;
             float turn = rng.NextFloat();
             for (int c = 0; c < counts[0]; c++)
             {
@@ -301,6 +311,7 @@ namespace Stabby.World
                 float width = rng.Range(0.2f, 0.26f) * grow, tilt = rng.Range(-0.3f, 0.3f), phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
                 bool flip = rng.NextFloat() < 0.5f;
                 if (c >= counts[lod]) continue;
+                o.Thin = Kept(c, counts, lod, keep);
                 var side = new V(-outward.Z, tilt, outward.X).Norm();
                 var foot = outward * 0.03f;
                 float tag = 1f + 0.18f * (2f * phase - 1f);
@@ -316,6 +327,7 @@ namespace Stabby.World
                     float half = 0.5f * width * len * taper;
                     float under = tangent.Y < 0 ? 1f + 0.9f * tangent.Y : 1f;
                     float v = v0 + span * s, ao = (0.2f + 0.8f * (float)Math.Sqrt(s)) * under, bend = s * s, flutter = 0.1f + 0.9f * s;
+                    o.At = mid;
                     o.Add(mid - side * half, n, flip ? u0 + span : u0, v, ao, tag, bend, flutter, phase, flutterPhase);
                     o.Add(mid + side * half, n, flip ? u0 : u0 + span, v, ao, tag, bend, flutter, phase, flutterPhase);
                 }
@@ -329,9 +341,9 @@ namespace Stabby.World
             return o.Finish(1f);
         }
 
-        public static ObjectMesh Wildflowers(ulong key, int lod) => Grown(ObjectPart.Wildflowers, key, 0, lod, false, (l, grow, keep) => Wildflowers(key, l, grow));
+        public static ObjectMesh Wildflowers(ulong key, int lod, bool thin = true) => Grown(ObjectPart.Wildflowers, key, 0, lod, thin, (l, grow, keep) => Wildflowers(key, l, grow, keep));
 
-        static ObjectMesh Wildflowers(ulong key, int lod, float grow)
+        static ObjectMesh Wildflowers(ulong key, int lod, float grow, float keep)
         {
             int[] counts = { 9, 5, 3 }, rows = { 3, 2, 1 };
             lod = Math.Max(0, Math.Min(counts.Length - 1, lod));
@@ -340,6 +352,7 @@ namespace Stabby.World
             float du = 1f / CellsAcross, e = 0.004f;
             float u0 = (Blooms % CellsAcross) * du + e, v0 = (Blooms / CellsAcross) * du + e, span = du - 2 * e;
             int r = rows[lod];
+            o.Pin = true;
             float turn = rng.NextFloat();
             for (int c = 0; c < counts[0]; c++)
             {
@@ -349,6 +362,7 @@ namespace Stabby.World
                 float h = rng.Range(0.72f, 1f), width = rng.Range(0.75f, 1f) * grow, phase = rng.NextFloat(), flutterPhase = rng.NextFloat();
                 bool flip = rng.NextFloat() < 0.5f;
                 if (c >= counts[lod]) continue;
+                o.Thin = Kept(c, counts, lod, keep);
                 var right = new V(-face.Z, 0, face.X) * (0.5f * width * h);
                 float tag = 1f + 0.12f * (2f * phase - 1f);
                 int first = o.Count;
@@ -358,6 +372,7 @@ namespace Stabby.World
                     var mid = foot + new V(0, h * y, 0) + lean * (h * y * y);
                     var n = (face * 0.35f + new V(0, 0.5f + 0.3f * y, 0)).Norm();
                     float v = v0 + span * y, ao = 0.3f + 0.7f * y, bend = y * y, flutter = 0.2f + 0.8f * y;
+                    o.At = mid;
                     o.Add(mid - right, n, flip ? u0 + span : u0, v, ao, tag, bend, flutter, phase, flutterPhase);
                     o.Add(mid + right, n, flip ? u0 : u0 + span, v, ao, tag, bend, flutter, phase, flutterPhase);
                 }
@@ -819,7 +834,6 @@ namespace Stabby.World
             var nrm = new Rng(Rng.Mix(key ^ 0x5851F42D4C957F2DUL));
             var clump = new V[limbs.Count];
             for (int i = 0; i < limbs.Count; i++) clump[i] = Unit(ref nrm) * 0.3f;
-            int here = st.Counts[lod], next = lod + 1 < st.Counts.Length ? st.Counts[lod + 1] : here;
             o.Pin = true;
             for (int c = 0; c < st.Counts[0]; c++)
             {
@@ -835,9 +849,9 @@ namespace Stabby.World
                 float size = st.Card * rng.Range(0.8f, 1.2f) * grow, width = st.Width * rng.Range(0.85f, 1.1f);
                 bool flip = rng.NextFloat() < 0.5f;
                 float phase = rng.NextFloat();
-                if (c >= here) continue;
+                if (c >= st.Counts[lod]) continue;
                 o.At = at;
-                o.Thin = c < next ? keep : (c - next) / (float)(here - next);
+                o.Thin = Kept(c, st.Counts, lod, keep);
                 Card(o, at, up, face, size, width, st.Cell, flip, center, crownH, crownV, l.Bend(t), l.Phase, phase, st.AoLow, clump[li] + Unit(ref nrm) * 0.18f);
             }
             o.Pin = false;

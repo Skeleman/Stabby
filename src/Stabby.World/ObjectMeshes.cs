@@ -43,12 +43,12 @@ namespace Stabby.World
             lod = Math.Max(0, Math.Min(MaxLods - 1, lod));
             if (ObjectPart.IsStructure(shape)) return Structures.Build(shape, key, lod, trim, lining, finish);
             if (shape == ObjectPart.Shrub) return ObjectFoliage.Shrub(key, lod, finish);
-            if (shape == ObjectPart.Reed) return ObjectFoliage.Reed(key, lod);
+            if (shape == ObjectPart.Reed) return ObjectFoliage.Reed(key, lod, finish);
             if (shape == ObjectPart.Broadleaf) return ObjectFoliage.Broadleaf(key, lod, form, finish);
             if (shape == ObjectPart.Conifer) return ObjectFoliage.Conifer(key, lod, form, finish);
             if (shape == ObjectPart.DatePalm) return ObjectFoliage.DatePalm(key, lod);
-            if (shape == ObjectPart.Fern) return ObjectFoliage.Fern(key, lod);
-            if (shape == ObjectPart.Wildflowers) return ObjectFoliage.Wildflowers(key, lod);
+            if (shape == ObjectPart.Fern) return ObjectFoliage.Fern(key, lod, finish);
+            if (shape == ObjectPart.Wildflowers) return ObjectFoliage.Wildflowers(key, lod, finish);
             if (shape == ObjectPart.Log) return Log(key, lod, aspect > 0 ? aspect : 0.11f, ends);
             if (shape == ObjectPart.Stump) return Stump(key, lod, aspect > 0 ? aspect : 1.11f, ends);
             if (shape == ObjectPart.BasaltColumns) return Columns(key, lod);
