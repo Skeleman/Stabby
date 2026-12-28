@@ -98,20 +98,49 @@ static class TownFronts
         Rows(plots, field, bands, Band, names, say);
     }
 
+    static readonly string[] Causes = ["corner", "bend", "short end", "slope", "lane or square", "other"];
+
     static void Built(TownStreetPlan p, TownPlotPlan plots, ObjectField field, int bands, Func<float, float, int> band, string[] names, Action<string> say)
     {
         const float StepM = 0.5f, GapM = 3f;
+        const int Listed = 8;
         float half = 0.5f * plots.LaneWidthM;
         var walls = plots.Buildings.ConvertAll(o => Corners(field, o));
         var gaps = Enumerable.Range(0, bands).Select(_ => new List<float>()).ToArray();
         int[] all = new int[bands], hit = new int[bands];
+        var lost = new float[bands, Causes.Length];
+        var longest = new List<(float M, string Text)>();
         for (int ei = 0; ei < p.Edges.Length; ei++)
         {
             var e = p.Edges[ei];
             if (e.Class == StreetClass.Bridge) continue;
             for (int side = -1; side <= 1; side += 2)
             {
-                float open = -1f;
+                var front = new List<(float X, float Z, float Nx, float Nz, float At, bool Stands)>();
+                void End()
+                {
+                    for (int from = 0; from < front.Count;)
+                    {
+                        int to = from;
+                        while (to < front.Count && front[to].Stands == front[from].Stands) to++;
+                        var mid = front[(from + to) / 2];
+                        float open = (to - from) * StepM;
+                        int k = band(mid.X, mid.Z);
+                        if (!front[from].Stands)
+                        {
+                            if (from > 0 && to < front.Count) gaps[k].Add(open);
+                            if (open > GapM)
+                            {
+                                int cause = Cause(p, plots, ei, side, front.GetRange(from, to - from), front.Count * StepM, from == 0 || to == front.Count);
+                                lost[k, cause] += open;
+                                longest.Add((open, string.Create(CultureInfo.InvariantCulture, $"{open:F1} m {Causes[cause]} at {mid.X:F0},{mid.Z:F0} on edge {ei} side {side}, {(from == 0 || to == front.Count ? "open end" : "between houses")}, front {front.Count * StepM:F0} m")));
+                            }
+                        }
+                        from = to;
+                    }
+                    front.Clear();
+                }
+                float along = 0f;
                 for (int i = e.First; i < e.First + e.Count - 1; i++)
                 {
                     float l = p.SegmentM(i), ax = p.Points[2 * i], az = p.Points[2 * i + 1];
@@ -120,21 +149,54 @@ static class TownFronts
                     for (float s = 0.5f * StepM; s < l; s += StepM)
                     {
                         float x = ax + ux * s + nx * half, z = az + uz * s + nz * half;
-                        if (Crossed(p, e, x + nx, z + nz, half)) { open = -1f; continue; }
+                        if (Crossed(p, e, x + nx, z + nz, half)) { End(); continue; }
                         int k = band(x, z);
                         bool stands = walls.Exists(c => Hits(c, x, z, nx, nz));
                         all[k]++;
-                        if (!stands) { if (open >= 0f) open += StepM; continue; }
-                        hit[k]++;
-                        if (open > 0f) gaps[k].Add(open);
-                        open = 0f;
+                        if (stands) hit[k]++;
+                        front.Add((x, z, nx, nz, along + s, stands));
                     }
+                    along += l;
                 }
+                End();
             }
         }
         say($"{"",-8}{"street front",14}{"built on",10}{"gaps",7}{"over 3 m",10}{"longest",10}");
         for (int k = 0; k < bands; k++)
             say(string.Create(CultureInfo.InvariantCulture, $"{names[k],-8}{all[k] * StepM,12:F0} m{(all[k] > 0 ? 100f * hit[k] / all[k] : 0f),8:F0} %{gaps[k].Count,7}{gaps[k].Count(g => g > GapM),10}{gaps[k].DefaultIfEmpty(0f).Max(),8:F1} m"));
+        say($"{"open m",-8}{string.Concat(Causes.Select(c => $"{c,16}"))}{"total",10}");
+        for (int k = 0; k < bands; k++)
+            say(string.Create(CultureInfo.InvariantCulture, $"{names[k],-8}{string.Concat(Enumerable.Range(0, Causes.Length).Select(c => $"{lost[k, c],16:F0}"))}{Enumerable.Range(0, Causes.Length).Sum(c => lost[k, c]),10:F0}"));
+        foreach (var (_, text) in longest.OrderByDescending(g => g.M).Take(Listed)) say("open: " + text);
+    }
+
+    static int Cause(TownStreetPlan p, TownPlotPlan plots, int edge, int side, List<(float X, float Z, float Nx, float Nz, float At, bool Stands)> open, float frontM, bool end)
+    {
+        const float HomesM = 12f, WindowM = 10f, BendM = 0.6f, BlockM = 6f;
+        if (frontM < HomesM) return 2;
+        float from = open[0].At, to = open[^1].At;
+        foreach (var q in plots.Plots)
+            if (q.Edge == edge && q.Side == side && q.At < to && q.At + q.Frontage > from && q.Reason is TownPlot.Slope or TownPlot.NoPad or TownPlot.Water) return 3;
+        int free = open.Count(o =>
+        {
+            for (float t = 1f; t <= BlockM; t += 1f)
+            {
+                int c = p.CellAt(o.X + o.Nx * t, o.Z + o.Nz * t);
+                if (c >= 0 && p.Block[c] >= 0 && p.Quarter[c] >= 0) return false;
+            }
+            return true;
+        });
+        if (2 * free > open.Count) return 4;
+        if (end && to - from < HomesM) return 0;
+        for (int i = 0; i < open.Count; i++)
+        {
+            int j = i;
+            while (j + 1 < open.Count && open[j + 1].At - open[i].At <= WindowM) j++;
+            float ux = open[j].X - open[i].X, uz = open[j].Z - open[i].Z, l = MathF.Sqrt(ux * ux + uz * uz);
+            for (int k = i + 1; k < j; k++)
+                if (MathF.Abs((open[k].X - open[i].X) * uz - (open[k].Z - open[i].Z) * ux) > BendM * l) return 1;
+        }
+        return end ? 0 : 5;
     }
 
     static void Rows(TownPlotPlan plots, ObjectField field, int bands, Func<float, float, int> band, string[] names, Action<string> say)
