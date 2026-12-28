@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float EdgeSlackM = 0.15f, EdgeSinkM = 0.05f, EdgeNearM = 0.45f;
+        public const float EdgeSlackM = 0.15f, EdgeSinkM = 0.05f, EdgeNearM = 0.45f, EdgeLineM = 0.05f;
 
         public static string EdgeFault(EditGrid grid, ObjectField field)
         {
@@ -37,6 +37,7 @@ namespace Stabby.World
                     ObjectField.Rotate(o, 0.25f * k * ObjectField.PadWallWide * o.Size, 0, 0.05f, out float dx, out _, out float dz);
                     if (field.EdgeCrossed(pads[p.Pad], o.X + dx, o.Z + dz, 0f)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in a road";
                 }
+                if (OffLine(pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} leaves the line of its bed";
                 if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
             }
             var open = new Dictionary<int, List<ObjectField.EdgeFlight>>();
@@ -86,10 +87,18 @@ namespace Stabby.World
             }
         }
 
+        static bool OffLine(in FeatureEdit e, int side, in ObjectInstance o)
+        {
+            var s = PadSide.Of(e, side);
+            ObjectField.Rotate(o, 0.5f * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out float dy, out float dz);
+            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, run = dx * s.Tx + dz * s.Tz;
+            return Math.Abs(s.Line(e, t + run) - s.Line(e, t - run) - 2f * dy) > EdgeLineM;
+        }
+
         static bool Idle(ObjectField field, in FeatureEdit e, in ObjectInstance o)
         {
             e.PadGap(o.X, o.Z, out float top);
-            if (o.Y < top - ObjectField.EdgeLevelM) return false;
+            if (o.Y < top - ObjectField.EdgeIdleM) return false;
             for (int k = -1; k <= 1; k++)
             {
                 ObjectField.Rotate(o, 0.4f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);

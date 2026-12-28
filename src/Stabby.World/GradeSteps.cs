@@ -167,7 +167,7 @@ namespace Stabby.World
 
         const float TreadSearchM = 8f;
 
-        static float SegDist(in RoadSegment u, float x, float z)
+        internal static float SegDist(in RoadSegment u, float x, float z)
         {
             float ex = u.X1 - u.X0, ez = u.Z1 - u.Z0, l2 = ex * ex + ez * ez;
             float f = l2 > 0 ? Math.Max(0f, Math.Min(1f, ((x - u.X0) * ex + (z - u.Z0) * ez) / l2)) : 0f;
