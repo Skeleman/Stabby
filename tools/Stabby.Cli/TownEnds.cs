@@ -89,15 +89,14 @@ static class TownEnds
                     if (!field.DryAt(m.X, m.Z)) lines.Add($"  wall in water {m.X:F0},{m.Z:F0}");
                     if (Slope(m.X, m.Z) > 0.4f) lines.Add($"  wall on slope {Slope(m.X, m.Z):F2} {m.X:F0},{m.Z:F0}");
                 }
-            bool wants = t.GateM > 0 && (p.Tier >= ObjectField.TownWallTier || TownPlan.Defended(p.Resource));
-            say($"{t.Id} {p.X:F0},{p.Z:F0} tier {p.Tier} {TownPlan.Resources[p.Resource]} r {p.Radius:F0}: gates {p.Gates} with road {live} without {dead}; loose street ends {open}, road ends {hang}; off-street m {stray}; line cuts {cuts.Count} off gate {cut}; wall {(p.GateM > 0 ? wall + " pieces" : wants ? "WANTED, dropped" : "none")}, line corners wet {wet} steep {steep}");
+            say($"{t.Id} {p.X:F0},{p.Z:F0} tier {p.Tier} {TownPlan.Resources[p.Resource]} r {p.Radius:F0}: gates {p.Gates} with road {live} without {dead}; loose street ends {open}, road ends {hang}; off-street m {stray}; line cuts {cuts.Count} off gate {cut}; wall {(p.GateM > 0 ? wall + " pieces" : p.WallAsked ? "WANTED, dropped" : "none")}, line corners wet {wet} steep {steep}");
             if (p.GateM > 0) say(WallLine(field, objects, water, p));
             if (p.GateM > 0) say(Survey(field, p));
             if (p.GateM > 0) WaterEnds(field, objects, water, p, say);
             if (p.GateM > 0) Gateways(field, objects, p, say);
             foreach (var l in lines.Distinct()) say(l);
             say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? WorldChecks.GraphFault(field, p, graphs[Array.IndexOf(g.Field.Plans, p)]) ?? "ok"));
-            int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, wants ? 1 : 0, lines.Count];
+            int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, p.WallAsked ? 1 : 0, lines.Count];
             for (int k = 0; k < add.Length; k++) sum[k] += add[k];
         }
         say($"all: gates {sum[0]}, with road {sum[1]}, without {sum[2]}, loose street ends {sum[3]}, road ends {sum[4]}, off-street m {sum[5]}, off-gate cuts {sum[6]}, walled {sum[7]} of {sum[8]} wanted");

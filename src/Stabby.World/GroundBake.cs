@@ -261,7 +261,7 @@ namespace Stabby.World
             foreach (var p in f.Plans)
             {
                 o.Int(p.Town); o.Int(p.Landmark);
-                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.WallM); o.Float(p.GateM); o.Byte((byte)p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
+                o.Float(p.X); o.Float(p.Z); o.Float(p.Ux); o.Float(p.Uz); o.Float(p.Radius); o.Float(p.LaneWidthM); o.Int(p.Tier); o.Float(p.WallM); o.Float(p.GateM); o.Bool(p.WallAsked); o.Byte((byte)p.Resource); o.Float(p.MineX); o.Float(p.MineZ);
                 o.Raw(p.Lanes); o.Raw(Array.ConvertAll(p.LaneClass, c => (byte)c)); o.Raw(p.Arrivals); o.Raw(p.Edge); o.Raw(p.Members.ToArray()); o.Raw(p.Works.ToArray());
                 Write(o, p.Plots); o.Raw(p.MemberDistricts); o.Raw(p.MemberPlots); o.Raw(p.PlotDistricts); o.Raw(p.PlotOrdinals); o.Raw(p.QuarterRoles); o.Int(p.People); o.Int(p.Rank); o.Raw(p.Mix);
             }
@@ -322,7 +322,7 @@ namespace Stabby.World
                 var p = new TownPlan
                 {
                     Town = i.Int(), Landmark = i.Int(),
-                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), WallM = i.Float(), GateM = i.Float(), Resource = i.Byte(), MineX = i.Float(), MineZ = i.Float(),
+                    X = i.Float(), Z = i.Float(), Ux = i.Float(), Uz = i.Float(), Radius = i.Float(), LaneWidthM = i.Float(), Tier = i.Int(), WallM = i.Float(), GateM = i.Float(), WallAsked = i.Bool(), Resource = i.Byte(), MineX = i.Float(), MineZ = i.Float(),
                 };
                 p.Lanes = i.Raw<float>() ?? throw new FormatException("ground bake town plan has no lanes");
                 p.LaneClass = Array.ConvertAll(i.Raw<byte>() ?? Array.Empty<byte>(), c => (StreetClass)c);

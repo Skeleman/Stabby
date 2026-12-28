@@ -113,6 +113,7 @@ namespace Stabby.World
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
+                        if (field.IsRingWall(o.Def)) ids.RemoveAll(f => edits[f].Footprinted);
                         if (field.IsEdgeScree(o)) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Slabs);
                         ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
@@ -241,6 +242,8 @@ namespace Stabby.World
                 Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
                 Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
                 Add(p.Members.Exists(m => field.IsTownWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
+                Add("towns asking a wall", p.WallAsked ? 1 : 0);
+                Add("towns missing a wall", p.WallAsked && p.GateM <= 0f ? 1 : 0);
             }
         }
 

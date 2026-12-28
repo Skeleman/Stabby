@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Linq;
 using Stabby.World;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Entities;
+using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Rendering;
 
@@ -63,7 +65,7 @@ namespace Stabby.Game
                 }
                 bool show = want && !(HideSunk && tree.Sunk(key));
                 verifyStats[TerrainNodesJob.Sunk] += want && !show ? 1 : 0;
-                if (show != (nd.Drawn != 0)) verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Entity, Kind = 0, Value = show ? 1 : 0 }));
+                for (int k = 0; k < nd.PartCount && show != (nd.Drawn != 0); k++) verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Part(k), Kind = 0, Value = show ? 1 : 0 }));
                 int wet = want && nd.HasWater ? 1 : 0;
                 for (int k = 0; k < TerrainNode.Waters && wet != nd.Wet; k++)
                     if (nd.Water(k) != Entity.Null) verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Water(k), Kind = 0, Value = wet }));
@@ -88,7 +90,7 @@ namespace Stabby.Game
                     if (mask != nd.Stitch || e != nd.MorphEnd)
                     {
                         var value = new float4(mask, TerrainNodesJob.MorphStart * e, e, TerrainTree.Step(l));
-                        verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Entity, Kind = 1, Value = value }));
+                        for (int k = 0; k < nd.PartCount; k++) verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Part(k), Kind = 1, Value = value }));
                         verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Caster, Kind = 1, Value = value }));
                         (stitch, end) = (mask, e);
                     }
@@ -123,6 +125,17 @@ namespace Stabby.Game
             }
             foreach (var kv in meshes)
                 if (verifyCounts.TryGetValue(kv.Key, out int want) && kv.Value.GetIndexCount(0) != want) Miss($"node {kv.Key} draws {kv.Value.GetIndexCount(0)} indices of {want}");
+            foreach (var kv in meshes)
+            {
+                uint sum = 0;
+                for (int k = 0; k < TerrainNode.MaxParts; k++)
+                {
+                    uint count = kv.Value.GetIndexCount(k + 1);
+                    sum += count;
+                    if (count > 0 != ((nodes[kv.Key].Parts >> k & 1) != 0)) Miss($"node {kv.Key} part {k} holds {count} indices, parts {nodes[kv.Key].Parts}");
+                }
+                if (sum != kv.Value.GetIndexCount(0)) Miss($"node {kv.Key} parts hold {sum} indices of {kv.Value.GetIndexCount(0)}");
+            }
             int walked = 0;
             foreach (int key in drawn)
                 if (verifyDrawn.Contains(key)) walked++;
@@ -135,7 +148,7 @@ namespace Stabby.Game
             for (int l = -1; l < TerrainTree.Levels; l++)
                 if (nodeStats[TerrainNodesJob.Levels + l] != verifyStats[TerrainNodesJob.Levels + l]) Miss($"level {l}");
             var hidden = new HashSet<Entity>();
-            foreach (int key in verifyEvicts) { var nd = nodes[key]; hidden.Add(nd.Entity); hidden.Add(nd.Caster); for (int k = 0; k < TerrainNode.Waters; k++) hidden.Add(nd.Water(k)); }
+            foreach (int key in verifyEvicts) { var nd = nodes[key]; for (int k = 0; k < nd.PartCount; k++) hidden.Add(nd.Part(k)); hidden.Add(nd.Caster); for (int k = 0; k < TerrainNode.Waters; k++) hidden.Add(nd.Water(k)); }
             var got = new List<string>();
             int hides = 0;
             for (int i = 0; i < nodeWrites.Length; i++)
@@ -216,6 +229,41 @@ namespace Stabby.Game
                 if (math.length(math.max(0, math.max(nb.Min + shift - eye, eye - nb.Max - shift))) < reach) return true;
             }
             return false;
+        }
+
+        public static string CheckParts()
+        {
+            const int count = 240;
+            int size = UnsafeUtility.SizeOf<TerrainPacked>();
+            var verts = new NativeList<TerrainVertex>(3 * count, Allocator.TempJob);
+            var tris = new NativeList<int>(3 * count, Allocator.TempJob);
+            var bounds = new NativeArray<float3>(3, Allocator.TempJob);
+            verts.Resize(3 * count, NativeArrayOptions.ClearMemory);
+            var raw = verts.AsArray().Reinterpret<byte>(UnsafeUtility.SizeOf<TerrainVertex>());
+            var want = new int[count];
+            for (int t = 0; t < count; t++)
+            {
+                bool clear = t % 3 == 0, road = t % 5 < 2;
+                want[t] = clear ? 2 : road ? 0 : 1;
+                for (int k = 0; k < 3; k++)
+                {
+                    raw.ReinterpretStore((3 * t + k) * size, new TerrainPacked { Cover = new half4(new float4(0, road && k == t % 3 ? -1.5f : 0, 0, 0)) });
+                    tris.Add(3 * t + k | (clear && k == 0 ? TerrainPartJob.NoRock : 0));
+                }
+            }
+            new TerrainPartJob { Verts = verts, Tris = tris, Bounds = bounds }.Run();
+            var seen = new int[count];
+            string fault = tris.Length != 3 * count || math.csum(bounds[2]) != 3 * count ? $"parts hold {bounds[2]} of {tris.Length} indices, {3 * count} expected" : null;
+            for (int at = 0; fault == null && at < tris.Length; at += 3)
+            {
+                int t = tris[at] / 3, part = at < bounds[2].x ? 0 : at < bounds[2].x + bounds[2].y ? 1 : 2;
+                if (t < 0 || t >= count || tris[at] != 3 * t || tris[at + 1] != 3 * t + 1 || tris[at + 2] != 3 * t + 2) fault = $"indices {tris[at]} {tris[at + 1]} {tris[at + 2]} are no triangle";
+                else if (seen[t]++ != 0 || part != want[t]) fault = $"triangle {t} in part {part}, {want[t]} expected, drawn {seen[t]} times";
+            }
+            verts.Dispose();
+            tris.Dispose();
+            bounds.Dispose();
+            return fault;
         }
 
         public static string CheckLevels()
