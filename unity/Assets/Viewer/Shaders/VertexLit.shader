@@ -19,6 +19,7 @@ Shader "Stabby/VertexLit"
             #pragma multi_compile_instancing
             #pragma shader_feature_fragment _ STABBY_TERRAIN_DEBUG
             #pragma multi_compile_local_fragment _ STABBY_TERRAIN_FAR
+            #pragma multi_compile_local_fragment _ STABBY_TERRAIN_BARE
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Assets/Viewer/Shaders/VertexLitPass.hlsl"
             ENDHLSL
