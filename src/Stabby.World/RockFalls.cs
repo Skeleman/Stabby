@@ -6,9 +6,9 @@ namespace Stabby.World
     public static class RockFalls
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, ThickM = 40f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, ApronM = 24f, RadiusM = 2f, RimReachM = 40f;
-        public const float AreaPerFallM2 = 420f, CalmShare = 0.12f, BusyShare = 2.6f, ActWideM = 130f, ActFineM = 37f, WideLoM = 7f, WideHiM = 46f, WideTail = 1.6f, WideHigh = 0.6f, DeepLo = 0.2f, DeepHi = 0.52f, DeepLeastM = 1.2f, DeepMostM = 11f, RunLo = 1f, RunHi = 3.5f, ThroughShare = 0.35f, FootSpan = 0.75f, FootBase = 0.3f, FootLowCost = 0.35f, FootDrawCost = 0.25f;
+        public const float AreaPerFallM2 = 1250f, CalmShare = 0.5f, BusyShare = 2.8f, OldShare = 0.25f, OldLoM = 17f, OldDeepLo = 0.07f, OldDeepHi = 0.15f, OldLeft = 0.2f, ActWideM = 130f, ActFineM = 37f, WideLoM = 7f, WideHiM = 46f, WideTail = 1.6f, WideHigh = 0.6f, DeepLo = 0.2f, DeepHi = 0.52f, DeepLeastM = 1.2f, DeepMostM = 11f, RunLo = 0.7f, RunHi = 2.5f, RunMost = 3f, ThroughShare = 0.15f, FootSpan = 0.75f, FootBase = 0.6f, FootLowCost = 0.35f, FootDrawCost = 0.25f;
         public const float GradeLo = 0.6f, GradeHi = 1.7f, SlopeAlong = 0.3f, MostLean = 0.9f, JointPull = 0.5f, JointNear = 0.6f, TurnM = 0.22f, FindM = 60f, SpreadMostM = 60f, LeastM3 = 8f, LeastFill = 0.06f, RimSlackM = 2f;
-        public const int TraceSteps = 150, OtherRock = 3, LoopSteps = 8, FootTries = 5, WideSamples = 14;
+        public const int TraceSteps = 150, OtherRock = 3, LoopSteps = 8, FootTries = 5, WideSamples = 10;
 
         public static void Place(GeneratedWorld w, TerrainDetail detail, RockMass mass, List<FeatureEdit> list)
         {
@@ -71,7 +71,8 @@ namespace Stabby.World
         static bool Fall(GeneratedWorld w, TerrainDetail detail, RockMass mass, Joints sets, float x, float z, float foot, float rim, ref Rng r, out FeatureEdit scar)
         {
             scar = default;
-            float tall = rim - foot, wide = Math.Min(Math.Min(WideHiM, WideHigh * tall), WideLoM * (float)FMath.Pow(1f - 0.999f * r.NextFloat(), -1f / WideTail));
+            bool old = r.NextFloat() < OldShare;
+            float tall = rim - foot, wide = Math.Min(Math.Min(WideHiM, WideHigh * tall), (old ? OldLoM : WideLoM) * (float)FMath.Pow(1f - 0.999f * r.NextFloat(), -1f / WideTail));
             int cell = CellAt(w, x, z);
             float y = foot, best = float.MaxValue;
             for (int k = 0; k < FootTries; k++)
@@ -97,8 +98,9 @@ namespace Stabby.World
             hz = tz / tl;
             var rock = w.Materials.RockMaterial(mass.RockAt(cell, y));
             float bed = Math.Max(0.8f, Math.Min(1.3f, (float)Math.Sqrt(rock.BedM / 12f)));
-            float deep = Math.Max(DeepLeastM, Math.Min(DeepMostM, wide * r.Range(DeepLo, DeepHi) * bed)), run = r.NextFloat() < ThroughShare ? 1.5f * (rim - y) : wide * r.Range(RunLo, RunHi), slant = r.Range(-SlopeAlong, SlopeAlong) * 0.5f * wide;
+            float deep = Math.Max(DeepLeastM, Math.Min(DeepMostM, wide * (old ? r.Range(OldDeepLo, OldDeepHi) : r.Range(DeepLo, DeepHi)) * bed)), run = old || r.NextFloat() < ThroughShare ? Math.Min(1.5f * (rim - y), RunMost * wide) : wide * r.Range(RunLo, RunHi), slant = r.Range(-SlopeAlong, SlopeAlong) * 0.5f * wide;
             Blocks(mass.KindAt(cell, y), out float across, out float high);
+            deep = Math.Max(DeepLeastM, Math.Min(deep, 1.3f * (lean - FeatureEdit.ScarLeastLean) * run));
             float size = r.Range(0.7f, 1.4f);
             scar = new FeatureEdit
             {
@@ -107,18 +109,20 @@ namespace Stabby.World
                 W = deep, H = lean, T = Math.Max(FeatureEdit.ScarLeastLean, lean - deep / run), Coarse = r.Range(GradeLo, GradeHi),
                 Above = across * size, Bed = high * size,
             };
-            return Fit(w, detail, foot, rim, wide, ref scar);
+            if (!Fit(w, detail, foot, rim, wide, ref scar)) return false;
+            if (old) scar.F *= OldLeft;
+            return true;
         }
 
         static void Blocks(byte kind, out float across, out float high)
         {
             switch ((RockKind)kind)
             {
-                case RockKind.Granite: across = 5f; high = 4.4f; break;
+                case RockKind.Granite: across = 11f; high = 8f; break;
                 case RockKind.Limestone: across = 4f; high = 2.4f; break;
                 case RockKind.Sandstone: across = 5f; high = 2.2f; break;
                 case RockKind.Shale: across = 2.4f; high = 1.6f; break;
-                default: across = 2.2f; high = 5f; break;
+                default: across = 2.2f; high = 3.6f; break;
             }
         }
 
@@ -150,7 +154,7 @@ namespace Stabby.World
             scar.N = side;
             scar.Step = back;
             float ux = (scar.Bx - scar.Ax) / wide, uz = (scar.Bz - scar.Az) / wide, mx = 0.5f * (scar.Ax + scar.Bx), mz = 0.5f * (scar.Az + scar.Bz);
-            float most = 0f, inward = 0f, low = float.MaxValue, high = float.MinValue, m3 = 0f, over = scar.ScarNoise + 0.625f * scar.R;
+            float most = 0f, inward = 0f, low = float.MaxValue, high = float.MinValue, m3 = 0f, over = scar.ScarNoise + 0.625f * scar.R, rise = scar.ScarRise;
             int nu = (int)((0.5f * wide + side) / g), nq = (int)(back / g);
             for (int j = -nq; j <= nq; j++)
                 for (int i = -nu; i <= nu; i++)
@@ -158,7 +162,7 @@ namespace Stabby.World
                     float u = i * g, q = j * g, x = mx + u * ux - q * uz, z = mz + u * uz + q * ux;
                     var c = scar.ScarAt(x, z);
                     if (!c.Ok) continue;
-                    float lo = c.Level(over), ground = detail.Sample(x, z);
+                    float lo = c.Level(over, -rise), ground = detail.Sample(x, z);
                     if (lo >= ground) continue;
                     if (Math.Abs(i) == nu || Math.Abs(j) == nq) return false;
                     int at = CellAt(w, x, z);
@@ -246,15 +250,8 @@ namespace Stabby.World
 
             public bool Meets(in Node o)
             {
-                float dx = o.X - X, dz = o.Z - Z, reach = 2f * (OutMaxM + FeatureEdit.ScarDeepM);
-                if (dx * dx + dz * dz > reach * reach || o.Foot - Rim > TierGapM || Foot - o.Rim > TierGapM) return false;
-                for (int a = 0; a <= 4; a++)
-                    for (int b = 0; b <= 4; b++)
-                    {
-                        float u = Lerp(-FeatureEdit.ScarDeepM, Out, 0.25f * a), v = Lerp(-FeatureEdit.ScarDeepM, o.Out, 0.25f * b), x = dx + v * o.Hx - u * Hx, z = dz + v * o.Hz - u * Hz;
-                        if (x * x + z * z < ClearM * ClearM) return true;
-                    }
-                return false;
+                float dx = o.X - X, dz = o.Z - Z;
+                return dx * dx + dz * dz < ClearM * ClearM && Hx * o.Hx + Hz * o.Hz > 0f && o.Foot - Rim < TierGapM && Foot - o.Rim < TierGapM;
             }
         }
 

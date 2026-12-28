@@ -5,15 +5,15 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int ScarWedges = 5;
-        public const float ScarDeepM = 24f, ScarFrontM = 2f, ScarFrontRise = 0.7f, ScarLeastLean = 0.03f, ScarNoiseY = 0.18f, ScarKnotLo = 0.1f, ScarWarp = 1.4f, ScarRestM = 0.25f;
+        public const float ScarDeepM = 24f, ScarFrontM = 2f, ScarFrontRise = 0.7f, ScarLeastLean = 0.03f, ScarKnotLo = 0.15f, ScarWarp = 0.5f, ScarRestM = 0.25f, ScarTreadM = 2.4f, ScarFlat = 1.2f, ScarGroupWide = 2.7f, ScarGroupHigh = 2.6f, ScarGroupShare = 0.5f, ScarTilt = 0.8f, ScarBow = 0.2f, ScarFace = 0.6f, ScarMissing = 0.5f, ScarGap = 3f - 2f * ScarKnotLo, ScarFlare = 4f, ScarFlareLean = 0.02f, ScarSides = 2.4f;
 
         public struct ScarWedge
         {
-            public float Floor, FloorV, Back, BackV, Near, Far, SideV, FarV;
+            public float Floor, FloorV, Back, BackV, Near, Far, SideV, FarV, Side;
 
-            public readonly float At(float y) => Math.Max(Math.Max(Floor - FloorV * y, Back - BackV * y), Math.Max(Near - SideV * y, Far - FarV * y));
+            public readonly float At(float y, float stair) => Math.Max(Side, Math.Max(Math.Max(Floor - FloorV * y, Back - BackV * stair), Math.Max(Near - SideV * stair, Far - FarV * stair)));
 
-            public readonly float Level(float t) => Math.Max(Math.Max((Floor - t) / FloorV, (Back - t) / BackV), Math.Max((Near - t) / SideV, (Far - t) / FarV));
+            public readonly float Level(float t, float rise) => Side > t ? float.MaxValue : Math.Max((Floor - t) / FloorV, rise + Math.Max((Back - t) / BackV, Math.Max((Near - t) / SideV, (Far - t) / FarV)));
         }
 
         public struct ScarCut
@@ -22,9 +22,9 @@ namespace Stabby.World
             public float X, Z, U, Q;
             public ScarWedge W0, W1, W2, W3, W4;
 
-            public readonly float At(float y) => Math.Min(Math.Min(Math.Min(W0.At(y), W1.At(y)), Math.Min(W2.At(y), W3.At(y))), W4.At(y));
+            public readonly float At(float y, float stair) => Math.Min(Math.Min(Math.Min(W0.At(y, stair), W1.At(y, stair)), Math.Min(W2.At(y, stair), W3.At(y, stair))), W4.At(y, stair));
 
-            public readonly float Level(float t) => Math.Min(Math.Min(Math.Min(W0.Level(t), W1.Level(t)), Math.Min(W2.Level(t), W3.Level(t))), W4.Level(t));
+            public readonly float Level(float t, float rise = 0f) => Math.Min(Math.Min(Math.Min(W0.Level(t, rise), W1.Level(t, rise)), Math.Min(W2.Level(t, rise), W3.Level(t, rise))), W4.Level(t, rise));
         }
 
         public readonly bool WallCut => Shape == Scar;
@@ -40,9 +40,19 @@ namespace Stabby.World
 
         float ScarWaveM => Math.Max(4f, 0.35f * ScarLong);
 
-        float ScarSwell => Math.Max(0.3f, Math.Min(2f, 0.06f * ScarLong));
+        float ScarSwell => Math.Max(0.2f, Math.Min(1.2f, 0.04f * ScarLong));
 
-        float ScarBlock => Math.Max(0.25f, Math.Min(1f, 0.2f * Above));
+        float ScarBlock => Math.Min(0.3f + 0.4f * W, Math.Max(0.5f, Math.Min(2.4f, 0.5f + 0.3f * Above))) * Math.Min(1f, ScarFlat * Bed / Above);
+
+        float ScarBed => Math.Min(Bed, ScarTreadM / H);
+
+        float ScarMassive => ScarGroupShare + (1f - ScarGroupShare) * Byte(Hash(Seed, 41, 7, 3), 16);
+
+        public float ScarRise => ScarGap * ScarBed * (ScarMassive * ScarGroupHigh + 1f - ScarMassive);
+
+        float ScarWorn => 1f - Smooth(0.08f, 0.3f, W / ScarLong);
+
+        float ScarSheet => Math.Max(0f, Math.Min(1f, 0.5f * (Math.Min(Above, Bed) - 3.4f)));
 
         public float ScarNoise => ScarSwell + ScarBlock;
 
@@ -64,7 +74,7 @@ namespace Stabby.World
             }
             float du = u - at, own = q - H * (foot - mid) , floor = Coarse * (0.7f + 0.6f * Byte(c, 16)), tilt = k > 0 ? grade + 0.5f * (Byte(c, 24) - 0.5f) : grade;
             uint d = Hash(seed, k, 17, 29);
-            float near = 0.08f + 0.6f * Byte(d, 0) * Byte(d, 0), far = 0.08f + 0.6f * Byte(d, 8) * Byte(d, 8), pinNear = 0.45f + 1.5f * Byte(d, 16), pinFar = 0.45f + 1.5f * Byte(d, 24);
+            float flare = ScarFlare * wide * Math.Max(H - T, ScarFlareLean * H) / W, near = flare * (0.08f + 0.92f * Byte(d, 0) * Byte(d, 0)), far = flare * (0.08f + 0.92f * Byte(d, 8) * Byte(d, 8)), pinNear = 0.45f + 1.5f * Byte(d, 16), pinFar = 0.45f + 1.5f * Byte(d, 24);
             float fn = 1f / (float)Math.Sqrt(1f + floor * floor + tilt * tilt), bn = 1f / (float)Math.Sqrt(1f + lean * lean + yaw * yaw);
             float nn = 1f / (float)Math.Sqrt(1f + near * near + pinNear * pinNear), gn = 1f / (float)Math.Sqrt(1f + far * far + pinFar * pinFar);
             return new ScarWedge
@@ -77,6 +87,7 @@ namespace Stabby.World
                 SideV = (near + pinNear * H) * nn,
                 Far = (du - wide + pinFar * own + (far + pinFar * H) * foot) * gn,
                 FarV = (far + pinFar * H) * gn,
+                Side = Math.Abs(du) - ScarSides * wide,
             };
         }
 
@@ -100,31 +111,85 @@ namespace Stabby.World
 
         float ScarHole(ref ScarCut c, float y)
         {
-            float hole = c.At(y), most = ScarNoise + 2f * CutSoftM;
-            return hole > most || hole < -most ? hole : hole + ScarRough(ref c, y);
+            float most = ScarNoise + 2f * CutSoftM, rise = ScarRise;
+            if (c.At(y, y + rise) > most || c.At(y, y - rise) < -most) return c.At(y, y);
+            float rough = ScarRough(ref c, y, out float stair);
+            return c.At(y, stair) + rough;
         }
 
         const float CutSoftM = 1f;
 
-        static float Broken(uint seed, int set, float t)
+        static bool Joint(uint seed, int set, int col, int i, out float at)
         {
-            int i = (int)Math.Floor(t);
             uint a = Hash(seed, set, i, 5);
-            float at = i + ScarKnotLo + (1f - 2f * ScarKnotLo) * Byte(a, 0);
-            int j = t < at ? i - 1 : i + 1;
-            uint b = Hash(seed, set, j, 5);
-            float to = j + ScarKnotLo + (1f - 2f * ScarKnotLo) * Byte(b, 0), f = (t - at) / (to - at);
-            return 2f * (Byte(a, 8) + f * (Byte(b, 8) - Byte(a, 8))) - 1f;
+            at = i + ScarKnotLo + (1f - 2f * ScarKnotLo) * Byte(a, 0);
+            return (i & 1) == 0 || Byte(Hash(seed, set + 64, i, col), 0) >= ScarMissing;
         }
 
-        float ScarRough(ref ScarCut c, float y)
+        static int Between(uint seed, int set, int col, float t, out float lo, out float hi)
+        {
+            int i = (int)Math.Floor(t), from = i, to = i;
+            if (!Joint(seed, set, col, i, out lo) || lo > t)
+            {
+                from = i - 1;
+                if (!Joint(seed, set, col, from, out lo)) Joint(seed, set, col, --from, out lo);
+                if (Joint(seed, set, col, i, out hi) && hi > t) return from;
+            }
+            to = i + 1;
+            if (!Joint(seed, set, col, to, out hi)) Joint(seed, set, col, ++to, out hi);
+            return from;
+        }
+
+        static float ScarStep(uint seed, int set, int col, float t, float slope)
+        {
+            int i = Between(seed, set, col, t, out float lo, out float hi);
+            float gap = hi - lo, ramp = slope * gap, at = Byte(Hash(seed, set + 128, i, col), 8) * (gap - ramp);
+            return lo + gap * Math.Max(0f, Math.Min(1f, (t - lo - at) / ramp));
+        }
+
+        static float ScarBlock1(uint seed, int set, int i, float across, float wide, float y, float high, float slope, float sheet, out float stair)
+        {
+            uint a = Hash(seed, set, i, 77);
+            float up = (y + across * wide * (ScarTilt * Math.Min(1f, high / wide) * (Byte(a, 0) - 0.5f) - sheet * ScarBow * across)) / high;
+            stair = ScarStep(seed, set + 1, i, up, slope) - up;
+            return (1f - ScarFace) * (2f * Byte(a, 8) - 1f) + ScarFace * (2f * Byte(a, 16) - 1f) * Math.Max(-1f, Math.Min(1f, across));
+        }
+
+        static float ScarBlocks(uint seed, int set, float along, float y, float wide, float high, float slope, float edge, float sheet, out float stair)
+        {
+            float t = along / wide;
+            int i = Between(seed, set, 0, t, out float lo, out float hi), j;
+            float near = t - lo, far = hi - t, off = ScarBlock1(seed, set, i, t - 0.5f * (lo + hi), wide, y, high, slope, sheet, out stair), least = Math.Min(near, far);
+            if (least >= edge) return off;
+            if (near < far)
+            {
+                j = i - 1;
+                if (!Joint(seed, set, 0, j, out float to)) Joint(seed, set, 0, --j, out to);
+                hi = lo;
+                lo = to;
+            }
+            else
+            {
+                j = i + 1;
+                if (!Joint(seed, set, 0, j, out _)) j++;
+                lo = hi;
+                if (!Joint(seed, set, 0, j + 1, out hi)) Joint(seed, set, 0, j + 2, out hi);
+            }
+            float share = 0.5f * (1f - least / edge), other = ScarBlock1(seed, set, j, t - 0.5f * (lo + hi), wide, y, high, slope, sheet, out float step);
+            stair += share * (step - stair);
+            return off + share * (other - off);
+        }
+
+        float ScarRough(ref ScarCut c, float y, out float stair)
         {
             uint seed = Seed, d = Hash(seed, 41, 7, 3);
-            float k = 1f / ScarWaveM, near = 0.4f / Above, swell = 2f * Value(seed ^ 0x7F4A7C15u, c.X * k, y * k * ScarNoiseY, c.Z * k) - 1f, warp = Value(seed ^ 0x2545F491u, c.X * near, y * near, c.Z * near) - 0.5f;
-            float slant = 0.5f * (Byte(d, 0) - 0.5f), cross = (Byte(d, 8) < 0.5f ? -1f : 1f) * (0.5f + Byte(d, 16));
-            float broken = 0.5f * Broken(seed, 1, (c.U + slant * y) / Above + ScarWarp * warp) + 0.3f * Broken(seed, 2, (0.45f * c.U + 0.8f * c.Q - slant * y) / Above - ScarWarp * warp);
-            broken += (0.35f + 0.3f * swell) * Broken(seed, 3, (y + cross * c.U) / (Above + Bed) + ScarWarp * warp) + (0.2f - 0.15f * swell) * Broken(seed, 4, (y + 0.3f * slant * c.U) / Bed + warp);
-            return ScarSwell * swell + ScarBlock * Math.Max(-1f, Math.Min(1f, broken));
+            float k = 1f / ScarWaveM, near = 0.3f / Above, bed = ScarBed, worn = ScarWorn, massive = ScarMassive, sheet = ScarSheet, slope = 0.3f + 0.3f * worn, edge = 0.25f + 0.5f * worn;
+            float swell = 2f * Value(seed ^ 0x7F4A7C15u, c.X * k, 0.5f, c.Z * k) - 1f, warp = Value(seed ^ 0x2545F491u, c.X * near, 0.5f, c.Z * near) - 0.5f;
+            float along = c.U + (Byte(d, 0) - 0.5f) * c.Q + ScarWarp * Above * warp, tilt = 0.3f * (Byte(d, 8) - 0.5f), up = y + tilt * c.U + 0.8f * bed * warp;
+            float big = ScarBlocks(seed, 1, along, up, ScarGroupWide * Above, ScarGroupHigh * bed, slope, edge / (ScarGroupWide * Above), sheet, out float high);
+            float small = ScarBlocks(seed, 4, along + 0.3f * c.Q, up, Above, bed, slope, edge / Above, sheet, out float low);
+            stair = y + massive * ScarGroupHigh * bed * high + (1f - massive) * bed * low;
+            return ScarSwell * swell + ScarBlock * (massive * big + (1f - massive) * small);
         }
 
         public bool ScarReach(ref ScarCut c, float y, out float dist)
@@ -142,11 +207,11 @@ namespace Stabby.World
             open = float.MinValue;
             var c = ScarAt(x, z);
             if (!c.Ok) return;
-            float low = Math.Max(MinY, c.Level(ScarNoise + 1.25f * R * Blend));
+            float low = Math.Max(MinY, c.Level(ScarNoise + 1.25f * R * Blend, -ScarRise));
             if (low >= MaxY) return;
             lo = low;
             hi = MaxY;
-            open = Math.Max(MinY, c.Level(-ScarNoise - CutSoftM));
+            open = Math.Max(MinY, c.Level(-ScarNoise - CutSoftM, ScarRise));
             if (open >= MaxY) open = float.MinValue;
         }
 
@@ -161,7 +226,7 @@ namespace Stabby.World
         {
             var c = ScarAt(x, z);
             if (!c.Ok) return h;
-            float end = Math.Max(MinY, c.Level(ScarNoise)), y = Math.Min(h, Math.Min(MaxY, c.Level(-ScarNoise)));
+            float end = Math.Max(MinY, c.Level(ScarNoise, -ScarRise)), y = Math.Min(h, Math.Min(MaxY, c.Level(-ScarNoise, ScarRise)));
             if (y <= end) return h;
             for (; y > end; y -= ScarRestM) if (ScarHole(ref c, y) > 0f) break;
             return Math.Min(h, y);
