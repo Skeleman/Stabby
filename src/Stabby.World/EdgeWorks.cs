@@ -627,9 +627,8 @@ namespace Stabby.World
                 if (!stairs) return;
                 if (WayInPart(o.Def) > 0) return;
                 var part = lib.Objects[o.Def].Parts[0];
-                foreach (var q in Structures.Layout(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant)).Portals)
+                foreach (var q in Structures.OuterDoors(part.Shape, ObjectMeshes.Key(lib.Objects[o.Def].Id, 0, o.Variant)))
                 {
-                    if (q.Kind != Structures.PortalDoor) continue;
                     Rotate(o, o.Size * (part.OffsetX + part.ScaleX * q.X), 0, o.Size * (part.OffsetZ + part.ScaleZ * q.Z), out float dx, out _, out float dz);
                     if (Math.Abs(o.X + dx - x) + Math.Abs(o.Z + dz - z) > DoorFlightM) Spot(o.X, o.Z, o.X + dx, o.Z + dz);
                 }

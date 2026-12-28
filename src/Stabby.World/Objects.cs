@@ -1134,7 +1134,7 @@ namespace Stabby.World
 
         bool SeatOn(ref ObjectInstance o, bool padded = false)
         {
-            var seat = seats[o.Def];
+            var seat = SeatOf(o.Def, o.Variant);
             if (seat == null) return true;
             SeatRange(detail, cm, seat, o, out float lo, out float hi);
             if (hi - lo > Structures.SeatM && !padded) return false;

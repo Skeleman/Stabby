@@ -96,7 +96,7 @@ public class CameraBoomTests(ITestOutputHelper output)
 
     void EyeStaysInTheRoom()
     {
-        foreach (var (id, size, v) in new[] { ("house", 8f, 0), ("house", 8f, 14), ("house", 8f, 42), ("house", 8f, 49), ("house", 8f, 56), ("inn", 19f, 0), ("inn", 19f, 5), ("town-building", 8f, 9), ("town-building", 8f, 18), ("town-building", 8f, 15), ("crypt-dungeon", 16f, 0) })
+        foreach (var (id, size, v) in new[] { ("house", 14f, 0), ("house", 14f, 14), ("house", 14f, 42), ("house", 14f, 49), ("house", 14f, 56), ("inn", 19f, 0), ("inn", 19f, 5), ("town-building", 14f, 9), ("town-building", 14f, 18), ("town-building", 14f, 15), ("crypt-dungeon", 16f, 0) })
         {
             var part = Objects.Objects[Objects.Objects.FindIndex(o => o.Id == id)].Parts[0];
             ulong key = ObjectMeshes.Key(id, 0, v);
@@ -177,7 +177,7 @@ public class CameraBoomTests(ITestOutputHelper output)
     void EyeStaysUnderEveryRoof()
     {
         const int across = 7;
-        int rooms = 0, views = 0, raised = 0, bad = 0, onHead = 0;
+        int rooms = 0, views = 0, raised = 0, bad = 0, onHead = 0, storeys = 0, astray = 0, flights = 0;
         foreach (var def in Objects.Objects)
             for (int v = 0; v < def.Variants; v++)
                 for (int k = 0; k < def.Parts.Count; k++)
@@ -200,6 +200,7 @@ public class CameraBoomTests(ITestOutputHelper output)
                             Walk.Step(new Flat(), default(EditArray), cols, Features.LatticeStepM, ref foot.X, ref foot.Y, ref foot.Z, 0, 0, Walk.Reach);
                             if (foot.Y < floor - 0.5f) continue;
                             if (foot.Y > floor + 0.3f) raised++;
+                            if (foot.Y + Walk.Height > floor + (r.Y1 - r.Y0) / up || Obstacles.Top(cols, foot.X, foot.Z, Walk.Radius, foot.Y + Walk.ObjectStep, foot.Y + Walk.Height) > float.NegativeInfinity) { flights++; continue; }
                             for (int a = 0; a < 16; a++)
                             {
                                 var back = Back(a * MathF.PI / 8, new[] { 20, -20, 50 }[(a + g) % 3] * MathF.PI / 180);
@@ -211,22 +212,28 @@ public class CameraBoomTests(ITestOutputHelper output)
                                 (x, z) = (c * x + s * z, c * z - s * x);
                                 views++;
                                 if (!layout.Rooms.Any(q => x > q.X0 - 1.5f * edge && x < q.X1 + 1.5f * edge && z > q.Z0 - 1.5f * edge && z < q.Z1 + 1.5f * edge && y > q.Y0 - 0.1f * up && y < q.Y1 + 0.1f * up)) bad++;
+                                if (layout.Rooms.Exists(q => q.Floor != r.Floor))
+                                {
+                                    storeys++;
+                                    if (!layout.Rooms.Any(q => q.Floor == r.Floor && y > q.Y0 - 0.1f * up && y < q.Y1 + 0.1f * up)) astray++;
+                                }
                             }
                         }
                         if (bad > before) output.WriteLine($"  {def.Id} {v} room at floor {r.Floor}: {bad - before} views from outside the room");
                     }
                 }
-        output.WriteLine($"{rooms} rooms, {raised} stands on furniture, {views} views, eye above the roof or outside in {bad}, on the head in {onHead}");
+        output.WriteLine($"{rooms} rooms, {raised} stands on furniture, {views} views, eye above the roof or outside in {bad}, on the head in {onHead}, {flights} stands with the head through a stair opening, on another storey {astray} of {storeys}");
         Assert.True(raised > 100 && 1000 * bad < views, $"the eye leaves the building in {bad} of {views} views from its rooms");
+        Assert.True(storeys > 1000 && 1000 * astray < storeys, $"the eye stands on another storey in {astray} of {storeys} views");
     }
 
     void SmallThingsLeaveTheBoomAlone()
     {
-        var street = Columns(("town-building", 9, 8f, 0, 6.5f), ("town-building", 18, 8f, 9, 6.5f), ("town-building", 9, 8f, 0, -6.5f), ("town-building", 18, 8f, 9, -6.5f));
+        var street = Columns(("town-building", 9, 14f, 0, 10.5f), ("town-building", 18, 14f, 13, 10.5f), ("town-building", 9, 14f, 0, -10.5f), ("town-building", 18, 14f, 13, -10.5f));
         var trunk = new[] { new ObjectColumn { Z = -0.8f, R = 0.3f, Bottom = 9, Top = 22 } };
         var post = new[] { new ObjectColumn { Z = -0.6f, R = 0.1f, Bottom = 9, Top = 12.6f } };
         var fence = Enumerable.Range(-20, 41).Select(k => new ObjectColumn { X = 0.4f * k, Z = -0.7f, R = 0.25f, Bottom = 9, Top = 12.4f }).ToArray();
-        foreach (var (name, things) in new[] { ("open ground", []), ("trunk", trunk), ("post", post), ("fence", fence), ("street", street), ("street and trunk", street.Concat(trunk)), ("street and post", street.Concat(post)), ("room", (IEnumerable<ObjectColumn>)Columns(("house", 14, 8f, 0, 0))) })
+        foreach (var (name, things) in new[] { ("open ground", []), ("trunk", trunk), ("post", post), ("fence", fence), ("street", street), ("street and trunk", street.Concat(trunk)), ("street and post", street.Concat(post)), ("room", (IEnumerable<ObjectColumn>)Columns(("house", 14, 14f, 0, 0))) })
         {
             var cols = new Tally { T = ColumnRegions.Whole(things.ToList()), Reads = new int[1] };
             float floor = name == "room" ? 10.55f : 10f;
@@ -252,7 +259,7 @@ public class CameraBoomTests(ITestOutputHelper output)
 
     void DoorwaysCloseTheBoomOnce()
     {
-        foreach (var (id, size, v) in new[] { ("house", 8f, 0), ("house", 8f, 14), ("inn", 19f, 0) })
+        foreach (var (id, size, v) in new[] { ("house", 14f, 0), ("house", 14f, 14), ("inn", 19f, 0) })
         {
             var part = Objects.Objects[Objects.Objects.FindIndex(o => o.Id == id)].Parts[0];
             var layout = Structures.Layout(part.Shape, ObjectMeshes.Key(id, 0, v));
