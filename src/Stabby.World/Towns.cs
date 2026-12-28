@@ -31,6 +31,14 @@ namespace Stabby.World
         public StreetClass[] LaneClass { get; internal set; }
         public RoadSegment[] Grounds { get; internal set; }
 
+        public bool Paved(float x, float z, float r)
+        {
+            if (Grounds == null) return false;
+            foreach (var g in Grounds)
+                if (g.Distance(x, z) < g.HalfWidth + r) return true;
+            return false;
+        }
+
         public const int Rays = 16;
         public float[] Edge;
         public int Gates => Arrivals.Length / 2;
@@ -1062,6 +1070,7 @@ namespace Stabby.World
             if (dx * dx + dz * dz >= far * far) return false;
             foreach (var plot in p.Plots)
                 if (plot.PadGap(x, z, out _) < plot.T + r) return true;
+            if (p.Paved(x, z, r)) return true;
             if (dx * dx + dz * dz >= reach * reach) return false;
             if (whole && ByTownWall(p, x, z, r)) return true;
             if ((whole && p.InsideGap(x, z) > -r) || (canopy && p.Settled(x, z, r))) return true;
