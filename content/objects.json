@@ -62,7 +62,7 @@
       "streets": { "widthM": 6, "light": "post-lantern", "lightM": 14 },
       "plots": {
         "setbackM": 1.5, "gapM": 1,
-        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
+        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "rows": [24, 24], "fill": 4, "yard": 1 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
         "waterfront": { "setbackM": 22, "reachM": 110, "edgeM": 9, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.4, 1.5], "setbackM": [0.6, 1.4], "fill": 3, "yard": 1 } }
       },
       "wall": { "object": "town-wall", "beds": "field-wall", "heightM": 3, "gate": "town-gate", "gateM": 4.5, "gapM": 2 },
@@ -80,8 +80,8 @@
       "streets": { "widthM": 6, "light": "post-lantern", "lightM": 12 },
       "plots": {
         "setbackM": 1.5, "gapM": 1,
-        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [0.6, 2], "setbackM": [0.6, 1.8], "fill": 0.55, "yard": 0.4, "garden": 0.4 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
-        "waterfront": { "setbackM": 22, "reachM": 300, "edgeM": 10, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.2, 0.8], "setbackM": [0.6, 1.4], "fill": 3, "yard": 1 } }
+        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "rows": [24, 24], "fill": 4, "yard": 1 }, { "gapM": [0.6, 2], "setbackM": [0.6, 1.8], "rows": [1, 4], "fill": 0.55, "yard": 0.4, "garden": 0.4 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
+        "waterfront": { "setbackM": 22, "reachM": 300, "edgeM": 10, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.2, 0.8], "setbackM": [0.6, 1.4], "rows": [6, 6], "fill": 3, "yard": 1 } }
       },
       "wall": { "object": "town-wall", "beds": "field-wall", "heightM": 3.2, "gate": "town-gate", "gateM": 5, "gapM": 2 },
       "districts": [

@@ -57,15 +57,65 @@ namespace Stabby.World
                 var o = plots.Buildings[q[i].Building];
                 ObjectField.Rotate(o, 0f, 0f, 1f, out float fx, out _, out float fz);
                 if (fx * q[i].Nx + fz * q[i].Nz > -0.7f) Add(faults, $"building on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} turns its front from the street");
+                if (i + 1 < q.Length && q[i].Row > 0 && q[i + 1].Building >= 0 && q[i + 1].Row == q[i].Row && q[i + 1].Block == q[i].Block && q[i + 1].Quarter == q[i].Quarter)
+                {
+                    var m = plots.Buildings[q[i + 1].Building];
+                    if (!field.Joined(o, m)) Add(faults, $"the row houses on plots {i} and {i + 1} at {Text(q[i].Bx)}, {Text(q[i].Bz)} share no party wall");
+                    else if (Math.Abs(o.Y - m.Y) > Structures.PartyFootM) Add(faults, $"the row houses on plots {i} and {i + 1} at {Text(q[i].Bx)}, {Text(q[i].Bz)} step {Text(Math.Abs(o.Y - m.Y))} m, open under the party wall");
+                }
                 for (int side = -1; side <= 1 && field.IsRowHouse(o.Def); side += 2)
                     if ((Structures.RowOpenSides(o.Variant) & (side > 0 ? Structures.RowOpenEast : Structures.RowOpenWest)) == 0 && !plots.Buildings.Exists(m => field.PartyJoin(o, m, side)))
                         Add(faults, $"the row house on plot {i} at {Text(q[i].Bx)}, {Text(q[i].Bz)} shows a blind wall");
                 int next = TownPlots.Beside(q, stood, i);
                 if (next >= 0 && plots.Buildings[q[next].Building].Def == o.Def && plots.Buildings[q[next].Building].Variant == o.Variant) Add(faults, $"the same house stands on plots {i} and {next}, side by side");
             }
+            Unbroken(p, plots, index, faults);
             int homes = stood.FindAll(i => !q[i].House.Prop).Count;
             if (homes < least || homes > most) Add(faults, $"{homes} buildings, outside {least} to {most}");
             return faults;
+        }
+
+        static void Unbroken(TownStreetPlan p, TownPlotPlan plots, StreetIndex index, List<string> faults)
+        {
+            const float step = TownPlots.NudgeM;
+            var kit = plots.Kit;
+            var q = plots.Plots;
+            if (kit.RowMid.Length == 0) return;
+            float half = 0.5f * plots.LaneWidthM, deep = 0f;
+            foreach (var row in new[] { kit.RowWest, kit.RowEast }) foreach (var h in row) deep = Math.Max(deep, kit.DepthM(h, 0f));
+            foreach (var b in plots.Blocks)
+                for (int i = b.First; i + 1 < b.First + b.Count; i++)
+                {
+                    var u = q[i];
+                    var v = q[i + 1];
+                    if (u.Edge != v.Edge || u.Side != v.Side || u.Front.RowLo < StreetKit.RowLeast) continue;
+                    float width = StreetKit.RowLeast * kit.RowM + kit.EndsM(u.Front.GapLoM) + step, free = 0f;
+                    for (float at = u.At + u.Frontage; at + width <= v.At; at += step)
+                        if (Takes(at, width)) free = Math.Max(free, at + width - u.At - u.Frontage);
+                    if (free > 0f) Add(faults, $"a row in the centre breaks for {Text(v.At - u.At - u.Frontage)} m between plots {i} and {i + 1} at {Text(u.X)}, {Text(u.Z)}, where two more homes fit");
+                    bool Takes(float at, float wide)
+                    {
+                        if (!TownPlots.Along(p, p.Edges[u.Edge], at, out float x0, out float z0, out _, out _) || !TownPlots.Along(p, p.Edges[u.Edge], at + wide, out float x1, out float z1, out _, out _)) return false;
+                        float ux = (x1 - x0) / wide, uz = (z1 - z0) / wide, nx = -uz * u.Side, nz = ux * u.Side;
+                        for (float s = 0f; s <= wide; s += step)
+                        {
+                            if (!TownPlots.Along(p, p.Edges[u.Edge], at + s, out float x, out float z, out _, out _) || Math.Abs((x - x0) * nx + (z - z0) * nz) > 0.5f * TownPlots.RowBendM) return false;
+                            for (float t = half + TownPlots.RowBendM; t <= half + 2f * deep + TownPlots.ProbeM; t += step)
+                            {
+                                float px = x0 + ux * s + nx * t, pz = z0 + uz * s + nz * t;
+                                int c = p.CellAt(px, pz);
+                                if (c < 0 || p.Quarter[c] != u.Quarter || p.Block[c] != u.Block || index.Gap(px, pz, half + TownPlots.StreetClearM + step, out _, out _) != float.MaxValue) return false;
+                                if (t > half + deep + step) continue;
+                                for (int k = b.First; k < b.First + b.Count; k++)
+                                {
+                                    float along = Math.Abs(q[k].Along(px, pz)), into = q[k].Into(px, pz);
+                                    if (along < 0.5f * q[k].Frontage && into > 0f && into < q[k].Depth) return false;
+                                }
+                            }
+                        }
+                        return true;
+                    }
+                }
         }
 
         public static List<string> WaterFaults(TownStreetPlan p, TownPlotPlan plots, TownPlan plan, ObjectField field, WorldConfig c, bool edge, bool landing)
