@@ -208,7 +208,8 @@ namespace Stabby.World
                 var s = segs[k];
                 float tilt = WorldChecks.Plane(s.X0, s.Z0, s.HalfWidth, GroundAt, out float gx, out float gz, out _, out float mid), most = BenchWantShare * TiltMost(s);
                 float ux = tilt > 0f ? gx / tilt : 1f, uz = tilt > 0f ? gz / tilt : 0f;
-                list.Add(new BenchSquare { Seg = k, X = s.X0, Z = s.Z0, R = BenchWide(s), H = mid, Ux = ux, Uz = uz, Pitch = Math.Min(tilt, most) });
+                float r = BenchWide(s), pitch = Math.Min(tilt, most), dry = DryLevel(s.X0 - r, s.Z0 - r, s.X0 + r, s.Z0 + r) + pitch * r;
+                list.Add(new BenchSquare { Seg = k, X = s.X0, Z = s.Z0, R = r, H = Math.Max(mid, dry), Ux = ux, Uz = uz, Pitch = pitch });
             }
             return list;
         }
@@ -335,10 +336,8 @@ namespace Stabby.World
                     return dx * dx + dz * dz < r * r && dx * q.x + dz * q.z > 0f;
                 });
                 most[i] = low + (walled ? WallMarginM : BenchFillM);
-                least[i] = float.MinValue;
                 float ax = s.X0 + p.Dx * p.From, az = s.Z0 + p.Dz * p.From, bx = s.X0 + p.Dx * p.To, bz = s.Z0 + p.Dz * p.To;
-                foreach (int c in WetNear(Math.Min(ax, bx) - p.Wide, Math.Min(az, bz) - p.Wide, Math.Max(ax, bx) + p.Wide, Math.Max(az, bz) + p.Wide))
-                    least[i] = Math.Max(least[i], w.Surface(c) + Features.RoadDryM + WaterRimM);
+                least[i] = DryLevel(Math.Min(ax, bx) - p.Wide, Math.Min(az, bz) - p.Wide, Math.Max(ax, bx) + p.Wide, Math.Max(az, bz) + p.Wide);
                 float above = float.MinValue, below = float.MaxValue;
                 foreach (var d in doors)
                 {
@@ -426,6 +425,13 @@ namespace Stabby.World
 
         static bool Outside(BenchPiece p, BenchNode v, List<BenchPiece> pieces) =>
             v.Arms.Exists(a => pieces[a.piece].Squeezed && !pieces[a.piece].Want && !pieces[a.piece].Stair) && (v.Raw > p.Below + DoorGiveM || v.Raw < p.Above - DoorGiveM);
+
+        float DryLevel(float minX, float minZ, float maxX, float maxZ)
+        {
+            float level = float.MinValue;
+            foreach (int c in WetNear(minX, minZ, maxX, maxZ)) level = Math.Max(level, w.Surface(c) + Features.RoadDryM + WaterRimM);
+            return level;
+        }
 
         List<int> WetNear(float minX, float minZ, float maxX, float maxZ)
         {
