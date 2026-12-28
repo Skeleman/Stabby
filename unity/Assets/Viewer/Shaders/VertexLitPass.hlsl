@@ -109,6 +109,10 @@ Varyings vert(Attributes i)
     return o;
 }
 
+#if defined(STABBY_TERRAIN_PLAIN)
+#define STABBY_TERRAIN_BARE
+#endif
+
 float SinterRim(float p) { return smoothstep(0.55, 0.93, p) * (1 - smoothstep(0.93, 1, p)); }
 float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if (w > 0) r = OrgRL3(p, f, c, 1); return r; }
 
@@ -211,6 +215,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (tmMode > 0 && tmMode != 13 && tmMode != 62) return half4(tmDbg, 1);
 #endif
     n = m.grad;
+#if !defined(STABBY_TERRAIN_PLAIN)
     [branch] if (i.sinter > 0.01)
     {
         float4 ra = _StabbyRockA, rb = _StabbyRockB;
@@ -335,6 +340,7 @@ half4 frag(Varyings i) : SV_Target
         tmRough = lerp(tmRough, lerp(_StabbyFertile.w, _StabbyFertileDamp.w, damp), cover);
         n = normalize(n - grad * cover);
     }
+#endif
 #if !defined(STABBY_TERRAIN_BARE)
     [branch] if (i.sky.z > 0.01)
     {
@@ -430,6 +436,7 @@ half4 frag(Varyings i) : SV_Target
     }
 #endif
     float wrap = 0, ice = 0, glint = 0;
+#if !defined(STABBY_TERRAIN_PLAIN)
     [branch] if (i.peat.x < -0.01)
     {
         float3 q = float3(i.xz.x, h, i.xz.y);
@@ -452,6 +459,7 @@ half4 frag(Varyings i) : SV_Target
         ao = lerp(ao, 1, 0.85 * cover);
         n = normalize(n - grad * cover);
     }
+#endif
     [branch] if (_StabbyGrassFar.x > 0 && tmGrass > 0.01)
     {
         float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos);
