@@ -48,8 +48,7 @@ namespace Stabby.World
                 int from = l.Columns.Count;
                 Col(l, p, 0, 0.6f, 1.1f, -GateFootM, top);
                 Col(l, p, 0, -0.6f, 1.1f, -GateFootM, top);
-                Solid(l, p, from, 0, 0, 0.5f * GatePierM, hz, -GateFootM, top);
-                Solid(l, p, l.Columns.Count, 0, 0, 0.5f * GatePierM + 0.18f, hz + 0.18f, -GateFootM, 0.15f);
+                Solid(l, p, from, 0, 0, 0.5f * GatePierM + 0.18f, hz + 0.18f, -GateFootM, top);
                 Solid(l, p, l.Columns.Count, inner - 0.5f * GateLeafM, 0, 0.5f * GateLeafM, hz - 0.08f, -GateLeafDropM, 3.6f);
                 Solid(l, p, l.Columns.Count, inner - 0.27f, 0, 0.3f, hz - 0.1f, 3.72f, GateBeamM);
                 if (!towers) continue;

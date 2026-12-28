@@ -23,6 +23,7 @@ namespace Stabby.World
         {
             public float Pixels, Importance, Shadow, Real, Glow;
             public byte Wanted, Previous, Target, Tier;
+            public bool Free;
             public Detail.Decision Decision;
 
             public static Slot Fresh => new Slot { Wanted = Detail.LightEmissive, Previous = Detail.LightEmissive, Target = Detail.LightEmissive, Tier = Detail.LightEmissive };
@@ -52,6 +53,12 @@ namespace Stabby.World
             {
                 var s = slots[i];
                 s.Previous = s.Target;
+                if (s.Free)
+                {
+                    s.Target = s.Tier = Detail.LightUnshadowed;
+                    slots[i] = s;
+                    continue;
+                }
                 s.Target = Unranked;
                 if (s.Shadow > 0f) heldS++;
                 if (s.Real > 0f) heldR++;
@@ -66,6 +73,7 @@ namespace Stabby.World
             for (int i = 0; i < n; i++)
             {
                 var s = slots[i];
+                if (s.Free) continue;
                 if (s.Target == Unranked) s.Target = Detail.LightEmissive;
                 s.Tier = (byte)(s.Target == Detail.LightEmissive ? Detail.LightEmissive : Pending + s.Target);
                 slots[i] = s;
@@ -115,6 +123,7 @@ namespace Stabby.World
             }
             for (int i = 0; i < n; i++)
             {
+                if (slots[i].Free) continue;
                 var t = slots[i].Tier;
                 if (t == Detail.LightShadowed) c.Shadowed++;
                 else if (t == Detail.LightUnshadowed) c.Unshadowed++;
@@ -202,6 +211,7 @@ namespace Stabby.World
                 s.Real = Toward(s.Real, s.Tier <= Detail.LightUnshadowed, rate);
                 s.Glow = Toward(s.Glow, s.Tier == Detail.LightGlow, rate);
                 slots[i] = s;
+                if (s.Free) continue;
                 if (s.Tier == Detail.LightShadowed) c.Shadowed++;
                 else if (s.Tier == Detail.LightUnshadowed) c.Unshadowed++;
                 else if (s.Tier == Detail.LightGlow) c.Glow++;

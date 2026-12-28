@@ -10,7 +10,7 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewReachM = 90f;
+        const float PlayerViewDay = 13f, PlayerViewNight = 23f, PlayerViewNewMoon = 0f, PlayerViewUp = -60f, PlayerViewDeepM = 6f, PlayerViewCloseM = 2f, PlayerViewReachM = 90f, PlayerViewHallFirst = 10000f, PlayerViewWallM = 12f, PlayerViewHallM = 60f;
 
         static System.Collections.IEnumerator PlayerViewTour(Camera cam, string dir)
         {
@@ -28,8 +28,8 @@ namespace Stabby.Game.Editor
             if (server == null || w == null || map.Parts == null || id < 0) { GameStatus.Lines["~playerview"] = GameStatus.Failure = "playerview: no worlds, map or network id"; yield break; }
             float2 spot = default, face = default;
             float spotY = 0f;
-            bool found = false;
-            float bestDepth = 0f, bestFar = float.MaxValue;
+            bool found = false, hall = false;
+            float bestDepth = 0f, bestFar = 0f, bestRank = float.MaxValue;
             using (var gq = server.EntityManager.CreateEntityQuery(typeof(Ground)))
             {
                 if (gq.CalculateEntityCount() != 1) { GameStatus.Lines["~playerview"] = GameStatus.Failure = "playerview: no server ground"; yield break; }
@@ -43,7 +43,8 @@ namespace Stabby.Game.Editor
                         {
                             float depth = ground.HeightAt(node.X, node.Z) - node.Y;
                             float far = math.distance(new float2(node.X, node.Z), new float2(en.X, en.Z));
-                            if (node.Entrance || depth < PlayerViewDeepM || far > PlayerViewReachM || far >= bestFar) continue;
+                            float rank = far + (node.Hall ? 0f : PlayerViewHallFirst);
+                            if (node.Entrance || depth < PlayerViewDeepM || far > PlayerViewReachM && !node.Hall || rank >= bestRank) continue;
                             CaveNode next = null;
                             foreach (var e in g.Edges)
                             {
@@ -53,8 +54,10 @@ namespace Stabby.Game.Editor
                                 if (next == null || math.distance(new float2(cand.X, cand.Z), new float2(en.X, en.Z)) > math.distance(new float2(next.X, next.Z), new float2(en.X, en.Z))) next = cand;
                             }
                             if (next == null) continue;
+                            bestRank = rank;
                             bestFar = far;
                             bestDepth = depth;
+                            hall = node.Hall;
                             spot = new float2(node.X, node.Z);
                             spotY = node.Y;
                             face = new float2(next.X, next.Z);
@@ -64,7 +67,7 @@ namespace Stabby.Game.Editor
                 }
             }
             if (!found) { GameStatus.Lines["~playerview"] = GameStatus.Failure = "playerview: no deep cave node near an open entrance"; yield break; }
-            GameStatus.Lines["~playerview-spot"] = $"playerview: cave node {spot.x:F0},{spotY:F1},{spot.y:F0} depth {bestDepth:F1} m, {bestFar:F0} m from the mouth";
+            GameStatus.Lines["~playerview-spot"] = $"playerview: cave {(hall ? "hall" : "tunnel")} {spot.x:F0},{spotY:F1},{spot.y:F0} depth {bestDepth:F1} m, {bestFar:F0} m from the mouth";
             PlayerControls.Scripted = true;
             PlayerControls.ScriptMove = PlayerControls.ScriptLook = float2.zero;
             cam.fieldOfView = 60f;
@@ -99,10 +102,33 @@ namespace Stabby.Game.Editor
             for (var s = Settle(30); s.MoveNext();) yield return null;
 
             for (var s = ShowHour(PlayerViewNight, PlayerViewNewMoon); s.MoveNext();) yield return null;
+            float wall = PlayerViewHallM;
+            if (FindGround(out var rock))
+            {
+                var eye = new float3(spot.x, spotY + 1.6f, spot.y);
+                for (int a = 0; a < 36; a++)
+                {
+                    math.sincos(a * math.PI / 18f, out float sin, out float cos);
+                    var dir3 = new float3(sin, 0f, cos);
+                    float d = 1f, drop = 0f;
+                    while (d < wall && rock.Open(eye + dir3 * d)) d += 0.25f;
+                    if (d >= wall) continue;
+                    var stand = eye + dir3 * math.max(0f, d - PlayerViewWallM);
+                    while (drop < 5f && rock.Open(stand - new float3(0f, drop, 0f))) drop += 0.1f;
+                    if (drop >= 5f) continue;
+                    wall = d;
+                    spot = stand.xz;
+                    spotY = stand.y - drop;
+                    face = spot + dir3.xz;
+                }
+            }
+            GameStatus.Lines["~playerview-wall"] = $"playerview: cave wall {wall:F1} m from the hall's middle, seen from {math.min(wall, PlayerViewWallM):F1} m";
             PutPlayer(server, id, spot, spotY, face);
             PlayerControls.Yaw = math.degrees(math.atan2(face.x - spot.x, face.y - spot.y));
             PlayerControls.Pitch = 10f;
             for (var s = Settle(240); s.MoveNext();) yield return null;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "playerview-cave-dark");
             PlayerLightSystem.Toggled = true;
             for (var s = Settle(90); s.MoveNext();) yield return null;
             OwnPlayer(server, id, out pos, out _);
@@ -110,6 +136,18 @@ namespace Stabby.Game.Editor
             for (var s = SettleLights(view, "playerview-cave"); s.MoveNext();) yield return null;
             Shot(cam, null, "warmup");
             Shot(cam, dir, "playerview-cave-light");
+            PlayerControls.FirstPerson = true;
+            for (var s = Settle(60); s.MoveNext();) yield return null;
+            Shot(cam, dir, "playerview-cave-light-firstperson");
+            PlayerControls.FirstPerson = false;
+            var close = math.lerp(spot, face, math.min(wall, PlayerViewWallM) - PlayerViewCloseM);
+            float fall = -2f;
+            while (FindGround(out rock) && fall < 5f && rock.Open(new float3(close.x, spotY + 1.6f - fall, close.y))) fall += 0.1f;
+            PutPlayer(server, id, close, spotY + 1.6f - fall, face + close - spot);
+            for (var s = Settle(240); s.MoveNext();) yield return null;
+            Shot(cam, null, "warmup");
+            Shot(cam, dir, "playerview-cave-light-close");
+            GameStatus.Lines["~playerview-close"] = $"playerview: {PlayerViewCloseM:F1} m from the cave wall, light {PlayerLightSystem.State}";
         }
 
         static System.Collections.IEnumerator SettleLights(Unity.Entities.World view, string tag)
@@ -132,7 +170,7 @@ namespace Stabby.Game.Editor
                 {
                     float d = math.distance(all[i].Position, cam.Camera);
                     if (d < 40f) within++;
-                    if (all[i].RangeM == 25f && all[i].Intensity == 6f) near = $"player emitter at {all[i].Position} dist {d:F1} px {cam.ScreenSize(all[i].RangeM, all[i].Position):F0} thresholds {all[i].Thresholds.Near}/{all[i].Thresholds.Mid}/{all[i].Thresholds.Far} importance {all[i].Importance} decide {cam.Decide(Detail.Rule.LightOnly(all[i].Thresholds), all[i].RangeM, all[i].Position, default).Light}";
+                    if (all[i].Slot.Free) near = $"player emitter at {all[i].Position} dist {d:F1} px {cam.ScreenSize(all[i].RangeM, all[i].Position):F0} thresholds {all[i].Thresholds.Near}/{all[i].Thresholds.Mid}/{all[i].Thresholds.Far} importance {all[i].Importance} decide {cam.Decide(Detail.Rule.LightOnly(all[i].Thresholds), all[i].RangeM, all[i].Position, default).Light}";
                 }
                 GameStatus.Lines["~" + tag + "-emitters"] = $"{tag}: emitters {all.Length}, within 40 m of camera {within}, caps {b.Caps.Shadowed}/{b.Caps.Unshadowed}/{b.Caps.Glow} budgeted {b.Budgeted}, ppm {cam.PixelsPerMetre:F0} quality {cam.Quality:F2}, {near}";
             }

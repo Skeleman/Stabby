@@ -181,15 +181,15 @@ namespace Stabby.Game
             }
         }
 
-        public static float BoomClear(Ground ground, ObjectColumns cols, float3 pivot, float3 back)
+        public static float BoomClear(Ground ground, ObjectColumns cols, float3 pivot, float3 back, float min = BoomMin)
         {
-            BoomClearBurst(in ground, in cols, in pivot, in back, out float boom);
+            BoomClearBurst(in ground, in cols, in pivot, in back, min, out float boom);
             return boom;
         }
 
         [BurstCompile]
-        public static void BoomClearBurst(in Ground ground, in ObjectColumns cols, in float3 pivot, in float3 back, out float boom)
-            => boom = CameraBoom.Eye<Ground, Ground, GroundEdits, ObjectColumns>(ground, ground, cols, ground.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, BoomMin, BoomMargin, BoomSamples);
+        public static void BoomClearBurst(in Ground ground, in ObjectColumns cols, in float3 pivot, in float3 back, float min, out float boom)
+            => boom = CameraBoom.Eye<Ground, Ground, GroundEdits, ObjectColumns>(ground, ground, cols, ground.WalkStep, pivot.x, pivot.y, pivot.z, back.x, back.y, back.z, Boom, min, BoomMargin, BoomSamples);
 
         public static float EaseBoom(float want, float dt)
         {
