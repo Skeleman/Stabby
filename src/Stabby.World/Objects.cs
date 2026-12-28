@@ -1110,7 +1110,7 @@ namespace Stabby.World
 
         public bool InWater(float x, float z)
         {
-            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, null)).Sample(x, z, 0f);
+            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, OasisLiquidPools())).Sample(x, z, 0f);
             return s.Wet && s.Depth > s.Swell;
         }
 
@@ -1234,7 +1234,7 @@ namespace Stabby.World
                 foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
                 {
                     ref var f = ref EditBins.Edits[e];
-                    if (!Bulk(f) || f.Link) continue;
+                    if (!Bulk(f) || f.Link || shore && f.Footprinted) continue;
                     if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;

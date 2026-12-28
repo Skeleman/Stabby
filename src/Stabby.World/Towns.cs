@@ -21,6 +21,7 @@ namespace Stabby.World
         public int People = -1, Rank;
         public float[] Mix = Array.Empty<float>();
         public float X, Z, Ux, Uz, Radius, WallM, GateM;
+        public bool WallAsked;
         public float[] Lanes = Array.Empty<float>(), Arrivals = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public int[] MemberDistricts = Array.Empty<int>(), MemberPlots = Array.Empty<int>(), PlotDistricts = Array.Empty<int>(), PlotOrdinals = Array.Empty<int>(), QuarterRoles = Array.Empty<int>();
@@ -514,12 +515,13 @@ namespace Stabby.World
                 foreach (var g in plan.Works)
                     if (IsTownGate(g.Def) && (float)Math.Sqrt(PointSegment2(g.X, g.Z, ax, az, bx, bz)) < footprint[g.Def] * g.Size + thick + t.GapM) return false;
             float clear = 0.5f * plan.LaneWidthM + t.SetbackM + thick, lane = atGate ? clear - t.SetbackM : clear, road = atGate ? lane : RoadHalfM + thick + t.GapM;
-            foreach (var (ox, oz, r) in OasisKeeps())
-                if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + thick) * (r + thick)) return false;
+            if (!IsRingWall(d))
+                foreach (var (ox, oz, r) in OasisKeeps())
+                    if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + thick) * (r + thick)) return false;
             for (int k = 0; k <= 4; k++)
             {
                 float sx = ax + (bx - ax) * 0.25f * k, sz = az + (bz - az) * 0.25f * k;
-                if (plan.LaneGap(sx, sz, out _, out _) < lane || plan.GateGap(sx, sz) < road || !OffTerraces(plan, sx, sz, thick) || FeetGap(sx, sz) < clear) return false;
+                if (plan.LaneGap(sx, sz, out _, out _) < lane || plan.GateGap(sx, sz) < road || !OffTerraces(plan, sx, sz, thick) || (IsRingWall(d) ? OnFeet(sx, sz, thick) : FeetGap(sx, sz) < clear)) return false;
             }
             Facing(-dz, dx, out float qa, out float qb);
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
@@ -674,7 +676,7 @@ namespace Stabby.World
                 byte ask = s > most ? WallStands : asks[s];
                 if (ask == WallSteep) ask = WalksIn(plan, ax + dx * h * s, az + dz * h * s, dx, dz) ? WallStands : WallCliff;
                 if (s <= most && ask == WallStands) { if (from < 0) from = s; continue; }
-                if (from >= 0 && !WallRun(plan, d, ax, az, dx, dz, len, h * from, h * (s - 1), before, ask)) return false;
+                if (from >= 0 && !WallRun(plan, d, side, ax, az, dx, dz, len, h * from, h * (s - 1), before, ask)) return false;
                 from = -1;
                 before = ask;
             }
@@ -696,7 +698,7 @@ namespace Stabby.World
             return false;
         }
 
-        bool WallRun(TownPlan plan, int d, float ax, float az, float dx, float dz, float side, float lo, float hi, byte before, byte after)
+        bool WallRun(TownPlan plan, int d, int k, float ax, float az, float dx, float dz, float side, float lo, float hi, byte before, byte after)
         {
             bool gateLo = before == WallGate, gateHi = after == WallGate;
             var pl = lib.Objects[d].Placement;
@@ -721,9 +723,25 @@ namespace Stabby.World
             }
             if (wadeLo + wadeHi > 0f && WallPieces(plan, d, ax, az, dx, dz, lo - wadeLo, hi + wadeHi)) return true;
             if (WallPieces(plan, d, ax, az, dx, dz, lo, hi)) return true;
+            if ((gateLo && back < 0f || gateHi && back > 0f) && WallRoundCorner(plan, d, k, ax, az, dx, dz, gateLo ? lo - back : hi - back, least, gateLo)) return true;
             if (before == WallWater) lo += WallShyM;
             if (after == WallWater) hi -= WallShyM;
             return (before == WallWater || after == WallWater) && hi - lo >= least && WallPieces(plan, d, ax, az, dx, dz, lo, hi);
+        }
+
+        bool WallRoundCorner(TownPlan plan, int d, int k, float ax, float az, float dx, float dz, float gate, float least, bool ahead)
+        {
+            int corner = ahead ? k + 1 : k, next = (ahead ? k + 2 : k + TownPlan.Rays - 1) % TownPlan.Rays;
+            plan.Ray(corner % TownPlan.Rays, plan.WallAt(corner), out float cx, out float cz);
+            plan.Ray(next, plan.WallAt(next), out float nx, out float nz);
+            nx -= cx; nz -= cz;
+            float px = ax + dx * gate, pz = az + dz * gate, sx = cx - px, sz = cz - pz, len = (float)Math.Sqrt(nx * nx + nz * nz), apart = least * least - sx * sx - sz * sz;
+            if (len < 1e-3f || apart <= 0f) return false;
+            nx /= len; nz /= len;
+            float along = sx * nx + sz * nz, t = (float)Math.Sqrt(along * along + apart) - along;
+            if (t > len) return false;
+            float qx = cx + nx * t, qz = cz + nz * t, ux = (qx - px) / least, uz = (qz - pz) / least;
+            return ahead ? WallPieces(plan, d, px, pz, ux, uz, 0f, least) : WallPieces(plan, d, qx, qz, -ux, -uz, 0f, least);
         }
 
         float WallTurnM(int d) => 0.8f * TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM);
@@ -937,8 +955,16 @@ namespace Stabby.World
                     if (f.FootGap(p.Lanes[k] + dx * q / steps, p.Lanes[k + 1] + dz * q / steps) < lane) return $"the lane at {p.Lanes[k] + dx * q / steps:F0},{p.Lanes[k + 1] + dz * q / steps:F0}";
             }
             foreach (var m in p.Members)
-                if (f.FootGap(m.X, m.Z) < (IsTownWall(m.Def) ? 0.5f * p.LaneWidthM : footprint[m.Def] * m.Size)) return $"{lib.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+                if (IsRingWall(m.Def) ? !f.Oasis && FootOnWall(m, f) : f.FootGap(m.X, m.Z) < (IsTownWall(m.Def) ? 0.5f * p.LaneWidthM : footprint[m.Def] * m.Size)) return $"{lib.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
             return null;
+        }
+
+        bool FootOnWall(in ObjectInstance m, in FeatureEdit f)
+        {
+            WallEnds(m, out float ax, out float az, out float bx, out float bz);
+            for (int k = 0; k <= 4; k++)
+                if (Touches(f, ax + (bx - ax) * 0.25f * k, az + (bz - az) * 0.25f * k, TownWallHalf(m.Def, m.Size))) return true;
+            return false;
         }
 
         public float TownWater(float x, float z, float reach)
@@ -1026,6 +1052,8 @@ namespace Stabby.World
             return false;
         }
 
+        bool ByTownWall(TownPlan p, float x, float z, float r) => p.Members.Exists(m => IsTownWall(m.Def) && WallGap(m, x, z) < r);
+
         public bool OnTownGround(TownPlan p, float x, float z, float r, bool whole, bool canopy = false)
         {
             float dx = x - p.X, dz = z - p.Z;
@@ -1035,9 +1063,7 @@ namespace Stabby.World
             foreach (var plot in p.Plots)
                 if (plot.PadGap(x, z, out _) < plot.T + r) return true;
             if (dx * dx + dz * dz >= reach * reach) return false;
-            if (whole)
-                foreach (var m in p.Members)
-                    if (IsTownWall(m.Def) && WallGap(m, x, z) < r) return true;
+            if (whole && ByTownWall(p, x, z, r)) return true;
             if ((whole && p.InsideGap(x, z) > -r) || (canopy && p.Settled(x, z, r))) return true;
             float pr = 0.5f * p.LaneWidthM + r;
             if (dx * dx + dz * dz < pr * pr) return true;

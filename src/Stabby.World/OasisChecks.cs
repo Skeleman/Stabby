@@ -60,7 +60,7 @@ namespace Stabby.World
                             string id = w.Objects.Objects[o.Def].Id;
                             if (pl.Oasis == null)
                             {
-                                if (!ObjectField.IsCave(w.Objects.Objects[o.Def]) && d2 < (reach - 4f) * (reach - 4f)) return $"{id} at {o.X:F0},{o.Z:F0} stands inside the {at}";
+                                if (!ObjectField.IsCave(w.Objects.Objects[o.Def]) && !field.IsRingWall(o.Def) && d2 < (reach - 4f) * (reach - 4f)) return $"{id} at {o.X:F0},{o.Z:F0} stands inside the {at}";
                                 continue;
                             }
                             if (ObjectField.OasisKind(pl.Oasis) != ObjectField.OasisPalm) continue;
