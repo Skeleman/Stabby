@@ -1143,15 +1143,13 @@ namespace Stabby.World
 
         public static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
         {
-            var def = w.Objects.Objects[o.Def];
             var seat = field.SeatOf(o.Def, o.Variant);
             if (seat == null) return null;
             if (field.IsRingWall(o.Def)) return field.WallLoose(o) is var loose && loose > 0f ? $" floats {loose:F2} m above its lowest ground" : null;
             ObjectField.SeatRange(field.BenchGround, seat, o, out float lo, out float hi);
             if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
-            float sink = def.Placement.Sink * o.Size;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
-            if (hi - o.Y > Structures.SeatM + sink + 0.05f) return $" is buried {hi - o.Y:F2} m at its highest seat";
+            if (field.Buried(o, hi)) return $" is buried {hi - o.Y:F2} m at its highest seat";
             return null;
         }
 

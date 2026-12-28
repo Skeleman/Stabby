@@ -153,7 +153,7 @@ namespace Stabby.World
                 {
                     door = doors[i];
                     float h = BenchTo(e, door.X, door.Z, door.Ground);
-                    if (h > door.Below + DoorGiveM || h < door.Above - DoorGiveM) return true;
+                    if (h > door.Below + DoorGiveM || Math.Min(h, e.CutTo(door.X, door.Z, door.Ground)) < door.Above - DoorGiveM) return true;
                 }
             }
             return false;
