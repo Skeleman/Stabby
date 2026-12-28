@@ -69,26 +69,44 @@ float2 RoadAlong(float4 a, float4 b, out float gap)
     return d;
 }
 
-float RoadStone(float2 w, float pat, float2 along, float4 basis, out float id)
+float RoadStone(float2 w, float pat, float2 along, float4 basis, out float id, out float2 to)
 {
     [branch] if (pat < 2.5)
     {
-        float3 c = OrgCells2(w, OrgF(0), 2.1, 0.85);
+        float3 c = OrgCells2(w, OrgF(0), 2.1, 0.85, to);
         id = c.z;
         return smoothstep(0, 0.32, c.y);
     }
     [branch] if (pat < 3.5)
     {
         float ri, cj;
-        float by = OrgBand(dot(w, along) * OrgF(0) + basis.x, 0.18, ri);
+        float2 across = float2(along.y, -along.x);
+        float y = dot(w, along) * OrgF(0) + basis.x, by = OrgBand(y, 0.18, ri);
+        to = along * ((ri + 0.5 - y) / OrgF(0));
         ri += basis.z;
-        float bx = OrgBand(dot(w, float2(along.y, -along.x)) * OrgF(0) * 0.7 + basis.y + 0.5 * (ri - 2 * floor(ri * 0.5)) + 0.2 * OrgHash(int3((int)ri, 0, 13)), 0.12, cj);
+        float x = dot(w, across) * OrgF(0) * 0.7 + basis.y + 0.5 * (ri - 2 * floor(ri * 0.5)) + 0.2 * OrgHash(int3((int)ri, 0, 13)), bx = OrgBand(x, 0.12, cj);
+        to += across * ((cj + 0.5 - x) / (OrgF(0) * 0.7));
         id = OrgHash(int3((int)ri, (int)(cj + basis.w), 11));
         return by * bx;
     }
-    float3 f = OrgCells2(w, OrgF(-1), 4.7, 0.7);
+    float3 f = OrgCells2(w, OrgF(-1), 4.7, 0.7, to);
     id = f.z;
     return smoothstep(0, 0.07, f.y);
+}
+
+struct RoadMeet { float2 at, slope, along; float4 basis; float over, under, share; bool meet; };
+
+float RoadLaid(float2 w, RoadMeet m, out float id, out bool under)
+{
+    float2 to;
+    under = false;
+    float h = RoadStone(w, m.over, m.along, m.basis, id, to);
+    [branch] if (m.meet && saturate(m.share + dot(m.slope, w + to - m.at)) + 0.4 * (frac(id * 57.31) - 0.5) < 0.5)
+    {
+        h = RoadStone(w, m.under, m.along, m.basis, id, to);
+        under = true;
+    }
+    return h;
 }
 
 Varyings vert(Attributes i)
@@ -216,6 +234,10 @@ half4 frag(Varyings i) : SV_Target
     const bool roadHides = false;
 #else
     RoadPick rp = (RoadPick)0;
+    float roadKind = i.lane.z / max(i.sky.z, 1e-3);
+    float2 rdx = ddx(i.xz), rdy = ddy(i.xz), roadSlope = float2(ddx(roadKind), ddy(roadKind));
+    float rdet = rdx.x * rdy.y - rdx.y * rdy.x;
+    roadSlope = float2(roadSlope.x * rdy.y - roadSlope.y * rdx.y, roadSlope.y * rdx.x - roadSlope.x * rdy.x) / (abs(rdet) > 1e-12 ? rdet : 1e12);
     float rfp = max(max(length(ddx(fq)), length(ddy(fq))) * 0.7, 1e-4);
     [branch] if (i.sky.z > 0.01) rp = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
     bool roadHides = rp.hides;
@@ -413,10 +435,24 @@ half4 frag(Varyings i) : SV_Target
                 turn = pat > 2.5 && pat < 3.5 ? smoothstep(0.02, 0.12, turn) : 1;
                 float by = dot(o2, along) * OrgF(0), bx = dot(o2, float2(along.y, -along.x)) * OrgF(0) * 0.7;
                 float4 basis = float4(by - floor(by), bx - floor(bx), floor(by), floor(bx));
+                RoadMeet rm = (RoadMeet)0;
+                rm.at = l2; rm.along = along; rm.basis = basis; rm.over = pat;
+                float low = floor(kind), sa = _StabbyRoadD[clamp((int)low, 0, 4)].x, sb = _StabbyRoadD[clamp((int)low + 1, 0, 4)].x;
+                rm.meet = low < 3.5 && kind - low > 0.01 && kind - low < 0.99 && min(sa, sb) > 1.5 && max(sa, sb) < 4.5 && sa != sb;
+                if (rm.meet)
+                {
+                    rm.over = max(sa, sb); rm.under = min(sa, sb);
+                    rm.share = sb > sa ? kind - low : 1 - kind + low;
+                    rm.slope = sb > sa ? roadSlope : -roadSlope;
+                    seam = 1;
+                }
+                bool under, ux, uz;
                 float id, idx, idz, e = 0.02;
-                float h0 = RoadStone(l2, pat, along, basis, id);
-                float hx = RoadStone(l2 + float2(e, 0), pat, along, basis, idx);
-                float hz = RoadStone(l2 + float2(0, e), pat, along, basis, idz);
+                float h0 = RoadLaid(l2, rm, id, under);
+                float hx = RoadLaid(l2 + float2(e, 0), rm, idx, ux);
+                float hz = RoadLaid(l2 + float2(0, e), rm, idz, uz);
+                if (ux != under) hx = h0;
+                if (uz != under) hz = h0;
                 float depth = pat > 3.5 ? 0.012 : 0.03;
                 sv = float3(lerp(sv.xy, float2(id, h0 * turn * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
                 grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc;
