@@ -58,9 +58,55 @@ namespace Stabby.World
 
         float ScarSpread(float across, float along) => (Math.Abs(along) * N + Math.Abs(across) * Step) / ScarLong;
 
-        ScarWedge ScarPart(uint seed, int k, float half, float grade, float u, float q)
+        public struct ScarPart
         {
-            uint a = Hash(seed, k, 3, 11), b = Hash(seed, k, 7, 23), c = Hash(seed, k, 13, 5);
+            public float At, Wide, Foot, Deep, Lean, Yaw, Floor, Tilt, Rise, PinNear, PinFar, NearV, FarV, Fn, Bn, Nn, Gn;
+
+            public readonly ScarWedge Wedge(float u, float q, float most)
+            {
+                float du = u - At, side = Math.Abs(du) - ScarSides * Wide;
+                if (side > most) return new ScarWedge { Side = side };
+                float own = q - Rise;
+                return new ScarWedge
+                {
+                    Floor = (Foot + Floor * Math.Max(0f, own) + Tilt * du + ScarFrontRise * Math.Max(0f, -own - ScarFrontM)) * Fn,
+                    FloorV = Fn,
+                    Back = (own - Deep - Yaw * du + Lean * Foot) * Bn,
+                    BackV = Lean * Bn,
+                    Near = (-du - Wide + PinNear * own + NearV * Foot) * Nn,
+                    SideV = NearV * Nn,
+                    Far = (du - Wide + PinFar * own + FarV * Foot) * Gn,
+                    FarV = FarV * Gn,
+                    Side = side,
+                };
+            }
+        }
+
+        public struct ScarPlan
+        {
+            public float X, Z, Ux, Uz, Along, Across, Most;
+            public ScarPart P0, P1, P2, P3, P4;
+
+            public readonly ScarCut At(float x, float z)
+            {
+                var c = new ScarCut { X = x, Z = z };
+                float dx = x - X, dz = z - Z;
+                c.U = dx * Ux + dz * Uz;
+                c.Q = dz * Ux - dx * Uz;
+                if (Math.Abs(c.U) > Along || Math.Abs(c.Q) > Across) return c;
+                c.W0 = P0.Wedge(c.U, c.Q, Most);
+                c.W1 = P1.Wedge(c.U, c.Q, Most);
+                c.W2 = P2.Wedge(c.U, c.Q, Most);
+                c.W3 = P3.Wedge(c.U, c.Q, Most);
+                c.W4 = P4.Wedge(c.U, c.Q, Most);
+                c.Ok = Math.Min(Math.Min(Math.Min(c.W0.Side, c.W1.Side), Math.Min(c.W2.Side, c.W3.Side)), c.W4.Side) <= Most;
+                return c;
+            }
+        }
+
+        ScarPart ScarPiece(uint seed, int k, float half, float grade)
+        {
+            uint a = Hash(seed, k, 3, 11), b = Hash(seed, k, 7, 23), c = Hash(seed, k, 13, 5), d = Hash(seed, k, 17, 29);
             float mid = 0.5f * (Ay + By), at = 0f, wide = half, foot = mid, deep = W, lean = T, yaw = 0.9f * (Byte(c, 8) - 0.5f);
             if (k > 0)
             {
@@ -72,41 +118,32 @@ namespace Stabby.World
                 lean = Math.Max(ScarLeastLean, H - (H - T) * (0.7f + 0.9f * Byte(c, 0)));
                 yaw *= 1.6f;
             }
-            float du = u - at, own = q - H * (foot - mid) , floor = Coarse * (0.7f + 0.6f * Byte(c, 16)), tilt = k > 0 ? grade + 0.5f * (Byte(c, 24) - 0.5f) : grade;
-            uint d = Hash(seed, k, 17, 29);
+            float floor = Coarse * (0.7f + 0.6f * Byte(c, 16)), tilt = k > 0 ? grade + 0.5f * (Byte(c, 24) - 0.5f) : grade;
             float flare = ScarFlare * wide * Math.Max(H - T, ScarFlareLean * H) / W, near = flare * (0.08f + 0.92f * Byte(d, 0) * Byte(d, 0)), far = flare * (0.08f + 0.92f * Byte(d, 8) * Byte(d, 8)), pinNear = 0.45f + 1.5f * Byte(d, 16), pinFar = 0.45f + 1.5f * Byte(d, 24);
-            float fn = 1f / (float)Math.Sqrt(1f + floor * floor + tilt * tilt), bn = 1f / (float)Math.Sqrt(1f + lean * lean + yaw * yaw);
-            float nn = 1f / (float)Math.Sqrt(1f + near * near + pinNear * pinNear), gn = 1f / (float)Math.Sqrt(1f + far * far + pinFar * pinFar);
-            return new ScarWedge
+            return new ScarPart
             {
-                Floor = (foot + floor * Math.Max(0f, own) + tilt * du + ScarFrontRise * Math.Max(0f, -own - ScarFrontM)) * fn,
-                FloorV = fn,
-                Back = (own - deep - yaw * du + lean * foot) * bn,
-                BackV = lean * bn,
-                Near = (-du - wide + pinNear * own + (near + pinNear * H) * foot) * nn,
-                SideV = (near + pinNear * H) * nn,
-                Far = (du - wide + pinFar * own + (far + pinFar * H) * foot) * gn,
-                FarV = (far + pinFar * H) * gn,
-                Side = Math.Abs(du) - ScarSides * wide,
+                At = at, Wide = wide, Foot = foot, Deep = deep, Lean = lean, Yaw = yaw, Floor = floor, Tilt = tilt, Rise = H * (foot - mid), PinNear = pinNear, PinFar = pinFar, NearV = near + pinNear * H, FarV = far + pinFar * H,
+                Fn = 1f / (float)Math.Sqrt(1f + floor * floor + tilt * tilt), Bn = 1f / (float)Math.Sqrt(1f + lean * lean + yaw * yaw),
+                Nn = 1f / (float)Math.Sqrt(1f + near * near + pinNear * pinNear), Gn = 1f / (float)Math.Sqrt(1f + far * far + pinFar * pinFar),
+            };
+        }
+
+        public ScarPlan ScarPlanOf()
+        {
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, half = 0.5f * len, grade = (By - Ay) / len;
+            uint seed = Seed;
+            return new ScarPlan
+            {
+                X = 0.5f * (Ax + Bx), Z = 0.5f * (Az + Bz), Ux = ex / len, Uz = ez / len, Along = half + N, Across = Step, Most = ScarNoise + Math.Max(2f * CutSoftM, 1.25f * R),
+                P0 = ScarPiece(seed, 0, half, grade), P1 = ScarPiece(seed, 1, half, grade), P2 = ScarPiece(seed, 2, half, grade), P3 = ScarPiece(seed, 3, half, grade), P4 = ScarPiece(seed, 4, half, grade),
             };
         }
 
         public ScarCut ScarAt(float x, float z)
         {
-            var c = new ScarCut { X = x, Z = z };
-            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, ux = ex / len, uz = ez / len, dx = x - 0.5f * (Ax + Bx), dz = z - 0.5f * (Az + Bz);
-            c.U = dx * ux + dz * uz;
-            c.Q = dz * ux - dx * uz;
-            if (Math.Abs(c.U) > 0.5f * len + N || Math.Abs(c.Q) > Step) return c;
-            uint seed = Seed;
-            float half = 0.5f * len, grade = (By - Ay) / len;
-            c.W0 = ScarPart(seed, 0, half, grade, c.U, c.Q);
-            c.W1 = ScarPart(seed, 1, half, grade, c.U, c.Q);
-            c.W2 = ScarPart(seed, 2, half, grade, c.U, c.Q);
-            c.W3 = ScarPart(seed, 3, half, grade, c.U, c.Q);
-            c.W4 = ScarPart(seed, 4, half, grade, c.U, c.Q);
-            c.Ok = true;
-            return c;
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez) + 1e-6f, dx = x - 0.5f * (Ax + Bx), dz = z - 0.5f * (Az + Bz);
+            if (Math.Abs(dx * ex + dz * ez) > (0.5f * len + N) * len || Math.Abs(dz * ex - dx * ez) > Step * len) return default;
+            return ScarPlanOf().At(x, z);
         }
 
         float ScarHole(ref ScarCut c, float y)

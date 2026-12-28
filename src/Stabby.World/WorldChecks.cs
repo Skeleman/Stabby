@@ -1960,11 +1960,21 @@ namespace Stabby.World
             var near = new FeatureEdit[ids.Count];
             for (int q = 0; q < near.Length; q++) near[q] = bins.Edits[ids[q]];
             var list = new EditArray { Items = near };
-            bool Rock(float x, float y, float z) => Features.Edit(list, detail.Sample(x, z) - y, x, y, z, true) > 0;
-            bool Roofed(float x, float y, float z)
+            int most = (int)((cut.MaxY + PocketReachM - cut.MinY) / PocketStepM) + 2;
+            float[] solid = new float[most], beside = new float[most], work = new float[4 * most];
+            void Column(float x, float z, float top, int from, int n, float[] d)
             {
-                float top = detail.Sample(x, z);
-                for (float up = y; up < top; up += PocketStepM) if (Rock(x, up, z)) return true;
+                Span<float> t = work;
+                Features.EditColumn(list, top, 1f, x, z, PocketStepM, from, n, d.AsSpan(0, n), t.Slice(0, n), t.Slice(most, n), t.Slice(2 * most, n), t.Slice(3 * most, n));
+            }
+            bool Roofed(float x, int from, float z)
+            {
+                float ground = detail.Sample(x, z), top = Math.Min(ground, cut.MaxY + PocketReachM);
+                int n = (int)Math.Ceiling(top / PocketStepM) - from;
+                if (n <= 0) return false;
+                if (ground > top) return true;
+                Column(x, z, ground, from, n, beside);
+                for (int t = 0; t < n; t++) if (beside[t] > 0f) return true;
                 return false;
             }
             for (float z = cut.MinZ + 0.5f * PocketColumnM; z < cut.MaxZ; z += PocketColumnM)
@@ -1972,9 +1982,13 @@ namespace Stabby.World
                 {
                     int cell = Math.Min(size - 1, (int)Math.Round(z / cm)) * size + Math.Min(size - 1, (int)Math.Round(x / cm));
                     float top = Math.Min(detail.Sample(x, z), cut.MaxY + PocketReachM), roof = 0f, open = 0f, under = 0f;
-                    for (float y = top - 0.5f * PocketStepM; y > cut.MinY; y -= PocketStepM)
+                    int j0 = (int)Math.Floor(cut.MinY / PocketStepM) + 1, count = (int)Math.Ceiling(top / PocketStepM) - j0;
+                    if (count <= 0) continue;
+                    Column(x, z, detail.Sample(x, z), j0, count, solid);
+                    for (int t = count - 1; t >= 0; t--)
                     {
-                        if (Rock(x, y, z)) { if (open > 0f) { roof = 0f; open = 0f; } roof += PocketStepM; under = y; continue; }
+                        float y = (j0 + t) * PocketStepM;
+                        if (solid[t] > 0f) { if (open > 0f) { roof = 0f; open = 0f; } roof += PocketStepM; under = y; continue; }
                         if (roof < PocketRoofM) { roof = 0f; continue; }
                         open += PocketStepM;
                         if (open < PocketHighM) continue;
@@ -1984,7 +1998,7 @@ namespace Stabby.World
                         {
                             float dx = d == 0 || d == 1 || d == 7 ? 1f : d == 3 || d == 4 || d == 5 ? -1f : 0f, dz = d >= 1 && d <= 3 ? 1f : d >= 5 ? -1f : 0f, l = (float)Math.Sqrt(dx * dx + dz * dz);
                             for (float r = PocketColumnM / 2f; r < deep; r += PocketColumnM / 2f)
-                                if (!Roofed(x + r * dx / l, y, z + r * dz / l)) { deep = r; break; }
+                                if (!Roofed(x + r * dx / l, j0 + t, z + r * dz / l)) { deep = r; break; }
                         }
                         if (deep > PocketShallowM && firm < PocketBridge * deep) return $"{x:F0},{y:F0},{z:F0}: {roof:F1} m of rock, {firm:F1} m of it firm, over a pocket {deep:F0} m deep";
                         roof = 0f;

@@ -156,13 +156,23 @@ namespace Stabby.World
             float ux = (scar.Bx - scar.Ax) / wide, uz = (scar.Bz - scar.Az) / wide, mx = 0.5f * (scar.Ax + scar.Bx), mz = 0.5f * (scar.Az + scar.Bz);
             float most = 0f, inward = 0f, low = float.MaxValue, high = float.MinValue, m3 = 0f, over = scar.ScarNoise + 0.625f * scar.R, rise = scar.ScarRise;
             int nu = (int)((0.5f * wide + side) / g), nq = (int)(back / g);
+            var plan = scar.ScarPlanOf();
+            for (int end = -1; end <= 1; end += 2)
+                for (int i = -nu; i <= nu; i++)
+                {
+                    float u = i * g, q = end * nq * g, x = mx + u * ux - q * uz, z = mz + u * uz + q * ux;
+                    var c = plan.At(x, z);
+                    if (c.Ok && c.Level(over, -rise) is var edge && edge < float.MaxValue && edge < detail.Sample(x, z)) return false;
+                }
             for (int j = -nq; j <= nq; j++)
                 for (int i = -nu; i <= nu; i++)
                 {
                     float u = i * g, q = j * g, x = mx + u * ux - q * uz, z = mz + u * uz + q * ux;
-                    var c = scar.ScarAt(x, z);
+                    var c = plan.At(x, z);
                     if (!c.Ok) continue;
-                    float lo = c.Level(over, -rise), ground = detail.Sample(x, z);
+                    float lo = c.Level(over, -rise);
+                    if (lo == float.MaxValue) continue;
+                    float ground = detail.Sample(x, z);
                     if (lo >= ground) continue;
                     if (Math.Abs(i) == nu || Math.Abs(j) == nq) return false;
                     int at = CellAt(w, x, z);
