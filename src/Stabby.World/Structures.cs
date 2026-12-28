@@ -126,6 +126,29 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        public static InteriorPortal[] OuterDoors(int shape, ulong key) => Array.FindAll(Template(Layout(shape, key), key).Portals, p => p.Kind == PortalDoor && p.RoomB == InteriorTemplate.Outside);
+
+        public static float[] Stand(StructureLayout l)
+        {
+            float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue, wall = 2f * WallInner * l.RoomUnit;
+            void Add(float x, float z, float r)
+            {
+                x0 = Math.Min(x0, x - r); x1 = Math.Max(x1, x + r);
+                z0 = Math.Min(z0, z - r); z1 = Math.Max(z1, z + r);
+            }
+            foreach (var m in l.Rooms)
+                for (int k = 0; k < 4; k++)
+                {
+                    float rx = (k & 1) == 0 ? m.X0 - wall : m.X1 + wall, rz = k < 2 ? m.Z0 - wall : m.Z1 + wall;
+                    Add(l.RoomCos * rx - l.RoomSin * rz, l.RoomSin * rx + l.RoomCos * rz, 0f);
+                }
+            foreach (var c in l.Columns)
+                if (c.Bottom <= StandM / HouseSizeM) Add(c.X, c.Z, c.R);
+            return x0 < x1 ? new[] { x0, x1, z0, z1 } : null;
+        }
+
+        const float StandM = 0.15f;
+
         public static InteriorTemplate Template(StructureLayout l, ulong key)
         {
             var t = new InteriorTemplate { Key = key, Unit = l.RoomUnit, C = l.RoomCos, S = l.RoomSin, Rooms = l.Rooms.ToArray(), Portals = l.Portals.ToArray(), Slots = l.Slots.ToArray() };

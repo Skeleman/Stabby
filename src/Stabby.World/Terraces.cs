@@ -60,18 +60,18 @@ namespace Stabby.World
 
         void RowRange(PlotHost plan, in ObjectInstance o, out float lo, out float hi)
         {
-            SeatRange(detail, cm, seats[o.Def], o, out lo, out hi);
+            SeatRange(detail, cm, SeatOf(o.Def, o.Variant), o, out lo, out hi);
             if (plan?.Mates == null) return;
             foreach (var m in Row(plan, o))
             {
-                SeatRange(detail, cm, seats[m.Def], m, out float l, out float h);
+                SeatRange(detail, cm, SeatOf(m.Def, m.Variant), m, out float l, out float h);
                 lo = Math.Min(lo, l); hi = Math.Max(hi, h);
             }
         }
 
         internal bool SeatedLevel(in ObjectInstance o)
         {
-            SeatRange(detail, cm, seats[o.Def], o, out float lo, out float hi);
+            SeatRange(detail, cm, SeatOf(o.Def, o.Variant), o, out float lo, out float hi);
             return hi - lo <= Structures.SeatM && SlopeAt(o.X, o.Z) <= lib.Objects[o.Def].Placement.SlopeMax;
         }
 
@@ -192,7 +192,7 @@ namespace Stabby.World
             return (part.ScaleX * door.x, part.OffsetZ + part.ScaleZ * door.z);
         }
 
-        internal void DoorSpot(in ObjectInstance o, out float x, out float z)
+        public void DoorSpot(in ObjectInstance o, out float x, out float z)
         {
             var door = WayIn(o.Def, o.Variant);
             Rotate(o, door.x * o.Size, 0, door.z * o.Size, out float dx, out _, out float dz);

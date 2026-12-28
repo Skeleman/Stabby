@@ -90,17 +90,34 @@ namespace Stabby.World
                 if (used[k]) front[p.Edges[k].A] = front[p.Edges[k].B] = true;
                 else { met[p.Edges[k].A].Add(k); met[p.Edges[k].B].Add(k); }
             }
-            float Way(int node, int from, float left)
+            var way = new float[met.Length];
+            for (int i = 0; i < way.Length; i++) way[i] = float.PositiveInfinity;
+            var seen = new List<int>();
+            float Way(int node, int without, float left)
             {
-                if (front[node]) return 0f;
-                float best = float.PositiveInfinity;
-                foreach (int k in met[node])
+                foreach (int n in seen) way[n] = float.PositiveInfinity;
+                seen.Clear();
+                seen.Add(node);
+                way[node] = 0f;
+                for (int done = 0; done < seen.Count; done++)
                 {
-                    var e = p.Edges[k];
-                    if (k == from || e.Length > left) continue;
-                    best = Math.Min(best, e.Length + Way(e.A == node ? e.B : e.A, k, Math.Min(left, best) - e.Length));
+                    int next = done;
+                    for (int i = done + 1; i < seen.Count; i++) if (way[seen[i]] < way[seen[next]]) next = i;
+                    int at = seen[next];
+                    seen[next] = seen[done];
+                    seen[done] = at;
+                    if (front[at]) return way[at];
+                    foreach (int k in met[at])
+                    {
+                        var e = p.Edges[k];
+                        int to = e.A == at ? e.B : e.A;
+                        float far = way[at] + e.Length;
+                        if (k == without || far > left || far >= way[to]) continue;
+                        if (float.IsPositiveInfinity(way[to])) seen.Add(to);
+                        way[to] = far;
+                    }
                 }
-                return best;
+                return float.PositiveInfinity;
             }
             for (int k = 0; k < used.Length; k++)
             {

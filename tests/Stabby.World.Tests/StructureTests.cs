@@ -253,7 +253,7 @@ public class StructureTests
         foreach (var chunk in chunks)
             foreach (var o in chunk)
             {
-                var seat = ObjectField.Seats(Objects.Objects[o.Def]);
+                var seat = field.SeatOf(o.Def, o.Variant);
                 if (seat == null) continue;
                 seen++;
                 if (Objects.Objects[o.Def].Parts[0].Shape == ObjectPart.Wall) walls.Add(o);

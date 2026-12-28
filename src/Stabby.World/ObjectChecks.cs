@@ -1134,7 +1134,7 @@ namespace Stabby.World
         public static string SeatFault(GeneratedWorld w, TerrainDetail detail, ObjectField field, ObjectInstance o)
         {
             var def = w.Objects.Objects[o.Def];
-            var seat = ObjectField.Seats(def);
+            var seat = field.SeatOf(o.Def, o.Variant);
             if (seat == null) return null;
             if (field.IsRingWall(o.Def)) return field.WallLoose(o) is var loose && loose > 0f ? $" floats {loose:F2} m above its lowest ground" : null;
             ObjectField.SeatRange(detail, w.Config.CellMeters, seat, o, out float lo, out float hi);

@@ -45,7 +45,7 @@ namespace Stabby.World
                 else if (kind == 3)
                 {
                     LandmarkTower(l, key, g.Child(-side * 3.0f, 0, 0), KeepHalf, 4, side, style, true, 0);
-                    LandmarkTower(l, key, g.Child(side * 3.8f, 0, -0.8f), TowerHalf, 5, side, style, adobe, adobe ? 0 : 3);
+                    LandmarkTower(l, key, g.Child(side * 3.8f, 0, -0.5f, Cos16(4), -side * Sin16(4)), TowerHalf, 5, side, style, adobe, adobe ? 0 : 3);
                     mid = g.X - g.U * side * 3.0f;
                     front = g.Z + KeepHalf * g.U;
                 }
