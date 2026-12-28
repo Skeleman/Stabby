@@ -233,14 +233,16 @@ namespace Stabby.World
                     Fallbacks.Leave("towns/landmarks", marks.Count);
                     var spots = SiteTowns(marks);
                     TownWays(spots);
-                    for (int i = 0; i < spots.Count; i++)
+                    TownPlan Lay(int i, List<TownPlan> built)
                     {
                         var s = spots[i];
                         var t = lib.Towns[s.Town];
                         LayStreets(s.Town, s.Landmark, TownStreets.Key(w, s.Landmark), s.X, s.Z, t.Buildings, t.Rings, ArrivalsOf(spots, i), out _, out var plan);
-                        Finish(plan, s.Hub, plans);
-                        plans.Add(plan);
+                        Finish(plan, s.Hub, built);
+                        return plan;
                     }
+                    for (int i = 0; i < spots.Count; i++) plans.Add(Lay(i, plans));
+                    RejoinTowns(plans, Lay);
                 }
                 RankPeoples(plans);
                 plans.Sort((a, b) => a.Landmark.CompareTo(b.Landmark));
