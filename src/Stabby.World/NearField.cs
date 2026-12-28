@@ -1103,7 +1103,13 @@ namespace Stabby.World
                 crown = crest * oa;
             }
             float hold = Grid.Smoothstep(OutcropSlopeLo, OutcropSlopeHi, slope);
-            return hold <= 0 || relief <= 0 ? fine + relief : fine + relief + hold * RimHold(c, x / cm, z / cm, dx, dz, relief, Math.Min(RimRiseM, a), crown);
+            if (hold <= 0 || relief <= 0) return fine + relief;
+            Rim(c, ax, az, out float b00, out float r00, out float d00);
+            Rim(c, bx, az, out float b10, out float r10, out float d10);
+            Rim(c, ax, bz, out float b01, out float r01, out float d01);
+            Rim(c, bx, bz, out float b11, out float r11, out float d11);
+            float least = Math.Min(RimRiseM, a), limit = least + crown * Lerp2(d00, d10, d01, d11, tx, tz) + Lerp2(r00, r10, r01, r11, tx, tz);
+            return fine + relief + hold * Lerp2(b00, b10, b01, b11, tx, tz) * (PolyMin(relief, limit, least) - relief);
         }
 
         static float Between<T>(T c, float gx, float gz) where T : struct, INearCells
@@ -1112,12 +1118,16 @@ namespace Stabby.World
             return Lerp2(c.Height(az + ax), c.Height(az + bx), c.Height(bz + ax), c.Height(bz + bx), gx - x0, gz - z0);
         }
 
-        static float RimHold<T>(T c, float gx, float gz, float dx, float dz, float relief, float least, float crown) where T : struct, INearCells
+        static void Rim<T>(T c, int x, int z, out float bend, out float rise, out float drop) where T : struct, INearCells
         {
-            float own = Between(c, gx, gz), near = Between(c, gx - dx, gz - dz) - own, back = Between(c, gx - 2 * dx, gz - 2 * dz) - own;
-            float rise = Math.Max(0, Math.Min(near, back - near)), bend = Grid.Smoothstep(RimBendLo, RimBendHi, (own - Between(c, gx + dx, gz + dz) - rise) / c.CellMeters);
-            if (bend <= 0) return 0;
-            return bend * (PolyMin(relief, least + crown * Grid.Smoothstep(0, RimDropM, -back) + rise * Grid.Smoothstep(RimSlopeLo, RimSlopeHi, rise / c.CellMeters), least) - relief);
+            float dx = -Dx(c, x, z), dz = -Dz(c, x, z), inv = 1f / (float)Math.Sqrt(dx * dx + dz * dz + 1e-6f), own = c.Height(z * c.N + x);
+            dx *= inv;
+            dz *= inv;
+            float near = Between(c, x - dx, z - dz) - own, back = Between(c, x - 2 * dx, z - 2 * dz) - own;
+            rise = Math.Max(0, Math.Min(near, back - near));
+            bend = Grid.Smoothstep(RimBendLo, RimBendHi, (own - Between(c, x + dx, z + dz) - rise) / c.CellMeters);
+            drop = Grid.Smoothstep(0, RimDropM, -back);
+            rise *= Grid.Smoothstep(RimSlopeLo, RimSlopeHi, rise / c.CellMeters);
         }
 
         public static float LedgeKeep(float s00, float s10, float s01, float s11, float tx, float tz) =>
