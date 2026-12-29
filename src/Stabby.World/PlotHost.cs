@@ -9,8 +9,6 @@ namespace Stabby.World
         internal readonly List<FeatureEdit> Terraces = new List<FeatureEdit>();
         internal readonly List<(float x, float z, float r)> Approaches = new List<(float x, float z, float r)>();
 
-        internal Dictionary<(float x, float z), ObjectInstance[]> Mates;
-
         public abstract float InsideGap(float x, float z);
         public bool Inside(float x, float z, float r) => InsideGap(x, z) >= r;
         public abstract float GateGap(float x, float z);

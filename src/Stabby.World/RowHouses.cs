@@ -4,24 +4,21 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const int RowLooks = 10, RowHouseVariants = RowLooks * Styles, RowMiddles = 6, RowOpenEast = 1, RowOpenWest = 2;
-        public const float RowLapM = 0.02f, LanternShare = 0.55f;
+        public const int RowLooks = 12, RowHouseVariants = RowLooks * Styles, RowNarrow = 8, RowOpenEast = 1, RowOpenWest = 2;
+        public const float RowLapM = 0.02f, LanternShare = 0.55f, PartyFootM = 2f;
         const float PartyOut = 0.22f, PartyIn = 0.1f, RowStairFoot = 0.45f, RowTop = 8.6f;
-        internal static readonly float[] RowSeat = { 0, 0, 0.23f, 0.36f, -0.23f, 0.36f, 0.23f, -0.36f, -0.23f, -0.36f };
+        static readonly int[] RowOpen = { 0, 0, 0, 0, RowOpenEast, RowOpenEast, RowOpenWest, RowOpenWest, 0, 0, RowOpenEast, RowOpenWest };
+        internal static readonly float[] RowSeat = { 0, 0, 0.23f, 0.36f, -0.23f, 0.36f, 0.23f, -0.36f, -0.23f, -0.36f }, RowNarrowSeat = { 0, 0, 0.18f, 0.27f, -0.18f, 0.27f, 0.18f, -0.27f, -0.18f, -0.27f };
 
         public static int RowHouseVariant(int style, int k) => style * RowLooks + k;
 
         public static int RowLook(int variant) => variant % RowLooks;
 
-        public static int RowOpenSides(int variant)
-        {
-            int k = variant % RowLooks;
-            return k < RowMiddles ? 0 : k < RowMiddles + 2 ? RowOpenEast : RowOpenWest;
-        }
+        public static int RowOpenSides(int variant) => RowOpen[variant % RowLooks];
 
         public static bool RowLantern(int variant)
         {
-            int k = variant % RowLooks, i = k < RowMiddles ? k : k % 2;
+            int k = variant % RowLooks, i = RowOpen[k] == 0 && k < RowNarrow ? k : k % 2;
             float at = 0.2f * (variant / RowLooks) + LanternShare * i;
             return (int)(at + LanternShare) > (int)at;
         }
@@ -29,12 +26,13 @@ namespace Stabby.World
         static void RowHouse(StructureLayout l, ulong key, in Frame f)
         {
             int v = Deck("row-house", key, RowHouseVariants), style = v / RowLooks, k = v % RowLooks, open = RowOpenSides(v), start = l.Pieces.Count;
-            l.Seat = RowSeat;
+            bool narrow = k >= RowNarrow;
+            l.Seat = narrow ? RowNarrowSeat : RowSeat;
             var rng = Rng.Stream(key, "row-house");
             bool adobe = style == StyleAdobe;
             var roofs = StyleKits[style][KitRoofing];
             int rf = Array.IndexOf(KitOptionNames[KitRoofing], roofs[k % roofs.Length]), m = RoofingMat[rf], gable = style == StyleTemperate ? (k + k / 3) % 3 : 0;
-            float hx = 2.75f + 0.055f * (k * 7 % RowLooks), hz = 4.25f + 0.083f * (k * 3 % RowLooks), dy = k % 3 == 0 ? 0 : rng.Range(2.45f, 2.65f), wt = Plate + dy;
+            float hx = narrow ? 2.3f + 0.06f * (k * 2 % 5) : 2.8f + 0.12f * (k * 7 % 10), hz = narrow ? 3.4f + 0.05f * (k * 3 % 5) : 4.25f + 0.083f * (k * 3 % 10), dy = k % 3 == 0 ? 0 : rng.Range(2.45f, 2.65f), wt = Plate + dy;
             float hd = dy > 0 && !adobe ? hz + 0.15f : hz, mu = f.Metres, head = DoorHead(mu);
             float rr = Math.Min(rng.Range(0.8f, 1.0f) * StylePitch(style), (RowTop - wt) / (hx - 0.2f)), th = RoofDepth(m) / rr, hr = hx + 0.18f - 1.4f * th, trim = 0.4f * th + 0.02f, y1 = Plate + hr * rr;
             float sc = open == RowOpenEast ? -1 : open == RowOpenWest ? 1 : rng.NextFloat() < 0.5f ? -1 : 1;
@@ -151,7 +149,7 @@ namespace Stabby.World
                 }
             if (!open)
             {
-                Box(l, key, f, x, -0.35f, 0, sx, 0.7f, 2 * (hz + proud), Stone, GZ);
+                Box(l, key, f, x, -PartyFootM, 0, sx, PartyFootM + 0.35f, 2 * (hz + proud), Stone, GZ);
                 Box(l, key, f, x, 0.35f, 0, sx, Math.Min(Plate, seam) - 0.35f, 2 * (hz + proud), Plaster, GZ);
                 if (wt > Plate) Box(l, key, f, x, Plate, 0, sx, seam - Plate, 2 * (hd + proud), Plaster, GZ);
             }

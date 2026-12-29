@@ -31,7 +31,7 @@ namespace Stabby.World
             {
                 float y = (i + 1) * step, z = run * (i + 0.5f);
                 Box(l, key, t, 0, y - 0.05f, z - 0.015f, wide, 0.05f, run + 0.03f, Plank, GX);
-                Box(l, key, t, 0, 0, z, wide - 0.01f, y - 0.05f, run, Plank, GX);
+                Box(l, key, t, 0, 0, z, wide - 0.01f, y - 0.05f, run, Plank, GZ);
                 Solid(l, t, l.Columns.Count, 0, z, edge, 0.5f * run, -0.05f, y);
             }
             Box(l, key, t, 0, 0, len + 0.0125f, wide, rise - 0.04f, 0.025f, Plank, GV);
@@ -126,6 +126,7 @@ namespace Stabby.World
             var c = g.Child(side * (hx - 0.55f), 0, -hz + 0.6f);
             Crate(l, rng.NextU64(), c);
             Slot(l, c, SlotCrate);
+            BedsideLantern(l, key, c, l.Columns[l.Columns.Count - 1]);
         }
 
         static void PlaceCrate(StructureLayout l, ref Rng rng, in Frame r, params (float X, float Z)[] at)

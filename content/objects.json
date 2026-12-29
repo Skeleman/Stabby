@@ -62,10 +62,10 @@
       "streets": { "widthM": 6, "light": "post-lantern", "lightM": 14 },
       "plots": {
         "setbackM": 1.5, "gapM": 1,
-        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
+        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "rows": [24, 24], "fill": 4, "yard": 1 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
         "waterfront": { "setbackM": 22, "reachM": 110, "edgeM": 9, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.4, 1.5], "setbackM": [0.6, 1.4], "fill": 3, "yard": 1 } }
       },
-      "wall": { "object": "town-wall", "beds": "field-wall", "heightM": 3, "gate": "town-gate", "gateM": 4.5, "gapM": 2 },
+      "wall": { "object": "town-wall", "beds": "field-wall", "yard": "yard-wall", "heightM": 3, "gate": "town-gate", "gateM": 4.5, "gapM": 2 },
       "districts": [
         { "role": "market", "pieces": [ { "object": "well", "place": "market", "count": [1, 1] }, { "object": "market-stall", "place": "market", "count": [3, 5] }, { "object": "inn", "place": "market", "count": [1, 1] } ] },
         { "role": "residential", "pieces": [ { "object": "house", "place": "lane" }, { "object": "town-building", "place": "lane", "count": [3, 5] } ] },
@@ -80,10 +80,10 @@
       "streets": { "widthM": 6, "light": "post-lantern", "lightM": 12 },
       "plots": {
         "setbackM": 1.5, "gapM": 1,
-        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "fill": 1, "yard": 1 }, { "gapM": [0.6, 2], "setbackM": [0.6, 1.8], "fill": 0.55, "yard": 0.4, "garden": 0.4 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
-        "waterfront": { "setbackM": 22, "reachM": 300, "edgeM": 10, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.2, 0.8], "setbackM": [0.6, 1.4], "fill": 3, "yard": 1 } }
+        "fronts": [ { "gapM": [0.2, 0.6], "setbackM": [0.4, 0.9], "rows": [24, 24], "fill": 4, "yard": 1 }, { "gapM": [0.6, 2], "setbackM": [0.6, 1.8], "rows": [1, 4], "fill": 0.55, "yard": 0.4, "garden": 0.4 }, { "gapM": [2.5, 7], "setbackM": [2, 4], "fill": 0.3, "garden": 0.7 } ],
+        "waterfront": { "setbackM": 22, "reachM": 300, "edgeM": 10, "goodsM": 14, "goods": [ { "object": "market-stall", "count": [0, 1] }, { "object": "crate", "count": [1, 5] }, { "object": "barrel", "count": [0, 4] } ], "front": { "gapM": [0.2, 0.8], "setbackM": [0.6, 1.4], "rows": [6, 6], "fill": 3, "yard": 1 } }
       },
-      "wall": { "object": "town-wall", "beds": "field-wall", "heightM": 3.2, "gate": "town-gate", "gateM": 5, "gapM": 2 },
+      "wall": { "object": "town-wall", "beds": "field-wall", "yard": "yard-wall", "heightM": 3.2, "gate": "town-gate", "gateM": 5, "gapM": 2 },
       "districts": [
         { "role": "market", "pieces": [ { "object": "well", "place": "market", "count": [1, 1] }, { "object": "market-stall", "place": "market", "count": [5, 8] }, { "object": "inn", "place": "market", "count": [1, 2] } ] },
         { "role": "residential", "pieces": [ { "object": "house", "place": "lane" }, { "object": "town-building", "place": "lane", "count": [6, 6] } ] },
@@ -785,7 +785,7 @@
       "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 14, "sink": 0.2 }
     },
     {
-      "id": "row-house", "key": 126, "name": "Row house", "kind": "structure", "material": "fieldstone-grey", "variants": 50,
+      "id": "row-house", "key": 126, "name": "Row house", "kind": "structure", "material": "fieldstone-grey", "variants": 60,
       "parts": [ { "id": "house", "shape": "row-house" } ],
       "placement": { "perHectare": 0, "slopeMax": 0.1, "sizeMinM": 14, "sizeMaxM": 14, "sink": 0.005, "alignToSlope": 0 }
     },
@@ -798,6 +798,11 @@
       "id": "field-wall", "key": 128, "name": "Field wall", "kind": "structure", "material": "fieldstone-grey", "variants": 10,
       "parts": [ { "id": "wall", "shape": "town-wall", "scale": [1, 1.5, 1.2] } ],
       "placement": { "perHectare": 0, "slopeMax": 0.8, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
+    },
+    {
+      "id": "yard-wall", "key": 129, "name": "Yard wall", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
+      "parts": [ { "id": "wall", "shape": "town-wall", "scale": [1, 0.65, 1] } ],
+      "placement": { "perHectare": 0, "slopeMax": 0.8, "sizeMinM": 1.9, "sizeMaxM": 3.8, "sink": 0.005 }
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "curtainFadePixels": 6, "curtainFullPixels": 24, "lipPixels": 1.5, "swellFadePixels": 0.75, "swellFullPixels": 2.5, "shadowTexels": 1, "farShadePixels": 4, "riverPixels": 1 },

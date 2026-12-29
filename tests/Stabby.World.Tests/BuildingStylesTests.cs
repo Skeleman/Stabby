@@ -15,6 +15,11 @@ public class BuildingStylesTests
         var l = Structures.Layout(shape, k);
         Assert.True(l.DoorZ > 0, $"{id} {v}: door at {l.DoorZ}");
         Assert.True(l.Pieces.Min(p => p.Y) <= Structures.GroundY, $"{id} {v}: lowest piece at {l.Pieces.Min(p => p.Y)}");
+        foreach (var q in l.Slots.Where(q => q.Role == Structures.SlotHearth))
+            Assert.True(l.Lights.Any(f => f.Indoor != 0 && f.Shape == ObjectPart.FirePit && Math.Abs(f.X - NoiseTextures.FromHalf(q.X)) + Math.Abs(f.Z - NoiseTextures.FromHalf(q.Z)) < 0.1f && l.Rooms.Any(r => r.Floor == 0 && f.Y >= r.Y0 && f.Y <= r.Y1)), $"{id} {v}: the hearth has no fire");
+        Assert.True(!l.Slots.Any(q => q.Role == Structures.SlotBed || q.Role == Structures.SlotTable) || l.Lights.Any(f => f.Indoor != 0), $"{id} {v}: a home with no light inside");
+        foreach (var q in l.Pieces.Where(q => q.M == Structures.Glass))
+            Assert.True(q.Mossy == l.Lights.Any(f => f.Indoor != 0 && l.Rooms.Any(r => f.Y >= r.Y0 && f.Y <= r.Y1 && q.Y + 0.5f * q.Sy >= r.Y0 && q.Y + 0.5f * q.Sy <= r.Y1)), $"{id} {v}: a pane at {q.Y} does not match the light behind it");
         int prev = int.MaxValue;
         for (int lod = 0; lod < Structures.Tiers; lod++)
         {
@@ -51,10 +56,10 @@ public class BuildingStylesTests
         });
         for (int s = 0; s < Structures.Styles; s++) Assert.Equal(Structures.RowLooks, rows.Skip(s * Structures.RowLooks).Take(Structures.RowLooks).Distinct().Count());
         for (int s = 0; s < Structures.Styles; s++)
-            foreach (var (from, to) in new[] { (0, Structures.RowMiddles), (Structures.RowMiddles, Structures.RowMiddles + 2), (Structures.RowMiddles + 2, Structures.RowLooks) })
+            foreach (var looks in Enumerable.Range(0, Structures.RowLooks).GroupBy(k => (k >= Structures.RowNarrow, Structures.RowOpenSides(k))))
             {
-                int lit = Enumerable.Range(from, to - from).Count(k => Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, Structures.RowHouseVariant(s, k))).Lights.Any(q => q.Shape == ObjectPart.HangingLantern));
-                Assert.True(Math.Abs(lit - Structures.LanternShare * (to - from)) < 1f, $"style {s}: {lit} of row looks {from} to {to - 1} have a door lantern");
+                int lit = looks.Count(k => Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, Structures.RowHouseVariant(s, k))).Lights.Any(q => q.Shape == ObjectPart.HangingLantern && q.Indoor == 0));
+                Assert.True(Math.Abs(lit - Structures.LanternShare * looks.Count()) < 1f, $"style {s}: {lit} of row looks {string.Join(" ", looks)} have a door lantern");
             }
     }
 
@@ -62,6 +67,7 @@ public class BuildingStylesTests
     {
         var l = Structures.Layout(ObjectPart.RowHouse, ObjectMeshes.Key("row-house", 0, v));
         float front = l.Pieces.Max(p => p.Z + 0.5f * (Math.Abs(p.S) * p.Sx + Math.Abs(p.C) * p.Sz)) * 14;
+        float deep = Structures.RowLook(v) >= Structures.RowNarrow ? 3f : 4f;
         Assert.True(front <= 7.28f, $"row house {v}: front at {front:F2} m");
         for (int s = -1; s <= 1; s += 2)
         {
@@ -71,7 +77,7 @@ public class BuildingStylesTests
             Assert.Empty(windows);
             float face = l.Pieces.Max(p => s * p.X + 0.5f * (Math.Abs(p.C) * p.Sx + Math.Abs(p.S) * p.Sz));
             for (float y = -0.2f; y < 3.3f; y += 0.25f)
-                for (float z = -4f; z <= 4.01f; z += 0.5f)
+                for (float z = -deep; z <= deep + 0.01f; z += 0.5f)
                     Assert.True(l.Pieces.Any(p => p.Hi == Structures.Tiers - 1 && p.Lo == 0 && p.S == 0 && p.Y <= y / 14 && p.Y + p.Sy >= y / 14 && Math.Abs(p.Z - z / 14) <= 0.5f * p.Sz && Math.Abs(s * p.X + 0.5f * p.Sx - face) < 1e-4f), $"row house {v}: party wall open at y {y:F2} z {z:F2}");
         }
     }

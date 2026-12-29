@@ -631,6 +631,22 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        public List<ObjectInstance> FineOnPaving(TownPlan p, int tiles)
+        {
+            var list = new List<ObjectInstance>();
+            var done = new HashSet<int>();
+            if (fineReach <= 0 || p.Grounds == null) return list;
+            float sub = ChunkMeters / fineSubs;
+            int wide = across * fineSubs, step = Math.Max(1, p.Grounds.Length / tiles);
+            for (int k = 0; k < p.Grounds.Length; k += step)
+            {
+                var g = p.Grounds[k];
+                int x = (int)(0.5f * (g.X0 + g.X1) / sub), z = (int)(0.5f * (g.Z0 + g.Z1) / sub);
+                if (x >= 0 && z >= 0 && x < wide && z < wide && done.Add(z * wide + x)) list.AddRange(FineTile(x / fineSubs, z / fineSubs, z % fineSubs * fineSubs + x % fineSubs));
+            }
+            return list;
+        }
+
         int[] SpawnFineTiles(int every, float spawnX, float spawnZ)
         {
             var near = new List<int>();
@@ -1110,7 +1126,7 @@ namespace Stabby.World
 
         public bool InWater(float x, float z)
         {
-            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, null)).Sample(x, z, 0f);
+            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, OasisLiquidPools())).Sample(x, z, 0f);
             return s.Wet && s.Depth > s.Swell;
         }
 
@@ -1234,7 +1250,7 @@ namespace Stabby.World
                 foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
                 {
                     ref var f = ref EditBins.Edits[e];
-                    if (!Bulk(f) || f.Link) continue;
+                    if (!Bulk(f) || f.Link || shore && f.Footprinted) continue;
                     if (site > 0 && (f.Shape == FeatureEdit.Spring || ((site == WolfDen || Pooled(site)) && f.Shape == FeatureEdit.Boulder))) continue;
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
@@ -1504,7 +1520,7 @@ namespace Stabby.World
                 foreach (var a in anchors[o.Variant])
                 {
                     Rotate(o, (p.OffsetX + a.X * p.ScaleX) * o.Size, (p.OffsetY + a.Y * p.ScaleY) * o.Size, (p.OffsetZ + a.Z * p.ScaleZ) * o.Size, out float lx, out float ly, out float lz);
-                    list.Add(new StructureLight { X = lx + o.X, Y = ly + o.Y, Z = lz + o.Z, Shape = a.Shape });
+                    list.Add(new StructureLight { X = lx + o.X, Y = ly + o.Y, Z = lz + o.Z, Shape = a.Shape, Indoor = a.Indoor });
                 }
             }
         }

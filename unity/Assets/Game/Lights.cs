@@ -12,7 +12,7 @@ namespace Stabby.Game
     {
         public float3 Position, Color;
         public float RangeM, Intensity, Importance, Flicker, FlickerHz, Phase, ConeDeg, Dark;
-        public bool Sky, Coreless, Flame;
+        public bool Sky, Coreless, Flame, Indoor;
         public Detail.Thresholds Thresholds;
         public LightBudget.Slot Slot;
 
@@ -35,7 +35,7 @@ namespace Stabby.Game
     {
         public LightBudget.Caps Caps;
         public LightBudget.Counts Counts;
-        public float Clock, Daylight, Sun;
+        public float Clock, Daylight, Sun, ViewerDark;
         public bool Budgeted, Hidden;
     }
 
@@ -192,6 +192,7 @@ namespace Stabby.Game
                 Budgeted = budget.Budgeted,
                 Daylight = budget.Daylight,
                 Sun = budget.Sun,
+                ViewerDark = budget.ViewerDark,
             }.Schedule(cache, 256, chain);
             running = new RankJob
             {
@@ -276,7 +277,7 @@ namespace Stabby.Game
             public NativeArray<LightEmitter> Items;
             public DetailView View;
             public bool Budgeted;
-            public float Daylight, Sun;
+            public float Daylight, Sun, ViewerDark;
 
             public void Execute(int i)
             {
@@ -286,6 +287,12 @@ namespace Stabby.Game
                 s.Importance = e.Sky ? e.Importance * Daylight : e.Importance;
                 s.Decision = View.Decide(Detail.Rule.LightOnly(e.Thresholds), e.RangeM, e.Position, s.Decision);
                 s.Wanted = (byte)s.Decision.Light;
+                if (e.Indoor)
+                {
+                    float away = math.distance(View.Camera, e.Position);
+                    s.Importance *= LightBudget.Indoor(e.RangeM, away);
+                    LightBudget.FromOutside(ref s, Sun, ViewerDark, e.RangeM, away);
+                }
                 if (e.Flame) LightBudget.Fade(ref s, LightBudget.Flame(Sun, e.Dark));
                 if (!Budgeted)
                 {
