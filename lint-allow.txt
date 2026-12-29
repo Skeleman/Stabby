@@ -117,6 +117,7 @@ unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtUV floor picks the noise tile cell f
 unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise3 floor picks the z slice pair, blended with a quintic like OrgNoise3, so no line shows
 shared:unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise2 texture-read twin of OrgNoise2 for the rock detail, which is ALU-bound; one shared home for all texture noise
 shared:unity/Assets/Viewer/Shaders/NoiseTex.hlsl:NtNoise3 texture-read twin of OrgNoise3 for the rock detail, which is ALU-bound; one shared home for all texture noise
+shared:unity/Assets/Viewer/Shaders/VertexLitPass.hlsl:air reads only the sea clarity and shallow colour to leave out hidden sea floor; draws no liquid, so there is nothing to light or fog
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallDetail frac band is warped by NtLN3, the texture twin of OrgLN3
 DebugReadoutSystem reads Input keys and the clipboard and feeds the managed debug HUD
 DebugReadoutSystem.Query reads the one local player transform once per frame; the debug HUD is managed

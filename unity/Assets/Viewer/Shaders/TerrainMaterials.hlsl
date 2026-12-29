@@ -239,6 +239,7 @@ float TmWallBeds(float2 qa, float level, float2 levelGrad, float wall, float fp,
     float pu = xm * (1.0 / 13), ip = floor(pu), t = pu - ip, hp = OrgHash(int2((int)ip, 151));
     float n = 3 + floor(10 * hp * hp), k = 1.1 * (frac(hp * 7.31) - 0.5);
     float sb = n * (t + k * t * (1 - t)), ds = n * (1 + k * (1 - 2 * t)) * (1.0 / 13);
+    [branch] if (OrgFade(min(ds, 0.5), fp) <= 0) { grad = 0; tone = 0; shade = 0; crack = 0; rough = 1; return 0; }
     float ib = floor(sb), tb = sb - ib, set = ip * 16 + ib;
     float dm0, dm1, m = TmRamp(1 - saturate((0.12 + 1.5 * fp) * ds), 1, tb, dm0);
     float rf = wall * OrgFade(0.5, fp) * smoothstep(-0.25, 0.3, NtNoise2(float2(a * (1.0 / 11), floor(sb + 0.5) * 1.9 + ip * 5.3) + 29.3).x), jf = wall * OrgFade(2.5, fp);
@@ -331,6 +332,7 @@ float TmWallSet(float2 p, float y, float dipRange, float spacing, int salt, floa
     float s = (dot(pl, d) + dip * y) * il + 0.12 * spacing * NtNoise2(a * (1.0 / 13) + salt).x;
     float i = floor(s / spacing + 0.5);
     hv = OrgHash(int3((int)i, sd, salt));
+    [branch] if (density <= frac(hv * 3.7) - 0.05) { sg = 1; tp = 0; return 0; }
     float e = s - i * spacing - (hv - 0.5) * 0.3 * spacing;
     float wv = width * lerp(0.5, 1.6, frac(hv * 7.3)) * smoothstep(-0.35, 0.25, NtNoise2(a * (1.0 / 17) + hv * 37).x);
     float cn = dot(n, pn), sn = max(sqrt(saturate(1 - cn * cn)), 0.2), aa = 0.6 * fp;
@@ -359,7 +361,8 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, f
     [branch] if (fs > 0 && wd.g > 0.05)
     {
         float cn = 0.5 + 0.5 * NtLN3(q * float3(1, 0.12, 1), 0.25, 47.3, 1).x;
-        float t = frac(q.y * (1.0 / 12) + 0.5 * NtLN3(q * float3(1, 0.3, 1), 0.05, 29.1, 1).x);
+        float t = 0;
+        [branch] if (cn > 0.5 - 0.25 * wd.g) t = frac(q.y * (1.0 / 12) + 0.5 * NtLN3(q * float3(1, 0.3, 1), 0.05, 29.1, 1).x);
         float sk = fs * wd.g * smoothstep(0.5 - 0.25 * wd.g, 0.8 - 0.25 * wd.g, cn) * sqrt(t) * smoothstep(1, 0.85, t);
         c *= 1 - _StabbyWall[1].w * sk * float3(1, 0.96, 0.9);
         tmRough = lerp(tmRough, 0.3, 0.6 * sk);
@@ -419,13 +422,16 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     bk = lerp(bk, layered * lerp(0.6, 1, sf), wall);
     float pk = TmNearK() * _StabbyRockC.x * saturate(2 - fp * OrgRefPx() * _StabbySurface.y) * (TmP(2) ? 0 : 1);
     float nv = max(dot(v, n), 0.55);
-    float hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
+    float hr = 0;
+    g = 0;
+    bed = bedF = 0;
+    [branch] if (OrgFade(min(min(_StabbyRockB.x, 1.3), _StabbyRockB.z * 20), fp) > 0 || OrgRungW(0, fp) > 0) hr = TmRockRelief(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, hard, fp, layered, bk, wall, jw, g, bed, bedF);
     [branch] if (pk > 0) q = wp + v * (0.7 * hr * pk / nv);
     TM_DBGN(21, n, g)
     float3 wg = 0;
     float4 wt = 0;
     float wsh = 0, wcr = 0, wro = 1;
-    [branch] if (wall > 0 && !TmP(8)) TmWallBeds(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, wall, fp, jw, wg, wt, wsh, wcr, wro);
+    [branch] if (wall > 0 && !TmP(8) && OrgFade(0.1, fp) > 0) TmWallBeds(q.xz + orgO.xz, q.y + off + wb.x, wb.yz, wall, fp, jw, wg, wt, wsh, wcr, wro);
     TM_DBGN(22, n, wg)
     float3 rib = 0;
     float ribT = 0, ribD = 0, ribW = smoothstep(0.04, 0.2, fp) * smoothstep(0.88, 0.62, n.y) * (TmP(4) ? 0 : 1);
@@ -586,7 +592,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         c = lerp(c, lerp(dot(lc, lw), lc, 0.35 + 0.5 * rlh) * (1 + 0.15 * mn.x + 0.3 * ln.x + 0.25 * gw * grain.x) * lerp(1, pgr, 0.8) * (1 - 1.2 * crust * (1 - crust)), _StabbyRockLichen.w * crust);
         o.grad += 0.4 * crust * (1 - crust) * (0.45 * clu * (1 - clu) * 4 * drift.yzw + 0.3 * mn.yzw) + 0.08 * crust * gw * dg + 0.04 * crust * ln.yzw;
     }
-    [branch] if (stone > 0)
+    [branch] if (stone > 0 && (OrgFade(min(ra.w, 0.9), fp) > 0 || OrgRungW(0, fp) > 0))
     {
         float fwt = OrgFade(0.9, fp), fcr = OrgRungW(0, fp);
         float4 weather = NtLN3(q, 0.9, 3.3, fwt);
@@ -657,7 +663,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         c *= 1 + stone * (0.12 * fwt * weather.x - (0.5 + 0.5 * wx) * seam - 0.12 * pit + 0.06 * lip);
         o.grad += stone * 0.06 * fwt * weather.yzw;
     }
-    [branch] if (vg > 0 && !TmP(1)) TmWallDetail(q, n, fp, cq, vg, gw * grain.x, mc.w, c, o.grad);
+    [branch] if (vg > 0 && !TmP(1) && OrgFade(1.0 / 6, fp) > 0) TmWallDetail(q, n, fp, cq, vg, gw * grain.x, mc.w, c, o.grad);
     o.albedo = c;
     [branch] if (tmVariant.x > 0) TmVary(o, wp, fp);
     return o;
