@@ -19,6 +19,7 @@ SAMPLER(sampler_StabbyBareAtlas);
 float4 _StabbyBareUV;
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
+#include "Assets/Viewer/Shaders/Liquid.hlsl"
 
 #include "TerrainMaterials.hlsl"
 #include "Look.hlsl"
@@ -134,9 +135,27 @@ RoadPick RoadCover(Varyings i, float ny, float fp)
     return RoadFrom(i, ny, fp, wear, fine);
 }
 
+static const float SeaHiddenStops = 12;
+float4 _StabbySwellSea;
+float _StabbyWaterOff;
+
+float SeaBed(float2 xz) { return SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, xz * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r; }
+
+bool SeaHides(float2 at, float h)
+{
+    float3 cam = _WorldSpaceCameraPos, v = cam - float3(at.x, h, at.y), shallow = Liquid(0, 1).rgb;
+    float peak = _StabbySwellSea.x * SwPeak, len = length(v), up = v.y / len;
+    float reach = SeaHiddenStops / max(-log2(max(max(shallow.r, max(shallow.g, shallow.b)), 0.01)) * Liquid(0, 0).w, 1e-4);
+    [branch] if (_StabbyWaterOff > 0 || cam.y <= 0 || -h - peak < reach * up) return false;
+    float2 entry = lerp(at, cam.xz, -h / v.y);
+    [branch] if (len * cam.y / v.y * Liquid(0, 3).z > 1 && -SeaBed(entry) - peak < reach * max(up, 0.05)) return false;
+    return cam.y > min(peak, -SeaBed(cam.xz)) + 0.5 && TmWaterLevel(entry).x <= 0;
+}
+
 half4 frag(Varyings i) : SV_Target
 {
     [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
+    [branch] if (i.strata.z < -1 && SeaHides(i.xz + OrgOrigin(_WorldSpaceCameraPos), i.strata.z)) return half4(0.02, 0.02, 0.02, 1);
     float3 n = normalize(i.normalWS);
     float2 xa = i.xz + OrgOrigin(_WorldSpaceCameraPos), uv = TmCoatUV(xa);
     float off = i.strata.x, mix = i.strata.y, h = i.strata.z, f = saturate(i.strata.w), stone = saturate(i.color.a - 1), ao = 1 - 0.55 * smoothstep(6, 45, -i.foot.x), fw = fwidth(i.foot.x), foot = 0, low = 1;
