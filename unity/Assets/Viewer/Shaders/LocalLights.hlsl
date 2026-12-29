@@ -2,6 +2,8 @@
 #define STABBY_LOCAL_LIGHTS
 
 #define LOCAL_SHADOW_TEXELS 2
+#define LOCAL_LIT_KNEE 0.35
+#define LOCAL_LIT_ROLL 0.2
 
 Light LocalLight(uint i, float3 wp, float3 n)
 {
@@ -75,7 +77,14 @@ float3 LocalLightsWrap(float3 wp, float3 n, float4 positionCS, float wrap)
     return sum + FarLamps(wp, n, wrap);
 }
 
-float3 LocalLights(float3 wp, float3 n, float4 positionCS) { return LocalLightsWrap(wp, n, positionCS, 0); }
+float3 LocalLit(float3 albedo, float3 light)
+{
+    float3 c = albedo * light;
+    float peak = max(c.r, max(c.g, c.b)), over = max(peak - LOCAL_LIT_KNEE, 0);
+    return c * ((peak - over + LOCAL_LIT_ROLL * log(1 + over / LOCAL_LIT_ROLL)) / max(peak, 1e-4));
+}
+
+float3 LocalLights(float3 albedo, float3 wp, float3 n, float4 positionCS) { return LocalLit(albedo, LocalLightsWrap(wp, n, positionCS, 0)); }
 
 struct LocalGlint { float3 diffuse; float3 spec; float3 color; float3 dir; };
 
