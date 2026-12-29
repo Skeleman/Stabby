@@ -235,7 +235,7 @@ namespace Stabby.World
             public ObjectInstance[] Treads;
         }
 
-        const float FallSeenShare = 0.58f, FallTail = 0.4545f, FallLeast = 0.4f, FallWorn = 0.45f, FallWidest = 0.85f, FallToeSlope = 0.8f, FallToeM = 80f, FallStepM = 2f, FallLedgeShare = 0.25f, FallRestSlope = 0.7f, FallRestLean = 0.25f, FallRing = 0.45f, FallAirM = 0.2f, FallBury = 0.55f, FallRollM = 90f;
+        const float FallSeenShare = 0.58f, FallTail = 0.4545f, FallLeast = 0.4f, FallWorn = 0.45f, FallWidest = 0.85f, FallToeSlope = 0.8f, FallToeM = 80f, FallStepM = 2f, FallLedgeShare = 0.25f, FallRestSlope = 0.7f, FallRestLean = 0.25f, FallRing = 0.45f, FallAirM = 0.2f, FallBury = 0.55f, FallGapM = 0.4f, FallRollM = 90f;
         int cutScreeDef = -2, fallBlockDef = -2;
         FeatureEdit[] edgePads;
         int[][] edgeBins;
@@ -873,13 +873,32 @@ namespace Stabby.World
                         high = Math.Max(high, off);
                     }
                     y = Math.Min(y, Math.Min(low + FallAirM, mean - sink));
-                    if (high - y <= bury) return true;
+                    if (high - y <= bury)
+                    {
+                        Under(x, z, r, leanX, leanZ, ref low, ref high);
+                        y = Math.Min(y, low + FallAirM);
+                        if (high - y <= bury) return true;
+                    }
                 }
                 if (slope < 1e-3f) return false;
                 x -= step * gx / slope;
                 z -= step * gz / slope;
             }
             return false;
+        }
+
+        void Under(float x, float z, float r, float leanX, float leanZ, ref float low, ref float high)
+        {
+            int m = (int)(r / FallGapM);
+            for (int j = -m; j <= m; j++)
+                for (int i = -m; i <= m; i++)
+                {
+                    float dx = i * FallGapM, dz = j * FallGapM;
+                    if (dx * dx + dz * dz > r * r) continue;
+                    float off = EdgeGround(x + dx, z + dz) + dx * leanX + dz * leanZ;
+                    low = Math.Min(low, off);
+                    high = Math.Max(high, off);
+                }
         }
 
         public string RestFault(in ObjectInstance o)
@@ -889,6 +908,9 @@ namespace Stabby.World
             float slope = (float)Math.Sqrt(gx * gx + gz * gz), air = 0f, r = FallRing * o.Size;
             if (ny <= 0f || slope > FallRestSlope + 1.5f * FallRestLean) return $" lies on a face of slope {slope:F1}";
             for (int k = 0; k < 8; k++) air = Math.Max(air, o.Y + r * (gx * Ring[k] + gz * Ring[k + 2]) - EdgeGround(o.X + r * Ring[k], o.Z + r * Ring[k + 2]));
+            float low = float.MaxValue, high = float.MinValue;
+            Under(o.X, o.Z, r, -gx, -gz, ref low, ref high);
+            air = Math.Max(air, o.Y - low);
             return air > FallAirM + 0.05f ? $" has {air:F1} m of air under it" : null;
         }
 
