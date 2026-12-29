@@ -990,6 +990,8 @@ namespace Stabby.Game
                     e.Coreless = !light.Core;
                     e.ConeDeg = light.ConeDeg;
                     e.Phase = ((o.Id + (ulong)k) * 0x9E3779B97F4A7C15UL >> 40) / 16777216f;
+                    if (a.Shape >= 0) Flame(ref e, a, o);
+                    if (e.Indoor) Room(ref e, o);
                     (lights ??= new List<LightEmitter>()).Add(e);
                     if (!e.Flame) continue;
                     lo = math.min(lo, e.Position.xz);
@@ -998,6 +1000,64 @@ namespace Stabby.Game
             }
             if (lo.x <= hi.x) Shade(lights, lo - ShelterSystem.RoofReachM, hi + ShelterSystem.RoofReachM);
             return lights;
+        }
+
+        const float PitWide = 0.5f, TorchWide = 0.24f, PitDropM = 0.24f, TorchDropM = 0.07f, HearthDropM = 0.43f, HearthReachM = 0.75f, HearthOut = 0.12f;
+
+        void Flame(ref LightEmitter e, in StructureLight a, in ObjectInstance o)
+        {
+            bool pit = a.Shape == ObjectPart.FirePit;
+            if (!pit && a.Shape != ObjectPart.WallTorch && a.Shape != ObjectPart.HandTorch) return;
+            e.FlameWide = (half)(pit ? PitWide : TorchWide);
+            var off = new float3(0f, pit ? e.Indoor ? -HearthDropM : -PitDropM : -TorchDropM, 0f);
+            if (pit && e.Indoor)
+            {
+                var def = lib.Objects[o.Def];
+                float best = HearthReachM * HearthReachM;
+                for (int p = 0; p < def.Parts.Count; p++)
+                {
+                    var part = def.Parts[p];
+                    var t = Structures.Template(part.Shape, ObjectMeshes.Key(def.Id, p, o.Variant));
+                    if (t == null) continue;
+                    foreach (var s in t.Slots)
+                    {
+                        if (s.Role != Structures.SlotHearth) continue;
+                        var at = new float3(part.OffsetX + NoiseTextures.FromHalf(s.X) * part.ScaleX, 0f, part.OffsetZ + NoiseTextures.FromHalf(s.Z) * part.ScaleZ);
+                        float2 d = new float2(o.X, o.Z) + math.rotate(new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), o.Size * at).xz - e.Position.xz;
+                        if (math.lengthsq(d) >= best) continue;
+                        best = math.lengthsq(d);
+                        off.xz = (1f - HearthOut) * d;
+                    }
+                }
+            }
+            e.FlameOff = (half3)off;
+        }
+
+        readonly object roomGate = new object();
+        RoomLight[] rooms;
+        int[] roomStarts, roomFirst;
+
+        void Room(ref LightEmitter e, in ObjectInstance o)
+        {
+            lock (roomGate)
+                if (rooms == null)
+                {
+                    roomFirst = new int[lib.Objects.Count];
+                    for (int d = 1; d < roomFirst.Length; d++) roomFirst[d] = roomFirst[d - 1] + math.max(1, lib.Objects[d - 1].Variants);
+                    rooms = Daylight.Templates(lib.Objects, field.Shapes, out roomStarts, out _);
+                }
+            int key = roomFirst[o.Def] + o.Variant;
+            for (int k = roomStarts[key]; k < roomStarts[key + 1]; k++)
+            {
+                var r = Daylight.Place(rooms[k], o);
+                r.Into(e.Position.x, e.Position.y, e.Position.z, out float u, out float v, out float w);
+                if (math.abs(u) > r.Hx || math.abs(v) > r.Hy || math.abs(w) > r.Hz) continue;
+                e.RoomOff = (half3)(new float3(r.X, r.Y, r.Z) - e.Position);
+                e.RoomHalf = (half3)(r.Scale * new float3(r.Hx, r.Hy, r.Hz));
+                e.RoomCos = (half)r.Cos;
+                e.RoomSin = (half)r.Sin;
+                return;
+            }
         }
 
         void Shade(List<LightEmitter> lights, float2 lo, float2 hi)
