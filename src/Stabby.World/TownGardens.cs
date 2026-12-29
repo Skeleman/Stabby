@@ -17,7 +17,7 @@ namespace Stabby.World
         public bool IsField(TownPlan plan, in FeatureEdit plot)
         {
             foreach (var m in plan.Members)
-                if (IsTownWall(m.Def) && plot.PadGap(m.X, m.Z, out _) <= 0f) return true;
+                if (IsTownWall(m.Def) && !IsYardWall(m.Def) && plot.PadGap(m.X, m.Z, out _) <= 0f) return true;
             return false;
         }
 

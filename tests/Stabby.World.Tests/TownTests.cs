@@ -29,6 +29,7 @@ public class TownTests
         foreach (var p in plans)
         {
             if (p.Tier >= 1) Assert.Contains(p.Members, m => Objects.Objects[m.Def].Id == "well");
+            if (p.Tier >= 2) Assert.Contains(p.Members, m => field.IsYardWall(m.Def));
             Assert.True(p.Members.Count(m => Objects.Objects[m.Def].Id == "house") >= 2, $"town at {p.X:F0},{p.Z:F0} has {p.Members.Count} sites");
         }
         Assert.True(plans.Length >= 4, $"{plans.Length} towns");
@@ -636,8 +637,8 @@ public class TownTests
         field.Finish(plan, 0, []);
         Assert.True(plan.GateM > 0f, "no wall stands");
         Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
-        Assert.DoesNotContain(plan.Members, m => field.IsTownWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
-        PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsTownWall(m.Def)).Def);
+        Assert.DoesNotContain(plan.Members, m => field.IsRingWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
+        PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsRingWall(m.Def)).Def);
     }
 
     static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)
@@ -754,7 +755,9 @@ public class TownTests
             ObjectField.Rotate(beside, 0f, 0f, 2f, out float ox, out _, out float oz);
             float X(float s) => beside.X + s * ox;
             float Z(float s) => beside.Z + s * oz;
-            Assert.True(left(all, X(1f), Z(1f), X(-1f), Z(-1f)) > 1f && left(all.Where(o => o.Equals(g) || !field.WallCovers(o, beside.X, beside.Z)).ToList(), X(1f), Z(1f), X(-1f), Z(-1f)) <= 0.2f, $"the wall beside the gate at {g.X:F0},{g.Z:F0} stops no walker");
+            ObjectField.Rotate(beside, Walk.Radius, 0f, 0f, out float bx, out _, out float bz);
+            bool Body(ObjectInstance o) => field.WallCovers(o, beside.X, beside.Z) || field.WallCovers(o, beside.X + bx, beside.Z + bz) || field.WallCovers(o, beside.X - bx, beside.Z - bz);
+            Assert.True(left(all, X(1f), Z(1f), X(-1f), Z(-1f)) > 1f && left(all.Where(o => o.Equals(g) || !Body(o)).ToList(), X(1f), Z(1f), X(-1f), Z(-1f)) <= 0.2f, $"the wall beside the gate at {g.X:F0},{g.Z:F0} stops no walker");
         }
         Assert.Null(field.WallGap(p));
         Assert.Null(field.GateFault(p));

@@ -52,6 +52,48 @@ namespace Stabby.World
         }
     }
 
+    public sealed class RowSet
+    {
+        public StreetHouse[] Mid, East, West;
+
+        public RowSet(StreetHouse[] looks)
+        {
+            Mid = Array.FindAll(looks, h => (h.Open & (StreetHouse.SideP | StreetHouse.SideN)) == 0);
+            East = Array.FindAll(looks, h => (h.Open & StreetHouse.SideP) != 0);
+            West = Array.FindAll(looks, h => (h.Open & StreetHouse.SideN) != 0);
+        }
+
+        public bool Holds(StreetHouse h) => Array.IndexOf(Mid, h) >= 0 || Array.IndexOf(East, h) >= 0 || Array.IndexOf(West, h) >= 0;
+
+        public float HomeM
+        {
+            get
+            {
+                float sum = 0f;
+                foreach (var h in Mid) sum += h.Hi - h.Lo - Structures.RowLapM;
+                return sum / Mid.Length;
+            }
+        }
+
+        public float ThinM
+        {
+            get
+            {
+                float thin = float.MaxValue;
+                foreach (var h in Mid) thin = Math.Min(thin, h.Hi - h.Lo - Structures.RowLapM);
+                return thin;
+            }
+        }
+
+        public float EndsM(float gapM)
+        {
+            var row = new[] { West[0], East[0] };
+            float ends = StreetHouse.Joined(row).WidthM(gapM);
+            foreach (var h in row) ends -= h.Hi - h.Lo - Structures.RowLapM;
+            return ends;
+        }
+    }
+
     public sealed class StreetKit
     {
         public const float StandGapM = 0.5f * ObjectField.PadWallM + 0.05f, SlackM = 0.05f, RearM = 0.1f;
@@ -62,9 +104,9 @@ namespace Stabby.World
         public TownFront? Waterside;
         public float LaneWidthM;
         public int[] QuarterRoles = Array.Empty<int>();
-        public StreetHouse[] RowMid = Array.Empty<StreetHouse>(), RowEast = Array.Empty<StreetHouse>(), RowWest = Array.Empty<StreetHouse>();
+        public RowSet[] Rows = Array.Empty<RowSet>();
 
-        public bool Rowed(TownFront front) => RowMid.Length > 0 && front.RowHi >= RowLeast;
+        public bool Rowed(TownFront front) => Rows.Length > 0 && front.RowHi >= RowLeast;
 
         public float LotM(TownFront front)
         {
@@ -73,28 +115,10 @@ namespace Stabby.World
             int homes = 0;
             for (int row = front.RowLo; row <= front.RowHi; row++)
             {
-                metres += row > 1 ? row * RowM + EndsM(front.GapLoM) : whole;
+                metres += row > 1 ? row * Rows[0].HomeM + Rows[0].EndsM(front.GapLoM) : whole;
                 homes += row;
             }
             return metres / homes;
-        }
-
-        public float RowM
-        {
-            get
-            {
-                float sum = 0f;
-                foreach (var h in RowMid) sum += h.Hi - h.Lo - Structures.RowLapM;
-                return sum / Math.Max(1, RowMid.Length);
-            }
-        }
-
-        public float EndsM(float gapM)
-        {
-            var row = new[] { RowWest[0], RowEast[0] };
-            float ends = StreetHouse.Joined(row).WidthM(gapM);
-            foreach (var h in row) ends -= h.Hi - h.Lo - Structures.RowLapM;
-            return ends;
         }
 
         public float OffM(StreetHouse h, float setbackM) => Math.Max(setbackM + h.FrontM, h.StandFrontM + Math.Max(0f, ObjectField.RoadHalfM - 0.5f * LaneWidthM) + ObjectField.PadRoadM + ObjectField.PadWallM + SlackM);
@@ -370,9 +394,7 @@ namespace Stabby.World
                     var h = row[k] = House(rowed, v, lib.Objects[rowed].Placement.SizeMaxM);
                     h.Open = StreetHouse.Front | ((open & Structures.RowOpenEast) != 0 ? StreetHouse.SideP : 0) | ((open & Structures.RowOpenWest) != 0 ? StreetHouse.SideN : 0);
                 }
-                kit.RowMid = Array.FindAll(row, h => (h.Open & (StreetHouse.SideP | StreetHouse.SideN)) == 0);
-                kit.RowEast = Array.FindAll(row, h => (h.Open & StreetHouse.SideP) != 0);
-                kit.RowWest = Array.FindAll(row, h => (h.Open & StreetHouse.SideN) != 0);
+                kit.Rows = new[] { new RowSet(Array.FindAll(row, h => Structures.RowLook(h.Variant) < Structures.RowNarrow)), new RowSet(Array.FindAll(row, h => Structures.RowLook(h.Variant) >= Structures.RowNarrow)) };
             }
             civic.AddRange(props);
             kit.Civic = civic.ToArray();

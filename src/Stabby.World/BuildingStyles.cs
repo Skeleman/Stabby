@@ -104,12 +104,14 @@ namespace Stabby.World
             return StyleTemperate;
         }
 
-        static int Deck(string id, ulong key, int n)
+        static int Dealt(string id, ulong key, int n)
         {
             for (int v = 0; v < n; v++)
                 if (ObjectMeshes.Key(id, 0, v) == key) return v;
-            return (int)(Rng.Mix(key) % (ulong)n);
+            return -1;
         }
+
+        static int Deck(string id, ulong key, int n) => Dealt(id, key, n) is var v && v >= 0 ? v : (int)(Rng.Mix(key) % (ulong)n);
 
         public const int TownWallLooks = 2;
 
@@ -120,11 +122,10 @@ namespace Stabby.World
 
         static void TownWall(ulong key, StructureLayout l)
         {
-            int ring = 0;
-            while (ring < Styles * TownWallGrades && ObjectMeshes.Key("town-wall", 0, ring) != key) ring++;
-            bool tall = ring < Styles * TownWallGrades;
-            int style = (tall ? ring : Deck("field-wall", key, TownWallLooks * Styles)) % Styles, m = TownWallMat(style);
-            if (tall) RingWall(key, l, TownWallGrade(ring) / RingScaleY);
+            int ring = Dealt("town-wall", key, Styles * TownWallGrades), yard = Dealt("yard-wall", key, Styles);
+            int style = (ring >= 0 ? ring : yard >= 0 ? yard : Deck("field-wall", key, TownWallLooks * Styles)) % Styles, m = TownWallMat(style);
+            if (ring >= 0) RingWall(key, l, TownWallGrade(ring) / RingScaleY);
+            else if (yard >= 0) RingWall(key, l, 0f);
             else Wall(key, l);
             for (int i = 0; i < l.Pieces.Count; i++) { var p = l.Pieces[i]; p.M = m; l.Pieces[i] = p; }
         }

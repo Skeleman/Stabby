@@ -372,6 +372,13 @@ namespace Stabby.World
 
         bool WallHangs(in ObjectInstance o) => o.Y > FeetAt(o.X, o.Z) + WallStepM || WallLoose(o) > 0f;
 
+        List<int> WallsSlit(List<ObjectInstance> laid)
+        {
+            var slit = new List<int>();
+            foreach (var (a, ea, b, eb) in WallJoints(laid)) if (WallSlit(laid[a], ea, laid[b], eb) > WallSlitM) slit.Add(a);
+            return slit;
+        }
+
         List<int> WallsHung(TownPlan plan, int d, int from)
         {
             var hung = new List<int>();

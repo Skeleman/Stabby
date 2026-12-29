@@ -329,6 +329,7 @@
               "object": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "gate": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "beds": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "yard": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
               "heightM": { "type": "number", "exclusiveMinimum": 0 },
               "gateM": { "type": "number", "exclusiveMinimum": 0 },
               "gapM": { "type": "number", "minimum": 0 }

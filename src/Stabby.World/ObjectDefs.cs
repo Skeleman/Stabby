@@ -305,7 +305,7 @@ namespace Stabby.World
         public int Tier, Quality, FieldsMin, FieldsMax, Buildings;
         public float[] Rings = Array.Empty<float>();
         public float Share = 1, GateM, WallHeightM, LaneLightM;
-        public string Wall = "", Gate = "", LaneLight = "", Fence = "", BedFence = "";
+        public string Wall = "", Gate = "", LaneLight = "", Fence = "", BedFence = "", YardWall = "";
 
         public void Resolve()
         {
@@ -714,6 +714,8 @@ namespace Stabby.World
                     if (wd != null && (wd.Parts[0].Shape != ObjectPart.TownWall || wd.Variants != Structures.Styles * Structures.TownWallGrades)) errors.Add("town " + t.Id + ": wall " + t.Wall + " needs shape town-wall with one variant per style and grade");
                     var bd = lib.Objects.Find(o => o.Id == t.BedFence);
                     if (bd == null || bd.Kind != Structure || bd.Placement.PerHectare > 0 || t.BedFence == t.Wall) errors.Add("town " + t.Id + ": garden fence " + t.BedFence + " must be a structure of its own placed only by towns");
+                    var yd = lib.Objects.Find(o => o.Id == t.YardWall);
+                    if (!string.IsNullOrEmpty(t.YardWall) && (yd == null || yd.Kind != Structure || yd.Placement.PerHectare > 0 || yd.Parts[0].Shape != ObjectPart.TownWall || yd.Variants != Structures.Styles || t.YardWall == t.Wall || t.YardWall == t.BedFence)) errors.Add("town " + t.Id + ": yard wall " + t.YardWall + " must be a town-wall structure of its own, one variant per style, placed only by towns");
                     var gd = lib.Objects.Find(o => o.Id == t.Gate);
                     if (!string.IsNullOrEmpty(t.Gate) && (gd == null || gd.Kind != Structure || gd.Placement.PerHectare > 0)) errors.Add("town " + t.Id + ": gate " + t.Gate + " must be a structure placed only by towns");
                 }
