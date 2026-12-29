@@ -8,7 +8,7 @@ namespace Stabby.World
         public const byte GateStands = 0, GateSteep = 1, GateHouse = 2, GateRoad = 3, GateWater = 4, GateNoWall = 5;
         public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
         public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateSinkM = 0.6f, GateWallsM = 45f;
-        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f;
+        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f, GateFeetT = 0.6f, GateFeetSpareM = 0.1f;
         const int GateShifts = 5, GateDrops = 6, GateTurns = 2;
 
         int[] townGate;
@@ -110,6 +110,7 @@ namespace Stabby.World
         {
             int d = townWall[plan.Town], first = plan.Members.FindIndex(m => m.Def == d), work = plan.Works.FindIndex(o => IsTownGate(o.Def));
             var (hadArrivals, hadLanes, hadClass, hadEdge, radius) = (plan.Arrivals, plan.Lanes, plan.LaneClass, (float[])plan.Edge.Clone(), plan.Radius);
+            var (hadPlots, hadDistricts, hadOrdinals) = (plan.Plots, plan.PlotDistricts, plan.PlotOrdinals);
             var members = new List<ObjectInstance>(plan.Members);
             var works = new List<ObjectInstance>(plan.Works);
             var districts = new List<int>();
@@ -118,6 +119,7 @@ namespace Stabby.World
                 if (members[i].Def != d) { districts.Add(plan.MemberDistricts[i]); plots.Add(plan.MemberPlots[i]); }
             plan.Members.RemoveAll(m => m.Def == d);
             plan.Works.RemoveAll(o => IsTownGate(o.Def));
+            DropFeet(plan);
             int others = plan.Members.Count, rest = plan.Works.Count;
             plan.Arrivals = arrivals;
             EndLanes(plan);
@@ -131,6 +133,7 @@ namespace Stabby.World
                 plan.Members.Clear(); plan.Members.AddRange(members);
                 plan.Works.Clear(); plan.Works.AddRange(works);
                 (plan.Arrivals, plan.Lanes, plan.LaneClass, plan.Edge, plan.Radius) = (hadArrivals, hadLanes, hadClass, hadEdge, radius);
+                (plan.Plots, plan.PlotDistricts, plan.PlotOrdinals) = (hadPlots, hadDistricts, hadOrdinals);
                 return false;
             }
             WallGates(plan, d);
@@ -206,7 +209,7 @@ namespace Stabby.World
         {
             for (int turn = 0; turn <= GateTurns; turn++)
                 for (int s = 1 - GateShifts; s < GateShifts; s++)
-                    if (GatePose(plan, townGate[plan.Town], townWall[plan.Town], cut, turn, s, out var o) && GateStand(plan, ref o) == GateStands) return true;
+                    if (GatePose(plan, townGate[plan.Town], townWall[plan.Town], cut, turn, s, out var o) && GateStand(plan, ref o, out _) == GateStands) return true;
             return false;
         }
 
@@ -231,7 +234,7 @@ namespace Stabby.World
                 int start = plan.Members.Count;
                 if (GatePose(plan, gate, wall, cut, turn, s, out var o))
                 {
-                    now = GateStand(plan, ref o);
+                    now = GateStand(plan, ref o, out var feet);
                     if (now == GateStands)
                     {
                         plan.Radius = radius;
@@ -250,7 +253,11 @@ namespace Stabby.World
                                 for (int k = drop.Count - 1; k >= 0; k--) plan.Members.RemoveAt(drop[k]);
                                 o.Variant = TownStyle(plan) + Structures.Styles * (int)(MemberDraw(plan) % (ulong)per);
                                 plan.Works.Add(o);
-                                if (WallGap(plan) == null) return GateStands;
+                                if (WallGap(plan) == null)
+                                {
+                                    AddPlots(plan, feet);
+                                    return GateStands;
+                                }
                                 plan.Works.RemoveAt(plan.Works.Count - 1);
                                 plan.Members.Clear();
                                 plan.Members.AddRange(had);
@@ -272,8 +279,56 @@ namespace Stabby.World
             return why;
         }
 
-        byte GateStand(TownPlan plan, ref ObjectInstance o)
+        static void DropFeet(TownPlan plan)
         {
+            for (int k = plan.Plots.Length - 1; k >= 0; k--)
+            {
+                if (!plan.Plots[k].Footing) continue;
+                plan.Plots = Without(plan.Plots, k);
+                plan.PlotDistricts = Without(plan.PlotDistricts, k);
+                plan.PlotOrdinals = Without(plan.PlotOrdinals, k);
+            }
+        }
+
+        FeatureEdit[] GateFeet(TownPlan plan, in ObjectInstance o)
+        {
+            var feet = new List<FeatureEdit>();
+            float u = o.Size * Structures.TownGateU, clear = Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM) + PadRoadM;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float low = float.MaxValue, high = float.MinValue;
+                for (int j = 0; j < 9; j++)
+                {
+                    GateAt(o, side * (Structures.GateHalfM + 0.5f * (j % 3) * Structures.GatePierM), 0.5f * (j / 3 - 1) * Structures.GateDeepM, out float x, out float z);
+                    float up = GroundAt(detail, cm, x, z) - o.Y;
+                    low = Math.Min(low, up);
+                    high = Math.Max(high, up);
+                }
+                float least = -(Structures.GateFootM - GateBuryM) * u, most = GateUphillM * u;
+                if (low >= least && high <= most) continue;
+                GateAt(o, side * (Structures.GateHalfM - PadApronM / u), 0f, out float ax, out float az);
+                GateAt(o, side * (Structures.GateHalfM + Structures.GatePierM + PadApronM / u), 0f, out float bx, out float bz);
+                float level = o.Y + Math.Max(least + GateFeetSpareM, Math.Min(most - GateFeetSpareM, 0.5f * (low + high)));
+                var foot = new FeatureEdit
+                {
+                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = GateFeetT, W = 0.5f * Structures.GateDeepM * u + PadApronM, F = FeatureEdit.PadFooting,
+                    Ax = ax, Az = az, Bx = bx, Bz = bz, Ay = level, By = level,
+                };
+                if (Array.Exists(plan.Plots, e => RectGap(foot, e, e.T + foot.T) < e.T + foot.T) || !LevelPlot(foot, clear, TownStyle(plan), null, null, plan)) return Array.Empty<FeatureEdit>();
+                feet.Add(foot);
+            }
+            return feet.ToArray();
+        }
+
+        float FootingAt(FeatureEdit[] plots, float x, float z)
+        {
+            foreach (var e in plots) if (e.Footing && e.PadGap(x, z, out float top) <= 0f) return top;
+            return GroundAt(detail, cm, x, z);
+        }
+
+        byte GateStand(TownPlan plan, ref ObjectInstance o, out FeatureEdit[] feet)
+        {
+            feet = Array.Empty<FeatureEdit>();
             var t = lib.Towns[plan.Town];
             float u = o.Size * Structures.TownGateU, hz = 0.5f * Structures.GateDeepM, far = Structures.GateHalfM + Structures.GatePierM;
             GateAt(o, -far, 0f, out float ax, out float az);
@@ -283,7 +338,8 @@ namespace Stabby.World
             foreach (var (ox, oz, r) in OasisKeeps())
                 if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + hz * u) * (r + hz * u)) return GateHouse;
             o.Y -= Math.Max(0f, Math.Min(GateSinkM, 0.02f - (Structures.GateFootM - GateBuryM) * u - GateLow(o)));
-            byte pier = GatePiers(plan, o);
+            if (plan.GateFeet) feet = GateFeet(plan, o);
+            byte pier = GatePiers(plan, o, feet);
             if (pier != GateStands) return pier;
             if (!GateHigh(o)) return GateSteep;
             for (int side = -1; side <= 1; side += 2)
@@ -318,7 +374,7 @@ namespace Stabby.World
             return true;
         }
 
-        byte GatePiers(TownPlan plan, in ObjectInstance o)
+        byte GatePiers(TownPlan plan, in ObjectInstance o, FeatureEdit[] feet)
         {
             float u = o.Size * Structures.TownGateU, hz = 0.5f * Structures.GateDeepM;
             for (int side = -1; side <= 1; side += 2)
@@ -326,7 +382,7 @@ namespace Stabby.World
                     for (int j = -1; j <= 1; j++)
                     {
                         GateAt(o, side * (Structures.GateHalfM + 0.5f * i * Structures.GatePierM), j * hz, out float x, out float z);
-                        float up = GroundAt(detail, cm, x, z) - o.Y;
+                        float up = FootingAt(feet, x, z) - o.Y;
                         if (InWater(x, z)) return GateWater;
                         if (up < -(Structures.GateFootM - GateBuryM) * u || up > GateUphillM * u) return GateSteep;
                         if (Math.Min(plan.GateWay(x, z), plan.LaneGap(x, z, out _, out _)) < 0.5f * plan.LaneWidthM) return GateRoad;
@@ -343,7 +399,7 @@ namespace Stabby.World
                     if (!gates.Exists(o => (c.X - o.X) * (c.X - o.X) + (c.Z - o.Z) * (c.Z - o.Z) < GateShifts * GateShifts)) return $"has a wall open at {c.X:F0},{c.Z:F0} with no gate: {GateWhys[GateWhy(plan, c)]}";
             foreach (var o in gates)
             {
-                byte pier = GatePiers(plan, o);
+                byte pier = GatePiers(plan, o, plan.Plots);
                 if (pier != GateStands) return $"has a town gate at {o.X:F0},{o.Z:F0} whose pier fails: {GateWhys[pier]}";
                 if (!cuts.Exists(c => (c.X - o.X) * (c.X - o.X) + (c.Z - o.Z) * (c.Z - o.Z) < GateShifts * GateShifts)) return $"has a town gate at {o.X:F0},{o.Z:F0} with no road through it";
                 if (!GateHigh(o)) return $"has a town gate at {o.X:F0},{o.Z:F0} with less than {Structures.GateClearM} m of clear height";

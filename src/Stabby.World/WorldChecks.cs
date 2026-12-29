@@ -2940,7 +2940,7 @@ namespace Stabby.World
         public const float CaveNormalDeg = 1.5f;
         public const int CaveNormalLevels = 3, CaveCoverSteps = 4, CaveNormalMin = 16;
 
-        public static void CheckCaveNormals(GeneratedWorld w, TerrainDetail detail, EditGrid grid, CaveGraph[] caves, List<string> e)
+        public static void CheckCaveNormals(GeneratedWorld w, TerrainDetail detail, EditGrid grid, CaveGraph[] caves, List<string> e, Action<List<float>> bend = null)
         {
             if (caves == null || caves.Length == 0) return;
             CaveNode spot = null;
@@ -2961,6 +2961,7 @@ namespace Stabby.World
                 var c = new NetsChunk { X0 = (int)(x0 / sm), Z0 = (int)(z0 / sm), Cells = NearField.NodeQuads, StepM = sm };
                 var cols = ColumnCache.Over(new DetailColumns { Detail = detail, StepM = sm }, c.X0 - 3, c.Z0 - 3, c.Cells + 7);
                 SurfaceNets.Edited(cols, list, c, ref f);
+                bend?.Invoke(f.Verts);
                 var bounds = meshed.ConvertAll(m => (m.MinX, m.MinY, m.MinZ, m.MaxX, m.MaxY, m.MaxZ)).ToArray();
                 var close = new List<FeatureEdit>();
                 var about = new EditArray();
@@ -2995,26 +2996,40 @@ namespace Stabby.World
                     while (up + down < most && Field(x, at - down - 0.25f, z) < 0) down += 0.25f;
                     return up + down < most;
                 }
-                var miss = new List<double>();
-                foreach (int t in new HashSet<int>(f.Tris))
+                var used = new HashSet<int>(f.Tris);
+                var miss = new[] { new List<double>(), new List<double>() };
+                int wide = c.Cells + 1;
+                for (int col = 0; col < wide * wide; col++)
+                for (int j = f.ColumnStart(col); j < f.ColumnEnd(col); j++)
                 {
+                    int t = f.ColumnBase(col) + j - f.ColumnStart(col);
+                    if (!used.Contains(t)) continue;
                     float x = f.Verts[6 * t], y = f.Verts[6 * t + 1], z = f.Verts[6 * t + 2];
                     Gather(x, y, z);
                     bool cave = false;
                     foreach (var m in close) if (m.CaveCarve && m.Shape != FeatureEdit.Mine && m.Reach(x, y, z, out _)) { cave = true; break; }
                     if (!cave || Math.Abs(Field(x, y, z)) > 0.75f * sm || detail.Sample(x, z) - y < CaveCoverSteps * sm || Thin(x, y, z)) continue;
                     const float d = 0.05f;
-                    float gx = Field(x + d, y, z) - Field(x - d, y, z), gy = Field(x, y + d, z) - Field(x, y - d, z), gz = Field(x, y, z + d) - Field(x, y, z - d);
+                    bool sharp = SurfaceNets.SharpLight(cols, list, sm, c.X0 - 1 + col % wide, j, c.Z0 - 1 + col / wide, out float gx, out float gy, out float gz);
+                    if (!sharp)
+                    {
+                        gx = Field(x + d, y, z) - Field(x - d, y, z);
+                        gy = Field(x, y + d, z) - Field(x, y - d, z);
+                        gz = Field(x, y, z + d) - Field(x, y, z - d);
+                    }
                     float gl = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
                     if (!(gl > 0)) continue;
                     float dot = -(gx * f.Verts[6 * t + 3] + gy * f.Verts[6 * t + 4] + gz * f.Verts[6 * t + 5]) / gl;
-                    miss.Add(Math.Acos(Math.Max(-1f, Math.Min(1f, dot))) * 180 / Math.PI);
+                    miss[sharp ? 1 : 0].Add(Math.Acos(Math.Max(-1f, Math.Min(1f, dot))) * 180 / Math.PI);
                 }
-                if (miss.Count < CaveNormalMin) continue;
-                miss.Sort();
-                double mid = miss[miss.Count / 2];
-                if (mid > CaveNormalDeg)
-                { e.Add($"cave wall normals near {spot.X:F0},{spot.Z:F0} at level {level} miss the field gradient by a median {mid:F1} degrees"); return; }
+                foreach (var part in miss)
+                {
+                    if (part.Count < CaveNormalMin) continue;
+                    part.Sort();
+                    double mid = part[part.Count / 2];
+                    if (mid > CaveNormalDeg)
+                        e.Add($"cave wall normals near {spot.X:F0},{spot.Z:F0} at level {level} miss {(part == miss[1] ? "the light of their sharp cells" : "the field gradient")} by a median {mid:F1} degrees");
+                }
             }
         }
 

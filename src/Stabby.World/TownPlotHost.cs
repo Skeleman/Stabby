@@ -454,6 +454,7 @@ namespace Stabby.World
             for (int k = 0; k < l.Length; k += 4)
                 if (plan.LaneClass[k / 4] == StreetClass.Cross && (mains.TryGetValue((l[k], l[k + 1]), out var main) || mains.TryGetValue((l[k + 2], l[k + 3]), out main))
                     && Steepest(k) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
+            plan.LaneClass = (StreetClass[])plan.LaneClass.Clone();
         }
 
         public float[] StreetKeeps(TownDef t, float x, float z, float halfM)
@@ -639,28 +640,39 @@ namespace Stabby.World
                 float radius = plan.Radius;
                 int members = plan.Members.Count;
                 plan.Works.RemoveAll(o => IsTownGate(o.Def));
-                float[] Tight()
+                DropFeet(plan);
+                plan.GateFeet = false;
+                float[] Tight(bool lean)
                 {
                     plan.Edge = (float[])edge.Clone();
-                    TakeGround(plan, t, WallClear(plan, d));
+                    TakeGround(plan, t, WallClear(plan, d), lean);
                     for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
                     return (float[])plan.Edge.Clone();
                 }
-                var tight = Tight();
+                var tight = Tight(false);
                 plan.GateM = t.GateM;
-                bool stands = false;
-                for (int k = 0; k < 2 && !stands; k++)
+                bool stands = false, gateless = false;
+                for (int k = 0; k < 4 && !stands; k++)
                 {
-                    bool level = k == 0;
+                    bool level = (k & 1) == 0;
+                    if (k == 2) tight = Tight(true);
                     plan.Members.RemoveRange(members, plan.Members.Count - members);
                     plan.Edge = (float[])tight.Clone();
                     plan.Radius = radius;
                     if (level) plan.Bridge();
                     stands = OutlineWall(plan, d, level, townGate[plan.Town] >= 0, out var refused);
+                    gateless |= !stands && refused is RoadCut;
                     if (!stands && refused is RoadCut cut && plan.Gates > 1)
                     {
                         DropArrival(plan, cut);
-                        tight = Tight();
+                        tight = Tight(false);
+                        k = -1;
+                        continue;
+                    }
+                    if (!stands && k == 3 && gateless && !plan.GateFeet)
+                    {
+                        plan.GateFeet = true;
+                        tight = Tight(false);
                         k = -1;
                         continue;
                     }
@@ -678,8 +690,13 @@ namespace Stabby.World
             Surround(plan);
         }
 
-        static void TakeGround(TownPlan plan, TownDef t, float clear)
+        static void TakeGround(TownPlan plan, TownDef t, float clear, bool lean)
         {
+            void Take(float x, float z, float r)
+            {
+                if (lean) plan.TakeLean(x, z, r, OutlineStepM);
+                else plan.Take(x, z, r, OutlineStepM);
+            }
             foreach (var q in plan.Plots)
                 for (int s = 0; s < 4; s++)
                 {
@@ -687,13 +704,13 @@ namespace Stabby.World
                     for (int c = 0; c <= 2; c++)
                     {
                         float run = e.Lo + 0.5f * c * (e.Hi - e.Lo);
-                        plan.Take(e.X(e.Reach, run), e.Z(e.Reach, run), Math.Max(OutlineStepM, q.T + PadWallM - t.WallGapM), OutlineStepM);
+                        Take(e.X(e.Reach, run), e.Z(e.Reach, run), Math.Max(OutlineStepM, q.T + PadWallM - t.WallGapM));
                     }
                 }
             for (int k = 0; k + 3 < plan.Lanes.Length; k += 4)
-                if (plan.LaneClass[k / 4] > StreetClass.Main)
+                if (!plan.GateRoad(k / 4))
                     for (int c = 0; c <= 4; c++)
-                        plan.Take(plan.Lanes[k] + 0.25f * c * (plan.Lanes[k + 2] - plan.Lanes[k]), plan.Lanes[k + 1] + 0.25f * c * (plan.Lanes[k + 3] - plan.Lanes[k + 1]), clear - t.WallGapM + OutlineStepM, OutlineStepM);
+                        Take(plan.Lanes[k] + 0.25f * c * (plan.Lanes[k + 2] - plan.Lanes[k]), plan.Lanes[k + 1] + 0.25f * c * (plan.Lanes[k + 3] - plan.Lanes[k + 1]), clear - t.WallGapM + OutlineStepM);
             TakeEnds(plan, clear - t.WallGapM + OutlineStepM);
         }
 
@@ -701,7 +718,7 @@ namespace Stabby.World
         {
             var mains = new List<(float x, float z, float tx, float tz)>();
             for (int k = 0; k + 3 < plan.Lanes.Length; k += 4)
-                if (plan.LaneClass[k / 4] <= StreetClass.Main) mains.Add((plan.Lanes[k], plan.Lanes[k + 1], plan.Lanes[k + 2], plan.Lanes[k + 3]));
+                if (plan.GateRoad(k / 4)) mains.Add((plan.Lanes[k], plan.Lanes[k + 1], plan.Lanes[k + 2], plan.Lanes[k + 3]));
             var inner = new HashSet<(float x, float z)>();
             for (int g = 0; g < plan.Gates; g++)
             {
