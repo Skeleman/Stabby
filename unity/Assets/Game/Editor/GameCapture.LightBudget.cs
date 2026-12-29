@@ -137,6 +137,19 @@ namespace Stabby.Game.Editor
             for (int k = 0; k < 4; k++) yield return null;
         }
 
+        static string RealLights(Unity.Entities.World view, string tag)
+        {
+            ref var budget = ref view.Unmanaged.GetUnsafeSystemRef<LightBudgetSystem>(view.GetExistingSystem<LightBudgetSystem>());
+            var lit = budget.Shown;
+            var text = new System.Text.StringBuilder(tag + ": real lights");
+            for (int i = 0; i < lit.Length; i++)
+            {
+                var e = lit[i];
+                text.Append($"\n  {(e.Slot.Shadow > 0f ? "shadowed" : "plain   ")} {(e.Indoor ? "indoor " : "outdoor")} at {e.Position.x:F1},{e.Position.y:F1},{e.Position.z:F1} dist {math.distance(e.Position, DetailView.Current.Camera):F1} range {e.RangeM:F1} dark {e.Dark:F2} importance {e.Slot.Importance:F3} weight {e.Slot.RealWeight:F2}");
+            }
+            return text.ToString();
+        }
+
         static string TierLine(EntityQuery stateQuery, LightPresenterSystem presenter)
         {
             var c = stateQuery.GetSingleton<LightBudgetState>().Counts;
