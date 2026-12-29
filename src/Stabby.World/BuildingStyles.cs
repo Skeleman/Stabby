@@ -650,8 +650,19 @@ namespace Stabby.World
 
             float fx = sc * (hx - 0.75f), fz = -0.35f * hz;
             Box(l, key, f, fx, 0.25f, fz, 1.2f, 0.75f, 1.4f, Stone, GX, 0, 1);
-            Box(l, key, f, fx, 1.0f, fz, 0.8f, 0.15f, 1.0f, Ember, GX, 0, 1);
-            Box(l, key, f, fx, 1.0f, fz, 1.2f, 0.12f, 1.4f, Stone, GX, 0, 0);
+            Box(l, key, f, fx, 1.0f, fz, 0.86f, 0.05f, 1.06f, Ember, GX, 0, 1);
+            foreach (int e in new[] { -1, 1 })
+            {
+                Box(l, key, f, fx + e * 0.51f, 1.0f, fz, 0.18f, 0.12f, 1.4f, Stone, GZ, 0, 0);
+                Box(l, key, f, fx, 1.0f, fz + e * 0.61f, 0.84f, 0.12f, 0.18f, Stone, GX, 0, 0);
+            }
+            var coals = Rng.Stream(key, "forge-coals");
+            for (int i = 0; i < 12; i++)
+            {
+                int k = coals.Range(0, 16);
+                float cx = fx + ((i % 3 - 1) * 0.25f + coals.Range(-0.05f, 0.05f)), cz = fz + ((i / 3 - 1.5f) * 0.24f + coals.Range(-0.05f, 0.05f));
+                Box(l, coals.NextU64(), f, cx, 1.03f, cz, coals.Range(0.09f, 0.16f), coals.Range(0.05f, 0.1f), coals.Range(0.09f, 0.15f), i % 4 == 3 ? Ember : Charred, GV, 0, 0, Cos16(k), Sin16(k), coals.Range(-0.2f, 0.2f), 0, 0.35f);
+            }
             Box(l, key, f, fx, 1.85f, fz, 1.2f, 0.7f, 1.3f, Stone, GX, 0, 1, 1, 0, 0, 0, 0.3f);
             Box(l, key, f, fx, 2.55f, fz, 0.6f, Plate - 2.55f + 0.4f, 0.6f, Stone, GX, 0, 1);
             Col(l, f, fx, fz, 0.7f, -0.35f, 1.0f);

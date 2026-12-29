@@ -1221,6 +1221,14 @@ namespace Stabby.World
 
         public bool Unpadded(in ObjectInstance o) => IsYardWall(o.Def) ? YardWallCut(o) : seats[o.Def] != null && !IsRingWall(o.Def) && !OnPlot(o.X, o.Z, out _) && (Plotted(o.Def) ? !SeatedLevel(o) : CutUnder(o));
 
+        internal string SeatText(ObjectInstance o)
+        {
+            if (SeatOf(o.Def, o.Variant) == null) return "no seat";
+            float cut = SeatOnBench(ref o) - o.Y;
+            SeatRange(detail, cm, SeatOf(o.Def, o.Variant), o, out float lo, out float hi);
+            return FormattableString.Invariant($"{hi - lo:F2} m height difference and slope {SlopeAt(o.X, o.Z):F2} under its seat, {cut:F2} m buried");
+        }
+
         bool CutUnder(ObjectInstance o) => Buried(o, SeatOnBench(ref o));
 
         public bool Buried(in ObjectInstance o, float high) => high - o.Y > Structures.SeatM + lib.Objects[o.Def].Placement.Sink * o.Size + 0.05f;
