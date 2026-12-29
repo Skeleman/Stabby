@@ -136,7 +136,7 @@ namespace Stabby.Game
         void DrawFlames(NativeList<LightFlame> shown, int published)
         {
             int count = shown.Length;
-            if (count == 0 || !Ready(ref flameMaterial, ref flames, ref uploadedFlames, "Stabby/Flame", FlamesId, count, LightFlame.Bytes)) return;
+            if (!Ready(ref flameMaterial, ref flames, ref uploadedFlames, "Stabby/Flame", FlamesId, math.max(count, 1), LightFlame.Bytes) || count == 0) return;
             if (uploadedFlames != published)
             {
                 using (GlowUpload.Auto()) flames.SetData(shown.AsArray(), 0, 0, count);
