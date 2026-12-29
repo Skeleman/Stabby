@@ -271,6 +271,9 @@ public class RoadTests
         var scree = chunks.Take(12).SelectMany(c => field.Chunk(c.X, c.Z)).Where(o => field.IsEdgeScree(o)).ToList();
         Assert.NotEmpty(scree);
         Assert.DoesNotContain(scree, o => field.OnStep(o.X, o.Z, field.Footprint(o.Def) * o.Size - 0.02f));
+        var heaps = field.EdgeWalls.Select(p => p.Piece).Where(o => o.Variant == ObjectField.PadSpoilVariant).ToList();
+        Assert.NotEmpty(heaps);
+        Assert.DoesNotContain(heaps, o => field.OnStep(o.X, o.Z, ObjectField.PadSpoilReach * o.Size - 0.02f));
     }
 
     [Fact]

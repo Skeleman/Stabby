@@ -22,7 +22,11 @@ namespace Stabby.World
             foreach (var p in field.EdgeWalls)
             {
                 var o = p.Piece;
-                if (o.Variant == ObjectField.PadSpoilVariant) continue;
+                if (o.Variant == ObjectField.PadSpoilVariant)
+                {
+                    if (field.OnStep(o.X, o.Z, ObjectField.PadSpoilReach * o.Size - 0.02f)) yield return $"soil heap at {o.X:F0},{o.Z:F0} lies on a road step";
+                    continue;
+                }
                 if (!byPad.TryGetValue(p.Pad, out var l)) byPad[p.Pad] = l = new List<ObjectInstance>();
                 l.Add(o);
                 int reach = (int)Math.Ceiling(0.5f * ObjectField.PadWallWide * o.Size + EdgeNearM), gx = (int)Math.Floor(o.X), gz = (int)Math.Floor(o.Z);

@@ -810,8 +810,9 @@ namespace Stabby.World
                 }
                 else if (kind == EdgeRule.SoilScar && cut > EdgeRule.WorkM && pick < 0.3f && wall >= 0)
                 {
-                    float off = s.Reach + 0.1f, x = s.X(off, t), z = s.Z(off, t);
-                    spoil.Add(new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = PadSpoilVariant, Size = PadSpoilM * (0.67f + 0.45f * grow), X = x, Y = s.Top(e, x, z), Z = z, Qy = (float)Math.Sin(0.5f * spin), Qw = (float)Math.Cos(0.5f * spin) } });
+                    float off = s.Reach + 0.1f, x = s.X(off, t), z = s.Z(off, t), size = PadSpoilM * (0.67f + 0.45f * grow);
+                    if (OnStep(x, z, PadSpoilReach * size)) continue;
+                    spoil.Add(new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = PadSpoilVariant, Size = size, X = x, Y = s.Top(e, x, z), Z = z, Qy = (float)Math.Sin(0.5f * spin), Qw = (float)Math.Cos(0.5f * spin) } });
                 }
             }
         }

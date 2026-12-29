@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float PadWallWide = 1.5f, PadWallBuryM = 0.3f, PadWallProbeM = 0.25f, PadSpoilM = 0.9f;
+        public const float PadWallWide = 1.5f, PadWallBuryM = 0.3f, PadWallProbeM = 0.25f, PadSpoilM = 0.9f, PadSpoilReach = 0.6f;
         public const int PadSpoilVariant = 5;
 
         int padWorkDef = -2;
