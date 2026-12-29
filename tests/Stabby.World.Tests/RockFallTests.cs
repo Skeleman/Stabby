@@ -22,7 +22,7 @@ public class RockFallTests
                     for (float y = 5; c.Ok && y < 61; y += 0.5f)
                     {
                         if (foot < y) Assert.True(Carved(e, x, y, z), $"rock at {x},{y},{z} stands over the fall's foot at {foot}");
-                        else if (Carved(e, x, y, z) && c.At(y, y - e.ScarRise) < -e.ScarNoise - 1) { foot = y; open++; }
+                        else if (Carved(e, x, y, z) && c.At(y, y - e.ScarRise, y - e.ScarTurn, y - e.ScarTurn) < -e.ScarNoise - 1) { foot = y; open++; }
                     }
                 }
             Assert.True(open > 20, $"fall {k} opens {open} columns");
