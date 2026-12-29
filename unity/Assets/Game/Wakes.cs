@@ -30,7 +30,7 @@ namespace Stabby.Game
         public FixedList4096Bytes<WakePoint> Points;
         public float3 Last;
         public float2 Dir;
-        public float Along, Seen, Life;
+        public float Along, Seen, Life, Wet;
         public bool Live;
     }
 
@@ -56,6 +56,7 @@ namespace Stabby.Game
             {
                 tr.Points.Clear();
                 tr.Along = 0f;
+                tr.Wet = float.MinValue;
             }
             else tr.Along += step;
             tr.Live = true;
@@ -71,6 +72,12 @@ namespace Stabby.Game
             if (tr.Points.Length > 0 && tr.Along - tr.Points[tr.Points.Length - 1].Along < spacing) return;
             if (tr.Points.Length >= Points) tr.Points.RemoveAt(0);
             tr.Points.Add(new WakePoint { Pos = pos, Dir = tr.Dir, Speed = speed, Along = tr.Along, Time = now, Strength = strength, Life = tr.Life });
+        }
+
+        public bool Shows(ref WakeTrail tr, bool wet, float now)
+        {
+            if (wet) tr.Wet = now;
+            return now - tr.Wet <= 3f * Life;
         }
 
         public float LifeAt(float speed) => math.clamp(Length / math.max(speed, 0.1f), Life, 3f * Life);
@@ -154,7 +161,7 @@ namespace Stabby.Game
             float dt = SystemAPI.Time.DeltaTime, now = (float)SystemAPI.Time.ElapsedTime;
             candidates.Clear();
             var h = new CreatureWakeJob { Ground = ground, View = view, Rule = Rule, Now = now, Trails = trails, Out = candidates }.Schedule(state.Dependency);
-            h = new PlayerWakeJob { View = view, Rule = Rule, Dt = dt, Now = now, Last = last, Trails = trails, Out = candidates }.Schedule(h);
+            h = new PlayerWakeJob { Ground = ground, View = view, Rule = Rule, Dt = dt, Now = now, Last = last, Trails = trails, Out = candidates }.Schedule(h);
             running = new PickWakesJob { In = candidates, Trails = trails, Now = now, Life = 3f * Rule.Life, Out = back, Points = backPoints }.Schedule(h);
             state.Dependency = running;
             scheduled = true;
@@ -184,7 +191,9 @@ namespace Stabby.Game
                 var gain = Rule.Gain(speed, size, Rule.CreatureMin);
                 Trails.TryGetValue(e, out var tr);
                 Rule.Record(ref tr, new float3(c.Position.x, bed, c.Position.z), new float2(s, co) * speed, gain.y, Now);
+                bool shows = Rule.Shows(ref tr, Ground.Touches(c.Position.x, c.Position.z, bed, math.max(0.3f, sc.Stand)), Now);
                 Trails[e] = tr;
+                if (!shows) return;
                 Out.Add(new WakeCandidate
                 {
                     At = new float4(c.Position.x, bed, c.Position.z, math.max(0.15f, 0.3f * sc.Length)),
@@ -200,6 +209,7 @@ namespace Stabby.Game
         [WithAll(typeof(Player))]
         partial struct PlayerWakeJob : IJobEntity
         {
+            public Ground Ground;
             public DetailView View;
             public WakeRule Rule;
             public float Dt, Now;
@@ -224,7 +234,9 @@ namespace Stabby.Game
                 var gain = Rule.Gain(math.length(v), PlayerHeight);
                 Trails.TryGetValue(e, out var tr);
                 Rule.Record(ref tr, pos, v, gain.y, Now);
+                bool shows = Rule.Shows(ref tr, Ground.Touches(pos.x, pos.z, pos.y, PlayerHeight), Now);
                 Trails[e] = tr;
+                if (!shows) return;
                 Out.Add(new WakeCandidate
                 {
                     At = new float4(pos, PlayerRadius),

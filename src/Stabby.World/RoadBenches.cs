@@ -5,12 +5,12 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f, BedClimbMost = 1f;
+        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f, BedClimbMost = 1f, BedStepMost = 1f;
         public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f, LaneBenchEdgeM = 0.3f;
-        const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BedProbeM = 1f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, PartCos = 0.3f, SameSpotM = 0.5f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchLeastGrade = 0.05f, BenchOver = 0.02f, PitchAlong = 0.7f, BenchJoinM = 12f, BedsApartM = 0.1f, StrainShare = 0.95f;
+        const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BedProbeM = 1f, RiverByM = 8f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, PartCos = 0.3f, SameSpotM = 0.5f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchLeastGrade = 0.05f, BenchOver = 0.02f, PitchAlong = 0.7f, BenchJoinM = 12f, BedsApartM = 0.1f, StrainShare = 0.95f;
         const float SteepClimb = 0.95f * BedClimbMost;
-        const string TooDeep = "too deep";
+        const string TooDeep = "too deep", TooSteep = "too steep", TooWet = "water";
         internal const int RoadBenchSmooth = 3;
         const int RoadBenchPasses = 8, TrailBenchPasses = 2, BenchSweeps = 64;
 
@@ -43,7 +43,7 @@ namespace Stabby.World
         {
             public int Seg, A, B;
             public float From, To, Dx, Dz, Wide, Rise, BackA, BackB, Above, Below;
-            public bool Want, Squeezed, Steep, Deep;
+            public bool Want, Squeezed, Steep, Deep, Fell;
             public BenchPad Pad;
             public float Len => To - From;
         }
@@ -112,7 +112,7 @@ namespace Stabby.World
                     if (!p.Want) continue;
                     string why = Fault(p, nodes);
                     BenchNode a = nodes[p.A], b = nodes[p.B];
-                    if (why == null && p.Pad.Plot.PadClimb > BedClimbMost) why = "too steep";
+                    if (why == null && p.Pad.Plot.PadClimb > BedClimbMost) why = TooSteep;
                     if (why == null && (AtDoor(p.Pad, a, b, ref dropped) || a.Landing && AtDoor(a.Pad, a, a, ref dropped) || b.Landing && AtDoor(b.Pad, b, b, ref dropped))) why = "blocks a door";
                     if (why == null) continue;
                     if (p.Deep && (!p.Steep || !Deepest(i, pieces, nodes)))
@@ -122,9 +122,11 @@ namespace Stabby.World
                     }
                     gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = why });
                     p.Want = false;
+                    p.Fell = why == TooDeep || why == TooSteep || why == TooWet;
                     dropped = true;
                 }
                 dropped |= Separate(pieces, nodes, links, gaps);
+                dropped = dropped || RunOuts(segs, pieces, nodes, near, gaps);
             }
             var into = new List<FeatureEdit>();
             foreach (var v in nodes) if (v.Landing) into.AddRange(v.Pad.Edits);
@@ -459,13 +461,21 @@ namespace Stabby.World
         static bool Outside(BenchPiece p, BenchNode v, List<BenchPiece> pieces) =>
             v.Arms.Exists(a => pieces[a.piece].Squeezed && !pieces[a.piece].Want) && (v.Raw > p.Below + DoorGiveM || v.Raw < p.Above - DoorGiveM);
 
+        bool RiverBy(float minX, float minZ, float maxX, float maxZ)
+        {
+            float x = 0.5f * (minX + maxX), z = 0.5f * (minZ + maxZ), dx = maxX - x, dz = maxZ - z, r = (float)Math.Sqrt(dx * dx + dz * dz) + RiverByM;
+            foreach (int p in Rivers.Near(x, z, r)) if (Rivers.Distance(p, x, z) - Rivers.Half[p] <= r) return true;
+            return false;
+        }
+
         List<int> WetNear(float minX, float minZ, float maxX, float maxZ)
         {
             int n = w.Config.Size;
             var wet = new List<int>();
+            bool rivers = RiverBy(minX, minZ, maxX, maxZ);
             for (int gz = Math.Max(0, (int)(minZ / cm) - 1); gz <= Math.Min(n - 1, (int)(maxZ / cm) + 1); gz++)
                 for (int gx = Math.Max(0, (int)(minX / cm) - 1); gx <= Math.Min(n - 1, (int)(maxX / cm) + 1); gx++)
-                    if (!Features.Dry(w, gz * n + gx)) wet.Add(gz * n + gx);
+                    if (!Features.Dry(w, gz * n + gx, rivers)) wet.Add(gz * n + gx);
             return wet;
         }
 
@@ -841,18 +851,18 @@ namespace Stabby.World
             Ay = q.H - q.Pitch * q.R, By = q.H + q.Pitch * q.R, W = q.R, T = BenchStartT, P = q.Seg + 1, F = 15,
         };
 
-        void Fit(RoadSegment[] segs, FeatureEdit plot, ref BenchPad pad, FeatureEdit[] near)
+        void Fit(RoadSegment[] segs, FeatureEdit plot, ref BenchPad pad, FeatureEdit[] near, float first = BenchBank)
         {
             if (pad != null && Same(pad.Plot, plot)) return;
             pad = new BenchPad { Plot = plot };
             var s = segs[(int)plot.P - 1];
-            float cap = BenchCap(s), pad0 = plot.W + (cap + FeatureEdit.PadSlackM) / BenchBank;
+            float cap = BenchCap(s), pad0 = plot.W + (cap + FeatureEdit.PadSlackM) / Math.Min(first, BenchBank);
             float minX = Math.Min(plot.Ax, plot.Bx) - pad0, maxX = Math.Max(plot.Ax, plot.Bx) + pad0, minZ = Math.Min(plot.Az, plot.Bz) - pad0, maxZ = Math.Max(plot.Az, plot.Bz) + pad0;
             near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
             int sides = (int)plot.F, style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
             plot.F = 0;
             int work = PadWork(plot, GroundAt, sides);
-            foreach (int c in WetNear(minX, minZ, maxX, maxZ))
+            if ((sides & 3) != 0) foreach (int c in WetNear(minX, minZ, maxX, maxZ))
             {
                 float x = (c % w.Config.Size + 0.5f) * cm, z = (c / w.Config.Size + 0.5f) * cm;
                 if (plot.PadGap(x, z, out _) < WaterWallM) work |= (z - s.Z0) * (s.X1 - s.X0) < (x - s.X0) * (s.Z1 - s.Z0) ? 16 : 32;
@@ -861,9 +871,10 @@ namespace Stabby.World
             plot.D = EdgeSoil(plot);
             var into = new List<FeatureEdit>(2);
             int why = Features.PadFits, by = -1;
-            foreach (float bank in new[] { BenchBank, (cap + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM })
-                if (Features.Pad(w, detail, plot, cap, near, into, out why, out by, bank, BenchStepM)) { pad.Edits = into.ToArray(); return; }
-            pad.Why = why == Features.PadEdge ? "map edge" : why == Features.PadWater ? "water" : why == Features.PadDeep ? TooDeep : "ground edit: " + FeatureEdit.ShapeNames[near[by].Shape];
+            bool rivers = RiverBy(minX, minZ, maxX, maxZ);
+            foreach (float bank in new[] { first, (cap + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM })
+                if (Features.Pad(w, detail, plot, cap, near, into, out why, out by, bank, BenchStepM, rivers)) { pad.Edits = into.ToArray(); return; }
+            pad.Why = why == Features.PadEdge ? "map edge" : why == Features.PadWater ? TooWet : why == Features.PadDeep ? TooDeep : "ground edit: " + FeatureEdit.ShapeNames[near[by].Shape];
         }
 
         static bool Same(in FeatureEdit a, in FeatureEdit b) => a.Ax == b.Ax && a.Az == b.Az && a.Bx == b.Bx && a.Bz == b.Bz && a.Ay == b.Ay && a.By == b.By && a.W == b.W;

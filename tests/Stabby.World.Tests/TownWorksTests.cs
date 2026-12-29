@@ -40,7 +40,9 @@ public class TownWorksTests
             }
             Assert.Equal(field.TownStyle(p), o.Variant);
             Assert.Null(field.ContactFault(o, contacts));
+            foreach (var m in p.Works) Assert.False(field.Unpadded(m), $"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is planned but not placed");
         }
+        Assert.Contains(plans, p => p.Works.Exists(m => m.Def == mark && Structures.LandmarkKindOf(m.Variant) == Structures.Lighthouse));
         foreach (var (id, shape) in new[] { ("water-mill", ObjectPart.WaterMill), ("quay", ObjectPart.Quay) })
             for (int v = 0; v < Structures.Styles; v++)
                 Assert.NotEmpty(Structures.Layout(shape, ObjectMeshes.Key(id, 0, v)).Pieces);

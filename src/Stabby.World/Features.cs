@@ -1922,7 +1922,7 @@ namespace Stabby.World
 
         public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into, float bank = 0f, float stepM = FeatureEdit.PadStepM) => Pad(w, detail, plot, capM, existing, into, out _, out _, bank, stepM);
 
-        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into, out int why, out int by, float bank = 0f, float stepM = FeatureEdit.PadStepM)
+        public static bool Pad(GeneratedWorld w, TerrainDetail detail, FeatureEdit plot, float capM, FeatureEdit[] existing, List<FeatureEdit> into, out int why, out int by, float bank = 0f, float stepM = FeatureEdit.PadStepM, bool rivers = true)
         {
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
@@ -1932,10 +1932,10 @@ namespace Stabby.World
             plot.H = capM + FeatureEdit.PadSlackM;
             why = PadFits;
             by = -1;
-            if (bank <= 0f && (why = PadBlock(w, plot, existing, out by)) != PadFits) return false;
+            if (bank <= 0f && (why = PadBlock(w, plot, existing, out by, rivers)) != PadFits) return false;
             float reach = ObjectField.PadFall(detail, cm, ref plot, capM, bank, stepM);
             if (reach > capM) why = PadDeep;
-            else if (bank > 0f) why = PadBlock(w, plot, existing, out by);
+            else if (bank > 0f) why = PadBlock(w, plot, existing, out by, rivers);
             if (why != PadFits) return false;
             plot.H = reach + FeatureEdit.PadSlackM;
             if (into == null) return true;
@@ -1960,7 +1960,7 @@ namespace Stabby.World
         public const int PadFits = 0, PadEdge = 1, PadWater = 2, PadEdit = 3, PadDeep = 4;
         internal const float RoadDryM = 0.3f;
 
-        public static int PadBlock(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing, out int by)
+        public static int PadBlock(GeneratedWorld w, in FeatureEdit plot, FeatureEdit[] existing, out int by, bool rivers = true)
         {
             by = -1;
             int n = w.Config.Size;
@@ -1968,7 +1968,7 @@ namespace Stabby.World
             if (plot.T <= 0f || plot.MinX < cm || plot.MinZ < cm || plot.MaxX > (n - 2) * cm || plot.MaxZ > (n - 2) * cm) return PadEdge;
             for (int gz = (int)(plot.MinZ / cm) - 1; gz <= (int)(plot.MaxZ / cm) + 1; gz++)
                 for (int gx = (int)(plot.MinX / cm) - 1; gx <= (int)(plot.MaxX / cm) + 1; gx++)
-                    if (!Dry(w, gz * n + gx) && (!plot.PadRoad || Wets(w, plot, gx, gz, cm))) return PadWater;
+                    if (!Dry(w, gz * n + gx, rivers) && (!plot.PadRoad || Wets(w, plot, gx, gz, cm))) return PadWater;
             if (existing != null)
                 foreach (var e in existing)
                 {
@@ -2186,7 +2186,7 @@ namespace Stabby.World
             return false;
         }
 
-        internal static bool Dry(GeneratedWorld w, int i) => !w.Sea[i] && w.Water.Lake(i) < 0 && !w.Water.River(i) && w.HeightOf(i) > 0;
+        internal static bool Dry(GeneratedWorld w, int i, bool rivers = true) => !w.Sea[i] && w.Water.Lake(i) < 0 && !(rivers && w.Water.River(i)) && w.HeightOf(i) > 0;
 
         public const float DryBedShare = 0.25f;
         public const int FlowSteps = 3;

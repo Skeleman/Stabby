@@ -287,6 +287,8 @@ public class RoadTests
         WorldChecks.CheckTrails(fine.W, fine.Field, errors);
         WorldChecks.CheckRoadTunnels(fine.W, fine.Detail, fine.Edits, fine.Graphs, fine.Roads, errors);
         Assert.True(errors.Count == 0, string.Join("; ", errors));
+        WorldChecks.CheckRoadsButBenchShare(fine.W, new EditGrid(fine.Edits.Where(e => !e.PadRoad || e.Tread || !ObjectField.AcrossRoad(e, fine.Roads[(int)e.P - 1])).ToArray(), Sandbox.RidgeSpanM), fine.Field, errors, out _, out _);
+        Assert.Contains("ends in a step", Assert.Single(errors));
         Assert.Contains(fine.Roads, s => s.Kind == RoadSegment.Tunnel);
         foreach (var t in fine.Field.TownPlans())
         {
