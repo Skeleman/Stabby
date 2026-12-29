@@ -481,10 +481,12 @@ namespace Stabby.Game
         public NativeList<TerrainVertex> Verts;
         public NativeList<int> Tris;
         public NativeArray<float3> At, Normals;
+        public NativeArray<StitchPoint> Far;
         NativeArray<int> corners, ints;
         NativeArray<float> floats;
 
         public int VertexCount => Verts.Length;
+        public int Shapes => Far.IsCreated ? 2 : 1;
         public int CornerCount => Tris.Length;
         public float X(int v) => At[v].x;
         public float Y(int v) => At[v].y;
@@ -500,9 +502,10 @@ namespace Stabby.Game
             corners = Tris.AsArray();
             ints = new NativeArray<int>(intCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             floats = new NativeArray<float>(floatCount, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            At = new NativeArray<float3>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            Normals = new NativeArray<float3>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            At = new NativeArray<float3>(Shapes * Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+            Normals = new NativeArray<float3>(Shapes * Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int v = 0; v < Verts.Length; v++) { At[v] = Verts[v].Pos; Normals[v] = Verts[v].Normal; }
+            for (int v = 0; v < Far.Length; v++) { var p = Far[v]; At[Verts.Length + v] = new float3(p.X, p.Y, p.Z); Normals[Verts.Length + v] = new float3(p.NX, p.NY, p.NZ); }
         }
         public int GetInt(int k) => ints[k];
         public void SetInt(int k, int v) => ints[k] = v;
@@ -1148,6 +1151,20 @@ namespace Stabby.Game
             return math.clamp(6 * Bend(1.5f) + 14 * Bend(7.5f), -0.4f, 0.4f);
         }
 
+        static int CellAt(NetsChunk chunk, int i, int j, int k, float s2, CachedColumns coarse, NativeEdits near, ref EditRow reach, ref int band, NativeArray<int> seen, NativeList<StitchCell> cells, NativeHashMap<int3, int> ids)
+        {
+            var key = new int3(LodStitch.CellOf(chunk.X0 + i), j >> 1, LodStitch.CellOf(chunk.Z0 + k));
+            if (ids.TryGetValue(key, out int id)) return id;
+            var made = new StitchCell();
+            if (key.z != band) LodStitch.Row(near, ref reach, s2, band = key.z);
+            made.Cell = LodStitch.Cell(coarse, near, reach, s2, key.x, key.y, key.z, out made.Point);
+            if (LodStitch.OnBorder(chunk, key.x, key.z)) LodStitch.Nearest(coarse, near, seen.AsSpan(), s2, key.x, key.y, key.z, made.Cell, ref made.Point);
+            id = cells.Length;
+            cells.Add(made);
+            ids.Add(key, id);
+            return id;
+        }
+
         static int2 Edge(int a, int b) => new int2(math.min(a, b), math.max(a, b));
 
         public void Execute()
@@ -1167,9 +1184,48 @@ namespace Stabby.Game
                 var row = Rows[p];
                 for (int t = 0; t < row.Length; t++) Tris.Add(row[t]);
             }
+            bool stitch = Chunk.Tile ? Chunk.Fine : Chunk.Level < TerrainTree.Root;
+            var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
+            var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
+            var nearLight = new NativeList<float2>(Allocator.Temp);
+            for (int f = 0; stitch && f < g.Edits.Length; f++)
+            {
+                ref var e = ref g.Edits[f];
+                if (e.MeshedIn(2 * s, x0m - m * s, z0m - m * s, x1m + m * s, z1m + m * s)) { near.Items.Add(e.AtStep(2 * s)); nearLight.Add(g.CaveLight[f]); }
+            }
+            int room = math.min(near.Count, EditRow.Most), band = int.MinValue;
+            Span<int> pick = stackalloc int[room];
+            Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
+            var reach = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
+            var cells = new NativeList<StitchCell>(stitch ? Verts.Length / 4 + 16 : 1, Allocator.Temp);
+            var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
+            var seen = new NativeArray<int>(stitch ? LodStitch.SeenInts : 1, Allocator.Temp);
             if (Edits.Length > 0)
             {
                 var simp = new SimplifySink { Verts = Verts, Tris = Tris };
+                if (stitch)
+                {
+                    simp.Far = new NativeArray<StitchPoint>(Verts.Length, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
+                    var asked = new NativeArray<bool>(Verts.Length, Allocator.Temp);
+                    for (int t = 0; t < Tris.Length; t += 3)
+                        if (math.min(Verts[Tris[t]].Normal.y, math.min(Verts[Tris[t + 1]].Normal.y, Verts[Tris[t + 2]].Normal.y)) <= Simplify.GroundNy) asked[Tris[t]] = asked[Tris[t + 1]] = asked[Tris[t + 2]] = true;
+                    for (int k = 0; k < w; k++)
+                        for (int i = 0; i < w; i++)
+                        {
+                            int col = 3 * (k * w + i);
+                            for (int v = Ints[col + 2], j = Ints[col], e = v + Ints[col + 1] - j; v < e; v++, j++)
+                            {
+                                float3 pos = Verts[v].Pos, up = Verts[v].Normal;
+                                var at = new StitchPoint { X = pos.x, Y = pos.y, Z = pos.z, NX = up.x, NY = up.y, NZ = up.z };
+                                if (asked[v])
+                                {
+                                    var cell = cells[CellAt(chunk, i, j, k, 2 * s, coarse, near, ref reach, ref band, seen, cells, cellIds)];
+                                    if (LodStitch.OnEdge(i, k, m) || LodStitch.Hits(cell.Cell, cell.Point, 2 * s, j, pos.y)) at = cell.Point;
+                                }
+                                simp.Far[v] = at;
+                            }
+                        }
+                }
                 Simplify.Faces(ref simp, Simplify.FaceToleranceM * s, x0m + 2 * s, z0m + 2 * s, x1m - s, z1m - s);
             }
             var crusts = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
@@ -1207,21 +1263,12 @@ namespace Stabby.Game
                 roads.Add(r);
             }
 
-            bool stitch = Chunk.Tile ? Chunk.Fine : Chunk.Level < TerrainTree.Root;
             int per = Chunk.Tile ? NearField.FineTiles : 1;
             bool nx0 = Chunk.Ix % per == 0, nx1 = (Chunk.Ix + 1) % per == 0, nz0 = Chunk.Iz % per == 0, nz1 = (Chunk.Iz + 1) % per == 0;
             float ts = NearField.FineTileSize;
             var fines = new NativeList<FeatureEdit>(Allocator.Temp);
             for (int f = 0; Chunk.Fine && f < g.Edits.Length; f++)
                 if (g.Edits[f].FineIn(x0m - ts, z0m - ts, x1m + ts, z1m + ts)) fines.Add(g.Edits[f]);
-            var coarse = new CachedColumns(new GroundColumns { Ground = Chunk.Ground, StepM = 2 * s, Top = g.Top, Smooth = Chunk.Smooth }, chunk.X0 / 2 - 3, chunk.Z0 / 2 - 3, stitch ? m / 2 + 8 : 0);
-            var near = new NativeEdits { Items = new NativeList<FeatureEdit>(Allocator.Temp) };
-            var nearLight = new NativeList<float2>(Allocator.Temp);
-            for (int f = 0; stitch && f < g.Edits.Length; f++)
-            {
-                ref var e = ref g.Edits[f];
-                if (e.MeshedIn(2 * s, x0m - m * s, z0m - m * s, x1m + m * s, z1m + m * s)) { near.Items.Add(e.AtStep(2 * s)); nearLight.Add(g.CaveLight[f]); }
-            }
 
             int ringCount = 4 * m;
             var ring = new NativeArray<int>(ringCount, Allocator.Temp);
@@ -1284,31 +1331,14 @@ namespace Stabby.Game
                     if (onRim[a] != 0 && onRim[b] != 0) rimEdges.Add(Edge(a, b));
                 }
 
-            int room = math.min(near.Count, EditRow.Most), band = int.MinValue;
-            Span<int> pick = stackalloc int[room];
-            Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
-            var reach = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
-            var cells = new NativeList<StitchCell>(stitch ? kept / 2 + 16 : 1, Allocator.Temp);
-            var cellIds = new NativeHashMap<int3, int>(cells.Capacity, Allocator.Temp);
             var cellOf = new NativeList<int>(stitch ? kept : 1, Allocator.Temp);
-            var seen = new NativeArray<int>(stitch ? LodStitch.SeenInts : 1, Allocator.Temp);
             for (int v = 0; stitch && v < kept; v++)
             {
                 int i = meta[v].x, j = meta[v].y, k = meta[v].z;
                 int bx = i == 0 && nx0 ? 1 : i == m && nx1 ? 2 : 0, bz = k == 0 && nz0 ? 4 : k == m && nz1 ? 8 : 0;
                 int bits = bx != 0 && bz != 0 ? 16 << ((bx == 2 ? 1 : 0) + (bz == 8 ? 2 : 0)) : bx | bz;
                 var p = Verts[v];
-                var key = new int3(LodStitch.CellOf(chunk.X0 + i), j >> 1, LodStitch.CellOf(chunk.Z0 + k));
-                if (!cellIds.TryGetValue(key, out int id))
-                {
-                    var made = new StitchCell();
-                    if (key.z != band) LodStitch.Row(near, ref reach, 2 * s, band = key.z);
-                    made.Cell = LodStitch.Cell(coarse, near, reach, 2 * s, key.x, key.y, key.z, out made.Point);
-                    if (LodStitch.OnBorder(chunk, key.x, key.z)) LodStitch.Nearest(coarse, near, seen.AsSpan(), 2 * s, key.x, key.y, key.z, made.Cell, ref made.Point);
-                    id = cells.Length;
-                    cells.Add(made);
-                    cellIds.Add(key, id);
-                }
+                int id = CellAt(chunk, i, j, k, 2 * s, coarse, near, ref reach, ref band, seen, cells, cellIds);
                 var t = cells[id].Point;
                 bool edge = LodStitch.OnEdge(i, k, m), hit = edge || LodStitch.Hits(cells[id].Cell, t, 2 * s, j, p.Pos.y);
                 cellOf.Add(hit ? id : -1);
@@ -1698,7 +1728,7 @@ namespace Stabby.Game
         public float Reach, TanE, Allowed, Quality;
         public bool HideSunk;
         public int CastMask;
-        public const float MorphStart = 0.6f;
+        public const float MorphStart = 0.8f;
         public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, Levels = 8, CastLevels = Levels + TerrainTree.Levels + 1, StatCount = CastLevels + TerrainTree.Levels;
 
         public void Execute()
