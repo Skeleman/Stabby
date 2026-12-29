@@ -8,6 +8,7 @@ Shader "Stabby/Flame"
             Tags { "LightMode" = "UniversalForward" }
             Blend One OneMinusSrcAlpha
             ZWrite Off
+            ZTest Always
             Cull Off
             HLSLPROGRAM
             #pragma vertex vert
@@ -31,7 +32,7 @@ Shader "Stabby/Flame"
             };
 
             static const int Layers = 3;
-            static const float Rise = 2.6, Below = 0.06, Margin = 1.7, SoftM = 0.06;
+            static const float Rise = 2.6, Below = 0.06, Margin = 1.7, SoftM = 0.06, SlimM = 0.12;
 
             Varyings vert(uint id : SV_VertexID, uint inst : SV_InstanceID)
             {
@@ -55,7 +56,7 @@ Shader "Stabby/Flame"
                 o.positionCS = TransformWorldToHClip(wp);
                 o.uv = float2(q.x * Margin, y);
                 o.color = f.color;
-                o.seed = float3(seed * 61.7 + layer * 17.3, tall, layer);
+                o.seed = float3(seed * 61.7 + layer * 17.3, tall, max(f.shape.x - SlimM, 0));
                 o.fogEye = float2(ComputeFogFactor(o.positionCS.z), o.positionCS.w);
                 return o;
             }
@@ -64,6 +65,10 @@ Shader "Stabby/Flame"
             {
                 float t = StabbyTime * Rise / sqrt(max(i.seed.y, 0.1)), s = i.seed.x;
                 float y = max(i.uv.y, 0), x = i.uv.x;
+                float ragged = WindNoise(float2(x * 3.7 + s * 3.1, t * 0.8 - s)), deep = i.seed.z * (0.3 + 1.2 * ragged) + 0.35 * SoftM;
+                float behind = LinearEyeDepth(LoadSceneDepth(uint2(i.positionCS.xy)), _ZBufferParams) - i.fogEye.y + deep;
+                clip(behind);
+                float lap = saturate(1.1 - behind / deep) * saturate(i.seed.z * 10);
                 float curl = WindNoise(float2(x * 1.3 + s, y * 1.9 - t * 0.9)) - 0.5;
                 float fine = WindNoise(float2(x * 3.4 - s, y * 3.6 - t * 1.9)) - 0.5;
                 x += (0.8 * curl + 0.4 * fine) * smoothstep(0.02, 0.9, y);
@@ -75,10 +80,9 @@ Shader "Stabby/Flame"
                 heat -= torn * (0.25 + 0.5 * y);
                 heat = dome > 0 ? heat : 0;
                 float cover = smoothstep(0, 0.32, heat) * smoothstep(-0.06, 0.14, i.uv.y - 0.12 * i.uv.x * i.uv.x);
-                float behind = LinearEyeDepth(LoadSceneDepth(uint2(i.positionCS.xy)), _ZBufferParams) - i.fogEye.y;
-                cover *= saturate(behind / SoftM + 0.35) * saturate(i.fogEye.y * 2 - 0.4);
+                cover *= saturate(behind / (deep + 0.65 * SoftM)) * saturate(i.fogEye.y * 2 - 0.4);
                 float3 mid = i.color.rgb * float3(1, 0.88, 0.7), tip = mid * mid * float3(0.7, 0.52, 0.35), hot = lerp(i.color.rgb, float3(1, 0.86, 0.55), 0.55);
-                float warm = heat - 0.35 * y;
+                float warm = heat - 0.35 * y - 0.6 * lap;
                 float3 c = lerp(tip, mid, smoothstep(0, 0.5, warm));
                 c = lerp(c, hot * 2, smoothstep(0.42, 0.95, warm));
                 float fog = MixFogColor(float3(1, 1, 1), 0, i.fogEye.x).x * saturate(i.color.a);
