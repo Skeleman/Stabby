@@ -60,6 +60,23 @@ public class ObjectTests
                 Assert.Equal(ObjectPart.FirePit, l.Lights[0].Shape);
                 if (shape == ObjectPart.FirePit) Assert.All(l.Pieces, p => Assert.True(p.Drape, $"fire pit {v}: a piece of material {p.M} keeps the height of the camp"));
             }
+        var hlsl = File.ReadAllText(Path.Combine(Root, "..", "unity", "Assets", "Viewer", "Shaders", "ObjectPass.hlsl"));
+        var follow = hlsl.Split("ContactBed(p.positionWS.xz)")[0].Split("[branch] if").Last();
+        Assert.DoesNotContain("tone.x", follow);
+        Assert.Contains("tone.w", follow);
+        foreach (var o in Objects.Objects)
+            for (int p = 0; p < o.Parts.Count; p++)
+                for (int v = 0; ObjectPart.IsStructure(o.Parts[p].Shape) && v < Math.Max(1, o.Variants); v++)
+                {
+                    var l = Structures.Layout(o.Parts[p].Shape, ObjectMeshes.Key(o.Id, p, v));
+                    string at = $"{o.Id} part {p} variant {v}";
+                    foreach (var (start, end, _) in l.Inside)
+                        for (int i = start; i < end; i++) Assert.False(l.Pieces[i].Drape, $"{at}: indoor piece {i} follows the ground");
+                    if (o.Parts[p].Shape is ObjectPart.Mushroom or ObjectPart.FairyRing or ObjectPart.GreatMushroom)
+                        Assert.All(l.Pieces, q => Assert.True(q.M != Structures.Fungus || q.Drape, $"{at}: a mushroom leaves the ground"));
+                    foreach (var f in l.Lights.Where(f => f.Shape == ObjectPart.HangingLantern))
+                        Assert.DoesNotContain(l.Pieces, q => Math.Abs(q.X - f.X) < 0.3f * q.Sx && Math.Abs(q.Z - f.Z) < 0.3f * q.Sz && q.Y < f.Y && q.Y + q.Sy > f.Y);
+                }
         var hermit = Enumerable.Range(0, 12).Select(v => Structures.Layout(ObjectPart.Hermitage, ObjectMeshes.Key("structure", 0, v)).Lights.Count).ToList();
         Assert.All(hermit, n => Assert.InRange(n, 0, 1));
         Assert.Contains(1, hermit);

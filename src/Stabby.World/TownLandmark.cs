@@ -197,7 +197,7 @@ namespace Stabby.World
                 Box(l, key, fr, 0.5f * Lamp, h, 0.5f * Lamp, 0.12f, Room, 0.12f, Iron, GV, 0, 1);
             }
             Box(l, key, f, 0, h, 0, Lamp, 0.35f, Lamp, Iron, GX, 0, 2);
-            Box(l, key, f, 0, h + 0.35f, 0, 0.55f * Lamp, Room - 0.5f, 0.55f * Lamp, Ember, GX, 0, 2);
+            Box(l, key, f, 0, h + 0.35f, 0, 0.75f * Lamp, 0.15f, 0.75f * Lamp, Ember, GX, 0, 2);
             HangingLantern(l, key, f.Child(0, h + Room - 0.3f, 0, 1, 0, 0, Tiers - 1, 3));
             float hz = 0.5f * Lamp + 0.2f, rr = 1.4f, cap = h + Room;
             Pitched(l, key, f.Child(0, cap - Plate, 0), hz, hz, rr, Plate - 0.35f * rr, Plate + hz * rr, 0, 1, Iron, true);

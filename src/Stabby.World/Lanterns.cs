@@ -41,7 +41,6 @@ namespace Stabby.World
             float low = top - h;
             Box(l, key, r, 0, top, 0, g + 0.05f, 0.05f, g + 0.05f, Iron, GV);
             Box(l, key, r, 0, top + 0.05f, 0, 0.5f * g, 0.03f, 0.5f * g, Iron, GV, 0, 0, Cos16(2), Sin16(2));
-            Box(l, key, r, 0, low, 0, g, h, g, Ember, GV);
             Box(l, key, r, 0, low - 0.03f, 0, g + 0.03f, 0.03f, g + 0.03f, Iron, GV);
             float e = 0.5f * g;
             for (int k = 0; k < 4; k++)

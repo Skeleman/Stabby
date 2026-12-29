@@ -650,7 +650,7 @@ namespace Stabby.World
 
             float fx = sc * (hx - 0.75f), fz = -0.35f * hz;
             Box(l, key, f, fx, 0.25f, fz, 1.2f, 0.75f, 1.4f, Stone, GX, 0, 1);
-            Box(l, key, f, fx, 1.0f, fz, 0.8f, 0.06f, 1.0f, Ember, GX, 0, 1);
+            Box(l, key, f, fx, 1.0f, fz, 0.8f, 0.15f, 1.0f, Ember, GX, 0, 1);
             Box(l, key, f, fx, 1.0f, fz, 1.2f, 0.12f, 1.4f, Stone, GX, 0, 0);
             Box(l, key, f, fx, 1.85f, fz, 1.2f, 0.7f, 1.3f, Stone, GX, 0, 1, 1, 0, 0, 0, 0.3f);
             Box(l, key, f, fx, 2.55f, fz, 0.6f, Plate - 2.55f + 0.4f, 0.6f, Stone, GX, 0, 1);
