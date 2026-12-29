@@ -111,7 +111,7 @@ namespace Stabby.World
             return worst;
         }
 
-        static float SurfaceAt<TE>(ObjectField field, DetailGround ground, TE edits, float x, float z) where TE : struct, IEditList
+        internal static float SurfaceAt<TE>(ObjectField field, DetailGround ground, TE edits, float x, float z) where TE : struct, IEditList
         {
             float raw = field.GroundAt(x, z);
             return Walk.Surface(ground, edits, Features.LatticeStepM, x, z, raw + TiltProbeM, raw - TiltProbeM);
