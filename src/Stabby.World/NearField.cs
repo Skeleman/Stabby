@@ -807,7 +807,7 @@ namespace Stabby.World
                     if (!hasRough) { rough = 1 + BedNoise * Math.Max(-1f, Math.Min(1f, Noise.Gradient(c.RiverSeed + 2u, x / BedNoiseM, z / BedNoiseM))); hasRough = true; }
                     if (rapid > 0 && !hasBoulder) { boulderNoise = Grid.Smoothstep(-0.2f, 0.8f, Noise.Gradient(c.RiverSeed + 3u, x / BoulderM, z / BoulderM)); hasBoulder = true; }
                     float boulder = rapid > 0 ? rapid * BoulderFrac * depth * boulderNoise : 0;
-                    float mouth = Mouth(s) * bed, floor = 0.5f * Math.Min(s, Erosion.MinLandHeight) * (1 - bed) + BedFloor(s) * bed;
+                    float edge = (1 - bed) * (1 - bed), flat = 1 - edge * edge, mouth = Mouth(s) * flat, floor = 0.5f * Math.Min(s, Erosion.MinLandHeight) * (1 - flat) + BedFloor(s) * flat;
                     p = Math.Max(s - bed * (depth * (1 - BarSkew * inner) * rough + plunge - boulder) - mouth + bar * (1 - bed), floor);
                     low = Math.Min(low, land + (floor - land) * (1 - Grid.Smoothstep(0.5f * w, w, d)));
                 }
