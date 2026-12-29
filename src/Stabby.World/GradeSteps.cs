@@ -140,6 +140,16 @@ namespace Stabby.World
 
         readonly System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]> treadsOf = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>(), plainTreadsOf = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>();
 
+        public bool OnStep(float x, float z, float r)
+        {
+            foreach (int id in EditBins.Ids(x - r, z - r, x + r, z + r))
+            {
+                ref var e = ref EditBins.Edits[id];
+                if (e.Tread && e.PadGap(x, z, out _) < r) return true;
+            }
+            return false;
+        }
+
         public bool OnTread(float x, float z, float r) => AnyTread(x, z, r, true);
 
         bool AnyTread(float x, float z, float r, bool benched)

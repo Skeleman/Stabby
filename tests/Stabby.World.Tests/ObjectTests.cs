@@ -79,6 +79,39 @@ public class ObjectTests
         Assert.Equal(rooms.Length, roomStarts[^1]);
         Assert.True(roomStarts[starts[house] + 1] > roomStarts[starts[house]]);
         Assert.All(rooms, r => Assert.InRange(r.First + r.Count, 0, openings.Length));
+        int hearths = 0;
+        for (int d = 0; d < Objects.Objects.Count; d++)
+            for (int v = 0; v < Math.Max(1, Objects.Objects[d].Variants); v++)
+            {
+                var home = new ObjectInstance { Def = d, Variant = v, X = 100, Y = 20, Z = 50, Qy = 0.6f, Qw = 0.8f, Size = 1 };
+                found.Clear();
+                ObjectField.AddLights(Objects, shapes, home, found);
+                if (!found.Any(f => f.Indoor != 0)) continue;
+                foreach (var f in found.Where(f => f.Indoor != 0))
+                {
+                    Assert.Contains(rooms[roomStarts[starts[d] + v]..roomStarts[starts[d] + v + 1]], r =>
+                    {
+                        Daylight.Place(r, home).Into(f.X, f.Y, f.Z, out float x, out float y, out float z);
+                        return Math.Abs(x) <= r.Hx && Math.Abs(y) <= r.Hy && Math.Abs(z) <= r.Hz;
+                    });
+                    if (f.Shape != ObjectPart.FirePit) continue;
+                    float best = float.MaxValue;
+                    for (int p = 0; p < Objects.Objects[d].Parts.Count; p++)
+                    {
+                        var part = Objects.Objects[d].Parts[p];
+                        if (Structures.Template(part.Shape, ObjectMeshes.Key(Objects.Objects[d].Id, p, v)) is not { } t) continue;
+                        foreach (var s in t.Slots.Where(s => s.Role == Structures.SlotHearth))
+                        {
+                            float sx = part.OffsetX + NoiseTextures.FromHalf(s.X) * part.ScaleX, sz = part.OffsetZ + NoiseTextures.FromHalf(s.Z) * part.ScaleZ;
+                            float dx = 100 + 0.28f * sx + 0.96f * sz - f.X, dz = 50 - 0.96f * sx + 0.28f * sz - f.Z;
+                            best = Math.Min(best, MathF.Sqrt(dx * dx + dz * dz) / (t.Unit * part.ScaleX));
+                        }
+                    }
+                    Assert.InRange(best, 0.5f, 0.6f);
+                    hearths++;
+                }
+            }
+        Assert.True(hearths > 0);
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "fire", Importance = 1 });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });

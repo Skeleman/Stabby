@@ -122,6 +122,7 @@ namespace Stabby.World
             CheckFaceRepeats(w, e);
             CheckRest(w, e);
             CheckGround(w, e);
+            if (w.Config.CellMeters == WorldConfig.CellMetersFor(n) || (w.Bake != null && w.Bake.Raised)) CheckStart(w, e);
 
             if (hy.Receiver == null) return;
             int bad = FirstUndrained(w);
@@ -345,6 +346,12 @@ namespace Stabby.World
             CheckDeltas(w, e);
         }
 
+        public static void CheckStart(GeneratedWorld w, List<string> e)
+        {
+            int start = w.Bake != null && w.Bake.Raised ? w.Bake.Mound : Mound.Find(w);
+            if (start < 0) e.Add("world has no start");
+        }
+
         static bool IsDeltaApex(Hydrology hy, int i)
         {
             foreach (var d in hy.Deltas) if (d.Apex == i) return true;
@@ -358,7 +365,7 @@ namespace Stabby.World
             foreach (var d in hy.Deltas)
             {
                 if (!hy.River(d.Apex)) { e.Add($"delta apex {d.Apex} is not a river"); continue; }
-                float level = w.Surface(d.Apex), backwater = RiverDeltas.Backwater(w.Config, hy.DischargeM3s[d.Apex]);
+                float level = w.Surface(d.Apex), backwater = ApexDischarge(hy, d.Apex, out float q) ? RiverDeltas.Backwater(w.Config, q) : float.MaxValue;
                 if (level > backwater * BackwaterSlack) e.Add($"delta {d.Apex} splits at {level:F1} m, above the {backwater:F1} m its floods back up from the sea");
                 if (d.Heads.Count == 0 || d.Main < 0 || d.Branches.Count != d.Heads.Count) e.Add($"delta {d.Apex} has {d.Heads.Count} heads, {d.Branches.Count} branches, main {d.Main}");
                 var starts = hy.Receiver == null ? new List<int>() : new List<int>(d.Heads) { hy.Receiver[d.Apex] };
@@ -388,6 +395,20 @@ namespace Stabby.World
                     if (b >= 0) perched += Perched(w, hy.Rivers[b], d.Apex, ref high);
                 if (perched > PerchedReachM) e.Add($"delta {d.Apex} carries {perched:F0} m of channel more than {w.Config.RiverBankRise:F0} m above the plain on both sides, up to {high:F1} m");
             }
+        }
+
+        static bool ApexDischarge(Hydrology hy, int apex, out float q)
+        {
+            q = 0;
+            if (hy.DischargeM3s != null) { q = hy.DischargeM3s[apex]; return true; }
+            foreach (var r in hy.Rivers)
+            {
+                int last = r.Cells.Count - 1;
+                if (r.End != RiverEnd.Junction || r.Cells[last] != apex) continue;
+                q = r.Discharge[last];
+                return true;
+            }
+            return false;
         }
 
         const float PerchedReachM = 100f, BackwaterSlack = 1.1f;

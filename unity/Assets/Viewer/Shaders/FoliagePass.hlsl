@@ -152,6 +152,6 @@ half4 frag(Varyings i) : SV_Target
     float3 direct = l.color * l.shadowAttenuation;
     float3 glow = l.color * lerp(0.25, 1, l.shadowAttenuation) * lerp(0.4, 1, ao);
     float3 sun = lerp(1, float3(1.1, 1.04, 0.86), leafy * saturate(ndl)), cool = lerp(1, lerp(float3(0.84, 0.93, 1.06), 1, ao * ao), leafy);
-    float3 c = albedo * (direct * diffuse * lerp(0.6, 1, ao) * sun + (ambient * cool + LocalLights(wp, n, i.positionCS)) * lerp(ao, lerp(0.3, 1.15, ao), leafy)) + albedo * float3(1.1, 1.2, 0.55) * 1.35 * glow * back * trans;
+    float3 c = albedo * (direct * diffuse * lerp(0.6, 1, ao) * sun + ambient * cool * lerp(ao, lerp(0.3, 1.15, ao), leafy)) + LocalLights(albedo, wp, n, i.positionCS) * lerp(ao, lerp(0.3, 1.15, ao), leafy) + albedo * float3(1.1, 1.2, 0.55) * 1.35 * glow * back * trans;
     return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.fog), 1);
 }

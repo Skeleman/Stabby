@@ -1129,7 +1129,10 @@ namespace Stabby.Game
 
         public const int Uncovered = 255, SnowCover = 254;
         const int TellLevel = 3;
-        const float NoShare = 0.04f, NoCrag = 0.88f, HoldMargin = 0.07f;
+        const float NoShare = 0.04f, NoCrag = 0.88f, HoldSlack = 0.05f;
+
+        public static float RockNeed(float share, float lie, int rest, bool earth) =>
+            rest == SnowCover ? 2 : share <= NoShare ? earth ? -1 : NoCrag : rest > 200 ? 2 : rest * 0.005f + (TerrainLook.CoverHeld + HoldSlack - TerrainLook.CoverLie * lie) / TerrainLook.CoverSlope;
 
         static float2 Slope(NativeArray<float> h, int w, float tm, float2 at)
         {
@@ -1329,7 +1332,7 @@ namespace Stabby.Game
             float3 lo = float.MaxValue, hi = float.MinValue;
             bool tell = Chunk.Level <= TellLevel;
             int rest = tell ? look.RestIn(math.max((int2)((new float2(x0m, z0m) - SurfaceDetail.GroundWarpM) / cm), 0), math.min((int2)((new float2(x1m, z1m) + SurfaceDetail.GroundWarpM) / cm) + 1, n - 1)) : 0;
-            float hold = rest > 200 ? 2 : rest * 0.005f + HoldMargin, tc = ViewBake.FieldCells(g.N), tm = tc * cm;
+            float tc = ViewBake.FieldCells(g.N), tm = tc * cm;
             int res = ViewBake.FieldRes(g.N), fx = (int)math.floor(x0m / tm) - 9, fz = (int)math.floor(z0m / tm) - 9, fw = tell ? (int)math.ceil((x1m - x0m) / tm) + 20 : 0;
             var field = new NativeArray<float>(fw * fw, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
             for (int k = 0; k < fw; k++)
@@ -1391,8 +1394,8 @@ namespace Stabby.Game
                 if (tell)
                 {
                     float2 at = p.Pos.xz / tm - new float2(fx, fz);
-                    float share = 1.6f * math.max(math.max(mix, p.StitchNormal.w), earth ? 0 : look.Bare(gx, gy) * math.saturate(p.Pos.y / 6)) - Lie(field, fw, tm, at), lean = stitch ? math.min(p.Normal.y, p.StitchNormal.y) : p.Normal.y, up = earth ? lean : math.min(lean, math.rsqrt(1 + math.lengthsq(Slope(field, fw, tm, at))));
-                    flat[v] = boulder || rest == SnowCover ? 2 : share > NoShare ? hold : earth ? -1 : NoCrag;
+                    float lie = Lie(field, fw, tm, at), share = 1.6f * math.max(math.max(mix, p.StitchNormal.w), earth ? 0 : look.Bare(gx, gy) * math.saturate(p.Pos.y / 6)) - lie, lean = stitch ? math.min(p.Normal.y, p.StitchNormal.y) : p.Normal.y, up = earth ? lean : math.min(lean, math.rsqrt(1 + math.lengthsq(Slope(field, fw, tm, at))));
+                    flat[v] = boulder ? 2 : RockNeed(share, lie, rest, earth);
                     if (up < flat[v]) flat[v] = 2;
                 }
                 lo = math.min(lo, p.Pos);

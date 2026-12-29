@@ -1535,7 +1535,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float lie = clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4);
     float mb = (0.3 * fj * jn.x + 0.12 * fk * jk.x + br - 0.12 * fj * jn.x - 0.35 * fk * jk.x - lie) * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + mb, tmCrag));
-    float dh = 14 * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br + 3 * lie;
+    float dh = _StabbyCoverHold.x * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br + _StabbyCoverHold.y * lie;
     float wpk = OrgFade(OrgF(0), fp);
     [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))
     {
@@ -1544,7 +1544,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
         m = lerp(m, TmCover(m - 0.5 + 0.18 * rpk, 0.45), wpk);
         dh -= 0.5 * rpk;
     }
-    m *= (1 - tmScar) * (1 - gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)));
+    float held = saturate((_StabbyCoverHold.x * (sl - gd.rep) + _StabbyCoverHold.y * lie - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1);
+    m *= (1 - tmScar) * (1 - lerp(gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)), gd.held, held));
     tmCrag = min(tmCrag, m);
 #if defined(STABBY_TERRAIN_ROCKLESS)
     m = tmCrag = 0;
