@@ -358,6 +358,7 @@ namespace Stabby.World
         float GateOnBench(ref ObjectInstance o)
         {
             SeatRange(BenchGround, SeatOf(o.Def, o.Variant), o, out float low, out float high);
+            if (high - low <= Structures.SeatM) o.Y = Math.Min(o.Y, low);
             o.Y -= Math.Max(0f, -GateReach(o) - Math.Min(low - o.Y, GateLow(o, BenchGround)));
             return high;
         }
