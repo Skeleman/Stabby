@@ -15,6 +15,7 @@ namespace Stabby.World
     public interface ISimplifyMesh : IFaceMesh
     {
         int VertexCount { get; }
+        int Shapes { get; }
         float NX(int v);
         float NY(int v);
         float NZ(int v);
@@ -32,7 +33,7 @@ namespace Stabby.World
         public const float GroundNy = 0.6f;
         const float SliverShare = 0.03f, SliverGain = 2f;
         const int Passes = 10, Link = 32;
-        const float FlipDot = 0.3f, FaceDot = 0.9f, BendDot = 0.97f, BladeDot = 0.5f;
+        const float FlipDot = 0.3f, FaceDot = 0.9f, BendDot = 0.97f, BladeDot = 0.5f, FarFlat = 1e-4f;
 
         public static void Slivers<T>(ref T m) where T : struct, IFaceMesh
         {
@@ -74,21 +75,25 @@ namespace Stabby.World
 
         public static void Faces<T>(ref T m, float tolerance, float x0, float z0, float x1, float z1) where T : struct, ISimplifyMesh
         {
-            int nv = m.VertexCount, nt = m.CornerCount / 3, few = nt;
+            int nv = m.VertexCount, nt = m.CornerCount / 3, few = nt, far = m.Shapes > 1 ? nv : 0;
             int locked = 0, stamp = nv, start = 2 * nv, adj = 3 * nv + 1, link = adj + 3 * nt, act = link + 2 * Link;
-            m.Begin(act + nt, 11 * nv);
+            m.Begin(act + nt, 11 * (nv + far));
             for (int v = 0; v < nv; v++)
             {
                 float x = m.X(v), z = m.Z(v);
                 bool edge = x < x0 || x > x1 || z < z0 || z > z1;
                 m.SetInt(locked + v, edge || m.NY(v) > GroundNy ? 1 : 0);
                 m.SetInt(stamp + v, -1);
-                for (int q = 0; q < 11; q++) m.SetFloat(11 * v + q, 0);
             }
+            for (int k = 0; k < 11 * (nv + far); k++) m.SetFloat(k, 0);
             Slivers(ref m);
             float ox = 0, oy = 0, oz = 0;
             if (nv > 0) { ox = m.X(0); oy = m.Y(0); oz = m.Z(0); }
-            for (int t = 0; t < nt; t++) AddPlane(ref m, t, locked, ox, oy, oz);
+            for (int t = 0; t < nt; t++)
+            {
+                AddPlane(ref m, t, 0, locked, ox, oy, oz);
+                if (far > 0) AddPlane(ref m, t, far, locked, ox, oy, oz);
+            }
             int live = Active(ref m, nv, nt, locked, stamp, act);
             float tol2 = tolerance * tolerance;
             for (int pass = 0; pass < Passes; pass++)
@@ -107,8 +112,10 @@ namespace Stabby.World
                         if (sv == pass || su == pass || pass > 0 && sv < pass - 1 && su < pass - 1) continue;
                         if (m.NX(v) * m.NX(u) + m.NY(v) * m.NY(u) + m.NZ(v) * m.NZ(u) < BendDot) continue;
                         if (Error(ref m, v, m.X(u) - ox, m.Y(u) - oy, m.Z(u) - oz) > tol2) continue;
-                        if (!Safe(ref m, v, u, start, adj, link)) continue;
-                        Collapse(ref m, v, u, start, adj, stamp, pass);
+                        bool same = far == 0 || m.X(v + far) == m.X(u + far) && m.Y(v + far) == m.Y(u + far) && m.Z(v + far) == m.Z(u + far);
+                        if (!same && Error(ref m, v + far, m.X(u + far) - ox, m.Y(u + far) - oy, m.Z(u + far) - oz) > tol2) continue;
+                        if (!Safe(ref m, v, u, same ? 0 : far, start, adj, link)) continue;
+                        Collapse(ref m, v, u, far, start, adj, stamp, pass);
                         done++;
                     }
                 if (done * 100 < few) break;
@@ -147,12 +154,12 @@ namespace Stabby.World
             return live;
         }
 
-        static void AddPlane<T>(ref T m, int t, int locked, float ox, float oy, float oz) where T : struct, ISimplifyMesh
+        static void AddPlane<T>(ref T m, int t, int far, int locked, float ox, float oy, float oz) where T : struct, ISimplifyMesh
         {
             int a = m.Corner(3 * t), b = m.Corner(3 * t + 1), c = m.Corner(3 * t + 2);
             if (m.GetInt(locked + a) != 0 && m.GetInt(locked + b) != 0 && m.GetInt(locked + c) != 0) return;
-            float ax = m.X(a), ay = m.Y(a), az = m.Z(a);
-            float ux = m.X(b) - ax, uy = m.Y(b) - ay, uz = m.Z(b) - az, vx = m.X(c) - ax, vy = m.Y(c) - ay, vz = m.Z(c) - az;
+            float ax = m.X(a + far), ay = m.Y(a + far), az = m.Z(a + far);
+            float ux = m.X(b + far) - ax, uy = m.Y(b + far) - ay, uz = m.Z(b + far) - az, vx = m.X(c + far) - ax, vy = m.Y(c + far) - ay, vz = m.Z(c + far) - az;
             float nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
             float len = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
             if (len < 1e-12f) return;
@@ -161,7 +168,7 @@ namespace Stabby.World
             float d = -(nx * (ax - ox) + ny * (ay - oy) + nz * (az - oz));
             for (int q = 0; q < 3; q++)
             {
-                int o = 11 * m.Corner(3 * t + q);
+                int o = 11 * (m.Corner(3 * t + q) + far);
                 if (m.GetInt(locked + m.Corner(3 * t + q)) != 0) continue;
                 Add(ref m, o, w * nx * nx); Add(ref m, o + 1, w * nx * ny); Add(ref m, o + 2, w * nx * nz); Add(ref m, o + 3, w * nx * d);
                 Add(ref m, o + 4, w * ny * ny); Add(ref m, o + 5, w * ny * nz); Add(ref m, o + 6, w * ny * d);
@@ -205,7 +212,7 @@ namespace Stabby.World
             m.SetInt(start, 0);
         }
 
-        static bool Safe<T>(ref T m, int v, int u, int start, int adj, int link) where T : struct, ISimplifyMesh
+        static bool Safe<T>(ref T m, int v, int u, int far, int start, int adj, int link) where T : struct, ISimplifyMesh
         {
             int nv = 0, shared = 0;
             for (int s = m.GetInt(start + v), e = m.GetInt(start + v + 1); s < e; s++)
@@ -223,7 +230,7 @@ namespace Stabby.World
                     if (!seen) { if (nv == Link) { Fallbacks.Add(Fallbacks.SimplifyLinkFull); return false; } m.SetInt(link + nv++, c); }
                 }
                 if (hasU) continue;
-                if (!Keeps(ref m, t, v, u)) return false;
+                if (!Keeps(ref m, t, v, u, 0) || far > 0 && !Keeps(ref m, t, v, u, far)) return false;
             }
             int nu = 0;
             for (int s = m.GetInt(start + u), e = m.GetInt(start + u + 1); s < e; s++)
@@ -245,55 +252,57 @@ namespace Stabby.World
             return shared == 2;
         }
 
-        static bool Keeps<T>(ref T m, int t, int v, int u) where T : struct, ISimplifyMesh
+        static bool Keeps<T>(ref T m, int t, int v, int u, int far) where T : struct, ISimplifyMesh
         {
             float ox = 0, oy = 0, oz = 0, px = 0, py = 0, pz = 0;
-            Normal(ref m, t, v, v, ref ox, ref oy, ref oz);
-            Normal(ref m, t, v, u, ref px, ref py, ref pz);
+            Normal(ref m, t, v, v, far, ref ox, ref oy, ref oz);
+            Normal(ref m, t, v, u, far, ref px, ref py, ref pz);
             float lo = (float)Math.Sqrt(ox * ox + oy * oy + oz * oz), lp = (float)Math.Sqrt(px * px + py * py + pz * pz);
+            if (far > 0 && lp < FarFlat) return true;
+            if (far > 0 && lo < FarFlat) return Facing(ref m, t, v, u, far, px, py, pz, lp) >= FaceDot;
             if (lp < 1e-6f * (lo + 1e-6f)) return false;
             if (ox * px + oy * py + oz * pz <= FlipDot * lo * lp) return false;
-            float now = Facing(ref m, t, v, u, px, py, pz, lp);
+            float now = Facing(ref m, t, v, u, far, px, py, pz, lp);
             if (now >= FaceDot) return true;
-            return lp <= lo && now >= Facing(ref m, t, v, v, ox, oy, oz, lo) && (Rock(ref m, t, v, u, px, py, pz, lp) >= BladeDot || Rock(ref m, t, v, v, ox, oy, oz, lo) < BladeDot);
+            return lp <= lo && now >= Facing(ref m, t, v, v, far, ox, oy, oz, lo) && (Rock(ref m, t, v, u, far, px, py, pz, lp) >= BladeDot || Rock(ref m, t, v, v, far, ox, oy, oz, lo) < BladeDot);
         }
 
-        static float Rock<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
+        static float Rock<T>(ref T m, int t, int v, int u, int far, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
         {
             float rx = 0, ry = 0, rz = 0;
             for (int q = 0; q < 3; q++)
             {
                 int c = m.Corner(3 * t + q);
                 if (c == v) c = u;
-                rx += m.NX(c); ry += m.NY(c); rz += m.NZ(c);
+                rx += m.NX(c + far); ry += m.NY(c + far); rz += m.NZ(c + far);
             }
             float lr = (float)Math.Sqrt(rx * rx + ry * ry + rz * rz);
             return lr < 1e-6f ? 0 : (nx * rx + ny * ry + nz * rz) / (len * lr);
         }
 
-        static float Facing<T>(ref T m, int t, int v, int u, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
+        static float Facing<T>(ref T m, int t, int v, int u, int far, float nx, float ny, float nz, float len) where T : struct, ISimplifyMesh
         {
             float least = 1;
             for (int q = 0; q < 3; q++)
             {
                 int c = m.Corner(3 * t + q);
                 if (c == v) c = u;
-                least = Math.Min(least, (nx * m.NX(c) + ny * m.NY(c) + nz * m.NZ(c)) / len);
+                least = Math.Min(least, (nx * m.NX(c + far) + ny * m.NY(c + far) + nz * m.NZ(c + far)) / len);
             }
             return least;
         }
 
-        static void Normal<T>(ref T m, int t, int v, int u, ref float nx, ref float ny, ref float nz) where T : struct, ISimplifyMesh
+        static void Normal<T>(ref T m, int t, int v, int u, int far, ref float nx, ref float ny, ref float nz) where T : struct, ISimplifyMesh
         {
             int a = m.Corner(3 * t), b = m.Corner(3 * t + 1), c = m.Corner(3 * t + 2);
             if (a == v) a = u;
             if (b == v) b = u;
             if (c == v) c = u;
-            float ux = m.X(b) - m.X(a), uy = m.Y(b) - m.Y(a), uz = m.Z(b) - m.Z(a), vx = m.X(c) - m.X(a), vy = m.Y(c) - m.Y(a), vz = m.Z(c) - m.Z(a);
+            float ux = m.X(b + far) - m.X(a + far), uy = m.Y(b + far) - m.Y(a + far), uz = m.Z(b + far) - m.Z(a + far), vx = m.X(c + far) - m.X(a + far), vy = m.Y(c + far) - m.Y(a + far), vz = m.Z(c + far) - m.Z(a + far);
             nx = uy * vz - uz * vy; ny = uz * vx - ux * vz; nz = ux * vy - uy * vx;
         }
 
-        static void Collapse<T>(ref T m, int v, int u, int start, int adj, int stamp, int pass) where T : struct, ISimplifyMesh
+        static void Collapse<T>(ref T m, int v, int u, int far, int start, int adj, int stamp, int pass) where T : struct, ISimplifyMesh
         {
             for (int s = m.GetInt(start + v), e = m.GetInt(start + v + 1); s < e; s++)
             {
@@ -310,6 +319,7 @@ namespace Stabby.World
                 for (int q = 0; q < 3; q++) if (m.Corner(3 * t + q) == v) m.SetCorner(3 * t + q, u);
             }
             for (int q = 0; q < 11; q++) Add(ref m, 11 * u + q, m.GetFloat(11 * v + q));
+            for (int q = 0; far > 0 && q < 11; q++) Add(ref m, 11 * (u + far) + q, m.GetFloat(11 * (v + far) + q));
         }
     }
 }

@@ -124,19 +124,21 @@ public class CarvedMeshTests
 
     struct FaceMesh : ISimplifyMesh
     {
-        public List<float> V;
+        public List<float> V, Far;
         public List<int> T;
         public int[] I;
         public float[] F;
 
         public int VertexCount => V.Count / 6;
+        public int Shapes => Far == null ? 1 : 2;
         public int CornerCount => T.Count;
-        public float X(int v) => V[6 * v];
-        public float Y(int v) => V[6 * v + 1];
-        public float Z(int v) => V[6 * v + 2];
-        public float NX(int v) => V[6 * v + 3];
-        public float NY(int v) => V[6 * v + 4];
-        public float NZ(int v) => V[6 * v + 5];
+        float At(int k) => k < V.Count ? V[k] : Far[k - V.Count];
+        public float X(int v) => At(6 * v);
+        public float Y(int v) => At(6 * v + 1);
+        public float Z(int v) => At(6 * v + 2);
+        public float NX(int v) => At(6 * v + 3);
+        public float NY(int v) => At(6 * v + 4);
+        public float NZ(int v) => At(6 * v + 5);
         public int Corner(int k) => T[k];
         public void SetCorner(int k, int v) => T[k] = v;
         public void Truncate(int corners) => T.RemoveRange(corners, T.Count - corners);
@@ -183,7 +185,7 @@ public class CarvedMeshTests
         output.WriteLine($"{before} -> {a.Tris.Count / 3} triangles, {open.Count} open edges kept, {bad} non-manifold before");
     }
 
-    static float EdgeOnArea(List<float> v, List<int> t)
+    static float TurnedArea(List<float> v, List<int> t, float dot)
     {
         float area = 0f;
         for (int k = 0; k < t.Count; k += 3)
@@ -192,7 +194,7 @@ public class CarvedMeshTests
             Vector3 N(int c) => new(v[6 * c + 3], v[6 * c + 4], v[6 * c + 5]);
             var face = Vector3.Cross(P(t[k + 1]) - P(t[k]), P(t[k + 2]) - P(t[k]));
             var rock = N(t[k]) + N(t[k + 1]) + N(t[k + 2]);
-            if (Vector3.Dot(face, rock) < 0.5f * face.Length() * rock.Length()) area += 0.5f * face.Length();
+            if (Vector3.Dot(face, rock) < dot * face.Length() * rock.Length()) area += 0.5f * face.Length();
         }
         return area;
     }
@@ -203,21 +205,55 @@ public class CarvedMeshTests
         var p = Mini.DryHills.With("an overhang", q => q.Edits.Any(e => e.Shape == FeatureEdit.Overhang && e.Kind == FeatureEdit.Carve));
         float s = NearField.NodeStep(0), size = NearField.NodeSize(0);
         int tiles = 0;
+        float blind = 0f;
         foreach (var (tx, tz) in p.Edits.Where(e => e.Kind == FeatureEdit.Carve && e.Shape == FeatureEdit.Overhang).Select(e => ((int)(e.Ax / size), (int)(e.Az / size))).Distinct().Take(6))
         {
             float x0 = tx * size, z0 = tz * size;
-            var list = new EditArray { Items = p.Edits.Where(e => e.MeshedIn(s, x0, z0, x0 + size, z0 + size)).Select(e => e.AtStep(s)).ToArray() };
+            EditArray Near(float step) => new() { Items = p.Edits.Where(e => e.MeshedIn(step, x0, z0, x0 + size, z0 + size)).Select(e => e.AtStep(step)).ToArray() };
             var a = new NetsBuffers();
-            SurfaceNets.Edited(new DetailColumns { Detail = p.Detail, StepM = s }, list, new NetsChunk { X0 = (int)(x0 / s), Z0 = (int)(z0 / s), Cells = NearField.NodeQuads, StepM = s }, ref a);
-            float before = EdgeOnArea(a.Verts, a.Tris);
-            var mesh = new FaceMesh { V = a.Verts, T = a.Tris };
-            Simplify.Faces(ref mesh, Simplify.FaceToleranceM * s, x0 + 2 * s, z0 + 2 * s, x0 + size - s, z0 + size - s);
-            float after = EdgeOnArea(a.Verts, a.Tris);
-            output.WriteLine($"tile {tx},{tz}: edge-on area {before:F1} -> {after:F1} m2");
+            var c = new NetsChunk { X0 = (int)(x0 / s), Z0 = (int)(z0 / s), Cells = NearField.NodeQuads, StepM = s };
+            SurfaceNets.Edited(new DetailColumns { Detail = p.Detail, StepM = s }, Near(s), c, ref a);
+            List<int> whole = a.Tris, own = Thinned(null);
+            float before = TurnedArea(a.Verts, whole, 0.5f), after = TurnedArea(a.Verts, own, 0.5f);
+            output.WriteLine($"tile {tx},{tz}: {whole.Count / 3} -> {own.Count / 3} triangles, edge-on area {before:F1} -> {after:F1} m2");
+            Assert.True(own.Count < whole.Count, $"tile {tx},{tz}: no triangles removed");
             Assert.True(after <= before, $"tile {tx},{tz}: simplifying grew edge-on area {before:F1} -> {after:F1} m2");
+            if (tiles < 2)
+            {
+                var far = CoarserShape(a, c, new DetailColumns { Detail = p.Detail, StepM = 2 * s }, Near(2 * s));
+                var both = Thinned(far);
+                float bothAfter = TurnedArea(a.Verts, both, 0.5f), farOwn = TurnedArea(far, own, 0.9f), farBefore = TurnedArea(far, whole, 0.9f), farAfter = TurnedArea(far, both, 0.9f);
+                output.WriteLine($"  with the coarser shape {both.Count / 3} triangles, edge-on area {bothAfter:F1} m2, turned in the coarser shape {farBefore:F1} -> {farAfter:F1} m2 ({farOwn:F1} when it is ignored)");
+                Assert.True(both.Count < whole.Count, $"tile {tx},{tz}: no triangles removed with the coarser shape");
+                Assert.True(bothAfter <= before, $"tile {tx},{tz}: simplifying with the coarser shape grew edge-on area {before:F1} -> {bothAfter:F1} m2");
+                Assert.True(farAfter <= farBefore + 0.01f, $"tile {tx},{tz}: simplifying turned faces of the coarser shape {farBefore:F1} -> {farAfter:F1} m2");
+                blind += farOwn - farAfter;
+            }
             tiles++;
+
+            List<int> Thinned(List<float>? shape)
+            {
+                var mesh = new FaceMesh { V = a.Verts, Far = shape!, T = [.. whole] };
+                Simplify.Faces(ref mesh, Simplify.FaceToleranceM * s, x0 + 2 * s, z0 + 2 * s, x0 + size - s, z0 + size - s);
+                return mesh.T;
+            }
         }
         Assert.True(tiles > 0, "no overhang tiles");
+        Assert.True(blind > 0f, "the coarser shape survives without being asked for");
+    }
+
+    static List<float> CoarserShape(NetsBuffers a, NetsChunk c, DetailColumns coarse, EditArray near)
+    {
+        var far = new List<float>(a.Verts);
+        var steep = new HashSet<int>();
+        for (int k = 0; k < a.Tris.Count; k += 3)
+            if (Enumerable.Range(k, 3).Any(q => a.Verts[6 * a.Tris[q] + 4] <= Simplify.GroundNy)) steep.UnionWith(a.Tris.GetRange(k, 3));
+        int w = c.Cells + 1;
+        for (int col = 0; col < w * w; col++)
+            for (int j = a.ColumnStart(col), v = a.ColumnBase(col); j < a.ColumnEnd(col); j++, v++)
+                if (steep.Contains(v) && LodStitch.Target(coarse, near, 2 * c.StepM, c.X0, c.Z0, col % w, j, col / w, a.Verts[6 * v + 1], out var t))
+                    (far[6 * v], far[6 * v + 1], far[6 * v + 2], far[6 * v + 3], far[6 * v + 4], far[6 * v + 5]) = (t.X, t.Y, t.Z, t.NX, t.NY, t.NZ);
+        return far;
     }
 
     static List<int> SimplifiedFace(float ox, float oz)
