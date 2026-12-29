@@ -9,7 +9,7 @@ namespace Stabby.World
         public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
         public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateSinkM = 0.6f, GateWallsM = 45f;
         const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f;
-        const int GateShifts = 5, GateDrops = 6;
+        const int GateShifts = 5, GateDrops = 6, GateTurns = 2;
 
         int[] townGate;
 
@@ -169,19 +169,35 @@ namespace Stabby.World
             return gate < 0 || wall < 0 ? GateNoWall : TryGate(plan, gate, wall, cut, plan.WallRoads(), false);
         }
 
+        bool GatePose(TownPlan plan, int gate, int wall, in RoadCut cut, int turn, int s, out ObjectInstance o)
+        {
+            plan.Ray(cut.Side, plan.WallAt(cut.Side), out float ax, out float az);
+            plan.Ray(cut.Side + 1, plan.WallAt(cut.Side + 1), out float bx, out float bz);
+            float nx = bz - az, nz = ax - bx, len = (float)Math.Sqrt(nx * nx + nz * nz), part = 0.5f * turn / GateTurns;
+            if (nx * cut.Ux + nz * cut.Uz < 0f) len = -len;
+            Facing(cut.Ux + part * (nx / len - cut.Ux), cut.Uz + part * (nz / len - cut.Uz), out float qa, out float qb);
+            return Accept(gate, cut.X - s * cut.Ux, cut.Z - s * cut.Uz, turn > 0 ? lib.Objects[gate].Placement.SizeMaxM : TownGateSize(plan, gate, wall), qa, qb, out o, town: true);
+        }
+
+        bool GateSpot(TownPlan plan, in RoadCut cut)
+        {
+            for (int turn = 0; turn <= GateTurns; turn++)
+                for (int s = 1 - GateShifts; s < GateShifts; s++)
+                    if (GatePose(plan, townGate[plan.Town], townWall[plan.Town], cut, turn, s, out var o) && GateStand(plan, ref o) == GateStands) return true;
+            return false;
+        }
+
         byte TryGate(TownPlan plan, int gate, int wall, in RoadCut cut, List<RoadCut> cuts, bool keep)
         {
-            float size = TownGateSize(plan, gate, wall), radius = plan.Radius;
+            float radius = plan.Radius;
             byte why = GateStands;
             int per = Math.Max(1, lib.Objects[gate].Variants / Structures.Styles);
-            Facing(cut.Ux, cut.Uz, out float qa, out float qb);
-            for (int t = 0; t < 2 * GateShifts - 1; t++)
+            for (int turn = 0; turn <= GateTurns; turn++) for (int t = 0; t < 2 * GateShifts - 1; t++)
             {
                 int s = t < GateShifts ? t : GateShifts - 1 - t;
-                float x = cut.X - s * cut.Ux, z = cut.Z - s * cut.Uz;
                 byte now = GateSteep;
                 int start = plan.Members.Count;
-                if (Accept(gate, x, z, size, qa, qb, out var o, town: true))
+                if (GatePose(plan, gate, wall, cut, turn, s, out var o))
                 {
                     now = GateStand(plan, ref o);
                     if (now == GateStands)

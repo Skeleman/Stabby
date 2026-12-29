@@ -598,6 +598,21 @@ namespace Stabby.World
             for (int i = had; i < count; i++) of[i] = -1;
         }
 
+        void DropArrival(TownPlan plan, in RoadCut cut)
+        {
+            int at = 0;
+            float best = float.MaxValue;
+            for (int g = 0; g < plan.Gates; g++)
+            {
+                float dx = plan.Arrivals[2 * g] - cut.X, dz = plan.Arrivals[2 * g + 1] - cut.Z, d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; at = g; }
+            }
+            var kept = new List<float>(plan.Arrivals);
+            kept.RemoveRange(2 * at, 2);
+            plan.Arrivals = kept.ToArray();
+            EndLanes(plan);
+        }
+
         void WallTown(TownPlan plan, TownDef t, int hub)
         {
             int d = townWall[plan.Town];
@@ -615,14 +630,20 @@ namespace Stabby.World
                 plan.GateM = t.GateM;
                 var tight = (float[])plan.Edge.Clone();
                 bool stands = false;
-                for (int k = townGate[plan.Town] < 0 ? 2 : 0; k < 4 && !stands; k++)
+                for (int k = 0; k < 2 && !stands; k++)
                 {
-                    bool level = (k & 1) == 0;
+                    bool level = k == 0;
                     plan.Members.RemoveRange(members, plan.Members.Count - members);
                     plan.Edge = (float[])tight.Clone();
                     plan.Radius = radius;
                     if (level) plan.Bridge();
-                    stands = OutlineWall(plan, d, level, k < 2);
+                    stands = OutlineWall(plan, d, level, townGate[plan.Town] >= 0, out var refused);
+                    if (!stands && refused is RoadCut cut && plan.Gates > 1)
+                    {
+                        DropArrival(plan, cut);
+                        k = -1;
+                        continue;
+                    }
                     if (stands) Fallbacks.Add(Fallbacks.WallsFolded, !level);
                 }
                 if (!stands)

@@ -621,8 +621,9 @@ namespace Stabby.World
         public const float WallPushM = 3f, WallShyM = 1.5f * Walk.Radius;
         const int WallPushes = 9;
 
-        bool OutlineWall(TownPlan plan, int d, bool level, bool gated)
+        bool OutlineWall(TownPlan plan, int d, bool level, bool gated, out RoadCut? refused)
         {
+            refused = null;
             const int rays = TownPlan.Rays, all = WallPushes;
             var edge = (float[])plan.Edge.Clone();
             float size = lib.Objects[d].Placement.SizeMaxM, radius = plan.Radius;
@@ -631,6 +632,7 @@ namespace Stabby.World
             var first = new int[rays + 1];
             int[] push;
             bool open;
+            int lays = 0;
             do
             {
                 push = WallRing(tried);
@@ -655,6 +657,15 @@ namespace Stabby.World
                     open = true;
                 }
                 if (open) continue;
+                if (gated)
+                    foreach (var cut in plan.WallRoads())
+                    {
+                        if (GateSpot(plan, cut)) continue;
+                        refused = cut;
+                        tried[(cut.Side * all + push[cut.Side]) * all + push[(cut.Side + 1) % rays]] = -1;
+                        open = true;
+                    }
+                if (open) continue;
                 float wide = plan.Radius;
                 plan.Radius = radius;
                 foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * size + WallRimM);
@@ -664,22 +675,23 @@ namespace Stabby.World
                     if (!WallSide(plan, d, k)) return false;
                     first[k + 1] = plan.Members.Count;
                 }
-                var loose = WallsHung(plan, d, first[0]);
-                loose.AddRange(WallsSlit(plan.Members.GetRange(first[0], plan.Members.Count - first[0])));
+                if (gated)
+                    foreach (var cut in plan.WallRoads())
+                    {
+                        if (GateWhy(plan, cut) == GateStands) continue;
+                        refused = cut;
+                        tried[(cut.Side * all + push[cut.Side]) * all + push[(cut.Side + 1) % rays]] = -1;
+                        open = true;
+                    }
+                if (open && ++lays > all) return false;
+                var loose = open ? new List<int>() : WallsHung(plan, d, first[0]);
+                if (!open) loose.AddRange(WallsSlit(plan.Members.GetRange(first[0], plan.Members.Count - first[0])));
                 foreach (int i in loose)
                 {
                     int k = Array.FindLastIndex(first, from => from <= first[0] + i);
                     tried[(k * all + push[k]) * all + push[(k + 1) % rays]] = -1;
                     open = true;
                 }
-                if (gated && !open)
-                    foreach (var cut in plan.WallRoads())
-                    {
-                        if (GateWhy(plan, cut) == GateStands) continue;
-                        int next = (cut.Side + 1) % rays;
-                        tried[(cut.Side * all + push[cut.Side]) * all + push[next]] = -1;
-                        open = true;
-                    }
                 if (!open) break;
                 plan.Members.RemoveRange(first[0], plan.Members.Count - first[0]);
                 plan.Radius = wide;
