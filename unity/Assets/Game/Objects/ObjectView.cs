@@ -981,6 +981,7 @@ namespace Stabby.Game
                     var light = a.Shape < 0 ? lib.Objects[o.Def].Light : lib.EmitterFor(a.Shape)?.Light;
                     var kind = light == null ? null : lib.LightNamed(a.Indoor != 0 ? IndoorLight : light.Category);
                     if (kind == null) continue;
+                    if (a.Shape == ObjectPart.FirePit && a.Indoor == 0) a.Y += field.GroundAt(a.X, a.Z) - o.Y;
                     var e = LightEmitter.Of(kind, new float3(a.X, a.Y, a.Z), Decode(light.Color), light.RangeM, light.Intensity);
                     if (light.Importance > 0 && a.Indoor == 0) e.Importance = light.Importance;
                     e.Indoor = a.Indoor != 0;
@@ -1002,7 +1003,7 @@ namespace Stabby.Game
             return lights;
         }
 
-        const float PitWide = 0.5f, TorchWide = 0.24f, PitDropM = 0.24f, TorchDropM = 0.07f, HearthDropM = 0.43f, HearthReachM = 0.75f, HearthOut = 0.12f;
+        const float PitWide = 0.5f, TorchWide = 0.24f, PitDropM = 0.3f, TorchDropM = 0.07f, HearthDropM = 0.43f, HearthReachM = 0.75f, HearthOut = 0.12f;
 
         void Flame(ref LightEmitter e, in StructureLight a, in ObjectInstance o)
         {
