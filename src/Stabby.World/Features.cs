@@ -6,11 +6,11 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int Add = 0, Carve = 1;
-        public const int Overhang = 0, Cave = 2, CaveRoom = 3, Boulder = 4, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Slabs = 24, Fall = 25, Shapes = 26;
+        public const int Overhang = 0, Cave = 2, CaveRoom = 3, Boulder = 4, Spring = 7, Lip = 8, Bridge = 9, Speleothem = 10, CrystalCell = 11, Sink = 12, Shaft = 14, Vault = 15, Mine = 16, Cenote = 18, SeaStack = 19, SlotCanyon = 20, Cliff = 21, Pad = 22, Trail = 23, Scar = 24, Shapes = 25;
         public static readonly string[] ShapeNames =
         {
             "overhang", "", "cave", "cave room", "boulder", "", "", "spring edit", "rim lip", "cave bridge", "speleothem", "crystal cell", "swallow hole",
-            "", "shaft", "vault", "mine", "", "cenote", "sea stack", "slot canyon", "", "pad", "trail", "slabs", "fall",
+            "", "shaft", "vault", "mine", "", "cenote", "sea stack", "slot canyon", "", "pad", "trail", "rock fall",
         };
         public const float PadBand = 1.5f, PadSlackM = 0.4f, PadStepM = 0.5f;
 
@@ -24,7 +24,7 @@ namespace Stabby.World
 
         public readonly bool RoundsFar => Kind == Add && Shape == Boulder;
 
-        public readonly bool Flanks => Kind == Add && W <= 0f && Shape != Spring && Shape != SeaStack && Shape != Cenote && Shape != SlotCanyon && Shape != Cliff && Shape != Slabs && Shape != Fall && Shape != Pad && Shape != Trail;
+        public readonly bool Flanks => Kind == Add && W <= 0f && Shape != Spring && Shape != SeaStack && Shape != Cenote && Shape != SlotCanyon && Shape != Cliff && Shape != Scar && Shape != Pad && Shape != Trail;
 
 
         public const float FlankPadM = 2f;
@@ -42,10 +42,10 @@ namespace Stabby.World
             float reach = StencilSteps * stepM, far = NearSteps * stepM;
             if (MaxX <= x0 - far || MinX >= x1 + far || MaxZ <= z0 - far || MinZ >= z1 + far) return false;
             var e = AtStep(stepM);
-            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && (Shape == Fall || e.Thick >= MinMeshSteps * stepM) && e.MaxX > x0 - reach && e.MinX < x1 + reach && e.MaxZ > z0 - reach && e.MinZ < z1 + reach && (Shape != Slabs || SlabNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0) + stepM, 0.5f * (z1 - z0) + stepM));
+            return (Shape != Cliff || stepM <= CliffMeshMaxStepM) && (e.Thick >= MinMeshSteps * stepM) && e.MaxX > x0 - reach && e.MinX < x1 + reach && e.MaxZ > z0 - reach && e.MinZ < z1 + reach && (Shape != Scar || ScarNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * (x1 - x0) + stepM, 0.5f * (z1 - z0) + stepM));
         }
 
-        public bool Near(float x, float z, float hx, float hz) => Shape == Slabs ? SlabNear(x, z, hx, hz) : Shape != Pad || PadNear(x, z, hx, hz);
+        public bool Near(float x, float z, float hx, float hz) => Shape == Scar ? ScarNear(x, z, hx, hz) : Shape != Pad || PadNear(x, z, hx, hz);
 
         bool PadNear(float x, float z, float hx, float hz)
         {
@@ -98,10 +98,9 @@ namespace Stabby.World
 
         public const float Wave = 1.2f, LobeM = 2.5f, LumpM = 1.8f, Riser = 0.55f, Grain = 4.7f, GrainShare = 0.2f;
 
-        public float Thick => Shape == Cliff ? R + 2f * W : R + Math.Min(W, H);
+        public float Thick => Shape == Cliff ? R + 2f * W : Shape == Scar ? R + W : R + Math.Min(W, H);
 
         public bool Fine, Ice, Obsidian, Link;
-        public ulong TopLo, TopHi, BackLo, BackHi, TiltLo, TiltHi, JointNear, JointFar, RiseNear, RiseFar, ChipLo, ChipHi, Worn;
 
         public FeatureEdit Finer()
         {
@@ -112,7 +111,7 @@ namespace Stabby.World
 
         public const float BoulderFoot = 2f;
 
-        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : Shape == Cliff ? CliffSpan * W : Shape == Slabs ? N : Flanks ? W + FlankPadM : W;
+        float Spread => Shape == Spring ? (Lobed ? SpringSpan + (OutlineMax - 1f) * CrustR : SpringSpan) : Shape == Cenote ? CenoteSpan : Shape == SlotCanyon ? SlotSpan : Shape == Pad ? W + T : Shape == Cliff ? CliffSpan * W : Flanks ? W + FlankPadM : W;
 
         float SpringSpan => T < 0f ? W - 2f * H * T : W;
 
@@ -145,13 +144,13 @@ namespace Stabby.World
             return len <= 0f ? W : W * Math.Abs(across) / len;
         }
 
-        float SpreadX => Shape == Cliff ? CliffSpread(Bz - Az, Bx - Ax) : Shape == Vault ? VaultSpread(Bz - Az, Bx - Ax) : Spread;
-        float SpreadZ => Shape == Cliff ? CliffSpread(Bx - Ax, Bz - Az) : Shape == Vault ? VaultSpread(Bx - Ax, Bz - Az) : Spread;
+        float SpreadX => Shape == Cliff ? CliffSpread(Bz - Az, Bx - Ax) : Shape == Vault ? VaultSpread(Bz - Az, Bx - Ax) : Shape == Scar ? ScarSpread(Bz - Az, Bx - Ax) : Spread;
+        float SpreadZ => Shape == Cliff ? CliffSpread(Bx - Ax, Bz - Az) : Shape == Vault ? VaultSpread(Bx - Ax, Bz - Az) : Shape == Scar ? ScarSpread(Bx - Ax, Bz - Az) : Spread;
 
         public float MinX => Math.Min(Ax, Bx) - R - SpreadX;
         public float MaxX => Math.Max(Ax, Bx) + R + SpreadX;
-        public float MinY => Shape == Slabs ? Math.Min(Ay, By) - R : Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H - (Flanks ? FlankPadM : 0f);
-        public float MaxY => Shape == Slabs ? S + H + Math.Max(P * Ax + Coarse * Az, P * Bx + Coarse * Bz) + (Math.Abs(P) + Math.Abs(Coarse)) * N + 0.5f * SlabWaveM + R : Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H) + (Flanks ? FlankPadM : 0f);
+        public float MinY => Shape == Scar ? P : Shape == Cliff ? Math.Min(P, T) - R - 0.5f * W : Shape == Pad ? Math.Min(Ay, By) - H - PadBand : Shape == SeaStack ? Ay - H - 1f : Shape == SlotCanyon ? Math.Min(Ay, By) - R - SlotRippleM - 1f : Math.Min(Ay, By) - (Shape == Boulder ? BoulderFoot : 1f) * R - H - (Flanks ? FlankPadM : 0f);
+        public float MaxY => Shape == Scar ? D : Shape == Cliff ? Math.Max(Ay, By) + R + W : Shape == Pad ? Math.Max(Ay, By) + H + PadBand : Shape == SeaStack ? By + F + StackBand + 1f : Math.Max(Ay, By) + R + (Shape == Boulder ? 0f : H) + (Flanks ? FlankPadM : 0f);
         public float MinZ => Math.Min(Az, Bz) - R - SpreadZ;
         public float MaxZ => Math.Max(Az, Bz) + R + SpreadZ;
 
@@ -175,12 +174,11 @@ namespace Stabby.World
             if (Shape == Cenote) return Pit(x, y, z, out dist);
             if (Shape == SlotCanyon) return Slot(x, y, z, out dist);
             if (Shape == Cliff) return Face(x, y, z, out dist);
-            if (Shape == Slabs)
+            if (Shape == Scar)
             {
-                var c = SlabAt(x, z);
-                return c.Ok && SlabReach(ref c, y, out dist);
+                var c = ScarAt(x, z);
+                return c.Ok && ScarReach(ref c, y, out dist);
             }
-            if (Shape == Fall) return FallReach(x, y, z, out dist);
             if (Shape == Pad) return Plot(x, y, z, out dist, out floor);
             if (Recessed) return Recess(x, y, z, out dist);
             if (W > 0f) return Slab(x, y, z, out dist);
@@ -344,10 +342,9 @@ namespace Stabby.World
         {
             lo = MinY;
             hi = MaxY;
-            if (Shape == Slabs)
+            if (Shape == Scar)
             {
-                var wave = new SlabWave();
-                SlabSpan(x, z, ref wave, out lo, out hi, out _);
+                ScarSpan(x, z, out lo, out hi, out _);
                 return;
             }
             if (Shape != Cliff) return;
@@ -813,7 +810,7 @@ namespace Stabby.World
 
         static float Byte(uint h, int shift) => ((h >> shift) & 255u) * (1f / 255f);
 
-        static float Value(uint seed, float x, float y, float z)
+        internal static float Value(uint seed, float x, float y, float z)
         {
             float fx0 = (float)Math.Floor(x), fy0 = (float)Math.Floor(y), fz0 = (float)Math.Floor(z);
             int ix = (int)fx0, iy = (int)fy0, iz = (int)fz0;
@@ -1082,7 +1079,7 @@ namespace Stabby.World
         public const float FertileWarp = 0.45f;
 
 
-        public bool Footprinted => (Shape == Boulder && !Fine) || Shape == Spring || Shape == Slabs;
+        public bool Footprinted => (Shape == Boulder && !Fine) || Shape == Spring || Shape == Scar;
 
         public float FootReach => Math.Max(Math.Max(MaxX - Ax, Ax - MinX), Math.Max(MaxZ - Az, Az - MinZ)) + (Crusts ? CrustExtent : 0f);
 
@@ -1122,7 +1119,6 @@ namespace Stabby.World
 
         public bool Under(float x, float z)
         {
-            if (Shape == Fall) return x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
             if (Shape == Pad) return PadGap(x, z, out _) <= T;
             if (Shape == Spring)
             {
@@ -1148,7 +1144,7 @@ namespace Stabby.World
                 return a * a + v * v <= Sq(Spread + R);
             }
             if (Shape == Cliff) return CliffFrame(x, z, out _, out _, out _);
-            if (Shape == Slabs) return SlabDepth(x, z, out _);
+            if (Shape == Scar) return ScarDepth(x, z, out _);
             if (Recessed)
             {
                 float rx = Bx - Ax, rz = Bz - Az, rl = (float)Math.Sqrt(rx * rx + rz * rz) + 1e-6f, u = ((x - Ax) * rx + (z - Az) * rz) / rl, v = ((z - Az) * rx - (x - Ax) * rz) / rl;
@@ -1335,12 +1331,14 @@ namespace Stabby.World
         public Span<float> MinX, MaxX;
         public int Count;
         public bool Full, Shaped, Far;
+        public uint Shapes;
         public float MidZ, HalfZ, Z0, Z1;
 
         public void Fill<TEdits>(TEdits edits, float z0, float z1, bool far) where TEdits : struct, IEditList
         {
             Count = 0;
             Full = Shaped = false;
+            Shapes = 0;
             Far = far;
             Z0 = z0;
             Z1 = z1;
@@ -1351,9 +1349,10 @@ namespace Stabby.World
                 var e = edits.At(q);
                 bool keep = far && e.RoundsFar;
                 if (!keep && (e.MaxZ < z0 || e.MinZ > z1)) continue;
-                if (Count == Pick.Length) { Full = true; Fallbacks.Add(Fallbacks.EditRowFull); return; }
+                if (Count == Pick.Length) { Full = true; Shapes = uint.MaxValue; Fallbacks.Add(Fallbacks.EditRowFull); return; }
                 Pick[Count] = q;
-                Shaped |= e.Shape == FeatureEdit.Slabs || e.Shape == FeatureEdit.Pad;
+                if (e.MaxZ >= z0 && e.MinZ <= z1) Shapes |= 1u << e.Shape;
+                Shaped |= e.Shape == FeatureEdit.Scar || e.Shape == FeatureEdit.Pad;
                 MinX[Count] = keep ? float.MinValue : e.MinX;
                 MaxX[Count++] = keep ? float.MaxValue : e.MaxX;
             }
@@ -1395,11 +1394,16 @@ namespace Stabby.World
         public TCols Columns;
         public TEdits Edits;
         public float StepM;
+        public uint Without;
+
+        const uint Ways = 1u << FeatureEdit.Trail | 1u << FeatureEdit.Cliff, Hollows = 1u << FeatureEdit.Cave | 1u << FeatureEdit.CaveRoom, Stones = 1u << FeatureEdit.Boulder;
+
+        bool Any(uint shapes) => (shapes & ~Without) != 0;
 
         public float Density(int i, int j, int k) => Features.Apply(Columns, Edits, Columns.Height(i, k) - j * StepM, i, j, k, StepM);
-        public bool Sharp(int i, int j, int k) => Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
-        public bool Round(int i, int j, int k) => Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
-        public bool Rough(int i, int j, int k) => Features.Roughs(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public bool Sharp(int i, int j, int k) => Any(~(Ways | 1u << FeatureEdit.Scar)) && Features.Covers(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public bool Round(int i, int j, int k) => Any(Stones) && Features.Rounds(Edits, i * StepM, j * StepM, k * StepM, StepM);
+        public bool Rough(int i, int j, int k) => Any(StepM < NearField.NodeStep(0) ? ~(Ways | Stones | 1u << FeatureEdit.Pad) : Hollows) && Features.Roughs(Edits, i * StepM, j * StepM, k * StepM, StepM);
         public float Base(int i, int j, int k) => Features.Level(Columns, Columns.Height(i, k) - j * StepM, i, k, StepM);
         public float Ground(float x, float z) => Columns.At(x, z);
 
@@ -1645,7 +1649,6 @@ namespace Stabby.World
             Span<int> owner = stackalloc int[n];
             Span<float> laid = stackalloc float[n];
             laid.Fill(float.MinValue);
-            var wave = new FeatureEdit.SlabWave();
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
@@ -1653,8 +1656,8 @@ namespace Stabby.World
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 var c = e.Shape == FeatureEdit.Cliff ? e.CliffAt(x, z) : default;
                 if (e.Shape == FeatureEdit.Cliff && !c.Ok) continue;
-                var slab = e.Shape == FeatureEdit.Slabs ? e.SlabAt(x, z, ref wave) : default;
-                if (e.Shape == FeatureEdit.Slabs && !slab.Ok) continue;
+                var scar = e.Shape == FeatureEdit.Scar ? e.ScarAt(x, z) : default;
+                if (e.Shape == FeatureEdit.Scar && !scar.Ok) continue;
                 var rn = new FeatureEdit.CliffNoise();
                 for (int t = 0; t < n; t++)
                 {
@@ -1667,7 +1670,7 @@ namespace Stabby.World
                     if (sink[t] > 0f) Resolve(ref d[t], ref hole[t], ref low[t], ref laid[t], ref k[t], ref sink[t]);
                     if (hole[t] == float.MaxValue && e.Beyond(x, z, d[t])) continue;
                     float dist, floor = float.MaxValue;
-                    if (e.Shape == FeatureEdit.Slabs ? !e.SlabReach(ref slab, y, out dist) : !e.Reach(c, ref rn, x, y, z, out dist, out floor) && !e.Flank(dist)) continue;
+                    if (e.Shape == FeatureEdit.Scar ? !e.ScarReach(ref scar, y, out dist) : !e.Reach(c, ref rn, x, y, z, out dist, out floor) && !e.Flank(dist)) continue;
                     if (e.Kind == FeatureEdit.Add)
                     {
                         Fill(e.R - dist, ref d[t], ref hole[t], ref low[t], ref laid[t], ref k[t], ref owner[t]);
@@ -1704,7 +1707,7 @@ namespace Stabby.World
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
-                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Slabs && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z && e.Near(x + 0.5f * s, z + 0.5f * s, 0.5f * s, 0.5f * s))
+                if (e.Shape != FeatureEdit.Trail && e.Shape != FeatureEdit.Cliff && e.Shape != FeatureEdit.Scar && e.MinX <= x + s && e.MaxX >= x && e.MinY <= y + s && e.MaxY >= y && e.MinZ <= z + s && e.MaxZ >= z && e.Near(x + 0.5f * s, z + 0.5f * s, 0.5f * s, 0.5f * s))
                 {
                     if (e.Natural || e.Shape != FeatureEdit.Pad && (s < NearField.NodeStep(0) || (e.Fine && e.Shape != FeatureEdit.Cave && e.Shape != FeatureEdit.Mine))) return false;
                     if (e.Shape == FeatureEdit.Boulder && s <= NearField.NodeStep(0)) return false;
@@ -1781,7 +1784,6 @@ namespace Stabby.World
         {
             public FeatureEdit[] Edits;
             public CaveGraph[] Caves;
-            public RockSlabs.Raised Raised;
         }
 
         public static CaveGraph[] Caves(GeneratedWorld w, TerrainDetail detail)
@@ -1805,7 +1807,7 @@ namespace Stabby.World
             {
                 Fallbacks.Enter("terrain");
                 var graphs = new List<CaveGraph>();
-                var terrain = Terrain(w, detail, graphs, out var raised);
+                var terrain = Terrain(w, detail, graphs);
                 var caves = graphs.ToArray();
                 Fallbacks.Leave("terrain", terrain.Length);
                 Fallbacks.Enter("terrain/cave brook heads");
@@ -1813,7 +1815,7 @@ namespace Stabby.World
                 Fallbacks.Leave("terrain/cave brook heads", heads.Length);
                 Fallbacks.Enter("terrain/cave brook sinks");
                 var sinks = CaveBrooks.Sinks(w, detail, Sunk(terrain, heads), caves);
-                return new RockStage { Edits = Sunk(Sunk(terrain, sinks), heads), Caves = caves, Raised = raised };
+                return new RockStage { Edits = Sunk(Sunk(terrain, sinks), heads), Caves = caves };
             }
             finally
             {
@@ -1843,12 +1845,11 @@ namespace Stabby.World
             {
                 if (w.Objects == null || w.Biome == null)
                 {
-                    var bare = RockSlabs.Support(w, detail, rock.Raised, rock.Edits, e => false);
-                    return new NaturalStage { Edits = bare, Caves = rock.Caves, Terrain = bare.Length };
+                    return new NaturalStage { Edits = rock.Edits, Caves = rock.Caves, Terrain = rock.Edits.Length };
                 }
                 Fallbacks.Enter("nature");
                 var terrain = rock.Edits;
-                var nature = Nature(w, detail, ref terrain, rock.Raised);
+                var nature = Nature(w, detail, ref terrain);
                 nature.QuicksandPools();
                 Fallbacks.Leave("nature");
                 Fallbacks.Enter("nature/boulders");
@@ -2010,14 +2011,14 @@ namespace Stabby.World
             return Brooked(w, detail, all, caves);
         }
 
-        static ObjectField Nature(GeneratedWorld w, TerrainDetail detail, ref FeatureEdit[] terrain, RockSlabs.Raised raised)
+        static ObjectField Nature(GeneratedWorld w, TerrainDetail detail, ref FeatureEdit[] terrain)
         {
-            var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Slabs);
+            var bare = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Scar);
             var field = ObjectField.Natural(w, detail, bare, w.Objects);
             if (bare.Length == terrain.Length) return field;
             var vents = field.CalmVentSites();
             float g = ObjectField.VentFieldRadiusM;
-            terrain = RockSlabs.Support(w, detail, raised, terrain, e => vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
+            terrain = Array.FindAll(terrain, e => e.Shape != FeatureEdit.Scar || !vents.Exists(v => v.X + g >= e.MinX && v.X - g <= e.MaxX && v.Z + g >= e.MinZ && v.Z - g <= e.MaxZ));
             return ObjectField.Natural(w, detail, terrain, w.Objects, field);
         }
 
@@ -2080,9 +2081,8 @@ namespace Stabby.World
             return kept.ToArray();
         }
 
-        static FeatureEdit[] Terrain(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves, out RockSlabs.Raised raised)
+        static FeatureEdit[] Terrain(GeneratedWorld w, TerrainDetail detail, List<CaveGraph> caves)
         {
-            raised = null;
             var list = Hollows(w, detail, caves, out var mass, out var craters);
             if (mass == null) return list.ToArray();
             Fallbacks.Enter("terrain/craters", list.Count);
@@ -2096,7 +2096,7 @@ namespace Stabby.World
             SeaStacks.Place(w, detail, list);
             Fallbacks.Leave("terrain/sea stacks", list.Count);
             SlotCanyons.Place(w, detail, list);
-            raised = RockSlabs.Place(w, detail, mass, list);
+            RockFalls.Place(w, detail, mass, list);
             return list.ToArray();
         }
 

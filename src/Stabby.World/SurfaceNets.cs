@@ -572,7 +572,7 @@ namespace Stabby.World
                 for (int i = 0; i < w; i++)
                 {
                     var near = new CellEdits<TEdits>(edits, row, (bx + i - CellReach) * s, (bx + i + 1 + CellReach) * s);
-                    var solid = new EditedSolid<TCols, CellEdits<TEdits>> { Columns = columns, Edits = near, StepM = s };
+                    var solid = new EditedSolid<TCols, CellEdits<TEdits>> { Columns = columns, Edits = near, StepM = s, Without = ~row.Shapes };
                     int ci = bx + i, ck = bz + k, col = 3 * (k * w + i);
                     float h00 = H(ref sink, rw, i, k), h10 = H(ref sink, rw, i + 1, k);
                     float h01 = H(ref sink, rw, i, k + 1), h11 = H(ref sink, rw, i + 1, k + 1);
@@ -712,14 +712,13 @@ namespace Stabby.World
             float x = ni * s, z = nk * s;
             int bottom = (int)Math.Floor(h / s) - 1, top = (int)Math.Ceiling(h / s) + 1, clear = int.MaxValue;
             bool raised = false;
-            var wave = new FeatureEdit.SlabWave();
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, count = edits.Count; q < count; q++)
             {
                 var e = edits.At(q);
                 if (e.MaxX < x || e.MinX > x || e.MaxZ < z || e.MinZ > z) continue;
                 float yLo, yHi, open = float.MinValue;
-                if (e.Shape == FeatureEdit.Slabs) e.SlabColumn(x, z, ref wave, out yLo, out yHi, out open);
+                if (e.Shape == FeatureEdit.Scar) e.ScarSpan(x, z, out yLo, out yHi, out open);
                 else e.Column(x, z, out yLo, out yHi);
                 if (e.Kind == FeatureEdit.Add && e.Shape != FeatureEdit.Trail) { if (yHi > yLo) { top = Math.Max(top, (int)Math.Ceiling(yHi / s) + 1); raised = true; } }
                 else if (yHi > yLo)

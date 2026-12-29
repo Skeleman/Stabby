@@ -16,8 +16,8 @@ namespace Stabby.World
             var ids = new List<int>();
             var chunks = new List<(float order, int nx, int nz)>[WorkKinds.Length];
             for (int k = 0; k < chunks.Length; k++) chunks[k] = new List<(float, int, int)>();
-            tally[$"work {w.Config.Seed} slab falls"] = w.SlabFalls;
-            tally[$"work {w.Config.Seed} slab fall m3"] = w.SlabFallM3;
+            tally[$"work {w.Config.Seed} rock falls"] = w.RockFalls;
+            tally[$"work {w.Config.Seed} rock fall m3"] = w.RockFallM3;
             var seen = new HashSet<(int, int, int)>();
             foreach (var e in grid.Edits)
             {
@@ -64,7 +64,7 @@ namespace Stabby.World
             }
         }
 
-        static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Slabs || shape == FeatureEdit.Overhang || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
+        static bool RockFace(int shape) => shape == FeatureEdit.Cliff || shape == FeatureEdit.Scar || shape == FeatureEdit.Overhang || shape == FeatureEdit.Lip || shape == FeatureEdit.SlotCanyon;
 
         static EditArray WorkEdits(EditGrid grid, int nx, int nz, List<int> ids)
         {

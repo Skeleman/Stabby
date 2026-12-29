@@ -117,7 +117,6 @@ namespace Stabby.Game
             var cam = Camera.main;
             if (cam == null) return;
             float3 p = cam.transform.position, d = math.abs(p - center);
-            if (builds > 0 && SystemAPI.TryGetSingletonRW<LightBudgetState>(out var budget)) budget.ValueRW.ViewerDark = DarkAt(p);
             bool moved = d.x >= MoveM || d.z >= MoveM || d.y >= 0.5f * MoveM;
             if (!moved && roofs.Near(World, pending.xz - ShelterSystem.RoofReachM, pending.xz + Across * TexelM + ShelterSystem.RoofReachM) == held) return;
             if (moved) center = p;
@@ -133,18 +132,6 @@ namespace Stabby.Game
             job = roofs.Light(pending, voxels, job);
             clock.Restart();
             running = true;
-        }
-
-        float DarkAt(float3 p)
-        {
-            var lo = (int3)math.floor((p - pending) / TexelM - 0.5f);
-            int dark = 0;
-            for (int k = 0; k < 8; k++)
-            {
-                var v = lo + new int3(k & 1, k >> 1 & 1, k >> 2);
-                if (math.all(v >= 0) && math.all(v < new int3(Across, Tall, Across))) dark = math.max(dark, voxels[v.x + Across * (v.y + Tall * v.z)].Dark);
-            }
-            return dark / 255f;
         }
     }
 
