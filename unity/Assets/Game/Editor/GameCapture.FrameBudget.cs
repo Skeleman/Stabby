@@ -23,7 +23,7 @@ namespace Stabby.Game.Editor
         static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "lookup", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
         static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
-        static readonly string[] AskedLayers = { "priming", "objects", "objectsshadows" };
+        static readonly string[] AskedLayers = { "priming", "objects", "objectsshadows", "farlamps" };
         static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
         static int budgetCastProbe;
 
@@ -432,6 +432,7 @@ namespace Stabby.Game.Editor
                 case "impostors": Shader.SetGlobalFloat("_StabbyImpostorOff", f); break;
                 case "grass": GrassViewSystem.Paused = off; break;
                 case "water": Shader.SetGlobalFloat("_StabbyWaterOff", f); break;
+                case "farlamps": FarLampTextures.Off = off; break;
                 case "deckfog": CloudMap.DeckFogOff = off; break;
                 case "wind": Shader.SetGlobalFloat("_StabbyFoliageWindOff", f); break;
                 case "limb": Shader.SetGlobalFloat("_StabbyFoliageLimbOff", f); break;

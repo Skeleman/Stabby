@@ -24,6 +24,7 @@ SAMPLER(sampler_StabbyBed);
 #include "Assets/Viewer/Shaders/Contact.hlsl"
 #include "Assets/Viewer/Shaders/Bark.hlsl"
 #include "Assets/Viewer/Shaders/Look.hlsl"
+#define LOCAL_FAR_LAMPS_SKIP indoors
 #include "Assets/Viewer/Shaders/LocalLights.hlsl"
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"

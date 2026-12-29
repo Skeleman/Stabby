@@ -30,12 +30,15 @@ namespace Stabby.Game
         public static readonly ProfilerMarker GlowUpload = new ProfilerMarker("LightPresenter.GlowUpload");
         Task<LightBudget.Caps> capsTask;
         readonly List<Light> pool = new List<Light>();
+        readonly FarLampTextures farLamps = new FarLampTextures();
         GraphicsBuffer glows, flames;
         Material material, flameMaterial;
         SystemHandle budgetSystem;
         int uploaded = -1, uploadedFlames = -1, used;
         public int Real, Shadowed, Glows, Cores, Flames;
         public bool Fading;
+        public FarLampField Far;
+        public long FarBytes => farLamps.Bytes;
 
         protected override void OnCreate()
         {
@@ -47,6 +50,7 @@ namespace Stabby.Game
         {
             glows?.Release();
             flames?.Release();
+            if (World.Name == GameSettings.ViewClient) farLamps.Release();
             if (material != null) Object.Destroy(material);
             if (flameMaterial != null) Object.Destroy(flameMaterial);
             foreach (var l in pool) if (l != null) Object.Destroy(l.gameObject);
@@ -95,10 +99,12 @@ namespace Stabby.Game
                 l.shadowStrength = s.ShadowWeight;
             }
             Release(lit.Length);
+            Far = b.ShownFar.Field.Value;
             if (World.Name == GameSettings.ViewClient)
             {
                 PrecipLights(lit, r.Clock);
                 RoomFires(lit, r.Clock);
+                farLamps.Show(b.ShownFar, b.Published);
             }
             CountFlames(b.ShownFlames.Length);
             DrawFlames(b.ShownFlames, b.Published);
@@ -222,7 +228,9 @@ namespace Stabby.Game
                 System.Array.Clear(precipColors, 0, PrecipLightCount);
                 Shader.SetGlobalVectorArray(PrecipLightColorsId, precipColors);
                 Shader.SetGlobalInteger(RoomFiresId, 0);
+                farLamps.Hide();
             }
+            Far = default;
             Real = Shadowed = Glows = Cores = 0;
             CountFlames(0);
             Fading = false;
