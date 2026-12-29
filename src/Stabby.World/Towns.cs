@@ -103,6 +103,31 @@ namespace Stabby.World
             }
         }
 
+        public const float DentShare = 0.1f;
+
+        public float Straight(int k)
+        {
+            float best = 0f;
+            for (int i = 1; i < Rays / 2; i++)
+                for (int j = 1; i + j < Rays / 2; j++)
+                {
+                    float a = WallAt(k + Rays - i), b = WallAt(k + j), across = a * Structures.Sin16(i) + b * Structures.Sin16(j);
+                    if (across > 1e-3f) best = Math.Max(best, (a * b * Structures.Sin16(i + j) - DentShare * (a * a + b * b - 2f * a * b * Structures.Cos16(i + j))) / across);
+                }
+            return best;
+        }
+
+        public void Bridge()
+        {
+            for (int k = 0, held = 0; held < Rays; k = (k + 1) & (Rays - 1), held++)
+            {
+                float line = Straight(k);
+                if (line <= Edge[k] + WorldChecks.TownOutlineSlackM) continue;
+                Edge[k] = line;
+                held = -1;
+            }
+        }
+
         public bool HoldsBox(float minX, float minZ, float maxX, float maxZ)
         {
             float fx = Math.Max(minX, Math.Min(X, maxX)), fz = Math.Max(minZ, Math.Min(Z, maxZ));
@@ -596,7 +621,7 @@ namespace Stabby.World
         public const float WallPushM = 3f, WallShyM = 1.5f * Walk.Radius;
         const int WallPushes = 9;
 
-        bool OutlineWall(TownPlan plan, int d)
+        bool OutlineWall(TownPlan plan, int d, bool level)
         {
             const int rays = TownPlan.Rays, all = WallPushes;
             var edge = (float[])plan.Edge.Clone();
@@ -620,6 +645,14 @@ namespace Stabby.World
                     tried[at] = WallSide(plan, d, k) ? (sbyte)1 : (sbyte)-1;
                     plan.Members.RemoveRange(start, plan.Members.Count - start);
                     open |= tried[at] < 0;
+                }
+                if (open) continue;
+                for (int k = 0; level && k < rays; k++)
+                {
+                    if (plan.Straight(k) <= plan.Edge[k] + WorldChecks.TownWallSlackM) continue;
+                    int last = (k + rays - 1) % rays;
+                    tried[(last * all + push[last]) * all + push[k]] = tried[(k * all + push[k]) * all + push[(k + 1) % rays]] = -1;
+                    open = true;
                 }
                 if (open) continue;
                 float wide = plan.Radius;
@@ -787,6 +820,32 @@ namespace Stabby.World
                 count++;
             }
             return false;
+        }
+
+        public string WallFold(TownPlan plan)
+        {
+            int d = townWall[plan.Town];
+            if (plan.GateM <= 0f || d < 0) return null;
+            for (int k = 0; k < TownPlan.Rays; k++)
+            {
+                float line = plan.Straight(k);
+                if (line <= plan.Edge[k] + WorldChecks.TownWallSlackM) continue;
+                plan.Ray(k, line, out float x, out float z);
+                bool barred = false;
+                for (int from = -1; from <= 1 && !barred; from++)
+                {
+                    plan.Ray((k + from + TownPlan.Rays) % TownPlan.Rays, plan.WallAt(k + from + TownPlan.Rays), out float ax, out float az);
+                    float dx = x - ax, dz = z - az;
+                    int most = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dz * dz) / WallSampleM));
+                    for (int s = 0; s <= most && !barred; s++)
+                    {
+                        byte ask = WallGround(plan, d, ax + dx * s / most, az + dz * s / most);
+                        barred = ask == WallWater || ask == WallSteep;
+                    }
+                }
+                if (!barred) return $"has a wall folded in to {plan.Edge[k]:F0} m where its straight line needs {line:F0} m, at {x:F0},{z:F0}";
+            }
+            return null;
         }
 
         public string WallGap(TownPlan plan)

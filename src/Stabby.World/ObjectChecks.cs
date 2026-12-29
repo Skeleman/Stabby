@@ -760,7 +760,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p) ?? GraphFault(field, p, graphs[Array.IndexOf(plans, p)]);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallFold(p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p) ?? GraphFault(field, p, graphs[Array.IndexOf(plans, p)]);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {

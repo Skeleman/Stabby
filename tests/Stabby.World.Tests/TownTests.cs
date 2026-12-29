@@ -64,6 +64,16 @@ public class TownTests
         }
         Assert.InRange(p.Edge.Max(), 44f, 45f);
 
+        Array.Fill(p.Edge, 100f);
+        (p.Edge[3], p.Edge[4], p.Edge[5], p.Edge[9]) = (30f, 20f, 30f, 88f);
+        p.Bridge();
+        for (int k = 0; k < TownPlan.Rays; k++)
+        {
+            Assert.True(p.Edge[k] >= p.Straight(k) - WorldChecks.TownOutlineSlackM, $"ray {k} still folds");
+            if (k is < 3 or > 5) Assert.Equal(k == 9 ? 88f : 100f, p.Edge[k]);
+        }
+        Assert.InRange(p.Edge[4], 45f, 70.7f);
+
         Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, 0.1f, 5, 10, out _, out _, -1e-3f));
         Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, -0.02f, 5, 10, out _, out _));
         Assert.True(ObjectField.LegsCross(0, 0, 10, 0, 5, -0.02f, 5, 10, out _, out _, -1e-3f), "a leg that ends just past a lane is not joined to it");
