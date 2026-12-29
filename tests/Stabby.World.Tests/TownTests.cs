@@ -367,7 +367,7 @@ public class TownTests
 
     [Theory]
     [InlineData(0, 0f, 12f)]
-    [InlineData(1, 0f, 12f)]
+    [InlineData(1, 0f, 12f, TownWater.Corner, 13)]
     [InlineData(2, 0f, 12f)]
     [InlineData(2, 20f, 12f, TownWater.Corner, 13)]
     [InlineData(3, 0f, 15f)]
@@ -473,6 +473,8 @@ public class TownTests
         string seats = $"{town.Plots.Length} plots, {town.Buildings.Count} buildings of {wanted}: " + string.Join(", ", TownPlot.ReasonNames.Select((name, k) => $"{name} {why[k]}"));
         var lost = TownStreetChecks.PlotFaults(p, town, field, TownPlots.Least(wanted), TownPlots.Most(wanted));
         Assert.True(lost.Count == 0, $"{lost.Count} plot faults ({seats}): " + string.Join("; ", lost.Take(6)));
+        var homes = town.Plots.Where(u => u.Building >= 0 && Array.IndexOf(kit.Houses, u.House) >= 0).Select(u => u.House).ToArray();
+        Assert.True(homes.Length < 2 || homes.Distinct().Count() >= TownPlots.Kinds(homes.Length), $"{homes.Length} homes show {homes.Distinct().Count()} builds: {seats}");
         if (tier == 2 && redraw && degrees == 0f && front == null)
         {
             var broken = new TownPlotPlan { Kit = town.Kit, LaneWidthM = town.LaneWidthM, Pads = town.Pads, Kinds = town.Kinds, Plots = town.Plots.Where(u => u.Row % 2 == 0).ToArray() };
