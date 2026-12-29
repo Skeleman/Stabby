@@ -436,7 +436,7 @@ namespace Stabby.World
         {
             int last = line.Knots - 1;
             var q = knots[k - from];
-            var row = new WaterRow { X = q.X, Z = q.Z, Y = q.S + WaterQuery.RiverLift, Slope = q.Slope, Half = pool.Widen(q.Along, Math.Max(q.W, MinHalfM)), Fade = FadeAt(line, q.Along), Tint = TintOf(q.Mix, q.Current) };
+            var row = new WaterRow { X = q.X, Z = q.Z, Y = WaterQuery.RiverTop(q.S), Slope = q.Slope, Half = pool.Widen(q.Along, Math.Max(q.W, MinHalfM)) + line.Pad * FadeAt(line, q.Along), Fade = FadeAt(line, q.Along), Tint = TintOf(q.Mix, q.Current) };
             for (int j = 1; j <= WaterQuery.SlopeReach; j++)
             {
                 var a = knots[Math.Max(k - j, 0) - from];
@@ -493,7 +493,7 @@ namespace Stabby.World
                 row = RowOf(line, k, from, knots, pool);
                 var fall = at < falls ? w.Fall(at) : default;
                 bool here = at < falls && fall.Knot == k, soon = at < falls && fall.Knot == k + 1 && m.Shows(fall.Drop, FallRowPx);
-                bool keep = k == k0 || k == k1 || m.RowM <= 0 || here && m.Shows(fall.Drop, FallRowPx) || soon || Math.Floor(q.Along / m.RowM) != Math.Floor(knots[k - 1 - from].Along / m.RowM);
+                bool keep = k == k0 || k == k1 || m.RowM <= 0 || here && m.Shows(fall.Drop, FallRowPx) || soon || line.Sea && q.Along > line.FadeFrom || Math.Floor(q.Along / m.RowM) != Math.Floor(knots[k - 1 - from].Along / m.RowM);
                 if (here)
                 {
                     var before = pool;
@@ -504,11 +504,11 @@ namespace Stabby.World
                 }
                 if (keep) joint = Pair(g, w, line, row, pool, joint, ref sink);
             }
-            if (k1 != last || !line.Mouth || line.FadeTo <= line.Total) return;
+            if (k1 != last || line.End <= line.Total) return;
             var end = knots[last - from];
-            float reach = line.FadeTo - line.Total;
+            float reach = line.End - line.Total;
             int steps = Math.Max(2, (int)Math.Ceiling(reach / Math.Max(MouthStepM, m.RowM)));
-            row.Half = Math.Max(end.W, MinHalfM);
+            row.Half = Math.Max(end.W, MinHalfM) + line.Pad;
             row.Slope = 0;
             for (int i = 1; i <= steps; i++)
             {
@@ -522,7 +522,7 @@ namespace Stabby.World
         }
 
         static int Pair<T, TWater, TSink>(T g, TWater w, in WaterLine line, in WaterRow row, in WaterPool pool, int joint, ref TSink sink) where T : struct, ICountedCells where TWater : struct, IWaterCells where TSink : struct, IWaterSink =>
-            Pair(g, w, line, row, Lerp(row.Y, line.MouthY + WaterQuery.RiverLift, row.Fade), row.Tint * (1 - row.Fade), pool, joint, ref sink);
+            Pair(g, w, line, row, line.Sea ? row.Y : Lerp(row.Y, line.MouthY + WaterQuery.RiverLift, row.Fade), row.Tint * (1 - row.Fade), pool, joint, ref sink);
 
         static int Pair<T, TWater, TSink>(T g, TWater w, in WaterLine line, in WaterRow row, float y, WaterVec tint, in WaterPool pool, int joint, ref TSink sink) where T : struct, ICountedCells where TWater : struct, IWaterCells where TSink : struct, IWaterSink
         {
@@ -533,8 +533,8 @@ namespace Stabby.World
                 v.Reach = row.Reach;
                 v.Fall = pool.At(row.Reach.Z);
                 v.Tint = tint;
-                v.Curt.W = row.Fade;
-                if (line.NearSea) Wash(g, w, ref v);
+                v.Curt.W = line.Sea ? -row.Fade : row.Fade;
+                if (line.NearSea && (!line.Sea || row.Fade <= 0)) Wash(g, w, ref v);
                 sink.Add(v);
             }
             if (joint < 0) return at;

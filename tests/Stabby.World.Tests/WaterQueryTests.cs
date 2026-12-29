@@ -150,6 +150,7 @@ public class WaterQueryTests
         }
         for (int c = 0; c < n * n; c++)
             if (w.Sea[c]) Assert.Equal(0, plume[c * 4 + 3]);
+        RibbonEndsUnderThePlume(w, mouths, plume);
         var tiles = new TileAtlas(n, cm, i => WaterQuery.PlumeTile(plume, i));
         var atlas = new int[tiles.Side * tiles.Side];
         tiles.Fill((at, i) => atlas[at] = BitConverter.ToInt32(plume, 4 * i));
@@ -162,6 +163,42 @@ public class WaterQueryTests
         }
         Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
         foreach (float rainMm in new[] { 2e5f, 1e6f }) BanksStopAtTheOpenSea(rainMm);
+    }
+
+    static void RibbonEndsUnderThePlume(GeneratedWorld w, List<WaterQuery.Mouth> mouths, byte[] plume)
+    {
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters, lift = WaterSwell.PlumeLift;
+        var detail = new TerrainDetail(w);
+        var lines = NearField.Lines(w);
+        var query = new WaterQuery(w, detail, lines, null, Array.Empty<LiquidPool>());
+        foreach (var m in mouths)
+        {
+            float x = m.X + 0.5f * cm * m.DirX, z = m.Z + 0.5f * cm * m.DirZ;
+            int ix = (int)MathF.Floor(x / cm), iz = (int)MathF.Floor(z / cm);
+            float u = x / cm - ix, v = z / cm - iz;
+            float At(int dx, int dz) => plume[4 * ((iz + dz) * n + ix + dx) + 2] / 255f;
+            float drawn = lift * ((At(0, 0) * (1 - u) + At(1, 0) * u) * (1 - v) + (At(0, 1) * (1 - u) + At(1, 1) * u) * v);
+            var s = query.Sample(x, z, 0);
+            Assert.True(drawn > 0.1f && s.Kind == WaterQuery.Sea && Math.Abs(s.Surface - s.Swell - drawn) < 0.01f, $"the water at the mouth {m.X:F0},{m.Z:F0} stands at {s.Surface - s.Swell:F2}, but it is drawn at {drawn:F2}");
+        }
+        var parts = WaterParts.Of(w, detail.Arrays, Array.Empty<CaveBrook>());
+        int hidden = 0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = parts.Lines[i];
+            if (!line.Sea) continue;
+            float along = 0, coast = 0.5f * (line.FadeTo + line.End);
+            for (int k = 1; k < lines[i].X.Length; k++)
+            {
+                along += MathF.Sqrt(MathF.Pow(lines[i].X[k] - lines[i].X[k - 1], 2) + MathF.Pow(lines[i].Z[k] - lines[i].Z[k - 1], 2));
+                int c = NearField.CellOf(lines[i].X[k], lines[i].Z[k], cm, n);
+                if (along < line.FadeFrom || along >= coast || w.Sea[c]) continue;
+                hidden++;
+                Assert.True(plume[4 * c + 3] >= 250, $"the sea is drawn under river {i} at {lines[i].X[k]:F0},{lines[i].Z[k]:F0}, cover {plume[4 * c + 3]}");
+            }
+        }
+        Assert.True(hidden > 0, "no river reaches the sea");
     }
 
     static void BanksStopAtTheOpenSea(float rainMm)
