@@ -35,6 +35,9 @@ public class NoiseTexturesTests
         Assert.Equal(NoiseTextures.MipOffset(NoiseTextures.Mips), h.Length);
         var f = NoiseTextures.Gradient();
         for (int i = 0; i < 4096; i += 7) Assert.True(Math.Abs(NoiseTextures.FromHalf(h[i]) - f[i]) < 2e-3f * Math.Max(1, Math.Abs(f[i])));
+        float most = 0;
+        for (int i = 0; i < f.Length; i += 4) most = Math.Max(most, Math.Abs(f[i]));
+        Assert.True(most < 1.39f, $"noise reaches {most}, over the 1.4 the water edge exit relies on");
         Assert.Equal(1f, NoiseTextures.FromHalf(NoiseTextures.ToHalf(1f)));
         Assert.Equal(-0.5f, NoiseTextures.FromHalf(NoiseTextures.ToHalf(-0.5f)));
     }

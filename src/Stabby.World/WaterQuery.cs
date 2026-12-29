@@ -117,6 +117,57 @@ namespace Stabby.World
             return best;
         }
 
+        public const float WakeSkinM = 0.02f, WakeOverM = 0.8f;
+
+        static bool Stands(float level, float swell, float foot, float tall) => level + swell > foot + WakeSkinM && level - swell < foot + tall + WakeOverM;
+
+        static float SwellRise(in SwellParams p, float depth) => p.Height * WaterSwell.OpenPeak * WaterSwell.OpenScale(p, depth) + WaterSwell.ShoreAmplitude(p, depth);
+
+        public static bool Touches(in PoolRecord p, float x, float z, float foot, float tall) => p.Edge > 0 && Len(x - p.X, z - p.Z) <= p.Edge && Stands(p.Level, 0, foot, tall);
+
+        public static bool Touches<T, TWater>(in T g, in TWater w, float x, float z, float bed, float foot, float tall) where T : struct, ICountedCells where TWater : struct, IWaterCells
+        {
+            int n = g.N, ix = (int)Math.Floor(x / g.CellMeters + 0.5f), iz = (int)Math.Floor(z / g.CellMeters + 0.5f);
+            var lakes = new GroundLakes<T, TWater>(g, w);
+            bool lake = false;
+            if (ix >= 0 && iz >= 0 && ix < n && iz < n && LakeSheet.Height(lakes, ix, iz) != float.MinValue)
+            {
+                lake = true;
+                float lo = float.MaxValue, hi = float.MinValue;
+                for (int k = Math.Max(iz - 1, 0); k <= Math.Min(iz + 1, n - 1); k++)
+                    for (int i = Math.Max(ix - 1, 0); i <= Math.Min(ix + 1, n - 1); i++)
+                    {
+                        float h = LakeSheet.Height(lakes, i, k);
+                        if (h == float.MinValue) continue;
+                        lo = Math.Min(lo, h);
+                        hi = Math.Max(hi, h);
+                    }
+                if (Stands(0.5f * (lo + hi), 0.5f * (hi - lo) + SwellRise(WaterSwell.Lake, hi - bed), foot, tall)) return true;
+            }
+            NearField.PieceRange(g, x, z, out int s0, out int s1);
+            float edge = s1 > s0 ? WaterSwell.PlumeLift : WaterSwell.RunMax * Math.Max(0, Math.Min(1, 1 + (SeaLevel - bed) / WaterSwell.RunLand));
+            if (!lake && Stands(SeaLevel, SwellRise(WaterSwell.Sea, SeaLevel - bed) + edge, foot, tall)) return true;
+            for (int s = s0; s < s1; s++)
+            {
+                var q = g.Piece(g.PieceAt(s));
+                if (NearField.InPoolWater(q, x, z) && Stands(q.Fy + RiverLift, 0, foot, tall)) return true;
+                NearField.Project(q, x, z, out float d, out float t);
+                if (d <= Lerp(q.Wa, q.Wb, t) && Stands(0.5f * (q.Sa + q.Sb) + RiverLift, 0.5f * Math.Abs(q.Sa - q.Sb), foot, tall)) return true;
+            }
+            for (int b = 0; b < w.BrookCount; b++)
+            {
+                var k = w.Brook(b);
+                for (int i = 0; i < k.Count;)
+                {
+                    var r = w.BrookRow(k.First + i);
+                    float off = Len(x - r.X, z - r.Z) - k.Half - CaveBrooks.RowM;
+                    if (off <= 0 && Stands(r.Y, CaveBrooks.DepthM, foot, tall)) return true;
+                    i += Math.Max(1, (int)(off / (2 * CaveBrooks.RowM)));
+                }
+            }
+            return false;
+        }
+
         WaterSample SurfaceSheet(float x, float z, float t)
         {
             int n = w.Config.Size;

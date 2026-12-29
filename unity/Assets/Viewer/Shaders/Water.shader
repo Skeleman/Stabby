@@ -75,9 +75,9 @@ Shader "Stabby/Water"
             static const int RipOctaves = 3;
             static const float RipFreq = 0.9, RipLac = 2.45, RipPxLo = 2.5, RipPxHi = 14, RipSlope = 0.11, RipDecay = 0.85, RipPeriod = 10, RipShift = 2.5, RipFlow = 0.7, RipPhase = 0.6, RipCross = 0.7, RipDrift = 0.25, RipCalm = 0.35, RipLake = 0.7, RipBlur = 0.5, RiverBroad = 0.5, RiverAmp2 = 1.14, RiverBroadTime = 0.25;
             static const float RushSlow = 0.15, RushFast = 1.5, RushNarrowW = 6, RushNarrow = 0.8, RushSteep = 25;
-            static const float FetchLong = 2, SwellFetch = 1.5, RunDepth = 1.5, RunLand = 0.8, RunMax = 0.15, RunGain = 2, RunFlat = 0.4, RunSlope = 0.2, LapGapLo = 0.15, LapGapHi = 0.7;
-            static const float FootCover = 0.9, PlumeSpeedMax = 3, PlumeRun = 0.6, PlumeLift = 0.35, PlumeEdgeM = 0.4;
-            static const float EdgeNoise = 0.45, EdgeJitter = 0.1, WetTone = 0.55, WetAlpha = 0.6, EdgeSlopeMin = 0.05, EdgeBandM = 0.25, EdgePx = 5, EdgeNoisePx = 5, EdgeReachJitter = 0.6, EdgeRise = 0.2, EdgeWander = 0.8, EdgeFade = 1.5, WetIn = 0.3, WetSpan = 3;
+            static const float FetchLong = 2, SwellFetch = 1.5, RunDepth = 1.5, RunGain = 2, RunFlat = 0.4, RunSlope = 0.2, LapGapLo = 0.15, LapGapHi = 0.7;
+            static const float FootCover = 0.9, PlumeSpeedMax = 3, PlumeRun = 0.6, PlumeEdgeM = 0.4;
+            static const float EdgeNoise = 0.45, EdgeNoiseMax = 2.1, EdgeJitter = 0.1, WetTone = 0.55, WetAlpha = 0.6, EdgeSlopeMin = 0.05, EdgeBandM = 0.25, EdgePx = 5, EdgeNoisePx = 5, EdgeReachJitter = 0.6, EdgeRise = 0.2, EdgeWander = 0.8, EdgeFade = 1.5, WetIn = 0.3, WetSpan = 3;
             static const int SsrSteps = 8;
             static const float SsrStart = 0.3, SsrGrow = 1.8, SsrFres = 0.05, ChromaSplit = 0.25, CausticDepth = 2.5, RefrShift = 0.25, RefrDepth = 2;
 
@@ -603,6 +603,15 @@ Shader "Stabby/Water"
                 if (_StabbyWakeCount <= 0) return 0;
                 float pace = 1 - 0.8 * visc, t = StabbyTime * pace;
                 float e = max(fp, 0.04), fr = fp * (_ScreenParams.y / 1080);
+                bool near = false;
+                UNITY_LOOP for (int k = 0; k < _StabbyWakeCount; k++)
+                {
+                    float4 bd = _StabbyWakes[5 * k + 3];
+                    float2 off = xz - bd.xy;
+                    float r = bd.z + e + 0.01;
+                    near = near || dot(off, off) < r * r;
+                }
+                UNITY_BRANCH if (!near) return 0;
                 float c = WakeAt(xz, surfaceY, t, pace, fr, 1);
                 float hx = WakeAt(xz + float2(e, 0), surfaceY, t, pace, fr, 1);
                 float hz = WakeAt(xz + float2(0, e), surfaceY, t, pace, fr, 1);
@@ -961,11 +970,12 @@ Shader "Stabby/Water"
                 float gm = max(glow.r, max(glow.g, glow.b));
                 c += lerp(glow, gm * float3(1, 0.72, 0.28), seam) * (1 - film) * (1 + seam) * pulse;
 
-                float en = 0;
-                UNITY_BRANCH if (look) en = NtNoise2(xz * EdgeNoise + 1.3).x * saturate(2 - fr * EdgeNoise * EdgeNoisePx) + 0.5 * NtNoise2(mul(Turn, xz) * (EdgeNoise * 3.1) + 4.7).x * saturate(2 - fr * EdgeNoise * 3.1 * EdgeNoisePx);
+                float en = 0, edgeBand = max(EdgeBandM, EdgePx * fpa * (_ScreenParams.y / 1080));
+                bool inner = !river && (depth - EdgeNoiseMax * EdgeJitter) * L1.w >= 1 && depth / max(slm, EdgeSlopeMin) >= (max(WetSpan, 1) + EdgeNoiseMax * EdgeReachJitter) * edgeBand;
+                UNITY_BRANCH if (look && !inner) en = NtNoise2(xz * EdgeNoise + 1.3).x * saturate(2 - fr * EdgeNoise * EdgeNoisePx) + 0.5 * NtNoise2(mul(Turn, xz) * (EdgeNoise * 3.1) + 4.7).x * saturate(2 - fr * EdgeNoise * 3.1 * EdgeNoisePx);
                 float inset = river && look ? max(0, (1 - abs(i.chan.x)) * i.chan.y - EdgeWander * saturate(0.5 + en)) : 1e3;
                 float edgeD = max(0, min(depth + EdgeJitter * en, inset * EdgeRise));
-                float edgeBand = max(EdgeBandM, EdgePx * fpa * (_ScreenParams.y / 1080)), reach = depth / max(slm, EdgeSlopeMin) + EdgeReachJitter * edgeBand * en;
+                float reach = depth / max(slm, EdgeSlopeMin) + EdgeReachJitter * edgeBand * en;
                 float edgeK = look ? smoothstep(0, edgeBand, reach) : 1;
                 float alpha = lerp(saturate(max(saturate(edgeD * L1.w), foam * 0.7 * saturate(depth / 0.04))), (L3.w < 0 ? saturate(depth * L1.w) : saturate(depth * min(lerp(L3.w, 40, molten), L1.w))) * saturate((1 - i.chan.z) * MudFeather), opacity);
                 alpha *= lerp(1, edgeK, 1 - opacity);

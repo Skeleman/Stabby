@@ -66,8 +66,22 @@ public class WaterQueryTests
         int n = w.Config.Size;
         float cm = w.Config.CellMeters;
 
+        const float tall = 1.8f;
+        static WaterArrays Water(TestWorlds.Placed p, CaveBrook[] brooks) => new(WaterParts.Of(p.W, p.Detail.Arrays, brooks), p.Detail.Arrays);
+        static bool Touches(TestWorlds.Placed p, WaterArrays water, float x, float z, float foot) => WaterQuery.Touches(p.Detail.Cells, water, x, z, p.Detail.Sample(x, z), foot, tall);
+        var water = Water(s, CaveBrooks.Build(w, s.Detail, s.Edits, s.Graphs));
+        float clear = 1 + WaterSwell.PeakAmplitude(WaterSwell.Sea);
+        void Wades(float x, float z, float top)
+        {
+            Assert.True(Touches(s, water, x, z, top - 0.5f), $"a figure wading at {x},{z} adds no wake");
+            Assert.False(Touches(s, water, x, z, top + clear), $"a figure {clear} m over the water at {x},{z} adds a wake");
+        }
+        int peak = Array.IndexOf(w.Height, w.Height.Max());
+        Assert.False(Touches(s, water, peak % n * cm, peak / n * cm, w.Height[peak]), "a figure on the highest ground adds a wake");
+
         int sea = DeepSea(s);
         Assert.True(sea >= 0, "no deep sea cell");
+        Wades(sea % n * cm, sea / n * cm, WaterQuery.SeaLevel);
         var a = q.Sample(sea % n * cm, sea / n * cm, 3.7f);
         Assert.Equal(WaterQuery.Sea, a.Kind);
         Assert.Equal(WaterQuery.SeaLevel, a.Surface - a.Swell, 4);
@@ -76,6 +90,7 @@ public class WaterQueryTests
         int lake = InnerLake(s);
         Assert.True(lake >= 0, "no inner lake cell");
         float level = WaterQuery.LakeHeight(w, lake % n, lake / n);
+        Wades(lake % n * cm, lake / n * cm, level);
         var b = q.Sample(lake % n * cm, lake / n * cm, 0, level);
         Assert.Equal(WaterQuery.Lake, b.Kind);
         Assert.Equal(level, b.Surface, 3);
@@ -85,6 +100,7 @@ public class WaterQueryTests
         foreach (var (l, k, top, r) in RiverHits(s, q))
         {
             hits++;
+            Wades(l.X[k], l.Z[k], top);
             Assert.Equal(top, r.Surface, 3);
             Assert.Equal(l.Liquid, r.Liquid);
             float fx = l.X[k + 1] - l.X[k - 1], fz = l.Z[k + 1] - l.Z[k - 1];
@@ -100,6 +116,8 @@ public class WaterQueryTests
         Assert.Equal(WaterQuery.Pool, c2.Kind);
         Assert.Equal(p.Level, c2.Surface);
         Assert.Equal(p.Level - p.Ground[m], c2.Depth, 4);
+        Assert.True(WaterQuery.Touches(p.Record(), p.NodeX(m % p.Nx), p.NodeZ(m / p.Nx), p.Level - 0.5f, tall));
+        Assert.False(WaterQuery.Touches(p.Record(), p.NodeX(m % p.Nx), p.NodeZ(m / p.Nx), p.Level + 2, tall));
 
         static CaveBrook[] Brooks(TestWorlds.Placed p) => CaveBrooks.Build(p.W, p.Detail, p.Edits, p.Graphs);
         var cave = Mini.Halls.With("a drawn cave brook", p => Brooks(p).Any(x => WaterQuery.Drawn(x) >= 3));
@@ -110,6 +128,9 @@ public class WaterQueryTests
         Assert.Equal(WaterQuery.Brook, d.Kind);
         Assert.Equal(brook.Points[o + 1], d.Surface, 4);
         Assert.Equal(CaveBrooks.DepthM, d.Depth);
+        var under = Water(cave, brooks);
+        for (int k = 0; k < WaterQuery.Drawn(brook); k++)
+            Assert.True(Touches(cave, under, brook.Points[k * o], brook.Points[k * o + 2], brook.Points[k * o + 1] - CaveBrooks.DepthM), $"a figure wading at brook row {k} adds no wake");
     }
 
     [Fact]

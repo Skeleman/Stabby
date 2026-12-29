@@ -20,25 +20,18 @@ namespace Stabby.World
     {
         public const float Gravity = 9.81f;
         public static readonly float[] TrainLength = { 1f, 0.66f, 0.47f, 0.31f, 0.21f, 0.14f, 0.095f };
-        public static readonly float[] TrainPart = { 1f, 0.72f, 0.55f, 0.4f, 0.29f, 0.2f, 0.14f };
+        const float Part0 = 1f, Part1 = 0.72f, Part2 = 0.55f, Part3 = 0.4f, Part4 = 0.29f, Part5 = 0.2f, Part6 = 0.14f;
+        public static readonly float[] TrainPart = { Part0, Part1, Part2, Part3, Part4, Part5, Part6 };
         public static readonly float[] TrainSharp = { 0.6f, 0.6f, 0.65f, 0.7f, 0.8f, 0.85f, 0.9f };
         public static readonly float[] TrainPhase = { 0f, 0.37f, 0.71f, 0.19f, 0.53f, 0.83f, 0.29f };
         public const float GroupDepth = 0.3f, GroupX = 0.8f, GroupZ = 0.6f, GroupLength = 260f, GroupSpeed = 4f;
         public const float WarpGain = 0.25f, WarpAX = 0.6f, WarpAZ = 0.8f, WarpALength = 3100f, WarpBX = -0.8f, WarpBZ = 0.6f, WarpBLength = 2700f;
-        public const float ShoreStart = 12f, ShoreFull = 4f, ShoreRef = 8f, Breaking = 0.39f, ShoreEase = 0.125f, TrainCross = 0.41f;
+        public const float ShoreStart = 12f, ShoreFull = 4f, ShoreRef = 8f, Breaking = 0.39f, ShoreEase = 0.125f, TrainCross = 0.41f, RunMax = 0.15f, RunLand = 0.8f, PlumeLift = 0.35f;
 
         public static readonly SwellParams Sea = new SwellParams(0.5f, 44f, 7f, 0.22f);
         public static readonly SwellParams Lake = new SwellParams(0.07f, 28f, 3f, 0.07f);
 
-        public const float ShoreFade = 0.3f, PeakShare = 0.5f;
-        public static readonly float OpenPeak = PeakOf(TrainPart);
-
-        static float PeakOf(float[] parts)
-        {
-            float s = 0;
-            for (int i = 0; i < parts.Length; i++) s += parts[i];
-            return s * (1 + GroupDepth);
-        }
+        public const float ShoreFade = 0.3f, PeakShare = 0.5f, OpenPeak = (Part0 + Part1 + Part2 + Part3 + Part4 + Part5 + Part6) * (1 + GroupDepth);
 
         public static float OpenScale(in SwellParams p, float depth)
         {
@@ -167,6 +160,9 @@ namespace Stabby.World
             Value(s, "SwShoreSlope", ShaderShoreSlope);
             Value(s, "SwShoreFade", ShoreFade);
             Value(s, "SwPeakShare", PeakShare);
+            Value(s, "RunMax", RunMax);
+            Value(s, "RunLand", RunLand);
+            Value(s, "PlumeLift", PlumeLift);
             Value(s, "Gravity", Gravity);
             Value(s, "SlopeRange", LiquidCodes.SlopeRange);
             Value(s, "LiquidSea", LiquidCodes.Sea);

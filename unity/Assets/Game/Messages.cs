@@ -125,6 +125,14 @@ namespace Stabby.Game
 
         public float Surface(float x, float z) => NearField.Sample(Cells, x, z);
 
+        public bool Touches(float x, float z, float foot, float tall)
+        {
+            ref var pools = ref Blob.Value.Pools;
+            for (int i = 0; i < pools.Length; i++)
+                if (WaterQuery.Touches(pools[i], x, z, foot, tall)) return true;
+            return WaterQuery.Touches(Cells, Cells, x, z, Surface(x, z), foot, tall);
+        }
+
         public bool Open(float3 p) => Walk.Solid(this, EditsNear(p.x, p.z, Walk.Radius), WalkStep, p.x, p.y, p.z) < 0;
 
         public void Range(float x0, float z0, float x1, float z1, out float lo, out float hi) => NearField.Range(Cells, x0, z0, x1, z1, out lo, out hi);
