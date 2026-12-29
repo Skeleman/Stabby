@@ -402,7 +402,7 @@ namespace Stabby.World
                     if (path) continue;
                     float size = pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * 0.3f * grow;
                     float y = GroundAt(detail, cm, x, z);
-                    if (OnRoad(x, z, footprint[def] * size) || !Ashore(Cell(x), Cell(z), y, false) || !Rooted(def, x, z, y)) continue;
+                    if (OnRoad(x, z, footprint[def] * size) || !Ashore(Cell(x), Cell(z), y, false) || !Rooted(def, x, z, y) || !OffRivers(x, y, z, footprint[def] * size)) continue;
                     int home = BiomeBorder.At(w, x, z);
                     if (home < 0 || (pl.Biomes.Count > 0 && !pl.Biomes.Contains(w.BiomeIds[home]))) continue;
                     var o = new ObjectInstance { Def = def, Variant = variant, X = x, Z = z, Y = top - pl.Sink * size, Size = size };

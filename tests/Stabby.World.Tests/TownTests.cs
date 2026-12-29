@@ -246,6 +246,7 @@ public class TownTests
             }
         }
         Assert.True(sown > 0 && fields > 0 && strips > 1 && stepped > 0, $"hillside hamlets hold {sown} crops, {fields} fields, {strips} strips, {stepped} stepped");
+        NoCropGrowsInABrook(Sandbox.Town(8f));
         var beach = Sandbox.Town(seed: 4, shoreM: 40f, sandM: 1.9f);
         var shore = beach.Place.Field;
         int bush = Objects.Objects.FindIndex(o => o.Id == "bush");
@@ -257,6 +258,23 @@ public class TownTests
         for (int k = 0; k < TownPlan.Rays; k++) wide.Edge[k] *= 3f;
         WorldChecks.CheckTowns(beach.W, new EditGrid(beach.Place.Edits, beach.Span), shore, errors);
         Assert.Contains(errors, f => f.Contains("outline area is", StringComparison.Ordinal));
+    }
+
+    static void NoCropGrowsInABrook(Sandbox box)
+    {
+        const float reach = 6f, half = 0.6f;
+        var (w, was) = (box.W, box.Place.Field);
+        float cm = w.Config.CellMeters;
+        List<ObjectInstance> Sown(ObjectField f) => Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).SelectMany(c => f.Chunk(c % f.ChunksAcross, c / f.ChunksAcross)).Where(o => f.IsSown(o)).ToList();
+        var crop = Sown(was)[0];
+        var brook = new RiverSegment { X = [(crop.X - reach) / cm, (crop.X + reach) / cm], Y = [crop.Z / cm, crop.Z / cm], Width = [2f * half, 2f * half], Surface = [crop.Y, crop.Y] };
+        var stage = Features.Natural(w, box.Detail, Features.Rock(w, box.Detail));
+        (stage.Edits, stage.Towns) = ([.. box.Place.Edits], new ObjectField(w, box.Detail, box.Place.Edits, Objects).TownPlans());
+        w.Water.Rivers.Add(brook);
+        var wet = Sown(ObjectField.ManMade(w, box.Detail, stage));
+        w.Water.Rivers.Remove(brook);
+        Assert.True(wet.Count > 0, "no crop is left beside the brook");
+        Assert.DoesNotContain(wet, o => MathF.Abs(o.X - crop.X) < reach && MathF.Abs(o.Z - crop.Z) < half);
     }
 
     internal static (int fields, int strips, int stepped, int crops) Beds(ObjectField field)
