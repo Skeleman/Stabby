@@ -843,6 +843,13 @@ public class TownTests
             var (bx, bz) = At(across, -5f * way);
             return left(standing, ax, az, bx, bz);
         }
+        Assert.False(field.Unpadded(g), $"the gate at {g.X:F0},{g.Z:F0} is planned but not placed");
+        ObjectInstance high = g, deep = g;
+        high.Y += Structures.GateFootM * u;
+        deep.Y -= Structures.SeatM + 1f;
+        Assert.Null(field.GateSeatFault(g));
+        Assert.Contains("short of its ground", field.GateSeatFault(high), StringComparison.Ordinal);
+        Assert.Contains("is buried", field.GateSeatFault(deep), StringComparison.Ordinal);
         List<ObjectInstance> all = [.. walls, g];
         foreach (float across in new[] { -2.4f, 0f, 2.4f })
             foreach (float way in new[] { 1f, -1f })

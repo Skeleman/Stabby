@@ -1323,10 +1323,13 @@ namespace Stabby.World
 
         bool CutUnder(ObjectInstance o) => Buried(o, SeatOnBench(ref o));
 
-        public bool Buried(in ObjectInstance o, float high) => high - o.Y > Structures.SeatM + lib.Objects[o.Def].Placement.Sink * o.Size + 0.05f;
+        public bool Buried(in ObjectInstance o, float high) => SeatSpare(o, high) < 0f;
+
+        float SeatSpare(in ObjectInstance o, float high) => Structures.SeatM + lib.Objects[o.Def].Placement.Sink * o.Size + 0.05f - (high - o.Y);
 
         float SeatOnBench(ref ObjectInstance o)
         {
+            if (IsTownGate(o.Def)) return GateOnBench(ref o);
             var seat = SeatOf(o.Def, o.Variant);
             float bare = GroundAt(o.X, o.Z), benched = BenchGround(o.X, o.Z), high = benched;
             if (seat != null)

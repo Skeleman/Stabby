@@ -8,7 +8,7 @@ namespace Stabby.World
         public const byte GateStands = 0, GateSteep = 1, GateHouse = 2, GateRoad = 3, GateWater = 4, GateNoWall = 5;
         public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
         public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateSinkM = 0.6f, GateWallsM = 45f;
-        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f, GateFeetT = 0.6f, GateFeetSpareM = 0.1f;
+        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f, GateFeetT = 0.6f, GateFeetSpareM = 0.1f, GateSeatSpareM = 0.02f;
         const int GateShifts = 5, GateDrops = 6, GateTurns = 2;
 
         int[] townGate;
@@ -304,7 +304,7 @@ namespace Stabby.World
                     low = Math.Min(low, up);
                     high = Math.Max(high, up);
                 }
-                float least = -(Structures.GateFootM - GateBuryM) * u, most = GateUphillM * u;
+                float least = -GateReach(o), most = GateUphillM * u;
                 if (low >= least && high <= most) continue;
                 GateAt(o, side * (Structures.GateHalfM - PadApronM / u), 0f, out float ax, out float az);
                 GateAt(o, side * (Structures.GateHalfM + Structures.GatePierM + PadApronM / u), 0f, out float bx, out float bz);
@@ -337,11 +337,14 @@ namespace Stabby.World
                 if (!IsTownWall(m.Def) && (float)Math.Sqrt(PointSegment2(m.X, m.Z, ax, az, bx, bz)) < footprint[m.Def] * m.Size + hz * u + t.GapM) return GateHouse;
             foreach (var (ox, oz, r) in OasisKeeps())
                 if (PointSegment2(ox, oz, ax, az, bx, bz) < (r + hz * u) * (r + hz * u)) return GateHouse;
-            o.Y -= Math.Max(0f, Math.Min(GateSinkM, 0.02f - (Structures.GateFootM - GateBuryM) * u - GateLow(o)));
+            SeatRange(detail, cm, SeatOf(o.Def, o.Variant), o, out _, out float high);
+            float spare = SeatSpare(o, high) - GateSeatSpareM;
+            if (spare < 0f) return GateSteep;
+            if (!plan.GateFeet) o.Y -= Math.Max(0f, Math.Min(Math.Min(GateSinkM, spare), 0.02f - GateReach(o) - GateLow(o, GroundAt)));
             if (plan.GateFeet) feet = GateFeet(plan, o);
             byte pier = GatePiers(plan, o, feet);
             if (pier != GateStands) return pier;
-            if (!GateHigh(o)) return GateSteep;
+            if (!GateHigh(o, GroundAt)) return GateSteep;
             for (int side = -1; side <= 1; side += 2)
             {
                 GateAt(o, side * (far - 0.5f * Structures.GatePierM), 0f, out float x, out float z);
@@ -350,7 +353,25 @@ namespace Stabby.World
             return GateStands;
         }
 
-        float GateLow(in ObjectInstance o)
+        static float GateReach(in ObjectInstance o) => (Structures.GateFootM - GateBuryM) * o.Size * Structures.TownGateU;
+
+        float GateOnBench(ref ObjectInstance o)
+        {
+            SeatRange(BenchGround, SeatOf(o.Def, o.Variant), o, out float low, out float high);
+            o.Y -= Math.Max(0f, -GateReach(o) - Math.Min(low - o.Y, GateLow(o, BenchGround)));
+            return high;
+        }
+
+        public string GateSeatFault(in ObjectInstance o)
+        {
+            SeatRange(BenchGround, SeatOf(o.Def, o.Variant), o, out float low, out float high);
+            float loose = -Math.Min(low - o.Y, GateLow(o, BenchGround)) - GateReach(o);
+            if (loose > 0.01f) return $" has a pier {loose:F2} m short of its ground";
+            if (Buried(o, high)) return $" is buried {high - o.Y:F2} m at its highest seat";
+            return GateHigh(o, BenchGround) ? null : $" leaves less than {Structures.GateClearM} m of clear height";
+        }
+
+        static float GateLow(in ObjectInstance o, Func<float, float, float> ground)
         {
             float low = float.MaxValue;
             for (int side = -1; side <= 1; side += 2)
@@ -358,18 +379,18 @@ namespace Stabby.World
                     for (int j = -1; j <= 1; j++)
                     {
                         GateAt(o, side * (Structures.GateHalfM + 0.5f * i * Structures.GatePierM), 0.5f * j * Structures.GateDeepM, out float x, out float z);
-                        low = Math.Min(low, GroundAt(detail, cm, x, z) - o.Y);
+                        low = Math.Min(low, ground(x, z) - o.Y);
                     }
             return low;
         }
 
-        bool GateHigh(in ObjectInstance o)
+        static bool GateHigh(in ObjectInstance o, Func<float, float, float> ground)
         {
             for (int i = -5; i <= 5; i++)
                 for (int j = -3; j <= 3; j++)
                 {
                     GateAt(o, 0.5f * i, 0.5f * j, out float x, out float z);
-                    if (o.Y + Structures.GateBeamM * o.Size * Structures.TownGateU - GroundAt(detail, cm, x, z) < Structures.GateClearM) return false;
+                    if (o.Y + Structures.GateBeamM * o.Size * Structures.TownGateU - ground(x, z) < Structures.GateClearM) return false;
                 }
             return true;
         }
@@ -384,7 +405,7 @@ namespace Stabby.World
                         GateAt(o, side * (Structures.GateHalfM + 0.5f * i * Structures.GatePierM), j * hz, out float x, out float z);
                         float up = FootingAt(feet, x, z) - o.Y;
                         if (InWater(x, z)) return GateWater;
-                        if (up < -(Structures.GateFootM - GateBuryM) * u || up > GateUphillM * u) return GateSteep;
+                        if (up < -GateReach(o) || up > GateUphillM * u) return GateSteep;
                         if (Math.Min(plan.GateWay(x, z), plan.LaneGap(x, z, out _, out _)) < 0.5f * plan.LaneWidthM) return GateRoad;
                     }
             return GateStands;
@@ -402,7 +423,7 @@ namespace Stabby.World
                 byte pier = GatePiers(plan, o, plan.Plots);
                 if (pier != GateStands) return $"has a town gate at {o.X:F0},{o.Z:F0} whose pier fails: {GateWhys[pier]}";
                 if (!cuts.Exists(c => (c.X - o.X) * (c.X - o.X) + (c.Z - o.Z) * (c.Z - o.Z) < GateShifts * GateShifts)) return $"has a town gate at {o.X:F0},{o.Z:F0} with no road through it";
-                if (!GateHigh(o)) return $"has a town gate at {o.X:F0},{o.Z:F0} with less than {Structures.GateClearM} m of clear height";
+                if (!GateHigh(o, GroundAt)) return $"has a town gate at {o.X:F0},{o.Z:F0} with less than {Structures.GateClearM} m of clear height";
             }
             return null;
         }

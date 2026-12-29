@@ -1183,6 +1183,7 @@ namespace Stabby.World
             if (seat == null) return null;
             if (field.IsRingWall(o.Def)) return field.WallLoose(o) is var loose && loose > 0f ? $" floats {loose:F2} m above its lowest ground" : null;
             if (field.IsYardWall(o.Def)) return field.YardWallFault(o);
+            if (field.IsTownGate(o.Def)) return field.GateSeatFault(o);
             ObjectField.SeatRange(field.BenchGround, seat, o, out float lo, out float hi);
             if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
