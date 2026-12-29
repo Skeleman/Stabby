@@ -57,8 +57,10 @@ namespace Stabby.World
                     break;
                 case "quay":
                     if (townQuay >= 0 && !plan.Works.Exists(o => o.Def == townQuay) && TownQuayAt(plan, built, out var quay)) plan.Works.Add(quay);
+                    int terraces = plan.Terraces.Count;
                     if (TownLighthouseAt(plan, out int reserve, out var light)) {
                         MoveLandmark(plan, reserve, light);
+                        AddPlots(plan, plan.Terraces.GetRange(terraces, plan.Terraces.Count - terraces).ToArray());
                         EndLanes(plan);
                         if (plan.GateM == 0f) { Outline(plan); Surround(plan); }
                     }
@@ -266,28 +268,30 @@ namespace Stabby.World
                         if (GroundAt(detail, cm, x, z) >= ShoreClearM && !w.Sea[Cell(z) * n + Cell(x)]) dry = a;
                     }
                     if (float.IsNaN(dry)) continue;
-                    float px = ox + nx * (dry - 0.5f * big), pz = oz + nz * (dry - 0.5f * big);
-                    if (px < big || pz < big || px >= worldM - big || pz >= worldM - big) continue;
-                    float link = plan.LaneGap(px, pz, out _, out _);
-                    if (qi >= 0) link = Math.Min(link, (float)Math.Sqrt((px - plan.Works[qi].X) * (px - plan.Works[qi].X) + (pz - plan.Works[qi].Z) * (pz - plan.Works[qi].Z)));
-                    if (link > LighthouseLinkM) continue;
-                    int sea = 0;
-                    for (int k = 0; k < 16; k++) if (SeaWater(px + Structures.Cos16(k) * LighthouseHeadM, pz + Structures.Sin16(k) * LighthouseHeadM, 0)) sea++;
-                    spots.Add((sea - link / LighthouseLinkM, spots.Count, px, pz, nx, nz));
+                    for (float back = 0.5f * big; back <= LighthouseShoreM; back += ShoreStepM)
+                    {
+                        float px = ox + nx * (dry - back), pz = oz + nz * (dry - back);
+                        if (px < big || pz < big || px >= worldM - big || pz >= worldM - big) continue;
+                        float link = plan.LaneGap(px, pz, out _, out _);
+                        if (qi >= 0) link = Math.Min(link, (float)Math.Sqrt((px - plan.Works[qi].X) * (px - plan.Works[qi].X) + (pz - plan.Works[qi].Z) * (pz - plan.Works[qi].Z)));
+                        if (link > LighthouseLinkM) continue;
+                        int sea = 0;
+                        for (int k = 0; k < 16; k++) if (SeaWater(px + Structures.Cos16(k) * LighthouseHeadM, pz + Structures.Sin16(k) * LighthouseHeadM, 0)) sea++;
+                        spots.Add((sea - link / LighthouseLinkM, spots.Count, px, pz, nx, nz));
+                    }
                 }
             spots.Sort((a, b) => a.score != b.score ? b.score.CompareTo(a.score) : a.k.CompareTo(b.k));
             float clear = 0.5f * t.LaneWidthM + t.SetbackM;
+            int variant = Structures.LandmarkVariant(Structures.Lighthouse, TownStyle(plan));
             for (float fit = lib.Objects[d].Placement.SizeMaxM; fit >= lib.Objects[d].Placement.SizeMinM; fit -= TownLandmarkStepM)
                 foreach (var (_, _, x, z, ux, uz) in spots)
                 {
                     float r = footprint[d] * fit;
                     if (GroundAt(detail, cm, x, z) < ShoreClearM || ShoreGap(x, z, LighthouseShoreM) > LighthouseShoreM) continue;
                     if (plan.LaneGap(x, z, out _, out _) < clear + r || plan.GateGap(x, z) < clear + r) continue;
-                    if (WorkUnder(plan, townQuay, x, z, r) || !WorkClear(plan, x, z, r)) continue;
+                    if (WorkUnder(plan, townQuay, x, z, r + PadApronM + PadBatterM) || !WorkClear(plan, x, z, r)) continue;
                     Facing(ux, uz, out float qa, out float qb);
-                    if (!Accept(d, x, z, fit, qa, qb, out light, town: true)) continue;
-                    light.Variant = Structures.LandmarkVariant(Structures.Lighthouse, TownStyle(plan));
-                    return true;
+                    if (Accept(d, x, z, fit, qa, qb, out light, town: true, terraced: true, variant: variant) && Terrace(plan, light)) return true;
                 }
             return false;
         }
