@@ -126,7 +126,7 @@ namespace Stabby.World
             var c = g.Child(side * (hx - 0.55f), 0, -hz + 0.6f);
             Crate(l, rng.NextU64(), c);
             Slot(l, c, SlotCrate);
-            BedsideLantern(l, key, c, l.Columns[l.Columns.Count - 1]);
+            CeilingLantern(l, key, g);
         }
 
         static void PlaceCrate(StructureLayout l, ref Rng rng, in Frame r, params (float X, float Z)[] at)
