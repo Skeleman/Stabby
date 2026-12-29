@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Stabby.Game.Urp;
 using Stabby.Viewer;
 using Stabby.World;
 using Unity.Collections;
@@ -78,6 +79,8 @@ namespace Stabby.Game
             Glows = r.Glows;
             Fading = r.Fading;
             var lit = b.Shown;
+            bool rooms = World.Name == GameSettings.ViewClient;
+            if (rooms) LightRooms.Clear();
             for (int i = 0; i < lit.Length; i++)
             {
                 var e = lit[i];
@@ -97,10 +100,11 @@ namespace Stabby.Game
                 l.intensity = e.Intensity * e.Gain(r.Clock) * s.RealWeight;
                 l.shadows = s.Shadow > 0f ? LightShadows.Soft : LightShadows.None;
                 l.shadowStrength = s.ShadowWeight;
+                if (rooms && e.HasRoom) LightRooms.Add(l, RoomMid(e), RoomHalf(e));
             }
             Release(lit.Length);
             Far = b.ShownFar.Field.Value;
-            if (World.Name == GameSettings.ViewClient)
+            if (rooms)
             {
                 PrecipLights(lit, r.Clock);
                 RoomFires(lit, r.Clock);
@@ -145,6 +149,10 @@ namespace Stabby.Game
             Draw(flameMaterial, FlameVertices, count);
         }
 
+        static Vector4 RoomMid(in LightEmitter e) => new float4(e.Position + e.RoomOff, e.RoomCos);
+
+        static Vector4 RoomHalf(in LightEmitter e) => new float4(e.RoomHalf, e.RoomSin);
+
         static float RoomFill(float3 half) => math.min(RoomFillM2 / math.max(8f * (half.x * half.y + half.y * half.z + half.z * half.x), 1f), RoomFillMost);
 
         void RoomFires(NativeList<LightEmitter> lit, float clock)
@@ -176,11 +184,10 @@ namespace Stabby.Game
             for (int k = 0; k < count; k++)
             {
                 var e = lit[roomPick[k]];
-                float3 mid = e.Position + e.RoomOff;
                 float gain = RoomFireShare * e.Intensity * e.Gain(clock) * e.Slot.RealWeight * math.saturate((roomNear[RoomFireCount] - roomNear[k]) / RoomFireFadeM);
                 roomAt[k] = new Vector4(e.Position.x, e.Position.y, e.Position.z, RoomFill(e.RoomHalf));
-                roomMid[k] = new Vector4(mid.x, mid.y, mid.z, e.RoomCos);
-                roomHalf[k] = new Vector4(e.RoomHalf.x, e.RoomHalf.y, e.RoomHalf.z, e.RoomSin);
+                roomMid[k] = RoomMid(e);
+                roomHalf[k] = RoomHalf(e);
                 roomColor[k] = new Vector4(e.Color.x * gain, e.Color.y * gain, e.Color.z * gain, 0);
             }
             Shader.SetGlobalInteger(RoomFiresId, count);
@@ -202,7 +209,7 @@ namespace Stabby.Game
                 for (int i = 0; i < lit.Length; i++)
                 {
                     var e = lit[i];
-                    if (e.Sky || e.Slot.Free || e.ConeDeg > 0f || e.RangeM <= 0f) continue;
+                    if (e.Sky || e.HasRoom || e.Slot.Free || e.ConeDeg > 0f || e.RangeM <= 0f) continue;
                     float d = ((Vector3)e.Position - eye).sqrMagnitude;
                     int at = PrecipLightCount;
                     while (at > 0 && precipNear[at - 1] > d) at--;
@@ -230,6 +237,7 @@ namespace Stabby.Game
                 System.Array.Clear(precipColors, 0, PrecipLightCount);
                 Shader.SetGlobalVectorArray(PrecipLightColorsId, precipColors);
                 Shader.SetGlobalInteger(RoomFiresId, 0);
+                LightRooms.Clear();
                 farLamps.Hide();
             }
             Far = default;

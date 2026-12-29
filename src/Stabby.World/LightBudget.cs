@@ -85,9 +85,10 @@ namespace Stabby.World
             }
             int freeS = Math.Max(caps.Shadowed - heldS, 0), freeR = Math.Max(caps.Real - heldR, 0), freeG = Math.Max(caps.Glow - heldG, 0);
             var c = new Counts();
+            int m = 0;
             for (int t = Detail.LightShadowed; t < Detail.LightEmissive; t++)
             {
-                int m = 0;
+                m = 0;
                 for (int i = 0; i < n; i++)
                 {
                     var s = slots[i];
@@ -129,6 +130,23 @@ namespace Stabby.World
                     }
                     slots[best] = b;
                 }
+            }
+            int waiting = 0;
+            for (int i = 0; i < n; i++)
+            {
+                var s = slots[i];
+                if (s.Free || s.Tier <= Detail.LightUnshadowed) continue;
+                if (s.Real > 0f) waiting--;
+                else if (s.Target <= Detail.LightUnshadowed) waiting++;
+            }
+            for (int j = m - 1; j >= 0 && waiting > 0; j--)
+            {
+                int last = slots.GetOrder(j);
+                var s = slots[last];
+                if (s.Tier != Detail.LightUnshadowed) continue;
+                s.Tier = Detail.LightEmissive;
+                slots[last] = s;
+                waiting--;
             }
             for (int i = 0; i < n; i++)
             {
