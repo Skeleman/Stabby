@@ -88,7 +88,7 @@ namespace Stabby.World
         public bool Rewall(TownPlan plan, float[] arrivals)
         {
             int d = townWall[plan.Town], first = plan.Members.FindIndex(m => m.Def == d), work = plan.Works.FindIndex(o => IsTownGate(o.Def));
-            var (hadArrivals, hadLanes, hadClass, radius) = (plan.Arrivals, plan.Lanes, plan.LaneClass, plan.Radius);
+            var (hadArrivals, hadLanes, hadClass, hadEdge, radius) = (plan.Arrivals, plan.Lanes, plan.LaneClass, (float[])plan.Edge.Clone(), plan.Radius);
             var members = new List<ObjectInstance>(plan.Members);
             var works = new List<ObjectInstance>(plan.Works);
             var districts = new List<int>();
@@ -100,6 +100,8 @@ namespace Stabby.World
             int others = plan.Members.Count, rest = plan.Works.Count;
             plan.Arrivals = arrivals;
             EndLanes(plan);
+            TakeEnds(plan, WallClear(plan, d) + OutlineStepM);
+            foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * lib.Objects[d].Placement.SizeMaxM + WallRimM);
             bool stands = true;
             for (int k = 0; k < TownPlan.Rays && stands; k++) stands = WallSide(plan, d, k);
             stands = stands && WallsHung(plan, d, others).Count == 0 && WallGap(plan) == null;
@@ -107,7 +109,7 @@ namespace Stabby.World
             {
                 plan.Members.Clear(); plan.Members.AddRange(members);
                 plan.Works.Clear(); plan.Works.AddRange(works);
-                (plan.Arrivals, plan.Lanes, plan.LaneClass) = (hadArrivals, hadLanes, hadClass);
+                (plan.Arrivals, plan.Lanes, plan.LaneClass, plan.Edge, plan.Radius) = (hadArrivals, hadLanes, hadClass, hadEdge, radius);
                 return false;
             }
             WallGates(plan, d);

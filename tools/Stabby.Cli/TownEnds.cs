@@ -97,7 +97,7 @@ static class TownEnds
             if (p.GateM > 0) WaterEnds(field, objects, water, p, say);
             if (p.GateM > 0) Gateways(field, objects, p, say);
             foreach (var l in lines.Distinct()) say(l);
-            say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? WorldChecks.GraphFault(field, p, graphs[Array.IndexOf(g.Field.Plans, p)]) ?? field.WallFold(p) ?? field.GateFault(p) ?? "ok"));
+            say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? WorldChecks.GraphFault(field, p, graphs[Array.IndexOf(g.Field.Plans, p)]) ?? field.WallFold(p) ?? field.WallGap(p) ?? field.GateFault(p) ?? "ok"));
             int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, p.WallAsked ? 1 : 0, lines.Count];
             for (int k = 0; k < add.Length; k++) sum[k] += add[k];
         }

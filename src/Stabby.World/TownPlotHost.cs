@@ -625,10 +625,15 @@ namespace Stabby.World
                 float radius = plan.Radius;
                 int members = plan.Members.Count;
                 plan.Works.RemoveAll(o => IsTownGate(o.Def));
-                TakeGround(plan, t, WallClear(plan, d));
-                for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
+                float[] Tight()
+                {
+                    plan.Edge = (float[])edge.Clone();
+                    TakeGround(plan, t, WallClear(plan, d));
+                    for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
+                    return (float[])plan.Edge.Clone();
+                }
+                var tight = Tight();
                 plan.GateM = t.GateM;
-                var tight = (float[])plan.Edge.Clone();
                 bool stands = false;
                 for (int k = 0; k < 2 && !stands; k++)
                 {
@@ -641,6 +646,7 @@ namespace Stabby.World
                     if (!stands && refused is RoadCut cut && plan.Gates > 1)
                     {
                         DropArrival(plan, cut);
+                        tight = Tight();
                         k = -1;
                         continue;
                     }
@@ -674,6 +680,21 @@ namespace Stabby.World
                 if (plan.LaneClass[k / 4] > StreetClass.Main)
                     for (int c = 0; c <= 4; c++)
                         plan.Take(plan.Lanes[k] + 0.25f * c * (plan.Lanes[k + 2] - plan.Lanes[k]), plan.Lanes[k + 1] + 0.25f * c * (plan.Lanes[k + 3] - plan.Lanes[k + 1]), clear - t.WallGapM + OutlineStepM, OutlineStepM);
+            TakeEnds(plan, clear - t.WallGapM + OutlineStepM);
+        }
+
+        static void TakeEnds(TownPlan plan, float clear)
+        {
+            var mains = new List<(float x, float z, float tx, float tz)>();
+            for (int k = 0; k + 3 < plan.Lanes.Length; k += 4)
+                if (plan.LaneClass[k / 4] <= StreetClass.Main) mains.Add((plan.Lanes[k], plan.Lanes[k + 1], plan.Lanes[k + 2], plan.Lanes[k + 3]));
+            bool Ends(float x, float z) => !AtGate(plan, x, z) && mains.FindAll(m => m.x == x && m.z == z || m.tx == x && m.tz == z).Count == 1;
+            for (int at; (at = mains.FindIndex(m => Ends(m.x, m.z) || Ends(m.tx, m.tz))) >= 0; mains.RemoveAt(at))
+            {
+                var m = mains[at];
+                if (Ends(m.x, m.z)) plan.Take(m.x, m.z, clear, OutlineStepM);
+                if (Ends(m.tx, m.tz)) plan.Take(m.tx, m.tz, clear, OutlineStepM);
+            }
         }
 
         static void Surround(TownPlan plan)
