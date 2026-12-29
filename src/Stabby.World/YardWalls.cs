@@ -106,7 +106,7 @@ namespace Stabby.World
             for (int k = 0; k <= samples; k++)
             {
                 float x = ax + dx * k / samples, z = az + dz * k / samples;
-                if (plan.LaneGap(x, z, out _, out _) < lane || plan.GateGap(x, z) < lane || FeetGap(x, z) < 0.5f * plan.LaneWidthM || InWater(x, z)) return false;
+                if (plan.LaneGap(x, z, out _, out _) < lane || plan.GateGap(x, z) < lane || FeetWithin(x, z, 0.5f * plan.LaneWidthM) || InWater(x, z)) return false;
                 if (plan.GateM > 0f && plan.InsideGap(x, z) < YardGapM + thick) return false;
                 foreach (var q in plan.Plots) if ((q.Tilled || q.Bank) && q.PadGap(x, z, out _) < YardGapM + thick) return false;
             }

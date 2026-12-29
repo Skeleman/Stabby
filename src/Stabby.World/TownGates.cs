@@ -67,7 +67,8 @@ namespace Stabby.World
             int shut = 0;
             foreach (var p in plans)
             {
-                if (p.GateM <= 0f || p.Gates < 2) continue;
+                bool walled = p.GateM > 0f;
+                if (walled && p.Gates < 2) continue;
                 var kept = new List<float>();
                 for (int g = 0; g < p.Gates; g++)
                 {
@@ -76,13 +77,33 @@ namespace Stabby.World
                     kept.Add(x);
                     kept.Add(z);
                 }
-                if (kept.Count == 0) { kept.Add(p.Arrivals[0]); kept.Add(p.Arrivals[1]); }
+                if (walled && kept.Count == 0) { kept.Add(p.Arrivals[0]); kept.Add(p.Arrivals[1]); }
                 if (kept.Count == p.Arrivals.Length) continue;
+                if (!walled)
+                {
+                    float ax = p.Arrivals[0], az = p.Arrivals[1];
+                    p.Arrivals = kept.ToArray();
+                    EndLanes(p);
+                    if (kept.Count == 0) p.Arrivals = LaneEndBy(p, ax, az);
+                    continue;
+                }
                 int gone = p.Gates - kept.Count / 2;
                 if (Rewall(p, kept.ToArray())) shut += gone;
             }
             if (shut > 0) townChunks = BinTowns(plans);
             Fallbacks.Leave("roads/shut gates", shut);
+        }
+
+        static float[] LaneEndBy(TownPlan p, float x, float z)
+        {
+            int best = 0;
+            float least = float.MaxValue;
+            for (int k = 0; k + 1 < p.Lanes.Length; k += 2)
+            {
+                float dx = p.Lanes[k] - x, dz = p.Lanes[k + 1] - z, off = dx * dx + dz * dz;
+                if (off < least) { least = off; best = k; }
+            }
+            return least < float.MaxValue ? new[] { p.Lanes[best], p.Lanes[best + 1] } : new[] { x, z };
         }
 
         public bool Rewall(TownPlan plan, float[] arrivals)
@@ -189,6 +210,15 @@ namespace Stabby.World
             return false;
         }
 
+        bool GateMeets(TownPlan plan, int wall, in RoadCut cut)
+        {
+            int start = plan.Members.Count;
+            for (int k = -1; k <= 1; k++) WallSide(plan, wall, (cut.Side + k + TownPlan.Rays) % TownPlan.Rays);
+            bool meets = GateWhy(plan, cut) == GateStands;
+            plan.Members.RemoveRange(start, plan.Members.Count - start);
+            return meets;
+        }
+
         byte TryGate(TownPlan plan, int gate, int wall, in RoadCut cut, List<RoadCut> cuts, bool keep)
         {
             float radius = plan.Radius;
@@ -259,7 +289,7 @@ namespace Stabby.World
             for (int side = -1; side <= 1; side += 2)
             {
                 GateAt(o, side * (far - 0.5f * Structures.GatePierM), 0f, out float x, out float z);
-                if (!OffTerraces(plan, x, z, hz * u) || FeetGap(x, z) < 0.5f * plan.LaneWidthM + t.SetbackM) return GateHouse;
+                if (!OffTerraces(plan, x, z, hz * u) || FeetWithin(x, z, 0.5f * plan.LaneWidthM + t.SetbackM)) return GateHouse;
             }
             return GateStands;
         }
