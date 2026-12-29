@@ -30,9 +30,9 @@ float3 LocalLightAt(int light)
 float DoorSpill(float3 p, float3 lamp, float3 h, float4 a, float4 b)
 {
     float3 d = p - lamp;
-    float2 run = max(abs(d.xz), 1e-4), leave = (h.xz + LOCAL_DOOR_WALL_M - lamp.xz * sign(d.xz)) / run;
+    float2 leave = (h.xz + LOCAL_DOOR_WALL_M - lamp.xz * sign(d.xz)) / max(abs(d.xz), 1e-4);
     float3 q = lamp + min(leave.x, leave.y) * d;
-    float2 in2 = float2(a.w - distance(q.xz, a.xy), b.w - distance(q.xz, b.xy)) - LOCAL_DOOR_WALL_M * (leave.x < leave.y ? run.y / run.x : run.x / run.y);
+    float2 in2 = float2(a.w - distance(q.xz, a.xy), b.w - distance(q.xz, b.xy));
     float2 open = saturate(0.5 + min(in2, float2(a.z, b.z) - q.y) / LOCAL_DOOR_SOFT_M);
     return max(open.x, open.y) * saturate(1 + (q.y + h.y) / LOCAL_DOOR_SOFT_M);
 }

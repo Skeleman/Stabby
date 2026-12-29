@@ -113,20 +113,40 @@ namespace Stabby.World
             return p;
         }
 
-        public static List<RoomDoor> Doors(ObjectDef def, int variant, int room, in RoomLight r)
+        public static List<RoomDoor> Doors(ObjectDef def, int variant, int room, in RoomLight r, float lampX, float lampY, float lampZ)
         {
             var doors = new List<RoomDoor>();
             for (int p = 0; p < def.Parts.Count; p++)
             {
                 var part = def.Parts[p];
-                var t = Structures.Template(part.Shape, ObjectMeshes.Key(def.Id, p, variant));
+                ulong key = ObjectMeshes.Key(def.Id, p, variant);
+                var t = Structures.Template(part.Shape, key);
                 if (t == null) continue;
                 if (room >= t.Rooms.Length) { room -= t.Rooms.Length; continue; }
                 foreach (var d in t.Portals)
                 {
                     if (d.Kind != Structures.PortalDoor || d.RoomA != room || d.RoomB != InteriorTemplate.Outside) continue;
                     r.Into(part.OffsetX + part.ScaleX * d.X, part.OffsetY + part.ScaleX * d.Y, part.OffsetZ + part.ScaleX * d.Z, out float x, out float y, out float z);
-                    doors.Add(new RoomDoor { X = x, Z = z, Top = y + NoiseTextures.FromHalf(d.HalfH), HalfW = NoiseTextures.FromHalf(d.HalfW) });
+                    float half = NoiseTextures.FromHalf(d.HalfW), top = y + NoiseTextures.FromHalf(d.HalfH);
+                    bool alongX = Math.Abs(x) - r.Hx < Math.Abs(z) - r.Hz;
+                    float side = alongX ? x : z, away = alongX ? z : x, face = Math.Sign(away), lampSide = alongX ? lampX : lampZ, lampAway = face * (alongX ? lampZ : lampX);
+                    away *= face;
+                    float wall = away - (alongX ? r.Hz : r.Hx), reach = away - lampAway;
+                    if (reach <= wall) continue;
+                    float near = reach / (reach - wall), far = reach / (reach + wall);
+                    float lo = lampSide + Math.Max(near * (side - half - lampSide), far * (side - half - lampSide)), hi = lampSide + Math.Min(near * (side + half - lampSide), far * (side + half - lampSide));
+                    foreach (var (hx, hz, ex, ez) in Structures.OpenLeaves(part.Shape, key))
+                    {
+                        r.Into(part.OffsetX + part.ScaleX * hx, 0, part.OffsetZ + part.ScaleX * hz, out float hu, out _, out float hw);
+                        r.Into(part.OffsetX + part.ScaleX * ex, 0, part.OffsetZ + part.ScaleX * ez, out float eu, out _, out float ew);
+                        float hinge = alongX ? hu : hw, end = alongX ? eu : ew, endAway = face * (alongX ? ew : eu) - lampAway;
+                        if ((hu - x) * (hu - x) + (hw - z) * (hw - z) > 4 * half * half || endAway <= wall) continue;
+                        end = lampSide + (end - lampSide) * reach / endAway;
+                        if (hinge < side) lo = Math.Max(lo, end); else hi = Math.Min(hi, end);
+                    }
+                    if (hi <= lo) continue;
+                    float mid = 0.5f * (lo + hi);
+                    doors.Add(new RoomDoor { X = alongX ? mid : x, Z = alongX ? z : mid, Top = lampY + Math.Min(near * (top - lampY), far * (top - lampY)), HalfW = 0.5f * (hi - lo) });
                 }
                 break;
             }
