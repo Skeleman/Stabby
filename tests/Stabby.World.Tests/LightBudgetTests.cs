@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Stabby.Content;
 using Stabby.World;
 
@@ -248,6 +249,14 @@ public class LightBudgetTests
         var styles = new HashSet<int>();
         int key = 0;
         float most = 0f, least = float.MaxValue;
+        var hlsl = File.ReadAllText(Path.Combine(root, "..", "unity", "Assets", "Viewer", "Shaders", "LocalLights.hlsl"));
+        float Shader(string name) => float.Parse(Regex.Match(hlsl, $@"#define {name} ([\d.]+)").Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        float wall = Shader("LOCAL_DOOR_WALL_M"), soft = Shader("LOCAL_DOOR_SOFT_M"), edge = Shader("LOCAL_ROOM_EDGE_M");
+        Assert.Contains("float2 run = max(abs(d.xz), 1e-4), leave = (h.xz + LOCAL_DOOR_WALL_M - lamp.xz * sign(d.xz)) / run;", hlsl);
+        Assert.Contains("float2 in2 = float2(a.w - distance(q.xz, a.xy), b.w - distance(q.xz, b.xy)) - LOCAL_DOOR_WALL_M * (leave.x < leave.y ? run.y / run.x : run.x / run.y);", hlsl);
+        Assert.Contains("float2 open = saturate(0.5 + min(in2, float2(a.z, b.z) - q.y) / LOCAL_DOOR_SOFT_M);", hlsl);
+        Assert.Contains("return max(open.x, open.y) * saturate(1 + (q.y + h.y) / LOCAL_DOOR_SOFT_M);", hlsl);
+        int spills = 0;
         foreach (var def in lib.Objects)
             for (int v = 0; v < Math.Max(1, def.Variants); v++, key++)
                 for (int p = 0; p < def.Parts.Count; p++)
@@ -265,6 +274,44 @@ public class LightBudgetTests
                             int r = Enumerable.Range(starts[key], starts[key + 1] - starts[key]).FirstOrDefault(k => Daylight.Place(rooms[k], o).GapM(lx, ly, lz) <= 0f, -1);
                             Assert.True(r >= 0, $"{at}: a lamp outside every room");
                             var home = Daylight.Place(rooms[r], o);
+                            var doors = Daylight.Doors(def, v, r - starts[key], rooms[r]);
+                            Assert.True(doors.Count <= 2, $"{at}: {doors.Count} doors to the street in one room");
+                            home.Into(lx, ly, lz, out float fx, out float fy, out float fz);
+                            float k1 = home.Scale, hx = k1 * home.Hx, hy = k1 * home.Hy, hz = k1 * home.Hz;
+                            fx *= k1; fy *= k1; fz *= k1;
+                            float Spill(float px, float py, float pz)
+                            {
+                                if (Math.Abs(px) < hx + edge && Math.Abs(py) < hy + edge && Math.Abs(pz) < hz + edge) return 1f;
+                                float dx = px - fx, dy = py - fy, dz = pz - fz;
+                                float ax = Math.Max(Math.Abs(dx), 1e-4f), az = Math.Max(Math.Abs(dz), 1e-4f);
+                                float ox = (hx + wall - fx * Math.Sign(dx)) / ax, oz = (hz + wall - fz * Math.Sign(dz)) / az, t = Math.Min(ox, oz);
+                                float qx = fx + t * dx, qy = fy + t * dy, qz = fz + t * dz, open = 0f;
+                                foreach (var d in doors)
+                                    open = Math.Max(open, Math.Clamp(0.5f + Math.Min(k1 * d.HalfW - MathF.Sqrt((qx - k1 * d.X) * (qx - k1 * d.X) + (qz - k1 * d.Z) * (qz - k1 * d.Z)) - wall * (ox < oz ? az / ax : ax / az), k1 * d.Top - qy) / soft, 0f, 1f));
+                                return open * Math.Clamp(1f + (qy + hy) / soft, 0f, 1f);
+                            }
+                            foreach (var d in doors)
+                            {
+                                float mx = k1 * d.X, mz = k1 * d.Z, wide = k1 * d.HalfW;
+                                bool alongX = Math.Abs(mx) - hx < Math.Abs(mz) - hz;
+                                float off = alongX ? Math.Abs(mz) - hz : Math.Abs(mx) - hx;
+                                Assert.True(Math.Abs(off - wall) < 0.02f, $"{at}: a door {off:F2} m out of the room box");
+                                float across = Math.Abs(alongX ? (mx - fx) / (mz - fz) : (mz - fz) / (mx - fx));
+                                bool clear = across * wall + 0.5f * soft < wide;
+                                float Past(float side, float y, float reach)
+                                {
+                                    float ex = mx + (alongX ? side : 0f) - fx, ez = mz + (alongX ? 0f : side) - fz, t = 1f + reach / MathF.Sqrt(ex * ex + ez * ez);
+                                    return Spill(fx + t * ex, fy + t * (y - fy), fz + t * ez);
+                                }
+                                foreach (float reach in new[] { 0.5f, 1.5f, 3f })
+                                {
+                                    Assert.True(!clear || Past(0f, -hy, reach) > 0.9f, $"{at}: dark ground {reach} m before the open door");
+                                    foreach (float side in new[] { -wide - soft, wide + soft })
+                                        Assert.True(Past(side, -hy, reach) == 0f, $"{at}: light through the wall beside the door at {reach} m");
+                                    Assert.True(Past(0f, k1 * d.Top + soft, reach) == 0f, $"{at}: light through the wall over the door");
+                                }
+                                if (clear) spills++;
+                            }
                             foreach (var d in l.Portals.Where(x => x.Kind == Structures.PortalDoor))
                             {
                                 var (x, sill, z) = Put(d.X, d.Y - NoiseTextures.FromHalf(d.HalfH), d.Z);
@@ -287,6 +334,7 @@ public class LightBudgetTests
                             }
                         }
                 }
+        Assert.True(spills >= 300, $"{spills} street doors before a lamp");
         Assert.True(styles.Count >= 4, $"doors of {styles.Count} building shapes, step {most} past {least}");
     }
 

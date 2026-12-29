@@ -1057,9 +1057,14 @@ namespace Stabby.Game
                 e.RoomHalf = (half3)(r.Scale * new float3(r.Hx, r.Hy, r.Hz));
                 e.RoomCos = (half)r.Cos;
                 e.RoomSin = (half)r.Sin;
+                var doors = Daylight.Doors(lib.Objects[o.Def], o.Variant, k - roomStarts[key], rooms[k]);
+                if (doors.Count > 0) e.DoorA = Door(doors[0], r.Scale);
+                if (doors.Count > 1) e.DoorB = Door(doors[1], r.Scale);
                 return;
             }
         }
+
+        static half4 Door(in RoomDoor d, float scale) => (half4)(scale * new float4(d.X, d.Z, d.Top, d.HalfW));
 
         void Shade(List<LightEmitter> lights, float2 lo, float2 hi)
         {

@@ -31,6 +31,11 @@ namespace Stabby.World
         public float X, Y, Z, Nx, Ny, Nz, Area;
     }
 
+    public struct RoomDoor
+    {
+        public float X, Z, Top, HalfW;
+    }
+
     public static class Daylight
     {
         public const float UpM = 1f;
@@ -106,6 +111,26 @@ namespace Stabby.World
             p.Sin = s * r.Cos + c * r.Sin;
             p.Scale = r.Scale * o.Size;
             return p;
+        }
+
+        public static List<RoomDoor> Doors(ObjectDef def, int variant, int room, in RoomLight r)
+        {
+            var doors = new List<RoomDoor>();
+            for (int p = 0; p < def.Parts.Count; p++)
+            {
+                var part = def.Parts[p];
+                var t = Structures.Template(part.Shape, ObjectMeshes.Key(def.Id, p, variant));
+                if (t == null) continue;
+                if (room >= t.Rooms.Length) { room -= t.Rooms.Length; continue; }
+                foreach (var d in t.Portals)
+                {
+                    if (d.Kind != Structures.PortalDoor || d.RoomA != room || d.RoomB != InteriorTemplate.Outside) continue;
+                    r.Into(part.OffsetX + part.ScaleX * d.X, part.OffsetY + part.ScaleX * d.Y, part.OffsetZ + part.ScaleX * d.Z, out float x, out float y, out float z);
+                    doors.Add(new RoomDoor { X = x, Z = z, Top = y + NoiseTextures.FromHalf(d.HalfH), HalfW = NoiseTextures.FromHalf(d.HalfW) });
+                }
+                break;
+            }
+            return doors;
         }
 
         public static RoomLight[] Templates(IReadOnlyList<ObjectDef> defs, PartShapes shapes, out int[] start, out RoomOpening[] openings)

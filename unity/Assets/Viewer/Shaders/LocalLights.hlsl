@@ -8,11 +8,34 @@
 #define LOCAL_LIT_ROLL 0.2
 #define LOCAL_ROOM_EDGE_M 0.07
 #define LOCAL_ROOM_FADE_M 0.05
+#define LOCAL_DOOR_WALL_M 0.14
+#define LOCAL_DOOR_SOFT_M 0.15
 
 CBUFFER_START(StabbyLightRooms)
 float4 _StabbyLightRoomMid[MAX_VISIBLE_LIGHTS];
 float4 _StabbyLightRoomHalf[MAX_VISIBLE_LIGHTS];
+float4 _StabbyLightDoorA[MAX_VISIBLE_LIGHTS];
+float4 _StabbyLightDoorB[MAX_VISIBLE_LIGHTS];
 CBUFFER_END
+
+float3 LocalLightAt(int light)
+{
+#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
+    return _AdditionalLightsBuffer[light].position.xyz;
+#else
+    return _AdditionalLightsPosition[light].xyz;
+#endif
+}
+
+float DoorSpill(float3 p, float3 lamp, float3 h, float4 a, float4 b)
+{
+    float3 d = p - lamp;
+    float2 run = max(abs(d.xz), 1e-4), leave = (h.xz + LOCAL_DOOR_WALL_M - lamp.xz * sign(d.xz)) / run;
+    float3 q = lamp + min(leave.x, leave.y) * d;
+    float2 in2 = float2(a.w - distance(q.xz, a.xy), b.w - distance(q.xz, b.xy)) - LOCAL_DOOR_WALL_M * (leave.x < leave.y ? run.y / run.x : run.x / run.y);
+    float2 open = saturate(0.5 + min(in2, float2(a.z, b.z) - q.y) / LOCAL_DOOR_SOFT_M);
+    return max(open.x, open.y) * saturate(1 + (q.y + h.y) / LOCAL_DOOR_SOFT_M);
+}
 
 Light LocalLight(uint i, float3 wp, float3 n)
 {
@@ -40,7 +63,13 @@ Light LocalLight(uint i, float3 wp, float3 n)
     }
 #endif
     float4 room = _StabbyLightRoomHalf[light];
-    [branch] if (room.x > 0) a.distanceAttenuation *= max(outside, saturate((RoomDepth(wp, _StabbyLightRoomMid[light], room) + LOCAL_ROOM_EDGE_M) / LOCAL_ROOM_FADE_M));
+    [branch] if (room.x > 0)
+    {
+        float4 mid = _StabbyLightRoomMid[light];
+        float3 p = RoomLocal(wp, mid, room);
+        float within = saturate((RoomDepth(p, room.xyz) + LOCAL_ROOM_EDGE_M) / LOCAL_ROOM_FADE_M);
+        a.distanceAttenuation *= max(outside, max(within, DoorSpill(p, RoomLocal(LocalLightAt(light), mid, room), room.xyz, _StabbyLightDoorA[light], _StabbyLightDoorB[light])));
+    }
     return a;
 }
 
