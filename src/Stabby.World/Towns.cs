@@ -692,13 +692,19 @@ namespace Stabby.World
                     tried[(k * all + push[k]) * all + push[(k + 1) % rays]] = -1;
                     open = true;
                 }
+                if (!open && WallGap(plan, out int gap) != null)
+                {
+                    if (gap < 0) return false;
+                    tried[(gap * all + push[gap]) * all + push[(gap + 1) % rays]] = -1;
+                    open = true;
+                }
                 if (!open) break;
                 plan.Members.RemoveRange(first[0], plan.Members.Count - first[0]);
                 plan.Radius = wide;
             }
             while (open);
             if (push == null) return false;
-            if (WorldChecks.TownAreaRatio(this, plan) > WorldChecks.TownAreaRatioMax || WallGap(plan) != null) return false;
+            if (WorldChecks.TownAreaRatio(this, plan) > WorldChecks.TownAreaRatioMax) return false;
             WallGates(plan, d);
             return true;
         }
@@ -868,9 +874,12 @@ namespace Stabby.World
             return null;
         }
 
-        public string WallGap(TownPlan plan)
+        public string WallGap(TownPlan plan) => WallGap(plan, out _);
+
+        string WallGap(TownPlan plan, out int side)
         {
             int d = townWall[plan.Town];
+            side = -1;
             if (plan.GateM <= 0f || d < 0) return null;
             var walls = plan.Members.FindAll(m => m.Def == d);
             var spans = new List<(float ax, float az, float bx, float bz)>();
@@ -889,14 +898,17 @@ namespace Stabby.World
                     float x = ax + dx * s / most, z = az + dz * s / most;
                     if (InSpan(spans, x - plan.X, z - plan.Z) || WallAsk(plan, d, x, z, dx / len, dz / len) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
                     open += len / most;
-                    if (open > 2f * Walk.Radius) return $"has a wall with a walkable gap that is no gate at {x:F0},{z:F0}";
+                    if (open <= 2f * Walk.Radius) continue;
+                    side = k & (TownPlan.Rays - 1);
+                    return $"has a wall with a walkable gap that is no gate at {x:F0},{z:F0}";
                 }
             }
-            return WallHole(plan, d, walls, spans);
+            return WallHole(plan, d, walls, spans, out side);
         }
 
-        string WallHole(TownPlan plan, int d, List<ObjectInstance> walls, List<(float ax, float az, float bx, float bz)> spans)
+        string WallHole(TownPlan plan, int d, List<ObjectInstance> walls, List<(float ax, float az, float bx, float bz)> spans, out int side)
         {
+            side = -1;
             var cuts = plan.WallRoads();
             float open = 0f;
             bool road = true;
@@ -913,6 +925,7 @@ namespace Stabby.World
                     if (WallGround(plan, d, x, z) == WallGate && !walls.Exists(m => WallCovers(m, x, z)))
                     {
                         open += len / most;
+                        side = k & (TownPlan.Rays - 1);
                         road |= InSpan(spans, x - plan.X, z - plan.Z) || cuts.Exists(c => (c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) < WallSampleM * WallSampleM);
                         continue;
                     }
@@ -921,6 +934,7 @@ namespace Stabby.World
                     road = false;
                 }
             }
+            side = -1;
             return null;
         }
 

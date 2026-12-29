@@ -1074,7 +1074,7 @@ namespace Stabby.World
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
             int b = BiomeBorder.Zone(w, x, z);
-            return b >= 0 && zoneDensity[d][b] > 0;
+            return b >= 0 ? zoneDensity[d][b] > 0 : IsRingWall(d);
         }
 
         bool RoadBarred(int d, bool town) => !town && lib.Objects[d].Placement.Cave <= 0;

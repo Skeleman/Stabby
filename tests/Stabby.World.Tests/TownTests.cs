@@ -665,17 +665,38 @@ public class TownTests
     static void CityWallStandsWithAGateByItsCorner(Sandbox box, ObjectField field, TownStreetPlan p, TownPlotPlan town)
     {
         const float asideM = 6f;
-        var plan = ObjectField.StreetTown(p, box.Detail, box.W.Objects, Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier), 0);
-        field.Settle(p, plan, town);
-        float reach = plan.Edge.Max(), turn = MathF.Atan2(plan.Arrivals[1] - plan.Z, plan.Arrivals[0] - plan.X) - asideM / reach;
-        (plan.Ux, plan.Uz) = (MathF.Cos(turn), MathF.Sin(turn));
-        Array.Fill(plan.Edge, reach);
-        field.Finish(plan, 0, []);
+        TownPlan Walled()
+        {
+            var laid = ObjectField.StreetTown(p, box.Detail, box.W.Objects, Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier), 0);
+            field.Settle(p, laid, town);
+            float reach = laid.Edge.Max(), turn = MathF.Atan2(laid.Arrivals[1] - laid.Z, laid.Arrivals[0] - laid.X) - asideM / reach;
+            (laid.Ux, laid.Uz) = (MathF.Cos(turn), MathF.Sin(turn));
+            Array.Fill(laid.Edge, reach);
+            field.Finish(laid, 0, []);
+            return laid;
+        }
+        var plan = Walled();
         Assert.True(plan.GateM > 0f, "no wall stands");
         Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
         Assert.DoesNotContain(plan.Members, m => field.IsRingWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
+        WallStandsWhereTheMapNamesNoBiome(box, field, plan, Walled);
         DeadGateIsWalledUp(field, plan);
         PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsRingWall(m.Def)).Def);
+    }
+
+    static void WallStandsWhereTheMapNamesNoBiome(Sandbox box, ObjectField field, TownPlan p, Func<TownPlan> walled)
+    {
+        const float reach = 60f;
+        var side = p.Members.Find(m => field.IsRingWall(m.Def));
+        var (nodes, layout) = (box.W.Biome.Nodes, box.W.Biome.Layout);
+        var was = (int[])nodes.Clone();
+        float step = box.W.Config.CellMeters * layout.Stride;
+        for (int i = 0; i < nodes.Length; i++) if (Far(i % layout.M * step, i / layout.M * step, side.X, side.Z) < reach) nodes[i] = -1;
+        Assert.True(BiomeBorder.Zone(box.W, side.X, side.Z) < 0, "the wall still stands in a biome");
+        var bare = walled();
+        was.CopyTo(nodes, 0);
+        Assert.True(bare.GateM > 0f, "no wall stands on dry ground the biome map leaves out");
+        Assert.Null(field.WallFault(bare) ?? field.WallGap(bare) ?? field.GateFault(bare));
     }
 
     static void DeadGateIsWalledUp(ObjectField field, TownPlan p)
