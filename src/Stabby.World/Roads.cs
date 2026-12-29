@@ -407,6 +407,7 @@ namespace Stabby.World
                 Fallbacks.Leave("roads/trails", list.Count);
                 stepBlocks = null; latticeBlocks = null; rangeBlocks = null; pathNodes = null; pathHeap = null;
                 foreach (var p in plans) EndAtDoors(p, list);
+                ShutGates(plans, list);
                 Fallbacks.Enter("roads/index");
                 var segs = list.ToArray();
                 IndexRoads(segs);

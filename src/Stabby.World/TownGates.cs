@@ -9,7 +9,7 @@ namespace Stabby.World
         public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
         public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateSinkM = 0.6f, GateWallsM = 45f;
         const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f;
-        const int GateShifts = 5, GateDrops = 6;
+        const int GateShifts = 5, GateDrops = 6, GateTurns = 2;
 
         int[] townGate;
 
@@ -61,6 +61,76 @@ namespace Stabby.World
                 }
         }
 
+        void ShutGates(TownPlan[] plans, List<RoadSegment> list)
+        {
+            Fallbacks.Enter("roads/shut gates");
+            int shut = 0;
+            foreach (var p in plans)
+            {
+                if (p.GateM <= 0f || p.Gates < 2) continue;
+                var kept = new List<float>();
+                for (int g = 0; g < p.Gates; g++)
+                {
+                    float x = p.Arrivals[2 * g], z = p.Arrivals[2 * g + 1];
+                    if (list.FindAll(r => r.X0 == x && r.Z0 == z || r.X1 == x && r.Z1 == z).Count < 2) continue;
+                    kept.Add(x);
+                    kept.Add(z);
+                }
+                if (kept.Count == 0) { kept.Add(p.Arrivals[0]); kept.Add(p.Arrivals[1]); }
+                if (kept.Count == p.Arrivals.Length) continue;
+                int gone = p.Gates - kept.Count / 2;
+                if (Rewall(p, kept.ToArray())) shut += gone;
+            }
+            if (shut > 0) townChunks = BinTowns(plans);
+            Fallbacks.Leave("roads/shut gates", shut);
+        }
+
+        public bool Rewall(TownPlan plan, float[] arrivals)
+        {
+            int d = townWall[plan.Town], first = plan.Members.FindIndex(m => m.Def == d), work = plan.Works.FindIndex(o => IsTownGate(o.Def));
+            var (hadArrivals, hadLanes, hadClass, hadEdge, radius) = (plan.Arrivals, plan.Lanes, plan.LaneClass, (float[])plan.Edge.Clone(), plan.Radius);
+            var members = new List<ObjectInstance>(plan.Members);
+            var works = new List<ObjectInstance>(plan.Works);
+            var districts = new List<int>();
+            var plots = new List<int>();
+            for (int i = 0; i < members.Count; i++)
+                if (members[i].Def != d) { districts.Add(plan.MemberDistricts[i]); plots.Add(plan.MemberPlots[i]); }
+            plan.Members.RemoveAll(m => m.Def == d);
+            plan.Works.RemoveAll(o => IsTownGate(o.Def));
+            int others = plan.Members.Count, rest = plan.Works.Count;
+            plan.Arrivals = arrivals;
+            EndLanes(plan);
+            TakeEnds(plan, WallClear(plan, d) + OutlineStepM);
+            foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * lib.Objects[d].Placement.SizeMaxM + WallRimM);
+            bool stands = true;
+            for (int k = 0; k < TownPlan.Rays && stands; k++) stands = WallSide(plan, d, k);
+            stands = stands && WallsHung(plan, d, others).Count == 0 && WallGap(plan) == null;
+            if (!stands)
+            {
+                plan.Members.Clear(); plan.Members.AddRange(members);
+                plan.Works.Clear(); plan.Works.AddRange(works);
+                (plan.Arrivals, plan.Lanes, plan.LaneClass, plan.Edge, plan.Radius) = (hadArrivals, hadLanes, hadClass, hadEdge, radius);
+                return false;
+            }
+            WallGates(plan, d);
+            plan.Radius = Math.Max(plan.Radius, radius);
+            var walls = plan.Members.GetRange(others, plan.Members.Count - others);
+            plan.Members.RemoveRange(others, walls.Count);
+            plan.Members.InsertRange(first, walls);
+            var none = new int[walls.Count];
+            Array.Fill(none, -1);
+            districts.InsertRange(first, none);
+            plots.InsertRange(first, none);
+            plan.MemberDistricts = districts.ToArray();
+            plan.MemberPlots = plots.ToArray();
+            var gates = plan.Works.GetRange(rest, plan.Works.Count - rest);
+            plan.Works.RemoveRange(rest, gates.Count);
+            plan.Works.InsertRange(work < 0 ? rest : work, gates);
+            WallTops(plan);
+            TownAnchors.Assign(plan, lib);
+            return true;
+        }
+
         void PlainFlank(TownPlan plan, int wall, in RoadCut cut, List<RoadCut> cuts, int hand)
         {
             var near = FlankWalls(plan, wall, cut, cuts, hand, new List<int>());
@@ -101,19 +171,35 @@ namespace Stabby.World
             return gate < 0 || wall < 0 ? GateNoWall : TryGate(plan, gate, wall, cut, plan.WallRoads(), false);
         }
 
+        bool GatePose(TownPlan plan, int gate, int wall, in RoadCut cut, int turn, int s, out ObjectInstance o)
+        {
+            plan.Ray(cut.Side, plan.WallAt(cut.Side), out float ax, out float az);
+            plan.Ray(cut.Side + 1, plan.WallAt(cut.Side + 1), out float bx, out float bz);
+            float nx = bz - az, nz = ax - bx, len = (float)Math.Sqrt(nx * nx + nz * nz), part = 0.5f * turn / GateTurns;
+            if (nx * cut.Ux + nz * cut.Uz < 0f) len = -len;
+            Facing(cut.Ux + part * (nx / len - cut.Ux), cut.Uz + part * (nz / len - cut.Uz), out float qa, out float qb);
+            return Accept(gate, cut.X - s * cut.Ux, cut.Z - s * cut.Uz, turn > 0 ? lib.Objects[gate].Placement.SizeMaxM : TownGateSize(plan, gate, wall), qa, qb, out o, town: true);
+        }
+
+        bool GateSpot(TownPlan plan, in RoadCut cut)
+        {
+            for (int turn = 0; turn <= GateTurns; turn++)
+                for (int s = 1 - GateShifts; s < GateShifts; s++)
+                    if (GatePose(plan, townGate[plan.Town], townWall[plan.Town], cut, turn, s, out var o) && GateStand(plan, ref o) == GateStands) return true;
+            return false;
+        }
+
         byte TryGate(TownPlan plan, int gate, int wall, in RoadCut cut, List<RoadCut> cuts, bool keep)
         {
-            float size = TownGateSize(plan, gate, wall), radius = plan.Radius;
+            float radius = plan.Radius;
             byte why = GateStands;
             int per = Math.Max(1, lib.Objects[gate].Variants / Structures.Styles);
-            Facing(cut.Ux, cut.Uz, out float qa, out float qb);
-            for (int t = 0; t < 2 * GateShifts - 1; t++)
+            for (int turn = 0; turn <= GateTurns; turn++) for (int t = 0; t < 2 * GateShifts - 1; t++)
             {
                 int s = t < GateShifts ? t : GateShifts - 1 - t;
-                float x = cut.X - s * cut.Ux, z = cut.Z - s * cut.Uz;
                 byte now = GateSteep;
                 int start = plan.Members.Count;
-                if (Accept(gate, x, z, size, qa, qb, out var o, town: true))
+                if (GatePose(plan, gate, wall, cut, turn, s, out var o))
                 {
                     now = GateStand(plan, ref o);
                     if (now == GateStands)
@@ -221,8 +307,10 @@ namespace Stabby.World
         public string GateFault(TownPlan plan)
         {
             var gates = GatesOf(plan);
-            if (gates.Count == 0) return null;
             var cuts = plan.WallRoads();
+            if (plan.GateM > 0f && townGate[plan.Town] >= 0)
+                foreach (var c in cuts)
+                    if (!gates.Exists(o => (c.X - o.X) * (c.X - o.X) + (c.Z - o.Z) * (c.Z - o.Z) < GateShifts * GateShifts)) return $"has a wall open at {c.X:F0},{c.Z:F0} with no gate: {GateWhys[GateWhy(plan, c)]}";
             foreach (var o in gates)
             {
                 byte pier = GatePiers(plan, o);

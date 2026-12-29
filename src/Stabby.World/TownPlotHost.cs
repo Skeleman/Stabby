@@ -598,6 +598,21 @@ namespace Stabby.World
             for (int i = had; i < count; i++) of[i] = -1;
         }
 
+        void DropArrival(TownPlan plan, in RoadCut cut)
+        {
+            int at = 0;
+            float best = float.MaxValue;
+            for (int g = 0; g < plan.Gates; g++)
+            {
+                float dx = plan.Arrivals[2 * g] - cut.X, dz = plan.Arrivals[2 * g + 1] - cut.Z, d2 = dx * dx + dz * dz;
+                if (d2 < best) { best = d2; at = g; }
+            }
+            var kept = new List<float>(plan.Arrivals);
+            kept.RemoveRange(2 * at, 2);
+            plan.Arrivals = kept.ToArray();
+            EndLanes(plan);
+        }
+
         void WallTown(TownPlan plan, TownDef t, int hub)
         {
             int d = townWall[plan.Town];
@@ -610,19 +625,32 @@ namespace Stabby.World
                 float radius = plan.Radius;
                 int members = plan.Members.Count;
                 plan.Works.RemoveAll(o => IsTownGate(o.Def));
-                TakeGround(plan, t, WallClear(plan, d));
-                for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
-                plan.GateM = t.GateM;
-                var tight = (float[])plan.Edge.Clone();
-                plan.Bridge();
-                bool stands = OutlineWall(plan, d, true);
-                if (!stands)
+                float[] Tight()
                 {
-                    Fallbacks.Add(Fallbacks.WallsFolded);
+                    plan.Edge = (float[])edge.Clone();
+                    TakeGround(plan, t, WallClear(plan, d));
+                    for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
+                    return (float[])plan.Edge.Clone();
+                }
+                var tight = Tight();
+                plan.GateM = t.GateM;
+                bool stands = false;
+                for (int k = 0; k < 2 && !stands; k++)
+                {
+                    bool level = k == 0;
                     plan.Members.RemoveRange(members, plan.Members.Count - members);
-                    plan.Edge = tight;
+                    plan.Edge = (float[])tight.Clone();
                     plan.Radius = radius;
-                    stands = OutlineWall(plan, d, false);
+                    if (level) plan.Bridge();
+                    stands = OutlineWall(plan, d, level, townGate[plan.Town] >= 0, out var refused);
+                    if (!stands && refused is RoadCut cut && plan.Gates > 1)
+                    {
+                        DropArrival(plan, cut);
+                        tight = Tight();
+                        k = -1;
+                        continue;
+                    }
+                    if (stands) Fallbacks.Add(Fallbacks.WallsFolded, !level);
                 }
                 if (!stands)
                 {
@@ -652,6 +680,40 @@ namespace Stabby.World
                 if (plan.LaneClass[k / 4] > StreetClass.Main)
                     for (int c = 0; c <= 4; c++)
                         plan.Take(plan.Lanes[k] + 0.25f * c * (plan.Lanes[k + 2] - plan.Lanes[k]), plan.Lanes[k + 1] + 0.25f * c * (plan.Lanes[k + 3] - plan.Lanes[k + 1]), clear - t.WallGapM + OutlineStepM, OutlineStepM);
+            TakeEnds(plan, clear - t.WallGapM + OutlineStepM);
+        }
+
+        static void TakeEnds(TownPlan plan, float clear)
+        {
+            var mains = new List<(float x, float z, float tx, float tz)>();
+            for (int k = 0; k + 3 < plan.Lanes.Length; k += 4)
+                if (plan.LaneClass[k / 4] <= StreetClass.Main) mains.Add((plan.Lanes[k], plan.Lanes[k + 1], plan.Lanes[k + 2], plan.Lanes[k + 3]));
+            var inner = new HashSet<(float x, float z)>();
+            for (int g = 0; g < plan.Gates; g++)
+            {
+                var way = new List<(float x, float z)> { (plan.Arrivals[2 * g], plan.Arrivals[2 * g + 1]) };
+                var seen = new HashSet<(float x, float z)>(way);
+                float Off((float x, float z) p) => (p.x - plan.X) * (p.x - plan.X) + (p.z - plan.Z) * (p.z - plan.Z);
+                var near = way[0];
+                for (int i = 0; i < way.Count; i++)
+                {
+                    var at = way[i];
+                    if (Off(at) < Off(near)) near = at;
+                    foreach (var m in mains)
+                    {
+                        if ((m.x, m.z) == at && seen.Add((m.tx, m.tz))) way.Add((m.tx, m.tz));
+                        if ((m.tx, m.tz) == at && seen.Add((m.x, m.z))) way.Add((m.x, m.z));
+                    }
+                }
+                inner.Add(near);
+            }
+            bool Ends(float x, float z) => !AtGate(plan, x, z) && !inner.Contains((x, z)) && mains.FindAll(m => m.x == x && m.z == z || m.tx == x && m.tz == z).Count == 1;
+            for (int at; (at = mains.FindIndex(m => Ends(m.x, m.z) || Ends(m.tx, m.tz))) >= 0; mains.RemoveAt(at))
+            {
+                var m = mains[at];
+                if (Ends(m.x, m.z)) plan.Take(m.x, m.z, clear, OutlineStepM);
+                if (Ends(m.tx, m.tz)) plan.Take(m.tx, m.tz, clear, OutlineStepM);
+            }
         }
 
         static void Surround(TownPlan plan)
