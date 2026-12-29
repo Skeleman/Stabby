@@ -60,6 +60,7 @@ public class ObjectTests
                 Assert.Equal(ObjectPart.FirePit, l.Lights[0].Shape);
                 if (shape == ObjectPart.FirePit) Assert.All(l.Pieces, p => Assert.True(p.Drape, $"fire pit {v}: a piece of material {p.M} keeps the height of the camp"));
             }
+        for (int v = 0; v < 24; v++) PitHoldsItsFire(v);
         var hlsl = File.ReadAllText(Path.Combine(Root, "..", "unity", "Assets", "Viewer", "Shaders", "ObjectPass.hlsl"));
         var follow = hlsl.Split("ContactBed(p.positionWS.xz)")[0].Split("[branch] if").Last();
         Assert.DoesNotContain("tone.x", follow);
@@ -76,10 +77,13 @@ public class ObjectTests
                         Assert.All(l.Pieces, q => Assert.True(q.M != Structures.Fungus || q.Drape, $"{at}: a mushroom leaves the ground"));
                     foreach (var f in l.Lights.Where(f => f.Shape == ObjectPart.HangingLantern))
                         Assert.DoesNotContain(l.Pieces, q => Math.Abs(q.X - f.X) < 0.3f * q.Sx && Math.Abs(q.Z - f.Z) < 0.3f * q.Sz && q.Y < f.Y && q.Y + q.Sy > f.Y);
+                    if (o.Parts[p].Shape == ObjectPart.TownBuilding && v / Structures.Styles == Structures.Smithy) ForgeBurns(l, at);
+                    if (o.Parts[p].Shape == ObjectPart.TownLandmark && Structures.LandmarkKindOf(v) == Structures.Lighthouse) LampCarries(l, at);
                 }
-        var hermit = Enumerable.Range(0, 12).Select(v => Structures.Layout(ObjectPart.Hermitage, ObjectMeshes.Key("structure", 0, v)).Lights.Count).ToList();
-        Assert.All(hermit, n => Assert.InRange(n, 0, 1));
-        Assert.Contains(1, hermit);
+        var hermit = Enumerable.Range(0, 12).Select(v => Structures.Layout(ObjectPart.Hermitage, ObjectMeshes.Key("structure", 0, v)).Lights).ToList();
+        Assert.All(hermit, n => Assert.InRange(n.Count(q => q.Indoor == 0), 0, 1));
+        Assert.Contains(hermit, n => n.Any(q => q.Indoor == 0));
+        Assert.All(hermit, n => Assert.Equal(ObjectPart.HangingLantern, Assert.Single(n, q => q.Indoor != 0).Shape));
         var shapes = PartShapes.Of(Objects);
         int camp = Objects.Objects.FindIndex(o => o.Parts.Count > 0 && o.Parts[0].Shape == ObjectPart.Campsite);
         var inst = new ObjectInstance { Def = camp, X = 100, Y = 20, Z = 50, Qw = 1, Size = 1 };
@@ -218,6 +222,53 @@ public class ObjectTests
         }
         Assert.True(faults.Count == 0, $"{faults.Count} faults " + string.Join(" | ", faults.GroupBy(f => f.Split('/')[0]).Select(g => g.First())));
         Assert.True(off < 0.0625f * cuts, $"rock contact discs lie {MathF.Sqrt(off / cuts):0.00} radii off the outline");
+    }
+
+    static void PitHoldsItsFire(int v)
+    {
+        const float SlopeRiseM = 0.21f;
+        var l = Structures.Layout(ObjectPart.FirePit, ObjectMeshes.Key("fire-pit", 0, v));
+        var stones = l.Pieces.Where(p => p.M == Structures.Stone).ToList();
+        float u = l.Pieces.Max(p => p.Unit), high = stones.Max(p => p.Y + p.Sy), solid = Assert.Single(l.Columns).Top;
+        Assert.True(u > 0 && solid >= high + SlopeRiseM * u, $"fire pit {v}: solid to {solid / u:F2} m, stones to {high / u:F2} m on ground that rises {SlopeRiseM} m");
+        Assert.Equal(1, l.Lights[0].Drape);
+        foreach (var log in l.Pieces.Where(p => p.M == Structures.Ember && p.Sx > 2f * p.Sz))
+            for (int e = -1; e <= 1; e += 2)
+            {
+                float x = log.X + 0.5f * e * log.Sx * log.C, z = log.Z + 0.5f * e * log.Sx * log.S;
+                Assert.DoesNotContain(stones, q =>
+                {
+                    float dx = x - q.X, dz = z - q.Z;
+                    return Math.Abs(dx * q.C + dz * q.S) < 0.5f * q.Sx && dz * q.C - dx * q.S is var into && into * into < 0.25f * q.Sz * q.Sz;
+                });
+            }
+    }
+
+    static void ForgeBurns(StructureLayout l, string at)
+    {
+        var fire = Assert.Single(l.Lights, q => q.Shape == ObjectPart.FirePit);
+        Assert.True(fire.Indoor == 0 && fire.Drape == 0, $"{at}: the forge fire leaves its hearth");
+        var coals = l.Pieces.Where(p => p.M == Structures.Ember).ToList();
+        var bed = coals.MaxBy(p => p.Sx * p.Sz);
+        float u = bed.Unit, top = bed.Y + bed.Sy;
+        Assert.True(Math.Abs(fire.X - bed.X) < 0.1f * u && Math.Abs(fire.Z - bed.Z) < 0.1f * u && fire.Y > coals.Max(p => p.Y + p.Sy), $"{at}: the forge light is off its coals");
+        var rim = l.Pieces.Where(p => p.M == Structures.Stone && Math.Abs(p.Y - bed.Y) < 0.01f * u && p.Y + p.Sy > top && p.Sy < 0.2f * u).ToList();
+        Assert.Equal(4, rim.Count);
+        foreach (var a in rim.Where(p => p.Sx > p.Sz))
+            foreach (var b in rim.Where(p => p.Sx < p.Sz))
+                Assert.True(0.5f * (a.Sx + b.Sx) - Math.Abs(a.X - b.X) > 0.04f * u, $"{at}: the forge rim opens at a corner");
+    }
+
+    static void LampCarries(StructureLayout l, string at)
+    {
+        const float FarM = 300f;
+        var lamp = Assert.Single(l.Lights, q => q.Shape == ObjectPart.BeaconFire);
+        Assert.Equal(0, lamp.Indoor);
+        Assert.True(lamp.Y > l.Deck[4], $"{at}: the lamp sits under its deck");
+        Assert.Contains(l.Pieces, p => p.M == Structures.Ember && Math.Abs(p.X - lamp.X) < 0.1f * p.Unit && Math.Abs(p.Z - lamp.Z) < 0.1f * p.Unit && lamp.Y - p.Y < 0.6f * p.Unit);
+        var light = Objects.EmitterFor(ObjectPart.BeaconFire).Light;
+        Assert.True(light.Importance > Objects.EmitterFor(ObjectPart.HangingLantern).Light.Importance);
+        Assert.True(Detail.ScreenSize(light.RangeM, FarM, Detail.ReferencePixelsPerMetre) > Objects.LightNamed(light.Category).UnshadowedPixels / 3f, $"{at}: the lamp fades before {FarM} m");
     }
 
     static void Matches(JsonElement schema, JsonElement data)
