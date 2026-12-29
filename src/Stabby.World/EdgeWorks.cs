@@ -555,7 +555,14 @@ namespace Stabby.World
 
             void Split(float a, float b, ref Rng r, in FeatureEdit pad)
             {
-                float span = b - a, low = float.MaxValue;
+                float end = s.Hi - RunOutWallM, mark = a + EdgeSetM < -end && b - EdgeSetM > -end ? -end : end;
+                if (a + EdgeSetM < mark && b - EdgeSetM > mark && RunOutFall(pad, s, mark == end ? s.Hi : s.Lo) > 0f)
+                {
+                    Split(a, mark, ref r, pad);
+                    Split(mark, b, ref r, pad);
+                    return;
+                }
+                float span = b - a, low = float.MaxValue, fall = RunOutFall(pad, s, 0.5f * (a + b));
                 int i0 = Math.Max(0, (int)Math.Floor((a - lo) / half)), i1 = Math.Min(2 * steps, (int)Math.Ceiling((b - lo) / half));
                 for (int i = i0; i <= i1; i++) low = Math.Min(low, ground[i]);
                 float ya = s.Line(pad, a), yb = s.Line(pad, b), deep = Math.Max(ya, yb) - low + PadWallBuryM;
@@ -566,7 +573,8 @@ namespace Stabby.World
                     Split(mid, b, ref r, pad);
                     return;
                 }
-                if (!Holds(s, foot, a, b, Math.Max(ya, yb))) return;
+                (ya, yb, deep) = (ya - fall, yb - fall, deep - fall);
+                if (fall > 0f && deep <= PadWallBuryM || !Holds(s, foot, a, b, Math.Max(ya, yb))) return;
                 float over = Math.Max(0f, 0.5f * (EdgeStubM * PadWallWide - span));
                 if (BedGap(pad, s, a - over, b + over, EdgeBackM) > EdgeRule.TinyM)
                 {

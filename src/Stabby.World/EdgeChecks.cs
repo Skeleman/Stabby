@@ -83,7 +83,7 @@ namespace Stabby.World
                         float y = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, top + 1f, top - e.H - 1f);
                         if (top - y <= EdgeRule.WorkM + EdgeSlackM) continue;
                         float fx = s.X(foot, t), fz = s.Z(foot, t);
-                        if (near.TryGetValue(((int)Math.Floor(fx), (int)Math.Floor(fz)), out var held) && Held(held, fx, fz, top, y)) continue;
+                        if (near.TryGetValue(((int)Math.Floor(fx), (int)Math.Floor(fz)), out var held) && Held(held, fx, fz, top - field.RunOutFall(e, s, t), y)) continue;
                         if (flights != null && flights.Exists(f => f.Side == side && Math.Abs(f.T - t) <= 0.5f * ObjectField.DoorFlightM + 0.25f)) continue;
                         if (Open(field, e, q, s, foot, t, top)) continue;
                         yield return $"fill edge at {x:F1},{z:F1} drops {top - y:F2} m without a retaining wall";

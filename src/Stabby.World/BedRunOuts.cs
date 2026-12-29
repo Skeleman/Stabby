@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float RunOutShare = 0.4f, RunOutStepM = 0.6f, RunOutLeadM = 1.5f, RunOutClearM = 2f, RunOutBank = 8f, RunOutProbeM = 0.25f, RunOutEdgeM = 0.01f, RunOutTilt = 0.98f * BedClimbMost;
+        const float RunOutShare = 0.4f, RunOutStepM = 0.6f, RunOutLeadM = 1.5f, RunOutClearM = 2f, RunOutBank = 8f, RunOutProbeM = 0.25f, RunOutEdgeM = 0.01f, RunOutWallM = 1f, RunOutTilt = 0.98f * BedClimbMost;
 
         public static bool AcrossRoad(in FeatureEdit e, in RoadSegment s)
         {
@@ -30,6 +30,16 @@ namespace Stabby.World
             foreach (int q in BenchesNear(x, z, 0f))
                 if (AcrossRoad(benches[q], segs[(int)benches[q].P - 1]) && benches[q].PadGap(x, z, out _) <= RunOutClearM) return true;
             return false;
+        }
+
+        public float RunOutFall(in FeatureEdit e, in PadSide s, float t)
+        {
+            if (!e.PadRoad || s.Side > 1 || 0.5f * s.Len - Math.Abs(t) > RunOutWallM || benches.Length == 0) return 0f;
+            (float x, float z) = t < 0f ? (e.Ax, e.Az) : (e.Bx, e.Bz);
+            var road = builder.Roads()[(int)e.P - 1];
+            foreach (int q in BenchesNear(x, z, 0f))
+                if (benches[q].P == e.P && AcrossRoad(benches[q], road) && benches[q].PadGap(x, z, out _) <= RunOutEdgeM) return EdgeRule.WorkM;
+            return 0f;
         }
 
         static bool RunsOut(BenchPiece p, bool far, List<BenchNode> nodes, List<BenchPiece> pieces)
