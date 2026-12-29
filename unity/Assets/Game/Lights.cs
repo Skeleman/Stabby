@@ -17,6 +17,7 @@ namespace Stabby.Game
         public LightBudget.Slot Slot;
         public half3 FlameOff, RoomOff, RoomHalf;
         public half FlameWide, RoomCos, RoomSin;
+        public half4 DoorA, DoorB;
 
         public bool HasFlame => FlameWide > 0f;
         public bool HasRoom => RoomHalf.x > 0f;
