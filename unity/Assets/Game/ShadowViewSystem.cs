@@ -31,6 +31,7 @@ namespace Stabby.Game
         {
             Map = default;
             ShadowPin.Enable();
+            LightRooms.Enable();
             FarRange = 0;
             ReachRange = 0;
             spanTask = Workers.Run("shadow spans", () =>
@@ -84,7 +85,11 @@ namespace Stabby.Game
             Shader.SetGlobalVector(TexelId, new Vector4(Map.Texel0, Map.Texel1, Map.Texel2, Map.Texel3) * (Map.Texels / view.Quality));
         }
 
-        protected override void OnDestroy() => ShadowPin.Disable();
+        protected override void OnDestroy()
+        {
+            ShadowPin.Disable();
+            LightRooms.Disable();
+        }
 
         static Detail.ShadowMap Build(UniversalRenderPipelineAsset asset, Camera cam, float ppm, float texels)
         {

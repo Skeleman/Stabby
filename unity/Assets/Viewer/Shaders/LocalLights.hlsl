@@ -1,9 +1,18 @@
 #ifndef STABBY_LOCAL_LIGHTS
 #define STABBY_LOCAL_LIGHTS
 
+#include "RoomBox.hlsl"
+
 #define LOCAL_SHADOW_TEXELS 2
 #define LOCAL_LIT_KNEE 0.35
 #define LOCAL_LIT_ROLL 0.2
+#define LOCAL_ROOM_EDGE_M 0.07
+#define LOCAL_ROOM_FADE_M 0.05
+
+CBUFFER_START(StabbyLightRooms)
+float4 _StabbyLightRoomMid[MAX_VISIBLE_LIGHTS];
+float4 _StabbyLightRoomHalf[MAX_VISIBLE_LIGHTS];
+CBUFFER_END
 
 Light LocalLight(uint i, float3 wp, float3 n)
 {
@@ -13,6 +22,7 @@ Light LocalLight(uint i, float3 wp, float3 n)
     int light = GetPerObjectLightIndex(i);
 #endif
     Light a = GetAdditionalPerObjectLight(light, wp);
+    float outside = 0;
 #ifdef ADDITIONAL_LIGHT_CALCULATE_SHADOWS
     half4 shadow = GetAdditionalLightShadowParams(light);
     int slice = shadow.w;
@@ -26,8 +36,11 @@ Light LocalLight(uint i, float3 wp, float3 n)
 #endif
         float texel = dot(m[3], float4(wp, 1)) / (length(cross(m[0].xyz, m[3].xyz)) * _AdditionalShadowmapSize.z), slope = dot(n, a.direction);
         a.shadowAttenuation = AdditionalLightShadow(light, wp + n * (LOCAL_SHADOW_TEXELS * texel * sqrt(saturate(1 - slope * slope))), a.direction, half4(1, 1, 1, 1), half4(0, 0, 0, 0));
+        outside = shadow.x * (1 - GetAdditionalLightShadowFade(wp));
     }
 #endif
+    float4 room = _StabbyLightRoomHalf[light];
+    [branch] if (room.x > 0) a.distanceAttenuation *= max(outside, saturate((RoomDepth(wp, _StabbyLightRoomMid[light], room) + LOCAL_ROOM_EDGE_M) / LOCAL_ROOM_FADE_M));
     return a;
 }
 
