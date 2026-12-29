@@ -83,6 +83,7 @@ namespace Stabby.World
             var cf = r.Child((dx > 0 ? -1 : 1) * (hx - 0.6f), Fy, hz - 0.5f, c, s, 0, 0);
             Crate(l, rng.NextU64(), cf);
             Slot(l, cf, SlotCrate);
+            BedsideLantern(l, key, cf, l.Columns[l.Columns.Count - 1]);
             l.Inside.Add((fixtures, l.Pieces.Count, InsideFurnish));
 
             for (int wl = 0; wl < 4; wl++)

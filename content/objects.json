@@ -803,6 +803,12 @@
       "id": "yard-wall", "key": 129, "name": "Yard wall", "kind": "structure", "material": "fieldstone-grey", "variants": 5,
       "parts": [ { "id": "wall", "shape": "town-wall", "scale": [1, 0.65, 1] } ],
       "placement": { "perHectare": 0, "slopeMax": 0.8, "sizeMinM": 1.9, "sizeMaxM": 3.8, "sink": 0.005 }
+    },
+    {
+      "id": "beacon-fire", "key": 130, "name": "Beacon fire", "kind": "structure", "material": "fieldstone-grey", "variants": 3,
+      "light": { "category": "fire", "material": "ember-core", "intensity": 14, "radiusM": 14, "importance": 3, "flicker": 0.12, "flickerHz": 1.6 },
+      "parts": [ { "id": "fire", "shape": "beacon-fire" } ],
+      "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 1 }
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "curtainFadePixels": 6, "curtainFullPixels": 24, "lipPixels": 1.5, "swellFadePixels": 0.75, "swellFullPixels": 2.5, "shadowTexels": 1, "farShadePixels": 4, "riverPixels": 1 },

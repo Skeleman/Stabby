@@ -156,7 +156,22 @@ namespace Stabby.Game.Editor
             var chunks = (System.Array)typeof(ObjectField).GetField("chunks", own).GetValue(field);
             chunks.SetValue(System.Activator.CreateInstance(chunks.GetType().GetElementType(), chunk, worn, typeof(ObjectField).GetField("keyOf", own).GetValue(field)), chunk);
             Dressed.Add((chunk, row));
+            Reload(chunk, d);
             return true;
+        }
+
+        static void Reload(int chunk, int def)
+        {
+            const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var view = ViewWorld().GetExistingSystemManaged<ObjectViewSystem>();
+            T Held<T>(string name) => (T)typeof(ObjectViewSystem).GetField(name, own).GetValue(view);
+            Held<Unity.Jobs.JobHandle>("chunkScan").Complete();
+            Held<Unity.Jobs.JobHandle>("scan").Complete();
+            Held<Unity.Collections.NativeList<int>>("unloads").Add(chunk);
+            var classes = Held<ObjectClasses>("classes");
+            var doomed = Held<Unity.Collections.NativeList<long>>("doomedKeys");
+            foreach (long key in Held<Unity.Collections.NativeParallelHashSet<long>>("spawned"))
+                if (classes.Def[(int)(key >> 40)] == def) doomed.Add(key);
         }
 
         static readonly System.Collections.Generic.HashSet<(int, int)> Dressed = new System.Collections.Generic.HashSet<(int, int)>();
