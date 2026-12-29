@@ -289,7 +289,7 @@ namespace Stabby.World
             for (int side = -1; side <= 1; side += 2)
             {
                 GateAt(o, side * (far - 0.5f * Structures.GatePierM), 0f, out float x, out float z);
-                if (!OffTerraces(plan, x, z, hz * u) || FeetGap(x, z) < 0.5f * plan.LaneWidthM + t.SetbackM) return GateHouse;
+                if (!OffTerraces(plan, x, z, hz * u) || FeetWithin(x, z, 0.5f * plan.LaneWidthM + t.SetbackM)) return GateHouse;
             }
             return GateStands;
         }

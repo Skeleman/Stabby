@@ -76,17 +76,23 @@ namespace Stabby.World
 
         FeatureEdit[] FootBlockers => footBlockers ??= Array.FindAll(edits, f => f.Footprinted && !f.Link);
 
-        float FeetGap(float x, float z)
+        EditGrid footBins;
+
+        EditGrid FootBins => footBins ??= new EditGrid(FootBlockers, worldM);
+
+        bool FeetWithin(float x, float z, float r)
         {
-            float best = float.MaxValue;
-            foreach (var f in FootBlockers) best = Math.Min(best, f.FootGap(x, z));
-            return best;
+            var bins = FootBins;
+            foreach (int id in bins.Ids(x - r, z - r, x + r, z + r))
+                if (bins.Edits[id].FootGap(x, z) < r) return true;
+            return false;
         }
 
         bool OnFeet(float x, float z, float r)
         {
-            foreach (var f in FootBlockers)
-                if (!f.Oasis && Touches(f, x, z, r)) return true;
+            var bins = FootBins;
+            foreach (int id in bins.Ids(x - r, z - r, x + r, z + r))
+                if (!bins.Edits[id].Oasis && Touches(bins.Edits[id], x, z, r)) return true;
             return false;
         }
 

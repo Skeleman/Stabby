@@ -566,7 +566,7 @@ namespace Stabby.World
             for (int k = 0; k <= 4; k++)
             {
                 float sx = ax + (bx - ax) * 0.25f * k, sz = az + (bz - az) * 0.25f * k;
-                if (plan.LaneGap(sx, sz, out _, out _) < lane || plan.GateGap(sx, sz) < road || !OffTerraces(plan, sx, sz, thick) || (IsRingWall(d) ? OnFeet(sx, sz, thick) : FeetGap(sx, sz) < clear)) return false;
+                if (plan.LaneGap(sx, sz, out _, out _) < lane || plan.GateGap(sx, sz) < road || !OffTerraces(plan, sx, sz, thick) || (IsRingWall(d) ? OnFeet(sx, sz, thick) : FeetWithin(sx, sz, clear))) return false;
             }
             Facing(-dz, dx, out float qa, out float qb);
             if (!Accept(d, x, z, size, qa, qb, out var o, town: true)) return false;
@@ -896,7 +896,7 @@ namespace Stabby.World
                 for (int s = 0; s < most; s++)
                 {
                     float x = ax + dx * s / most, z = az + dz * s / most;
-                    if (InSpan(spans, x - plan.X, z - plan.Z) || WallAsk(plan, d, x, z, dx / len, dz / len) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
+                    if (InSpan(spans, x - plan.X, z - plan.Z) || walls.Exists(m => WallCovers(m, x, z)) || WallAsk(plan, d, x, z, dx / len, dz / len) != WallStands) { open = 0f; continue; }
                     open += len / most;
                     if (open <= 2f * Walk.Radius) continue;
                     side = k & (TownPlan.Rays - 1);
