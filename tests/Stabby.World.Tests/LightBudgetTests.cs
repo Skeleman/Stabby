@@ -101,6 +101,10 @@ public class LightBudgetTests
                 }
             }
         }
+        int leaving = slots.Count(x => x.Tier > Detail.LightUnshadowed && x.Real > 0f), waiting = slots.Count(x => x.Target <= Detail.LightUnshadowed && x.Tier > Detail.LightUnshadowed && x.Real <= 0f);
+        foreach (int i in Enumerable.Range(0, n).Where(i => slots[i].Target == Detail.LightGlow && slots[i].Tier == Detail.LightUnshadowed)
+            .OrderBy(i => slots[i].Pixels * slots[i].Importance * (slots[i].Previous <= Detail.LightGlow ? LightBudget.Stickiness : 1f)).ThenByDescending(i => i).Take(Math.Max(waiting - leaving, 0)).ToArray())
+            slots[i].Tier = Detail.LightEmissive;
         foreach (var s in slots)
         {
             if (s.Tier == Detail.LightShadowed) c.Shadowed++;
@@ -346,6 +350,28 @@ public class LightBudgetTests
         Assert.All(near.Items, x => Assert.True(x.Settled));
         Assert.Equal(1f, near.Items[19].RealWeight);
         Assert.Equal(1f, near.Items[19].ShadowWeight);
+        foreach (int fires in new[] { 1, 3 })
+        {
+            var town = Make(62 + fires);
+            for (int i = 0; i < fires; i++) (town.Items[i].Wanted, town.Items[i].Pixels) = (Detail.LightGlow, 5000f - i);
+            Run(ref town, caps, 120);
+            Assert.Equal((14, 48), (town.Items.Count(x => x.Real >= 1f), town.Items.Count(x => x.Glow >= 1f)));
+            for (int i = 0; i < fires; i++) town.Items[i].Wanted = Detail.LightShadowed;
+            for (int f = 0; f < 180; f++)
+            {
+                var old = (LightBudget.Slot[])town.Items.Clone();
+                Run(ref town, caps, 1);
+                for (int i = 0; i < town.Items.Length; i++)
+                {
+                    var (x, y) = (old[i], town.Items[i]);
+                    Assert.True(Math.Abs(x.RealWeight - y.RealWeight) <= 0.05f && Math.Abs(x.GlowWeight - y.GlowWeight) <= 0.05f, $"light {i} jumped at frame {f}");
+                    if (i < fires) Assert.True(y.RealWeight >= x.RealWeight && y.RealWeight + y.GlowWeight >= 0.95f, $"fire {i} dimmed at frame {f}");
+                    else if (i < 14) Assert.Equal(1f, y.Real);
+                }
+            }
+            Assert.All(town.Items, x => Assert.True(x.Settled));
+            for (int i = 0; i < town.Items.Length; i++) Assert.Equal(i < 2 ? Detail.LightShadowed : i < 14 ? Detail.LightUnshadowed : i < 62 ? Detail.LightGlow : Detail.LightEmissive, town.Items[i].Tier);
+        }
         var walk = Make(61);
         for (int i = 1; i < 61; i++) (walk.Items[i].Wanted, walk.Items[i].Pixels) = (Detail.LightGlow, 200f - i);
         float was = 0f, step = 1.5f / 60f / Detail.CrossfadeSeconds + 1e-4f;
