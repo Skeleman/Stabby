@@ -85,6 +85,9 @@ static class RoadTiltTable
             say($"bed of {Kinds[KindOf(segs[(int)e.P - 1])]} {e.P - 1} climbs {rise:F2} m at {100 * grade:F0} % at {e.Ax:F0},{e.Az:F0}");
         var squares = tilts.Where(t => KindOf(segs[t.Seg]) == 3).ToArray();
         if (squares.Length > 0) say($"squares: {squares.Length}, twist over 3 % on {squares.Count(t => t.Twist > 0.03f)}, worst {100 * squares.Max(t => t.Twist):F1} %");
+        var forks = tilts.Where(t => t.Step > ObjectField.StepRiseMax).OrderByDescending(t => t.Step).ToArray();
+        say($"seed {w.Config.Seed} two beds apart in one tread: {forks.Length} spots over {ObjectField.StepRiseMax:F2} m on {forks.Select(t => t.Seg).Distinct().Count()} stretches, {forks.Count(t => t.Step > WorldChecks.BedStepMost)} over {WorldChecks.BedStepMost:F0} m, worst {(forks.Length > 0 ? forks[0].Step : 0f):F2} m");
+        foreach (var g in forks.GroupBy(t => t.Seg).Take(worst)) say($"  {g.First().X:F0},{g.First().Z:F0} seg {g.Key} {Kinds[KindOf(segs[g.Key])]}: {g.First().Step:F2} m, {g.Count()} spots");
         var errors = new List<string>();
         WorldChecks.CheckRoadsButBenchShare(w, grid, field, errors, out int hill, out int level);
         say($"seed {w.Config.Seed} on a slope: {level} of {hill} spots lie level across, {100.0 * level / Math.Max(1, hill):F1} %, the check wants {100 * WorldChecks.BenchShare:F0} %{string.Concat(errors.Select(x => "; " + x))}");
