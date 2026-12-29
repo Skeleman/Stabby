@@ -66,7 +66,7 @@ Shader "Stabby/Flame"
                 float y = max(i.uv.y, 0), x = i.uv.x;
                 float curl = WindNoise(float2(x * 1.3 + s, y * 1.9 - t * 0.9)) - 0.5;
                 float fine = WindNoise(float2(x * 3.4 - s, y * 3.6 - t * 1.9)) - 0.5;
-                x += (0.95 * curl + 0.4 * fine) * smoothstep(0.02, 0.9, y);
+                x += (0.8 * curl + 0.4 * fine) * smoothstep(0.02, 0.9, y);
                 float tongue = WindNoise(float2(x * 2.1 + s * 1.7, t * 0.42 + s));
                 float dome = saturate(1 - x * x);
                 float top = dome * (0.42 + 0.9 * tongue);
@@ -74,12 +74,12 @@ Shader "Stabby/Flame"
                 float torn = WindNoise(float2(x * 4.6 + s * 2.3, y * 3.2 - t * 1.5));
                 heat -= torn * (0.25 + 0.5 * y);
                 heat = dome > 0 ? heat : 0;
-                float cover = smoothstep(0, 0.22, heat) * smoothstep(-0.06, 0.14, i.uv.y - 0.12 * i.uv.x * i.uv.x);
+                float cover = smoothstep(0, 0.32, heat) * smoothstep(-0.06, 0.14, i.uv.y - 0.12 * i.uv.x * i.uv.x);
                 float behind = LinearEyeDepth(LoadSceneDepth(uint2(i.positionCS.xy)), _ZBufferParams) - i.fogEye.y;
                 cover *= saturate(behind / SoftM + 0.35) * saturate(i.fogEye.y * 2 - 0.4);
-                float3 mid = i.color.rgb * float3(1, 0.8, 0.6), tip = mid * mid * float3(0.62, 0.4, 0.3), hot = lerp(i.color.rgb, float3(1, 0.86, 0.55), 0.55);
+                float3 mid = i.color.rgb * float3(1, 0.88, 0.7), tip = mid * mid * float3(0.7, 0.52, 0.35), hot = lerp(i.color.rgb, float3(1, 0.86, 0.55), 0.55);
                 float warm = heat - 0.35 * y;
-                float3 c = lerp(tip, mid, smoothstep(0, 0.6, warm));
+                float3 c = lerp(tip, mid, smoothstep(0, 0.5, warm));
                 c = lerp(c, hot * 2, smoothstep(0.42, 0.95, warm));
                 float fog = MixFogColor(float3(1, 1, 1), 0, i.fogEye.x).x * saturate(i.color.a);
                 return half4(c * (cover * fog * max(i.color.a, 1) * 1.5), cover * fog * 0.92);
