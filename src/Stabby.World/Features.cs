@@ -924,18 +924,20 @@ namespace Stabby.World
 
         public int PadStyle => Shape == Pad ? ((int)F >> 8) & 255 : 0;
 
-        public const int PadTilled = 1 << 16, PadBank = 1 << 17;
+        public const int PadTilled = 1 << 16, PadBank = 1 << 17, PadFooting = 1 << 18;
 
         public bool Tilled => Shape == Pad && ((int)F & PadTilled) != 0;
 
         public bool Bank => Shape == Pad && ((int)F & PadBank) != 0;
+
+        public bool Footing => Shape == Pad && ((int)F & PadFooting) != 0;
 
         public bool PadRoad => Shape == Pad && P > 0f;
 
         public const int PadTread = 255;
 
         public bool Tread => Shape == Pad && PadStyle == PadTread;
-        public bool HousePlot => Shape == Pad && !Tread && !PadRoad && !Tilled && !Bank;
+        public bool HousePlot => Shape == Pad && !Tread && !PadRoad && !Tilled && !Bank && !Footing;
 
         bool Plot(float x, float y, float z, out float dist) => Plot(x, y, z, out dist, out _);
 

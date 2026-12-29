@@ -965,6 +965,21 @@ namespace Stabby.World
             return Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s, default, default).At(x / s - ci, y / s - j, z / s - ck);
         }
 
+        public static bool SharpLight<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, out float nx, out float ny, out float nz)
+            where TCols : struct, IColumnField where TEdits : struct, IEditList
+        {
+            nx = 0; ny = 0; nz = 0;
+            var field = new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s };
+            if (s <= SettleStepM || !field.Sharp(ci, j, ck)) return false;
+            Span<NearEdit> near = stackalloc NearEdit[Features.NearMost];
+            Span<EditAt> column = stackalloc EditAt[Features.NearMost];
+            var f = Corners(field, ci, j, ck, s, near, column);
+            float fx = 0, fy = 0, fz = 0;
+            Sharpen(ref f, field.Density(ci, j, ck), field.Density(ci + 1, j, ck), field.Density(ci, j + 1, ck), field.Density(ci + 1, j + 1, ck),
+                field.Density(ci, j, ck + 1), field.Density(ci + 1, j, ck + 1), field.Density(ci, j + 1, ck + 1), field.Density(ci + 1, j + 1, ck + 1), ref fx, ref fy, ref fz, out nx, out ny, out nz);
+            return nx * nx + ny * ny + nz * nz > 0;
+        }
+
         static float Clamp01(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
 
         static void Hermite<TField>(ref CellField<TField> f, ref Qef q, float da, float db, int ax, int ay, int az, int axis) where TField : struct, ISolidField
