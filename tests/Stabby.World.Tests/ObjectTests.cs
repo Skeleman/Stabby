@@ -322,9 +322,9 @@ public class ObjectTests
     [Fact]
     public void ObjectContentLoadsWithKindPolicyAndPartOverrides()
     {
-        Assert.Equal(5, Objects.Kinds.Count);
+        Assert.Equal(6, Objects.Kinds.Count);
         var cluster = Objects.Objects.First(o => o.Id == "boulder-cluster");
-        Assert.Equal("static", cluster.Kind);
+        Assert.Equal("stone", cluster.Kind);
         Assert.True(Objects.PartSolid(cluster, cluster.Parts[0]) && Objects.PartShadows(cluster, cluster.Parts[0]));
         Assert.False(Objects.PartSolid(cluster, cluster.Parts[2]) || Objects.PartShadows(cluster, cluster.Parts[2]));
         Assert.Equal(0.75f, cluster.Parts[1].OffsetX);

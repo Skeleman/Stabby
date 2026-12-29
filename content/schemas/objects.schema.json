@@ -141,7 +141,7 @@
         "required": ["id", "lods", "lodPixels", "fadePixels", "shadows", "shadowPixels", "shadowCascadePixels", "light", "wind", "animated", "solid"],
         "additionalProperties": false,
         "properties": {
-          "id": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
+          "id": { "enum": ["static", "interactive", "animated", "structure", "undergrowth", "stone"] },
           "lods": { "type": "integer", "minimum": 1, "maximum": 4 },
           "lodPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 3 },
           "thinPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 3 },
@@ -378,7 +378,7 @@
           "id": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "key": { "type": "integer", "minimum": 1, "maximum": 16383 },
           "name": { "type": "string" },
-          "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth"] },
+          "kind": { "enum": ["static", "interactive", "animated", "structure", "undergrowth", "stone"] },
           "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "style": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
           "surface": { "enum": ["host", "own"] },

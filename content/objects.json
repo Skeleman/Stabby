@@ -9,6 +9,7 @@
   ],
   "kinds": [
     { "id": "static", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 4.32, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
+    { "id": "stone", "lods": 3, "lodPixels": [150, 43], "fadePixels": 4.32, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "interactive", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 6.48, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "animated", "lods": 3, "lodPixels": [225, 90], "thinPixels": [360, 150], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 28.8, "animated": true, "solid": false },
     { "id": "undergrowth", "lods": 3, "lodPixels": [140, 48], "fadePixels": 16.2, "shadows": true, "shadowPixels": 86.4, "shadowCascadePixels": 172.8, "light": "point", "wind": true, "swayPixels": 21.6, "flutterPixels": 54, "impostorPixels": 19.4, "animated": true, "solid": false, "fine": true },
@@ -108,42 +109,42 @@
   "retiredKeys": [],
   "objects": [
     {
-      "id": "small-rock", "key": 1, "name": "Small rock", "kind": "static", "surface": "host", "variants": 6,
+      "id": "small-rock", "key": 1, "name": "Small rock", "kind": "stone", "surface": "host", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.8, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 18, "slopeMax": 1.2, "sizeMinM": 0.25, "sizeMaxM": 0.7, "sink": 0.2, "alignToSlope": 0.8,
         "biomeDensity": [ { "biome": "desert", "scale": 0.15 }, { "biome": "cold-desert", "scale": 0.3 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.05 }, { "biome": "desert/reg", "scale": 0.8 }, { "biome": "desert/hamada", "scale": 1 } ] }
     },
     {
-      "id": "scree", "key": 2, "name": "Scree", "kind": "static", "surface": "host", "variants": 6,
+      "id": "scree", "key": 2, "name": "Scree", "kind": "stone", "surface": "host", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.6, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 240, "slopeMax": 0.8, "hardnessMin": 0.3, "sizeMinM": 0.3, "sizeMaxM": 1.2, "clusterCount": 14, "clusterRadiusM": 6, "sink": 0.25, "alignToSlope": 0.9, "footRiseM": 6, "footReachM": 12, "fanM": 14,
         "biomeDensity": [ { "biome": "desert", "scale": 0.4 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/reg", "scale": 0.15 }, { "biome": "desert/hamada", "scale": 1 }, { "biome": "alpine/heath", "scale": 0.15 }, { "biome": "alpine/scree", "scale": 1.8 } ] }
     },
     {
-      "id": "talus", "key": 3, "name": "Talus", "kind": "static", "surface": "host", "variants": 8,
+      "id": "talus", "key": 3, "name": "Talus", "kind": "stone", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.7, 1] } ],
       "placement": { "perHectare": 360, "slopeMax": 1.1, "sizeMinM": 0.3, "sizeMaxM": 1.4, "clusterCount": 24, "clusterRadiusM": 10, "sink": 0.25, "alignToSlope": 0.7, "footRiseM": 5, "footReachM": 10, "perCenote": 10,
         "biomeDensity": [ { "biome": "desert", "scale": 0.4 }, { "biome": "wetland", "scale": 0.15 }, { "biome": "mangrove", "scale": 0.15 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/hamada", "scale": 1 }, { "biome": "alpine/heath", "scale": 0.15 }, { "biome": "alpine/scree", "scale": 1.8 } ] }
     },
     {
-      "id": "cliff-scree", "key": 4, "name": "Cliff scree", "kind": "static", "surface": "host", "variants": 8,
+      "id": "cliff-scree", "key": 4, "name": "Cliff scree", "kind": "stone", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.55, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 220, "slopeMax": 0.9, "sizeMinM": 0.15, "sizeMaxM": 0.5, "clusterCount": 16, "clusterRadiusM": 5, "sink": 0.3, "alignToSlope": 0.9, "footRiseM": 8, "footReachM": 14, "fanM": 10,
         "biomeDensity": [ { "biome": "desert", "scale": 0.5 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.2 }, { "biome": "desert/hamada", "scale": 1 } ] }
     },
     {
-      "id": "field-stone", "key": 5, "name": "Field stone", "kind": "static", "surface": "host", "variants": 6,
+      "id": "field-stone", "key": 5, "name": "Field stone", "kind": "stone", "surface": "host", "variants": 6,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.55, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "biomeDensity": [ { "biome": "temperate-forest/meadow", "scale": 0.4 }, { "biome": "alpine/heath", "scale": 0.5 }, { "biome": "alpine/scree", "scale": 2 } ], "biomes": ["steppe", "savanna", "shrubland", "tundra", "temperate-forest", "boreal", "alpine"], "perHectare": 48, "slopeMax": 0.9, "sizeMinM": 0.12, "sizeMaxM": 0.4, "clusterCount": 4, "clusterRadiusM": 3, "sink": 0.25, "alignToSlope": 0.9 }
     },
     {
-      "id": "boulder", "key": 6, "name": "Boulder", "kind": "static", "surface": "host", "variants": 8,
+      "id": "boulder", "key": 6, "name": "Boulder", "kind": "stone", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock" } ],
       "placement": { "perHectare": 1.2, "slopeMax": 1.4, "hardnessMin": 0.2, "sizeMinM": 1.4, "sizeMaxM": 3.6, "sink": 0.15, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "desert", "scale": 0.5 }, { "biome": "wetland", "scale": 0.15 }, { "biome": "mangrove", "scale": 0.15 }, { "biome": "desert/dunes", "scale": 0.15 }, { "biome": "desert/hamada", "scale": 1.5 }, { "biome": "alpine/scree", "scale": 2 } ] }
     },
     {
-      "id": "large-boulder", "key": 7, "name": "Large boulder", "kind": "static", "surface": "host", "variants": 8,
+      "id": "large-boulder", "key": 7, "name": "Large boulder", "kind": "stone", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock" } ],
       "placement": { "perHectare": 0.12, "slopeMax": 0.7, "hardnessMin": 0.2, "sizeMinM": 3, "sizeMaxM": 8, "editMinSizeM": 3.6, "sink": 0.1, "alignToSlope": 0.3,
         "biomeDensity": [ { "biome": "desert", "scale": 0.6 }, { "biome": "wetland", "scale": 0.1 }, { "biome": "mangrove", "scale": 0.1 }, { "biome": "desert/dunes", "scale": 0.2 }, { "biome": "desert/hamada", "scale": 1.2 } ] }
@@ -154,7 +155,7 @@
       "placement": { "biomes": ["tundra", "boreal", "alpine"], "perHectare": 0.004, "slopeMax": 0.35, "hardnessMin": 0.2, "sizeMinM": 8, "sizeMaxM": 14, "editMinSizeM": 8, "sink": 0.12, "alignToSlope": 0.1 }
     },
     {
-      "id": "boulder-cluster", "key": 9, "name": "Boulder cluster", "kind": "static", "surface": "host", "variants": 4,
+      "id": "boulder-cluster", "key": 9, "name": "Boulder cluster", "kind": "stone", "surface": "host", "variants": 4,
       "parts": [
         { "id": "big", "shape": "rock", "scale": [1, 0.9, 1] },
         { "id": "mid", "shape": "rock", "offset": [0.75, 0, 0.35], "scale": [0.6, 0.55, 0.6] },
@@ -602,7 +603,7 @@
       "placement": { "perHectare": 0, "cave": "stalagmite", "caveIce": true, "perHundredM": 20, "sizeMinM": 0.4, "sizeMaxM": 2.6, "clusterCount": 3, "clusterRadiusM": 0.8, "sink": 0.1 }
     },
     {
-      "id": "cave-rubble", "key": 91, "name": "Cave rubble", "kind": "static", "surface": "host", "variants": 8,
+      "id": "cave-rubble", "key": 91, "name": "Cave rubble", "kind": "stone", "surface": "host", "variants": 8,
       "parts": [ { "id": "body", "shape": "rock", "scale": [1, 0.6, 1], "solid": "off", "shadows": "off" } ],
       "placement": { "perHectare": 0, "cave": "rubble", "perHundredM": 40, "sizeMinM": 0.25, "sizeMaxM": 0.9, "clusterCount": 3, "clusterRadiusM": 1.2, "sink": 0.25 }
     },
@@ -780,7 +781,7 @@
       "placement": { "perHectare": 0, "slopeMax": 0.8, "sizeMinM": 4.5, "sizeMaxM": 6, "sink": 0.005 }
     },
     {
-      "id": "fallen-slab", "key": 125, "name": "Fallen slab", "kind": "static", "surface": "host", "variants": 16,
+      "id": "fallen-slab", "key": 125, "name": "Fallen slab", "kind": "stone", "surface": "host", "variants": 16,
       "parts": [ { "id": "body", "shape": "rock-slab" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 14, "sink": 0.2 }
     },
