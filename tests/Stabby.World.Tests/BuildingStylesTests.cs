@@ -28,6 +28,7 @@ public class BuildingStylesTests
             bool lived = l.Slots.Any(q => q.Role is Structures.SlotBed or Structures.SlotTable or Structures.SlotBench or Structures.SlotStool && In(NoiseTextures.FromHalf(q.X), NoiseTextures.FromHalf(q.Y), NoiseTextures.FromHalf(q.Z)));
             int lit = l.Lights.Count(f => f.Indoor != 0 && In(f.X, f.Y, f.Z));
             Assert.True(lived ? lit == 1 : lit <= 1, $"{id} {v}: {lit} lights in a {(lived ? "lived-in" : "spare")} room on floor {r.Floor}");
+            if (lived) LampReach(l, r, l.Lights.First(f => f.Indoor != 0 && In(f.X, f.Y, f.Z)), $"{id} {v}");
         }
         foreach (var q in l.Pieces.Where(q => q.M == Structures.Glass))
             Assert.True(q.Mossy == l.Lights.Any(f => f.Indoor != 0 && l.Rooms.Any(r => f.Y >= r.Y0 && f.Y <= r.Y1 && q.Y + 0.5f * q.Sy >= r.Y0 && q.Y + 0.5f * q.Sy <= r.Y1)), $"{id} {v}: a pane at {q.Y} does not match the light behind it");
@@ -44,6 +45,36 @@ public class BuildingStylesTests
             }
             prev = m.TriangleCount;
         }
+    }
+
+    static bool Over(in StructurePiece p, float x, float z, float grow = 0)
+    {
+        float dx = x - p.X, dz = z - p.Z;
+        return Math.Abs(p.C * dx + p.S * dz) <= 0.5f * p.Sx + grow && Math.Abs(p.C * dz - p.S * dx) <= 0.5f * p.Sz + grow;
+    }
+
+    static void LampReach(StructureLayout l, StructureRoom r, StructureLight lamp, string name)
+    {
+        const float M = 1 / 14f;
+        float floor = l.Pieces.Where(p => p.Lo == 0 && p.M == Structures.Plank && Math.Abs(p.Y + p.Sy - r.Y0) < 0.05f * M && p.Sx * p.Sz > M * M).Max(p => p.Y + p.Sy);
+        var solid = l.Pieces.Where(p => p.Lo == 0 && p.Y + p.Sy > floor + 0.1f * M && p.Y < floor + 1.8f * M).ToList();
+        var slabs = l.Pieces.Where(p => p.Lo == 0 && Math.Abs(p.Y + p.Sy - floor) < 0.02f * M).ToList();
+        float far = 0;
+        for (float rx = r.X0 + 0.1f * M; rx < r.X1; rx += 0.2f * M)
+            for (float rz = r.Z0 + 0.1f * M; rz < r.Z1; rz += 0.2f * M)
+            {
+                float x = l.RoomCos * rx - l.RoomSin * rz, z = l.RoomSin * rx + l.RoomCos * rz;
+                if (!slabs.Any(p => Over(p, x, z)) || solid.Any(p => Over(p, x, z, 0.02f * M))) continue;
+                far = Math.Max(far, 14 * (float)Math.Sqrt((x - lamp.X) * (x - lamp.X) + (z - lamp.Z) * (z - lamp.Z)));
+            }
+        var body = l.Pieces.Where(p => p.M == Structures.Iron && Math.Abs(p.X - lamp.X) < 0.13f * M && Math.Abs(p.Z - lamp.Z) < 0.13f * M && p.Y > lamp.Y - 0.5f * M).ToList();
+        float low = body.Min(p => p.Y), top = body.Max(p => p.Y + p.Sy);
+        var others = l.Pieces.Where(p => p.Lo == 0 && !body.Contains(p) && Over(p, lamp.X, lamp.Z, 0.1f * M)).ToList();
+        float under = others.Where(p => p.Y + p.Sy <= low + 0.03f * M).Max(p => p.Y + p.Sy), wide = 14 * (r.X1 - r.X0), deep = 14 * (r.Z1 - r.Z0);
+        Assert.True(far <= 0.5 * Math.Sqrt(wide * wide + deep * deep) + 0.2, $"{name}: the lantern stands {far:F2} m from the far end of a {wide:F1} by {deep:F1} m room");
+        Assert.True(Math.Abs(under - floor) < 0.03f * M && 14 * (low - floor) >= 1.9f, $"{name}: the lantern hangs {14 * (low - under):F2} m clear, {14 * (under - floor):F2} m off the floor");
+        Assert.True(others.Any(p => p.Y <= top + 0.02f * M && p.Y + p.Sy >= top - 0.02f * M && Over(p, lamp.X, lamp.Z)), $"{name}: the lantern hangs from nothing");
+        Assert.True(!others.Any(p => p.Y < top - 0.03f * M && p.Y + p.Sy > low + 0.03f * M), $"{name}: something crosses the lantern");
     }
 
     static string Look(int shape, string id, int v)

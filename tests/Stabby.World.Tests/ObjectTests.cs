@@ -76,7 +76,7 @@ public class ObjectTests
                     if (o.Parts[p].Shape is ObjectPart.Mushroom or ObjectPart.FairyRing or ObjectPart.GreatMushroom)
                         Assert.All(l.Pieces, q => Assert.True(q.M != Structures.Fungus || q.Drape, $"{at}: a mushroom leaves the ground"));
                     foreach (var f in l.Lights.Where(f => f.Shape == ObjectPart.HangingLantern))
-                        Assert.DoesNotContain(l.Pieces, q => Math.Abs(q.X - f.X) < 0.3f * q.Sx && Math.Abs(q.Z - f.Z) < 0.3f * q.Sz && q.Y < f.Y && q.Y + q.Sy > f.Y);
+                        Assert.DoesNotContain(l.Pieces, q => (q.Lo == 0 || f.Indoor == 0) && Math.Abs(q.X - f.X) < 0.3f * q.Sx && Math.Abs(q.Z - f.Z) < 0.3f * q.Sz && q.Y < f.Y && q.Y + q.Sy > f.Y);
                     if (o.Parts[p].Shape == ObjectPart.TownBuilding && v / Structures.Styles == Structures.Smithy) ForgeBurns(l, at);
                     if (o.Parts[p].Shape == ObjectPart.TownLandmark && Structures.LandmarkKindOf(v) == Structures.Lighthouse) LampCarries(l, at);
                 }

@@ -100,7 +100,7 @@ namespace Stabby.World
                 {
                     for (int s = -1; s <= 1; s += 2) TowerWall(l, key, w, s * 0.5f * (half + 0.55f), 0.2f, half - 0.55f, top, m);
                     TowerWall(l, key, w, 0, head, 1.1f, top, m);
-                    AdobeDoor(l, key, ref rng, w, 0, head, false, m);
+                    AdobeDoor(l, key, ref rng, w, 0, head, false, m, TowerOut + 0.04f);
                 }
                 else TowerWall(l, key, w, 0, 0.2f, 2 * half, top, m);
                 for (int j = 0; j < storeys; j++)

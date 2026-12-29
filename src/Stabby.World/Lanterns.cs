@@ -50,14 +50,64 @@ namespace Stabby.World
             l.Lights.Add(new StructureLight { X = r.X, Y = r.Y + r.U * (low + 0.5f * h), Z = r.Z, Shape = ObjectPart.HangingLantern, Indoor = indoor });
         }
 
-        static void BedsideLantern(StructureLayout l, ulong key, in Frame f, in ObjectColumn seat)
+        static void BedsideLantern(StructureLayout l, ulong key, in Frame f, in ObjectColumn seat, float x = 0, float z = 0)
         {
             var rng = Rng.Stream(key, "bedside-lantern");
             rng.NextFloat();
             float g = rng.Range(0.12f, 0.15f), h = rng.Range(0.17f, 0.22f);
             int turn = rng.Range(0, 16);
-            var r = f.Child(rng.Range(-0.12f, 0.12f), (seat.Top - f.Y) / f.U, rng.Range(-0.12f, 0.12f), Cos16(turn), Sin16(turn));
+            var r = f.Child(x + rng.Range(-0.02f, 0.02f), (seat.Top - f.Y) / f.U, z + rng.Range(-0.02f, 0.02f), Cos16(turn), Sin16(turn));
             LanternBody(l, key, r, g, h, h + 0.03f, 1);
+        }
+
+        const float LampClearM = 1.95f, LampRoom = 0.14f, LampRodCost = 0.3f;
+
+        static void CeilingLantern(StructureLayout l, ulong key, in Frame f)
+        {
+            var rng = Rng.Stream(key, "ceiling-lantern");
+            float g = rng.Range(0.12f, 0.15f), h = rng.Range(0.17f, 0.22f), low = LampClearM / f.Metres + rng.Range(0f, 0.08f), body = h + 0.11f, best = float.MaxValue, bx = 0, bz = 0, by = 0;
+            int turn = rng.Range(0, 16);
+            for (int i = 0; i < l.Pieces.Count; i++)
+            {
+                var p = l.Pieces[i];
+                float up = (p.Y - f.Y) / f.U;
+                if (p.M != Timber && p.M != Adobe || p.Lo > 0 || p.R > 0 || p.L != 0 || p.B != 0 || p.G == GV || p.Sy > 0.5f * f.U || up < LampClearM / f.Metres + body) continue;
+                float ax = p.C * (f.X - p.X) + p.S * (f.Z - p.Z), az = p.C * (f.Z - p.Z) - p.S * (f.X - p.X);
+                float hx = Math.Max(0, 0.5f * p.Sx - 0.1f * f.U), hz = Math.Max(0, 0.5f * p.Sz - Math.Abs(p.T) * p.Sy - 0.1f * f.U);
+                for (int k = 0; k < 15; k++)
+                {
+                    float step = (k + 1) / 2 * ((k & 1) == 0 ? 0.15f : -0.15f) * f.U;
+                    float qx = Math.Max(-hx, Math.Min(hx, ax + (p.Sx > p.Sz ? step : 0))), qz = Math.Max(-hz, Math.Min(hz, az + (p.Sx > p.Sz ? 0 : step)));
+                    if (p.Sx < 0.5f * f.U) qx = 0;
+                    if (p.Sz < 0.5f * f.U) qz = 0;
+                    float x = p.X + p.C * qx - p.S * qz - f.X, z = p.Z + p.S * qx + p.C * qz - f.Z, cost = (float)Math.Sqrt(x * x + z * z) / f.U + LampRodCost * (up - low);
+                    if (cost >= best || !LampFits(l, i, f, x, z, Math.Min(low, up - body), up, body)) continue;
+                    best = cost; bx = x; bz = z; by = up;
+                    break;
+                }
+            }
+            if (best == float.MaxValue) return;
+            low = Math.Min(low, by - body);
+            var r = new Frame(f.X + bx, f.Y, f.Z + bz, Cos16(turn), Sin16(turn), f.U, f.Lo, f.Hi, f.Size);
+            float top = low + 0.03f + h;
+            Box(l, key, r, 0, top + 0.08f, 0, 0.016f, by - top - 0.07f, 0.016f, Iron, GV, 0, 1);
+            LanternBody(l, key, r, g, h, top, 1);
+        }
+
+        static bool LampFits(StructureLayout l, int held, in Frame f, float x, float z, float low, float up, float body)
+        {
+            for (int i = 0; i < l.Pieces.Count; i++)
+            {
+                var p = l.Pieces[i];
+                if (i == held || p.Lo > 0 || p.Y >= f.Y + f.U * up || p.Y + p.Sy <= f.Y + f.U * low) continue;
+                for (float y = low; y < up; y += 0.04f)
+                    for (int k = 0; k < 5; k++)
+                    {
+                        float room = (y < low + body ? LampRoom : 0.03f) * f.U;
+                        if (Inside(in p, f.X + x + (k == 1 ? room : k == 2 ? -room : 0), f.Y + f.U * y, f.Z + z + (k == 3 ? room : k == 4 ? -room : 0))) return false;
+                    }
+            }
+            return true;
         }
 
         static void HearthFire(StructureLayout l, ulong key, in Frame h, float x, float sc)
