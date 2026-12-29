@@ -4,16 +4,17 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        const float AdobePier = 0.8f, AdobePierOut = 0.06f;
+        const float AdobePier = 0.8f, AdobePierOut = 0.06f, ArchRise = 0.32f, ArchBack = 0.1f, ArchFront = 0.15f, ArchFrontRoom = 0.13f;
 
         static void DoorLeaf(StructureLayout l, ulong key, ref Rng rng, in Frame leaf, float h, float arch = 0)
         {
             int start = l.Pieces.Count;
             float k = h / 2.08f;
-            for (int p = 0; p < 5; p++) Box(l, key, leaf, 0.108f + 0.216f * p, 0, 0, 0.21f, h + arch * (1 - 0.5f * Math.Abs(p - 2)) + rng.Range(-0.01f, 0), 0.05f, Plank, GV);
+            for (int p = 0; p < 5; p++) Box(l, key, leaf, 0.108f + 0.216f * p, 0, 0, 0.21f, h + arch * (p == 2 ? 0.96f : (p & 1) == 1 ? 0.78f : 0) + rng.Range(-0.01f, 0), 0.05f, Plank, GV);
             for (int p = 0; p < 3; p++) Box(l, key, leaf, 0.54f, (0.25f + 0.75f * p) * k, -0.045f, 1.0f, 0.12f, 0.04f, Timber, GX);
             for (int p = 0; p < 2; p++) Box(l, key, leaf, 0.48f, (0.45f + 1.15f * p) * k, 0.035f, 0.92f, 0.05f, 0.015f, Iron, GX);
             Box(l, key, leaf, 0.92f, 1.0f * k, 0.04f, 0.06f, 0.1f, 0.02f, Iron, GX);
+            if (arch > 0) Round(l, key, leaf, 0.54f, h - 0.01f, 0, 0.044f, arch, 1.07f, Plank, GV, RoundPane + HalfRound, leaf.Lo, leaf.Hi, 0, 1);
             l.Inside.Add((start, l.Pieces.Count, InsideDoor));
         }
 
@@ -30,7 +31,7 @@ namespace Stabby.World
             Box(l, key, w, x, y0, z0 + 0.5f * sz, sx, h, sz, m, GX, 0, 1, 1, 0, 0, -t, t, arris);
         }
 
-        static void AdobeWall(StructureLayout l, ulong key, ref Rng rng, ref Rng ar, in Frame w, float len, int[] kind, float wt, float head, bool flip = false, bool shaded = false)
+        static void AdobeWall(StructureLayout l, ulong key, ref Rng rng, ref Rng ar, in Frame w, float len, int[] kind, float wt, float head, bool flip = false, bool shaded = false, float front = ArchFront)
         {
             int n = kind.Length;
             head = Math.Max(2.57f, head);
@@ -43,7 +44,7 @@ namespace Stabby.World
                     Slab(l, key, w, 0.5f * (x + mid - 0.55f), mid - 0.55f - x, -0.3f, top, wt);
                     x = mid + 0.55f;
                     Slab(l, key, w, mid, 1.1f, head, top, wt);
-                    AdobeDoor(l, key, ref rng, w, mid, head, flip);
+                    AdobeDoor(l, key, ref rng, w, mid, head, flip, Plaster, front);
                 }
                 else if (kind[i] == 2) AdobeWindow(l, key, ref ar, w, mid);
                 if (kind[i] == 0 || wt < Plate + 0.5f) continue;
@@ -100,15 +101,14 @@ namespace Stabby.World
             for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.6f, 1.72f, 0.57f, 0.06f, 0.96f, 0.06f, Timber, GV, 0, 0, 1, 0, 0, 1.03f);
         }
 
-        static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid, float head, bool flip, int m = Plaster)
+        static void AdobeDoor(StructureLayout l, ulong key, ref Rng rng, in Frame w, float mid, float head, bool flip, int m, float front)
         {
+            float foot = head - ArchRise;
             Box(l, key, w, mid, -0.3f, 0.04f, 1.1f, 0.85f, 0.36f, Stone, GX, 0, 1);
-            for (int s = -1; s <= 1; s += 2)
-            {
-                Box(l, key, w, mid + s * 0.47f, head - 0.32f, 0.02f, 0.16f, 0.32f, 0.26f, m, GX, 0, 1);
-                Box(l, key, w, mid + s * 0.33f, head - 0.15f, 0.02f, 0.12f, 0.15f, 0.26f, m, GX, 0, 1);
-            }
-            DoorLeaf(l, key, ref rng, Hinge(w, mid, 0.55f, flip), head - 0.89f, 0.32f);
+            for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.67f, foot - 0.07f, 0.5f * (front - ArchBack), 0.24f, 0.08f, front + ArchBack + 0.02f, m, GX, 0, 1);
+            Round(l, key, w, mid, foot, 0.5f * (front - ArchBack), front + ArchBack, ArchRise / RingInner, 1.11f / RingInner, m, GX, RoundRing + HalfRound, 0, 1, 0, -1);
+            Round(l, key, w, mid, foot, 0.01f - ArchBack, 0.02f, ArchRise, 1.11f, m, GX, RoundSheet + HalfRound, 0, 1, 0, 1);
+            DoorLeaf(l, key, ref rng, Hinge(w, mid, 0.55f, flip), head - 0.89f, ArchRise);
             Fill(l, key, w, mid, 0.55f, 0, 1.1f, head - 0.55f, 1, 1);
             Portal(l, w, mid, 0.5f * (head + 0.55f), 0.55f, 0.5f * (head - 0.55f), PortalDoor);
         }
