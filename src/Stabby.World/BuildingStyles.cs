@@ -650,8 +650,21 @@ namespace Stabby.World
 
             float fx = sc * (hx - 0.75f), fz = -0.35f * hz;
             Box(l, key, f, fx, 0.25f, fz, 1.2f, 0.75f, 1.4f, Stone, GX, 0, 1);
-            Box(l, key, f, fx, 1.0f, fz, 0.8f, 0.06f, 1.0f, Ember, GX, 0, 1);
-            Box(l, key, f, fx, 1.0f, fz, 1.2f, 0.12f, 1.4f, Stone, GX, 0, 0);
+            Box(l, key, f, fx, 1.0f, fz, 0.86f, 0.05f, 1.06f, Ember, GX, 0, 1);
+            foreach (int e in new[] { -1, 1 })
+            {
+                Box(l, key, f, fx + e * 0.51f, 1.0f, fz, 0.18f, 0.12f, 1.4f, Stone, GZ, 0, 0);
+                Box(l, key, f, fx, 1.0f, fz + e * 0.61f, 0.84f, 0.12f, 0.18f, Stone, GX, 0, 0);
+            }
+            var coals = Rng.Stream(key, "forge-coals");
+            for (int i = 0; i < 24; i++)
+            {
+                int k = coals.Range(0, 16);
+                float px = (i % 4 - 1.5f) * 0.2f + coals.Range(-0.03f, 0.03f), pz = (i / 4 - 2.5f) * 0.17f + coals.Range(-0.03f, 0.03f);
+                bool dark = i % 5 == 2;
+                float heap = 0.12f * Math.Max(0, 1 - 4 * (px * px + pz * pz)), high = heap + (dark ? coals.Range(0.07f, 0.1f) : coals.Range(0.1f, 0.15f));
+                Box(l, coals.NextU64(), f, fx + px, 1.02f, fz + pz, coals.Range(0.12f, 0.18f), high, coals.Range(0.12f, 0.17f), dark ? Charred : Ember, GV, 0, 0, Cos16(k), Sin16(k), coals.Range(-0.25f, 0.25f), 0, 0.4f);
+            }
             Box(l, key, f, fx, 1.85f, fz, 1.2f, 0.7f, 1.3f, Stone, GX, 0, 1, 1, 0, 0, 0, 0.3f);
             Box(l, key, f, fx, 2.55f, fz, 0.6f, Plate - 2.55f + 0.4f, 0.6f, Stone, GX, 0, 1);
             Col(l, f, fx, fz, 0.7f, -0.35f, 1.0f);

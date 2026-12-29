@@ -552,6 +552,8 @@ Checked? Sweep()
     if (tallies.TryGetValue("mines", out int mines)) Console.WriteLine($"  mines: {tallies["mines linked"]}/{mines} linked to the road net, {tallies["mines cut off"]} cut off by water{(unlinked.IsEmpty ? "" : $", unlinked on dry land in seeds {string.Join(",", unlinked.OrderBy(x => x))}")}");
     if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {townCount} towns, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns unwalled")} none, {tallies.GetValueOrDefault("towns missing a wall")} of {tallies.GetValueOrDefault("towns asking a wall")} asked for missing");
     if (tallies.TryGetValue("lighthouse towns", out int lightTowns)) Console.WriteLine($"  landmarks: {tallies["lighthouses"]}/{lightTowns} lighthouse towns lit on the shore");
+    var works = tallies.Where(f => f.Key.StartsWith(WorldChecks.WorkKey, StringComparison.Ordinal)).Select(f => (Name: f.Key[WorldChecks.WorkKey.Length..], Planned: f.Value)).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
+    if (works.Length > 0) Console.WriteLine($"  town works placed of planned: {string.Join(", ", works.Select(f => $"{f.Name} {tallies.GetValueOrDefault(WorldChecks.WorkPlacedKey + f.Name)}/{f.Planned}"))}");
     var features = tallies.Where(f => f.Key.StartsWith(WorldChecks.FoundKey, StringComparison.Ordinal)).Select(f => (Name: f.Key[WorldChecks.FoundKey.Length..], Seeds: f.Value)).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
     if (features.Length > 0)
     {

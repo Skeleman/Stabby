@@ -230,14 +230,19 @@ namespace Stabby.World
                 }
         }
 
+        public const string WorkKey = "work planned ", WorkPlacedKey = "work placed ";
+
+        static string WorkName(List<ObjectDef> defs, in ObjectInstance o) => defs[o.Def].Parts[0].Shape == ObjectPart.TownLandmark && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse ? "lighthouse" : defs[o.Def].Id;
+
         public static void TallyLandmarks(GeneratedWorld w, ObjectField field, IDictionary<string, int> tally)
         {
             int mark = w.Objects.Objects.FindIndex(d => d.Id == "town-landmark");
             void Add(string key, int v) { tally.TryGetValue(key, out int old); tally[key] = old + v; }
             foreach (var p in field.TownPlans())
             {
-                bool lit = p.Works.Exists(o => o.Def == mark && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse);
+                bool lit = p.Works.Exists(o => o.Def == mark && !field.Unpadded(o) && Structures.LandmarkKindOf(o.Variant) == Structures.Lighthouse);
                 if (p.Resource == TownPlan.Coast) { Add("lighthouse towns", 1); Add("lighthouses", lit ? 1 : 0); }
+                foreach (var o in p.Works) { Add(WorkKey + WorkName(w.Objects.Objects, o), 1); Add(WorkPlacedKey + WorkName(w.Objects.Objects, o), field.Unpadded(o) ? 0 : 1); }
                 Add("towns", 1);
                 if (p.Members.Count == 0) continue;
                 Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
@@ -678,7 +683,7 @@ namespace Stabby.World
             foreach (var a in p.Plots)
             {
                 if (a.Bank) continue;
-                bool built = p.Members.Exists(m => field.Plotted(m.Def) && a.PadGap(m.X, m.Z, out _) <= 0f);
+                bool built = ObjectField.Concat(p.Members, p.Works).Any(m => field.Plotted(m.Def) && a.PadGap(m.X, m.Z, out _) <= 0f);
                 if (a.Tilled == built) return $"{(built ? "house" : "garden")} plot at {0.5f * (a.Ax + a.Bx):F0},{0.5f * (a.Az + a.Bz):F0} is {(built ? "tilled" : "not tilled")}";
                 if (!a.Tilled) continue;
                 foreach (var b in p.Plots)
@@ -755,6 +760,10 @@ namespace Stabby.World
             if (named != null) e.Add("household names: " + named);
             string pad = PadFault(w, grid, field, plans);
             if (pad != null) { e.Add(pad); return; }
+            foreach (var p in plans)
+                foreach (var m in p.Works)
+                    if (!Array.Exists(decoded.Get(Math.Min(across - 1, (int)(m.X / span)), Math.Min(across - 1, (int)(m.Z / span))), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z))
+                        e.Add($"town {w.Objects.Towns[p.Town].Id} at {p.X:F0},{p.Z:F0}: {WorkName(defs, m)} at {m.X:F0},{m.Z:F0} is planned but not placed, {field.SeatText(m)}");
             var graphs = field.TownGraphs();
             foreach (var p in plans)
             {

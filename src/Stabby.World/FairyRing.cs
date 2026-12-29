@@ -54,6 +54,7 @@ namespace Stabby.World
                 p.Key = dye;
                 l.Pieces[i] = p;
             }
+            Drape(l, first);
             return tall;
         }
 

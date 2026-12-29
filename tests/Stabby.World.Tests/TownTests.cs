@@ -210,6 +210,12 @@ public class TownTests
                 Assert.True(met < reach, $"house at {m.X:F0},{m.Z:F0} with its door at {x:F0},{z:F0} faces {fx:F2},{fz:F2} and meets no lane in {reach:F1} m, nearest lane point {qx:F0},{qz:F0}");
             }
         Assert.True(seen > 0, "no house placed");
+        foreach (var (field, p) in plans)
+            for (int k = 0; k < p.Lanes.Length; k += 4)
+            {
+                float x = 0.5f * (p.Lanes[k] + p.Lanes[k + 2]), z = 0.5f * (p.Lanes[k + 1] + p.Lanes[k + 3]);
+                Assert.True(field.Roads().Any(r => ObjectField.PointSegment2(x, z, r.X0, r.Z0, r.X1, r.Z1) < 0.01f), $"the plan of the town at {p.X:F0},{p.Z:F0} keeps a lane at {x:F0},{z:F0} that no road was laid for");
+            }
     }
 
     [Fact]
@@ -246,6 +252,7 @@ public class TownTests
             }
         }
         Assert.True(sown > 0 && fields > 0 && strips > 1 && stepped > 0, $"hillside hamlets hold {sown} crops, {fields} fields, {strips} strips, {stepped} stepped");
+        NoCropGrowsInABrook(Sandbox.Town(8f));
         var beach = Sandbox.Town(seed: 4, shoreM: 40f, sandM: 1.9f);
         var shore = beach.Place.Field;
         int bush = Objects.Objects.FindIndex(o => o.Id == "bush");
@@ -257,6 +264,23 @@ public class TownTests
         for (int k = 0; k < TownPlan.Rays; k++) wide.Edge[k] *= 3f;
         WorldChecks.CheckTowns(beach.W, new EditGrid(beach.Place.Edits, beach.Span), shore, errors);
         Assert.Contains(errors, f => f.Contains("outline area is", StringComparison.Ordinal));
+    }
+
+    static void NoCropGrowsInABrook(Sandbox box)
+    {
+        const float reach = 6f, half = 0.6f;
+        var (w, was) = (box.W, box.Place.Field);
+        float cm = w.Config.CellMeters;
+        List<ObjectInstance> Sown(ObjectField f) => Enumerable.Range(0, f.ChunksAcross * f.ChunksAcross).SelectMany(c => f.Chunk(c % f.ChunksAcross, c / f.ChunksAcross)).Where(o => f.IsSown(o)).ToList();
+        var crop = Sown(was)[0];
+        var brook = new RiverSegment { X = [(crop.X - reach) / cm, (crop.X + reach) / cm], Y = [crop.Z / cm, crop.Z / cm], Width = [2f * half, 2f * half], Surface = [crop.Y, crop.Y] };
+        var stage = Features.Natural(w, box.Detail, Features.Rock(w, box.Detail));
+        (stage.Edits, stage.Towns) = ([.. box.Place.Edits], new ObjectField(w, box.Detail, box.Place.Edits, Objects).TownPlans());
+        w.Water.Rivers.Add(brook);
+        var wet = Sown(ObjectField.ManMade(w, box.Detail, stage));
+        w.Water.Rivers.Remove(brook);
+        Assert.True(wet.Count > 0, "no crop is left beside the brook");
+        Assert.DoesNotContain(wet, o => MathF.Abs(o.X - crop.X) < reach && MathF.Abs(o.Z - crop.Z) < half);
     }
 
     internal static (int fields, int strips, int stepped, int crops) Beds(ObjectField field)
@@ -349,7 +373,7 @@ public class TownTests
 
     [Theory]
     [InlineData(0, 0f, 12f)]
-    [InlineData(1, 0f, 12f)]
+    [InlineData(1, 0f, 12f, TownWater.Corner, 13)]
     [InlineData(2, 0f, 12f)]
     [InlineData(2, 20f, 12f, TownWater.Corner, 13)]
     [InlineData(3, 0f, 15f)]
@@ -455,6 +479,8 @@ public class TownTests
         string seats = $"{town.Plots.Length} plots, {town.Buildings.Count} buildings of {wanted}: " + string.Join(", ", TownPlot.ReasonNames.Select((name, k) => $"{name} {why[k]}"));
         var lost = TownStreetChecks.PlotFaults(p, town, field, TownPlots.Least(wanted), TownPlots.Most(wanted));
         Assert.True(lost.Count == 0, $"{lost.Count} plot faults ({seats}): " + string.Join("; ", lost.Take(6)));
+        var homes = town.Plots.Where(u => u.Building >= 0 && Array.IndexOf(kit.Houses, u.House) >= 0).Select(u => u.House).ToArray();
+        Assert.True(homes.Length < 2 || homes.Distinct().Count() >= TownPlots.Kinds(homes.Length), $"{homes.Length} homes show {homes.Distinct().Count()} builds: {seats}");
         if (tier == 2 && redraw && degrees == 0f && front == null)
         {
             var broken = new TownPlotPlan { Kit = town.Kit, LaneWidthM = town.LaneWidthM, Pads = town.Pads, Kinds = town.Kinds, Plots = town.Plots.Where(u => u.Row % 2 == 0).ToArray() };
@@ -639,17 +665,38 @@ public class TownTests
     static void CityWallStandsWithAGateByItsCorner(Sandbox box, ObjectField field, TownStreetPlan p, TownPlotPlan town)
     {
         const float asideM = 6f;
-        var plan = ObjectField.StreetTown(p, box.Detail, box.W.Objects, Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier), 0);
-        field.Settle(p, plan, town);
-        float reach = plan.Edge.Max(), turn = MathF.Atan2(plan.Arrivals[1] - plan.Z, plan.Arrivals[0] - plan.X) - asideM / reach;
-        (plan.Ux, plan.Uz) = (MathF.Cos(turn), MathF.Sin(turn));
-        Array.Fill(plan.Edge, reach);
-        field.Finish(plan, 0, []);
+        TownPlan Walled()
+        {
+            var laid = ObjectField.StreetTown(p, box.Detail, box.W.Objects, Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier), 0);
+            field.Settle(p, laid, town);
+            float reach = laid.Edge.Max(), turn = MathF.Atan2(laid.Arrivals[1] - laid.Z, laid.Arrivals[0] - laid.X) - asideM / reach;
+            (laid.Ux, laid.Uz) = (MathF.Cos(turn), MathF.Sin(turn));
+            Array.Fill(laid.Edge, reach);
+            field.Finish(laid, 0, []);
+            return laid;
+        }
+        var plan = Walled();
         Assert.True(plan.GateM > 0f, "no wall stands");
         Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
         Assert.DoesNotContain(plan.Members, m => field.IsRingWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
+        WallStandsWhereTheMapNamesNoBiome(box, field, plan, Walled);
         DeadGateIsWalledUp(field, plan);
         PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsRingWall(m.Def)).Def);
+    }
+
+    static void WallStandsWhereTheMapNamesNoBiome(Sandbox box, ObjectField field, TownPlan p, Func<TownPlan> walled)
+    {
+        const float reach = 60f;
+        var side = p.Members.Find(m => field.IsRingWall(m.Def));
+        var (nodes, layout) = (box.W.Biome.Nodes, box.W.Biome.Layout);
+        var was = (int[])nodes.Clone();
+        float step = box.W.Config.CellMeters * layout.Stride;
+        for (int i = 0; i < nodes.Length; i++) if (Far(i % layout.M * step, i / layout.M * step, side.X, side.Z) < reach) nodes[i] = -1;
+        Assert.True(BiomeBorder.Zone(box.W, side.X, side.Z) < 0, "the wall still stands in a biome");
+        var bare = walled();
+        was.CopyTo(nodes, 0);
+        Assert.True(bare.GateM > 0f, "no wall stands on dry ground the biome map leaves out");
+        Assert.Null(field.WallFault(bare) ?? field.WallGap(bare) ?? field.GateFault(bare));
     }
 
     static void DeadGateIsWalledUp(ObjectField field, TownPlan p)

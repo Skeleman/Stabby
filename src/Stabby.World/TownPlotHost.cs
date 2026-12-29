@@ -115,17 +115,25 @@ namespace Stabby.World
         public void SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t)
         {
             var cut = (TownPlot[])plots.Plots.Clone();
-            for (int owed = 0, last = int.MaxValue; ;)
+            for (int owed = 0, last = int.MaxValue, least = 0; ;)
             {
-                int unseated = SeatPlots(p, plots, t, owed) - owed;
-                if (unseated <= 0 || unseated >= last) return;
-                last = unseated;
-                owed += unseated;
+                int unseated = SeatPlots(p, plots, t, owed, least, out int shown, out int homes) - owed;
+                if (unseated <= 0 || unseated >= last)
+                {
+                    int kinds = TownPlots.Kinds(homes);
+                    if (homes < 2 || shown >= kinds || least >= kinds) return;
+                    (last, least) = (int.MaxValue, kinds);
+                }
+                else
+                {
+                    last = unseated;
+                    owed += unseated;
+                }
                 cut.CopyTo(plots.Plots, 0);
             }
         }
 
-        int SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t, int owed)
+        int SeatPlots(TownStreetPlan p, TownPlotPlan plots, TownDef t, int owed, int least, out int shown, out int homes)
         {
             var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p, p.X, p.Z), out _, out _));
             var others = NearEdits(p);
@@ -147,7 +155,7 @@ namespace Stabby.World
                 }
                 homesWanted += Math.Max(0, Math.Min(single, block.Lots - civic));
             }
-            plots.Kinds = TownPlots.Kinds(homesWanted);
+            plots.Kinds = Math.Max(least, TownPlots.Kinds(homesWanted));
             void Count(int[] uses, int i)
             {
                 int look = Array.IndexOf(plots.Kit.Houses, plots.Plots[i].House);
@@ -306,6 +314,12 @@ namespace Stabby.World
                 owed = Math.Max(0, lots - standing);
             }
             plots.Pads = all.ToArray();
+            shown = homes = 0;
+            foreach (int uses in looks)
+            {
+                homes += uses;
+                if (uses > 0) shown++;
+            }
             return owed;
         }
 
