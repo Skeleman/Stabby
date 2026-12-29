@@ -22,7 +22,10 @@ namespace Stabby.World
             {
                 var p = f.Child(i == 0 ? at : -at, 0, 0, i == 0 ? 1 : -1, 0);
                 float inner = -0.5f * GatePierM;
-                Box(l, key, p, 0, -GateBaseM, 0, GatePierM + 0.36f, GateBaseM + 0.15f, GateDeepM + 0.36f, Stone, GX, 0, 2);
+                Box(l, key, p, 0, -GateBaseM, 0, GatePierM + 0.36f, GateBaseM + 0.15f, GateDeepM + 0.36f, m, GX, 0, 2);
+                var foot = l.Pieces[l.Pieces.Count - 1];
+                foot.Coursed = true;
+                l.Pieces[l.Pieces.Count - 1] = foot;
                 Box(l, key, p, 0, 0.15f, 0, GatePierM, top - 0.15f, GateDeepM, m, GX, 0, 2);
                 Touch(l, p, 0, 0, 0.75f, 1.1f);
                 Touch(l, p, 0, 0, -0.75f, 1.1f);

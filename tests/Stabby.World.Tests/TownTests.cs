@@ -648,7 +648,43 @@ public class TownTests
         Assert.True(plan.GateM > 0f, "no wall stands");
         Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
         Assert.DoesNotContain(plan.Members, m => field.IsRingWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
+        DeadGateIsWalledUp(field, plan);
         PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsRingWall(m.Def)).Def);
+    }
+
+    static void DeadGateIsWalledUp(ObjectField field, TownPlan p)
+    {
+        var gates = field.GatesOf(p);
+        int members = p.Members.Count, walls = p.Members.Count(m => field.IsRingWall(m.Def)), work = p.Works.IndexOf(gates[0]);
+        Assert.True(p.Gates > 1 && gates.Count == p.WallRoads().Count, $"{gates.Count} gates stand in {p.WallRoads().Count} openings of {p.Gates} ways");
+        p.Works.RemoveAt(work);
+        Assert.Contains("with no gate", field.GateFault(p), StringComparison.Ordinal);
+        p.Works.Insert(work, gates[0]);
+        Assert.Contains("where no road goes through", WorldChecks.DeadGateFault(field, p), StringComparison.Ordinal);
+        Assert.True(field.Rewall(p, p.Arrivals[..2]), "the wall does not close");
+        Assert.Null(WorldChecks.DeadGateFault(field, p) ?? field.WallFault(p) ?? field.WallGap(p) ?? field.GateFault(p));
+        int now = p.Members.Count(m => field.IsRingWall(m.Def));
+        Assert.True(field.GatesOf(p).Count < gates.Count && now > walls && p.Members.Count == members + now - walls, $"{field.GatesOf(p).Count} gates left, {walls} then {now} wall pieces");
+        Assert.True(p.MemberDistricts.Length == p.Members.Count && p.MemberPlots.Length == p.Members.Count);
+        StreetEndIsNoGate(field, p);
+    }
+
+    static float Far(float x, float z, float tx, float tz) => MathF.Sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z));
+
+    static void StreetEndIsNoGate(ObjectField field, TownPlan p)
+    {
+        var gate = field.GatesOf(p)[0];
+        var far = p.Members.FindAll(m => field.IsRingWall(m.Def)).MaxBy(m => Far(m.X, m.Z, gate.X, gate.Z));
+        var (members, lanes) = (p.Members.ToArray(), p.Lanes);
+        int main = Enumerable.Range(0, p.LaneClass.Length).Where(k => p.LaneClass[k] <= StreetClass.Main).MaxBy(k => Far(lanes[4 * k], lanes[4 * k + 1], gate.X, gate.Z));
+        float reach = Far(far.X, far.Z, p.X, p.Z);
+        float In(float at, float mid, float off) => at + (mid - at) * off / reach;
+        p.Members.RemoveAll(m => field.IsRingWall(m.Def) && Far(m.X, m.Z, far.X, far.Z) < 3f);
+        p.Lanes = [.. lanes[..(4 * main)], In(far.X, p.X, 12f), In(far.Z, p.Z, 12f), In(far.X, p.X, 1f), In(far.Z, p.Z, 1f), .. lanes[(4 * main + 4)..]];
+        Assert.Contains("where no road goes through", field.WallGap(p), StringComparison.Ordinal);
+        p.Lanes = lanes;
+        p.Members.Clear();
+        p.Members.AddRange(members);
     }
 
     static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)
@@ -721,7 +757,6 @@ public class TownTests
             }
         Assert.True(ends >= 2, $"{ends} wall ends stand in the water");
 
-        static float Far(float x, float z, float tx, float tz) => MathF.Sqrt((tx - x) * (tx - x) + (tz - z) * (tz - z));
     }
 
     static void GateOpensAndMeetsTheWall(ObjectField field, TownPlan p, ObjectInstance g, List<ObjectInstance> walls, Func<List<ObjectInstance>, float, float, float, float, float> left)

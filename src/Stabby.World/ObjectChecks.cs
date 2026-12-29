@@ -976,6 +976,7 @@ namespace Stabby.World
                 int met = 0;
                 foreach (var r in field.Roads()) if (r.X0 == x && r.Z0 == z || r.X1 == x && r.Z1 == z) met++;
                 if (met == 1 && !field.DoorsAt(p, x, z, TownPlots.FrontHiM)) return $"has a street to {x:F0},{z:F0} that no road goes on from";
+                if (met < 2 && p.GateM > 0f && p.Gates > 1) return $"has a wall open at {x:F0},{z:F0} where no road goes through";
             }
             return null;
         }
