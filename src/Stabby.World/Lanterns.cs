@@ -2,7 +2,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float HangingLanternM = 0.5f, PostLanternM = 1f, HandTorchM = 0.6f, BedsideShare = 0.75f;
+        public const float HangingLanternM = 0.5f, PostLanternM = 1f, HandTorchM = 0.6f;
 
         static void WallTorch(StructureLayout l, ulong key, in Frame f)
         {
@@ -52,7 +52,7 @@ namespace Stabby.World
         static void BedsideLantern(StructureLayout l, ulong key, in Frame f, in ObjectColumn seat)
         {
             var rng = Rng.Stream(key, "bedside-lantern");
-            if (rng.NextFloat() >= BedsideShare) return;
+            rng.NextFloat();
             float g = rng.Range(0.12f, 0.15f), h = rng.Range(0.17f, 0.22f);
             int turn = rng.Range(0, 16);
             var r = f.Child(rng.Range(-0.12f, 0.12f), (seat.Top - f.Y) / f.U, rng.Range(-0.12f, 0.12f), Cos16(turn), Sin16(turn));

@@ -18,6 +18,17 @@ public class BuildingStylesTests
         foreach (var q in l.Slots.Where(q => q.Role == Structures.SlotHearth))
             Assert.True(l.Lights.Any(f => f.Indoor != 0 && f.Shape == ObjectPart.FirePit && Math.Abs(f.X - NoiseTextures.FromHalf(q.X)) + Math.Abs(f.Z - NoiseTextures.FromHalf(q.Z)) < 0.1f && l.Rooms.Any(r => r.Floor == 0 && f.Y >= r.Y0 && f.Y <= r.Y1)), $"{id} {v}: the hearth has no fire");
         Assert.True(!l.Slots.Any(q => q.Role == Structures.SlotBed || q.Role == Structures.SlotTable) || l.Lights.Any(f => f.Indoor != 0), $"{id} {v}: a home with no light inside");
+        foreach (var r in l.Rooms.Where(r => r.Floor > 0))
+        {
+            bool In(float x, float y, float z)
+            {
+                Structures.ToRoom(l.RoomCos, l.RoomSin, x, z, out float rx, out float rz);
+                return rx > r.X0 && rx < r.X1 && rz > r.Z0 && rz < r.Z1 && y > r.Y0 - 0.1f * (r.Y1 - r.Y0) && y < r.Y1;
+            }
+            bool lived = l.Slots.Any(q => q.Role is Structures.SlotBed or Structures.SlotTable or Structures.SlotBench or Structures.SlotStool && In(NoiseTextures.FromHalf(q.X), NoiseTextures.FromHalf(q.Y), NoiseTextures.FromHalf(q.Z)));
+            int lit = l.Lights.Count(f => f.Indoor != 0 && In(f.X, f.Y, f.Z));
+            Assert.True(lived ? lit == 1 : lit <= 1, $"{id} {v}: {lit} lights in a {(lived ? "lived-in" : "spare")} room on floor {r.Floor}");
+        }
         foreach (var q in l.Pieces.Where(q => q.M == Structures.Glass))
             Assert.True(q.Mossy == l.Lights.Any(f => f.Indoor != 0 && l.Rooms.Any(r => f.Y >= r.Y0 && f.Y <= r.Y1 && q.Y + 0.5f * q.Sy >= r.Y0 && q.Y + 0.5f * q.Sy <= r.Y1)), $"{id} {v}: a pane at {q.Y} does not match the light behind it");
         int prev = int.MaxValue;
