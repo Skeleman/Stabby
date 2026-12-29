@@ -872,7 +872,7 @@ namespace Stabby.World
                         low = Math.Min(low, off);
                         high = Math.Max(high, off);
                     }
-                    y = Math.Min(low + FallAirM, mean - sink);
+                    y = Math.Min(y, Math.Min(low + FallAirM, mean - sink));
                     if (high - y <= bury) return true;
                 }
                 if (slope < 1e-3f) return false;

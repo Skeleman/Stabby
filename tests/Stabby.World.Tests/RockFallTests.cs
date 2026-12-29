@@ -167,7 +167,7 @@ public class RockFallTests
         foreach (var (o, _) in fallen)
         {
             var lifted = o;
-            lifted.Y += 1f;
+            lifted.Y += o.Size;
             Assert.Null(p.Field.RestFault(o));
             Assert.NotNull(p.Field.RestFault(lifted));
         }
