@@ -41,10 +41,10 @@ static class TownBake
         say($"new layout: {plots.Buildings.Count} of {row.Buildings} buildings, {plots.Padded} pads, {plots.Levelled} levelled, {plots.Walled} walled, {p.Streets} streets");
         say(Ramps(field, plan));
         var lots = plan.Grounds.GroupBy(g => g.Kind).ToDictionary(g => g.Key, g => g.Count());
-        int beds = plan.Plots.Count(q => q.Tilled), walls = plan.Members.Count(o => field.IsTownWall(o.Def));
+        int beds = plan.Plots.Count(q => q.Tilled), walls = plan.Members.Count(o => field.IsTownWall(o.Def) && !field.IsYardWall(o.Def));
         say($"ground: {lots.GetValueOrDefault(RoadSegment.Yard)} yard and {lots.GetValueOrDefault(RoadSegment.Path)} path strips in {plan.Grounds.Length * Unsafe.SizeOf<RoadSegment>()} bytes, {beds} fenced beds with {walls} wall pieces in {walls * Unsafe.SizeOf<ObjectInstance>() + 2 * beds * Unsafe.SizeOf<FeatureEdit>()} bytes");
         say(RampPose(w, detail, field, plan));
-        TownFronts.Report(p, plots, plan.Members, w.Objects, row.Rings, say);
+        TownFronts.Report(p, plots, plan.Members, field, row.Rings, say);
         return stage.Towns;
     }
 

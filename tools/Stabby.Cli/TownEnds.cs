@@ -83,21 +83,22 @@ static class TownEnds
                 side++;
             }
             foreach (var m in p.Members)
-                if (field.IsTownWall(m.Def) && p.GateM > 0 && Math.Abs(p.InsideGap(m.X, m.Z)) < 1f)
+                if (field.IsRingWall(m.Def) && p.GateM > 0 && Math.Abs(p.InsideGap(m.X, m.Z)) < 1f)
                 {
                     wall++;
                     if (!field.DryAt(m.X, m.Z)) lines.Add($"  wall in water {m.X:F0},{m.Z:F0}");
                     if (Slope(m.X, m.Z) > 0.4f) lines.Add($"  wall on slope {Slope(m.X, m.Z):F2} {m.X:F0},{m.Z:F0}");
                 }
-            bool wants = t.GateM > 0 && (p.Tier >= ObjectField.TownWallTier || TownPlan.Defended(p.Resource));
-            say($"{t.Id} {p.X:F0},{p.Z:F0} tier {p.Tier} {TownPlan.Resources[p.Resource]} r {p.Radius:F0}: gates {p.Gates} with road {live} without {dead}; loose street ends {open}, road ends {hang}; off-street m {stray}; line cuts {cuts.Count} off gate {cut}; wall {(p.GateM > 0 ? wall + " pieces" : wants ? "WANTED, dropped" : "none")}, line corners wet {wet} steep {steep}");
+            say($"{t.Id} {p.X:F0},{p.Z:F0} tier {p.Tier} {TownPlan.Resources[p.Resource]} r {p.Radius:F0}: gates {p.Gates} with road {live} without {dead}; loose street ends {open}, road ends {hang}; off-street m {stray}; line cuts {cuts.Count} off gate {cut}; wall {(p.GateM > 0 ? wall + " pieces" : p.WallAsked ? "WANTED, dropped" : "none")}, line corners wet {wet} steep {steep}");
             if (p.GateM > 0) say(WallLine(field, objects, water, p));
+            if (p.Edge != null) say("  outline m: " + string.Join(" ", p.Edge.Select(m => m.ToString("F1", System.Globalization.CultureInfo.InvariantCulture))));
+            for (int k = 0; p.GateM > 0 && k < TownPlan.Rays; k++) if (p.Straight(k) > p.WallAt(k) + WorldChecks.TownWallSlackM) say(Fold(field, objects, p, k));
             if (p.GateM > 0) say(Survey(field, p));
             if (p.GateM > 0) WaterEnds(field, objects, water, p, say);
             if (p.GateM > 0) Gateways(field, objects, p, say);
             foreach (var l in lines.Distinct()) say(l);
-            say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? WorldChecks.GraphFault(field, p, graphs[Array.IndexOf(g.Field.Plans, p)]) ?? "ok"));
-            int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, wants ? 1 : 0, lines.Count];
+            say("  check: " + (WorldChecks.DeadGateFault(field, p) ?? WorldChecks.RoadEndFault(field, p) ?? WorldChecks.GraphFault(field, p, graphs[Array.IndexOf(g.Field.Plans, p)]) ?? field.WallFold(p) ?? "ok"));
+            int[] add = [p.Gates, live, dead, open, hang, stray, cut, p.GateM > 0 ? 1 : 0, p.WallAsked ? 1 : 0, lines.Count];
             for (int k = 0; k < add.Length; k++) sum[k] += add[k];
         }
         say($"all: gates {sum[0]}, with road {sum[1]}, without {sum[2]}, loose street ends {sum[3]}, road ends {sum[4]}, off-street m {sum[5]}, off-gate cuts {sum[6]}, walled {sum[7]} of {sum[8]} wanted");
@@ -169,6 +170,35 @@ static class TownEnds
             }
     }
 
+    static float Slope(ObjectField field, float x, float z) => MathF.Sqrt(MathF.Pow(field.GroundAt(x + 1, z) - field.GroundAt(x - 1, z), 2) + MathF.Pow(field.GroundAt(x, z + 1) - field.GroundAt(x, z - 1), 2)) / 2f;
+
+    static string Fold(ObjectField field, ObjectLibrary objects, TownPlan p, int k)
+    {
+        var t = objects.Towns[p.Town];
+        int d = objects.Objects.FindIndex(o => o.Id == t.Wall), wet = 0, steep = 0, road = 0, open = 0;
+        float most = objects.Objects[d].Placement.SlopeMax, line = p.Straight(k), worst = 0;
+        p.Ray(k, line, out float x, out float z);
+        foreach (int side in new[] { k - 1, k + 1 })
+        {
+            p.Ray((side + TownPlan.Rays) % TownPlan.Rays, p.WallAt(side + TownPlan.Rays), out float bx, out float bz);
+            p.Ray(k, p.WallAt(k), out float ax, out float az);
+            int u = (int)MathF.Ceiling(MathF.Sqrt((x - ax) * (x - ax) + (z - az) * (z - az))), v = (int)MathF.Ceiling(MathF.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)));
+            for (int i = 0; i <= u; i++)
+                for (int j = 0; j <= v; j++)
+                {
+                    float f = (float)i / u, g = (float)j / v;
+                    if (f + g > 1f) continue;
+                    float px = ax + f * (x - ax) + g * (bx - ax), pz = az + f * (z - az) + g * (bz - az), slope = Slope(field, px, pz);
+                    worst = MathF.Max(worst, slope);
+                    if (field.InWater(px, pz)) wet++;
+                    else if (p.GateWay(px, pz) < p.LaneWidthM) road++;
+                    else if (slope > most) steep++;
+                    else open++;
+                }
+        }
+        return $"  fold on ray {k}: edge {p.WallAt(k):F1} m, line {line:F1} m at {x:F0},{z:F0}; spots between: open {open}, steep over {most} {steep}, water {wet}, road {road}; steepest {worst:F2}";
+    }
+
     static string WallLine(ObjectField field, ObjectLibrary objects, WaterQuery water, TownPlan p)
     {
         int d = objects.Objects.FindIndex(o => o.Id == objects.Towns[p.Town].Wall), ends = 0, waded = 0;
@@ -185,7 +215,7 @@ static class TownEnds
                 float x = ax + dx * u / len, z = az + dz * u / len;
                 byte ask = field.WallAsk(p, d, x, z, dx / len, dz / len);
                 metres[ask] += h;
-                if (ask == ObjectField.WallStands && Slope(x, z) > SteepGrade) steep += h;
+                if (ask == ObjectField.WallStands && Slope(field, x, z) > SteepGrade) steep += h;
                 float depth = ask == ObjectField.WallWater ? water.Sample(x, z, 0).Depth : 0;
                 bool over = ask == ObjectField.WallWater && field.WalksIn(p, x, z, dx / len, dz / len);
                 if (over && depth < Walk.Height) shallow += h;
@@ -198,7 +228,5 @@ static class TownEnds
         var leans = p.Members.Where(m => m.Def == d).Select(m => (lean: MathF.Tan(2 * MathF.Asin(MathF.Min(1, MathF.Sqrt(m.Qx * m.Qx + m.Qz * m.Qz)))), m)).OrderByDescending(m => m.lean).ToArray();
         return $"  wall line m: stands {metres[0]:F0} (on slope over {SteepGrade} {steep:F1}), gate {metres[1]:F0}, water {metres[2]:F0} (walkable under {Walk.Height} m deep {shallow:F0}, deepest {deepest:F1}), cliff {metres[3]:F1}; wall ends at water {ends}, walk round {waded}; "
             + $"pieces {leans.Length}, lean over 0.4 {leans.Count(m => m.lean > 0.4f)}, 0.6 {leans.Count(m => m.lean > 0.6f)}, 0.8 {leans.Count(m => m.lean > 0.8f)}; steepest {string.Join(" ", leans.Take(3).Select(m => $"{m.lean:F2}@{m.m.X:F0},{m.m.Z:F0}"))}; area ratio {WorldChecks.TownAreaRatio(field, p):F2}; {field.WallGap(p) ?? "no gap"}";
-
-        float Slope(float x, float z) => MathF.Sqrt(MathF.Pow(field.GroundAt(x + 1, z) - field.GroundAt(x - 1, z), 2) + MathF.Pow(field.GroundAt(x, z + 1) - field.GroundAt(x, z - 1), 2)) / 2f;
     }
 }

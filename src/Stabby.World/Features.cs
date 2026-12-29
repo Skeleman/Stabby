@@ -591,7 +591,12 @@ namespace Stabby.World
         {
             if (!RoundsFar || P > 0f) return false;
             float ex = Bx - Ax, ez = Bz - Az, hl = ex * ex + ez * ez, px = x - Ax, pz = z - Az;
-            float th = hl > 0 ? Math.Max(0f, Math.Min(1f, (px * ex + pz * ez) / hl)) : 0f, qx = px - th * ex, qz = pz - th * ez, near = R - d + BeyondSlackM;
+            return Beyond(px, pz, ex, ez, hl, R, d);
+        }
+
+        internal static bool Beyond(float px, float pz, float ex, float ez, float hl, float r, float d)
+        {
+            float th = hl > 0 ? Math.Max(0f, Math.Min(1f, (px * ex + pz * ez) / hl)) : 0f, qx = px - th * ex, qz = pz - th * ez, near = r - d + BeyondSlackM;
             return near <= 0f || qx * qx + qz * qz >= near * near;
         }
 
@@ -868,6 +873,38 @@ namespace Stabby.World
             }
             return (float)Math.Sqrt(a * a + b * b);
         }
+
+        internal struct PadSpot
+        {
+            float ax, ay, az, bx, by, bz, r, w, t, f;
+            public float Gap, Top;
+            public int Sides;
+
+            public PadSpot(in FeatureEdit e) : this()
+            {
+                ax = e.Ax; ay = e.Ay; az = e.Az; bx = e.Bx; by = e.By; bz = e.Bz;
+                r = e.R; w = e.W; t = e.T; f = e.F;
+            }
+
+            public bool Fits(in FeatureEdit e) => e.Ax == ax && e.Ay == ay && e.Az == az && e.Bx == bx && e.By == by && e.Bz == bz && e.R == r && e.W == w && e.T == t && e.F == f;
+        }
+
+        internal PadSpot PadSpotAt(float x, float z)
+        {
+            var spot = new PadSpot(this);
+            spot.Gap = PadGap(x, z, out spot.Top, out spot.Sides);
+            return spot;
+        }
+
+        internal bool PadReach(in PadSpot spot, bool twin, float x, float z, out bool flat, out float level)
+        {
+            float p = twin && (spot.Sides & (PadCuts | PadFills)) != 0 ? PadGap(x, z, out _) : spot.Gap, rise = PadRise(p);
+            flat = Kind == Add || p <= 0f || PadCuts == 0;
+            level = Kind == Carve ? spot.Top + rise : spot.Top - rise;
+            return p < T;
+        }
+
+        internal float PadDist(float level, float y) => Kind == Carve ? level - y + HoleR : R - (level - y);
 
         public float PadClimb => Math.Abs(By - Ay) / Math.Max(1e-3f, (float)Math.Sqrt((Bx - Ax) * (Bx - Ax) + (Bz - Az) * (Bz - Az)));
 
@@ -1322,6 +1359,36 @@ namespace Stabby.World
         }
     }
 
+    public struct NearEdit
+    {
+        public const int Trail = 0, Pad = 1, Twin = 2, Round = 3, Other = 4;
+        public int Index, Sort;
+        public float MinX, MaxX, MinY, MaxY, MinZ, MaxZ, Ax, Az, RunX, RunZ, Ll, R;
+
+        public NearEdit(ref FeatureEdit e, int q) : this()
+        {
+            Index = q;
+            Sort = e.Shape == FeatureEdit.Trail ? Trail : e.Shape == FeatureEdit.Pad ? Pad : e.RoundsFar ? Round : Other;
+            MinX = e.MinX; MaxX = e.MaxX; MinY = e.MinY; MaxY = e.MaxY; MinZ = e.MinZ; MaxZ = e.MaxZ;
+            if (Sort != Round) return;
+            Ax = e.Ax; Az = e.Az; RunX = e.Bx - e.Ax; RunZ = e.Bz - e.Az; Ll = RunX * RunX + RunZ * RunZ;
+            R = e.P > 0f ? float.MaxValue : e.R;
+        }
+
+        public readonly bool Holds(float x, float y, float z) => x >= MinX && x <= MaxX && y >= MinY && y <= MaxY && z >= MinZ && z <= MaxZ;
+
+        public readonly bool Meets(float x0, float x1, float y0, float y1, float z0, float z1) => x1 >= MinX && x0 <= MaxX && y1 >= MinY && y0 <= MaxY && z1 >= MinZ && z0 <= MaxZ;
+
+        public readonly bool Beyond(float x, float z, float d) => R < float.MaxValue && FeatureEdit.Beyond(x - Ax, z - Az, RunX, RunZ, Ll, R, d);
+    }
+
+    public struct EditAt
+    {
+        public int Near;
+        public bool Flat;
+        public float Level;
+    }
+
     public struct EditedSolid<TCols, TEdits> : ISolidField where TCols : struct, IColumnField where TEdits : struct, IEditList
     {
         public TCols Columns;
@@ -1341,6 +1408,10 @@ namespace Stabby.World
         public float Ground(float x, float z) => Columns.At(x, z);
 
         public float Edit(float d, float x, float y, float z) => Features.Edit(Edits, d, x, y, z, true);
+        public int Gather(float x0, float x1, float y0, float y1, float z0, float z1, Span<NearEdit> near) => Features.Gather(Edits, x0, x1, y0, y1, z0, z1, near);
+        public float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z) => Features.Edit(Edits, near, count, d, x, y, z);
+        public int Reach(ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach) => Features.Reach(Edits, near, count, x, z, lo, hi, reach);
+        public float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z) => Features.Edit(Edits, near, reach, count, d, x, y, z);
     }
 
     public static class Features
@@ -1357,38 +1428,179 @@ namespace Stabby.World
 
         public static float Edit<TEdits>(TEdits edits, float d, float x, float y, float z, bool smooth = false) where TEdits : struct, IEditList
         {
-            float hole = float.MaxValue, low = float.MaxValue, laid = float.MinValue, k = 0f, sink = 0f;
-            int owner = 0;
+            var mix = new EditMix(d);
             Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
             for (int q = 0, n = edits.Count; q < n; q++)
             {
                 var e = edits.At(q);
                 if (e.Shape == FeatureEdit.Trail)
                 {
-                    if (e.Contains(x, y, z)) sink = Math.Max(sink, e.Groove(x, z));
+                    mix.Tread(ref e, x, y, z);
                     continue;
                 }
-                if (sink > 0f) Resolve(ref d, ref hole, ref low, ref laid, ref k, ref sink);
-                if (hole == float.MaxValue && e.Beyond(x, z, d)) continue;
-                if (!e.Reach(x, y, z, out float dist, out float floor) && !e.Flank(dist))
+                mix.Settle();
+                if (mix.Whole && e.Beyond(x, z, mix.D)) continue;
+                if (e.Reach(x, y, z, out float dist, out float floor) || e.Flank(dist)) mix.Lay(edits, ref e, q, dist, floor, x, y, z);
+                else if (smooth && mix.Whole && e.RoundsFar) mix.Round(ref e, x, y, z);
+            }
+            mix.Settle(true);
+            return mix.D;
+        }
+
+        public const int NearMost = 64;
+
+        public static int Gather<TEdits>(TEdits edits, float x0, float x1, float y0, float y1, float z0, float z1, Span<NearEdit> near) where TEdits : struct, IEditList
+        {
+            int count = 0;
+            bool trail = false;
+            var last = new FeatureEdit.PadSpot();
+            Fallbacks.Add(Fallbacks.EditChecks, edits.Count);
+            for (int q = 0, n = edits.Count; q < n; q++)
+            {
+                var e = edits.At(q);
+                var a = new NearEdit(ref e, q);
+                trail |= a.Sort == NearEdit.Trail;
+                if (!trail && a.Sort != NearEdit.Round && !a.Meets(x0, x1, y0, y1, z0, z1)) continue;
+                if (count == near.Length) return -1;
+                if (a.Sort == NearEdit.Pad)
                 {
-                    if (smooth && hole == float.MaxValue && e.RoundsFar) d = Math.Max(d, e.R - e.BoulderDistance(x, y, z));
-                    continue;
+                    if (e.Kind == FeatureEdit.Add && count > 0 && near[count - 1].Sort == NearEdit.Pad && last.Fits(e)) a.Sort = NearEdit.Twin;
+                    else last = new FeatureEdit.PadSpot(e);
                 }
+                near[count++] = a;
+            }
+            return count;
+        }
+
+        public static float Edit<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z) where TEdits : struct, IEditList
+        {
+            if (count < 0) return Edit(edits, d, x, y, z, true);
+            var mix = new EditMix(d);
+            var spot = new FeatureEdit.PadSpot();
+            int held = -1, twins = 0;
+            for (int q = 0; q < count; q++)
+            {
+                ref readonly var a = ref near[q];
+                if (a.Sort == NearEdit.Twin) twins++;
+                if (Skips(a, ref mix, x, y, z)) continue;
+                var e = edits.At(a.Index);
+                if (a.Sort == NearEdit.Pad || a.Sort == NearEdit.Twin)
+                {
+                    bool twin = a.Sort == NearEdit.Twin && held == q - 1;
+                    if (!twin) spot = e.PadSpotAt(x, z);
+                    held = q;
+                    if (!e.PadReach(spot, twin, x, z, out bool flat, out float level)) continue;
+                    if (flat) mix.Lay(edits, ref e, a.Index, e.PadDist(level, y), float.MaxValue, x, y, z);
+                    else Lay(edits, a, ref e, ref mix, x, y, z);
+                }
+                else Lay(edits, a, ref e, ref mix, x, y, z);
+            }
+            Fallbacks.Add(Fallbacks.EditChecks, count - twins);
+            mix.Settle(true);
+            return mix.D;
+        }
+
+        public static int Reach<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach) where TEdits : struct, IEditList
+        {
+            if (count < 0) return -1;
+            var spot = new FeatureEdit.PadSpot();
+            int held = -1, twins = 0, kept = 0;
+            bool trail = false;
+            for (int q = 0; q < count; q++)
+            {
+                ref readonly var a = ref near[q];
+                var at = new EditAt { Near = q };
+                trail |= a.Sort == NearEdit.Trail;
+                if (a.Sort == NearEdit.Twin) twins++;
+                bool meets = a.Sort == NearEdit.Round || a.Meets(x, x, lo, hi, z, z);
+                if (meets && (a.Sort == NearEdit.Pad || a.Sort == NearEdit.Twin))
+                {
+                    var e = edits.At(a.Index);
+                    bool twin = a.Sort == NearEdit.Twin && held == q - 1;
+                    if (!twin) spot = e.PadSpotAt(x, z);
+                    held = q;
+                    meets = e.PadReach(spot, twin, x, z, out at.Flat, out at.Level);
+                    at.Flat &= meets;
+                }
+                if (meets || trail) reach[kept++] = at;
+            }
+            Fallbacks.Add(Fallbacks.EditChecks, count - twins);
+            return kept;
+        }
+
+        public static float Edit<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z) where TEdits : struct, IEditList
+        {
+            if (count < 0) return Edit(edits, d, x, y, z, true);
+            var mix = new EditMix(d);
+            Fallbacks.Add(Fallbacks.EditChecks, count);
+            for (int q = 0; q < count; q++)
+            {
+                ref readonly var at = ref reach[q];
+                ref readonly var a = ref near[at.Near];
+                if (Skips(a, ref mix, x, y, z)) continue;
+                var e = edits.At(a.Index);
+                if (at.Flat) mix.Lay(edits, ref e, a.Index, e.PadDist(at.Level, y), float.MaxValue, x, y, z);
+                else Lay(edits, a, ref e, ref mix, x, y, z);
+            }
+            mix.Settle(true);
+            return mix.D;
+        }
+
+        static bool Skips(in NearEdit a, ref EditMix mix, float x, float y, float z)
+        {
+            if (a.Sort == NearEdit.Trail) return false;
+            mix.Settle();
+            return a.Sort == NearEdit.Round && mix.Whole ? a.Beyond(x, z, mix.D) : !a.Holds(x, y, z);
+        }
+
+        static void Lay<TEdits>(TEdits edits, in NearEdit a, ref FeatureEdit e, ref EditMix mix, float x, float y, float z) where TEdits : struct, IEditList
+        {
+            if (a.Sort == NearEdit.Trail) mix.Tread(ref e, x, y, z);
+            else if (e.Reach(x, y, z, out float dist, out float floor) || e.Flank(dist)) mix.Lay(edits, ref e, a.Index, dist, floor, x, y, z);
+            else if (a.Sort == NearEdit.Round && mix.Whole) mix.Round(ref e, x, y, z);
+        }
+
+        struct EditMix
+        {
+            public float D;
+            float hole, low, laid, k, sink;
+            int owner;
+
+            public EditMix(float d)
+            {
+                D = d;
+                hole = low = float.MaxValue;
+                laid = float.MinValue;
+                k = sink = 0f;
+                owner = 0;
+            }
+
+            public readonly bool Whole => hole == float.MaxValue;
+
+            public void Settle(bool last = false)
+            {
+                if (last || sink > 0f) Resolve(ref D, ref hole, ref low, ref laid, ref k, ref sink);
+            }
+
+            public void Tread(ref FeatureEdit e, float x, float y, float z)
+            {
+                if (e.Contains(x, y, z)) sink = Math.Max(sink, e.Groove(x, z));
+            }
+
+            public void Round(ref FeatureEdit e, float x, float y, float z) => D = Math.Max(D, e.R - e.BoulderDistance(x, y, z));
+
+            public void Lay<TEdits>(TEdits edits, ref FeatureEdit e, int q, float dist, float floor, float x, float y, float z) where TEdits : struct, IEditList
+            {
                 if (e.Kind == FeatureEdit.Add)
                 {
-                    Fill(e.R - dist, ref d, ref hole, ref low, ref laid, ref k, ref owner);
+                    Fill(e.R - dist, ref D, ref hole, ref low, ref laid, ref k, ref owner);
+                    return;
                 }
-                else
-                {
-                    float c = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole;
-                    Dig(edits, q, e, c, e.CutJoin(k, kc), x, y, z, ref hole, ref laid, ref owner);
-                    low = Math.Min(low, floor < float.MaxValue ? e.Hole(floor) : c);
-                    k = e.CutBlend(was, c, k, kc);
-                }
+                float c = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole;
+                Dig(edits, q, ref e, c, e.CutJoin(k, kc), x, y, z, ref hole, ref laid, ref owner);
+                low = Math.Min(low, floor < float.MaxValue ? e.Hole(floor) : c);
+                k = e.CutBlend(was, c, k, kc);
             }
-            Resolve(ref d, ref hole, ref low, ref laid, ref k, ref sink);
-            return d;
         }
 
         static void Resolve(ref float d, ref float hole, ref float low, ref float laid, ref float k, ref float sink)
@@ -1399,14 +1611,14 @@ namespace Stabby.World
             k = sink = 0f;
         }
 
-        static void Dig<TEdits>(TEdits edits, int q, in FeatureEdit e, float cut, float join, float x, float y, float z, ref float hole, ref float laid, ref int owner) where TEdits : struct, IEditList
+        static void Dig<TEdits>(TEdits edits, int q, ref FeatureEdit e, float cut, float join, float x, float y, float z, ref float hole, ref float laid, ref int owner) where TEdits : struct, IEditList
         {
             float fin = 0f;
             if (hole < float.MaxValue && owner >= 0)
             {
                 var other = edits.At(owner);
-                fin = e.FinClose(other, hole, cut, x, y, z);
-                join = Math.Max(join, e.CutCorner(other, hole - cut, x, y, z));
+                fin = e.FinClose(ref other, hole, cut, x, y, z);
+                join = Math.Max(join, e.CutCorner(ref other, hole - cut, x, y, z));
             }
             if (cut < hole) owner = q;
             hole = hole < float.MaxValue ? FeatureEdit.Cut(hole, cut, join) - fin : cut;
@@ -1466,7 +1678,7 @@ namespace Stabby.World
                     else
                     {
                         float cut = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole[t];
-                        Dig(edits, q, e, cut, e.CutJoin(k[t], kc), x, y, z, ref hole[t], ref laid[t], ref owner[t]);
+                        Dig(edits, q, ref e, cut, e.CutJoin(k[t], kc), x, y, z, ref hole[t], ref laid[t], ref owner[t]);
                         low[t] = Math.Min(low[t], floor < float.MaxValue ? e.Hole(floor) : cut);
                         k[t] = e.CutBlend(was, cut, k[t], kc);
                     }
@@ -1683,6 +1895,7 @@ namespace Stabby.World
                 Fallbacks.Leave("built/pads", pads.Length);
                 Fallbacks.Enter("built/benches");
                 var benches = field.BenchEdits(edits, pads);
+                field.WallsOnBeds();
                 Fallbacks.Leave("built/benches", benches.Length);
                 Fallbacks.Enter("built/trail edits");
                 var trails = field.TrailEdits();

@@ -5,6 +5,7 @@ float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyGrime[16];
 float _StabbyClock;
 float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
 static float3 emberGlow;
+static bool litPane;
 static float iceWrap;
 static float grimeAmp;
 static float tmSheen;
@@ -23,6 +24,7 @@ SAMPLER(sampler_StabbyBed);
 #include "Assets/Viewer/Shaders/Contact.hlsl"
 #include "Assets/Viewer/Shaders/Bark.hlsl"
 #include "Assets/Viewer/Shaders/Look.hlsl"
+#define LOCAL_FAR_LAMPS_SKIP indoors
 #include "Assets/Viewer/Shaders/LocalLights.hlsl"
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
@@ -229,8 +231,8 @@ TmOut KitStone(float3 p, float3 n, float3 sc, float4 tone, float fp, float grey)
 
 float2 CourseRows(float v, bool top)
 {
-    float rh = top ? 0.013 : 0.038 - 0.055 * max(v, 0);
-    return float2(top || v < 0 ? v / rh : log(rh / 0.038) / -0.055, rh);
+    float rh = top ? 0.013 : max(0.038 - 0.055 * max(v, 0), 0.017);
+    return float2(top || v < 0 ? v / rh : log(rh / 0.038) / -0.055 + max(v - 0.021 / 0.055, 0) / rh, rh);
 }
 
 float CourseH(float ux, float2 rr, float gw, out float3 id, out float2 dh, out float gap)
@@ -325,7 +327,7 @@ float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, fl
     float straw = mud ? smoothstep(0.62, 0.9, tw.x + 0.3 * fib.x * ff) * fs * k.w : 0;
     a = lerp(a, c2 * (mud ? 1.1 : 1), band + 0.6 * straw);
     float ridge = 1 - abs(tw.x);
-    float3 trowel = -sign(tw.x) * tw.yzw * smoothstep(0.3, 0.9, ridge);
+    float3 trowel = -clamp(4 * tw.x, -1, 1) * tw.yzw * smoothstep(0.3, 0.9, ridge);
     grad = 0.05 * mid.yzw * fm + k.z * 0.14 * trowel * fs + k.y * (0.1 * fib.yzw * ff + 0.13 * g3.yzw * f3 + 0.1 * g4.yzw * f4) + k.w * (0.12 * fib.yzw * ff + 0.08 * tw.yzw * fs) + 0.1 * pit * g3.yzw;
     return a;
 }
@@ -394,18 +396,22 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     tmSheen = _StabbyGrime[min(mat, 15)].y;
     float open = saturate((tone.x - 2 * mat) * 2 - 1);
     float3 sd = float3(so * 37.1, so * 11.3, so * 23.7);
-    float3 pg = q - g * dot(q, g) * 0.9 + sd;
+    bool plaster = mat == 3 || mat == 14;
+    float drawn = plaster ? 0 : 0.9;
+    float3 pg = q - g * (dot(q, g) * drawn) + sd;
     float fm = OrgRungW(0, fp), fs = OrgRungW(1, fp), ff = OrgRungW(2, fp);
     float3 a, grad;
     float shade = 0;
     bool cap = th.x > 3.5 && th.x < 7.5, side = th.x > 7.5;
     float rf = saturate((th.x - 4) / 3), rm = 3 * th.y;
-    bool plaster = mat == 3 || mat == 14, trunk = side && mat == 1;
-    float ws = plaster || trunk || mat == 4 || mat == 5 || mat == 11 || mat == 15 || (side && mat == 12) ? 0 : mat == 9 ? 1 : fs;
+    bool trunk = side && mat == 1, barked = trunk || (side && mat == 12);
+    float ws = plaster || barked || mat == 4 || mat == 5 || mat == 11 || mat == 15 ? 0 : mat == 9 ? 1 : fs;
     float wf = trunk || mat == 4 ? 0 : mat == 9 ? 1 : ff;
     float4 big = OrgRPN3(q, 1.1, sd, 0, plaster || mat == 4 ? 0 : 1);
     float4 mid = OrgRPN3(q, OrgF(0), sd + 3.1, 0, mat == 4 ? 0 : plaster && q.y > 0.4 ? fm : 1);
     float4 str = OrgRPN3(pg, OrgF(1), 0, 1, ws), fib = OrgRPN3(pg, OrgF(2), 7.7, 2, wf);
+    str.yzw -= g * (dot(str.yzw, g) * drawn);
+    fib.yzw -= g * (dot(fib.yzw, g) * drawn);
     [branch] if (mat == 4)
     {
         float yf = th.x, L = th.y, fpa = th.z * _StabbySurface.x, sk = th.w * 977;
@@ -474,6 +480,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         grad = lerp(0.16 * mid.yzw * fm + 0.05 * fib.yzw * ff, 0.1 * fib.yzw * ff, came);
         shade = 0.25 * came;
         [branch] if (indoors) emberGlow = _StabbyRoomDay * ((1 - came) * (0.55 + 0.25 * bull));
+        else if (litPane) emberGlow = lerp(_StabbyKit[37].rgb, _StabbyKit[38].rgb, 0.45 + 0.35 * bull + 0.2 * big.x) * ((1 - came) * 0.9 * saturate(1 - 8 * dot(_StabbyRoomDay, Luma)));
     }
     else if (mat == 6)
     {
@@ -606,22 +613,44 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         grad = 0.26 * mid.yzw * fm + 0.16 * lp.yzw * fs + 0.1 * fib.yzw * ff;
         shade = 0.35 * smoothstep(0.0, -0.6, mid.x) * fm;
     }
-    else if (side && mat == 12)
+    else if (barked)
     {
         float al = dot(q, g);
         float3 sp = (q - g * al) * 15 + g * (al * 3) + sd, sp2 = sp * 2.3 + 5.1;
         float fb = ff;
         float4 bn = OrgRPN3(sp, 1, 0, 0, fb), bm = OrgRPN3(sp2, 1, 0, 0, fb);
         float rid = lerp(0.6, 1 - abs(bn.x), fb) * 0.65 + lerp(0.6, 1 - abs(bm.x), fb) * 0.35;
-        a = _StabbyKit[42].rgb * (0.5 + 0.65 * smoothstep(0.15, 0.85, rid)) * (0.88 + 0.2 * big.x);
-        float stain = smoothstep(0.3, 0.85, big.x + 0.45 * mid.x * fm);
-        a = lerp(a, lerp(_StabbyKit[43].rgb, _StabbyKit[44].rgb, 0.5 + 0.5 * mid.x) * 0.85, 0.32 * stain);
-        float fr = abs(frac(al * 0.9 + 0.3 * big.x + th.w * 3.7) - 0.5);
-        float crack = smoothstep(0.035, 0.0, fr + 0.02 * mid.x * fm - 0.01);
-        a *= 1 - 0.6 * crack;
-        float3 d1 = bn.yzw - g * dot(bn.yzw, g), d2 = bm.yzw - g * dot(bm.yzw, g);
-        grad = -(sign(bn.x) * 0.15 * fb) * d1 - (sign(bm.x) * 0.06 * fb) * d2 + 0.06 * mid.yzw * fm + 0.04 * fib.yzw * ff;
-        shade = max(0.3 * (1 - smoothstep(0.2, 0.6, rid)) * fb, 0.7 * crack);
+        [branch] if (mat == 12)
+        {
+            a = _StabbyKit[42].rgb * (0.5 + 0.65 * smoothstep(0.15, 0.85, rid)) * (0.88 + 0.2 * big.x);
+            float stain = smoothstep(0.3, 0.85, big.x + 0.45 * mid.x * fm);
+            a = lerp(a, lerp(_StabbyKit[43].rgb, _StabbyKit[44].rgb, 0.5 + 0.5 * mid.x) * 0.85, 0.32 * stain);
+            float fr = abs(frac(al * 0.9 + 0.3 * big.x + th.w * 3.7) - 0.5);
+            float crack = smoothstep(0.035, 0.0, fr + 0.02 * mid.x * fm - 0.01);
+            a *= 1 - 0.6 * crack;
+            float3 cleft = (sign(bn.x) * 0.15 * fb) * bn.yzw + (sign(bm.x) * 0.06 * fb) * bm.yzw;
+            grad = g * dot(cleft, g) - cleft + 0.06 * mid.yzw * fm + 0.04 * fib.yzw * ff;
+            shade = max(0.3 * (1 - smoothstep(0.2, 0.6, rid)) * fb, 0.7 * crack);
+        }
+        else
+        {
+            a = _StabbyKit[0].rgb * (0.35 + 0.8 * smoothstep(0.15, 0.85, rid)) * (0.85 + 0.25 * big.x);
+            float lic = smoothstep(0.55, 0.85, 0.6 * big.x + 0.5 * mid.x * fm + 0.2 * rid) * saturate(0.4 + n.y);
+            a = lerp(a, dot(a, Luma) * float3(0.92, 1.02, 0.8) * 1.7, 0.45 * lic);
+            float3 cleft = (sign(bn.x) * 0.16 * fb) * bn.yzw + (sign(bm.x) * 0.07 * fb) * bm.yzw;
+            grad = g * dot(cleft, g) - cleft + 0.04 * mid.yzw * fm;
+            shade = 0.35 * (1 - smoothstep(0.2, 0.6, rid)) * fb;
+            [branch] if (th.x > 8.5)
+            {
+                float3 pq = q - g * (al * 0.45) + sd;
+                float4 fu = OrgRP3(pq, OrgF(0), 4.3, 0), fv = OrgRPN3(pq, OrgF(1), 8.9, 1, fs);
+                float plate = smoothstep(0.0, 0.5, 1 - abs(fu.x) + 0.25 * fv.x * fs);
+                float3 split = 0.12 * fs * fv.yzw - (sign(fu.x) * 0.38 * fm) * fu.yzw;
+                a *= 0.55 + 0.5 * plate;
+                grad += split - g * dot(split, g);
+                shade = max(shade, 0.55 * (1 - plate) * fm);
+            }
+        }
     }
     else if (mat == 12)
     {
@@ -651,30 +680,6 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         grad = 0.18 * str.yzw * fs + 0.16 * fib.yzw * ff + 0.05 * mid.yzw * fm;
         shade = 0.3 * pith;
     }
-    else if (trunk)
-    {
-        float al = dot(q, g);
-        float3 sp = (q - g * al) * 15 + g * (al * 3) + sd, sp2 = sp * 2.3 + 5.1;
-        float fb = ff, fb2 = ff;
-        float4 bn = OrgRPN3(sp, 1, 0, 0, fb), bm = OrgRPN3(sp2, 1, 0, 0, fb);
-        float rid = lerp(0.6, 1 - abs(bn.x), fb) * 0.65 + lerp(0.6, 1 - abs(bm.x), fb2) * 0.35;
-        a = _StabbyKit[0].rgb * (0.35 + 0.8 * smoothstep(0.15, 0.85, rid)) * (0.85 + 0.25 * big.x);
-        float lic = smoothstep(0.55, 0.85, 0.6 * big.x + 0.5 * mid.x * fm + 0.2 * rid) * saturate(0.4 + n.y);
-        a = lerp(a, dot(a, Luma) * float3(0.92, 1.02, 0.8) * 1.7, 0.45 * lic);
-        float3 d1 = bn.yzw - g * dot(bn.yzw, g), d2 = bm.yzw - g * dot(bm.yzw, g);
-        grad = -(sign(bn.x) * 0.16 * fb) * d1 - (sign(bm.x) * 0.07 * fb2) * d2 + 0.04 * mid.yzw * fm;
-        shade = 0.35 * (1 - smoothstep(0.2, 0.6, rid)) * fb;
-        [branch] if (th.x > 8.5)
-        {
-            float3 pq = q - g * (al * 0.45) + sd;
-            float4 fu = OrgRP3(pq, OrgF(0), 4.3, 0), fv = OrgRPN3(pq, OrgF(1), 8.9, 1, fs);
-            float plate = smoothstep(0.0, 0.5, 1 - abs(fu.x) + 0.25 * fv.x * fs);
-            float3 e1 = fu.yzw - g * dot(fu.yzw, g), e2 = fv.yzw - g * dot(fv.yzw, g);
-            a *= 0.55 + 0.5 * plate;
-            grad += -(sign(fu.x) * 0.38 * fm) * e1 + 0.12 * e2 * fs;
-            shade = max(shade, 0.55 * (1 - plate) * fm);
-        }
-    }
     else if (cap && mat == 1)
     {
         float rr = (rf + 0.05 * mid.x * fm + 0.015 * fib.x * ff) * rm / 0.024;
@@ -701,7 +706,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         a *= 1 - 0.55 * smoothstep(0.8, 0.97, 1 - abs(str.x)) * fs;
         float endw = smoothstep(0.55, 0.9, abs(dot(n, g)));
         a *= 1 - 0.4 * endw;
-        shade = max(shade, 0.35 * endw);
+        shade = 0.35 * endw;
         grad = 0.15 * str.yzw * fs + 0.14 * fib.yzw * ff + 0.07 * mid.yzw * fm;
         float lw = mat == 2 ? smoothstep(0.15, 0.3, abs(g.y)) * smoothstep(0.98, 0.9, abs(g.y)) : 0;
         [branch] if (lw > 0)
@@ -740,6 +745,7 @@ half4 frag(Varyings i) : SV_Target
     i.tone.w -= draped ? 64 : 0;
     bool mossy = i.tone.w > 31.5;
     i.tone.w -= mossy ? 32 : 0;
+    litPane = mossy;
     bool flat = i.tone.w > 15.5;
     i.tone.w -= flat ? 16 : 0;
     float4 base = _BaseColor;
@@ -986,7 +992,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (base.a > 0.016 && base.a < 0.025) bounce = dot(bounce, Luma);
     bounce = lerp(dot(bounce, Luma), bounce, glass ? 0 : 0.5 * aired * (1 - occ));
     float side = lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5));
-    float3 ambient = (CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5, side), sky) + room * side) * (1 - 0.55 * occ);
+    float3 ambient = (CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5, side), sky) + room * (side + 0.9 * saturate(-n.y) + 0.35 * saturate(n.y))) * (1 - 0.55 * occ);
     float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;
     return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.pof.w), 1);
 }

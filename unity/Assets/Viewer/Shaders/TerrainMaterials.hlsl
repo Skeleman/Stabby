@@ -1546,6 +1546,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     }
     m *= (1 - tmScar) * (1 - gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)));
     tmCrag = min(tmCrag, m);
+#if defined(STABBY_TERRAIN_ROCKLESS)
+    m = tmCrag = 0;
+#endif
     TmOut o;
     tmRough = LookRough();
     float c = 1 - m, gk = max(tmScar, m);

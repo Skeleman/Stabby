@@ -68,7 +68,7 @@ namespace Stabby.World
 
         public static float PadDip(float slope) => Math.Max(-PadDipMost, Math.Min(PadDipMost, slope));
 
-        public float CutCorner(in FeatureEdit other, float apart, float x, float y, float z)
+        public float CutCorner(ref FeatureEdit other, float apart, float x, float y, float z)
         {
             if (Math.Abs(apart) >= CutCornerM || !CutOut(x, z, out float ax, out float az, out float top) || !other.CutOut(x, z, out float bx, out float bz, out float beside)) return 0f;
             float up = Ramp(0f, CutLipFadeM, y - Math.Max(top, beside));
@@ -90,10 +90,12 @@ namespace Stabby.World
 
         public const float FinM = 2f * CaveBrooks.FineStepM, FinProbeM = 0.1f, FinFacing = 0.2f, FinFacingRun = 0.3f;
 
-        public float FinClose(FeatureEdit other, float held, float cut, float x, float y, float z)
+        public float FinClose(ref FeatureEdit other, float held, float cut, float x, float y, float z)
         {
             float thick = held + cut;
             if (!(held > 0f && cut > 0f && thick < FinM)) return 0f;
+            float lean = FinLean(x, z), against = other.FinLean(x, z);
+            if (lean < float.MaxValue && against < float.MaxValue && lean * against <= 1f) return 0f;
             if (!Pull(x, y, z, out float ax, out float ay, out float az) || !other.Pull(x, y, z, out float bx, out float by, out float bz)) return 0f;
             float la = ax * ax + ay * ay + az * az, lb = bx * bx + by * by + bz * bz;
             if (!(la > 0f && lb > 0f)) return 0f;
@@ -104,11 +106,23 @@ namespace Stabby.World
         bool Pull(float x, float y, float z, out float gx, out float gy, out float gz)
         {
             float e = FinProbeM;
-            bool ok = Reach(x + e, y, z, out float xp) & Reach(x - e, y, z, out float xm) & Reach(x, y + e, z, out float yp) & Reach(x, y - e, z, out float ym) & Reach(x, y, z + e, out float zp) & Reach(x, y, z - e, out float zm);
+            gx = gy = gz = 0f;
+            if (!Reach(x + e, y, z, out float xp) || !Reach(x - e, y, z, out float xm) || !Reach(x, y, z + e, out float zp) || !Reach(x, y, z - e, out float zm)) return false;
+            if (!Reach(x, y + e, z, out float yp) || !Reach(x, y - e, z, out float ym)) return false;
             gx = xp - xm;
             gy = yp - ym;
             gz = zp - zm;
-            return ok;
+            return true;
+        }
+
+        float FinLean(float x, float z)
+        {
+            if (Shape != Pad || Kind != Carve) return float.MaxValue;
+            float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez), ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
+            float px = x - 0.5f * (Ax + Bx), pz = z - 0.5f * (Az + Bz), along = px * ux + pz * uz, across = pz * ux - px * uz, reach = 1.1f * FinProbeM;
+            float a = Math.Max(0f, Math.Abs(along) - 0.5f * len + reach), b = Math.Max(0f, Math.Abs(across) - W + reach);
+            int near = (a <= 0f ? 0 : along > reach ? 8 : along < -reach ? 4 : 12) | (b <= 0f ? 0 : across > reach ? 2 : across < -reach ? 1 : 3);
+            return (near & PadCuts) != 0 ? float.MaxValue : PadClimb + 2f * H * Math.Min(T, a + b) / (T * T);
         }
 
         public float CutBlend(float hole, float cut, float k, float kc)

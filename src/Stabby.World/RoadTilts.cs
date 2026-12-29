@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct RoadTilt
     {
         public int Seg;
-        public float X, Z, Span, Tilt, Natural, Twist, Surface;
+        public float X, Z, Span, Tilt, Natural, Twist, Surface, Step;
         public bool Levelled;
     }
 
@@ -47,10 +47,31 @@ namespace Stabby.World
                 list.Add(new RoadTilt
                 {
                     Seg = k, X = cx, Z = cz, Span = len / n, Surface = At(cx, cz), Tilt = Math.Abs(At(rx, rz) - At(lx, lz)) / (2f * half),
-                    Natural = Math.Abs(field.GroundAt(rx, rz) - field.GroundAt(lx, lz)) / (2f * half), Levelled = OnRoadPad(grid, k, cx, cz, out _),
+                    Natural = Math.Abs(field.GroundAt(rx, rz) - field.GroundAt(lx, lz)) / (2f * half), Levelled = OnRoadPad(grid, k, cx, cz, out _), Step = BedStep(grid, k, cx, cz, uz * half, -ux * half),
                 });
             }
             return list;
+        }
+
+        static float BedStep(EditGrid grid, int k, float x, float z, float ox, float oz)
+        {
+            float step = 0f;
+            for (int side = -2; side <= 2; side++)
+            {
+                float px = x + 0.5f * side * ox, pz = z + 0.5f * side * oz, low = float.MaxValue, high = float.MinValue;
+                bool own = false;
+                var c = grid.Cell(px, pz);
+                for (int q = 0; q < c.Count; q++)
+                {
+                    var f = c.At(q);
+                    if (!f.PadRoad || f.Tread || f.Kind != FeatureEdit.Carve || f.PadGap(px, pz, out float top) > 0f) continue;
+                    own |= f.P == k + 1;
+                    low = Math.Min(low, top);
+                    high = Math.Max(high, top);
+                }
+                if (own) step = Math.Max(step, high - low);
+            }
+            return step;
         }
 
         internal static float Plane(float x, float z, float r, Func<float, float, float> at, out float gx, out float gz, out float twist, out float mid)

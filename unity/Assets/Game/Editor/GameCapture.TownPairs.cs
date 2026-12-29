@@ -44,6 +44,11 @@ namespace Stabby.Game.Editor
                         GameStatus.Lines["~townpairs " + v[0]] = $"{v[0]}: {v[1]} variant {o.Variant} at {o.X:F1},{o.Y:F1},{o.Z:F1}";
                         poses.Add((v[0], foot + turn * new Vector3(F(3), F(4), F(5)), foot + turn * new Vector3(F(6), F(7), F(8))));
                     }
+                    if (v.Length == 6)
+                    {
+                        var stand = new Vector3(F(1), ground.HeightAt(F(1), F(2)) + F(4), F(2));
+                        poses.Add((v[0], stand, stand + Quaternion.Euler(F(5), F(3), 0f) * Vector3.forward));
+                    }
                     if (v.Length != 7) continue;
                     poses.Add((v[0], new Vector3(F(1), F(2), F(3)), new Vector3(F(4), F(5), F(6))));
                 }
@@ -80,9 +85,11 @@ namespace Stabby.Game.Editor
             if (server == null || id < 0) { GameStatus.Lines["~townpairs"] = GameStatus.Failure = "townpairs: no server or network id"; yield break; }
             cam.fieldOfView = !string.IsNullOrEmpty(given) ? HipPoseFov : 60f;
             var hours = (System.Environment.GetEnvironmentVariable("STABBY_TOWN_HOUR") ?? TownShotHour.ToString(CultureInfo.InvariantCulture)).Split(',');
+            float phase = float.TryParse(System.Environment.GetEnvironmentVariable(DayNightSystem.PhaseVariable), NumberStyles.Float, CultureInfo.InvariantCulture, out var moon) ? moon : SkyDef.FullMoon;
+            var layer = System.Environment.GetEnvironmentVariable("STABBY_TOWN_LAYER");
             foreach (var hour in hours)
             {
-                for (var w = ShowHour(float.Parse(hour, CultureInfo.InvariantCulture)); w.MoveNext();) yield return null;
+                for (var w = ShowHour(float.Parse(hour, CultureInfo.InvariantCulture), phase); w.MoveNext();) yield return null;
                 Shot(cam, null, "warmup");
                 foreach (var (name, eye, at) in poses)
                 {
@@ -90,12 +97,23 @@ namespace Stabby.Game.Editor
                     var off = PairPlayerM * new Vector3(eye.x - at.x, 0, eye.z - at.z).normalized;
                     PutPlayer(server, id, new float2(eye.x + off.x, eye.z + off.z), ground.HeightAt(eye.x + off.x, eye.z + off.z), new float2(at.x, at.z));
                     for (var w = Settle(240); w.MoveNext();) yield return null;
+                    for (var w = SettleLights(view, $"townpairs {name} {hour}h"); w.MoveNext();) yield return null;
                     foreach (float seconds in ShaderTimes)
                     {
                         ShowTime(seconds);
+                        var file = (hours.Length > 1 ? $"{name}-{hour}h" : name) + (ShaderTimes.Length > 1 ? $"-{seconds.ToString(CultureInfo.InvariantCulture)}s" : "");
                         for (var w = Settle(TimeSettle); ShaderTimes.Length > 1 && w.MoveNext();) yield return null;
+                        if (!string.IsNullOrEmpty(layer))
+                        {
+                            BudgetLayer(cam, layer, true);
+                            for (var w = Settle(TimeSettle); w.MoveNext();) yield return null;
+                            Shot(cam, null, "warmup");
+                            Shot(cam, dir, $"{file}-no-{layer}");
+                            BudgetLayer(cam, layer, false);
+                            for (var w = Settle(TimeSettle); w.MoveNext();) yield return null;
+                        }
                         Shot(cam, null, "warmup");
-                        Shot(cam, dir, (hours.Length > 1 ? $"{name}-{hour}h" : name) + (ShaderTimes.Length > 1 ? $"-{seconds.ToString(CultureInfo.InvariantCulture)}s" : ""));
+                        Shot(cam, dir, file);
                     }
                 }
             }

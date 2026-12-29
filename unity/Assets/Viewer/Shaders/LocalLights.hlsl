@@ -29,6 +29,36 @@ Light LocalLight(uint i, float3 wp, float3 n)
     return a;
 }
 
+#ifndef LOCAL_FAR_LAMPS_SKIP
+#define LOCAL_FAR_LAMPS_SKIP false
+#endif
+#define FAR_LAMP_CELLS 128
+#define FAR_LAMP_CELL_M 8
+
+Texture2D<float4> _StabbyFarLamps;
+Texture2D<float> _StabbyFarLampCells;
+float4 _StabbyFarLampBox;
+
+float3 FarLamps(float3 wp, float3 n, float wrap)
+{
+    float3 sum = 0;
+    [branch] if (all(abs(wp.xz - _StabbyFarLampBox.xy) < _StabbyFarLampBox.zw) && !(LOCAL_FAR_LAMPS_SKIP))
+    {
+        uint span = _StabbyFarLampCells.Load(int3(int2(floor(wp.xz / FAR_LAMP_CELL_M)) & (FAR_LAMP_CELLS - 1), 0));
+        uint at = (span >> 8) + FAR_LAMP_CELLS * FAR_LAMP_CELLS, end = at + (span & 255);
+        [loop] for (; at < end; at++)
+        {
+            uint lamp = 2 * (uint)_StabbyFarLampCells.Load(int3(at % FAR_LAMP_CELLS, at / FAR_LAMP_CELLS, 0));
+            int3 texel = int3(lamp % FAR_LAMP_CELLS, lamp / FAR_LAMP_CELLS, 0);
+            float4 a = _StabbyFarLamps.Load(texel);
+            float3 to = a.xyz - wp;
+            float d2 = max(dot(to, to), HALF_MIN), fall = saturate(1 - (d2 * a.w) * (d2 * a.w));
+            sum += _StabbyFarLamps.Load(texel + int3(1, 0, 0)).rgb * (fall * fall / d2 * saturate((dot(n, to) * rsqrt(d2) + wrap) / (1 + wrap)));
+        }
+    }
+    return sum;
+}
+
 float3 LocalLightsWrap(float3 wp, float3 n, float4 positionCS, float wrap)
 {
     float3 sum = 0;
@@ -42,7 +72,7 @@ float3 LocalLightsWrap(float3 wp, float3 n, float4 positionCS, float wrap)
         sum += a.color * (a.distanceAttenuation * a.shadowAttenuation * saturate((dot(n, a.direction) + wrap) / (1 + wrap)));
     LIGHT_LOOP_END
 #endif
-    return sum;
+    return sum + FarLamps(wp, n, wrap);
 }
 
 float3 LocalLights(float3 wp, float3 n, float4 positionCS) { return LocalLightsWrap(wp, n, positionCS, 0); }

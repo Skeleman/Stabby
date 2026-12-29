@@ -157,6 +157,7 @@ namespace Stabby.Game.Editor
             using var bq = view.EntityManager.CreateEntityQuery(typeof(LightBudgetState));
             var b = bq.GetSingleton<LightBudgetState>();
             int shown = ShownCount(view);
+            GameStatus.Lines["~" + tag + "-real"] = RealLights(view, $"{tag}: sun {b.Sun:F2} viewer dark {b.ViewerDark:F2}");
             float top = 0f;
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.enabled && l.name.StartsWith("Stabby light")) top = Mathf.Max(top, l.intensity);
@@ -174,7 +175,7 @@ namespace Stabby.Game.Editor
                 }
                 GameStatus.Lines["~" + tag + "-emitters"] = $"{tag}: emitters {all.Length}, within 40 m of camera {within}, caps {b.Caps.Shadowed}/{b.Caps.Unshadowed}/{b.Caps.Glow} budgeted {b.Budgeted}, ppm {cam.PixelsPerMetre:F0} quality {cam.Quality:F2}, {near}";
             }
-            GameStatus.Lines["~" + tag + "-lights"] = $"{tag}: lights hidden {b.Hidden} daylight {b.Daylight:F3} counts shadowed {b.Counts.Shadowed} unshadowed {b.Counts.Unshadowed} glow {b.Counts.Glow} emissive {b.Counts.Emissive} lit {b.Counts.Lit}, presenter real {presenter.Real} shadowed {presenter.Shadowed} fading {presenter.Fading}, shown {shown}, brightest pooled light {top:F2}, light {PlayerLightSystem.State}";
+            GameStatus.Lines["~" + tag + "-lights"] = $"{tag}: lights hidden {b.Hidden} daylight {b.Daylight:F3} counts shadowed {b.Counts.Shadowed} unshadowed {b.Counts.Unshadowed} glow {b.Counts.Glow} emissive {b.Counts.Emissive} lit {b.Counts.Lit}, presenter real {presenter.Real} shadowed {presenter.Shadowed} fading {presenter.Fading}, shown {shown}, brightest pooled light {top:F2}, glows {presenter.Glows}, far lamps {presenter.Far.Lamps} in {presenter.Far.UsedCells} cells, mean {presenter.Far.Entries / Mathf.Max(presenter.Far.UsedCells, 1f):F1} most {presenter.Far.MostPerCell} per cell, {presenter.FarBytes / 1024} KB, light {PlayerLightSystem.State}";
         }
 
         static void PutPlayer(Unity.Entities.World server, int id, float2 at, float floorY, float2 face)

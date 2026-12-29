@@ -8,6 +8,7 @@ namespace Stabby.World
         const int Pending = 100;
         public const float Stickiness = 1f / (1f - Detail.Hysteresis);
         public const int Unlimited = 1 << 20;
+        public const float SpillShare = 0.5f, SpillSunOut = 0.8f, SpillSunFull = 0.4f;
 
         public struct Caps
         {
@@ -31,6 +32,9 @@ namespace Stabby.World
             public float ShadowWeight => Detail.Crossfade(Shadow, 0f, 1f);
             public float RealWeight => Detail.Crossfade(Real, 0f, 1f);
             public float GlowWeight => Detail.Crossfade(Glow, 0f, 1f);
+            public bool Settled => Tier == Target && Whole(Shadow) && Whole(Real) && Whole(Glow);
+
+            static bool Whole(float v) => v <= 0f || v >= 1f;
         }
 
         public struct Counts
@@ -194,10 +198,21 @@ namespace Stabby.World
 
         public static float Flame(float sun, float dark) => 1f - sun * (1f - dark);
 
+        public static float Spill(in Slot s, float farPixels, float sun) =>
+            (1f - s.RealWeight) * Detail.Crossfade(s.Pixels, SpillShare * farPixels, farPixels) * Detail.Crossfade(sun, SpillSunOut, SpillSunFull);
+
+        public static float Indoor(float rangeM, float distanceM) => distanceM > rangeM ? rangeM * rangeM / (distanceM * distanceM) : 1f;
+
         public static void Fade(ref Slot s, float gain)
         {
             s.Importance *= gain;
             if (!(gain > 0f)) s.Wanted = Detail.LightEmissive;
+        }
+
+        public static void FromOutside(ref Slot s, float sun, float viewerDark, float rangeM, float distanceM)
+        {
+            float seen = Math.Max(1f - sun, Math.Min(viewerDark, rangeM / Math.Max(distanceM, rangeM)));
+            if (!Detail.Holds(seen, 0.5f, s.Target <= Detail.LightUnshadowed)) s.Wanted = Math.Max(s.Wanted, (byte)Detail.LightGlow);
         }
 
         public static Counts Step<T>(ref T slots, float dt) where T : struct, ISlots

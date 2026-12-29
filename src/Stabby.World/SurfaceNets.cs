@@ -12,6 +12,10 @@ namespace Stabby.World
         float Base(int i, int j, int k);
         float Ground(float x, float z);
         float Edit(float d, float x, float y, float z);
+        int Gather(float x0, float x1, float y0, float y1, float z0, float z1, Span<NearEdit> near);
+        float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z);
+        int Reach(ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach);
+        float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z);
     }
 
     public interface IColumnField
@@ -46,19 +50,31 @@ namespace Stabby.World
         public float Base(int i, int j, int k) => Density(i, j, k);
         public float Ground(float x, float z) => Columns.At(x, z);
         public float Edit(float d, float x, float y, float z) => d;
+        public int Gather(float x0, float x1, float y0, float y1, float z0, float z1, Span<NearEdit> near) => 0;
+        public float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z) => d;
+        public int Reach(ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach) => 0;
+        public float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z) => d;
     }
 
-    struct CellField<TField> where TField : struct, ISolidField
+    ref struct CellField<TField> where TField : struct, ISolidField
     {
         public TField F;
         public float B0, B1, B2, B3, B4, B5, B6, B7, S;
-        public int I, J, K;
+        public int I, J, K, Near;
+        public Span<NearEdit> Edits;
+        public Span<EditAt> Column;
 
-        public float At(float u, float v, float w)
+        public float At(float u, float v, float w) => F.Edit(Edits, Near, Level(u, v, w), (I + u) * S, (J + v) * S, (K + w) * S);
+
+        public int Reach(float u, float w, float lo, float hi) => F.Reach(Edits, Near, (I + u) * S, (K + w) * S, (J + lo) * S, (J + hi) * S, Column);
+
+        public float At(int column, float u, float v, float w) => F.Edit(Edits, Column, column, Level(u, v, w), (I + u) * S, (J + v) * S, (K + w) * S);
+
+        float Level(float u, float v, float w)
         {
             float a = B0 + (B1 - B0) * u, b = B2 + (B3 - B2) * u, c = B4 + (B5 - B4) * u, d = B6 + (B7 - B6) * u;
             float lo = a + (b - a) * v, hi = c + (d - c) * v;
-            return F.Edit(lo + (hi - lo) * w, (I + u) * S, (J + v) * S, (K + w) * S);
+            return lo + (hi - lo) * w;
         }
     }
 
@@ -778,17 +794,20 @@ namespace Stabby.World
             Edge(d3, d7, 1, 1, 0, 2, ref sx, ref sy, ref sz, ref n);
             float fx = sx / n, fy = sy / n, fz = sz / n;
             float gx, gy, gz, nx = 0, ny = 0, nz = 0, lit = 0;
-            if (field.Sharp(ci, j, ck))
+            bool sharp = field.Sharp(ci, j, ck), round = !sharp && field.Round(ci, j, ck), rough = !sharp && !round && field.Rough(ci, j, ck), solid = sharp || round || rough;
+            Span<NearEdit> near = solid ? stackalloc NearEdit[Features.NearMost] : default;
+            Span<EditAt> column = solid ? stackalloc EditAt[Features.NearMost] : default;
+            if (sharp)
             {
-                var f = Corners(field, ci, j, ck, s);
+                var f = Corners(field, ci, j, ck, s, near, column);
                 Sharpen(ref f, d0, d1, d2, d3, d4, d5, d6, d7, ref fx, ref fy, ref fz, out nx, out ny, out nz);
                 lit = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
                 if (lit > 0 && s > SettleStepM) { gx = nx; gy = ny; gz = nz; }
                 else Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
             }
-            else if (field.Round(ci, j, ck))
+            else if (round)
             {
-                var f = Corners(field, ci, j, ck, s);
+                var f = Corners(field, ci, j, ck, s, near, column);
                 Project(ref f, ref fx, ref fy, ref fz);
                 Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
             }
@@ -798,9 +817,9 @@ namespace Stabby.World
                 gx = uy * uz * (d1 - d0) + fy * uz * (d3 - d2) + uy * fz * (d5 - d4) + fy * fz * (d7 - d6);
                 gy = ux * uz * (d2 - d0) + fx * uz * (d3 - d1) + ux * fz * (d6 - d4) + fx * fz * (d7 - d5);
                 gz = ux * uy * (d4 - d0) + fx * uy * (d5 - d1) + ux * fy * (d6 - d2) + fx * fy * (d7 - d3);
-                if (field.Rough(ci, j, ck))
+                if (rough)
                 {
-                    var f = Corners(field, ci, j, ck, s);
+                    var f = Corners(field, ci, j, ck, s, near, column);
                     Gradient(ref f, fx, fy, fz, out float ex, out float ey, out float ez);
                     if (ex * gx + ey * gy + ez * gz > CreaseCos * (float)Math.Sqrt((ex * ex + ey * ey + ez * ez) * (gx * gx + gy * gy + gz * gz))) Seat(f, gx, gy, gz, ref fx, ref fy, ref fz);
                     if (s >= NearField.NodeStep(0)) Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
@@ -869,16 +888,19 @@ namespace Stabby.World
         {
             float e = QefStep;
             gx = f.At(fx + e, fy, fz) - f.At(fx - e, fy, fz);
-            gy = f.At(fx, fy + e, fz) - f.At(fx, fy - e, fz);
+            int column = f.Reach(fx, fz, fy - e, fy + e);
+            gy = f.At(column, fx, fy + e, fz) - f.At(column, fx, fy - e, fz);
             gz = f.At(fx, fy, fz + e) - f.At(fx, fy, fz - e);
         }
 
-        static CellField<TField> Corners<TField>(TField field, int ci, int j, int ck, float s) where TField : struct, ISolidField
+        static CellField<TField> Corners<TField>(TField field, int ci, int j, int ck, float s, Span<NearEdit> near, Span<EditAt> column) where TField : struct, ISolidField
             => new CellField<TField>
             {
                 F = field, S = s, I = ci, J = j, K = ck,
                 B0 = field.Base(ci, j, ck), B1 = field.Base(ci + 1, j, ck), B2 = field.Base(ci, j + 1, ck), B3 = field.Base(ci + 1, j + 1, ck),
                 B4 = field.Base(ci, j, ck + 1), B5 = field.Base(ci + 1, j, ck + 1), B6 = field.Base(ci, j + 1, ck + 1), B7 = field.Base(ci + 1, j + 1, ck + 1),
+                Edits = near, Column = column,
+                Near = near.Length == 0 ? -1 : field.Gather((ci - CellReach) * s, (ci + 1 + CellReach) * s, (j - CellReach) * s, (j + 1 + CellReach) * s, (ck - CellReach) * s, (ck + 1 + CellReach) * s, near),
             };
 
         static void Sharpen<TField>(ref CellField<TField> f, float d0, float d1, float d2, float d3, float d4, float d5, float d6, float d7, ref float fx, ref float fy, ref float fz, out float nx, out float ny, out float nz)
@@ -940,7 +962,7 @@ namespace Stabby.World
             where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
             int ci = (int)Math.Floor(x / s), j = (int)Math.Floor(y / s), ck = (int)Math.Floor(z / s);
-            return Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s).At(x / s - ci, y / s - j, z / s - ck);
+            return Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s, default, default).At(x / s - ci, y / s - j, z / s - ck);
         }
 
         static float Clamp01(float v) => v < 0 ? 0 : v > 1 ? 1 : v;
@@ -949,9 +971,10 @@ namespace Stabby.World
         {
             if (da > 0 == db > 0) return;
             float lo = 0, hi = 1, t = da / (da - db);
+            int column = axis == 1 ? f.Reach(ax, az, ay - QefStep, ay + 1 + QefStep) : 0;
             for (int it = 0; it < RootSteps; it++)
             {
-                float dt = f.At(axis == 0 ? ax + t : ax, axis == 1 ? ay + t : ay, axis == 2 ? az + t : az);
+                float dt = axis == 1 ? f.At(column, ax, ay + t, az) : f.At(axis == 0 ? ax + t : ax, ay, axis == 2 ? az + t : az);
                 float w = hi - lo;
                 if (dt > 0 == da > 0) { lo = t; da = dt; } else { hi = t; db = dt; }
                 t = hi - lo > 0.5f * w ? 0.5f * (lo + hi) : lo + (hi - lo) * da / (da - db);
@@ -959,7 +982,8 @@ namespace Stabby.World
             float px = axis == 0 ? ax + t : ax, py = axis == 1 ? ay + t : ay, pz = axis == 2 ? az + t : az, e = QefStep;
             q.Sx += px; q.Sy += py; q.Sz += pz;
             float gx = f.At(px + e, py, pz) - f.At(px - e, py, pz);
-            float gy = f.At(px, py + e, pz) - f.At(px, py - e, pz);
+            if (axis != 1) column = f.Reach(px, pz, py - e, py + e);
+            float gy = f.At(column, px, py + e, pz) - f.At(column, px, py - e, pz);
             float gz = f.At(px, py, pz + e) - f.At(px, py, pz - e);
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             if (!(len > 0)) return;

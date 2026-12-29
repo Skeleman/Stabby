@@ -30,7 +30,7 @@ switch (args.FirstOrDefault())
     case "creatures": return CreaturesRun();
     case "town-map": return TownMapRun();
     case "town-ends": return TownEnds.Run(Opt("map", ""), biomes, materials, objects, caves, Console.WriteLine);
-    case "road-tilt": return RoadTiltTable.Run(Opt("map", ""), ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture), int.Parse(Opt("worst", "0"), CultureInfo.InvariantCulture), Opt("place", "0") == "1", Opt("near", ""), biomes, materials, objects, caves, Console.WriteLine);
+    case "road-tilt": return RoadTiltTable.Run(Opt("map", ""), ulong.Parse(Opt("seed", "3"), CultureInfo.InvariantCulture), int.Parse(Opt("count", "1"), CultureInfo.InvariantCulture), int.Parse(Opt("size", "512"), CultureInfo.InvariantCulture), int.Parse(Opt("worst", "0"), CultureInfo.InvariantCulture), Opt("place", "0") == "1", Opt("near", ""), biomes, materials, objects, caves, Console.WriteLine);
     case "known": return Known();
     case "thread-trace": return ThreadTraceRun();
     case "scenarios": return opts.ContainsKey("scan") ? ScanScenarios() : RunScenarios();
@@ -550,7 +550,7 @@ Checked? Sweep()
         Console.WriteLine($"    {g.Key,-10} median {ms[ms.Length / 2].Item2,8:F1} ms, max {ms[^1].Item2,8:F1} ms (seed {ms[^1].Item3}), {Processor(g.Select(s => s.Item4))}");
     }
     if (tallies.TryGetValue("mines", out int mines)) Console.WriteLine($"  mines: {tallies["mines linked"]}/{mines} linked to the road net, {tallies["mines cut off"]} cut off by water{(unlinked.IsEmpty ? "" : $", unlinked on dry land in seeds {string.Join(",", unlinked.OrderBy(x => x))}")}");
-    if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {townCount} towns, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns unwalled")} none");
+    if (tallies.TryGetValue("towns", out int townCount)) Console.WriteLine($"  outlines: {townCount} towns, {tallies.GetValueOrDefault("towns irregular")} irregular, outline/hull area {tallies.GetValueOrDefault("towns outline/hull area x100") / 100.0 / townCount:F2}; walls {tallies.GetValueOrDefault("towns ring walled")} ring, {tallies.GetValueOrDefault("towns unwalled")} none, {tallies.GetValueOrDefault("towns missing a wall")} of {tallies.GetValueOrDefault("towns asking a wall")} asked for missing");
     if (tallies.TryGetValue("lighthouse towns", out int lightTowns)) Console.WriteLine($"  landmarks: {tallies["lighthouses"]}/{lightTowns} lighthouse towns lit on the shore");
     var features = tallies.Where(f => f.Key.StartsWith(WorldChecks.FoundKey, StringComparison.Ordinal)).Select(f => (Name: f.Key[WorldChecks.FoundKey.Length..], Seeds: f.Value)).OrderBy(f => f.Name, StringComparer.Ordinal).ToArray();
     if (features.Length > 0)

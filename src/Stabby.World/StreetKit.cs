@@ -52,27 +52,73 @@ namespace Stabby.World
         }
     }
 
+    public sealed class RowSet
+    {
+        public StreetHouse[] Mid, East, West;
+
+        public RowSet(StreetHouse[] looks)
+        {
+            Mid = Array.FindAll(looks, h => (h.Open & (StreetHouse.SideP | StreetHouse.SideN)) == 0);
+            East = Array.FindAll(looks, h => (h.Open & StreetHouse.SideP) != 0);
+            West = Array.FindAll(looks, h => (h.Open & StreetHouse.SideN) != 0);
+        }
+
+        public bool Holds(StreetHouse h) => Array.IndexOf(Mid, h) >= 0 || Array.IndexOf(East, h) >= 0 || Array.IndexOf(West, h) >= 0;
+
+        public float HomeM
+        {
+            get
+            {
+                float sum = 0f;
+                foreach (var h in Mid) sum += h.Hi - h.Lo - Structures.RowLapM;
+                return sum / Mid.Length;
+            }
+        }
+
+        public float ThinM
+        {
+            get
+            {
+                float thin = float.MaxValue;
+                foreach (var h in Mid) thin = Math.Min(thin, h.Hi - h.Lo - Structures.RowLapM);
+                return thin;
+            }
+        }
+
+        public float EndsM(float gapM)
+        {
+            var row = new[] { West[0], East[0] };
+            float ends = StreetHouse.Joined(row).WidthM(gapM);
+            foreach (var h in row) ends -= h.Hi - h.Lo - Structures.RowLapM;
+            return ends;
+        }
+    }
+
     public sealed class StreetKit
     {
         public const float StandGapM = 0.5f * ObjectField.PadWallM + 0.05f, SlackM = 0.05f, RearM = 0.1f;
+        public const int RowLeast = 2;
         public StreetHouse Landmark;
         public StreetHouse[] Houses = Array.Empty<StreetHouse>(), Civic = Array.Empty<StreetHouse>();
         public TownFront[] Fronts = Array.Empty<TownFront>();
         public TownFront? Waterside;
         public float LaneWidthM;
         public int[] QuarterRoles = Array.Empty<int>();
-        public const float ClosedM = 0.6f, RowShare = 0.6f;
-        public const int RowLeast = 2, RowMost = 5;
-        public StreetHouse[] RowMid = Array.Empty<StreetHouse>(), RowEast = Array.Empty<StreetHouse>(), RowWest = Array.Empty<StreetHouse>();
+        public RowSet[] Rows = Array.Empty<RowSet>();
 
-        public bool Rowed(TownFront front) => RowMid.Length > 0 && front.GapHiM <= ClosedM;
+        public bool Rowed(TownFront front) => Rows.Length > 0 && front.RowHi >= RowLeast;
 
         public float LotM(TownFront front)
         {
-            float gap = 0.5f * (front.GapLoM + front.GapHiM), whole = MeanM(gap), narrow = 0f;
+            float whole = MeanM(0.5f * (front.GapLoM + front.GapHiM)), metres = 0f;
             if (!Rowed(front)) return whole;
-            foreach (var h in RowMid) narrow += h.Hi - h.Lo;
-            return 1f / ((1f - RowShare) / whole + RowShare * RowMid.Length / narrow);
+            int homes = 0;
+            for (int row = front.RowLo; row <= front.RowHi; row++)
+            {
+                metres += row > 1 ? row * Rows[0].HomeM + Rows[0].EndsM(front.GapLoM) : whole;
+                homes += row;
+            }
+            return metres / homes;
         }
 
         public float OffM(StreetHouse h, float setbackM) => Math.Max(setbackM + h.FrontM, h.StandFrontM + Math.Max(0f, ObjectField.RoadHalfM - 0.5f * LaneWidthM) + ObjectField.PadRoadM + ObjectField.PadWallM + SlackM);
@@ -139,16 +185,6 @@ namespace Stabby.World
             return Math.Abs(off) < Structures.RowLapM && gap < 0f && gap > -2f * Structures.RowLapM;
         }
 
-        static ObjectInstance[] Row(PlotHost plan, in ObjectInstance o) => plan?.Mates != null && plan.Mates.TryGetValue((o.X, o.Z), out var row) ? row : new[] { o };
-
-        float RowGap(PlotHost plan, in ObjectInstance a, in ObjectInstance b)
-        {
-            float gap = float.MaxValue;
-            foreach (var u in Row(plan, a))
-                foreach (var v in Row(plan, b)) gap = Math.Min(gap, EavesGap(u, v));
-            return gap;
-        }
-
         readonly Dictionary<(int def, int variant), float[][]> yards = new Dictionary<(int def, int variant), float[][]>();
 
         float[][] DoorYards(int def, int variant)
@@ -208,14 +244,13 @@ namespace Stabby.World
         {
             var s = PadSide.Of(plot, side);
             float off = s.Reach + FeatureEdit.PadSteepM + DoorFlightM;
-            foreach (var m in Row(plan, o))
-                foreach (var d in DoorYards(m.Def, m.Variant))
-                {
-                    Rotate(m, d[0] * m.Size, 0, d[1] * m.Size, out float dx, out _, out float dz);
-                    if (NearestSide(plot, m.X + dx, m.Z + dz) != side) continue;
-                    float t = (m.X + dx - s.Cx) * s.Tx + (m.Z + dz - s.Cz) * s.Tz;
-                    for (int k = -1; k <= 1; k++) if (OnLane(plan, s.X(off, t + 0.5f * k * DoorFlightM), s.Z(off, t + 0.5f * k * DoorFlightM))) return false;
-                }
+            foreach (var d in DoorYards(o.Def, o.Variant))
+            {
+                Rotate(o, d[0] * o.Size, 0, d[1] * o.Size, out float dx, out _, out float dz);
+                if (NearestSide(plot, o.X + dx, o.Z + dz) != side) continue;
+                float t = (o.X + dx - s.Cx) * s.Tx + (o.Z + dz - s.Cz) * s.Tz;
+                for (int k = -1; k <= 1; k++) if (OnLane(plan, s.X(off, t + 0.5f * k * DoorFlightM), s.Z(off, t + 0.5f * k * DoorFlightM))) return false;
+            }
             return true;
         }
 
@@ -250,6 +285,14 @@ namespace Stabby.World
         float[] StandBox(int def, int variant, float size)
         {
             var box = SeatBox(SeatOf(def, variant));
+            if (IsRowHouse(def))
+            {
+                float[] roof = Eaves(def, variant);
+                float inset = (Stabby.World.StreetKit.StandGapM + PadApronM) / size;
+                int open = Structures.RowOpenSides(variant);
+                if ((open & Structures.RowOpenWest) == 0) box[0] = roof[0] + inset;
+                if ((open & Structures.RowOpenEast) == 0) box[1] = roof[1] - inset;
+            }
             var deck = DeckBox(def, variant);
             if (deck == null) return box;
             float gap = (DeckGapM - PadApronM) / size;
@@ -261,31 +304,16 @@ namespace Stabby.World
             return box;
         }
 
-        float[] RowBox(PlotHost plan, in ObjectInstance o)
+        FeatureEdit Stand(in ObjectInstance o)
         {
-            var box = StandBox(o.Def, o.Variant, o.Size);
-            if (plan?.Mates == null) return box;
-            Rotate(o, 1f, 0f, 0f, out float ux, out _, out float uz);
-            foreach (var m in Row(plan, o))
-            {
-                float at = ((m.X - o.X) * ux + (m.Z - o.Z) * uz) / o.Size;
-                var own = StandBox(m.Def, m.Variant, m.Size);
-                box[0] = Math.Min(box[0], own[0] + at); box[1] = Math.Max(box[1], own[1] + at);
-                box[2] = Math.Min(box[2], own[2]); box[3] = Math.Max(box[3], own[3]);
-            }
-            return box;
-        }
-
-        FeatureEdit Stand(PlotHost plan, in ObjectInstance o)
-        {
-            RectUnder(o, RowBox(plan, o), PadApronM, out var stand);
+            RectUnder(o, StandBox(o.Def, o.Variant, o.Size), PadApronM, out var stand);
             return stand;
         }
 
         bool StandClear(PlotHost plan, in ObjectInstance o)
         {
             if (seats[o.Def] == null) return OffTerraces(plan, o.X, o.Z, footprint[o.Def] * o.Size);
-            var stand = Stand(plan, o);
+            var stand = Stand(o);
             foreach (var e in plan.Terraces)
                 if (RectGap(stand, e, PadWallM) < PadWallM) return false;
             foreach (var (x, z, r) in plan.Approaches)
@@ -365,12 +393,8 @@ namespace Stabby.World
                     int v = Structures.RowHouseVariant(style, k), open = Structures.RowOpenSides(v);
                     var h = row[k] = House(rowed, v, lib.Objects[rowed].Placement.SizeMaxM);
                     h.Open = StreetHouse.Front | ((open & Structures.RowOpenEast) != 0 ? StreetHouse.SideP : 0) | ((open & Structures.RowOpenWest) != 0 ? StreetHouse.SideN : 0);
-                    if ((open & Structures.RowOpenEast) == 0) h.StandHi = h.Hi - Stabby.World.StreetKit.StandGapM;
-                    if ((open & Structures.RowOpenWest) == 0) h.StandLo = h.Lo + Stabby.World.StreetKit.StandGapM;
                 }
-                kit.RowMid = Array.FindAll(row, h => (h.Open & (StreetHouse.SideP | StreetHouse.SideN)) == 0);
-                kit.RowEast = Array.FindAll(row, h => (h.Open & StreetHouse.SideP) != 0);
-                kit.RowWest = Array.FindAll(row, h => (h.Open & StreetHouse.SideN) != 0);
+                kit.Rows = new[] { new RowSet(Array.FindAll(row, h => Structures.RowLook(h.Variant) < Structures.RowNarrow)), new RowSet(Array.FindAll(row, h => Structures.RowLook(h.Variant) >= Structures.RowNarrow)) };
             }
             civic.AddRange(props);
             kit.Civic = civic.ToArray();

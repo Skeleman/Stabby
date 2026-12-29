@@ -678,6 +678,7 @@ public static class ContentLoader
         public float Fill { get; set; }
         public float Yard { get; set; }
         public float Garden { get; set; }
+        public int[] Rows { get; set; } = { 1, 1 };
     }
 
     sealed class TownWallEntry
@@ -688,6 +689,7 @@ public static class ContentLoader
         public float GapM { get; set; }
         public float HeightM { get; set; }
         public string Beds { get; set; } = "";
+        public string Yard { get; set; } = "";
     }
 
     sealed class TownDistrictEntry
@@ -1030,7 +1032,7 @@ public static class ContentLoader
             if (t.Plots is { } pl)
             {
                 town.SetbackM = pl.SetbackM; town.GapM = pl.GapM;
-                TownFront Front(TownFrontEntry f) => new TownFront { GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill, Yard = f.Yard, Garden = f.Garden };
+                TownFront Front(TownFrontEntry f) => new TownFront { RowLo = f.Rows[0], RowHi = f.Rows[1], GapLoM = f.GapM[0], GapHiM = f.GapM[1], SetbackLoM = f.SetbackM[0], SetbackHiM = f.SetbackM[1], Fill = f.Fill, Yard = f.Yard, Garden = f.Garden };
                 foreach (var f in pl.Fronts) town.Fronts.Add(Front(f));
                 if (pl.Waterfront is { } wf)
                 {
@@ -1039,7 +1041,7 @@ public static class ContentLoader
                 }
             }
             else errors.Add("town " + town.Id + ": needs plots");
-            if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.Gate = wl.Gate; town.WallHeightM = wl.HeightM; town.BedFence = wl.Beds; }
+            if (t.Wall is { } wl) { town.Wall = wl.Object; town.GateM = wl.GateM; town.WallGapM = wl.GapM; town.Gate = wl.Gate; town.WallHeightM = wl.HeightM; town.BedFence = wl.Beds; town.YardWall = wl.Yard; }
             foreach (var d in t.Districts)
             {
                 var district = new TownDistrict { Role = Array.IndexOf(TownDistrict.RoleNames, d.Role), Fence = d.Fence, FieldM = d.FieldM, FieldGapM = d.GapM };

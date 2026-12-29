@@ -29,6 +29,7 @@ public class TownTests
         foreach (var p in plans)
         {
             if (p.Tier >= 1) Assert.Contains(p.Members, m => Objects.Objects[m.Def].Id == "well");
+            if (p.Tier >= 2) Assert.Contains(p.Members, m => field.IsYardWall(m.Def));
             Assert.True(p.Members.Count(m => Objects.Objects[m.Def].Id == "house") >= 2, $"town at {p.X:F0},{p.Z:F0} has {p.Members.Count} sites");
         }
         Assert.True(plans.Length >= 4, $"{plans.Length} towns");
@@ -62,6 +63,16 @@ public class TownTests
             Assert.True(p.Inside(x, z, 4f));
         }
         Assert.InRange(p.Edge.Max(), 44f, 45f);
+
+        Array.Fill(p.Edge, 100f);
+        (p.Edge[3], p.Edge[4], p.Edge[5], p.Edge[9]) = (30f, 20f, 30f, 88f);
+        p.Bridge();
+        for (int k = 0; k < TownPlan.Rays; k++)
+        {
+            Assert.True(p.Edge[k] >= p.Straight(k) - WorldChecks.TownOutlineSlackM, $"ray {k} still folds");
+            if (k is < 3 or > 5) Assert.Equal(k == 9 ? 88f : 100f, p.Edge[k]);
+        }
+        Assert.InRange(p.Edge[4], 45f, 70.7f);
 
         Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, 0.1f, 5, 10, out _, out _, -1e-3f));
         Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, -0.02f, 5, 10, out _, out _));
@@ -388,16 +399,6 @@ public class TownTests
         Assert.True(off == 0 && p.BuiltM2 > 0f && p.BuiltM2 <= p.ReachedM2 && plots * p.CellM * p.CellM == p.BuiltM2, terrain);
         bool hillside = Math.Tan(degrees * Math.PI / 180) > ObjectField.RoadGrade;
         Assert.True(cliffM > 0f ? cliffs > 0 && walled > 0 && flips <= 2 : (cliffs == 0 || water == TownWater.River) && stepped == 0f && (hillside || steep == 0f), terrain);
-        if (tier == 0 && degrees > 0f)
-            Assert.Equal("", string.Join("; ", new[] { (1ul, 13f), (1ul, 14f), (1ul, 15f), (10ul, 16.2f), (2ul, 17f) }.Select(k =>
-            {
-                var other = Sandbox.TownSite(3, k.Item2, seed: k.Item1);
-                other.Detail.Memoize = true;
-                var natural = Features.Natural(other.W, other.Detail, Features.Rock(other.W, other.Detail));
-                natural.Towns = [];
-                float m = SteppedMain(Streets(other, 3, keeps: ObjectField.ManMade(other.W, other.Detail, natural).StreetKeeps(other.W.Objects.Towns.First(t => t.Tier == 3), other.Span * 0.5f, other.Span * 0.5f, TownStreets.HalfM(TownGround.Tiers[3].Buildings))));
-                return m == 0f ? "" : $"seed {k.Item1} at {k.Item2} degrees: {m:0.0} m";
-            }).Where(m => m != "")));
         var open = new List<float>();
         float far = 0f;
         double[] ha = new double[2], run = new double[2];
@@ -454,6 +455,13 @@ public class TownTests
         string seats = $"{town.Plots.Length} plots, {town.Buildings.Count} buildings of {wanted}: " + string.Join(", ", TownPlot.ReasonNames.Select((name, k) => $"{name} {why[k]}"));
         var lost = TownStreetChecks.PlotFaults(p, town, field, TownPlots.Least(wanted), TownPlots.Most(wanted));
         Assert.True(lost.Count == 0, $"{lost.Count} plot faults ({seats}): " + string.Join("; ", lost.Take(6)));
+        if (tier == 2 && redraw && degrees == 0f && front == null)
+        {
+            var broken = new TownPlotPlan { Kit = town.Kit, LaneWidthM = town.LaneWidthM, Pads = town.Pads, Kinds = town.Kinds, Plots = town.Plots.Where(u => u.Row % 2 == 0).ToArray() };
+            broken.Buildings.AddRange(town.Buildings);
+            broken.Blocks = town.Blocks.Select(u => { u.First = Array.FindIndex(broken.Plots, o => o.Quarter == u.Quarter && o.Block == u.Block); u.Count = broken.Plots.Count(o => o.Quarter == u.Quarter && o.Block == u.Block); return u; }).ToArray();
+            Assert.Contains(TownStreetChecks.PlotFaults(p, broken, field, 0, wanted), f => f.StartsWith("a row in the centre breaks", StringComparison.Ordinal));
+        }
         Assert.True(why[TownPlot.Shallow] == 0 && town.Plots.All(u => u.House != null && u.Frontage >= u.House.WidthM(0f) - TownPlots.OverlapSlackM && u.Depth >= kit.DepthM(u.House, 0f) - TownPlots.OverlapSlackM), $"a plot is smaller than the house drawn for it: {seats}");
         Assert.True(town.Landmark >= 0 && town.Plots[town.Landmark].Building >= 0 && town.Capped == 0 && town.ClaimMisses == 0, $"{seats}; landmark {town.Landmark}, {town.Capped} capped, {town.ClaimMisses} claims missed");
         if (redraw)
@@ -567,7 +575,24 @@ public class TownTests
         Assert.True(tier < 3 || ramp >= 0 && stair >= 0, $"{size}; ramp {ramp}, stair {stair}");
         int beyond = built.Members.Count(o => MathF.Sqrt((o.X - built.X) * (o.X - built.X) + (o.Z - built.Z) * (o.Z - built.Z)) >= built.Radius), bare = town.Plots.Count(u => u.Pad >= 0 && built.Plots[u.Pad / 2].PadGap(u.Bx, u.Bz, out _) > 0f);
         Assert.True(beyond == 0 && bare == 0, $"the town plan leaves {beyond} buildings outside its {built.Radius:0} m and {bare} without their pad");
+        if (tier == 0 && water == TownWater.Corner) CityWallStandsWithAGateByItsCorner(box, field, p, town);
         if (tier == 2 && cliffM == 0f) WallHoldsAndItsGatesOpen(box, field, built, water == TownWater.Sea);
+    }
+
+    [Theory]
+    [InlineData(1ul, 13f)]
+    [InlineData(1ul, 14f)]
+    [InlineData(1ul, 15f)]
+    [InlineData(10ul, 16.2f)]
+    [InlineData(2ul, 17f)]
+    public void CityMainStreetsOnAHillHaveNoSteps(ulong seed, float degrees)
+    {
+        var box = Sandbox.TownSite(3, degrees, seed: seed);
+        box.Detail.Memoize = true;
+        var natural = Features.Natural(box.W, box.Detail, Features.Rock(box.W, box.Detail));
+        natural.Towns = [];
+        var keeps = ObjectField.ManMade(box.W, box.Detail, natural).StreetKeeps(box.W.Objects.Towns.First(t => t.Tier == 3), box.Span * 0.5f, box.Span * 0.5f, TownStreets.HalfM(TownGround.Tiers[3].Buildings));
+        Assert.Equal(0f, SteppedMain(Streets(box, 3, keeps: keeps)));
     }
 
     static float Feet(Sandbox box, ObjectField field, float x, float z) => field.OnPlot(x, z, out float top) ? MathF.Max(top, box.Detail.Sample(x, z)) : box.Detail.Sample(x, z);
@@ -611,6 +636,21 @@ public class TownTests
         }
     }
 
+    static void CityWallStandsWithAGateByItsCorner(Sandbox box, ObjectField field, TownStreetPlan p, TownPlotPlan town)
+    {
+        const float asideM = 6f;
+        var plan = ObjectField.StreetTown(p, box.Detail, box.W.Objects, Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier), 0);
+        field.Settle(p, plan, town);
+        float reach = plan.Edge.Max(), turn = MathF.Atan2(plan.Arrivals[1] - plan.Z, plan.Arrivals[0] - plan.X) - asideM / reach;
+        (plan.Ux, plan.Uz) = (MathF.Cos(turn), MathF.Sin(turn));
+        Array.Fill(plan.Edge, reach);
+        field.Finish(plan, 0, []);
+        Assert.True(plan.GateM > 0f, "no wall stands");
+        Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
+        Assert.DoesNotContain(plan.Members, m => field.IsRingWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
+        PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsRingWall(m.Def)).Def);
+    }
+
     static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)
     {
         field.Finish(p, 1, []);
@@ -623,7 +663,6 @@ public class TownTests
         Assert.Null(field.GateFault(p));
         Assert.Null(field.WallFault(p));
         Assert.DoesNotContain(walls, o => o.Y > Feet(box, field, o.X, o.Z) + ObjectField.WallStepM);
-        PropsBesideRaiseTheWall(box, field, p, d);
         var shapes = PartShapes.Of(Objects);
         float Left(List<ObjectInstance> standing, float x, float z, float tx, float tz)
         {
@@ -726,7 +765,9 @@ public class TownTests
             ObjectField.Rotate(beside, 0f, 0f, 2f, out float ox, out _, out float oz);
             float X(float s) => beside.X + s * ox;
             float Z(float s) => beside.Z + s * oz;
-            Assert.True(left(all, X(1f), Z(1f), X(-1f), Z(-1f)) > 1f && left(all.Where(o => o.Equals(g) || !field.WallCovers(o, beside.X, beside.Z)).ToList(), X(1f), Z(1f), X(-1f), Z(-1f)) <= 0.2f, $"the wall beside the gate at {g.X:F0},{g.Z:F0} stops no walker");
+            ObjectField.Rotate(beside, Walk.Radius, 0f, 0f, out float bx, out _, out float bz);
+            bool Body(ObjectInstance o) => field.WallCovers(o, beside.X, beside.Z) || field.WallCovers(o, beside.X + bx, beside.Z + bz) || field.WallCovers(o, beside.X - bx, beside.Z - bz);
+            Assert.True(left(all, X(1f), Z(1f), X(-1f), Z(-1f)) > 1f && left(all.Where(o => o.Equals(g) || !Body(o)).ToList(), X(1f), Z(1f), X(-1f), Z(-1f)) <= 0.2f, $"the wall beside the gate at {g.X:F0},{g.Z:F0} stops no walker");
         }
         Assert.Null(field.WallGap(p));
         Assert.Null(field.GateFault(p));

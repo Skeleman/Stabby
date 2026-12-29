@@ -221,6 +221,21 @@ public class LightBudgetTests
         Assert.Equal(1f, f.Items[1].Importance * f.Items[1].RealWeight);
         Assert.Equal(Detail.LightUnshadowed, f.Items[2].Tier);
         Assert.Equal(1f, f.Items[2].Importance * f.Items[2].RealWeight);
+        foreach (var (sun, viewerDark, away, real) in new[] { (1f, 0f, 14.5f, false), (1f, 0f, 5f, false), (1f, 0.8f, 30f, false), (1f, 0.8f, 10.5f, true), (0f, 0f, 14.5f, true), (0f, 0.8f, 3f, true) })
+        {
+            var room = Make(3);
+            for (int i = 1; i < 3; i++) room.Items[i].Wanted = Detail.LightUnshadowed;
+            for (int i = 0; i < 120; i++)
+            {
+                room.Items[0].Wanted = Detail.LightShadowed;
+                LightBudget.FromOutside(ref room.Items[0], sun, viewerDark, 7f, away);
+                Run(ref room, new LightBudget.Caps(1, 1, 8), 1);
+            }
+            Assert.Equal(real ? Detail.LightShadowed : Detail.LightGlow, room.Items[0].Tier);
+            Assert.Equal(real ? 1f : 0f, room.Items[0].ShadowWeight);
+            Assert.Equal(real ? Detail.LightUnshadowed : Detail.LightShadowed, room.Items[1].Tier);
+            Assert.Equal(real ? Detail.LightGlow : Detail.LightUnshadowed, room.Items[2].Tier);
+        }
     }
 
     [Fact]
@@ -257,6 +272,7 @@ public class LightBudgetTests
             float real = s.Items[0].RealWeight, glow = s.Items[0].GlowWeight;
             Assert.True(lastReal - real <= 0.05f && real <= lastReal);
             Assert.True(glow - lastGlow <= 0.05f && glow >= lastGlow);
+            Assert.All(s.Items, x => Assert.Equal(1f, x.RealWeight + LightBudget.Spill(x, x.Pixels, 0f), 5));
             lastReal = real;
             lastGlow = glow;
         }
@@ -264,6 +280,9 @@ public class LightBudgetTests
         Assert.Equal(Detail.LightUnshadowed, s.Items[1].Tier);
         Assert.Equal(1f, s.Items[1].RealWeight);
         Assert.Equal(0f, s.Items[0].RealWeight);
+        float dark = s.Items[0].Pixels;
+        Assert.Equal((1f, 0f, 0f), (LightBudget.Spill(s.Items[0], dark, LightBudget.SpillSunFull), LightBudget.Spill(s.Items[0], dark, LightBudget.SpillSunOut), LightBudget.Spill(s.Items[0], dark / LightBudget.SpillShare, 0f)));
+        Assert.InRange(LightBudget.Spill(s.Items[0], dark / 0.75f, 0f), 0.4f, 0.6f);
         var near = Make(20);
         near.Items[19].Wanted = Detail.LightEmissive;
         caps = new LightBudget.Caps(2, 12, 48);
@@ -274,9 +293,30 @@ public class LightBudgetTests
         {
             Run(ref near, caps, 1);
             Assert.Equal(0f, near.Items[19].Glow);
+            if (Array.TrueForAll(near.Items, x => x.Settled)) Assert.Equal(1f, near.Items[19].ShadowWeight);
         }
+        Assert.All(near.Items, x => Assert.True(x.Settled));
         Assert.Equal(1f, near.Items[19].RealWeight);
         Assert.Equal(1f, near.Items[19].ShadowWeight);
+        var walk = Make(1);
+        float was = 0f, step = 1.5f / 60f / Detail.CrossfadeSeconds + 1e-4f;
+        int turns = 0, before = 0;
+        for (int f = 0; f < 1600; f++)
+        {
+            float away = f < 800 ? Math.Max(15f - f * 0.025f, 1f) : Math.Min(1f + (f - 800) * 0.025f, 15f);
+            walk.Items[0].Pixels = 5000f / away;
+            walk.Items[0].Wanted = Detail.LightShadowed;
+            LightBudget.FromOutside(ref walk.Items[0], 1f, 0.8f * Detail.Crossfade(away, 9f, 8f), 7f, away);
+            Run(ref walk, new LightBudget.Caps(2, 12, 48), 1);
+            float real = walk.Items[0].RealWeight;
+            Assert.True(Math.Abs(real - was) <= step, $"{away:F2} m: {was:F3} to {real:F3}");
+            int turn = Math.Sign(real - was);
+            if (turn != 0 && turn != before) { turns++; before = turn; }
+            was = real;
+            if (f == 0 || f == 1599) Assert.Equal(0f, real);
+            if (f == 700) Assert.Equal(1f, real);
+        }
+        Assert.Equal(2, turns);
     }
 
     [Fact]
@@ -285,6 +325,13 @@ public class LightBudgetTests
         var s = Make(40);
         var c = Run(ref s, LightBudget.Caps.None, 2);
         Assert.Equal(40, c.Shadowed);
+        var street = Make(2);
+        street.Items[1] = street.Items[0];
+        street.Items[0].Importance *= LightBudget.Indoor(6f, 12f);
+        Run(ref street, new LightBudget.Caps(0, 1, 4), 2);
+        Assert.Equal(Detail.LightUnshadowed, street.Items[1].Tier);
+        Assert.Equal(1f, LightBudget.Indoor(6f, 5f));
+        Assert.Equal(0.25f, LightBudget.Indoor(6f, 12f), 5);
         var a = Make(40);
         var b = Make(40);
         Run(ref a, new LightBudget.Caps(2, 12, 16), 30);

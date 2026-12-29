@@ -12,7 +12,7 @@ namespace Stabby.Game
     {
         public float3 Position, Color;
         public float RangeM, Intensity, Importance, Flicker, FlickerHz, Phase, ConeDeg, Dark;
-        public bool Sky, Coreless, Flame;
+        public bool Sky, Coreless, Flame, Indoor;
         public Detail.Thresholds Thresholds;
         public LightBudget.Slot Slot;
 
@@ -35,7 +35,7 @@ namespace Stabby.Game
     {
         public LightBudget.Caps Caps;
         public LightBudget.Counts Counts;
-        public float Clock, Daylight, Sun;
+        public float Clock, Daylight, Sun, ViewerDark;
         public bool Budgeted, Hidden;
     }
 
@@ -79,8 +79,10 @@ namespace Stabby.Game
         public NativeList<LightEmitter> Shown;
         public NativeList<LightGlow> ShownGlows;
         public NativeReference<LightResult> ShownResult;
+        public FarLampSet ShownFar;
         public int Published;
         public JobHandle Running => running;
+        public NativeArray<LightEmitter> Ranked { get { running.Complete(); return cache.AsArray(); } }
 
         EntityQuery query;
         ComponentTypeHandle<LightEmitter> emitterType;
@@ -90,6 +92,7 @@ namespace Stabby.Game
         NativeList<int> order;
         NativeList<LightGlow> backGlows;
         NativeReference<LightResult> backResult;
+        FarLampSet backFar;
         JobHandle running;
         bool scheduled;
         int orderVersion;
@@ -113,6 +116,8 @@ namespace Stabby.Game
             ShownGlows = new NativeList<LightGlow>(Allocator.Persistent);
             backResult = new NativeReference<LightResult>(Allocator.Persistent);
             ShownResult = new NativeReference<LightResult>(Allocator.Persistent);
+            backFar = FarLampSet.Create();
+            ShownFar = FarLampSet.Create();
             orderVersion = -1;
             scheduledAt = -1.0;
             state.RequireForUpdate<LightBudgetState>();
@@ -133,6 +138,8 @@ namespace Stabby.Game
             ShownGlows.Dispose();
             backResult.Dispose();
             ShownResult.Dispose();
+            backFar.Dispose();
+            ShownFar.Dispose();
         }
 
         [BurstCompile]
@@ -152,6 +159,9 @@ namespace Stabby.Game
                 var result = ShownResult;
                 ShownResult = backResult;
                 backResult = result;
+                var far = ShownFar;
+                ShownFar = backFar;
+                backFar = far;
                 Published++;
                 SystemAPI.GetSingletonRW<LightBudgetState>().ValueRW.Counts = ShownResult.Value.Counts;
             }
@@ -192,6 +202,7 @@ namespace Stabby.Game
                 Budgeted = budget.Budgeted,
                 Daylight = budget.Daylight,
                 Sun = budget.Sun,
+                ViewerDark = budget.ViewerDark,
             }.Schedule(cache, 256, chain);
             running = new RankJob
             {
@@ -208,6 +219,7 @@ namespace Stabby.Game
                 Daylight = budget.Daylight,
                 Sun = budget.Sun,
             }.Schedule(chain);
+            running = new FarLampJob { Items = cache, Out = backFar, Clock = budget.Clock, Sun = budget.Sun, Quality = view.Quality }.Schedule(running);
             scheduled = true;
             scheduledAt = now;
         }
@@ -276,7 +288,7 @@ namespace Stabby.Game
             public NativeArray<LightEmitter> Items;
             public DetailView View;
             public bool Budgeted;
-            public float Daylight, Sun;
+            public float Daylight, Sun, ViewerDark;
 
             public void Execute(int i)
             {
@@ -286,6 +298,12 @@ namespace Stabby.Game
                 s.Importance = e.Sky ? e.Importance * Daylight : e.Importance;
                 s.Decision = View.Decide(Detail.Rule.LightOnly(e.Thresholds), e.RangeM, e.Position, s.Decision);
                 s.Wanted = (byte)s.Decision.Light;
+                if (e.Indoor)
+                {
+                    float away = math.distance(View.Camera, e.Position);
+                    s.Importance *= LightBudget.Indoor(e.RangeM, away);
+                    LightBudget.FromOutside(ref s, Sun, ViewerDark, e.RangeM, away);
+                }
                 if (e.Flame) LightBudget.Fade(ref s, LightBudget.Flame(Sun, e.Dark));
                 if (!Budgeted)
                 {
@@ -326,7 +344,7 @@ namespace Stabby.Game
                 {
                     var e = items[i];
                     var s = e.Slot;
-                    if ((s.Shadow > 0f && s.Shadow < 1f) || (s.Real > 0f && s.Real < 1f) || (s.Glow > 0f && s.Glow < 1f)) r.Fading = true;
+                    if (!s.Settled) r.Fading = true;
                     if (e.Sky) e.Intensity *= Daylight;
                     float flicker = e.Gain(Clock), core = e.Intensity * flicker;
                     if (e.Flame) e.Intensity *= LightBudget.Flame(Sun, e.Dark);

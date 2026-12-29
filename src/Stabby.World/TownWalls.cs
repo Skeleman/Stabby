@@ -15,7 +15,7 @@ namespace Stabby.World
         public const float WallStepM = 0.05f, WallSlitM = 0.03f, WallJoinM = 0.8f;
         static readonly float[] JumpRuns = { 0.6f, 1.8f, 3.2f, 4.6f, 6f, 7.5f };
 
-        float FeetAt(float x, float z) => OnPlot(x, z, out float top) ? Math.Max(top, detail.Sample(x, z)) : BenchGround(x, z, detail.Sample(x, z));
+        float FeetAt(float x, float z) => OnPlot(x, z, out float top) ? Math.Max(top, OasisFoot(x, z)) : BenchGround(x, z, OasisFoot(x, z));
 
         static List<(int a, int ea, int b, int eb)> WallJoints(List<ObjectInstance> walls)
         {
@@ -203,7 +203,11 @@ namespace Stabby.World
         {
             var got = new WallSurvey { Lowest = float.MaxValue };
             int d = townWall[plan.Town];
-            if (plan.GateM <= 0f || d < 0) return got;
+            if (plan.GateM <= 0f || d < 0)
+            {
+                if (plan.WallAsked) got.Fault = "asks for a wall and has none";
+                return got;
+            }
             var walls = plan.Members.FindAll(m => m.Def == d);
             var shapes = PartShapes.Of(lib);
             var list = new List<ObjectColumn>();
@@ -256,8 +260,7 @@ namespace Stabby.World
                 var beside = Beside(props, o, JumpRuns[JumpRuns.Length - 1] + 2.5f);
                 beside.AddRange(near);
                 var cols = ColumnRegions.Whole(beside);
-                var bare = FeetNear(plan, o.X, o.Z, half + thick + JumpRuns[JumpRuns.Length - 1]);
-                Func<float, float, float> feet = (px, pz) => OnPlot(px, pz, out _) ? bare(px, pz) : BenchGround(px, pz, bare(px, pz));
+                var feet = FeetNear(plan, o.X, o.Z, half + thick + JumpRuns[JumpRuns.Length - 1]);
                 float ix = -uz, iz = ux;
                 if (ix * (plan.X - o.X) + iz * (plan.Z - o.Z) < 0f) { ix = -ix; iz = -iz; }
                 bool ledges = gates.Exists(g => (g.X - o.X) * (g.X - o.X) + (g.Z - o.Z) * (g.Z - o.Z) < GateRelayM * GateRelayM);
@@ -337,6 +340,13 @@ namespace Stabby.World
         const float WallEaseM = 0.6f, WallMarginM = 0.15f, WallReachM = 10f, WallNeedStepM = 0.5f, LowTopM = 1.5f, RunStepM = 0.25f, WallBinM = 0.01f, WallKinkM3 = 0.02f, WallDipM2 = 10f, WallCloseM = 0.5f * WallStepM;
         const int JumpSpareSteps = 20;
 
+        public void WallsOnBeds()
+        {
+            if (benches.Length == 0) return;
+            foreach (var plan in TownPlans()) WallTops(plan);
+            townChunks = BinTowns(townPlans);
+        }
+
         public void WallTops(TownPlan plan)
         {
             int d = townWall[plan.Town];
@@ -361,6 +371,13 @@ namespace Stabby.World
         }
 
         bool WallHangs(in ObjectInstance o) => o.Y > FeetAt(o.X, o.Z) + WallStepM || WallLoose(o) > 0f;
+
+        List<int> WallsSlit(List<ObjectInstance> laid)
+        {
+            var slit = new List<int>();
+            foreach (var (a, ea, b, eb) in WallJoints(laid)) if (WallSlit(laid[a], ea, laid[b], eb) > WallSlitM) slit.Add(a);
+            return slit;
+        }
 
         List<int> WallsHung(TownPlan plan, int d, int from)
         {
@@ -402,10 +419,11 @@ namespace Stabby.World
                 if (!f.Tread && f.MinX < x + reach && f.MaxX > x - reach && f.MinZ < z + reach && f.MaxZ > z - reach) pads.Add(f);
             return (px, pz) =>
             {
-                float y = detail.Sample(px, pz);
+                float y = OasisFoot(px, pz);
                 foreach (var f in pads)
                     if (f.Under(px, pz) && f.PadGap(px, pz, out float top) <= 0f) return Math.Max(top, y);
-                return y;
+                float bed = BenchGround(px, pz, y);
+                return bed == y || OnPlot(px, pz, out _) ? y : bed;
             };
         }
 

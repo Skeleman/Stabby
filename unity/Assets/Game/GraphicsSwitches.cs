@@ -26,6 +26,8 @@ namespace Stabby.Game
             return System.Environment.GetEnvironmentVariable(variable);
         }
 
+        public static bool Listed(string layer) => System.Array.IndexOf((Arg("off", "STABBY_OFF") ?? "").Split(','), layer) >= 0;
+
         public static void Apply(Stabby.World.QualityLevel level)
         {
             Restore();
@@ -51,8 +53,7 @@ namespace Stabby.Game
             }
             ShadowsOff = Arg("shadows", "STABBY_SHADOWS") == "off";
             ReportSeconds = float.TryParse(Arg("report", "STABBY_REPORT"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var every) ? every : 0f;
-            var off = (Arg("off", "STABBY_OFF") ?? "").Split(',');
-            bool Off(string layer) => System.Array.IndexOf(off, layer) >= 0;
+            bool Off(string layer) => Listed(layer);
             if (Off("detail")) Shader.SetGlobalFloat("_StabbyDetailOff", 1);
             if (Off("relief")) Shader.SetGlobalFloat("_StabbyTmProbe", 2 | 4 | 32768);
             if (Off("foliage")) Shader.SetGlobalFloat("_StabbyFoliageOff", 1);

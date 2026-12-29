@@ -113,6 +113,7 @@ namespace Stabby.World
                     {
                         grid.Near(o.X - 0.5f * r, o.Z - 0.5f * r, o.X + 0.5f * r, o.Z + 0.5f * r, ids);
                         if (def.Placement.Discovery > 0) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Spring || (def.Placement.Discovery == ObjectField.WolfDen && edits[f].Shape == FeatureEdit.Boulder));
+                        if (field.IsRingWall(o.Def)) ids.RemoveAll(f => edits[f].Footprinted);
                         if (field.IsEdgeScree(o)) ids.RemoveAll(f => edits[f].Shape == FeatureEdit.Scar);
                         ids.RemoveAll(f => edits[f].Link || edits[f].Shape == FeatureEdit.Pad || edits[f].Shape == FeatureEdit.Trail || (cenote && edits[f].Shape == FeatureEdit.Cenote) || (edits[f].Shape == FeatureEdit.Vault && (def.Placement.Discovery > 0 || ground > edits[f].MaxY)));
                         if (ids.Count > 0) Fail(4, " sits inside a feature edit");
@@ -240,7 +241,9 @@ namespace Stabby.World
                 if (p.Members.Count == 0) continue;
                 Add("towns irregular", p.Edge.Max() - p.Edge.Min() >= TownIrregular * p.Radius ? 1 : 0);
                 Add("towns outline/hull area x100", (int)Math.Round(100 * TownAreaRatio(field, p)));
-                Add(p.Members.Exists(m => field.IsTownWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
+                Add(p.Members.Exists(m => field.IsTownWall(m.Def) && !field.IsYardWall(m.Def)) ? "towns ring walled" : "towns unwalled", 1);
+                Add("towns asking a wall", p.WallAsked ? 1 : 0);
+                Add("towns missing a wall", p.WallAsked && p.GateM <= 0f ? 1 : 0);
             }
         }
 
@@ -519,28 +522,36 @@ namespace Stabby.World
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
         }
 
-        public const float BenchShare = 0.95f, BenchSlack = 0.005f;
+        public const float BenchShare = 0.95f, BenchSlack = 0.005f, BedStepMost = 1f, BedStepShare = 0.002f;
 
         static string BenchFault(EditGrid grid, ObjectField field, RoadSegment[] segs, out int hill, out int level)
         {
             hill = level = 0;
+            int apart = 0;
             foreach (var e in grid.Edits)
                 if (e.PadRoad && e.PadClimb > ObjectField.BedClimbMost) return $"road bed at {e.Ax:F0},{e.Az:F0} climbs {100 * e.PadClimb:F0} % in one ramp";
             var tilts = RoadTilts(grid, field);
             for (int k = 0; k < segs.Length; k++)
             {
                 if (!ObjectField.Benched(segs[k])) continue;
-                float most = ObjectField.TiltMost(segs[k]) + BenchSlack;
                 foreach (var t in tilts[k])
                 {
-                    float off = Math.Max(t.Tilt, t.Twist);
-                    if (t.Natural > CliffSlope || t.Natural <= most && off <= most) continue;
+                    if (t.Step > BedStepMost) return $"road beds at {t.X:F0},{t.Z:F0} lie {t.Step:F2} m apart in one tread";
+                    if (t.Step > ObjectField.StepRiseMax) apart++;
+                    if (!OnSlope(segs[k], t, out bool flat)) continue;
                     hill++;
-                    if (off <= most) level++;
+                    if (flat) level++;
                     else if (t.Levelled && OwnBed(grid, segs[k], k, t)) return $"road bed at {t.X:F0},{t.Z:F0} tilts {t.Tilt:F2} across its tread";
                 }
             }
-            return null;
+            return apart > BedStepShare * hill ? $"road beds lie over {ObjectField.StepRiseMax:F2} m apart in one tread at {apart} spots, {(int)(BedStepShare * hill)} allowed" : null;
+        }
+
+        public static bool OnSlope(in RoadSegment s, in RoadTilt t, out bool level)
+        {
+            float most = ObjectField.TiltMost(s) + BenchSlack, off = Math.Max(t.Tilt, t.Twist);
+            level = off <= most;
+            return t.Natural <= CliffSlope && (t.Natural > most || !level);
         }
 
         static bool OwnBed(EditGrid grid, in RoadSegment s, int k, in RoadTilt t)
@@ -653,7 +664,7 @@ namespace Stabby.World
                 }
                 foreach (var p in plans)
                     foreach (var m in p.Members)
-                        if (f.Under(m.X, m.Z) && f.PadGap(m.X, m.Z, out _) > 0f) return $"{at} moves the ground under {w.Objects.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
+                        if (!field.IsYardWall(m.Def) && f.Under(m.X, m.Z) && f.PadGap(m.X, m.Z, out _) > 0f) return $"{at} moves the ground under {w.Objects.Objects[m.Def].Id} at {m.X:F0},{m.Z:F0}";
             }
             return null;
         }
@@ -661,7 +672,7 @@ namespace Stabby.World
         static string GardenFault(ObjectField field, TownPlan p, int fields)
         {
             int fences = 0;
-            foreach (var m in p.Members) if (field.IsTownWall(m.Def) && (p.GateM <= 0f || p.InsideGap(m.X, m.Z) > TownWallSlackM)) fences++;
+            foreach (var m in p.Members) if (field.IsTownWall(m.Def) && !field.IsYardWall(m.Def) && (p.GateM <= 0f || p.InsideGap(m.X, m.Z) > TownWallSlackM)) fences++;
             if (fences < fields * FieldFences) return $"wants {fields} fenced fields but has {fences} fence pieces";
             foreach (var a in p.Plots)
             {
@@ -690,6 +701,8 @@ namespace Stabby.World
             }
             return count == 1 ? null : count == 0 ? "has no landmark" : $"has {count} landmarks";
         }
+
+        const int PavingTiles = 12;
 
         public static void CheckTowns(GeneratedWorld w, EditGrid grid, ObjectField field, List<string> e)
         {
@@ -747,7 +760,7 @@ namespace Stabby.World
                 var t = w.Objects.Towns[p.Town];
                 string at = $"town {t.Id} at {p.X:F0},{p.Z:F0}";
                 if (p.Members.Count == 0) { e.Add(at + " has no sites"); return; }
-                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p) ?? GraphFault(field, p, graphs[Array.IndexOf(plans, p)]);
+                string lanes = LaneFault(p) ?? LaneCrossFault(p) ?? DeadGateFault(field, p) ?? RoadEndFault(field, p) ?? LaneStepFault(field, p) ?? field.WallFold(p) ?? field.WallGap(p) ?? field.GateFault(p) ?? field.WallFault(p) ?? PlaceFault(w, field, p) ?? GraphFault(field, p, graphs[Array.IndexOf(plans, p)]);
                 if (lanes != null) { e.Add($"{at} {lanes}"); return; }
                 if (p.Resource == TownPlan.Coast && field.TownQuay >= 0 && !p.Works.Exists(o => o.Def == field.TownQuay))
                 {
@@ -776,12 +789,18 @@ namespace Stabby.World
                             var wm = wall ? m : o;
                             var bm = wall ? o : m;
                             WallSpan(wm, out float ax, out float az, out float bx, out float bz);
+                            if (field.IsYardWall(wm.Def) && field.Plotted(bm.Def))
+                            {
+                                if (field.YardBlocked(bm, ax, az, bx, bz, field.TownWallHalf(wm.Def, wm.Size))) { e.Add($"{at}: a yard wall at {wm.X:F0},{wm.Z:F0} bars {defs[bm.Def].Id}"); return; }
+                                continue;
+                            }
                             float need = defs[bm.Def].FootprintRadius() * bm.Size + field.TownWallHalf(wm.Def, wm.Size);
                             if (Math.Sqrt(ObjectField.PointSegment2(bm.X, bm.Z, ax, az, bx, bz)) < need) { e.Add($"{at}: {defs[bm.Def].Id} at {bm.X:F0},{bm.Z:F0} overlaps its wall"); return; }
                             continue;
                         }
                         float g = ra + defs[o.Def].FootprintRadius() * o.Size, dx = m.X - o.X, dz = m.Z - o.Z;
                         if (dx * dx + dz * dz < g * g && field.EavesGap(m, o) < 0f && !field.Joined(m, o)) { e.Add($"{at}: {defs[m.Def].Id} and {defs[o.Def].Id} overlap"); return; }
+                        if (Math.Abs(m.Y - o.Y) > Structures.PartyFootM && field.Joined(m, o)) { e.Add($"{at}: row houses at {m.X:F0},{m.Z:F0} step {Math.Abs(m.Y - o.Y):F1} m, open under the party wall"); return; }
                     }
                     int cx = Math.Min(across - 1, (int)(m.X / span)), cz = Math.Min(across - 1, (int)(m.Z / span));
                     if (!field.Unpadded(m) && !Array.Exists(decoded.Get(cx, cz), o => o.Def == m.Def && o.X == m.X && o.Z == m.Z)) { e.Add($"{at}: {defs[m.Def].Id} at {m.X:F0},{m.Z:F0} is missing from its chunk"); return; }
@@ -851,9 +870,13 @@ namespace Stabby.World
                         {
                             if (field.IsTownMember(o.Def) || field.IsSite(o.Def) || defs[o.Def].Placement.Cave > 0 || o.Def == field.PadWorkDef() || o.Def == field.StairDef() || o.Def == field.GradeStepDef()) continue;
                             if (field.IsEdgeScree(o) || field.IsSown(o) || field.IsGoods(o.Def)) continue;
-                            if (field.InTownGround(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
-                            if (field.IsCanopy(o.Def) && defs[o.Def].Placement.Oasis == null && p.Settled(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
+                            float foot = defs[o.Def].FootprintRadius() * o.Size;
+                            if (p.Paved(o.X, o.Z, foot)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} stands on the paving of {at}"); return; }
+                            if (field.InTownGround(o.X, o.Z, foot, defs[o.Def].Kind == ObjectLibrary.Structure)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} sits on the ground of {at}"); return; }
+                            if (field.IsCanopy(o.Def) && defs[o.Def].Placement.Oasis == null && p.Settled(o.X, o.Z, foot)) { e.Add($"wild {defs[o.Def].Id} at {o.X:F0},{o.Z:F0} grows inside the wall of {at}"); return; }
                         }
+                foreach (var o in field.FineOnPaving(p, PavingTiles))
+                    if (!field.IsSown(o) && p.Paved(o.X, o.Z, defs[o.Def].FootprintRadius() * o.Size)) { e.Add($"{defs[o.Def].Id} at {o.X:F0},{o.Z:F0} stands on the paving of {at}"); return; }
             }
             if (plans.Length >= 4)
             {
@@ -1146,6 +1169,7 @@ namespace Stabby.World
             var seat = field.SeatOf(o.Def, o.Variant);
             if (seat == null) return null;
             if (field.IsRingWall(o.Def)) return field.WallLoose(o) is var loose && loose > 0f ? $" floats {loose:F2} m above its lowest ground" : null;
+            if (field.IsYardWall(o.Def)) return field.YardWallFault(o);
             ObjectField.SeatRange(field.BenchGround, seat, o, out float lo, out float hi);
             if ((field.OnPad(o.Def) || field.IsTownWall(o.Def)) && field.OnPlot(o.X, o.Z, out float top)) lo = hi = top;
             if (o.Y > lo + 0.05f) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
