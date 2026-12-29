@@ -621,8 +621,9 @@ namespace Stabby.World
         public const float WallPushM = 3f, WallShyM = 1.5f * Walk.Radius;
         const int WallPushes = 9;
 
-        bool OutlineWall(TownPlan plan, int d, bool level)
+        bool OutlineWall(TownPlan plan, int d, bool level, bool gated, out RoadCut? refused)
         {
+            refused = null;
             const int rays = TownPlan.Rays, all = WallPushes;
             var edge = (float[])plan.Edge.Clone();
             float size = lib.Objects[d].Placement.SizeMaxM, radius = plan.Radius;
@@ -631,6 +632,7 @@ namespace Stabby.World
             var first = new int[rays + 1];
             int[] push;
             bool open;
+            int lays = 0;
             do
             {
                 push = WallRing(tried);
@@ -655,6 +657,15 @@ namespace Stabby.World
                     open = true;
                 }
                 if (open) continue;
+                if (gated)
+                    foreach (var cut in plan.WallRoads())
+                    {
+                        if (GateSpot(plan, cut)) continue;
+                        refused = cut;
+                        tried[(cut.Side * all + push[cut.Side]) * all + push[(cut.Side + 1) % rays]] = -1;
+                        open = true;
+                    }
+                if (open) continue;
                 float wide = plan.Radius;
                 plan.Radius = radius;
                 foreach (float reach in plan.Edge) plan.Radius = Math.Max(plan.Radius, reach + footprint[d] * size + WallRimM);
@@ -664,8 +675,17 @@ namespace Stabby.World
                     if (!WallSide(plan, d, k)) return false;
                     first[k + 1] = plan.Members.Count;
                 }
-                var loose = WallsHung(plan, d, first[0]);
-                loose.AddRange(WallsSlit(plan.Members.GetRange(first[0], plan.Members.Count - first[0])));
+                if (gated)
+                    foreach (var cut in plan.WallRoads())
+                    {
+                        if (GateWhy(plan, cut) == GateStands) continue;
+                        refused = cut;
+                        tried[(cut.Side * all + push[cut.Side]) * all + push[(cut.Side + 1) % rays]] = -1;
+                        open = true;
+                    }
+                if (open && ++lays > all) return false;
+                var loose = open ? new List<int>() : WallsHung(plan, d, first[0]);
+                if (!open) loose.AddRange(WallsSlit(plan.Members.GetRange(first[0], plan.Members.Count - first[0])));
                 foreach (int i in loose)
                 {
                     int k = Array.FindLastIndex(first, from => from <= first[0] + i);
@@ -870,6 +890,35 @@ namespace Stabby.World
                     if (InSpan(spans, x - plan.X, z - plan.Z) || WallAsk(plan, d, x, z, dx / len, dz / len) != WallStands || walls.Exists(m => WallCovers(m, x, z))) { open = 0f; continue; }
                     open += len / most;
                     if (open > 2f * Walk.Radius) return $"has a wall with a walkable gap that is no gate at {x:F0},{z:F0}";
+                }
+            }
+            return WallHole(plan, d, walls, spans);
+        }
+
+        string WallHole(TownPlan plan, int d, List<ObjectInstance> walls, List<(float ax, float az, float bx, float bz)> spans)
+        {
+            var cuts = plan.WallRoads();
+            float open = 0f;
+            bool road = true;
+            for (int k = 0; k <= 2 * TownPlan.Rays; k++)
+            {
+                plan.Ray(k & (TownPlan.Rays - 1), plan.WallAt(k), out float ax, out float az);
+                plan.Ray((k + 1) & (TownPlan.Rays - 1), plan.WallAt(k + 1), out float bx, out float bz);
+                float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+                if (len < 1e-3f) continue;
+                int most = Math.Max(1, (int)Math.Ceiling(len / WallSampleM));
+                for (int s = 0; s < most; s++)
+                {
+                    float x = ax + dx * s / most, z = az + dz * s / most;
+                    if (WallGround(plan, d, x, z) == WallGate && !walls.Exists(m => WallCovers(m, x, z)))
+                    {
+                        open += len / most;
+                        road |= InSpan(spans, x - plan.X, z - plan.Z) || cuts.Exists(c => (c.X - x) * (c.X - x) + (c.Z - z) * (c.Z - z) < WallSampleM * WallSampleM);
+                        continue;
+                    }
+                    if (!road && open > 2f * Walk.Radius) return $"has a wall open by {x:F0},{z:F0} where no road goes through";
+                    open = 0f;
+                    road = false;
                 }
             }
             return null;
