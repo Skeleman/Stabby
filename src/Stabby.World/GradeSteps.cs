@@ -281,7 +281,9 @@ namespace Stabby.World
                     if (treads != null)
                     {
                         int c = run.Count;
-                        Tread(run[0].t - (run[1].t - run[0].t) + StepPadInM, run[0].t, run[0].step.Top - run[0].step.Rise);
+                        float foot = run[0].t - (run[1].t - run[0].t) + StepPadInM, floor = run[0].step.Top - run[0].step.Rise;
+                        while (foot < run[0].t && floor - At(low, foot - WorldChecks.WalkStride) > BedStepMost) foot += StepWalkM;
+                        Tread(foot, run[0].t, floor);
                         for (int i = 0; i < c; i++)
                             Tread(run[i].t + StepPadInM, i + 1 < c ? run[i + 1].t : 2 * run[i].t - run[i - 1].t, run[i].step.Top);
                     }
