@@ -44,6 +44,7 @@ namespace Stabby.World
             if (!e.PadRoad || s.Side > 1 || benches.Length == 0) return false;
             (float x, float z) = far ? (e.Bx, e.Bz) : (e.Ax, e.Az);
             var road = builder.Roads()[(int)e.P - 1];
+            if (AcrossRoad(e, road)) return false;
             foreach (int q in BenchesNear(x, z, 0f))
                 if (benches[q].P == e.P && AcrossRoad(benches[q], road) && benches[q].PadGap(x, z, out _) <= RunOutEdgeM) return true;
             return false;
