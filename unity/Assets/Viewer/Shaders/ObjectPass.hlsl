@@ -993,6 +993,7 @@ half4 frag(Varyings i) : SV_Target
     bounce = lerp(dot(bounce, Luma), bounce, glass ? 0 : 0.5 * aired * (1 - occ));
     float side = lerp(0.6, 1.3, saturate(dot(n.xz, mul(float2x2(0.82, -0.57, 0.57, 0.82), normalize(l.direction.xz + 1e-4))) * 0.5 + 0.5));
     float3 ambient = (CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5, side), sky) + room * (side + 0.9 * saturate(-n.y) + 0.35 * saturate(n.y))) * (1 - 0.55 * occ);
-    float3 c = LookColor(albedo, 1) * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + (ambient + LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao) + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;
+    float3 look = LookColor(albedo, 1);
+    float3 c = look * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + ambient * ao) + LocalLit(look, LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;
     return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.pof.w), 1);
 }
