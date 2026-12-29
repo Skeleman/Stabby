@@ -15,6 +15,15 @@ namespace Stabby.World
             v = (y - Y) / Scale;
             w = Cos * dz - Sin * dx;
         }
+
+        public readonly float GapM(float x, float y, float z)
+        {
+            Into(x, y, z, out float u, out float v, out float w);
+            u = Math.Max(Math.Abs(u) - Hx, 0f);
+            v = Math.Max(Math.Abs(v) - Hy, 0f);
+            w = Math.Max(Math.Abs(w) - Hz, 0f);
+            return Scale * (float)Math.Sqrt(u * u + v * v + w * w);
+        }
     }
 
     public struct RoomOpening

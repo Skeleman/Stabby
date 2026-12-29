@@ -1,3 +1,4 @@
+using Stabby.Content;
 using Stabby.World;
 
 namespace Stabby.World.Tests;
@@ -88,6 +89,7 @@ public class LightBudgetTests
                 bool needR = t <= Detail.LightUnshadowed && b.Real <= 0f;
                 bool needG = t == Detail.LightGlow && b.Glow <= 0f;
                 if (needG && b.Target < Detail.LightGlow) b.Tier = Detail.LightEmissive;
+                else if (needG && freeG <= 0 && b.Real >= 1f) b.Tier = Detail.LightUnshadowed;
                 else if ((needS && freeS <= 0) || (needR && freeR <= 0) || (needG && freeG <= 0))
                     b.Tier = (byte)(t + 1 == Detail.LightEmissive ? Detail.LightEmissive : Pending + t + 1);
                 else
@@ -221,14 +223,14 @@ public class LightBudgetTests
         Assert.Equal(1f, f.Items[1].Importance * f.Items[1].RealWeight);
         Assert.Equal(Detail.LightUnshadowed, f.Items[2].Tier);
         Assert.Equal(1f, f.Items[2].Importance * f.Items[2].RealWeight);
-        foreach (var (sun, viewerDark, away, real) in new[] { (1f, 0f, 14.5f, false), (1f, 0f, 5f, false), (1f, 0.8f, 30f, false), (1f, 0.8f, 10.5f, true), (0f, 0f, 14.5f, true), (0f, 0.8f, 3f, true) })
+        foreach (var (sun, gap, real) in new[] { (1f, 12f, false), (1f, LightBudget.DoorReachM + 0.01f, false), (1f, LightBudget.DoorReachM - 0.01f, true), (1f, 0f, true), (0f, 12f, true), (0f, 0f, true) })
         {
             var room = Make(3);
             for (int i = 1; i < 3; i++) room.Items[i].Wanted = Detail.LightUnshadowed;
             for (int i = 0; i < 120; i++)
             {
                 room.Items[0].Wanted = Detail.LightShadowed;
-                LightBudget.FromOutside(ref room.Items[0], sun, viewerDark, 7f, away);
+                LightBudget.FromOutside(ref room.Items[0], sun, gap);
                 Run(ref room, new LightBudget.Caps(1, 1, 8), 1);
             }
             Assert.Equal(real ? Detail.LightShadowed : Detail.LightGlow, room.Items[0].Tier);
@@ -236,6 +238,52 @@ public class LightBudgetTests
             Assert.Equal(real ? Detail.LightUnshadowed : Detail.LightShadowed, room.Items[1].Tier);
             Assert.Equal(real ? Detail.LightGlow : Detail.LightUnshadowed, room.Items[2].Tier);
         }
+        string root = ContentLoader.FindContentRoot(AppContext.BaseDirectory);
+        var lib = ContentLoader.LoadObjects(root, ContentLoader.LoadBiomes(root).Select(b => b.Id).ToList());
+        var rooms = Daylight.Templates(lib.Objects, PartShapes.Of(lib), out var starts, out _);
+        var styles = new HashSet<int>();
+        int key = 0;
+        float most = 0f, least = float.MaxValue;
+        foreach (var def in lib.Objects)
+            for (int v = 0; v < Math.Max(1, def.Variants); v++, key++)
+                for (int p = 0; p < def.Parts.Count; p++)
+                {
+                    var part = def.Parts[p];
+                    if (!Structures.HasTemplate(part.Shape) || starts[key] == starts[key + 1]) continue;
+                    var l = Structures.Layout(part.Shape, ObjectMeshes.Key(def.Id, p, v));
+                    foreach (float size in new[] { def.Placement.SizeMinM, def.Placement.SizeMaxM })
+                        foreach (var lamp in l.Lights.Where(x => x.Indoor != 0))
+                        {
+                            string at = $"{def.Id}/{v} at {size:F2}";
+                            (float X, float Y, float Z) Put(float x, float y, float z) => (size * (part.OffsetX + part.ScaleX * x), size * (part.OffsetY + part.ScaleY * y), size * (part.OffsetZ + part.ScaleZ * z));
+                            var (lx, ly, lz) = Put(lamp.X, lamp.Y, lamp.Z);
+                            var o = new ObjectInstance { Qw = 1, Size = size, Variant = v };
+                            int r = Enumerable.Range(starts[key], starts[key + 1] - starts[key]).FirstOrDefault(k => Daylight.Place(rooms[k], o).GapM(lx, ly, lz) <= 0f, -1);
+                            Assert.True(r >= 0, $"{at}: a lamp outside every room");
+                            var home = Daylight.Place(rooms[r], o);
+                            foreach (var d in l.Portals.Where(x => x.Kind == Structures.PortalDoor))
+                            {
+                                var (x, sill, z) = Put(d.X, d.Y - NoiseTextures.FromHalf(d.HalfH), d.Z);
+                                float eye = sill + 1.6f, nx = MathF.Cos(MathF.PI / 8 * d.Facing), nz = MathF.Sin(MathF.PI / 8 * d.Facing);
+                                float step = home.GapM(x, eye, z);
+                                if (step > 1f) continue;
+                                styles.Add(part.Shape);
+                                bool Lit(float gap, byte target)
+                                {
+                                    var one = LightBudget.Slot.Fresh;
+                                    one.Wanted = Detail.LightShadowed;
+                                    one.Target = target;
+                                    LightBudget.FromOutside(ref one, 1f, gap);
+                                    return one.Wanted <= Detail.LightUnshadowed;
+                                }
+                                float by = Walk.Radius + 0.25f * size * part.ScaleX * l.RoomUnit, past = Math.Max(home.GapM(x + by * nx, eye, z + by * nz), home.GapM(x - by * nx, eye, z - by * nz));
+                                Assert.True(Lit(step, Detail.LightEmissive), $"{at}: unlit on the doorstep, {step:F2} m from the room");
+                                Assert.False(Lit(past, Detail.LightShadowed), $"{at}: lit for a passer-by {past:F2} m from the room");
+                                least = Math.Min(least, past); most = Math.Max(most, step);
+                            }
+                        }
+                }
+        Assert.True(styles.Count >= 4, $"doors of {styles.Count} building shapes, step {most} past {least}");
     }
 
     [Fact]
@@ -298,7 +346,8 @@ public class LightBudgetTests
         Assert.All(near.Items, x => Assert.True(x.Settled));
         Assert.Equal(1f, near.Items[19].RealWeight);
         Assert.Equal(1f, near.Items[19].ShadowWeight);
-        var walk = Make(1);
+        var walk = Make(61);
+        for (int i = 1; i < 61; i++) (walk.Items[i].Wanted, walk.Items[i].Pixels) = (Detail.LightGlow, 200f - i);
         float was = 0f, step = 1.5f / 60f / Detail.CrossfadeSeconds + 1e-4f;
         int turns = 0, before = 0;
         for (int f = 0; f < 1600; f++)
@@ -306,9 +355,10 @@ public class LightBudgetTests
             float away = f < 800 ? Math.Max(15f - f * 0.025f, 1f) : Math.Min(1f + (f - 800) * 0.025f, 15f);
             walk.Items[0].Pixels = 5000f / away;
             walk.Items[0].Wanted = Detail.LightShadowed;
-            LightBudget.FromOutside(ref walk.Items[0], 1f, 0.8f * Detail.Crossfade(away, 9f, 8f), 7f, away);
+            LightBudget.FromOutside(ref walk.Items[0], 1f, away - 7f);
             Run(ref walk, new LightBudget.Caps(2, 12, 48), 1);
             float real = walk.Items[0].RealWeight;
+            if (f > 60) Assert.InRange(real + walk.Items[0].GlowWeight, 0.95f, 1.05f);
             Assert.True(Math.Abs(real - was) <= step, $"{away:F2} m: {was:F3} to {real:F3}");
             int turn = Math.Sign(real - was);
             if (turn != 0 && turn != before) { turns++; before = turn; }
