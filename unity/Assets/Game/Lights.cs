@@ -15,6 +15,11 @@ namespace Stabby.Game
         public bool Sky, Coreless, Flame, Indoor;
         public Detail.Thresholds Thresholds;
         public LightBudget.Slot Slot;
+        public half3 FlameOff, RoomOff, RoomHalf;
+        public half FlameWide, RoomCos, RoomSin;
+
+        public bool HasFlame => FlameWide > 0f;
+        public bool HasRoom => RoomHalf.x > 0f;
 
         public static LightEmitter Of(LightKind kind, float3 position, float3 color, float rangeM, float intensity) => new LightEmitter
         {
@@ -42,6 +47,15 @@ namespace Stabby.Game
     public struct LightGlow
     {
         public float4 PosSize, Color;
+    }
+
+    public struct LightFlame
+    {
+        public const int Bytes = 48;
+        public const float PerRootIntensity = 0.25f, FadeFromPixels = 8f, FadeToPixels = 16f;
+        public float4 Base, Color, Shape;
+
+        public static float HeightM(float intensity, float phase) => PerRootIntensity * math.sqrt(math.max(intensity, 0f)) * (0.88f + 0.24f * math.frac(5.7f * phase));
     }
 
     public struct LightResult
@@ -78,6 +92,7 @@ namespace Stabby.Game
 
         public NativeList<LightEmitter> Shown;
         public NativeList<LightGlow> ShownGlows;
+        public NativeList<LightFlame> ShownFlames;
         public NativeReference<LightResult> ShownResult;
         public FarLampSet ShownFar;
         public int Published;
@@ -91,6 +106,7 @@ namespace Stabby.Game
         NativeList<Entity> cacheIds, scratchIds;
         NativeList<int> order;
         NativeList<LightGlow> backGlows;
+        NativeList<LightFlame> backFlames;
         NativeReference<LightResult> backResult;
         FarLampSet backFar;
         JobHandle running;
@@ -114,6 +130,8 @@ namespace Stabby.Game
             order = new NativeList<int>(Allocator.Persistent);
             backGlows = new NativeList<LightGlow>(Allocator.Persistent);
             ShownGlows = new NativeList<LightGlow>(Allocator.Persistent);
+            backFlames = new NativeList<LightFlame>(Allocator.Persistent);
+            ShownFlames = new NativeList<LightFlame>(Allocator.Persistent);
             backResult = new NativeReference<LightResult>(Allocator.Persistent);
             ShownResult = new NativeReference<LightResult>(Allocator.Persistent);
             backFar = FarLampSet.Create();
@@ -136,6 +154,8 @@ namespace Stabby.Game
             order.Dispose();
             backGlows.Dispose();
             ShownGlows.Dispose();
+            backFlames.Dispose();
+            ShownFlames.Dispose();
             backResult.Dispose();
             ShownResult.Dispose();
             backFar.Dispose();
@@ -156,6 +176,9 @@ namespace Stabby.Game
                 var glows = ShownGlows;
                 ShownGlows = backGlows;
                 backGlows = glows;
+                var flames = ShownFlames;
+                ShownFlames = backFlames;
+                backFlames = flames;
                 var result = ShownResult;
                 ShownResult = backResult;
                 backResult = result;
@@ -210,6 +233,7 @@ namespace Stabby.Game
                 Order = order,
                 Out = back,
                 Glows = backGlows,
+                Flames = backFlames,
                 Result = backResult,
                 View = view,
                 Caps = budget.Caps,
@@ -323,6 +347,7 @@ namespace Stabby.Game
             public NativeList<int> Order;
             public NativeList<LightEmitter> Out;
             public NativeList<LightGlow> Glows;
+            public NativeList<LightFlame> Flames;
             public NativeReference<LightResult> Result;
             public DetailView View;
             public LightBudget.Caps Caps;
@@ -339,6 +364,7 @@ namespace Stabby.Game
                 var r = new LightResult { Counts = LightBudget.Step(ref slots, Dt), Clock = Clock };
                 Out.Clear();
                 Glows.Clear();
+                Flames.Clear();
                 Glows.Capacity = math.max(Glows.Capacity, n * 2);
                 for (int i = 0; i < n; i++)
                 {
@@ -346,7 +372,7 @@ namespace Stabby.Game
                     var s = e.Slot;
                     if (!s.Settled) r.Fading = true;
                     if (e.Sky) e.Intensity *= Daylight;
-                    float flicker = e.Gain(Clock), core = e.Intensity * flicker;
+                    float power = e.Intensity, flicker = e.Gain(Clock), core = e.Intensity * flicker;
                     if (e.Flame) e.Intensity *= LightBudget.Flame(Sun, e.Dark);
                     if (s.Real > 0f)
                     {
@@ -354,8 +380,16 @@ namespace Stabby.Game
                         r.Real++;
                         if (s.Shadow > 0f) r.Shadowed++;
                     }
-                    float intensity = e.Intensity * flicker;
-                    if (!e.Coreless)
+                    float intensity = e.Intensity * flicker, flame = 0f;
+                    if (e.HasFlame)
+                    {
+                        float3 foot = e.Position + e.FlameOff;
+                        float tall = LightFlame.HeightM(power, e.Phase);
+                        flame = Detail.Crossfade(View.ScreenSize(tall, foot) * View.Quality, LightFlame.FadeFromPixels, LightFlame.FadeToPixels);
+                        if (flame > 0f) Flames.Add(new LightFlame { Base = new float4(foot, tall), Color = new float4(e.Color, flame * flicker), Shape = new float4(e.FlameWide * tall, e.Phase, e.Indoor ? 0f : math.saturate(1f - 1.25f * e.Dark), flame) });
+                    }
+                    core *= 1f - flame;
+                    if (!e.Coreless && flame < 1f)
                     {
                         float px = View.ScreenSize(CoreM, e.Position), grow = px < CorePixels ? CorePixels / math.max(px, 1e-4f) : 1f;
                         Glows.AddNoResize(new LightGlow { PosSize = new float4(e.Position, CoreM * grow), Color = new float4(e.Color, -CoreGain * core / math.sqrt(grow)) });

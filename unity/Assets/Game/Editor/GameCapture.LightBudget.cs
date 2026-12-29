@@ -161,7 +161,7 @@ namespace Stabby.Game.Editor
         static string TierLine(EntityQuery stateQuery, LightPresenterSystem presenter)
         {
             var c = stateQuery.GetSingleton<LightBudgetState>().Counts;
-            return $"tiers shadowed {c.Shadowed}, unshadowed {c.Unshadowed}, glow {c.Glow}, emissive {c.Emissive}; real Unity lights {presenter.Real} ({presenter.Shadowed} shadowed), glow sprites {presenter.Glows}, emissive cores {presenter.Cores}";
+            return $"tiers shadowed {c.Shadowed}, unshadowed {c.Unshadowed}, glow {c.Glow}, emissive {c.Emissive}; real Unity lights {presenter.Real} ({presenter.Shadowed} shadowed), glow sprites {presenter.Glows}, emissive cores {presenter.Cores}, flames {presenter.Flames}";
         }
     }
 }

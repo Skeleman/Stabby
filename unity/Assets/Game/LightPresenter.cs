@@ -16,7 +16,13 @@ namespace Stabby.Game
     [UpdateAfter(typeof(LightBudgetSystem))]
     public partial class LightPresenterSystem : SystemBase
     {
-        static readonly int GlowsId = Shader.PropertyToID("_Glows");
+        static readonly int GlowsId = Shader.PropertyToID("_Glows"), FlamesId = Shader.PropertyToID("_Flames");
+        static readonly int RoomFiresId = Shader.PropertyToID("_StabbyRoomFires"), RoomFireAtId = Shader.PropertyToID("_StabbyRoomFireAt"), RoomFireMidId = Shader.PropertyToID("_StabbyRoomFireMid"), RoomFireHalfId = Shader.PropertyToID("_StabbyRoomFireHalf"), RoomFireColorId = Shader.PropertyToID("_StabbyRoomFireColor");
+        public const int RoomFireCount = 4, FlameVertices = 18;
+        const float RoomFireShare = 0.012f, RoomFireFadeM = 2f;
+        readonly Vector4[] roomAt = new Vector4[RoomFireCount], roomMid = new Vector4[RoomFireCount], roomHalf = new Vector4[RoomFireCount], roomColor = new Vector4[RoomFireCount];
+        readonly int[] roomPick = new int[RoomFireCount + 1];
+        readonly float[] roomNear = new float[RoomFireCount + 1];
         static readonly int PrecipLightsId = Shader.PropertyToID("_StabbyPrecipLights"), PrecipLightColorsId = Shader.PropertyToID("_StabbyPrecipLightColors");
         public const int PrecipLightCount = 4;
         readonly Vector4[] precipLights = new Vector4[PrecipLightCount], precipColors = new Vector4[PrecipLightCount];
@@ -24,12 +30,12 @@ namespace Stabby.Game
         public static readonly ProfilerMarker GlowUpload = new ProfilerMarker("LightPresenter.GlowUpload");
         Task<LightBudget.Caps> capsTask;
         readonly List<Light> pool = new List<Light>();
-        GraphicsBuffer glows;
         readonly FarLampTextures farLamps = new FarLampTextures();
-        Material material;
+        GraphicsBuffer glows, flames;
+        Material material, flameMaterial;
         SystemHandle budgetSystem;
-        int uploaded = -1, used;
-        public int Real, Shadowed, Glows, Cores;
+        int uploaded = -1, uploadedFlames = -1, used;
+        public int Real, Shadowed, Glows, Cores, Flames;
         public bool Fading;
         public FarLampField Far;
         public long FarBytes => farLamps.Bytes;
@@ -43,8 +49,10 @@ namespace Stabby.Game
         protected override void OnDestroy()
         {
             glows?.Release();
+            flames?.Release();
             if (World.Name == GameSettings.ViewClient) farLamps.Release();
             if (material != null) Object.Destroy(material);
+            if (flameMaterial != null) Object.Destroy(flameMaterial);
             foreach (var l in pool) if (l != null) Object.Destroy(l.gameObject);
             pool.Clear();
         }
@@ -95,23 +103,90 @@ namespace Stabby.Game
             if (World.Name == GameSettings.ViewClient)
             {
                 PrecipLights(lit, r.Clock);
+                RoomFires(lit, r.Clock);
                 farLamps.Show(b.ShownFar, b.Published);
             }
+            CountFlames(b.ShownFlames.Length);
+            DrawFlames(b.ShownFlames, b.Published);
             int count = b.ShownGlows.Length;
-            if (!Ready(count) || count == 0) return;
+            if (count == 0 || !Ready(ref material, ref glows, ref uploaded, "Stabby/Glow", GlowsId, count, 32)) return;
             if (uploaded != b.Published)
             {
                 using (GlowUpload.Auto()) glows.SetData(b.ShownGlows.AsArray(), 0, 0, count);
                 uploaded = b.Published;
             }
-            var rp = new RenderParams(material)
+            Draw(material, 6, count);
+        }
+
+        static void Draw(Material m, int vertices, int count)
+        {
+            var rp = new RenderParams(m)
             {
                 worldBounds = new Bounds(Vector3.zero, Vector3.one * 1e6f),
                 shadowCastingMode = ShadowCastingMode.Off,
                 receiveShadows = false,
                 motionVectorMode = MotionVectorGenerationMode.ForceNoMotion,
             };
-            Graphics.RenderPrimitives(rp, MeshTopology.Triangles, 6, count);
+            Graphics.RenderPrimitives(rp, MeshTopology.Triangles, vertices, count);
+        }
+
+        [System.Diagnostics.Conditional("UNITY_EDITOR"), System.Diagnostics.Conditional("DEVELOPMENT_BUILD")]
+        void CountFlames(int count) => Flames = count;
+
+        void DrawFlames(NativeList<LightFlame> shown, int published)
+        {
+            int count = shown.Length;
+            if (!Ready(ref flameMaterial, ref flames, ref uploadedFlames, "Stabby/Flame", FlamesId, math.max(count, 1), LightFlame.Bytes) || count == 0) return;
+            if (uploadedFlames != published)
+            {
+                using (GlowUpload.Auto()) flames.SetData(shown.AsArray(), 0, 0, count);
+                uploadedFlames = published;
+            }
+            Draw(flameMaterial, FlameVertices, count);
+        }
+
+        void RoomFires(NativeList<LightEmitter> lit, float clock)
+        {
+            for (int k = 0; k <= RoomFireCount; k++) roomNear[k] = float.MaxValue;
+            var cam = Camera.main;
+            int count = 0;
+            if (cam != null)
+            {
+                float3 eye = cam.transform.position;
+                for (int i = 0; i < lit.Length; i++)
+                {
+                    var e = lit[i];
+                    if (!e.HasRoom || e.Slot.Free) continue;
+                    float d = math.distance(e.Position, eye);
+                    int at = RoomFireCount + 1;
+                    while (at > 0 && roomNear[at - 1] > d) at--;
+                    if (at > RoomFireCount) continue;
+                    for (int k = RoomFireCount; k > at; k--)
+                    {
+                        roomNear[k] = roomNear[k - 1];
+                        roomPick[k] = roomPick[k - 1];
+                    }
+                    roomNear[at] = d;
+                    roomPick[at] = i;
+                    count = math.min(count + 1, RoomFireCount);
+                }
+            }
+            for (int k = 0; k < count; k++)
+            {
+                var e = lit[roomPick[k]];
+                float3 mid = e.Position + e.RoomOff;
+                float gain = RoomFireShare * e.Intensity * e.Gain(clock) * e.Slot.RealWeight * math.saturate((roomNear[RoomFireCount] - roomNear[k]) / RoomFireFadeM);
+                roomAt[k] = new Vector4(e.Position.x, e.Position.y, e.Position.z, 0);
+                roomMid[k] = new Vector4(mid.x, mid.y, mid.z, e.RoomCos);
+                roomHalf[k] = new Vector4(e.RoomHalf.x, e.RoomHalf.y, e.RoomHalf.z, e.RoomSin);
+                roomColor[k] = new Vector4(e.Color.x * gain, e.Color.y * gain, e.Color.z * gain, 0);
+            }
+            Shader.SetGlobalInteger(RoomFiresId, count);
+            if (count == 0) return;
+            Shader.SetGlobalVectorArray(RoomFireAtId, roomAt);
+            Shader.SetGlobalVectorArray(RoomFireMidId, roomMid);
+            Shader.SetGlobalVectorArray(RoomFireHalfId, roomHalf);
+            Shader.SetGlobalVectorArray(RoomFireColorId, roomColor);
         }
 
         void PrecipLights(NativeList<LightEmitter> lit, float clock)
@@ -152,10 +227,12 @@ namespace Stabby.Game
             {
                 System.Array.Clear(precipColors, 0, PrecipLightCount);
                 Shader.SetGlobalVectorArray(PrecipLightColorsId, precipColors);
+                Shader.SetGlobalInteger(RoomFiresId, 0);
                 farLamps.Hide();
             }
             Far = default;
             Real = Shadowed = Glows = Cores = 0;
+            CountFlames(0);
             Fading = false;
             Release(0);
         }
@@ -190,21 +267,21 @@ namespace Stabby.Game
             return light;
         }
 
-        bool Ready(int count)
+        static bool Ready(ref Material m, ref GraphicsBuffer buffer, ref int sent, string name, int id, int count, int stride)
         {
-            if (material == null)
+            if (m == null)
             {
-                var shader = Shader.Find("Stabby/Glow");
+                var shader = Shader.Find(name);
                 if (shader == null) return false;
-                material = new Material(shader) { name = "Stabby light glow" };
+                m = new Material(shader) { name = name };
             }
-            if (glows == null || glows.count < count)
+            if (buffer == null || buffer.count < count)
             {
-                int old = glows == null ? 32 : glows.count;
-                glows?.Release();
-                glows = new GraphicsBuffer(GraphicsBuffer.Target.Structured, math.max(count, old * 2), 32);
-                material.SetBuffer(GlowsId, glows);
-                uploaded = -1;
+                int old = buffer == null ? 32 : buffer.count;
+                buffer?.Release();
+                buffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, math.max(count, old * 2), stride);
+                m.SetBuffer(id, buffer);
+                sent = -1;
             }
             return true;
         }
