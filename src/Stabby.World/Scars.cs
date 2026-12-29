@@ -6,7 +6,7 @@ namespace Stabby.World
     {
         public const int ScarWedges = 5;
         public const float ScarReliefSpan = 2.2f, ScarReliefLoM = 7f, ScarReliefHiM = 16f, ScarReliefShare = 0.13f, ScarSpreadMost = 1.4f, ScarFacetLo = 0.8f, ScarFacetHi = 1.4f, ScarKinkShare = 0.08f, ScarKinkLoM = 4f, ScarKinkHiM = 16f, ScarKinkRun = 0.25f;
-        public const float ScarDeepM = 24f, ScarFrontM = 2f, ScarFrontRise = 0.7f, ScarLeastLean = 0.03f, ScarKnotLo = 0.15f, ScarWarp = 0.5f, ScarRestM = 0.25f, ScarTreadM = 2.4f, ScarFlat = 1.2f, ScarGroupWide = 2.7f, ScarGroupHigh = 2.6f, ScarGroupShare = 0.5f, ScarTilt = 0.8f, ScarBow = 0.2f, ScarFace = 0.6f, ScarMissing = 0.5f, ScarGap = 3f - 2f * ScarKnotLo, ScarSides = 2.4f;
+        public const float ScarDeepM = 24f, ScarFrontM = 2f, ScarFrontRise = 0.7f, ScarLeastLean = 0.03f, ScarKnotLo = 0.15f, ScarWarp = 0.5f, ScarRestM = 0.25f, ScarTreadM = 2.4f, ScarFlat = 1.2f, ScarGroupWide = 2.7f, ScarGroupHigh = 2.6f, ScarGroupShare = 0.5f, ScarTilt = 0.8f, ScarBow = 0.2f, ScarFace = 0.6f, ScarMissing = 0.5f, ScarGap = 3f - 2f * ScarKnotLo, ScarSides = 2.4f, ScarChipSize = 0.36f, ScarChipLeastM = 2.5f, ScarChipEdgeM = 0.5f, ScarChipFace = 0.45f, ScarChipLoM = 0.25f, ScarChipHiM = 0.8f, ScarChipRise = 0.05f, ScarChipWhole = 0.3f;
 
         public struct ScarWedge
         {
@@ -55,7 +55,9 @@ namespace Stabby.World
 
         float ScarSheet => Math.Max(0f, Math.Min(1f, 0.5f * (Math.Min(Above, Bed) - 3.4f)));
 
-        public float ScarNoise => ScarSwell + ScarBlock + ScarRelief;
+        public float ScarNoise => ScarSwell + ScarBlock + ScarRelief + ScarChipM;
+
+        float ScarChipM => Math.Min(ScarChipHiM, ScarChipLoM + ScarChipRise * Above);
 
         float ScarReliefM => Math.Max(ScarReliefLoM, Math.Min(ScarReliefHiM, ScarReliefSpan * Above));
 
@@ -203,29 +205,56 @@ namespace Stabby.World
             return (1f - ScarFace) * (2f * Byte(a, 8) - 1f) + ScarFace * (2f * Byte(a, 16) - 1f) * Math.Max(-1f, Math.Min(1f, across));
         }
 
-        static float ScarBlocks(uint seed, int set, float along, float y, float wide, float high, float slope, float edge, float sheet, out float stair)
+        static float Beside(uint seed, int set, int col, float t, float edge, out int own, out int other, out float at, out float next)
         {
-            float t = along / wide;
-            int i = Between(seed, set, 0, t, out float lo, out float hi), j;
-            float near = t - lo, far = hi - t, off = ScarBlock1(seed, set, i, t - 0.5f * (lo + hi), wide, y, high, slope, sheet, out stair), least = Math.Min(near, far);
-            if (least >= edge) return off;
+            own = Between(seed, set, col, t, out float lo, out float hi);
+            float near = t - lo, far = hi - t, least = Math.Min(near, far);
+            at = 0.5f * (lo + hi);
+            other = own;
+            next = at;
+            if (least >= edge) return 0f;
             if (near < far)
             {
-                j = i - 1;
-                if (!Joint(seed, set, 0, j, out float to)) Joint(seed, set, 0, --j, out to);
-                hi = lo;
-                lo = to;
+                other = own - 1;
+                if (!Joint(seed, set, col, other, out float to)) Joint(seed, set, col, --other, out to);
+                next = 0.5f * (lo + to);
             }
             else
             {
-                j = i + 1;
-                if (!Joint(seed, set, 0, j, out _)) j++;
-                lo = hi;
-                if (!Joint(seed, set, 0, j + 1, out hi)) Joint(seed, set, 0, j + 2, out hi);
+                other = own + 1;
+                if (!Joint(seed, set, col, other, out _)) other++;
+                if (!Joint(seed, set, col, other + 1, out float to)) Joint(seed, set, col, other + 2, out to);
+                next = 0.5f * (hi + to);
             }
-            float share = 0.5f * (1f - least / edge), other = ScarBlock1(seed, set, j, t - 0.5f * (lo + hi), wide, y, high, slope, sheet, out float step);
+            return 0.5f * (1f - least / edge);
+        }
+
+        static float ScarBlocks(uint seed, int set, float along, float y, float wide, float high, float slope, float edge, float sheet, out float stair)
+        {
+            float t = along / wide, share = Beside(seed, set, 0, t, edge, out int i, out int j, out float at, out float next), off = ScarBlock1(seed, set, i, t - at, wide, y, high, slope, sheet, out stair);
+            if (share <= 0f) return off;
+            float other = ScarBlock1(seed, set, j, t - next, wide, y, high, slope, sheet, out float step);
             stair += share * (step - stair);
             return off + share * (other - off);
+        }
+
+        static float ScarChip(uint seed, int col, int row, float across, float up)
+        {
+            uint a = Hash(seed, col, row, 61);
+            return (1f - ScarChipFace) * (2f * Byte(a, 0) - 1f) + ScarChipFace * ((2f * Byte(a, 8) - 1f) * across + (2f * Byte(a, 16) - 1f) * up);
+        }
+
+        static float ScarChipRow(uint seed, int col, float across, float up, float edge)
+        {
+            float share = Beside(seed, 13, col, up, edge, out int i, out int j, out float at, out float next), off = ScarChip(seed, col, i, across, up - at);
+            return share <= 0f ? off : off + share * (ScarChip(seed, col, j, across, up - next) - off);
+        }
+
+        float ScarChips(uint seed, float along, float y)
+        {
+            float wide = Math.Max(ScarChipLeastM, ScarChipSize * Above), high = Math.Max(ScarChipLeastM, ScarChipSize * Bed), t = along / wide, up = y / high;
+            float share = Beside(seed, 11, 0, t, ScarChipEdgeM / wide, out int i, out int j, out float at, out float next), off = ScarChipRow(seed, i, t - at, up, ScarChipEdgeM / high);
+            return share <= 0f ? off : off + share * (ScarChipRow(seed, j, t - next, up, ScarChipEdgeM / high) - off);
         }
 
         float ScarRough(ref ScarCut c, float y, out float stair, out float left, out float right)
@@ -242,7 +271,8 @@ namespace Stabby.World
             stair = y + massive * ScarGroupHigh * bed * high + (1f - massive) * bed * low;
             left = kink * ScarStep(seed, 7, 0, stair / kink, ScarKinkRun);
             right = kink * ScarStep(seed, 9, 0, stair / kink, ScarKinkRun);
-            return relief + ScarSwell * swell + ScarBlock * (massive * big + (1f - massive) * small);
+            float broken = ScarChipWhole + (1f - ScarChipWhole) * Smooth(0.35f, 0.65f, Value(seed ^ 0x5C4D7A19u, c.X * near, y * near, c.Z * near));
+            return relief + ScarSwell * swell + ScarChipM * broken * ScarChips(seed, along, up) + ScarBlock * (massive * big + (1f - massive) * small);
         }
 
         public bool ScarReach(ref ScarCut c, float y, out float dist)

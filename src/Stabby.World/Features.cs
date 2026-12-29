@@ -1690,9 +1690,13 @@ namespace Stabby.World
         public static float Level<TCols>(TCols columns, float d, int i, int k, float s) where TCols : struct, IColumnField
             => Level(d, Slope(columns.Height(i + 1, k), columns.Height(i - 1, k), columns.Height(i, k + 1), columns.Height(i, k - 1), s));
 
-        public const float SlopeFullM = 8f, SlopeGoneM = 24f;
+        public const float SlopeFullM = 8f, SlopeFullCells = 2f, SlopeGoneShare = 3f;
 
-        public static float Level(float d, float slope) => d <= SlopeFullM ? d / slope : d / (slope + (1f - slope) * FeatureEdit.Smooth(SlopeFullM, SlopeGoneM, d));
+        public static float Level(float d, float slope)
+        {
+            float full = Math.Max(SlopeFullM, SlopeFullCells * slope);
+            return d <= full ? d / slope : d / (slope + (1f - slope) * FeatureEdit.Smooth(full, SlopeGoneShare * full, d));
+        }
 
         public static float Slope(float xp, float xm, float zp, float zm, float s)
         {

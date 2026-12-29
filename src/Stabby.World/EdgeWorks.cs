@@ -235,7 +235,7 @@ namespace Stabby.World
             public ObjectInstance[] Treads;
         }
 
-        const float FallSeenShare = 0.58f, FallTail = 0.4545f, FallLeast = 0.25f, FallWorn = 0.6f, FallWidest = 0.7f, FallToeSlope = 0.8f, FallToeM = 80f, FallStepM = 2f, FallLedgeShare = 0.25f, FallRestSlope = 1f, FallRestLean = 0.35f;
+        const float FallSeenShare = 0.58f, FallTail = 0.4545f, FallLeast = 0.4f, FallWorn = 0.45f, FallWidest = 0.85f, FallToeSlope = 0.8f, FallToeM = 80f, FallStepM = 2f, FallLedgeShare = 0.25f, FallRestSlope = 0.7f, FallRestLean = 0.25f, FallRing = 0.45f, FallAirM = 0.2f, FallBury = 0.55f, FallRollM = 90f;
         int cutScreeDef = -2, fallBlockDef = -2;
         FeatureEdit[] edgePads;
         int[][] edgeBins;
@@ -834,15 +834,65 @@ namespace Stabby.World
                 int variant = rng.Range(0, forms.Length);
                 float far = toe[(int)(u * 2.999f)], q = k > 0 && stay < FallLedgeShare ? v * e.W : -far + (1f - v) * 0.3f * size - v * v * (3f + 1.4f * size);
                 if (q < 0f && far < 0f) continue;
-                float along = u * len + aside * size, r = footprint[d] * size, x = e.Ax + ux * along - uz * q, z = e.Az + uz * along + ux * q, g = Math.Max(1f, 0.35f * size);
-                float y = EdgeGround(x, z), gx = (EdgeGround(x + g, z) - EdgeGround(x - g, z)) / (2f * g), gz = (EdgeGround(x, z + g) - EdgeGround(x, z - g)) / (2f * g);
-                if (gx * gx + gz * gz > FallRestSlope * FallRestSlope || !Ashore(Cell(x), Cell(z), y, false) || !OffEdits(x, y, z, r, true) || !OffRivers(x, y, z, r) || OnRoad(x, z, r)) continue;
-                float nx = leanX - gx, nz = leanZ - gz, nl = (float)Math.Sqrt(nx * nx + 1f + nz * nz), tx = nz / nl, tz = -nx / nl, tw = 1f + 1f / nl, tl = (float)Math.Sqrt(tx * tx + tz * tz + tw * tw), yw = (float)Math.Sqrt(1f - spin * spin);
+                float along = u * len + aside * size, r = footprint[d] * size, x = e.Ax + ux * along - uz * q, z = e.Az + uz * along + ux * q, sink = pl.Sink * forms[variant] * size;
+                if (!Settle(ref x, ref z, size, sink, FallBury * forms[variant] * size, ref leanX, ref leanZ, out float y)) continue;
+                if (!Ashore(Cell(x), Cell(z), y, false) || !OffEdits(x, y, z, r, true) || !OffRivers(x, y, z, r) || OnRoad(x, z, r)) continue;
+                float nx = leanX, nz = leanZ, nl = (float)Math.Sqrt(nx * nx + 1f + nz * nz), tx = nz / nl, tz = -nx / nl, tw = 1f + 1f / nl, tl = (float)Math.Sqrt(tx * tx + tz * tz + tw * tw), yw = (float)Math.Sqrt(1f - spin * spin);
                 tx /= tl; tz /= tl; tw /= tl;
-                float sink = pl.Sink * forms[variant] + 0.35f * (float)Math.Sqrt(leanX * leanX + leanZ * leanZ);
-                scree.Add(new ObjectInstance { Def = d, Variant = variant, X = x, Y = y - sink * size, Z = z, Size = size, Qx = tx * yw - tz * spin, Qy = tw * spin, Qz = tz * yw + tx * spin, Qw = tw * yw });
+                scree.Add(new ObjectInstance { Def = d, Variant = variant, X = x, Y = y, Z = z, Size = size, Qx = tx * yw - tz * spin, Qy = tw * spin, Qz = tz * yw + tx * spin, Qw = tw * yw });
             }
         }
+
+        bool Settle(ref float x, ref float z, float size, float sink, float bury, ref float leanX, ref float leanZ, out float y)
+        {
+            y = 0f;
+            Span<float> h = stackalloc float[12];
+            float r = FallRing * size, step = Math.Max(1f, 0.5f * size), tipX = leanX, tipZ = leanZ;
+            for (float far = 0f; far <= FallRollM; far += step)
+            {
+                for (int k = 0; k < 8; k += 2) h[k] = EdgeGround(x + r * Ring[k], z + r * Ring[k + 2]);
+                float gx = (h[0] - h[4]) / (2f * r), gz = (h[6] - h[2]) / (2f * r), slope = (float)Math.Sqrt(gx * gx + gz * gz);
+                if (slope <= FallRestSlope)
+                {
+                    float mean = 2f * (y = EdgeGround(x, z));
+                    for (int k = 1; k < 8; k += 2)
+                    {
+                        h[k] = EdgeGround(x + r * Ring[k], z + r * Ring[k + 2]);
+                        h[8 + k / 2] = EdgeGround(x + 0.5f * r * Ring[k], z + 0.5f * r * Ring[k + 2]);
+                    }
+                    for (int k = 0; k < 8; k++) mean += h[k];
+                    mean *= 0.1f;
+                    leanX = tipX - gx;
+                    leanZ = tipZ - gz;
+                    float low = y, high = y;
+                    for (int k = 0; k < 12; k++)
+                    {
+                        int ring = k < 8 ? k : 2 * k - 15;
+                        float off = h[k] + (k < 8 ? r : 0.5f * r) * (leanX * Ring[ring] + leanZ * Ring[ring + 2]);
+                        low = Math.Min(low, off);
+                        high = Math.Max(high, off);
+                    }
+                    y = Math.Min(low + FallAirM, mean - sink);
+                    if (high - y <= bury) return true;
+                }
+                if (slope < 1e-3f) return false;
+                x -= step * gx / slope;
+                z -= step * gz / slope;
+            }
+            return false;
+        }
+
+        public string RestFault(in ObjectInstance o)
+        {
+            if (o.Def != FallBlockDef()) return null;
+            float ny = 1f - 2f * (o.Qx * o.Qx + o.Qz * o.Qz), gx = -2f * (o.Qx * o.Qy - o.Qw * o.Qz) / ny, gz = -2f * (o.Qy * o.Qz + o.Qw * o.Qx) / ny;
+            float slope = (float)Math.Sqrt(gx * gx + gz * gz), air = 0f, r = FallRing * o.Size;
+            if (ny <= 0f || slope > FallRestSlope + 1.5f * FallRestLean) return $" lies on a face of slope {slope:F1}";
+            for (int k = 0; k < 8; k++) air = Math.Max(air, o.Y + r * (gx * Ring[k] + gz * Ring[k + 2]) - EdgeGround(o.X + r * Ring[k], o.Z + r * Ring[k + 2]));
+            return air > FallAirM + 0.05f ? $" has {air:F1} m of air under it" : null;
+        }
+
+        static readonly float[] Ring = { 1f, 0.70710678f, 0f, -0.70710678f, -1f, -0.70710678f, 0f, 0.70710678f, 1f, 0.70710678f };
 
         float FallToe(in FeatureEdit e, float t, float ux, float uz)
         {

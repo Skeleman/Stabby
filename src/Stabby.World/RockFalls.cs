@@ -6,7 +6,7 @@ namespace Stabby.World
     public static class RockFalls
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, ThickM = 40f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, ApronM = 24f, RadiusM = 2f, RimReachM = 40f;
-        public const float AreaPerFallM2 = 1250f, CalmShare = 0.5f, BusyShare = 2.8f, OldShare = 0.25f, OldLoM = 17f, OldDeepLo = 0.07f, OldDeepHi = 0.15f, OldLeft = 0.2f, ActWideM = 130f, ActFineM = 37f, WideLoM = 7f, WideHiM = 46f, WideTail = 1.6f, WideHigh = 0.6f, DeepLo = 0.2f, DeepHi = 0.52f, DeepLeastM = 1.2f, DeepMostM = 11f, RunLo = 0.7f, RunHi = 2.5f, RunMost = 3f, ThroughShare = 0.15f, FootSpan = 0.75f, FootBase = 0.6f, FootLowCost = 0.35f, FootDrawCost = 0.25f;
+        public const float AreaPerFallM2 = 980f, CalmShare = 0.5f, BusyShare = 2.8f, OldShare = 0.25f, OldLoM = 17f, OldDeepLo = 0.07f, OldDeepHi = 0.15f, OldLeft = 0.2f, ActWideM = 130f, ActFineM = 37f, WideLoM = 7f, WideHiM = 46f, WideTail = 1.6f, WideHigh = 0.6f, DeepLo = 0.2f, DeepHi = 0.52f, DeepLeastM = 1.2f, DeepMostM = 11f, RunLo = 0.7f, RunHi = 2.5f, RunMost = 3f, RunSteep = 5f, ThroughShare = 0.15f, FootSpan = 0.75f, FootBase = 0.6f, FootLowCost = 0.35f, FootDrawCost = 0.25f;
         public const float GradeLo = 0.6f, GradeHi = 1.7f, SlopeAlong = 0.3f, MostLean = 0.9f, JointPull = 0.5f, JointNear = 0.6f, TurnM = 0.22f, FindM = 60f, SpreadMostM = 60f, LeastM3 = 8f, LeastFill = 0.06f, TopShare = 0.95f, RimSlackM = 2f;
         public const int TraceSteps = 150, OtherRock = 3, LoopSteps = 8, FootTries = 5, WideSamples = 10;
 
@@ -100,10 +100,17 @@ namespace Stabby.World
             float bed = Math.Max(0.8f, Math.Min(1.3f, (float)Math.Sqrt(rock.BedM / 12f)));
             float deep = Math.Max(DeepLeastM, Math.Min(DeepMostM, wide * (old ? r.Range(OldDeepLo, OldDeepHi) : r.Range(DeepLo, DeepHi)) * bed)), run = old || r.NextFloat() < ThroughShare ? Math.Min(1.5f * (rim - y), RunMost * wide) : wide * r.Range(RunLo, RunHi), slant = r.Range(-SlopeAlong, SlopeAlong) * 0.5f * wide;
             Blocks(mass.KindAt(cell, y), out float across, out float high);
-            float top = Math.Min(run, TopShare * (rim - y)), ux = x, uz = z;
-            if (top <= 0f || !Find(detail, ref ux, ref uz, y + top)) return false;
-            lean = Math.Min(MostLean, ((x - ux) * hx + (z - uz) * hz) / top);
-            deep = Math.Min(deep, (lean - FeatureEdit.ScarLeastLean) * run);
+            float open = 0f;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float top = Math.Min(run, TopShare * (rim - y)), ux = x, uz = z;
+                if (top <= 0f || !Find(detail, ref ux, ref uz, y + top)) return false;
+                lean = Math.Min(MostLean, ((x - ux) * hx + (z - uz) * hz) / top);
+                open = lean - FeatureEdit.ScarLeastLean;
+                if (open * run >= deep) break;
+                run = Math.Max(run, Math.Min(Math.Min(1.5f * (rim - y), RunSteep * wide), deep / Math.Max(open, 1e-3f)));
+            }
+            deep = Math.Min(deep, open * run);
             if (deep < DeepLeastM) return false;
             float size = r.Range(0.7f, 1.4f);
             scar = new FeatureEdit

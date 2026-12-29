@@ -328,11 +328,11 @@ float TmWallSet(float2 p, float y, float dipRange, float spacing, int salt, floa
     float dip = (hb - 0.5) * dipRange, il = rsqrt(1 + dip * dip);
     pn = float3(d.x, dip, d.y) * il;
     float2 a = float2(dot(pl, float2(-d.y, d.x)), y);
-    float s = (dot(pl, d) + dip * y) * il + 0.12 * spacing * NtNoise2(a * (1.0 / 13) + salt).x;
+    float s = (dot(pl, d) + dip * y) * il + 0.16 * spacing * NtNoise2(a * (1.0 / 6) + salt).x;
     float i = floor(s / spacing + 0.5);
     hv = OrgHash(int3((int)i, sd, salt));
     float e = s - i * spacing - (hv - 0.5) * 0.3 * spacing;
-    float wv = width * lerp(0.5, 1.6, frac(hv * 7.3)) * smoothstep(-0.35, 0.25, NtNoise2(a * (1.0 / 17) + hv * 37).x);
+    float wv = width * lerp(0.5, 1.6, frac(hv * 7.3)) * smoothstep(-0.05, 0.4, NtNoise2(a * (1.0 / 6) + hv * 37).x);
     float cn = dot(n, pn), sn = max(sqrt(saturate(1 - cn * cn)), 0.2), aa = 0.6 * fp;
     tp = saturate(abs(e) / (0.5 * wv + aa * sn + 1e-4));
     sg = e < 0 ? -1 : 1;
@@ -352,7 +352,7 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, f
         float k = fv * TmWallSet(p, q.y, 1.4, 5, 211, saturate(1.2 * wd.r), _StabbyWall[0].w, n, fp, sg, tp, hv, pn);
         float3 mc = lerp(_StabbyWall[0].rgb, _StabbyWall[1].rgb, step(0.65, frac(hv * 3.1)) * smoothstep(0.3, 0.7, wd.r));
         mc = lerp(mc, dot(mc, Luma) * c / max(dot(c, Luma), 1e-3), tw);
-        c = lerp(c, mc * (0.9 + 0.2 * gx), 0.85 * k);
+        c = lerp(c, mc * (0.9 + 0.2 * gx), 0.5 * k);
         grad -= 0.2 * k * 6 * tp * (1 - tp) * sg * (pn - n * dot(n, pn));
     }
     float fs = vg * OrgFade(1.0 / 6, fp);

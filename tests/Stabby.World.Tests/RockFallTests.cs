@@ -164,6 +164,13 @@ public class RockFallTests
         var fallen = FallenBlocks(p);
         foreach (var (o, falls) in fallen)
             Assert.True(new[] { 0, 0.2f, 0.4f }.Max(up => Features.Edit(new EditArray { Items = falls }, p.Detail.Sample(o.X, o.Z) - o.Y - up * o.Size, o.X, o.Y + up * o.Size, o.Z)) > -2, $"block at {o.X:F1},{o.Z:F1} hangs in the air at {o.Y:F1}");
+        foreach (var (o, _) in fallen)
+        {
+            var lifted = o;
+            lifted.Y += 1f;
+            Assert.Null(p.Field.RestFault(o));
+            Assert.NotNull(p.Field.RestFault(lifted));
+        }
         Assert.True(fallen.Count > 0, "no fallen blocks at the foot");
     }
 
