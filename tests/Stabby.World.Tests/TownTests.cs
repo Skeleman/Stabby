@@ -210,6 +210,12 @@ public class TownTests
                 Assert.True(met < reach, $"house at {m.X:F0},{m.Z:F0} with its door at {x:F0},{z:F0} faces {fx:F2},{fz:F2} and meets no lane in {reach:F1} m, nearest lane point {qx:F0},{qz:F0}");
             }
         Assert.True(seen > 0, "no house placed");
+        foreach (var (field, p) in plans)
+            for (int k = 0; k < p.Lanes.Length; k += 4)
+            {
+                float x = 0.5f * (p.Lanes[k] + p.Lanes[k + 2]), z = 0.5f * (p.Lanes[k + 1] + p.Lanes[k + 3]);
+                Assert.True(field.Roads().Any(r => ObjectField.PointSegment2(x, z, r.X0, r.Z0, r.X1, r.Z1) < 0.01f), $"the plan of the town at {p.X:F0},{p.Z:F0} keeps a lane at {x:F0},{z:F0} that no road was laid for");
+            }
     }
 
     [Fact]
