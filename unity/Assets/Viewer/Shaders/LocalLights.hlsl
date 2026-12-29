@@ -80,8 +80,9 @@ float3 LocalLightsWrap(float3 wp, float3 n, float4 positionCS, float wrap)
 float3 LocalLit(float3 albedo, float3 light)
 {
     float3 c = albedo * light;
-    float peak = max(c.r, max(c.g, c.b)), over = max(peak - LOCAL_LIT_KNEE, 0);
-    return c * ((peak - over + LOCAL_LIT_ROLL * log(1 + over / LOCAL_LIT_ROLL)) / max(peak, 1e-4));
+    float peak = max(c.r, max(c.g, c.b));
+    [branch] if (peak > LOCAL_LIT_KNEE) c *= (LOCAL_LIT_KNEE + LOCAL_LIT_ROLL * log(1 + (peak - LOCAL_LIT_KNEE) / LOCAL_LIT_ROLL)) / peak;
+    return c;
 }
 
 float3 LocalLights(float3 albedo, float3 wp, float3 n, float4 positionCS) { return LocalLit(albedo, LocalLightsWrap(wp, n, positionCS, 0)); }
