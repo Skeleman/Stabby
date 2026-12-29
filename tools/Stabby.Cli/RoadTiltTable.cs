@@ -86,8 +86,11 @@ static class RoadTiltTable
         var squares = tilts.Where(t => KindOf(segs[t.Seg]) == 3).ToArray();
         if (squares.Length > 0) say($"squares: {squares.Length}, twist over 3 % on {squares.Count(t => t.Twist > 0.03f)}, worst {100 * squares.Max(t => t.Twist):F1} %");
         var forks = tilts.Where(t => t.Step > ObjectField.StepRiseMax).OrderByDescending(t => t.Step).ToArray();
-        say($"seed {w.Config.Seed} two beds apart in one tread: {forks.Length} spots over {ObjectField.StepRiseMax:F2} m on {forks.Select(t => t.Seg).Distinct().Count()} stretches, {forks.Count(t => t.Step > WorldChecks.BedStepMost)} over {WorldChecks.BedStepMost:F0} m, worst {(forks.Length > 0 ? forks[0].Step : 0f):F2} m");
+        say($"seed {w.Config.Seed} two beds apart in one tread: {forks.Length} spots over {ObjectField.StepRiseMax:F2} m on {forks.Select(t => t.Seg).Distinct().Count()} stretches, {forks.Count(t => t.Step > ObjectField.BedStepMost)} over {ObjectField.BedStepMost:F0} m, worst {(forks.Length > 0 ? forks[0].Step : 0f):F2} m");
         foreach (var g in forks.GroupBy(t => t.Seg).Take(worst)) say($"  {g.First().X:F0},{g.First().Z:F0} seg {g.Key} {Kinds[KindOf(segs[g.Key])]}: {g.First().Step:F2} m, {g.Count()} spots");
+        var ends = WorldChecks.BedEnds(grid, field).Where(q => q.Step > ObjectField.BedStepMost).OrderByDescending(q => q.Step).ToArray();
+        say($"seed {w.Config.Seed} beds ending in a step over {ObjectField.BedStepMost:F0} m: {ends.Length}");
+        foreach (var q in ends.DistinctBy(q => q.Seg).Take(worst)) say($"  {q.X:F0},{q.Z:F0} seg {q.Seg} {Kinds[KindOf(segs[q.Seg])]}: {q.Step:F2} m");
         var errors = new List<string>();
         WorldChecks.CheckRoadsButBenchShare(w, grid, field, errors, out int hill, out int level);
         say($"seed {w.Config.Seed} on a slope: {level} of {hill} spots lie level across, {100.0 * level / Math.Max(1, hill):F1} %, the check wants {100 * WorldChecks.BenchShare:F0} %{string.Concat(errors.Select(x => "; " + x))}");
