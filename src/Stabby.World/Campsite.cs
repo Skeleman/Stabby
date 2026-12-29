@@ -58,6 +58,8 @@ namespace Stabby.World
             }
         }
 
+        const float PitStoneM = 0.25f, PitRiseM = 0.25f;
+
         static void FirePit(StructureLayout l, ulong key, in Frame f)
         {
             var rng = Rng.Stream(key, "fire-pit");
@@ -81,7 +83,7 @@ namespace Stabby.World
             for (int i = 0; i < logs; i++)
             {
                 int k = lk + i * 16 / logs + rng.Range(0, 2);
-                float dx = Cos16(k), dz = Sin16(k), len = rng.Range(0.35f, 0.55f), at = rng.Range(0.05f, 0.25f) + 0.5f * len, d = rng.Range(0.07f, 0.11f);
+                float dx = Cos16(k), dz = Sin16(k), len = rng.Range(0.35f, 0.55f), at = Math.Min(rng.Range(0.05f, 0.25f), 0.93f * r - 0.13f - len) + 0.5f * len, d = rng.Range(0.07f, 0.11f);
                 Log(l, key, f, dx * at, 0.05f * d, dz * at, len, d, dx, dz, Ember, 0, 1);
             }
             if (rng.NextFloat() < 0.5f)
@@ -100,8 +102,8 @@ namespace Stabby.World
                 Box(l, key, f, 0, py, 0, 0.24f, 0.2f, 0.24f, Iron, GV, 0, 0, Cos16(2), Sin16(2), 0, 0, 0.12f);
             }
             Drape(l, before);
-            Col(l, f, 0, 0, r + 0.15f, 0, 0.25f);
-            l.Lights.Add(new StructureLight { X = f.X, Y = f.Y + f.U * 0.3f, Z = f.Z, Shape = ObjectPart.FirePit });
+            Col(l, f, 0, 0, r + 0.15f, 0, PitStoneM + PitRiseM);
+            l.Lights.Add(new StructureLight { X = f.X, Y = f.Y + f.U * 0.3f, Z = f.Z, Shape = ObjectPart.FirePit, Drape = 1 });
         }
 
         static void LogSeat(StructureLayout l, ulong key, in Frame f)

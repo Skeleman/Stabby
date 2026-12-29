@@ -80,6 +80,7 @@ namespace Stabby.World
                 case ObjectPart.HangingLantern: HangingLantern(l, key, Frame.Root(1 / HangingLanternM).Child(0, 0.5f, 0)); break;
                 case ObjectPart.PostLantern: PostLantern(l, key, Frame.Root(1 / PostLanternM)); break;
                 case ObjectPart.HandTorch: HandTorch(l, key, Frame.Root(1 / HandTorchM)); break;
+                case ObjectPart.BeaconFire: BeaconFire(l, key, Frame.Root(1 / BeaconFireM)); break;
             }
         }
 

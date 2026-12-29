@@ -1,8 +1,10 @@
+using System;
+
 namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float HangingLanternM = 0.5f, PostLanternM = 1f, HandTorchM = 0.6f;
+        public const float HangingLanternM = 0.5f, PostLanternM = 1f, HandTorchM = 0.6f, BeaconFireM = 1f;
 
         static void WallTorch(StructureLayout l, ulong key, in Frame f)
         {
@@ -67,6 +69,20 @@ namespace Stabby.World
             Box(l, key, h, x - sc * 0.06f, Fy + 0.24f, z, 0.11f, 0.11f, rng.Range(0.34f, 0.46f), Ember, GZ, 0, 1, Cos16(turn), Sin16(turn));
             var p = h.Child(x - sc * 0.55f, Fy + 0.75f, z);
             l.Lights.Add(new StructureLight { X = p.X, Y = p.Y, Z = p.Z, Shape = ObjectPart.FirePit, Indoor = 1 });
+        }
+
+        static void BeaconFire(StructureLayout l, ulong key, in Frame f)
+        {
+            var rng = Rng.Stream(key, "beacon-fire");
+            Box(l, key, f, 0, 0, 0, 1.2f, 0.06f, 1.2f, Ember, GX, 0, 2);
+            for (int i = 0; i < 16; i++)
+            {
+                int k = rng.Range(0, 16);
+                float px = (i % 4 - 1.5f) * 0.22f + rng.Range(-0.04f, 0.04f), pz = (i / 4 - 1.5f) * 0.22f + rng.Range(-0.04f, 0.04f);
+                float high = 0.12f + 0.16f * Math.Max(0, 1 - 4 * (px * px + pz * pz)) + rng.Range(0f, 0.05f);
+                Box(l, rng.NextU64(), f, px, 0.03f, pz, rng.Range(0.17f, 0.24f), high, rng.Range(0.16f, 0.22f), i % 5 == 2 ? Charred : Ember, GV, 0, i % 2, Cos16(k), Sin16(k), rng.Range(-0.25f, 0.25f), 0, 0.4f);
+            }
+            l.Lights.Add(new StructureLight { X = f.X, Y = f.Y + f.U * 0.5f, Z = f.Z, Shape = ObjectPart.BeaconFire });
         }
 
         static void Bracket(StructureLayout l, ulong key, in Frame f, float reach)
