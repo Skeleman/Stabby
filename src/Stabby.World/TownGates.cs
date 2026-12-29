@@ -61,6 +61,74 @@ namespace Stabby.World
                 }
         }
 
+        void ShutGates(TownPlan[] plans, List<RoadSegment> list)
+        {
+            Fallbacks.Enter("roads/shut gates");
+            int shut = 0;
+            foreach (var p in plans)
+            {
+                if (p.GateM <= 0f || p.Gates < 2) continue;
+                var kept = new List<float>();
+                for (int g = 0; g < p.Gates; g++)
+                {
+                    float x = p.Arrivals[2 * g], z = p.Arrivals[2 * g + 1];
+                    if (list.FindAll(r => r.X0 == x && r.Z0 == z || r.X1 == x && r.Z1 == z).Count < 2) continue;
+                    kept.Add(x);
+                    kept.Add(z);
+                }
+                if (kept.Count == 0) { kept.Add(p.Arrivals[0]); kept.Add(p.Arrivals[1]); }
+                if (kept.Count == p.Arrivals.Length) continue;
+                int gone = p.Gates - kept.Count / 2;
+                if (Rewall(p, kept.ToArray())) shut += gone;
+            }
+            if (shut > 0) townChunks = BinTowns(plans);
+            Fallbacks.Leave("roads/shut gates", shut);
+        }
+
+        public bool Rewall(TownPlan plan, float[] arrivals)
+        {
+            int d = townWall[plan.Town], first = plan.Members.FindIndex(m => m.Def == d), work = plan.Works.FindIndex(o => IsTownGate(o.Def));
+            var (hadArrivals, hadLanes, hadClass, radius) = (plan.Arrivals, plan.Lanes, plan.LaneClass, plan.Radius);
+            var members = new List<ObjectInstance>(plan.Members);
+            var works = new List<ObjectInstance>(plan.Works);
+            var districts = new List<int>();
+            var plots = new List<int>();
+            for (int i = 0; i < members.Count; i++)
+                if (members[i].Def != d) { districts.Add(plan.MemberDistricts[i]); plots.Add(plan.MemberPlots[i]); }
+            plan.Members.RemoveAll(m => m.Def == d);
+            plan.Works.RemoveAll(o => IsTownGate(o.Def));
+            int others = plan.Members.Count, rest = plan.Works.Count;
+            plan.Arrivals = arrivals;
+            EndLanes(plan);
+            bool stands = true;
+            for (int k = 0; k < TownPlan.Rays && stands; k++) stands = WallSide(plan, d, k);
+            stands = stands && WallsHung(plan, d, others).Count == 0 && WallGap(plan) == null;
+            if (!stands)
+            {
+                plan.Members.Clear(); plan.Members.AddRange(members);
+                plan.Works.Clear(); plan.Works.AddRange(works);
+                (plan.Arrivals, plan.Lanes, plan.LaneClass) = (hadArrivals, hadLanes, hadClass);
+                return false;
+            }
+            WallGates(plan, d);
+            plan.Radius = Math.Max(plan.Radius, radius);
+            var walls = plan.Members.GetRange(others, plan.Members.Count - others);
+            plan.Members.RemoveRange(others, walls.Count);
+            plan.Members.InsertRange(first, walls);
+            var none = new int[walls.Count];
+            Array.Fill(none, -1);
+            districts.InsertRange(first, none);
+            plots.InsertRange(first, none);
+            plan.MemberDistricts = districts.ToArray();
+            plan.MemberPlots = plots.ToArray();
+            var gates = plan.Works.GetRange(rest, plan.Works.Count - rest);
+            plan.Works.RemoveRange(rest, gates.Count);
+            plan.Works.InsertRange(work < 0 ? rest : work, gates);
+            WallTops(plan);
+            TownAnchors.Assign(plan, lib);
+            return true;
+        }
+
         void PlainFlank(TownPlan plan, int wall, in RoadCut cut, List<RoadCut> cuts, int hand)
         {
             var near = FlankWalls(plan, wall, cut, cuts, hand, new List<int>());
@@ -221,8 +289,10 @@ namespace Stabby.World
         public string GateFault(TownPlan plan)
         {
             var gates = GatesOf(plan);
-            if (gates.Count == 0) return null;
             var cuts = plan.WallRoads();
+            if (plan.GateM > 0f && townGate[plan.Town] >= 0)
+                foreach (var c in cuts)
+                    if (!gates.Exists(o => (c.X - o.X) * (c.X - o.X) + (c.Z - o.Z) * (c.Z - o.Z) < GateShifts * GateShifts)) return $"has a wall open at {c.X:F0},{c.Z:F0} with no gate: {GateWhys[GateWhy(plan, c)]}";
             foreach (var o in gates)
             {
                 byte pier = GatePiers(plan, o);

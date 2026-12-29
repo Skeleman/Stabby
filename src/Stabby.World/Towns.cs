@@ -621,7 +621,7 @@ namespace Stabby.World
         public const float WallPushM = 3f, WallShyM = 1.5f * Walk.Radius;
         const int WallPushes = 9;
 
-        bool OutlineWall(TownPlan plan, int d, bool level)
+        bool OutlineWall(TownPlan plan, int d, bool level, bool gated)
         {
             const int rays = TownPlan.Rays, all = WallPushes;
             var edge = (float[])plan.Edge.Clone();
@@ -672,6 +672,14 @@ namespace Stabby.World
                     tried[(k * all + push[k]) * all + push[(k + 1) % rays]] = -1;
                     open = true;
                 }
+                if (gated && !open)
+                    foreach (var cut in plan.WallRoads())
+                    {
+                        if (GateWhy(plan, cut) == GateStands) continue;
+                        int next = (cut.Side + 1) % rays;
+                        tried[(cut.Side * all + push[cut.Side]) * all + push[next]] = -1;
+                        open = true;
+                    }
                 if (!open) break;
                 plan.Members.RemoveRange(first[0], plan.Members.Count - first[0]);
                 plan.Radius = wide;

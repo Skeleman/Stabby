@@ -648,7 +648,24 @@ public class TownTests
         Assert.True(plan.GateM > 0f, "no wall stands");
         Assert.Null(field.WallFault(plan) ?? field.WallGap(plan) ?? field.GateFault(plan));
         Assert.DoesNotContain(plan.Members, m => field.IsRingWall(m.Def) && plan.InsideGap(m.X, m.Z) < -WorldChecks.TownWallSlackM);
+        DeadGateIsWalledUp(field, plan);
         PropsBesideRaiseTheWall(box, field, plan, plan.Members.Find(m => field.IsRingWall(m.Def)).Def);
+    }
+
+    static void DeadGateIsWalledUp(ObjectField field, TownPlan p)
+    {
+        var gates = field.GatesOf(p);
+        int members = p.Members.Count, walls = p.Members.Count(m => field.IsRingWall(m.Def)), work = p.Works.IndexOf(gates[0]);
+        Assert.True(p.Gates > 1 && gates.Count == p.WallRoads().Count, $"{gates.Count} gates stand in {p.WallRoads().Count} openings of {p.Gates} ways");
+        p.Works.RemoveAt(work);
+        Assert.Contains("with no gate", field.GateFault(p), StringComparison.Ordinal);
+        p.Works.Insert(work, gates[0]);
+        Assert.Contains("where no road goes through", WorldChecks.DeadGateFault(field, p), StringComparison.Ordinal);
+        Assert.True(field.Rewall(p, p.Arrivals[..2]), "the wall does not close");
+        Assert.Null(WorldChecks.DeadGateFault(field, p) ?? field.WallFault(p) ?? field.WallGap(p) ?? field.GateFault(p));
+        int now = p.Members.Count(m => field.IsRingWall(m.Def));
+        Assert.True(field.GatesOf(p).Count < gates.Count && now > walls && p.Members.Count == members + now - walls, $"{field.GatesOf(p).Count} gates left, {walls} then {now} wall pieces");
+        Assert.True(p.MemberDistricts.Length == p.Members.Count && p.MemberPlots.Length == p.Members.Count);
     }
 
     static void WallHoldsAndItsGatesOpen(Sandbox box, ObjectField field, TownPlan p, bool shore)

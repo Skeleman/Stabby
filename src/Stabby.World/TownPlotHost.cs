@@ -614,15 +614,16 @@ namespace Stabby.World
                 for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
                 plan.GateM = t.GateM;
                 var tight = (float[])plan.Edge.Clone();
-                plan.Bridge();
-                bool stands = OutlineWall(plan, d, true);
-                if (!stands)
+                bool stands = false;
+                for (int k = townGate[plan.Town] < 0 ? 2 : 0; k < 4 && !stands; k++)
                 {
-                    Fallbacks.Add(Fallbacks.WallsFolded);
+                    bool level = (k & 1) == 0;
                     plan.Members.RemoveRange(members, plan.Members.Count - members);
-                    plan.Edge = tight;
+                    plan.Edge = (float[])tight.Clone();
                     plan.Radius = radius;
-                    stands = OutlineWall(plan, d, false);
+                    if (level) plan.Bridge();
+                    stands = OutlineWall(plan, d, level, k < 2);
+                    if (stands) Fallbacks.Add(Fallbacks.WallsFolded, !level);
                 }
                 if (!stands)
                 {
