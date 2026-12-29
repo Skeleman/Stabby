@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Stabby.Viewer;
 using Stabby.World;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -231,8 +232,28 @@ namespace Stabby.Game
             return false;
         }
 
+        static string CheckRockNeed()
+        {
+            for (int rest = 120; rest <= 200; rest += 10)
+                for (float lie = -0.4f; lie <= 0.4f; lie += 0.05f)
+                {
+                    float need = TerrainMeshJob.RockNeed(1, lie, rest, false), rep = rest * 0.005f;
+                    if (lie >= 0 && need > rep + 0.07f) return $"covered ground at rest {rep} and curve {lie} needs up {need} to drop rock";
+                    for (float up = need; up <= 1; up += 0.002f)
+                        for (float thin = 0.75f; thin <= 1; thin += 0.05f)
+                            for (float noise = -1.5f; noise <= 1; noise += 0.25f)
+                            {
+                                float rests = TerrainLook.CoverSlope * (up - rep) + TerrainLook.CoverLie * lie, held = math.saturate((rests - TerrainLook.CoverHeld) / TerrainLook.CoverFade + 1);
+                                float rock = 1 - math.lerp(thin * math.saturate((rests + noise) / 0.6f + 0.5f), 1, held);
+                                if (rock > 0.01f) return $"rockless ground at rest {rep}, curve {lie}, up {up}, cover {thin} still draws rock {rock}";
+                            }
+                }
+            return null;
+        }
+
         public static string CheckParts()
         {
+            if (CheckRockNeed() is string rock) return rock;
             const int count = 240;
             int size = UnsafeUtility.SizeOf<TerrainPacked>();
             var verts = new NativeList<TerrainVertex>(3 * count, Allocator.TempJob);

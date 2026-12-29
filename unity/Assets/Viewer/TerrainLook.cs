@@ -123,6 +123,7 @@ namespace Stabby.Viewer
     public static class TerrainLook
     {
         public const float BandStepM = 1f;
+        public const float CoverSlope = 14, CoverLie = 3, CoverHeld = 0.8f, CoverFade = 0.25f;
 
         public static float FadeScale = 1f, NearScale = 1f;
 
@@ -298,6 +299,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbyRockC", s.RockC);
             Shader.SetGlobalVector("_StabbyLook", s.Look);
             Shader.SetGlobalVector("_StabbyCoatRough", s.CoatRough);
+            Shader.SetGlobalVector("_StabbyCoverHold", new Vector4(CoverSlope, CoverLie, CoverHeld, 1 / CoverFade));
             Shader.SetGlobalVectorArray("_StabbyCoatA", s.CoatA);
             Shader.SetGlobalVectorArray("_StabbyCoatB", s.CoatB);
             Shader.SetGlobalVectorArray("_StabbyLiquid", s.Liquids);
