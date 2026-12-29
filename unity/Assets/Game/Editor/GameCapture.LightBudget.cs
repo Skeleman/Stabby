@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Stabby.Viewer;
 using Stabby.World;
 using Unity.Entities;
@@ -137,15 +138,22 @@ namespace Stabby.Game.Editor
             for (int k = 0; k < 4; k++) yield return null;
         }
 
+        const int RankedRows = 24;
+
         static string RealLights(Unity.Entities.World view, string tag)
         {
             ref var budget = ref view.Unmanaged.GetUnsafeSystemRef<LightBudgetSystem>(view.GetExistingSystem<LightBudgetSystem>());
-            var lit = budget.Shown;
-            var text = new System.Text.StringBuilder(tag + ": real lights");
-            for (int i = 0; i < lit.Length; i++)
+            var all = budget.Ranked;
+            var text = new System.Text.StringBuilder(tag + ": ranked lights");
+            var best = Enumerable.Range(0, all.Length).Where(i => all[i].Slot.Wanted < Detail.LightEmissive).OrderByDescending(i => all[i].Slot.Pixels * all[i].Slot.Importance);
+            int rank = 0;
+            foreach (int i in best)
             {
-                var e = lit[i];
-                text.Append($"\n  {(e.Slot.Shadow > 0f ? "shadowed" : "plain   ")} {(e.Indoor ? "indoor " : "outdoor")} at {e.Position.x:F1},{e.Position.y:F1},{e.Position.z:F1} dist {math.distance(e.Position, DetailView.Current.Camera):F1} range {e.RangeM:F1} dark {e.Dark:F2} importance {e.Slot.Importance:F3} weight {e.Slot.RealWeight:F2}");
+                var e = all[i];
+                var s = e.Slot;
+                float away = math.distance(e.Position, DetailView.Current.Camera);
+                if (++rank > RankedRows && s.Target > Detail.LightUnshadowed && away > e.RangeM) continue;
+                text.Append($"\n  {rank,3} {(e.Indoor ? "indoor " : "outdoor")} at {e.Position.x:F1},{e.Position.y:F1},{e.Position.z:F1} dist {away:F1} range {e.RangeM:F1} intensity {e.Intensity:F1} dark {e.Dark:F2} pixels {s.Pixels:F0} importance {s.Importance:F3} score {s.Pixels * s.Importance:F0} wanted {s.Wanted} target {s.Target} tier {s.Tier} weight {s.RealWeight:F2}");
             }
             return text.ToString();
         }

@@ -31,6 +31,9 @@ namespace Stabby.World
             public float ShadowWeight => Detail.Crossfade(Shadow, 0f, 1f);
             public float RealWeight => Detail.Crossfade(Real, 0f, 1f);
             public float GlowWeight => Detail.Crossfade(Glow, 0f, 1f);
+            public bool Settled => Tier == Target && Whole(Shadow) && Whole(Real) && Whole(Glow);
+
+            static bool Whole(float v) => v <= 0f || v >= 1f;
         }
 
         public struct Counts

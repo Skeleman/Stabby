@@ -81,6 +81,7 @@ namespace Stabby.Game
         public NativeReference<LightResult> ShownResult;
         public int Published;
         public JobHandle Running => running;
+        public NativeArray<LightEmitter> Ranked { get { running.Complete(); return cache.AsArray(); } }
 
         EntityQuery query;
         ComponentTypeHandle<LightEmitter> emitterType;
@@ -333,7 +334,7 @@ namespace Stabby.Game
                 {
                     var e = items[i];
                     var s = e.Slot;
-                    if ((s.Shadow > 0f && s.Shadow < 1f) || (s.Real > 0f && s.Real < 1f) || (s.Glow > 0f && s.Glow < 1f)) r.Fading = true;
+                    if (!s.Settled) r.Fading = true;
                     if (e.Sky) e.Intensity *= Daylight;
                     float flicker = e.Gain(Clock), core = e.Intensity * flicker;
                     if (e.Flame) e.Intensity *= LightBudget.Flame(Sun, e.Dark);

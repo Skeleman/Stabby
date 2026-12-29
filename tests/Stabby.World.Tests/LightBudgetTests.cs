@@ -289,7 +289,9 @@ public class LightBudgetTests
         {
             Run(ref near, caps, 1);
             Assert.Equal(0f, near.Items[19].Glow);
+            if (Array.TrueForAll(near.Items, x => x.Settled)) Assert.Equal(1f, near.Items[19].ShadowWeight);
         }
+        Assert.All(near.Items, x => Assert.True(x.Settled));
         Assert.Equal(1f, near.Items[19].RealWeight);
         Assert.Equal(1f, near.Items[19].ShadowWeight);
         var walk = Make(1);
