@@ -5,7 +5,7 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const int PadWorkVariants = 6, PadSpoil = 5;
-        public const float PadHalfX = 0.5f * ObjectField.PadWallWide, PadBack = 0.5f, PadBottom = -1f;
+        public const float PadHalfX = 0.5f * ObjectField.PadWallWide, PadBack = 0.5f, PadBottom = -1f, PadSoilTop = -0.16f;
 
         static void PadWork(ulong key, StructureLayout l)
         {
@@ -13,7 +13,7 @@ namespace Stabby.World
             var f = Frame.Root(1);
             var rng = Rng.Stream(key, "pad-work");
             if (v == PadSpoil) { Spoil(l, key, f, ref rng); return; }
-            Box(l, key, f, 0, PadBottom, -0.5f * PadBack - 0.04f, 2 * PadHalfX, -PadBottom - 0.02f, PadBack - 0.08f, Soil, GV);
+            Box(l, key, f, 0, PadBottom, -0.5f * PadBack - 0.04f, 2 * PadHalfX, PadSoilTop - PadBottom, PadBack - 0.08f, Soil, GV);
             if (v == StyleAdobe)
             {
                 Coursed(l, key, f, ref rng, PadBottom, -0.62f, 0.11f, 0.004f);

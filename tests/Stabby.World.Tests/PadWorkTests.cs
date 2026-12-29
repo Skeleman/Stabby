@@ -62,6 +62,15 @@ public class PadWorkTests
         var askew = held;
         askew.Piece.Qx = 0.2f * held.Piece.Qy;
         askew.Piece.Qz = 0.2f * held.Piece.Qw;
+        int tall = field.EdgeWalls.FindIndex(w => w.Piece.Variant != ObjectField.PadSpoilVariant && field.EdgePads[w.Pad].H > 1f);
+        var kept = field.EdgeWalls[tall];
+        var clear = kept;
+        var side = PadSide.Of(field.EdgePads[kept.Pad], kept.Side);
+        clear.Piece.X += ObjectField.EdgeSetM * side.Ox;
+        clear.Piece.Z += ObjectField.EdgeSetM * side.Oz;
+        field.EdgeWalls[tall] = clear;
+        Assert.Contains("stands clear of its bed", WorldChecks.EdgeFault(grid, field));
+        field.EdgeWalls[tall] = kept;
         field.EdgeWalls[at] = askew;
         Assert.Contains("leaves the line of its bed", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls.Clear();

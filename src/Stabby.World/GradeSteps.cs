@@ -97,9 +97,20 @@ namespace Stabby.World
             return false;
         }
 
+        float PadGround(float x, float z)
+        {
+            float h = GroundAt(x, z);
+            foreach (int id in EditBins.Ids(x, z, x, z))
+            {
+                ref var e = ref EditBins.Edits[id];
+                if (e.Shape == FeatureEdit.Pad && e.Under(x, z)) h = e.Kind == FeatureEdit.Carve ? e.CutTo(x, z, h) : e.Lay(x, z, h);
+            }
+            return h;
+        }
+
         public float ContactField(in ObjectInstance o)
         {
-            if (o.Def != GradeStepDef()) return PlotUnder(o, out float plot) ? plot : GroundAt(o.X, o.Z);
+            if (o.Def != GradeStepDef()) return PlotUnder(o, out float plot) ? plot : PadGround(o.X, o.Z);
             bool slab = o.Variant < Structures.StepSlabs;
             float want = o.Y + 0.5f * (slab ? StepSinkMax - StepRiseMin - StepRiseMax : StepDropMin + StepDropMax);
             float foot = want, best = slab ? StepPadInM : 0.5f * StepRiseMin;

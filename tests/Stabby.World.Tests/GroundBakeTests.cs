@@ -180,6 +180,8 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
         float plot = fresh.GroundAt(1200, 1200) + 0.6f;
         flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, T = 1, W = 6, Ax = 1195, Az = 1200, Bx = 1205, Bz = 1200, Ay = plot, By = plot });
         flights.Add(flights[^1] with { F = FeatureEdit.PadTilled, Ax = 1295, Bx = 1305 });
+        float bed = fresh.GroundAt(1400, 1200) - 0.6f;
+        flights.Add(new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, P = 1, T = 1, W = 6, Ax = 1395, Az = 1200, Bx = 1405, Bz = 1200, Ay = bed, By = bed });
         var parted = new ObjectField(w, detail, flights.ToArray(), w.Objects, g.Discoveries);
         int stair = fresh.StairDef();
         foreach (var (def, x, on) in new[] { (house, 1200f, true), (house, 1240f, false), (stair, 1200f, true), (stair, 1240f, false), (stair, 1300f, true) })
@@ -188,6 +190,9 @@ public class GroundBakeTests : IClassFixture<GroundBakeTests.Bakes>
             Assert.Equal(on, parted.OnPad(stood));
             Assert.Equal(on ? plot : parted.GroundAt(x, 1200), parted.ContactField(stood), 3);
         }
+        var stone = new ObjectInstance { Def = house, X = 1400, Y = bed, Z = 1200, Size = 1 };
+        Assert.False(parted.OnPad(stone));
+        Assert.Equal(bed, parted.ContactField(stone), 3);
         Assert.All(steps, s => Assert.InRange(MathF.Abs(parted.ContactField(s.Step) - s.Foot), 0, 0.001f));
         Assert.Equal(0, adopted.ChunkComputes);
         Assert.NotEmpty(g.Field.PlacedFine);

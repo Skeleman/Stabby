@@ -218,7 +218,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, FootStepM = 1f;
+        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, EdgeSetM = 0.2f, FootStepM = 1f;
         public const float DoorFlightM = 1.3f, DoorDropM = 0.3f, DoorClearM = 2.5f;
         const int PadFits = 8, EdgeTiers = 12, DoorSteps = 14;
 
@@ -500,8 +500,8 @@ namespace Stabby.World
             float foot = s.Reach + FeatureEdit.PadSteepM, lo = s.Lo, hi = s.Hi;
             if (s.Side < 2)
             {
-                if ((e.PadFills & 4) != 0) lo -= FeatureEdit.PadSteepM;
-                if ((e.PadFills & 8) != 0) hi += FeatureEdit.PadSteepM;
+                if ((e.PadFills & 4) != 0) lo -= FeatureEdit.PadSteepM - EdgeSetM;
+                if ((e.PadFills & 8) != 0) hi += FeatureEdit.PadSteepM - EdgeSetM;
             }
             if (hi - lo < 0.5f * EdgeStepM) return;
             int steps = Math.Max(1, (int)Math.Ceiling((hi - lo) / EdgeStepM));
@@ -565,6 +565,13 @@ namespace Stabby.World
                     return;
                 }
                 if (!Holds(s, foot, a, b, Math.Max(ya, yb))) return;
+                if (BedGap(pad, s, a, b, EdgeSetM) > EdgeRule.TinyM)
+                {
+                    if (span <= EdgePieceMinM) return;
+                    Split(a, 0.5f * (a + b), ref r, pad);
+                    Split(0.5f * (a + b), b, ref r, pad);
+                    return;
+                }
                 float rise = yb - ya, chord = (float)Math.Sqrt(span * span + rise * rise), mt = 0.5f * (a + b), y = 0.5f * (ya + yb);
                 float roll = rise == 0f ? 0f : 0.5f * (s.Oz * s.Tx - s.Ox * s.Tz >= 0 ? 1f : -1f) * (float)Math.Atan2(rise, span);
                 deep += 0.5f * Math.Abs(rise);
@@ -575,7 +582,7 @@ namespace Stabby.World
                 int variant = Math.Max(0, Math.Min(PadSpoilVariant - 1, pad.PadStyle));
                 for (int k = 0; k < EdgeTiers && (k == 0 || size * (1f + (k - 1) * EdgeTierLap) < deep); k++)
                 {
-                    float at = foot + Math.Min(EdgeLeanM, 0.04f * size * k);
+                    float at = foot - EdgeSetM + Math.Min(EdgeLeanM, 0.04f * size * k);
                     walls.Add(new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = variant, Size = size, X = s.X(at, mt), Y = y - EdgeTierLap * size * k, Z = s.Z(at, mt), Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d } });
                 }
             }
@@ -589,6 +596,17 @@ namespace Stabby.World
                 if (top - EdgeGround(s.X(off, t), s.Z(off, t)) > EdgeRule.TinyM) return true;
             }
             return false;
+        }
+
+        public float BedGap(in FeatureEdit e, in PadSide s, float a, float b, float inward)
+        {
+            float gap = 0f;
+            for (int i = 0; i < 5; i++)
+            {
+                float t = Math.Max(s.Lo, Math.Min(s.Hi, a + 0.25f * i * (b - a))), x = s.X(s.Reach - inward, t), z = s.Z(s.Reach - inward, t);
+                gap = Math.Max(gap, s.Top(e, x, z) - EdgeGround(x, z));
+            }
+            return gap;
         }
 
         static int NearestSide(in FeatureEdit e, float x, float z)

@@ -38,6 +38,7 @@ namespace Stabby.World
                     if (field.EdgeCrossed(pads[p.Pad], o.X + dx, o.Z + dz, 0f)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in a road";
                 }
                 if (OffLine(pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} leaves the line of its bed";
+                if (Clear(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands clear of its bed";
                 if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
             }
             var open = new Dictionary<int, List<ObjectField.EdgeFlight>>();
@@ -95,6 +96,13 @@ namespace Stabby.World
             return Math.Abs(s.Line(e, t + run) - s.Line(e, t - run) - 2f * dy) > EdgeLineM;
         }
 
+        static bool Clear(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
+        {
+            var s = PadSide.Of(e, side);
+            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, off = (o.X - s.Cx) * s.Ox + (o.Z - s.Cz) * s.Oz, half = 0.4f * ObjectField.PadWallWide * o.Size;
+            return o.Y > s.Line(e, t) - ObjectField.EdgeIdleM && field.BedGap(e, s, t - half, t + half, s.Reach + ObjectField.EdgeSetM - off) > EdgeRule.TinyM + EdgeSinkM;
+        }
+
         static bool Idle(ObjectField field, in FeatureEdit e, in ObjectInstance o)
         {
             e.PadGap(o.X, o.Z, out float top);
@@ -116,7 +124,7 @@ namespace Stabby.World
             for (int k = -2; k <= 2; k++)
             {
                 float u = t + 0.5f * k * ObjectField.EdgeStepM, x = s.X(foot, u), z = s.Z(foot, u);
-                if (Math.Abs(k) < 2 && field.EdgeCovered(q, x, z, top) || field.EdgeCrossed(e, x, z, ObjectField.EdgeGapM + 0.1f)) return true;
+                if (Math.Abs(k) < 2 && field.EdgeCovered(q, x, z, top) || field.EdgeCrossed(e, x, z, ObjectField.EdgeGapM + 0.1f) || field.BedGap(e, s, u, u, ObjectField.EdgeSetM) > EdgeRule.TinyM) return true;
             }
             return false;
         }
