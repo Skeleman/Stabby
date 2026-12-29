@@ -613,7 +613,18 @@ namespace Stabby.World
                 TakeGround(plan, t, WallClear(plan, d));
                 for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
                 plan.GateM = t.GateM;
-                if (!OutlineWall(plan, d))
+                var tight = (float[])plan.Edge.Clone();
+                plan.Bridge();
+                bool stands = OutlineWall(plan, d, true);
+                if (!stands)
+                {
+                    Fallbacks.Add(Fallbacks.WallsFolded);
+                    plan.Members.RemoveRange(members, plan.Members.Count - members);
+                    plan.Edge = tight;
+                    plan.Radius = radius;
+                    stands = OutlineWall(plan, d, false);
+                }
+                if (!stands)
                 {
                     Fallbacks.Add(Fallbacks.WallsOpen);
                     plan.Members.RemoveRange(members, plan.Members.Count - members);
