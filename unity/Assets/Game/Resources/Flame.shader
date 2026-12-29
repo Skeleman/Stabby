@@ -79,7 +79,7 @@ Shader "Stabby/Flame"
                 float torn = WindNoise(float2(x * 4.6 + s * 2.3, y * 3.2 - t * 1.5));
                 heat -= torn * (0.25 + 0.5 * y);
                 heat = dome > 0 ? heat : 0;
-                float cover = smoothstep(0, 0.32, heat) * smoothstep(-0.06, 0.14, i.uv.y - 0.12 * i.uv.x * i.uv.x);
+                float cover = smoothstep(0, 0.32, heat) * smoothstep(-0.06, 0.14, i.uv.y - 0.12 * i.uv.x * i.uv.x - 0.1 * ragged * saturate(i.seed.z * 10));
                 cover *= saturate(behind / (deep + 0.65 * SoftM)) * saturate(i.fogEye.y * 2 - 0.4);
                 float3 mid = i.color.rgb * float3(1, 0.88, 0.7), tip = mid * mid * float3(0.7, 0.52, 0.35), hot = lerp(i.color.rgb, float3(1, 0.86, 0.55), 0.55);
                 float warm = heat - 0.35 * y - 0.6 * lap;

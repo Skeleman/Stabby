@@ -19,7 +19,7 @@ namespace Stabby.Game
         static readonly int GlowsId = Shader.PropertyToID("_Glows"), FlamesId = Shader.PropertyToID("_Flames");
         static readonly int RoomFiresId = Shader.PropertyToID("_StabbyRoomFires"), RoomFireAtId = Shader.PropertyToID("_StabbyRoomFireAt"), RoomFireMidId = Shader.PropertyToID("_StabbyRoomFireMid"), RoomFireHalfId = Shader.PropertyToID("_StabbyRoomFireHalf"), RoomFireColorId = Shader.PropertyToID("_StabbyRoomFireColor");
         public const int RoomFireCount = 4, FlameVertices = 18;
-        const float RoomFireShare = 0.012f, RoomFireFadeM = 2f;
+        const float RoomFireShare = 0.012f, RoomFireFadeM = 2f, RoomFillM2 = 300f, RoomFillMost = 2f;
         readonly Vector4[] roomAt = new Vector4[RoomFireCount], roomMid = new Vector4[RoomFireCount], roomHalf = new Vector4[RoomFireCount], roomColor = new Vector4[RoomFireCount];
         readonly int[] roomPick = new int[RoomFireCount + 1];
         readonly float[] roomNear = new float[RoomFireCount + 1];
@@ -145,6 +145,8 @@ namespace Stabby.Game
             Draw(flameMaterial, FlameVertices, count);
         }
 
+        static float RoomFill(float3 half) => math.min(RoomFillM2 / math.max(8f * (half.x * half.y + half.y * half.z + half.z * half.x), 1f), RoomFillMost);
+
         void RoomFires(NativeList<LightEmitter> lit, float clock)
         {
             for (int k = 0; k <= RoomFireCount; k++) roomNear[k] = float.MaxValue;
@@ -176,7 +178,7 @@ namespace Stabby.Game
                 var e = lit[roomPick[k]];
                 float3 mid = e.Position + e.RoomOff;
                 float gain = RoomFireShare * e.Intensity * e.Gain(clock) * e.Slot.RealWeight * math.saturate((roomNear[RoomFireCount] - roomNear[k]) / RoomFireFadeM);
-                roomAt[k] = new Vector4(e.Position.x, e.Position.y, e.Position.z, 0);
+                roomAt[k] = new Vector4(e.Position.x, e.Position.y, e.Position.z, RoomFill(e.RoomHalf));
                 roomMid[k] = new Vector4(mid.x, mid.y, mid.z, e.RoomCos);
                 roomHalf[k] = new Vector4(e.RoomHalf.x, e.RoomHalf.y, e.RoomHalf.z, e.RoomSin);
                 roomColor[k] = new Vector4(e.Color.x * gain, e.Color.y * gain, e.Color.z * gain, 0);

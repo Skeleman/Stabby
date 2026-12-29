@@ -15,9 +15,10 @@ float3 RoomFire(float3 wp)
     [loop] for (int k = 0; k < _StabbyRoomFires; k++)
     {
         float4 mid = _StabbyRoomFireMid[k], h = _StabbyRoomFireHalf[k];
-        float3 d = wp - mid.xyz, far = wp - _StabbyRoomFireAt[k].xyz;
+        float4 at = _StabbyRoomFireAt[k];
+        float3 d = wp - mid.xyz, far = wp - at.xyz;
         float3 in3 = h.xyz + 0.1 - abs(float3(mid.w * d.x + h.w * d.z, d.y, mid.w * d.z - h.w * d.x));
-        sum += _StabbyRoomFireColor[k].rgb * (saturate(5 * min(in3.x, min(in3.y, in3.z))) / (1 + 0.1 * dot(far, far)));
+        sum += _StabbyRoomFireColor[k].rgb * (saturate(5 * min(in3.x, min(in3.y, in3.z))) * (1 / (1 + 0.1 * dot(far, far)) + at.w));
     }
     return sum;
 }
