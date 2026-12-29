@@ -525,7 +525,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
             float ph = frac((cell.x * 0.1031 + cell.y * 0.1137 + cell.z * 0.1279) * 97.13);
             float t = _StabbyClock + 0.6 * big.x;
             float pulse = 0.72 + 0.16 * sin(6.2831853 * (t * 0.9 + ph)) + 0.12 * sin(6.2831853 * (t * 2.3 + 1.7 * ph + 0.5 * mid.x));
-            float heat = saturate(1.8 * crack + smoothstep(0.45, 0.1, dust) * (0.55 + 0.45 * fib.x * ff) * smoothstep(-0.2, 0.4, mid.x + 0.3 * big.x)) * edge;
+            float heat = saturate(0.4 * crack * smoothstep(0.05, 0.6, fib.x + 0.6 * mid.y) + smoothstep(0.45, 0.1, dust) * (0.55 + 0.45 * fib.x * ff) * smoothstep(-0.2, 0.4, mid.x + 0.3 * big.x)) * edge;
             a = lerp(a, a * 0.3, saturate(1.4 * heat));
             emberGlow = lerp(_StabbyKit[37].rgb, _StabbyKit[38].rgb, heat * heat) * (2.5 * heat * heat * pulse);
         }
