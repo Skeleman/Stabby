@@ -555,9 +555,10 @@ namespace Stabby.World
 
             void Split(float a, float b, ref Rng r, in FeatureEdit pad)
             {
-                float end = s.Hi - RunOutWallM, mark = a + EdgeSetM < -end && b - EdgeSetM > -end ? -end : end;
-                if (a + EdgeSetM < mark && b - EdgeSetM > mark && RunOutFall(pad, s, mark == end ? s.Hi : s.Lo) > 0f)
+                for (int end = 0; end < 2; end++)
                 {
+                    float mark = end == 0 ? s.Lo + RunOutWallM : s.Hi - RunOutWallM;
+                    if (mark - a < RunOutEdgeM || b - mark < RunOutEdgeM || !RunsOutAt(pad, s, end == 1)) continue;
                     Split(a, mark, ref r, pad);
                     Split(mark, b, ref r, pad);
                     return;

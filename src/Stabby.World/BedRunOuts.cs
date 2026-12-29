@@ -32,14 +32,17 @@ namespace Stabby.World
             return false;
         }
 
-        public float RunOutFall(in FeatureEdit e, in PadSide s, float t)
+        public float RunOutFall(in FeatureEdit e, in PadSide s, float t) =>
+            t - s.Lo < RunOutWallM && RunsOutAt(e, s, false) || s.Hi - t < RunOutWallM && RunsOutAt(e, s, true) ? EdgeRule.WorkM : 0f;
+
+        bool RunsOutAt(in FeatureEdit e, in PadSide s, bool far)
         {
-            if (!e.PadRoad || s.Side > 1 || 0.5f * s.Len - Math.Abs(t) > RunOutWallM || benches.Length == 0) return 0f;
-            (float x, float z) = t < 0f ? (e.Ax, e.Az) : (e.Bx, e.Bz);
+            if (!e.PadRoad || s.Side > 1 || benches.Length == 0) return false;
+            (float x, float z) = far ? (e.Bx, e.Bz) : (e.Ax, e.Az);
             var road = builder.Roads()[(int)e.P - 1];
             foreach (int q in BenchesNear(x, z, 0f))
-                if (benches[q].P == e.P && AcrossRoad(benches[q], road) && benches[q].PadGap(x, z, out _) <= RunOutEdgeM) return EdgeRule.WorkM;
-            return 0f;
+                if (benches[q].P == e.P && AcrossRoad(benches[q], road) && benches[q].PadGap(x, z, out _) <= RunOutEdgeM) return true;
+            return false;
         }
 
         static bool RunsOut(BenchPiece p, bool far, List<BenchNode> nodes, List<BenchPiece> pieces)
