@@ -9,6 +9,7 @@ namespace Stabby.World
         public const float Stickiness = 1f / (1f - Detail.Hysteresis);
         public const int Unlimited = 1 << 20;
         public const float SpillShare = 0.5f, SpillSunOut = 0.8f, SpillSunFull = 0.4f;
+        public const float DoorReachM = Walk.Radius + Structures.WallInner;
 
         public struct Caps
         {
@@ -111,6 +112,10 @@ namespace Stabby.World
                     {
                         b.Tier = Detail.LightEmissive;
                     }
+                    else if (needG && freeG <= 0 && b.Real >= 1f)
+                    {
+                        b.Tier = Detail.LightUnshadowed;
+                    }
                     else if ((needS && freeS <= 0) || (needR && freeR <= 0) || (needG && freeG <= 0))
                     {
                         b.Tier = (byte)(t + 1 == Detail.LightEmissive ? Detail.LightEmissive : Pending + t + 1);
@@ -209,10 +214,10 @@ namespace Stabby.World
             if (!(gain > 0f)) s.Wanted = Detail.LightEmissive;
         }
 
-        public static void FromOutside(ref Slot s, float sun, float viewerDark, float rangeM, float distanceM)
+        public static void FromOutside(ref Slot s, float sun, float gapM)
         {
-            float seen = Math.Max(1f - sun, Math.Min(viewerDark, rangeM / Math.Max(distanceM, rangeM)));
-            if (!Detail.Holds(seen, 0.5f, s.Target <= Detail.LightUnshadowed)) s.Wanted = Math.Max(s.Wanted, (byte)Detail.LightGlow);
+            bool was = s.Target <= Detail.LightUnshadowed;
+            if (!Detail.Holds(1f - sun, 0.5f, was) && !Detail.Holds(DoorReachM / Math.Max(gapM, 1e-3f), 1f, was)) s.Wanted = Math.Max(s.Wanted, (byte)Detail.LightGlow);
         }
 
         public static Counts Step<T>(ref T slots, float dt) where T : struct, ISlots
