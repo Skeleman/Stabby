@@ -523,7 +523,7 @@ namespace Stabby.World
                 if (field.OnRoad(s.X, s.Z, field.SiteRadius(s))) { e.Add($"discovery {defs[s.Def].Id} at {s.X:F0},{s.Z:F0} sits on a road"); return; }
         }
 
-        public const float BenchShare = 0.95f, BenchSlack = 0.005f, BedStepMost = 1f, BedStepShare = 0.002f;
+        public const float BenchShare = 0.95f, BenchSlack = 0.005f, BedStepShare = 0.002f;
 
         static string BenchFault(EditGrid grid, ObjectField field, RoadSegment[] segs, out int hill, out int level)
         {
@@ -532,14 +532,14 @@ namespace Stabby.World
             foreach (var e in grid.Edits)
                 if (e.PadRoad && e.PadClimb > ObjectField.BedClimbMost) return $"road bed at {e.Ax:F0},{e.Az:F0} climbs {100 * e.PadClimb:F0} % in one ramp";
             foreach (var end in BedEnds(grid, field))
-                if (end.Step > BedStepMost && end.Natural <= BedStepMost) return $"road bed at {end.X:F0},{end.Z:F0} ends in a step of {end.Step:F2} m across its tread";
+                if (end.Step > ObjectField.BedStepMost) return $"road bed at {end.X:F0},{end.Z:F0} ends in a step of {end.Step:F2} m across its tread";
             var tilts = RoadTilts(grid, field);
             for (int k = 0; k < segs.Length; k++)
             {
                 if (!ObjectField.Benched(segs[k])) continue;
                 foreach (var t in tilts[k])
                 {
-                    if (t.Step > BedStepMost) return $"road beds at {t.X:F0},{t.Z:F0} lie {t.Step:F2} m apart in one tread";
+                    if (t.Step > ObjectField.BedStepMost) return $"road beds at {t.X:F0},{t.Z:F0} lie {t.Step:F2} m apart in one tread";
                     if (t.Step > ObjectField.StepRiseMax) apart++;
                     if (!OnSlope(segs[k], t, out bool flat)) continue;
                     hill++;

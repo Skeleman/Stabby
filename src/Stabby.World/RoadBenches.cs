@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f, BedClimbMost = 1f;
+        public const float RoadTiltMost = 0.03f, TrailTiltMost = 0.06f, BedClimbMost = 1f, BedStepMost = 1f;
         public const float BenchNodeM = 8f, BenchBank = 1.5f, BenchStepM = 1f, BenchBinM = 16f, BenchStartT = 0.25f;
         public const float RoadBenchCapM = 5f, TrailBenchCapM = 3.5f, RoadBenchEdgeM = 0.5f, TrailBenchEdgeM = 0.3f, LaneBenchEdgeM = 0.3f;
         const float BenchFillM = 1.1f, BenchWantShare = 0.75f, BenchProbeM = 2f, BedProbeM = 1f, BenchPitchShare = 0.6f, StraightCos = -0.995f, AcuteCos = 0.9f, PartCos = 0.3f, SameSpotM = 0.5f, CornerMost = 1.5f, CornerShare = 0.4f, WaterRimM = 0.05f, BenchMeetM = 0.02f, WaterWallM = 3f, DoorMeetM = 0.5f, PlotDropM = 0.4f, PlotGiveM = 0.15f, DoorGiveM = 0.08f, BenchLeast = 0.5f, BenchLeastGrade = 0.05f, BenchOver = 0.02f, PitchAlong = 0.7f, BenchJoinM = 12f, BedsApartM = 0.1f, StrainShare = 0.95f;
@@ -125,8 +125,8 @@ namespace Stabby.World
                     dropped = true;
                 }
                 dropped |= Separate(pieces, nodes, links, gaps);
+                dropped = dropped || RunOuts(segs, pieces, nodes, near, gaps);
             }
-            RunOuts(segs, pieces, nodes, near);
             var into = new List<FeatureEdit>();
             foreach (var v in nodes) if (v.Landing) into.AddRange(v.Pad.Edits);
             foreach (var p in pieces) if (p.Want) into.AddRange(p.Pad.Edits);
@@ -847,7 +847,7 @@ namespace Stabby.World
             if (pad != null && Same(pad.Plot, plot)) return;
             pad = new BenchPad { Plot = plot };
             var s = segs[(int)plot.P - 1];
-            float cap = BenchCap(s), pad0 = plot.W + (cap + FeatureEdit.PadSlackM) / BenchBank;
+            float cap = BenchCap(s), pad0 = plot.W + (cap + FeatureEdit.PadSlackM) / Math.Min(first, BenchBank);
             float minX = Math.Min(plot.Ax, plot.Bx) - pad0, maxX = Math.Max(plot.Ax, plot.Bx) + pad0, minZ = Math.Min(plot.Az, plot.Bz) - pad0, maxZ = Math.Max(plot.Az, plot.Bz) + pad0;
             near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
             int sides = (int)plot.F, style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));

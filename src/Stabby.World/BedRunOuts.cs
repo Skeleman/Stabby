@@ -5,7 +5,11 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float RunOutShare = 0.4f, RunOutStepM = 0.6f, RunOutLeadM = 1.5f, RunOutClearM = 2f, RunOutBank = 8f, RunOutProbeM = 0.25f, RunOutEdgeM = 0.01f, RunOutWallM = 1f, RunOutTilt = 0.98f * BedClimbMost;
+        const float RunOutShare = 0.8f, RunOutStepM = 0.6f, RunOutLeadM = 4f, RunOutClearM = 2f, RunOutProbeM = 0.25f, RunOutEdgeM = 0.01f, RunOutWallM = 1f, RunOutPastM = 1f, RunOutGainM = 0.05f, RunOutTilt = 0.98f * BedClimbMost, RunOutMostM = 0.98f * BedStepMost;
+
+        const int RunOutShares = 3;
+
+        static readonly float[] RunOutBanks = { BenchBank, 3f, 0.75f };
 
         public static bool AcrossRoad(in FeatureEdit e, in RoadSegment s)
         {
@@ -53,7 +57,7 @@ namespace Stabby.World
             return wanted == 1 && v.Arms.Count > 1 && !v.Landing && !v.Fixed;
         }
 
-        void RunOut(RoadSegment[] segs, BenchPiece p, bool far, FeatureEdit bed, FeatureEdit[] near, List<FeatureEdit> strips, out float cut)
+        void RunOut(RoadSegment[] segs, BenchPiece p, bool far, FeatureEdit bed, FeatureEdit[] near, float share, List<FeatureEdit> strips, out float cut, out float best)
         {
             float dx = bed.Bx - bed.Ax, dz = bed.Bz - bed.Az, len = (float)Math.Sqrt(dx * dx + dz * dz), ux = dx / len, uz = dz / len, ox = uz * bed.W, oz = -ux * bed.W, wide = segs[p.Seg].HalfWidth / bed.W;
             cut = 0f;
@@ -62,12 +66,14 @@ namespace Stabby.World
             float Side(float t, float side) => PathGround(worn, bed.Ax + ux * t + side * wide * ox, bed.Az + uz * t + side * wide * oz, false);
             float Bed(float t) => bed.Ay + (bed.By - bed.Ay) * t / len;
             float Next(int i) => Out((i + 0.5f) * EdgeStepM);
-            float most = RunOutTilt * bed.W * wide, best = float.MaxValue;
+            float most = RunOutTilt * bed.W * wide;
+            best = float.MaxValue;
             var into = new List<FeatureEdit>();
-            for (int c = 2; c <= 4 * (int)(RunOutShare * len / EdgeStepM) + 3 && best > RunOutStepM; c++)
+            int banks = RunOutBanks.Length, tries = RunOutShares * banks;
+            for (int c = tries - 1; c < tries * ((int)(share * len / EdgeStepM) + 1) && best > RunOutStepM; c++)
             {
-                int n = c / 4, parts = n + 1 - c / 2 % 2;
-                float bank = c % 2 == 0 ? BenchBank : RunOutBank;
+                int n = c / tries, parts = n + (c / banks + 1) % RunOutShares;
+                float bank = RunOutBanks[c % banks];
                 var row = new List<FeatureEdit>();
                 bool fits = true;
                 for (int i = 0; i < n && fits; i++)
@@ -92,17 +98,27 @@ namespace Stabby.World
                 }
                 float rest = n * EdgeStepM, worst = 0f;
                 if (!fits || !FitInto(segs, Shorten(bed, far ? 0f : rest, far ? rest : 0f), near, BenchBank, row)) continue;
-                int from = -(int)(RunOutLeadM / RunOutProbeM), stride = (int)(EdgeStepM / RunOutProbeM), count = (int)((rest + RunOutLeadM) / RunOutProbeM) - from + 1;
+                int from = -(int)(RunOutLeadM / RunOutProbeM), stride = (int)(EdgeStepM / RunOutProbeM), count = (int)(Math.Min(rest + RunOutPastM, len) / RunOutProbeM) - from + 1;
                 var h = new float[count];
+                var bare = new float[count];
                 for (int q = 0; q < 5; q++)
+                {
+                    float side = 0.5f * (q - 2);
                     for (int j = 0; j < count; j++)
                     {
-                        float side = 0.5f * (q - 2), t = Out((from + j) * RunOutProbeM), x = bed.Ax + ux * t + side * wide * ox, z = bed.Az + uz * t + side * wide * oz;
-                        h[j] = OnTread(segs, x, z) ? Side(t, side) : float.NaN;
+                        float t = Out((from + j) * RunOutProbeM), x = bed.Ax + ux * t + side * wide * ox, z = bed.Az + uz * t + side * wide * oz;
+                        h[j] = bare[j] = OnTread(segs, x, z) ? Side(t, side) : float.NaN;
                         foreach (var e in row) h[j] = e.Lay(x, z, h[j]);
-                        if (j >= stride && !float.IsNaN(h[j] - h[j - stride])) worst = Math.Max(worst, Math.Abs(h[j] - h[j - stride]));
                     }
-                if (worst >= best) continue;
+                    for (int j = stride; j < count; j++)
+                    {
+                        if (h[j] == bare[j] && h[j - stride] == bare[j - stride]) continue;
+                        float step = Math.Abs(h[j] - h[j - stride]), natural = BedStepMost;
+                        for (int k = Math.Max(stride, j - stride); k <= Math.Min(count - 1, j + stride); k++) if (Math.Abs(bare[k] - bare[k - stride]) > natural) natural = Math.Abs(bare[k] - bare[k - stride]);
+                        if (step + BedStepMost - natural > worst) worst = step + BedStepMost - natural;
+                    }
+                }
+                if (worst > best - RunOutGainM) continue;
                 (best, cut) = (worst, rest);
                 into = row.FindAll(e => AcrossRoad(e, segs[p.Seg]));
             }
@@ -127,18 +143,22 @@ namespace Stabby.World
             return bed;
         }
 
-        void RunOuts(RoadSegment[] segs, List<BenchPiece> pieces, List<BenchNode> nodes, FeatureEdit[] near)
+        bool RunOuts(RoadSegment[] segs, List<BenchPiece> pieces, List<BenchNode> nodes, FeatureEdit[] near, List<BenchGap> gaps)
         {
+            var stepped = new bool[pieces.Count];
             Workers.For(0, pieces.Count, i =>
             {
                 var p = pieces[i];
                 if (!p.Want) return;
                 var bed = PiecePlot(p, nodes, segs);
-                float a = 0f, b = 0f;
+                float a = 0f, b = 0f, first = 0f, last = 0f;
                 var strips = new List<FeatureEdit>();
-                if (RunsOut(p, false, nodes, pieces)) RunOut(segs, p, false, bed, near, strips, out a);
-                if (RunsOut(p, true, nodes, pieces)) RunOut(segs, p, true, bed, near, strips, out b);
-                if (a + b <= 0f) return;
+                bool from = RunsOut(p, false, nodes, pieces), to = RunsOut(p, true, nodes, pieces);
+                float share = from && to ? 0.5f * RunOutShare : RunOutShare;
+                if (from) RunOut(segs, p, false, bed, near, share, strips, out a, out first);
+                if (to) RunOut(segs, p, true, bed, near, share, strips, out b, out last);
+                stepped[i] = Math.Max(first, last) > RunOutMostM;
+                if (stepped[i] || a + b <= 0f) return;
                 BenchPad pad = null;
                 Fit(segs, Shorten(bed, a, b), ref pad, near);
                 if (pad.Why != null) return;
@@ -146,6 +166,13 @@ namespace Stabby.World
                 p.Pad = pad;
                 p.Pad.Edits = strips.ToArray();
             });
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                if (!stepped[i]) continue;
+                pieces[i].Want = false;
+                gaps.Add(new BenchGap { Seg = pieces[i].Seg, From = pieces[i].From, To = pieces[i].To, Why = "ends in a step" });
+            }
+            return Array.IndexOf(stepped, true) >= 0;
         }
     }
 }
