@@ -10,9 +10,15 @@ namespace Stabby.World
         public bool Levelled;
     }
 
+    public struct BedEnd
+    {
+        public int Seg;
+        public float X, Z, Step, Natural;
+    }
+
     public static partial class WorldChecks
     {
-        public const float TiltStepM = 2f, TiltProbeM = 7f;
+        public const float TiltStepM = 2f, TiltProbeM = 7f, EndStepM = 0.25f, EndBackM = 4f;
         const int SquareRays = 8;
 
         public static List<RoadTilt>[] RoadTilts(EditGrid grid, ObjectField field)
@@ -51,6 +57,67 @@ namespace Stabby.World
                 });
             }
             return list;
+        }
+
+        public static BedEnd[] BedEnds(EditGrid grid, ObjectField field)
+        {
+            var beds = Array.FindAll(grid.Edits, e => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve);
+            var ends = new BedEnd[2 * beds.Length];
+            Workers.For(0, ends.Length, i => ends[i] = EndOf(grid, field, beds[i / 2], i % 2 == 0));
+            return Array.FindAll(ends, e => e.Seg >= 0);
+        }
+
+        static BedEnd EndOf(EditGrid grid, ObjectField field, in FeatureEdit e, bool first)
+        {
+            int k = (int)e.P - 1;
+            var s = field.Roads()[k];
+            var worst = new BedEnd { Seg = -1 };
+            float dx = first ? e.Ax - e.Bx : e.Bx - e.Ax, dz = first ? e.Az - e.Bz : e.Bz - e.Az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len <= 0f || ObjectField.IsSquare(s)) return worst;
+            float ex = first ? e.Ax : e.Bx, ez = first ? e.Az : e.Bz, sx = s.X1 - s.X0, sz = s.Z1 - s.Z0, sl = (float)Math.Sqrt(sx * sx + sz * sz);
+            dx /= len; dz /= len;
+            if (ObjectField.AcrossRoad(e, s))
+            {
+                float sign = first ? -1f : 1f, along = ((0.5f * (e.Ax + e.Bx) - s.X0) * sx + (0.5f * (e.Az + e.Bz) - s.Z0) * sz) / sl;
+                (dx, dz) = (sign * sx / sl, sign * sz / sl);
+                (ex, ez) = (s.X0 + along * sx / sl + e.W * dx, s.Z0 + along * sz / sl + e.W * dz);
+            }
+            if (BedAt(grid, ex + WalkStride * dx, ez + WalkStride * dz, -1, false)) return worst;
+            var ground = new DetailGround { Detail = field.GroundDetail };
+            int n = (int)Math.Ceiling((EndBackM + e.T + WalkStride) / EndStepM), wide = (int)(WalkStride / EndStepM);
+            var h = new float[n + 1];
+            var raw = new float[n + 1];
+            var on = new bool[n + 1];
+            for (int side = -2; side <= 2; side++)
+            {
+                for (int q = 0; q <= n; q++)
+                {
+                    float t = q * EndStepM - EndBackM, x = ex + t * dx + 0.5f * side * s.HalfWidth * dz, z = ez + t * dz - 0.5f * side * s.HalfWidth * dx;
+                    on[q] = field.OnTread(field.Roads(), x, z) && !BedAt(grid, x, z, k, true);
+                    raw[q] = field.GroundAt(x, z);
+                    h[q] = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, raw[q] + TiltProbeM, raw[q] - TiltProbeM);
+                }
+                for (int q = wide; q <= n; q++)
+                {
+                    if (!on[q] || !on[q - wide]) continue;
+                    float step = Math.Abs(h[q] - h[q - wide]), natural = 0f;
+                    if (worst.Seg >= 0 && step <= worst.Step) continue;
+                    for (int w = Math.Max(wide, q - wide); w <= Math.Min(n, q + wide); w++) natural = Math.Max(natural, Math.Abs(raw[w] - raw[w - wide]));
+                    worst = new BedEnd { Seg = k, X = ex + (q * EndStepM - EndBackM) * dx + 0.5f * side * s.HalfWidth * dz, Z = ez + (q * EndStepM - EndBackM) * dz - 0.5f * side * s.HalfWidth * dx, Step = step, Natural = natural };
+                }
+            }
+            return worst;
+        }
+
+        static bool BedAt(EditGrid grid, float x, float z, int but, bool walls)
+        {
+            var cell = grid.Cell(x, z);
+            for (int q = 0; q < cell.Count; q++)
+            {
+                var f = cell.At(q);
+                if (f.PadRoad && !f.Tread && f.Kind == FeatureEdit.Carve && (int)f.P - 1 != but && f.PadGap(x, z, out _) <= (walls ? f.T : 0f)) return true;
+            }
+            return false;
         }
 
         static float BedStep(EditGrid grid, int k, float x, float z, float ox, float oz)

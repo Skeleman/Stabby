@@ -210,6 +210,7 @@ namespace Stabby.World
             int n = (int)Math.Ceiling(len / StepSampleM), m = Math.Max(2, (int)Math.Ceiling(reach / StepAcrossM));
             var g = new float[n + 1];
             var low = new float[n + 1];
+            bool RunOutAt(float t) => benched && OnRunOut(segs, ax + ux * t, az + uz * t);
             for (int i = 0; i <= n; i++)
             {
                 float t = Math.Min(len, i * StepSampleM), cx = ax + ux * t, cz = az + uz * t, hi = float.MinValue, lo = float.MaxValue;
@@ -237,6 +238,8 @@ namespace Stabby.World
             {
                 a = Math.Max(0f, a);
                 b = Math.Min(len, b);
+                while (a < b && RunOutAt(a)) a += StepWalkM;
+                while (a < b && RunOutAt(b)) b -= StepWalkM;
                 if (b - a < 0.02f) return;
                 var e = new FeatureEdit
                 {
@@ -288,6 +291,7 @@ namespace Stabby.World
             for (float t = ts + StepWalkM; t < len - StepEndM; t += StepWalkM)
             {
                 float ground = At(g, t);
+                if (RunOutAt(t)) { Flush(); level = ground; ts = t; continue; }
                 if (ground < level)
                 {
                     if (run.Count == 0) { level = ground; ts = t; continue; }

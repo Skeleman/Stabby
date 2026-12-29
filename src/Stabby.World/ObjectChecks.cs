@@ -531,6 +531,8 @@ namespace Stabby.World
             int apart = 0;
             foreach (var e in grid.Edits)
                 if (e.PadRoad && e.PadClimb > ObjectField.BedClimbMost) return $"road bed at {e.Ax:F0},{e.Az:F0} climbs {100 * e.PadClimb:F0} % in one ramp";
+            foreach (var end in BedEnds(grid, field))
+                if (end.Step > BedStepMost && end.Natural <= BedStepMost) return $"road bed at {end.X:F0},{end.Z:F0} ends in a step of {end.Step:F2} m across its tread";
             var tilts = RoadTilts(grid, field);
             for (int k = 0; k < segs.Length; k++)
             {

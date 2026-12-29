@@ -126,6 +126,7 @@ namespace Stabby.World
                 }
                 dropped |= Separate(pieces, nodes, links, gaps);
             }
+            RunOuts(segs, pieces, nodes, near);
             var into = new List<FeatureEdit>();
             foreach (var v in nodes) if (v.Landing) into.AddRange(v.Pad.Edits);
             foreach (var p in pieces) if (p.Want) into.AddRange(p.Pad.Edits);
@@ -841,7 +842,7 @@ namespace Stabby.World
             Ay = q.H - q.Pitch * q.R, By = q.H + q.Pitch * q.R, W = q.R, T = BenchStartT, P = q.Seg + 1, F = 15,
         };
 
-        void Fit(RoadSegment[] segs, FeatureEdit plot, ref BenchPad pad, FeatureEdit[] near)
+        void Fit(RoadSegment[] segs, FeatureEdit plot, ref BenchPad pad, FeatureEdit[] near, float first = BenchBank)
         {
             if (pad != null && Same(pad.Plot, plot)) return;
             pad = new BenchPad { Plot = plot };
@@ -852,7 +853,7 @@ namespace Stabby.World
             int sides = (int)plot.F, style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
             plot.F = 0;
             int work = PadWork(plot, GroundAt, sides);
-            foreach (int c in WetNear(minX, minZ, maxX, maxZ))
+            if ((sides & 3) != 0) foreach (int c in WetNear(minX, minZ, maxX, maxZ))
             {
                 float x = (c % w.Config.Size + 0.5f) * cm, z = (c / w.Config.Size + 0.5f) * cm;
                 if (plot.PadGap(x, z, out _) < WaterWallM) work |= (z - s.Z0) * (s.X1 - s.X0) < (x - s.X0) * (s.Z1 - s.Z0) ? 16 : 32;
@@ -861,7 +862,7 @@ namespace Stabby.World
             plot.D = EdgeSoil(plot);
             var into = new List<FeatureEdit>(2);
             int why = Features.PadFits, by = -1;
-            foreach (float bank in new[] { BenchBank, (cap + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM })
+            foreach (float bank in new[] { first, (cap + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM })
                 if (Features.Pad(w, detail, plot, cap, near, into, out why, out by, bank, BenchStepM)) { pad.Edits = into.ToArray(); return; }
             pad.Why = why == Features.PadEdge ? "map edge" : why == Features.PadWater ? "water" : why == Features.PadDeep ? TooDeep : "ground edit: " + FeatureEdit.ShapeNames[near[by].Shape];
         }
