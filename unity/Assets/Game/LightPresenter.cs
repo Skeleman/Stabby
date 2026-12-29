@@ -25,11 +25,14 @@ namespace Stabby.Game
         Task<LightBudget.Caps> capsTask;
         readonly List<Light> pool = new List<Light>();
         GraphicsBuffer glows;
+        readonly FarLampTextures farLamps = new FarLampTextures();
         Material material;
         SystemHandle budgetSystem;
         int uploaded = -1, used;
         public int Real, Shadowed, Glows, Cores;
         public bool Fading;
+        public FarLampField Far;
+        public long FarBytes => farLamps.Bytes;
 
         protected override void OnCreate()
         {
@@ -40,6 +43,7 @@ namespace Stabby.Game
         protected override void OnDestroy()
         {
             glows?.Release();
+            if (World.Name == GameSettings.ViewClient) farLamps.Release();
             if (material != null) Object.Destroy(material);
             foreach (var l in pool) if (l != null) Object.Destroy(l.gameObject);
             pool.Clear();
@@ -87,7 +91,12 @@ namespace Stabby.Game
                 l.shadowStrength = s.ShadowWeight;
             }
             Release(lit.Length);
-            if (World.Name == GameSettings.ViewClient) PrecipLights(lit, r.Clock);
+            Far = b.ShownFar.Field.Value;
+            if (World.Name == GameSettings.ViewClient)
+            {
+                PrecipLights(lit, r.Clock);
+                farLamps.Show(b.ShownFar, b.Published);
+            }
             int count = b.ShownGlows.Length;
             if (!Ready(count) || count == 0) return;
             if (uploaded != b.Published)
@@ -143,7 +152,9 @@ namespace Stabby.Game
             {
                 System.Array.Clear(precipColors, 0, PrecipLightCount);
                 Shader.SetGlobalVectorArray(PrecipLightColorsId, precipColors);
+                farLamps.Hide();
             }
+            Far = default;
             Real = Shadowed = Glows = Cores = 0;
             Fading = false;
             Release(0);

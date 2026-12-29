@@ -79,6 +79,7 @@ namespace Stabby.Game
         public NativeList<LightEmitter> Shown;
         public NativeList<LightGlow> ShownGlows;
         public NativeReference<LightResult> ShownResult;
+        public FarLampSet ShownFar;
         public int Published;
         public JobHandle Running => running;
         public NativeArray<LightEmitter> Ranked { get { running.Complete(); return cache.AsArray(); } }
@@ -91,6 +92,7 @@ namespace Stabby.Game
         NativeList<int> order;
         NativeList<LightGlow> backGlows;
         NativeReference<LightResult> backResult;
+        FarLampSet backFar;
         JobHandle running;
         bool scheduled;
         int orderVersion;
@@ -114,6 +116,8 @@ namespace Stabby.Game
             ShownGlows = new NativeList<LightGlow>(Allocator.Persistent);
             backResult = new NativeReference<LightResult>(Allocator.Persistent);
             ShownResult = new NativeReference<LightResult>(Allocator.Persistent);
+            backFar = FarLampSet.Create();
+            ShownFar = FarLampSet.Create();
             orderVersion = -1;
             scheduledAt = -1.0;
             state.RequireForUpdate<LightBudgetState>();
@@ -134,6 +138,8 @@ namespace Stabby.Game
             ShownGlows.Dispose();
             backResult.Dispose();
             ShownResult.Dispose();
+            backFar.Dispose();
+            ShownFar.Dispose();
         }
 
         [BurstCompile]
@@ -153,6 +159,9 @@ namespace Stabby.Game
                 var result = ShownResult;
                 ShownResult = backResult;
                 backResult = result;
+                var far = ShownFar;
+                ShownFar = backFar;
+                backFar = far;
                 Published++;
                 SystemAPI.GetSingletonRW<LightBudgetState>().ValueRW.Counts = ShownResult.Value.Counts;
             }
@@ -210,6 +219,7 @@ namespace Stabby.Game
                 Daylight = budget.Daylight,
                 Sun = budget.Sun,
             }.Schedule(chain);
+            running = new FarLampJob { Items = cache, Out = backFar, Clock = budget.Clock, Sun = budget.Sun, Quality = view.Quality }.Schedule(running);
             scheduled = true;
             scheduledAt = now;
         }

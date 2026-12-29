@@ -8,6 +8,7 @@ namespace Stabby.World
         const int Pending = 100;
         public const float Stickiness = 1f / (1f - Detail.Hysteresis);
         public const int Unlimited = 1 << 20;
+        public const float SpillShare = 0.5f, SpillSunOut = 0.8f, SpillSunFull = 0.4f;
 
         public struct Caps
         {
@@ -196,6 +197,9 @@ namespace Stabby.World
         static float Score(in Slot s, int tier) => s.Pixels * s.Importance * (s.Previous <= tier ? Stickiness : 1f);
 
         public static float Flame(float sun, float dark) => 1f - sun * (1f - dark);
+
+        public static float Spill(in Slot s, float farPixels, float sun) =>
+            (1f - s.RealWeight) * Detail.Crossfade(s.Pixels, SpillShare * farPixels, farPixels) * Detail.Crossfade(sun, SpillSunOut, SpillSunFull);
 
         public static float Indoor(float rangeM, float distanceM) => distanceM > rangeM ? rangeM * rangeM / (distanceM * distanceM) : 1f;
 
