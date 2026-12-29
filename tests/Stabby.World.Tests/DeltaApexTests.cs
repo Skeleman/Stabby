@@ -30,6 +30,20 @@ public class DeltaApexTests
         Assert.Equal(deltas, w.Water.Deltas.Count);
         var e = new List<string>();
         WorldChecks.CheckDeltas(w, e);
+        WorldChecks.CheckStart(w, e);
         Assert.Empty(e);
+
+        w.Shed();
+        WorldChecks.CheckDeltas(w, e);
+        Assert.Empty(e);
+        foreach (var r in w.Water.Rivers)
+            for (int k = 0; k < r.Discharge.Count; k++) r.Discharge[k] *= 1e-4f;
+        WorldChecks.CheckDeltas(w, e);
+        Assert.Equal(deltas, e.Count(v => v.Contains("above the")));
+
+        e.Clear();
+        Array.Clear(w.Height);
+        WorldChecks.CheckStart(w, e);
+        Assert.Equal(["world has no start"], e);
     }
 }

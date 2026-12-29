@@ -4,11 +4,11 @@ namespace Stabby.World
 {
     public static class Mound
     {
-        public const float Rise = 5f, RadiusM = 112.5f;
+        public const float Rise = 5f, RadiusM = 112.5f, SpacingM = 720f;
 
-        public static int Raise(GeneratedWorld w, float rise = Rise, float radiusM = RadiusM)
+        public static int Find(GeneratedWorld w, float radiusM = RadiusM)
         {
-            int n = w.Config.Size, step = w.Config.ReferenceStride, radius = step * WorldConfig.StrideFor(WorldConfig.ReferenceMeters, radiusM), s = step * WorldChunks.Size, best = -1;
+            int n = w.Config.Size, radius = WorldConfig.StrideFor(w.Config.CellMeters, radiusM), s = WorldConfig.StrideFor(w.Config.CellMeters, SpacingM), best = -1;
             long bestD = long.MaxValue;
             for (int y = s; y < n; y += s)
                 for (int x = s; x < n; x += s)
@@ -16,6 +16,12 @@ namespace Stabby.World
                     long d = (long)(x - n / 2) * (x - n / 2) + (long)(y - n / 2) * (y - n / 2);
                     if (d < bestD && Dry(w, x, y, radius)) { bestD = d; best = y * n + x; }
                 }
+            return best;
+        }
+
+        public static int Raise(GeneratedWorld w, float rise = Rise, float radiusM = RadiusM)
+        {
+            int n = w.Config.Size, radius = WorldConfig.StrideFor(w.Config.CellMeters, radiusM), best = Find(w, radiusM);
             if (best < 0) return -1;
             int cx = best % n, cy = best / n;
             for (int y = cy - radius; y <= cy + radius; y++)
