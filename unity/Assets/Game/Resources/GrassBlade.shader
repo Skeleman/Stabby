@@ -14,6 +14,7 @@ Shader "Stabby/GrassBlade"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
             #pragma target 4.5
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
             #include "Assets/Viewer/Shaders/GrassBladePass.hlsl"
             ENDHLSL
         }
