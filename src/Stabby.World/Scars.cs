@@ -5,7 +5,7 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const int ScarWedges = 5;
-        public const float ScarReliefSpan = 2.2f, ScarReliefLoM = 7f, ScarReliefHiM = 16f, ScarReliefShare = 0.13f, ScarSpreadMost = 0.9f, ScarOut = 0.15f, ScarFacetLo = 0.8f, ScarFacetHi = 1.4f, ScarKinkShare = 0.16f, ScarKinkLoM = 4f, ScarKinkHiM = 24f, ScarKinkRun = 0.25f;
+        public const float ScarReliefSpan = 2.2f, ScarReliefLoM = 7f, ScarReliefHiM = 16f, ScarReliefShare = 0.13f, ScarSpreadMost = 0.6f, ScarFlareLeast = 0.3f, ScarFlareLo = 0.1f, ScarOut = 0.15f, ScarFacetLo = 0.8f, ScarFacetHi = 1.4f, ScarKinkShare = 0.16f, ScarKinkLoM = 4f, ScarKinkHiM = 24f, ScarKinkRun = 0.25f;
         public const float ScarDeepM = 24f, ScarFrontM = 2f, ScarFrontRise = 0.7f, ScarLeastLean = 0.03f, ScarKnotLo = 0.15f, ScarWarp = 0.5f, ScarRestM = 0.25f, ScarTreadM = 2.4f, ScarFlat = 1.2f, ScarGroupWide = 2.7f, ScarGroupHigh = 2.6f, ScarGroupShare = 0.5f, ScarTilt = 0.8f, ScarBow = 0.2f, ScarFace = 0.6f, ScarMissing = 0.5f, ScarGap = 3f - 2f * ScarKnotLo;
 
         public struct ScarWedge
@@ -131,7 +131,7 @@ namespace Stabby.World
                 yaw *= 1.6f;
             }
             float floor = Coarse * (0.7f + 0.6f * Byte(c, 16)), tilt = k > 0 ? grade + 0.5f * (Byte(c, 24) - 0.5f) : grade;
-            float flare = ScarSpreadMost * wide * (H - T) / W, near = flare * (0.35f + 0.65f * Byte(d, 0)), far = flare * (0.35f + 0.65f * Byte(d, 8)), pinNear = 0.45f + 1.5f * Byte(d, 16), pinFar = 0.45f + 1.5f * Byte(d, 24);
+            float flare = Math.Max(ScarSpreadMost * wide * (H - T) / W, ScarFlareLeast), near = flare * (ScarFlareLo + (1f - ScarFlareLo) * Byte(d, 0)), far = flare * (ScarFlareLo + (1f - ScarFlareLo) * Byte(d, 8)), pinNear = 0.45f + 1.5f * Byte(d, 16), pinFar = 0.45f + 1.5f * Byte(d, 24);
             return new ScarPart
             {
                 At = at, Wide = wide, Foot = foot, Deep = deep, Lean = lean, Yaw = yaw, Floor = floor, Tilt = tilt, Rise = H * (foot - mid), PinNear = pinNear, PinFar = pinFar, NearV = near + pinNear * H, FarV = far + pinFar * H, NearOutV = near + ScarOut * pinNear * H, FarOutV = far + ScarOut * pinFar * H,

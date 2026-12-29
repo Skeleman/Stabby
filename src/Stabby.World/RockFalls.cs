@@ -6,7 +6,7 @@ namespace Stabby.World
     public static class RockFalls
     {
         public const float WallDropM = 30f, MostDropM = 300f, FootJumpM = 40f, NodeDropM = 25f, LineShare = 0.7f, KeepSlope = 1.6f, ClearM = 14f, FootDropM = 200f, TierGapM = 10f, NearM = 150f, SeenM = 24f, MinLineM = 16f, MaxLineM = 480f, FootSlope = 0.8f, FootStepM = 2f, OutMaxM = 46f, ThickM = 40f, WetFootM = 1.2f, WetRiseM = 3f, WetNearM = 24f, ApronM = 24f, RadiusM = 2f, RimReachM = 40f;
-        public const float AreaPerFallM2 = 720f, FitShrink = 0.8f, RunSteep = 5f, CalmShare = 0.5f, BusyShare = 2.8f, OldShare = 0.25f, OldLoM = 17f, OldDeepLo = 0.07f, OldDeepHi = 0.15f, OldLeft = 0.2f, ActWideM = 130f, ActFineM = 37f, WideLoM = 7f, WideHiM = 46f, WideTail = 1.6f, WideHigh = 0.6f, DeepLo = 0.2f, DeepHi = 0.52f, DeepLeastM = 1.2f, DeepMostM = 11f, RunLo = 0.7f, RunHi = 2.5f, RunMost = 3f, ThroughShare = 0.15f, FootSpan = 0.75f, FootBase = 0.6f, FootLowCost = 0.35f, FootDrawCost = 0.25f;
+        public const float AreaPerFallM2 = 560f, SideWide = 3f, SideMostM = 90f, FitShrink = 0.8f, RunSteep = 5f, CalmShare = 0.5f, BusyShare = 2.8f, OldShare = 0.25f, OldLoM = 17f, OldDeepLo = 0.07f, OldDeepHi = 0.15f, OldLeft = 0.2f, ActWideM = 130f, ActFineM = 37f, WideLoM = 7f, WideHiM = 46f, WideTail = 1.6f, WideHigh = 0.6f, DeepLo = 0.2f, DeepHi = 0.52f, DeepLeastM = 1.2f, DeepMostM = 11f, RunLo = 0.7f, RunHi = 2.5f, RunMost = 3f, ThroughShare = 0.15f, FootSpan = 0.75f, FootBase = 0.6f, FootLowCost = 0.35f, FootDrawCost = 0.25f;
         public const float GradeLo = 0.6f, GradeHi = 1.7f, SlopeAlong = 0.3f, MostLean = 0.9f, JointPull = 0.5f, JointNear = 0.6f, TurnM = 0.22f, FindM = 60f, SpreadMostM = 60f, LeastM3 = 8f, LeastFill = 0.06f, TopShare = 0.95f, RimSlackM = 2f;
         public const int TraceSteps = 150, OtherRock = 3, LoopSteps = 8, FootTries = 5, FitTries = 3, WideSamples = 10;
 
@@ -165,7 +165,7 @@ namespace Stabby.World
 
         static bool Fit(GeneratedWorld w, TerrainDetail detail, float foot, float rim, float wide, ref FeatureEdit scar)
         {
-            float g = Math.Max(1f, wide / WideSamples), side = Math.Min(SpreadMostM, 1.3f * wide + 8f), back = Math.Min(SpreadMostM, scar.W + (rim - Math.Min(scar.Ay, scar.By)) * scar.H + 0.5f * wide + 6f);
+            float g = Math.Max(1f, wide / WideSamples), side = Math.Min(SideMostM, SideWide * wide + 8f), back = Math.Min(SpreadMostM, scar.W + (rim - Math.Min(scar.Ay, scar.By)) * scar.H + 0.5f * wide + 6f);
             scar.N = side + g;
             scar.Step = back + g;
             float ux = (scar.Bx - scar.Ax) / wide, uz = (scar.Bz - scar.Az) / wide, mx = 0.5f * (scar.Ax + scar.Bx), mz = 0.5f * (scar.Az + scar.Bz);
