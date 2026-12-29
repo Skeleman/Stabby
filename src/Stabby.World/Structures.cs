@@ -128,6 +128,24 @@ namespace Stabby.World
 
         public static InteriorPortal[] OuterDoors(int shape, ulong key) => Array.FindAll(Template(Layout(shape, key), key).Portals, p => p.Kind == PortalDoor && p.RoomB == InteriorTemplate.Outside);
 
+        static readonly System.Collections.Concurrent.ConcurrentDictionary<(int, ulong), (float hx, float hz, float ex, float ez)[]> LeafCache = new System.Collections.Concurrent.ConcurrentDictionary<(int, ulong), (float hx, float hz, float ex, float ez)[]>();
+
+        public static (float hx, float hz, float ex, float ez)[] OpenLeaves(int shape, ulong key) => LeafCache.GetOrAdd((shape, key), k =>
+        {
+            var l = Layout(k.Item1, k.Item2);
+            var leaves = new List<(float hx, float hz, float ex, float ez)>();
+            foreach (var (start, end, kind) in l.Inside)
+            {
+                if (kind != InsideDoor) continue;
+                var a = l.Pieces[start];
+                float far = 0;
+                for (int i = start; i < end; i++) far = Math.Max(far, a.C * (l.Pieces[i].X - a.X) + a.S * (l.Pieces[i].Z - a.Z));
+                far += 0.5f * a.Sx;
+                leaves.Add((a.X - 0.5f * a.Sx * a.C, a.Z - 0.5f * a.Sx * a.S, a.X + far * a.C, a.Z + far * a.S));
+            }
+            return leaves.ToArray();
+        });
+
         public static float[] Stand(StructureLayout l)
         {
             float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue, wall = 2f * WallInner * l.RoomUnit;

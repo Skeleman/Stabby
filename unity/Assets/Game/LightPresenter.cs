@@ -100,7 +100,7 @@ namespace Stabby.Game
                 l.intensity = e.Intensity * e.Gain(r.Clock) * s.RealWeight;
                 l.shadows = s.Shadow > 0f ? LightShadows.Soft : LightShadows.None;
                 l.shadowStrength = s.ShadowWeight;
-                if (rooms && e.HasRoom) LightRooms.Add(l, RoomMid(e), RoomHalf(e));
+                if (rooms && e.HasRoom) LightRooms.Add(l, RoomMid(e), RoomHalf(e), (float4)e.DoorA, (float4)e.DoorB);
             }
             Release(lit.Length);
             Far = b.ShownFar.Field.Value;
