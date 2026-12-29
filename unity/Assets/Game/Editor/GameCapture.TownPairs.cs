@@ -44,6 +44,11 @@ namespace Stabby.Game.Editor
                         GameStatus.Lines["~townpairs " + v[0]] = $"{v[0]}: {v[1]} variant {o.Variant} at {o.X:F1},{o.Y:F1},{o.Z:F1}";
                         poses.Add((v[0], foot + turn * new Vector3(F(3), F(4), F(5)), foot + turn * new Vector3(F(6), F(7), F(8))));
                     }
+                    if (v.Length == 6)
+                    {
+                        var stand = new Vector3(F(1), ground.HeightAt(F(1), F(2)) + F(4), F(2));
+                        poses.Add((v[0], stand, stand + Quaternion.Euler(F(5), F(3), 0f) * Vector3.forward));
+                    }
                     if (v.Length != 7) continue;
                     poses.Add((v[0], new Vector3(F(1), F(2), F(3)), new Vector3(F(4), F(5), F(6))));
                 }

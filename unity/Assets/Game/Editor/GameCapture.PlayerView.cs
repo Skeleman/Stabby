@@ -157,6 +157,7 @@ namespace Stabby.Game.Editor
             using var bq = view.EntityManager.CreateEntityQuery(typeof(LightBudgetState));
             var b = bq.GetSingleton<LightBudgetState>();
             int shown = ShownCount(view);
+            GameStatus.Lines["~" + tag + "-real"] = RealLights(view, $"{tag}: sun {b.Sun:F2} viewer dark {b.ViewerDark:F2}");
             float top = 0f;
             foreach (var l in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.enabled && l.name.StartsWith("Stabby light")) top = Mathf.Max(top, l.intensity);

@@ -202,6 +202,12 @@ namespace Stabby.World
             if (!(gain > 0f)) s.Wanted = Detail.LightEmissive;
         }
 
+        public static void FromOutside(ref Slot s, float sun, float viewerDark, float rangeM, float distanceM)
+        {
+            float seen = Math.Max(1f - sun, Math.Min(viewerDark, rangeM / Math.Max(distanceM, rangeM)));
+            if (!Detail.Holds(seen, 0.5f, s.Target <= Detail.LightUnshadowed)) s.Wanted = Math.Max(s.Wanted, (byte)Detail.LightGlow);
+        }
+
         public static Counts Step<T>(ref T slots, float dt) where T : struct, ISlots
         {
             float rate = Math.Max(dt, 0f) / Detail.CrossfadeSeconds;
