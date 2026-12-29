@@ -332,6 +332,14 @@ float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, fl
     return a;
 }
 
+float4 _StabbyStonePx;
+
+float StoneFine(float3 at, float size)
+{
+    float px = _StabbyStonePx.z * max(abs(size), 0.1) / max(distance(_WorldSpaceCameraPos, at), 0.1);
+    return _StabbyStonePx.y <= 0 ? 1 : smoothstep(_StabbyStonePx.x, _StabbyStonePx.y, px);
+}
+
 float3 Grime(float3 albedo, float3 wp, float3 n, float above, float fp)
 {
     float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
@@ -941,7 +949,11 @@ half4 frag(Varyings i) : SV_Target
                     m = TmRock(wp - orgO, n, normalize(_WorldSpaceCameraPos - wp), fp, off, dux, duy, 1);
                     m.albedo = base.rgb * clamp(dot(m.albedo, Luma) / max(dot(mean, Luma), 1e-3), 0.5, 1.6);
                 }
-                else m = TmHostRock(wp - orgO, n, fp, off, dux, duy);
+                else
+                {
+                    tmFine = StoneFine(i.origin, fade.w);
+                    m = TmHostRock(wp - orgO, n, fp, off, dux, duy);
+                }
                 TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
                 float3 q = wp - orgO;
                 float bf = OrgRungW(0, fp);

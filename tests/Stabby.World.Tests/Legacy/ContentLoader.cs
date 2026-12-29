@@ -742,6 +742,8 @@ public static class ContentLoader
         public float LipPixels { get; set; } = new TerrainViewDef().LipPixels;
         public float SwellFadePixels { get; set; } = new TerrainViewDef().SwellFadePixels;
         public float SwellFullPixels { get; set; } = new TerrainViewDef().SwellFullPixels;
+        public float StonePlainPixels { get; set; } = new TerrainViewDef().StonePlainPixels;
+        public float StoneFullPixels { get; set; } = new TerrainViewDef().StoneFullPixels;
     }
 
     sealed class FoliageEntry
@@ -1063,7 +1065,7 @@ public static class ContentLoader
             lib.Roads.Surfaces.Add(new RoadSurfaceDef { Id = e.Id, Pattern = e.Pattern, Strength = e.Strength, Ruts = e.Ruts, RutSpacingM = e.RutSpacingM, Centre = e.Centre, Fray = e.Fray, Wear = e.Wear, Ground = e.Ground, Rut = e.Rut, Stone = e.Stone, GroundColor = Mat(e.Ground), RutColor = Mat(e.Rut), StoneColor = Mat(e.Stone) });
         if (file.Roads?.Classes is { } rc)
             for (int c = 0; c < RoadDef.ClassNames.Length; c++) lib.Roads.Classes[c] = rc.TryGetValue(RoadDef.ClassNames[c], out var v) ? v : "";
-        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, RiverPixels = file.Terrain.RiverPixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels };
+        if (file.Terrain != null) lib.Terrain = new TerrainViewDef { QuadPixels = file.Terrain.QuadPixels, ContactPixels = file.Terrain.ContactPixels, ContactTexelPixels = file.Terrain.ContactTexelPixels, MistFadePixels = file.Terrain.MistFadePixels, MistFullPixels = file.Terrain.MistFullPixels, SteamFadePixels = file.Terrain.SteamFadePixels, SteamFullPixels = file.Terrain.SteamFullPixels, ColumnFadePixels = file.Terrain.ColumnFadePixels, ColumnFullPixels = file.Terrain.ColumnFullPixels, ShadowTexels = file.Terrain.ShadowTexels, FarShadePixels = file.Terrain.FarShadePixels, RiverPixels = file.Terrain.RiverPixels, CurtainFadePixels = file.Terrain.CurtainFadePixels, CurtainFullPixels = file.Terrain.CurtainFullPixels, LipPixels = file.Terrain.LipPixels, SwellFadePixels = file.Terrain.SwellFadePixels, SwellFullPixels = file.Terrain.SwellFullPixels, StonePlainPixels = file.Terrain.StonePlainPixels, StoneFullPixels = file.Terrain.StoneFullPixels };
         if (file.Foliage != null)
         {
             var g = file.Foliage.Grass;

@@ -2140,7 +2140,7 @@ namespace Stabby.Game
 
         static readonly int MistPxId = Shader.PropertyToID("_StabbyMistPx"), ColumnPxId = Shader.PropertyToID("_StabbyColumnPx"), ClockId = Shader.PropertyToID("_StabbyClock");
         static readonly int ShadowPxId = Shader.PropertyToID("_StabbyShadowPx"), ShadowEyeId = Shader.PropertyToID("_StabbyShadowEye"), EyeId = Shader.PropertyToID("_StabbyEye");
-        static readonly int CurtainPxId = Shader.PropertyToID("_StabbyCurtainPx"), SwellPxId = Shader.PropertyToID("_StabbySwellPx");
+        static readonly int CurtainPxId = Shader.PropertyToID("_StabbyCurtainPx"), SwellPxId = Shader.PropertyToID("_StabbySwellPx"), StonePxId = Shader.PropertyToID("_StabbyStonePx");
         static readonly int FarTierId = Shader.PropertyToID("_StabbyFarTier"), SurfaceId = Shader.PropertyToID("_StabbySurface"), DetailId = Shader.PropertyToID("_StabbyDetail");
         const double ClockWrap = 86400;
         public static double? ClockOverride;
@@ -2160,6 +2160,8 @@ namespace Stabby.Game
             Shader.SetGlobalVector(ColumnPxId, new Vector4(columnFade, columnFull, 0, 0));
             Shader.SetGlobalVector(CurtainPxId, new Vector4(quads.CurtainFadePixels, quads.CurtainFullPixels, quads.LipPixels, 0));
             Shader.SetGlobalVector(SwellPxId, new Vector4(quads.SwellFadePixels, quads.SwellFullPixels, 0, 0));
+            quads.StoneWindow(view.Quality, out float stonePlain, out float stoneFull);
+            Shader.SetGlobalVector(StonePxId, new Vector4(stonePlain, stoneFull, view.PixelsPerMetre, 0));
             viewPpm = view.PixelsPerMetre;
             viewQuality = view.Quality;
             Shader.SetGlobalVector(ShadowPxId, new Vector4(viewPpm, 0, 0, SprayShadows ? 1 : 0));
