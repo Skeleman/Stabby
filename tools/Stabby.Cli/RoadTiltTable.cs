@@ -9,7 +9,13 @@ static class RoadTiltTable
     static readonly string[] Kinds = ["trail", "country road", "town lane", "square", "yard", "garden path"];
     static readonly float[] Limits = [0.03f, 0.05f, 0.06f, 0.1f];
 
-    public static int Run(string map, ulong seed, int size, int worst, bool place, string near, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, Action<string> say)
+    public static int Run(string map, ulong seed, int count, int size, int worst, bool place, string near, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, Action<string> say)
+    {
+        for (int k = 0; k < count; k++) Run(map.Replace("{seed}", $"{seed + (ulong)k}"), seed + (ulong)k, size, worst, place, near, biomes, materials, objects, caves, say);
+        return 0;
+    }
+
+    static void Run(string map, ulong seed, int size, int worst, bool place, string near, IReadOnlyList<BiomeDef> biomes, MaterialLibrary materials, ObjectLibrary objects, CaveLibrary caves, Action<string> say)
     {
         GeneratedWorld w;
         FeatureEdit[] edits;
@@ -26,7 +32,7 @@ static class RoadTiltTable
         {
             if (map == "")
             {
-                var made = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.GameCellMeters }, biomes, materials, null, null, objects, caves);
+                var made = WorldGenerator.Generate(new WorldConfig { Seed = seed, Size = size, CellMeters = WorldConfig.CellMetersFor(size) }, biomes, materials, null, null, objects, caves);
                 w = WorldFile.Read(WorldFile.Write(made), biomes, materials).ReadyToPlace(objects, caves);
             }
             else w = WorldFile.Read(File.ReadAllBytes(map), biomes, materials).ReadyToPlace(objects, caves);
@@ -36,8 +42,9 @@ static class RoadTiltTable
         }
         Print(w, edits, field, builder ?? field, worst, say);
         if (near != "") Near(field, near.Split(',').Select(v => float.Parse(v, CultureInfo.InvariantCulture)).ToArray(), say);
-        return 0;
     }
+
+    const float SteepWalk = 0.7f;
 
     static int KindOf(in RoadSegment s) => s.Kind == RoadSegment.Yard ? 4 : s.Kind == RoadSegment.Path ? 5 : ObjectField.IsSquare(s) ? 3 : s.Kind == RoadSegment.Lane ? 2 : ObjectField.IsTrail(s) ? 0 : 1;
 
@@ -70,13 +77,21 @@ static class RoadTiltTable
                 say($"  {a.X:F0},{a.Z:F0} seg {a.Seg}: {100 * grade:F0} %, natural {100 * natural:F0} %, {(a.Levelled && b.Levelled ? "bed" : "no bed")}, walked up and down: {(Walks(grid, field, segs[a.Seg], false) ? "yes" : "no")}, {(Walks(grid, field, segs[a.Seg], true) ? "yes" : "no")}");
             }
         }
+        var steep = tilts.GroupBy(t => t.Seg).Where(g => KindOf(segs[g.Key]) < 3 && g.Zip(g.Skip(1), (a, b) => Math.Abs(b.Surface - a.Surface) / a.Span).Any(q => q > SteepWalk)).Select(g => g.Key).ToArray();
+        var stuck = steep.Select(k => (k, up: Walks(grid, field, segs[k], false), down: Walks(grid, field, segs[k], true))).Where(q => !q.up || !q.down).ToArray();
+        say($"seed {w.Config.Seed} walked: {steep.Length} stretches steeper than {100 * SteepWalk:F0} %, {stuck.Length} cannot be walked both ways");
+        foreach (var (k, up, down) in stuck) say($"  stuck {Kinds[KindOf(segs[k])]} {k} at {segs[k].X0:F0},{segs[k].Z0:F0} > {segs[k].X1:F0},{segs[k].Z1:F0}: {(up ? "yes" : "no")}, {(down ? "yes" : "no")}");
         foreach (var (rise, grade, e) in edits.Where(e => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve).Select(e => (rise: Math.Abs(e.By - e.Ay), grade: Math.Abs(e.By - e.Ay) / MathF.Sqrt((e.Bx - e.Ax) * (e.Bx - e.Ax) + (e.Bz - e.Az) * (e.Bz - e.Az)), e)).Where(q => q.rise > 0.15f).OrderByDescending(q => q.grade).Take(worst))
             say($"bed of {Kinds[KindOf(segs[(int)e.P - 1])]} {e.P - 1} climbs {rise:F2} m at {100 * grade:F0} % at {e.Ax:F0},{e.Az:F0}");
         var squares = tilts.Where(t => KindOf(segs[t.Seg]) == 3).ToArray();
         if (squares.Length > 0) say($"squares: {squares.Length}, twist over 3 % on {squares.Count(t => t.Twist > 0.03f)}, worst {100 * squares.Max(t => t.Twist):F1} %");
+        var forks = tilts.Where(t => t.Step > ObjectField.StepRiseMax).OrderByDescending(t => t.Step).ToArray();
+        say($"seed {w.Config.Seed} two beds apart in one tread: {forks.Length} spots over {ObjectField.StepRiseMax:F2} m on {forks.Select(t => t.Seg).Distinct().Count()} stretches, {forks.Count(t => t.Step > WorldChecks.BedStepMost)} over {WorldChecks.BedStepMost:F0} m, worst {(forks.Length > 0 ? forks[0].Step : 0f):F2} m");
+        foreach (var g in forks.GroupBy(t => t.Seg).Take(worst)) say($"  {g.First().X:F0},{g.First().Z:F0} seg {g.Key} {Kinds[KindOf(segs[g.Key])]}: {g.First().Step:F2} m, {g.Count()} spots");
         var errors = new List<string>();
         WorldChecks.CheckRoadsButBenchShare(w, grid, field, errors, out int hill, out int level);
-        say($"on a slope: {level} of {hill} spots lie level across, {100.0 * level / Math.Max(1, hill):F1} %, the check wants {100 * WorldChecks.BenchShare:F0} %{string.Concat(errors.Select(x => "; " + x))}");
+        say($"seed {w.Config.Seed} on a slope: {level} of {hill} spots lie level across, {100.0 * level / Math.Max(1, hill):F1} %, the check wants {100 * WorldChecks.BenchShare:F0} %{string.Concat(errors.Select(x => "; " + x))}");
+        Failing(segs, tilts, grid, builder, worst, say);
         var over = tilts.Where(t => t.Tilt > ObjectField.TiltMost(segs[t.Seg])).ToArray();
         say("");
         say("| class | why it is left | m | share of class |");
@@ -93,6 +108,46 @@ static class RoadTiltTable
         foreach (var c in new[] { 1, 2, 3, 0 })
             foreach (var (t, cause) in why.Where(q => KindOf(segs[q.t.Seg]) == c).OrderByDescending(q => q.t.Tilt).DistinctBy(q => q.t.Seg).Take(worst))
                 say($"{Kinds[c]} {t.X:F0},{t.Z:F0} seg {t.Seg} tilt {100 * t.Tilt:F1} % natural {100 * t.Natural:F1} % {cause}");
+    }
+
+    static void Failing(RoadSegment[] segs, RoadTilt[] tilts, EditGrid grid, ObjectField builder, int worst, Action<string> say)
+    {
+        var bad = tilts.Where(t => ObjectField.Benched(segs[t.Seg]) && WorldChecks.OnSlope(segs[t.Seg], t, out bool level) && !level).Select(t => (t, cause: Cause(segs, t, grid, builder))).ToArray();
+        say("");
+        say("| spots that fail the check | class | count |");
+        say("|---|---|---|");
+        foreach (var g in bad.GroupBy(q => (q.cause, kind: KindOf(segs[q.t.Seg]))).OrderByDescending(g => g.Count()))
+        {
+            say($"| {g.Key.cause} | {Kinds[g.Key.kind]} | {g.Count()} |");
+            foreach (var (t, _) in g.DistinctBy(q => q.t.Seg).Take(worst)) say($"  {t.X:F0},{t.Z:F0} seg {t.Seg} spots {g.Count(q => q.t.Seg == t.Seg)} tilt {100 * t.Tilt:F1} % natural {100 * t.Natural:F1} %");
+        }
+    }
+
+    static string Cause(RoadSegment[] segs, in RoadTilt t, EditGrid grid, ObjectField builder)
+    {
+        string why = builder.TiltCause(t);
+        if (why != "levelled bed, still tilts" && why != "no bed") return why;
+        var s = segs[t.Seg];
+        float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = MathF.Sqrt(dx * dx + dz * dz), ox = len > 0 ? s.HalfWidth * dz / len : 0f, oz = len > 0 ? -s.HalfWidth * dx / len : 0f;
+        bool off = false, other = false, plot = false, tread = false, groove = false;
+        for (int side = -1; side <= 1; side++)
+        {
+            float x = t.X + side * ox, z = t.Z + side * oz;
+            var c = grid.Cell(x, z);
+            bool on = false;
+            for (int q = 0; q < c.Count; q++)
+            {
+                var f = c.At(q);
+                groove |= f.Shape == FeatureEdit.Trail && f.Groove(x, z) > 0f;
+                if (f.Shape != FeatureEdit.Pad || f.Kind != FeatureEdit.Carve || f.PadGap(x, z, out _) >= f.T) continue;
+                tread |= f.Tread;
+                plot |= !f.PadRoad && !f.Tread;
+                on |= f.PadRoad && f.PadGap(x, z, out _) <= 0f;
+                other |= f.PadRoad && f.P != t.Seg + 1;
+            }
+            off |= !on;
+        }
+        return why + (tread ? ", steps" : plot ? ", plot" : other ? ", another road's bed" : off ? t.Levelled ? ", edge off the bed" : ", none near" : groove ? ", trail hollow" : ", joint of two stretches");
     }
 
     static bool Walks(EditGrid grid, ObjectField field, in RoadSegment s, bool back)
