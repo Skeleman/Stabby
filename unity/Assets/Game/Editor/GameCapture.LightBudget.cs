@@ -152,8 +152,8 @@ namespace Stabby.Game.Editor
                 var e = all[i];
                 var s = e.Slot;
                 float away = math.distance(e.Position, DetailView.Current.Camera);
-                if (++rank > RankedRows && s.Target > Detail.LightUnshadowed && away > e.RangeM) continue;
-                text.Append($"\n  {rank,3} {(e.Indoor ? "indoor " : "outdoor")} at {e.Position.x:F1},{e.Position.y:F1},{e.Position.z:F1} dist {away:F1} range {e.RangeM:F1} intensity {e.Intensity:F1} dark {e.Dark:F2} pixels {s.Pixels:F0} importance {s.Importance:F3} score {s.Pixels * s.Importance:F0} wanted {s.Wanted} target {s.Target} tier {s.Tier} weight {s.RealWeight:F2}");
+                if (++rank > RankedRows && s.Settled && s.Target > Detail.LightUnshadowed && away > e.RangeM) continue;
+                text.Append($"\n  {rank,3} {(e.Indoor ? "indoor " : "outdoor")} at {e.Position.x:F1},{e.Position.y:F1},{e.Position.z:F1} dist {away:F1} range {e.RangeM:F1} intensity {e.Intensity:F1} dark {e.Dark:F2} pixels {s.Pixels:F0} importance {s.Importance:F3} score {s.Pixels * s.Importance:F0} wanted {s.Wanted} target {s.Target} tier {s.Tier} weight {s.RealWeight:F2}{(s.Settled ? "" : $" waiting, shadow {s.Shadow:F2} real {s.Real:F2} glow {s.Glow:F2}")}");
             }
             return text.ToString();
         }
