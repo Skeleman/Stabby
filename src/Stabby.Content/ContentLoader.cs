@@ -817,6 +817,7 @@ namespace Stabby.Content
                     RiverPixels = terrain.Float("riverPixels", t0.RiverPixels),
                     CurtainFadePixels = terrain.Float("curtainFadePixels", t0.CurtainFadePixels), CurtainFullPixels = terrain.Float("curtainFullPixels", t0.CurtainFullPixels),
                     LipPixels = terrain.Float("lipPixels", t0.LipPixels), SwellFadePixels = terrain.Float("swellFadePixels", t0.SwellFadePixels), SwellFullPixels = terrain.Float("swellFullPixels", t0.SwellFullPixels),
+                    StonePlainPixels = terrain.Float("stonePlainPixels", t0.StonePlainPixels), StoneFullPixels = terrain.Float("stoneFullPixels", t0.StoneFullPixels),
                 };
                 terrain.End();
             }

@@ -387,7 +387,7 @@ namespace Stabby.World
 
         const int SlabFaces = 9, SlabDraws = 12;
         const float SlabRough = 0.035f, SlabWear = 0.09f, SlabWearIn = 0.16f;
-        static readonly int[] SlabChips = { 12, 6, 0, 0 }, SlabSplits = { 2, 1, 0, 0 };
+        static readonly int[] SlabChips = { 12, 12, 12, 0 }, SlabSplits = { 2, 1, 0, 0 };
 
         public static void SlabForm(ulong key, out float high, out float deep)
         {
