@@ -64,6 +64,21 @@ public class TownTests
         }
         Assert.InRange(p.Edge.Max(), 44f, 45f);
 
+        foreach (var (d, k) in new[] { (70f, 3), (58f, 8) })
+        {
+            float Grown(Action<float, float> take)
+            {
+                Array.Fill(p.Edge, 50f);
+                p.Ray(k, d, out float x, out float z);
+                take(x, z);
+                Assert.True(p.Inside(x, z, 4f));
+                Assert.All(p.Edge, e => Assert.True(e >= 50f));
+                return p.Edge.Sum() - 50f * TownPlan.Rays;
+            }
+            float wide = Grown((x, z) => p.Take(x, z, 4f, 0.5f)), lean = Grown((x, z) => p.TakeLean(x, z, 4f, 0.5f));
+            Assert.True(lean > 0f && lean < wide, $"the lean outline grows {lean} m at ray {k}, the plain one {wide} m");
+        }
+
         Array.Fill(p.Edge, 100f);
         (p.Edge[3], p.Edge[4], p.Edge[5], p.Edge[9]) = (30f, 20f, 30f, 88f);
         p.Bridge();
@@ -73,6 +88,14 @@ public class TownTests
             if (k is < 3 or > 5) Assert.Equal(k == 9 ? 88f : 100f, p.Edge[k]);
         }
         Assert.InRange(p.Edge[4], 45f, 70.7f);
+
+        p.Arrivals = [0, 0];
+        p.LaneClass = [StreetClass.Lane, StreetClass.Lane, StreetClass.Main, StreetClass.Lane];
+        foreach (var (branch, road) in new[] { (20f, true), (10f, false) })
+        {
+            p.Lanes = [0, 0, 10, 0, 10, 0, 20, 0, 20, 0, 30, 0, branch, 0, branch, 9];
+            Assert.Equal([road, road, true, false], Enumerable.Range(0, 4).Select(p.GateRoad));
+        }
 
         Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, 0.1f, 5, 10, out _, out _, -1e-3f));
         Assert.False(ObjectField.LegsCross(0, 0, 10, 0, 5, -0.02f, 5, 10, out _, out _));
@@ -820,6 +843,13 @@ public class TownTests
             var (bx, bz) = At(across, -5f * way);
             return left(standing, ax, az, bx, bz);
         }
+        Assert.False(field.Unpadded(g), $"the gate at {g.X:F0},{g.Z:F0} is planned but not placed");
+        ObjectInstance high = g, deep = g;
+        high.Y += Structures.GateFootM * u;
+        deep.Y -= Structures.SeatM + 1f;
+        Assert.Null(field.GateSeatFault(g));
+        Assert.Contains("short of its ground", field.GateSeatFault(high), StringComparison.Ordinal);
+        Assert.Contains("is buried", field.GateSeatFault(deep), StringComparison.Ordinal);
         List<ObjectInstance> all = [.. walls, g];
         foreach (float across in new[] { -2.4f, 0f, 2.4f })
             foreach (float way in new[] { 1f, -1f })
@@ -831,6 +861,7 @@ public class TownTests
         p.Works[at] = moved;
         Assert.Contains("a road runs into a pier", field.GateFault(p), StringComparison.Ordinal);
         Assert.True(Through([.. walls, moved], 0f, 1f) > 1f, $"a pier moved into the road at {g.X:F0},{g.Z:F0} stops no walker");
+        FootingCarriesThePier(field, p, g, at);
         p.Works[at] = g;
         foreach (float side in new[] { -1f, 1f })
         {
@@ -853,6 +884,34 @@ public class TownTests
         }
         Assert.Null(field.WallGap(p));
         Assert.Null(field.GateFault(p));
+    }
+
+    static void FootingCarriesThePier(ObjectField field, TownPlan p, ObjectInstance g, int at)
+    {
+        const float over = 0.3f, rim = 0.2f;
+        float u = g.Size * Structures.TownGateU;
+        var (raised, plots) = (g, p.Plots);
+        raised.Y += (Structures.GateFootM + over) * u;
+        p.Works[at] = raised;
+        Assert.Contains("whose pier fails: too steep", field.GateFault(p), StringComparison.Ordinal);
+        foreach (float side in new[] { -1f, 1f })
+        {
+            FeatureEdit Foot(int marks)
+            {
+                ObjectField.Rotate(g, side * (Structures.GateHalfM * u - rim), 0f, 0f, out float ax, out _, out float az);
+                ObjectField.Rotate(g, side * ((Structures.GateHalfM + Structures.GatePierM) * u + rim), 0f, 0f, out float bx, out _, out float bz);
+                return new FeatureEdit
+                {
+                    Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, W = 0.5f * Structures.GateDeepM * u + rim, T = 0.6f, F = marks,
+                    Ax = g.X + ax, Az = g.Z + az, Bx = g.X + bx, Bz = g.Z + bz, Ay = raised.Y, By = raised.Y,
+                };
+            }
+            p.Plots = [.. p.Plots, Foot(side < 0f ? FeatureEdit.PadFooting : 0)];
+            Assert.Contains("whose pier fails: too steep", field.GateFault(p), StringComparison.Ordinal);
+            if (side > 0f) p.Plots = [.. p.Plots[..^1], Foot(FeatureEdit.PadFooting)];
+        }
+        Assert.DoesNotContain("pier fails", field.GateFault(p) ?? "", StringComparison.Ordinal);
+        p.Plots = plots;
     }
 
     static readonly int[] HeadingSeeds = { 16, 8, 4, 1 };

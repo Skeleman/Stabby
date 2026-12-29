@@ -461,7 +461,7 @@ namespace Stabby.World
             }
         }
 
-        public static readonly string[] KindNames = { "static", "interactive", "animated", "structure", "undergrowth" };
+        public static readonly string[] KindNames = { "static", "interactive", "animated", "structure", "undergrowth", "stone" };
         public static readonly string[] Verbs = { "take", "cut" };
         public const string Interactive = "interactive", Structure = "structure";
         public const int MaxDefs = 256;

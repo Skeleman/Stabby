@@ -130,10 +130,33 @@ public class CaveTests : IClassFixture<CaveTests.Samples>
     [Fact]
     public void HallWallNormalsFollowTheField()
     {
-        var (s, hall) = Find(Bridged, g => g.Class == "hall");
-        var e = new List<string>();
-        WorldChecks.CheckCaveNormals(s.W, s.Detail, new EditGrid(s.Edits, s.W.Config.Size * s.W.Config.CellMeters), new[] { hall }, e);
-        Assert.Empty(e);
+        List<string> Faults(Lazy<TestWorlds.Placed> box, Func<CaveGraph, bool> pick, Action<List<float>>? bend = null)
+        {
+            var (s, g) = Find(box, pick);
+            var e = new List<string>();
+            WorldChecks.CheckCaveNormals(s.W, s.Detail, new EditGrid(s.Edits, s.W.Config.Size * s.W.Config.CellMeters), new[] { g }, e, bend);
+            return e;
+        }
+        static void Turn(List<float> verts)
+        {
+            var (sin, cos) = MathF.SinCos(5f * MathF.PI / 180f);
+            for (int v = 0; v < verts.Count; v += 6)
+            {
+                var n = new System.Numerics.Vector3(verts[v + 3], verts[v + 4], verts[v + 5]);
+                var side = System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Cross(n, MathF.Abs(n.Y) < 0.9f ? System.Numerics.Vector3.UnitY : System.Numerics.Vector3.UnitX));
+                n = cos * n + sin * side;
+                (verts[v + 3], verts[v + 4], verts[v + 5]) = (n.X, n.Y, n.Z);
+            }
+        }
+        foreach (var (box, pick, part) in new (Lazy<TestWorlds.Placed>, Func<CaveGraph, bool>, string)[]
+        {
+            (Bridged, g => g.Class == "hall", "the field gradient"),
+            (Faceted, g => !DungeonLinks.IsLink(g), "the light of their sharp cells"),
+        })
+        {
+            Assert.Empty(Faults(box, pick));
+            Assert.Contains(Faults(box, pick, Turn), f => f.Contains($"miss {part} by a median 5", StringComparison.Ordinal));
+        }
     }
 
     [Fact]
