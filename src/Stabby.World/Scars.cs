@@ -8,7 +8,7 @@ namespace Stabby.World
         public const float ScarSpreadMost = 0.6f, ScarFlareLeast = 0.3f, ScarFlareLo = 0.1f, ScarOut = 0.15f, ScarKinkShare = 0.3f, ScarKinkLoM = 4f, ScarKinkHiM = 24f, ScarCross = 0.6f;
         public const float ScarDeepM = 24f, ScarFrontM = 2f, ScarFrontRise = 0.7f, ScarLeastLean = 0.055f, ScarWarp = 0.5f, ScarRestM = 0.25f;
         public const float ScarPieceSpan = 3f, ScarPieceLoM = 8f, ScarPieceShare = 0.7f, ScarPieceDeep = 0.24f, ScarPieceCut = 0.45f, ScarPieceLow = 0.7f, ScarPieceHigh = 1.7f, ScarSideOpen = 1.3f, ScarSideCut = 1.2f, ScarShare = 0.8f, ScarBase = 0.25f, ScarMid = 0.3f, ScarBend = 0.1f, ScarBendHigh = 1.3f, ScarBite = 0.75f, ScarChipBite = 0.4f;
-        public const float ScarSoft = 2f, ScarWornShare = 0.4f, ScarWornCut = 0.55f;
+        public const float ScarSoft = 0.8f, ScarWornShare = 0.4f, ScarWornCut = 0.55f;
         public const int ScarChips = 3;
 
         public struct ScarWedge
