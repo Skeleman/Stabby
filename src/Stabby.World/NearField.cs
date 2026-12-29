@@ -231,7 +231,7 @@ namespace Stabby.World
         public const float FallDepthFrac = 0.5f, FallDepthBaseM = 0.8f, FallDepthPerDrop = 0.15f;
         public static float PoolReach(float c, float r) => c + (1 + FallRimFrac) * r + Math.Max(FallRingMinM, FallRingFrac * r) + 1f;
         public const float FallRadiusNoise = 0.25f, FallBowlNoise = 0.2f, FallBowlWaveM = 1.7f, FallRimWaveFrac = 0.7f, FallRimWaveM = 3f, FallRimHeight = 0.35f, FallRimCap = 0.15f, FallTalusWaveM = 2.5f, FallLowFrac = 1.3f;
-        public const float FallTrimM = 0.1f, FallJagM = 0.6f, FallJagWaveM = 2.5f, FallRimFrac = 0.35f, FallRingMinM = 3f, FallRingFrac = 0.5f, FallLiftRise = 4f, FallBlendM = 1f, FallTalusFrac = 0.35f, FallSlumpFrac = 0.4f, FallClearM = 15f, FallOutletSlope = 1.2f, FallOutletFrac = 0.3f, FallOutletRise = 0.1f, FallFloorM = 0.02f, SurfaceFloorM = 0.02f, MouthDepthM = 0.8f, ShelfPadM = 4f, OutletReach = 1f, OutletWidth = 0.5f;
+        public const float FallTrimM = 0.1f, FallJagM = 0.6f, FallJagWaveM = 2.5f, FallRimFrac = 0.35f, FallRingMinM = 3f, FallRingFrac = 0.5f, FallLiftRise = 4f, FallBlendM = 1f, FallTalusFrac = 0.35f, FallSlumpFrac = 0.4f, FallClearM = 15f, FallOutletSlope = 1.2f, FallOutletFrac = 0.3f, FallOutletRise = 0.1f, FallFloorM = 0.02f, SurfaceFloorM = 0.02f, MouthDepthM = 1.15f, MouthStageM = 1.5f, MouthFootM = 0.5f, ShelfPadM = 4f, OutletReach = 1f, OutletWidth = 0.5f;
 
         static float AlongLip(RiverFall f, float x, float z) => (x - f.LipX) * f.DirX + (z - f.LipZ) * f.DirZ;
 
@@ -656,6 +656,10 @@ namespace Stabby.World
             k0 = Clamp((int)Math.Floor(z0 / cm) - 1, n); k1 = Clamp((int)Math.Ceiling(z1 / cm) + 1, n);
         }
 
+        static float Mouth(float stage) => MouthDepthM * (1 - Math.Max(0, Math.Min(1, stage / MouthStageM)));
+
+        static float BedFloor(float stage) => stage < MouthFootM ? SurfaceFloorM - MouthDepthM * (1 - Math.Max(0, stage / MouthFootM)) : SurfaceFloorM + (0.5f * Erosion.MinLandHeight - SurfaceFloorM) * Math.Min(1, (stage - MouthFootM) / (MouthStageM - MouthFootM));
+
         public static void CellRange<T>(T c, int cell, out float h, out float top, out float amp, out float wlo, out float whi) where T : struct, INearCells
         {
             h = c.Height(cell); top = h + Dunes.Top(c, cell); amp = AmpOver(c, cell);
@@ -664,7 +668,7 @@ namespace Stabby.World
             for (int q = s0; q < s1; q++)
             {
                 var p = c.Piece(c.PieceAt(q));
-                wlo = Math.Min(wlo, Math.Min(Math.Min(p.Sa - p.Da * Deepest - p.Pa, p.Sb - p.Db * Deepest - p.Pb), 0.5f * Math.Min(Math.Min(p.Sa, p.Sb), Erosion.MinLandHeight)));
+                wlo = Math.Min(wlo, Math.Min(Math.Min(p.Sa - p.Da * Deepest - p.Pa, p.Sb - p.Db * Deepest - p.Pb), BedFloor(Math.Min(p.Sa, p.Sb))));
                 whi = Math.Max(whi, Math.Max(p.Sa + Rise(p.Wa), p.Sb + Rise(p.Wb)) + 1f);
                 if (p.Fr > 0) wlo = Math.Min(wlo, p.Fy - FallLowFrac * p.Fd);
                 if (p.Ja > 0) whi = Math.Max(whi, p.Iy + (IsleRiseM + IsleRisePerHalf * Math.Max(p.Ja, p.Jb)) * (1 + IsleNoise) + 1f);
@@ -803,9 +807,9 @@ namespace Stabby.World
                     if (!hasRough) { rough = 1 + BedNoise * Math.Max(-1f, Math.Min(1f, Noise.Gradient(c.RiverSeed + 2u, x / BedNoiseM, z / BedNoiseM))); hasRough = true; }
                     if (rapid > 0 && !hasBoulder) { boulderNoise = Grid.Smoothstep(-0.2f, 0.8f, Noise.Gradient(c.RiverSeed + 3u, x / BoulderM, z / BoulderM)); hasBoulder = true; }
                     float boulder = rapid > 0 ? rapid * BoulderFrac * depth * boulderNoise : 0;
-                    float mouth = MouthDepthM * bed * (1 - Grid.Smoothstep(0.5f * Erosion.MinLandHeight, Erosion.MinLandHeight, s));
-                    p = Math.Max(s - bed * (depth * (1 - BarSkew * inner) * rough + plunge - boulder) - mouth + bar * (1 - bed), 0.5f * Math.Min(s, Erosion.MinLandHeight) - mouth);
-                    low = Math.Min(low, land + (Math.Max(SurfaceFloorM, 0.5f * Math.Min(s, Erosion.MinLandHeight)) - mouth - land) * (1 - Grid.Smoothstep(0.5f * w, w, d)));
+                    float mouth = Mouth(s) * bed, floor = 0.5f * Math.Min(s, Erosion.MinLandHeight) * (1 - bed) + BedFloor(s) * bed;
+                    p = Math.Max(s - bed * (depth * (1 - BarSkew * inner) * rough + plunge - boulder) - mouth + bar * (1 - bed), floor);
+                    low = Math.Min(low, land + (floor - land) * (1 - Grid.Smoothstep(0.5f * w, w, d)));
                 }
                 else
                 {
