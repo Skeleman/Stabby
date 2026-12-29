@@ -506,6 +506,8 @@ namespace Stabby.World
                 if ((e.PadFills & 4) != 0) lo -= FeatureEdit.PadSteepM - EdgeSetM;
                 if ((e.PadFills & 8) != 0) hi += FeatureEdit.PadSteepM - EdgeSetM;
             }
+            if (turn == 0 && openLo) lo -= FeatureEdit.PadSteepM - EdgeSetM;
+            if (turn == 0 && openHi) hi += FeatureEdit.PadSteepM - EdgeSetM;
             if (hi - lo < 0.5f * EdgeStepM) return;
             int steps = Math.Max(1, (int)Math.Ceiling((hi - lo) / EdgeStepM));
             float step = (hi - lo) / steps, half = 0.5f * step;
@@ -587,7 +589,8 @@ namespace Stabby.World
                 float rise = yb - ya, chord = (float)Math.Sqrt(span * span + rise * rise), mt = 0.5f * (a + b), y = 0.5f * (ya + yb);
                 deep += 0.5f * Math.Abs(rise);
                 float least = Math.Max(EdgeStubM, deep / (1f + (EdgeTiers - 1) * EdgeTierLap)), size = Math.Max(least, chord / PadWallWide), over = Math.Max(0f, 0.5f * (least * PadWallWide - span));
-                float inset = over * ((openLo && a <= lo + 0.01f ? 1 : 0) - (openHi && b >= hi - 0.01f ? 1 : 0));
+                int corner = (openLo && a <= lo + 0.01f ? 1 : 0) - (openHi && b >= hi - 0.01f ? 1 : 0);
+                float inset = over * corner;
                 mt += inset;
                 if (BedGap(pad, s, a - over + inset, b + over + inset, EdgeBackM) > EdgeRule.TinyM)
                 {
@@ -603,8 +606,8 @@ namespace Stabby.World
                 int variant = Math.Max(0, Math.Min(PadSpoilVariant - 1, pad.PadStyle));
                 for (int k = 0; k < EdgeTiers && (k == 0 || size * (1f + (k - 1) * EdgeTierLap) < deep); k++)
                 {
-                    float at = foot - EdgeSetM + Math.Min(EdgeLeanM, 0.04f * size * k);
-                    walls.Add(new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = variant, Size = size, X = s.X(at, mt), Y = y - EdgeTierLap * size * k, Z = s.Z(at, mt), Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d } });
+                    float lean = Math.Min(EdgeLeanM, 0.04f * size * k), at = foot - EdgeSetM + lean, wide = corner == 0 ? 0f : lean, mk = mt - 0.5f * corner * wide;
+                    walls.Add(new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = variant, Size = size + wide / PadWallWide, X = s.X(at, mk), Y = y - EdgeTierLap * size * k, Z = s.Z(at, mk), Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d } });
                 }
             }
         }
