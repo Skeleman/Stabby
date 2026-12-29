@@ -688,7 +688,26 @@ namespace Stabby.World
             var mains = new List<(float x, float z, float tx, float tz)>();
             for (int k = 0; k + 3 < plan.Lanes.Length; k += 4)
                 if (plan.LaneClass[k / 4] <= StreetClass.Main) mains.Add((plan.Lanes[k], plan.Lanes[k + 1], plan.Lanes[k + 2], plan.Lanes[k + 3]));
-            bool Ends(float x, float z) => !AtGate(plan, x, z) && mains.FindAll(m => m.x == x && m.z == z || m.tx == x && m.tz == z).Count == 1;
+            var inner = new HashSet<(float x, float z)>();
+            for (int g = 0; g < plan.Gates; g++)
+            {
+                var way = new List<(float x, float z)> { (plan.Arrivals[2 * g], plan.Arrivals[2 * g + 1]) };
+                var seen = new HashSet<(float x, float z)>(way);
+                float Off((float x, float z) p) => (p.x - plan.X) * (p.x - plan.X) + (p.z - plan.Z) * (p.z - plan.Z);
+                var near = way[0];
+                for (int i = 0; i < way.Count; i++)
+                {
+                    var at = way[i];
+                    if (Off(at) < Off(near)) near = at;
+                    foreach (var m in mains)
+                    {
+                        if ((m.x, m.z) == at && seen.Add((m.tx, m.tz))) way.Add((m.tx, m.tz));
+                        if ((m.tx, m.tz) == at && seen.Add((m.x, m.z))) way.Add((m.x, m.z));
+                    }
+                }
+                inner.Add(near);
+            }
+            bool Ends(float x, float z) => !AtGate(plan, x, z) && !inner.Contains((x, z)) && mains.FindAll(m => m.x == x && m.z == z || m.tx == x && m.tz == z).Count == 1;
             for (int at; (at = mains.FindIndex(m => Ends(m.x, m.z) || Ends(m.tx, m.tz))) >= 0; mains.RemoveAt(at))
             {
                 var m = mains[at];
