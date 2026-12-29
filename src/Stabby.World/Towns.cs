@@ -23,6 +23,7 @@ namespace Stabby.World
         public float X, Z, Ux, Uz, Radius, WallM, GateM;
         public bool WallAsked;
         internal bool GateFeet;
+        internal Dictionary<(float, float, float, float), bool> WallWalks;
         public float[] Lanes = Array.Empty<float>(), Arrivals = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public int[] MemberDistricts = Array.Empty<int>(), MemberPlots = Array.Empty<int>(), PlotDistricts = Array.Empty<int>(), PlotOrdinals = Array.Empty<int>(), QuarterRoles = Array.Empty<int>();
@@ -675,6 +676,24 @@ namespace Stabby.World
 
         public bool WalksIn(TownPlan plan, float x, float z, float dx, float dz)
         {
+            var known = plan.WallWalks;
+            if (known == null) return WalkIn(plan, x, z, dx, dz);
+            if (!known.TryGetValue((x, z, dx, dz), out bool walks)) known[(x, z, dx, dz)] = walks = WalkIn(plan, x, z, dx, dz);
+            return walks;
+        }
+
+        void WalkAll(TownPlan plan, List<int> steps, float ax, float az, float dx, float dz, float h)
+        {
+            var known = plan.WallWalks;
+            if (known == null) return;
+            steps.RemoveAll(s => known.ContainsKey((ax + dx * h * s, az + dz * h * s, dx, dz)));
+            var walks = new bool[steps.Count];
+            Workers.For(0, walks.Length, i => walks[i] = WalkIn(plan, ax + dx * h * steps[i], az + dz * h * steps[i], dx, dz));
+            for (int i = 0; i < walks.Length; i++) known[(ax + dx * h * steps[i], az + dz * h * steps[i], dx, dz)] = walks[i];
+        }
+
+        bool WalkIn(TownPlan plan, float x, float z, float dx, float dz)
+        {
             float ix = -dz, iz = dx;
             if (ix * (plan.X - x) + iz * (plan.Z - z) < 0f) { ix = -ix; iz = -iz; }
             var ground = new DetailGround { Detail = detail };
@@ -822,6 +841,9 @@ namespace Stabby.World
             var asks = new byte[most + 1];
             for (int s = 0; s <= most; s++) asks[s] = WallGround(plan, d, ax + dx * h * s, az + dz * h * s);
             if (SteepAcross(plan, d, asks, ax, az, dx, dz, h)) return false;
+            var steep = new List<int>();
+            for (int s = 0; s <= most; s++) if (asks[s] == WallSteep) steep.Add(s);
+            WalkAll(plan, steep, ax, az, dx, dz, h);
             byte before = WallStands;
             for (int s = 0; s <= most + 1; s++)
             {
@@ -843,6 +865,9 @@ namespace Stabby.World
                 if (asks[s] != WallSteep) { from = s + 1; continue; }
                 if (s - from < need) continue;
                 int at = from;
+                var across = new List<int>();
+                for (int k = from; k <= s; k += body) across.Add(k);
+                WalkAll(plan, across, ax, az, dx, dz, h);
                 while (at <= s && WalksIn(plan, ax + dx * h * at, az + dz * h * at, dx, dz)) at += body;
                 if (at > s) return true;
                 from = at + 1;

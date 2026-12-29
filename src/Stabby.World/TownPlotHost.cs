@@ -652,6 +652,7 @@ namespace Stabby.World
                 var tight = Tight(false);
                 plan.GateM = t.GateM;
                 bool stands = false, gateless = false;
+                plan.WallWalks = new Dictionary<(float, float, float, float), bool>();
                 for (int k = 0; k < 4 && !stands; k++)
                 {
                     bool level = (k & 1) == 0;
@@ -678,6 +679,7 @@ namespace Stabby.World
                     }
                     if (stands) Fallbacks.Add(Fallbacks.WallsFolded, !level);
                 }
+                plan.WallWalks = null;
                 if (!stands)
                 {
                     Fallbacks.Add(Fallbacks.WallsOpen);
