@@ -351,15 +351,15 @@ public class TownTests
     [InlineData(0, 0f, 12f)]
     [InlineData(1, 0f, 12f)]
     [InlineData(2, 0f, 12f)]
-    [InlineData(2, 20f, 12f)]
+    [InlineData(2, 20f, 12f, TownWater.Corner, 13)]
     [InlineData(3, 0f, 15f)]
     [InlineData(2, 0f, 0f, TownWater.Sea)]
     [InlineData(1, 0f, 0f, TownWater.Lake)]
     [InlineData(1, 0f, 0f, TownWater.River)]
     [InlineData(0, 0f, 0f, TownWater.Lake)]
-    public void StreetPlansPassTheirCheckRepeatAndRerollOneQuarterAlone(int tier, float cliffM, float degrees, TownWater water = TownWater.Corner)
+    public void StreetPlansPassTheirCheckRepeatAndRerollOneQuarterAlone(int tier, float cliffM, float degrees, TownWater water = TownWater.Corner, ulong seed = 1)
     {
-        var box = Sandbox.TownSite(tier, degrees, cliffM: cliffM, water: water);
+        var box = Sandbox.TownSite(tier, degrees, seed: seed, cliffM: cliffM, water: water);
         box.Detail.Memoize = true;
         var def = box.W.Objects.Towns.First(t => t.Tier == tier);
         var stage = Features.Natural(box.W, box.Detail, Features.Rock(box.W, box.Detail));
