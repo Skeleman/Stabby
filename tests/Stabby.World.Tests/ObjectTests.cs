@@ -58,6 +58,7 @@ public class ObjectTests
                 var l = Structures.Layout(shape, ObjectMeshes.Key("structure", 0, v));
                 Assert.Single(l.Lights);
                 Assert.Equal(ObjectPart.FirePit, l.Lights[0].Shape);
+                if (shape == ObjectPart.FirePit) Assert.All(l.Pieces, p => Assert.True(p.Drape, $"fire pit {v}: a piece of material {p.M} keeps the height of the camp"));
             }
         var hermit = Enumerable.Range(0, 12).Select(v => Structures.Layout(ObjectPart.Hermitage, ObjectMeshes.Key("structure", 0, v)).Lights.Count).ToList();
         Assert.All(hermit, n => Assert.InRange(n, 0, 1));

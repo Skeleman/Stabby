@@ -576,7 +576,9 @@ namespace Stabby.World
                 }
                 (ya, yb, deep) = (ya - fall, yb - fall, deep - fall);
                 if (fall > 0f && deep <= PadWallBuryM || !Holds(s, foot, a, b, Math.Max(ya, yb))) return;
-                float over = Math.Max(0f, 0.5f * (EdgeStubM * PadWallWide - span));
+                float rise = yb - ya, chord = (float)Math.Sqrt(span * span + rise * rise), mt = 0.5f * (a + b), y = 0.5f * (ya + yb);
+                deep += 0.5f * Math.Abs(rise);
+                float least = Math.Max(EdgeStubM, deep / (1f + (EdgeTiers - 1) * EdgeTierLap)), size = Math.Max(least, chord / PadWallWide), over = Math.Max(0f, 0.5f * (least * PadWallWide - span));
                 if (BedGap(pad, s, a - over, b + over, EdgeBackM) > EdgeRule.TinyM)
                 {
                     if (span <= EdgeStubM * PadWallWide) return;
@@ -584,10 +586,7 @@ namespace Stabby.World
                     Split(0.5f * (a + b), b, ref r, pad);
                     return;
                 }
-                float rise = yb - ya, chord = (float)Math.Sqrt(span * span + rise * rise), mt = 0.5f * (a + b), y = 0.5f * (ya + yb);
                 float roll = rise == 0f ? 0f : 0.5f * (s.Oz * s.Tx - s.Ox * s.Tz >= 0 ? 1f : -1f) * (float)Math.Atan2(rise, span);
-                deep += 0.5f * Math.Abs(rise);
-                float size = Math.Max(EdgeStubM, chord / PadWallWide);
                 float qb = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + s.Oz))), qa = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - s.Oz)));
                 if (s.Ox < 0) qa = -qa;
                 float c = (float)Math.Sin(roll), d = (float)Math.Cos(roll);
