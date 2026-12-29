@@ -54,7 +54,7 @@ Varyings vert(Attributes i)
     UNITY_SETUP_INSTANCE_ID(i);
     UNITY_TRANSFER_INSTANCE_ID(i, o);
     VertexPositionInputs p = GetVertexPositionInputs(i.positionOS.xyz);
-    [branch] if (_StabbyFieldUV.x > 0 && ((floor(i.tone.x * 0.5) >= 7 && floor(i.tone.x * 0.5) <= 10) || fmod(abs(i.tone.w), 128) > 63.5))
+    [branch] if (_StabbyFieldUV.x > 0 && fmod(abs(i.tone.w), 128) > 63.5)
     {
         float3 org = UNITY_MATRIX_M._m03_m13_m23;
         p.positionWS.y += _Fade.z - org.y + ContactBed(p.positionWS.xz) - ContactBed(org.xz);
