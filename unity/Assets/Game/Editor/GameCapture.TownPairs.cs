@@ -103,6 +103,11 @@ namespace Stabby.Game.Editor
                         Shot(cam, null, "warmup");
                         Shot(cam, dir, (hours.Length > 1 ? $"{name}-{hour}h" : name) + (ShaderTimes.Length > 1 ? $"-{seconds.ToString(CultureInfo.InvariantCulture)}s" : ""));
                     }
+                    if (System.Environment.GetEnvironmentVariable("STABBY_TOWN_BENCH") != "1") continue;
+                    var bench = Enumerable.Range(0, 5).Select(_ => BenchAt(cam, 1920, 1080)).OrderBy(x => x).ToArray();
+                    var passes = new string[1];
+                    for (var w = GpuPasses(cam, passes); w.MoveNext();) yield return null;
+                    GameStatus.Lines[$"~townpairs bench {name} {hour}h"] = $"bench {name} {hour}h 1080p ms {string.Join(" ", bench.Select(x => x.ToString("F3", CultureInfo.InvariantCulture)))}; gpu {passes[0]}";
                 }
             }
         }
