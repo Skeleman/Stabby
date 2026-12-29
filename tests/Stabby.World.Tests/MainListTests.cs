@@ -6,7 +6,8 @@ namespace Stabby.World.Tests;
 public sealed class MainListTests : IDisposable
 {
     readonly string root = Path.Combine(Path.GetTempPath(), $"main-list-{Guid.NewGuid():N}");
-    readonly MainList.Job job = MainList.Of("bake", 2048, new Dictionary<string, string> { ["seed"] = "3", ["out"] = "x" });
+    readonly MainList.Job job = MainList.Of("bake", 4096, new Dictionary<string, string> { ["seed"] = "3", ["out"] = "x" });
+    readonly MainList.Job bed = MainList.Of("bake", 88, new Dictionary<string, string> { ["seed"] = "3", ["town"] = "town" });
     int runs;
 
     string Store => Path.Combine(root, ".git", "stabby-known");
@@ -101,7 +102,7 @@ public sealed class MainListTests : IDisposable
     {
         var lane = Lane("edited");
         Same(At(lane).Judge(job, Found("a 1")), ["a 1"], []);
-        var file = Assert.Single(Directory.GetFiles(Store, "bake-seed3-2048.txt", SearchOption.AllDirectories));
+        var file = Assert.Single(Directory.GetFiles(Store, "bake-seed3-4096.txt", SearchOption.AllDirectories));
         File.AppendAllText(file, "b 2\n");
         Same(At(lane).Judge(job, Found("a 1", "b 2")), ["a 1"], ["b 2"]);
         Assert.Equal(2, runs);
@@ -131,13 +132,14 @@ public sealed class MainListTests : IDisposable
         var stale = Assert.Single(At(Daily).Listed(false));
         Assert.Equal(["a 1"], stale.Violations);
         Same(At(Daily).Record(job, Found("a 1", "b 2")), ["a 1"], ["b 2"]);
+        At(Daily).Record(bed, Found("a 1"));
         MainHas("b 2");
         Git(Daily, "checkout", "-q", "--detach", "main");
-        Assert.Equal(["b 2"], Assert.Single(At(Daily).Listed(true)).Violations);
+        Assert.Equal(["b 2"], At(Daily).Listed(true).Single(e => e.Job.Size == job.Size).Violations);
         Assert.Equal(1, runs);
         MainHas();
         Git(Daily, "checkout", "-q", "--detach", "main");
-        Assert.Empty(At(Daily).Listed(true));
+        Assert.Equal(bed.Size, Assert.Single(At(Daily).Listed(true)).Job.Size);
         Assert.Equal(2, runs);
     }
 }

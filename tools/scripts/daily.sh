@@ -8,7 +8,8 @@
 # The refresh's bakes of the full-size world also append a row to stabby-bake.csv (tools/Stabby.Cache/BakeTrend.cs); the TREND lines
 # for them name processor seconds (wall seconds vary with the other jobs), peak GB over 10 % and any rise in violations, once 3 rows exist.
 # Its sweeps write main's violation list (tools/Stabby.Cache/MainList.cs):
-# a violation main did not have before fails once, and every known one is listed each day until it is fixed.
+# a violation main did not have before fails once, and every known one is listed each day until it is fixed. The refresh repeats only
+# plain sweeps and the full-size bakes; other known worlds (town test beds, small bakes) run again when a lane's own check asks.
 # Prints the tidy.sh summary line: merged lane worktrees and branches still on disk, and free space.
 . "$(dirname "$0")/env.sh"; . "$(dirname "$0")/trend.sh"; cd "$ROOT"
 common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"; tree="$common/stabby-daily"; last="$common/stabby-daily-pass"
@@ -18,6 +19,7 @@ if [ -d "$tree" ]; then git -C "$tree" checkout -q --detach origin/main; else gi
 sha=$(git -C "$tree" rev-parse --short HEAD)
 mkdir -p "$tree/out"
 (cd "$tree" && STABBY_JOB_KIND=daily STABBY_SEEDS="25 5" STABBY_ROTATE="10 2" bash tools/scripts/check.sh "" --full --no-unity --probe) | tee "$tree/out/daily.txt"; rc=${PIPESTATUS[0]}
+prev=$(cat "$last" 2> /dev/null); [ $rc = 0 ] && echo "$sha" > "$last"
 log="$tree/out/check"
 missing() { sed -n -E 's/^ *WARN features found in none of [0-9]+ seeds: //p' "$log/sweep$1.log" 2> /dev/null | tr ',' '\n' | sed 's/^ *//' | sort; }
 big="cave bridge|crossroads town|hall cave|hall pool|sunken-temple"
@@ -45,9 +47,9 @@ done
 [ -f "$tree/tools/scripts/footprint-daily.sh" ] && (cd "$tree" && bash tools/scripts/footprint-daily.sh "$sha")
 [ -f "$tree/tools/scripts/tidy.sh" ] && bash "$tree/tools/scripts/tidy.sh" | tail -1
 case "$(gh run list -b main -L 1 --json conclusion -q '.[0].conclusion' 2> /dev/null)" in cancelled) echo "ci: ci-cancelled" ;; failure) echo "ci: world-check" ;; esac
-if [ $rc = 0 ]; then echo "$sha" > "$last"; echo "DAILY PASS $sha"
+if [ $rc = 0 ]; then echo "DAILY PASS $sha"
 else
-  echo "DAILY FAILED $sha ($(sed -n 's/^class: //p' "$tree/out/daily.txt" | tail -1)); merges since the last pass ($(cat "$last" 2> /dev/null || echo none)):"
-  [ -f "$last" ] && git log --oneline --merges "$(cat "$last")..$sha" | head -30
+  echo "DAILY FAILED $sha ($(sed -n 's/^class: //p' "$tree/out/daily.txt" | tail -1)); merges since the last pass (${prev:-none}):"
+  [ -n "$prev" ] && git log --oneline --merges "$prev..$sha" | head -30
   exit 1
 fi
