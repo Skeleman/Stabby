@@ -660,7 +660,7 @@ namespace Stabby.World
                 if (gated)
                     foreach (var cut in plan.WallRoads())
                     {
-                        if (GateSpot(plan, cut)) continue;
+                        if (GateSpot(plan, cut) && GateMeets(plan, d, cut)) continue;
                         refused = cut;
                         tried[(cut.Side * all + push[cut.Side]) * all + push[(cut.Side + 1) % rays]] = -1;
                         open = true;

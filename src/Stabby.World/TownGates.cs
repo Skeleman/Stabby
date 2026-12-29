@@ -210,6 +210,15 @@ namespace Stabby.World
             return false;
         }
 
+        bool GateMeets(TownPlan plan, int wall, in RoadCut cut)
+        {
+            int start = plan.Members.Count;
+            for (int k = -1; k <= 1; k++) WallSide(plan, wall, (cut.Side + k + TownPlan.Rays) % TownPlan.Rays);
+            bool meets = GateWhy(plan, cut) == GateStands;
+            plan.Members.RemoveRange(start, plan.Members.Count - start);
+            return meets;
+        }
+
         byte TryGate(TownPlan plan, int gate, int wall, in RoadCut cut, List<RoadCut> cuts, bool keep)
         {
             float radius = plan.Radius;
