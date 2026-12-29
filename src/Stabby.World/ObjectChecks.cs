@@ -138,7 +138,7 @@ namespace Stabby.World
                     bool levelled = (field.OnPad(o.Def) || field.IsTownWall(o.Def) || field.IsCrop(o.Def)) && field.OnPlot(o.X, o.Z, out plot);
                     if (levelled) foot = plot;
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
-                    if (scree && !seen[5] && Math.Abs(field.ContactField(o) - foot) > EdgeRule.TinyM) Fail(5, $" is shaded from {field.ContactField(o):F2} but lies on ground {foot:F2}");
+                    if (scree && !seen[5] && field.OnStep(o.X, o.Z, def.FootprintRadius() * o.Size - 0.02f)) Fail(5, " lies on a road step");
                     if (!seen[8] && !oasis && !cenote && !scree && !levelled)
                     {
                         float sg = ObjectField.SlopeStepM, sx = (ObjectField.GroundAt(detail, cm, o.X + sg, o.Z) - ObjectField.GroundAt(detail, cm, o.X - sg, o.Z)) / (2 * sg);

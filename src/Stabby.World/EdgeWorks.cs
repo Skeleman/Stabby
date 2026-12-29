@@ -218,7 +218,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, EdgeSetM = 0.2f, FootStepM = 1f;
+        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, EdgeSetM = 0.2f, EdgeBackM = 2f * EdgeSetM - FeatureEdit.PadSteepM, FootStepM = 1f;
         public const float DoorFlightM = 1.3f, DoorDropM = 0.3f, DoorClearM = 2.5f;
         const int PadFits = 8, EdgeTiers = 12, DoorSteps = 14;
 
@@ -565,9 +565,10 @@ namespace Stabby.World
                     return;
                 }
                 if (!Holds(s, foot, a, b, Math.Max(ya, yb))) return;
-                if (BedGap(pad, s, a, b, EdgeSetM) > EdgeRule.TinyM)
+                float over = Math.Max(0f, 0.5f * (EdgeStubM * PadWallWide - span));
+                if (BedGap(pad, s, a - over, b + over, EdgeBackM) > EdgeRule.TinyM)
                 {
-                    if (span <= EdgePieceMinM) return;
+                    if (span <= EdgeStubM * PadWallWide) return;
                     Split(a, 0.5f * (a + b), ref r, pad);
                     Split(0.5f * (a + b), b, ref r, pad);
                     return;
@@ -803,7 +804,7 @@ namespace Stabby.World
                         float r = footprint[rubble] * size, off = Math.Max(keep + r, s.Reach + rng.Range(-0.3f, 0.35f));
                         if (off > s.Reach + 0.4f || at < s.Lo || at > s.Hi) continue;
                         float x = s.X(off, at), z = s.Z(off, at);
-                        if (!Ashore(Cell(x), Cell(z), EdgeGround(x, z), false) || !OffEdits(x, EdgeGround(x, z), z, r)) continue;
+                        if (!Ashore(Cell(x), Cell(z), EdgeGround(x, z), false) || !OffEdits(x, EdgeGround(x, z), z, r) || OnStep(x, z, r)) continue;
                         scree.Add(new ObjectInstance { Def = rubble, Variant = (variant + k) % lib.Objects[rubble].Variants, X = x, Y = EdgeGround(x, z) - pl.Sink * size, Z = z, Size = size, Qy = (float)Math.Sin(0.5f * spin + k), Qw = (float)Math.Cos(0.5f * spin + k) });
                     }
                 }

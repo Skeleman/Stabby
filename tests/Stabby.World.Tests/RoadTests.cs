@@ -258,14 +258,19 @@ public class RoadTests
         var (_, _, _, field) = Mini.Main.At(1);
         var segs = field.Roads();
         int steps = 0;
+        var chunks = new HashSet<(int X, int Z)>();
         for (int k = 0; k < segs.Length; k++)
             foreach (var g in field.GradeStepsOf(k))
             {
                 steps++;
+                chunks.Add(((int)(g.X / field.ChunkMeters), (int)(g.Z / field.ChunkMeters)));
                 Assert.InRange(g.Rise, ObjectField.StepRiseMin - 1e-4f, ObjectField.StepRiseMax + 1e-4f);
                 if (g.Spacing > 0) Assert.True(g.Spacing >= Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f);
             }
         Assert.True(steps > 0);
+        var scree = chunks.Take(12).SelectMany(c => field.Chunk(c.X, c.Z)).Where(o => field.IsEdgeScree(o)).ToList();
+        Assert.NotEmpty(scree);
+        Assert.DoesNotContain(scree, o => field.OnStep(o.X, o.Z, field.Footprint(o.Def) * o.Size - 0.02f));
     }
 
     [Fact]

@@ -99,7 +99,9 @@ namespace Stabby.World
         static bool Clear(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
         {
             var s = PadSide.Of(e, side);
-            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, off = (o.X - s.Cx) * s.Ox + (o.Z - s.Cz) * s.Oz, half = 0.4f * ObjectField.PadWallWide * o.Size;
+            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, off = (o.X - s.Cx) * s.Ox + (o.Z - s.Cz) * s.Oz;
+            ObjectField.Rotate(o, 0.5f * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
+            float half = Math.Abs(dx * s.Tx + dz * s.Tz);
             return o.Y > s.Line(e, t) - ObjectField.EdgeIdleM && field.BedGap(e, s, t - half, t + half, s.Reach + ObjectField.EdgeSetM - off) > EdgeRule.TinyM + EdgeSinkM;
         }
 
@@ -112,7 +114,7 @@ namespace Stabby.World
                 ObjectField.Rotate(o, 0.4f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
                 for (int a = 0; a < 16; a++)
                 {
-                    float r = a < 8 ? ObjectField.EdgeStepM : ObjectField.PadWallProbeM + ObjectField.FootStepM;
+                    float r = ObjectField.EdgeSetM + (a < 8 ? ObjectField.EdgeStepM : ObjectField.PadWallProbeM + ObjectField.FootStepM);
                     if (top - field.EdgeGround(o.X + dx + r * ObjectField.FootX[a & 7], o.Z + dz + r * ObjectField.FootX[(a + 2) & 7]) > EdgeSinkM) return false;
                 }
             }
@@ -124,7 +126,7 @@ namespace Stabby.World
             for (int k = -2; k <= 2; k++)
             {
                 float u = t + 0.5f * k * ObjectField.EdgeStepM, x = s.X(foot, u), z = s.Z(foot, u);
-                if (Math.Abs(k) < 2 && field.EdgeCovered(q, x, z, top) || field.EdgeCrossed(e, x, z, ObjectField.EdgeGapM + 0.1f) || field.BedGap(e, s, u, u, ObjectField.EdgeSetM) > EdgeRule.TinyM) return true;
+                if (Math.Abs(k) < 2 && field.EdgeCovered(q, x, z, top) || field.EdgeCrossed(e, x, z, ObjectField.EdgeGapM + 0.1f) || field.BedGap(e, s, u - 0.5f * ObjectField.EdgeStepM, u + 0.5f * ObjectField.EdgeStepM, ObjectField.EdgeBackM) > EdgeRule.TinyM) return true;
             }
             return false;
         }
