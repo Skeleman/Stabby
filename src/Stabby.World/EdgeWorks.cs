@@ -637,10 +637,10 @@ namespace Stabby.World
 
         public float BedGap(in FeatureEdit e, in PadSide s, float a, float b, float inward)
         {
-            float gap = 0f;
+            float gap = 0f, most = s.Side < 2 ? 0.5f * s.Len : e.W;
             for (int i = 0; i < 5; i++)
             {
-                float t = Math.Max(s.Lo, Math.Min(s.Hi, a + 0.25f * i * (b - a))), x = s.X(s.Reach - inward, t), z = s.Z(s.Reach - inward, t);
+                float t = Math.Max(-most, Math.Min(most, a + 0.25f * i * (b - a))), x = s.X(s.Reach - inward, t), z = s.Z(s.Reach - inward, t);
                 gap = Math.Max(gap, s.Top(e, x, z) - EdgeGround(x, z));
             }
             return gap;
