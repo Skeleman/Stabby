@@ -21,7 +21,7 @@ SAMPLER(sampler_StabbyCanopyAtlas);
 float4 _StabbyCanopyUV;
 float4 _StabbyBiomeColors[32], _StabbyTones[128], _StabbyCoatUV;
 float4 _StabbyGroundC[64], _StabbyGroundP[64], _StabbyGroundR[64], _StabbyGroundF[64], _StabbyShoreKinds;
-float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough;
+float4 _StabbyCoatA[4], _StabbyCoatB[4], _StabbyCoatRough, _StabbyCoverHold;
 float4 _StabbyRoadA[5], _StabbyRoadB[5], _StabbyRoadC[5], _StabbyRoadD[5];
 static const float3 TmSoilRgb = float3(0.16, 0.11, 0.07);
 
@@ -105,7 +105,7 @@ float4 TmCanopy(float2 cu)
     return SAMPLE_TEXTURE2D_LOD(_StabbyCanopyAtlas, sampler_StabbyCanopyAtlas, uv, 0);
 }
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; float4 grain; float3 feel; float own; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; float4 grain; float3 feel; float own; float held; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -310,6 +310,7 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
                 float cu = b * cov, ub = g.w > 0 ? b - cu : 0;
                 r.c += cu * lerp(C.rgb, rk, R.x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
                 r.a += cu + ub;
+                r.held += F.z >= 1 ? b : cu + ub;
                 r.rep += b * R.z;
                 r.grain += b * (float4)(float4(0, 1, 2, 3) == _StabbyGroundP[j].x);
                 r.feel += b * _StabbyGroundP[j].yzw;
