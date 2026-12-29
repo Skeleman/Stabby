@@ -62,6 +62,7 @@ namespace Stabby.World
         {
             var rng = Rng.Stream(key, "fire-pit");
             float r = rng.Range(0.55f, 0.7f), sq = 0.62f * r;
+            int before = l.Pieces.Count;
             int stones = rng.Range(9, 14), off = rng.Range(0, 16);
             for (int i = 0; i < stones; i++)
             {
@@ -98,6 +99,7 @@ namespace Stabby.World
                 Box(l, key, f, 0, py, 0, 0.24f, 0.2f, 0.24f, Iron, GV, 0, 1, 1, 0, 0, 0, 0.12f);
                 Box(l, key, f, 0, py, 0, 0.24f, 0.2f, 0.24f, Iron, GV, 0, 0, Cos16(2), Sin16(2), 0, 0, 0.12f);
             }
+            Drape(l, before);
             Col(l, f, 0, 0, r + 0.15f, 0, 0.25f);
             l.Lights.Add(new StructureLight { X = f.X, Y = f.Y + f.U * 0.3f, Z = f.Z, Shape = ObjectPart.FirePit });
         }
