@@ -30,6 +30,7 @@ namespace Stabby.World
         readonly LiquidPool[] pools;
         readonly float[][] riverCurrent, brookCurrent;
         readonly int brookLiquid, side;
+        readonly List<Mouth> mouths;
         readonly Dictionary<int, List<int>> riverCells = new Dictionary<int, List<int>>(), brookCells = new Dictionary<int, List<int>>(), poolCells = new Dictionary<int, List<int>>();
 
         public WaterQuery(GeneratedWorld world, TerrainDetail detail, List<RiverLine> rivers, CaveBrook[] brooks, LiquidPool[] pools)
@@ -39,6 +40,7 @@ namespace Stabby.World
             this.rivers = rivers;
             this.brooks = brooks;
             this.pools = pools;
+            mouths = Mouths(world);
             side = (int)Math.Ceiling(world.Config.Size * world.Config.CellMeters / BucketM) + 2;
             brookLiquid = world.Materials == null ? 0 : Math.Max(0, world.Materials.Liquid("water"));
             if (rivers != null)
@@ -152,7 +154,8 @@ namespace Stabby.World
                 var q = g.Piece(g.PieceAt(s));
                 if (NearField.InPoolWater(q, x, z) && Stands(q.Fy + RiverLift, 0, foot, tall)) return true;
                 NearField.Project(q, x, z, out float d, out float t);
-                if (d <= Lerp(q.Wa, q.Wb, t) && Stands(0.5f * (q.Sa + q.Sb) + RiverLift, 0.5f * Math.Abs(q.Sa - q.Sb), foot, tall)) return true;
+                float ya = RiverTop(q.Sa), yb = RiverTop(q.Sb);
+                if (d <= Lerp(q.Wa, q.Wb, t) && Stands(0.5f * (ya + yb), 0.5f * Math.Abs(ya - yb), foot, tall)) return true;
             }
             for (int b = 0; b < w.BrookCount; b++)
             {
@@ -191,7 +194,7 @@ namespace Stabby.World
             {
                 s.Kind = Sea;
                 s.Liquid = 0;
-                s.Surface = SeaLevel;
+                s.Surface = SeaLevel + WaterSwell.PlumeLift * PlumeAt(x, z);
                 factor = 1;
                 spacing = SeaStep;
             }
@@ -222,7 +225,7 @@ namespace Stabby.World
             float c = Lerp(riverCurrent[r][k], riverCurrent[r][k + 1], f);
             s.Kind = River;
             s.Liquid = l.Liquid;
-            s.Surface = Lerp(l.S[k], l.S[k + 1], f) + RiverLift;
+            s.Surface = Lerp(RiverTop(l.S[k]), RiverTop(l.S[k + 1]), f);
             s.Depth = s.Surface - Bed(x, z);
             s.FlowX = dx * c;
             s.FlowZ = dz * c;
@@ -309,6 +312,40 @@ namespace Stabby.World
         public struct Mouth
         {
             public float X, Z, DirX, DirZ, HalfW, Speed;
+            public int River, Knot;
+
+            public float Rib => Math.Max(HalfW, PlumeRibbonMinHalfM);
+            public float Reach => Math.Max(PlumeMinM, PlumeWidths * 2 * Rib);
+            public float Inland(float cm) => CoverInland(Rib, cm);
+            public float Radius(float cm) => Math.Max(Reach, Inland(cm)) + Rib * (PlumeEntry + PlumeFlare) + cm;
+
+            public float Weight(float x, float z, float cm, out float t)
+            {
+                float rib = Rib, ox = x - X, oz = z - Z, a = ox * DirX + oz * DirZ, c = Math.Abs(oz * DirX - ox * DirZ), reach = Reach;
+                t = Math.Max(a, 0) / reach;
+                if (a < -Inland(cm) || a > reach) return 0;
+                return (1 - Grid.Smoothstep(0.6f, 1f, c / (rib * (PlumeEntry + PlumeFlare * t) + cm))) * (1 - Grid.Smoothstep(0.4f, 1f, t));
+            }
+        }
+
+        public static float CoverInland(float rib, float cm) => PlumeInlandWidths * 2 * rib + 2 * cm;
+        public static float CoverPad(float cm) => 2 * cm;
+        public static float RiverTop(float stage) => Math.Max(stage + RiverLift, SeaLevel + WaterSwell.PlumeLift);
+
+        float PlumeAt(float x, float z)
+        {
+            float cm = w.Config.CellMeters;
+            int i = (int)Math.Floor(x / cm), k = (int)Math.Floor(z / cm);
+            float a = 0, b = 0, c = 0, d = 0;
+            foreach (var m in mouths)
+            {
+                if (Len(x - m.X, z - m.Z) > m.Radius(cm) + 2 * cm) continue;
+                a = Math.Max(a, m.Weight(i * cm, k * cm, cm, out _));
+                b = Math.Max(b, m.Weight((i + 1) * cm, k * cm, cm, out _));
+                c = Math.Max(c, m.Weight(i * cm, (k + 1) * cm, cm, out _));
+                d = Math.Max(d, m.Weight((i + 1) * cm, (k + 1) * cm, cm, out _));
+            }
+            return Bilinear(a, b, c, d, x / cm - i, z / cm - k);
         }
 
         public static List<Mouth> Mouths(GeneratedWorld w)
@@ -316,8 +353,9 @@ namespace Stabby.World
             var list = new List<Mouth>();
             if (w.Water == null || w.Sea == null) return list;
             float cm = w.Config.CellMeters;
-            foreach (var r in w.Water.Rivers)
+            for (int river = 0; river < w.Water.Rivers.Count; river++)
             {
+                var r = w.Water.Rivers[river];
                 if (r.End != RiverEnd.Sea || r.Cells.Count < 2) continue;
                 int k = 0;
                 while (k < r.Cells.Count - 1 && !w.Sea[r.Cells[k]]) k++;
@@ -326,7 +364,7 @@ namespace Stabby.World
                 float dx = (r.X[k] - r.X[j]) * cm, dz = (r.Y[k] - r.Y[j]) * cm, len = Len(dx, dz);
                 if (len < 1e-3f) continue;
                 float slope = Math.Max(0, r.Surface[j] - r.Surface[k]) / len;
-                list.Add(new Mouth { X = r.X[k] * cm, Z = r.Y[k] * cm, DirX = dx / len, DirZ = dz / len, HalfW = 0.5f * r.Width[u], Speed = Current(r.Depth[u], slope) });
+                list.Add(new Mouth { X = r.X[k] * cm, Z = r.Y[k] * cm, DirX = dx / len, DirZ = dz / len, HalfW = 0.5f * r.Width[u], Speed = Current(r.Depth[u], slope), River = river, Knot = k });
             }
             return list;
         }
@@ -339,34 +377,45 @@ namespace Stabby.World
             for (int q = 0; q < n * n; q++) { px[4 * q] = 128; px[4 * q + 1] = 128; }
             foreach (var m in mouths)
             {
-                float rib = Math.Max(m.HalfW, PlumeRibbonMinHalfM), reach = Math.Max(PlumeMinM, PlumeWidths * 2 * rib), inland = PlumeInlandWidths * 2 * rib + cm;
-                float sx = -m.DirZ, sz = m.DirX, wide = rib * (PlumeEntry + PlumeFlare) + cm;
-                float r = Math.Max(reach, inland) + wide;
+                float r = m.Radius(cm);
                 int x0 = Math.Max(0, (int)((m.X - r) / cm)), x1 = Math.Min(n - 1, (int)((m.X + r) / cm) + 1);
                 int z0 = Math.Max(0, (int)((m.Z - r) / cm)), z1 = Math.Min(n - 1, (int)((m.Z + r) / cm) + 1);
                 for (int z = z0; z <= z1; z++)
                     for (int x = x0; x <= x1; x++)
                     {
-                        float ox = x * cm - m.X, oz = z * cm - m.Z, a = ox * m.DirX + oz * m.DirZ, c = Math.Abs(ox * sx + oz * sz);
-                        if (a < -inland || a > reach) continue;
-                        float t = Math.Max(a, 0) / reach, hw = rib * (PlumeEntry + PlumeFlare * t) + cm;
-                        if (c >= hw) continue;
                         int q = z * n + x;
-                        if (!w.Sea[q] && a <= 0)
-                        {
-                            float cover = 1 - Grid.Smoothstep(rib, rib + cm, c);
-                            px[4 * q + 3] = Math.Max(px[4 * q + 3], ToByte(cover));
-                        }
-                        float wgt = (1 - Grid.Smoothstep(0.6f, 1f, c / hw)) * (1 - Grid.Smoothstep(0.4f * reach, reach, a));
-                        byte b = ToByte(wgt);
+                        byte b = ToByte(m.Weight(x * cm, z * cm, cm, out float t));
                         if (b <= px[4 * q + 2]) continue;
                         float sp = m.Speed * Lerp(1, PlumeTail, t) / PlumeSpeedMax;
                         px[4 * q] = ToByte(0.5f + 0.5f * Math.Max(-1, Math.Min(1, m.DirX * sp)));
                         px[4 * q + 1] = ToByte(0.5f + 0.5f * Math.Max(-1, Math.Min(1, m.DirZ * sp)));
                         px[4 * q + 2] = b;
                     }
+                Cover(w, m, px);
             }
             return px;
+        }
+
+        static void Cover(GeneratedWorld w, in Mouth m, byte[] px)
+        {
+            var r = w.Water.Rivers[m.River];
+            int n = w.Config.Size;
+            float cm = w.Config.CellMeters, rib = m.Rib, pad = rib + 1.5f * cm, left = m.Inland(cm);
+            for (int k = m.Knot; k > 0 && left > 0; k--)
+            {
+                float ax = r.X[k - 1] * cm, az = r.Y[k - 1] * cm, bx = r.X[k] * cm, bz = r.Y[k] * cm;
+                int x0 = Math.Max(0, (int)((Math.Min(ax, bx) - pad) / cm)), x1 = Math.Min(n - 1, (int)((Math.Max(ax, bx) + pad) / cm) + 1);
+                int z0 = Math.Max(0, (int)((Math.Min(az, bz) - pad) / cm)), z1 = Math.Min(n - 1, (int)((Math.Max(az, bz) + pad) / cm) + 1);
+                for (int z = z0; z <= z1; z++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        int q = z * n + x;
+                        if (w.Sea[q]) continue;
+                        Project(ax, az, bx, bz, x * cm, z * cm, out float d, out _, out _);
+                        px[4 * q + 3] = Math.Max(px[4 * q + 3], ToByte(1 - Grid.Smoothstep(rib + 0.5f * cm, pad, d)));
+                    }
+                left -= Len(bx - ax, bz - az);
+            }
         }
 
         public static int PlumeTile(byte[] px, int i) => px[4 * i] == 128 && px[4 * i + 1] == 128 && px[4 * i + 2] == 0 && px[4 * i + 3] == 0 ? 0 : 1;

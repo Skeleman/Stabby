@@ -76,7 +76,7 @@ Shader "Stabby/Water"
             static const float RipFreq = 0.9, RipLac = 2.45, RipPxLo = 2.5, RipPxHi = 14, RipSlope = 0.11, RipDecay = 0.85, RipPeriod = 10, RipShift = 2.5, RipFlow = 0.7, RipPhase = 0.6, RipCross = 0.7, RipDrift = 0.25, RipCalm = 0.35, RipLake = 0.7, RipBlur = 0.5, RiverBroad = 0.5, RiverAmp2 = 1.14, RiverBroadTime = 0.25;
             static const float RushSlow = 0.15, RushFast = 1.5, RushNarrowW = 6, RushNarrow = 0.8, RushSteep = 25;
             static const float FetchLong = 2, SwellFetch = 1.5, RunDepth = 1.5, RunGain = 2, RunFlat = 0.4, RunSlope = 0.2, LapGapLo = 0.15, LapGapHi = 0.7;
-            static const float FootCover = 0.9, PlumeSpeedMax = 3, PlumeRun = 0.6, PlumeEdgeM = 0.4;
+            static const float FootCover = 0.9, PlumeSpeedMax = 3, PlumeRun = 0.6, PlumeEdgeM = 0.4, CoverJoin = 0.5, CoverRun = 0.2;
             static const float EdgeNoise = 0.45, EdgeNoiseMax = 2.1, EdgeJitter = 0.1, WetTone = 0.55, WetAlpha = 0.6, EdgeSlopeMin = 0.05, EdgeBandM = 0.25, EdgePx = 5, EdgeNoisePx = 5, EdgeReachJitter = 0.6, EdgeRise = 0.2, EdgeWander = 0.8, EdgeFade = 1.5, WetIn = 0.3, WetSpan = 3;
             static const int SsrSteps = 8;
             static const float SsrStart = 0.3, SsrGrow = 1.8, SsrFres = 0.05, ChromaSplit = 0.25, CausticDepth = 2.5, RefrShift = 0.25, RefrDepth = 2;
@@ -619,7 +619,7 @@ Shader "Stabby/Water"
                 return float3(g * rsqrt(1 + dot(g, g) / (WakeTilt * WakeTilt)), c * (1 - 0.9 * visc));
             }
 
-            half4 Sheet(Varyings i, float3 v, float dist, float2 uv)
+            half4 Sheet(Varyings i, float3 v, float dist, float2 uv, float4 plume, float share)
             {
                 float4 L0 = Mixed(i, 0), L1 = Mixed(i, 1), L2 = Mixed(i, 2), L3 = Mixed(i, 3), L4 = Mixed(i, 4), L5 = Mixed(i, 5), L6 = Mixed(i, 6), L7 = Mixed(i, 7);
                 float opacity = L5.x, visc = L5.y, pace = 1 - 0.7 * visc;
@@ -632,7 +632,6 @@ Shader "Stabby/Water"
                 float lipY = saturate(i.curt.y) * i.curt.z, drop = lipY < 0.5 * i.curt.z ? lipY : 0, along = i.along + drop;
                 float bedH = SAMPLE_TEXTURE2D(_StabbyBed, sampler_StabbyBed, fuv).r, field = max(0, i.positionWS.y + drop - bedH);
                 float far = max(IsOpen(i.color.a) ? saturate(dist * L3.z - 1) : 0, saturate(i.curt.z));
-                float4 plume = IsSea(i.color.a) && !(i.chan.y > 0.5 && dot(i.color.rg * 2 - 1, i.color.rg * 2 - 1) > 0.01) ? PlumeAt(i.positionWS.xz) : 0;
                 float depth = lerp(max(0, i.positionWS.y - bed.y), field, far);
 
                 float4 wv = L2;
@@ -989,7 +988,7 @@ Shader "Stabby/Water"
                 float wet = look ? WetAlpha * (1 - plume.z) * (1 - opacity) * smoothstep(0, WetIn * edgeBand, reach) * (1 - smoothstep(edgeBand, WetSpan * edgeBand, reach)) * smoothstep(0, EdgeFade, inset) : 0;
                 float wa = max(alpha, wet);
                 c = (c * alpha + under * (WetTone * (wa - alpha))) / max(wa, 1e-4);
-                alpha = wa * (1 - plume.w);
+                alpha = wa * share;
                 float clear = dot(trans, 1.0 / 3) * (1 - fres) * (1 - foam * 0.7) * (1 - opacity) * (1 - film);
                 return half4(lerp(StabbyMixFog(c, i.positionWS, i.fog), c, clear), alpha);
             }
@@ -1002,7 +1001,12 @@ Shader "Stabby/Water"
                 float2 uv = i.screen.xy / i.screen.w;
                 float b = smoothstep(0, 1, i.curt.x);
                 UNITY_BRANCH if (b > 0.999) return Curtain(i, v, dist, uv);
-                half4 s = Sheet(i, v, dist, uv);
+                bool river = i.chan.y > 0.5 && dot(i.color.rg * 2 - 1, i.color.rg * 2 - 1) > 0.01, sea = IsSea(i.color.a) && !river;
+                float ends = i.curt.x < 0.001 ? saturate(-i.curt.w) : 0;
+                float4 plume = sea || ends > 0 ? PlumeAt(i.positionWS.xz) : 0;
+                float share = sea ? 1 - smoothstep(CoverJoin, CoverJoin + CoverRun, plume.w) : lerp(1, smoothstep(CoverJoin - CoverRun, CoverJoin, plume.w), ends);
+                UNITY_BRANCH if (share < 1.0 / 255) return 0;
+                half4 s = Sheet(i, v, dist, uv, sea ? plume : 0, share);
                 UNITY_BRANCH if (b > 0.001) s = lerp(s, Curtain(i, v, dist, uv), b);
                 return s;
             }
