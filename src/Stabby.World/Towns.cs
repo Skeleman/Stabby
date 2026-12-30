@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace Stabby.World
 {
@@ -324,6 +325,12 @@ namespace Stabby.World
         public AreaStatic AreaIndex() => areaIndex ??= AreaStatic.Build(TownPlans());
 
         public TownPlan[] TownPlans()
+        {
+            if (roads == null && !drafting.Value && !Monitor.IsEntered(roadLock) && !Monitor.IsEntered(townLock)) Roads();
+            return LaidTowns();
+        }
+
+        TownPlan[] LaidTowns()
         {
             var found = townPlans;
             if (found != null) return found;
