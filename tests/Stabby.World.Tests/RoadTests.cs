@@ -322,6 +322,7 @@ public class RoadTests
                 foreach (var e in treads) from = e.Lay(x, z, from);
                 if (i > 0 && gap < a.Depth + Walk.Radius) from = Math.Max(from, a.Top);
                 Assert.True(g.Top - from <= Walk.ObjectStep + 0.05f, $"step at {g.X:F0},{g.Z:F0} stands {g.Top - from:F2} m over the ground before it");
+                if (i > 0 && gap < ObjectField.StepTreadMax) Assert.True(g.Top - a.Top <= Walk.ObjectStep, $"steps at {g.X:F0},{g.Z:F0} rise {g.Top - a.Top:F2} m within {gap:F2} m");
             }
         }
     }

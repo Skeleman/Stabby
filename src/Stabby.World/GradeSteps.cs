@@ -351,11 +351,12 @@ namespace Stabby.World
                     foreach (int q in BenchesNear(x, z, 0f)) h = benches[q].Lay(x, z, h);
                 return run[0].step.Top - (t < headEnd ? headTop : h) > Walk.ObjectStep;
             }
-            void Flush()
+            bool Flush()
             {
                 while (run.Count >= StepRunMin && BankTooSteep()) run.RemoveAt(run.Count - 1);
                 while (run.Count >= StepRunMin && FootTooHigh()) run.RemoveAt(0);
-                if (run.Count >= StepRunMin)
+                bool laid = run.Count >= StepRunMin;
+                if (laid)
                 {
                     float foot = Landing();
                     headTop = run[run.Count - 1].step.Top;
@@ -378,6 +379,7 @@ namespace Stabby.World
                     }
                 }
                 run.Clear();
+                return laid;
             }
             for (float t = ts + StepWalkM; t < len - tail; t += StepWalkM)
             {
@@ -392,7 +394,17 @@ namespace Stabby.World
                 float t0 = Math.Max(0f, t - StepTreadMax), t1 = Math.Min(len, t + StepTreadMax), grade = (At(g, t1) - At(g, t0)) / Math.Max(StepWalkM, t1 - t0);
                 bool stair = grade >= StepStairGrade;
                 if (!stair && ground - level < 0.5f * rise && !(t - ts >= StepTreadMax && ground - level >= 0.5f * StepRiseMin)) continue;
-                if (ground - level > StepRiseMax + 0.5f * rise) { Flush(); level = ground; ts = t; continue; }
+                if (ground - level > StepRiseMax + 0.5f * rise)
+                {
+                    level = ground;
+                    if (Flush())
+                    {
+                        t = Math.Min(t, headEnd);
+                        level = Math.Min(At(g, t), headTop + Walk.ObjectStep - StepRiseMax - StepSinkMax);
+                    }
+                    ts = t;
+                    continue;
+                }
                 if (grade < StepGradeMin) { Flush(); level = ground; ts = t; continue; }
                 if (stair)
                 {
