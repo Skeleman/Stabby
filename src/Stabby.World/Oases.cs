@@ -15,7 +15,9 @@ namespace Stabby.World
 
         public float[] OasisPools()
         {
-            lock (oasisLock) return oasisPools ?? (oasisPools = PlaceOases());
+            var known = oasisPools;
+            if (known != null) return known;
+            lock (oasisLock) return oasisPools ??= PlaceOases();
         }
 
         public static float OasisReach(float r, float level, float top) => r + OasisBank * (top - OasisRound - level) + OasisRound;

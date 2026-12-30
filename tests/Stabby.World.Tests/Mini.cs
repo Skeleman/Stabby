@@ -109,7 +109,7 @@ sealed class Mini
         var n = Natural(seed);
         var (w, detail, clock) = (n.W, n.Detail, Stopwatch.StartNew());
         var edits = Features.Place(w, detail, n.Stage, out var graphs, out var sites, out var roads, out var pass);
-        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = new ObjectField(w, detail, edits, w.Objects, sites), Seed = seed, Size = Cells, pass = pass });
+        return Note("place", seed, clock, new TestWorlds.Placed { W = w, Detail = detail, Edits = edits, Graphs = graphs, Sites = sites, Roads = roads, Field = pass?.Fresh(edits, sites) ?? new ObjectField(w, detail, edits, w.Objects, sites), Seed = seed, Size = Cells, pass = pass });
     }
 
     static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null, bool dug = false)

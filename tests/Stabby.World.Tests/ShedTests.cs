@@ -11,7 +11,7 @@ public class ShedTests
     [Fact]
     public void ShedWorldKeepsItsObjectsAndGroundAndRefusesPacking()
     {
-        var p = Mini.Main.At(1);
+        var p = Mini.Fords.At(1);
         var w = Released(p, out var detail);
         MergedChecks.Step("ShedWorldPlacesTheSameObjects", () => ShedWorldPlacesTheSameObjects(p, w, detail));
         MergedChecks.Step("ReleasedWorldReadsTheSameGround", () => ReleasedWorldReadsTheSameGround(p, w, detail));
@@ -95,6 +95,7 @@ public class ShedTests
         foreach (var d in lib.ScaleDensity(0.1f).Objects) if (d.Kind != ObjectLibrary.Structure) d.Placement.RainMinMm = rain;
         var full = new ObjectField(p.W, p.Detail, p.Edits, lib, p.Sites);
         var shed = new ObjectField(w, detail, p.Edits, lib, p.Sites);
+        shed.WallsOnBeds();
         int across = full.ChunksAcross;
         var ids = Enumerable.Range(0, across * across).Where(i => i % 2 == 0).ToArray();
         Dictionary<int, ObjectInstance[]> before = [], after = [];
