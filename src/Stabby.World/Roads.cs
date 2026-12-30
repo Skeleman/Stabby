@@ -55,7 +55,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const int RoadLinks = 2, RoadMarginCells = 12;
-        public const float RoadSpanM = 67.5f, PullClimb = 1.05f, CostFloor = 0.9999f, SideFit = 0.7f, BedFit = 0.25f, NoBedCost = 1000f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
+        public const float RoadSpanM = 67.5f, PullClimb = 1.05f, CostFloor = 0.9999f, SideFit = 0.7f, BedFit = 0.25f, TrailFit = 0.5f, NoBedCost = 1000f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
         public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, LaneStairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4, GateCellsOut = 2;
         const float GateEdgeM = 0.5f, MouthStepM = 0.25f, LaneSliverM = 1e-3f;
@@ -1904,11 +1904,12 @@ namespace Stabby.World
             return 1 + s * s;
         }
 
-        static float BedCost(float need)
+        float BedCost(float need)
         {
             if (need >= 1f) return NoBedCost;
-            float t = need / BedFit, t2 = t * t;
-            return 1 + t2 * t2;
+            bool trail = grade == TrailGrade;
+            float t = need / (trail ? TrailFit : BedFit), t4 = t * t * (t * t);
+            return 1 + (trail ? t4 * t4 : t4);
         }
 
         float BedShade(int cx, int cz, int dx, int dz)
@@ -1945,17 +1946,26 @@ namespace Stabby.World
 
         float BedNeed(float x0, float z0, float x1, float z1)
         {
-            var road = new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = grade == TrailGrade ? TrailHalfM : RoadHalfM, Kind = RoadSegment.Dirt };
+            bool trail = grade == TrailGrade;
+            var road = new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = trail ? TrailHalfM : RoadHalfM, Kind = RoadSegment.Dirt };
             float len = Length(road), cap = BenchCap(road), wide = BenchWide(road), side = wide + FeatureEdit.PadSteepM, most = 0f;
             if (len <= 0f) return 0f;
             float dx = (x1 - x0) / len, dz = (z1 - z0) / len, ha = GroundAt(x0, z0);
             int pieces = Math.Max(1, (int)Math.Round(len / BenchNodeM));
             float span = len / pieces;
             int probes = Math.Max(1, (int)Math.Ceiling(span / BenchProbeM));
+            Span<float> ground = stackalloc float[3 * (probes + 1)];
             for (int k = 0; k < pieces && most < cap; k++)
             {
-                float ax = x0 + dx * span * k, az = z0 + dz * span * k, bx = ax + dx * span, bz = az + dz * span, hb = GroundAt(bx, bz);
-                float rise = Math.Max(-grade * span, Math.Min(grade * span, hb - ha)), low = 0.5f * (ha + hb - rise);
+                float ax = x0 + dx * span * k, az = z0 + dz * span * k, bx = ax + dx * span, bz = az + dz * span, hb = GroundAt(bx, bz), least = float.MaxValue;
+                for (int i = 0; i < ground.Length; i++)
+                {
+                    float t = (float)(i / 3) / probes, off = side * (i % 3 - 1);
+                    ground[i] = GroundAt(ax + dx * span * t - dz * off, az + dz * span * t + dx * off);
+                    if (i % 3 != 1) least = Math.Min(least, ground[i]);
+                }
+                float ya = trail ? Math.Min(ha, BedMost(least + BenchFillM, ha, cap)) : ha, yb = trail ? Math.Min(hb, BedMost(least + BenchFillM, hb, cap)) : hb;
+                float rise = Math.Max(-grade * span, Math.Min(grade * span, yb - ya)), low = 0.5f * (ya + yb - rise);
                 var plot = new FeatureEdit { Shape = FeatureEdit.Pad, Ax = ax, Az = az, Bx = bx, Bz = bz, Ay = low, By = low + rise, W = wide, T = BenchStartT, H = cap, P = 1 };
                 if (Features.PadBlock(w, plot, null, out _, false) == Features.PadWater) return 1f;
                 foreach (int e in EditBins.Ids(plot.MinX, plot.MinZ, plot.MaxX, plot.MaxZ))
@@ -1963,12 +1973,7 @@ namespace Stabby.World
                     ref var f = ref EditBins.Edits[e];
                     if (Bulk(f) && f.Shape != FeatureEdit.Vault && !f.Link && f.MinX < plot.MaxX && f.MaxX > plot.MinX && f.MinZ < plot.MaxZ && f.MaxZ > plot.MinZ && f.MinY < plot.MaxY && f.MaxY > plot.MinY) return 1f;
                 }
-                for (int i = 0; i <= probes && most < cap; i++)
-                    for (int j = -1; j <= 1; j++)
-                    {
-                        float t = (float)i / probes, x = ax + dx * span * t - dz * side * j, z = az + dz * span * t + dx * side * j;
-                        most = Math.Max(most, Math.Abs(GroundAt(x, z) - low - rise * t));
-                    }
+                for (int i = 0; i < ground.Length; i++) most = Math.Max(most, Math.Abs(ground[i] - low - rise * ((float)(i / 3) / probes)));
                 ha = hb;
             }
             return Math.Min(1f, most / cap);

@@ -805,7 +805,7 @@ namespace Stabby.World
             return true;
         }
 
-        const float StairBuryLipM = 0.02f;
+        const float StairBuryLipM = 0.02f, RubbleFootM = 0.02f;
 
         bool Occupied(in FeatureEdit own, float x, float z)
         {
@@ -845,10 +845,10 @@ namespace Stabby.World
                     for (int k = 0; k < count; k++)
                     {
                         float share = k == 0 ? 1f : rng.Range(0.4f, 0.8f), at = t + (k == 0 ? 0f : rng.Range(-0.35f, 0.35f)), size = Math.Max(pl.SizeMinM, share * Math.Min(pl.SizeMaxM, pl.SizeMinM + 0.3f * cut * (0.4f + grow)));
-                        float r = footprint[rubble] * size, off = Math.Max(keep + r, s.Reach + rng.Range(-0.3f, 0.35f));
-                        if (off > s.Reach + 0.4f || at < s.Lo || at > s.Hi) continue;
+                        float r = footprint[rubble] * size, off = Math.Max(keep + r, s.Reach + rng.Range(-0.3f, -RubbleFootM));
+                        if (off > s.Reach || at < s.Lo || at > s.Hi) continue;
                         float x = s.X(off, at), z = s.Z(off, at);
-                        if (!Ashore(Cell(x), Cell(z), EdgeGround(x, z), false) || !OffEdits(x, EdgeGround(x, z), z, r) || OnStep(x, z, r)) continue;
+                        if (!Ashore(Cell(x), Cell(z), EdgeGround(x, z), false) || !OffEdits(x, EdgeGround(x, z), z, r) || OnStep(x, z, r) || EdgeFall(x, z, r) > size) continue;
                         scree.Add(new ObjectInstance { Def = rubble, Variant = (variant + k) % lib.Objects[rubble].Variants, X = x, Y = EdgeGround(x, z) - pl.Sink * size, Z = z, Size = size, Qy = (float)Math.Sin(0.5f * spin + k), Qw = (float)Math.Cos(0.5f * spin + k) });
                     }
                 }
@@ -910,6 +910,15 @@ namespace Stabby.World
                 o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
+        }
+
+        public bool OnCutFace(in ObjectInstance o) => o.Def == CutScreeDef() && EdgeFall(o.X, o.Z, footprint[o.Def] * o.Size) > o.Size;
+
+        float EdgeFall(float x, float z, float r)
+        {
+            float ground = EdgeGround(x, z), low = ground;
+            for (int k = 0; k < 8; k++) low = Math.Min(low, EdgeGround(x + FootX[k] * r, z + FootX[(k + 2) & 7] * r));
+            return ground - low;
         }
 
         public bool IsEdgeScree(in ObjectInstance o)

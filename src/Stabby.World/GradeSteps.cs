@@ -225,16 +225,40 @@ namespace Stabby.World
             return room;
         }
 
+        float StepEnd(RoadSegment[] segs, int k, float x, float z, float reach)
+        {
+            int on = -1;
+            foreach (int q in RoadsNear(x, z, SameSpotM))
+            {
+                if (q == k || q == on || SegDist(segs[q], x, z) > SameSpotM) continue;
+                if (on >= 0 || !Steppable(segs[q]) || !EndsAt(segs[q], x, z)) return StepEndM;
+                on = q;
+            }
+            if (on < 0) return StepEndM;
+            var (ax, az) = Toward(segs[k], x, z);
+            var (bx, bz) = Toward(segs[on], x, z);
+            float cos = -ax * bx - az * bz;
+            return cos <= 0f ? StepEndM : Math.Min(StepEndM, reach * (float)Math.Sqrt(Math.Max(0f, (1f - cos) / (1f + cos))) + StepGapM);
+        }
+
+        static bool EndsAt(in RoadSegment s, float x, float z) => Math.Min((s.X0 - x) * (s.X0 - x) + (s.Z0 - z) * (s.Z0 - z), (s.X1 - x) * (s.X1 - x) + (s.Z1 - z) * (s.Z1 - z)) < SameSpotM * SameSpotM;
+
+        static (float x, float z) Toward(in RoadSegment s, float x, float z)
+        {
+            float dx = s.X1 - s.X0, dz = s.Z1 - s.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            return (x - s.X0) * dx + (z - s.Z0) * dz < 0.5f * len * len ? (dx / len, dz / len) : (-dx / len, -dz / len);
+        }
+
         void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, List<FeatureEdit> treads, Action<ObjectInstance> put, bool benched = true)
         {
             var s = segs[k];
             float ax = s.X0, az = s.Z0, bx = s.X1, bz = s.Z1;
             if (GroundAt(detail, cm, bx, bz) < GroundAt(detail, cm, ax, az)) { ax = s.X1; az = s.Z1; bx = s.X0; bz = s.Z0; }
             float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (len < 2 * StepEndM + StepSampleM) return;
+            float half = s.HalfWidth, reach = half + StepStoneM, head = StepEnd(segs, k, ax, az, reach), tail = StepEnd(segs, k, bx, bz, reach);
+            if (len < head + tail + StepSampleM) return;
             float ux = dx / len, uz = dz / len, px = -uz, pz = ux;
             var pieces = IsTrail(s) ? TrailPiecesOf(segs, k) : null;
-            float half = s.HalfWidth, reach = half + StepStoneM;
             int n = (int)Math.Ceiling(len / StepSampleM), m = Math.Max(2, (int)Math.Ceiling(reach / StepAcrossM));
             var g = new float[n + 1];
             var low = new float[n + 1];
@@ -258,7 +282,7 @@ namespace Stabby.World
                 return a[i] + (a[i + 1] - a[i]) * (f - i);
             }
             var rng = new Rng(Rng.Mix(stepStream ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL)));
-            float ts = StepEndM, level = At(g, ts), last = float.NaN, headTop = 0f, headEnd = 0f;
+            float ts = head, level = At(g, ts), last = float.NaN, headTop = 0f, headEnd = 0f;
             float rise = rng.Range(StepRiseMin, StepRiseMax);
             int deep = rng.Range(0, Structures.StepDepths);
             var run = new List<(GradeStep step, float t, int deep, Rng at)>();
@@ -355,7 +379,7 @@ namespace Stabby.World
                 }
                 run.Clear();
             }
-            for (float t = ts + StepWalkM; t < len - StepEndM; t += StepWalkM)
+            for (float t = ts + StepWalkM; t < len - tail; t += StepWalkM)
             {
                 float ground = At(g, t);
                 if (RunOutAt(t)) { Flush(); level = ground; ts = t; continue; }
@@ -372,7 +396,7 @@ namespace Stabby.World
                 if (grade < StepGradeMin) { Flush(); level = ground; ts = t; continue; }
                 if (stair)
                 {
-                    deep = StepStairDeep;
+                    deep = grade * (Structures.StepDepth[StepStairDeep] + StepGapM) > StepRiseMax ? 0 : StepStairDeep;
                     rise = Math.Max(StepRiseMin, Math.Min(StepRiseMax, grade * (Structures.StepDepth[deep] + StepGapM)));
                 }
                 else rise = Math.Max(StepRiseMin, Math.Min(rise, 2f * (ground - level)));
