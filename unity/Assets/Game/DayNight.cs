@@ -20,7 +20,7 @@ namespace Stabby.Game
         const double FallbackTickRate = 60;
         const float ScrubHoursPerSecond = 2f;
 
-        public static double Clock;
+        public static double Clock, DrawnClock;
         public static float? PinnedHour, PinnedPhase;
         public static Quaternion? LightOverride;
         public static float ShownHour = float.NaN;
@@ -76,6 +76,7 @@ namespace Stabby.Game
             Scrub();
             var pin = Shader.GetGlobalVector(TimePinId);
             double at = pin.x > 0 ? pin.y : Clock;
+            DrawnClock = at;
             sky.Cumulus.Drift(at, out float cx, out float cz, out float chx, out float chz);
             Shader.SetGlobalVector(CloudDriftId, new Vector4(cx, cz, chx, chz));
             for (int k = 0; k < sheetDrift.Length; k++)

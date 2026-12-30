@@ -92,8 +92,9 @@ public class PadWorkTests
                 var plot = new FeatureEdit { Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = ObjectField.PadBatterM, Ax = x - 6, Az = z, Bx = x + 6, Bz = z, W = 4, Ay = level, By = level };
                 var pads = new List<FeatureEdit>();
                 if (!p.Field.LevelPlot(plot, 4f, 0, Array.Empty<FeatureEdit>(), pads)) continue;
-                var edits = p.Edits.Concat(pads).ToArray();
+                var edits = pads.Concat(p.Edits).ToArray();
                 var field = p.Field.Fresh(edits, p.Field.Discoveries());
+                Assert.Empty(p.Field.Fresh(p.Edits, p.Field.Discoveries()).EdgeWalls.Select(e => e.Piece).Where(o => Math.Abs(o.X - x) + Math.Abs(o.Z - z) > 40f).Except(field.EdgeWalls.Select(e => e.Piece)));
                 int own = Array.FindIndex(field.EdgePads, e => e.Ax == plot.Ax && e.Az == plot.Az);
                 Assert.True(own >= 0);
                 Assert.NotEqual(0, field.EdgePads[own].PadFills);

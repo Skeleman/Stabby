@@ -300,6 +300,7 @@ public class RoadTests
         var scree = chunks.Take(12).SelectMany(c => field.ChunkNearRoads(c.X, c.Z)).Where(o => field.IsEdgeScree(o)).ToList();
         Assert.NotEmpty(scree);
         Assert.DoesNotContain(scree, o => field.OnStep(o.X, o.Z, field.Footprint(o.Def) * o.Size - 0.02f));
+        Assert.DoesNotContain(scree, o => field.OnCutFace(o));
         var heaps = field.EdgeWalls.Select(p => p.Piece).Where(o => o.Variant == ObjectField.PadSpoilVariant).ToList();
         Assert.NotEmpty(heaps);
         Assert.DoesNotContain(heaps, o => field.OnStep(o.X, o.Z, ObjectField.PadSpoilReach * o.Size - 0.02f));
@@ -321,6 +322,7 @@ public class RoadTests
                 foreach (var e in treads) from = e.Lay(x, z, from);
                 if (i > 0 && gap < a.Depth + Walk.Radius) from = Math.Max(from, a.Top);
                 Assert.True(g.Top - from <= Walk.ObjectStep + 0.05f, $"step at {g.X:F0},{g.Z:F0} stands {g.Top - from:F2} m over the ground before it");
+                if (i > 0 && gap < ObjectField.StepTreadMax) Assert.True(g.Top - a.Top <= Walk.ObjectStep, $"steps at {g.X:F0},{g.Z:F0} rise {g.Top - a.Top:F2} m within {gap:F2} m");
             }
         }
     }

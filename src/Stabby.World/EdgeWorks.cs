@@ -196,6 +196,8 @@ namespace Stabby.World
 
         public float Z(float off, float t) => Cz + Oz * off + Tz * t;
 
+        public ulong Key() => Rng.Mix((ulong)(uint)(int)(X(Reach, 0f) * 64f) << 32 | (uint)(int)(Z(Reach, 0f) * 64f));
+
         public static PadSide Of(in FeatureEdit e, int side)
         {
             float ex = e.Bx - e.Ax, ez = e.Bz - e.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -444,8 +446,8 @@ namespace Stabby.World
                 var scree = new List<ObjectInstance>();
                 var spoil = new List<EdgeWall>();
                 int wall = PadWorkDef(), rubble = CutScreeDef();
-                var wallRng = Rng.Stream(w.Config.Seed, "edge-walls");
-                var screeRng = Rng.Stream(w.Config.Seed, "edge-scree");
+                Rng wallRoot = Rng.Stream(w.Config.Seed, "edge-walls"), screeRoot = Rng.Stream(w.Config.Seed, "edge-scree");
+                ulong wallSeed = wallRoot.NextU64(), screeSeed = screeRoot.NextU64();
                 for (int q = 0; q < edgePads.Length; q++)
                 {
                     var e = edgePads[q];
@@ -454,6 +456,8 @@ namespace Stabby.World
                     for (int side = 0; side < 4; side++)
                     {
                         var s = PadSide.Of(e, side);
+                        ulong place = s.Key();
+                        Rng wallRng = new Rng(Rng.Mix(wallSeed ^ place)), screeRng = new Rng(Rng.Mix(screeSeed ^ place));
                         if (s.Fill && wall >= 0) EdgeFill(e, q, s, wall, at, ref wallRng, walls, flights);
                         else DoorFlights(e, q, s, at, flights);
                         if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
@@ -645,10 +649,11 @@ namespace Stabby.World
 
         public float BedGap(in FeatureEdit e, in PadSide s, float a, float b, float inward)
         {
-            float gap = 0f, most = s.Side < 2 ? 0.5f * s.Len : e.W;
-            for (int i = 0; i < 5; i++)
+            float gap = 0f, most = s.Side < 2 ? 0.5f * s.Len : e.W, step = 0.25f * EdgeStepM;
+            int end = (int)Math.Ceiling(2f * most / step), last = b >= most ? end : Math.Max(0, (int)Math.Floor((b + most) / step + 0.01f));
+            for (int i = Math.Min(end, Math.Max(0, (int)Math.Ceiling((a + most) / step - 0.01f))); i <= last; i++)
             {
-                float t = Math.Max(-most, Math.Min(most, a + 0.25f * i * (b - a))), x = s.X(s.Reach - inward, t), z = s.Z(s.Reach - inward, t);
+                float t = Math.Min(most, i * step - most), x = s.X(s.Reach - inward, t), z = s.Z(s.Reach - inward, t);
                 gap = Math.Max(gap, s.Top(e, x, z) - EdgeGround(x, z));
             }
             return gap;
@@ -805,7 +810,7 @@ namespace Stabby.World
             return true;
         }
 
-        const float StairBuryLipM = 0.02f;
+        const float StairBuryLipM = 0.02f, RubbleFootM = 0.02f;
 
         bool Occupied(in FeatureEdit own, float x, float z)
         {
@@ -845,10 +850,10 @@ namespace Stabby.World
                     for (int k = 0; k < count; k++)
                     {
                         float share = k == 0 ? 1f : rng.Range(0.4f, 0.8f), at = t + (k == 0 ? 0f : rng.Range(-0.35f, 0.35f)), size = Math.Max(pl.SizeMinM, share * Math.Min(pl.SizeMaxM, pl.SizeMinM + 0.3f * cut * (0.4f + grow)));
-                        float r = footprint[rubble] * size, off = Math.Max(keep + r, s.Reach + rng.Range(-0.3f, 0.35f));
-                        if (off > s.Reach + 0.4f || at < s.Lo || at > s.Hi) continue;
+                        float r = footprint[rubble] * size, off = Math.Max(keep + r, s.Reach + rng.Range(-0.3f, -RubbleFootM));
+                        if (off > s.Reach || at < s.Lo || at > s.Hi) continue;
                         float x = s.X(off, at), z = s.Z(off, at);
-                        if (!Ashore(Cell(x), Cell(z), EdgeGround(x, z), false) || !OffEdits(x, EdgeGround(x, z), z, r) || OnStep(x, z, r)) continue;
+                        if (!Ashore(Cell(x), Cell(z), EdgeGround(x, z), false) || !OffEdits(x, EdgeGround(x, z), z, r) || OnStep(x, z, r) || EdgeFall(x, z, r) > size) continue;
                         scree.Add(new ObjectInstance { Def = rubble, Variant = (variant + k) % lib.Objects[rubble].Variants, X = x, Y = EdgeGround(x, z) - pl.Sink * size, Z = z, Size = size, Qy = (float)Math.Sin(0.5f * spin + k), Qw = (float)Math.Cos(0.5f * spin + k) });
                     }
                 }
@@ -910,6 +915,15 @@ namespace Stabby.World
                 o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
                 list.Add(o);
             }
+        }
+
+        public bool OnCutFace(in ObjectInstance o) => o.Def == CutScreeDef() && EdgeFall(o.X, o.Z, footprint[o.Def] * o.Size) > o.Size;
+
+        float EdgeFall(float x, float z, float r)
+        {
+            float ground = EdgeGround(x, z), low = ground;
+            for (int k = 0; k < 8; k++) low = Math.Min(low, EdgeGround(x + FootX[k] * r, z + FootX[(k + 2) & 7] * r));
+            return ground - low;
         }
 
         public bool IsEdgeScree(in ObjectInstance o)
