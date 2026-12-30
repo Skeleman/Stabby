@@ -569,7 +569,7 @@ namespace Stabby.World
             Fallbacks.Enter("roads/trail blockers");
             TrailBlockers(found);
             Fallbacks.Leave("roads/trail blockers");
-            grade = TrailGrade; bend = TrailBend; turn = TrailTurnM;
+            onTrail = true; grade = TrailGrade; bend = TrailBend; turn = TrailTurnM;
             stepBlocks = stepBeds = null;
             Fallbacks.Enter("roads/mine trails", list.Count);
             foreach (var (mx, mz, ux, uz) in MineMouths())
@@ -607,7 +607,7 @@ namespace Stabby.World
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * rcm), o.Z + uz * (r + 2 * rcm), TrailReachM, plans, net, list);
             }
             Fallbacks.Leave("roads/landmark trails", list.Count);
-            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; bend = RoadBend; turn = 0f;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; onTrail = false; grade = RoadGrade; bend = RoadBend; turn = 0f;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -660,6 +660,7 @@ namespace Stabby.World
             return picked;
         }
 
+        bool onTrail;
         float grade = RoadGrade, bend = RoadBend, turn;
         bool Trail(float sx, float sz, float ax, float az, float reach, TownPlan[] plans, RoadSegment[] net, List<RoadSegment> list)
         {
@@ -1919,9 +1920,8 @@ namespace Stabby.World
         float BedCost(float need)
         {
             if (need >= 1f) return NoBedCost;
-            bool trail = grade == TrailGrade;
-            float t = need / (trail ? TrailFit : BedFit), t4 = t * t * (t * t);
-            return 1 + (trail ? t4 * t4 : t4);
+            float t = need / (onTrail ? TrailFit : BedFit), t4 = t * t * (t * t);
+            return 1 + (onTrail ? t4 * t4 : t4);
         }
 
         float BedShade(int cx, int cz, int dx, int dz)
@@ -1958,8 +1958,7 @@ namespace Stabby.World
 
         float BedNeed(float x0, float z0, float x1, float z1)
         {
-            bool trail = grade == TrailGrade;
-            var road = new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = trail ? TrailHalfM : RoadHalfM, Kind = RoadSegment.Dirt };
+            var road = new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = onTrail ? TrailHalfM : RoadHalfM, Kind = RoadSegment.Dirt };
             float len = Length(road), cap = BenchCap(road), wide = BenchWide(road), side = wide + FeatureEdit.PadSteepM, most = 0f;
             if (len <= 0f) return 0f;
             float dx = (x1 - x0) / len, dz = (z1 - z0) / len, ha = GroundAt(x0, z0);
@@ -1976,7 +1975,7 @@ namespace Stabby.World
                     ground[i] = GroundAt(ax + dx * span * t - dz * off, az + dz * span * t + dx * off);
                     if (i % 3 != 1) least = Math.Min(least, ground[i]);
                 }
-                float ya = trail ? Math.Min(ha, BedMost(least + BenchFillM, ha, cap)) : ha, yb = trail ? Math.Min(hb, BedMost(least + BenchFillM, hb, cap)) : hb;
+                float ya = onTrail ? Math.Min(ha, BedMost(least + BenchFillM, ha, cap)) : ha, yb = onTrail ? Math.Min(hb, BedMost(least + BenchFillM, hb, cap)) : hb;
                 float rise = Math.Max(-grade * span, Math.Min(grade * span, yb - ya)), low = 0.5f * (ya + yb - rise);
                 var plot = new FeatureEdit { Shape = FeatureEdit.Pad, Ax = ax, Az = az, Bx = bx, Bz = bz, Ay = low, By = low + rise, W = wide, T = BenchStartT, H = cap, P = 1 };
                 if (Features.PadBlock(w, plot, null, out _, false) == Features.PadWater) return 1f;
