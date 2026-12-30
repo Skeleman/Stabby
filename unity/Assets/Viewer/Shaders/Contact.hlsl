@@ -13,11 +13,16 @@ float FieldShare(float cover)
     return 1 - (cover < 0 ? smoothstep(0.3, 0.9, -cover) : smoothstep(2, 6, cover));
 }
 
-float3 ContactTint(float3 g, float ice)
+float3 EarthTone(float3 g, float rich, float cover)
 {
     float l = dot(g, Luma);
     float coat = saturate(4 * (g.g - max(g.r, g.b)) / max(l, 1e-4));
-    return lerp(max(0, lerp(l.xxx, g, 1.2)), l / dot(TmSoilRgb, Luma) * TmSoilRgb, coat) * lerp(0.36, 0.82, ice);
+    return lerp(max(0, lerp(l.xxx, g, rich)), l / dot(TmSoilRgb, Luma) * TmSoilRgb, max(coat, cover));
+}
+
+float3 ContactTint(float3 g, float ice)
+{
+    return EarthTone(g, 1.2, 0) * lerp(0.36, 0.82, ice);
 }
 
 float3 ContactTint(float3 g)
@@ -37,10 +42,9 @@ float3 ContactRock()
 }
 
 static float2 contactRoad = 0;
-float3 GroundTone(float2 xz, float h, out float ga)
+float3 GroundTone(float2 xz, float h, out float ga, out float4 gk)
 {
     float3 gc;
-    float4 gk;
     float gl;
     TmGroundTone(xz, 1, ContactRock(), gc, ga, gk, gl);
     float3 g = (TmPlainGround(TmBiomeUV(xz, _StabbyFieldUV), h) * (1 - ga) + gc) * TmSeaDim(h);
@@ -51,18 +55,20 @@ float3 GroundTone(float2 xz, float h, out float ga)
 float3 GroundTone(float2 xz, float h)
 {
     float ga;
-    return GroundTone(xz, h, ga);
+    float4 gk;
+    return GroundTone(xz, h, ga, gk);
 }
 
-float3 ContactBase(float2 xz, float h, out float ga)
+float3 ContactBase(float2 xz, float h, out float ga, out float4 gk)
 {
-    return lerp(GroundTone(xz, h, ga), ContactRock(), smoothstep(2, 6, ContactBed(xz) - h));
+    return lerp(GroundTone(xz, h, ga, gk), ContactRock(), smoothstep(2, 6, ContactBed(xz) - h));
 }
 
 float3 ContactColor(float2 xz, float h, float ice)
 {
     float ga;
-    float3 g = ContactBase(xz, h, ga);
+    float4 gk;
+    float3 g = ContactBase(xz, h, ga, gk);
     return ContactTint(lerp(g, _StabbyIce.rgb * float3(0.86, 0.94, 1.0), ice), ice);
 }
 
