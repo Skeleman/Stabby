@@ -1588,7 +1588,7 @@ namespace Stabby.World
             return cells;
         }
 
-        const int LatticeBlock = 64, StepBlock = 32, BedShades = 250;
+        const int LatticeBlock = 64, StepBlock = 32, BedTile = 8, BedShades = 250;
         float[][] latticeBlocks;
         byte[][] stepBlocks, stepBeds;
 
@@ -1877,9 +1877,7 @@ namespace Stabby.World
                         float climb = 0.5f * (ClimbCost(Math.Abs(mid - ha) / (0.5f * len)) + ClimbCost(Math.Abs(hb - mid) / (0.5f * len)));
                         float own = len * climb * (ford ? FordCost : 1f);
                         if (here + own >= CostOf(node, j, stamp)) continue;
-                        ref byte bed = ref StepSeen(ref stepBeds, cx, cz, dir);
-                        if (bed == 0) bed = (byte)(1 + (int)Math.Round(BedShades * BedNeed(ax, az, bx, bz)));
-                        float c = here + own * BedCost((bed - 1f) / BedShades);
+                        float c = here + own * BedCost(BedShade(cx, cz, dx, dz));
                         if (c >= CostOf(node, j, stamp)) continue;
                         Touch(node, j, stamp);
                         node[j].Cost = c; node[j].From = cur; node[j].Tun = 0;
@@ -1912,6 +1910,38 @@ namespace Stabby.World
             return 1 + t2 * t2;
         }
 
+        float BedShade(int cx, int cz, int dx, int dz)
+        {
+            if (dz < 0 || dz == 0 && dx < 0) { cx += dx; cz += dz; dx = -dx; dz = -dz; }
+            byte shade = StepSeen(ref stepBeds, cx, cz, (dz + 2) * 5 + dx + 2);
+            if (shade == 0)
+            {
+                ShadeBeds(cx - cx % BedTile, cz - cz % BedTile);
+                shade = StepSeen(ref stepBeds, cx, cz, (dz + 2) * 5 + dx + 2);
+            }
+            return (shade - 1f) / BedShades;
+        }
+
+        void ShadeBeds(int tx, int tz)
+        {
+            _ = EditBins;
+            Workers.For(0, BedTile * BedTile, k =>
+            {
+                int cx = tx + k % BedTile, cz = tz + k / BedTile;
+                if (cx >= rn || cz >= rn) return;
+                float ax = cx * rcm, az = cz * rcm, ha = GroundAt(ax, az);
+                for (int dz = 0; dz <= 2; dz++)
+                    for (int dx = dz == 0 ? 1 : -2; dx <= 2; dx++)
+                    {
+                        int ad = Math.Abs(dx) + dz, nx = cx + dx, nz = cz + dz;
+                        if (ad == 4 || ad == 2 && (dx == 0 || dz == 0) || nx < 0 || nx >= rn || nz >= rn) continue;
+                        float bx = nx * rcm, bz = nz * rcm;
+                        float need = Math.Abs(GroundAt(bx, bz) - ha) > grade * rcm * (float)Math.Sqrt(dx * dx + dz * dz) * 1.001f ? 1f : BedNeed(ax, az, bx, bz);
+                        StepSeen(ref stepBeds, cx, cz, (dz + 2) * 5 + dx + 2) = (byte)(1 + (int)Math.Round(BedShades * need));
+                    }
+            });
+        }
+
         float BedNeed(float x0, float z0, float x1, float z1)
         {
             var road = new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = grade == TrailGrade ? TrailHalfM : RoadHalfM, Kind = RoadSegment.Dirt };
@@ -1932,7 +1962,7 @@ namespace Stabby.World
                     ref var f = ref EditBins.Edits[e];
                     if (Bulk(f) && f.Shape != FeatureEdit.Vault && !f.Link && f.MinX < plot.MaxX && f.MaxX > plot.MinX && f.MinZ < plot.MaxZ && f.MaxZ > plot.MinZ && f.MinY < plot.MaxY && f.MaxY > plot.MinY) return 1f;
                 }
-                for (int i = 0; i <= probes; i++)
+                for (int i = 0; i <= probes && most < cap; i++)
                     for (int j = -1; j <= 1; j++)
                     {
                         float t = (float)i / probes, x = ax + dx * span * t - dz * side * j, z = az + dz * span * t + dx * side * j;
