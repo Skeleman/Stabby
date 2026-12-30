@@ -599,7 +599,7 @@ namespace Stabby.World
                 int corner = (openLo && a <= lo + 0.01f ? 1 : 0) - (openHi && b >= hi - 0.01f ? 1 : 0);
                 float inset = over * corner;
                 mt += inset;
-                if (BedGap(pad, s, a - over + inset, b + over + inset, EdgeBackM - (EdgeTierLap * size < EdgeIdleM ? EdgeLean(size, 1) : 0f)) > EdgeRule.TinyM)
+                if (BedGap(pad, s, a - over + inset, b + over + inset, EdgeBackM) > EdgeRule.TinyM || EdgeTierLap * size < EdgeIdleM && BedGap(pad, s, a - over + inset, b + over + inset, EdgeBackM - EdgeLean(size, 1)) > EdgeRule.TinyM)
                 {
                     if (span <= EdgeStubM * PadWallWide) return;
                     Split(a, 0.5f * (a + b), ref r, pad);
