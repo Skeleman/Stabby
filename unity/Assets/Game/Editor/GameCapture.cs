@@ -1600,7 +1600,7 @@ namespace Stabby.Game.Editor
             ground = default;
             foreach (var w in Unity.Entities.World.All)
             {
-                var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
+                using var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
                 if (q.CalculateEntityCount() != 1) continue;
                 ground = q.GetSingleton<Ground>();
                 return true;
