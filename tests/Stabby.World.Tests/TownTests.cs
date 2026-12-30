@@ -244,17 +244,17 @@ public class TownTests
     [Fact]
     public void TownsAreDeterministicAcrossFields()
     {
-        int towns = 0;
-        foreach (var box in Hamlets.Value.Concat(HillHamlets.Value))
+        var walled = Mini.Seeded.With("a town inside a ring wall", p => p.Field.TownPlans().Any(t => t.GateM > 0f));
+        var worlds = Hamlets.Value.Concat(HillHamlets.Value).Select(b => (b.W, b.Detail, b.Place.Edits, b.Place.Sites, b.Place.Field)).Append((walled.W, walled.Detail, walled.Edits, walled.Sites, walled.Field)).ToList();
+        Assert.Contains(walled.Field.TownPlans(), t => t.Members.Exists(o => walled.Field.IsRingWall(o.Def)) && t.Works.Count > 0);
+        foreach (var (w, detail, edits, sites, field) in worlds)
         {
-            var again = new ObjectField(box.W, box.Detail, box.Place.Edits, Objects).TownPlans();
-            var plans = box.Place.Field.TownPlans();
-            towns += plans.Length;
-            Assert.Equal(plans.Length, again.Length);
-            for (int k = 0; k < plans.Length; k++)
-                Assert.Equal(plans[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)), again[k].Members.Select(m => (m.Def, m.X, m.Z, m.Size, m.Variant)));
+            var again = new ObjectField(w, detail, edits, w.Objects, sites);
+            Assert.Null(WorldChecks.PlanFault(field, again));
+            again.WallsOnBeds();
+            Assert.Null(WorldChecks.PlanFault(field, again));
         }
-        Assert.True(towns > 0, "no town in any of the boxes");
+        Assert.True(worlds.Sum(x => x.Field.TownPlans().Length) > walled.Field.TownPlans().Length, "no town in any of the boxes");
     }
 
     [Fact]

@@ -58,14 +58,9 @@ namespace Stabby.World
         {
             TownPlan[] kept = field.TownPlans(), planned = again.TownPlans();
             if (kept.Length != planned.Length) return $"{planned.Length} towns are planned from the placed edits, the world holds {kept.Length}";
-            bool Ring(ObjectInstance o) => field.IsRingWall(o.Def);
             for (int k = 0; k < kept.Length; k++)
-            {
-                List<ObjectInstance> members = kept[k].Members, others = planned[k].Members;
-                bool walled = members.Exists(Ring);
-                if (walled != others.Exists(Ring) || !SameObjects(members.FindAll(o => !Ring(o)).ToArray(), others.FindAll(o => !Ring(o)).ToArray()) || (!walled && !SameObjects(kept[k].Works.ToArray(), planned[k].Works.ToArray())))
+                if (!SameObjects(kept[k].Members.ToArray(), planned[k].Members.ToArray()) || !SameObjects(kept[k].Works.ToArray(), planned[k].Works.ToArray()))
                     return $"town at {kept[k].X:F0},{kept[k].Z:F0} is planned differently from the placed edits";
-            }
             return field.Roads().SequenceEqual(again.Roads()) ? null : "roads are planned differently from the placed edits";
         }
 
