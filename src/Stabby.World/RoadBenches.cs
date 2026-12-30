@@ -415,12 +415,10 @@ namespace Stabby.World
             for (int i = 0; i < pieces.Count; i++)
                 foreach (int v in new[] { pieces[i].A, pieces[i].B })
                 {
-                    nodes[v].Most = Math.Min(nodes[v].Most, BedMost(most[i], nodes[v].Raw, BenchCap(segs[pieces[i].Seg])));
+                    nodes[v].Most = Math.Min(nodes[v].Most, Math.Max(most[i], nodes[v].Raw - BenchCap(segs[pieces[i].Seg]) * 0.5f));
                     nodes[v].Least = Math.Max(nodes[v].Least, least[i]);
                 }
         }
-
-        static float BedMost(float filled, float raw, float cap) => Math.Max(filled, raw - cap * 0.5f);
 
         List<BenchDoor> BenchDoors(FeatureEdit[] plots)
         {

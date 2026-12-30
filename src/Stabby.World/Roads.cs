@@ -55,8 +55,8 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const int RoadLinks = 2, RoadMarginCells = 12;
-        public const float RoadSpanM = 67.5f, PullClimb = 1.05f, CostFloor = 0.9999f, SideFit = 0.7f, BedFit = 0.25f, TrailFit = 0.5f, NoBedCost = 1000f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
-        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, LaneStairGrade = 1.1f, TrailBend = 9f, TrailTurnM = 60f, TurnBackMost = 0.99f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
+        public const float RoadSpanM = 67.5f, PullClimb = 1.05f, CostFloor = 0.9999f, SideFit = 0.7f, BedFit = 0.25f, NoBedCost = 1000f, RoadHalfM = 2f, RoadReachM = 9000f, RoadGrade = 0.25f, RoadBend = 6f, FordHalfM = 10f, FordCost = 4f, RoadEditY = 6f, RoadClearM = 0.5f, RoadMarginM = 600f, RoadOutCells = 1.5f, RoadSiteReachM = 1500f, RoadSideReachM = 120f, BridgeCost = 6f;
+        public const float TrailHalfM = 1.2f, TrailGrade = 0.7f, LaneStairGrade = 1.1f, TrailBend = 9f, TrailReachM = 2000f, TrailMineReachM = 9000f, TrailMouthM = 40f, LaneGrade = 0.12f, LaneStepM = 4f;
         const int TrailMineTries = 4, TrailMineTargets = 48, TrailMineCells = 2, TrailTargetTries = 3, TrailTargetGapCells = 4, GateCellsOut = 2;
         const float GateEdgeM = 0.5f, MouthStepM = 0.25f, LaneSliverM = 1e-3f;
         public const string TunnelClass = "road-tunnel";
@@ -569,7 +569,7 @@ namespace Stabby.World
             Fallbacks.Enter("roads/trail blockers");
             TrailBlockers(found);
             Fallbacks.Leave("roads/trail blockers");
-            onTrail = true; grade = TrailGrade; bend = TrailBend; turn = TrailTurnM;
+            onTrail = true; grade = TrailGrade; bend = TrailBend;
             stepBlocks = stepBeds = null;
             Fallbacks.Enter("roads/mine trails", list.Count);
             foreach (var (mx, mz, ux, uz) in MineMouths())
@@ -607,7 +607,7 @@ namespace Stabby.World
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * rcm), o.Z + uz * (r + 2 * rcm), TrailReachM, plans, net, list);
             }
             Fallbacks.Leave("roads/landmark trails", list.Count);
-            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; onTrail = false; grade = RoadGrade; bend = RoadBend; turn = 0f;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; onTrail = false; grade = RoadGrade; bend = RoadBend;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -661,7 +661,7 @@ namespace Stabby.World
         }
 
         bool onTrail;
-        float grade = RoadGrade, bend = RoadBend, turn;
+        float grade = RoadGrade, bend = RoadBend;
         bool Trail(float sx, float sz, float ax, float az, float reach, TownPlan[] plans, RoadSegment[] net, List<RoadSegment> list)
         {
             if (ax < 0 || az < 0 || ax >= worldM || az >= worldM) return false;
@@ -1760,11 +1760,6 @@ namespace Stabby.World
             float Lattice(int hx, int hz) => LatticeAt(hx, hz);
             var heap = pathHeap ??= new PathHeap();
             heap.Count = 0;
-            float Turn(int cur, int cx, int cz, int dx, int dz)
-            {
-                int f = node[cur].From;
-                return f < 0 ? 0f : TurnCost(cx - x0 - f % bw, cz - z0 - f / bw, dx, dz);
-            }
             void Jump(int cur, int cx, int cz, int dx, int dz, float ha)
             {
                 float step = (dx != 0 && dz != 0 ? 1.41421356f : 1f) * rcm;
@@ -1882,9 +1877,9 @@ namespace Stabby.World
                         if (floor >= CostOf(node, j, stamp)) continue;
                         float mid = Lattice(2 * cx + dx, 2 * cz + dz);
                         float climb = 0.5f * (ClimbCost(Math.Abs(mid - ha) / (0.5f * len)) + ClimbCost(Math.Abs(hb - mid) / (0.5f * len)));
-                        float own = len * climb * (ford ? FordCost : 1f), from = here + Turn(cur, cx, cz, dx, dz);
-                        if (from + own >= CostOf(node, j, stamp)) continue;
-                        float c = from + own * BedCost(BedShade(cx, cz, dx, dz));
+                        float own = len * climb * (ford ? FordCost : 1f);
+                        if (here + own >= CostOf(node, j, stamp)) continue;
+                        float c = here + own * BedCost(BedShade(cx, cz, dx, dz));
                         if (c >= CostOf(node, j, stamp)) continue;
                         Touch(node, j, stamp);
                         node[j].Cost = c; node[j].From = cur; node[j].Tun = 0;
@@ -1910,18 +1905,11 @@ namespace Stabby.World
             return 1 + s * s;
         }
 
-        float TurnCost(float ax, float az, float bx, float bz)
-        {
-            if (turn == 0f) return 0f;
-            float back = 0.5f - 0.5f * (ax * bx + az * bz) / (float)Math.Sqrt((ax * ax + az * az) * (bx * bx + bz * bz));
-            return turn * back * back / (1f - Math.Min(back, TurnBackMost));
-        }
-
-        float BedCost(float need)
+        static float BedCost(float need)
         {
             if (need >= 1f) return NoBedCost;
-            float t = need / (onTrail ? TrailFit : BedFit), t4 = t * t * (t * t);
-            return 1 + (onTrail ? t4 * t4 : t4);
+            float t = need / BedFit, t2 = t * t;
+            return 1 + t2 * t2;
         }
 
         float BedShade(int cx, int cz, int dx, int dz)
@@ -1965,18 +1953,10 @@ namespace Stabby.World
             int pieces = Math.Max(1, (int)Math.Round(len / BenchNodeM));
             float span = len / pieces;
             int probes = Math.Max(1, (int)Math.Ceiling(span / BenchProbeM));
-            Span<float> ground = stackalloc float[3 * (probes + 1)];
             for (int k = 0; k < pieces && most < cap; k++)
             {
-                float ax = x0 + dx * span * k, az = z0 + dz * span * k, bx = ax + dx * span, bz = az + dz * span, hb = GroundAt(bx, bz), least = float.MaxValue;
-                for (int i = 0; i < ground.Length; i++)
-                {
-                    float t = (float)(i / 3) / probes, off = side * (i % 3 - 1);
-                    ground[i] = GroundAt(ax + dx * span * t - dz * off, az + dz * span * t + dx * off);
-                    if (i % 3 != 1) least = Math.Min(least, ground[i]);
-                }
-                float ya = onTrail ? Math.Min(ha, BedMost(least + BenchFillM, ha, cap)) : ha, yb = onTrail ? Math.Min(hb, BedMost(least + BenchFillM, hb, cap)) : hb;
-                float rise = Math.Max(-grade * span, Math.Min(grade * span, yb - ya)), low = 0.5f * (ya + yb - rise);
+                float ax = x0 + dx * span * k, az = z0 + dz * span * k, bx = ax + dx * span, bz = az + dz * span, hb = GroundAt(bx, bz);
+                float rise = Math.Max(-grade * span, Math.Min(grade * span, hb - ha)), low = 0.5f * (ha + hb - rise);
                 var plot = new FeatureEdit { Shape = FeatureEdit.Pad, Ax = ax, Az = az, Bx = bx, Bz = bz, Ay = low, By = low + rise, W = wide, T = BenchStartT, H = cap, P = 1 };
                 if (Features.PadBlock(w, plot, null, out _, false) == Features.PadWater) return 1f;
                 foreach (int e in EditBins.Ids(plot.MinX, plot.MinZ, plot.MaxX, plot.MaxZ))
@@ -1984,7 +1964,12 @@ namespace Stabby.World
                     ref var f = ref EditBins.Edits[e];
                     if (Bulk(f) && f.Shape != FeatureEdit.Vault && !f.Link && f.MinX < plot.MaxX && f.MaxX > plot.MinX && f.MinZ < plot.MaxZ && f.MaxZ > plot.MinZ && f.MinY < plot.MaxY && f.MaxY > plot.MinY) return 1f;
                 }
-                for (int i = 0; i < ground.Length; i++) most = Math.Max(most, Math.Abs(ground[i] - low - rise * ((float)(i / 3) / probes)));
+                for (int i = 0; i <= probes && most < cap; i++)
+                    for (int j = -1; j <= 1; j++)
+                    {
+                        float t = (float)i / probes, x = ax + dx * span * t - dz * side * j, z = az + dz * span * t + dx * side * j;
+                        most = Math.Max(most, Math.Abs(GroundAt(x, z) - low - rise * t));
+                    }
                 ha = hb;
             }
             return Math.Min(1f, most / cap);
@@ -2074,21 +2059,18 @@ namespace Stabby.World
         public void Pull(List<float> px, List<float> pz)
         {
             var climb = new float[px.Count];
-            for (int k = 1; k < px.Count; k++) climb[k] = climb[k - 1] + StepCost(px[k - 1], pz[k - 1], px[k], pz[k]) + Corner(k - 1, k, k + 1);
+            for (int k = 1; k < px.Count; k++) climb[k] = climb[k - 1] + StepCost(px[k - 1], pz[k - 1], px[k], pz[k]);
             var ox = new List<float> { px[0] }; var oz = new List<float> { pz[0] };
-            int at = 0, was = -1, span = WorldConfig.StrideFor(rcm, RoadSpanM, 6);
+            int at = 0, span = WorldConfig.StrideFor(rcm, RoadSpanM, 6);
             while (at < px.Count - 1)
             {
-                int next = at + 1, from = was;
+                int next = at + 1;
                 for (int j = Math.Min(px.Count - 1, at + span); j > at + 1; j--)
-                    if (Corner(from, at, j) + StepCost(px[at], pz[at], px[j], pz[j]) + Corner(at, j, j + 1) <= PullClimb * (Corner(from, at, at + 1) + climb[j] - climb[at]) && RoadFault(px[at], pz[at], px[j], pz[j], out _) == null && !Folds(at, j)) { next = j; break; }
+                    if (StepCost(px[at], pz[at], px[j], pz[j]) <= PullClimb * (climb[j] - climb[at]) && RoadFault(px[at], pz[at], px[j], pz[j], out _) == null && !Folds(at, j)) { next = j; break; }
                 ox.Add(px[next]); oz.Add(pz[next]);
-                was = at;
                 at = next;
             }
             px.Clear(); px.AddRange(ox); pz.Clear(); pz.AddRange(oz);
-
-            float Corner(int a, int b, int c) => a < 0 || c >= px.Count ? 0f : TurnCost(px[b] - px[a], pz[b] - pz[a], px[c] - px[b], pz[c] - pz[b]);
 
             bool Folds(int from, int to)
             {
