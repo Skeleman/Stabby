@@ -103,8 +103,7 @@ namespace Stabby.World
                     tried++;
                     var ground = TownStreets.Reach(w, detail, Rivers, key, x, z, t.Buildings, null, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(t.Buildings)));
                     float land = ground.Open ? ground.ReachedM2 : 0f;
-                    if (land < wanted && !(last && land >= most)) continue;
-                    if (last && !SeatsLandmark(t, landmark, key, x, z)) continue;
+                    if (land < wanted && !(last && land >= most && SeatsLandmark(t, landmark, key, x, z))) continue;
                     spot = new TownSpot { Landmark = landmark, Town = ti, Hub = hub, X = x, Z = z, Radius = radius };
                     found = true;
                     if (land >= wanted) break;
