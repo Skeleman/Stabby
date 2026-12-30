@@ -26,7 +26,7 @@ namespace Stabby.World
 
         public float PadFaceRun => Math.Min(T, PadSteepM + PadFaceGapM + Math.Min(PadFaceMaxM, PadFaceGrade * H));
 
-        float PadRun(int side) => Kind == Add && (PadFills & side) != 0 ? PadSteepM : (PadCuts & side) != 0 ? PadFaceRun : T;
+        float PadRun(int side, float drop) => Kind == Add && (PadFills & side) != 0 ? drop : (PadCuts & side) != 0 ? PadFaceRun : T;
 
         bool PadRock => H - PadSlackM - D >= EdgeRule.RockShowM;
 
@@ -196,7 +196,9 @@ namespace Stabby.World
 
         public float Z(float off, float t) => Cz + Oz * off + Tz * t;
 
-        public ulong Key() => Rng.Mix((ulong)(uint)(int)(X(Reach, 0f) * 64f) << 32 | (uint)(int)(Z(Reach, 0f) * 64f));
+        public ulong Key() => Place(X(Reach, 0f), Z(Reach, 0f));
+
+        public static ulong Place(float x, float z) => Rng.Mix((ulong)(uint)(int)(x * 64f) << 32 | (uint)(int)(z * 64f));
 
         public static PadSide Of(in FeatureEdit e, int side)
         {
@@ -377,8 +379,7 @@ namespace Stabby.World
                 if (p >= e.T) continue;
                 float cut = e.CutTo(x, z, h);
                 e.Kind = FeatureEdit.Add;
-                p = e.PadGap(x, z, out top);
-                h = p < e.T ? Math.Max(top - e.H * p / e.T, cut) : cut;
+                h = e.Lay(x, z, cut);
             }
             return h;
         }
@@ -472,7 +473,7 @@ namespace Stabby.World
                 Workers.For(0, solid.Length, q =>
                 {
                     if (solid[q].Shape != FeatureEdit.Scar) return;
-                    var rng = new Rng(Rng.Mix(fallSeed + (ulong)q));
+                    var rng = new Rng(Rng.Mix(fallSeed ^ PadSide.Place(solid[q].Ax, solid[q].Az)));
                     FallFoot(solid[q], block, forms, ref rng, feet[q] = new List<ObjectInstance>());
                 });
                 foreach (var foot in feet) if (foot != null) scree.AddRange(foot);

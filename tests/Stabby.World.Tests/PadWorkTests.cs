@@ -70,9 +70,23 @@ public class PadWorkTests
         clear.Piece.Z += ObjectField.EdgeSetM * side.Oz;
         field.EdgeWalls[tall] = clear;
         Assert.Contains("stands clear of its bed", WorldChecks.EdgeFault(grid, field));
+        clear = kept;
+        clear.Piece.X -= ObjectField.EdgeSetM * side.Ox;
+        clear.Piece.Z -= ObjectField.EdgeSetM * side.Oz;
+        field.EdgeWalls[tall] = clear;
+        Assert.Contains("stands behind the bank", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls[tall] = kept;
         field.EdgeWalls[at] = askew;
         Assert.Contains("leaves the line of its bed", WorldChecks.EdgeFault(grid, field));
+        field.EdgeWalls[at] = held;
+        var set = field.EdgeWalls.ToArray();
+        for (int i = 0; i < set.Length; i++)
+        {
+            var up = set[i];
+            up.Piece.Y += field.EdgePads[up.Pad].H;
+            field.EdgeWalls[i] = up;
+        }
+        Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("without a retaining wall"));
         field.EdgeWalls.Clear();
         Assert.Contains("without a retaining wall", WorldChecks.EdgeFault(grid, field));
     }
