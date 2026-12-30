@@ -615,9 +615,11 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
         a = lerp(a, _StabbyKit[40].rgb, saturate(wet));
         float grit = smoothstep(0.5, 0.85, lp.x + 0.35 * fib.x * ff) * fs;
         a = lerp(a, _StabbyKit[41].rgb * 1.2, 0.5 * grit);
-        float3 cc = ContactColor(wp.xz, wp.y);
-        a = lerp(a, a * saturate(dot(cc, 1) / max(dot(a, 1), 1e-3)), 0.35 + 0.4 * (1 - open));
-        a = lerp(a, cc, 0.12);
+        float4 gk;
+        float3 base = ContactBase(wp.xz, wp.y, tmGA, gk);
+        base = EarthTone(base, 1, gk.x);
+        a *= TmSoilTone(base) / lerp(_StabbyKit[39].rgb, _StabbyKit[41].rgb, 0.35);
+        a = lerp(a, ContactTint(base), 0.12);
         grad = 0.26 * mid.yzw * fm + 0.16 * lp.yzw * fs + 0.1 * fib.yzw * ff;
         shade = 0.35 * smoothstep(0.0, -0.6, mid.x) * fm;
     }
