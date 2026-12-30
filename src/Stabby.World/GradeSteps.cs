@@ -197,6 +197,34 @@ namespace Stabby.World
 
         FeatureEdit[] landforms;
 
+        float Deepest(in FeatureEdit e)
+        {
+            float most = 0f;
+            for (float z = e.MinZ; z <= e.MaxZ; z += FeatureEdit.PadStepM)
+                for (float x = e.MinX; x <= e.MaxX; x += FeatureEdit.PadStepM)
+                    if (e.PadGap(x, z, out _) <= e.T) most = Math.Max(most, Math.Abs(GroundAt(detail, cm, x, z) - e.Ay));
+            return most;
+        }
+
+        float BankRoom(in FeatureEdit e)
+        {
+            float room = e.T, mx = 0.5f * (e.Ax + e.Bx), mz = 0.5f * (e.Az + e.Bz);
+            if (benches.Length == 0) return room;
+            for (float z = e.MinZ; z <= e.MaxZ; z += FeatureEdit.PadStepM)
+                for (float x = e.MinX; x <= e.MaxX; x += FeatureEdit.PadStepM)
+                {
+                    float p = e.PadGap(x, z, out _);
+                    if (p <= 0f || p >= room) continue;
+                    float raw = GroundAt(detail, cm, x, z);
+                    foreach (int q in BenchesNear(x, z, 0f))
+                    {
+                        float own = BenchTo(benches[q], x, z, raw);
+                        if ((own > raw || benches[q].PadGap(x, z, out _) <= 0f) && own - e.Lay(x, z, own) > StepRiseMax && benches[q].PadGap(mx, mz, out _) >= benches[q].T) room = Math.Min(room, p);
+                    }
+                }
+            return room;
+        }
+
         void GradeSteps(RoadSegment[] segs, int k, List<GradeStep> rows, List<FeatureEdit> treads, Action<ObjectInstance> put, bool benched = true)
         {
             var s = segs[k];
@@ -234,27 +262,47 @@ namespace Stabby.World
             float rise = rng.Range(StepRiseMin, StepRiseMax);
             int deep = rng.Range(0, Structures.StepDepths);
             var run = new List<(GradeStep step, float t, int deep, Rng at)>();
-            void Tread(float a, float b, float y)
+            bool TreadPad(float a, float b, float y, out FeatureEdit e)
             {
                 a = Math.Max(0f, a);
                 b = Math.Min(len, b);
                 while (a < b && RunOutAt(a)) a += StepWalkM;
                 while (a < b && RunOutAt(b)) b -= StepWalkM;
-                if (b - a < 0.02f) return;
-                var e = new FeatureEdit
+                e = default;
+                if (b - a < 0.02f) return false;
+                e = new FeatureEdit
                 {
                     Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = y, By = y, T = StepBatterM, W = half + StepPadSideM, F = FeatureEdit.PadTread << 8,
                     Ax = ax + ux * a, Az = az + uz * a, Bx = ax + ux * b, Bz = az + uz * b,
                 };
-                for (int pass = 0; pass < 2; pass++)
+                e.H = Deepest(e) + FeatureEdit.PadSlackM;
+                e.T = Math.Max(StepBatterM, e.H);
+                e.H = Deepest(e) + FeatureEdit.PadSlackM;
+                float room = benched ? BankRoom(e) : e.T;
+                if (room < e.T)
                 {
-                    float most = 0f;
-                    for (float z = e.MinZ; z <= e.MaxZ; z += FeatureEdit.PadStepM)
-                        for (float x = e.MinX; x <= e.MaxX; x += FeatureEdit.PadStepM)
-                            if (e.PadGap(x, z, out _) <= e.T) most = Math.Max(most, Math.Abs(GroundAt(detail, cm, x, z) - y));
-                    e.H = most + FeatureEdit.PadSlackM;
-                    if (pass == 0) e.T = Math.Max(StepBatterM, e.H);
+                    e.T = Math.Max(StepBatterM, room);
+                    e.H = Deepest(e) + FeatureEdit.PadSlackM;
                 }
+                return true;
+            }
+            float TopEnd(int i) => i + 1 < run.Count ? run[i + 1].t : 2 * run[i].t - run[i - 1].t;
+            bool BankTooSteep()
+            {
+                int i = run.Count - 1;
+                float end = Math.Min(len, TopEnd(i));
+                if (!TreadPad(run[i].t + StepPadInM, end, run[i].step.Top, out var e)) return false;
+                for (int side = -1; side <= 1; side++)
+                    for (float t = run[i].t; t < end + e.T; t += StepWalkM)
+                    {
+                        float x = ax + ux * t + px * side * half, z = az + uz * t + pz * side * half, u = x + ux * WorldChecks.WalkStride, v = z + uz * WorldChecks.WalkStride, h = PathGround(null, x, z, benched), up = PathGround(null, u, v, benched);
+                        if (up - h <= BedStepMost && e.Lay(u, v, up) - e.Lay(x, z, h) > BedStepMost) return true;
+                    }
+                return false;
+            }
+            void Tread(float a, float b, float y)
+            {
+                if (!TreadPad(a, b, y, out var e)) return;
                 if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return;
                 foreach (var o in landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape)))
                     if (e.MinX < o.MaxX && e.MaxX > o.MinX && e.MinY < o.MaxY && e.MaxY > o.MinY && e.MinZ < o.MaxZ && e.MaxZ > o.MinZ) return;
@@ -267,6 +315,7 @@ namespace Stabby.World
             }
             void Flush()
             {
+                while (run.Count >= StepRunMin && BankTooSteep()) run.RemoveAt(run.Count - 1);
                 if (run.Count >= StepRunMin)
                 {
                     foreach (var (step, t, d, at) in run)
@@ -285,7 +334,7 @@ namespace Stabby.World
                         while (foot < run[0].t && floor - At(low, foot - WorldChecks.WalkStride) > BedStepMost) foot += StepWalkM;
                         Tread(foot, run[0].t, floor);
                         for (int i = 0; i < c; i++)
-                            Tread(run[i].t + StepPadInM, i + 1 < c ? run[i + 1].t : 2 * run[i].t - run[i - 1].t, run[i].step.Top);
+                            Tread(run[i].t + StepPadInM, TopEnd(i), run[i].step.Top);
                     }
                 }
                 run.Clear();

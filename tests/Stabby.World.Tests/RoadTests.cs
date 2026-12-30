@@ -298,6 +298,36 @@ public class RoadTests
         var heaps = field.EdgeWalls.Select(p => p.Piece).Where(o => o.Variant == ObjectField.PadSpoilVariant).ToList();
         Assert.NotEmpty(heaps);
         Assert.DoesNotContain(heaps, o => field.OnStep(o.X, o.Z, ObjectField.PadSpoilReach * o.Size - 0.02f));
+        TreadBanksCanBeWalkedUpAndSpareBeds(field, Mini.Main.At(1).Edits);
+    }
+
+    static void TreadBanksCanBeWalkedUpAndSpareBeds(ObjectField field, FeatureEdit[] edits)
+    {
+        var treads = field.TreadEdits().Where(e => e.Kind == FeatureEdit.Carve).ToArray();
+        var beds = edits.Where(e => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve).ToArray();
+        int heads = 0;
+        foreach (var e in treads)
+        {
+            float dx = e.Bx - e.Ax, dz = e.Bz - e.Az, len = MathF.Sqrt(dx * dx + dz * dz), stride = WorldChecks.WalkStride;
+            dx /= len; dz /= len;
+            float mx = 0.5f * (e.Ax + e.Bx), mz = 0.5f * (e.Az + e.Bz);
+            foreach (var bed in beds.Where(b => b.MinX < e.MaxX && b.MaxX > e.MinX && b.MinZ < e.MaxZ && b.MaxZ > e.MinZ && b.PadGap(mx, mz, out _) >= b.T))
+                for (float t = 0; t <= 1f; t += 0.05f)
+                {
+                    float x = bed.Ax + (bed.Bx - bed.Ax) * t, z = bed.Az + (bed.Bz - bed.Az) * t;
+                    bed.PadGap(x, z, out float top);
+                    Assert.True(top - e.Lay(x, z, top) <= ObjectField.BedStepMost, $"tread bank at {mx:F0},{mz:F0} cuts {top - e.Lay(x, z, top):F2} m into the bed at {x:F0},{z:F0}");
+                }
+            if (treads.Any(o => o.Ay > e.Ay && o.PadGap(e.Bx + 0.3f * dx, e.Bz + 0.3f * dz, out _) <= 0f)) continue;
+            heads++;
+            for (float t = 0; t < e.T; t += 0.1f)
+            {
+                float x = e.Bx + dx * t, z = e.Bz + dz * t, h = field.BenchGround(x, z), up = field.BenchGround(x + dx * stride, z + dz * stride);
+                float step = e.Lay(x + dx * stride, z + dz * stride, up) - e.Lay(x, z, h);
+                Assert.True(step <= ObjectField.BedStepMost || up - h > ObjectField.BedStepMost, $"stairs at {mx:F0},{mz:F0} end under a bank of {step:F2} m a stride");
+            }
+        }
+        Assert.True(heads > 0);
     }
 
     [Fact]
