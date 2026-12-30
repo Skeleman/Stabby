@@ -37,7 +37,9 @@ namespace Stabby.Game
         string input, output;
         IEnumerator run;
         Files files;
-        int unsettled, rows;
+        int unsettled;
+        public static int Rows { get; private set; }
+        public static int? Ended { get; private set; }
         readonly List<Material> switched = new List<Material>();
         readonly FrameTiming[] timing = new FrameTiming[1];
 
@@ -59,7 +61,7 @@ namespace Stabby.Game
             try
             {
                 if (run.MoveNext()) return;
-                Quit(Finished, $"{rows} rows in {output}, {unsettled} of them not settled");
+                Quit(Finished, $"{Rows} rows in {output}, {unsettled} of them not settled");
             }
             catch (Stop e) { Quit(e.Code, e.Message); }
             catch (Exception e) { Quit(Broken, e.ToString()); }
@@ -68,6 +70,7 @@ namespace Stabby.Game
         void Quit(int code, string why)
         {
             run = null;
+            Ended = code;
             if (code == Finished) Debug.Log($"Bench finished: {why}");
             else Debug.LogError($"Bench stopped with exit code {code}: {why}");
             Application.Quit(code);
@@ -235,11 +238,11 @@ namespace Stabby.Game
 
         IEnumerator Write(BenchView view, int repeat, bool settled, float took, List<double>[] samples, long triangles, long draws, string passes, string note)
         {
-            rows++;
+            Rows++;
             if (!settled) unsettled++;
             string times = string.Join(",", Enumerable.Range(0, 4).Select(i => Of(samples?[i])));
             string row = string.Join(",", view.Name, repeat, settled ? 1 : 0, N(took), samples?[0].Count ?? 0, times, passes, triangles, draws, ObjectViewSystem.InstanceDraws, ObjectViewSystem.InstancesVisible,
-                Screen.width, Screen.height, GameSettings.GraphicsLevel, N(GraphicsSwitches.RenderScale), QualitySettings.vSyncCount, string.Join(" ", view.Off), string.Join(" ", view.Keywords),
+                Camera.main.pixelWidth, Camera.main.pixelHeight, GameSettings.GraphicsLevel, N(GraphicsSwitches.RenderScale), QualitySettings.vSyncCount, string.Join(" ", view.Off), string.Join(" ", view.Keywords),
                 WorldConfig.GeneratorVersion, GameSettings.ActiveSeed, GameSettings.Size, files.Build.Commit, Cell(SystemInfo.graphicsDeviceName), Cell(note));
             Debug.Log($"Bench {view.Name} {repeat}: {row}");
             string to = output;

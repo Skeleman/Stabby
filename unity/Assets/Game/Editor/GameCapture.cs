@@ -167,6 +167,7 @@ namespace Stabby.Game.Editor
 
         static string dir;
         static bool allSynced;
+        static int benchRows;
         static double progressAt = -1, progressWait;
 
         static void Progress() { progressAt = EditorApplication.timeSinceStartup; progressWait = LoadWaitTotal(); }
@@ -203,6 +204,13 @@ namespace Stabby.Game.Editor
                 Directory.CreateDirectory(dir);
                 File.WriteAllText(Path.Combine(dir, "stats.txt"), Status());
                 Finish(0);
+                return;
+            }
+            if (only == "bench")
+            {
+                if (GameStatus.WorldReady && Camera.main is Camera eye && eye.targetTexture == null) eye.targetTexture = new RenderTexture(DensityW, DensityH, 24);
+                if (Game.Bench.Rows != benchRows) { benchRows = Game.Bench.Rows; Progress(); }
+                if (Game.Bench.Ended is int code) Finish(code);
                 return;
             }
             if (LoadBakeTick(Camera.main)) return;

@@ -56,7 +56,7 @@ namespace Stabby.Game
         {
             double sum = 0;
             int frames = 0;
-            for (int i = 0; i < recorder.Count; i++)
+            for (int i = 0, n = Mathf.Min(recorder.Count, recorder.Capacity); i < n; i++)
             {
                 long ns = recorder.GetSample(i).Value;
                 if (ns > 0) { sum += ns / 1e6; frames++; }
