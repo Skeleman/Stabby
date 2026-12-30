@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Stabby.World;
 using Unity.Burst;
@@ -164,8 +165,16 @@ namespace Stabby.Game
                     if (pick[b] >= 0) list.Add(new Target { Name = Biomes.Def(w, b).Name, X = pick[b] % size * cm, Z = pick[b] / size * cm, Y = float.NaN, StandoffM = BiomeStandoffM });
             }
             else
-                foreach (var p in field.TownPlans())
-                    list.Add(new Target { Name = TownName(w, field, p), X = p.X, Z = p.Z, Y = float.NaN, StandoffM = p.Radius + TownStandoffM, Hx = p.Ux, Hz = p.Uz });
+            {
+                var styles = field.TownPlans().OrderByDescending(p => p.Tier).GroupBy(field.TownStyle).Select(g => g.ToArray()).ToArray();
+                for (int n = 0; styles.Any(s => n < s.Length); n++)
+                    for (int s = 0; s < styles.Length; s++)
+                        if (n < styles[s].Length)
+                        {
+                            var p = styles[s][n];
+                            list.Add(new Target { Name = $"{TownName(w, field, p)}, {s + 1} of {styles.Length} styles", X = p.X, Z = p.Z, Y = float.NaN, StandoffM = p.Radius + TownStandoffM, Hx = p.Ux, Hz = p.Uz });
+                        }
+            }
             return list;
         }
 

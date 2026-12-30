@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using Stabby.Cache;
 using Stabby.Content;
 using Stabby.World;
@@ -234,6 +235,8 @@ static class TownMap
         var field = new ObjectField(w, detail, g.Edits, objects, g.Discoveries).Adopt(g.Field);
         var seen = new Seen { W = w, Detail = detail, Rivers = field.Rivers, Roads = g.Field.Roads, Plans = g.Field.Plans.Length, Proof = ObjectField.WithoutTowns(w, detail, g.Edits, objects, g.Discoveries, g.Field), Lib = objects };
         say($"seed {w.Config.Seed}: " + string.Join(", ", TownGround.Tiers.Select((t, k) => $"{g.Field.Plans.Count(q => q.Tier == k)} {t.Name}")) + " plans");
+        foreach (var s in g.Field.Plans.OrderByDescending(p => p.Tier).GroupBy(field.TownStyle))
+            say($"{Structures.StyleIds[s.Key]} style: " + string.Join(", ", s.Select(p => string.Create(CultureInfo.InvariantCulture, $"{TownGround.Tiers[p.Tier].Name} {p.X:F0},{p.Z:F0}"))));
         Site At(TownPlan p, int tier, string name, string note) => new()
         {
             Name = name, W = w, Detail = detail, Rivers = field.Rivers, Roads = g.Field.Roads, Stored = p, Note = note, Proof = seen.Proof, Lib = objects,
