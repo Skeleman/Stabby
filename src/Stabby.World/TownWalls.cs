@@ -464,10 +464,19 @@ namespace Stabby.World
                 Axis(k, out float x, out float z, out float dx, out float dz, out float len);
                 int d = walls[chain[k] >> 1].Def;
                 float beside = TownWallHalf(d, walls[chain[k] >> 1].Size) + Walk.Radius + WallStepM;
-                var feet = FeetNear(plan, x + dx * 0.5f * len, z + dz * 0.5f * len, 0.5f * len + beside + WallReachM);
+                var ground = FeetNear(plan, x + dx * 0.5f * len, z + dz * 0.5f * len, 0.5f * len + beside + WallReachM);
                 var by = Beside(props, walls[chain[k] >> 1], beside + WallReachM + Walk.Radius);
                 var near = ColumnRegions.Whole(by);
                 var runs = new List<RunUp>();
+                var feet = new List<float>();
+                int read = 0;
+                float First(float px, float pz)
+                {
+                    float y = ground(px, pz);
+                    if (by.Count > 0) feet.Add(y);
+                    return y;
+                }
+                float Again(float px, float pz) => feet[read++];
                 for (int with = 0; with < 2; with++)
                 {
                     if (with == 1 && by.Count == 0) { needs[1][k] = needs[0][k]; break; }
@@ -475,7 +484,7 @@ namespace Stabby.World
                     for (int s = 0; s < need.Length; s++)
                     {
                         float u = len * s / (need.Length - 1);
-                        need[s] = WallNeed(plan, d, x + dx * u, z + dz * u, -dz, dx, beside, feet, with == 0 ? none : near, runs);
+                        need[s] = WallNeed(plan, d, x + dx * u, z + dz * u, -dz, dx, beside, with == 0 ? First : (Func<float, float, float>)Again, with == 0 ? none : near, runs);
                     }
                 }
             });

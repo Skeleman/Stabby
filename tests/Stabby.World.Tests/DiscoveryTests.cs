@@ -124,13 +124,13 @@ public class DiscoveryTests
     {
         int wall = Objects.Objects.FindIndex(o => o.Id == "dry-stone-wall"), walls = 0;
         var p = Mini.Main.With("a built dry-stone wall", p => Enumerable.Range(0, p.Field.ChunksAcross * p.Field.ChunksAcross).Any(c => p.Field.Built(c % p.Field.ChunksAcross, c / p.Field.ChunksAcross).Any(o => o.Def == wall)));
-        var pass = p.Pass!;
+        ObjectField pass = p.Pass, rebuilt = new(p.W, p.Detail, p.Edits, p.W.Objects, p.Sites);
         int n = p.Field.ChunksAcross;
         var diff = new System.Collections.Concurrent.ConcurrentBag<string>();
         Parallel.For(0, n * n, c =>
         {
             var a = pass.Built(c % n, c / n);
-            var b = p.Field.Built(c % n, c / n);
+            var b = rebuilt.Built(c % n, c / n);
             Interlocked.Add(ref walls, a.Count(o => o.Def == wall));
             if (a.Length != b.Length || a.Zip(b).Any(t => t.First.Def != t.Second.Def || t.First.X != t.Second.X || t.First.Z != t.Second.Z || t.First.Size != t.Second.Size))
                 diff.Add($"chunk {c % n},{c / n}: {a.Length} vs {b.Length}");
@@ -380,8 +380,11 @@ public class DiscoveryTests
         Assert.Same(p.W.Objects, loaded.Objects);
         Assert.Same(p.W.Caves, loaded.Caves);
         Assert.Equal(p.W.Fingerprint(), loaded.Fingerprint());
-        var edits = Features.Place(loaded, new TerrainDetail(loaded), out _, out var sites);
+        var edits = Features.Place(loaded, new TerrainDetail(loaded), out _, out var sites, out _, out var field);
         Assert.Equal(p.Edits, edits);
         Assert.Equal(p.Sites, sites);
+        ObjectInstance[] members = p.Field.TownPlans().SelectMany(t => t.Members).ToArray();
+        Assert.Contains(members, o => field.IsRingWall(o.Def));
+        Assert.Equal(members, field.TownPlans().SelectMany(t => t.Members));
     }
 }
