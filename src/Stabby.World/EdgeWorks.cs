@@ -196,6 +196,8 @@ namespace Stabby.World
 
         public float Z(float off, float t) => Cz + Oz * off + Tz * t;
 
+        public ulong Key() => Rng.Mix((ulong)(uint)(int)(X(Reach, 0f) * 64f) << 32 | (uint)(int)(Z(Reach, 0f) * 64f));
+
         public static PadSide Of(in FeatureEdit e, int side)
         {
             float ex = e.Bx - e.Ax, ez = e.Bz - e.Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
@@ -444,8 +446,8 @@ namespace Stabby.World
                 var scree = new List<ObjectInstance>();
                 var spoil = new List<EdgeWall>();
                 int wall = PadWorkDef(), rubble = CutScreeDef();
-                var wallRng = Rng.Stream(w.Config.Seed, "edge-walls");
-                var screeRng = Rng.Stream(w.Config.Seed, "edge-scree");
+                Rng wallRoot = Rng.Stream(w.Config.Seed, "edge-walls"), screeRoot = Rng.Stream(w.Config.Seed, "edge-scree");
+                ulong wallSeed = wallRoot.NextU64(), screeSeed = screeRoot.NextU64();
                 for (int q = 0; q < edgePads.Length; q++)
                 {
                     var e = edgePads[q];
@@ -454,6 +456,8 @@ namespace Stabby.World
                     for (int side = 0; side < 4; side++)
                     {
                         var s = PadSide.Of(e, side);
+                        ulong place = s.Key();
+                        Rng wallRng = new Rng(Rng.Mix(wallSeed ^ place)), screeRng = new Rng(Rng.Mix(screeSeed ^ place));
                         if (s.Fill && wall >= 0) EdgeFill(e, q, s, wall, at, ref wallRng, walls, flights);
                         else DoorFlights(e, q, s, at, flights);
                         if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
@@ -645,10 +649,11 @@ namespace Stabby.World
 
         public float BedGap(in FeatureEdit e, in PadSide s, float a, float b, float inward)
         {
-            float gap = 0f, most = s.Side < 2 ? 0.5f * s.Len : e.W;
-            for (int i = 0; i < 5; i++)
+            float gap = 0f, most = s.Side < 2 ? 0.5f * s.Len : e.W, step = 0.25f * EdgeStepM;
+            int end = (int)Math.Ceiling(2f * most / step), last = b >= most ? end : Math.Max(0, (int)Math.Floor((b + most) / step + 0.01f));
+            for (int i = Math.Min(end, Math.Max(0, (int)Math.Ceiling((a + most) / step - 0.01f))); i <= last; i++)
             {
-                float t = Math.Max(-most, Math.Min(most, a + 0.25f * i * (b - a))), x = s.X(s.Reach - inward, t), z = s.Z(s.Reach - inward, t);
+                float t = Math.Min(most, i * step - most), x = s.X(s.Reach - inward, t), z = s.Z(s.Reach - inward, t);
                 gap = Math.Max(gap, s.Top(e, x, z) - EdgeGround(x, z));
             }
             return gap;
