@@ -86,6 +86,12 @@ namespace Stabby.World
             return plots;
         }
 
+        bool SeatsLandmark(TownDef t, int landmark, ulong key, float x, float z)
+        {
+            var plots = CutStreets(t, landmark, key, x, z, t.Buildings, t.Buildings, t.Rings, null, out _, out var kit);
+            return kit.Landmark == null || Array.Exists(plots.Plots, q => q.Landmark && q.Building >= 0);
+        }
+
         public Func<TownPlot[], bool[]> Stands(TownStreetPlan p, TownDef t)
         {
             var index = new StreetIndex(p, JoinedLanes(p, StreetRadius(p, p.X, p.Z), out _, out _));
