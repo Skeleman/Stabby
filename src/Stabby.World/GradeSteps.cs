@@ -258,7 +258,7 @@ namespace Stabby.World
                 return a[i] + (a[i + 1] - a[i]) * (f - i);
             }
             var rng = new Rng(Rng.Mix(stepStream ^ ((ulong)(k + 1) * 0x9E3779B97F4A7C15UL)));
-            float ts = StepEndM, level = At(g, ts), last = float.NaN;
+            float ts = StepEndM, level = At(g, ts), last = float.NaN, headTop = 0f, headEnd = 0f;
             float rise = rng.Range(StepRiseMin, StepRiseMax);
             int deep = rng.Range(0, Structures.StepDepths);
             var run = new List<(GradeStep step, float t, int deep, Rng at)>();
@@ -313,11 +313,29 @@ namespace Stabby.World
                 e.Kind = FeatureEdit.Add;
                 treads.Add(e);
             }
+            float Landing()
+            {
+                float floor = run[0].step.Top - run[0].step.Rise, foot = Math.Max(headEnd, Math.Min(run[0].t - (run[1].t - run[0].t) + StepPadInM, run[0].t - Walk.Radius - StepWalkM));
+                while (foot < run[0].t && (RunOutAt(foot) || floor - At(low, foot - WorldChecks.WalkStride) > BedStepMost)) foot += StepWalkM;
+                return foot;
+            }
+            bool FootTooHigh()
+            {
+                float t = run[0].t - Walk.Radius, x = ax + ux * t, z = az + uz * t, h = PathGround(pieces, x, z, benched);
+                if (Landing() <= t) return false;
+                if (benched)
+                    foreach (int q in BenchesNear(x, z, 0f)) h = benches[q].Lay(x, z, h);
+                return run[0].step.Top - (t < headEnd ? headTop : h) > Walk.ObjectStep;
+            }
             void Flush()
             {
                 while (run.Count >= StepRunMin && BankTooSteep()) run.RemoveAt(run.Count - 1);
+                while (run.Count >= StepRunMin && FootTooHigh()) run.RemoveAt(0);
                 if (run.Count >= StepRunMin)
                 {
+                    float foot = Landing();
+                    headTop = run[run.Count - 1].step.Top;
+                    headEnd = TopEnd(run.Count - 1);
                     foreach (var (step, t, d, at) in run)
                     {
                         var r = step;
@@ -330,9 +348,7 @@ namespace Stabby.World
                     if (treads != null)
                     {
                         int c = run.Count;
-                        float foot = run[0].t - (run[1].t - run[0].t) + StepPadInM, floor = run[0].step.Top - run[0].step.Rise;
-                        while (foot < run[0].t && floor - At(low, foot - WorldChecks.WalkStride) > BedStepMost) foot += StepWalkM;
-                        Tread(foot, run[0].t, floor);
+                        Tread(foot, run[0].t, run[0].step.Top - run[0].step.Rise);
                         for (int i = 0; i < c; i++)
                             Tread(run[i].t + StepPadInM, TopEnd(i), run[i].step.Top);
                     }

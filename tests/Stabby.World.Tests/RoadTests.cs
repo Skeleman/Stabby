@@ -11,6 +11,7 @@ public class RoadTests
     {
         foreach (var ((w, _, edits, field), least) in new[] { (Mini.Main.At(1), WorldChecks.BenchShare), (Mini.Main.At(19), 0.98f), (Mini.Fords.At(1), WorldChecks.BenchShare) })
         {
+            StairsStartLowEnoughToStepOnto(field, edits);
             int links = field.Roads().Count(s => s.Kind != RoadSegment.Lane);
             var errors = new List<string>();
             WorldChecks.CheckRoadsButBenchShare(w, new EditGrid(edits, w.Config.Size * w.Config.CellMeters), field, errors, out int hill, out int level);
@@ -303,6 +304,25 @@ public class RoadTests
         Assert.NotEmpty(heaps);
         Assert.DoesNotContain(heaps, o => field.OnStep(o.X, o.Z, ObjectField.PadSpoilReach * o.Size - 0.02f));
         TreadBanksCanBeWalkedUpAndSpareBeds(field, Mini.Main.At(1).Edits);
+    }
+
+    static void StairsStartLowEnoughToStepOnto(ObjectField field, FeatureEdit[] edits)
+    {
+        var treads = field.TreadEdits();
+        var worn = edits.Where(e => e.Shape == FeatureEdit.Trail).ToArray();
+        for (int k = 0; k < field.Roads().Length; k++)
+        {
+            var rows = field.GradeStepsOf(k);
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var (a, b, g) = (rows[Math.Max(0, i - 1)], rows[Math.Max(1, i)], rows[i]);
+                float dx = b.X - a.X, dz = b.Z - a.Z, gap = MathF.Sqrt(dx * dx + dz * dz), x = g.X - Walk.Radius * dx / gap, z = g.Z - Walk.Radius * dz / gap;
+                float from = field.BenchGround(x, z) - worn.Where(e => x >= e.MinX && x <= e.MaxX && z >= e.MinZ && z <= e.MaxZ).Select(e => e.Groove(x, z)).DefaultIfEmpty().Max();
+                foreach (var e in treads) from = e.Lay(x, z, from);
+                if (i > 0 && gap < a.Depth + Walk.Radius) from = Math.Max(from, a.Top);
+                Assert.True(g.Top - from <= Walk.ObjectStep + 0.05f, $"step at {g.X:F0},{g.Z:F0} stands {g.Top - from:F2} m over the ground before it");
+            }
+        }
     }
 
     static void TreadBanksCanBeWalkedUpAndSpareBeds(ObjectField field, FeatureEdit[] edits)
