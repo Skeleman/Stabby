@@ -1645,6 +1645,7 @@ namespace Stabby.World
             p.LaneClass = classes.ToArray();
             p.Lanes = new float[4 * list.Count];
             for (int k = 0; k < list.Count; k++) { p.Lanes[4 * k] = list[k].X0; p.Lanes[4 * k + 1] = list[k].Z0; p.Lanes[4 * k + 2] = list[k].X1; p.Lanes[4 * k + 3] = list[k].Z1; }
+            KeepGrades(detail, p);
         }
 
         static bool AtGate(TownPlan p, float x, float z)

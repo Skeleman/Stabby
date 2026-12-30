@@ -148,7 +148,7 @@ namespace Stabby.World
             }
             var stack = Drainage.Stack(hy.Receiver, n);
             var runoff = new float[n * n];
-            for (int i = 0; i < n * n; i++) runoff[i] = Runoff(c, sea[i], precipitationMm[i]);
+            for (int i = 0; i < n * n; i++) runoff[i] = Runoff(c, sea[i] || keepOpen != null && keepOpen[i], precipitationMm[i]);
             hy.DischargeM3s = Drainage.Accumulate(stack, hy.Receiver, runoff);
             foreach (var lake in hy.Lakes) if (lake.Outlet >= 0) { lake.Below = hy.Receiver[lake.Outlet]; lake.Outflow = hy.DischargeM3s[lake.Outlet]; }
 
