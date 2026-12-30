@@ -60,6 +60,23 @@ float RoadStone(float2 w, float pat, float lip, out float id)
     return smoothstep(0, 2 * lip * OrgF(-1), f.y);
 }
 
+float RoadStoneRise(float2 w, float pat, float lip, out float id, out float2 rise)
+{
+    float2 near, gap;
+    float f = pat < 2.5 ? OrgF(0) : OrgF(-1);
+    float3 c = OrgCellRise2(w, f, pat < 2.5 ? 2.1 : 4.7, pat < 2.5 ? 0.85 : 0.7, near, gap);
+    float up = c.y;
+    [branch] if (pat < 2.5)
+    {
+        up -= 1.2 * max(c.x - 0.45, 0);
+        gap -= c.x > 0.45 ? 1.2 * near : 0;
+    }
+    float t = saturate(up / (2 * lip * f));
+    id = c.z;
+    rise = 6 * t * (1 - t) / (2 * lip * f) * gap;
+    return t * t * (3 - 2 * t);
+}
+
 float RoadFade(int k, float fp, float area)
 {
     float f = max(0.7 * sqrt(area), 2 * fp / max(_StabbySurface.x, 2));
@@ -415,15 +432,20 @@ half4 frag(Varyings i) : SV_Target
                 float2 l2 = OrgWarp2(i.xz, 0.8, 0.045, 5.3);
                 float lip = 0.03 + 0.7 * sqrt(abs(rdet));
                 float3 chip = OrgDetail2(i.xz, 3, 2, 6.9, fp);
-                float id, idx, idz, e = clamp(fp, 0.004, 0.02);
+                float id;
+                float2 rise;
+#if defined(STABBY_TRIAL_PAVING)
+                float h0 = RoadStoneRise(l2, pat, lip, id, rise);
+#else
+                float idx, idz, e = clamp(fp, 0.004, 0.02);
                 float h0 = RoadStone(l2, pat, lip, id);
-                float hx = RoadStone(l2 + float2(e, 0), pat, lip, idx);
-                float hz = RoadStone(l2 + float2(0, e), pat, lip, idz);
+                rise = (float2(RoadStone(l2 + float2(e, 0), pat, lip, idx), RoadStone(l2 + float2(0, e), pat, lip, idz)) - h0) / e;
+#endif
                 float depth = pat > 2.5 ? 0.012 : 0.02;
                 int low = clamp((int)floor(kind), 0, 3);
                 if (_StabbyRoadD[low].x == _StabbyRoadD[low + 1].x) seam = 1;
                 sv = float3(lerp(sv.xy, float2(id + 0.3 * chip.x, h0 * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
-                grad2 += float2(hx - h0, hz - h0) * (depth / e) * sc + 0.09 * chip.yz * sc;
+                grad2 += rise * depth * sc + 0.09 * chip.yz * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
             grad2 -= 0.03 * wear.yz * laid;
