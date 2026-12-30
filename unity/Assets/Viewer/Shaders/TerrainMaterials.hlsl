@@ -1557,7 +1557,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     }
     float held = saturate((_StabbyCoverHold.x * (sl - gd.rep) + _StabbyCoverHold.y * lie - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1);
     m *= (1 - tmScar) * (1 - lerp(gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)), gd.held, held));
+#if !defined(STABBY_TRIAL_NOSHARE)
     m = saturate((m - TM_SHARE_LEAST) / (1 - 2 * TM_SHARE_LEAST));
+#endif
     tmCrag = min(tmCrag, m);
 #if defined(STABBY_TERRAIN_ROCKLESS)
     m = tmCrag = 0;

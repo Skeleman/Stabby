@@ -226,8 +226,22 @@ half4 frag(Varyings i) : SV_Target
         roadNoise = f32tof16(r0.wear) | f32tof16(r0.fine) << 16;
     }
 #endif
+#if defined(STABBY_TRIAL_FOOT)
+    float ledge = min(stone, 1 - f);
+#elif defined(STABBY_TRIAL_PACK) || defined(STABBY_TRIAL_PACKLAMPS)
+    uint held = (uint)(saturate(ao) * 1023 + 0.5) | (uint)(saturate(low) * 1023 + 0.5) << 10 | (uint)(saturate(min(stone, 1 - f)) * 1023 + 0.5) << 20;
+#endif
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
+#if defined(STABBY_TRIAL_FOOT)
+    ao *= lerp(1, low, max(ledge, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
+#elif defined(STABBY_TRIAL_PACK) || defined(STABBY_TRIAL_PACKLAMPS)
+    float3 kept = (held >> uint3(0, 10, 20) & 1023) / 1023.0;
+    ao = kept.x * lerp(1, kept.y, max(kept.z, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
+#elif defined(STABBY_TRIAL_FOOTOLD)
+    ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
+#else
     ao *= lerp(1, low, max(min(stone, 1 - f), i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
+#endif
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 1) tmDbg = ToLinear(_StabbyDebugColors[(int)TmBiomeSlot(floor(uv / (2 * _StabbyFieldUV.w))) & 31].rgb);
     [branch] if (tmMode == 60) tmDbg = tmRough;
@@ -505,7 +519,14 @@ half4 frag(Varyings i) : SV_Target
     float3 ambient = HemiAmbient(_StabbyGround.rgb, saturate(n.y * 0.5 + 0.5 + wrap));
     float sky = saturate(i.sky.x);
     float3 look = LookColor(m.albedo, 1);
+#if defined(STABBY_TRIAL_LAMPS) || defined(STABBY_TRIAL_PACKLAMPS)
+    float3 lamps = 0;
+    [branch] if (_FPParams0.z > 0) lamps = LocalLightsWrap(float3(xv.x, h, xv.y), n, i.positionCS, wrap);
+    else lamps = FarLamps(float3(xv.x, h, xv.y), n, wrap);
+    float3 c = (look * (sky * l.color * saturate((dot(n, l.direction) + wrap) / (1 + wrap)) + CaveLit(ambient, sky)) + LocalLit(look, lamps) + sky * LookSheen(n, v, l.direction, l.color, tmRough)) * ao;
+#else
     float3 c = (look * (sky * l.color * saturate((dot(n, l.direction) + wrap) / (1 + wrap)) + CaveLit(ambient, sky)) + LocalLit(look, LocalLightsWrap(float3(xv.x, h, xv.y), n, i.positionCS, wrap)) + sky * LookSheen(n, v, l.direction, l.color, tmRough)) * ao;
+#endif
     [branch] if (glint > 0.01) c += LocalLightsGlint(float3(xv.x, h, xv.y), n, v, 140, i.positionCS).spec * glint * 4;
     return half4(MixFogColor(c, CaveLit(i.fog.rgb, sky), i.fog.w), 1);
 }

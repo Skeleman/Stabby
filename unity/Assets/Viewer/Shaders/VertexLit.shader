@@ -20,6 +20,7 @@ Shader "Stabby/VertexLit"
             #pragma shader_feature_fragment _ STABBY_TERRAIN_DEBUG
             #pragma multi_compile_local_fragment _ STABBY_TERRAIN_FAR
             #pragma multi_compile_local_fragment _ STABBY_TERRAIN_BARE STABBY_TERRAIN_ROCKLESS
+            #pragma multi_compile_local_fragment _ STABBY_TRIAL_FOOT STABBY_TRIAL_FOOTOLD STABBY_TRIAL_PACK STABBY_TRIAL_LAMPS STABBY_TRIAL_NOSHARE STABBY_TRIAL_CELLS STABBY_TRIAL_PACKLAMPS
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Assets/Viewer/Shaders/VertexLitPass.hlsl"
             ENDHLSL
