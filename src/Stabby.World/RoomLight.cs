@@ -24,6 +24,8 @@ namespace Stabby.World
             w = Math.Max(Math.Abs(w) - Hz, 0f);
             return Scale * (float)Math.Sqrt(u * u + v * v + w * w);
         }
+
+        public readonly bool AlongX(float x, float z) => Math.Abs(x) - Hx < Math.Abs(z) - Hz;
     }
 
     public struct RoomOpening
@@ -34,14 +36,18 @@ namespace Stabby.World
     public struct RoomDoor
     {
         public float X, Z, Top, HalfW;
+
+        public readonly float MidY(in RoomLight r) => 0.5f * (Top - r.Hy);
     }
 
     public static class Daylight
     {
         public const float UpM = 1f;
-        const float Glazing = 6f, Spread = 0.4f, Beam = 1.1f, Slant = 0.3f;
+        const float Glazing = 6f, Spread = 0.4f, Beam = 1.1f, Slant = 0.3f, FireFall = 0.1f;
 
         public static float Base(in RoomLight r) => Spread * r.Level;
+
+        public static float Held(float d2, float fill) => 1 / (1 + FireFall * d2) + fill;
 
         public static float From(in RoomOpening o, float x, float y, float z)
         {
@@ -128,7 +134,7 @@ namespace Stabby.World
                     if (d.Kind != Structures.PortalDoor || d.RoomA != room || d.RoomB != InteriorTemplate.Outside) continue;
                     r.Into(part.OffsetX + part.ScaleX * d.X, part.OffsetY + part.ScaleX * d.Y, part.OffsetZ + part.ScaleX * d.Z, out float x, out float y, out float z);
                     float half = NoiseTextures.FromHalf(d.HalfW), top = y + NoiseTextures.FromHalf(d.HalfH);
-                    bool alongX = Math.Abs(x) - r.Hx < Math.Abs(z) - r.Hz;
+                    bool alongX = r.AlongX(x, z);
                     float side = alongX ? x : z, away = alongX ? z : x, face = Math.Sign(away), lampSide = alongX ? lampX : lampZ, lampAway = face * (alongX ? lampZ : lampX);
                     away *= face;
                     float wall = away - (alongX ? r.Hz : r.Hx), reach = away - lampAway;

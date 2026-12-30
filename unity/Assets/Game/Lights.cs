@@ -21,6 +21,8 @@ namespace Stabby.Game
 
         public bool HasFlame => FlameWide > 0f;
         public bool HasRoom => RoomHalf.x > 0f;
+        public RoomLight Room => new RoomLight { X = RoomOff.x, Y = RoomOff.y, Z = RoomOff.z, Hx = RoomHalf.x, Hy = RoomHalf.y, Hz = RoomHalf.z, Cos = RoomCos, Sin = RoomSin, Scale = 1f };
+        public static RoomDoor Door(half4 d) => new RoomDoor { X = d.x, Z = d.y, Top = d.z, HalfW = d.w };
 
         public static LightEmitter Of(LightKind kind, float3 position, float3 color, float rangeM, float intensity) => new LightEmitter
         {
@@ -324,9 +326,10 @@ namespace Stabby.Game
                 s.Wanted = (byte)s.Decision.Light;
                 if (e.Indoor)
                 {
-                    s.Importance *= LightBudget.Indoor(e.RangeM, math.distance(View.Camera, e.Position));
-                    float3 eye = View.Camera - e.Position - e.RoomOff;
-                    var room = new RoomLight { Hx = e.RoomHalf.x, Hy = e.RoomHalf.y, Hz = e.RoomHalf.z, Cos = e.RoomCos, Sin = e.RoomSin, Scale = 1f };
+                    float3 eye = View.Camera - e.Position;
+                    var room = e.Room;
+                    float open = math.max(LightBudget.Doorway(room, LightEmitter.Door(e.DoorA), e.RangeM, eye.x, eye.y, eye.z), LightBudget.Doorway(room, LightEmitter.Door(e.DoorB), e.RangeM, eye.x, eye.y, eye.z));
+                    s.Importance *= math.max(LightBudget.Indoor(e.RangeM, math.length(eye)), open);
                     LightBudget.FromOutside(ref s, Sun, room.GapM(eye.x, eye.y, eye.z));
                 }
                 if (e.Flame) LightBudget.Fade(ref s, LightBudget.Flame(Sun, e.Dark));

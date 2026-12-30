@@ -226,6 +226,19 @@ namespace Stabby.World
 
         public static float Indoor(float rangeM, float distanceM) => distanceM > rangeM ? rangeM * rangeM / (distanceM * distanceM) : 1f;
 
+        public static float Doorway(in RoomLight r, in RoomDoor d, float rangeM, float eyeX, float eyeY, float eyeZ)
+        {
+            if (d.HalfW <= 0f) return 0f;
+            r.Into(0f, 0f, 0f, out float lx, out float ly, out float lz);
+            r.Into(eyeX, eyeY, eyeZ, out float ex, out float ey, out float ez);
+            float y = d.MidY(r), range = rangeM / r.Scale, past = r.AlongX(d.X, d.Z) ? Math.Sign(d.Z) * (ez - d.Z) : Math.Sign(d.X) * (ex - d.X);
+            float patch = range - Gap(lx - d.X, ly - y, lz - d.Z);
+            if (patch <= 0f || past <= 0f) return 0f;
+            return Math.Min(patch * Gap(ex - lx, ey - ly, ez - lz) / (range * Math.Max(Gap(ex - d.X, ey - y, ez - d.Z), 1e-3f)), 1f) * Math.Min(past / patch, 1f);
+        }
+
+        static float Gap(float x, float y, float z) => (float)Math.Sqrt(x * x + y * y + z * z);
+
         public static void Fade(ref Slot s, float gain)
         {
             s.Importance *= gain;

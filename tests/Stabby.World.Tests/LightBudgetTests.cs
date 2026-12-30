@@ -256,7 +256,17 @@ public class LightBudgetTests
         Assert.Contains("float2 in2 = float2(a.w - distance(q.xz, a.xy), b.w - distance(q.xz, b.xy));", hlsl);
         Assert.Contains("float2 open = saturate(0.5 + min(in2, float2(a.z, b.z) - q.y) / LOCAL_DOOR_SOFT_M);", hlsl);
         Assert.Contains("return max(open.x, open.y) * saturate(1 + (q.y + h.y) / LOCAL_DOOR_SOFT_M);", hlsl);
-        int spills = 0;
+        Assert.Contains("float2 over = abs(d.xy) - h.xz, face = over.x < over.y ? float2(0, sign(d.y)) : float2(sign(d.x), 0);", hlsl);
+        Assert.Contains("float3 to = float3(d.x, 0.5 * (d.z - h.y), d.y) - p;", hlsl);
+        Assert.Contains("float area = 2 * d.w * (d.z + h.y), d2 = dot(to, to), near = rsqrt(max(d2, 1e-4)), past = -dot(face, to.xz);", hlsl);
+        Assert.Contains("float beam = LOCAL_DOOR_BEAM * lerp(LOCAL_DOOR_SLANT, 1, saturate(past * near)) * area / max(area + d2, 1e-4);", hlsl);
+        Assert.Contains("return saturate(past / LOCAL_DOOR_SOFT_M) * beam * saturate((dot(n, to) * near + wrap) / (1 + wrap));", hlsl);
+        Assert.Contains("[branch] if (within <= 0 && held.x + held.y > 0)", hlsl);
+        Assert.Contains("(1 / (1 + 0.1 * dot(far, far)) + at.w)", File.ReadAllText(Path.Combine(root, "..", "unity", "Assets", "Viewer", "Shaders", "CaveSky.hlsl")));
+        Assert.Equal(1f / (1f + 0.1f * 9f) + 2f, Daylight.Held(9f, 2f), 5);
+        Assert.Equal(Shader("LOCAL_DOOR_BEAM"), Daylight.From(new RoomOpening { Nz = 1f, Area = 1f }, 0f, 0f, 0f), 5);
+        Assert.Equal(0.5f * Shader("LOCAL_DOOR_BEAM") * Shader("LOCAL_DOOR_SLANT"), Daylight.From(new RoomOpening { Nz = 1f, Area = 1f }, 1f, 0f, 0f), 5);
+        int spills = 0, behind = 0;
         foreach (var def in lib.Objects)
             for (int v = 0; v < Math.Max(1, def.Variants); v++, key++)
                 for (int p = 0; p < def.Parts.Count; p++)
@@ -291,6 +301,41 @@ public class LightBudgetTests
                                 foreach (var d in doors)
                                     open = Math.Max(open, Math.Clamp(0.5f + Math.Min(k1 * d.HalfW - MathF.Sqrt((qx - k1 * d.X) * (qx - k1 * d.X) + (qz - k1 * d.Z) * (qz - k1 * d.Z)), k1 * d.Top - qy) / soft, 0f, 1f));
                                 return open * Math.Clamp(1f + (qy + hy) / soft, 0f, 1f);
+                            }
+                            float Fill(float px, float py, float pz, float nx, float ny, float nz)
+                            {
+                                float sum = 0f;
+                                foreach (var d in doors)
+                                {
+                                    bool alongX = home.AlongX(d.X, d.Z);
+                                    var o = new RoomOpening { X = k1 * d.X, Y = k1 * d.MidY(home), Z = k1 * d.Z, Nx = alongX ? 0f : Math.Sign(d.X), Nz = alongX ? Math.Sign(d.Z) : 0f, Area = 2f * k1 * k1 * d.HalfW * (d.Top + home.Hy) };
+                                    float dx = o.X - px, dy = o.Y - py, dz = o.Z - pz, past = -dx * o.Nx - dz * o.Nz;
+                                    sum += Math.Clamp(past / soft, 0f, 1f) * Daylight.From(o, px, py, pz) * Math.Clamp((nx * dx + ny * dy + nz * dz) / MathF.Sqrt(dx * dx + dy * dy + dz * dz), 0f, 1f);
+                                }
+                                return sum;
+                            }
+                            foreach (var d in doors)
+                            {
+                                bool alongX = home.AlongX(d.X, d.Z);
+                                float face = Math.Sign(alongX ? d.Z : d.X), side = k1 * (alongX ? d.X : d.Z), away = k1 * Math.Abs(alongX ? d.Z : d.X), mid = k1 * d.MidY(home), half = k1 * d.HalfW;
+                                float At(float to, float y, float reach, float ny, float outward) => alongX ? Fill(side + to, y, face * (away + reach), 0f, ny, face * outward) : Fill(face * (away + reach), y, side + to, face * outward, ny, 0f);
+                                if (doors.Count == 1)
+                                    for (float to = -3f; to <= 3f; to += 0.25f)
+                                    {
+                                        foreach (float y in new[] { -hy, mid, hy }) Assert.True(At(to, y, -0.01f, 1f, 0f) + At(to, y, -1f, 1f, 0f) == 0f, $"{at}: the room's light behind the wall of its door");
+                                        Assert.True(At(to, mid + 1.5f, 0.01f, 0f, 1f) == 0f, $"{at}: the room's light on the wall over its door");
+                                    }
+                                Assert.True(At(0f, -hy, 1f, 1f, 0f) > 2f * At(0f, -hy, 3f, 1f, 0f), $"{at}: the light from the door does not fade");
+                                Assert.True(At(0f, -hy, 1f, 1f, 0f) > 0.05f, $"{at}: {At(0f, -hy, 1f, 1f, 0f):F3} of the room's light 1 m before its door");
+                                if (MathF.Sqrt((fx - k1 * d.X) * (fx - k1 * d.X) + (fz - k1 * d.Z) * (fz - k1 * d.Z)) > 5f) continue;
+                                behind++;
+                                float ex = home.Cos * (alongX ? d.X : d.X + face * 12f / k1) - home.Sin * (alongX ? d.Z + face * 12f / k1 : d.Z), ez = home.Sin * (alongX ? d.X : d.X + face * 12f / k1) + home.Cos * (alongX ? d.Z + face * 12f / k1 : d.Z);
+                                var seen = home;
+                                seen.X -= lx; seen.Y -= ly; seen.Z -= lz;
+                                float eyeX = seen.X + k1 * ex, eyeZ = seen.Z + k1 * ez, range = 7f, open = LightBudget.Doorway(seen, d, range, eyeX, 0f, eyeZ);
+                                Assert.True(open > LightBudget.Indoor(range, MathF.Sqrt(eyeX * eyeX + eyeZ * eyeZ)), $"{at}: a lit open door 12 m ahead scores {open:F2}, like a lamp behind walls");
+                                Assert.Equal(0f, LightBudget.Doorway(seen, d, range, 2f * seen.X - eyeX, 0f, 2f * seen.Z - eyeZ));
+                                Assert.Equal(0f, LightBudget.Doorway(seen, default, range, eyeX, 0f, eyeZ));
                             }
                             foreach (var d in l.Portals.Where(x => x.Kind == Structures.PortalDoor))
                             {
@@ -351,6 +396,7 @@ public class LightBudgetTests
                         }
                 }
         Assert.True(spills >= 200, $"{spills} street doors before a lamp");
+        Assert.True(behind >= 150, $"{behind} street doors with a lamp close behind");
         Assert.True(styles.Count >= 4, $"doors of {styles.Count} building shapes, step {most} past {least}");
     }
 
@@ -472,6 +518,15 @@ public class LightBudgetTests
         Assert.Equal(Detail.LightUnshadowed, street.Items[1].Tier);
         Assert.Equal(1f, LightBudget.Indoor(6f, 5f));
         Assert.Equal(0.25f, LightBudget.Indoor(6f, 12f), 5);
+        var house = new RoomLight { Hx = 3f, Hy = 1.4f, Hz = 3f, Cos = 1f, Scale = 1f };
+        var door = new RoomDoor { Z = 3.14f, Top = 0.6f, HalfW = 0.4f };
+        var row = Make(2);
+        row.Items[1] = row.Items[0];
+        row.Items[0].Importance *= LightBudget.Indoor(7f, 15f);
+        row.Items[1].Importance *= Math.Max(LightBudget.Indoor(7f, 15f), LightBudget.Doorway(house, door, 7f, 0f, 0f, 15f));
+        Run(ref row, new LightBudget.Caps(0, 1, 4), 2);
+        Assert.Equal(Detail.LightUnshadowed, row.Items[1].Tier);
+        Assert.Equal(1, row.Items.Count(x => x.Tier == Detail.LightUnshadowed));
         var a = Make(40);
         var b = Make(40);
         Run(ref a, new LightBudget.Caps(2, 12, 16), 30);

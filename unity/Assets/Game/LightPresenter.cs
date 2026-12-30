@@ -100,7 +100,7 @@ namespace Stabby.Game
                 l.intensity = e.Intensity * e.Gain(r.Clock) * s.RealWeight;
                 l.shadows = s.Shadow > 0f ? LightShadows.Soft : LightShadows.None;
                 l.shadowStrength = s.ShadowWeight;
-                if (rooms && e.HasRoom) LightRooms.Add(l, RoomMid(e), RoomHalf(e), (float4)e.DoorA, (float4)e.DoorB);
+                if (rooms && e.HasRoom) LightRooms.Add(l, RoomMid(e), RoomHalf(e), (float4)e.DoorA, (float4)e.DoorB, new Vector4(DoorFill(e, e.DoorA), DoorFill(e, e.DoorB), 0, 0));
             }
             Release(lit.Length);
             Far = b.ShownFar.Field.Value;
@@ -152,6 +152,16 @@ namespace Stabby.Game
         static Vector4 RoomMid(in LightEmitter e) => new float4(e.Position + e.RoomOff, e.RoomCos);
 
         static Vector4 RoomHalf(in LightEmitter e) => new float4(e.RoomHalf, e.RoomSin);
+
+        static float DoorFill(in LightEmitter e, half4 door)
+        {
+            if (door.w <= 0f) return 0f;
+            var r = e.Room;
+            var d = LightEmitter.Door(door);
+            r.Into(0f, 0f, 0f, out float x, out float y, out float z);
+            float far = math.lengthsq(new float3(d.X - x, d.MidY(r) - y, d.Z - z));
+            return RoomFireShare * Daylight.Held(far, RoomFill(e.RoomHalf));
+        }
 
         static float RoomFill(float3 half) => math.min(RoomFillM2 / math.max(8f * (half.x * half.y + half.y * half.z + half.z * half.x), 1f), RoomFillMost);
 

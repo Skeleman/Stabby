@@ -11,12 +11,15 @@
 #define LOCAL_ROOM_FADE_M 0.05
 #define LOCAL_DOOR_WALL_M 0.14
 #define LOCAL_DOOR_SOFT_M 0.15
+#define LOCAL_DOOR_BEAM 1.1
+#define LOCAL_DOOR_SLANT 0.3
 
 CBUFFER_START(StabbyLightRooms)
 float4 _StabbyLightRoomMid[MAX_VISIBLE_LIGHTS];
 float4 _StabbyLightRoomHalf[MAX_VISIBLE_LIGHTS];
 float4 _StabbyLightDoorA[MAX_VISIBLE_LIGHTS];
 float4 _StabbyLightDoorB[MAX_VISIBLE_LIGHTS];
+float4 _StabbyLightDoorFill[MAX_VISIBLE_LIGHTS];
 CBUFFER_END
 
 float3 LocalLightAt(int light)
@@ -38,7 +41,16 @@ float DoorSpill(float3 p, float3 lamp, float3 h, float4 a, float4 b)
     return max(open.x, open.y) * saturate(1 + (q.y + h.y) / LOCAL_DOOR_SOFT_M);
 }
 
-Light LocalLight(uint i, float3 wp, float3 n)
+float DoorFill(float3 p, float3 n, float3 h, float4 d, float wrap)
+{
+    float2 over = abs(d.xy) - h.xz, face = over.x < over.y ? float2(0, sign(d.y)) : float2(sign(d.x), 0);
+    float3 to = float3(d.x, 0.5 * (d.z - h.y), d.y) - p;
+    float area = 2 * d.w * (d.z + h.y), d2 = dot(to, to), near = rsqrt(max(d2, 1e-4)), past = -dot(face, to.xz);
+    float beam = LOCAL_DOOR_BEAM * lerp(LOCAL_DOOR_SLANT, 1, saturate(past * near)) * area / max(area + d2, 1e-4);
+    return saturate(past / LOCAL_DOOR_SOFT_M) * beam * saturate((dot(n, to) * near + wrap) / (1 + wrap));
+}
+
+Light LocalLight(uint i, float3 wp, float3 n, float wrap, out float fill)
 {
 #if USE_CLUSTER_LIGHT_LOOP
     int light = i;
@@ -47,6 +59,7 @@ Light LocalLight(uint i, float3 wp, float3 n)
 #endif
     Light a = GetAdditionalPerObjectLight(light, wp);
     float outside = 0;
+    fill = 0;
 #ifdef ADDITIONAL_LIGHT_CALCULATE_SHADOWS
     half4 shadow = GetAdditionalLightShadowParams(light);
     int slice = shadow.w;
@@ -69,7 +82,14 @@ Light LocalLight(uint i, float3 wp, float3 n)
         float4 mid = _StabbyLightRoomMid[light];
         float3 p = RoomLocal(wp, mid, room);
         float within = saturate((RoomDepth(p, room.xyz) + LOCAL_ROOM_EDGE_M) / LOCAL_ROOM_FADE_M);
-        a.distanceAttenuation *= max(outside, max(within, DoorSpill(p, RoomLocal(LocalLightAt(light), mid, room), room.xyz, _StabbyLightDoorA[light], _StabbyLightDoorB[light])));
+        float3 lamp = RoomLocal(LocalLightAt(light), mid, room), far = p - lamp;
+        float4 held = _StabbyLightDoorFill[light];
+        [branch] if (within <= 0 && held.x + held.y > 0)
+        {
+            float3 turned = RoomLocal(n, float4(0, 0, 0, mid.w), room);
+            fill = a.distanceAttenuation * dot(far, far) * (held.x * DoorFill(p, turned, room.xyz, _StabbyLightDoorA[light], wrap) + held.y * DoorFill(p, turned, room.xyz, _StabbyLightDoorB[light], wrap));
+        }
+        a.distanceAttenuation *= max(outside, max(within, DoorSpill(p, lamp, room.xyz, _StabbyLightDoorA[light], _StabbyLightDoorB[light])));
     }
     return a;
 }
@@ -113,8 +133,9 @@ float3 LocalLightsWrap(float3 wp, float3 n, float4 positionCS, float wrap)
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(positionCS);
     uint pixelLightCount = GetAdditionalLightsCount();
     LIGHT_LOOP_BEGIN(pixelLightCount)
-        Light a = LocalLight(lightIndex, wp, n);
-        sum += a.color * (a.distanceAttenuation * a.shadowAttenuation * saturate((dot(n, a.direction) + wrap) / (1 + wrap)));
+        float fill;
+        Light a = LocalLight(lightIndex, wp, n, wrap, fill);
+        sum += a.color * (a.distanceAttenuation * a.shadowAttenuation * saturate((dot(n, a.direction) + wrap) / (1 + wrap)) + fill);
     LIGHT_LOOP_END
 #endif
     return sum + FarLamps(wp, n, wrap);
@@ -142,11 +163,12 @@ LocalGlint LocalLightsGlint(float3 wp, float3 n, float3 v, float e, float4 posit
     uint pixelLightCount = GetAdditionalLightsCount();
     float3 acc = 0;
     LIGHT_LOOP_BEGIN(pixelLightCount)
-        Light a = LocalLight(lightIndex, wp, n);
+        float fill;
+        Light a = LocalLight(lightIndex, wp, n, 0, fill);
         float3 col = a.color * (a.distanceAttenuation * a.shadowAttenuation);
         float3 hv = a.direction + v;
         float3 h = hv * rsqrt(max(dot(hv, hv), 1e-6));
-        g.diffuse += col * saturate(dot(n, a.direction));
+        g.diffuse += col * saturate(dot(n, a.direction)) + a.color * fill;
         g.spec += col * pow(saturate(dot(n, h)), e);
         g.color += col;
         acc += a.direction * dot(col, float3(0.3, 0.59, 0.11));

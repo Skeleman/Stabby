@@ -9,12 +9,12 @@ namespace Stabby.Game.Urp
 {
     public sealed class LightRooms : ScriptableRenderPass
     {
-        static readonly int MidId = Shader.PropertyToID("_StabbyLightRoomMid"), HalfId = Shader.PropertyToID("_StabbyLightRoomHalf"), DoorAId = Shader.PropertyToID("_StabbyLightDoorA"), DoorBId = Shader.PropertyToID("_StabbyLightDoorB");
-        static readonly List<(Light light, Vector4 mid, Vector4 half, Vector4 doorA, Vector4 doorB)> Rooms = new List<(Light, Vector4, Vector4, Vector4, Vector4)>();
+        static readonly int MidId = Shader.PropertyToID("_StabbyLightRoomMid"), HalfId = Shader.PropertyToID("_StabbyLightRoomHalf"), DoorAId = Shader.PropertyToID("_StabbyLightDoorA"), DoorBId = Shader.PropertyToID("_StabbyLightDoorB"), FillId = Shader.PropertyToID("_StabbyLightDoorFill");
+        static readonly List<(Light light, Vector4 mid, Vector4 half, Vector4 doorA, Vector4 doorB, Vector4 fill)> Rooms = new List<(Light, Vector4, Vector4, Vector4, Vector4, Vector4)>();
         static LightRooms pass;
 
         readonly Vector4[] mids = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights], halves = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights];
-        readonly Vector4[] doorsA = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights], doorsB = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights];
+        readonly Vector4[] doorsA = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights], doorsB = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights], fills = new Vector4[UniversalRenderPipeline.maxVisibleAdditionalLights];
         bool any = true;
 
         LightRooms() => renderPassEvent = RenderPassEvent.BeforeRendering;
@@ -34,7 +34,7 @@ namespace Stabby.Game.Urp
 
         public static void Clear() => Rooms.Clear();
 
-        public static void Add(Light light, Vector4 mid, Vector4 half, Vector4 doorA, Vector4 doorB) => Rooms.Add((light, mid, half, doorA, doorB));
+        public static void Add(Light light, Vector4 mid, Vector4 half, Vector4 doorA, Vector4 doorB, Vector4 fill) => Rooms.Add((light, mid, half, doorA, doorB, fill));
 
         static void Enqueue(ScriptableRenderContext context, Camera cam) => cam.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);
 
@@ -56,6 +56,7 @@ namespace Stabby.Game.Urp
                     halves[k] = room.half;
                     doorsA[k] = room.doorA;
                     doorsB[k] = room.doorB;
+                    fills[k] = room.fill;
                     any = true;
                     break;
                 }
@@ -65,6 +66,7 @@ namespace Stabby.Game.Urp
             Shader.SetGlobalVectorArray(HalfId, halves);
             Shader.SetGlobalVectorArray(DoorAId, doorsA);
             Shader.SetGlobalVectorArray(DoorBId, doorsB);
+            Shader.SetGlobalVectorArray(FillId, fills);
         }
     }
 }
