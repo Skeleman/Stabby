@@ -56,7 +56,22 @@ float DoorFill(float3 p, float3 n, float3 h, float4 d, float wrap)
     return saturate(past / LOCAL_DOOR_SOFT_M) * beam * saturate((dot(n, to) * near + wrap) / (1 + wrap));
 }
 
-Light LocalLight(uint i, float3 wp, float3 n, float wrap, out float fill)
+#ifdef ADDITIONAL_LIGHT_CALCULATE_SHADOWS
+half LocalShadow(int light, half4 shadow, float3 to, float3 wp, float3 n)
+{
+    int slice = shadow.w;
+    if (shadow.z) slice += CubeMapFaceID(-to);
+#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
+    float4x4 m = _AdditionalLightsWorldToShadow_SSBO[slice];
+#else
+    float4x4 m = _AdditionalLightsWorldToShadow[slice];
+#endif
+    float texel = dot(m[3], float4(wp, 1)) / (length(cross(m[0].xyz, m[3].xyz)) * _AdditionalShadowmapSize.z), slope = dot(n, to);
+    return AdditionalLightShadow(light, wp + n * (LOCAL_SHADOW_TEXELS * texel * sqrt(saturate(1 - slope * slope))) + to * LOCAL_SHADOW_LIFT_M, to, half4(1, 1, 1, 1), half4(0, 0, 0, 0));
+}
+#endif
+
+Light LocalLight(uint i, float3 wp, float3 n, float wrap, float back, out float fill)
 {
 #if USE_CLUSTER_LIGHT_LOOP
     int light = i;
@@ -68,17 +83,11 @@ Light LocalLight(uint i, float3 wp, float3 n, float wrap, out float fill)
     fill = 0;
 #ifdef ADDITIONAL_LIGHT_CALCULATE_SHADOWS
     half4 shadow = GetAdditionalLightShadowParams(light);
-    int slice = shadow.w;
-    [branch] if (slice >= 0)
+    [branch] if (shadow.w >= 0)
     {
-        if (shadow.z) slice += CubeMapFaceID(-a.direction);
-#if USE_STRUCTURED_BUFFER_FOR_LIGHT_DATA
-        float4x4 m = _AdditionalLightsWorldToShadow_SSBO[slice];
-#else
-        float4x4 m = _AdditionalLightsWorldToShadow[slice];
+#ifndef STABBY_TRIAL_EARLY
+        a.shadowAttenuation = LocalShadow(light, shadow, a.direction, wp, n);
 #endif
-        float texel = dot(m[3], float4(wp, 1)) / (length(cross(m[0].xyz, m[3].xyz)) * _AdditionalShadowmapSize.z), slope = dot(n, a.direction);
-        a.shadowAttenuation = AdditionalLightShadow(light, wp + n * (LOCAL_SHADOW_TEXELS * texel * sqrt(saturate(1 - slope * slope))) + a.direction * LOCAL_SHADOW_LIFT_M, a.direction, half4(1, 1, 1, 1), half4(0, 0, 0, 0));
         outside = shadow.x * (1 - GetAdditionalLightShadowFade(wp));
     }
 #endif
@@ -89,14 +98,19 @@ Light LocalLight(uint i, float3 wp, float3 n, float wrap, out float fill)
         float3 p = RoomLocal(wp, mid, room);
         float within = saturate((RoomDepth(p, room.xyz) + LOCAL_ROOM_EDGE_M) / LOCAL_ROOM_FADE_M);
         float3 lamp = RoomLocal(LocalLightAt(light), mid, room), far = p - lamp;
+#ifdef STABBY_TRIAL_DOOR
         float4 held = _StabbyLightDoorFill[light];
         [branch] if (within <= 0 && held.x + held.y > 0)
         {
             float3 turned = RoomLocal(n, float4(0, 0, 0, mid.w), room);
             fill = a.distanceAttenuation * dot(far, far) * (held.x * DoorFill(p, turned, room.xyz, _StabbyLightDoorA[light], wrap) + held.y * DoorFill(p, turned, room.xyz, _StabbyLightDoorB[light], wrap));
         }
+#endif
         a.distanceAttenuation *= max(outside, max(within, DoorSpill(p, lamp, room.xyz, _StabbyLightDoorA[light], _StabbyLightDoorB[light])));
     }
+#if defined(ADDITIONAL_LIGHT_CALCULATE_SHADOWS) && defined(STABBY_TRIAL_EARLY)
+    [branch] if (shadow.w >= 0 && a.distanceAttenuation > 0 && dot(n, a.direction) > -back) a.shadowAttenuation = LocalShadow(light, shadow, a.direction, wp, n);
+#endif
     return a;
 }
 
@@ -142,7 +156,7 @@ float3 LocalLightsWrap(float3 wp, float3 n, float4 positionCS, float wrap)
     {
     LIGHT_LOOP_BEGIN(pixelLightCount)
         float fill;
-        Light a = LocalLight(lightIndex, wp, n, wrap, fill);
+        Light a = LocalLight(lightIndex, wp, n, wrap, wrap, fill);
         sum += a.color * (a.distanceAttenuation * a.shadowAttenuation * saturate((dot(n, a.direction) + wrap) / (1 + wrap)) + fill);
     LIGHT_LOOP_END
     }
@@ -175,7 +189,7 @@ LocalGlint LocalLightsGlint(float3 wp, float3 n, float3 v, float e, float4 posit
     {
     LIGHT_LOOP_BEGIN(pixelLightCount)
         float fill;
-        Light a = LocalLight(lightIndex, wp, n, 0, fill);
+        Light a = LocalLight(lightIndex, wp, n, 0, 2, fill);
         float3 col = a.color * (a.distanceAttenuation * a.shadowAttenuation);
         float3 hv = a.direction + v;
         float3 h = hv * rsqrt(max(dot(hv, hv), 1e-6));
