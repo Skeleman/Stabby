@@ -64,6 +64,19 @@ namespace Stabby.World
             return wanted == 1 && v.Arms.Count > 1 && !v.Landing && !v.Fixed;
         }
 
+        FeatureEdit[] WornAt(RoadSegment[] segs, int own, float x, float z)
+        {
+            var worn = new List<FeatureEdit>();
+            void Add(int k)
+            {
+                foreach (var e in TrailPiecesOf(segs, k) ?? Array.Empty<FeatureEdit>())
+                    if (k == own || e.MinX < x + RunOutLeadM && e.MaxX > x - RunOutLeadM && e.MinZ < z + RunOutLeadM && e.MaxZ > z - RunOutLeadM) worn.Add(e);
+            }
+            Add(own);
+            foreach (int k in RoadsNear(x, z, RunOutLeadM)) if (k != own) Add(k);
+            return worn.Count > 0 ? worn.ToArray() : null;
+        }
+
         static int Beyond(BenchPiece p, bool far, List<BenchNode> nodes, List<BenchPiece> pieces)
         {
             var v = nodes[far ? p.B : p.A];
@@ -79,7 +92,7 @@ namespace Stabby.World
             float dx = bed.Bx - bed.Ax, dz = bed.Bz - bed.Az, len = (float)Math.Sqrt(dx * dx + dz * dz), ux = dx / len, uz = dz / len, ox = uz * bed.W, oz = -ux * bed.W, wide = segs[p.Seg].HalfWidth / bed.W;
             cut = 0f;
             float Out(float back) => far ? len - back : back;
-            var worn = IsTrail(segs[p.Seg]) ? TrailPiecesOf(segs, p.Seg) : null;
+            var worn = WornAt(segs, p.Seg, far ? bed.Bx : bed.Ax, far ? bed.Bz : bed.Az);
             float Side(float t, float side) => PathGround(worn, bed.Ax + ux * t + side * wide * ox, bed.Az + uz * t + side * wide * oz, false);
             float Bed(float t) => bed.Ay + (bed.By - bed.Ay) * t / len;
             float most = RunOutTilt * bed.W * wide;
