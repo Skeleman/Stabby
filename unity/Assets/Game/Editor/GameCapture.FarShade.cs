@@ -75,8 +75,6 @@ namespace Stabby.Game.Editor
             {
                 for (var w = ShowHour(hours[i]); w.MoveNext();) yield return null;
                 for (var w = Settle(360); w.MoveNext();) yield return null;
-                for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 3f * FarShadeSystem.MinGapS;) yield return null;
-                for (var w = Settle(120); w.MoveNext();) yield return null;
                 float el = Mathf.Asin(-sun.transform.forward.y) * Mathf.Rad2Deg;
                 string name = $"farshade-sun{FarShadeSunDeg[i]:F0}-{tag}";
                 Shot(cam, null, "warmup");
