@@ -918,7 +918,7 @@ namespace Stabby.World
             return p >= T ? h : Kind == Carve ? Math.Min(h, top + PadRise(p)) : Math.Max(h, top - PadRise(p));
         }
 
-        public const float PadSteepM = 0.3f, PadDropM = 0.15f;
+        public const float PadSteepM = 0.3f, PadDropM = 0.14f;
 
         public int PadCuts => Shape == Pad ? (int)F & 15 : 0;
 
