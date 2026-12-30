@@ -1835,10 +1835,11 @@ namespace Stabby.World
             bool sited = clock.Has("sites"), roaded = clock.Has("roads"), objects = clock.Has("objects");
             if (!Places(clock.Has, creatures != null)) return;
             clock.Time("features");
-            if (edits == null) edits = rock == null ? Features.Place(w, detail, out caves, out sites, out roads) : Features.Place(w, detail, rock, out caves, out sites, out roads, out _);
+            ObjectField live = null;
+            if (edits == null) edits = rock == null ? Features.Place(w, detail, out caves, out sites, out roads, out live) : Features.Place(w, detail, rock, out caves, out sites, out roads, out live);
             float cm = w.Config.CellMeters;
             var grid = new EditGrid(edits, w.Config.Size * cm);
-            var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? baked ?? new ObjectField(w, detail, edits, w.Objects, sites) : null;
+            var field = (sited || roaded || objects) && w.Objects != null && w.Biome != null ? baked ?? live?.Fresh(edits, sites) ?? new ObjectField(w, detail, edits, w.Objects, sites) : null;
             if (field != null) { field.Spread = true; field.Roads(); }
             if (clock.Start("sites")) CheckSiteGroup(w, detail, edits, grid, sites, field, e);
             if (clock.Start("roads"))

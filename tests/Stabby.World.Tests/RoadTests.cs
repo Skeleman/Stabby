@@ -19,9 +19,11 @@ public class RoadTests
             Assert.Empty(field.CutOffTowns());
             Assert.True(links > 0, "no road links");
             Assert.True(level >= least * hill, $"seed {w.Config.Seed}: {level} of {hill} spots on a slope lie level across");
-            WorldChecks.CheckRoads(w, new EditGrid(edits.Where(e => !e.PadRoad).ToArray(), w.Config.Size * w.Config.CellMeters), field, errors);
-            Assert.Contains("lie level across", Assert.Single(errors));
         }
+        var p = Mini.Fords.At(1);
+        var unbedded = new List<string>();
+        WorldChecks.CheckRoads(p.W, new EditGrid(p.Edits.Where(e => !e.PadRoad).ToArray(), p.W.Config.Size * p.W.Config.CellMeters), p.Field, unbedded);
+        Assert.Contains("lie level across", Assert.Single(unbedded));
     }
 
     [Fact]
@@ -54,7 +56,7 @@ public class RoadTests
     [Fact]
     public void RoadsAreDeterministicAndMatchThePlacedWorld()
     {
-        var p = Mini.Main.At(1);
+        var p = Mini.Fords.At(1);
         var again = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Roads();
         Assert.Equal(p.Field.Roads(), again);
         Assert.Equal(p.Field.DrawnRoads(), p.Roads);
@@ -268,7 +270,7 @@ public class RoadTests
                 if (g.Spacing > 0) Assert.True(g.Spacing >= Structures.StepDepth[0] + ObjectField.StepGapM - 1e-4f);
             }
         Assert.True(steps > 0);
-        var scree = chunks.Take(12).SelectMany(c => field.Chunk(c.X, c.Z)).Where(o => field.IsEdgeScree(o)).ToList();
+        var scree = chunks.Take(12).SelectMany(c => field.ChunkNearRoads(c.X, c.Z)).Where(o => field.IsEdgeScree(o)).ToList();
         Assert.NotEmpty(scree);
         Assert.DoesNotContain(scree, o => field.OnStep(o.X, o.Z, field.Footprint(o.Def) * o.Size - 0.02f));
         var heaps = field.EdgeWalls.Select(p => p.Piece).Where(o => o.Variant == ObjectField.PadSpoilVariant).ToList();

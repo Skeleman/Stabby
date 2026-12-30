@@ -839,7 +839,7 @@ namespace Stabby.World
             int most = Math.Max(1, (int)Math.Ceiling(len / WallSampleM)), from = -1;
             float h = len / most;
             var asks = new byte[most + 1];
-            for (int s = 0; s <= most; s++) asks[s] = WallGround(plan, d, ax + dx * h * s, az + dz * h * s);
+            Workers.For(0, asks.Length, s => asks[s] = WallGround(plan, d, ax + dx * h * s, az + dz * h * s));
             if (SteepAcross(plan, d, asks, ax, az, dx, dz, h)) return false;
             var steep = new List<int>();
             for (int s = 0; s <= most; s++) if (asks[s] == WallSteep) steep.Add(s);

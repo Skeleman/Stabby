@@ -23,13 +23,14 @@ namespace Stabby.World
             var placed = new ObjectInstance[picked.Count][];
             var found = new List<KeyValuePair<int, string>>[picked.Count];
             int c0 = picked[0], cx0 = c0 % across, cz0 = c0 / across;
-            var fresh = new string[4];
+            var fresh = new string[5];
             ObjectInstance[] same = null, solid = null;
             ColumnRegion alone = null;
             var rebuilt = field.Fresh();
             Workers.Invoke(
                 () => fresh[3] = FreshLinkFault(field, rebuilt, edits, span),
-                () => same = (baked ? rebuilt : new ObjectField(w, detail, edits, w.Objects, field.Discoveries())).Place(cx0, cz0),
+                () => fresh[4] = baked ? null : PlanFault(field, new ObjectField(w, detail, edits, w.Objects, field.Discoveries())),
+                () => same = rebuilt.Place(cx0, cz0),
                 () => solid = rebuilt.Place(cx0, cz0, true),
                 () => alone = ColumnRegion.Build(rebuilt, c0),
                 () => Workers.For(0, picked.Count, k =>
@@ -51,6 +52,21 @@ namespace Stabby.World
             foreach (var list in found)
                 foreach (var f in list)
                     if (f.Key < 0 || seen.Add(f.Key)) e.Add(f.Value);
+        }
+
+        public static string PlanFault(ObjectField field, ObjectField again)
+        {
+            TownPlan[] kept = field.TownPlans(), planned = again.TownPlans();
+            if (kept.Length != planned.Length) return $"{planned.Length} towns are planned from the placed edits, the world holds {kept.Length}";
+            bool Ring(ObjectInstance o) => field.IsRingWall(o.Def);
+            for (int k = 0; k < kept.Length; k++)
+            {
+                List<ObjectInstance> members = kept[k].Members, others = planned[k].Members;
+                bool walled = members.Exists(Ring);
+                if (walled != others.Exists(Ring) || !SameObjects(members.FindAll(o => !Ring(o)).ToArray(), others.FindAll(o => !Ring(o)).ToArray()) || (!walled && !SameObjects(kept[k].Works.ToArray(), planned[k].Works.ToArray())))
+                    return $"town at {kept[k].X:F0},{kept[k].Z:F0} is planned differently from the placed edits";
+            }
+            return field.Roads().SequenceEqual(again.Roads()) ? null : "roads are planned differently from the placed edits";
         }
 
         public static string FreshLinkFault(ObjectField field, ObjectField fresh, FeatureEdit[] edits, float span, int limit = FreshLinkChunks)

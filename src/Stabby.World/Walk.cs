@@ -28,12 +28,20 @@ namespace Stabby.World
 
         internal static Column At<TG, TE>(TG g, TE e, float x, float z, float s) where TG : struct, IGroundHeight where TE : struct, IEditList
         {
-            var c = new Column { X = x, Z = z, H = g.HeightAt(x, z), Slope = SlopeAt(g, x, z, s) };
+            var c = Foot(g, e, x, z, s);
+            if (!c.Edited) c.Slope = SlopeAt(g, x, z, s);
+            return c;
+        }
+
+        static Column Foot<TG, TE>(TG g, TE e, float x, float z, float s) where TG : struct, IGroundHeight where TE : struct, IEditList
+        {
+            var c = new Column { X = x, Z = z, H = g.HeightAt(x, z), Slope = 1f };
             for (int q = 0, n = e.Count; q < n && !c.Edited; q++)
             {
                 var f = e.At(q);
                 c.Edited = x >= f.MinX && x <= f.MaxX && z >= f.MinZ && z <= f.MaxZ;
             }
+            if (c.Edited) c.Slope = SlopeAt(g, x, z, s);
             return c;
         }
 
@@ -65,7 +73,7 @@ namespace Stabby.World
 
         public static float Surface<TG, TE>(TG g, TE e, float s, float x, float z, float top, float bottom) where TG : struct, IGroundHeight where TE : struct, IEditList
         {
-            var c = At(g, e, x, z, s);
+            var c = Foot(g, e, x, z, s);
             if (!c.Edited) return c.H >= bottom ? c.H : bottom;
             bool adds = false;
             for (int q = 0, n = e.Count; q < n && !adds; q++)
@@ -93,7 +101,7 @@ namespace Stabby.World
         static bool Try<TG, TE, TO>(TG g, TE e, TO o, float s, float y, float nx, float nz, float ux, float uz, float fall, out float ny) where TG : struct, IGroundHeight where TE : struct, IEditList where TO : struct, IColumnTable
         {
             ny = y;
-            var c = At(g, e, nx, nz, s);
+            var c = Foot(g, e, nx, nz, s);
             float top = y + StepUp;
             if (Density(e, c, top) >= 0) return false;
             float f = Floor(e, c, top, y - Reach);
@@ -103,7 +111,7 @@ namespace Stabby.World
             if (under < Math.Max(feet, rock) + Height) return false;
             if (rock > feet) feet = rock;
             if (Density(e, c, feet + Height) >= 0 || Density(e, c, feet + 0.5f * Height) >= 0) return false;
-            var r = At(g, e, nx + ux * Radius, nz + uz * Radius, s);
+            var r = Foot(g, e, nx + ux * Radius, nz + uz * Radius, s);
             if (Density(e, r, top) >= 0 || Density(e, r, feet + Height) >= 0) return false;
             ny = feet;
             return true;
@@ -152,7 +160,7 @@ namespace Stabby.World
                 if (Try(g, e, o, s, y, x + dx, z + dz, ux, uz, fall, out float ny)) { x += dx; z += dz; y = ny; return true; }
                 if (Slide(g, e, o, s, ref x, ref y, ref z, l, ux, uz, fall)) return true;
             }
-            var c = At(g, e, x, z, s);
+            var c = Foot(g, e, x, z, s);
             float f = Math.Max(Floor(e, c, y + StepUp, y - Reach), Obstacles.Rest(o, x, z, y, out bool grazes));
             if (!float.IsNaN(f)) y = f >= y - fall ? f : y - fall;
             if (grazes && l > 1e-6f && l < 2 * Skin)

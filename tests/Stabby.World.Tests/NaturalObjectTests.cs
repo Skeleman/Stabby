@@ -13,7 +13,7 @@ public class NaturalObjectTests
         var n = Mini.Main.Natural(1);
         var (w, detail, edits) = (n.W, n.Detail, n.Edits);
         Assert.Contains(edits, e => e.Shape == FeatureEdit.Boulder && e.Kind == FeatureEdit.Add);
-        var field = new ObjectField(w, detail, edits, Objects);
+        var field = ObjectField.Natural(w, detail, edits, Objects);
         int big = Objects.Objects.FindIndex(o => o.Id == "large-boulder");
         float min = Objects.Objects[big].Placement.EditMinSizeM;
         int small = 0, a = field.ChunksAcross;
