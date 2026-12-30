@@ -569,7 +569,7 @@ namespace Stabby.World
             Fallbacks.Enter("roads/trail blockers");
             TrailBlockers(found);
             Fallbacks.Leave("roads/trail blockers");
-            grade = TrailGrade; bend = TrailBend;
+            onTrail = true; grade = TrailGrade; bend = TrailBend;
             stepBlocks = stepBeds = null;
             Fallbacks.Enter("roads/mine trails", list.Count);
             foreach (var (mx, mz, ux, uz) in MineMouths())
@@ -607,7 +607,7 @@ namespace Stabby.World
                 Trail(o.X + ux * r, o.Z + uz * r, o.X + ux * (r + 2 * rcm), o.Z + uz * (r + 2 * rcm), TrailReachM, plans, net, list);
             }
             Fallbacks.Leave("roads/landmark trails", list.Count);
-            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; grade = RoadGrade; bend = RoadBend;
+            trailEdits = null; trailSites = null; trailGaps = null; trailCells = null; onTrail = false; grade = RoadGrade; bend = RoadBend;
         }
 
         public float TrailHeadM(ObjectInstance o) => TrailClearM(o) + RoadClearM;
@@ -660,6 +660,7 @@ namespace Stabby.World
             return picked;
         }
 
+        bool onTrail;
         float grade = RoadGrade, bend = RoadBend;
         bool Trail(float sx, float sz, float ax, float az, float reach, TownPlan[] plans, RoadSegment[] net, List<RoadSegment> list)
         {
@@ -1945,7 +1946,7 @@ namespace Stabby.World
 
         float BedNeed(float x0, float z0, float x1, float z1)
         {
-            var road = new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = grade == TrailGrade ? TrailHalfM : RoadHalfM, Kind = RoadSegment.Dirt };
+            var road = new RoadSegment { X0 = x0, Z0 = z0, X1 = x1, Z1 = z1, HalfWidth = onTrail ? TrailHalfM : RoadHalfM, Kind = RoadSegment.Dirt };
             float len = Length(road), cap = BenchCap(road), wide = BenchWide(road), side = wide + FeatureEdit.PadSteepM, most = 0f;
             if (len <= 0f) return 0f;
             float dx = (x1 - x0) / len, dz = (z1 - z0) / len, ha = GroundAt(x0, z0);

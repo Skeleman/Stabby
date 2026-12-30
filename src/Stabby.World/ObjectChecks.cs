@@ -158,6 +158,7 @@ namespace Stabby.World
                     if (levelled) foot = plot;
                     if (!seen[5] && (o.Y > foot + 0.05f || o.Y < foot - o.Size)) Fail(5, $" is not grounded ({o.Y:F2} vs ground {foot:F2})");
                     if (scree && !seen[5] && field.OnStep(o.X, o.Z, def.FootprintRadius() * o.Size - 0.02f)) Fail(5, " lies on a road step");
+                    if (scree && !seen[5] && field.OnCutFace(o)) Fail(5, " lies on a cut face");
                     if (!seen[8] && !oasis && !cenote && !scree && !levelled)
                     {
                         float sg = ObjectField.SlopeStepM, sx = (ObjectField.GroundAt(detail, cm, o.X + sg, o.Z) - ObjectField.GroundAt(detail, cm, o.X - sg, o.Z)) / (2 * sg);
