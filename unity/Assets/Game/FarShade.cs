@@ -86,12 +86,39 @@ namespace Stabby.Game
             UnsafeUtility.ReleaseGCObject(tablePin);
         }
 
+        ObjectLibrary Library => World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
+
+        bool ForestDue => TerrainLook.Canopy != null && forestBuild != TerrainLook.ForestBuilds && Library != null;
+
+        static float Flat(Vector3 sun) => math.length(new float2(sun.x, sun.z));
+
+        static bool Casts(Vector3 sun) => sun.y < 0 && Flat(sun) >= 1e-4f;
+
+        static float RangeOf(int layer) => layer == 0 ? ShadowViewSystem.FarRange : ShadowViewSystem.ReachRange;
+
+        bool Due(Layer l, float range, Vector3 sun, float3 p) => l.Texture == null || l.Look.w <= 0 || l.BuiltForest != forestBuild
+            || math.any(math.abs(p.xz - l.BuiltCentre) > range / 16) || math.abs(range - l.BuiltRange) > l.BuiltRange * 0.05f
+            || Vector3.Angle(sun, l.BuiltSun) >= TurnDeg;
+
+        public bool Settled(Camera cam)
+        {
+            if (!Enabled || light == null) return true;
+            if (running != null) return false;
+            Vector3 sun = light.transform.forward;
+            bool casts = Casts(sun);
+            if (casts && ForestDue) return false;
+            for (int i = 0; i < layers.Length; i++)
+            {
+                float range = casts ? RangeOf(i) : 0;
+                if (range > 0 ? Due(layers[i], range, sun, cam.transform.position) : layers[i].Look.w > 0) return false;
+            }
+            return true;
+        }
+
         void Forest()
         {
-            if (forestBuild == TerrainLook.ForestBuilds || TerrainLook.Canopy == null) return;
-            var lib = World.GetExistingSystemManaged<ObjectColumnsSystem>()?.Library;
-            if (lib == null) return;
-            lib.CanopyHeights(out broadM, out needleM);
+            if (!ForestDue) return;
+            Library.CanopyHeights(out broadM, out needleM);
             Release();
             var canopy = TerrainLook.Canopy;
             forest = (byte*)UnsafeUtility.PinGCArrayAndGetDataAddress(canopy.Atlas, out forestPin);
@@ -126,8 +153,7 @@ namespace Stabby.Game
             if (light == null) light = RenderSettings.sun != null ? RenderSettings.sun : System.Array.Find(Object.FindObjectsByType<Light>(), l => l.type == LightType.Directional);
             if (cam == null || light == null) return;
             Vector3 sun = light.transform.forward;
-            float flat = math.length(new float2(sun.x, sun.z));
-            if (sun.y >= 0 || flat < 1e-4f)
+            if (!Casts(sun))
             {
                 foreach (var l in layers) l.Off();
                 return;
@@ -138,23 +164,21 @@ namespace Stabby.Game
             for (int i = 0; i < layers.Length; i++)
             {
                 var l = layers[i];
-                float range = i == 0 ? ShadowViewSystem.FarRange : ShadowViewSystem.ReachRange;
+                float range = RangeOf(i);
                 if (range <= 0)
                 {
                     if (l.Look.w > 0) l.Off();
                     continue;
                 }
-                bool moved = math.any(math.abs(p.xz - l.BuiltCentre) > range / 16) || math.abs(range - l.BuiltRange) > l.BuiltRange * 0.05f;
-                bool turned = Vector3.Angle(sun, l.BuiltSun) >= TurnDeg;
-                if (l.Texture != null && !moved && !turned && forestBuild == l.BuiltForest) continue;
-                if (l.Texture != null && now - l.BuiltAt < MinGapS) continue;
-                Build(l, range, sun, flat, p);
+                if (!Due(l, range, sun, p) || (l.Texture != null && now - l.BuiltAt < MinGapS)) continue;
+                Build(l, range, sun, p);
                 return;
             }
         }
 
-        void Build(Layer l, float range, Vector3 sun, float flat, float3 p)
+        void Build(Layer l, float range, Vector3 sun, float3 p)
         {
+            float flat = Flat(sun);
             if (!l.Tops.IsCreated) l.Tops = new NativeArray<float>(Across * Across, Allocator.Persistent);
             float2 u = new float2(sun.x, sun.z) / flat, v = new float2(-u.y, u.x);
             float tan = math.max(-sun.y / flat, MinTan), cell = 2 * range / Across;
