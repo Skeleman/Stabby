@@ -43,7 +43,7 @@ namespace Stabby.Game
             var cam = Camera.main;
             if (sky == null || cam == null || !SystemAPI.TryGetSingleton(out Ground ground)) return;
             var w = sky.Weather;
-            double clock = DayNightSystem.Clock;
+            double clock = DayNightSystem.DrawnClock;
             w.At(ground.Blob.Value.Seed, clock, out Cover, out Precip);
             if (PinnedPrecip.HasValue) { Precip = PinnedPrecip.Value; Cover = math.max(Cover, math.lerp(Cover, w.CoverMax, Precip)); }
             if (PinnedCover.HasValue) Cover = PinnedCover.Value;
