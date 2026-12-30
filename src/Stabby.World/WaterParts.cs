@@ -13,8 +13,8 @@ namespace Stabby.World
     public struct WaterLine
     {
         public int Span, Spans, Knots, Fall, Falls, Drawn, Liquid;
-        public float Total, FadeFrom, FadeTo, MouthY, Spray;
-        public bool Mouth, NearSea;
+        public float Total, FadeFrom, FadeTo, End, Pad, MouthY, Spray;
+        public bool Mouth, Sea, NearSea;
     }
 
     public struct WaterSpan
@@ -77,7 +77,7 @@ namespace Stabby.World
 
     public sealed class WaterParts
     {
-        const float MinHalfM = 6f, MouthClear = 1.5f, MouthFadeWidths = 1f;
+        const float MinHalfM = 6f, MouthFadeWidths = 1f;
         public const float FootGap = 0.5f, FootMax = 0.95f;
 
         public WaterLake[] Lakes;
@@ -199,10 +199,13 @@ namespace Stabby.World
             line.Mouth = coast <= last;
             line.Total = along[last];
             float coastS = line.Mouth ? along[coast] : 0, end = reach[last];
-            line.FadeFrom = coastS + MouthClear * cm;
-            line.FadeTo = line.FadeFrom + Math.Max(MouthFadeWidths * 2 * end, cm);
+            line.Sea = line.Mouth;
+            line.FadeFrom = coastS - WaterQuery.CoverInland(end, cm);
+            line.FadeTo = coastS - end - WaterQuery.CoverPad(cm);
+            line.End = coastS + end + WaterQuery.CoverPad(cm);
+            line.Pad = line.Mouth ? WaterQuery.CoverPad(cm) : 0;
             line.Drawn = last;
-            if (line.Mouth) for (int k = last; k >= 0; k--) if (along[k] >= line.FadeTo) line.Drawn = k;
+            if (line.Mouth) for (int k = last; k >= 0; k--) if (along[k] >= line.End) line.Drawn = Math.Max(k, 1);
             int stored = 0, firstFall = falls.Count;
             for (int k = 1; k <= line.Drawn; k++)
                 if (FallAt(r, pieces[k - 1], k, along[k], ref stored, fallRuns, out var f))
@@ -214,10 +217,10 @@ namespace Stabby.World
             if (!line.Mouth) LakeMouth(w, pieces, x, z, along, end, falls.Count > firstFall ? falls[falls.Count - 1].Knot : 0, ref line);
             bool near = false;
             for (int k = 0; k <= line.Drawn; k++) near |= SeaNear(w, x[k], z[k], reach[k] + cm, sea);
-            if (line.Mouth && line.FadeTo > line.Total)
+            if (line.Mouth && line.End > line.Total)
             {
                 float dx = x[last] - x[last - 1], dz = z[last] - z[last - 1], len = Math.Max(Length(dx, dz), 1e-5f);
-                for (float s = 0; s < line.FadeTo - line.Total + cm; s += cm) near |= SeaNear(w, x[last] + dx / len * s, z[last] + dz / len * s, end + 2 * cm, sea);
+                for (float s = 0; s < line.End - line.Total + cm; s += cm) near |= SeaNear(w, x[last] + dx / len * s, z[last] + dz / len * s, end + 2 * cm, sea);
             }
             line.NearSea = near;
             int fall = firstFall;

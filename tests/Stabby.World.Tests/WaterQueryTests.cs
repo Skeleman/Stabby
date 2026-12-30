@@ -150,6 +150,7 @@ public class WaterQueryTests
         }
         for (int c = 0; c < n * n; c++)
             if (w.Sea[c]) Assert.Equal(0, plume[c * 4 + 3]);
+        RibbonEndsUnderThePlume(w, mouths, plume);
         var tiles = new TileAtlas(n, cm, i => WaterQuery.PlumeTile(plume, i));
         var atlas = new int[tiles.Side * tiles.Side];
         tiles.Fill((at, i) => atlas[at] = BitConverter.ToInt32(plume, 4 * i));
@@ -162,6 +163,43 @@ public class WaterQueryTests
         }
         Assert.InRange(tiles.Held, 1, tiles.Table.Length - 1);
         foreach (float rainMm in new[] { 2e5f, 1e6f }) BanksStopAtTheOpenSea(rainMm);
+        BedRunsOutToTheSeaFloor();
+    }
+
+    static void RibbonEndsUnderThePlume(GeneratedWorld w, List<WaterQuery.Mouth> mouths, byte[] plume)
+    {
+        int n = w.Config.Size;
+        float cm = w.Config.CellMeters, lift = WaterSwell.PlumeLift;
+        var detail = new TerrainDetail(w);
+        var lines = NearField.Lines(w);
+        var query = new WaterQuery(w, detail, lines, null, Array.Empty<LiquidPool>());
+        foreach (var m in mouths)
+        {
+            float x = m.X + 0.5f * cm * m.DirX, z = m.Z + 0.5f * cm * m.DirZ;
+            int ix = (int)MathF.Floor(x / cm), iz = (int)MathF.Floor(z / cm);
+            float u = x / cm - ix, v = z / cm - iz;
+            float At(int dx, int dz) => plume[4 * ((iz + dz) * n + ix + dx) + 2] / 255f;
+            float drawn = lift * ((At(0, 0) * (1 - u) + At(1, 0) * u) * (1 - v) + (At(0, 1) * (1 - u) + At(1, 1) * u) * v);
+            var s = query.Sample(x, z, 0);
+            Assert.True(drawn > 0.1f && s.Kind == WaterQuery.Sea && Math.Abs(s.Surface - s.Swell - drawn) < 0.01f, $"the water at the mouth {m.X:F0},{m.Z:F0} stands at {s.Surface - s.Swell:F2}, but it is drawn at {drawn:F2}");
+        }
+        var parts = WaterParts.Of(w, detail.Arrays, Array.Empty<CaveBrook>());
+        int hidden = 0;
+        for (int i = 0; i < lines.Count; i++)
+        {
+            var line = parts.Lines[i];
+            if (!line.Sea) continue;
+            float along = 0, coast = 0.5f * (line.FadeTo + line.End);
+            for (int k = 1; k < lines[i].X.Length; k++)
+            {
+                along += MathF.Sqrt(MathF.Pow(lines[i].X[k] - lines[i].X[k - 1], 2) + MathF.Pow(lines[i].Z[k] - lines[i].Z[k - 1], 2));
+                int c = NearField.CellOf(lines[i].X[k], lines[i].Z[k], cm, n);
+                if (along < line.FadeFrom || along >= coast || w.Sea[c]) continue;
+                hidden++;
+                Assert.True(plume[4 * c + 3] >= 250, $"the sea is drawn under river {i} at {lines[i].X[k]:F0},{lines[i].Z[k]:F0}, cover {plume[4 * c + 3]}");
+            }
+        }
+        Assert.True(hidden > 0, "no river reaches the sea");
     }
 
     static void BanksStopAtTheOpenSea(float rainMm)
@@ -229,6 +267,36 @@ public class WaterQueryTests
         WorldChecks.CheckBedGround(w, w.Ground, e);
         Assert.Equal(was, shared.Height[cell]);
         Assert.DoesNotContain(e, x => x.Contains("without its water"));
+    }
+
+    static void BedRunsOutToTheSeaFloor()
+    {
+        const float run = 2f, most = 0.35f, shore = 160f, mid = 132f;
+        var box = Sandbox.Ground((x, z) => x >= shore ? -1f - 0.02f * (x - shore) : 0.7f + 0.02f * (shore - x) + 0.05f * Math.Abs(z - mid), "temperate-forest", (x, _) => x >= shore, 1e5f);
+        var w = box.W;
+        var detail = box.Detail;
+        int n = w.Config.Size, mouths = 0;
+        float cm = w.Config.CellMeters;
+        foreach (var l in NearField.Lines(w))
+        {
+            int last = l.X.Length - 1, coast = last;
+            bool AtSea(int k) => w.Sea[NearField.CellOf(l.X[k], l.Z[k], cm, n)];
+            if (!AtSea(last)) continue;
+            mouths++;
+            while (coast > 0 && AtSea(coast - 1)) coast--;
+            var bed = new List<float>();
+            float to = 0, a = 0;
+            for (int k = last; k > 0 && (k >= coast || to < 40f); k--)
+            {
+                float dx = l.X[k - 1] - l.X[k], dz = l.Z[k - 1] - l.Z[k], len = MathF.Sqrt(dx * dx + dz * dz);
+                if (k < coast) to += len;
+                for (; a < len; a++) bed.Add(detail.Sample(l.X[k] + dx / len * a, l.Z[k] + dz / len * a) - Math.Max(0, l.S[k] + (l.S[k - 1] - l.S[k]) * a / len));
+                a -= len;
+            }
+            for (int i = (int)run; i < bed.Count; i++)
+                Assert.True(bed[i] - bed[i - (int)run] <= most, $"the bed at the mouth {l.X[coast]:F0},{l.Z[coast]:F0} drops {bed[i] - bed[i - (int)run]:F2} m over {run} m");
+        }
+        Assert.True(mouths > 0, "no river reaches the sea");
     }
 
     static void GravelOnATidalBedIsCaught(GeneratedWorld w)
