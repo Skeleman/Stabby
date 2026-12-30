@@ -146,6 +146,28 @@ public class RoadTests
         MergedChecks.Step("OnlyBridgesThatAreLaidCrowdLaterOnes", OnlyBridgesThatAreLaidCrowdLaterOnes);
         MergedChecks.Step("PathsShareNoMoreThanAJoinWithAnEarlierPath", PathsShareNoMoreThanAJoinWithAnEarlierPath);
         MergedChecks.Step("PulledRoutesNeverFoldBackOnThemselves", PulledRoutesNeverFoldBackOnThemselves);
+        MergedChecks.Step("RoutesGoRoundAWallNoBedCanCross", RoutesGoRoundAWallNoBedCanCross);
+    }
+
+    static void RoutesGoRoundAWallNoBedCanCross()
+    {
+        const float step = WorldConfig.ReferenceMeters, z = 12f * step, from = 9.5f * step, to = 14.5f * step, cell = 0.125f * step, tall = 14f, wide = ObjectField.RoadHalfM + 0.5f;
+        var box = Sandbox.Ground((x, at) =>
+        {
+            float d = at - z, rise = d > cell && d < 3f * cell ? tall : 0f;
+            return 40f + rise * Math.Clamp(MathF.Min(x - from, to - x) / step, 0f, 1f);
+        }, "temperate-forest", (_, at) => at < cell, spanM: 24f * step, cellMeters: cell);
+        var field = new ObjectField(box.W, box.Detail, [], TestWorlds.Objects);
+        float Across(float x, float at, float ux, float uz) => MathF.Abs(field.GroundAt(x - uz * wide, at + ux * wide) - field.GroundAt(x + uz * wide, at - ux * wide));
+        Assert.InRange(Across(z, z, 1f, 0f), 2f * ObjectField.RoadBenchCapM, float.MaxValue);
+        var (px, pz) = field.Track(3f * step, z, 21f * step, z);
+        Assert.Equal((3f * step, z, 21f * step, z), (px[0], pz[0], px[^1], pz[^1]));
+        for (int k = 1; k < px.Count; k++)
+        {
+            float dx = px[k] - px[k - 1], dz = pz[k] - pz[k - 1], len = MathF.Sqrt(dx * dx + dz * dz);
+            for (float t = 0f; t <= len; t += 1f)
+                Assert.InRange(Across(px[k - 1] + dx * t / len, pz[k - 1] + dz * t / len, dx / len, dz / len), 0f, 2f * ObjectField.RoadBenchCapM);
+        }
     }
 
     static void PathsShareNoMoreThanAJoinWithAnEarlierPath()
