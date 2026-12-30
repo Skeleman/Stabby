@@ -6,11 +6,11 @@ namespace Stabby.Game
 {
     public struct ViewSettling
     {
-        public bool Camera, Terrain, Columns, Objects;
+        public bool Camera, Terrain, Columns, Objects, Shade;
         public int Behind;
-        public bool Done => Camera && Terrain && Columns && Objects && Behind == 0;
+        public bool Done => Camera && Terrain && Columns && Objects && Shade && Behind == 0;
 
-        public override string ToString() => $"camera {Camera}, ground pieces behind {Behind}, ground detail {(Terrain ? "ready" : "building")}, object regions {(Columns ? "ready" : "building")}, objects {(Objects ? "ready" : "pending " + ObjectViewSystem.Pending)}";
+        public override string ToString() => $"camera {Camera}, ground pieces behind {Behind}, ground detail {(Terrain ? "ready" : "building")}, object regions {(Columns ? "ready" : "building")}, objects {(Objects ? "ready" : "pending " + ObjectViewSystem.Pending)}, distant shadow {(Shade ? "ready" : "building")}";
     }
 
     public static class FixedView
@@ -37,12 +37,13 @@ namespace Stabby.Game
 
         public static ViewSettling Settling(Camera cam)
         {
-            var s = new ViewSettling { Camera = cam != null, Terrain = true, Columns = true, Behind = GameStatus.TerrainBehind };
+            var s = new ViewSettling { Camera = cam != null, Terrain = true, Columns = true, Shade = true, Behind = GameStatus.TerrainBehind };
             foreach (var w in Unity.Entities.World.All)
                 if (w.Name == GameSettings.ViewClient)
                 {
                     s.Columns = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
                     s.Terrain = cam != null && (w.GetExistingSystemManaged<TerrainViewSystem>()?.Settled(cam) ?? true);
+                    s.Shade = cam != null && (w.GetExistingSystemManaged<FarShadeSystem>()?.Settled(cam) ?? true);
                 }
             s.Objects = cam != null && ObjectViewSystem.SettledAround(cam.transform.position, ReadyWithin);
             return s;
