@@ -855,7 +855,7 @@ namespace Stabby.World
 
         public float PadGap(float x, float z, out float top) => PadGap(x, z, out top, out _);
 
-        float PadGap(float x, float z, out float top, out int sides, int only = 15)
+        float PadGap(float x, float z, out float top, out int sides, int only = 15, float drop = PadSteepM)
         {
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
             float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
@@ -866,13 +866,15 @@ namespace Stabby.World
             if ((sides & 12 & only) == 0) a = 0f;
             if ((sides & 3 & only) == 0) b = 0f;
             int steep = sides & (PadCuts | PadFills);
-            if (steep != 0 && T > PadSteepM)
+            if (steep != 0 && T > drop)
             {
-                if ((steep & 12) != 0) a *= T / PadRun(steep & 12);
-                if ((steep & 3) != 0) b *= T / PadRun(steep & 3);
+                if ((steep & 12) != 0) a *= T / PadRun(steep & 12, drop);
+                if ((steep & 3) != 0) b *= T / PadRun(steep & 3, drop);
             }
             return (float)Math.Sqrt(a * a + b * b);
         }
+
+        float PadBankGap(float x, float z, out float top, out int sides) => PadGap(x, z, out top, out sides, 15, PadDropM);
 
         internal struct PadSpot
         {
@@ -892,13 +894,13 @@ namespace Stabby.World
         internal PadSpot PadSpotAt(float x, float z)
         {
             var spot = new PadSpot(this);
-            spot.Gap = PadGap(x, z, out spot.Top, out spot.Sides);
+            spot.Gap = PadBankGap(x, z, out spot.Top, out spot.Sides);
             return spot;
         }
 
         internal bool PadReach(in PadSpot spot, bool twin, float x, float z, out bool flat, out float level)
         {
-            float p = twin && (spot.Sides & (PadCuts | PadFills)) != 0 ? PadGap(x, z, out _) : spot.Gap, rise = PadRise(p);
+            float p = twin && (spot.Sides & (PadCuts | PadFills)) != 0 ? PadBankGap(x, z, out _, out _) : spot.Gap, rise = PadRise(p);
             flat = Kind == Add || p <= 0f || PadCuts == 0;
             level = Kind == Carve ? spot.Top + rise : spot.Top - rise;
             return p < T;
@@ -912,11 +914,11 @@ namespace Stabby.World
 
         public float Lay(float x, float z, float h)
         {
-            float p = PadGap(x, z, out float top);
+            float p = PadBankGap(x, z, out float top, out _);
             return p >= T ? h : Kind == Carve ? Math.Min(h, top + PadRise(p)) : Math.Max(h, top - PadRise(p));
         }
 
-        public const float PadSteepM = 0.3f;
+        public const float PadSteepM = 0.3f, PadDropM = 0.14f;
 
         public int PadCuts => Shape == Pad ? (int)F & 15 : 0;
 
@@ -943,7 +945,7 @@ namespace Stabby.World
 
         bool Plot(float x, float y, float z, out float dist, out float floor)
         {
-            float p = PadGap(x, z, out float top, out int sides);
+            float p = PadBankGap(x, z, out float top, out int sides);
             dist = R;
             floor = float.MaxValue;
             if (p >= T) return false;

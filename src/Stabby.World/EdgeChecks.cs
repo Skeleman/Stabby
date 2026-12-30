@@ -44,6 +44,7 @@ namespace Stabby.World
                 if (OffLine(pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} leaves the line of its bed";
                 if (Clear(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands clear of its bed";
                 if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
+                if (Banked(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands behind the bank of its bed";
             }
             var open = new Dictionary<int, List<ObjectField.EdgeFlight>>();
             foreach (var f in field.EdgeFlights)
@@ -107,6 +108,20 @@ namespace Stabby.World
             ObjectField.Rotate(o, 0.5f * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
             float half = Math.Abs(dx * s.Tx + dz * s.Tz);
             return o.Y > s.Line(e, t) - ObjectField.EdgeIdleM && field.BedGap(e, s, t - half, t + half, s.Reach + ObjectField.EdgeSetM - off) > EdgeRule.TinyM + EdgeSinkM;
+        }
+
+        static bool Banked(ObjectField field, FeatureEdit e, int side, in ObjectInstance o)
+        {
+            var s = PadSide.Of(e, side);
+            if (!s.Fill) return false;
+            e.Kind = FeatureEdit.Add;
+            for (int k = -1; k <= 1; k++)
+            {
+                ObjectField.Rotate(o, 0.4f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
+                float x = o.X + dx + EdgeSinkM * s.Ox, z = o.Z + dz + EdgeSinkM * s.Oz, bank = e.Lay(x, z, float.MinValue);
+                if (bank > field.EdgeGround(x + FeatureEdit.PadSteepM * s.Ox, z + FeatureEdit.PadSteepM * s.Oz) + EdgeSlackM) return true;
+            }
+            return false;
         }
 
         static bool Idle(ObjectField field, in FeatureEdit e, in ObjectInstance o)
