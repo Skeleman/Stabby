@@ -944,7 +944,7 @@ namespace Stabby.Game
                 objects[i] = new ObjectSpawn
                 {
                     Id = o.Id, P = new float3(o.X, o.Y, o.Z), Q = new quaternion(o.Qx, o.Qy, o.Qz, o.Qw), Size = o.Size, Def = (ushort)o.Def, Variant = (ushort)o.Variant, Road = road,
-                    Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Site = onField ? (byte)(field.WeatherAt(o.X, o.Z) | (field.OnPad(o) ? SiteLevel : 0)) : (byte)0,
+                    Contact = !float.IsNaN(floorY) && !float.IsNaN(ceilY) ? floorY - ceilY : o.Size, Ground = float.IsNaN(floorY) ? ceilY : floorY, Field = onField ? field.ContactField(o) : 0f, Site = onField ? (byte)(field.WeatherOn(o) | (field.OnPad(o) ? SiteLevel : 0)) : (byte)0,
                 };
                 long key = KeyOf(o);
                 for (int p = 0; p < def.Meshes; p++) order[at++] = new SortKey { Key = key, Item = (i << 8) | p };

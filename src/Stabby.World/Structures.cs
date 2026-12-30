@@ -249,6 +249,7 @@ namespace Stabby.World
             else if (shape == ObjectPart.PadWork) PadWork(key, l);
             else if (shape == ObjectPart.RoadStair) RoadStair(key, l);
             else if (shape == ObjectPart.GradeStep) GradeStep(key, l);
+            else if (shape == ObjectPart.Walkway) Walkway(key, l);
             else if (ObjectPart.IsDungeon(shape)) Dungeon(shape, key, l, trim > 0 ? trim : Iron);
             else if (ObjectPart.IsMine(shape)) Mine(shape, key, l);
             else Built(shape, key, l);

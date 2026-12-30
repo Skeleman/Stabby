@@ -801,7 +801,7 @@ namespace Stabby.World
             if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) builder.Crops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if ((d == CutScreeDef() || d == FallBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
-            if (d == BridgeDef() || d == TollDef() || d == BarrierDef() || d == PadWorkDef() || d == StairDef() || d == GradeStepDef())
+            if (d == BridgeDef() || d == TollDef() || d == BarrierDef() || d == PadWorkDef() || d == StairDef() || d == GradeStepDef() || d == WalkwayDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Works(d, chunk, list, ref ordinal);
                 return;
@@ -1164,7 +1164,7 @@ namespace Stabby.World
             for (int pi = 0; pi < def.Parts.Count; pi++)
             {
                 var p = def.Parts[pi];
-                if (!ObjectPart.IsStructure(p.Shape) || ObjectPart.IsMine(p.Shape) || ObjectPart.OverWater(p.Shape) || p.Shape == ObjectPart.PadWork || p.Shape == ObjectPart.RoadStair || p.Shape == ObjectPart.GradeStep) continue;
+                if (!ObjectPart.IsStructure(p.Shape) || ObjectPart.IsMine(p.Shape) || ObjectPart.OverWater(p.Shape) || p.Shape == ObjectPart.PadWork || p.Shape == ObjectPart.RoadStair || p.Shape == ObjectPart.GradeStep || p.Shape == ObjectPart.Walkway) continue;
                 pts = pts ?? new List<float>();
                 var seat = outlines == null ? Structures.Seat(p.Shape) : outlines[pi];
                 for (int k = 0; k < seat.Length; k += 2) { pts.Add(p.OffsetX + seat[k] * p.ScaleX); pts.Add(p.OffsetZ + seat[k + 1] * p.ScaleZ); }

@@ -99,6 +99,7 @@ namespace Stabby.World
 
         public float ContactField(in ObjectInstance o)
         {
+            if (o.Def == WalkwayDef()) return GroundAt(o.X, o.Z) - 2f * Structures.WalkPropM;
             if (o.Def != GradeStepDef()) return PlotUnder(o, out float plot) ? plot : GroundAt(o.X, o.Z);
             bool slab = o.Variant < Structures.StepSlabs;
             float want = o.Y + 0.5f * (slab ? StepSinkMax - StepRiseMin - StepRiseMax : StepDropMin + StepDropMax);

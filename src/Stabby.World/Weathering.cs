@@ -19,6 +19,12 @@ namespace Stabby.World
             return g[bz * bn + bx];
         }
 
+        public int WeatherOn(in ObjectInstance o)
+        {
+            int code = WeatherAt(o.X, o.Z);
+            return o.Def == WalkwayDef() ? code >> 4 << 4 | (code & 15) / 5 : code;
+        }
+
         public static byte[] WeatherGrid(GeneratedWorld w)
         {
             int n = w.Config.Size, bn = (n + WeatherBlock - 1) / WeatherBlock;
