@@ -4,6 +4,7 @@
 #include "RoomBox.hlsl"
 
 #define LOCAL_SHADOW_TEXELS 2
+#define LOCAL_SHADOW_LIFT_M 0.01
 #define LOCAL_LIT_KNEE 0.35
 #define LOCAL_LIT_ROLL 0.2
 #define LOCAL_ROOM_EDGE_M 0.07
@@ -58,7 +59,7 @@ Light LocalLight(uint i, float3 wp, float3 n)
         float4x4 m = _AdditionalLightsWorldToShadow[slice];
 #endif
         float texel = dot(m[3], float4(wp, 1)) / (length(cross(m[0].xyz, m[3].xyz)) * _AdditionalShadowmapSize.z), slope = dot(n, a.direction);
-        a.shadowAttenuation = AdditionalLightShadow(light, wp + n * (LOCAL_SHADOW_TEXELS * texel * sqrt(saturate(1 - slope * slope))), a.direction, half4(1, 1, 1, 1), half4(0, 0, 0, 0));
+        a.shadowAttenuation = AdditionalLightShadow(light, wp + n * (LOCAL_SHADOW_TEXELS * texel * sqrt(saturate(1 - slope * slope))) + a.direction * LOCAL_SHADOW_LIFT_M, a.direction, half4(1, 1, 1, 1), half4(0, 0, 0, 0));
         outside = shadow.x * (1 - GetAdditionalLightShadowFade(wp));
     }
 #endif
