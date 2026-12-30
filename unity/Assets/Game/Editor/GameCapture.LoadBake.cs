@@ -31,9 +31,9 @@ namespace Stabby.Game.Editor
                 foreach (var w in Unity.Entities.World.All)
                 {
                     var s = w.GetExistingSystemManaged<ClientMapSystem>();
-                    var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
+                    using var q = w.EntityManager.CreateEntityQuery(typeof(Ground));
                     if (s?.Map != null && q.CalculateEntityCount() == 1) { map = s.Map; ground = q.GetSingleton<Ground>(); }
-                    var sq = w.EntityManager.CreateEntityQuery(typeof(SpawnPoint));
+                    using var sq = w.EntityManager.CreateEntityQuery(typeof(SpawnPoint));
                     if (sq.CalculateEntityCount() == 1) { spawn = sq.GetSingleton<SpawnPoint>().XZ; haveSpawn = true; }
                 }
                 if (map == null || !haveSpawn) return true;
