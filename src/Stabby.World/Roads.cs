@@ -415,6 +415,7 @@ namespace Stabby.World
                 stepBlocks = stepBeds = null; latticeBlocks = null; rangeBlocks = null; pathNodes = null; pathHeap = null;
                 foreach (var p in plans) EndAtDoors(p, list);
                 ShutGates(plans, list);
+                WallsOnBeds();
                 Fallbacks.Enter("roads/index");
                 var segs = list.ToArray();
                 IndexRoads(segs);

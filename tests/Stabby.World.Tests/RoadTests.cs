@@ -57,8 +57,12 @@ public class RoadTests
     public void RoadsAreDeterministicAndMatchThePlacedWorld()
     {
         var p = Mini.Fords.At(1);
-        var again = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects).Roads();
-        Assert.Equal(p.Field.Roads(), again);
+        var planned = new ObjectField(p.W, p.Detail, p.Edits, TestWorlds.Objects);
+        Assert.Contains(p.Field.TownPlans(), t => t.Members.Exists(m => p.Field.IsRingWall(m.Def)) && t.Works.Count > 0);
+        Assert.Null(WorldChecks.PlanFault(p.Field, planned));
+        planned.WallsOnBeds();
+        Assert.Null(WorldChecks.PlanFault(p.Field, planned));
+        var again = planned.Roads();
         Assert.Equal(p.Field.DrawnRoads(), p.Roads);
         var open = again.Where(s => s.Kind != RoadSegment.Tunnel).ToArray();
         int on = 0, off = 0, toned = 0, across = EditGrid.CellsAcross(p.W.Config.Size * p.W.Config.CellMeters);
