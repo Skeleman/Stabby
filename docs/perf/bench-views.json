@@ -1,0 +1,12 @@
+{
+  "warmUpSeconds": 3,
+  "frames": 300,
+  "repeats": 2,
+  "views": [
+    { "name": "roofs", "walk": [9560, 11300], "up": 40, "heading": 60, "down": 29, "hour": 12.5 },
+    { "name": "street", "walk": [9548, 11291], "heading": 60, "down": 16, "hour": 12.5 },
+    { "name": "cliff", "walk": [12548, 11627], "heading": 60, "hour": 12.5 },
+    { "name": "road", "walk": [9575, 11305], "up": 20, "heading": 60, "down": 30, "hour": 12.5 },
+    { "name": "sea", "walk": [10800, 4700], "heading": 60, "hour": 12.5 }
+  ]
+}

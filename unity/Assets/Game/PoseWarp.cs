@@ -21,6 +21,40 @@ namespace Stabby.Game
         Vector3 eye;
         Quaternion look;
 
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        static ViewPose? asked;
+        public static string Refused { get; private set; }
+        public static bool Asked => asked != null;
+
+        public static void Ask(ViewPose pose) => (asked, Refused) = (pose, null);
+
+        void Answer()
+        {
+            if (asked == null) return;
+            Refused = Go(asked.Value);
+            asked = null;
+        }
+#endif
+
+        string Go(ViewPose pose)
+        {
+            if (!SystemAPI.TryGetSingletonEntity<NetworkId>(out var conn) || !SystemAPI.TryGetSingleton<Ground>(out var ground)) return "world not ready";
+            var to = pose.Eye(ground);
+            string blocked = ViewPose.Blocked(ground, to);
+            if (blocked != null) return blocked;
+            eye = to;
+            look = pose.Rotation;
+            var fwd = look * Vector3.forward;
+            var spot = new float2(eye.x, eye.z);
+            var ecb = new EntityCommandBuffer(Allocator.Temp);
+            Rpc.Send(ecb, conn, new WarpRpc { At = spot, Face = spot + new float2(fwd.x, fwd.z) });
+            ecb.Playback(EntityManager);
+            ecb.Dispose();
+            held = true;
+            GameStatus.HoldCamera = true;
+            return null;
+        }
+
         protected override void OnCreate() => Enabled = World.Name == GameSettings.ViewClient;
 
         static List<ViewPose> Load(out string bad)
@@ -46,32 +80,24 @@ namespace Stabby.Game
                 poses ??= Load(out bad);
                 if (bad != null) { poses = null; WarpHud.Show(bad); }
                 else if (poses.Count == 0) WarpHud.Show("pose: no poses file");
-                else if (!SystemAPI.TryGetSingletonEntity<NetworkId>(out var conn) || !SystemAPI.TryGetSingleton<Ground>(out var ground)) WarpHud.Show("pose: world not ready");
                 else
                 {
                     int n = poses.Count;
                     at = at < 0 ? (kb.shiftKey.isPressed ? n - 1 : 0) : (at + (kb.shiftKey.isPressed ? n - 1 : 1)) % n;
                     var pose = poses[at];
-                    var to = pose.Eye(ground);
-                    string blocked = ViewPose.Blocked(ground, to);
-                    if (blocked != null) WarpHud.Show($"pose {pose.Name}  {at + 1}/{n}: {blocked}");
+                    string refused = Go(pose);
+                    if (refused != null) WarpHud.Show($"pose {pose.Name}  {at + 1}/{n}: {refused}");
                     else
                     {
-                        eye = to;
-                        look = pose.Rotation;
-                        var fwd = look * Vector3.forward;
                         var spot = new float2(eye.x, eye.z);
-                        var ecb = new EntityCommandBuffer(Allocator.Temp);
-                        Rpc.Send(ecb, conn, new WarpRpc { At = spot, Face = spot + new float2(fwd.x, fwd.z) });
-                        ecb.Playback(EntityManager);
-                        ecb.Dispose();
-                        held = true;
-                        GameStatus.HoldCamera = true;
                         var map = World.GetExistingSystemManaged<ClientMapSystem>().Map;
                         WarpLanding.Expect($"Pose {pose.Name}, {(map == null ? "" : WarpLanding.Biome(map, spot))}   {at + 1} of {n}   (F8 releases camera)", spot);
                     }
                 }
             }
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            Answer();
+#endif
             if (!held) return;
             var cam = Camera.main;
             if (cam != null) cam.transform.SetPositionAndRotation(eye, look);
