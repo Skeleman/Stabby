@@ -37,10 +37,9 @@ float3 ContactRock()
 }
 
 static float2 contactRoad = 0;
-float3 GroundTone(float2 xz, float h)
+float3 GroundTone(float2 xz, float h, out float ga)
 {
     float3 gc;
-    float ga;
     float4 gk;
     float gl;
     TmGroundTone(xz, 1, ContactRock(), gc, ga, gk, gl);
@@ -48,9 +47,22 @@ float3 GroundTone(float2 xz, float h)
     [branch] if (contactRoad.y > 0) g = TmRoadGround(contactRoad, g, g, TmTreadWorn(TmCoats(gk, 1, 0).x, gl));
     return g;
 }
+
+float3 GroundTone(float2 xz, float h)
+{
+    float ga;
+    return GroundTone(xz, h, ga);
+}
+
+float3 ContactBase(float2 xz, float h, out float ga)
+{
+    return lerp(GroundTone(xz, h, ga), ContactRock(), smoothstep(2, 6, ContactBed(xz) - h));
+}
+
 float3 ContactColor(float2 xz, float h, float ice)
 {
-    float3 g = lerp(GroundTone(xz, h), ContactRock(), smoothstep(2, 6, ContactBed(xz) - h));
+    float ga;
+    float3 g = ContactBase(xz, h, ga);
     return ContactTint(lerp(g, _StabbyIce.rgb * float3(0.86, 0.94, 1.0), ice), ice);
 }
 
