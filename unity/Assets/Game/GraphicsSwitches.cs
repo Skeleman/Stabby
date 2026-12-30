@@ -26,7 +26,61 @@ namespace Stabby.Game
             return System.Environment.GetEnvironmentVariable(variable);
         }
 
-        public static bool Listed(string layer) => System.Array.IndexOf((Arg("off", "STABBY_OFF") ?? "").Split(','), layer) >= 0;
+        static string[] Off => (Arg("off", "STABBY_OFF") ?? "").Split(',');
+
+        public static bool Listed(string layer) => System.Array.IndexOf(Off, layer) >= 0;
+
+        static readonly System.Collections.Generic.Dictionary<string, string> ShaderLayers = new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["strata"] = "_StabbyWallStrataOff", ["clouds"] = "_StabbyCloudsOff", ["impostors"] = "_StabbyImpostorOff", ["water"] = "_StabbyWaterOff", ["terrain"] = "_StabbyTerrainOff", ["detail"] = "_StabbyDetailOff",
+            ["foliage"] = "_StabbyFoliageOff", ["wind"] = "_StabbyFoliageWindOff", ["limb"] = "_StabbyFoliageLimbOff", ["foliageshadow"] = "_StabbyFoliageShadowOff", ["shadowclip"] = "_StabbyFoliageShadowClipOff",
+            ["bark"] = "_StabbyFoliageBarkOff", ["moss"] = "_StabbyFoliageMossOff", ["lichen"] = "_StabbyFoliageLichenOff", ["leafdetail"] = "_StabbyFoliageLeafDetailOff", ["leafcards"] = "_StabbyFoliageLeafOff",
+        };
+
+        public static bool Layer(string layer, bool off)
+        {
+            if (ShaderLayers.TryGetValue(layer, out string value))
+            {
+                Shader.SetGlobalFloat(value, off ? 1 : 0);
+                return true;
+            }
+            switch (layer)
+            {
+                case "relief": Shader.SetGlobalFloat("_StabbyTmProbe", off ? 2 | 4 | 32768 : 0); return true;
+                case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); return true;
+                case "grass": GrassViewSystem.Paused = off; return true;
+                case "farlamps": FarLampTextures.Off = off; return true;
+                case "deckfog": CloudMap.DeckFogOff = off; return true;
+                case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; return true;
+                case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; return true;
+                case "objects": ObjectInstances.Drawing = !off; return true;
+                case "castreach": ObjectInstances.CastReach = !off; return true;
+                case "casttier": ObjectInstances.CastTiers = !off; return true;
+                case "terraincast": TerrainViewSystem.Casting = !off; return true;
+                case "priming": Prime(!off); return true;
+                default: return false;
+            }
+        }
+
+        static void Prime(bool on)
+        {
+            if (on)
+            {
+                if (primed != null) primed.depthPrimingMode = priming;
+                primed = null;
+                return;
+            }
+            var asset = UniversalRenderPipeline.asset;
+            if (asset == null || primed != null) return;
+            foreach (var data in asset.rendererDataList)
+                if (data is UniversalRendererData d && d.depthPrimingMode != DepthPrimingMode.Disabled)
+                {
+                    (primed, priming) = (d, d.depthPrimingMode);
+                    d.depthPrimingMode = DepthPrimingMode.Disabled;
+                    Debug.Log($"Depth priming off, was {priming}");
+                    return;
+                }
+        }
 
         public static void Apply(Stabby.World.QualityLevel level)
         {
@@ -53,27 +107,8 @@ namespace Stabby.Game
             }
             ShadowsOff = Arg("shadows", "STABBY_SHADOWS") == "off";
             ReportSeconds = float.TryParse(Arg("report", "STABBY_REPORT"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var every) ? every : 0f;
-            bool Off(string layer) => Listed(layer);
-            if (Off("detail")) Shader.SetGlobalFloat("_StabbyDetailOff", 1);
-            if (Off("relief")) Shader.SetGlobalFloat("_StabbyTmProbe", 2 | 4 | 32768);
-            if (Off("foliage")) Shader.SetGlobalFloat("_StabbyFoliageOff", 1);
-            if (Off("clouds")) Shader.SetGlobalFloat("_StabbyCloudsOff", 1);
-            if (Off("water")) Shader.SetGlobalFloat("_StabbyWaterOff", 1);
-            if (Off("strata")) Shader.SetGlobalFloat("_StabbyWallStrataOff", 1);
-            if (Off("casttier")) ObjectInstances.CastTiers = false;
-            if (Off("grass")) GrassViewSystem.Paused = true;
-            if (Off("castreach")) ObjectInstances.CastReach = false;
-            if (Off("objects")) ObjectInstances.Drawing = false;
-            if (Off("priming") && asset != null)
-                foreach (var data in asset.rendererDataList)
-                    if (data is UniversalRendererData d && d.depthPrimingMode != DepthPrimingMode.Disabled)
-                    {
-                        (primed, priming) = (d, d.depthPrimingMode);
-                        d.depthPrimingMode = DepthPrimingMode.Disabled;
-                        Debug.Log($"Depth priming off, was {priming}");
-                        break;
-                    }
-            ObjectsLast = Off("objectsfirst");
+            foreach (string layer in Off) Layer(layer, true);
+            ObjectsLast = Listed("objectsfirst");
             HiddenKinds = (Arg("hide-kinds", "STABBY_HIDE_KINDS") ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries);
             if (Arg("pass-times", "STABBY_PASS_TIMES") == "1") PassTimes.Begin();
             if (!hooked) { hooked = true; Application.quitting += Restore; }
@@ -90,7 +125,7 @@ namespace Stabby.Game
         static void Restore()
         {
             if (vsync != null) { QualitySettings.vSyncCount = vsync.Value; vsync = null; }
-            if (primed != null) { primed.depthPrimingMode = priming; primed = null; }
+            Prime(true);
             var asset = UniversalRenderPipeline.asset;
             if (asset == null) return;
             if (renderScale != null) { asset.renderScale = renderScale.Value; asset.upscalingFilter = filter.Value; renderScale = null; }

@@ -10,7 +10,11 @@ namespace Stabby.Game
         float builtAt = -1f, lastLog = -10f, lastSeen = -1f, meshWait;
         readonly ShaderWarm warm = new ShaderWarm();
 
-        void Start() => GameStatus.Mark("scene");
+        void Start()
+        {
+            GameStatus.Mark("scene");
+            Bench.Begin();
+        }
 
         static bool ColumnsSettled(Unity.Entities.World view) => view?.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
 

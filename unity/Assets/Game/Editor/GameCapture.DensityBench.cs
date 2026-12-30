@@ -52,9 +52,8 @@ namespace Stabby.Game.Editor
             int picked = 0;
             string again = System.Environment.GetEnvironmentVariable("STABBY_POSE_CHECK");
             bool posesOnly = again != null;
-            cam.fieldOfView = 60f;
-            PrecipSystem.PinnedPrecip = 0f;
-            PrecipSystem.PinnedCover = 0.45f;
+            cam.fieldOfView = FixedView.FieldOfView;
+            FixedView.PinDryWeather(true);
             var plans = System.Threading.Tasks.Task.Run(() => field.TownPlans());
             while (!plans.IsCompleted) yield return null;
             string playable = StartupSeconds("~startup"), ready = StartupSeconds("~startup regions");
@@ -181,7 +180,7 @@ namespace Stabby.Game.Editor
                     lines.Add($"density {name} x{density} night: emitters {emitters}, shadowed {c.Shadowed}, unshadowed {c.Unshadowed}, glow {c.Glow}, emissive {c.Emissive}, real {real}, cores {cores}, light jobs {jobMs:F3} ms, presenter {presentMs:F3} ms");
                 }
                 var e = at.eulerAngles;
-                string Tail(IEnumerable<double> xs, double p) { var a = xs.OrderBy(x => x).ToArray(); return a.Length == 0 ? "" : a[System.Math.Min(a.Length - 1, (int)System.Math.Ceiling(p * a.Length) - 1)].ToString("F3", inv); }
+                string Tail(IEnumerable<double> xs, double p) { var a = xs.OrderBy(x => x).ToArray(); return a.Length == 0 ? "" : FixedView.Tail(a, p).ToString("F3", inv); }
                 var cells = new[]
                 {
                     seed, density, name, GameSettings.GraphicsLevel, DensityW.ToString(), DensityH.ToString(), "1",
@@ -219,8 +218,7 @@ namespace Stabby.Game.Editor
                 rows.Add(string.Join(",", DensityHeader.Split(',').Select(h => trow.TryGetValue(h, out var tv) ? tv : "")));
                 GameStatus.Lines["~density"] = string.Join("\n", lines);
             }
-            PrecipSystem.PinnedPrecip = null;
-            PrecipSystem.PinnedCover = null;
+            FixedView.PinDryWeather(false);
             if (picked > 0) File.WriteAllLines(posesPath, poses.Values.Select(p => p.ToString()));
             if (posesOnly) { lines.Add($"density poses: {picked} picked again of {poses.Count}"); GameStatus.Lines["~density"] = string.Join("\n", lines); yield break; }
             var placed = System.Threading.Tasks.Task.Run(() => PlacedTotal(field));

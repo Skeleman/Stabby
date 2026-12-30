@@ -6,13 +6,12 @@ namespace Stabby.Game.Editor
 {
     public static partial class GameCapture
     {
-        public const float PinnedMidday = 12f, NightHour = 0f, DuskHour = 18.15f, DawnHour = 24f - DuskHour, PinnedShaderTime = 100f;
-        static readonly int TimePinId = Shader.PropertyToID("_StabbyTimePin");
+        public const float PinnedMidday = 12f, NightHour = 0f, DuskHour = 18.15f, DawnHour = 24f - DuskHour;
 
-        static readonly float[] ShaderTimes = (System.Environment.GetEnvironmentVariable("STABBY_SHADER_TIME") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(PinnedShaderTime).ToArray();
+        static readonly float[] ShaderTimes = (System.Environment.GetEnvironmentVariable("STABBY_SHADER_TIME") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries).Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).DefaultIfEmpty(FixedView.ShaderTime).ToArray();
         static float shaderTime = ShaderTimes[0];
 
-        static void PinClock(bool on) => Shader.SetGlobalVector(TimePinId, on ? new Vector4(1, shaderTime, 0, 0) : Vector4.zero);
+        static void PinClock(bool on) => FixedView.PinClock(on, shaderTime);
 
         static void ShowTime(float seconds)
         {
@@ -42,12 +41,7 @@ namespace Stabby.Game.Editor
             return false;
         }
 
-        static System.Collections.IEnumerator ShowHour(float hour, float phase = Stabby.World.SkyDef.FullMoon)
-        {
-            DayNightSystem.PinnedHour = hour;
-            DayNightSystem.PinnedPhase = phase;
-            for (int k = 0; k < 600 && !(DayNightSystem.ShownPinned && Mathf.Abs(DayNightSystem.ShownHour - hour) < 1e-3f && Mathf.Abs(DayNightSystem.Shown.Phase - phase) < 1e-3f); k++) yield return null;
-        }
+        static System.Collections.IEnumerator ShowHour(float hour, float phase = Stabby.World.SkyDef.FullMoon) => FixedView.ShowHour(hour, phase);
 
         static System.Collections.IEnumerator NightTour(Camera cam, string dir)
         {

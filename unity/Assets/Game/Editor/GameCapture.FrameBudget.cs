@@ -424,37 +424,12 @@ namespace Stabby.Game.Editor
 
         static void BudgetLayer(Camera cam, string layer, bool off)
         {
-            float f = off ? 1 : 0;
+            if (layer != "priming" && System.Array.IndexOf(TerrainLayers, layer) < 0 && GraphicsSwitches.Layer(layer, off) && layer != "foliage") return;
             switch (layer)
             {
-                case "strata": Shader.SetGlobalFloat("_StabbyWallStrataOff", f); break;
-                case "clouds": Shader.SetGlobalFloat(CloudsOffId, f); break;
-                case "impostors": Shader.SetGlobalFloat("_StabbyImpostorOff", f); break;
-                case "grass": GrassViewSystem.Paused = off; break;
-                case "water": Shader.SetGlobalFloat("_StabbyWaterOff", f); break;
-                case "farlamps": FarLampTextures.Off = off; break;
-                case "deckfog": CloudMap.DeckFogOff = off; break;
-                case "wind": Shader.SetGlobalFloat("_StabbyFoliageWindOff", f); break;
-                case "limb": Shader.SetGlobalFloat("_StabbyFoliageLimbOff", f); break;
-                case "foliageshadow": Shader.SetGlobalFloat("_StabbyFoliageShadowOff", f); break;
-                case "shadowclip": Shader.SetGlobalFloat("_StabbyFoliageShadowClipOff", f); break;
-                case "bark": Shader.SetGlobalFloat("_StabbyFoliageBarkOff", f); break;
-                case "moss": Shader.SetGlobalFloat("_StabbyFoliageMossOff", f); break;
-                case "lichen": Shader.SetGlobalFloat("_StabbyFoliageLichenOff", f); break;
-                case "leafdetail": Shader.SetGlobalFloat("_StabbyFoliageLeafDetailOff", f); break;
-                case "leafcards": Shader.SetGlobalFloat("_StabbyFoliageLeafOff", f); break;
-                case "smallshadow": DetailView.SmallShadowRadius = off ? 1f : 0f; break;
-                case "objects": ObjectInstances.Drawing = !off; break;
                 case "objectsshadows": BudgetLayer(cam, "objects", off); BudgetLayer(cam, "shadows", off); break;
-                case "castreach": ObjectInstances.CastReach = !off; break;
                 case "castmain": BudgetLayer(cam, "castreach", off); BudgetLayer(cam, "casttier", off); break;
-                case "casttier": ObjectInstances.CastTiers = !off; break;
-                case "impearly": DetailView.ImpostorScale = off ? 2f : 1f; break;
-                case "terrain": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 1 : 0); break;
-                case "terrainflat": Shader.SetGlobalFloat("_StabbyTerrainOff", off ? 2 : 0); break;
-                case "detail": Shader.SetGlobalFloat("_StabbyDetailOff", f); break;
                 case "detailfoliage": BudgetLayer(cam, "detail", off); BudgetLayer(cam, "foliage", off); break;
-                case "terraincast": TerrainViewSystem.Casting = !off; break;
                 case "castlevel0": case "castlevel1": case "castlevel2": case "castlevel3": case "castlevel4": case "castlevel5": case "castlevel6": case "castlevel7": case "castlevel8":
                     {
                         int bit = 1 << (layer[9] - '0');
@@ -464,7 +439,7 @@ namespace Stabby.Game.Editor
                 case "castall":
                     TerrainViewSystem.Casting = !off;
                     Shader.SetGlobalFloat("_StabbyCastProbe", off ? 15 : budgetCastProbe);
-                    Shader.SetGlobalFloat("_StabbyFoliageShadowOff", f);
+                    GraphicsSwitches.Layer("foliageshadow", off);
                     break;
                 case "softshadow":
                     {
@@ -544,7 +519,6 @@ namespace Stabby.Game.Editor
                 case "foliage":
                     if (off && budgetMask == null) { budgetMask = cam.cullingMask; cam.cullingMask = cam.cullingMask & ~(1 << ObjectViewSystem.FoliageLayer); }
                     if (!off && budgetMask != null) { cam.cullingMask = budgetMask.Value; budgetMask = null; }
-                    Shader.SetGlobalFloat("_StabbyFoliageOff", f);
                     break;
             }
         }
