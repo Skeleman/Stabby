@@ -493,6 +493,8 @@ namespace Stabby.World
             Enclose(plan);
         }
 
+        const float CentreStepM = 2f;
+
         void Recentre(TownStreetPlan p, TownPlan plan)
         {
             float mx = 0f, mz = 0f;
@@ -500,13 +502,27 @@ namespace Stabby.World
             foreach (var m in plan.Members)
                 if (!IsTownWall(m.Def)) { mx += m.X; mz += m.Z; homes++; }
             if (homes == 0 || AmongHomes(plan, plan.X, plan.Z)) return;
-            float x = mx /= homes, z = mz /= homes, best = float.MaxValue;
+            float x = mx /= homes, z = mz /= homes, best = float.MaxValue, reach = lib.Towns[plan.Town].WaterM;
             for (int k = 0; k < plan.Lanes.Length; k += 4)
             {
                 float ax = plan.Lanes[k], az = plan.Lanes[k + 1], bx = plan.Lanes[k + 2] - ax, bz = plan.Lanes[k + 3] - az, l2 = bx * bx + bz * bz;
                 float t = l2 > 0f ? Math.Max(0f, Math.Min(1f, ((mx - ax) * bx + (mz - az) * bz) / l2)) : 0f, px = ax + t * bx, pz = az + t * bz;
                 float d2 = (px - mx) * (px - mx) + (pz - mz) * (pz - mz);
                 if (d2 < best && AmongHomes(plan, px, pz)) { best = d2; x = px; z = pz; }
+            }
+            if (TownWater(x, z, reach) > reach)
+            {
+                best = float.MaxValue;
+                for (int k = 0; k < plan.Lanes.Length; k += 4)
+                {
+                    float ax = plan.Lanes[k], az = plan.Lanes[k + 1], bx = plan.Lanes[k + 2] - ax, bz = plan.Lanes[k + 3] - az;
+                    int steps = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(bx * bx + bz * bz) / CentreStepM));
+                    for (int j = 0; j <= steps; j++)
+                    {
+                        float px = ax + bx * j / steps, pz = az + bz * j / steps, d2 = (px - mx) * (px - mx) + (pz - mz) * (pz - mz);
+                        if (d2 < best && AmongHomes(plan, px, pz) && TownWater(px, pz, reach) <= reach) { best = d2; x = px; z = pz; }
+                    }
+                }
             }
             plan.X = x;
             plan.Z = z;
