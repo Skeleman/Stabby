@@ -3099,7 +3099,7 @@ namespace Stabby.Game.Editor
         }
 
         const double LoadTimeoutSeconds = 300;
-        const float ReadyWithin = 2f;
+        const float ReadyWithin = FixedView.ReadyWithin;
         static double loadSince = -1, loadWaited, loadTotal;
         static readonly System.Text.StringBuilder loadWaits = new System.Text.StringBuilder();
 
@@ -3131,23 +3131,16 @@ namespace Stabby.Game.Editor
         static bool Loading()
         {
             var cam = Camera.main;
-            bool columns = true, terrain = true;
-            foreach (var w in Unity.Entities.World.All)
-                if (w.Name == GameSettings.ViewClient)
-                {
-                    columns = w.GetExistingSystemManaged<ObjectColumnsSystem>()?.Settled ?? false;
-                    terrain = cam != null && (w.GetExistingSystemManaged<TerrainViewSystem>()?.Settled(cam) ?? true);
-                }
+            var view = FixedView.Settling(cam);
             double now = EditorApplication.timeSinceStartup;
-            if (terrain) terrainSince = -1;
+            if (view.Terrain) terrainSince = -1;
             else if (terrainSince < 0) terrainSince = now;
             else if (now - terrainSince > TerrainSettleSeconds)
             {
                 Debug.LogWarning($"capture: terrain LOD not settled after {TerrainSettleSeconds:F0} s at {cam.transform.position:F0}, shooting anyway");
-                terrain = true;
+                view.Terrain = true;
             }
-            bool busy = cam == null || GameStatus.TerrainBehind > 0 || !terrain || !columns || !ObjectViewSystem.SettledAround(cam.transform.position, ReadyWithin);
-            if (!busy)
+            if (view.Done)
             {
                 if (loadSince >= 0) { loadWaited += now - loadSince; loadTotal += now - loadSince; }
                 loadSince = -1;
@@ -3156,7 +3149,7 @@ namespace Stabby.Game.Editor
             }
             if (loadSince < 0) loadSince = now;
             if (now - loadSince > LoadTimeoutSeconds && GameStatus.Failure == null)
-                GameStatus.Failure = $"capture regions not loaded after {LoadTimeoutSeconds:F0} s at {(cam == null ? "no camera" : cam.transform.position.ToString("F0"))}: terrain behind {GameStatus.TerrainBehind}, object regions {(columns ? "ready" : "building")}, objects pending {ObjectViewSystem.Pending}";
+                GameStatus.Failure = $"capture regions not loaded after {LoadTimeoutSeconds:F0} s at {(cam == null ? "no camera" : cam.transform.position.ToString("F0"))}: {view}";
             return true;
         }
 

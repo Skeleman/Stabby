@@ -39,6 +39,19 @@ namespace Stabby.Game
             }
         }
 
+        public static void End()
+        {
+            if (live == null) return;
+            Destroy(live.gameObject);
+            UnityEngine.Profiling.Profiler.enabled = false;
+        }
+
+        public static bool On => live != null;
+
+        public static string Read() => live == null ? "" : string.Join(";", live.Costs().Select(p => $"{p.Name.Replace(',', ' ').Replace(';', ' ')} {p.Ms.ToString("F2", System.Globalization.CultureInfo.InvariantCulture)}"));
+
+        List<(string Name, double Ms)> Costs() => passes.Select(p => (Name: p.Key, Ms: Mean(p.Value))).Where(p => p.Ms >= LeastMs).OrderByDescending(p => p.Ms).ToList();
+
         static double Mean(ProfilerRecorder recorder)
         {
             double sum = 0;
@@ -58,8 +71,8 @@ namespace Stabby.Game
             UnityEngine.Profiling.Profiler.enabled = true;
             if (passes.Count > 0)
             {
-                var ms = passes.Select(p => (Name: p.Key, Ms: Mean(p.Value))).Where(p => p.Ms >= LeastMs).OrderByDescending(p => p.Ms).Select(p => $"{p.Name} {p.Ms:F2}").ToArray();
-                Debug.Log($"Pass times, GPU ms a frame: {(ms.Length > 0 ? string.Join(", ", ms) : $"none from {passes.Count} markers")}");
+                var ms = Costs().ConvertAll(p => $"{p.Name} {p.Ms:F2}");
+                Debug.Log($"Pass times, GPU ms a frame: {(ms.Count > 0 ? string.Join(", ", ms) : $"none from {passes.Count} markers")}");
             }
             Open();
         }
