@@ -172,3 +172,4 @@ PassTimes diagnostic MonoBehaviour, made only by the -stabby-pass-times switch; 
 PlayerLightSystem reads the test light key from the managed keyboard and the light kind from the content file once
 PlayerLightSystem.kind yields a managed LightKind; nothing to release
 WarpLanding.Step compares the player position with the warp target to know it has arrived; not a detail distance
+View.Holds bounds how far the camera and the wind may move from where the sky-wide cloud map was drawn before it is drawn whole again; a staleness limit of one texture, not a detail distance
