@@ -222,7 +222,7 @@ namespace Stabby.World
                         if ((own > raw || benches[q].PadGap(x, z, out _) <= 0f) && own - e.Lay(x, z, own) > StepRiseMax && benches[q].PadGap(mx, mz, out _) >= benches[q].T) room = Math.Min(room, p);
                     }
                 }
-            foreach (var o in TollHouses())
+            foreach (var o in builder.Tolls())
             {
                 float reach = footprint[o.Def] * o.Size + PadCapM + room + e.W;
                 if ((o.X - mx) * (o.X - mx) + (o.Z - mz) * (o.Z - mz) > reach * reach || !TollPlot(o, out var plot)) continue;
