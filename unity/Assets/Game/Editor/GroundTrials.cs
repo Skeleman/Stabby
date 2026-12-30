@@ -20,7 +20,7 @@ namespace Stabby.Game.Editor
             {
                 if (m.shader == null || m.shader.name != Ground) continue;
                 seen++;
-                bool want = on && !(rock && (m.IsKeywordEnabled("STABBY_TERRAIN_BARE") || m.IsKeywordEnabled("STABBY_TERRAIN_ROCKLESS")));
+                bool want = on && !(rock && m.IsKeywordEnabled("STABBY_TERRAIN_ROCKLESS"));
                 if (m.IsKeywordEnabled(word) == want) continue;
                 bool dirty = EditorUtility.IsDirty(m);
                 if (want) m.EnableKeyword(word); else m.DisableKeyword(word);

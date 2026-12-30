@@ -60,7 +60,7 @@ static float3 tmBroken;
 static uint tmGI;
 static float4 tmGK;
 static float tmGO;
-#if defined(STABBY_TERRAIN_BARE) || defined(STABBY_TERRAIN_ROCKLESS)
+#if defined(STABBY_TERRAIN_ROCKLESS)
 #undef STABBY_TRIAL_SHADE
 #endif
 #if defined(STABBY_TRIAL_SHADE)
