@@ -320,7 +320,7 @@ namespace Stabby.World
 
     public sealed class RoadSurfaceDef
     {
-        public static readonly string[] Patterns = { "dirt", "ruts", "cobbles", "flagstones", "furrows" };
+        public static readonly string[] Patterns = { "dirt", "ruts", "cobbles", "flagstones", "furrows", "slabs", "split", "planks" };
         public string Id = "", Pattern = "dirt", Ground = "", Rut = "", Stone = "";
         public float Strength, Ruts, RutSpacingM, Centre, Fray, Wear;
         public uint GroundColor, RutColor, StoneColor;

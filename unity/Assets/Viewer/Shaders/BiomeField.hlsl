@@ -397,6 +397,12 @@ float3 TmRoadTone(float4 ra, float4 rb, float4 rc, float pat, float3 under, floa
     }
     float3 stone = rc.rgb * (0.84 + 0.28 * st.x + 0.06 * d.y);
     float3 joint = lerp(stone * 0.72, ground * 0.8, 0.5);
+    [flatten] if (pat > 4.5)
+    {
+        float v = clamp(st.x - 0.5, -0.8, 0.8);
+        stone = rc.rgb * (0.97 + 0.4 * v + 0.05 * d.y) * (1 + v * float3(0.07, 0, -0.12));
+        joint = pat > 6.5 ? lerp(ground, rb.rgb, 0.8 * (1 - smoothstep(0.1, 0.7, d.x))) : pat > 5.5 ? lerp(stone, ground, 0.4) * 0.62 : ground;
+    }
     return lerp(a, lerp(joint, stone, smoothstep(0.05, 0.5, st.y)), st.z);
 }
 

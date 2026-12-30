@@ -301,6 +301,7 @@
     { "id": "pheasant-buff",   "name": "Pheasant buff",   "color": "#c9a46a" },
     { "id": "pheasant-bronze", "name": "Pheasant bronze", "color": "#3d2c1e" },
     { "id": "fieldstone-grey",  "name": "Fieldstone grey",  "color": "#8a857c" },
+    { "id": "split-slate",      "name": "Split grey stone", "color": "#737778" },
     { "id": "lichen-grey",      "name": "Lichen grey",      "color": "#837f77" },
     { "id": "lichen-yellow",    "name": "Lichen yellow",    "color": "#b0ae72" },
     { "id": "pale-stone",       "name": "Pale stone",       "color": "#958f84" },

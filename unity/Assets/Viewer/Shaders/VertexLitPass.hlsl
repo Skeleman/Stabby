@@ -66,6 +66,79 @@ float RoadFade(int k, float fp, float area)
     return 0.5 * (OrgRungW(k, f) + OrgRungW(k, 2 * f));
 }
 
+float3 PaveCell(float2 l, float f, float c, float jitter, float spread, out float2 to, out float4 pick)
+{
+    float q = OrgQ(f);
+    float2 fl = floor((l + 0.07 * OrgL2(l, 0.8, 5.3).yz) * q + c), fr = (l + 0.07 * OrgL2(l, 0.8, 5.3).yz) * q + c - fl;
+    int2 i = (int2)fl + OrgShift(q);
+    float3 a = float3(0, 0, 9), b = a, d = a;
+    pick = 0;
+    [loop] for (uint k = 0; k < 9; k++)
+    {
+        int2 at = int2(k % 3, k / 3) - 1, cell = i + at;
+        uint m = (uint)cell.x * 0x8da6b343u ^ (uint)cell.y * 0xd8163841u;
+        float4 h = OrgMix4(m ^ uint4(3 * 0xcb1ab31fu, 5 * 0xcb1ab31fu, 7 * 0xcb1ab31fu, 11 * 0xcb1ab31fu)) * (1.0 / 4294967296.0);
+        float2 o = at + 0.5 + jitter * (h.xy - 0.5) - fr;
+        float3 v = float3(o, dot(o, o) - spread * h.w);
+        bool first = v.z < a.z, second = v.z < b.z;
+        d = second ? b : v.z < d.z ? v : d;
+        b = first ? a : second ? v : b;
+        a = first ? v : a;
+        pick = first ? h : pick;
+    }
+    to = a.xy / q;
+    float2 u = b.xy - a.xy, v2 = d.xy - a.xy;
+    float iu = rsqrt(max(dot(u, u), 1e-4)), iv = rsqrt(max(dot(v2, v2), 1e-4));
+    float eu = 0.5 * (b.z - a.z) * iu, ev = 0.5 * (d.z - a.z) * iv, t = saturate(0.5 + (ev - eu) * 5);
+    return float3((lerp(ev, eu, t) - 0.1 * t * (1 - t)) / q, -lerp(v2 * iv, u * iu, t));
+}
+
+float3 PaveStone(float2 l, bool split, out float2 id)
+{
+    float2 to;
+    float4 h;
+    float3 e = PaveCell(l, OrgF(split ? 0 : -1), split ? 2.1 : 4.7, 0.88, 0.2, to, h);
+    id = h.zw;
+    float2 d = normalize(h.xy - 0.5 + 1e-3);
+    float t = dot(to, d) + (split ? 0.03 : 0.12) * (h.x - 0.5);
+    [flatten] if (h.z < (split ? 0.5 : 0.65) && h.w > (split ? 0.6 : 0.5))
+    {
+        id = frac(id + (t > 0 ? float2(0.417, 0.31) : 0));
+        e = abs(t) < e.x ? float3(abs(t), t > 0 ? -d : d) : e;
+    }
+    return e;
+}
+
+float2 PlankAcross(float2 off, float kind)
+{
+    float a = kind > 2.5 ? 5 : round((atan2(off.y, off.x) - 0.2094) * (8 / 3.14159265));
+    a -= 8 * floor(a / 8);
+    float2 d;
+    sincos(a * (3.14159265 / 8) + 0.2094, d.y, d.x);
+    return d;
+}
+
+float3 PavePlank(float2 l, float2 across, out float2 id, out float3 at)
+{
+    const float w = 0.24, run = 3.7;
+    float2 along = float2(-across.y, across.x);
+    float t = (dot(l, along) + dot(orgO.xz, along)) / w, s = dot(l, across) + dot(orgO.xz, across), b = floor(t), u = t - b;
+    uint4 q = (uint4)((int)b + int4(-1, 0, 1, 2)) * 0x8da6b343u;
+    float4 j0 = OrgMix4(q) * (1.0 / 4294967296.0), js = s / 1.9 + 5 * j0, jn = floor(js), jf = js - jn;
+    uint4 qn = (uint4)(int4)jn * 0xd8163841u;
+    float4 j1 = OrgMix4(q ^ qn) * (1.0 / 4294967296.0), j2 = OrgMix4(q ^ (qn + 0xd8163841u)) * (1.0 / 4294967296.0);
+    float4 j = float4(-1, 0, 1, 2) + 0.42 * (j0 - 0.5) + 0.26 * (lerp(j1, j2, jf * jf * (3 - 2 * jf)) - 0.5);
+    float3 p = u < j.y ? float3(j.xy, b - 1) : u > j.z ? float3(j.zw, b + 1) : float3(j.yz, b);
+    uint m = (uint)(int)p.z * 0xd8163841u;
+    float k = s / run + 7 * OrgHash(int2((int)p.z, 37)), n = floor(k), v = k - n;
+    float4 g = OrgMix4(m ^ (uint)(int)n * 0x8da6b343u ^ uint4(3 * 0xcb1ab31fu, 5 * 0xcb1ab31fu, 7 * 0xcb1ab31fu, 11 * 0xcb1ab31fu)) * (1.0 / 4294967296.0);
+    id = g.xy;
+    at = float3(s, t * w, (u - p.x) / max(p.y - p.x, 0.1) - 0.5);
+    float2 side = float2(u - p.x, p.y - u) * w - 0.016 * g.zw * g.zw, end = float2(v, 1 - v) * run - 0.006;
+    float ds = min(side.x, side.y), de = min(end.x, end.y);
+    return de < ds ? float3(de, end.x < end.y ? across : -across) : float3(ds, side.x < side.y ? along : -along);
+}
+
 Varyings vert(Attributes i)
 {
     Varyings o;
@@ -376,7 +449,7 @@ half4 frag(Varyings i) : SV_Target
         float rs = pat > 0.5 && pat < 1.5 ? rb.w * fr * saturate(0.7 + 0.6 * wear.x) : 0;
         float rut = (1 - smoothstep(0, 1, u)) * rs;
         float2 grad2 = 0.03 * wear.yz + 0.05 * fine.yz + n2 * (0.6 * rs * u * (1 - u) * sign(abs(sw) - rd.y) * sign(sw));
-        [branch] if (pat > 3.5)
+        [branch] if (pat > 3.5 && pat < 4.5)
         {
             float fx = frac(sw / (2 * rd.y) + 0.5) - 0.5, s = 2 * abs(fx), ff = OrgRungW(0, fp);
             rut = rb.w * lerp(0.45, smoothstep(0.3, 0.95, s + 0.2 * wear.x + 0.15 * fine.x), ff);
@@ -406,7 +479,7 @@ half4 frag(Varyings i) : SV_Target
             grad2 = 0.08 * fine.yz + 0.06 * mid * tg2 + 0.05 * pr.yz * (0.4 + 0.6 * mid);
         }
         else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
-        [branch] if (pat > 1.5)
+        [branch] if (pat > 1.5 && pat < 4.5)
         {
             float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * RoadFade(pat > 2.5 ? -1 : 0, fp, abs(rdet));
             sv = float3(0.5, 0.35, laid);
@@ -428,6 +501,47 @@ half4 frag(Varyings i) : SV_Target
             }
             grad2 -= 0.03 * wear.yz * laid;
             n = normalize(lerp(n, ng, laid * cover));
+        }
+        [branch] if (pat > 4.5)
+        {
+            bool plank = pat > 6.5, split = pat > 5.5 && !plank;
+            float px = 0.7 * sqrt(abs(rdet)), wide = plank ? 1.5 : 1, sc = rc.w * RoadFade(pat < 5.5 ? -1 : 0, wide * fp, wide * wide * abs(rdet));
+            sv = float3(0.5, plank ? 0.45 : 0.35, rc.w);
+            [branch] if (sc > 0.01)
+            {
+                float3 e, form;
+                float2 id, face;
+                float top = 1, tone;
+                [branch] if (plank)
+                {
+                    float2 across = PlankAcross(i.lane.xy, kind), side = float2(-across.y, across.x);
+                    float3 at;
+                    e = PavePlank(i.xz + 0.008 * wear.yz + 0.0008 * fine.yz, across, id, at);
+                    float2 gp = float2(at.x * 0.06, at.y) + 9.1 * id;
+                    float3 grain = OrgRung2(gp, 2, 4.3, fp) + 0.6 * OrgRung2(gp, 3, 7.9, fp);
+                    float mud = 0.8 * wear.x + 0.12 * fine.x + 0.45 * (id.y - 0.5) + at.z * at.z;
+                    form = float3(0.004 + 0.005 * fine.x + 0.012 * saturate(mud), 0.022, 0.007);
+                    top = 1 - 0.8 * smoothstep(0.15, 1.1, mud);
+                    face = side * (0.07 * grain.z + 0.12 * (id.x - 0.5) - 0.16 * at.z) + across * 0.03 * (id.y - 0.5) + 0.02 * fine.yz;
+                    tone = 0.6 * grain.x + 0.2 * fine.x + 0.25 * wear.x + 0.5 * (id.x - 0.5);
+                    cover *= smoothstep(0.7, 0.95, ng.y + 0.1 * (id.y - 0.5));
+                    rough = lerp(rough, 0.9, sc);
+                }
+                else
+                {
+                    e = PaveStone(i.xz + (split ? 0.0016 : 0.0024) * fine.yz, split, id);
+                    float bare = 0.8 * wear.x + 0.35 * fine.x + 0.5 * (id.x - 0.5);
+                    form = split ? float3(0.004 + 0.006 * id.y + 0.006 * fine.x, 0.03, 0.007) : float3(0.008 + 0.022 * id.y * id.y + 0.012 * fine.x + 0.02 * saturate(bare), 0.045, 0.008);
+                    top = split ? 1 : 1 - 0.8 * smoothstep(0.3, 0.8, bare);
+                    face = (split ? 0.13 : 0.08) * (float2(id.x, frac(7.3 * id.x)) - 0.5) + 0.05 * fine.yz;
+                    tone = 0.32 * fine.x + 0.2 * wear.x;
+                    rough = lerp(rough, split ? 0.9 : 0.94, sc);
+                }
+                float w = max(form.y, px), t = saturate((e.x - form.x + 0.3 * (w - form.y)) / w), up = t * (2 - t);
+                sv = float3(lerp(sv.xy, float2(id.x + tone, up * top), sc / rc.w), rc.w);
+                grad2 = lerp(grad2, face * top + e.yz * (2 * (1 - t) * (t > 0 ? 1 : 0) * top * form.z / w), sc);
+            }
+            n = normalize(lerp(n, ng, rc.w * cover));
         }
         ra.rgb = TmTone(ra.rgb, tmLandT);
         rb.rgb = TmTone(rb.rgb, tmLandT);

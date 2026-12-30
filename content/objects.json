@@ -102,9 +102,12 @@
       { "id": "town-lane", "pattern": "cobbles", "strength": 0.85, "ruts": 0, "rutSpacingM": 0, "centre": 0.5, "fray": 0.25, "wear": 0.5, "ground": "dirt-road", "rut": "rut-dirt", "stone": "fieldstone-grey" },
       { "id": "town-square", "pattern": "cobbles", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.3, "wear": 0.45, "ground": "dirt-road", "rut": "rut-dirt", "stone": "river-cobble" },
       { "id": "flagged-square", "pattern": "flagstones", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0, "fray": 0.2, "wear": 0.35, "ground": "dirt-road", "rut": "rut-dirt", "stone": "pale-stone" },
+      { "id": "sandstone-slabs", "pattern": "slabs", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0.3, "fray": 0.5, "wear": 0.6, "ground": "dry-earth", "rut": "dirt-road", "stone": "sandstone" },
+      { "id": "split-stone", "pattern": "split", "strength": 0.9, "ruts": 0, "rutSpacingM": 0, "centre": 0.2, "fray": 0.3, "wear": 0.4, "ground": "dirt-road", "rut": "rut-dirt", "stone": "split-slate" },
+      { "id": "plank-walk", "pattern": "planks", "strength": 0.95, "ruts": 0, "rutSpacingM": 0, "centre": 0.2, "fray": 0.2, "wear": 0.4, "ground": "rut-dirt", "rut": "wet-timber", "stone": "weathered-root" },
       { "id": "tilled-bed", "pattern": "furrows", "strength": 0, "ruts": 0.8, "rutSpacingM": 0.75, "centre": 0, "fray": 0.3, "wear": 0.6, "ground": "forest-soil", "rut": "loam", "stone": "river-cobble" }
     ],
-    "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "town-lane", "square": "town-square", "tilled": "tilled-bed" }
+    "classes": { "trail": "foot-trail", "road": "cart-road", "lane": "sandstone-slabs", "square": "sandstone-slabs", "tilled": "tilled-bed" }
   },
   "retiredKeys": [],
   "objects": [
