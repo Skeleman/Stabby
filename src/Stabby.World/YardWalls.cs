@@ -118,7 +118,7 @@ namespace Stabby.World
                 {
                     float t = (k + 0.5f) / count;
                     var o = new ObjectInstance { Def = d, Variant = TownStyle(plan), X = ax + dx * t, Z = az + dz * t, Size = l / count / Structures.WallSpan, Qy = qb, Qw = qa };
-                    if (!YardSeat(plan.Plots, ref o)) break;
+                    if (!YardSeat(plan.Plots, ref o, beds: false)) break;
                     float level = o.Y;
                     if (!Accept(d, o.X, o.Z, o.Size, qa, qb, out var stood, town: true, banked: true)) return false;
                     stood.Variant = o.Variant;
@@ -132,7 +132,7 @@ namespace Stabby.World
             return false;
         }
 
-        void YardRange(IReadOnlyList<FeatureEdit> plan, in ObjectInstance o, out float lo, out float hi)
+        void YardRange(IReadOnlyList<FeatureEdit> plan, in ObjectInstance o, bool beds, out float lo, out float hi)
         {
             Rotate(o, 1f, 0f, 0f, out float ux, out _, out float uz);
             float half = 0.5f * Structures.WallSpan * o.Size, thick = TownWallHalf(o.Def, o.Size);
@@ -148,8 +148,7 @@ namespace Stabby.World
                 for (int side = -1; side <= 1; side += 2)
                 {
                     float a = half * (2f * k / steps - 1f), x = o.X + ux * a - uz * side * thick, z = o.Z + uz * a + ux * side * thick;
-                    float low = GroundAt(x, z), high = Math.Max(low, BenchGround(x, z));
-                    low = Math.Min(low, BenchGround(x, z));
+                    float ground = GroundAt(x, z), bed = beds ? BenchGround(x, z, ground) : ground, low = Math.Min(ground, bed), high = Math.Max(ground, bed);
                     foreach (var q in near)
                     {
                         float gap = q.PadGap(x, z, out float top);
@@ -165,9 +164,9 @@ namespace Stabby.World
 
         float YardTop(in ObjectInstance o) => o.Y + Structures.RingTop * lib.Objects[o.Def].Parts[0].ScaleY * o.Size;
 
-        bool YardSeat(IReadOnlyList<FeatureEdit> plan, ref ObjectInstance o)
+        bool YardSeat(IReadOnlyList<FeatureEdit> plan, ref ObjectInstance o, bool beds = true)
         {
-            YardRange(plan, o, out float lo, out float hi);
+            YardRange(plan, o, beds, out float lo, out float hi);
             o.Y = lo - lib.Objects[o.Def].Placement.Sink * o.Size;
             return YardTop(o) >= hi + YardShowM;
         }
@@ -176,7 +175,7 @@ namespace Stabby.World
 
         public string YardWallFault(in ObjectInstance o)
         {
-            YardRange(plots, o, out float lo, out float hi);
+            YardRange(plots, o, true, out float lo, out float hi);
             if (o.Y > lo + YardSlackM) return $" floats above its lowest seat ({o.Y:F2} vs {lo:F2})";
             return YardTop(o) < hi + YardShowM - YardSlackM ? $" shows {YardTop(o) - hi:F2} m above its highest ground" : null;
         }

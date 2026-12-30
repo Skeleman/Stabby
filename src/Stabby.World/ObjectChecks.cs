@@ -59,9 +59,17 @@ namespace Stabby.World
             TownPlan[] kept = field.TownPlans(), planned = again.TownPlans();
             if (kept.Length != planned.Length) return $"{planned.Length} towns are planned from the placed edits, the world holds {kept.Length}";
             for (int k = 0; k < kept.Length; k++)
-                if (!SameObjects(kept[k].Members.ToArray(), planned[k].Members.ToArray()) || !SameObjects(kept[k].Works.ToArray(), planned[k].Works.ToArray()))
-                    return $"town at {kept[k].X:F0},{kept[k].Z:F0} is planned differently from the placed edits";
+                if ((Moved(field, kept[k].Members, planned[k].Members) ?? Moved(field, kept[k].Works, planned[k].Works)) is string moved)
+                    return $"town at {kept[k].X:F0},{kept[k].Z:F0} is planned differently from the placed edits: {moved}";
             return field.Roads().SequenceEqual(again.Roads()) ? null : "roads are planned differently from the placed edits";
+        }
+
+        static string Moved(ObjectField f, List<ObjectInstance> kept, List<ObjectInstance> again)
+        {
+            for (int k = 0; k < Math.Min(kept.Count, again.Count); k++)
+                if (!SameObjects(new[] { kept[k] }, new[] { again[k] }))
+                    return $"{f.Library.Objects[kept[k].Def].Id} at {kept[k].X:F1},{kept[k].Y:F2},{kept[k].Z:F1} becomes {f.Library.Objects[again[k].Def].Id} at {again[k].X:F1},{again[k].Y:F2},{again[k].Z:F1}";
+            return kept.Count == again.Count ? null : $"{kept.Count} objects become {again.Count}";
         }
 
         public static string FreshLinkFault(ObjectField field, ObjectField fresh, FeatureEdit[] edits, float span, int limit = FreshLinkChunks)
