@@ -107,12 +107,26 @@ namespace Stabby.World
                         if (y - foot > Walk.StepUp + slope * r) { run.Open = r - RunStepM; break; }
                         bool stood = Stands(props, px, pz, ref up);
                         clear = clear && stood;
-                        run.Over = Math.Max(run.Over, (clear ? up : y) + RiseAfter(r));
+                        run.Over = Math.Max(run.Over, Math.Max(clear ? up : y, RockTop(px, pz)) + RiseAfter(r));
                         if (stood && !clear && up > y) run.Over = Math.Max(run.Over, Vault(props, run, r, up));
                     }
                     runs.Add(run);
                 }
             }
+        }
+
+        float RockTop(float x, float z)
+        {
+            var bins = FootBins;
+            float hi = float.MinValue, lo = float.MaxValue;
+            foreach (int id in bins.Ids(x, z, x, z))
+            {
+                ref var e = ref bins.Edits[id];
+                if (e.Kind != FeatureEdit.Add || x < e.MinX || x > e.MaxX || z < e.MinZ || z > e.MaxZ) continue;
+                hi = Math.Max(hi, e.MaxY);
+                lo = Math.Min(lo, e.MinY);
+            }
+            return hi < lo ? hi : Walk.Surface(new DetailGround { Detail = detail }, bins.Cell(x, z), Features.LatticeStepM, x, z, hi + Walk.Probe, lo);
         }
 
         static float Vault(ColumnRegions props, in RunUp way, float run, float y)
@@ -283,7 +297,7 @@ namespace Stabby.World
                             {
                                 float fx = way.X + from * way.Dx, fz = way.Z + from * way.Dz, y = feet(fx, fz), up = y;
                                 clear = clear && Stands(cols, fx, fz, ref up);
-                                over = Math.Max(over, (clear ? up : y) + RiseAfter(from));
+                                over = Math.Max(over, Math.Max(clear ? up : y, RockTop(fx, fz)) + RiseAfter(from));
                             }
                             float px = way.X + run * way.Dx, pz = way.Z + run * way.Dz, stand = feet(px, pz);
                             if (!Stands(cols, px, pz, ref stand)) continue;

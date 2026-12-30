@@ -436,30 +436,37 @@ namespace Stabby.World
             return lanes.ToArray();
         }
 
-        static void PaveOver(TerrainDetail detail, TownPlan plan)
+        static float Steepest(TerrainDetail detail, TownPlan plan, int k)
         {
             var l = plan.Lanes;
-            float Steepest(int k)
-            {
-                int pieces = LanePieces(l[k], l[k + 1], l[k + 2], l[k + 3]);
-                float most = 0f;
-                for (int i = 0; i < pieces; i++) most = Math.Max(most, StreetClimb(detail, plan, k, (i + 0.5f) / pieces));
-                return most;
-            }
-            for (int k = 0; k < l.Length; k += 4)
+            int pieces = LanePieces(l[k], l[k + 1], l[k + 2], l[k + 3]);
+            float most = 0f;
+            for (int i = 0; i < pieces; i++) most = Math.Max(most, StreetClimb(detail, plan, k, (i + 0.5f) / pieces));
+            return most;
+        }
+
+        static void KeepGrades(TerrainDetail detail, TownPlan plan)
+        {
+            for (int k = 0; k < plan.Lanes.Length; k += 4)
             {
                 var c = plan.LaneClass[k / 4];
                 float cap = TownStreets.GradeCap(c);
                 if (TownStreets.MayStep(c) || float.IsInfinity(cap)) continue;
-                float most = Steepest(k);
+                float most = Steepest(detail, plan, k);
                 if (most > cap) plan.LaneClass[k / 4] = most > TownStreets.GradeCap(StreetClass.Lane) ? StreetClass.Stair : StreetClass.Lane;
             }
+        }
+
+        static void PaveOver(TerrainDetail detail, TownPlan plan)
+        {
+            var l = plan.Lanes;
+            KeepGrades(detail, plan);
             var mains = new Dictionary<(float, float), StreetClass>();
             for (int k = 0; k < l.Length; k += 2)
                 if (!TownStreets.MayStep(plan.LaneClass[k / 4])) mains[(l[k], l[k + 1])] = plan.LaneClass[k / 4] == StreetClass.Waterside ? StreetClass.Main : plan.LaneClass[k / 4];
             for (int k = 0; k < l.Length; k += 4)
                 if (plan.LaneClass[k / 4] == StreetClass.Cross && (mains.TryGetValue((l[k], l[k + 1]), out var main) || mains.TryGetValue((l[k + 2], l[k + 3]), out main))
-                    && Steepest(k) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
+                    && Steepest(detail, plan, k) <= TownStreets.GradeCap(main)) plan.LaneClass[k / 4] = main;
             plan.LaneClass = (StreetClass[])plan.LaneClass.Clone();
         }
 
@@ -664,11 +671,23 @@ namespace Stabby.World
                 plan.Works.RemoveAll(o => IsTownGate(o.Def));
                 DropFeet(plan);
                 plan.GateFeet = false;
+                bool round = false;
                 float[] Tight(bool lean)
                 {
                     plan.Edge = (float[])edge.Clone();
                     TakeGround(plan, t, WallClear(plan, d), lean);
                     for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
+                    for (bool more = round; more;)
+                    {
+                        more = false;
+                        foreach (var (site, r) in Keeps())
+                        {
+                            float reach = SiteRadius(site) + r + TownWallHalf(d, size), gap = plan.InsideGap(site.X, site.Z);
+                            if (gap <= -reach || gap >= reach) continue;
+                            plan.Take(site.X, site.Z, reach, OutlineStepM);
+                            more = true;
+                        }
+                    }
                     return (float[])plan.Edge.Clone();
                 }
                 var tight = Tight(false);
@@ -698,6 +717,13 @@ namespace Stabby.World
                         tight = Tight(false);
                         k = -1;
                         continue;
+                    }
+                    if (!stands && k == 3 && !round)
+                    {
+                        var near = Tight(false);
+                        round = true;
+                        tight = Tight(false);
+                        if (!near.AsSpan().SequenceEqual(tight)) { k = -1; continue; }
                     }
                     if (stands) Fallbacks.Add(Fallbacks.WallsFolded, !level);
                 }

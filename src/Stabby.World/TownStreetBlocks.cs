@@ -93,6 +93,15 @@ namespace Stabby.World
                     Fallbacks.Add(Fallbacks.StreetTries);
                     return;
                 }
+                int from = 0;
+                Unloop(leg, ref from);
+                int met = Stop(leg, 0, 1, -1);
+                if (met >= 0)
+                {
+                    joined = met;
+                    hit = cross.IndexOf(met);
+                    open = false;
+                }
                 if (Length(leg) < ShortM || Steep(leg)) return;
                 if (hit >= 0) filled[hit] = true;
                 Commit(leg, -1, StreetClass.Ring, joined);
@@ -508,6 +517,8 @@ namespace Stabby.World
                     jb = Level(q, px, pz, height[p], -1f);
                     for (int k = 2; k < walk.Count; k += 2) { leg.Add(walk[k]); leg.Add(walk[k + 1]); }
                 }
+                int from = 0;
+                Unloop(leg, ref from);
                 if (Length(leg) < ShortM) return false;
                 bool link = ja < 0 && jb < 0;
                 if (link)
