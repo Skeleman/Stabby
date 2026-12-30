@@ -60,6 +60,12 @@ static float3 tmBroken;
 static uint tmGI;
 static float4 tmGK;
 static float tmGO;
+#if defined(STABBY_TERRAIN_BARE) || defined(STABBY_TERRAIN_ROCKLESS)
+#undef STABBY_TRIAL_SHADE
+#endif
+#if defined(STABBY_TRIAL_SHADE)
+static float tmSun = 1;
+#endif
 
 float TmOwn() { return tmGA * tmGO; }
 
@@ -437,6 +443,10 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     TM_DBGN(22, n, wg)
     float3 rib = 0;
     float ribT = 0, ribD = 0, ribW = smoothstep(0.04, 0.2, fp) * smoothstep(0.88, 0.62, n.y) * (TmP(4) ? 0 : 1);
+#if defined(STABBY_TRIAL_SHADE)
+    float ribFull = ribW;
+    ribW *= tmSun;
+#endif
     [branch] if (ribW > 0)
     {
         float3 rq = q * float3(1, 0.28, 1);
@@ -448,12 +458,22 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         ribT = 0.14 * r6 * x6.x + 0.14 * r5 * x5.x + 0.14 * r4 * x4.x + 0.22 * ribW * layered * OrgFade(1.0 / 13, fp) * bt;
     }
     float vg = smoothstep(0.4226, 0.2588, n.y);
+#if defined(STABBY_TRIAL_SHADE)
+    float4 bump = 0;
+    [branch] if (tmSun > 0) bump = tmSun * NtFbm3(q, ra.w, ra.z, 3, fp);
+    vg *= tmSun;
+#else
     float4 bump = NtFbm3(q, ra.w, ra.z, 3, fp);
+#endif
     float gw = TmNearK() * OrgRungW(0, fp) * (TmP(16) ? 0 : 1), fw2 = TmNearK() * OrgRungW(1, fp) * (TmP(16) ? 0 : 1);
     float fw3 = TmNearK() * OrgRungW(2, fp) * (TmP(16) ? 0 : 1);
     float3 pq = q + orgO;
     int rs = TmSide(n, 2 * bump.x * ra.w);
     float fh = OrgFade(0.12, fp) * (TmP(16) ? 0 : 1);
+#if defined(STABBY_TRIAL_SHADE)
+    fh *= tmSun;
+    ribW = ribFull;
+#endif
     float4 drift = 0, drift2 = 0;
     [branch] if (fh > 0) { drift = NtRL3(q, 0.12, 37.9, 2); drift2 = NtRL3(q, 0.31, 41.3, 4); }
     float2 fu = TmTurn(pq, rs).xz;
@@ -1544,6 +1564,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float lie = clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4);
     float mb = (0.3 * fj * jn.x + 0.12 * fk * jk.x + br - 0.12 * fj * jn.x - 0.35 * fk * jk.x - lie) * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + mb, tmCrag));
+#if defined(STABBY_TRIAL_BORDER) && !defined(STABBY_TERRAIN_ROCKLESS)
+    [branch] if (gd.owed > 0 && gd.a > 0 && m > 0) gd.h = TmBorderH(wa, fp);
+#endif
     float dh = _StabbyCoverHold.x * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br + _StabbyCoverHold.y * lie;
     float wpk = OrgFade(OrgF(0), fp);
     [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))

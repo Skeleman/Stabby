@@ -11,6 +11,14 @@
 #define LOCAL_DOOR_WALL_M 0.14
 #define LOCAL_DOOR_SOFT_M 0.15
 
+#if defined(STABBY_TRIAL_LAMPS) && USE_CLUSTER_LIGHT_LOOP
+#define LOCAL_LAMPS_BEGIN [branch] if (_FPParams0.z > 0) {
+#define LOCAL_LAMPS_END }
+#else
+#define LOCAL_LAMPS_BEGIN
+#define LOCAL_LAMPS_END
+#endif
+
 CBUFFER_START(StabbyLightRooms)
 float4 _StabbyLightRoomMid[MAX_VISIBLE_LIGHTS];
 float4 _StabbyLightRoomHalf[MAX_VISIBLE_LIGHTS];
@@ -111,10 +119,12 @@ float3 LocalLightsWrap(float3 wp, float3 n, float4 positionCS, float wrap)
     inputData.positionWS = wp;
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(positionCS);
     uint pixelLightCount = GetAdditionalLightsCount();
+    LOCAL_LAMPS_BEGIN
     LIGHT_LOOP_BEGIN(pixelLightCount)
         Light a = LocalLight(lightIndex, wp, n);
         sum += a.color * (a.distanceAttenuation * a.shadowAttenuation * saturate((dot(n, a.direction) + wrap) / (1 + wrap)));
     LIGHT_LOOP_END
+    LOCAL_LAMPS_END
 #endif
     return sum + FarLamps(wp, n, wrap);
 }
@@ -140,6 +150,7 @@ LocalGlint LocalLightsGlint(float3 wp, float3 n, float3 v, float e, float4 posit
     inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(positionCS);
     uint pixelLightCount = GetAdditionalLightsCount();
     float3 acc = 0;
+    LOCAL_LAMPS_BEGIN
     LIGHT_LOOP_BEGIN(pixelLightCount)
         Light a = LocalLight(lightIndex, wp, n);
         float3 col = a.color * (a.distanceAttenuation * a.shadowAttenuation);
@@ -150,6 +161,7 @@ LocalGlint LocalLightsGlint(float3 wp, float3 n, float3 v, float e, float4 posit
         g.color += col;
         acc += a.direction * dot(col, float3(0.3, 0.59, 0.11));
     LIGHT_LOOP_END
+    LOCAL_LAMPS_END
     g.dir = acc * rsqrt(max(dot(acc, acc), 1e-12));
 #endif
     return g;

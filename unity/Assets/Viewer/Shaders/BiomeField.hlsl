@@ -105,7 +105,11 @@ float4 TmCanopy(float2 cu)
     return SAMPLE_TEXTURE2D_LOD(_StabbyCanopyAtlas, sampler_StabbyCanopyAtlas, uv, 0);
 }
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; float4 grain; float3 feel; float own; float held; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float rep; float h; float2 far; float3 mix; float2 fam; float2 lit; float leaf; float edge; float4 grain; float3 feel; float own; float held;
+#if defined(STABBY_TRIAL_BORDER)
+    float owed;
+#endif
+};
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -216,6 +220,31 @@ void TmShoreMix(float2 p, float2 f, int sh, int2 hi, float hw, float4 nz, float4
     }
 }
 
+#if defined(STABBY_TRIAL_BORDER)
+float TmBorderDrift(float2 rp, float fp, out float3 n4)
+{
+    float f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
+    n4 = NtLN2(rp, f4, 89.1, w4);
+    return 0.45 * w4 * n4.x + 0.3 * w1 * NtLN2(rp, f1, 91.7, w1).x;
+}
+
+float TmBorderH(float2 wa, float fp)
+{
+    float2 rp = wa - orgO.xz;
+    float3 n4;
+    return NtLN2(rp, OrgF(-5), 83.3, 1).x + TmBorderDrift(rp, fp, n4);
+}
+
+bool TmGroundSure(float2 p, int sh, int2 hi, out float s)
+{
+    float side = _StabbyGroundLv[sh].z;
+    float2 a = floor((clamp(floor(p - 0.9), 0, hi) + 0.5) / side), b = floor((clamp(floor(p + 0.9), 0, hi) + 0.5) / side);
+    float k = LOAD_TEXTURE2D(_StabbyGroundTable, int2(a.x, a.y + sh * _StabbyGroundLv[4].w)).r;
+    s = k < -62.5 ? 255 : -k;
+    return all(a == b) && k < 0.5 && k > -63.5;
+}
+#endif
+
 void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, out TmGroundOut r)
 {
     r = (TmGroundOut)0;
@@ -224,12 +253,32 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     int2 hi = max((int)cells >> sh, 1) - 1;
     float2 rp = wa - orgO.xz;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
+#if defined(STABBY_TRIAL_BORDER)
+    float f6 = OrgF(-6);
+    float one, na = 0, nb = 0, nd = 0;
+    float3 n4 = 0;
+    bool quiet = TmGroundSure(uv * (hi + 1) - 0.5, sh, hi, one);
+    [branch] if (!quiet || (!flat && one < 62.5 && ((uint)_StabbyGroundF[min((int)one, 63)].w & 3) != 0)) nd = TmBorderDrift(rp, fp, n4);
+    [branch] if (!quiet)
+    {
+        na = NtLN2(rp, f5, 83.3, 1).x;
+        nb = NtLN2(rp, f5, 87.9, 1).x;
+    }
+#else
     float na = NtLN2(rp, f5, 83.3, 1).x, nb = NtLN2(rp, f5, 87.9, 1).x, f6 = OrgF(-6);
     float3 n4 = NtLN2(rp, f4, 89.1, w4);
     float nd = 0.45 * w4 * n4.x + 0.3 * w1 * NtLN2(rp, f1, 91.7, w1).x;
+#endif
     float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
     bool2 near, wq;
+#if defined(STABBY_TRIAL_BORDER)
+    float4 s = one;
+    f = 0.5;
+    near = false;
+    [branch] if (!quiet) s = TmGroundTaps(p, sh, hi, f, near);
+#else
     float4 s = TmGroundTaps(p, sh, hi, f, near);
+#endif
     float roam = smoothstep(2.5, 5.5, hw);
     [branch] if (near.x && !flat && roam > 0)
     {
@@ -333,6 +382,9 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     r.edge = saturate(4 * best - 2);
     r.leaf /= max(r.lit.x, 1e-3);
     r.h = na + nd;
+#if defined(STABBY_TRIAL_BORDER)
+    r.owed = quiet ? 1 : 0;
+#endif
 }
 
 void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out float4 k, out float lit)

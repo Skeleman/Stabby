@@ -31,6 +31,25 @@ def stats(blob):
     raise ValueError("no STAT chunk")
 
 
+def disassemble(blob):
+    out = ctypes.c_void_p()
+    hr = ctypes.WinDLL("d3dcompiler_47.dll").D3DDisassemble(blob, ctypes.c_size_t(len(blob)), ctypes.c_uint(0), None, ctypes.byref(out))
+    if hr != 0:
+        raise RuntimeError("D3DDisassemble 0x%08x" % (hr & 0xffffffff))
+    return read_blob(out).rstrip(b"\0").decode(errors="replace")
+
+
+def indexed(asm):
+    return [(int(n), int(c)) for n, c in re.findall(r"dcl_indexableTemp x\d+\[(\d+)\], (\d+)", asm)]
+
+
+def read_blob(blob):
+    vt = ctypes.cast(ctypes.cast(blob, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    ptr = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p)(vt[3])(blob)
+    size = ctypes.WINFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p)(vt[4])(blob)
+    return ctypes.string_at(ptr, size)
+
+
 def pin(src, name, value):
     decl = re.compile(r"^(\s*(?:uniform\s+)?float\s+)([^;()]*\b%s\b[^;()]*);" % re.escape(name), re.M)
     m = decl.search(src)
@@ -106,16 +125,10 @@ def compile_ps(src, entry, target, includes=None, defines=()):
     hr = d3d.D3DCompile(data, ctypes.c_size_t(len(data)), b"pre.hlsl", macros, inc, entry.encode(), target.encode(),
                         ctypes.c_uint((1 << 15) | (1 << 12)), ctypes.c_uint(0), ctypes.byref(code), ctypes.byref(errs))
 
-    def read(blob):
-        vt = ctypes.cast(ctypes.cast(blob, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
-        ptr = ctypes.WINFUNCTYPE(ctypes.c_void_p, ctypes.c_void_p)(vt[3])(blob)
-        size = ctypes.WINFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p)(vt[4])(blob)
-        return ctypes.string_at(ptr, size)
-
     if hr != 0:
-        msg = read(errs).decode(errors="replace") if errs.value else ""
+        msg = read_blob(errs).decode(errors="replace") if errs.value else ""
         raise RuntimeError("D3DCompile 0x%08x %s" % (hr & 0xffffffff, msg[-2000:]))
-    return read(code)
+    return read_blob(code)
 
 
 def main():
@@ -126,6 +139,8 @@ def main():
     ap.add_argument("--entry", default="frag")
     ap.add_argument("--target", default="ps_5_0")
     ap.add_argument("--pin", action="append", default=[], help="label:NAME=VALUE[,NAME=VALUE]; one compile per label")
+    ap.add_argument("--variant", action="append", default=[], help="label:NAME[=VALUE][,NAME...]; one compile per label with these extra keywords")
+    ap.add_argument("--asm", help="folder that receives label.asm, the disassembly of every compile")
     ap.add_argument("--jobs", type=int, default=4)
     a = ap.parse_args()
     raw = open(a.input, "rb").read()
@@ -144,10 +159,11 @@ def main():
         defines = UNITY_DEFINES + defines
     else:
         src = raw.decode()
-    runs = [("base", [])] + [(p.split(":", 1)[0], [kv.split("=", 1) for kv in p.split(":", 1)[1].split(",")]) for p in a.pin]
+    runs = [("base", [], [])] + [(p.split(":", 1)[0], [kv.split("=", 1) for kv in p.split(":", 1)[1].split(",")], []) for p in a.pin]
+    runs += [(p.split(":", 1)[0], [], [tuple((d + "=1").split("=")[:2]) for d in p.split(":", 1)[1].split(",")]) for p in a.variant]
 
     def one(run):
-        label, pins = run
+        label, pins, extra = run
         s = src
         includes = None
         if a.input.endswith(".shader"):
@@ -156,14 +172,18 @@ def main():
             for k, v in pins:
                 s = pin(s, k, v)
         t = time.time()
-        return label, stats(compile_ps(s, a.entry, a.target, includes, defines)), time.time() - t
+        blob = compile_ps(s, a.entry, a.target, includes, defines + extra)
+        asm = disassemble(blob)
+        if a.asm:
+            open(os.path.join(a.asm, label + ".asm"), "w", newline="\n").write(asm)
+        return label, stats(blob), indexed(asm), time.time() - t
 
     base = None
     with ThreadPoolExecutor(a.jobs) as ex:
-        for label, s, secs in ex.map(one, runs):
+        for label, s, arrays, secs in ex.map(one, runs):
             base = base or s
-            print("%-14s instr %6d (%+6d) temps %3d samples %4d (%+4d) flow %4d (%+4d) compile %.0f s" % (
-                label, s["instr"], s["instr"] - base["instr"], s["temps"], s["samples"], s["samples"] - base["samples"],
+            print("%-14s instr %6d (%+6d) temps %3d indexed %d (%d regs) samples %4d (%+4d) flow %4d (%+4d) compile %.0f s" % (
+                label, s["instr"], s["instr"] - base["instr"], s["temps"], len(arrays), sum(n for n, _ in arrays), s["samples"], s["samples"] - base["samples"],
                 s["flow"], s["flow"] - base["flow"], secs))
             sys.stdout.flush()
 

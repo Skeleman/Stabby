@@ -152,6 +152,20 @@ bool SeaHides(float2 at, float h)
     return cam.y > min(peak, -SeaBed(cam.xz)) + 0.5 && TmWaterLevel(entry).x <= 0;
 }
 
+#if defined(STABBY_TRIAL_SHADE)
+float SunShare(float2 xv, float h)
+{
+    float3 wp = float3(xv.x, h, xv.y);
+    float lit = 1;
+    [branch] if (GetMainLightShadowFade(wp) < 1)
+    {
+        float2 sj = 0.0276 * NtLN2(xv, 0.9, 113.1, 1).yz + 0.0104 * NtLN2(xv, OrgF(0), 121.3, 1).yz;
+        lit = GetMainLight(TransformWorldToShadowCoord(wp + float3(sj.x, 0, sj.y)), wp, half4(1, 1, 1, 1)).shadowAttenuation;
+    }
+    return FarShade(wp, lit);
+}
+#endif
+
 half4 frag(Varyings i) : SV_Target
 {
     [branch] if (_StabbyTerrainOff == 2) return half4(i.color.rgb, 1);
@@ -221,6 +235,11 @@ half4 frag(Varyings i) : SV_Target
         roadHides = r0.hides;
         roadNoise = f32tof16(r0.wear) | f32tof16(r0.fine) << 16;
     }
+#endif
+#if defined(STABBY_TRIAL_SHADE)
+    orgO = float3(OrgOrigin(_WorldSpaceCameraPos), 0).xzy;
+    float sunShare = SunShare(xa, h);
+    tmSun = saturate(4 * sunShare);
 #endif
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(stone, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
@@ -491,12 +510,16 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (tmMode == 62) m.albedo = 0.35;
 #endif
     Light l = GetMainLight();
+#if defined(STABBY_TRIAL_SHADE)
+    l.shadowAttenuation = sunShare;
+#else
     [branch] if (GetMainLightShadowFade(float3(xv.x, h, xv.y)) < 1)
     {
         float2 sj = 0.0276 * NtLN2(xv, 0.9, 113.1, 1).yz + 0.0104 * NtLN2(xv, OrgF(0), 121.3, 1).yz;
         l = GetMainLight(TransformWorldToShadowCoord(float3(xv.x + sj.x, h, xv.y + sj.y)), float3(xv.x, h, xv.y), half4(1, 1, 1, 1));
     }
     l.shadowAttenuation = FarShade(float3(xv.x, h, xv.y), l.shadowAttenuation);
+#endif
     l.color *= l.shadowAttenuation;
     float3 v = normalize(_WorldSpaceCameraPos - float3(xv.x, h, xv.y));
     float3 ambient = HemiAmbient(_StabbyGround.rgb, saturate(n.y * 0.5 + 0.5 + wrap));
