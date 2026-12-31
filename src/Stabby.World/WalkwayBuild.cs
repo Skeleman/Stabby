@@ -332,10 +332,9 @@ namespace Stabby.World
                     for (int k = 0; k < cuts.Count; k++)
                     {
                         int i = (pass & 1) == 0 ? k : cuts.Count - 1 - k, c = cuts[i];
-                        if (Open(c)) continue;
                         float need = rest[c];
-                        if (i > 0) need = Math.Max(need, Math.Max(y[cuts[i - 1]] - Most(i), Needs(cuts[i - 1], c)));
-                        if (i + 1 < cuts.Count) need = Math.Max(need, Math.Max(y[cuts[i + 1]] - Most(i + 1), Needs(cuts[i + 1], c)));
+                        if (i > 0) need = Math.Max(need, Math.Max(y[cuts[i - 1]] - Most(i), Open(c) ? need : Needs(cuts[i - 1], c)));
+                        if (i + 1 < cuts.Count) need = Math.Max(need, Math.Max(y[cuts[i + 1]] - Most(i + 1), Open(c) ? need : Needs(cuts[i + 1], c)));
                         y[c] = Math.Min(y[c], need);
                     }
             }
