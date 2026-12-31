@@ -1902,6 +1902,7 @@ namespace Stabby.World
                 Fallbacks.Enter("built/benches");
                 var benches = field.BenchEdits(edits, pads);
                 field.WallsOnBeds();
+                if (field.BanksOnBeds()) pads = field.PadEdits(edits);
                 Fallbacks.Leave("built/benches", benches.Length);
                 Fallbacks.Enter("built/trail edits");
                 var trails = field.TrailEdits();
@@ -2031,7 +2032,7 @@ namespace Stabby.World
             return ObjectField.Natural(w, detail, terrain, w.Objects, field);
         }
 
-        static FeatureEdit[] Concat(params FeatureEdit[][] parts)
+        internal static FeatureEdit[] Concat(params FeatureEdit[][] parts)
         {
             int count = 0;
             foreach (var p in parts) count += p.Length;

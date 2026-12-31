@@ -63,7 +63,7 @@ namespace Stabby.World
             return list;
         }
 
-        public const float StreetProbeM = 0.5f, StreetStepShare = 0.5f;
+        public const float StreetProbeM = 0.5f, QuayProbeM = 0.25f, QuayFacingMin = 0.9f, StreetStepShare = 0.5f;
 
         public static List<StreetFault> StreetFaults(EditGrid grid, ObjectField field)
         {
@@ -108,6 +108,35 @@ namespace Stabby.World
                 }
             worst.Stepped = (float)stepped / Math.Max(1, middle);
             return worst;
+        }
+
+        public static List<string> BankFaults(EditGrid grid, ObjectField field, TownPlan plan)
+        {
+            var found = new List<string>();
+            var ground = new DetailGround { Detail = field.GroundDetail };
+            foreach (var e in grid.Edits)
+            {
+                if (!e.Bank || e.Kind != FeatureEdit.Carve || !Array.Exists(plan.Plots, q => q.Bank && q.Ax == e.Ax && q.Az == e.Az)) continue;
+                ObjectField.BankSide(plan, e, out float nx, out float nz);
+                float dx = e.Bx - e.Ax, dz = e.Bz - e.Az, worst = 0f, wx = 0f, wz = 0f;
+                int along = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(dx * dx + dz * dz)));
+                for (int k = 0; k <= along; k++)
+                {
+                    float x = e.Ax + dx * k / along - nx * (e.W - StreetProbeM), z = e.Az + dz * k / along - nz * (e.W - StreetProbeM);
+                    float gap = plan.LaneGap(x, z, out float qx, out float qz), lo = float.MaxValue, hi = float.MinValue;
+                    if ((x - qx) * nx + (z - qz) * nz < QuayFacingMin * gap) continue;
+                    int across = (int)Math.Ceiling((gap - 0.5f * plan.LaneWidthM + StreetProbeM) / QuayProbeM);
+                    for (int j = 0; j <= across; j++)
+                    {
+                        float px = x + (qx - x) / gap * j * QuayProbeM, pz = z + (qz - z) / gap * j * QuayProbeM, h = ground.HeightAt(px, pz);
+                        float y = Walk.Surface(ground, grid.Cell(px, pz), Features.LatticeStepM, px, pz, h + ObjectField.RoadBenchCapM, h - ObjectField.RoadBenchCapM);
+                        lo = Math.Min(lo, y); hi = Math.Max(hi, y);
+                    }
+                    if (hi - lo > worst) (worst, wx, wz) = (hi - lo, x, z);
+                }
+                if (worst > ObjectField.StepRiseMin) found.Add($"water edge at {wx:F0},{wz:F0} stands a step of {worst:F2} m from its street");
+            }
+            return found;
         }
 
         public static BedEnd[] BedEnds(EditGrid grid, ObjectField field)
