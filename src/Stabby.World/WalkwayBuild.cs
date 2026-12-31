@@ -155,7 +155,7 @@ namespace Stabby.World
             for (int i = a; i <= b; i++) { px.Add(path[i].X); pz.Add(path[i].Z); py.Add(top[i]); }
             for (int pass = 0; pass < WalkSmooth; pass++)
                 for (int odd = 1; odd <= 2; odd++)
-                    for (int i = odd; i < m - 1; i += 2) (px[i], pz[i], py[i]) = (0.25f * (px[i - 1] + 2f * px[i] + px[i + 1]), 0.25f * (pz[i - 1] + 2f * pz[i] + pz[i + 1]), 0.25f * (py[i - 1] + 2f * py[i] + py[i + 1]));
+                    for (int i = odd; i < m - 1; i += 2) Ease(i);
             bool open0 = a == 0, open1 = b == path.Length - 1;
             float len = 0f;
             for (int i = 1; i < m; i++) len += Flat(px, pz, i);
@@ -183,12 +183,14 @@ namespace Stabby.World
             top[a] = y[0];
             top[b] = y[cells];
             var holds = new (int near, int far)[cuts.Count];
+            var tilt = new (float yaw, float lift)[cuts.Count];
             int lead = 0;
             for (int i = 1; i < cuts.Count; i++)
             {
                 int p = cuts[i - 1], q = cuts[i];
-                var at = Span(p, q, false, 0, 0, 0f, 0f);
-                var turned = Span(p, q, true, 0, 0, 0f, 0f);
+                tilt[i] = (rng.Range(-0.012f, 0.012f), ((i & 1) == 0 ? WalkAlternateM : 0f) + rng.Range(-0.004f, 0.004f));
+                var at = Span(p, q, false, 0, 0, tilt[i].yaw, tilt[i].lift);
+                var turned = Span(p, q, true, 0, 0, tilt[i].yaw, tilt[i].lift);
                 holds[i] = (WalkHold(at), WalkHold(turned));
                 lead += Math.Sign(holds[i].far - holds[i].near);
             }
@@ -198,7 +200,15 @@ namespace Stabby.World
                 int hold = turn ? holds[i].far : holds[i].near, other = turn ? holds[i].near : holds[i].far;
                 if (hold >= Structures.WalkLegs && other < Structures.WalkLegs) (turn, hold) = (!turn, other);
                 if (hold == Structures.WalkHolds) { Fallbacks.Add(Fallbacks.WalkLoose); hold = Structures.WalkBeam; }
-                list.Add(Span(cuts[i - 1], cuts[i], turn, hold, rng.Range(0, Structures.WalkLongLooks), rng.Range(-0.012f, 0.012f), ((i & 1) == 0 ? WalkAlternateM : 0f) + rng.Range(-0.004f, 0.004f)));
+                list.Add(Span(cuts[i - 1], cuts[i], turn, hold, rng.Range(0, Structures.WalkLongLooks), tilt[i].yaw, tilt[i].lift));
+            }
+
+            void Ease(int i)
+            {
+                float ex = 0.25f * (px[i - 1] + 2f * px[i] + px[i + 1]), ez = 0.25f * (pz[i - 1] + 2f * pz[i] + pz[i + 1]), ey = 0.25f * (py[i - 1] + 2f * py[i] + py[i + 1]);
+                float over = Beside(ex, ey, ez);
+                if (over <= 0f || over <= Beside(px[i], py[i], pz[i])) (px[i], py[i], pz[i]) = (ex, ey, ez);
+                float Beside(float ax, float ay, float az) => Math.Max(WalkOver(px[i - 1], py[i - 1], pz[i - 1], ax, ay, az), WalkOver(ax, ay, az, px[i + 1], py[i + 1], pz[i + 1]));
             }
 
             void Clear()
@@ -209,8 +219,8 @@ namespace Stabby.World
                         int p = cuts[i - 1], q = cuts[i];
                         float over = WalkOver(x[p], y[p], z[p], x[q], y[q], z[q]);
                         if (over <= 0f) continue;
-                        y[p] += open0 && p == 0 ? Math.Min(over, Math.Max(0f, WalkRock(x[p], z[p]) + StepRiseMax - y[p])) : over;
-                        y[q] += open1 && q == cells ? Math.Min(over, Math.Max(0f, WalkRock(x[q], z[q]) + StepRiseMax - y[q])) : over;
+                        y[p] += open0 && p == 0 ? Math.Min(over, Math.Max(0f, WalkRock(x[p], z[p]) + WalkLandM - y[p])) : over;
+                        y[q] += open1 && q == cells ? Math.Min(over, Math.Max(0f, WalkRock(x[q], z[q]) + WalkLandM - y[q])) : over;
                     }
             }
 
@@ -263,9 +273,9 @@ namespace Stabby.World
             float dx = bx - ax, dz = bz - az, l = (float)Math.Sqrt(dx * dx + dz * dz), px = dz / l, pz = -dx / l, over = 0f;
             int n = Math.Max(1, (int)Math.Ceiling(l / WalkSideM));
             for (int k = 0; k <= n; k++)
-                for (int side = -2; side <= 2; side++)
+                for (int side = -3; side <= 3; side++)
                 {
-                    float t = (float)k / n, o = 0.5f * side * WalkHalfM;
+                    float t = (float)k / n, o = side * WalkHalfM / 3f;
                     over = Math.Max(over, WalkRock(ax + dx * t + px * o, az + dz * t + pz * o) + WalkClearM - ay - (by - ay) * t);
                 }
             return over;

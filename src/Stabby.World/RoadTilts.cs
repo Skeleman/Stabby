@@ -94,7 +94,7 @@ namespace Stabby.World
                 for (int q = 0; q <= n; q++)
                 {
                     var (x, z) = Spot(q);
-                    on[q] = field.OnTread(field.Roads(), x, z) && !BedAt(grid, x, z, k, true);
+                    on[q] = field.OnTread(field.Roads(), x, z) && !BedAt(grid, x, z, k, true) && !field.OnWalkway(x, z, s.HalfWidth);
                     h[q] = SurfaceAt(field, ground, grid.Cell(x, z), x, z);
                 }
                 for (int q = wide; q <= n; q++)

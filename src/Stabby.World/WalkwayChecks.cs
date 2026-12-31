@@ -68,7 +68,7 @@ namespace Stabby.World
         {
             var ground = new DetailGround { Detail = field.GroundDetail };
             var from = path[back ? path.Length - 1 : 0];
-            float x = from.X, y = from.Y + Walk.ObjectStep, z = from.Z;
+            float x = from.X, y = from.Y, z = from.Z;
             for (int k = 0; k < path.Length; k++)
             {
                 int at = back ? path.Length - 1 - k : k;

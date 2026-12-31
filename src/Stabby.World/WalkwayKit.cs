@@ -114,6 +114,11 @@ namespace Stabby.World
                 Box(l, key, f, 0, y - thick + rng.Range(-0.008f, 0.004f), z, 2f * WalkLadderHalfM + rng.Range(0f, 0.14f), thick, rng.Range(0.17f, 0.21f), Plank, GX, 0, 1, 1, rng.Range(-0.02f, 0.02f), 0, 0, 0, 0.014f);
                 Solid(l, f, l.Columns.Count, 0, z, WalkLadderHalfM, 0.1f, y - 0.05f, y);
             }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                WalkLash(l, key, f, ref rng, side * (WalkLadderHalfM + 0.04f), 0.22f, lean * 0.22f + 0.05f, 0.14f);
+                WalkLash(l, key, f, ref rng, side * (WalkLadderHalfM + 0.04f), rise - 0.28f, lean * (rise - 0.28f) + 0.05f, 0.14f);
+            }
         }
     }
 }

@@ -275,7 +275,7 @@ namespace Stabby.World
             int n = (int)Math.Ceiling(len / StepSampleM), m = Math.Max(2, (int)Math.Ceiling(reach / StepAcrossM));
             var g = new float[n + 1];
             var low = new float[n + 1];
-            bool RunOutAt(float t) => benched && (OnRunOut(segs, ax + ux * t, az + uz * t) || OnWalkLine(ax + ux * t, az + uz * t));
+            bool RunOutAt(float t) => benched && (OnRunOut(segs, ax + ux * t, az + uz * t) || OnWalkLine(ax + ux * t, az + uz * t) || OnWalkway(ax + ux * t, az + uz * t, RunOutClearM));
             for (int i = 0; i <= n; i++)
             {
                 float t = Math.Min(len, i * StepSampleM), cx = ax + ux * t, cz = az + uz * t, hi = float.MinValue, lo = float.MaxValue;
