@@ -210,7 +210,7 @@ namespace Stabby.World
                 stepped[i] = Math.Max(first, last) > RunOutMostM;
                 if (stepped[i] || strips.Count == 0) return;
                 BenchPad pad = null;
-                Fit(segs, Shorten(bed, a, b), ref pad, near);
+                Fit(segs, Shorten(bed, a, b), ref pad, near, BenchBank, p.Pad.Hold);
                 if (pad.Why != null) return;
                 strips.AddRange(pad.Edits);
                 p.Pad = pad;

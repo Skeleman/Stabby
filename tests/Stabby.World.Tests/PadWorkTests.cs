@@ -88,6 +88,20 @@ public class PadWorkTests
         field.EdgeWalls.RemoveAt(inner);
         Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("breaks off without an end"));
         field.EdgeWalls.Insert(inner, piece);
+        var every = field.EdgeWalls.ToArray();
+        field.EdgeWalls.RemoveAll(w => w.Pad == kept.Pad && w.Side == kept.Side && Math.Abs((w.Piece.X - kept.Piece.X) * side.Tx + (w.Piece.Z - kept.Piece.Z) * side.Tz) < 0.1f);
+        Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("stops while its bank goes on"));
+        field.EdgeWalls.Clear();
+        field.EdgeWalls.AddRange(every);
+        var level = field.EdgePads[kept.Pad];
+        field.EdgePads[kept.Pad].Ay += 1f;
+        field.EdgePads[kept.Pad].By += 1f;
+        clear = kept;
+        clear.Piece.Y += 1f;
+        field.EdgeWalls[tall] = clear;
+        Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("below the top of the retaining wall"));
+        field.EdgePads[kept.Pad] = level;
+        field.EdgeWalls[tall] = kept;
         var set = field.EdgeWalls.ToArray();
         for (int i = 0; i < set.Length; i++)
         {

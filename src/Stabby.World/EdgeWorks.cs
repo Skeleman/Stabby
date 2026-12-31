@@ -427,9 +427,11 @@ namespace Stabby.World
             return false;
         }
 
+        public int[] EdgePadsAt(float x, float z) => edgeBins[Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross)] ?? Array.Empty<int>();
+
         public bool EdgeCovered(int own, float x, float z, float top)
         {
-            foreach (int q in edgeBins[Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross)] ?? Array.Empty<int>())
+            foreach (int q in EdgePadsAt(x, z))
             {
                 if (q == own) continue;
                 var s = PadSide.Of(edgePads[q], 1);
@@ -572,6 +574,12 @@ namespace Stabby.World
                         EdgeFill(e, q, p, doors, runs, flights, p.Lo + p.Hi > 0 ? 1 : -1);
                     }
                 }
+                else if (turn == 0)
+                {
+                    int from = runs.Count;
+                    Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
+                    for (int k = from; k < runs.Count; k++) runs[k].Low = true;
+                }
                 i = j;
             }
             if (turn != 0 && met == 0) runs.RemoveRange(first, runs.Count - first);
@@ -600,10 +608,8 @@ namespace Stabby.World
         {
             var p = PadSide.Of(e, (s.Side < 2 ? 2 : 0) + (far ? 1 : 0));
             float corner = s.Reach * (s.Ox * p.Tx + s.Oz * p.Tz);
-            int both = s.Side < 2 ? 3 : 12;
-            bool halved = (e.PadFills & both) == both;
-            if (corner > 0) (p.Lo, p.Hi) = (halved ? 0f : p.Lo, corner + FeatureEdit.PadSteepM - EdgeSetM);
-            else (p.Lo, p.Hi) = (corner - FeatureEdit.PadSteepM + EdgeSetM, halved ? 0f : p.Hi);
+            if (corner > 0) p.Hi = corner + FeatureEdit.PadSteepM - EdgeSetM;
+            else p.Lo = corner - FeatureEdit.PadSteepM + EdgeSetM;
             return p;
         }
 

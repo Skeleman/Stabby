@@ -48,6 +48,7 @@ namespace Stabby.World
         sealed class WallLine
         {
             public int Pad, Style;
+            public bool Low;
             public PadSide S;
             public float X0, Y0, Z0, X1, Y1, Z1;
             public int End0, End1;
@@ -215,9 +216,9 @@ namespace Stabby.World
 
             bool Legs(float by)
             {
-                float ex = x - by * dx, ez = z - by * dz;
+                float ex = x - by * dx, ez = z - by * dz, from = end == 0 ? Structures.PadTooth(r.Style) : 0f, to = from + (end == 0 ? r.Leg0 : r.Leg1);
                 if (r.Len - by < WallCellM || WallBarred(r.Pad, ex, ez, dx, dz, r.S.Ox, r.S.Oz, deep) || !WallRests(ex - deep * r.S.Ox - WallInM * dx, ez - deep * r.S.Oz - WallInM * dz, -r.S.Ox, -r.S.Oz, y - by * climb - WallSinkM)) return false;
-                if (WallBanked(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz) || WallClear(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz)) return false;
+                if (WallBanked(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz) || WallBanked(edgePads[r.Pad], beside, ex - from * r.S.Ox, ez - from * r.S.Oz, ex - to * r.S.Ox, ez - to * r.S.Oz) || WallClear(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz)) return false;
                 r.Move(end, -by);
                 return true;
             }
@@ -361,7 +362,7 @@ namespace Stabby.World
 
         void LayRuns(List<WallLine> runs, int wall, ulong seed, List<EdgeWall> walls)
         {
-            runs = WallOnce(runs);
+            runs = HeldRuns(WallOnce(runs));
             var meets = WallMeets(runs);
             var bare = Bare(runs, meets);
             foreach (var m in meets)
