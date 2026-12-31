@@ -19,6 +19,7 @@ namespace Stabby.World
     public partial struct FeatureEdit
     {
         public const float PadFaceMaxM = 2.6f, PadFaceGrade = 0.5f, PadFaceGapM = 0.25f, PadScarFullM = 0.45f, PadRockFadeM = 0.2f, PadFineM = 0.8f;
+        const int CutHalves = 3;
         const float CutBedM = 1.8f, CutBedWaveM = 22f, CutBedWave = 0.7f, CutBlockM = 4.5f, CutJointM = 6f, CutJointSoft = 0.45f, CutRagM = 0.12f, CutRagWaveM = 5f, CutLean = 0.7f, CutBedOut = 0.25f, CutBlockOut = 0.15f, CutBankM = 1.5f, CutBankRough = 1.1f, CutBankLean = 0.35f, CutFaceMinM = 0.04f, CutProbeM = 0.1f;
         const float CutSetM = 1.3f, CutWornShare = 0.28f, CutWearRunM = 3.1f, CutToeSoilM = 0.6f, CutToeRockM = 0.25f, CutLipSoilM = 1.1f, CutLipFadeM = 0.35f, CutLipFromM = 0.15f, CutLipFullM = 1.2f, CutSinkM = 0.03f, CutSetRunM = 14f, PadTurfM = 1f, PadTurfRimM = 0.75f;
         const int CutBedsUp = 3;
@@ -150,9 +151,19 @@ namespace Stabby.World
         {
             float p = PadGap(x, z, out float top);
             if (p >= T || ground <= top) return ground;
-            float down = ground;
-            while (down > top && Plot(x, down, z, out float dist) && Cut(ground - down, Hole(dist), CutSoft(x, down, z)) < -CutSinkM) down -= CutProbeM;
-            return Math.Max(top, down);
+            FeatureEdit e = this;
+            float down = ground, rest = ground;
+            for (; down > top && Sunk(down); down -= CutProbeM) rest = down;
+            if (rest == down) return down;
+            down = Math.Max(top, down);
+            for (int i = 0; i < CutHalves; i++)
+            {
+                float mid = 0.5f * (rest + down);
+                if (Sunk(mid)) rest = mid; else down = mid;
+            }
+            return down;
+
+            bool Sunk(float y) => e.Plot(x, y, z, out float dist) && Cut(ground - y, e.Hole(dist), e.CutSoft(x, y, z)) < -CutSinkM;
         }
 
         static float CutBlock(float x, float z, int bed)

@@ -25,6 +25,23 @@ public class RoadTests
         var unbedded = new List<string>();
         WorldChecks.CheckRoads(p.W, new EditGrid(p.Edits.Where(e => !e.PadRoad).ToArray(), p.W.Config.Size * p.W.Config.CellMeters), p.Field, unbedded);
         Assert.Contains("lie level across", Assert.Single(unbedded));
+        StreetsCarryStepsWhereSteepAndMeetWithoutOne(p.Field, p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
+    }
+
+    static void StreetsCarryStepsWhereSteepAndMeetWithoutOne(ObjectField field, FeatureEdit[] edits, float worldM)
+    {
+        var segs = field.Roads();
+        bool Street(FeatureEdit e) => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve && segs[(int)e.P - 1].Kind == RoadSegment.Lane;
+        List<StreetFault> With(Func<FeatureEdit, FeatureEdit> change) => WorldChecks.StreetFaults(new EditGrid(edits.Where(e => !e.Tread).Select(change).ToArray(), worldM), field);
+        var sound = With(e => e);
+        Assert.DoesNotContain(sound, f => f.Climbs || f.Step > WorldChecks.StreetStepMost);
+        int at = Array.FindIndex(edits, e => Street(e) && MathF.Abs(e.Bx - e.Ax) + MathF.Abs(e.Bz - e.Az) > 4f);
+        Assert.True(at >= 0, "no street bed");
+        var bed = edits[at];
+        float len = MathF.Sqrt((bed.Bx - bed.Ax) * (bed.Bx - bed.Ax) + (bed.Bz - bed.Az) * (bed.Bz - bed.Az));
+        bool Same(FeatureEdit e) => Street(e) && e.P == bed.P && e.Ax == bed.Ax && e.Az == bed.Az && e.Bx == bed.Bx && e.Bz == bed.Bz;
+        Assert.Contains(With(e => { if (Same(e)) e.By = e.Ay + 0.5f * len; return e; }), f => f.Climbs);
+        Assert.Contains(With(e => { if (Same(e)) { e.Ay += 0.6f; e.By += 0.6f; } return e; }), f => f.Step > WorldChecks.StreetStepMost);
     }
 
     [Fact]
