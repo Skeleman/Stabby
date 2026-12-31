@@ -16,9 +16,17 @@ namespace Stabby.World
         public float X, Z, Step;
     }
 
+    public struct StreetFault
+    {
+        public int Seg;
+        public float X, Z, Step, Climb, Rise, Stepped;
+        public bool Steep => Climb > ObjectField.RoadGrade + WorldChecks.StreetSlack && Rise > Walk.ObjectStep;
+        public bool Climbs => Steep && Stepped < WorldChecks.StreetStepShare;
+    }
+
     public static partial class WorldChecks
     {
-        public const float TiltStepM = 2f, TiltProbeM = 7f, EndStepM = 0.25f, EndBackM = 4f;
+        public const float TiltStepM = 2f, TiltProbeM = 7f, EndStepM = 0.25f, EndBackM = 4f, StreetStepMost = 0.35f, StreetSlack = 0.01f;
         const int SquareRays = 8;
 
         public static List<RoadTilt>[] RoadTilts(EditGrid grid, ObjectField field)
@@ -53,6 +61,53 @@ namespace Stabby.World
                 });
             }
             return list;
+        }
+
+        public const float StreetProbeM = 0.5f, StreetStepShare = 0.5f;
+
+        public static List<StreetFault> StreetFaults(EditGrid grid, ObjectField field)
+        {
+            var segs = field.Roads();
+            var beds = Array.FindAll(grid.Edits, e => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve && segs[(int)e.P - 1].Kind == RoadSegment.Lane);
+            var worst = new StreetFault[beds.Length];
+            Workers.For(0, beds.Length, i => worst[i] = StreetFaultOf(grid, segs, beds[i]));
+            var found = new List<StreetFault>();
+            foreach (var f in worst) if (f.Steep || f.Step > ObjectField.StepRiseMax) found.Add(f);
+            return found;
+        }
+
+        static StreetFault StreetFaultOf(EditGrid grid, RoadSegment[] segs, in FeatureEdit e)
+        {
+            var s = segs[(int)e.P - 1];
+            var worst = new StreetFault { Seg = (int)e.P - 1, X = 0.5f * (e.Ax + e.Bx), Z = 0.5f * (e.Az + e.Bz), Climb = e.PadClimb, Rise = Math.Abs(e.By - e.Ay) };
+            float dx = e.Bx - e.Ax, dz = e.Bz - e.Az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len <= 0f) return worst;
+            int along = Math.Max(1, (int)Math.Ceiling(len / StreetProbeM)), across = (int)Math.Ceiling(s.HalfWidth / StreetProbeM);
+            int middle = 0, stepped = 0;
+            for (int i = 0; i <= along; i++)
+                for (int j = -across; j <= across; j++)
+                {
+                    float t = (float)i / along, off = s.HalfWidth * j / across, x = e.Ax + t * dx + off * dz / len, z = e.Az + t * dz - off * dx / len;
+                    if (e.PadGap(x, z, out float own) > 0f || ObjectField.SegDist(s, x, z) > s.HalfWidth) continue;
+                    var c = grid.Cell(x, z);
+                    bool tread = false;
+                    for (int q = 0; q < c.Count && !tread; q++)
+                    {
+                        var f = c.At(q);
+                        tread = f.Tread && f.PadGap(x, z, out _) <= ObjectField.StepPadInM;
+                    }
+                    if (j == 0) middle++;
+                    if (j == 0 && tread) stepped++;
+                    if (tread) continue;
+                    for (int q = 0; q < c.Count; q++)
+                    {
+                        var f = c.At(q);
+                        if (!f.PadRoad || f.Tread || f.Kind != FeatureEdit.Carve || f.PadGap(x, z, out float top) > 0f || Math.Abs(top - own) <= worst.Step) continue;
+                        (worst.X, worst.Z, worst.Step) = (x, z, Math.Abs(top - own));
+                    }
+                }
+            worst.Stepped = (float)stepped / Math.Max(1, middle);
+            return worst;
         }
 
         public static BedEnd[] BedEnds(EditGrid grid, ObjectField field)

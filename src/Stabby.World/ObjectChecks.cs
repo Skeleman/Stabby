@@ -558,6 +558,11 @@ namespace Stabby.World
                 if (e.PadRoad && e.PadClimb > ObjectField.BedClimbMost) return $"road bed at {e.Ax:F0},{e.Az:F0} climbs {100 * e.PadClimb:F0} % in one ramp";
             foreach (var end in BedEnds(grid, field))
                 if (end.Step > ObjectField.BedStepMost) return $"road bed at {end.X:F0},{end.Z:F0} ends in a step of {end.Step:F2} m across its tread";
+            foreach (var f in StreetFaults(grid, field))
+            {
+                if (f.Climbs) return $"street at {f.X:F0},{f.Z:F0} climbs {100 * f.Climb:F0} % over {f.Rise:F1} m without steps";
+                if (f.Step > StreetStepMost) return $"street beds at {f.X:F0},{f.Z:F0} meet with a step of {f.Step:F2} m";
+            }
             var tilts = RoadTilts(grid, field);
             for (int k = 0; k < segs.Length; k++)
             {

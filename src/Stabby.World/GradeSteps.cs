@@ -26,6 +26,8 @@ namespace Stabby.World
 
         public static bool Steppable(in RoadSegment s) => s.Kind == RoadSegment.Dirt && s.Steps == 0;
 
+        bool StepsOn(RoadSegment[] segs, int k, bool benched = true) => Steppable(segs[k]) || benched && segs[k].Kind == RoadSegment.Lane && segs[k].Steps == 0 && steepBeds.Contains(k);
+
         void EmitGradeSteps(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
         {
             BuildGradeSteps();
@@ -59,7 +61,7 @@ namespace Stabby.World
                     var found = new List<ObjectInstance>[segs.Length];
                     Workers.For(0, segs.Length, k =>
                     {
-                        if (!Steppable(segs[k])) return;
+                        if (!StepsOn(segs, k)) return;
                         var own = new List<ObjectInstance>();
                         GradeSteps(segs, k, null, null, own.Add);
                         found[k] = own;
@@ -120,7 +122,7 @@ namespace Stabby.World
         {
             var segs = Roads();
             var rows = new List<GradeStep>();
-            if (Steppable(segs[k])) GradeSteps(segs, k, rows, null, null);
+            if (StepsOn(segs, k)) GradeSteps(segs, k, rows, null, null);
             return rows;
         }
 
@@ -133,7 +135,7 @@ namespace Stabby.World
             if (GradeStepDef() < 0) return list.ToArray();
             landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape));
             var own = new List<FeatureEdit>[segs.Length];
-            Workers.For(0, segs.Length, k => { if (Steppable(segs[k])) GradeSteps(segs, k, null, own[k] = new List<FeatureEdit>(), null, benched); });
+            Workers.For(0, segs.Length, k => { if (StepsOn(segs, k, benched)) GradeSteps(segs, k, null, own[k] = new List<FeatureEdit>(), null, benched); });
             foreach (var of in own) if (of != null) list.AddRange(of);
             return list.ToArray();
         }
@@ -160,7 +162,7 @@ namespace Stabby.World
             float reach = r + Math.Max(RoadHalfM, TunnelHalfM) + RoadClearM + TreadSearchM;
             foreach (int si in RoadsNear(x, z, reach))
             {
-                if (!Steppable(segs[si])) continue;
+                if (!StepsOn(segs, si, benched)) continue;
                 var box = RoadBox(segs[si]);
                 if (box.X0 > x + reach || box.X1 < x - reach || box.Z0 > z + reach || box.Z1 < z - reach) continue;
                 var treads = cache.GetOrAdd(si, q =>
@@ -237,13 +239,13 @@ namespace Stabby.World
             return room;
         }
 
-        float StepEnd(RoadSegment[] segs, int k, float x, float z, float reach)
+        float StepEnd(RoadSegment[] segs, int k, float x, float z, float reach, bool benched)
         {
             int on = -1;
             foreach (int q in RoadsNear(x, z, SameSpotM))
             {
                 if (q == k || q == on || SegDist(segs[q], x, z) > SameSpotM) continue;
-                if (on >= 0 || !Steppable(segs[q]) || !EndsAt(segs[q], x, z)) return StepEndM;
+                if (on >= 0 || !StepsOn(segs, q, benched) || !EndsAt(segs[q], x, z)) return StepEndM;
                 on = q;
             }
             if (on < 0) return StepEndM;
@@ -267,7 +269,7 @@ namespace Stabby.World
             float ax = s.X0, az = s.Z0, bx = s.X1, bz = s.Z1;
             if (GroundAt(detail, cm, bx, bz) < GroundAt(detail, cm, ax, az)) { ax = s.X1; az = s.Z1; bx = s.X0; bz = s.Z0; }
             float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
-            float half = s.HalfWidth, reach = half + StepStoneM, head = StepEnd(segs, k, ax, az, reach), tail = StepEnd(segs, k, bx, bz, reach);
+            float half = s.HalfWidth, reach = half + StepStoneM, head = StepEnd(segs, k, ax, az, reach, benched), tail = StepEnd(segs, k, bx, bz, reach, benched);
             if (len < head + tail + StepSampleM) return;
             float ux = dx / len, uz = dz / len, px = -uz, pz = ux;
             var pieces = IsTrail(s) ? TrailPiecesOf(segs, k) : null;
