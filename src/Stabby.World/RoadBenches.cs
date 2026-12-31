@@ -850,7 +850,7 @@ namespace Stabby.World
                     foreach (var (i, far) in nodes[o].Arms)
                     {
                         var q = pieces[i];
-                        if (q == p || !q.Want) continue;
+                        if (q == p || !q.Want || past * Math.Abs(nodes[q.B].H - nodes[q.A].H) <= (nodes[o].Landing ? WorldChecks.StreetStepMost : BedsApartM) * q.Len) continue;
                         if (far) q.BackB = Math.Max(q.BackB, past); else q.BackA = Math.Max(q.BackA, past);
                     }
                 }

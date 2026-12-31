@@ -23,7 +23,7 @@ namespace Stabby.World
         public float[] Mix = Array.Empty<float>();
         public float X, Z, Ux, Uz, Radius, WallM, GateM;
         public bool WallAsked;
-        internal bool GateFeet, GateBed;
+        internal bool GateFeet, GateBed, WallFar;
         internal Dictionary<(float, float, float, float), bool> WallWalks;
         public float[] Lanes = Array.Empty<float>(), Arrivals = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
@@ -716,12 +716,13 @@ namespace Stabby.World
         const int WallTurnParts = 3;
         const float WallProud = 1.015f;
         public const float WallPushM = 3f, WallShyM = 1.5f * Walk.Radius;
-        const int WallPushes = 9;
+        const int WallPushes = 9, WallFarPushes = 21;
 
         bool OutlineWall(TownPlan plan, int d, bool level, bool gated, out RoadCut? refused)
         {
             refused = null;
-            const int rays = TownPlan.Rays, all = WallPushes;
+            const int rays = TownPlan.Rays;
+            int all = plan.WallFar ? WallFarPushes : WallPushes;
             var edge = (float[])plan.Edge.Clone();
             float size = lib.Objects[d].Placement.SizeMaxM, radius = plan.Radius;
             foreach (float reach in edge) plan.Radius = Math.Max(plan.Radius, reach + all * WallPushM + footprint[d] * size + WallRimM);
@@ -732,7 +733,7 @@ namespace Stabby.World
             int lays = 0;
             do
             {
-                push = WallRing(tried);
+                push = WallRing(tried, all);
                 if (push == null) break;
                 for (int k = 0; k < rays; k++) plan.Edge[k] = edge[k] + push[k] * WallPushM;
                 open = false;
@@ -806,9 +807,9 @@ namespace Stabby.World
             return true;
         }
 
-        static int[] WallRing(sbyte[] tried)
+        static int[] WallRing(sbyte[] tried, int all)
         {
-            const int rays = TownPlan.Rays, all = WallPushes, none = int.MaxValue / 2;
+            const int rays = TownPlan.Rays, none = int.MaxValue / 2;
             int least = none;
             int[] ring = null;
             var cost = new int[all];
