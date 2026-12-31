@@ -291,7 +291,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbyWaterUV", new Vector4(1f / s.CellM, s.N - 1, tiles.Tile, tiles.Per));
             Shader.SetGlobalFloat("_StabbyStrataPeriod", s.PeriodM);
             Shader.SetGlobalVector("_StabbyCoatUV", new Vector4(1f / (s.CellM * s.N), 0.5f / s.N, s.N, 0));
-            Shader.SetGlobalVector("_StabbySurface", new Vector4(s.Surface.x * FadeScale, s.Surface.y, s.Surface.z, s.Surface.w));
+            Shader.SetGlobalVector("_StabbySurface", new Vector4(s.Surface.x * (System.Environment.GetEnvironmentVariable("STABBY_FADE") is string fs && fs != "" ? float.Parse(fs, System.Globalization.CultureInfo.InvariantCulture) : FadeScale), s.Surface.y, s.Surface.z, s.Surface.w));
             Shader.SetGlobalVector("_StabbyDetail", s.Detail);
             Shader.SetGlobalVector("_StabbyStrataWobble", s.Wobble);
             Shader.SetGlobalVector("_StabbyRockA", s.RockA);
