@@ -1345,6 +1345,15 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     tmRough = lerp(tmRough, _StabbyCoatRough.w, frost) + _StabbyLook.w * (moss + 0.5 * lichen);
 }
 
+void TmStoneCoverSome(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float stone, float m)
+{
+    float fm = OrgFade(0.6, fp), fl = OrgRungW(1, fp);
+    float top = smoothstep(0.45, 0.9, n.y), wet = cw.x + 0.4 * cw.y, dry = cw.z + 0.5 * cw.y;
+    float most = top * (wet + dry * fm) + saturate(wet + 0.3 * cw.z) * smoothstep(-0.2, 0.5, n.y) * fm;
+    most += smoothstep(0.4226, 0.2588, n.y) * fl + cw.w * smoothstep(0.55, 0.85, n.y);
+    [branch] if (stone * most > 0) TmStoneCover(o, wp, n, cw, fp, stone, m);
+}
+
 float3 TmDirWeights(float2 d)
 {
     float3 w = abs(float3(d.x, 0.5 * d.x + 0.866 * d.y, 0.866 * d.y - 0.5 * d.x));

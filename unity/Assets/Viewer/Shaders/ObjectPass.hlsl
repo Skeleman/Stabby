@@ -865,7 +865,7 @@ half4 frag(Varyings i) : SV_Target
             TmOut m;
             m.albedo = albedo;
             m.grad = 0;
-            TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), float4(0.85 * grow, 0, 0.9 * wDust, 0), fp, 1, 1);
+            TmStoneCoverSome(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), float4(0.85 * grow, 0, 0.9 * wDust, 0), fp, 1, 1);
             float3 g = m.grad - n * dot(m.grad, n);
             n = normalize(n - g);
             albedo = m.albedo;
@@ -924,7 +924,7 @@ half4 frag(Varyings i) : SV_Target
                 [unroll] for (int k = 1; k < 6; k++) sm += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us + k * 10 / period, 0.5), 0).rgb;
                 float3 sc = own ? base.rgb * clamp((dot(sb, 1) + 0.02) / (dot(sm, 0.1667) + 0.02), 0.88, 1.12) : lerp(sb, sm * 0.1667, 0.5);
                 TmOut m = KitStone(wp - i.origin + float3(hj, hk, hj * hk) * 37 + cid * float3(5.3, 2.9, 7.1), n, sc, tone, fp, keep ? 0.12 : 0.45);
-                TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
+                TmStoneCoverSome(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
                 float3 g = m.grad + cg;
                 g -= n * dot(g, n);
                 n = normalize(n - g);
@@ -956,7 +956,7 @@ half4 frag(Varyings i) : SV_Target
                     tmFine = StoneFine(i.origin, fade.w);
                     m = TmHostRock(wp - orgO, n, fp, off, dux, duy);
                 }
-                TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
+                TmStoneCoverSome(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
                 float3 q = wp - orgO;
                 float bf = OrgRungW(0, fp);
                 float4 lump = OrgNoise3(q * 0.7 + h1 * 13.1, int3(0, 0, 0)), nub = OrgRP3(q, OrgF(0), 5.3, 0);
