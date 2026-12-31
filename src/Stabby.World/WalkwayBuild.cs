@@ -6,8 +6,8 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float WalkCellM = 1f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkPairCos = 0.978f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkAlternateM = 0.008f;
-        const int WalkSmooth = 3, WalkRaises = 4;
+        const float WalkCellM = 1f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkAlternateM = 0.008f, WalkBareBeamM = 0.35f, WalkFlatM = 0.125f;
+        const int WalkSmooth = 1, WalkRaises = 4;
 
         int walkwayDef = -2;
         int[][] walkNear;
@@ -195,8 +195,8 @@ namespace Stabby.World
             float len = 0f;
             for (int i = 1; i < m; i++) len += Flat(px, pz, i);
             float more = Math.Max(WalkEndLapM, (WalkShortest * WalkCellM - len) / (open0 && open1 ? 2f : 1f));
-            if (open0) { float l = Flat(px, pz, 1), t = more / l; px.Insert(0, px[0] - (px[1] - px[0]) * t); pz.Insert(0, pz[0] - (pz[1] - pz[0]) * t); py.Insert(0, WalkLand(px[0], pz[0], py[0])); len += more; }
-            if (open1) { int e = px.Count - 1; float l = Flat(px, pz, e), t = more / l; px.Add(px[e] + (px[e] - px[e - 1]) * t); pz.Add(pz[e] + (pz[e] - pz[e - 1]) * t); py.Add(WalkLand(px[e + 1], pz[e + 1], py[e])); len += more; }
+            if (open0) { var (hx, hz) = Heading(0, 1); px.Insert(0, px[0] - hx * more); pz.Insert(0, pz[0] - hz * more); py.Insert(0, WalkLand(px[0], pz[0], py[0])); len += more; }
+            if (open1) { int e = px.Count - 1; var (hx, hz) = Heading(e, -1); px.Add(px[e] - hx * more); pz.Add(pz[e] - hz * more); py.Add(WalkLand(px[e + 1], pz[e + 1], py[e])); len += more; }
             int cells = Math.Max(1, (int)Math.Round(len / WalkCellM));
             var x = new float[cells + 1]; var z = new float[cells + 1]; var y = new float[cells + 1];
             float gone = 0f;
@@ -212,7 +212,10 @@ namespace Stabby.World
             }
             var cuts = new List<int>(cells + 1);
             for (int c = 0; c <= cells; c++) cuts.Add(c);
-            for (int c = 0; c <= cells; c++) Aside(c);
+            Aside(0);
+            Aside(cells);
+            var bends = new int[cells + 1]; var tx = new float[cells + 1]; var tz = new float[cells + 1];
+            WalkLine(px, pz, x, y, z, bends, tx, tz);
             Clear();
             Join();
             Clear();
@@ -237,6 +240,20 @@ namespace Stabby.World
                 if (hold == Structures.WalkHolds) (turn, hold) = (!turn, other);
                 if (hold == Structures.WalkHolds) { Fallbacks.Add(Fallbacks.WalkLoose); hold = Structures.WalkBeam; }
                 list.Add(Span(cuts[i - 1], cuts[i], turn, hold, rng.Range(0, Structures.WalkLongLooks), tilt[i].yaw, tilt[i].lift));
+            }
+
+            (float x, float z) Heading(int from, int step)
+            {
+                int to = from + step;
+                float dx, dz, l;
+                do
+                {
+                    (dx, dz) = (px[to] - px[from], pz[to] - pz[from]);
+                    l = (float)Math.Sqrt(dx * dx + dz * dz);
+                    to += step;
+                }
+                while (l < WalkHeadingM && to >= 0 && to < px.Count);
+                return (dx / l, dz / l);
             }
 
             void Ease(int i)
@@ -313,18 +330,18 @@ namespace Stabby.World
             bool Straight(int c)
             {
                 if (c + 2 > cells) return false;
-                float ax = x[c + 1] - x[c], az = z[c + 1] - z[c], bx = x[c + 2] - x[c + 1], bz = z[c + 2] - z[c + 1];
-                return ax * bx + az * bz >= WalkPairCos * (float)Math.Sqrt((ax * ax + az * az) * (bx * bx + bz * bz)) && Math.Abs(y[c + 2] - 2f * y[c + 1] + y[c]) < Structures.WalkGradeStep * WalkCellM;
+                return bends[c + 1] == 0 && bends[c + 2] == 0 && Math.Abs(y[c + 2] - 2f * y[c + 1] + y[c]) < WalkFlatM;
             }
 
             bool Held(int p, int q) => WalkHold(Span(p, q, false, 0, 0, 0f, 0f)) < Structures.WalkHolds || WalkHold(Span(p, q, true, 0, 0, 0f, 0f)) < Structures.WalkHolds;
 
             ObjectInstance Span(int p, int q, bool turn, int hold, int look, float yaw, float lift)
             {
+                int bend = Math.Abs(q - p) > 1 ? 0 : turn ? -bends[q] : bends[q];
                 if (turn) (p, q) = (q, p);
                 float dx = x[q] - x[p], dz = z[q] - z[p], dy = y[q] - y[p], l = (float)Math.Sqrt(dx * dx + dz * dz), full = (float)Math.Sqrt(l * l + dy * dy);
                 int n = Math.Abs(q - p);
-                var o = Placed(0.5f * (x[p] + x[q]), 0.5f * (y[p] + y[q]) + lift, 0.5f * (z[p] + z[q]), dx / l, dz / l, yaw, Structures.WalkKitM * full / (n * WalkCellM), Structures.WalkVariant(n > 1, look, dy / l, hold));
+                var o = Placed(0.5f * (x[p] + x[q]), 0.5f * (y[p] + y[q]) + lift, 0.5f * (z[p] + z[q]), dx / l, dz / l, yaw, Structures.WalkKitM * full / (n * WalkCellM), Structures.WalkVariant(n > 1, look, bend, dy / l, hold));
                 float cp = (float)Math.Sqrt(0.5f * (1f + l / full)), sp = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1f - l / full)));
                 if (dy > 0f) sp = -sp;
                 (o.Qx, o.Qy, o.Qz, o.Qw) = (o.Qw * sp, o.Qy * cp, -o.Qy * sp, o.Qw * cp);
@@ -354,9 +371,18 @@ namespace Stabby.World
             wx += o.X; wy += o.Y; wz += o.Z;
         }
 
-        public bool WalkBeamHeld(in ObjectInstance o)
+        public static void WalkHeading(in ObjectInstance o, bool far, out float x, out float z)
         {
-            for (float x = WalkHalfM; x <= Structures.WalkBeamInM; x += WalkSeekM)
+            float c = 1f, s = 0f;
+            Structures.WalkTurn(far ? Structures.WalkBendOf(o.Variant) : -Structures.WalkBendOf(o.Variant), ref c, ref s);
+            Rotate(o, -s, 0f, c, out x, out _, out z);
+            float l = (float)Math.Sqrt(x * x + z * z);
+            (x, z) = (x / l, z / l);
+        }
+
+        public bool WalkBeamHeld(in ObjectInstance o, float reach = Structures.WalkBeamInM)
+        {
+            for (float x = WalkHalfM; x <= reach; x += WalkSeekM)
             {
                 WalkSpot(o, -x, -Structures.WalkBeamDownM, 0f, out float wx, out float wy, out float wz);
                 if (WalkRock(wx, wz) >= wy + WalkHoldM) return true;
@@ -389,7 +415,15 @@ namespace Stabby.World
             return low;
         }
 
-        int WalkHold(in ObjectInstance o) => WalkBeamHeld(o) ? float.IsNaN(WalkStrutFoot(o)) ? Structures.WalkBeam : Structures.WalkStrut : float.IsNaN(WalkLegFoot(o)) ? Structures.WalkHolds : Structures.WalkLegs;
+        int WalkHold(in ObjectInstance o)
+        {
+            if (!WalkBeamHeld(o, Structures.WalkRockX + WalkBareBeamM))
+            {
+                if (!float.IsNaN(WalkLegFoot(o))) return Structures.WalkLegs;
+                if (!WalkBeamHeld(o)) return Structures.WalkHolds;
+            }
+            return float.IsNaN(WalkStrutFoot(o)) ? Structures.WalkBeam : Structures.WalkStrut;
+        }
 
         float WalkContact(in ObjectInstance o)
         {

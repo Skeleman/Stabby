@@ -310,7 +310,7 @@ public class RoadTests
 
     static void WalkwaysCarryTheTrailWhereNoBedCouldBeCut(ObjectField field)
     {
-        int laid = 0, def = field.WalkwayDef();
+        int laid = 0, crooked = 0, def = field.WalkwayDef();
         for (int i = 0; i < field.WalkRunsLaid.Count; i++)
         {
             var (run, pieces) = (field.WalkRunsLaid[i], field.WalkwayPieces(i));
@@ -321,11 +321,14 @@ public class RoadTests
             Assert.NotNull(WorldChecks.WalkwayFault(field, run, pieces[1..]));
             Assert.NotNull(WorldChecks.WalkwayFault(field, run, pieces.Select(o => o with { Y = o.Y + 1f }).ToArray()));
             Assert.All(run.Path, p => Assert.True(field.OnWalkway(p.X, p.Z, 0f)));
+            int bent = Array.FindIndex(pieces, o => o.Variant >= Structures.WalkShortAt && Structures.WalkLadderRise(o.Variant) == 0);
+            if (bent >= 0 && WorldChecks.WalkwayFault(field, run, pieces.Select((o, k) => k == bent ? o with { Variant = Structures.WalkVariant(false, 0, Structures.WalkBendOf(o.Variant) > 0 ? -Structures.WalkBendMost : Structures.WalkBendMost, 0f, Structures.WalkHoldOf(o.Variant)) } : o).ToArray())?.Contains("turns") == true) crooked++;
             foreach (var (cx, cz) in run.Path.Select(p => ((int)(p.X / field.ChunkMeters), (int)(p.Z / field.ChunkMeters))).Distinct())
                 foreach (var o in field.Chunk(cx, cz))
                     if (o.Def != def && field.Footprint(o.Def) > 0f) Assert.False(run.Path.Any(p => MathF.Abs(p.Y - o.Y) < Walk.Height && MathF.Sqrt((p.X - o.X) * (p.X - o.X) + (p.Z - o.Z) * (p.Z - o.Z)) < 0.5f * ObjectField.WalkHalfM), $"object {o.Def} stands in the walkway at {o.X:F0},{o.Z:F0}");
         }
         Assert.True(laid > 0, "no trail walkway on this world");
+        Assert.True(crooked > 0, "a piece turned out of line went unseen");
     }
 
     static void StairsStartLowEnoughToStepOnto(ObjectField field, FeatureEdit[] edits)

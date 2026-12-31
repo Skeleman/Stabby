@@ -240,7 +240,7 @@ namespace Stabby.World
             bool Even(int k, int to, int j)
             {
                 var (dx, dz, l) = Chord(k, to, j);
-                return Math.Abs(l - (to - k) * WalkStepM) <= WalkEvenM && Faces(k - 1, k) && Faces(k - 2, k - 1) && Faces(to, to + 1) && Faces(to + 1, to + 2);
+                return Math.Abs(l - (to - k) * WalkStepM) <= WalkEvenM && Faces(k - 1, k) && Faces(k - 2, k - 1) && Faces(k - 3, k - 2) && Faces(to, to + 1) && Faces(to + 1, to + 2) && Faces(to + 2, to + 3);
                 bool Faces(int a, int b)
                 {
                     if (a < 0 || b > n) return true;

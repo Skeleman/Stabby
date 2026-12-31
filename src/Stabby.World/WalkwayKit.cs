@@ -4,13 +4,23 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float WalkKitM = 2f, WalkPlankM = 0.06f, WalkPoleM = 0.16f, WalkBeamM = 0.2f, WalkBeamInM = 2.4f, WalkPropM = 3.8f, WalkRailM = 1f, WalkRailX = 0.68f, WalkRockX = 0.95f, WalkGradeStep = 0.125f, WalkLapM = 0.03f, WalkLadderLean = 2f, WalkLadderHalfM = 0.45f, WalkStrutX = 0.55f, WalkStrutInM = 1.35f, WalkStrutTopM = 0.36f, WalkStrutTallM = 2.6f, WalkLegX = 0.55f, WalkBeamDownM = 0.32f, WalkSeatX = 0.7f, WalkFootX = 0.2f;
-        public const int WalkHolds = 3, WalkGradeMost = 2, WalkGrades = 2 * WalkGradeMost + 1, WalkLongLooks = 2, WalkLadderRises = 3, WalkLadderLooks = 2;
+        public const float WalkKitM = 2f, WalkPlankM = 0.06f, WalkPoleM = 0.16f, WalkBeamM = 0.2f, WalkBeamInM = 2.4f, WalkPropM = 3.8f, WalkRailM = 1f, WalkRailX = 0.68f, WalkRockX = 0.95f, WalkGradeStep = 0.2f, WalkLapM = 0.03f, WalkLadderLean = 2f, WalkLadderHalfM = 0.45f, WalkStrutX = 0.55f, WalkStrutInM = 1.35f, WalkStrutTopM = 0.36f, WalkStrutTallM = 2.6f, WalkLegX = 0.55f, WalkBeamDownM = 0.32f, WalkSeatX = 0.7f, WalkFootX = 0.2f;
+        public const int WalkHolds = 3, WalkGradeMost = 1, WalkGrades = 2 * WalkGradeMost + 1, WalkLongLooks = 1, WalkBendMost = 2, WalkBends = 2 * WalkBendMost + 1, WalkLadderRises = 3, WalkLadderLooks = 2;
         public const int WalkStrut = 0, WalkBeam = 1, WalkLegs = 2;
-        public const int WalkShortAt = WalkLongLooks * WalkGrades * WalkHolds, WalkLadderAt = WalkShortAt + WalkGrades * WalkHolds, WalkVariants = WalkLadderAt + WalkLadderRises * WalkLadderLooks;
+        public const int WalkShortAt = WalkLongLooks * WalkGrades * WalkHolds, WalkLadderAt = WalkShortAt + WalkBends * WalkGrades * WalkHolds, WalkVariants = WalkLadderAt + WalkLadderRises * WalkLadderLooks;
 
-        public static int WalkVariant(bool two, int look, float grade, int hold) =>
-            (two ? look % WalkLongLooks * WalkGrades * WalkHolds : WalkShortAt) + (Math.Max(-WalkGradeMost, Math.Min(WalkGradeMost, (int)Math.Round(grade / WalkGradeStep))) + WalkGradeMost) * WalkHolds + hold;
+        static readonly float[] WalkBendCos = { 1f, 0.9925462f, 0.9063078f }, WalkBendSin = { 0f, 0.1218693f, 0.4226183f };
+
+        public static void WalkTurn(int bend, ref float x, ref float z)
+        {
+            float c = WalkBendCos[Math.Abs(bend)], s = bend < 0 ? -WalkBendSin[-bend] : WalkBendSin[bend];
+            (x, z) = (x * c - z * s, z * c + x * s);
+        }
+
+        public static int WalkBendOf(int variant) => variant < WalkShortAt || variant >= WalkLadderAt ? 0 : (variant - WalkShortAt) / (WalkGrades * WalkHolds) - WalkBendMost;
+
+        public static int WalkVariant(bool two, int look, int bend, float grade, int hold) =>
+            (two ? look % WalkLongLooks * WalkGrades * WalkHolds : WalkShortAt + (bend + WalkBendMost) * WalkGrades * WalkHolds) + (Math.Max(-WalkGradeMost, Math.Min(WalkGradeMost, (int)Math.Round(grade / WalkGradeStep))) + WalkGradeMost) * WalkHolds + hold;
 
         public static int WalkLadderVariant(int rise, int look) => WalkLadderAt + look % WalkLadderLooks * WalkLadderRises + rise - 1;
 
@@ -26,7 +36,7 @@ namespace Stabby.World
             var f = Frame.Root(1 / WalkKitM);
             var rng = Rng.Stream(key, "trail-walkway");
             if (v >= WalkLadderAt) WalkLadder(l, key, f, ref rng, WalkLadderRise(v));
-            else WalkSpan(l, key, f, ref rng, WalkLengthM(v), (v % WalkShortAt / WalkHolds % WalkGrades - WalkGradeMost) * WalkGradeStep, WalkHoldOf(v));
+            else WalkSpan(l, key, f, ref rng, WalkLengthM(v), WalkBendOf(v), (v / WalkHolds % WalkGrades - WalkGradeMost) * WalkGradeStep, WalkHoldOf(v));
             for (int i = 0; i < l.Pieces.Count; i++)
             {
                 var p = l.Pieces[i];
@@ -35,21 +45,28 @@ namespace Stabby.World
             }
         }
 
-        static void WalkSpan(StructureLayout l, ulong key, in Frame f, ref Rng rng, float len, float grade, int hold)
+        static void WalkSpan(StructureLayout l, ulong key, in Frame f, ref Rng rng, float len, int bend, float grade, int hold)
         {
-            float half = 0.5f * len + WalkLapM;
-            for (float z = -half; z < half - 0.08f;)
+            float half = 0.5f * len + WalkLapM, ec = 1f, es = 0f;
+            WalkTurn(bend, ref ec, ref es);
+            float fan = 2f * es / len, bow = 0.5f * fan, flat = 0.5f * len - 0.004f;
+            float Out(float at) => bow * (0.25f * len * len - at * at);
+            for (float z = -flat; z < flat - 0.08f;)
             {
-                float wide = Math.Min(rng.Range(0.16f, 0.31f), half - z), thick = WalkPlankM * rng.Range(0.9f, 1.2f), a = -rng.Range(WalkRockX - 0.1f, WalkRockX + 0.14f), b = rng.Range(0.7f, 0.92f), yaw = rng.Range(-0.018f, 0.018f);
-                Box(l, key, f, 0.5f * (a + b), -thick + rng.Range(-0.012f, 0.004f), z + 0.5f * wide, b - a, thick, wide - rng.Range(0.008f, 0.03f), Plank, GX, 0, 1, 1, yaw, 0, 0, 0, rng.Range(0.012f, 0.03f));
+                float wide = Math.Min(rng.Range(0.16f, 0.31f), flat - z), thick = WalkPlankM * rng.Range(0.9f, 1.2f), a = -rng.Range(WalkRockX - 0.1f, WalkRockX + 0.14f), b = rng.Range(0.7f, 0.92f), yaw = rng.Range(-0.018f, 0.018f);
+                if (flat - z - wide < 0.08f) wide = flat - z;
+                float at = z + 0.5f * wide, s = fan * at, c = (float)Math.Sqrt(1f - s * s), mid = 0.5f * (a + b);
+                Box(l, key, f, Out(at) + c * mid, -thick + rng.Range(-0.012f, 0.004f), at + s * mid, b - a, thick, wide * (1f + fan * mid) - rng.Range(0.008f, 0.03f), Plank, GX, 0, 1, c - s * yaw, s + c * yaw, 0, 0, 0, rng.Range(0.012f, 0.03f));
+                Fan(l, fan * wide);
                 z += wide;
             }
-            Box(l, key, f, 0.5f * (0.8f - WalkRockX), -WalkPlankM, 0, 0.8f + WalkRockX, WalkPlankM, 2f * half, Plank, GX, 2, 2);
+            Box(l, key, f, 0.5f * (0.8f - WalkRockX), -WalkPlankM, 0, 0.8f + WalkRockX, WalkPlankM, 2f * half * (1f + 0.5f * fan * (0.8f - WalkRockX)), Plank, GX, 2, 2);
+            Fan(l, 2f * half * fan);
             float under = -WalkPlankM - WalkPoleM - 0.01f;
             for (int side = -1; side <= 1; side += 2)
             {
                 float d = WalkPoleM * rng.Range(0.85f, 1.12f);
-                Log(l, key, f, side * 0.5f + rng.Range(-0.05f, 0.05f), -0.02f - WalkPlankM - d, rng.Range(-0.06f, 0.06f), 2f * half + rng.Range(0.06f, 0.2f), d, rng.Range(-0.02f, 0.02f), 1, Timber, 0, 1);
+                Log(l, key, f, side * 0.5f * ec + rng.Range(-0.05f, 0.05f), -0.02f - WalkPlankM - d, rng.Range(-0.06f, 0.06f), 2f * half + side * es + rng.Range(0.06f, 0.2f), d, rng.Range(-0.02f, 0.02f), 1, Timber, 0, 1);
             }
             float bz = rng.Range(-0.1f, 0.1f) * len, deep = WalkBeamM * rng.Range(0.92f, 1.12f), top = under + 0.02f;
             if (hold == WalkLegs)
@@ -88,13 +105,23 @@ namespace Stabby.World
             for (int i = 0; i < 2; i++)
             {
                 float d = i == 0 ? rng.Range(0.066f, 0.09f) : rng.Range(0.05f, 0.068f), y = i == 0 ? rail : 0.5f * rail + rng.Range(-0.06f, 0.06f), more = rng.Range(0.08f, 0.32f);
-                Log(l, key, f, WalkRailX - 0.05f + rng.Range(-0.015f, 0.015f), y, grade * y + rng.Range(-0.08f, 0.08f), 2f * half + more, d, rng.Range(-0.012f, 0.012f), 1, Timber, 0, 1 - i);
+                Log(l, key, f, (WalkRailX - 0.05f) * ec + rng.Range(-0.015f, 0.015f), y, grade * y + rng.Range(-0.08f, 0.08f), 2f * (half + WalkRailX * es) + more, d, rng.Range(-0.012f, 0.012f), 1, Timber, 0, 1 - i);
             }
-            int parts = (int)Math.Round(2f * len);
+            int parts = (int)Math.Round(2f * len), halves = bend == 0 ? 1 : 2;
+            for (int i = 0; i < parts * halves; i++)
+            {
+                float hx = 0.8f / halves, x = (2 * (i % halves) + 1 - halves) * hx, longer = 1f + fan * x;
+                Solid(l, f, l.Columns.Count, x, ((i / halves + 0.5f) * len / parts - 0.5f * len) * longer, hx, 0.5f * len / parts * longer + 0.02f, under, 0);
+            }
             for (int i = 0; i < parts; i++)
-                Solid(l, f, l.Columns.Count, 0, (i + 0.5f) * len / parts - 0.5f * len, 0.8f, 0.5f * len / parts + 0.02f, under, 0);
-            for (int i = 0; i < parts; i++)
-                Solid(l, f, l.Columns.Count, WalkRailX, (i + 0.5f) * len / parts - 0.5f * len, 0.05f, 0.5f * len / parts + 0.02f, 0, WalkRailM);
+                Solid(l, f, l.Columns.Count, WalkRailX, ((i + 0.5f) * len / parts - 0.5f * len) * (1f + fan * WalkRailX), 0.05f, 0.5f * len / parts * (1f + fan * WalkRailX) + 0.02f, 0, WalkRailM);
+        }
+
+        static void Fan(StructureLayout l, float by)
+        {
+            var p = l.Pieces[l.Pieces.Count - 1];
+            p.F = by;
+            l.Pieces[l.Pieces.Count - 1] = p;
         }
 
         static void WalkLash(StructureLayout l, ulong key, in Frame f, ref Rng rng, float x, float y, float z, float d)

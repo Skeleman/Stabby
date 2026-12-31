@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float WalkHoleM = 0.3f, WalkEndStepM = ObjectField.StepRiseMax + 0.02f, WalkBuriedM = 0.02f, WalkGradeMost = 0.65f, WalkEndProbeM = 0.5f, WalkCrossStepM = 0.1f, WalkCrossNearM = 0.45f, WalkCrossFallM = 0.4f;
+        public const float WalkHoleM = 0.3f, WalkEndStepM = ObjectField.StepRiseMax + 0.02f, WalkBuriedM = 0.02f, WalkGradeMost = 0.65f, WalkEndProbeM = 0.5f, WalkCrossStepM = 0.1f, WalkCrossNearM = 0.45f, WalkCrossFallM = 0.4f, WalkCrookedMost = 0.06f;
         const int WalkCrossSteps = 120;
 
         public static void CheckWalkways(ObjectField field, List<string> e)
@@ -58,12 +58,28 @@ namespace Stabby.World
                     next.Push(b);
                 }
             }
+            string crooked = WalkCrooked(pieces, ends);
+            if (crooked != null) return crooked;
             int loose = Array.IndexOf(linked, false);
             if (loose >= 0) return $"has a hole at {pieces[loose].X:F1},{pieces[loose].Z:F1}";
             var columns = new List<ObjectColumn>();
             foreach (var o in pieces) field.ColumnsOf(o, columns);
             var solid = ColumnRegions.Whole(columns);
             return WalkCross(field, solid, run.Path, false) ?? WalkCross(field, solid, run.Path, true);
+        }
+
+        static string WalkCrooked(ObjectInstance[] pieces, List<(float x, float y, float z)> ends)
+        {
+            for (int a = 0; a < 2 * pieces.Length; a++)
+                for (int b = a - a % 2 + 2; b < 2 * pieces.Length; b++)
+                {
+                    if (Structures.WalkHoldOf(pieces[a / 2].Variant) < 0 || Structures.WalkHoldOf(pieces[b / 2].Variant) < 0 || !Joined(ends[a], ends[b])) continue;
+                    ObjectField.WalkHeading(pieces[a / 2], a % 2 > 0, out float ax, out float az);
+                    ObjectField.WalkHeading(pieces[b / 2], b % 2 > 0, out float bx, out float bz);
+                    float off = Math.Abs(ax * bz - az * bx);
+                    if (off > WalkCrookedMost) return $"turns {off:F2} between two pieces at {ends[a].x:F1},{ends[a].z:F1}";
+                }
+            return null;
         }
 
         static string WalkCross(ObjectField field, ColumnRegions solid, ObjectField.WalkPoint[] path, bool back)
