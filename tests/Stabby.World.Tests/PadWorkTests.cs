@@ -94,12 +94,12 @@ public class PadWorkTests
     [Fact]
     public void PlotWithoutABuildingGetsTheSameEdges()
     {
-        var p = Mini.Main.At(1);
+        var p = Mini.SlopeFarm.At(1);
         float cm = p.W.Config.CellMeters, span = p.W.Config.Size * cm;
         var detail = new TerrainDetail(p.W);
         float Ground(float x, float z) => ObjectField.GroundAt(detail, cm, x, z);
-        for (float z = 0.1f * span; z < 0.9f * span; z += 211f)
-            for (float x = 0.1f * span; x < 0.9f * span; x += 197f)
+        for (float z = 0.1f * span; z < 0.9f * span; z += 21f)
+            for (float x = 0.1f * span; x < 0.9f * span; x += 19f)
             {
                 float a = Ground(x - 8, z), b = Ground(x + 8, z), level = 0.5f * (a + b);
                 if (level < 5f || Math.Abs(a - b) is < 2.2f or > 3f || p.W.Water.River((int)(z / cm) * p.W.Config.Size + (int)(x / cm))) continue;
@@ -108,7 +108,9 @@ public class PadWorkTests
                 if (!p.Field.LevelPlot(plot, 4f, 0, Array.Empty<FeatureEdit>(), pads)) continue;
                 var edits = pads.Concat(p.Edits).ToArray();
                 var field = p.Field.Fresh(edits, p.Field.Discoveries());
-                Assert.Empty(p.Field.Fresh(p.Edits, p.Field.Discoveries()).EdgeWalls.Select(e => e.Piece).Where(o => Math.Abs(o.X - x) + Math.Abs(o.Z - z) > 40f).Except(field.EdgeWalls.Select(e => e.Piece)));
+                var others = p.Field.EdgeWalls.Select(e => e.Piece).Where(o => Math.Abs(o.X - x) + Math.Abs(o.Z - z) > 40f).ToArray();
+                Assert.NotEmpty(others);
+                Assert.Empty(others.Except(field.EdgeWalls.Select(e => e.Piece)));
                 int own = Array.FindIndex(field.EdgePads, e => e.Ax == plot.Ax && e.Az == plot.Az);
                 Assert.True(own >= 0);
                 Assert.NotEqual(0, field.EdgePads[own].PadFills);

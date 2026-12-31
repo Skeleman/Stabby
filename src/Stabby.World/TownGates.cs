@@ -246,7 +246,7 @@ namespace Stabby.World
                             plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt((px - plan.X) * (px - plan.X) + (pz - plan.Z) * (pz - plan.Z)) + footprint[wall] * lib.Objects[wall].Placement.SizeMaxM + WallRimM);
                         }
                         var drop = new List<int>();
-                        if (GateFlank(plan, wall, o, cut, cuts, 1, drop) && GateFlank(plan, wall, o, cut, cuts, -1, drop))
+                        if (GateFlank(plan, wall, o, cut, cuts, 1, drop) && GateFlank(plan, wall, o, cut, cuts, -1, drop) && FeetClear(plan, feet, drop))
                         {
                             if (keep)
                             {
@@ -280,6 +280,20 @@ namespace Stabby.World
             }
             return why;
         }
+
+        bool FeetClear(TownPlan plan, FeatureEdit[] feet, List<int> drop)
+        {
+            for (int i = 0; i < plan.Members.Count; i++)
+            {
+                var m = plan.Members[i];
+                if (drop.Contains(i) || IsYardWall(m.Def)) continue;
+                foreach (var f in feet) if (Moves(f, m)) return false;
+                foreach (var f in plan.Plots) if (f.Footing && Moves(f, m)) return false;
+            }
+            return true;
+        }
+
+        static bool Moves(in FeatureEdit foot, in ObjectInstance m) => foot.Under(m.X, m.Z) && foot.PadGap(m.X, m.Z, out _) > 0f;
 
         static void DropFeet(TownPlan plan)
         {
