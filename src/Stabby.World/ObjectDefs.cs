@@ -67,7 +67,7 @@ namespace Stabby.World
         public float Glow, Translucency;
         public int GlowPattern;
         public bool KeepHue, Rust;
-        public bool HasColor, Own;
+        public bool HasColor, Own, Joined;
         public uint LeafColor;
         public bool HasLeafColor;
         public int Ends;

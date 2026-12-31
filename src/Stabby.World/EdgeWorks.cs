@@ -222,7 +222,7 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, EdgeSetM = 0.2f, EdgeBackM = 2f * EdgeSetM - FeatureEdit.PadSteepM, FootStepM = 1f;
+        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgeSetM = 0.2f, EdgeBackM = 2f * EdgeSetM - FeatureEdit.PadSteepM, FootStepM = 1f;
         public const float DoorFlightM = 1.3f, DoorDropM = 0.3f, DoorClearM = 2.5f;
         const int PadFits = 8, EdgeTiers = 12, DoorSteps = 14;
 
@@ -447,8 +447,9 @@ namespace Stabby.World
                 var scree = new List<ObjectInstance>();
                 var spoil = new List<EdgeWall>();
                 int wall = PadWorkDef(), rubble = CutScreeDef();
-                Rng wallRoot = Rng.Stream(w.Config.Seed, "edge-walls"), screeRoot = Rng.Stream(w.Config.Seed, "edge-scree");
-                ulong wallSeed = wallRoot.NextU64(), screeSeed = screeRoot.NextU64();
+                var runs = new List<WallLine>();
+                var screeRoot = Rng.Stream(w.Config.Seed, "edge-scree");
+                ulong screeSeed = screeRoot.NextU64();
                 for (int q = 0; q < edgePads.Length; q++)
                 {
                     var e = edgePads[q];
@@ -457,13 +458,13 @@ namespace Stabby.World
                     for (int side = 0; side < 4; side++)
                     {
                         var s = PadSide.Of(e, side);
-                        ulong place = s.Key();
-                        Rng wallRng = new Rng(Rng.Mix(wallSeed ^ place)), screeRng = new Rng(Rng.Mix(screeSeed ^ place));
-                        if (s.Fill && wall >= 0) EdgeFill(e, q, s, wall, at, ref wallRng, walls, flights);
+                        var screeRng = new Rng(Rng.Mix(screeSeed ^ s.Key()));
+                        if (s.Fill && wall >= 0) EdgeFill(e, q, s, at, runs, flights);
                         else DoorFlights(e, q, s, at, flights);
                         if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
                     }
                 }
+                LayRuns(runs, wall, WallSeed(), walls);
                 var fallRng = Rng.Stream(w.Config.Seed, "fall-scree");
                 ulong fallSeed = fallRng.NextU64();
                 int block = FallBlockDef();
@@ -502,7 +503,7 @@ namespace Stabby.World
             return Array.ConvertAll(lists, l => l?.ToArray());
         }
 
-        void EdgeFill(in FeatureEdit e, int q, PadSide s, int wall, List<(float x, float z)> doors, ref Rng rng, List<EdgeWall> walls, List<EdgeFlight> flights, int turn = 0)
+        void EdgeFill(in FeatureEdit e, int q, PadSide s, List<(float x, float z)> doors, List<WallLine> runs, List<EdgeFlight> flights, int turn = 0)
         {
             float foot = s.Reach + FeatureEdit.PadSteepM, lo = s.Lo, hi = s.Hi;
             bool openLo = turn == 0 ? EdgeOpen(e, q, s, false) : turn < 0, openHi = turn == 0 ? EdgeOpen(e, q, s, true) : turn > 0;
@@ -538,7 +539,7 @@ namespace Stabby.World
                 }
                 kind[i] = crossed || covered ? EdgeRule.None : EdgeRule.Treat(cut, 0f);
             }
-            int first = walls.Count, met = 0;
+            int first = runs.Count, met = 0;
             var gaps = turn == 0 ? DoorFlights(e, q, s, doors, flights) : new List<(float a, float b)>();
             for (int i = 0; i < steps;)
             {
@@ -546,88 +547,36 @@ namespace Stabby.World
                 int j = i;
                 bool held = false;
                 while (j < steps && kind[j] != EdgeRule.None) held |= kind[j++] == EdgeRule.Wall;
-                if (held && (turn == 0 || (turn < 0 ? i == 0 : j == steps))) Open(lo + i * step, lo + j * step, 0, ref rng, e);
-                if (held && turn == 0)
+                if (held && (turn == 0 || (turn < 0 ? i == 0 : j == steps)))
+                {
+                    int from = runs.Count;
+                    Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
                     for (int end = 0; end < 2; end++)
-                        if ((end == 0 ? openLo && i == 0 : openHi && j == steps) && (met & 1 << end) != 0)
-                        {
-                            var p = Around(e, s, end == 1);
-                            EdgeFill(e, q, p, wall, doors, ref rng, walls, flights, p.Lo + p.Hi > 0 ? 1 : -1);
-                        }
+                    {
+                        if (!(end == 0 ? openLo && i == 0 : openHi && j == steps)) continue;
+                        float t = end == 0 ? lo : hi, x = s.X(foot - EdgeSetM, t), z = s.Z(foot - EdgeSetM, t);
+                        for (int k = from; k < runs.Count; k++) if (Math.Abs(runs[k].X0 - x) + Math.Abs(runs[k].Z0 - z) < 0.01f || Math.Abs(runs[k].X1 - x) + Math.Abs(runs[k].Z1 - z) < 0.01f) met |= 1 << end;
+                        if (turn != 0 || (met & 1 << end) == 0) continue;
+                        var p = Around(e, s, end == 1);
+                        EdgeFill(e, q, p, doors, runs, flights, p.Lo + p.Hi > 0 ? 1 : -1);
+                    }
+                }
                 i = j;
             }
-            if (turn != 0 && met == 0) walls.RemoveRange(first, walls.Count - first);
+            if (turn != 0 && met == 0) runs.RemoveRange(first, runs.Count - first);
 
-            void Open(float a, float b, int g, ref Rng r, in FeatureEdit pad)
+            void Open(float a, float b, int endA, int endB, int g, in FeatureEdit pad)
             {
                 for (; g < gaps.Count; g++)
                 {
                     if (gaps[g].b <= a || gaps[g].a >= b) continue;
-                    if (gaps[g].a - a > 0.2f) Open(a, gaps[g].a, g + 1, ref r, pad);
-                    if (b - gaps[g].b > 0.2f) Open(gaps[g].b, b, g + 1, ref r, pad);
+                    if (gaps[g].a - a > 0.2f) Open(a, gaps[g].a, endA, EndDoor, g + 1, pad);
+                    if (b - gaps[g].b > 0.2f) Open(gaps[g].b, b, EndDoor, endB, g + 1, pad);
                     return;
                 }
-                Split(a, b, ref r, pad);
-            }
-
-            void Split(float a, float b, ref Rng r, in FeatureEdit pad)
-            {
-                for (int end = 0; end < 2; end++)
-                {
-                    float mark = end == 0 ? s.Lo + RunOutWallM : s.Hi - RunOutWallM;
-                    if (mark - a < RunOutEdgeM || b - mark < RunOutEdgeM || !RunsOutAt(pad, s, end == 1)) continue;
-                    Split(a, mark, ref r, pad);
-                    Split(mark, b, ref r, pad);
-                    return;
-                }
-                float span = b - a, low = float.MaxValue, fall = RunOutFall(pad, s, 0.5f * (a + b));
-                int i0 = Math.Max(0, (int)Math.Floor((a - lo) / half)), i1 = Math.Min(2 * steps, (int)Math.Ceiling((b - lo) / half));
-                for (int i = i0; i <= i1; i++) low = Math.Min(low, ground[i]);
-                float ya = s.Line(pad, a), yb = s.Line(pad, b), deep = Math.Max(ya, yb) - low + PadWallBuryM;
-                if (span > 1.25f * PadWallWide * Math.Max(EdgePieceMinM, Math.Min(EdgePieceMaxM, deep)))
-                {
-                    float mid = a + span * r.Range(0.4f, 0.6f);
-                    Split(a, mid, ref r, pad);
-                    Split(mid, b, ref r, pad);
-                    return;
-                }
-                (ya, yb, deep) = (ya - fall, yb - fall, deep - fall);
-                if (fall > 0f && deep <= PadWallBuryM || !Holds(s, foot, a, b, Math.Max(ya, yb))) return;
-                float rise = yb - ya, chord = (float)Math.Sqrt(span * span + rise * rise), mt = 0.5f * (a + b), y = 0.5f * (ya + yb);
-                deep += 0.5f * Math.Abs(rise);
-                float least = WallLeast(deep), size = Math.Max(least, chord / PadWallWide), over = Math.Max(0f, 0.5f * (least * PadWallWide - span));
-                int corner = (openLo && a <= lo + 0.01f ? 1 : 0) - (openHi && b >= hi - 0.01f ? 1 : 0);
-                float inset = over * corner;
-                mt += inset;
-                if (BedGap(pad, s, a - over + inset, b + over + inset, EdgeBackM) > EdgeRule.TinyM || EdgeTierLap * size < EdgeIdleM && BedGap(pad, s, a - over + inset, b + over + inset, EdgeBackM - EdgeLean(size, 1)) > EdgeRule.TinyM)
-                {
-                    if (span <= EdgeStubM * PadWallWide) return;
-                    Split(a, 0.5f * (a + b), ref r, pad);
-                    Split(0.5f * (a + b), b, ref r, pad);
-                    return;
-                }
-                int variant = Math.Max(0, Math.Min(PadSpoilVariant - 1, pad.PadStyle));
-                if (corner != 0) met |= corner > 0 ? 1 : 2;
-                StackWall(walls, new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = variant } }, s, foot - EdgeSetM, mt, y, rise, span, size, deep, corner);
+                EdgeRunsOf(pad, q, s, a, b, endA, endB, runs);
             }
         }
-
-        static float WallLeast(float deep) => Math.Max(EdgeStubM, deep / (1f + (EdgeTiers - 1) * EdgeTierLap));
-
-        static void StackWall(List<EdgeWall> walls, EdgeWall one, in PadSide s, float line, float mt, float y, float rise, float span, float size, float deep, int corner)
-        {
-            float chord = (float)Math.Sqrt(rise * rise + span * span), d = (float)Math.Sqrt(0.5f * (1f + span / chord)), c = (s.Oz * s.Tx - s.Ox * s.Tz >= 0 ? 0.5f : -0.5f) * rise / (chord * d);
-            float qb = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + s.Oz))), qa = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - s.Oz)));
-            if (s.Ox < 0) qa = -qa;
-            for (int k = 0; k < EdgeTiers && (k == 0 || size * (1f + (k - 1) * EdgeTierLap) < deep); k++)
-            {
-                float lean = EdgeLean(size, k), at = line + lean, wide = corner == 0 ? 0f : lean, mk = mt - 0.5f * corner * wide;
-                one.Piece = new ObjectInstance { Def = one.Piece.Def, Variant = one.Piece.Variant, Size = size + wide / PadWallWide, X = s.X(at, mk), Y = y - EdgeTierLap * size * k, Z = s.Z(at, mk), Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d };
-                walls.Add(one);
-            }
-        }
-
-        static float EdgeLean(float size, int k) => Math.Min(EdgeLeanM, 0.04f * size * k);
 
         bool EdgeOpen(in FeatureEdit e, int q, in PadSide s, bool far)
         {
