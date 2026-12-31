@@ -34,7 +34,7 @@ namespace Stabby.World
         sealed class BenchNode
         {
             public float X, Z, Raw, Most = float.MaxValue, Least = float.MinValue, H, Ax, Az, Pitch, PitchMost, L, Back, W;
-            public bool Pinned, Fixed, Kept, Landing;
+            public bool Pinned, Fixed, Kept, Landing, Carried;
             public readonly List<(int piece, bool far)> Arms = new List<(int, bool)>();
             public BenchPad Pad;
         }
@@ -43,7 +43,7 @@ namespace Stabby.World
         {
             public int Seg, A, B;
             public float From, To, Dx, Dz, Wide, Rise, BackA, BackB, Above, Below;
-            public bool Want, Squeezed, Steep, Deep, Fell;
+            public bool Want, Squeezed, Steep, Deep, Fell, Sheer, Lost;
             public BenchPad Pad;
             public float Len => To - From;
         }
@@ -122,11 +122,15 @@ namespace Stabby.World
                     }
                     gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = why });
                     p.Want = false;
-                    p.Fell = why == TooDeep || why == TooSteep || why == TooWet;
+                    p.Lost = true;
+                    p.Sheer = why == TooDeep || why == TooSteep;
+                    p.Fell = p.Sheer || why == TooWet;
                     dropped = true;
                 }
                 dropped |= Separate(pieces, nodes, links, gaps);
-                dropped = dropped || RunOuts(segs, pieces, nodes, near, gaps);
+                if (dropped) continue;
+                walkRuns = PlanWalks(segs, pieces, nodes, near);
+                dropped = RunOuts(segs, pieces, nodes, near, gaps);
             }
             var into = new List<FeatureEdit>();
             foreach (var v in nodes) if (v.Landing) into.AddRange(v.Pad.Edits);
@@ -582,6 +586,7 @@ namespace Stabby.World
                 var p = pieces[i];
                 if (!p.Want) continue;
                 p.Want = false;
+                p.Lost = true;
                 gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = "beside a bed at another height" });
             }
             return apart.Count > 0;
