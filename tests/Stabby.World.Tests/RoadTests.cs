@@ -305,6 +305,27 @@ public class RoadTests
         Assert.NotEmpty(heaps);
         Assert.DoesNotContain(heaps, o => field.OnStep(o.X, o.Z, ObjectField.PadSpoilReach * o.Size - 0.02f));
         TreadBanksCanBeWalkedUpAndSpareBeds(field, Mini.Main.At(1).Edits);
+        WalkwaysCarryTheTrailWhereNoBedCouldBeCut(field);
+    }
+
+    static void WalkwaysCarryTheTrailWhereNoBedCouldBeCut(ObjectField field)
+    {
+        int laid = 0, def = field.WalkwayDef();
+        for (int i = 0; i < field.WalkRunsLaid.Count; i++)
+        {
+            var (run, pieces) = (field.WalkRunsLaid[i], field.WalkwayPieces(i));
+            Assert.Null(WorldChecks.WalkwayFault(field, run, pieces));
+            Assert.Equal(run.Path == null, run.Why != null);
+            if (run.Path == null) continue;
+            laid++;
+            Assert.NotNull(WorldChecks.WalkwayFault(field, run, pieces[1..]));
+            Assert.NotNull(WorldChecks.WalkwayFault(field, run, pieces.Select(o => o with { Y = o.Y + 1f }).ToArray()));
+            Assert.All(run.Path, p => Assert.True(field.OnWalkway(p.X, p.Z, 0f)));
+            foreach (var (cx, cz) in run.Path.Select(p => ((int)(p.X / field.ChunkMeters), (int)(p.Z / field.ChunkMeters))).Distinct())
+                foreach (var o in field.Chunk(cx, cz))
+                    if (o.Def != def && field.Footprint(o.Def) > 0f) Assert.False(run.Path.Any(p => MathF.Abs(p.Y - o.Y) < Walk.Height && MathF.Sqrt((p.X - o.X) * (p.X - o.X) + (p.Z - o.Z) * (p.Z - o.Z)) < 0.5f * ObjectField.WalkHalfM), $"object {o.Def} stands in the walkway at {o.X:F0},{o.Z:F0}");
+        }
+        Assert.True(laid > 0, "no trail walkway on this world");
     }
 
     static void StairsStartLowEnoughToStepOnto(ObjectField field, FeatureEdit[] edits)

@@ -129,7 +129,7 @@ namespace Stabby.World
                 }
                 dropped |= Separate(pieces, nodes, links, gaps);
                 if (dropped) continue;
-                walkRuns = PlanWalks(segs, pieces, nodes, near);
+                LayWalks(PlanWalks(segs, pieces, nodes, near));
                 dropped = RunOuts(segs, pieces, nodes, near, gaps);
             }
             var into = new List<FeatureEdit>();

@@ -58,6 +58,8 @@ public class StairTests(ITestOutputHelper output)
     {
         for (int v = 0; v < Structures.StepVariants; v++)
             Assert.NotEmpty(ObjectMeshes.Build(ObjectPart.GradeStep, ObjectMeshes.Key("grade-step", 0, v), 0).Positions);
+        for (int v = 0; v < Structures.WalkVariants; v++)
+            Assert.NotEmpty(ObjectMeshes.Build(ObjectPart.Walkway, ObjectMeshes.Key("trail-walkway", 0, v), 0).Positions);
     }
 
     [Fact]

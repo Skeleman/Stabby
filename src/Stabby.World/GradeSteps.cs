@@ -82,7 +82,7 @@ namespace Stabby.World
             }
         }
 
-        public bool OnPad(in ObjectInstance o) => o.Def == GradeStepDef() || PlotUnder(o, out _);
+        public bool OnPad(in ObjectInstance o) => o.Def == GradeStepDef() || o.Def == WalkwayDef() || PlotUnder(o, out _);
 
         bool PlotUnder(in ObjectInstance o, out float top)
         {
@@ -99,6 +99,7 @@ namespace Stabby.World
 
         public float ContactField(in ObjectInstance o)
         {
+            if (o.Def == WalkwayDef()) return WalkContact(o);
             if (o.Def != GradeStepDef()) return PlotUnder(o, out float plot) ? plot : GroundAt(o.X, o.Z);
             bool slab = o.Variant < Structures.StepSlabs;
             float want = o.Y + 0.5f * (slab ? StepSinkMax - StepRiseMin - StepRiseMax : StepDropMin + StepDropMax);
@@ -274,7 +275,7 @@ namespace Stabby.World
             int n = (int)Math.Ceiling(len / StepSampleM), m = Math.Max(2, (int)Math.Ceiling(reach / StepAcrossM));
             var g = new float[n + 1];
             var low = new float[n + 1];
-            bool RunOutAt(float t) => benched && OnRunOut(segs, ax + ux * t, az + uz * t);
+            bool RunOutAt(float t) => benched && (OnRunOut(segs, ax + ux * t, az + uz * t) || OnWalkLine(ax + ux * t, az + uz * t));
             for (int i = 0; i <= n; i++)
             {
                 float t = Math.Min(len, i * StepSampleM), cx = ax + ux * t, cz = az + uz * t, hi = float.MinValue, lo = float.MaxValue;

@@ -55,6 +55,7 @@ namespace Stabby.World
             EdgeWorks();
             BuildStairs();
             BuildGradeSteps();
+            BuildWalkways();
             if (BridgeDef() >= 0) BridgeBins();
             Fallbacks.Leave("field caches/plans");
             int count = chunkCount + fine.Length;

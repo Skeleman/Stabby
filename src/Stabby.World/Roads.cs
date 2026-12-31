@@ -1075,6 +1075,7 @@ namespace Stabby.World
 
         public bool OnRoad(float x, float z, float r)
         {
+            if (OnWalkway(x, z, r + RoadClearM)) return true;
             var segs = builder.Roads();
             foreach (int k in RoadsNear(x, z, r + RoadClearM))
             {

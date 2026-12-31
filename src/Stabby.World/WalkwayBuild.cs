@@ -1,0 +1,326 @@
+using System;
+using System.Collections.Generic;
+
+namespace Stabby.World
+{
+    public sealed partial class ObjectField
+    {
+        const float WalkCellM = 1f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkPairCos = 0.978f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkAlternateM = 0.008f;
+        const int WalkSmooth = 3, WalkRaises = 4;
+
+        int walkwayDef = -2;
+        int[][] walkNear;
+        ObjectInstance[][] walkBins, walkPieces;
+
+        public int WalkwayDef()
+        {
+            int d = walkwayDef;
+            if (d != -2) return d;
+            return walkwayDef = lib.Objects.FindIndex(o => o.Parts.Count > 0 && o.Parts[0].Shape == ObjectPart.Walkway);
+        }
+
+        public ObjectInstance[] WalkwayPieces(int run)
+        {
+            BuildWalkways();
+            return walkPieces[run];
+        }
+
+        void LayWalks(List<WalkRun> runs)
+        {
+            walkRuns = runs;
+            var near = new List<int>[across * across];
+            for (int i = 0; i < runs.Count; i++)
+            {
+                if (runs[i].Path == null) continue;
+                int last = -1;
+                foreach (var p in runs[i].Path)
+                {
+                    int c = ChunkAt(p.X, p.Z);
+                    if (c != last && !(near[last = c] ??= new List<int>()).Contains(i)) near[c].Add(i);
+                }
+            }
+            walkNear = Array.ConvertAll(near, x => x?.ToArray());
+        }
+
+        bool WalkWithin(float x, float z, float r, bool line)
+        {
+            if (walkNear == null) return false;
+            float span = ChunkMeters;
+            int x0 = Math.Max(0, (int)((x - r) / span)), x1 = Math.Min(across - 1, (int)((x + r) / span)), z0 = Math.Max(0, (int)((z - r) / span)), z1 = Math.Min(across - 1, (int)((z + r) / span));
+            for (int cz = z0; cz <= z1; cz++)
+                for (int cx = x0; cx <= x1; cx++)
+                {
+                    var runs = walkNear[cz * across + cx];
+                    if (runs == null) continue;
+                    foreach (int i in runs)
+                    {
+                        var run = walkRuns[i];
+                        if (line) { for (int k = 1; k < run.X.Length; k++) if (PointSegment2(x, z, run.X[k - 1], run.Z[k - 1], run.X[k], run.Z[k]) < r * r) return true; }
+                        else for (int k = 1; k < run.Path.Length; k++) if (PointSegment2(x, z, run.Path[k - 1].X, run.Path[k - 1].Z, run.Path[k].X, run.Path[k].Z) < r * r) return true;
+                    }
+                }
+            return false;
+        }
+
+        bool OnWalkLine(float x, float z) => WalkWithin(x, z, WalkLineM, true);
+
+        public bool OnWalkway(float x, float z, float r) => WalkWithin(x, z, r + WalkLeanWide, false);
+
+        void EmitWalkways(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
+        {
+            BuildWalkways();
+            var bin = walkBins[chunk];
+            if (bin == null) return;
+            foreach (var m in bin)
+            {
+                var o = m;
+                o.Id = ObjectIds.Make(chunk, lib.Objects[d].Key, ordinal++);
+                list.Add(o);
+            }
+        }
+
+        void BuildWalkways()
+        {
+            Roads();
+            if (walkBins != null) return;
+            Fallbacks.Begin(Fallbacks.PlanWaitTicks);
+            lock (roadLock)
+            {
+                Fallbacks.End(Fallbacks.PlanWaitTicks);
+                if (walkBins != null) return;
+                Fallbacks.Begin(Fallbacks.WalkTicks);
+                GenerationOnly.Ran("ObjectField.BuildWalkways");
+                int d = WalkwayDef(), count = d < 0 || walkRuns == null ? 0 : walkRuns.Count;
+                var own = new ObjectInstance[count][];
+                Workers.For(0, count, i => own[i] = walkRuns[i].Path == null ? Array.Empty<ObjectInstance>() : WalkBuild(walkRuns[i], d));
+                var lists = new List<ObjectInstance>[across * across];
+                foreach (var of in own)
+                    foreach (var o in of) (lists[ChunkAt(o.X, o.Z)] ??= new List<ObjectInstance>()).Add(o);
+                walkPieces = own;
+                walkBins = Array.ConvertAll(lists, x => x?.ToArray());
+                Fallbacks.End(Fallbacks.WalkTicks);
+            }
+        }
+
+        internal float WalkRock(float x, float z) => WorldChecks.SurfaceAt(this, new DetailGround { Detail = detail }, EditBins.Cell(x, z), x, z);
+
+        float WalkLand(float x, float z, float y) => Math.Max(y - WalkLandFitM, Math.Min(y + WalkLandFitM, WalkRock(x, z) + WalkLiftM));
+
+        float WalkDrop(float x, float y, float z, float dx, float dz, float tall)
+        {
+            float most = Math.Min(tall + WalkLandFitM, WalkLadderMostM);
+            for (float t = Math.Max(WalkFootM, tall - WalkLandFitM); t < most; t += WalkFootM)
+                if (WalkRock(x - dx * t / Structures.WalkLadderLean, z - dz * t / Structures.WalkLadderLean) + WalkLiftM >= y - t) return t;
+            return most;
+        }
+
+        ObjectInstance[] WalkBuild(WalkRun run, int d)
+        {
+            var list = new List<ObjectInstance>();
+            var path = run.Path;
+            var rng = new Rng(Rng.Mix(walkStream ^ Rng.Mix(((ulong)(uint)(int)(run.X[0] * 4f) << 32) | (uint)(int)(run.Z[0] * 4f))));
+            var top = new float[path.Length];
+            for (int i = 0; i < path.Length; i++) top[i] = path[i].Y;
+            foreach (int i in new[] { 0, path.Length - 1 }) top[i] = WalkLand(path[i].X, path[i].Z, top[i]);
+            for (int a = 0; a < path.Length;)
+            {
+                int b = a;
+                while (b + 1 < path.Length && !path[b + 1].Ladder) b++;
+                if (b > a) WalkDeck(path, a, b, top, ref rng, list);
+                a = b + 1;
+            }
+            for (int i = 1; i < path.Length; i++)
+            {
+                if (!path[i].Ladder) continue;
+                int foot = top[i] > top[i - 1] ? i - 1 : i, head = foot == i ? i - 1 : i;
+                float dx = path[head].X - path[foot].X, dz = path[head].Z - path[foot].Z, l = (float)Math.Sqrt(dx * dx + dz * dz), tall = top[head] - top[foot];
+                if (foot == 0 || foot == path.Length - 1) tall = WalkDrop(path[head].X, top[head], path[head].Z, dx / l, dz / l, tall);
+                float back = tall / Structures.WalkLadderLean;
+                int rise = Math.Max(1, Math.Min(Structures.WalkLadderRises, (int)Math.Round(tall)));
+                list.Add(Placed(path[head].X - dx / l * back, top[head] - tall, path[head].Z - dz / l * back, dx / l, dz / l, 0f, Structures.WalkKitM * tall / rise, Structures.WalkLadderVariant(rise, rng.Range(0, Structures.WalkLadderLooks))));
+            }
+            for (int i = 0; i < list.Count; i++)
+            {
+                var o = list[i];
+                o.Def = d;
+                list[i] = o;
+            }
+            return list.ToArray();
+        }
+
+        void WalkDeck(WalkPoint[] path, int a, int b, float[] top, ref Rng rng, List<ObjectInstance> list)
+        {
+            int m = b - a + 1;
+            var px = new List<float>(); var pz = new List<float>(); var py = new List<float>();
+            for (int i = a; i <= b; i++) { px.Add(path[i].X); pz.Add(path[i].Z); py.Add(top[i]); }
+            for (int pass = 0; pass < WalkSmooth; pass++)
+                for (int odd = 1; odd <= 2; odd++)
+                    for (int i = odd; i < m - 1; i += 2) (px[i], pz[i], py[i]) = (0.25f * (px[i - 1] + 2f * px[i] + px[i + 1]), 0.25f * (pz[i - 1] + 2f * pz[i] + pz[i + 1]), 0.25f * (py[i - 1] + 2f * py[i] + py[i + 1]));
+            bool open0 = a == 0, open1 = b == path.Length - 1;
+            float len = 0f;
+            for (int i = 1; i < m; i++) len += Flat(px, pz, i);
+            float more = Math.Max(WalkEndLapM, (WalkShortest * WalkCellM - len) / (open0 && open1 ? 2f : 1f));
+            if (open0) { float l = Flat(px, pz, 1), t = more / l; px.Insert(0, px[0] - (px[1] - px[0]) * t); pz.Insert(0, pz[0] - (pz[1] - pz[0]) * t); py.Insert(0, WalkLand(px[0], pz[0], py[0])); len += more; }
+            if (open1) { int e = px.Count - 1; float l = Flat(px, pz, e), t = more / l; px.Add(px[e] + (px[e] - px[e - 1]) * t); pz.Add(pz[e] + (pz[e] - pz[e - 1]) * t); py.Add(WalkLand(px[e + 1], pz[e + 1], py[e])); len += more; }
+            int cells = Math.Max(1, (int)Math.Round(len / WalkCellM));
+            var x = new float[cells + 1]; var z = new float[cells + 1]; var y = new float[cells + 1];
+            float gone = 0f;
+            for (int i = 1, c = 0; i < px.Count; i++)
+            {
+                float l = Flat(px, pz, i);
+                for (; c <= cells && (c * len / cells <= gone + l || i == px.Count - 1); c++)
+                {
+                    float t = l > 0f ? Math.Min(1f, (c * len / cells - gone) / l) : 0f;
+                    (x[c], z[c], y[c]) = (px[i - 1] + (px[i] - px[i - 1]) * t, pz[i - 1] + (pz[i] - pz[i - 1]) * t, py[i - 1] + (py[i] - py[i - 1]) * t);
+                }
+                gone += l;
+            }
+            var cuts = new List<int>(cells + 1);
+            for (int c = 0; c <= cells; c++) cuts.Add(c);
+            Clear();
+            Join();
+            Clear();
+            top[a] = y[0];
+            top[b] = y[cells];
+            var holds = new (int near, int far)[cuts.Count];
+            int lead = 0;
+            for (int i = 1; i < cuts.Count; i++)
+            {
+                int p = cuts[i - 1], q = cuts[i];
+                var at = Span(p, q, false, 0, 0, 0f, 0f);
+                var turned = Span(p, q, true, 0, 0, 0f, 0f);
+                holds[i] = (WalkHold(at), WalkHold(turned));
+                lead += Math.Sign(holds[i].far - holds[i].near);
+            }
+            for (int i = 1; i < cuts.Count; i++)
+            {
+                bool turn = lead < 0;
+                int hold = turn ? holds[i].far : holds[i].near, other = turn ? holds[i].near : holds[i].far;
+                if (hold >= Structures.WalkLegs && other < Structures.WalkLegs) (turn, hold) = (!turn, other);
+                if (hold == Structures.WalkHolds) { Fallbacks.Add(Fallbacks.WalkLoose); hold = Structures.WalkBeam; }
+                list.Add(Span(cuts[i - 1], cuts[i], turn, hold, rng.Range(0, Structures.WalkLongLooks), rng.Range(-0.012f, 0.012f), ((i & 1) == 0 ? WalkAlternateM : 0f) + rng.Range(-0.004f, 0.004f)));
+            }
+
+            void Clear()
+            {
+                for (int pass = 0; pass < WalkRaises; pass++)
+                    for (int i = 1; i < cuts.Count; i++)
+                    {
+                        int p = cuts[i - 1], q = cuts[i];
+                        float over = WalkOver(x[p], y[p], z[p], x[q], y[q], z[q]);
+                        if (over <= 0f) continue;
+                        y[p] += open0 && p == 0 ? Math.Min(over, Math.Max(0f, WalkRock(x[p], z[p]) + StepRiseMax - y[p])) : over;
+                        y[q] += open1 && q == cells ? Math.Min(over, Math.Max(0f, WalkRock(x[q], z[q]) + StepRiseMax - y[q])) : over;
+                    }
+            }
+
+            void Join()
+            {
+                var cost = new int[cells + 1];
+                var wide = new int[cells + 1];
+                for (int q = 1; q <= cells; q++)
+                {
+                    cost[q] = int.MaxValue;
+                    for (int n = Math.Min(2, q); n > 0; n--)
+                    {
+                        if (n > 1 && !Straight(q - n)) continue;
+                        int c = cost[q - n] + 1 + (Held(q - n, q) ? 0 : cells + 1);
+                        if (c < cost[q]) (cost[q], wide[q]) = (c, n);
+                    }
+                }
+                cuts.Clear();
+                for (int q = cells; q > 0; q -= wide[q]) cuts.Add(q);
+                cuts.Add(0);
+                cuts.Reverse();
+            }
+
+            bool Straight(int c)
+            {
+                if (c + 2 > cells) return false;
+                float ax = x[c + 1] - x[c], az = z[c + 1] - z[c], bx = x[c + 2] - x[c + 1], bz = z[c + 2] - z[c + 1];
+                return ax * bx + az * bz >= WalkPairCos * (float)Math.Sqrt((ax * ax + az * az) * (bx * bx + bz * bz)) && Math.Abs(y[c + 2] - 2f * y[c + 1] + y[c]) < Structures.WalkGradeStep * WalkCellM;
+            }
+
+            bool Held(int p, int q) => WalkHold(Span(p, q, false, 0, 0, 0f, 0f)) < Structures.WalkHolds || WalkHold(Span(p, q, true, 0, 0, 0f, 0f)) < Structures.WalkHolds;
+
+            ObjectInstance Span(int p, int q, bool turn, int hold, int look, float yaw, float lift)
+            {
+                if (turn) (p, q) = (q, p);
+                float dx = x[q] - x[p], dz = z[q] - z[p], dy = y[q] - y[p], l = (float)Math.Sqrt(dx * dx + dz * dz), full = (float)Math.Sqrt(l * l + dy * dy);
+                int n = Math.Abs(q - p);
+                var o = Placed(0.5f * (x[p] + x[q]), 0.5f * (y[p] + y[q]) + lift, 0.5f * (z[p] + z[q]), dx / l, dz / l, yaw, Structures.WalkKitM * full / (n * WalkCellM), Structures.WalkVariant(n > 1, look, dy / l, hold));
+                float cp = (float)Math.Sqrt(0.5f * (1f + l / full)), sp = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1f - l / full)));
+                if (dy > 0f) sp = -sp;
+                (o.Qx, o.Qy, o.Qz, o.Qw) = (o.Qw * sp, o.Qy * cp, -o.Qy * sp, o.Qw * cp);
+                return o;
+            }
+        }
+
+        static float Flat(List<float> x, List<float> z, int i) => (float)Math.Sqrt((x[i] - x[i - 1]) * (x[i] - x[i - 1]) + (z[i] - z[i - 1]) * (z[i] - z[i - 1]));
+
+        float WalkOver(float ax, float ay, float az, float bx, float by, float bz)
+        {
+            float dx = bx - ax, dz = bz - az, l = (float)Math.Sqrt(dx * dx + dz * dz), px = dz / l, pz = -dx / l, over = 0f;
+            int n = Math.Max(1, (int)Math.Ceiling(l / WalkSideM));
+            for (int k = 0; k <= n; k++)
+                for (int side = -2; side <= 2; side++)
+                {
+                    float t = (float)k / n, o = 0.5f * side * WalkHalfM;
+                    over = Math.Max(over, WalkRock(ax + dx * t + px * o, az + dz * t + pz * o) + WalkClearM - ay - (by - ay) * t);
+                }
+            return over;
+        }
+
+        public static void WalkSpot(in ObjectInstance o, float x, float y, float z, out float wx, out float wy, out float wz)
+        {
+            float s = o.Size / Structures.WalkKitM;
+            Rotate(o, x * s, y * s, z * s, out wx, out wy, out wz);
+            wx += o.X; wy += o.Y; wz += o.Z;
+        }
+
+        public bool WalkBeamHeld(in ObjectInstance o)
+        {
+            for (float x = WalkHalfM; x <= Structures.WalkBeamInM; x += WalkSeekM)
+            {
+                WalkSpot(o, -x, -Structures.WalkBeamDownM, 0f, out float wx, out float wy, out float wz);
+                if (WalkRock(wx, wz) >= wy + WalkHoldM) return true;
+            }
+            return false;
+        }
+
+        public float WalkStrutFoot(in ObjectInstance o)
+        {
+            float s = o.Size / Structures.WalkKitM;
+            for (float t = 0.15f; t <= 1f; t += 0.05f)
+            {
+                WalkSpot(o, Structures.WalkStrutX - t * (Structures.WalkStrutX + Structures.WalkStrutInM), 0f, 0f, out float wx, out float wy, out float wz);
+                float y = wy - s * (Structures.WalkStrutTopM + t * Structures.WalkStrutTallM);
+                if (WalkRock(wx, wz) >= y + WalkInRockM) return y;
+            }
+            return float.NaN;
+        }
+
+        public float WalkLegFoot(in ObjectInstance o)
+        {
+            float low = float.MaxValue, s = o.Size / Structures.WalkKitM;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                WalkSpot(o, side * Structures.WalkLegX, 0f, 0f, out float wx, out float wy, out float wz);
+                float rock = WalkRock(wx, wz);
+                if (rock < wy - s * Structures.WalkPropM + WalkInRockM) return float.NaN;
+                low = Math.Min(low, rock);
+            }
+            return low;
+        }
+
+        int WalkHold(in ObjectInstance o) => WalkBeamHeld(o) ? float.IsNaN(WalkStrutFoot(o)) ? Structures.WalkBeam : Structures.WalkStrut : float.IsNaN(WalkLegFoot(o)) ? Structures.WalkHolds : Structures.WalkLegs;
+
+        float WalkContact(in ObjectInstance o)
+        {
+            int hold = Structures.WalkHoldOf(o.Variant);
+            if (hold < 0) return o.Y;
+            float foot = hold == Structures.WalkStrut ? WalkStrutFoot(o) : hold == Structures.WalkLegs ? WalkLegFoot(o) : float.NaN;
+            return float.IsNaN(foot) ? o.Y - Structures.WalkPropM : foot;
+        }
+    }
+}
