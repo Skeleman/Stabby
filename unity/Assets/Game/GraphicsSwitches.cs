@@ -111,8 +111,9 @@ namespace Stabby.Game
             ObjectsLast = Listed("objectsfirst");
             HiddenKinds = (Arg("hide-kinds", "STABBY_HIDE_KINDS") ?? "").Split(',', System.StringSplitOptions.RemoveEmptyEntries);
             if (Arg("pass-times", "STABBY_PASS_TIMES") == "1") PassTimes.Begin();
+            GroundOnce.On = Arg("ground", "STABBY_GROUND") == "once";
             if (!hooked) { hooked = true; Application.quitting += Restore; }
-            Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}");
+            Debug.Log($"Display {Screen.width}x{Screen.height} {Screen.fullScreenMode} at {Screen.currentResolution.refreshRateRatio.value:F0} Hz, vsync {QualitySettings.vSyncCount}, quality {level.Id}, render scale {scale:F2}, ground {(GroundOnce.On ? "once" : "forward")}");
         }
 
         public static void Enforce(Light sun)

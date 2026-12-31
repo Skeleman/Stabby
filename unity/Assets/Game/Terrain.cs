@@ -2048,7 +2048,7 @@ namespace Stabby.Game
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
         BatchMaterialID material, farMaterial, bareMaterial, rocklessMaterial, farRocklessMaterial, farBareMaterial, waterMaterial, seaMaterial, mistMaterial;
-        Material farMat, bareMat, farBareMat, rocklessMat, farRocklessMat;
+        Material nearMat, farMat, bareMat, farBareMat, rocklessMat, farRocklessMat;
         int farLevel = TerrainTree.Levels, farWant = TerrainTree.Levels;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
@@ -2172,6 +2172,8 @@ namespace Stabby.Game
 
         void DropMaterials()
         {
+            GroundOnce.Release();
+            if (nearMat != null) UnityEngine.Object.Destroy(nearMat);
             if (farMat != null) UnityEngine.Object.Destroy(farMat);
             if (bareMat != null) UnityEngine.Object.Destroy(bareMat);
             if (rocklessMat != null) UnityEngine.Object.Destroy(rocklessMat);
@@ -2229,6 +2231,8 @@ namespace Stabby.Game
             if (scene != null && scene.TerrainMaterial != null)
             {
                 DropMaterials();
+                nearMat = new Material(scene.TerrainMaterial) { name = "TerrainNear" };
+                material = graphics.RegisterMaterial(nearMat);
                 farMat = new Material(scene.TerrainMaterial) { name = "TerrainFar" };
                 farMat.EnableKeyword("STABBY_TERRAIN_FAR");
                 farMaterial = graphics.RegisterMaterial(farMat);
@@ -2244,6 +2248,7 @@ namespace Stabby.Game
                 farRocklessMat = new Material(farMat) { name = "TerrainFarRockless" };
                 farRocklessMat.EnableKeyword("STABBY_TERRAIN_ROCKLESS");
                 farRocklessMaterial = graphics.RegisterMaterial(farRocklessMat);
+                GroundOnce.Use(nearMat, bareMat, rocklessMat, farMat, farBareMat, farRocklessMat);
             }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
             seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
