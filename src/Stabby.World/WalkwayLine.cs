@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float WalkOffLineM = 0.2f, WalkBendCost = 0.6f, WalkSwayCost = 0.6f, WalkOverCost = 60f, WalkEndCost = 4f, WalkAimCos = 0.99905f, WalkAimSin = 0.04362f, WalkFitM = 0.125f, WalkHeadingM = 1.5f, WalkSameM = 0.05f, WalkMissM = 0.45f, WalkMissCost = 400f, WalkFaceCost = 400f;
+        const float WalkOffLineM = 0.2f, WalkBendCost = 0.6f, WalkBendClimbCost = 2f, WalkSwayCost = 0.6f, WalkOverCost = 60f, WalkEndCost = 4f, WalkAimCos = 0.99905f, WalkAimSin = 0.04362f, WalkFitM = 0.125f, WalkHeadingM = 1.5f, WalkSameM = 0.05f, WalkMissM = 0.45f, WalkMissCost = 400f, WalkFaceCost = 400f;
         const int WalkAims = 9, WalkBeams = 64, WalkFitAcross = 2;
         static readonly float[] WalkFitLengths = { 1f, 0.97f, 0.94f };
 
@@ -15,7 +15,7 @@ namespace Stabby.World
             public int From, Bend;
         }
 
-        float WalkLine(List<float> px, List<float> pz, float[] meetX, float[] meetZ, float[] x, float[] y, float[] z, int[] bends, float[] tx, float[] tz)
+        float WalkLine(List<float> px, List<float> pz, float[] meetX, float[] meetZ, float[] x, float[] y, float[] z, int[] bends, float[] tx, float[] tz, bool open0, bool open1)
         {
             int n = x.Length - 1;
             var rocks = new Dictionary<(int, int), float>();
@@ -116,6 +116,7 @@ namespace Stabby.World
                         var s = beams[c - 1][k];
                         for (int bend = -Structures.WalkBendMost; bend <= Structures.WalkBendMost; bend++)
                         {
+                            if (bend != 0 && (open0 && c == 1 || open1 && c == n)) continue;
                             float hx = s.Tx, hz = s.Tz;
                             Structures.WalkTurn(bend, ref hx, ref hz);
                             var to = new WalkBow { X = s.X + hx * step, Z = s.Z + hz * step, From = k, Bend = bend };
@@ -124,7 +125,7 @@ namespace Stabby.World
                             float off = float.MaxValue;
                             for (int i = 1; i < px.Count; i++) if (gone[i] >= (c - 1) * gone[px.Count - 1] / n && gone[i - 1] <= (c + 1) * gone[px.Count - 1] / n) off = Math.Min(off, PointSegment2(to.X, to.Z, px[i - 1], pz[i - 1], px[i], pz[i]));
                             if (c == n) off = WalkEndCost * ((to.X - ex) * (to.X - ex) + (to.Z - ez) * (to.Z - ez));
-                            to.Cost = s.Cost + Sq(off / (WalkOffLineM * WalkOffLineM)) + WalkBendCost * bend * bend + WalkSwayCost * (bend - s.Bend) * (bend - s.Bend) * (c > 1 ? 1f : 0f) + WalkOverCost * Math.Max(0f, Over(s, to, c)) + Passed(c > 1 ? beams[c - 2] : null, s, to, c) + (c == n ? Facing(to.Tx, to.Tz) : 0f);
+                            to.Cost = s.Cost + Sq(off / (WalkOffLineM * WalkOffLineM)) + WalkBendCost * bend * bend + WalkBendClimbCost * bend * bend * bend * bend * Math.Abs(y[c] - y[c - 1]) + WalkSwayCost * (bend - s.Bend) * (bend - s.Bend) * (c > 1 ? 1f : 0f) + WalkOverCost * Math.Max(0f, Over(s, to, c)) + Passed(c > 1 ? beams[c - 2] : null, s, to, c) + (c == n ? Facing(to.Tx, to.Tz) : 0f);
                             next.Add(to);
                         }
                     }

@@ -5,8 +5,8 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float WalkHoleM = 0.3f, WalkEndStepM = ObjectField.StepRiseMax + 0.02f, WalkBuriedM = 0.02f, WalkGradeMost = 0.65f, WalkEndProbeM = 0.5f, WalkCrossStepM = 0.1f, WalkCrossNearM = 0.45f, WalkCrossFallM = 0.4f, WalkCrookedMost = 0.06f;
-        const int WalkCrossSteps = 120;
+        public const float WalkHoleM = 0.3f, WalkEndStepM = ObjectField.StepRiseMax + 0.02f, WalkBuriedM = 0.02f, WalkGradeMost = 0.65f, WalkEndProbeM = 0.5f, WalkCrossStepM = 0.1f, WalkCrossNearM = 0.45f, WalkCrossFallM = 0.4f, WalkCrookedMost = 0.06f, WalkEndLaneM = 0.2f, WalkEndOutM = 0.1f, WalkSeamM = 0.05f, WalkEndJumpM = 0.15f, WalkPlankLapM = 0.004f, WalkPlankRiseM = 0.03f;
+        const int WalkCrossSteps = 120, WalkEndLanes = 3, WalkSeamLanes = 16;
 
         public static void CheckWalkways(ObjectField field, List<string> e)
         {
@@ -42,6 +42,16 @@ namespace Stabby.World
                 float over = WalkBuried(field, o, half, out float wx, out float wz);
                 if (over > WalkBuriedM) return $"lies {over:F2} m under rock at {wx:F1},{wz:F1}";
             }
+            string crooked = WalkCrooked(pieces, ends);
+            if (crooked != null) return crooked;
+            foreach (var end in new[] { run.Path[0], run.Path[run.Path.Length - 1] })
+            {
+                float jump = WalkEndJump(field, pieces, end, out float ex, out float ez);
+                if (jump > WalkEndJumpM) return $"ends with a ledge of {jump:F2} m at {ex:F1},{ez:F1}";
+            }
+            WalkPlanks(pieces, out float overlap, out float proud, out float ox, out float oz, out float rx, out float rz);
+            if (overlap > WalkPlankLapM) return $"overlaps its planks by {overlap:F3} m at {ox:F1},{oz:F1}";
+            if (proud > WalkPlankRiseM) return $"has a plank {proud:F3} m above the next at {rx:F1},{rz:F1}";
             string open = WalkEnd(field, ends, run.Path[0]) ?? WalkEnd(field, ends, run.Path[run.Path.Length - 1]);
             if (open != null) return open;
             var linked = new bool[pieces.Length];
@@ -58,8 +68,6 @@ namespace Stabby.World
                     next.Push(b);
                 }
             }
-            string crooked = WalkCrooked(pieces, ends);
-            if (crooked != null) return crooked;
             int loose = Array.IndexOf(linked, false);
             if (loose >= 0) return $"has a hole at {pieces[loose].X:F1},{pieces[loose].Z:F1}";
             var columns = new List<ObjectColumn>();
@@ -106,6 +114,120 @@ namespace Stabby.World
         }
 
         static bool Joined((float x, float y, float z) a, (float x, float y, float z) b) => (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z) <= WalkHoleM * WalkHoleM && Math.Abs(a.y - b.y) <= ObjectField.StepRiseMax;
+
+        public static float WalkEndJump(ObjectField field, ObjectInstance[] pieces, ObjectField.WalkPoint end, out float wx, out float wz)
+        {
+            float best = float.MaxValue, most = 0f;
+            int at = -1, way = 0;
+            wx = end.X;
+            wz = end.Z;
+            for (int i = 0; i < pieces.Length; i++)
+            {
+                int up = Structures.WalkLadderRise(pieces[i].Variant);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float along = up == 0 ? side * 0.5f * Structures.WalkLengthM(pieces[i].Variant) : side < 0 ? 0f : up / Structures.WalkLadderLean;
+                    ObjectField.WalkSpot(pieces[i], 0, 0, along, out float x, out _, out float z);
+                    float d = (x - end.X) * (x - end.X) + (z - end.Z) * (z - end.Z);
+                    if (d < best) (best, at, way) = (d, i, side);
+                }
+            }
+            if (at < 0 || best > WalkEndProbeM * WalkEndProbeM || Structures.WalkHoldOf(pieces[at].Variant) < 0) return 0f;
+            float left = 0f, right = 0f, half = 0.5f * Structures.WalkLengthM(pieces[at].Variant), fan = Structures.WalkFan(pieces[at].Variant);
+            for (int k = 0, on = 3; k < 2 * WalkEndLanes + 2; k++)
+            {
+                int hand = k & 1;
+                if ((on >> hand & 1) == 0) continue;
+                float lane = WalkEndLaneM * (hand == 0 ? k >> 1 : -(k >> 1)), edge = way * half * (1f + fan * lane);
+                ObjectField.WalkSpot(pieces[at], lane, 0, edge, out float x, out float y, out float z);
+                ObjectField.WalkSpot(pieces[at], lane, 0, edge + way * WalkEndOutM, out float ox, out _, out float oz);
+                float rock = field.WalkRock(ox, oz), jump = Math.Abs(Math.Max(y, field.WalkRock(x, z)) - rock);
+                if (k > 1 && Math.Abs(rock - (hand == 0 ? right : left)) > WalkEndStepM) { on &= ~(1 << hand); continue; }
+                if (hand == 0) right = rock; else left = rock;
+                if (jump > most) (most, wx, wz) = (jump, x, z);
+            }
+            return most;
+        }
+
+        public static void WalkPlanks(ObjectInstance[] pieces, out float overlap, out float rise, out float ox, out float oz, out float rx, out float rz)
+        {
+            overlap = rise = ox = oz = rx = rz = 0f;
+            var planks = new List<float[]>();
+            foreach (var o in pieces)
+            {
+                if (Structures.WalkHoldOf(o.Variant) < 0) continue;
+                foreach (var p in Structures.Layout(ObjectPart.Walkway, ObjectMeshes.Key("trail-walkway", 0, o.Variant)).Pieces)
+                {
+                    if (p.Lo > 0 || p.M != Structures.Plank) continue;
+                    var q = new float[12];
+                    for (int c = 0; c < 4; c++)
+                    {
+                        float ux = c == 0 || c == 3 ? -1f : 1f, uz = c < 2 ? -1f : 1f, x = 0.5f * ux * p.Sx, z = 0.5f * uz * (p.Sz + p.F * x);
+                        ObjectField.WalkSpot(o, Structures.WalkKitM * (p.X + p.C * x - p.S * z), Structures.WalkKitM * (p.Y + p.Sy), Structures.WalkKitM * (p.Z + p.S * x + p.C * z), out q[3 * c], out q[3 * c + 1], out q[3 * c + 2]);
+                    }
+                    planks.Add(q);
+                }
+            }
+            for (int i = 0; i < planks.Count; i++)
+                for (int j = 0; j < planks.Count; j++)
+                {
+                    var (a, b) = (planks[i], planks[j]);
+                    if (i == j || Math.Abs(a[0] - b[0]) + Math.Abs(a[2] - b[2]) > 2f * Structures.WalkKitM) continue;
+                    if (j > i)
+                    {
+                        float deep = Math.Min(Sunk(a, b), Sunk(b, a));
+                        if (deep > overlap) (overlap, ox, oz) = (deep, a[0], a[2]);
+                    }
+                    for (int k = 0; k <= WalkSeamLanes; k++)
+                        for (int side = 0; side < 2; side++)
+                        {
+                            float t = (float)k / WalkSeamLanes;
+                            int p = side == 0 ? 0 : 9, q = side == 0 ? 3 : 6;
+                            float x = a[p] + (a[q] - a[p]) * t, y = a[p + 1] + (a[q + 1] - a[p + 1]) * t, z = a[p + 2] + (a[q + 2] - a[p + 2]) * t;
+                            if (Outside(b, x, z) > WalkSeamM) continue;
+                            float step = Math.Abs(y - Level(b, x, z));
+                            if (step > rise) (rise, rx, rz) = (step, x, z);
+                        }
+                }
+
+            static float Outside(float[] b, float x, float z)
+            {
+                float most = float.MinValue;
+                for (int c = 0; c < 4; c++)
+                {
+                    int p = 3 * c, q = 3 * ((c + 1) % 4);
+                    float ex = b[q] - b[p], ez = b[q + 2] - b[p + 2];
+                    most = Math.Max(most, ((x - b[p]) * ez - (z - b[p + 2]) * ex) / (float)Math.Sqrt(ex * ex + ez * ez));
+                }
+                return most;
+            }
+
+            static float Sunk(float[] a, float[] b)
+            {
+                float least = float.MaxValue;
+                for (int c = 0; c < 4; c++)
+                {
+                    int p = 3 * c, q = 3 * ((c + 1) % 4);
+                    float ex = b[q] - b[p], ez = b[q + 2] - b[p + 2], l = (float)Math.Sqrt(ex * ex + ez * ez), near = float.MaxValue;
+                    for (int v = 0; v < 12; v += 3) near = Math.Min(near, ((a[v] - b[p]) * ez - (a[v + 2] - b[p + 2]) * ex) / l);
+                    least = Math.Min(least, -near);
+                }
+                return least;
+            }
+
+            static float Level(float[] b, float x, float z)
+            {
+                float u = 0.5f, v = 0.5f;
+                for (int n = 0; n < 4; n++)
+                {
+                    float px = At(b, 0, u, v) - x, pz = At(b, 2, u, v) - z, ux = At(b, 0, 1f, v) - At(b, 0, 0f, v), uz = At(b, 2, 1f, v) - At(b, 2, 0f, v), vx = At(b, 0, u, 1f) - At(b, 0, u, 0f), vz = At(b, 2, u, 1f) - At(b, 2, u, 0f), det = ux * vz - uz * vx;
+                    (u, v) = (u - (px * vz - pz * vx) / det, v - (pz * ux - px * uz) / det);
+                }
+                return At(b, 1, u, v);
+            }
+
+            static float At(float[] b, int k, float u, float v) => (b[k] + (b[3 + k] - b[k]) * u) * (1f - v) + (b[9 + k] + (b[6 + k] - b[9 + k]) * u) * v;
+        }
 
         static float WalkBuried(ObjectField field, in ObjectInstance o, float half, out float x, out float z)
         {

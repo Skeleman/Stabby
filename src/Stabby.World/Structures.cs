@@ -28,7 +28,7 @@ namespace Stabby.World
         public readonly List<StructureStair> Stairs = new List<StructureStair>();
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
         public float[] Seat, Deck;
-        public float Shear;
+        public float Shear, Twist, Fan;
         public RoofTemplate Roof;
     }
 
@@ -409,7 +409,7 @@ namespace Stabby.World
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
             if (shade) Occlude(mesh, used, starts);
-            if (layout.Shear != 0) Shear(mesh, layout.Shear);
+            if (layout.Shear != 0 || layout.Twist != 0) Shear(mesh, layout.Shear, layout.Twist, layout.Fan);
             if (parts != null)
             {
                 int whole = 0;
@@ -875,16 +875,17 @@ namespace Stabby.World
             }
         }
 
-        static void Shear(ObjectMesh mesh, float shear)
+        static void Shear(ObjectMesh mesh, float shear, float twist, float fan)
         {
             var p = mesh.Positions;
             var n = mesh.Normals;
             for (int v = 0; v < p.Length; v += 3)
             {
-                p[v + 1] += shear * p[v];
-                float nx = n[v] - shear * n[v + 1], l = (float)Math.Sqrt(nx * nx + n[v + 1] * n[v + 1] + n[v + 2] * n[v + 2]);
+                float wide = 1f + fan * p[v], turn = twist * p[v + 2] / wide, lean = shear + turn / wide;
+                p[v + 1] += (shear + turn) * p[v];
+                float nx = n[v] - lean * n[v + 1], nz = n[v + 2] - twist * p[v] / wide * n[v + 1], l = (float)Math.Sqrt(nx * nx + n[v + 1] * n[v + 1] + nz * nz);
                 if (l < 1e-6f) continue;
-                n[v] = nx / l; n[v + 1] /= l; n[v + 2] /= l;
+                n[v] = nx / l; n[v + 1] /= l; n[v + 2] = nz / l;
             }
         }
 

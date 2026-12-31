@@ -573,7 +573,7 @@
       "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 1.3 }
     },
     {
-      "id": "trail-walkway", "key": 131, "name": "Trail walkway", "kind": "structure", "material": "hewn-timber", "variants": 60,
+      "id": "trail-walkway", "key": 131, "name": "Trail walkway", "kind": "structure", "material": "hewn-timber", "variants": 64,
       "parts": [ { "id": "piece", "shape": "trail-walkway" } ],
       "placement": { "perHectare": 0, "stampFoot": 0, "sizeMinM": 1.5, "sizeMaxM": 2.6 }
     },

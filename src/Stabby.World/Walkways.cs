@@ -6,8 +6,8 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const float WalkHalfM = 0.75f, WalkClearM = 0.04f, WalkDeckGrade = 0.25f, WalkMostM = 30f, WalkLadderMostM = 3.5f, WalkRestM = 1f, WalkHoldM = 0.25f, WalkBeamDownM = 0.2f, WalkHeadM = 2.4f, WalkLiftM = 0.05f, WalkEndM = 1.25f, WalkLapM = 2f;
-        const float WalkStepM = 0.5f, WalkSideM = 0.25f, WalkRiseM = WalkDeckGrade * WalkStepM, WalkAsideM = 2.5f, WalkLookM = 4f, WalkBandM = 4f, WalkLandM = StepRiseMax - 0.03f, WalkSideCost = 0.02f, WalkTurnCost = 0.05f, WalkGapCost = 0.01f, WalkClimbCost = 0.02f, WalkLadderCost = 2f, WalkLapCost = 0.1f, WalkEvenM = 0.15f, WalkFaceCos = 0.8f, WalkPropFit = 0.9f, WalkOnM = 0.2f, WalkBendCos = 0.966f, WalkLeanWide = 0.85f, WalkUnderM = 0.3f, WalkAsideStepM = 0.1f, WalkSteepest = 0.6f;
-        const int WalkAsides = 5, WalkEndAsides = 3, WalkSides = (int)(WalkAsideM / WalkSideM), WalkLooks = (int)(WalkLookM / WalkSideM), WalkEnds = (int)(WalkEndM / WalkSideM), WalkRest = (int)(WalkRestM / WalkStepM), WalkLap = (int)(WalkLapM / WalkStepM);
+        const float WalkStepM = 0.5f, WalkSideM = 0.25f, WalkRiseM = WalkDeckGrade * WalkStepM, WalkAsideM = 2.5f, WalkLookM = 4f, WalkBandM = 4f, WalkLandM = StepRiseMax - 0.03f, WalkSideCost = 0.02f, WalkTurnCost = 0.05f, WalkGapCost = 0.01f, WalkClimbCost = 0.02f, WalkLadderCost = 2f, WalkLapCost = 0.1f, WalkCrossFlatM = 0.25f, WalkCrossCost = 10f, WalkCrossMost = 1f, WalkEvenM = 0.15f, WalkFaceCos = 0.8f, WalkPropFit = 0.9f, WalkOnM = 0.2f, WalkBendCos = 0.966f, WalkLeanWide = 0.85f, WalkUnderM = 0.3f, WalkAsideStepM = 0.1f, WalkSteepest = 0.6f;
+        const int WalkAsides = 5, WalkSides = (int)(WalkAsideM / WalkSideM), WalkLooks = (int)(WalkLookM / WalkSideM), WalkEnds = (int)(WalkEndM / WalkSideM), WalkRest = (int)(WalkRestM / WalkStepM), WalkLap = (int)(WalkLapM / WalkStepM);
         const string WalkNoBed = "no bed at its end", WalkLong = "too long", WalkSteep = "too steep for its ladders", WalkBlocked = "rock in the way", WalkLoose = "no rock for its beams", WalkHigh = "no level bed at its end";
 
         public struct WalkPoint
@@ -267,13 +267,20 @@ namespace Stabby.World
                 if (loose > 1) return y + WalkLiftM - rock[k, j - WalkSides + WalkLooks] <= WalkBandM;
                 return Open(Out(k), j, y) && Drop(k, j, y) <= WalkLandM;
             }
+            float Aslant(int k, int j)
+            {
+                int at = j - WalkSides + WalkLooks, half = (int)Math.Ceiling(WalkHalfM / WalkSideM);
+                float least = float.MaxValue, most = float.MinValue;
+                for (int q = at - half; q <= at + half; q++) (least, most) = (Math.Min(least, rock[k, q]), Math.Max(most, rock[k, q]));
+                return Math.Min(WalkCrossMost, WalkCrossCost * Math.Max(0f, most - least - WalkCrossFlatM));
+            }
             int Out(int k) => Math.Max(0, Math.Min(n, k + (2 * k < n ? -1 : 1)));
             float Drop(int k, int j, float y) => y + WalkLiftM - Math.Min(rock[k, j - WalkSides + WalkLooks], rock[Out(k), j - WalkSides + WalkLooks]);
             bool Stands(int k, int j, float y, float rise) => loose > 1 || rise + Drop(k, j, y) <= WalkLadderMostM;
             for (int k = 0; k <= WalkLap; k++)
                 for (int j = 0; j < wide; j++)
                     for (int h = 0; h < tall; h++)
-                        if (Lands(k, j, low + h * WalkRiseM)) (cost[k * layer + j * tall + h], back[k * layer + j * tall + h]) = (WalkLapCost * Math.Max(0, WalkLap - k), -1);
+                        if (Lands(k, j, low + h * WalkRiseM)) (cost[k * layer + j * tall + h], back[k * layer + j * tall + h]) = (WalkLapCost * Math.Max(0, WalkLap - k) + Aslant(k, j), -1);
             for (int k = 0; k < n; k++)
                 for (int j = 0; j < wide; j++)
                     for (int h = 0; h < tall; h++)
@@ -317,7 +324,7 @@ namespace Stabby.World
                 for (int j = 0; j < wide; j++)
                     for (int h = 0; h < tall; h++)
                     {
-                        float c = cost[k * layer + j * tall + h] + WalkLapCost * (k - n + WalkLap);
+                        float c = cost[k * layer + j * tall + h] + WalkLapCost * (k - n + WalkLap) + Aslant(k, j);
                         if (c < least && Lands(k, j, low + h * WalkRiseM)) (least, goal) = (c, k * layer + j * tall + h);
                     }
             if (goal < 0) return null;
