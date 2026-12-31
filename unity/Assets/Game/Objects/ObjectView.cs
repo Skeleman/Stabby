@@ -101,10 +101,12 @@ namespace Stabby.Game
     public partial class ObjectViewSystem : SystemBase
     {
         public const int Lods = MeshBake.Lods, Stride = Lods + 2, SpawnBudget = 8000, ImpGrid = 6, ImpAtlas = 4096;
-        internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2, SiteLevel = 64;
+        internal const int GroundContact = 0, GroundDungeon = 1, GroundField = 2, SiteLevel = 64, JoinedCode = 128;
         public const float DespawnReach = 1f / (1f - Detail.Hysteresis), UnloadReach = 1.5f;
 
-        public static float SiteAlpha(float a, int code) => code > 0 && a >= 0 && a < 0.5f ? a - 4 * code : a;
+        public static float SiteAlpha(float a, int code) => code > 0 && a < 0.5f ? a - 4 * code : a;
+
+        public static float3 Toned(float4 c, int variant, float size, float x) => c.w <= -4 * JoinedCode + 0.5f ? c.xyz : c.xyz * (0.86f + 0.28f * math.frac(variant * 0.618034f + size * 3.7f + x * 0.013f));
 
         struct MeshSpan
         {
@@ -355,7 +357,7 @@ namespace Stabby.Game
         {
             if (part.Translucency > 0f) return new float4(Decode(part.Color), IceBase + IceSpan * part.Translucency);
             if (part.Glow > 0f) return new float4(Decode(part.Color), GlowBase + GlowSpan * part.Glow + GlowPatternStep * part.GlowPattern);
-            if (ObjectPart.IsStone(part.Shape)) return part.Own || part.KeepHue || part.Rust ? new float4(Decode(part.Color), part.Rust ? OwnStoneRust : part.KeepHue ? OwnStoneKeepHue : OwnStone) : new float4(1, 1, 1, 0);
+            if (ObjectPart.IsStone(part.Shape)) return part.Own || part.KeepHue || part.Rust ? new float4(Decode(part.Color), part.Rust ? OwnStoneRust : part.KeepHue ? OwnStoneKeepHue : OwnStone - (part.Joined ? 4 * JoinedCode : 0)) : new float4(1, 1, 1, part.Joined ? -4 * JoinedCode : 0);
             return new float4(Decode(part.Color), part.Shape);
         }
 
@@ -1524,7 +1526,7 @@ namespace Stabby.Game
                 Ltw[w.E] = new LocalToWorld { Value = ltw };
                 Rb[w.E] = new RenderBounds { Value = Bounds[mesh] };
                 Mmi[w.E] = new MaterialMeshInfo(w.Foliage ? Foliage : w.Structure ? Structure : Material, Ids[m]);
-                Color[w.E] = new ObjectColor { Value = new float4(c.xyz * (0.86f + 0.28f * math.frac(s.Variant * 0.618034f + s.Size * 3.7f + s.P.x * 0.013f)), w.Structure ? SiteAlpha(c.w, s.Site) : c.w) };
+                Color[w.E] = new ObjectColor { Value = new float4(Toned(c, s.Variant, s.Size, s.P.x), w.Structure ? SiteAlpha(c.w, s.Site) : c.w) };
                 Fade[w.E] = new ObjectFade { Value = new float4(1, ObjectFade.Pack(shadow ? 1 : 0, s.Road), ground, ObjectFade.Contact(s.Contact, ltw, Bounds[mesh], ground)) };
                 if (w.Foliage)
                 {

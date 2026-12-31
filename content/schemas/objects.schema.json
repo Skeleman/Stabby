@@ -430,7 +430,8 @@
                 "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "leafMaterial": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "ends": { "enum": ["auto", "torn", "sawn", "rooted", "snapped", "worn"] },
-                "form": { "enum": ["auto", "canopy", "tall"] }
+                "form": { "enum": ["auto", "canopy", "tall"] },
+                "joined": { "type": "boolean" }
               }
             }
           },

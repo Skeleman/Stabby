@@ -139,11 +139,18 @@ namespace Stabby.World
                     tread(new ObjectInstance { Def = d, Variant = style * Structures.StairDepths + depth, Size = wide, X = run.Ax + ux * i * g - uz * off, Y = run.Tops[i], Z = run.Az + uz * i * g + ux * off, Qy = qy, Qw = qw });
             }
             if (wall < 0) return;
-            for (int side = -1; side <= 1; side += 2) StairSide(segs, k, run, s.HalfWidth, side, wall, Math.Min(PadSpoilVariant - 1, style), work);
+            for (int side = -1; side <= 1; side += 2) StairSide(segs, k, run, s.HalfWidth, side, wall, style, work);
         }
 
         public const float StairWallGapM = 0.07f;
         const int StairWallBridge = 2;
+        const float StairWallKnotM = 2.5f;
+
+        ulong WallSeed()
+        {
+            var root = Rng.Stream(w.Config.Seed, "edge-walls");
+            return root.NextU64();
+        }
 
         int StairStyle(in StairRun run) => Math.Max(0, Math.Min(Structures.Styles - 1, StyleAt(run.Ax + run.Ux * 0.5f * run.Length, run.Az + run.Uz * 0.5f * run.Length)));
 
@@ -154,13 +161,13 @@ namespace Stabby.World
             var run = StairOf(segs[k]);
             int wall = PadWorkDef();
             if (run.Tops == null || wall < 0) return list;
-            for (int side = -1; side <= 1; side += 2) StairSide(segs, k, run, segs[k].HalfWidth, side, wall, Math.Min(PadSpoilVariant - 1, StairStyle(run)), list.Add);
+            for (int side = -1; side <= 1; side += 2) StairSide(segs, k, run, segs[k].HalfWidth, side, wall, StairStyle(run), list.Add);
             return list;
         }
 
         float Bank(in StairRun run, float ox, float oz, float off, float t) => GroundAt(detail, cm, run.Ax + run.Ux * t + ox * off, run.Az + run.Uz * t + oz * off);
 
-        void StairSide(RoadSegment[] segs, int k, in StairRun run, float half, int side, int wall, int variant, Action<ObjectInstance> work)
+        void StairSide(RoadSegment[] segs, int k, in StairRun run, float half, int side, int wall, int style, Action<ObjectInstance> work)
         {
             int n = run.Tops.Length;
             float g = run.Going, ox = -side * run.Uz, oz = side * run.Ux, steep = FeatureEdit.PadSteepM, probe = half + PadWallProbeM;
@@ -194,7 +201,7 @@ namespace Stabby.World
                 if (kind[i] == 0) { i++; continue; }
                 int j = i + 1;
                 while (j < n && kind[j] == kind[i]) j++;
-                StairSpan(run, half, ox, oz, kind[i] == 1, i * g, j * g, wall, variant, work);
+                StairSpan(run, half, ox, oz, kind[i] == 1, i * g, j * g, wall, style, work);
                 i = j;
             }
         }
@@ -212,54 +219,34 @@ namespace Stabby.World
         float SpanFloor(in StairRun run, float half, float ox, float oz, bool cut, float t) =>
             cut ? StepAt(run, t, true) : Math.Min(Bank(run, ox, oz, half, t), Bank(run, ox, oz, half + PadWallProbeM, t));
 
-        void StairSpan(in StairRun run, float half, float ox, float oz, bool cut, float t0, float t1, int wall, int variant, Action<ObjectInstance> work)
+        void StairSpan(in StairRun run, float half, float ox, float oz, bool cut, float t0, float t1, int wall, int style, Action<ObjectInstance> work)
         {
-            float g = run.Going, len = t1 - t0, step = 0.25f * g, need = 0;
-            for (float t = t0; t <= t1 + 1e-4f; t += step)
-                need = Math.Max(need, SpanTop(run, half, ox, oz, cut, t) - SpanFloor(run, half, ox, oz, cut, t));
-            need += PadWallBuryM;
-            int count = Math.Max(1, (int)(len / (PadWallWide * need)));
+            float g = run.Going, len = t1 - t0, step = 0.25f * g, at = half + StairWallGapM;
+            int count = Math.Max(1, (int)(len / StairWallKnotM));
+            float piece = len / count, ax = run.Ax, az = run.Az, ux = run.Ux, uz = run.Uz;
             var knot = new float[count + 1];
-            var size = new float[count];
-            for (; ; count--)
-            {
-                float piece = len / count;
-                for (int j = 0; j <= count; j++) knot[j] = SpanTop(run, half, ox, oz, cut, t0 + j * piece);
-                for (int p = 0; p < count; p++)
-                {
-                    float ta = t0 + p * piece, worst = 0;
-                    if (cut)
-                        for (float t = ta + step; t < ta + piece; t += step)
-                            worst = Math.Max(worst, SpanTop(run, half, ox, oz, true, t) - Lerp(knot[p], knot[p + 1], (t - ta) / piece));
-                    else
-                        for (int i = (int)Math.Floor(ta / g) + 1; i * g < ta + piece; i++)
-                            worst = Math.Max(worst, Lerp(knot[p], knot[p + 1], (i * g - ta) / piece) - run.Tops[i - 1]);
-                    float shift = cut ? worst : -worst;
-                    knot[p] += shift;
-                    knot[p + 1] += shift;
-                }
-                bool fits = true;
-                for (int p = 0; p < count; p++)
-                {
-                    float ta = t0 + p * piece, deep = 0;
-                    for (float t = ta; t <= ta + piece + 1e-4f; t += step)
-                        deep = Math.Max(deep, Lerp(knot[p], knot[p + 1], (t - ta) / piece) - SpanFloor(run, half, ox, oz, cut, t));
-                    float rise = knot[p + 1] - knot[p], chord = (float)Math.Sqrt(piece * piece + rise * rise);
-                    size[p] = chord / PadWallWide;
-                    float want = (deep + PadWallBuryM) * chord / piece;
-                    if (size[p] < want) { if (count > 1) fits = false; else size[p] = want; }
-                }
-                if (fits) break;
-            }
-            float fx = cut ? -ox : ox, fz = cut ? -oz : oz, at = half + StairWallGapM, span = len / count;
-            float b = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + fz))), a = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - fz)));
-            if (fx < 0) a = -a;
-            float sigma = fz * run.Ux - fx * run.Uz >= 0 ? 1 : -1;
+            for (int j = 0; j <= count; j++) knot[j] = SpanTop(run, half, ox, oz, cut, t0 + j * piece);
             for (int p = 0; p < count; p++)
             {
-                float tm = t0 + (p + 0.5f) * span, roll = 0.5f * sigma * (float)Math.Atan2(knot[p + 1] - knot[p], span);
-                float c = (float)Math.Sin(roll), d = (float)Math.Cos(roll);
-                work(new ObjectInstance { Def = wall, Variant = variant, Size = size[p], X = run.Ax + run.Ux * tm + ox * at, Y = 0.5f * (knot[p] + knot[p + 1]), Z = run.Az + run.Uz * tm + oz * at, Qx = a * c, Qy = a * d, Qz = b * c, Qw = b * d });
+                float ta = t0 + p * piece, worst = 0;
+                if (cut)
+                    for (float t = ta + step; t < ta + piece; t += step)
+                        worst = Math.Max(worst, SpanTop(run, half, ox, oz, true, t) - Lerp(knot[p], knot[p + 1], (t - ta) / piece));
+                else
+                    for (int i = (int)Math.Floor(ta / g) + 1; i * g < ta + piece; i++)
+                        worst = Math.Max(worst, Lerp(knot[p], knot[p + 1], (i * g - ta) / piece) - run.Tops[i - 1]);
+                float shift = cut ? worst : -worst;
+                knot[p] += shift;
+                knot[p + 1] += shift;
+            }
+            var way = run;
+            float Foot(float x, float z) => SpanFloor(way, half, ox, oz, cut, (x - ax) * ux + (z - az) * uz);
+            for (int p = 0; p < count; p++)
+            {
+                int i = cut == (ux * oz - uz * ox > 0f) ? count - 1 - p : p;
+                float ta = t0 + i * piece, tb = ta + piece, ya = knot[i], yb = knot[i + 1];
+                if (cut == (ux * oz - uz * ox > 0f)) (ta, tb, ya, yb) = (tb, ta, yb, ya);
+                LayWall(ax + ux * ta + ox * at, ya, az + uz * ta + oz * at, ax + ux * tb + ox * at, yb, az + uz * tb + oz * at, wall, style, WallSeed(), Foot, work);
             }
         }
 

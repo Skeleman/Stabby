@@ -558,8 +558,8 @@
       "placement": { "perHectare": 0, "sizeMinM": 4, "sizeMaxM": 4 }
     },
     {
-      "id": "pad-work", "key": 82, "name": "Pad retaining wall", "kind": "structure", "material": "fieldstone-grey", "variants": 6,
-      "parts": [ { "id": "work", "shape": "pad-work" } ],
+      "id": "pad-work", "key": 82, "name": "Pad retaining wall", "kind": "structure", "material": "fieldstone-grey", "variants": 61,
+      "parts": [ { "id": "work", "shape": "pad-work", "joined": true } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 3 }
     },
     {

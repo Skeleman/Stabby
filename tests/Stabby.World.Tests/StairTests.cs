@@ -110,12 +110,12 @@ public class StairTests(ITestOutputHelper output)
             for (int k = 0; k < segs.Length; k++)
             {
                 if (!ObjectField.IsStepped(segs[k]) || field.StairOf(segs[k]).Tops == null) continue;
-                foreach (var o in field.StairWallsOf(k))
+                foreach (var o in field.StairWallsOf(k).GroupBy(o => (o.X, o.Z)).Select(g => g.MinBy(o => o.Y)))
                 {
                     pieces++;
                     for (int e = -1; e <= 1; e++)
                     {
-                        ObjectField.Rotate(o, e * 0.75f * o.Size, -o.Size, 0, out float bx, out float by, out float bz);
+                        ObjectField.Rotate(o, e * 0.5f * ObjectField.WallWidth(o), -o.Size, 0, out float bx, out float by, out float bz);
                         float x = o.X + bx, z = o.Z + bz, ground = ObjectField.GroundAt(detail, cm, x, z);
                         Assert.True(o.Y + by <= ground + tol, $"seed {seed} seg {k}: wall bottom {o.Y + by:F2} above ground {ground:F2} at {x:F1},{z:F1}");
                     }
@@ -129,7 +129,7 @@ public class StairTests(ITestOutputHelper output)
                 var spans = field.StairWallsOf(k).Where(o => (o.X - run.Ax) * ox + (o.Z - run.Az) * oz > 0).Select(o =>
                 {
                     ObjectField.Rotate(o, 1, 0, 0, out float ax, out _, out float az);
-                    float c = (o.X - run.Ax) * run.Ux + (o.Z - run.Az) * run.Uz, h = 0.75f * o.Size * MathF.Sqrt(ax * ax + az * az);
+                    float c = (o.X - run.Ax) * run.Ux + (o.Z - run.Az) * run.Uz, h = 0.5f * ObjectField.WallWidth(o) * MathF.Sqrt(ax * ax + az * az);
                     return (c - h, c + h);
                 }).ToArray();
                 foreach (float f in new[] { 0.1f, 0.5f, 0.9f })

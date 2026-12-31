@@ -864,7 +864,7 @@ namespace Stabby.World
             float cap = BenchCap(s), pad0 = plot.W + (cap + FeatureEdit.PadSlackM) / Math.Min(first, BenchBank);
             float minX = Math.Min(plot.Ax, plot.Bx) - pad0, maxX = Math.Max(plot.Ax, plot.Bx) + pad0, minZ = Math.Min(plot.Az, plot.Bz) - pad0, maxZ = Math.Max(plot.Az, plot.Bz) + pad0;
             near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
-            int sides = (int)plot.F, style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
+            int sides = (int)plot.F, style = Math.Max(0, Math.Min(Structures.Styles - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
             plot.F = 0;
             int work = PadWork(plot, GroundAt, sides);
             if ((sides & 3) != 0) foreach (int c in WetNear(minX, minZ, maxX, maxZ))

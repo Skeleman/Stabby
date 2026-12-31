@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float EdgeSlackM = 0.15f, EdgeSinkM = 0.05f, EdgeNearM = 0.45f, EdgeLineM = 0.05f;
+        public const float EdgeSlackM = ObjectField.WallBankM, EdgeSinkM = ObjectField.WallNearM, EdgeNearM = 0.45f, EdgeLineM = 0.05f, EdgeJoinM = 0.25f;
 
         public static string EdgeFault(EditGrid grid, ObjectField field)
         {
@@ -29,7 +29,7 @@ namespace Stabby.World
                 }
                 if (!byPad.TryGetValue(p.Pad, out var l)) byPad[p.Pad] = l = new List<ObjectInstance>();
                 l.Add(o);
-                int reach = (int)Math.Ceiling(0.5f * ObjectField.PadWallWide * o.Size + EdgeNearM), gx = (int)Math.Floor(o.X), gz = (int)Math.Floor(o.Z);
+                int reach = (int)Math.Ceiling(0.5f * ObjectField.WallWidth(o) + EdgeNearM), gx = (int)Math.Floor(o.X), gz = (int)Math.Floor(o.Z);
                 for (int z = gz - reach; z <= gz + reach; z++)
                     for (int x = gx - reach; x <= gx + reach; x++)
                     {
@@ -38,7 +38,7 @@ namespace Stabby.World
                     }
                 for (int k = -2; k <= 2; k++)
                 {
-                    ObjectField.Rotate(o, 0.25f * k * ObjectField.PadWallWide * o.Size, 0, 0.05f, out float dx, out _, out float dz);
+                    ObjectField.Rotate(o, 0.25f * k * ObjectField.WallWidth(o), 0, 0.05f, out float dx, out _, out float dz);
                     if (field.EdgeCrossed(pads[p.Pad], o.X + dx, o.Z + dz, 0f)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in a road";
                 }
                 if (Fronts(field, pads[p.Pad], p.Side, o)) { yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in front of a cut"; continue; }
@@ -47,6 +47,7 @@ namespace Stabby.World
                 if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
                 if (Banked(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands behind the bank of its bed";
             }
+            foreach (var fault in BrokenEnds(field, near)) yield return fault;
             var open = new Dictionary<int, List<ObjectField.EdgeFlight>>();
             foreach (var f in field.EdgeFlights)
             {
@@ -57,7 +58,7 @@ namespace Stabby.World
                 foreach (var o in walls)
                 {
                     float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, off = (o.X - s.Cx) * s.Ox + (o.Z - s.Cz) * s.Oz;
-                    if (Math.Abs(off - s.Reach - FeatureEdit.PadSteepM) < 0.3f && Math.Abs(t - f.T) < 0.5f * (ObjectField.DoorFlightM + ObjectField.PadWallWide * o.Size) - 0.25f) yield return $"retaining wall at {o.X:F0},{o.Z:F0} blocks a door flight";
+                    if (Math.Abs(off - s.Reach - FeatureEdit.PadSteepM) < 0.3f && Math.Abs(t - f.T) < 0.5f * (ObjectField.DoorFlightM + ObjectField.WallWidth(o)) - 0.25f) yield return $"retaining wall at {o.X:F0},{o.Z:F0} blocks a door flight";
                 }
             }
             var fronts = new HashSet<(int, int, float)>(field.PadDoors(false));
@@ -93,6 +94,41 @@ namespace Stabby.World
                 }
             }
             foreach (var fault in CutFaults(grid, field)) yield return fault;
+        }
+
+        static IEnumerable<string> BrokenEnds(ObjectField field, Dictionary<(int, int), List<ObjectInstance>> near)
+        {
+            foreach (var p in field.EdgeWalls)
+            {
+                var o = p.Piece;
+                if (!Structures.PadCoped(o.Variant)) continue;
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    ObjectField.Rotate(o, 0.5f * end * ObjectField.WallWidth(o), 0, 0, out float dx, out float dy, out float dz);
+                    float x = o.X + dx, z = o.Z + dz, flat = (float)Math.Sqrt(dx * dx + dz * dz);
+                    float inward = end * ObjectField.WallInM / flat;
+                    if (field.WallRests(x, z, dx / flat, dz / flat, o.Y + dy - EdgeRule.TinyM - EdgeSinkM) || Meets(x, z, b => Joins(b, x, o.Y + dy, z)) || field.WallBarred(p.Pad, x, z, dx / flat, dz / flat, -end * dz / flat, end * dx / flat, EdgeNearM) || Meets(o.X - dx, o.Z - dz, b => Turns(b, dx / flat, dz / flat) && Joins(b, o.X - dx, o.Y - dy, o.Z - dz)) && field.WallRests(x + inward * dz, z - inward * dx, dx / flat, dz / flat, o.Y + dy - EdgeRule.TinyM - EdgeSinkM)) continue;
+                    yield return $"retaining wall at {x:F1},{z:F1} breaks off without an end";
+                }
+
+                bool Meets(float x, float z, Predicate<ObjectInstance> joins) => near.TryGetValue(((int)Math.Floor(x), (int)Math.Floor(z)), out var held) && held.Exists(b => !b.Equals(o) && joins(b));
+            }
+        }
+
+        static bool Turns(in ObjectInstance o, float dx, float dz)
+        {
+            ObjectField.Rotate(o, 1, 0, 0, out float ux, out _, out float uz);
+            return Math.Abs(ux * dx + uz * dz) < 0.5f && Structures.PadCoped(o.Variant);
+        }
+
+        static bool Joins(in ObjectInstance o, float x, float y, float z)
+        {
+            if (!Structures.PadCoped(o.Variant)) return false;
+            ObjectField.Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
+            float dx = x - o.X, dz = z - o.Z, flat = ux * ux + uz * uz, half = 0.5f * ObjectField.WallWidth(o), t = Math.Max(-half, Math.Min(half, (dx * ux + dz * uz) / flat));
+            dx -= t * ux;
+            dz -= t * uz;
+            return dx * dx + dz * dz <= EdgeJoinM * EdgeJoinM && o.Y + t * uy >= y - EdgeRule.WorkM - EdgeSlackM;
         }
 
         static IEnumerable<string> CutFaults(EditGrid grid, ObjectField field)
@@ -149,7 +185,7 @@ namespace Stabby.World
         static bool OffLine(in FeatureEdit e, int side, in ObjectInstance o)
         {
             var s = PadSide.Of(e, side);
-            ObjectField.Rotate(o, 0.5f * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out float dy, out float dz);
+            ObjectField.Rotate(o, 0.5f * ObjectField.WallWidth(o), 0, 0, out float dx, out float dy, out float dz);
             float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, run = dx * s.Tx + dz * s.Tz;
             return Math.Abs(s.Line(e, t + run) - s.Line(e, t - run) - 2f * dy) > EdgeLineM;
         }
@@ -157,24 +193,14 @@ namespace Stabby.World
         static bool Clear(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
         {
             var s = PadSide.Of(e, side);
-            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, off = (o.X - s.Cx) * s.Ox + (o.Z - s.Cz) * s.Oz;
-            ObjectField.Rotate(o, 0.5f * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
-            float half = Math.Abs(dx * s.Tx + dz * s.Tz);
-            return o.Y > s.Line(e, t) - ObjectField.EdgeIdleM && field.BedGap(e, s, t - half, t + half, s.Reach + ObjectField.EdgeSetM - off) > EdgeRule.TinyM + EdgeSinkM;
+            ObjectField.Rotate(o, 0.5f * ObjectField.WallWidth(o), 0, 0, out float dx, out _, out float dz);
+            return o.Y > s.Line(e, (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz) - ObjectField.EdgeIdleM && field.WallClear(e, s, o.X - dx, o.Z - dz, o.X + dx, o.Z + dz);
         }
 
-        static bool Banked(ObjectField field, FeatureEdit e, int side, in ObjectInstance o)
+        static bool Banked(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
         {
-            var s = PadSide.Of(e, side);
-            if (!s.Fill) return false;
-            e.Kind = FeatureEdit.Add;
-            for (int k = -1; k <= 1; k++)
-            {
-                ObjectField.Rotate(o, 0.4f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
-                float x = o.X + dx + EdgeSinkM * s.Ox, z = o.Z + dz + EdgeSinkM * s.Oz, bank = e.Lay(x, z, float.MinValue);
-                if (bank > field.EdgeGround(x + FeatureEdit.PadSteepM * s.Ox, z + FeatureEdit.PadSteepM * s.Oz) + EdgeSlackM) return true;
-            }
-            return false;
+            ObjectField.Rotate(o, 0.5f * ObjectField.WallWidth(o), 0, 0, out float dx, out _, out float dz);
+            return field.WallBanked(e, PadSide.Of(e, side), o.X - dx, o.Z - dz, o.X + dx, o.Z + dz);
         }
 
         static bool Idle(ObjectField field, in FeatureEdit e, in ObjectInstance o)
@@ -183,7 +209,7 @@ namespace Stabby.World
             if (o.Y < top - ObjectField.EdgeIdleM) return false;
             for (int k = -1; k <= 1; k++)
             {
-                ObjectField.Rotate(o, 0.4f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
+                ObjectField.Rotate(o, 0.4f * k * ObjectField.WallWidth(o), 0, 0, out float dx, out _, out float dz);
                 for (int a = 0; a < 16; a++)
                 {
                     float r = ObjectField.EdgeSetM + (a < 8 ? ObjectField.EdgeStepM : ObjectField.PadWallProbeM + ObjectField.FootStepM);
@@ -208,7 +234,7 @@ namespace Stabby.World
             float hi = float.MinValue, lo = float.MaxValue;
             foreach (var o in walls)
             {
-                float dx = x - o.X, dz = z - o.Z, half = 0.5f * ObjectField.PadWallWide * o.Size + 0.1f;
+                float dx = x - o.X, dz = z - o.Z, half = 0.5f * ObjectField.WallWidth(o) + 0.1f;
                 if (dx * dx + dz * dz > half * half + EdgeNearM * EdgeNearM) continue;
                 ObjectField.Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
                 float across = -dx * uz + dz * ux, along = dx * ux + dz * uz, flat = (float)Math.Sqrt(Math.Max(1e-6f, ux * ux + uz * uz));

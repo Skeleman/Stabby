@@ -892,6 +892,7 @@ public static class ContentLoader
         public string? LeafMaterial { get; set; }
         public string Ends { get; set; } = "auto";
         public string Form { get; set; } = "auto";
+        public bool Joined { get; set; }
     }
 
     sealed class PlacementEntry
@@ -996,7 +997,7 @@ public static class ContentLoader
                 {
                     Id = p.Id, Shape = ObjectLibrary.ShapeOf(p.Shape),
                     Solid = ObjectLibrary.Tri(p.Solid), Shadows = ObjectLibrary.Tri(p.Shadows),
-                    HasColor = p.Material != null, Own = p.Material != null || def.Surface == ObjectDef.SurfaceOwn, Color = p.Material != null ? Mat(p.Material) : def.Color, Glow = p.Material != null ? Glow(p.Material) : def.Glow, Translucency = p.Material != null ? Translucency(p.Material) : def.Translucency, GlowPattern = p.Material != null ? Pattern(p.Material) : def.GlowPattern, KeepHue = p.Material != null ? KeepHue(p.Material) : def.KeepHue, Rust = p.Material != null ? Rust(p.Material) : def.Rust,
+                    HasColor = p.Material != null, Joined = p.Joined, Own = p.Material != null || def.Surface == ObjectDef.SurfaceOwn, Color = p.Material != null ? Mat(p.Material) : def.Color, Glow = p.Material != null ? Glow(p.Material) : def.Glow, Translucency = p.Material != null ? Translucency(p.Material) : def.Translucency, GlowPattern = p.Material != null ? Pattern(p.Material) : def.GlowPattern, KeepHue = p.Material != null ? KeepHue(p.Material) : def.KeepHue, Rust = p.Material != null ? Rust(p.Material) : def.Rust,
                     HasLeafColor = p.LeafMaterial != null, LeafColor = p.LeafMaterial != null ? Mat(p.LeafMaterial) : 0, Trim = trim,
                 };
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, p.Ends);

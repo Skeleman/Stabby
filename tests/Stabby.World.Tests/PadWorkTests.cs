@@ -79,6 +79,11 @@ public class PadWorkTests
         field.EdgeWalls[at] = askew;
         Assert.Contains("leaves the line of its bed", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls[at] = held;
+        int inner = field.EdgeWalls.FindIndex(w => Fill(w) && Structures.PadCoped(w.Piece.Variant) && Enumerable.Range(0, 2).All(end => field.EdgeWalls.Any(o => o.Pad == w.Pad && o.Side == w.Side && Structures.PadCoped(o.Piece.Variant) && EndGap(w.Piece, 2 * end - 1, o.Piece) < 0.05f)));
+        var piece = field.EdgeWalls[inner];
+        field.EdgeWalls.RemoveAt(inner);
+        Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("breaks off without an end"));
+        field.EdgeWalls.Insert(inner, piece);
         var set = field.EdgeWalls.ToArray();
         for (int i = 0; i < set.Length; i++)
         {
@@ -89,6 +94,13 @@ public class PadWorkTests
         Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("without a retaining wall"));
         field.EdgeWalls.Clear();
         Assert.Contains("without a retaining wall", WorldChecks.EdgeFault(grid, field));
+    }
+
+    static float EndGap(in ObjectInstance a, int end, in ObjectInstance b)
+    {
+        ObjectField.Rotate(a, 0.5f * end * ObjectField.WallWidth(a), 0, 0, out float ax, out _, out float az);
+        ObjectField.Rotate(b, -0.5f * end * ObjectField.WallWidth(b), 0, 0, out float bx, out _, out float bz);
+        return Math.Abs(a.X + ax - b.X - bx) + Math.Abs(a.Z + az - b.Z - bz);
     }
 
     [Fact]
@@ -136,7 +148,7 @@ public class PadWorkTests
     [Fact]
     public void EveryVariantBuilds()
     {
-        for (int v = 0; v < 6; v++)
+        for (int v = 0; v < Structures.PadWorkVariants; v++)
             Assert.NotEmpty(ObjectMeshes.Build(ObjectPart.PadWork, ObjectMeshes.Key("pad-work", 0, v), 0).Positions);
     }
 
