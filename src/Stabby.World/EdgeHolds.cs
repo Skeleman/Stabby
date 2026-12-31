@@ -13,7 +13,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         const int HoldGrow = 3;
-        const float HoldProbeM = 0.02f, HoldStepM = 0.125f, HoldLapM = 0.05f, HoldTakenM = 0.1f, HoldBulgeM = 0.12f, HoldRunOnM = 1f, HoldRoadM = 0.2f, HoldBinM = 4f;
+        const float HoldProbeM = 0.02f, HoldStepM = 0.125f, HoldLapM = 0.05f, HoldTakenM = 0.1f, HoldBulgeM = 0.12f, HoldRunOnM = 1f, HoldRoadM = 0.2f, HoldBinM = 4f, HoldSliverM = 0.04f;
 
         public bool HoldsCuts(in FeatureEdit e) => HoldsCuts(e, builder.Roads());
 
@@ -103,6 +103,8 @@ namespace Stabby.World
                 bed[i] = s.Top(e, x, z);
                 if (t < s.Lo || t > s.Hi) bed[i] = Math.Max(bed[i] - EdgeRule.WorkM, EdgeGround(s.X(line - EdgeSetM, t), s.Z(line - EdgeSetM, t)));
                 float rise = hill[i] - bed[i];
+                if (rise > least) hill[i] = Math.Min(hill[i], Math.Max(EdgeGround(s.X(back, t - HoldSliverM), s.Z(back, t - HoldSliverM)), EdgeGround(s.X(back, t + HoldSliverM), s.Z(back, t + HoldSliverM))));
+                rise = hill[i] - bed[i];
                 if ((t < s.Lo || t > s.Hi) && hill[i] <= s.Top(e, x, z) + EdgeRule.TinyM) rise = 0f;
                 free[i] = rise > least && !EdgeCrossed(e, fx, fz, HoldRoadM) && !HoldTaken(q, fx, fz, HoldTakenM) && !OnFlight(flights, fx, fz, HoldLapM) && !(rise <= EdgeRule.WorkM && AtDoor(e, s, t, doors));
                 stands[i] = free[i] && !held.Holds(fx, fz, hill[i] + HoldLapM, bed[i] - 2f * HoldLapM) && !held.Holds(x, z, hill[i] + HoldLapM, bed[i] - 2f * HoldLapM);
@@ -190,10 +192,9 @@ namespace Stabby.World
 
         static void StackWall(List<EdgeWall> walls, EdgeWall one, in PadSide s, float line, float mt, float y, float rise, float span, float size, float deep, int corner)
         {
-            float roll = rise == 0f ? 0f : 0.5f * (s.Oz * s.Tx - s.Ox * s.Tz >= 0 ? 1f : -1f) * (float)Math.Atan2(rise, span);
+            float chord = (float)Math.Sqrt(rise * rise + span * span), d = (float)Math.Sqrt(0.5f * (1f + span / chord)), c = (s.Oz * s.Tx - s.Ox * s.Tz >= 0 ? 0.5f : -0.5f) * rise / (chord * d);
             float qb = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + s.Oz))), qa = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - s.Oz)));
             if (s.Ox < 0) qa = -qa;
-            float c = (float)Math.Sin(roll), d = (float)Math.Cos(roll);
             for (int k = 0; k < EdgeTiers && (k == 0 || size * (1f + (k - 1) * EdgeTierLap) < deep); k++)
             {
                 float lean = EdgeLean(size, k), at = line + lean, wide = corner == 0 ? 0f : lean, mk = mt - 0.5f * corner * wide;

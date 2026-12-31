@@ -123,7 +123,7 @@ public class PadWorkTests
                 field.EdgeWalls[cut] = over;
                 Assert.Contains("leaves the line of its bank", WorldChecks.EdgeFault(grid, field));
                 field.EdgeWalls.RemoveAll(e => e.Pad == own && e.Cut);
-                Assert.Contains(WorldChecks.EdgeFaults(grid, field), e => e.StartsWith("cut edge") && e.EndsWith("without a retaining wall"));
+                Assert.Contains(WorldChecks.EdgeFaults(grid, field), e => e.StartsWith("cut edge", StringComparison.Ordinal) && e.EndsWith("without a retaining wall", StringComparison.Ordinal));
                 return;
             }
         Assert.Fail("no open slope takes a plot");
