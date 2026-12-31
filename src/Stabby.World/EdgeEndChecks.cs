@@ -40,7 +40,7 @@ namespace Stabby.World
                         if (s.Ox * ox + s.Oz * oz < WallAlongside || t < s.Lo || t > s.Hi || Math.Abs(off) > EdgeNearM || Math.Abs(top - y) > EdgeRule.WorkM) continue;
                         float px = s.X(foot + ObjectField.PadWallProbeM, t), pz = s.Z(foot + ObjectField.PadWallProbeM, t), low = field.EdgeGround(px, pz), drop = top - low, fx = s.X(foot, t), fz = s.Z(foot, t);
                         if (drop <= Math.Max(most, EdgeRule.WorkM)) continue;
-                        if (near.TryGetValue(((int)Math.Floor(fx), (int)Math.Floor(fz)), out var held) && Held(held, fx, fz, top - field.RunOutFall(e, s, t), low)) continue;
+                        if (near.TryGetValue(((int)Math.Floor(fx), (int)Math.Floor(fz)), out var held) && Held(held, fx, fz, top - Math.Max(EdgeRule.RockShowM, field.RunOutFall(e, s, t)), low)) continue;
                         if (open.TryGetValue(q, out var flights) && flights.Exists(f => f.Side == s.Side && Math.Abs(f.T - t) <= 0.5f * ObjectField.DoorFlightM + 0.25f)) continue;
                         if (!field.EdgeOpen(e, q, s, foot, t, top) && !field.OnWalkway(fx, fz, 0f)) most = drop;
                     }

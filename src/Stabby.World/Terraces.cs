@@ -300,13 +300,11 @@ namespace Stabby.World
                 for (int i = 0; i < held.Length; i++)
                     if (held[i].Grown) GrowPlot(plan, held, i);
                 for (int i = 0; i < held.Length; i++)
-                    if (held[i].Grown) CloseSeams(plan, held, i);
-                for (int i = 0; i < held.Length; i++)
                 {
                     if (!held[i].Seated) continue;
                     var plot = held[i].Plot;
                     FitEdge(plan, held, i, ref plot);
-                    if (level[i].Alone ? level[i].Terraced && plot.T >= PadWallM : plot.Ay >= held[i].Least && plot.Ay <= held[i].Most && PlotStands(plot) && DoorsReach(plan, plot, plan.Members[i])) plots.Add(MeetLane(plan, plot, plan.Members[i]));
+                    if (level[i].Alone ? level[i].Terraced && plot.T >= PadWallM : plot.Ay >= held[i].Least && plot.Ay <= held[i].Most && PlotStands(plot) && DoorsReach(plan, plot, plan.Members[i])) plots.Add(plot);
                     else if (!level[i].Alone)
                     {
                         level[i].Plot = level[i].Sited;
@@ -410,52 +408,6 @@ namespace Stabby.World
                 }
         }
 
-        void CloseSeams(PlotHost plan, PlotSeat[] held, int i)
-        {
-            for (int side = 0; side < 4; side++)
-            {
-                float by = 0f;
-                var s = PadSide.Of(held[i].Plot, side);
-                for (int q = 0; q < held.Length; q++)
-                {
-                    if (q == i || held[q].Group != held[i].Group && !Seamed(held[i], held[q]) || !Facing(s, held[i].Plot, held[q].Plot)) continue;
-                    int n = Math.Max(1, (int)Math.Ceiling((s.Hi - s.Lo) / EdgeStepM));
-                    for (int k = 0; k <= n; k++)
-                    {
-                        float t = s.Lo + (s.Hi - s.Lo) * k / n, gap = held[q].Plot.PadGap(s.X(s.Reach, t), s.Z(s.Reach, t), out _);
-                        if (gap <= 2f * FeatureEdit.PadSteepM) by = Math.Max(by, gap);
-                    }
-                }
-                if (by <= 0f) continue;
-                var wider = Widened(held[i].Plot, side, by + PadRoundM);
-                FitEdge(plan, held, i, ref wider);
-                if (LaneRoom(plan, wider) >= PadWallM && DoorsReach(plan, wider, plan.Members[i]) && PlotStands(wider)) held[i].Plot = Widened(held[i].Plot, side, by + PadRoundM);
-            }
-        }
-
-        FeatureEdit MeetLane(PlotHost plan, FeatureEdit plot, in ObjectInstance o)
-        {
-            float clear = Math.Max(RoadHalfM, 0.5f * plan.LaneWidthM) + PadRoadM;
-            for (int side = 0; side < 4; side++)
-            {
-                float by = 0f;
-                var s = PadSide.Of(plot, side);
-                int n = Math.Max(1, (int)Math.Ceiling((s.Hi - s.Lo) / EdgeStepM));
-                for (int k = 0; k <= n; k++)
-                {
-                    float t = s.Lo + (s.Hi - s.Lo) * k / n, x = s.X(s.Reach, t), z = s.Z(s.Reach, t), gap = plan.LaneGap(x, z, out float qx, out float qz) - clear;
-                    if (gap <= by || gap > 2f * FeatureEdit.PadSteepM || (qx - x) * s.Ox + (qz - z) * s.Oz <= Math.Abs((qx - x) * s.Tx + (qz - z) * s.Tz)) continue;
-                    if (Math.Abs(GroundAt(detail, cm, qx, qz) - plot.Ay) <= PlotShareM) by = gap;
-                }
-                if (by <= 0f) continue;
-                var wider = Widened(plot, side, by);
-                if (DoorsReach(plan, wider, o) && PlotStands(wider)) plot = wider;
-            }
-            return plot;
-        }
-
-        static bool Seamed(in PlotSeat a, in PlotSeat b) => a.Grown && b.Grown && Math.Abs(a.Plot.Ay - b.Plot.Ay) <= EdgeRule.TinyM && RectGap(a.Plot, b.Plot, 1f) <= 2f * FeatureEdit.PadSteepM;
-
         static bool Joins(PlotSeat[] held, int i, int side)
         {
             var s = PadSide.Of(held[i].Plot, side);
@@ -523,7 +475,7 @@ namespace Stabby.World
             {
                 if (held[k].Group == held[i].Group) continue;
                 plot.T = Math.Min(plot.T, MemberGap(plan, plot, plan.Members[k]));
-                if (held[k].Seated && !Seamed(held[i], held[k])) plot.T = Math.Min(plot.T, RectGap(plot, held[k].Plot, plot.T));
+                if (held[k].Seated) plot.T = Math.Min(plot.T, RectGap(plot, held[k].Plot, plot.T));
             }
         }
 
