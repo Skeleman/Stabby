@@ -743,6 +743,17 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     return lerp(a, a * JointTint(aired), occ);
 }
 
+float SoilEdge(float3 wp, float fp, float rim)
+{
+    float above = wp.y - ContactBed(wp.xz);
+    [branch] if (above > 0.6 || above < -0.2) return 0;
+    float crumb = OrgHash(int2(floor(wp.xz * 40))) - 0.5;
+    float v = 0.6 * OrgNoise2(wp.xz * 1.9 + 3.7).x + 0.5 * OrgNoise2(wp.xz * 6.3 - 11.2).x + 0.5 * crumb * OrgFade(40, fp);
+    float low = above - 0.05 - 0.07 * v, inner = lerp(1, 0.82 - rim - 0.22 * v, smoothstep(0.55, 0.3, above));
+    clip(min(low, inner));
+    return 0.65 * (1 - smoothstep(0, 0.12, min(low, inner)));
+}
+
 half4 frag(Varyings i) : SV_Target
 {
     UNITY_SETUP_INSTANCE_ID(i);
@@ -795,6 +806,9 @@ half4 frag(Varyings i) : SV_Target
     float g11 = dot(qa, qa), g12 = dot(qa, qb), g22 = dot(qb, qb);
     float gy = (dyf.x * dyf.x * g22 - 2 * dyf.x * dyf.y * g12 + dyf.y * dyf.y * g11) / max(g11 * g22 - g12 * g12, 1e-20);
     float4 th = float4(yf, gy < 1e-6 ? 0.05 : clamp(rsqrt(gy), 0.01, 3), max(length(float2(ddx(suq), ddy(suq))), 1e-5), i.seed.x);
+    float soil = 0;
+    bool built = base.a < 0.5 && floor(i.tone.x * 0.5) == 11;
+    [branch] if (_StabbyFieldUV.x > 0 && !indoors && (built || (base.a > 0.5 && round(i.tone.x) == 3))) soil = SoilEdge(wp, fp, built ? 0 : i.tone.y);
 #ifdef STABBY_DEPTH_CLIPS
     int cutter = (int)floor(i.tone.x * 0.5);
     bool cuts = base.a < 0.5 && (cutter == 4 || cutter == 7 || cutter == 9 || cutter == 10 || cutter == 13);
@@ -992,10 +1006,16 @@ half4 frag(Varyings i) : SV_Target
         bedHere = ContactBed(wp.xz);
         ground += level ? 0 : (bedHere - bed) * smoothstep(6, 2, bed - fade.z);
         surface = smoothstep(2, 6, bed - fade.z) * smoothstep(bedHere - 0.6, bedHere - 0.2, wp.y);
+        float3 laid = albedo;
         float3 deep = ContactObject(albedo, wp, ground, size, thick, hang, iceWrap > 0 ? 1 : 0);
         [branch] if (surface > 0) deep = lerp(deep, ContactObject(albedo, wp, bedHere, size, thick, 1, iceWrap > 0 ? 1 : 0), surface);
         albedo = deep;
         [branch] if (fade.w < 0) albedo = ContactObject(albedo, wp, ground - fade.w, size, thick, -1, iceWrap > 0 ? 1 : 0);
+        [branch] if (soil > 0)
+        {
+            float3 bare = GroundTone(wp.xz, wp.y);
+            albedo = lerp(albedo, bare * min(1, dot(laid, Luma) / max(dot(bare, Luma), 1e-4)), soil);
+        }
     }
     float above = lerp(max(hang * (wp.y - ground), 0), max(wp.y - bedHere, 0), surface);
     [branch] if (fade.w < 0) above = min(above, max(ground - fade.w - wp.y, 0));
