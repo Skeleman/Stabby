@@ -76,6 +76,10 @@ public class PadWorkTests
         field.EdgeWalls[tall] = clear;
         Assert.Contains("stands behind the bank", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls[tall] = kept;
+        Assert.True(field.EdgePads[kept.Pad].Fine);
+        field.EdgePads[kept.Pad].Fine = false;
+        Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("meshed too coarsely"));
+        field.EdgePads[kept.Pad].Fine = true;
         field.EdgeWalls[at] = askew;
         Assert.Contains("leaves the line of its bed", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls[at] = held;
@@ -138,6 +142,14 @@ public class PadWorkTests
                 field.EdgeWalls.Add(front);
                 Assert.Contains("stands in front of a cut", WorldChecks.EdgeFault(grid, field));
                 field.EdgeWalls.Remove(front);
+                var town = field.TownPlans()[0];
+                var grounds = town.Grounds;
+                town.Grounds = [new RoadSegment { X0 = hill.X(hill.Reach - 4f, 0f), Z0 = hill.Z(hill.Reach - 4f, 0f), X1 = hill.X(hill.Reach + 6f, 0f), Z1 = hill.Z(hill.Reach + 6f, 0f), HalfWidth = 2.5f + RoadSegment.GroundLapM, Kind = RoadSegment.Yard }];
+                Assert.Contains("climbs a cut face", WorldChecks.EdgeFault(grid, field));
+                Assert.True(field.GroundsOffCuts(edits));
+                Assert.Null(WorldChecks.EdgeFault(grid, field));
+                Assert.Contains(town.Grounds, g => g.Distance(x, z) < 5f);
+                town.Grounds = grounds;
                 var plain = Array.ConvertAll(edits, e => { if (e.Ax == plot.Ax && e.Az == plot.Az) e.F = (int)e.F | FeatureEdit.PadTread << 8; return e; });
                 Assert.Contains(WorldChecks.EdgeFaults(new EditGrid(plain, span), field), e => e.StartsWith("cut edge", StringComparison.Ordinal) && e.EndsWith("with an untreated face", StringComparison.Ordinal));
                 return;

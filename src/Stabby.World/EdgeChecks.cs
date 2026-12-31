@@ -46,6 +46,7 @@ namespace Stabby.World
                 if (Clear(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands clear of its bed";
                 if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
                 if (Banked(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands behind the bank of its bed";
+                if (Coarse(field, pads[p.Pad], o)) yield return $"ground at {o.X:F0},{o.Z:F0} is meshed too coarsely to end behind its retaining wall";
             }
             foreach (var fault in BrokenEnds(field, near)) yield return fault;
             var open = new Dictionary<int, List<ObjectField.EdgeFlight>>();
@@ -94,6 +95,50 @@ namespace Stabby.World
                 }
             }
             foreach (var fault in CutFaults(grid, field)) yield return fault;
+            foreach (var fault in PavedCuts(grid, field)) yield return fault;
+        }
+
+        static bool Coarse(ObjectField field, in FeatureEdit e, in ObjectInstance o)
+        {
+            if (e.Fine || !Structures.PadCoped(o.Variant)) return false;
+            e.PadGap(o.X, o.Z, out float top);
+            return top - field.GroundAt(o.X, o.Z) > EdgeRule.WorkM + EdgeSlackM;
+        }
+
+        static IEnumerable<string> PavedCuts(EditGrid grid, ObjectField field)
+        {
+            var pads = field.EdgePads;
+            var ground = new DetailGround { Detail = field.GroundDetail };
+            foreach (var plan in field.TownPlans())
+                for (int q = 0; q < pads.Length && plan.Grounds != null; q++)
+                {
+                    var e = pads[q];
+                    if (e.Tread || e.PadCuts == 0) continue;
+                    var over = Array.FindAll(plan.Grounds, g => g.HalfWidth != ObjectField.LinkHalfM && Math.Max(g.X0, g.X1) + g.HalfWidth > e.MinX && Math.Min(g.X0, g.X1) - g.HalfWidth < e.MaxX && Math.Max(g.Z0, g.Z1) + g.HalfWidth > e.MinZ && Math.Min(g.Z0, g.Z1) - g.HalfWidth < e.MaxZ);
+                    if (over.Length == 0) continue;
+                    for (int side = 0; side < 4; side++)
+                    {
+                        var s = PadSide.Of(e, side);
+                        if (!s.Cut) continue;
+                        for (float t = s.Lo + 0.5f * ObjectField.EdgeStepM; t < s.Hi; t += ObjectField.EdgeStepM)
+                            for (float off = s.Reach; off < s.Reach + e.PadFaceRun; off += 0.5f * ObjectField.PaveProbeM)
+                            {
+                                float mid = off + 0.5f * ObjectField.PaveProbeM, x = s.X(mid, t), z = s.Z(mid, t);
+                                if (!Array.Exists(over, g => g.Distance(x, z) < g.HalfWidth - 0.5f * RoadSegment.GroundLapM)) continue;
+                                float low = Drawn(off, out float lowWas), high = Drawn(off + ObjectField.PaveProbeM, out float highWas);
+                                if (!ObjectField.OnCut(high, highWas, low, lowWas, EdgeRule.WorkM)) continue;
+                                yield return $"paving at {x:F1},{z:F1} climbs a cut face of {high - low:F2} m";
+                                break;
+
+                                float Drawn(float o, out float was)
+                                {
+                                    float px = s.X(o, t), pz = s.Z(o, t);
+                                    was = ground.HeightAt(px, pz);
+                                    return Walk.Surface(ground, grid.Cell(px, pz), Features.LatticeStepM, px, pz, was + 1f, was - e.H - 1f);
+                                }
+                            }
+                    }
+                }
         }
 
         static IEnumerable<string> BrokenEnds(ObjectField field, Dictionary<(int, int), List<ObjectInstance>> near)
