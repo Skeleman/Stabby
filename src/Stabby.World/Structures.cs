@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct StructurePiece
     {
         public ulong Key;
-        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, A, Calm, Base, Unit, Arris;
+        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, F, A, Calm, Base, Unit, Arris;
         public int Lo, Hi, M, G, R;
         public bool Coursed, Flat, Mossy, Drape, Infill;
     }
@@ -249,6 +249,7 @@ namespace Stabby.World
             else if (shape == ObjectPart.PadWork) PadWork(key, l);
             else if (shape == ObjectPart.RoadStair) RoadStair(key, l);
             else if (shape == ObjectPart.GradeStep) GradeStep(key, l);
+            else if (shape == ObjectPart.Walkway) Walkway(key, l);
             else if (ObjectPart.IsDungeon(shape)) Dungeon(shape, key, l, trim > 0 ? trim : Iron);
             else if (ObjectPart.IsMine(shape)) Mine(shape, key, l);
             else Built(shape, key, l);
@@ -389,7 +390,7 @@ namespace Stabby.World
                 for (int v = 1; v < u.Length; v += 3) y0 = Math.Min(y0, 0.5f * (u[v] + 1) * p.Sy);
                 for (int v = 0; v < u.Length; v += 3)
                 {
-                    float y = 0.5f * (u[v + 1] + 1) * p.Sy, dy = y - 0.5f * p.Sy, x = 0.5f * u[v] * p.Sx + p.L * dy, z = 0.5f * u[v + 2] * (p.Sz - 2 * p.T * dy) + p.B * dy;
+                    float y = 0.5f * (u[v + 1] + 1) * p.Sy, dy = y - 0.5f * p.Sy, x = 0.5f * u[v] * p.Sx + p.L * dy, z = 0.5f * u[v + 2] * (p.Sz - 2 * p.T * dy + 0.5f * p.F * u[v] * p.Sx) + p.B * dy;
                     w[v] = p.X + p.C * x - p.S * z; w[v + 1] = p.Y + y - (y - y0 < band ? skirt * (1 - (y - y0) / band) : 0); w[v + 2] = p.Z + p.S * x + p.C * z;
                 }
                 if (cut)
@@ -426,7 +427,7 @@ namespace Stabby.World
             if (y <= 0 || y >= p.Sy) return false;
             float dx = px - p.X, dz = pz - p.Z, dy = y - 0.5f * p.Sy;
             float x = p.C * dx + p.S * dz - p.L * dy, z = p.C * dz - p.S * dx - p.B * dy;
-            return Math.Abs(x) < 0.5f * p.Sx && Math.Abs(z) < 0.5f * (p.Sz - 2 * p.T * dy);
+            return Math.Abs(x) < 0.5f * p.Sx && Math.Abs(z) < 0.5f * (p.Sz - 2 * p.T * dy + p.F * x);
         }
 
         static void Occlude(ObjectMesh mesh, List<StructurePiece> pieces, List<int> starts)
@@ -509,7 +510,7 @@ namespace Stabby.World
         {
             float y = py - p.Y - 0.5f * p.Sy, dx = px - p.X, dz = pz - p.Z;
             float lx = p.C * dx + p.S * dz - p.L * y, lz = p.C * dz - p.S * dx - p.B * y;
-            float hx = 0.5f * p.Sx, hy = 0.5f * p.Sy, hz = Math.Max(0, 0.5f * (p.Sz - 2 * p.T * y));
+            float hx = 0.5f * p.Sx, hy = 0.5f * p.Sy, hz = Math.Max(0, 0.5f * (p.Sz - 2 * p.T * y + p.F * lx));
             float ex = Math.Abs(lx) - hx, ey = Math.Abs(y) - hy, ez = Math.Abs(lz) - hz;
             float ox = Math.Max(ex, 0), oy = Math.Max(ey, 0), oz = Math.Max(ez, 0);
             float d = ox + oy + oz > 0 ? (float)Math.Sqrt(ox * ox + oy * oy + oz * oz) : Math.Max(ex, Math.Max(ey, ez));

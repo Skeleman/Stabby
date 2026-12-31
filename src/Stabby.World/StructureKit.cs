@@ -403,7 +403,7 @@ namespace Stabby.World
                 else continue;
                 foreach (int i in idx)
                 {
-                    float y = 0.5f * (u[3 * i + 1] + 1) * p.Sy, dy = y - 0.5f * p.Sy, x = 0.5f * u[3 * i] * p.Sx + p.L * dy, z = 0.5f * u[3 * i + 2] * (p.Sz - 2 * p.T * dy) + p.B * dy;
+                    float y = 0.5f * (u[3 * i + 1] + 1) * p.Sy, dy = y - 0.5f * p.Sy, x = 0.5f * u[3 * i] * p.Sx + p.L * dy, z = 0.5f * u[3 * i + 2] * (p.Sz - 2 * p.T * dy + 0.5f * p.F * u[3 * i] * p.Sx) + p.B * dy;
                     t.Add(p.X + p.C * x - p.S * z); t.Add(p.Y + y); t.Add(p.Z + p.S * x + p.C * z);
                 }
             }

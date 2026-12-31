@@ -29,6 +29,7 @@ namespace Stabby.World
             "ViewBake.Rebuilt",
             "TerrainDetail.new/1",
             "ObjectField.BuildGradeSteps",
+            "ObjectField.BuildWalkways",
             "ObjectField.LiquidPools",
         };
 

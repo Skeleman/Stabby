@@ -51,6 +51,7 @@ namespace Stabby.World
                 else if (d == f.TollDef() || d == f.BarrierDef()) f.EmitTolls(d, chunk, list, ref ordinal);
                 else if (d == f.PadWorkDef()) f.EmitPadWorks(d, chunk, list, ref ordinal);
                 else if (d == f.StairDef()) f.EmitStairs(d, chunk, list, ref ordinal);
+                else if (d == f.WalkwayDef()) f.EmitWalkways(d, chunk, list, ref ordinal);
                 else f.EmitGradeSteps(d, chunk, list, ref ordinal);
             }
 
