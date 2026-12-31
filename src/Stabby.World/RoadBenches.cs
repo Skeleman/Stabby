@@ -866,7 +866,7 @@ namespace Stabby.World
             near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
             int sides = (int)plot.F, style = Math.Max(0, Math.Min(PadSpoilVariant - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
             plot.F = 0;
-            int work = PadWork(plot, GroundAt, sides);
+            int work = PadWork(plot, GroundAt, sides, HoldsCuts(s));
             if ((sides & 3) != 0) foreach (int c in WetNear(minX, minZ, maxX, maxZ))
             {
                 float x = (c % w.Config.Size + 0.5f) * cm, z = (c / w.Config.Size + 0.5f) * cm;
