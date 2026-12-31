@@ -327,6 +327,7 @@ public class RoadTests
 
     static void WalkwaysCarryTheTrailWhereNoBedCouldBeCut(ObjectField field)
     {
+        var rails = new HashSet<string>();
         int laid = 0, crooked = 0, ledges = 0, proud = 0, lapped = 0, def = field.WalkwayDef();
         for (int i = 0; i < field.WalkRunsLaid.Count; i++)
         {
@@ -338,15 +339,30 @@ public class RoadTests
             Assert.NotNull(WorldChecks.WalkwayFault(field, run, pieces[1..]));
             Assert.NotNull(WorldChecks.WalkwayFault(field, run, pieces.Select(o => o with { Y = o.Y + 1f }).ToArray()));
             Assert.All(run.Path, p => Assert.True(field.OnWalkway(p.X, p.Z, 0f)));
-            int bent = Array.FindIndex(pieces, o => o.Variant >= Structures.WalkShortAt && Structures.WalkLadderRise(o.Variant) == 0);
+            int bent = Array.FindIndex(pieces, o => o.Variant >= Structures.WalkShortAt && Structures.WalkHoldOf(o.Variant) >= 0);
             if (bent >= 0 && WorldChecks.WalkwayFault(field, run, pieces.Select((o, k) => k == bent ? o with { Variant = Structures.WalkVariant(false, 0, Structures.WalkBendOf(o.Variant) > 0 ? -Structures.WalkBendMost : Structures.WalkBendMost, 0f, Structures.WalkHoldOf(o.Variant)) } : o).ToArray())?.Contains("turns") == true) crooked++;
-            int toe = Enumerable.Range(0, pieces.Length).Where(k => Structures.WalkLadderRise(pieces[k].Variant) == 0).MinBy(k => (pieces[k].X - run.Path[0].X) * (pieces[k].X - run.Path[0].X) + (pieces[k].Z - run.Path[0].Z) * (pieces[k].Z - run.Path[0].Z));
+            int toe = Enumerable.Range(0, pieces.Length).Where(k => Structures.WalkHoldOf(pieces[k].Variant) >= 0).MinBy(k => (pieces[k].X - run.Path[0].X) * (pieces[k].X - run.Path[0].X) + (pieces[k].Z - run.Path[0].Z) * (pieces[k].Z - run.Path[0].Z));
             ObjectInstance[] Moved(Func<ObjectInstance, ObjectInstance> to) => pieces.Select((o, k) => k == toe ? to(o) : o).ToArray();
             if (WorldChecks.WalkwayFault(field, run, Moved(o => o with { Y = o.Y + 0.3f }))?.Contains("ledge") == true) ledges++;
             WorldChecks.WalkPlanks(Moved(o => o with { Y = o.Y + 0.1f }), out _, out float rise, out _, out _, out _, out _);
             if (rise > WorldChecks.WalkPlankRiseM) proud++;
             WorldChecks.WalkPlanks(Moved(o => o with { Size = 1.1f * o.Size }), out float lap, out _, out _, out _, out _, out _);
             if (lap > WorldChecks.WalkPlankLapM) lapped++;
+            int rail = Array.FindIndex(pieces, o => o.Variant >= Structures.WalkRailAt && o.Variant < Structures.WalkPostAt);
+            if (rail >= 0)
+            {
+                var (o, h) = (pieces[rail], MathF.Sqrt(0.5f));
+                void Seen(string word, IEnumerable<ObjectInstance> with) { if (WorldChecks.WalkwayFault(field, run, with.ToArray())?.Contains(word) == true) rails.Add(word); }
+                Seen("cross", pieces.Append(o with { Qx = h * (o.Qx - o.Qz), Qy = h * (o.Qy + o.Qw), Qz = h * (o.Qz + o.Qx), Qw = h * (o.Qw - o.Qy) }));
+                Seen("past its deck", pieces.Select((q, k) => k == rail ? q with { X = q.X + 2f } : q));
+                Seen("m high", pieces.Select(q => q.Variant >= Structures.WalkRailAt ? q with { Y = q.Y - 0.2f } : q));
+                foreach (var end in new[] { run.Path[0], run.Path[^1] })
+                {
+                    var near = pieces.Where(q => Structures.WalkHoldOf(q.Variant) >= 0).MinBy(q => (q.X - end.X) * (q.X - end.X) + (q.Z - end.Z) * (q.Z - end.Z));
+                    Seen("in the way", pieces.Append(near with { X = 0.6f * end.X + 0.4f * near.X, Y = end.Y + Structures.WalkRailTopM, Z = 0.6f * end.Z + 0.4f * near.Z, Size = Structures.WalkKitM, Variant = Structures.WalkRailAt }));
+                }
+                foreach (var cut in pieces.Where(q => q.Variant >= Structures.WalkRailAt && q.Variant < Structures.WalkPostAt)) Seen("loose railing", pieces.Where(q => q.Variant < Structures.WalkRailAt || q.Variant >= Structures.WalkPostAt || (q.X - cut.X) * (q.X - cut.X) + (q.Z - cut.Z) * (q.Z - cut.Z) > 0.04f));
+            }
             foreach (var (cx, cz) in run.Path.Select(p => ((int)(p.X / field.ChunkMeters), (int)(p.Z / field.ChunkMeters))).Distinct())
                 foreach (var o in field.Chunk(cx, cz))
                     if (o.Def != def && field.Footprint(o.Def) > 0f) Assert.False(run.Path.Any(p => MathF.Abs(p.Y - o.Y) < Walk.Height && MathF.Sqrt((p.X - o.X) * (p.X - o.X) + (p.Z - o.Z) * (p.Z - o.Z)) < 0.5f * ObjectField.WalkHalfM), $"object {o.Def} stands in the walkway at {o.X:F0},{o.Z:F0}");
@@ -354,6 +370,7 @@ public class RoadTests
         Assert.True(laid > 0, "no trail walkway on this world");
         Assert.True(crooked > 0, "a piece turned out of line went unseen");
         Assert.True(ledges > 0 && proud > 0 && lapped > 0, $"raised ends seen {ledges}, proud planks {proud}, lapped planks {lapped}");
+        Assert.True(rails.Count == 5, $"railing faults seen: {string.Join(", ", rails)}");
     }
 
     static void StairsStartLowEnoughToStepOnto(ObjectField field, FeatureEdit[] edits)
