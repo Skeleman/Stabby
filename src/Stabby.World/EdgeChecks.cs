@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float EdgeSlackM = 0.15f, EdgeSinkM = 0.05f, EdgeNearM = 0.45f, EdgeLineM = 0.05f, EdgeJoinM = 0.25f;
+        public const float EdgeSlackM = ObjectField.WallBankM, EdgeSinkM = ObjectField.WallNearM, EdgeNearM = 0.45f, EdgeLineM = 0.05f, EdgeJoinM = 0.25f;
 
         public static string EdgeFault(EditGrid grid, ObjectField field)
         {
@@ -106,10 +106,19 @@ namespace Stabby.World
                 {
                     ObjectField.Rotate(o, 0.5f * end * ObjectField.WallWidth(o), 0, 0, out float dx, out float dy, out float dz);
                     float x = o.X + dx, z = o.Z + dz, flat = (float)Math.Sqrt(dx * dx + dz * dz);
-                    if (field.WallRests(x, z, dx / flat, dz / flat, o.Y + dy - EdgeRule.TinyM - EdgeSinkM) || near.TryGetValue(((int)Math.Floor(x), (int)Math.Floor(z)), out var held) && held.Exists(b => !b.Equals(o) && Joins(b, x, o.Y + dy, z)) || field.WallBarred(p.Pad, x, z, dx / flat, dz / flat, -end * dz / flat, end * dx / flat, EdgeNearM)) continue;
+                    float inward = end * ObjectField.WallInM / flat;
+                    if (field.WallRests(x, z, dx / flat, dz / flat, o.Y + dy - EdgeRule.TinyM - EdgeSinkM) || Meets(x, z, b => Joins(b, x, o.Y + dy, z)) || field.WallBarred(p.Pad, x, z, dx / flat, dz / flat, -end * dz / flat, end * dx / flat, EdgeNearM) || Meets(o.X - dx, o.Z - dz, b => Turns(b, dx / flat, dz / flat) && Joins(b, o.X - dx, o.Y - dy, o.Z - dz)) && field.WallRests(x + inward * dz, z - inward * dx, dx / flat, dz / flat, o.Y + dy - EdgeRule.TinyM - EdgeSinkM)) continue;
                     yield return $"retaining wall at {x:F1},{z:F1} breaks off without an end";
                 }
+
+                bool Meets(float x, float z, Predicate<ObjectInstance> joins) => near.TryGetValue(((int)Math.Floor(x), (int)Math.Floor(z)), out var held) && held.Exists(b => !b.Equals(o) && joins(b));
             }
+        }
+
+        static bool Turns(in ObjectInstance o, float dx, float dz)
+        {
+            ObjectField.Rotate(o, 1, 0, 0, out float ux, out _, out float uz);
+            return Math.Abs(ux * dx + uz * dz) < 0.5f && Structures.PadCoped(o.Variant);
         }
 
         static bool Joins(in ObjectInstance o, float x, float y, float z)
@@ -184,24 +193,14 @@ namespace Stabby.World
         static bool Clear(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
         {
             var s = PadSide.Of(e, side);
-            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, off = (o.X - s.Cx) * s.Ox + (o.Z - s.Cz) * s.Oz;
             ObjectField.Rotate(o, 0.5f * ObjectField.WallWidth(o), 0, 0, out float dx, out _, out float dz);
-            float half = Math.Abs(dx * s.Tx + dz * s.Tz);
-            return o.Y > s.Line(e, t) - ObjectField.EdgeIdleM && field.BedGap(e, s, t - half, t + half, s.Reach + ObjectField.EdgeSetM - off) > EdgeRule.TinyM + EdgeSinkM;
+            return o.Y > s.Line(e, (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz) - ObjectField.EdgeIdleM && field.WallClear(e, s, o.X - dx, o.Z - dz, o.X + dx, o.Z + dz);
         }
 
-        static bool Banked(ObjectField field, FeatureEdit e, int side, in ObjectInstance o)
+        static bool Banked(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
         {
-            var s = PadSide.Of(e, side);
-            if (!s.Fill) return false;
-            e.Kind = FeatureEdit.Add;
-            for (int k = -1; k <= 1; k++)
-            {
-                ObjectField.Rotate(o, 0.4f * k * ObjectField.WallWidth(o), 0, 0, out float dx, out _, out float dz);
-                float x = o.X + dx + EdgeSinkM * s.Ox, z = o.Z + dz + EdgeSinkM * s.Oz, bank = e.Lay(x, z, float.MinValue);
-                if (bank > field.EdgeGround(x + FeatureEdit.PadSteepM * s.Ox, z + FeatureEdit.PadSteepM * s.Oz) + EdgeSlackM) return true;
-            }
-            return false;
+            ObjectField.Rotate(o, 0.5f * ObjectField.WallWidth(o), 0, 0, out float dx, out _, out float dz);
+            return field.WallBanked(e, PadSide.Of(e, side), o.X - dx, o.Z - dz, o.X + dx, o.Z + dz);
         }
 
         static bool Idle(ObjectField field, in FeatureEdit e, in ObjectInstance o)
