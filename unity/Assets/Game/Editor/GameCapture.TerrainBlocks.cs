@@ -41,10 +41,12 @@ namespace Stabby.Game.Editor
             GameStatus.ToolFrame = Time.frameCount;
             var shader = AssetDatabase.LoadAssetAtPath<Shader>(BlocksPath);
             var renderer = cam.GetUniversalAdditionalCameraData().scriptableRenderer as UniversalRenderer;
+            var split = GroundOnce.Mode;
+            GroundOnce.Mode = GroundMode.Off;
             var worn = new List<(Material mat, Shader shader, string[] words, bool dirty)>();
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
                 if (m.shader != null && m.shader.name == BlocksOf) worn.Add((m, m.shader, m.shaderKeywords, EditorUtility.IsDirty(m)));
-            if (shader == null || renderer == null || worn.Count == 0) return "blocks: no shader, renderer or terrain material";
+            if (shader == null || renderer == null || worn.Count == 0) { GroundOnce.Mode = split; return "blocks: no shader, renderer or terrain material"; }
             int w = BudgetW & ~1, h = BudgetH & ~1;
             var rt = new RenderTexture(w, h, 24);
             var runs = new ComputeBuffer(1, 4);
@@ -98,6 +100,7 @@ namespace Stabby.Game.Editor
                     if (!m.dirty) EditorUtility.ClearDirty(m.mat);
                 }
                 renderer.depthPrimingMode = priming;
+                GroundOnce.Mode = split;
                 ShaderUtil.allowAsyncCompilation = waits;
                 Object.DestroyImmediate(rt);
                 runs.Release();

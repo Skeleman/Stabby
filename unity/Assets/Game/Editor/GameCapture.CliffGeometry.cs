@@ -55,13 +55,14 @@ namespace Stabby.Game.Editor
             GameStatus.Lines["~cliffgeom poses"] = "STABBY_CLIFF_POSES=" + sb;
             var waits = new List<string>();
             var buried = new List<string>();
+            var flips = new List<string>();
             for (int k = 0; k < poses.Count; k++)
             {
                 var p = poses[k];
-                float under = ground.HeightAt(p.eye.x, p.eye.z) - p.eye.y;
-                if (under > 0.5f)
+                string blocked = ViewPose.Blocked(ground, p.eye);
+                if (blocked != null)
                 {
-                    buried.Add($"{p.name} eye {under:F1} m under ground");
+                    buried.Add($"{p.name} {blocked}");
                     continue;
                 }
                 if (k < hours.Count) for (var h = ShowHour(hours[k], phases[k]); h.MoveNext();) yield return null;
@@ -70,6 +71,8 @@ namespace Stabby.Game.Editor
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 waits.Add($"{p.name} {LoadWaitTotal() - waited:F2}");
                 GameStatus.Lines["~cliffgeom waits"] = "cliffgeom stream wait past 240 frames (s): " + string.Join(", ", waits);
+                flips.Add($"{p.name} {GroundOnce.Flips}");
+                GameStatus.Lines["~cliffgeom flips"] = "cliffgeom ground flips so far: " + string.Join(", ", flips);
                 Shot(cam, null, "warmup");
                 Shot(cam, dir, "cliffgeom-" + p.name);
                 foreach (var d in (System.Environment.GetEnvironmentVariable("STABBY_CLIFF_DEBUG") ?? "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries))
