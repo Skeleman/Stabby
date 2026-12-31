@@ -472,7 +472,7 @@ namespace Stabby.World
                     {
                         var s = PadSide.Of(e, side);
                         var screeRng = new Rng(Rng.Mix(screeSeed ^ s.Key()));
-                        if (s.Fill && wall >= 0) EdgeFill(e, q, s, at, runs, flights);
+                        if (wall >= 0) EdgeFill(e, q, s, at, runs, flights);
                         else DoorFlights(e, q, s, at, flights);
                         if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
                     }
@@ -518,8 +518,9 @@ namespace Stabby.World
 
         void EdgeFill(in FeatureEdit e, int q, PadSide s, List<(float x, float z)> doors, List<WallLine> runs, List<EdgeFlight> flights, int turn = 0)
         {
-            float foot = s.Reach + FeatureEdit.PadSteepM, lo = s.Lo, hi = s.Hi;
-            bool openLo = turn == 0 ? EdgeOpen(e, q, s, false) : turn < 0, openHi = turn == 0 ? EdgeOpen(e, q, s, true) : turn > 0;
+            float foot = s.Reach + FeatureEdit.PadSteepM, lo = s.Lo, hi = s.Hi, deep = 0f;
+            bool coarse = false;
+            bool own = s.Fill || turn != 0, openLo = turn == 0 ? EdgeOpen(e, q, s, false) : turn < 0, openHi = turn == 0 ? EdgeOpen(e, q, s, true) : turn > 0;
             if (turn == 0 && s.Side < 2)
             {
                 if ((e.PadFills & 4) != 0) lo -= FeatureEdit.PadSteepM - EdgeSetM;
@@ -527,7 +528,11 @@ namespace Stabby.World
             }
             if (turn == 0 && openLo) lo -= FeatureEdit.PadSteepM - EdgeSetM;
             if (turn == 0 && openHi) hi += FeatureEdit.PadSteepM - EdgeSetM;
-            if (hi - lo < 0.5f * EdgeStepM) return;
+            if (hi - lo < 0.5f * EdgeStepM)
+            {
+                if (!own) DoorFlights(e, q, s, doors, flights);
+                return;
+            }
             int steps = Math.Max(1, (int)Math.Ceiling((hi - lo) / EdgeStepM));
             float step = (hi - lo) / steps, half = 0.5f * step;
             var ground = new float[2 * steps + 1];
@@ -537,6 +542,13 @@ namespace Stabby.World
                 float t = lo + i * half, x = s.X(foot + PadWallProbeM, t), z = s.Z(foot + PadWallProbeM, t);
                 ground[i] = EdgeFoot(q, x, z);
                 top[i] = s.Top(e, x, z);
+                deep = Math.Max(deep, top[i] - ground[i]);
+                coarse |= !e.Fine && top[i] - GroundAt(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t)) > EdgeRule.WorkM;
+            }
+            if (!own && (deep <= EdgeRule.WorkM || coarse || e.PadFills == 0 && e.W <= FeatureEdit.PadSteepM))
+            {
+                DoorFlights(e, q, s, doors, flights);
+                return;
             }
             var kind = new int[steps];
             for (int i = 0; i < steps; i++)
@@ -560,7 +572,7 @@ namespace Stabby.World
                 int j = i;
                 bool held = false;
                 while (j < steps && kind[j] != EdgeRule.None) held |= kind[j++] == EdgeRule.Wall;
-                if (held && (turn == 0 || (turn < 0 ? i == 0 : j == steps)))
+                if (held && own && (turn == 0 || (turn < 0 ? i == 0 : j == steps)))
                 {
                     int from = runs.Count;
                     Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
@@ -574,11 +586,16 @@ namespace Stabby.World
                         EdgeFill(e, q, p, doors, runs, flights, p.Lo + p.Hi > 0 ? 1 : -1);
                     }
                 }
-                else if (turn == 0)
+                else if (turn == 0 && (own || held))
                 {
                     int from = runs.Count;
                     Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
-                    for (int k = from; k < runs.Count; k++) runs[k].Low = true;
+                    for (int k = runs.Count - 1; k >= from; k--)
+                    {
+                        var r = runs[k];
+                        r.Low = true;
+                        if (!WallBacked(s, 0.5f * (r.X0 + r.X1), 0.5f * (r.Y0 + r.Y1), 0.5f * (r.Z0 + r.Z1))) runs.RemoveAt(k);
+                    }
                 }
                 i = j;
             }

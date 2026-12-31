@@ -92,12 +92,12 @@ namespace Stabby.World
             while (next.Count > 0)
             {
                 var r = next.Pop();
-                Reach(r.X0, r.Y0, r.Z0, false, Way(r));
-                Reach(r.X1, r.Y1, r.Z1, true, Way(r));
+                Reach(r.X0, r.Y0, r.Z0, false, Way(r), r.Pad, r.Style);
+                Reach(r.X1, r.Y1, r.Z1, true, Way(r), r.Pad, r.Style);
             }
             return runs.FindAll(kept.Contains);
 
-            void Reach(float x, float y, float z, bool far, (float x, float z) way)
+            void Reach(float x, float y, float z, bool far, (float x, float z) way, int pad, int style)
             {
                 for (int bz = WallBin(z) - 1; bz <= WallBin(z) + 1; bz++)
                     for (int bx = WallBin(x) - 1; bx <= WallBin(x) + 1; bx++)
@@ -107,7 +107,8 @@ namespace Stabby.World
                         {
                             float dx = (far ? o.X0 : o.X1) - x, dy = (far ? o.Y0 : o.Y1) - y, dz = (far ? o.Z0 : o.Z1) - z;
                             var on = Way(o);
-                            if (dx * dx + dz * dz > WallMeetM * WallMeetM || Math.Abs(dy) > EdgeRule.WorkM || on.x * way.x + on.z * way.z < HoldAlong || !kept.Add(o)) continue;
+                            if (dx * dx + dz * dz > WallMeetM * WallMeetM || Math.Abs(dy) > EdgeRule.WorkM || on.x * way.x + on.z * way.z < HoldAlong && o.Pad != pad || !kept.Add(o)) continue;
+                            if (!o.S.Fill) o.Style = style;
                             next.Push(o);
                         }
                     }
