@@ -28,11 +28,11 @@ namespace Stabby.World
             return false;
         }
 
-        bool OnRunOut(RoadSegment[] segs, float x, float z)
+        bool OnRunOut(RoadSegment[] segs, float x, float z, float clear)
         {
             if (benches.Length == 0) return false;
             foreach (int q in BenchesNear(x, z, 0f))
-                if (AcrossRoad(benches[q], segs[(int)benches[q].P - 1]) && benches[q].PadGap(x, z, out _) <= RunOutClearM) return true;
+                if (AcrossRoad(benches[q], segs[(int)benches[q].P - 1]) && benches[q].PadGap(x, z, out _) <= clear) return true;
             return false;
         }
 

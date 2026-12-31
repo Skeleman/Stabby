@@ -68,7 +68,7 @@ namespace Stabby.World
         public static List<StreetFault> StreetFaults(EditGrid grid, ObjectField field)
         {
             var segs = field.Roads();
-            var beds = Array.FindAll(grid.Edits, e => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve && segs[(int)e.P - 1].Kind == RoadSegment.Lane);
+            var beds = Array.FindAll(grid.Edits, e => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve && segs[(int)e.P - 1].Kind == RoadSegment.Lane && !ObjectField.AcrossRoad(e, segs[(int)e.P - 1]));
             var worst = new StreetFault[beds.Length];
             Workers.For(0, beds.Length, i => worst[i] = StreetFaultOf(grid, segs, beds[i]));
             var found = new List<StreetFault>();
@@ -102,7 +102,7 @@ namespace Stabby.World
                     for (int q = 0; q < c.Count; q++)
                     {
                         var f = c.At(q);
-                        if (!f.PadRoad || f.Tread || f.Kind != FeatureEdit.Carve || f.PadGap(x, z, out float top) > 0f || Math.Abs(top - own) <= worst.Step) continue;
+                        if (!f.PadRoad || f.Tread || f.Kind != FeatureEdit.Carve || f.PadGap(x, z, out float top) > 0f || Math.Abs(top - own) <= worst.Step || ObjectField.AcrossRoad(f, segs[(int)f.P - 1])) continue;
                         (worst.X, worst.Z, worst.Step) = (x, z, Math.Abs(top - own));
                     }
                 }

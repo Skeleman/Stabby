@@ -778,30 +778,7 @@ namespace Stabby.World
                 }
                 v.Landing = arms.Count > 1 && !straight && !v.Fixed;
             }
-            foreach (var v in nodes)
-            {
-                if (!v.Landing) continue;
-                foreach (var a in v.Arms)
-                {
-                    var p = pieces[a.piece];
-                    float past = (a.far ? p.BackB : p.BackA) - p.Len;
-                    if (!p.Want || past <= 0f) continue;
-                    int o = a.far ? p.A : p.B;
-                    if (nodes[o].Landing || nodes[o].Fixed) continue;
-                    foreach (var (i, far) in nodes[o].Arms)
-                    {
-                        var q = pieces[i];
-                        if (q == p || !q.Want) continue;
-                        if (far) q.BackB = Math.Max(q.BackB, past); else q.BackA = Math.Max(q.BackA, past);
-                    }
-                }
-            }
-            foreach (var p in pieces)
-            {
-                float most = CornerShare * p.Len, a = Math.Max(0f, p.BackA), b = Math.Max(0f, p.BackB);
-                p.BackA = Math.Min(p.BackA, Math.Max(most, 2f * most - b));
-                p.BackB = Math.Min(p.BackB, Math.Max(most, 2f * most - a));
-            }
+            Carry(pieces, nodes, false);
             foreach (var v in nodes)
             {
                 if (!v.Landing) continue;
@@ -832,6 +809,49 @@ namespace Stabby.World
                         if (arms.Count > 2) v.W = Math.Max(v.W, Math.Abs(z * dx - x * dz));
                     }
                 }
+            }
+            foreach (var v in nodes)
+            {
+                if (!v.Landing || v.Arms.Count < 3) continue;
+                foreach (var a in v.Arms)
+                {
+                    var p = pieces[a.piece];
+                    var (ox, oz) = Away(pieces, a);
+                    float along = ox * v.Ax + oz * v.Az;
+                    if (!p.Want || Math.Abs(along) < AcuteCos) continue;
+                    float reach = along > 0f ? v.L : v.Back;
+                    if (a.far) p.BackB = Math.Max(p.BackB, reach); else p.BackA = Math.Max(p.BackA, reach);
+                }
+            }
+            Carry(pieces, nodes, true);
+        }
+
+        static void Carry(List<BenchPiece> pieces, List<BenchNode> nodes, bool bends)
+        {
+            foreach (var v in nodes)
+            {
+                if (!v.Landing) continue;
+                foreach (var a in v.Arms)
+                {
+                    var p = pieces[a.piece];
+                    float past = (a.far ? p.BackB : p.BackA) - p.Len;
+                    if (!p.Want || past <= 0f) continue;
+                    int o = a.far ? p.A : p.B;
+                    if (nodes[o].Fixed || nodes[o].Landing && (!bends || nodes[o].Arms.Count > 2)) continue;
+                    foreach (var (i, far) in nodes[o].Arms)
+                    {
+                        var q = pieces[i];
+                        if (q == p || !q.Want) continue;
+                        float cos = -Dot(pieces, (a.piece, !a.far), (i, far)), over = nodes[o].Landing ? past * cos - q.Wide * (float)Math.Sqrt(Math.Max(0f, 1f - cos * cos)) : past;
+                        if (far) q.BackB = Math.Max(q.BackB, over); else q.BackA = Math.Max(q.BackA, over);
+                    }
+                }
+            }
+            foreach (var p in pieces)
+            {
+                float most = CornerShare * p.Len, a = Math.Max(0f, p.BackA), b = Math.Max(0f, p.BackB);
+                p.BackA = Math.Min(p.BackA, Math.Max(most, 2f * most - b));
+                p.BackB = Math.Min(p.BackB, Math.Max(most, 2f * most - a));
             }
         }
 
