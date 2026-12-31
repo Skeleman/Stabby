@@ -16,7 +16,7 @@ namespace Stabby.World
         public const int BreachPasses = 4, MaxMoraines = 10, Steps = 4, Tries = 6, MaxKettles = 4, MinKettles = 2;
         public const float MinRM = 550f, MaxRM = 950f, MinLShare = 0.8f, MaxLShare = 1.5f, MinHM = 5f, MaxHM = 15f, MinWM = 45f, MaxWM = 90f, MinWCells = 1.3f;
         public const float LateralTaper = 0.35f, RecessShare = 0.62f, RecessH = 0.5f, RecessChance = 0.6f, ReliefShare = 0.3f, MaxSlope = 0.3f, CliffSlope = 1f, CliffSpanM = 90f;
-        public const float MinKettleM = 100f, MaxKettleM = 160f, MinKettleCells = 1.7f, MinDepthM = 4f, MaxDepthM = 6f, BowlShare = 1.2f, RimInner = 1f, RimOuter = 1.6f, KettleGap = 2f, CutShare = 0.6f, BenchIn = 1.2f, BenchOut = 2.4f, CrestShare = 0.6f, CrestM = 1f, RecessW = 0.8f, BreachShare = 0.5f, NotchIn = 1.2f, NotchOut = 1.8f, NotchCells = 1.6f, KettleBack = -1f, KettleFront = 0f, KettleSide = 0.3f, WaterShare = 0.9f, RimCells = 1.5f;
+        public const float MinKettleM = 100f, MaxKettleM = 160f, MinKettleCells = 1.7f, MinDepthM = 4f, MaxDepthM = 6f, BowlShare = 1.2f, RimInner = 1f, RimOuter = 1.6f, KettleGap = 2f, CutShare = 0.6f, FedShare = 12f, BenchIn = 1.2f, BenchOut = 2.4f, CrestShare = 0.6f, CrestM = 1f, RecessW = 0.8f, BreachShare = 0.5f, NotchIn = 1.2f, NotchOut = 1.8f, NotchCells = 1.6f, KettleBack = -1f, KettleFront = 0f, KettleSide = 0.3f, WaterShare = 0.9f, RimCells = 1.5f;
         static readonly float[] RingX = { 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f, 0f, 0.7071f }, RingZ = { 0f, 0.7071f, 1f, 0.7071f, 0f, -0.7071f, -1f, -0.7071f };
         const int Picks = 3, KettleSpots = 3 * MaxKettles, Draws = Picks + 8 + 1 + 4 * KettleSpots;
 
@@ -120,7 +120,7 @@ namespace Stabby.World
                     if (m == null || !Site(c, s, sea, h, climate, m)) continue;
                     flow ??= Mesas.Flow(c, sea, h);
                     if (Mesas.Wet(c, flow, m.X, m.Z, Reach(m))) continue;
-                    Kettles(c, sea, h, m, v, Picks + 8);
+                    Kettles(c, sea, h, flow, m, v, Picks + 8);
                     if (m.Kettles.Count == 0) continue;
                     bare ??= (float[])h.Clone();
                     Stamp(c, sea, h, m, 1f);
@@ -351,7 +351,7 @@ namespace Stabby.World
                 }
         }
 
-        static void Kettles(WorldConfig c, bool[] sea, float[] h, MoraineSketch m, float[] v, int o)
+        public static void Kettles(WorldConfig c, bool[] sea, float[] h, float[] flow, MoraineSketch m, float[] v, int o)
         {
             int count = Math.Min(MaxKettles, MinKettles + (int)(v[o] * (MaxKettles - MinKettles + 1)));
             float cm = c.CellMeters;
@@ -362,9 +362,19 @@ namespace Stabby.World
                 float a = Mix(KettleBack, KettleFront, v[p]) * m.R, b = KettleSide * (2f * v[p + 1] - 1f) * m.R;
                 float kx = m.X + a * m.Fx - b * m.Fz, kz = m.Z + a * m.Fz + b * m.Fx;
                 if (!Clear(m, kx, kz, rk) || !Rim(c, sea, h, kx, kz, rk, out float rim, out float top)) continue;
-                if (top - rim > CutShare * rk) continue;
+                if (top - rim > CutShare * rk || Fed(c, flow, kx, kz, rk) > FedShare * rk * rk) continue;
                 m.Kettles.Add(kx); m.Kettles.Add(kz); m.Kettles.Add(rk); m.Kettles.Add(depth);
             }
+        }
+
+        static float Fed(WorldConfig c, float[] flow, float kx, float kz, float rk)
+        {
+            int n = c.Size, cx = (int)Math.Round(kx / c.CellMeters), cy = (int)Math.Round(kz / c.CellMeters), inner = (int)Math.Ceiling(RimInner * rk / c.CellMeters);
+            float most = 0f;
+            for (int dy = -inner; dy <= inner; dy++)
+                for (int dx = -inner; dx <= inner; dx++)
+                    if (dx * dx + dy * dy < inner * inner) most = Math.Max(most, flow[(cy + dy) * n + cx + dx]);
+            return most;
         }
 
         static bool Rim(WorldConfig c, bool[] sea, float[] h, float kx, float kz, float rk, out float rim, out float top)
