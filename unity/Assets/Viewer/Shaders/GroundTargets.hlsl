@@ -31,6 +31,8 @@ float3 GroundRay(float2 px, float2 size)
     return (at.x + p[0][2]) / p[0][0] * v[0].xyz + (at.y + p[1][2]) / p[1][1] * v[1].xyz - v[2].xyz;
 }
 
+float GroundEye(float z) { return UNITY_MATRIX_P[2][3] / (z + UNITY_MATRIX_P[2][2]); }
+
 GroundTargets PackGround(Varyings i, float3 face, float y)
 {
     GroundTargets o;
@@ -79,7 +81,7 @@ Varyings TakeGround(float4 positionCS)
     uint4 a = _GroundA.Load(px);
     uint2 b = _GroundB.Load(px);
     Varyings i;
-    float z = _GroundDepth.Load(px), eye = LinearEyeDepth(z, _ZBufferParams);
+    float z = _GroundDepth.Load(px), eye = GroundEye(z);
     float3 at = GroundRay(positionCS.xy, _GroundSize.xy) * eye;
     groundFace = TakeOct(a.x, 16);
     groundDx = GroundStep(positionCS.xy + float2(1, 0), at);
@@ -123,7 +125,7 @@ Varyings TakeGround(float4 positionCS)
 GroundTargets FragGround(Varyings i)
 {
     float3 n = normalize(i.normalWS);
-    float y = _WorldSpaceCameraPos.y + GroundRay(i.positionCS.xy, _ScaledScreenParams.xy).y * LinearEyeDepth(i.positionCS.z, _ZBufferParams);
+    float y = _WorldSpaceCameraPos.y + GroundRay(i.positionCS.xy, _ScaledScreenParams.xy).y * GroundEye(i.positionCS.z);
     return PackGround(i, GroundFace(float3(i.xz.x, i.strata.z, i.xz.y), n), y);
 }
 #endif
