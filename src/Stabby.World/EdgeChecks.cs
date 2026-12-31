@@ -89,7 +89,7 @@ namespace Stabby.World
                         float fx = s.X(foot, t), fz = s.Z(foot, t);
                         if (near.TryGetValue(((int)Math.Floor(fx), (int)Math.Floor(fz)), out var held) && Held(held, fx, fz, top - field.RunOutFall(e, s, t), y)) continue;
                         if (flights != null && flights.Exists(f => f.Side == side && Math.Abs(f.T - t) <= 0.5f * ObjectField.DoorFlightM + 0.25f)) continue;
-                        if (Open(field, e, q, s, foot, t, top)) continue;
+                        if (field.EdgeOpen(e, q, s, foot, t, top)) continue;
                         yield return $"fill edge at {x:F1},{z:F1} drops {top - y:F2} m without a retaining wall";
                     }
                 }
@@ -253,16 +253,6 @@ namespace Stabby.World
                 }
             }
             return true;
-        }
-
-        static bool Open(ObjectField field, in FeatureEdit e, int q, in PadSide s, float foot, float t, float top)
-        {
-            for (int k = -2; k <= 2; k++)
-            {
-                float u = t + 0.5f * k * ObjectField.EdgeStepM, x = s.X(foot, u), z = s.Z(foot, u);
-                if (Math.Abs(k) < 2 && field.EdgeCovered(q, x, z, top) || field.EdgeCrossed(e, x, z, ObjectField.EdgeGapM + 0.1f) || field.BedGap(e, s, u - 0.5f * ObjectField.EdgeStepM, u + 0.5f * ObjectField.EdgeStepM, ObjectField.EdgeBackM) > EdgeRule.TinyM) return true;
-            }
-            return false;
         }
 
         static bool Held(List<ObjectInstance> walls, float x, float z, float top, float ground)

@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const float WallFrontM = EdgeSetM + PadWallProbeM, WallRestM = 0.3f, WallLeastM = 0.45f;
         public const float WallNearM = 0.05f, WallBankM = 0.15f, WallInM = 0.15f;
-        const float WallCellM = 0.25f, WallIdleM = 1.5f, WallLegM = 0.25f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallPlainM = 0.14f, WallClimbM = 3f, WallOverM = 0.2f, WallAlike = 0.95f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallNubM = 0.6f, WallSinkM = 0.19f;
+        const float WallCellM = 0.25f, WallIdleM = 1.5f, WallLegM = 0.25f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallPlainM = 0.14f, WallClimbM = 3f, WallOverM = 0.2f, WallAlike = 0.95f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallBareM = 0.25f, WallNubM = 0.6f, WallSinkM = 0.19f;
         const int EndFree = 0, EndDoor = 1, EndStep = 2, EndShut = 3, EndOver = 4;
 
         const float WallUnitM = 0.05f, WallFit = 0.05f;
@@ -112,6 +112,16 @@ namespace Stabby.World
             return y > top + WallBankM && EdgeGround(s.X(back, t), s.Z(back, t)) - top > EdgeRule.WorkM;
         }
 
+        public bool EdgeOpen(in FeatureEdit e, int q, in PadSide s, float foot, float t, float top)
+        {
+            for (int k = -2; k <= 2; k++)
+            {
+                float u = t + 0.5f * k * EdgeStepM, x = s.X(foot, u), z = s.Z(foot, u);
+                if (Math.Abs(k) < 2 && EdgeCovered(q, x, z, top) || EdgeCrossed(e, x, z, EdgeGapM + 0.1f) || BedGap(e, s, u - 0.5f * EdgeStepM, u + 0.5f * EdgeStepM, EdgeBackM) > EdgeRule.TinyM) return true;
+            }
+            return false;
+        }
+
         public bool WallClear(in FeatureEdit e, in PadSide s, float x0, float z0, float x1, float z1)
         {
             float t0 = (x0 - s.Cx) * s.Tx + (z0 - s.Cz) * s.Tz, t1 = (x1 - s.Cx) * s.Tx + (z1 - s.Cz) * s.Tz, off = (0.5f * (x0 + x1) - s.Cx) * s.Ox + (0.5f * (z0 + z1) - s.Cz) * s.Oz;
@@ -187,9 +197,21 @@ namespace Stabby.World
             var beside = Beside(r, dx, dz);
             float onto = beside.Reach + FeatureEdit.PadSteepM - EdgeSetM - (x - beside.Cx) * beside.Ox - (z - beside.Cz) * beside.Oz;
             if (beside.Fill && onto > 0f && onto <= WallPullM + EdgeSetM && Legs(-onto)) return true;
-            for (float by = 0f; by <= (kind == EndStep ? 0f : WallPullM); by += 0.25f * WallCellM) if (Legs(by)) return true;
+            for (float by = 0f; by <= (kind == EndStep ? 0f : WallPullM) && !(by > WallBareM && Drops(by)); by += 0.25f * WallCellM) if (Legs(by)) return true;
             r.Shut(end);
             return false;
+
+            bool Drops(float by)
+            {
+                var e = edgePads[r.Pad];
+                float foot = r.S.Reach + FeatureEdit.PadSteepM, probe = foot + PadWallProbeM, t0 = (x - r.S.Cx) * r.S.Tx + (z - r.S.Cz) * r.S.Tz, way = dx * r.S.Tx + dz * r.S.Tz;
+                for (int k = 0; k <= 2; k++)
+                {
+                    float t = t0 - 0.5f * k * by * way, px = r.S.X(probe, t), pz = r.S.Z(probe, t), top = r.S.Top(e, px, pz);
+                    if (top - EdgeGround(px, pz) > EdgeRule.WorkM + WallBankM && !EdgeOpen(e, r.Pad, r.S, foot, t, top)) return true;
+                }
+                return false;
+            }
 
             bool Legs(float by)
             {
