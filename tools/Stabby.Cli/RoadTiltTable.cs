@@ -185,6 +185,6 @@ static class RoadTiltTable
             if (e.MinX < at[0] + at[2] && e.MaxX > at[0] - at[2] && e.MinZ < at[1] + at[2] && e.MaxZ > at[1] - at[2]) say($"pad {q} road {e.P} {e.Ax:F2},{e.Ay:F2},{e.Az:F2} > {e.Bx:F2},{e.By:F2},{e.Bz:F2} W {e.W:F2} T {e.T:F2} H {e.H:F2} D {e.D:F2} cuts {e.PadCuts} fills {e.PadFills} tread {e.Tread}");
         }
         foreach (var o in field.EdgeWalls)
-            if (In(o.Piece.X, o.Piece.Z)) { ObjectField.Rotate(o.Piece, 0.75f * o.Piece.Size, 0, 0, out float x, out float y, out float z); say($"wall pad {o.Pad} side {o.Side} variant {o.Piece.Variant} size {o.Piece.Size:F2} {o.Piece.X - x:F2},{o.Piece.Y - y:F2},{o.Piece.Z - z:F2} > {o.Piece.X + x:F2},{o.Piece.Y + y:F2},{o.Piece.Z + z:F2}"); }
+            if (In(o.Piece.X, o.Piece.Z)) { ObjectField.Rotate(o.Piece, 0.5f * ObjectField.WallWidth(o.Piece), 0, 0, out float x, out float y, out float z); say($"wall pad {o.Pad} side {o.Side} variant {o.Piece.Variant} size {o.Piece.Size:F2} {o.Piece.X - x:F2},{o.Piece.Y - y:F2},{o.Piece.Z - z:F2} > {o.Piece.X + x:F2},{o.Piece.Y + y:F2},{o.Piece.Z + z:F2}"); }
     }
 }

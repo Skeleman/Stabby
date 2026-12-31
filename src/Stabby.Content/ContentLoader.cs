@@ -1141,7 +1141,7 @@ namespace Stabby.Content
                 {
                     Id = pid, Shape = ObjectLibrary.ShapeOf(p.String("shape", "")),
                     Solid = ObjectLibrary.Tri(p.String("solid", "")), Shadows = ObjectLibrary.Tri(p.String("shadows", "")),
-                    HasColor = color, Own = color || def.Surface == ObjectDef.SurfaceOwn, Color = color ? Material(p, "material", id + ".parts." + pid, materials, errors) : def.Color,
+                    HasColor = color, Joined = p.Bool("joined", false), Own = color || def.Surface == ObjectDef.SurfaceOwn, Color = color ? Material(p, "material", id + ".parts." + pid, materials, errors) : def.Color,
                     Glow = color ? Glow(p, "material", materials) : def.Glow, GlowPattern = color ? GlowPattern(p, "material", materials) : def.GlowPattern,
                     Translucency = color ? Translucency(p, "material", materials) : def.Translucency,
                     KeepHue = color ? KeepHue(p, "material", materials) : def.KeepHue,

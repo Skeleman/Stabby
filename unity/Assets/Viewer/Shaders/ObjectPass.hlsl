@@ -397,6 +397,8 @@ float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp
     return lerp(albedo, dot(albedo, Luma) * 1.12 * float3(1.03, 1, 0.94), bleach);
 }
 
+static const float JoinedTop = 4096;
+
 float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float3 v, float3 wp, float aired, out float occ)
 {
     int mat = (int)floor(tone.x * 0.5);
@@ -761,11 +763,14 @@ half4 frag(Varyings i) : SV_Target
     float4 base = _BaseColor;
     float wcode = base.a < -0.5 ? round(-0.25 * base.a) : 0;
     base.a += 4 * wcode;
+    bool joined = wcode > 127.5;
+    wcode -= joined ? 128 : 0;
     bool level = wcode > 63.5;
     wcode -= level ? 64 : 0;
     float wkind = floor(wcode / 16), wamt = (wcode - 16 * wkind) / 15;
     float wGrow = wkind == 1 ? wamt : 0, wDust = wkind == 2 ? wamt : 0, wSalt = wkind == 3 ? wamt : 0;
-    float3 wp = i.positionWS;
+    float3 wp = i.positionWS, whole = float3(OrgOrigin(_WorldSpaceCameraPos), JoinedTop).xzy;
+    float salt = joined ? 0 : i.seed.y;
     float la = length(ddx(wp)), lb = length(ddy(wp));
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
     float3 n = normalize(i.normalWS);
@@ -783,7 +788,7 @@ half4 frag(Varyings i) : SV_Target
     iceWrap = 0;
     grimeAmp = 0;
     bool glass = base.a < 0.5 && i.tone.x >= 30;
-    float3 gn = normalize(i.grain), qo = wp - i.origin, acr = cross(gn, n);
+    float3 gn = normalize(i.grain), qo = wp - (joined ? whole : i.origin), acr = cross(gn, n);
     acr *= rsqrt(max(dot(acr, acr), 1e-8));
     float yf = i.tone.w - i.seed.x, suq = dot(qo, acr);
     float2 dyf = float2(ddx(yf), ddy(yf));
@@ -855,7 +860,7 @@ half4 frag(Varyings i) : SV_Target
     }
     else if (base.a < 0.5 && i.tone.x > 1.75)
     {
-        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + i.seed.y)), i.seed.y, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
+        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + salt)), salt, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
         grimeAmp *= indoors ? 0 : 1;
         float grow = glass ? 0 : max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
         [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
