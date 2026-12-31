@@ -181,7 +181,7 @@ namespace Stabby.World
             }
             var had = new List<ObjectInstance>(plan.Members);
             var drop = new List<int>();
-            if (!FlankRelay(plan, wall, near, asks, drop)) return;
+            if (!FlankRelay(plan, wall, near, asks, drop, Array.Empty<FeatureEdit>())) return;
             drop.Sort();
             for (int k = drop.Count - 1; k >= 0; k--) plan.Members.RemoveAt(drop[k]);
             if (WallGap(plan) == null) return;
@@ -246,7 +246,7 @@ namespace Stabby.World
                             plan.Radius = Math.Max(plan.Radius, (float)Math.Sqrt((px - plan.X) * (px - plan.X) + (pz - plan.Z) * (pz - plan.Z)) + footprint[wall] * lib.Objects[wall].Placement.SizeMaxM + WallRimM);
                         }
                         var drop = new List<int>();
-                        if (GateFlank(plan, wall, o, cut, cuts, 1, drop) && GateFlank(plan, wall, o, cut, cuts, -1, drop) && FeetClear(plan, feet, drop))
+                        if (GateFlank(plan, wall, o, cut, cuts, 1, drop, feet) && GateFlank(plan, wall, o, cut, cuts, -1, drop, feet) && FeetClear(plan, feet, drop))
                         {
                             if (keep)
                             {
@@ -287,10 +287,16 @@ namespace Stabby.World
             {
                 var m = plan.Members[i];
                 if (drop.Contains(i) || IsYardWall(m.Def)) continue;
-                foreach (var f in feet) if (Moves(f, m)) return false;
-                foreach (var f in plan.Plots) if (f.Footing && Moves(f, m)) return false;
+                if (Moved(plan, feet, m)) return false;
             }
             return true;
+        }
+
+        static bool Moved(TownPlan plan, FeatureEdit[] feet, in ObjectInstance m)
+        {
+            foreach (var f in feet) if (Moves(f, m)) return true;
+            foreach (var f in plan.Plots) if (f.Footing && Moves(f, m)) return true;
+            return false;
         }
 
         static bool Moves(in FeatureEdit foot, in ObjectInstance m) => foot.Under(m.X, m.Z) && foot.PadGap(m.X, m.Z, out _) > 0f;
@@ -445,7 +451,7 @@ namespace Stabby.World
             return null;
         }
 
-        bool GateFlank(TownPlan plan, int wall, in ObjectInstance gate, in RoadCut cut, List<RoadCut> cuts, int hand, List<int> drop)
+        bool GateFlank(TownPlan plan, int wall, in ObjectInstance gate, in RoadCut cut, List<RoadCut> cuts, int hand, List<int> drop, FeatureEdit[] feet)
         {
             var near = FlankWalls(plan, wall, cut, cuts, hand, drop);
             GateAt(gate, 1f, 0f, out float tx, out float tz);
@@ -473,7 +479,7 @@ namespace Stabby.World
                         asks.Add((4f * (1f - bend) + (1f - face) + 0.08f * j + small / least + 0.02f * Math.Abs(v), j, ax, az, px, pz));
                     }
             }
-            return FlankRelay(plan, wall, near, asks, drop);
+            return FlankRelay(plan, wall, near, asks, drop, feet);
         }
 
         static float Turn(TownPlan plan, in RoadCut cut, int hand, float x, float z)
@@ -508,7 +514,7 @@ namespace Stabby.World
             if (Turn(plan, cut, hand, bx, bz) < Turn(plan, cut, hand, ax, az)) (ax, az, bx, bz) = (bx, bz, ax, az);
         }
 
-        bool FlankRelay(TownPlan plan, int wall, List<(float turn, int at)> near, List<(float cost, int j, float ax, float az, float px, float pz)> asks, List<int> drop)
+        bool FlankRelay(TownPlan plan, int wall, List<(float turn, int at)> near, List<(float cost, int j, float ax, float az, float px, float pz)> asks, List<int> drop, FeatureEdit[] feet)
         {
             float least = (Structures.WallSpan - Structures.WallOverlap) * lib.Objects[wall].Placement.SizeMinM, turn0 = WallTurnM(wall);
             asks.Sort();
@@ -519,7 +525,8 @@ namespace Stabby.World
                 float end = Math.Max(len, least);
                 if (!WallPieces(plan, wall, a.ax, a.az, dx / len, dz / len, -turn0 * part / WallTurnParts, end, true)) continue;
                 bool inside = part == 0 || WallShut(plan.Members[near[a.j].at], plan.Members[start]);
-                for (int k = start; k < plan.Members.Count; k++) inside &= plan.InsideGap(plan.Members[k].X, plan.Members[k].Z) >= -WorldChecks.TownWallSlackM;
+                for (int k = start; k < plan.Members.Count; k++) inside &= plan.InsideGap(plan.Members[k].X, plan.Members[k].Z) >= -WorldChecks.TownWallSlackM && !Moved(plan, feet, plan.Members[k]);
+                for (int k = a.j; k < near.Count; k++) inside &= !Moved(plan, feet, plan.Members[near[k].at]);
                 if (!inside) { plan.Members.RemoveRange(start, plan.Members.Count - start); continue; }
                 for (int k = 0; k < a.j; k++) drop.Add(near[k].at);
                 return true;
