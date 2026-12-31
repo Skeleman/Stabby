@@ -3,6 +3,10 @@
 
 float4 _StabbySurface, _StabbyDetail;
 
+#ifndef ORG_FADE
+#define ORG_FADE _StabbySurface.x
+#endif
+
 static float3 orgO;
 
 float2 OrgOrigin(float3 cam) { return floor(cam.xz * (1.0 / 1024)) * 1024; }
@@ -162,7 +166,7 @@ float OrgRefPx()
 #endif
 }
 
-float OrgFade(float freq, float fp) { return saturate(2.5 - 2.5 * freq * fp * _StabbySurface.x * OrgRefPx()); }
+float OrgFade(float freq, float fp) { return saturate(2.5 - 2.5 * freq * fp * ORG_FADE * OrgRefPx()); }
 
 float3 OrgN2(float2 p, float w)
 {

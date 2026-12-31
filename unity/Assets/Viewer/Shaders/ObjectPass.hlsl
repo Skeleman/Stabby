@@ -2,7 +2,8 @@
 
 float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
 float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyGrime[16];
-float _StabbyClock;
+float _StabbyClock, _StabbyObjectFade;
+#define ORG_FADE _StabbyObjectFade
 float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
 static float3 emberGlow;
 static bool litPane;
@@ -346,14 +347,12 @@ float3 Grime(float3 albedo, float3 wp, float3 n, float above, float fp)
     orgO = float3(o2.x, 0, o2.y);
     float3 l = wp - orgO;
     float a = OrgL3(l, GrimeFreq, float3(17.3, 5.1, 9.7)).x;
-    float fb = OrgFade(GrimeFreq * 2.3, fp), f2 = OrgFade(GrimeFreq * 1.6, fp), f3 = OrgFade(GrimeFreq * 4, fp);
+    float fb = OrgFade(GrimeFreq * 2.3, fp);
     float b = OrgLN3(l, GrimeFreq * 2.3, float3(3.9, 21.7, 13.1), fb).x * fb;
     float blot = smoothstep(-0.3, 0.35, a + 0.5 * b);
     float k = grimeAmp * 0.15 * saturate(blot + 0.35 * smoothstep(1.5, 0, above) + 0.25 * saturate(-n.y));
     float m1 = OrgL3(l, GrimeFreq * 0.45, float3(11.9, 2.3, 27.1)).x;
-    float m2 = OrgLN3(l, GrimeFreq * 1.6, float3(23.3, 15.7, 4.9), f2).x * f2;
-    float m3 = OrgLN3(l, GrimeFreq * 4, float3(7.1, 29.3, 19.9), f3).x * f3;
-    float mot = 0.5 * m1 + 0.35 * m2 + 0.2 * m3;
+    float mot = 0.5 * m1 + 0.36 * (b - 0.5 * a);
     albedo *= 1 + grimeAmp * 0.2 * mot * float3(1, 0.96, 0.9);
     return albedo * (1 - k * float3(1, 1.04, 1.1));
 }
@@ -424,7 +423,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     fib.yzw -= g * (dot(fib.yzw, g) * drawn);
     [branch] if (mat == 4)
     {
-        float yf = th.x, L = th.y, fpa = th.z * _StabbySurface.x, sk = th.w * 977;
+        float yf = th.x, L = th.y, fpa = th.z * ORG_FADE, sk = th.w * 977;
         int ck = (int)(th.w * 65536);
         float3 ac = cross(g, n);
         ac *= rsqrt(max(dot(ac, ac), 1e-8));

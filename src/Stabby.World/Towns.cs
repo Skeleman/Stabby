@@ -32,7 +32,7 @@ namespace Stabby.World
         internal readonly List<FeatureEdit> Fields = new List<FeatureEdit>();
 
         public StreetClass[] LaneClass { get; set; }
-        public RoadSegment[] Grounds { get; internal set; }
+        public RoadSegment[] Grounds { get; set; }
 
         public bool Paved(float x, float z, float r)
         {

@@ -6,6 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         const float YardStripM = 5f, YardJoinM = 3f, YardLapM = RoadSegment.GroundLapM, PathHalfM = 0.7f, BedGapM = 0.6f, SameWay = 0.98f;
+        internal const float PaveProbeM = 0.5f, PaveStepM = EdgeRule.RockShowM, PaveSlackM = 0.1f;
         const int BedColsMin = 2, BedCols = 3, BedRows = 2;
 
         public RoadSegment[] DrawnRoads()
@@ -19,6 +20,104 @@ namespace Stabby.World
                 all.AddRange(p.Grounds);
             }
             return all == null ? roads : all.ToArray();
+        }
+
+        public bool GroundsOffCuts(FeatureEdit[] edits)
+        {
+            var strips = new List<(TownPlan plan, RoadSegment strip)>();
+            foreach (var p in TownPlans())
+                foreach (var g in p.Grounds ?? Array.Empty<RoadSegment>()) strips.Add((p, g));
+            if (strips.Count == 0) return false;
+            var grid = new EditGrid(edits, worldM);
+            var kept = new RoadSegment[strips.Count][];
+            Workers.For(0, kept.Length, k => kept[k] = OffCuts(grid, strips[k].strip));
+            if (!Array.Exists(kept, l => l != null)) return false;
+            for (int a = 0, b; a < kept.Length; a = b)
+            {
+                var list = new List<RoadSegment>();
+                for (b = a; b < kept.Length && strips[b].plan == strips[a].plan; b++)
+                    if (kept[b] == null) list.Add(strips[b].strip);
+                    else list.AddRange(kept[b]);
+                strips[a].plan.Grounds = list.ToArray();
+            }
+            return true;
+        }
+
+        internal static bool OnCut(float high, float highWas, float low, float lowWas, float step, float slack = 0f) => high - low > step && highWas - high > -EdgeRule.TinyM - slack && lowWas - low > EdgeRule.TinyM - slack;
+
+        RoadSegment[] OffCuts(EditGrid grid, in RoadSegment g)
+        {
+            bool yard = g.Kind == RoadSegment.Yard;
+            float dx = g.X1 - g.X0, dz = g.Z1 - g.Z0, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len <= 0f || yard && g.HalfWidth == LinkHalfM) return null;
+            float ux = dx / len, uz = dz / len, half = yard ? g.HalfWidth - YardLapM : g.HalfWidth, over = yard ? half : 0f, full = len + 2f * over;
+            int cols = Math.Max(1, (int)Math.Round(full)), rows = yard ? Math.Max(1, (int)Math.Round(2f * half)) : 1;
+            float cu = full / cols, cv = 2f * half / rows, x0 = g.X0 - ux * over + uz * half, z0 = g.Z0 - uz * over - ux * half;
+            int sub = Math.Max(2, (int)Math.Round(cv / PaveProbeM)), w = 2 * cols + 3, h = sub * rows + 3;
+            var top = new float[w * h];
+            var was = new float[w * h];
+            var ground = new DetailGround { Detail = detail };
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                {
+                    float a = 0.5f * (i - 1) * cu, b = (j - 1) * cv / sub, x = x0 + ux * a - uz * b, z = z0 + uz * a + ux * b, y = ground.HeightAt(x, z);
+                    was[j * w + i] = y;
+                    top[j * w + i] = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, y + PadCapM + 1f, y - PadCapM - 1f);
+                }
+            var free = new bool[cols * rows];
+            for (int k = 0; k < free.Length; k++)
+            {
+                float a = (k % cols + 0.5f) * cu, b = (k / cols + 0.5f) * cv;
+                free[k] = g.Distance(x0 + ux * a - uz * b, z0 + uz * a + ux * b) <= half;
+            }
+            bool all = true;
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                    for (int way = 0; way < 2; way++)
+                    {
+                        if ((way == 0 ? i : j) + 1 == (way == 0 ? w : h)) continue;
+                        int p = j * w + i, q = p + (way == 0 ? 1 : w);
+                        if (top[p] < top[q]) (p, q) = (q, p);
+                        if (!OnCut(top[p], was[p], top[q], was[q], PaveStepM, PaveSlackM)) continue;
+                        for (int v = Math.Max(0, (j - 2) / sub); v <= Math.Min(rows - 1, (j - 1 + way) / sub); v++)
+                            for (int u = Math.Max(0, i / 2 - 1); u <= Math.Min(cols - 1, (i - way) / 2); u++) free[v * cols + u] = all = false;
+                    }
+            if (all) return null;
+            var kept = new List<RoadSegment>();
+            int least = Math.Min(2, rows);
+            while (Widest(free, cols, rows, yard ? 2 : 1, least, out int c0, out int r0, out int c1, out int r1))
+            {
+                for (int v = r0; v < r1; v++)
+                    for (int u = c0; u < c1; u++) free[v * cols + u] = false;
+                float a0 = c0 * cu, a1 = c1 * cu, b0 = r0 * cv, b1 = r1 * cv;
+                bool along = a1 - a0 >= b1 - b0;
+                float wide = 0.5f * (along ? b1 - b0 : a1 - a0), end = yard ? Math.Min(wide, 0.5f * ((along ? a1 - a0 : b1 - b0) - PaveProbeM)) : 0f, am = 0.5f * (a0 + a1), bm = 0.5f * (b0 + b1);
+                if (!yard) (along, wide) = (true, half);
+                float ua = along ? a0 + end : am, ub = along ? a1 - end : am, va = along ? bm : b0 + end, vb = along ? bm : b1 - end;
+                kept.Add(new RoadSegment
+                {
+                    X0 = x0 + ux * ua - uz * va, Z0 = z0 + uz * ua + ux * va, X1 = x0 + ux * ub - uz * vb, Z1 = z0 + uz * ub + ux * vb, HalfWidth = yard ? wide + YardLapM : half, Kind = g.Kind,
+                });
+            }
+            return kept.ToArray();
+        }
+
+        static bool Widest(bool[] free, int cols, int rows, int across, int least, out int c0, out int r0, out int c1, out int r1)
+        {
+            int best = 0;
+            c0 = r0 = c1 = r1 = 0;
+            for (int r = 0; r < rows; r++)
+                for (int c = 0; c < cols; c++)
+                    for (int v = r, wide = cols - c; v < rows && wide >= across; v++)
+                    {
+                        int run = 0;
+                        while (run < wide && free[v * cols + c + run]) run++;
+                        wide = run;
+                        if (wide < across || v - r + 1 < least || wide * (v - r + 1) <= best) continue;
+                        best = wide * (v - r + 1);
+                        (c0, r0, c1, r1) = (c, r, c + wide, v + 1);
+                    }
+            return best > 0;
         }
 
         void LayGrounds(TownStreetPlan p, TownPlan plan, TownPlotPlan plots, List<RoadSegment> list)
