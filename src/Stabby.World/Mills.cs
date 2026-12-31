@@ -72,7 +72,6 @@ namespace Stabby.World
             for (int k = 0; k < 16; k++)
             {
                 float c = Cos16(k), s = Sin16(k), tc = Cos16(k + 4), ts = Sin16(k + 4);
-                Box(l, key, f, c * rt, -0.5f, s * rt, 1.95f, 0.58f, 1.1f, Soil, GX, 0, 1, tc, ts);
                 Box(l, key, f, c * (rt + 0.7f), -0.4f, s * (rt + 0.7f), 2.1f, 0.6f, 0.25f, Stone, GX, 0, 1, tc, ts);
                 Box(l, key, f, c * (rt - 0.7f), -0.4f, s * (rt - 0.7f), 1.7f, 0.55f, 0.25f, Stone, GX, 0, 1, tc, ts);
             }

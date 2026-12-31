@@ -108,6 +108,17 @@ namespace Stabby.World
                         float py = cy + uy * t + wy * side;
                         sink.Add(new ObjectColumn { X = cx + ux * t + wx * side, Z = cz + uz * t + wz * side, R = 0.35f * rp * rad, Bottom = py - rad, Top = py + (yc + 0.9f * rp) * rad });
                     }
+                    if (contact)
+                    {
+                        ObjectMeshes.PitReach(rp, thick, out float pit, out float reach);
+                        t = -0.5f * len + pit * rad;
+                        for (int k = -1; k <= 1; k++)
+                        {
+                            float side = 0.4f * reach * rad * k;
+                            float py = cy + uy * t + wy * side;
+                            sink.Add(new ObjectColumn { X = cx + ux * t + wx * side, Z = cz + uz * t + wz * side, R = (k == 0 ? 0.6f : 0.45f) * reach * rad, Bottom = py - rad, Top = py - rad });
+                        }
+                    }
                 }
             }
             else if (Kind == Post)
