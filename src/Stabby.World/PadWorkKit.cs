@@ -37,7 +37,7 @@ namespace Stabby.World
             {
                 if (coped)
                 {
-                    Slab(0f, wide + PadLap, -0.64f, -0.07f, 0.6f, 0.14f, Adobe, GV, 0, Tiers - 1, 0.04f);
+                    Slab(0f, wide + PadLap, -0.64f, -0.07f, 0.6f, 0.14f, Adobe, GV, 0, Tiers - 1, -0.04f);
                     Slab(0f, wide + PadLap, -0.06f, -0.09f, 0.1f, 0.2f, Adobe, GX, 0, 1);
                 }
                 Coursed(l, key, f, ref rng, ref even, wide, tooth, PadBottom, coped ? -0.62f : 0f, 0.11f, 0.004f);
