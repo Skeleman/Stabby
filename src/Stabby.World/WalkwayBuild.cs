@@ -6,8 +6,8 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float WalkCellM = 1f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkAlternateM = 0.008f, WalkBareBeamM = 0.35f, WalkFlatM = 0.125f;
-        const int WalkSmooth = 1, WalkRaises = 4;
+        const float WalkCellM = 1f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkAlternateM = 0.008f, WalkBareBeamM = 0.35f, WalkFlatM = 0.125f, WalkPoor = 20f;
+        const int WalkSmooth = 1, WalkRaises = 4, WalkMoreCells = 2;
 
         int walkwayDef = -2;
         int[][] walkNear;
@@ -188,6 +188,7 @@ namespace Stabby.World
             int m = b - a + 1;
             var px = new List<float>(); var pz = new List<float>(); var py = new List<float>();
             for (int i = a; i <= b; i++) { px.Add(path[i].X); pz.Add(path[i].Z); py.Add(top[i]); }
+            float[] meetX = px.ToArray(), meetZ = pz.ToArray();
             for (int pass = 0; pass < WalkSmooth; pass++)
                 for (int odd = 1; odd <= 2; odd++)
                     for (int i = odd; i < m - 1; i += 2) Ease(i);
@@ -197,25 +198,23 @@ namespace Stabby.World
             float more = Math.Max(WalkEndLapM, (WalkShortest * WalkCellM - len) / (open0 && open1 ? 2f : 1f));
             if (open0) { var (hx, hz) = Heading(0, 1); px.Insert(0, px[0] - hx * more); pz.Insert(0, pz[0] - hz * more); py.Insert(0, WalkLand(px[0], pz[0], py[0])); len += more; }
             if (open1) { int e = px.Count - 1; var (hx, hz) = Heading(e, -1); px.Add(px[e] - hx * more); pz.Add(pz[e] - hz * more); py.Add(WalkLand(px[e + 1], pz[e + 1], py[e])); len += more; }
-            int cells = Math.Max(1, (int)Math.Round(len / WalkCellM));
-            var x = new float[cells + 1]; var z = new float[cells + 1]; var y = new float[cells + 1];
-            float gone = 0f;
-            for (int i = 1, c = 0; i < px.Count; i++)
+            int least = Math.Max(1, (int)Math.Round(len / WalkCellM)), cells = 0;
+            float[] x = null, y = null, z = null, tx = null, tz = null;
+            int[] bends = null;
+            var cuts = new List<int>();
+            float poor = float.MaxValue;
+            for (int count = least; count <= least + WalkMoreCells && poor > WalkPoor; count++)
             {
-                float l = Flat(px, pz, i);
-                for (; c <= cells && (c * len / cells <= gone + l || i == px.Count - 1); c++)
-                {
-                    float t = l > 0f ? Math.Min(1f, (c * len / cells - gone) / l) : 0f;
-                    (x[c], z[c], y[c]) = (px[i - 1] + (px[i] - px[i - 1]) * t, pz[i - 1] + (pz[i] - pz[i - 1]) * t, py[i - 1] + (py[i] - py[i - 1]) * t);
-                }
-                gone += l;
+                var was = (cells, x, y, z, tx, tz, bends);
+                Grid(count);
+                Aside(0);
+                Aside(cells);
+                float now = WalkLine(px, pz, meetX, meetZ, x, y, z, bends, tx, tz);
+                if (now < poor) poor = now;
+                else (cells, x, y, z, tx, tz, bends) = was;
             }
-            var cuts = new List<int>(cells + 1);
+            cuts.Clear();
             for (int c = 0; c <= cells; c++) cuts.Add(c);
-            Aside(0);
-            Aside(cells);
-            var bends = new int[cells + 1]; var tx = new float[cells + 1]; var tz = new float[cells + 1];
-            WalkLine(px, pz, x, y, z, bends, tx, tz);
             Clear();
             Join();
             Clear();
@@ -240,6 +239,24 @@ namespace Stabby.World
                 if (hold == Structures.WalkHolds) (turn, hold) = (!turn, other);
                 if (hold == Structures.WalkHolds) { Fallbacks.Add(Fallbacks.WalkLoose); hold = Structures.WalkBeam; }
                 list.Add(Span(cuts[i - 1], cuts[i], turn, hold, rng.Range(0, Structures.WalkLongLooks), tilt[i].yaw, tilt[i].lift));
+            }
+
+            void Grid(int count)
+            {
+                cells = count;
+                x = new float[cells + 1]; y = new float[cells + 1]; z = new float[cells + 1]; tx = new float[cells + 1]; tz = new float[cells + 1];
+                bends = new int[cells + 1];
+                float gone = 0f;
+                for (int i = 1, c = 0; i < px.Count; i++)
+                {
+                    float l = Flat(px, pz, i);
+                    for (; c <= cells && (c * len / cells <= gone + l || i == px.Count - 1); c++)
+                    {
+                        float t = l > 0f ? Math.Min(1f, (c * len / cells - gone) / l) : 0f;
+                        (x[c], z[c], y[c]) = (px[i - 1] + (px[i] - px[i - 1]) * t, pz[i - 1] + (pz[i] - pz[i - 1]) * t, py[i - 1] + (py[i] - py[i - 1]) * t);
+                    }
+                    gone += l;
+                }
             }
 
             (float x, float z) Heading(int from, int step)

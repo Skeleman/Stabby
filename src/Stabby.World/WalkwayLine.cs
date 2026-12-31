@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float WalkOffLineM = 0.2f, WalkBendCost = 0.6f, WalkSwayCost = 0.6f, WalkOverCost = 60f, WalkEndCost = 4f, WalkAimCos = 0.99905f, WalkAimSin = 0.04362f, WalkFitM = 0.125f, WalkHeadingM = 1.5f, WalkSameM = 0.05f;
+        const float WalkOffLineM = 0.2f, WalkBendCost = 0.6f, WalkSwayCost = 0.6f, WalkOverCost = 60f, WalkEndCost = 4f, WalkAimCos = 0.99905f, WalkAimSin = 0.04362f, WalkFitM = 0.125f, WalkHeadingM = 1.5f, WalkSameM = 0.05f, WalkMissM = 0.45f, WalkMissCost = 400f, WalkFaceCost = 400f;
         const int WalkAims = 9, WalkBeams = 64, WalkFitAcross = 2;
         static readonly float[] WalkFitLengths = { 1f, 0.97f, 0.94f };
 
@@ -15,7 +15,7 @@ namespace Stabby.World
             public int From, Bend;
         }
 
-        void WalkLine(List<float> px, List<float> pz, float[] x, float[] y, float[] z, int[] bends, float[] tx, float[] tz)
+        float WalkLine(List<float> px, List<float> pz, float[] meetX, float[] meetZ, float[] x, float[] y, float[] z, int[] bends, float[] tx, float[] tz)
         {
             int n = x.Length - 1;
             var rocks = new Dictionary<(int, int), float>();
@@ -25,26 +25,74 @@ namespace Stabby.World
             for (int i = 1; i < px.Count; i++) gone[i] = gone[i - 1] + (float)Math.Sqrt((px[i] - px[i - 1]) * (px[i] - px[i - 1]) + (pz[i] - pz[i - 1]) * (pz[i] - pz[i - 1]));
             float ax = x[1] - sx, az = z[1] - sz, al = (float)Math.Sqrt(ax * ax + az * az);
             (ax, az) = (ax / al, az / al);
-            List<WalkBow>[] kept = null;
-            int last = 0;
+            int last = px.Count - 1;
+            float bx = (px[last] - px[last - 1]) / (gone[last] - gone[last - 1]), bz = (pz[last] - pz[last - 1]) / (gone[last] - gone[last - 1]), poor = 0f;
+            var met = new float[meetX.Length];
+            for (int i = 1; i < met.Length; i++) met[i] = met[i - 1] + (float)Math.Sqrt((meetX[i] - meetX[i - 1]) * (meetX[i] - meetX[i - 1]) + (meetZ[i] - meetZ[i - 1]) * (meetZ[i] - meetZ[i - 1]));
+            for (int i = 0; i < met.Length; i++) met[i] /= met[met.Length - 1];
+            var lx = new float[n + 1]; var lz = new float[n + 1]; var ux = new float[n + 1]; var uz = new float[n + 1]; var turns = new int[n + 1];
             foreach (float share in WalkFitLengths)
             {
                 var beams = Fit(len * share / n);
-                for (int k = 0; k < beams[n].Count; k++) if (beams[n][k].Cost < best) (best, kept, last) = (beams[n][k].Cost, beams, k);
+                for (int k = 0; k < beams[n].Count; k++)
+                {
+                    if (beams[n][k].Cost >= best) continue;
+                    Lay(beams, k);
+                    float missed = WalkMissCost * Math.Max(0f, Missed() - WalkMissM), bad = missed + Facing(ux[n], uz[n]), cost = beams[n][k].Cost + missed;
+                    if (cost >= best) continue;
+                    (best, poor) = (cost, bad);
+                    Array.Copy(lx, x, n + 1);
+                    Array.Copy(lz, z, n + 1);
+                    Array.Copy(ux, tx, n + 1);
+                    Array.Copy(uz, tz, n + 1);
+                    Array.Copy(turns, bends, n + 1);
+                }
             }
-            for (int c = n, k = last; c >= 0; c--)
+            return poor;
+
+            float Facing(float hx, float hz) => WalkFaceCost * (1f - hx * bx - hz * bz);
+
+            void Lay(List<WalkBow>[] beams, int k)
             {
-                var s = kept[c][k];
-                (x[c], z[c], tx[c], tz[c]) = (s.X, s.Z, s.Tx, s.Tz);
-                if (c > 0) bends[c] = s.Bend;
-                k = s.From;
+                for (int c = n; c >= 0; c--)
+                {
+                    var s = beams[c][k];
+                    (lx[c], lz[c], ux[c], uz[c]) = (s.X, s.Z, s.Tx, s.Tz);
+                    if (c > 0) turns[c] = s.Bend;
+                    k = s.From;
+                }
+                float fx = lx[n] - sx, fz = lz[n] - sz, f2 = fx * fx + fz * fz, gx = ex - sx, gz = ez - sz, c0 = (fx * gx + fz * gz) / f2, s0 = (fx * gz - fz * gx) / f2, size = (float)Math.Sqrt(c0 * c0 + s0 * s0);
+                for (int c = 0; c <= n; c++)
+                {
+                    float dx = lx[c] - sx, dz = lz[c] - sz;
+                    (lx[c], lz[c]) = (sx + dx * c0 - dz * s0, sz + dx * s0 + dz * c0);
+                    (ux[c], uz[c]) = ((ux[c] * c0 - uz[c] * s0) / size, (ux[c] * s0 + uz[c] * c0) / size);
+                }
             }
-            float fx = x[n] - sx, fz = z[n] - sz, f2 = fx * fx + fz * fz, gx = ex - sx, gz = ez - sz, c0 = (fx * gx + fz * gz) / f2, s0 = (fx * gz - fz * gx) / f2, size = (float)Math.Sqrt(c0 * c0 + s0 * s0);
-            for (int c = 0; c <= n; c++)
+
+            float Missed()
             {
-                float dx = x[c] - sx, dz = z[c] - sz;
-                (x[c], z[c]) = (sx + dx * c0 - dz * s0, sz + dx * s0 + dz * c0);
-                (tx[c], tz[c]) = ((tx[c] * c0 - tz[c] * s0) / size, (tx[c] * s0 + tz[c] * c0) / size);
+                float most = 0f;
+                for (int i = 0; i < meetX.Length; i++)
+                {
+                    float near = float.MaxValue;
+                    for (int c = 1; c <= n; c++) near = Math.Min(near, PointSegment2(meetX[i], meetZ[i], lx[c - 1], lz[c - 1], lx[c], lz[c]));
+                    most = Math.Max(most, near);
+                }
+                return (float)Math.Sqrt(most);
+            }
+
+            float Passed(List<WalkBow> before, in WalkBow s, in WalkBow to, int c)
+            {
+                float most = 0f;
+                for (int i = 0; i < meetX.Length; i++)
+                {
+                    if (Math.Abs(met[i] * n - (c - 1)) > 0.5f) continue;
+                    float near = PointSegment2(meetX[i], meetZ[i], s.X, s.Z, to.X, to.Z);
+                    if (before != null) near = Math.Min(near, PointSegment2(meetX[i], meetZ[i], before[s.From].X, before[s.From].Z, s.X, s.Z));
+                    most = Math.Max(most, near);
+                }
+                return WalkMissCost * Math.Max(0f, (float)Math.Sqrt(most) - WalkMissM);
             }
 
             List<WalkBow>[] Fit(float step)
@@ -76,7 +124,7 @@ namespace Stabby.World
                             float off = float.MaxValue;
                             for (int i = 1; i < px.Count; i++) if (gone[i] >= (c - 1) * gone[px.Count - 1] / n && gone[i - 1] <= (c + 1) * gone[px.Count - 1] / n) off = Math.Min(off, PointSegment2(to.X, to.Z, px[i - 1], pz[i - 1], px[i], pz[i]));
                             if (c == n) off = WalkEndCost * ((to.X - ex) * (to.X - ex) + (to.Z - ez) * (to.Z - ez));
-                            to.Cost = s.Cost + Sq(off / (WalkOffLineM * WalkOffLineM)) + WalkBendCost * bend * bend + WalkSwayCost * (bend - s.Bend) * (bend - s.Bend) * (c > 1 ? 1f : 0f) + WalkOverCost * Math.Max(0f, Over(s, to, c));
+                            to.Cost = s.Cost + Sq(off / (WalkOffLineM * WalkOffLineM)) + WalkBendCost * bend * bend + WalkSwayCost * (bend - s.Bend) * (bend - s.Bend) * (c > 1 ? 1f : 0f) + WalkOverCost * Math.Max(0f, Over(s, to, c)) + Passed(c > 1 ? beams[c - 2] : null, s, to, c) + (c == n ? Facing(to.Tx, to.Tz) : 0f);
                             next.Add(to);
                         }
                     }
