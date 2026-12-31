@@ -30,9 +30,9 @@ namespace Stabby.Game
         static GroundOnce pass;
         static GroundMode mode;
         static (Vector3 Eye, Quaternion Turn, float Fov, float Aspect, float Limit) asked, view;
-        static bool counted;
+        static bool counted, forward = true;
         static int seenAt, seen, flips;
-        static long flipTotal;
+        public static long Flips { get; private set; }
         public const float MoveM = 0.5f, Turn = 0.05f;
         const float TurnDeg = 2.5f;
         static readonly Vector3 Around = Vector3.one * MoveM;
@@ -65,13 +65,13 @@ namespace Stabby.Game
             counted = view.Limit == Limit(1);
             if (pieces > 0) seenAt = Time.frameCount;
             (seen, flips) = (pieces, flipped);
-            flipTotal += flipped;
+            Flips += flipped;
         }
 
         static bool Needed(Camera cam) => !counted || Time.frameCount - seenAt < Linger || cam.fieldOfView != view.Fov || cam.aspect != view.Aspect
             || !new Bounds(view.Eye, Around).Contains(cam.transform.position) || Quaternion.Angle(cam.transform.rotation, view.Turn) > TurnDeg;
 
-        public static string Status() => $"ground {mode}, {seen} pieces once in view, {flips} flips, {flipTotal} in all";
+        public static string Status() => $"ground {mode}, {seen} pieces once in view, {flips} flips, {Flips} in all";
 
         public static void Use(ReadOnlySpan<Material> forward, ReadOnlySpan<Material> once)
         {
@@ -88,9 +88,10 @@ namespace Stabby.Game
             Switch();
         }
 
-        static void Show(bool forward)
+        static void Show(bool on)
         {
-            foreach (var m in ground) if (m != null) m.SetShaderPassEnabled("UniversalForward", forward);
+            forward = on;
+            foreach (var m in ground) if (m != null) m.SetShaderPassEnabled("UniversalForward", on);
         }
 
         static void Switch()
@@ -117,8 +118,11 @@ namespace Stabby.Game
 
         static void Enqueue(ScriptableRenderContext context, Camera cam)
         {
-            if (cam.cameraType == CameraType.Preview || !Needed(cam)) return;
-            cam.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);
+            if (cam.cameraType == CameraType.Preview) return;
+            var renderer = cam.GetUniversalAdditionalCameraData().scriptableRenderer;
+            bool primed = renderer is UniversalRenderer { depthPrimingMode: not DepthPrimingMode.Disabled };
+            if (forward == primed) Show(!primed);
+            if (primed && Needed(cam)) renderer.EnqueuePass(pass);
         }
 
         public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)

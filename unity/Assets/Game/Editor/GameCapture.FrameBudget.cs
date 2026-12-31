@@ -293,6 +293,7 @@ namespace Stabby.Game.Editor
         static CameraClearFlags? budgetClear;
         static bool? budgetPost, budgetHdr;
         static DepthPrimingMode? budgetPriming;
+        static GroundMode? budgetGround;
         static (CameraOverrideOption, CameraOverrideOption)? budgetCopies;
 
         static System.Collections.IEnumerator GpuPasses(Camera cam, string[] into)
@@ -517,8 +518,10 @@ namespace Stabby.Game.Editor
                         if (!off && budgetCopies != null) { (data.requiresDepthOption, data.requiresColorOption) = budgetCopies.Value; budgetCopies = null; }
                         break;
                     }
-                case "once": GroundOnce.Mode = off ? GroundMode.All : GroundMode.Off; break;
-                case "split": GroundOnce.Mode = off ? GroundMode.Split : GroundMode.Off; break;
+                case "once": case "split":
+                    if (off && budgetGround == null) { budgetGround = GroundOnce.Mode; GroundOnce.Mode = layer == "once" ? GroundMode.All : GroundMode.Off; }
+                    if (!off && budgetGround != null) { GroundOnce.Mode = budgetGround.Value; budgetGround = null; }
+                    break;
                 case "priming":
                     {
                         if (!(cam.GetUniversalAdditionalCameraData().scriptableRenderer is UniversalRenderer renderer)) break;
