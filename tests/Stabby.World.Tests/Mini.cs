@@ -33,6 +33,7 @@ sealed class Mini
     public static readonly Mini Steps = Box("steps", Sandbox.SpanM, s => Sandbox.Stairs(s));
     public static readonly Mini Farm = Box("farm", Sandbox.TownSpanM, s => Sandbox.Town(seed: s));
     public static readonly Mini DryFarm = Box("dry-farm", Sandbox.TownSpanM, s => Sandbox.Town(biome: "steppe", seed: s));
+    public static readonly Mini SlopeFarm = Box("slope-farm", Sandbox.TownSpanM, s => Sandbox.Town(9f, seed: s));
 
     public readonly string Name;
     public readonly int Cells;

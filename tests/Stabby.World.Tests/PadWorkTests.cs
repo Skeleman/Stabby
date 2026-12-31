@@ -55,14 +55,14 @@ public class PadWorkTests
         var p = Mini.Main.At(1);
         var field = p.Field.Fresh(p.Edits, p.Field.Discoveries());
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
-        Assert.Contains(field.EdgeWalls, w => w.Piece.Variant != ObjectField.PadSpoilVariant);
+        bool Fill(ObjectField.EdgeWall w) => !w.Cut && w.Piece.Variant != ObjectField.PadSpoilVariant;
         Assert.Null(WorldChecks.EdgeFault(grid, field));
-        int at = field.EdgeWalls.FindIndex(w => w.Piece.Variant != ObjectField.PadSpoilVariant);
+        int at = field.EdgeWalls.FindIndex(Fill);
         var held = field.EdgeWalls[at];
         var askew = held;
         askew.Piece.Qx = 0.2f * held.Piece.Qy;
         askew.Piece.Qz = 0.2f * held.Piece.Qw;
-        int tall = field.EdgeWalls.FindIndex(w => w.Piece.Variant != ObjectField.PadSpoilVariant && field.EdgePads[w.Pad].H > 1f);
+        int tall = field.EdgeWalls.FindIndex(w => Fill(w) && field.EdgePads[w.Pad].H > 1f);
         var kept = field.EdgeWalls[tall];
         var clear = kept;
         var side = PadSide.Of(field.EdgePads[kept.Pad], kept.Side);
@@ -94,12 +94,12 @@ public class PadWorkTests
     [Fact]
     public void PlotWithoutABuildingGetsTheSameEdges()
     {
-        var p = Mini.Main.At(1);
+        var p = Mini.SlopeFarm.At(1);
         float cm = p.W.Config.CellMeters, span = p.W.Config.Size * cm;
         var detail = new TerrainDetail(p.W);
         float Ground(float x, float z) => ObjectField.GroundAt(detail, cm, x, z);
-        for (float z = 0.1f * span; z < 0.9f * span; z += 211f)
-            for (float x = 0.1f * span; x < 0.9f * span; x += 197f)
+        for (float z = 0.1f * span; z < 0.9f * span; z += 21f)
+            for (float x = 0.1f * span; x < 0.9f * span; x += 19f)
             {
                 float a = Ground(x - 8, z), b = Ground(x + 8, z), level = 0.5f * (a + b);
                 if (level < 5f || Math.Abs(a - b) is < 2.2f or > 3f || p.W.Water.River((int)(z / cm) * p.W.Config.Size + (int)(x / cm))) continue;
@@ -108,13 +108,24 @@ public class PadWorkTests
                 if (!p.Field.LevelPlot(plot, 4f, 0, Array.Empty<FeatureEdit>(), pads)) continue;
                 var edits = pads.Concat(p.Edits).ToArray();
                 var field = p.Field.Fresh(edits, p.Field.Discoveries());
-                Assert.Empty(p.Field.Fresh(p.Edits, p.Field.Discoveries()).EdgeWalls.Select(e => e.Piece).Where(o => Math.Abs(o.X - x) + Math.Abs(o.Z - z) > 40f).Except(field.EdgeWalls.Select(e => e.Piece)));
+                var others = p.Field.EdgeWalls.Select(e => e.Piece).Where(o => Math.Abs(o.X - x) + Math.Abs(o.Z - z) > 40f).ToArray();
+                Assert.NotEmpty(others);
+                Assert.Empty(others.Except(field.EdgeWalls.Select(e => e.Piece)));
                 int own = Array.FindIndex(field.EdgePads, e => e.Ax == plot.Ax && e.Az == plot.Az);
                 Assert.True(own >= 0);
                 Assert.NotEqual(0, field.EdgePads[own].PadFills);
                 Assert.NotEqual(0, field.EdgePads[own].PadCuts);
-                Assert.Contains(field.EdgeWalls, e => e.Pad == own);
-                Assert.Null(WorldChecks.EdgeFault(new EditGrid(edits, span), field));
+                Assert.Contains(field.EdgeWalls, e => e.Pad == own && !e.Cut);
+                int cut = field.EdgeWalls.FindIndex(e => e.Pad == own && e.Cut);
+                Assert.True(cut >= 0);
+                var grid = new EditGrid(edits, span);
+                Assert.Null(WorldChecks.EdgeFault(grid, field));
+                var over = field.EdgeWalls[cut];
+                over.Piece.Y += 1f;
+                field.EdgeWalls[cut] = over;
+                Assert.Contains("leaves the line of its bank", WorldChecks.EdgeFault(grid, field));
+                field.EdgeWalls.RemoveAll(e => e.Pad == own && e.Cut);
+                Assert.Contains(WorldChecks.EdgeFaults(grid, field), e => e.StartsWith("cut edge", StringComparison.Ordinal) && e.EndsWith("without a retaining wall", StringComparison.Ordinal));
                 return;
             }
         Assert.Fail("no open slope takes a plot");
