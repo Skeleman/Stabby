@@ -2,7 +2,8 @@
 
 float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
 float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyGrime[16];
-float _StabbyClock;
+float _StabbyClock, _StabbyObjectFade;
+#define ORG_FADE _StabbyObjectFade
 float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
 static float3 emberGlow;
 static bool litPane;
@@ -424,7 +425,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     fib.yzw -= g * (dot(fib.yzw, g) * drawn);
     [branch] if (mat == 4)
     {
-        float yf = th.x, L = th.y, fpa = th.z * _StabbySurface.x, sk = th.w * 977;
+        float yf = th.x, L = th.y, fpa = th.z * ORG_FADE, sk = th.w * 977;
         int ck = (int)(th.w * 65536);
         float3 ac = cross(g, n);
         ac *= rsqrt(max(dot(ac, ac), 1e-8));
