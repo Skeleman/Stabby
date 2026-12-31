@@ -92,7 +92,6 @@ src/Stabby.World/TownGate.cs objects,sites
 src/Stabby.World/TownGates.cs objects,sites,roads
 src/Stabby.World/PadWorks.cs objects,sites,roads
 src/Stabby.World/EdgeWorks.cs objects,sites,roads
-src/Stabby.World/EdgeHolds.cs objects,sites,roads
 src/Stabby.World/Terraces.cs objects,sites,roads
 src/Stabby.World/TownGardens.cs objects,sites,roads
 src/Stabby.World/YardWalls.cs objects,sites,roads
