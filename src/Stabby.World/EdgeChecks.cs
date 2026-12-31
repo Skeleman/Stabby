@@ -43,6 +43,8 @@ namespace Stabby.World
                 }
                 if (p.Cut)
                 {
+                    ObjectField.Rotate(o, 1, 0, 0, out float ax, out float ay, out float az);
+                    if (ay * ay > ObjectField.HoldLevelGrade * ObjectField.HoldLevelGrade * (ax * ax + az * az) + EdgeSinkM) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands tilted";
                     if (OffBank(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} leaves the line of its bank";
                     continue;
                 }

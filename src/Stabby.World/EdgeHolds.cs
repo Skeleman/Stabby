@@ -12,8 +12,9 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        const int HoldGrow = 3;
-        const float HoldProbeM = 0.02f, HoldStepM = 0.125f, HoldLapM = 0.05f, HoldTakenM = 0.1f, HoldBulgeM = 0.12f, HoldRunOnM = 1f, HoldRoadM = 0.2f, HoldBinM = 4f, HoldSliverM = 0.04f;
+        const int HoldGrow = 3, HoldTurn = 2;
+        public const float HoldLevelGrade = 0.5f;
+        const float HoldProbeM = 0.04f, HoldStepM = 0.125f, HoldLapM = 0.05f, HoldTakenM = 0.1f, HoldBulgeM = 0.12f, HoldRunOnM = 1f, HoldRoadM = 0.2f, HoldBinM = 4f, HoldSliverM = 0.04f;
 
         public bool HoldsCuts(in FeatureEdit e) => HoldsCuts(e, builder.Roads());
 
@@ -96,6 +97,7 @@ namespace Stabby.World
             var bed = new float[n + 1];
             var stands = new bool[n + 1];
             var free = new bool[n + 1];
+            var clear = new bool[n + 1];
             for (int i = 0; i <= n; i++)
             {
                 float t = lo + i * step, least = t < s.Lo - past || t > s.Hi + past ? EdgeRule.WorkM : EdgeRule.TinyM, x = s.X(back, t), z = s.Z(back, t), fx = s.X(line, t), fz = s.Z(line, t);
@@ -106,9 +108,11 @@ namespace Stabby.World
                 if (rise > least) hill[i] = Math.Min(hill[i], Math.Max(EdgeGround(s.X(back, t - HoldSliverM), s.Z(back, t - HoldSliverM)), EdgeGround(s.X(back, t + HoldSliverM), s.Z(back, t + HoldSliverM))));
                 rise = hill[i] - bed[i];
                 if ((t < s.Lo || t > s.Hi) && hill[i] <= s.Top(e, x, z) + EdgeRule.TinyM) rise = 0f;
-                free[i] = rise > least && !EdgeCrossed(e, fx, fz, HoldRoadM) && !HoldTaken(q, fx, fz, HoldTakenM) && !OnFlight(flights, fx, fz, HoldLapM) && !(rise <= EdgeRule.WorkM && AtDoor(e, s, t, doors));
+                clear[i] = !EdgeCrossed(e, fx, fz, HoldRoadM) && !HoldTaken(q, fx, fz, HoldTakenM) && !OnFlight(flights, fx, fz, HoldLapM);
+                free[i] = clear[i] && rise > least && !(rise <= EdgeRule.WorkM && AtDoor(e, s, t, doors));
                 stands[i] = free[i] && !held.Holds(fx, fz, hill[i] + HoldLapM, bed[i] - 2f * HoldLapM) && !held.Holds(x, z, hill[i] + HoldLapM, bed[i] - 2f * HoldLapM);
             }
+            int done = -1;
             for (int i = 0; i <= n;)
             {
                 if (!stands[i]) { i++; continue; }
@@ -120,12 +124,17 @@ namespace Stabby.World
                     int a = i, b = j - 1;
                     for (int k = 0; k < HoldGrow && (b - a) * step < EdgePieceMinM * PadWallWide; k++)
                     {
-                        if (a > 0 && free[a - 1]) a--;
+                        if (a > done + 1 && free[a - 1]) a--;
                         if (b < n && free[b + 1]) b++;
                     }
+                    if (hill[a] - bed[a] > EdgeRule.WorkM)
+                        for (int k = 0; k < HoldTurn && a > done + 1 && clear[a - 1] && !free[a - 1]; k++) hill[--a] = hill[a + 1];
+                    if (hill[b] - bed[b] > EdgeRule.WorkM)
+                        for (int k = 0; k < HoldTurn && b < n && clear[b + 1] && !free[b + 1]; k++) hill[++b] = hill[b - 1];
+                    done = b;
                     if (b > a) HoldRun(e, q, s, line, lo, step, hill, bed, a, b, wall, ref rng, walls);
                 }
-                i = j;
+                i = Math.Max(j, done + 1);
             }
         }
 
@@ -139,16 +148,18 @@ namespace Stabby.World
 
         void HoldRun(in FeatureEdit e, int q, in PadSide s, float line, float lo, float step, float[] hill, float[] bed, int a, int b, int wall, ref Rng rng, List<EdgeWall> walls)
         {
-            float ya = Crest(hill, a, a, b), yb = Crest(hill, b, a, b), span = (b - a) * step, low = float.MaxValue, bulge = 0f;
+            float ya = Crest(hill, a, a, b), yb = Crest(hill, b, a, b), span = (b - a) * step, low = float.MaxValue, high = float.MinValue, bulge = 0f;
             for (int i = a; i <= b; i++)
             {
                 low = Math.Min(low, bed[i]);
+                high = Math.Max(high, hill[i]);
                 bulge = Math.Max(bulge, hill[i] - ya - (yb - ya) * (i - a) / (b - a));
             }
+            bool steep = Math.Abs(yb - ya) > HoldLevelGrade * span;
             float deep = Math.Max(ya, yb) - low + PadWallBuryM;
             float mt = lo + 0.5f * (a + b) * step, half = 0.5f * PadWallWide * Math.Max(WallLeast(deep + 0.5f * Math.Abs(yb - ya)), span / PadWallWide);
             bool meets = MeetsRoad(e, s, line, mt, half);
-            if (b - a > 1 && (meets || span > 1.25f * PadWallWide * Math.Max(EdgePieceMinM, Math.Min(EdgePieceMaxM, deep)) || bulge > HoldBulgeM))
+            if (b - a > 1 && (meets || steep && span > EdgeStubM * PadWallWide || span > 1.25f * PadWallWide * Math.Max(EdgePieceMinM, Math.Min(EdgePieceMaxM, deep)) || bulge > HoldBulgeM))
             {
                 int mid = Math.Max(a + 1, Math.Min(b - 1, a + (int)Math.Round((b - a) * rng.Range(0.4f, 0.6f))));
                 HoldRun(e, q, s, line, lo, step, hill, bed, a, mid, wall, ref rng, walls);
@@ -156,6 +167,7 @@ namespace Stabby.World
                 return;
             }
             if (meets) return;
+            if (steep) ya = yb = high + HoldLapM;
             var faced = s;
             (faced.Ox, faced.Oz) = (-s.Ox, -s.Oz);
             StackWall(walls, q, s.Side, faced, -line, mt, ya, yb, span, deep, Math.Max(0, Math.Min(PadSpoilVariant - 1, e.PadStyle)), wall);
