@@ -17,8 +17,8 @@ namespace Stabby.World
         public const int MaxLods = 4;
         static readonly int[] RockLevels = { 3, 2, 1, 0 };
         static readonly int[] RingSegments = { 12, 8, 6, 6 };
-        static readonly float[] Cos = { 0.8660254f, 0.70710678f, 0.5f };
-        static readonly float[] Sin = { 0.5f, 0.70710678f, 0.8660254f };
+        static readonly float[] Cos = { 0.8660254f, 0.70710678f, 0.5f, 0.9659258f };
+        static readonly float[] Sin = { 0.5f, 0.70710678f, 0.8660254f, 0.2588190f };
 
         public static ulong Key(string defId, int part, int variant)
         {
@@ -617,7 +617,7 @@ namespace Stabby.World
 
         static void Ring(int segments, int k, out float c, out float s)
         {
-            int step = segments == 12 ? 0 : segments == 8 ? 1 : 2;
+            int step = segments == 12 ? 0 : segments == 8 ? 1 : segments == 6 ? 2 : 3;
             float cs = Cos[step], sn = Sin[step];
             c = 1; s = 0;
             for (int i = 0; i < k; i++)
@@ -791,6 +791,8 @@ namespace Stabby.World
             }
         }
 
+        static readonly int[] PlateSegments = { 24, 12, 12 };
+
         public const float PitRimY = -1.1f, PitSkirt = 1.6f;
 
         public static void PitReach(float rp, float thick, out float centreX, out float radius)
@@ -914,7 +916,7 @@ namespace Stabby.World
                     Branch(ref w, ref jr, start, tip, stubRad[i], limb ? 0.35f : 0.75f, code, moss, age, limb);
                 }
             }
-            if (rooted) Plate(ref w, ref rng, ref jr, seg, lod, -half, rp, yc, thick, moss, age);
+            if (rooted) Plate(ref w, ref rng, ref jr, lod, -half, rp, yc, thick, moss, age);
             return w.Finish();
         }
 
@@ -955,13 +957,12 @@ namespace Stabby.World
             Cap(ref w, ref jr, idx[2], seg, teeth, tipCentre, d, e1, e2, radius * tipScale, moss * 0.6f, age);
         }
 
-        static void Plate(ref WoodBuilder w, ref Rng rng, ref Rng jr, int seg, int lod, float baseX, float rp, float yc, float thick, float moss, float age)
+        static void Plate(ref WoodBuilder w, ref Rng rng, ref Rng jr, int lod, float baseX, float rp, float yc, float thick, float moss, float age)
         {
             float tilt = rng.Range(0.1f, 0.3f), xp = baseX + 0.3f, bulge = rng.Range(0.1f, 0.35f);
             var rim = Harmonics.Draw(ref rng, 0.16f, true);
             float darkB = rng.Range(0.3f, 0.6f);
-            float pitScale = rng.Range(0.8f, 1f), rimRise = rng.Range(0.5f, 0.9f);
-            var pitRim = Harmonics.Draw(ref rng, 0.15f, true);
+            var swell = Harmonics.Draw(ref rng, 0.22f, true);
             int roots = rng.Range(5, 10);
             var rootFrac = new float[roots];
             var rootLen = new float[roots];
@@ -991,14 +992,13 @@ namespace Stabby.World
                 lstone[i] = rng.NextFloat() < 0.35f;
             }
             var ex = new ObjectFoliage.V(1, 0, 0);
-            var ey = new ObjectFoliage.V(0, 1, 0);
-            var rhoAt = lod == 0 ? new[] { 0.3f, 0.55f, 0.8f, 1f } : lod == 1 ? new[] { 0.4f, 0.75f, 1f } : new[] { 0.45f, 1f };
-            int rings = rhoAt.Length, last = rings - 1;
+            var rhoAt = lod == 0 ? new[] { 0.5f, 0.9f } : lod == 1 ? new[] { 0.55f, 0.9f } : new[] { 0.9f };
+            int rings = rhoAt.Length, last = rings - 1, seg = PlateSegments[Math.Min(lod, 2)];
             var rimS = new float[seg];
             for (int k = 0; k < seg; k++)
             {
                 Ring(seg, k, out float c, out float s);
-                rimS[k] = Math.Max(0.7f, Math.Min(1.25f, RimAt(rim, c, s) + jr.Range(-0.08f, 0.08f)));
+                rimS[k] = Math.Max(0.7f, Math.Min(1.25f, RimAt(rim, c, s) + jr.Range(-0.05f, 0.05f)));
             }
             var front = new int[rings][];
             var back = new int[rings][];
@@ -1011,13 +1011,13 @@ namespace Stabby.World
                 for (int k = 0; k < seg; k++)
                 {
                     Ring(seg, k, out float c, out float s);
-                    float rr = rp * rho * (1 + (rimS[k] - 1) * rho * rho) * (outer ? 1f : 1 + jr.Range(-0.05f, 0.05f));
+                    float rr = rp * rho * (1 + (rimS[k] - 1) * rho * rho) * (1 + jr.Range(-0.03f, 0.03f));
                     var d = new ObjectFoliage.V(xp - tilt * c * rr, yc + c * rr, s * rr);
                     float bumpF = outer ? jr.Range(-0.12f, 0.12f) : jr.Range(-0.12f, 0.25f);
                     float bumpB = outer ? jr.Range(-0.12f, 0.12f) : jr.Range(-0.2f, 0.15f);
                     float con = Contact(d.Y);
                     front[q][k] = w.Add(d + ex * (bulge * (1 - rho * rho) + bumpF), CodeSoil, 0.1f + 0.3f * rho * rho * rho, Math.Max(0.1f, con), age);
-                    back[q][k] = w.Add(d - ex * (thick * (1 - 0.7f * rho * rho) + bumpB), CodeSoil, 0.08f, Math.Max(darkB, con), age);
+                    back[q][k] = w.Add(d - ex * (PlateBack(thick, swell, rho, c, s) + bumpB), CodeSoil, 0.08f, Math.Max(darkB, con), age);
                 }
             }
             int fc = w.Add(new ObjectFoliage.V(xp + bulge, yc, 0), CodeSoil, 0.1f, 0.1f, age);
@@ -1033,20 +1033,22 @@ namespace Stabby.World
                     w.Quad(back[q][k], back[q][k1], back[q + 1][k1], back[q + 1][k], -ex);
                 }
             }
-            var band0 = new int[seg];
-            var band1 = new int[seg];
+            var edge = new int[seg];
             for (int k = 0; k < seg; k++)
             {
-                float con0 = Contact(w.R[front[last][k]].Y), con1 = Contact(w.R[back[last][k]].Y);
-                band0[k] = w.Add(w.R[front[last][k]], CodeSoil, 0.3f, Math.Max(0.2f, con0), age);
-                band1[k] = w.Add(w.R[back[last][k]], CodeSoil, 0.1f, Math.Max(darkB, con1), age);
+                Ring(seg, k, out float c, out float s);
+                float rr = rp * rimS[k];
+                var d = new ObjectFoliage.V(xp - tilt * c * rr - 0.5f * PlateBack(thick, swell, 1f, c, s) + jr.Range(-0.1f, 0.1f), yc + c * rr, s * rr);
+                edge[k] = w.Add(d, CodeSoil, 0.25f, Math.Max(0.2f, Contact(d.Y)), age);
             }
             for (int k = 0; k < seg; k++)
             {
                 int k1 = (k + 1) % seg;
                 Ring(seg, k, out float c0, out float s0);
                 Ring(seg, k1, out float c1, out float s1);
-                w.Quad(band0[k], band0[k1], band1[k1], band1[k], new ObjectFoliage.V(0, c0 + c1, s0 + s1));
+                var hint = new ObjectFoliage.V(0, c0 + c1, s0 + s1);
+                w.Quad(front[last][k], front[last][k1], edge[k1], edge[k], hint);
+                w.Quad(edge[k], edge[k1], back[last][k1], back[last][k], hint);
             }
             if (lod < 2)
             {
@@ -1056,7 +1058,7 @@ namespace Stabby.World
                     int k = Nearest(rootFrac[i], seg);
                     Ring(seg, k, out float c, out float s);
                     float rr = 0.7f * rp;
-                    var start = new ObjectFoliage.V(xp - tilt * c * rr - thick * (1 - 0.7f * 0.49f) + 0.15f, yc + c * rr, s * rr);
+                    var start = new ObjectFoliage.V(xp - tilt * c * rr - PlateBack(thick, swell, 0.7f, c, s) + 0.15f, yc + c * rr, s * rr);
                     var d = new ObjectFoliage.V(-0.6f, c - 0.3f, s).Norm();
                     var tip = start + d * rootLen[i];
                     if (tip.Y < -1.05f) tip = new ObjectFoliage.V(tip.X, -1.05f, tip.Z);
@@ -1077,8 +1079,8 @@ namespace Stabby.World
                     }
                     else
                     {
-                        start = new ObjectFoliage.V(xp - tilt * c * r0 - thick * (1 - 0.7f * rho0 * rho0) + 0.05f, yc + c * r0, s * r0);
-                        mid = new ObjectFoliage.V(xp - tilt * c * rm - thick * (1 - 0.7f * rhoM * rhoM) - 0.5f * srad[i], yc + c * rm, s * rm);
+                        start = new ObjectFoliage.V(xp - tilt * c * r0 - PlateBack(thick, swell, rho0, c, s) + 0.05f, yc + c * r0, s * r0);
+                        mid = new ObjectFoliage.V(xp - tilt * c * rm - PlateBack(thick, swell, rhoM, c, s) - 0.5f * srad[i], yc + c * rm, s * rm);
                         tip = new ObjectFoliage.V(xp - tilt * c * r1 - 0.5f * thick - 0.3f * sr1[i], yc + c * r1, s * r1);
                     }
                     if (start.Y < -0.95f) continue;
@@ -1090,41 +1092,17 @@ namespace Stabby.World
                     if (lod == 1 && (i & 1) == 1) continue;
                     float c = lc[i], s = ls[i], rho = lrho[i], rimR = RimAt(rim, c, s);
                     float rr = lside[i] == 2 ? rp * rimR - 0.7f * lsize[i] : rp * rho * (1 + (rimR - 1) * rho * rho);
-                    float x = lside[i] == 0 ? bulge * (1 - rho * rho) : lside[i] == 1 ? -thick * (1 - 0.7f * rho * rho) : -0.3f * thick * rho;
+                    float x = lside[i] == 0 ? bulge * (1 - rho * rho) : lside[i] == 1 ? -PlateBack(thick, swell, rho, c, s) : -0.5f * PlateBack(thick, swell, 1f, c, s);
                     var pos = new ObjectFoliage.V(xp - tilt * c * rr + x, yc + c * rr, s * rr);
                     if (pos.Y < -0.9f) continue;
                     var up = lside[i] == 0 ? ex : lside[i] == 1 ? -ex : new ObjectFoliage.V(0, c, s);
                     Lump(ref w, ref jr, pos, up, lsize[i], lstone[i] ? CodeStone : CodeSoil, lstone[i] ? 0.05f : 0.15f, Math.Max(0.1f, Contact(pos.Y)), age);
                 }
             }
-            float rpit = rp * pitScale, pcx = xp - thick - 0.55f * rpit;
-            var pitRho = new[] { 0.55f, 1f, 1.5f, 1.45f };
-            var pitY = new[] { -0.94f, 0f, PitRimY, PitRimY - PitSkirt };
-            var pit = new int[4][];
-            for (int q = 0; q < 4; q++)
-            {
-                pit[q] = new int[seg];
-                for (int k = 0; k < seg; k++)
-                {
-                    Ring(seg, k, out float c, out float s);
-                    float rr = rpit * pitRho[q] * (1 + 0.5f * pitRim.At(c, s));
-                    float y = q == 1 ? -1 + rimRise * (1 + pitRim.At(s, c)) + jr.Range(-0.05f, 0.05f) : pitY[q];
-                    float blend = q == 0 ? 0.25f : q == 1 ? 0.55f : 1f, dark = q == 0 ? 1f : q == 1 ? 0.35f : q == 2 ? 0f : Contact(y);
-                    pit[q][k] = w.Add(new ObjectFoliage.V(pcx + 0.7f * rr * c, y, rr * s), CodeSoil, blend, dark, age);
-                }
-            }
-            int pc = w.Add(new ObjectFoliage.V(pcx, -0.96f, 0), CodeSoil, 0.25f, 1f, age);
-            for (int k = 0; k < seg; k++)
-            {
-                int k1 = (k + 1) % seg;
-                w.Tri(pc, pit[0][k], pit[0][k1], ey);
-                w.Quad(pit[0][k], pit[0][k1], pit[1][k1], pit[1][k], ey);
-                w.Quad(pit[1][k], pit[1][k1], pit[2][k1], pit[2][k], ey);
-                Ring(seg, k, out float c0, out float s0);
-                Ring(seg, k1, out float c1, out float s1);
-                w.Quad(pit[2][k], pit[2][k1], pit[3][k1], pit[3][k], new ObjectFoliage.V(c0 + c1, 0, s0 + s1));
-            }
         }
+
+        static float PlateBack(float thick, in Harmonics swell, float rho, float c, float s) =>
+            thick * (1 - 0.5f * rho * rho) * (1 + rho * rho * Math.Max(-0.45f, Math.Min(0.6f, swell.At(c, s))));
 
         static float RimAt(in Harmonics rim, float c, float s) => Math.Max(0.7f, Math.Min(1.2f, 1 + rim.At(c, s)));
 
