@@ -918,7 +918,7 @@ namespace Stabby.World
             return p >= T ? h : Kind == Carve ? Math.Min(h, top + PadRise(p)) : Math.Max(h, top - PadRise(p));
         }
 
-        public const float PadSteepM = 0.3f, PadDropM = 0.14f;
+        public const float PadSteepM = 0.3f, PadDropM = 0.05f;
 
         public int PadCuts => Shape == Pad ? (int)F & 15 : 0;
 
@@ -1914,6 +1914,9 @@ namespace Stabby.World
                 pads.CopyTo(all, edits.Length + benches.Length);
                 trails.CopyTo(all, edits.Length + pads.Length + benches.Length);
                 treads.CopyTo(all, edits.Length + pads.Length + benches.Length + trails.Length);
+                Fallbacks.Enter("built/grounds");
+                if (field.GroundsOffCuts(all)) roads = field.DrawnRoads();
+                Fallbacks.Leave("built/grounds", roads.Length);
                 return all;
             }
             finally
@@ -1941,7 +1944,7 @@ namespace Stabby.World
             if (why != PadFits) return false;
             plot.H = reach + FeatureEdit.PadSlackM;
             if (into == null) return true;
-            plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM;
+            plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM || plot.PadFills != 0 && reach > EdgeRule.WorkM;
             if (plot.PadCuts != 0)
             {
                 int px = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Ax + plot.Bx) / cm))), pz = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Az + plot.Bz) / cm)));
