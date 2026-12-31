@@ -747,8 +747,7 @@ float SoilEdge(float3 wp, float fp, float rim)
 {
     float above = wp.y - ContactBed(wp.xz);
     [branch] if (above > 0.6 || above < -0.2) return 0;
-    float crumb = OrgHash(int2(floor(wp.xz * 40))) - 0.5;
-    float v = 0.6 * OrgNoise2(wp.xz * 1.9 + 3.7).x + 0.5 * OrgNoise2(wp.xz * 6.3 - 11.2).x + 0.5 * crumb * OrgFade(40, fp);
+    float v = 0.7 * OrgRP2(wp.xz, OrgF(0), 3.7, 0).x + 0.45 * OrgRP2(wp.xz, OrgF(1), 11.2, 1).x * OrgRungW(1, fp) + 0.3 * OrgRP2(wp.xz, OrgF(2), 5.3, 2).x * OrgRungW(2, fp);
     float low = above - 0.05 - 0.07 * v, inner = lerp(1, 0.82 - rim - 0.22 * v, smoothstep(0.55, 0.3, above));
     clip(min(low, inner));
     return 0.65 * (1 - smoothstep(0, 0.12, min(low, inner)));
