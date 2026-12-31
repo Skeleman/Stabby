@@ -225,8 +225,8 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     float2 rp = wa - orgO.xz;
     float f5 = OrgF(-5), f4 = OrgF(-4), f1 = OrgF(-1), w4 = OrgFade(f4, fp), w1 = OrgFade(f1, fp);
     float na = NtLN2(rp, f5, 83.3, 1).x, nb = NtLN2(rp, f5, 87.9, 1).x, f6 = OrgF(-6);
-    float3 n4 = NtLN2(rp, f4, 89.1, w4);
-    float nd = 0.45 * w4 * n4.x + 0.3 * w1 * NtLN2(rp, f1, 91.7, w1).x;
+    float3 n4 = NtLN2(rp, f4, 89.1, w4), n1 = NtLN2(rp, f1, 91.7, w1);
+    float nd = 0.45 * w4 * n4.x + 0.3 * w1 * n1.x;
     float2 cu = _StabbyCoatUV.x * (hi + 1), p = uv * (hi + 1) - 0.5 + 0.55 * float2(na + 0.6 * w4 * n4.x, nb - 0.6 * w4 * n4.x), f, fq;
     bool2 near, wq;
     float4 s = TmGroundTaps(p, sh, hi, f, near);
@@ -250,12 +250,15 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;
     int4 id = min((int4)s, 63);
     bool4 on = s < 254.5;
-    float hf = flat ? 0 : OrgFade(_StabbyCoatB[1].y, fp), e = lerp(0.14, 0.04, hf) + saturate(0.15 * fp * _StabbyCoatUV.x * cells);
-    float4 w = TmBilinear(f), sc = w, ew = flat ? 1 : lerp(0.5 / e, 3, hf);
+    float hf = flat ? 0 : OrgFade(_StabbyCoatB[1].y, fp), fc = fp * _StabbyCoatUV.x * cells, e = 0.04 + min(0.1 * (1 - hf), 1.5 * fc) + saturate(0.15 * fc);
+    float4 w = TmBilinear(f), sc = w, ws = 1, ew = flat ? 1 : lerp(0.5 / e, 3, hf);
     [branch] if (any(s.yzw != s.xxx))
     {
         w = TmBorderWeights(f, s);
+        float4 tot = float4(dot(w, (float4)(s == s.x)), dot(w, (float4)(s == s.y)), dot(w, (float4)(s == s.z)), dot(w, (float4)(s == s.w)));
+        ws = w / max(tot, 1e-6);
         float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, hz = 0;
+        float f2 = OrgF(-2), w2 = OrgFade(f2, fp), rag = 1.1 * w2 * NtLN2(rp, f2, 93.1, w2).x + 0.9 * w1 * n1.x;
         [branch] if (hf > 0)
         {
             float q1 = OrgQ(_StabbyCoatB[1].y), q2 = OrgQ(_StabbyCoatB[1].y * 2.3), r1, r2, f0 = OrgF(0), w0 = OrgFade(f0, fp);
@@ -274,16 +277,16 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
                 uint gr = (uint)_StabbyGroundP[j].x;
                 hz[t] = gr == 1 ? 0.3 + 0.1 * tx + 0.7 * pb : gr == 0 ? max(tx, 0.2 + 0.6 * pb) : tx;
             }
-            hz = 0.7 * hf * (hz - 0.5) * saturate(5 * w);
+            hz = 0.7 * hf * (hz - 0.5) * saturate(5 * tot);
         }
         [unroll] for (int t = 0; t < 4; t++)
         {
-            sc[t] = w[t] + 0.45 * nz[id[t] & 3] + hz[t] + (on[t] ? _StabbyGroundR[id[t]].y : 0);
+            sc[t] = tot[t] + hz[t] + saturate(5 * tot[t]) * (rag * dot(w, sign(s[t] - s)) + 0.45 * nz[id[t] & 3] + (on[t] ? _StabbyGroundR[id[t]].y : 0));
             ew[t] = ((uint)_StabbyGroundF[id[t]].w & 3) != 0 ? 1 : ew[t];
         }
     }
     else ew = ((uint)_StabbyGroundF[id.x].w & 3) != 0 ? 1 : ew;
-    float4 bw = on ? saturate((sc - max(max(sc.x, sc.y), max(sc.z, sc.w))) / (2 * e * ew) + 0.5) : 0;
+    float4 bw = on ? saturate((sc - max(max(sc.x, sc.y), max(sc.z, sc.w))) / (2 * e * ew) + 0.5) * ws : 0;
     bw /= max(dot(bw, 1), 1e-6);
     [branch] if (near.y) TmShoreMix(p, f, sh, hi, hw, float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, s, id, bw, w);
     float best = 0, mw = 0, cs = 0;
