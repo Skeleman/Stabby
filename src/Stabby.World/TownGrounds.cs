@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         const float YardStripM = 5f, YardJoinM = 3f, YardLapM = RoadSegment.GroundLapM, PathHalfM = 0.7f, BedGapM = 0.6f, SameWay = 0.98f;
         internal const float PaveProbeM = 0.5f, PaveStepM = EdgeRule.RockShowM, PaveSlackM = 0.1f;
-        const int BedColsMin = 2, BedCols = 3, BedRows = 2;
+        const int BedColsMin = 2, BedCols = 3, BedRows = 2, PaveFine = 2, PaveOut = 3;
 
         public RoadSegment[] DrawnRoads()
         {
@@ -53,14 +53,15 @@ namespace Stabby.World
             float ux = dx / len, uz = dz / len, half = yard ? g.HalfWidth - YardLapM : g.HalfWidth, over = yard ? half : 0f, full = len + 2f * over;
             int cols = Math.Max(1, (int)Math.Round(full)), rows = yard ? Math.Max(1, (int)Math.Round(2f * half)) : 1;
             float cu = full / cols, cv = 2f * half / rows, x0 = g.X0 - ux * over + uz * half, z0 = g.Z0 - uz * over - ux * half;
-            int sub = Math.Max(2, (int)Math.Round(cv / PaveProbeM)), w = 2 * cols + 3, h = sub * rows + 3;
+            int along = PaveFine * Math.Max(1, (int)Math.Round(cu / PaveProbeM)), across = PaveFine * Math.Max(1, (int)Math.Round(cv / PaveProbeM)), w = along * cols + 2 * PaveOut + 1, h = across * rows + 2 * PaveOut + 1;
+            float su = cu / along, sv = cv / across, reach = 0.5f * (RoadSegment.GroundLapM + PaveProbeM);
             var top = new float[w * h];
             var was = new float[w * h];
             var ground = new DetailGround { Detail = detail };
             for (int j = 0; j < h; j++)
                 for (int i = 0; i < w; i++)
                 {
-                    float a = 0.5f * (i - 1) * cu, b = (j - 1) * cv / sub, x = x0 + ux * a - uz * b, z = z0 + uz * a + ux * b, y = ground.HeightAt(x, z);
+                    float a = (i - PaveOut) * su, b = (j - PaveOut) * sv, x = x0 + ux * a - uz * b, z = z0 + uz * a + ux * b, y = ground.HeightAt(x, z);
                     was[j * w + i] = y;
                     top[j * w + i] = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, y + PadCapM + 1f, y - PadCapM - 1f);
                 }
@@ -75,12 +76,13 @@ namespace Stabby.World
                 for (int i = 0; i < w; i++)
                     for (int way = 0; way < 2; way++)
                     {
-                        if ((way == 0 ? i : j) + 1 == (way == 0 ? w : h)) continue;
-                        int p = j * w + i, q = p + (way == 0 ? 1 : w);
+                        if ((way == 0 ? i : j) + PaveFine >= (way == 0 ? w : h)) continue;
+                        int p = j * w + i, q = p + PaveFine * (way == 0 ? 1 : w);
                         if (top[p] < top[q]) (p, q) = (q, p);
                         if (!OnCut(top[p], was[p], top[q], was[q], PaveStepM, PaveSlackM)) continue;
-                        for (int v = Math.Max(0, (j - 2) / sub); v <= Math.Min(rows - 1, (j - 1 + way) / sub); v++)
-                            for (int u = Math.Max(0, i / 2 - 1); u <= Math.Min(cols - 1, (i - way) / 2); u++) free[v * cols + u] = all = false;
+                        float a = (i - PaveOut + 0.5f * PaveFine * (1 - way)) * su, b = (j - PaveOut + 0.5f * PaveFine * way) * sv;
+                        for (int v = Math.Max(0, (int)Math.Floor((b - reach) / cv)); v < rows && v * cv < b + reach; v++)
+                            for (int u = Math.Max(0, (int)Math.Floor((a - reach) / cu)); u < cols && u * cu < a + reach; u++) free[v * cols + u] = all = false;
                     }
             if (all) return null;
             var kept = new List<RoadSegment>();
@@ -90,10 +92,10 @@ namespace Stabby.World
                 for (int v = r0; v < r1; v++)
                     for (int u = c0; u < c1; u++) free[v * cols + u] = false;
                 float a0 = c0 * cu, a1 = c1 * cu, b0 = r0 * cv, b1 = r1 * cv;
-                bool along = a1 - a0 >= b1 - b0;
-                float wide = 0.5f * (along ? b1 - b0 : a1 - a0), end = yard ? Math.Min(wide, 0.5f * ((along ? a1 - a0 : b1 - b0) - PaveProbeM)) : 0f, am = 0.5f * (a0 + a1), bm = 0.5f * (b0 + b1);
-                if (!yard) (along, wide) = (true, half);
-                float ua = along ? a0 + end : am, ub = along ? a1 - end : am, va = along ? bm : b0 + end, vb = along ? bm : b1 - end;
+                bool longer = a1 - a0 >= b1 - b0;
+                float wide = 0.5f * (longer ? b1 - b0 : a1 - a0), end = yard ? Math.Min(wide, 0.5f * ((longer ? a1 - a0 : b1 - b0) - PaveProbeM)) : 0f, am = 0.5f * (a0 + a1), bm = 0.5f * (b0 + b1);
+                if (!yard) (longer, wide) = (true, half);
+                float ua = longer ? a0 + end : am, ub = longer ? a1 - end : am, va = longer ? bm : b0 + end, vb = longer ? bm : b1 - end;
                 kept.Add(new RoadSegment
                 {
                     X0 = x0 + ux * ua - uz * va, Z0 = z0 + uz * ua + ux * va, X1 = x0 + ux * ub - uz * vb, Z1 = z0 + uz * ub + ux * vb, HalfWidth = yard ? wide + YardLapM : half, Kind = g.Kind,

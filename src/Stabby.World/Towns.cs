@@ -716,7 +716,7 @@ namespace Stabby.World
         const int WallTurnParts = 3;
         const float WallProud = 1.015f;
         public const float WallPushM = 3f, WallShyM = 1.5f * Walk.Radius;
-        const int WallPushes = 9;
+        const int WallPushes = 21;
 
         bool OutlineWall(TownPlan plan, int d, bool level, bool gated, out RoadCut? refused)
         {

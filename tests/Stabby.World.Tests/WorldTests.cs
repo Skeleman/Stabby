@@ -96,6 +96,15 @@ public class WorldTests
         return (m, e);
     }
 
+    static int KettlesPlaced(float fed)
+    {
+        const int n = 80;
+        var c = new WorldConfig { Size = n, CellMeters = 45f };
+        var m = new MoraineSketch { X = 1800f, Z = 1800f, Fz = 1f, R = 900f, L = 900f, H = 8f, W = 60f };
+        Glacial.Kettles(c, new bool[n * n], Enumerable.Repeat(20f, n * n).ToArray(), Enumerable.Repeat(fed, n * n).ToArray(), m, Enumerable.Range(0, 200).Select(i => i * 0.37f % 1f).ToArray(), 0);
+        return m.Kettles.Count / 4;
+    }
+
     [Fact]
     public void MiniTerrainRaisesMorainesDeltasAndRainShadows()
     {
@@ -125,6 +134,8 @@ public class WorldTests
             foreach (var d in w.Water.Deltas) { deltas++; channels += d.Heads.Count + 1; }
         }
         Assert.True(moraines >= 1 && kettles >= 1 && kettles + silted >= moraines && wet == kettles, $"{moraines} moraines, {kettles} kettles, {wet} holding water, {silted} silted");
+        Assert.True(KettlesPlaced(45f * 45f) >= 1);
+        Assert.Equal(0, KettlesPlaced(30f * Glacial.MaxKettleM * Glacial.MaxKettleM));
         var (listed, dry) = KettlesAfterErosion();
         Assert.Equal(new[] { 8 * 45f, 32 * 45f }, listed.Kettles.Where((_, k) => k % 4 == 0));
         Assert.Contains("kettle at 360,900 ", Assert.Single(dry));

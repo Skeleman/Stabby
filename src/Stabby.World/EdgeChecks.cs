@@ -41,7 +41,7 @@ namespace Stabby.World
                     ObjectField.Rotate(o, 0.25f * k * ObjectField.WallWidth(o), 0, 0.05f, out float dx, out _, out float dz);
                     if (field.EdgeCrossed(pads[p.Pad], o.X + dx, o.Z + dz, 0f)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in a road";
                 }
-                if (Fronts(field, pads[p.Pad], p.Side, o)) { yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in front of a cut"; continue; }
+                if (field.WallFronts(pads[p.Pad], PadSide.Of(pads[p.Pad], p.Side), o.X, o.Y, o.Z)) { yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in front of a cut"; continue; }
                 if (OffLine(pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} leaves the line of its bed";
                 if (Clear(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands clear of its bed";
                 if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
@@ -216,15 +216,6 @@ namespace Stabby.World
                 if (bare < 1f - EdgeSinkM) return false;
             }
             return true;
-        }
-
-        static bool Fronts(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
-        {
-            var s = PadSide.Of(e, side);
-            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, top = s.Top(e, o.X, o.Z);
-            if (o.Y <= top + EdgeSlackM) return false;
-            float back = s.Reach + e.PadFaceRun;
-            return field.EdgeGround(s.X(back, t), s.Z(back, t)) - top > EdgeRule.WorkM;
         }
 
         static bool OffLine(in FeatureEdit e, int side, in ObjectInstance o)
