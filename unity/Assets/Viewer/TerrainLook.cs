@@ -125,7 +125,7 @@ namespace Stabby.Viewer
         public const float BandStepM = 1f;
         public const float CoverSlope = 14, CoverLie = 3, CoverHeld = 0.8f, CoverFade = 0.25f;
 
-        public static float FadeScale = 1f, ObjectFadeScale = 1f, NearScale = 1f;
+        public static float FadeScale = 1f, ObjectFadeScale = 1f, NearScale = 1f, PaveFade;
 
         static Texture2D strataTexture, patternTexture, groundTable, groundTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
 
@@ -293,6 +293,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbyCoatUV", new Vector4(1f / (s.CellM * s.N), 0.5f / s.N, s.N, 0));
             Shader.SetGlobalVector("_StabbySurface", new Vector4(s.Surface.x * FadeScale, s.Surface.y, s.Surface.z, s.Surface.w));
             Shader.SetGlobalFloat("_StabbyObjectFade", s.Surface.x * ObjectFadeScale);
+            Shader.SetGlobalFloat("_StabbyPaveFade", PaveFade > 0 ? Mathf.Min(1f, PaveFade / (s.Surface.x * FadeScale)) : 1f);
             Shader.SetGlobalVector("_StabbyDetail", s.Detail);
             Shader.SetGlobalVector("_StabbyStrataWobble", s.Wobble);
             Shader.SetGlobalVector("_StabbyRockA", s.RockA);
