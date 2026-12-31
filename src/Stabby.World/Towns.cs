@@ -23,7 +23,7 @@ namespace Stabby.World
         public float[] Mix = Array.Empty<float>();
         public float X, Z, Ux, Uz, Radius, WallM, GateM;
         public bool WallAsked;
-        internal bool GateFeet;
+        internal bool GateFeet, GateBed;
         internal Dictionary<(float, float, float, float), bool> WallWalks;
         public float[] Lanes = Array.Empty<float>(), Arrivals = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();

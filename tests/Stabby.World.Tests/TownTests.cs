@@ -272,6 +272,7 @@ public class TownTests
         }
         Assert.True(sown > 0 && fields > 0 && strips > 1 && stepped > 0, $"hillside hamlets hold {sown} crops, {fields} fields, {strips} strips, {stepped} stepped");
         NoCropGrowsInABrook(Sandbox.Town(8f));
+        GateStandsOnABedWhereTheRoadCrossesAHillside(Sandbox.Town(24f));
         var beach = Sandbox.Town(seed: 4, shoreM: 40f, sandM: 1.9f);
         var shore = beach.Place.Field;
         int bush = Objects.Objects.FindIndex(o => o.Id == "bush");
@@ -283,6 +284,36 @@ public class TownTests
         for (int k = 0; k < TownPlan.Rays; k++) wide.Edge[k] *= 3f;
         WorldChecks.CheckTowns(beach.W, new EditGrid(beach.Place.Edits, beach.Span), shore, errors);
         Assert.Contains(errors, f => f.Contains("outline area is", StringComparison.Ordinal));
+    }
+
+    static void GateStandsOnABedWhereTheRoadCrossesAHillside(Sandbox box)
+    {
+        const float reach = 40f, probe = 5f;
+        var stage = Features.Natural(box.W, box.Detail, Features.Rock(box.W, box.Detail));
+        stage.Towns = [];
+        var field = ObjectField.ManMade(box.W, box.Detail, stage);
+        int town = Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier);
+        float mid = 0.5f * box.Span, gx = field.GroundAt(mid + probe, mid) - field.GroundAt(mid - probe, mid), gz = field.GroundAt(mid, mid + probe) - field.GroundAt(mid, mid - probe), l = MathF.Sqrt(gx * gx + gz * gz);
+        float ux = -gz / l, uz = gx / l, ax = mid + reach * ux, az = mid + reach * uz;
+        var p = new TownPlan
+        {
+            Town = town, Tier = ObjectField.TownWallTier, X = mid, Z = mid, Ux = ux, Uz = uz, Radius = reach, WallM = reach, LaneWidthM = Objects.Towns[town].LaneWidthM,
+            Edge = Enumerable.Repeat(reach, TownPlan.Rays).ToArray(), Lanes = [mid, mid, ax, az], LaneClass = [StreetClass.Main], Arrivals = [ax, az],
+        };
+        int post = Objects.Objects.FindIndex(o => o.Id == "post-lantern");
+        for (int k = 0; k < 4; k++)
+        {
+            float along = 0.6f * reach * (k < 2 ? 1f : -1f), across = 0.6f * reach * (k % 2 == 0 ? 1f : -1f), x = mid + along * ux - across * uz, z = mid + along * uz + across * ux;
+            p.Members.Add(new ObjectInstance { Def = post, X = x, Y = field.GroundAt(x, z), Z = z, Size = 1f });
+        }
+        field.Finish(p, 1, []);
+        var gates = field.GatesOf(p);
+        Assert.True(p.GateM > 0f && gates.Count == 1, $"{gates.Count} gates on a {l / (2f * probe):P0} slope");
+        Assert.Null(field.WallFault(p) ?? field.WallGap(p) ?? field.GateFault(p));
+        Assert.Equal(field.GroundAt(gates[0].X, gates[0].Z), gates[0].Y, 3);
+        Assert.Contains(p.Plots, q => q.Footing);
+        p.Plots = p.Plots.Where(q => !q.Footing).ToArray();
+        Assert.Contains("whose pier fails: too steep", field.GateFault(p), StringComparison.Ordinal);
     }
 
     static void NoCropGrowsInABrook(Sandbox box)
