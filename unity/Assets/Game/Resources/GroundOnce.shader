@@ -25,10 +25,14 @@ Shader "Hidden/Stabby/GroundOnce"
             #include "Assets/Viewer/Shaders/VertexLitPass.hlsl"
             #include "Assets/Viewer/Shaders/GroundTargets.hlsl"
 
-            float4 Screen(uint id : SV_VertexID) : SV_POSITION { return float4(float2((id << 1) & 2, id & 2) * float2(2, -2) + float2(-1, 1), 0.5, 1); }
+            float4 Screen(uint id : SV_VertexID, out nointerpolation float3 fog : TEXCOORD0) : SV_POSITION
+            {
+                fog = StabbyFogColor(_WorldSpaceCameraPos - UNITY_MATRIX_V[2].xyz);
+                return float4(float2((id << 1) & 2, id & 2) * float2(2, -2) + float2(-1, 1), 0.5, 1);
+            }
 
             [earlydepthstencil]
-            half4 Shade(float4 positionCS : SV_POSITION) : SV_Target { return GroundShade(TakeGround(positionCS)); }
+            half4 Shade(float4 positionCS : SV_POSITION, nointerpolation float3 fog : TEXCOORD0) : SV_Target { return GroundShade(TakeGround(positionCS, fog)); }
             ENDHLSL
         }
     }

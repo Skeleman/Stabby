@@ -23,7 +23,7 @@ namespace Stabby.Game.Editor
         static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "lookup", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
         static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
-        static readonly string[] AskedLayers = { "priming", "objects", "objectsshadows", "farlamps", "once" };
+        static readonly string[] AskedLayers = { "priming", "objects", "objectsshadows", "farlamps", "once", "split" };
         static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
         static int budgetCastProbe;
 
@@ -517,7 +517,8 @@ namespace Stabby.Game.Editor
                         if (!off && budgetCopies != null) { (data.requiresDepthOption, data.requiresColorOption) = budgetCopies.Value; budgetCopies = null; }
                         break;
                     }
-                case "once": GroundOnce.On = off; break;
+                case "once": GroundOnce.Mode = off ? GroundMode.All : GroundMode.Off; break;
+                case "split": GroundOnce.Mode = off ? GroundMode.Split : GroundMode.Off; break;
                 case "priming":
                     {
                         if (!(cam.GetUniversalAdditionalCameraData().scriptableRenderer is UniversalRenderer renderer)) break;

@@ -16,7 +16,7 @@ namespace Stabby.Game
     public partial class TerrainViewSystem
     {
         static readonly bool VerifyNodes = Environment.GetEnvironmentVariable("STABBY_LOD_VERIFY") == "1";
-        readonly Dictionary<int, (int drawn, int cast, int stitch, float end)> verifyNodes = new Dictionary<int, (int, int, int, float)>();
+        readonly Dictionary<int, (int drawn, int cast, int stitch, float end, int once)> verifyNodes = new Dictionary<int, (int, int, int, float, int)>();
         readonly HashSet<int> verifyEvicts = new HashSet<int>();
         readonly HashSet<int> verifyDrawn = new HashSet<int>();
         readonly List<string> verifyWrites = new List<string>();
@@ -26,7 +26,7 @@ namespace Stabby.Game
         readonly Dictionary<int, int> verifyCounts = new Dictionary<int, int>();
         long verifyRefills;
 
-        static string WriteKey(TerrainWrite w) => $"{w.Entity.Index}:{w.Entity.Version}:{w.Kind}:{w.Value}";
+        static string WriteKey(TerrainWrite w) => $"{w.Entity.Index}:{w.Entity.Version}:{w.Kind}:{w.Value}:{(w.Kind == 3 ? w.Mesh.Material : 0)}";
 
         partial void Expect(TerrainDrawJob walk)
         {
@@ -79,7 +79,7 @@ namespace Stabby.Game
                 }
                 verifyStats[TerrainNodesJob.Casting] += cast;
                 verifyStats[TerrainNodesJob.CastVertices] += cast * nd.Vertices;
-                int stitch = nd.Stitch;
+                int stitch = nd.Stitch, once = nd.Once;
                 float end = nd.MorphEnd;
                 if (show)
                 {
@@ -95,8 +95,10 @@ namespace Stabby.Game
                         verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Caster, Kind = 1, Value = value }));
                         (stitch, end) = (mask, e);
                     }
+                    once = job.OncePixels > 0 && Detail.Once(TerrainTree.Step(l), tree.Distance(key, eye), job.PixelsPerMetre, job.OncePixels, nd.Once != 0) ? 1 : 0;
+                    for (int k = 0; k < nd.PartCount && once != nd.Once && l < job.FarLevel; k++) verifyWrites.Add(WriteKey(new TerrainWrite { Entity = nd.Part(k), Kind = 3, Value = once, Mesh = nd.Dress(k, looks.Pick(false, once != 0, nd.Kind(k))) }));
                 }
-                verifyNodes[key] = (show ? 1 : 0, cast, stitch, end);
+                verifyNodes[key] = (show ? 1 : 0, cast, stitch, end, once);
             }
         }
 
@@ -121,8 +123,8 @@ namespace Stabby.Game
             {
                 var nd = nodes[kv.Key];
                 var x = kv.Value;
-                if (nd.Drawn != x.drawn || nd.Cast != x.cast || nd.Stitch != x.stitch || nd.MorphEnd != x.end)
-                    Miss($"node {kv.Key} job {nd.Drawn}/{nd.Cast}/{nd.Stitch}/{nd.MorphEnd} old {x.drawn}/{x.cast}/{x.stitch}/{x.end}");
+                if (nd.Drawn != x.drawn || nd.Cast != x.cast || nd.Stitch != x.stitch || nd.MorphEnd != x.end || nd.Once != x.once)
+                    Miss($"node {kv.Key} job {nd.Drawn}/{nd.Cast}/{nd.Stitch}/{nd.MorphEnd}/{nd.Once} old {x.drawn}/{x.cast}/{x.stitch}/{x.end}/{x.once}");
             }
             foreach (var kv in meshes)
                 if (verifyCounts.TryGetValue(kv.Key, out int want) && kv.Value.GetIndexCount(0) != want) Miss($"node {kv.Key} draws {kv.Value.GetIndexCount(0)} indices of {want}");

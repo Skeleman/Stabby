@@ -1,3 +1,5 @@
+using System;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -6,6 +8,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace Stabby.Game
 {
+    public enum GroundMode { Off, Split, All }
+
     public sealed class GroundOnce : ScriptableRenderPass
     {
         sealed class TargetData { public RendererListHandle List; }
@@ -22,33 +26,65 @@ namespace Stabby.Game
         static readonly int AId = Shader.PropertyToID("_GroundA"), BId = Shader.PropertyToID("_GroundB"), CId = Shader.PropertyToID("_GroundC"), DepthId = Shader.PropertyToID("_GroundDepth");
         static readonly MaterialPropertyBlock Props = new();
         static readonly string[] Kinds = { "STABBY_TERRAIN_FAR", "STABBY_TERRAIN_BARE", "STABBY_TERRAIN_ROCKLESS" };
-        static Material[] ground = System.Array.Empty<Material>(), shade = System.Array.Empty<Material>();
+        static Material[] ground = Array.Empty<Material>(), shade = Array.Empty<Material>();
         static GroundOnce pass;
-        static bool on;
+        static GroundMode mode;
+        static (Vector3 Eye, Quaternion Turn, float Fov, float Aspect, float Limit) asked, view;
+        static bool counted;
+        static int seenAt, seen, flips;
+        static long flipTotal;
+        public const float MoveM = 0.5f, Turn = 0.05f;
+        const float TurnDeg = 2.5f;
+        static readonly Vector3 Around = Vector3.one * MoveM;
+        const int Linger = 3;
 
         GroundOnce()
         {
             renderPassEvent = RenderPassEvent.AfterRenderingPrePasses;
-            ConfigureInput(ScriptableRenderPassInput.Depth);
         }
 
-        public static bool On
+        public static GroundMode Mode
         {
-            get => on;
-            set { on = value; Switch(); }
+            get => mode;
+            set { mode = value; Switch(); }
         }
 
-        public static void Use(params Material[] materials)
+        public static float Limit(float pixels) => shade.Length == 0 ? 0 : mode == GroundMode.All ? float.MaxValue : pixels;
+
+        public static float4x4 Look(Camera cam, Plane[] frustum)
+        {
+            GeometryUtility.CalculateFrustumPlanes(cam, frustum);
+            asked = (cam.transform.position, cam.transform.rotation, cam.fieldOfView, cam.aspect, Limit(1));
+            float4 Side(int k) => new float4(frustum[k].normal, frustum[k].distance);
+            return new float4x4(Side(0), Side(1), Side(2), Side(3));
+        }
+
+        public static void Seen(int pieces, int flipped)
+        {
+            view = asked;
+            counted = view.Limit == Limit(1);
+            if (pieces > 0) seenAt = Time.frameCount;
+            (seen, flips) = (pieces, flipped);
+            flipTotal += flipped;
+        }
+
+        static bool Needed(Camera cam) => !counted || Time.frameCount - seenAt < Linger || cam.fieldOfView != view.Fov || cam.aspect != view.Aspect
+            || !new Bounds(view.Eye, Around).Contains(cam.transform.position) || Quaternion.Angle(cam.transform.rotation, view.Turn) > TurnDeg;
+
+        public static string Status() => $"ground {mode}, {seen} pieces once in view, {flips} flips, {flipTotal} in all";
+
+        public static void Use(ReadOnlySpan<Material> forward, ReadOnlySpan<Material> once)
         {
             Release();
-            ground = materials;
+            foreach (var m in forward) m.SetShaderPassEnabled("StabbyGround", false);
+            ground = once.ToArray();
             Switch();
         }
 
         public static void Release()
         {
             Show(true);
-            ground = System.Array.Empty<Material>();
+            ground = Array.Empty<Material>();
             Switch();
         }
 
@@ -60,9 +96,10 @@ namespace Stabby.Game
         static void Switch()
         {
             RenderPipelineManager.beginCameraRendering -= Enqueue;
-            foreach (var m in shade) if (m != null) Object.DestroyImmediate(m);
-            shade = System.Array.Empty<Material>();
-            var shader = on && ground.Length > 0 ? Shader.Find("Hidden/Stabby/GroundOnce") : null;
+            foreach (var m in shade) if (m != null) UnityEngine.Object.DestroyImmediate(m);
+            shade = Array.Empty<Material>();
+            counted = false;
+            var shader = mode != GroundMode.Off && ground.Length > 0 ? Shader.Find("Hidden/Stabby/GroundOnce") : null;
             bool run = shader != null && shader.isSupported;
             Show(!run);
             if (!run) return;
@@ -80,7 +117,7 @@ namespace Stabby.Game
 
         static void Enqueue(ScriptableRenderContext context, Camera cam)
         {
-            if (cam.cameraType == CameraType.Preview) return;
+            if (cam.cameraType == CameraType.Preview || !Needed(cam)) return;
             cam.GetUniversalAdditionalCameraData().scriptableRenderer.EnqueuePass(pass);
         }
 
@@ -94,6 +131,7 @@ namespace Stabby.Game
             var a = Target("StabbyGroundA", GraphicsFormat.R32G32B32A32_UInt, false);
             var b = Target("StabbyGroundB", GraphicsFormat.R32G32_UInt, true);
             var c = Target("StabbyGroundC", GraphicsFormat.R32_UInt, false);
+            var z = Target("StabbyGroundDepth", GraphicsFormat.R32_SFloat, false);
             using (var builder = graph.AddRasterRenderPass<TargetData>(TargetPass, out var data, new ProfilingSampler(TargetPass)))
             {
                 var sort = SortingCriteria.SortingLayer | SortingCriteria.RenderQueue | SortingCriteria.OptimizeStateChanges | SortingCriteria.CanvasOrder;
@@ -103,6 +141,7 @@ namespace Stabby.Game
                 builder.SetRenderAttachment(a, 0, AccessFlags.Write);
                 builder.SetRenderAttachment(b, 1, AccessFlags.Write);
                 builder.SetRenderAttachment(c, 2, AccessFlags.Write);
+                builder.SetRenderAttachment(z, 3, AccessFlags.Write);
                 builder.SetRenderAttachmentDepth(res.activeDepthTexture, AccessFlags.ReadWrite);
                 builder.UseAllGlobalTextures(true);
                 builder.SetRenderFunc(static (TargetData d, RasterGraphContext ctx) => ctx.cmd.DrawRendererList(d.List));
@@ -112,12 +151,12 @@ namespace Stabby.Game
                 data.A = a;
                 data.B = b;
                 data.C = c;
-                data.Depth = res.cameraDepthTexture;
+                data.Depth = z;
                 data.Size = new Vector4(width, height, 0, 0);
                 builder.UseTexture(a, AccessFlags.Read);
                 builder.UseTexture(b, AccessFlags.Read);
                 builder.UseTexture(c, AccessFlags.Read);
-                builder.UseTexture(res.cameraDepthTexture, AccessFlags.Read);
+                builder.UseTexture(z, AccessFlags.Read);
                 if (res.mainShadowsTexture.IsValid()) builder.UseTexture(res.mainShadowsTexture, AccessFlags.Read);
                 if (res.additionalShadowsTexture.IsValid()) builder.UseTexture(res.additionalShadowsTexture, AccessFlags.Read);
                 builder.UseAllGlobalTextures(true);

@@ -205,9 +205,6 @@ half4 GroundShade(Varyings i)
         float fr = h > 0 ? TmBare(xa) * saturate(h / 6) : 0;
         n = normalize(lerp(n, fn, f * i.field * (1 - foot) * (1 - i.foot.z)));
         float laid = TmStrataOff(uv);
-#if defined(GROUND_ONCE) && !defined(STABBY_TERRAIN_ROCKLESS)
-        groundOff = lerp(groundOff, float2(TmStrataOff(TmCoatUV(xa + groundDx.xz)), TmStrataOff(TmCoatUV(xa + groundDy.xz))) - laid, f);
-#endif
         off = lerp(off, laid, f);
         mix = lerp(mix, lerp(fr, lerp(min(fr, mix), mix, smoothstep(0.95, 0.8, n.y)), i.foot.z), f);
     }

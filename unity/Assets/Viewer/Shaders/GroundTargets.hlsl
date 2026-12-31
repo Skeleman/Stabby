@@ -1,7 +1,7 @@
 #ifndef STABBY_GROUND_TARGETS_INCLUDED
 #define STABBY_GROUND_TARGETS_INCLUDED
 
-struct GroundTargets { uint4 a : SV_Target0; uint2 b : SV_Target1; uint c : SV_Target2; };
+struct GroundTargets { uint4 a : SV_Target0; uint2 b : SV_Target1; uint c : SV_Target2; float z : SV_Target3; };
 
 uint PackUnit(float v, uint top) { return (uint)(saturate(v) * top + 0.5); }
 float TakeUnit(uint v, uint shift, uint top) { return ((v >> shift) & top) / (float)top; }
@@ -47,6 +47,7 @@ GroundTargets PackGround(Varyings i, float3 face, float y)
     o.b.x = PackUnit(i.sinter * 0.5 + 0.5, 254) | PackUnit(i.peat.x * 0.5 + 0.5, 254) << 8 | PackUnit(i.peat.y * 0.5 + 0.5, 254) << 16 | PackUnit(i.sky.y, 255) << 24;
     o.b.y = PackUnit(road, 255) | PackUnit(i.field, 63) << 8 | PackUnit(sqrt(max(i.strata.z - y, 0) / 1024), 63) << 14 | PackUnit(i.foot.y, 15) << 20 | PackUnit(i.foot.z, 15) << 24 | variant << 28;
     o.c = paved ? PackHalf2(i.lane.xy) : 0;
+    o.z = i.positionCS.z;
     return o;
 }
 
@@ -67,15 +68,16 @@ float3 GroundStep(float2 px, float3 at)
 float OffStep(int3 px, int3 to, float off)
 {
     float a = off - asfloat(_GroundA.Load(px - to).z), b = asfloat(_GroundA.Load(px + to).z) - off;
-    a = (_GroundB.Load(px - to).y & 255u) > 0 ? 1e9 : a;
-    b = (_GroundB.Load(px + to).y & 255u) > 0 ? 1e9 : b;
+    uint2 ba = _GroundB.Load(px - to), bb = _GroundB.Load(px + to);
+    a = ba.x == 0 || (ba.y & 255u) > 0 ? 1e9 : a;
+    b = bb.x == 0 || (bb.y & 255u) > 0 ? 1e9 : b;
     float s = abs(a) < abs(b) ? a : b;
     return abs(s) < 1e6 ? s : 0;
 }
 
 float FootAt(int3 px) { return f16tof32(_GroundA.Load(px).w & 0xffffu); }
 
-Varyings TakeGround(float4 positionCS)
+Varyings TakeGround(float4 positionCS, float3 fog)
 {
     int3 px = int3(positionCS.xy, 0);
     uint4 a = _GroundA.Load(px);
@@ -112,7 +114,7 @@ Varyings TakeGround(float4 positionCS)
         i.sky.w = TakeUnit(a.z, 28, 15);
     }
     else if (i.strata.w < 1 || i.color.a > 1) groundOff = float2(OffStep(px, int3(1, 0, 0), i.strata.x), OffStep(px, int3(0, 1, 0), i.strata.x));
-    i.fog = float4(StabbyFogColor(at + _WorldSpaceCameraPos), ComputeFogFactor(z * eye));
+    i.fog = float4(fog, ComputeFogFactor(z * eye));
     groundFw = 0;
     [branch] if (i.foot.y > 0)
     {

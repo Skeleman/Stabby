@@ -318,6 +318,7 @@ public class ObjectTests
         Assert.Equal(fd.GetProperty("grass").GetProperty("spreadM").GetSingle(), Objects.Foliage.Grass.SpreadM);
         Assert.Equal(100.2f, Objects.Foliage.Grass.ReachAt(Objects.Foliage.Grass.ReachPixels, Detail.ReferencePixelsPerMetre), 1);
         Assert.Equal(data.RootElement.GetProperty("terrain").GetProperty("quadPixels").GetSingle(), Objects.Terrain.QuadPixels);
+        Assert.Equal(data.RootElement.GetProperty("terrain").GetProperty("groundOncePixels").GetSingle(), Objects.Terrain.GroundOncePixels);
         Assert.True(Objects.Foliage.Grass.NearPixels > Objects.Foliage.Grass.ReachPixels);
         var bad = new FoliageDef();
         bad.Grass.NearPixels = 5;

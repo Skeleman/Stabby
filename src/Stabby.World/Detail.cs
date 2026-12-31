@@ -702,6 +702,9 @@ namespace Stabby.World
         public static bool Holds(float value, float boundary, bool was) =>
             value > boundary || was && value > boundary * (1f - Hysteresis);
 
+        public static bool Once(float sizeM, float distanceM, float pixelsPerMetre, float pixels, bool was) =>
+            !Holds(ScreenSize(sizeM, distanceM, pixelsPerMetre), pixels, !was);
+
         public static float Crossfade(float value, float from, float to)
         {
             float t = Math.Min(Math.Max((value - from) / (to - from), 0f), 1f);

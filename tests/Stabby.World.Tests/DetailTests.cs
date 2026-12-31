@@ -62,6 +62,14 @@ public class DetailTests
         Assert.Equal(0f, Detail.Crossfade(1f, 2f, 4f));
         Assert.Equal(0.5f, Detail.Crossfade(3f, 2f, 4f), 4);
         Assert.Equal(1f, Detail.Crossfade(5f, 2f, 4f));
+        var view = new TerrainViewDef();
+        bool Once(float distanceM, bool was, float pixels) => Detail.Once(1f, distanceM, Detail.ReferencePixelsPerMetre, pixels, was);
+        Assert.False(Once(9.3f, true, view.GroundOncePixels));
+        Assert.True(Once(9.4f, true, view.GroundOncePixels));
+        Assert.False(Once(10.9f, false, view.GroundOncePixels));
+        Assert.True(Once(11.1f, false, view.GroundOncePixels));
+        Assert.False(Once(5000f, true, 0f));
+        Assert.True(Once(1f, false, float.MaxValue));
     }
 
     [Fact]

@@ -177,6 +177,7 @@ namespace Stabby.Game
                 var w = Writes[i];
                 if (w.Kind == 0) Meshes.SetComponentEnabled(w.Entity, w.Value.x != 0);
                 else if (w.Kind == 1) Stitch[w.Entity] = new TerrainStitch { Value = w.Value };
+                else if (w.Kind == 3) Meshes[w.Entity] = w.Mesh;
                 else
                 {
                     Meshes[w.Entity] = w.Mesh;
@@ -188,7 +189,7 @@ namespace Stabby.Game
 
     struct TerrainNode
     {
-        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Wet;
+        public int Built, Pending, Drawn, Stitch, StitchSeen, Vertices, Cast, Tier, Wet, Once;
         public float MorphEnd;
         public Entity Entity, Caster, Second, Third, Lake, River, Mist;
         public int Parts;
@@ -206,6 +207,19 @@ namespace Stabby.Game
         }
         public Entity Water(int k) => k == 0 ? Lake : k == 1 ? River : Mist;
         public bool HasWater => Lake != Entity.Null || River != Entity.Null || Mist != Entity.Null;
+        public MaterialMeshInfo Dress(int slot, BatchMaterialID material) => new MaterialMeshInfo(material, Mesh, (ushort)(Kind(slot) + 1));
+    }
+
+    struct TerrainDress
+    {
+        public BatchMaterialID Near, Bare, Rockless, Once, OnceBare, OnceRockless, Far, FarBare, FarRockless;
+
+        public TerrainDress(BatchMaterialID all) => Near = Bare = Rockless = Once = OnceBare = OnceRockless = Far = FarBare = FarRockless = all;
+
+        public BatchMaterialID Pick(bool far, bool once, int part) =>
+            far ? part == 1 ? FarBare : part == 2 ? FarRockless : Far
+            : once ? part == 1 ? OnceBare : part == 2 ? OnceRockless : Once
+            : part == 1 ? Bare : part == 2 ? Rockless : Near;
     }
 
     struct TerrainLeaf : IComparable<TerrainLeaf>
@@ -1725,11 +1739,13 @@ namespace Stabby.Game
         public Detail.ShadowMap Map;
         public float3 Eye;
         public float2 Upsun;
-        public float Reach, TanE, Allowed, Quality;
+        public float Reach, TanE, Allowed, Quality, PixelsPerMetre, OncePixels;
         public bool HideSunk;
-        public int CastMask;
+        public int CastMask, FarLevel;
+        public TerrainDress Looks;
+        public float4x4 Sides;
         public const float MorphStart = 0.8f;
-        public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, Levels = 8, CastLevels = Levels + TerrainTree.Levels + 1, StatCount = CastLevels + TerrainTree.Levels;
+        public const int EvictBudget = 32, Version = 0, Sunk = 1, Vertices = 2, Casting = 3, CastVertices = 4, Shadows = 5, Hidden = 6, OnceSeen = 7, Flips = 8, Levels = 10, CastLevels = Levels + TerrainTree.Levels + 1, StatCount = CastLevels + TerrainTree.Levels;
 
         public void Execute()
         {
@@ -1817,9 +1833,31 @@ namespace Stabby.Game
                         nd.Stitch = mask;
                         nd.MorphEnd = end;
                     }
+                    bool far = l >= FarLevel, once = OncePixels > 0 && Detail.Once(TerrainTree.Step(l), Tree.Distance(key, Eye), PixelsPerMetre, OncePixels, nd.Once != 0);
+                    if (once != (nd.Once != 0))
+                    {
+                        nd.Once = once ? 1 : 0;
+                        if (!far)
+                        {
+                            Stats[Flips]++;
+                            for (int k = 0; k < nd.PartCount; k++) Writes.Add(new TerrainWrite { Entity = nd.Part(k), Kind = 3, Value = nd.Once, Mesh = nd.Dress(k, Looks.Pick(false, once, nd.Kind(k))) });
+                        }
+                    }
+                    if (OncePixels > 0 && (far || once) && InView(nb)) Stats[OnceSeen]++;
                 }
                 Nodes[key] = nd;
             }
+        }
+
+        bool InView(MinMaxAABB nb)
+        {
+            float slack = GroundOnce.MoveM + GroundOnce.Turn * math.length(math.max(math.abs(nb.Min - Eye), math.abs(nb.Max - Eye)));
+            for (int k = 0; k < 4; k++)
+            {
+                float4 side = Sides[k];
+                if (math.dot(side.xyz, math.select(nb.Min, nb.Max, side.xyz > 0)) + side.w < -slack) return false;
+            }
+            return true;
         }
 
         void Show(Entity e, int on) => Writes.Add(new TerrainWrite { Entity = e, Kind = 0, Value = on });
@@ -2047,8 +2085,9 @@ namespace Stabby.Game
         readonly int[] shownLevels = new int[TerrainTree.Levels + 1], castLevels = new int[TerrainTree.Levels + 1];
         readonly Stopwatch frame = new Stopwatch(), since = new Stopwatch();
         EntitiesGraphicsSystem graphics;
-        BatchMaterialID material, farMaterial, bareMaterial, rocklessMaterial, farRocklessMaterial, farBareMaterial, waterMaterial, seaMaterial, mistMaterial;
-        Material nearMat, farMat, bareMat, farBareMat, rocklessMat, farRocklessMat;
+        TerrainDress looks;
+        BatchMaterialID material, waterMaterial, seaMaterial, mistMaterial;
+        readonly Material[] groundMats = new Material[9];
         int farLevel = TerrainTree.Levels, farWant = TerrainTree.Levels;
         Ground ground;
         int frameVertices, built, evicted, generation, poolMisses, oddBuilt;
@@ -2136,7 +2175,7 @@ namespace Stabby.Game
 
         string Parts() => loadPart ?? $"upload {partUpload:F1}, collect {partCollect:F1}, roots {partRoots:F1}, statics {partStatics:F1}, clock {partClock:F1}, lods {partLods:F1} ms ({LodParts()}), {frameVertices} vertices";
 
-        string LodParts() => $"requests {lodRequests:F1}, draw {lodDraw:F1}, nodes {lodNodes:F1}, apply {lodApply:F1} [evict {lodEvicts} {lodEvictMs:F1} ms, {lodDeferred} deferred, shadow {lodShadows}]";
+        string LodParts() => $"requests {lodRequests:F1}, draw {lodDraw:F1}, nodes {lodNodes:F1}, apply {lodApply:F1} [evict {lodEvicts} {lodEvictMs:F1} ms, {lodDeferred} deferred, shadow {lodShadows}], {GroundOnce.Status()}";
 
         static readonly int MistPxId = Shader.PropertyToID("_StabbyMistPx"), ColumnPxId = Shader.PropertyToID("_StabbyColumnPx"), ClockId = Shader.PropertyToID("_StabbyClock");
         static readonly int ShadowPxId = Shader.PropertyToID("_StabbyShadowPx"), ShadowEyeId = Shader.PropertyToID("_StabbyShadowEye"), EyeId = Shader.PropertyToID("_StabbyEye");
@@ -2173,12 +2212,7 @@ namespace Stabby.Game
         void DropMaterials()
         {
             GroundOnce.Release();
-            if (nearMat != null) UnityEngine.Object.Destroy(nearMat);
-            if (farMat != null) UnityEngine.Object.Destroy(farMat);
-            if (bareMat != null) UnityEngine.Object.Destroy(bareMat);
-            if (rocklessMat != null) UnityEngine.Object.Destroy(rocklessMat);
-            if (farRocklessMat != null) UnityEngine.Object.Destroy(farRocklessMat);
-            if (farBareMat != null) UnityEngine.Object.Destroy(farBareMat);
+            foreach (var mat in groundMats) if (mat != null) UnityEngine.Object.Destroy(mat);
         }
 
         void FarTier()
@@ -2187,7 +2221,7 @@ namespace Stabby.Game
             float b = sd.x > 0 ? sd.x : 2.857f, a = sd.y > 0 ? sd.y : 2.7f;
             float coarse = su.x > 0 ? Stabby.Viewer.TerrainLook.NearScale * a * a / (b * su.x) : float.MaxValue;
             int far = TerrainTree.Levels;
-            if (farMaterial != material)
+            if (looks.Far != material)
                 for (int l = 0; l < TerrainTree.Levels; l++)
                     if (TerrainTree.Step(l) * viewQuality / quads.QuadPixels >= coarse) { far = l; break; }
             float end = far < TerrainTree.Levels ? TerrainTree.Step(far) * viewQuality / quads.QuadPixels : 0;
@@ -2207,7 +2241,14 @@ namespace Stabby.Game
             }
         }
 
-        BatchMaterialID Tier(int key, int part) => tree.Level(key) >= farLevel ? part == 1 ? farBareMaterial : part == 2 ? farRocklessMaterial : farMaterial : part == 1 ? bareMaterial : part == 2 ? rocklessMaterial : material;
+        BatchMaterialID GroundMaterial(Material scene, int slot, string name, string tier, string part)
+        {
+            var mat = new Material(scene) { name = name };
+            if (tier != null) mat.EnableKeyword(tier);
+            if (part != null) mat.EnableKeyword(part);
+            groundMats[slot] = mat;
+            return graphics.RegisterMaterial(mat);
+        }
 
         int buildBudget = 1, buildThreads = 1;
         bool startupDone;
@@ -2227,28 +2268,20 @@ namespace Stabby.Game
             graphics = World.GetExistingSystemManaged<EntitiesGraphicsSystem>();
             var scene = UnityEngine.Object.FindFirstObjectByType<GameScene>();
             material = graphics.RegisterMaterial(scene != null ? scene.TerrainMaterial : null);
-            farMaterial = bareMaterial = farBareMaterial = rocklessMaterial = farRocklessMaterial = material;
+            looks = new TerrainDress(material);
             if (scene != null && scene.TerrainMaterial != null)
             {
                 DropMaterials();
-                nearMat = new Material(scene.TerrainMaterial) { name = "TerrainNear" };
-                material = graphics.RegisterMaterial(nearMat);
-                farMat = new Material(scene.TerrainMaterial) { name = "TerrainFar" };
-                farMat.EnableKeyword("STABBY_TERRAIN_FAR");
-                farMaterial = graphics.RegisterMaterial(farMat);
-                bareMat = new Material(scene.TerrainMaterial) { name = "TerrainBare" };
-                bareMat.EnableKeyword("STABBY_TERRAIN_BARE");
-                bareMaterial = graphics.RegisterMaterial(bareMat);
-                farBareMat = new Material(farMat) { name = "TerrainFarBare" };
-                farBareMat.EnableKeyword("STABBY_TERRAIN_BARE");
-                farBareMaterial = graphics.RegisterMaterial(farBareMat);
-                rocklessMat = new Material(scene.TerrainMaterial) { name = "TerrainRockless" };
-                rocklessMat.EnableKeyword("STABBY_TERRAIN_ROCKLESS");
-                rocklessMaterial = graphics.RegisterMaterial(rocklessMat);
-                farRocklessMat = new Material(farMat) { name = "TerrainFarRockless" };
-                farRocklessMat.EnableKeyword("STABBY_TERRAIN_ROCKLESS");
-                farRocklessMaterial = graphics.RegisterMaterial(farRocklessMat);
-                GroundOnce.Use(nearMat, bareMat, rocklessMat, farMat, farBareMat, farRocklessMat);
+                const string Far = "STABBY_TERRAIN_FAR", Bare = "STABBY_TERRAIN_BARE", Rockless = "STABBY_TERRAIN_ROCKLESS";
+                var mat = scene.TerrainMaterial;
+                looks = new TerrainDress
+                {
+                    Near = GroundMaterial(mat, 0, "TerrainNear", null, null), Bare = GroundMaterial(mat, 1, "TerrainBare", null, Bare), Rockless = GroundMaterial(mat, 2, "TerrainRockless", null, Rockless),
+                    Once = GroundMaterial(mat, 3, "TerrainOnce", null, null), OnceBare = GroundMaterial(mat, 4, "TerrainOnceBare", null, Bare), OnceRockless = GroundMaterial(mat, 5, "TerrainOnceRockless", null, Rockless),
+                    Far = GroundMaterial(mat, 6, "TerrainFar", Far, null), FarBare = GroundMaterial(mat, 7, "TerrainFarBare", Far, Bare), FarRockless = GroundMaterial(mat, 8, "TerrainFarRockless", Far, Rockless),
+                };
+                material = looks.Near;
+                GroundOnce.Use(groundMats.AsSpan(0, 3), groundMats.AsSpan(3));
             }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
             seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
@@ -2783,7 +2816,7 @@ namespace Stabby.Game
         void Dress(int key, in TerrainNode nd)
         {
             for (int k = 0; k < nd.PartCount; k++)
-                Queue(new TerrainWrite { Entity = nd.Part(k), Kind = 2, Mesh = new MaterialMeshInfo(Tier(key, nd.Kind(k)), nd.Mesh, (ushort)(nd.Kind(k) + 1)), Box = nd.Box });
+                Queue(new TerrainWrite { Entity = nd.Part(k), Kind = 2, Mesh = nd.Dress(k, looks.Pick(tree.Level(key) >= farLevel, nd.Once != 0, nd.Kind(k))), Box = nd.Box });
         }
 
         void Spare()
@@ -2970,6 +3003,7 @@ namespace Stabby.Game
             {
                 Tree = tree, Nodes = nodes, Drawn = drawNext, Split = split, Seen = drawnSeen, Writes = nodeWrites, Evicts = nodeEvicts, Stats = nodeStats,
                 Map = ShadowViewSystem.Map, Eye = eye, Upsun = upsun, Reach = reach, TanE = tanE, Allowed = allowed, Quality = viewQuality, HideSunk = HideSunk, CastMask = CastMask,
+                PixelsPerMetre = viewPpm, OncePixels = GroundOnce.Limit(quads.GroundOncePixels), FarLevel = farWant, Looks = looks, Sides = GroundOnce.Look(cam, frustum),
             };
             Expect(job);
             nodesHandle = job.Schedule(walked);
@@ -3059,6 +3093,7 @@ namespace Stabby.Game
             int sunk = nodeStats[TerrainNodesJob.Sunk], jumps = drawStats[TerrainDrawJob.Jumps], held = drawStats[TerrainDrawJob.Held];
             (JumpFrames, JumpMax, JumpNow, HeldFrames, HeldMax, HeldNow) = (JumpFrames + (jumps > 0 ? 1 : 0), math.max(JumpMax, jumps), jumps, HeldFrames + (held > 0 ? 1 : 0), math.max(HeldMax, held), held);
             (drawSteady, drawVersion) = (nodeStats[TerrainNodesJob.Version] == drawVersion, nodeStats[TerrainNodesJob.Version]);
+            GroundOnce.Seen(nodeStats[TerrainNodesJob.OnceSeen], nodeStats[TerrainNodesJob.Flips]);
             (lodEvicts, lodDeferred, lodShadows) = (evicts, nodeEvicts.Length - evicts, nodeStats[TerrainNodesJob.Shadows]);
             (shownDrawn, shownSunk, shownVertices, shownCasting, shownCast) = (drawn.Count - sunk, sunk, nodeStats[TerrainNodesJob.Vertices], nodeStats[TerrainNodesJob.Casting], nodeStats[TerrainNodesJob.CastVertices]);
             for (int l = 0; l < shownLevels.Length; l++) (shownLevels[l], castLevels[l]) = (nodeStats[TerrainNodesJob.Levels + l - 1], nodeStats[TerrainNodesJob.CastLevels + l - 1]);
