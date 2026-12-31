@@ -28,7 +28,7 @@ namespace Stabby.Game
 
         GroundOnce()
         {
-            renderPassEvent = RenderPassEvent.BeforeRenderingOpaques;
+            renderPassEvent = RenderPassEvent.AfterRenderingPrePasses;
             ConfigureInput(ScriptableRenderPassInput.Depth);
         }
 
