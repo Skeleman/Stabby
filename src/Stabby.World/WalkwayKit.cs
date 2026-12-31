@@ -163,6 +163,7 @@ namespace Stabby.World
             float d = rng.Range(0.062f, 0.08f);
             Log(l, key, f, 0, -0.5f * d, 0, len + 2f * WalkRailTailM, d, 0, 1, Timber, 0, Tiers - 1);
             Solid(l, f, l.Columns.Count, 0, 0, 0.05f, 0.5f * len, -WalkRailLowM, 0.05f);
+            Touch(l, f, 0, -WalkPropM, 0, 0.05f);
         }
 
         static void WalkPost(StructureLayout l, ulong key, in Frame f, ref Rng rng)
@@ -172,6 +173,7 @@ namespace Stabby.World
             WalkLash(l, key, f, ref rng, 0, WalkRailTopM - 0.05f, 0, d + 0.04f);
             WalkLash(l, key, f, ref rng, 0, WalkRailLowM - 0.05f, 0, d + 0.04f);
             WalkLash(l, key, f, ref rng, 0, -0.2f, 0, d + 0.04f);
+            Touch(l, f, 0, -WalkPropM, 0, 0.06f);
         }
 
         static void Fan(StructureLayout l, float by)

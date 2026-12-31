@@ -247,7 +247,7 @@ namespace Stabby.World
         static string WalkRails(ObjectInstance[] pieces, ObjectField.WalkPoint[] path)
         {
             var logs = WalkLogs(pieces);
-            return WalkRailCross(logs) ?? WalkRailOff(pieces, logs) ?? WalkApproach(pieces, logs, path[0]) ?? WalkApproach(pieces, logs, path[path.Length - 1]) ?? WalkRailGap(logs, path);
+            return WalkRailCross(logs) ?? WalkRailOff(pieces, logs) ?? WalkApproach(pieces, logs, path[0]) ?? WalkApproach(pieces, logs, path[path.Length - 1]) ?? WalkRailGap(pieces, logs, path);
         }
 
         static List<WalkLog> WalkLogs(ObjectInstance[] pieces)
@@ -313,7 +313,7 @@ namespace Stabby.World
             return null;
         }
 
-        static string WalkRailGap(List<WalkLog> logs, ObjectField.WalkPoint[] path)
+        static string WalkRailGap(ObjectInstance[] pieces, List<WalkLog> logs, ObjectField.WalkPoint[] path)
         {
             int ends = 0, loose = 0;
             float x = 0f, z = 0f;
@@ -332,9 +332,33 @@ namespace Stabby.World
                 loose++;
                 (x, z) = (ax, az);
             }
-            return loose != ends ? $"has {loose} loose railing ends of {ends} at {x:F1},{z:F1}" : null;
+            int least = ends;
+            foreach (var o in pieces) if (WalkBareLanding(pieces, o, path)) least -= 4;
+            return loose > ends || loose < least || loose % 4 != 0 ? $"has {loose} loose railing ends of {ends} at {x:F1},{z:F1}" : null;
 
             (float x, float y, float z) End(int i) => (i & 1) == 0 ? (logs[i / 2].Ax, logs[i / 2].Ay, logs[i / 2].Az) : (logs[i / 2].Bx, logs[i / 2].By, logs[i / 2].Bz);
+        }
+
+        static bool WalkBareLanding(ObjectInstance[] pieces, in ObjectInstance o, ObjectField.WalkPoint[] path)
+        {
+            if (Structures.WalkHoldOf(o.Variant) < 0 || Structures.WalkLengthM(o.Variant) * o.Size / Structures.WalkKitM >= ObjectField.WalkRailBareM) return false;
+            bool trail = false;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                ObjectField.WalkSpot(o, 0, 0, side * 0.5f * Structures.WalkLengthM(o.Variant), out float x, out float y, out float z);
+                trail |= Near(path[0]) || Near(path[path.Length - 1]);
+                foreach (var q in pieces)
+                {
+                    if (Structures.WalkHoldOf(q.Variant) < 0 || q.X == o.X && q.Y == o.Y && q.Z == o.Z) continue;
+                    for (int end = -1; end <= 1; end += 2)
+                    {
+                        ObjectField.WalkSpot(q, 0, 0, end * 0.5f * Structures.WalkLengthM(q.Variant), out float qx, out float qy, out float qz);
+                        if ((qx - x) * (qx - x) + (qy - y) * (qy - y) + (qz - z) * (qz - z) < WalkRailNearM * WalkRailNearM) return false;
+                    }
+                }
+                bool Near(in ObjectField.WalkPoint p) => (p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y) + (p.Z - z) * (p.Z - z) < WalkEndProbeM * WalkEndProbeM;
+            }
+            return trail;
         }
 
         static float WalkPast(in WalkLog a, in WalkLog b, out float x, out float z)

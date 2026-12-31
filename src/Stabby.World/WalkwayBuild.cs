@@ -7,6 +7,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         const float WalkCellM = 1f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkToeM = 0.01f, WalkToeLaneM = 0.66f, WalkToeStepM = 0.1f, WalkToeFarM = 0.45f, WalkToeOffCost = 0.1f, WalkToeClimb = 0.45f, WalkToeCutFromM = 2.5f, WalkToeShareLeast = 0.25f, WalkBareBeamM = 0.35f, WalkFlatM = 0.125f, WalkPoor = 20f, WalkTiltCost = 0.02f, WalkBendSteep = 0.285f, WalkElbowSteep = 0.025f, WalkToeJumpM = 0.11f, WalkToeCliffM = 1.25f * StepRiseMax, WalkToeJumpCost = 10f, WalkRailAtM = 0.65f, WalkRailStepM = 0.05f, WalkRailOpenM = 0.45f, WalkRailShutM = 0.15f, WalkRailShortM = 0.55f, WalkRailLongM = 1.62f, WalkRailFitCost = 20f, WalkRailOffCost = 200f, WalkRailOffM = 0.15f;
+        public const float WalkRailBareM = WalkRailOpenM + WalkRailShutM + WalkRailShortM;
         const int WalkSmooth = 1, WalkRaises = 4, WalkSettles = 6, WalkMoreCells = 2, WalkToeLanes = 6, WalkToeAsides = 4;
 
         int walkwayDef = -2;
@@ -268,9 +269,9 @@ namespace Stabby.World
                 {
                     float at = (turn ? -to : to) * WalkRailAtM * Structures.WalkKitM / o.Size, along = Structures.WalkLengthM(o.Variant) * (1f + Structures.WalkFan(o.Variant) * at);
                     int parts = Math.Max(1, (int)Math.Ceiling(along / WalkRailStepM));
-                    for (int k = 0; k < parts; k++)
+                    for (int k = side.Count == 0 ? 0 : 1; k <= parts; k++)
                     {
-                        float u = (k + 0.5f) / parts - 0.5f;
+                        float u = (float)k / parts - 0.5f;
                         WalkPoint p = default;
                         WalkSpot(o, at, 0, (turn ? -u : u) * along, out p.X, out p.Y, out p.Z);
                         side.Add(p);
@@ -482,8 +483,8 @@ namespace Stabby.World
         static bool WalkRailings(List<WalkPoint> side, float trim0, float trim1, int hand, ref Rng rng, List<ObjectInstance> rails)
         {
             int from = 0, to = side.Count - 1;
-            for (float gone = 0f; from < to && gone < trim0; from++) gone += Gap(from, from + 1);
-            for (float gone = 0f; to > from && gone < trim1; to--) gone += Gap(to - 1, to);
+            from = Trim(from, 1, trim0);
+            to = Trim(to, -1, trim1);
             var cost = new float[side.Count];
             var back = new int[side.Count];
             for (int q = from + 1; q <= to; q++)
@@ -515,6 +516,23 @@ namespace Stabby.World
                 int v = Structures.WalkRailVariant(full), way = rng.NextFloat() < 0.5f ? -1 : 1;
                 for (int k = 0; k < 2; k++)
                     rails.Add(Pitched(0.5f * (side[a].X + side[b].X), 0.5f * (side[a].Y + side[b].Y) + (k == 0 ? Structures.WalkRailTopM : Structures.WalkRailLowM), 0.5f * (side[a].Z + side[b].Z), way * dx, way * dy, way * dz, Structures.WalkKitM * full / Structures.WalkRailLengthM(v), v));
+            }
+
+            int Trim(int at, int step, float left)
+            {
+                for (; at + step >= 0 && at + step < side.Count; at += step)
+                {
+                    float gap = Gap(at, at + step);
+                    if (gap > left)
+                    {
+                        float t = left / gap;
+                        var (p, q) = (side[at], side[at + step]);
+                        side[at] = new WalkPoint { X = p.X + (q.X - p.X) * t, Y = p.Y + (q.Y - p.Y) * t, Z = p.Z + (q.Z - p.Z) * t };
+                        return at;
+                    }
+                    left -= gap;
+                }
+                return at;
             }
 
             float Gap(int p, int q) => (float)Math.Sqrt(Sq(side[q].X - side[p].X) + Sq(side[q].Y - side[p].Y) + Sq(side[q].Z - side[p].Z));
