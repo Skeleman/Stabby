@@ -55,6 +55,8 @@ A building without a pad may sit on ground that falls up to `Structures.SeatM` (
 
 When every line of a town wall fails because its last gate stands on ground too steep for a pier, `GateFeet` (`TownGates.cs`) levels a small plot under each such pier with the same call: the pier's outline plus `PadApronM`, its level held within what the pier can bury or reach, marked `PadFooting`. The gate then stands at its road's height; without footings it may sink towards a low pier, but never deeper than the seat limit that placement applies. A road bed cut or filled at the gate does not move it: it stands on its piers and keeps the height its wall meets, and `GateSeatFault` checks pier depth, burial and clear height on the finished bed. It holds no building, garden or yard wall. A town whose wall stands without it gets none.
 
+A road of full lane width leaves no room for such a footing beside a small gate. When the wall still fails on its gate, `GateBed` tries once more: the gate takes its largest size, stands at the height of its road, and each footing stops `GateBedApronM` past the pier on the road side. The road bed levels the passage and the footings hold the piers, so together they make one level bed cut into the hill, walled by the edge works. The caps are those of every other footing.
+
 ### Fields and gardens
 
 `TownGardens.cs` levels the open land of a settlement with the same call.
