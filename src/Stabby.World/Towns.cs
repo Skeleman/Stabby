@@ -468,7 +468,8 @@ namespace Stabby.World
 
         public bool LevelPlot(FeatureEdit plot, float clear, int style, FeatureEdit[] others, List<FeatureEdit> pads, PlotHost lanes = null)
         {
-            foreach (var (x, z) in PadRim(plot))
+            bool bedded = plot.Bank && plot.T <= PadWallM;
+            if (!bedded) foreach (var (x, z) in PadRim(plot))
             {
                 float d = lanes == null ? RoadSide(x, z, out _, out _) : lanes.LaneGap(x, z, out _, out _);
                 if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
@@ -477,7 +478,7 @@ namespace Stabby.World
             int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             plot.F = ((int)plot.F & (FeatureEdit.PadTilled | FeatureEdit.PadBank | FeatureEdit.PadFooting)) | (work > 0 ? work | style << 8 : 0);
             plot.D = EdgeSoil(plot);
-            return Features.Pad(w, detail, plot, PadCapM, others, pads);
+            return Features.Pad(w, detail, plot, bedded ? RoadBenchCapM : PadCapM, others, pads);
         }
 
         public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground, int allow = 15)

@@ -709,7 +709,7 @@ public class ObjectTests
     }
 
     [Fact]
-    public void RootedLogsCarryPlateAndPitAndSawnEndsStayFlat()
+    public void RootedLogsCarryAPlateAndMarkTheirPitOnTheGroundAndSawnEndsStayFlat()
     {
         ulong k = ObjectMeshes.Key("windthrow", 0, 2);
         var rooted = ObjectMeshes.Build(ObjectPart.Log, k, 0, 0.12f, ObjectPart.EndsRooted);
@@ -722,6 +722,17 @@ public class ObjectTests
         for (int i = 0; i < rooted.VertexCount; i++) top = Math.Max(top, rooted.Positions[3 * i + 1]);
         Assert.InRange(top, 0.5f + 0.5f * (yc + 0.6f * rp), 0.5f + 0.5f * (yc + 1.3f * rp));
         Assert.InRange(thick, 0.8f, 1.4f);
+        float behind = -0.5f + 0.06f * (0.3f - 0.4f * rp - 1.3f * thick - 0.6f);
+        Assert.DoesNotContain(Enumerable.Range(0, rooted.VertexCount), i => rooted.Tones[4 * i] == 3f && rooted.Positions[3 * i] < behind);
+        var wind = Objects.Objects.FindIndex(o => o.Id == "windthrow");
+        var fallen = new ObjectInstance { Def = wind, Variant = 2, Size = 8f, Qw = 1f };
+        var shapes = PartShapes.Of(Objects);
+        var marks = new List<ObjectColumn>();
+        var solid = new List<ObjectColumn>();
+        ObjectField.AddPart(Objects, shapes, fallen, 0, marks, true);
+        ObjectField.AddPart(Objects, shapes, fallen, 0, solid, false);
+        Assert.Equal(solid.Count + 3, marks.Count);
+        Assert.All(marks.Skip(solid.Count), c => Assert.True(c.X < -8f * (0.5f + 0.06f * thick) && c.Top == c.Bottom && ObjectField.Stamps(Objects, fallen, c)));
         var sawn = ObjectMeshes.Build(ObjectPart.Stump, k, 0, 1.11f, ObjectPart.EndsSawn);
         Assert.All(Enumerable.Range(0, sawn.VertexCount).Where(i => sawn.Tones[4 * i] == 2f), i => Assert.Equal(0f, sawn.Tones[4 * i + 2]));
     }

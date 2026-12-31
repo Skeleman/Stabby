@@ -529,6 +529,8 @@ namespace Stabby.World
             string bench = BenchFault(grid, field, segs, out int hills, out int levels);
             if (bench != null) { e.Add(bench); return; }
             hill = hills; level = levels;
+            foreach (var plan in field.TownPlans())
+                foreach (var f in BankFaults(grid, field, plan)) { e.Add(f); return; }
             string edge = EdgeFault(grid, field);
             if (edge != null) { e.Add(edge); return; }
             var bored = new HashSet<int>();
