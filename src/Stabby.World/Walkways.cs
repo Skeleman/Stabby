@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const float WalkHalfM = 0.75f, WalkClearM = 0.04f, WalkDeckGrade = 0.25f, WalkMostM = 30f, WalkLadderMostM = 3.5f, WalkRestM = 1f, WalkHoldM = 0.25f, WalkBeamDownM = 0.2f, WalkHeadM = 2.4f, WalkLiftM = 0.05f, WalkEndM = 1.25f, WalkLapM = 2f;
         const float WalkStepM = 0.5f, WalkSideM = 0.25f, WalkRiseM = WalkDeckGrade * WalkStepM, WalkAsideM = 2.5f, WalkLookM = 4f, WalkBandM = 4f, WalkLandM = StepRiseMax - 0.03f, WalkSideCost = 0.02f, WalkTurnCost = 0.05f, WalkGapCost = 0.01f, WalkClimbCost = 0.02f, WalkLadderCost = 2f, WalkLapCost = 0.1f, WalkEvenM = 0.15f, WalkFaceCos = 0.8f, WalkPropFit = 0.9f, WalkOnM = 0.2f, WalkBendCos = 0.966f, WalkLeanWide = 0.85f, WalkUnderM = 0.3f, WalkAsideStepM = 0.1f, WalkSteepest = 0.6f;
-        const int WalkAsides = 5, WalkSides = (int)(WalkAsideM / WalkSideM), WalkLooks = (int)(WalkLookM / WalkSideM), WalkEnds = (int)(WalkEndM / WalkSideM), WalkRest = (int)(WalkRestM / WalkStepM), WalkLap = (int)(WalkLapM / WalkStepM);
+        const int WalkAsides = 5, WalkEndAsides = 3, WalkSides = (int)(WalkAsideM / WalkSideM), WalkLooks = (int)(WalkLookM / WalkSideM), WalkEnds = (int)(WalkEndM / WalkSideM), WalkRest = (int)(WalkRestM / WalkStepM), WalkLap = (int)(WalkLapM / WalkStepM);
         const string WalkNoBed = "no bed at its end", WalkLong = "too long", WalkSteep = "too steep for its ladders", WalkBlocked = "rock in the way", WalkLoose = "no rock for its beams", WalkHigh = "no level bed at its end";
 
         public struct WalkPoint

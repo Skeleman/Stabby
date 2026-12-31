@@ -95,7 +95,7 @@ namespace Stabby.World
 
         bool ByTrail(float x, float z, float r)
         {
-            var segs = Roads();
+            var segs = builder.Roads();
             foreach (int k in RoadsNear(x, z, r))
                 if (IsTrail(segs[k]) && PointSegment2(x, z, segs[k].X0, segs[k].Z0, segs[k].X1, segs[k].Z1) < r * r) return true;
             return false;
@@ -279,10 +279,11 @@ namespace Stabby.World
             {
                 int p = Math.Max(0, c - 1), q = Math.Min(cells, c + 1);
                 float ax = x[c], az = z[c], dx = x[q] - x[p], dz = z[q] - z[p], l = (float)Math.Sqrt(dx * dx + dz * dz), over = Beside(ax, az);
-                for (int k = 2; k < 2 * WalkAsides + 2 && over > WalkEvenM; k++)
+                bool end = open0 && c == 0 || open1 && c == cells;
+                for (int k = 2; k < 2 * (end ? WalkEndAsides : WalkAsides) + 2 && over > WalkEvenM; k++)
                 {
                     float off = ((k & 1) == 0 ? WalkAsideStepM : -WalkAsideStepM) * (k >> 1) / l, nx = ax - dz * off, nz = az + dx * off;
-                    if ((open0 && c == 0 || open1 && c == cells) && Math.Abs(WalkRock(nx, nz) - y[c]) > WalkLandM) continue;
+                    if (end && Math.Abs(WalkRock(nx, nz) - y[c]) > WalkLandM) continue;
                     float left = Beside(nx, nz);
                     if (left < over) (over, x[c], z[c]) = (left, nx, nz);
                 }

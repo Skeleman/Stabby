@@ -577,7 +577,7 @@ namespace Stabby.World
             }
             if (turn != 0 && met == 0) walls.RemoveRange(first, walls.Count - first);
 
-            bool Decked(float t) => OnWalkway(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t), 0f);
+            bool Decked(float t) => WalkWithin(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t), WalkLeanWide, false);
 
             void Open(float a, float b, int g, ref Rng r, in FeatureEdit pad)
             {

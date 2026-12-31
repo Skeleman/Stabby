@@ -174,14 +174,7 @@ namespace Stabby.World
             }
         }
 
-        public ObjectField Fresh()
-        {
-            var placed = new FeatureEdit[solid.Length + plots.Length + benches.Length];
-            solid.CopyTo(placed, 0);
-            benches.CopyTo(placed, solid.Length);
-            plots.CopyTo(placed, solid.Length + benches.Length);
-            return Fresh(placed, Discoveries());
-        }
+        public ObjectField Fresh() => Fresh(EditBins, Discoveries());
 
         public static ObjectField Natural(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectField bare = null)
         {
