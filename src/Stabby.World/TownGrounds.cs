@@ -6,7 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         const float YardStripM = 5f, YardJoinM = 3f, YardLapM = RoadSegment.GroundLapM, PathHalfM = 0.7f, BedGapM = 0.6f, SameWay = 0.98f;
-        internal const float PaveProbeM = 0.5f, PaveStepM = EdgeRule.RockShowM;
+        internal const float PaveProbeM = 0.5f, PaveStepM = EdgeRule.RockShowM, PaveSlackM = 0.1f;
         const int BedColsMin = 2, BedCols = 3, BedRows = 2;
 
         public RoadSegment[] DrawnRoads()
@@ -43,7 +43,7 @@ namespace Stabby.World
             return true;
         }
 
-        internal static bool OnCut(float high, float highWas, float low, float lowWas, float step = PaveStepM) => high - low > step && highWas - high > -EdgeRule.TinyM && lowWas - low > EdgeRule.TinyM;
+        internal static bool OnCut(float high, float highWas, float low, float lowWas, float step, float slack = 0f) => high - low > step && highWas - high > -EdgeRule.TinyM - slack && lowWas - low > EdgeRule.TinyM - slack;
 
         RoadSegment[] OffCuts(EditGrid grid, in RoadSegment g)
         {
@@ -78,7 +78,7 @@ namespace Stabby.World
                         if ((way == 0 ? i : j) + 1 == (way == 0 ? w : h)) continue;
                         int p = j * w + i, q = p + (way == 0 ? 1 : w);
                         if (top[p] < top[q]) (p, q) = (q, p);
-                        if (!OnCut(top[p], was[p], top[q], was[q])) continue;
+                        if (!OnCut(top[p], was[p], top[q], was[q], PaveStepM, PaveSlackM)) continue;
                         for (int v = Math.Max(0, (j - 2) / sub); v <= Math.Min(rows - 1, (j - 1 + way) / sub); v++)
                             for (int u = Math.Max(0, i / 2 - 1); u <= Math.Min(cols - 1, (i - way) / 2); u++) free[v * cols + u] = all = false;
                     }
