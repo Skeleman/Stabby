@@ -131,10 +131,11 @@ float3 ContactGround(float3 albedo, float2 xz, float h, float ny)
 float3 ContactObject(float3 albedo, float3 wp, float ground, float size, float thick, float dir, float ice)
 {
     float above = dir * (wp.y - ground);
-    [branch] if (above > 0.8) return albedo;
+    float reach = ContactBand(size, thick);
+    [branch] if (above > min(0.8, 2.2 * reach)) return albedo;
     float n = OrgNoise2(wp.xz * 2.3 + wp.y * 1.7).x + 0.5 * OrgNoise2(float2(wp.x - wp.z, wp.y) * 7.1 + 5.3).x;
-    float band = ContactBand(size, thick) * (1 + 0.4 * n);
-    float k = 1 - smoothstep(-0.04, band, above);
+    float k = 1 - smoothstep(-0.04, reach * (1 + 0.4 * n), above);
+    [branch] if (k <= 0) return albedo;
     float3 c = ContactColor(wp.xz, ground, ice), lw = Luma;
     c *= min(1, lerp(0.45, 0.85, ice) * dot(albedo, lw) / max(dot(c, lw), 1e-4));
     return lerp(albedo, c, 0.8 * k * k);
