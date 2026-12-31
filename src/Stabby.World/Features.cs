@@ -860,9 +860,7 @@ namespace Stabby.World
             float ex = Bx - Ax, ez = Bz - Az, len = (float)Math.Sqrt(ex * ex + ez * ez);
             float ux = len > 0 ? ex / len : 1f, uz = len > 0 ? ez / len : 0f;
             float px = x - 0.5f * (Ax + Bx), pz = z - 0.5f * (Az + Bz), half = 0.5f * len, along = px * ux + pz * uz, across = pz * ux - px * uz;
-            float a = Math.Abs(along) - half, b = Math.Abs(across) - W;
-            if (a < PadEdgeM) a = 0f;
-            if (b < PadEdgeM) b = 0f;
+            float a = Math.Max(Math.Abs(along) - half, 0f), b = Math.Max(Math.Abs(across) - W, 0f);
             top = Ay + (By - Ay) * (len > 0 ? Math.Max(0f, Math.Min(1f, 0.5f + along / len)) : 0.5f);
             sides = (a > 0 ? (along < 0 ? 4 : 8) : 0) | (b > 0 ? (across < 0 ? 1 : 2) : 0);
             if ((sides & 12 & only) == 0) a = 0f;
@@ -870,11 +868,13 @@ namespace Stabby.World
             int steep = sides & (PadCuts | PadFills);
             if (steep != 0 && T > drop)
             {
-                if ((steep & 12) != 0) a *= T / PadRun(steep & 12, drop);
-                if ((steep & 3) != 0) b *= T / PadRun(steep & 3, drop);
+                if ((steep & 12) != 0) a = PadFall(a, steep & 12, drop);
+                if ((steep & 3) != 0) b = PadFall(b, steep & 3, drop);
             }
             return (float)Math.Sqrt(a * a + b * b);
         }
+
+        float PadFall(float gap, int side, float drop) => Kind == Add && (PadFills & side) != 0 && gap < PadEdgeM ? 0f : gap * T / PadRun(side, drop);
 
         float PadBankGap(float x, float z, out float top, out int sides) => PadGap(x, z, out top, out sides, 15, PadDropM);
 
