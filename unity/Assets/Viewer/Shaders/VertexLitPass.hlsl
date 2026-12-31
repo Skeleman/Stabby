@@ -64,9 +64,11 @@ float RoadStone(float2 w, float pat, float lip, out float id, out float2 rise)
     return t * t * (3 - 2 * t);
 }
 
+float _StabbyPaveFade;
+
 float RoadFade(int k, float fp, float area)
 {
-    float f = max(0.7 * sqrt(area), 2 * fp / max(_StabbySurface.x, 2));
+    float f = max(0.7 * sqrt(area) * _StabbyPaveFade, 2 * fp / max(_StabbySurface.x, 2));
     return 0.5 * (OrgRungW(k, f) + OrgRungW(k, 2 * f));
 }
 
@@ -440,7 +442,7 @@ half4 GroundShade(Varyings i)
             {
                 float2 l2 = OrgWarp2(i.xz, 0.8, 0.045, 5.3);
                 float lip = 0.03 + 0.7 * sqrt(abs(rdet));
-                float3 chip = OrgDetail2(i.xz, 3, 2, 6.9, fp);
+                float3 chip = OrgDetail2(i.xz, 3, 2, 6.9, fp * _StabbyPaveFade);
                 float id;
                 float2 rise;
                 float h0 = RoadStone(l2, pat, lip, id, rise);
