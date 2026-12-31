@@ -52,7 +52,7 @@ namespace Stabby.World
                 if (dx * dx + dz * dz > half * half + EdgeNearM * EdgeNearM) continue;
                 Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
                 float across = -dx * uz + dz * ux, along = dx * ux + dz * uz, flat = (float)Math.Sqrt(Math.Max(1e-6f, ux * ux + uz * uz));
-                if (Math.Abs(across / flat) > EdgeNearM || Math.Abs(along / flat) > half) continue;
+                if (Math.Abs(across / flat) > EdgeNearM - sure || Math.Abs(along / flat) > half) continue;
                 float y = o.Y + along / (flat * flat) * uy;
                 hi = Math.Max(hi, y);
                 lo = Math.Min(lo, y - o.Size);
@@ -89,7 +89,7 @@ namespace Stabby.World
         {
             float line = HoldLine(e, s), back = HoldBack(e, s), past = line - s.Reach;
             bool cutLo = (e.PadCuts & (s.Side < 2 ? 4 : 1)) != 0, cutHi = (e.PadCuts & (s.Side < 2 ? 8 : 2)) != 0;
-            float lo = s.Lo - (cutLo ? past : HoldRunOnM), hi = s.Hi + (cutHi ? past : HoldRunOnM);
+            float lo = s.Lo - (cutLo ? Math.Max(0f, past) : HoldRunOnM), hi = s.Hi + (cutHi ? Math.Max(0f, past) : HoldRunOnM);
             int n = Math.Max(1, (int)Math.Ceiling((hi - lo) / HoldStepM));
             float step = (hi - lo) / n;
             var hill = new float[n + 1];
@@ -103,8 +103,9 @@ namespace Stabby.World
                 bed[i] = s.Top(e, x, z);
                 if (t < s.Lo || t > s.Hi) bed[i] = Math.Max(bed[i] - EdgeRule.WorkM, EdgeGround(s.X(line - EdgeSetM, t), s.Z(line - EdgeSetM, t)));
                 float rise = hill[i] - bed[i];
+                if ((t < s.Lo || t > s.Hi) && hill[i] <= s.Top(e, x, z) + EdgeRule.TinyM) rise = 0f;
                 free[i] = rise > least && !EdgeCrossed(e, fx, fz, HoldRoadM) && !HoldTaken(q, fx, fz, HoldTakenM) && !OnFlight(flights, fx, fz, HoldLapM) && !(rise <= EdgeRule.WorkM && AtDoor(e, s, t, doors));
-                stands[i] = free[i] && !held.Holds(fx, fz, hill[i] + HoldLapM, bed[i]) && !held.Holds(x, z, hill[i] + HoldLapM, bed[i]);
+                stands[i] = free[i] && !held.Holds(fx, fz, hill[i] + HoldLapM, bed[i] - 2f * HoldLapM) && !held.Holds(x, z, hill[i] + HoldLapM, bed[i] - 2f * HoldLapM);
             }
             for (int i = 0; i <= n;)
             {
@@ -143,18 +144,30 @@ namespace Stabby.World
                 bulge = Math.Max(bulge, hill[i] - ya - (yb - ya) * (i - a) / (b - a));
             }
             float deep = Math.Max(ya, yb) - low + PadWallBuryM;
-            if (b - a > 1 && (span > 1.25f * PadWallWide * Math.Max(EdgePieceMinM, Math.Min(EdgePieceMaxM, deep)) || bulge > HoldBulgeM))
+            float mt = lo + 0.5f * (a + b) * step, half = 0.5f * PadWallWide * Math.Max(WallLeast(deep + 0.5f * Math.Abs(yb - ya)), span / PadWallWide);
+            bool meets = MeetsRoad(e, s, line, mt, half);
+            if (b - a > 1 && (meets || span > 1.25f * PadWallWide * Math.Max(EdgePieceMinM, Math.Min(EdgePieceMaxM, deep)) || bulge > HoldBulgeM))
             {
                 int mid = Math.Max(a + 1, Math.Min(b - 1, a + (int)Math.Round((b - a) * rng.Range(0.4f, 0.6f))));
                 HoldRun(e, q, s, line, lo, step, hill, bed, a, mid, wall, ref rng, walls);
                 HoldRun(e, q, s, line, lo, step, hill, bed, mid, b, wall, ref rng, walls);
                 return;
             }
-            float mt = lo + 0.5f * (a + b) * step, wide = 0.5f * PadWallWide * Math.Max(WallLeast(deep + 0.5f * Math.Abs(yb - ya)), span / PadWallWide);
-            if (EdgeCrossed(e, s.X(line, mt - wide), s.Z(line, mt - wide), 2f * HoldLapM) || EdgeCrossed(e, s.X(line, mt + wide), s.Z(line, mt + wide), 2f * HoldLapM)) return;
+            if (meets) return;
             var faced = s;
             (faced.Ox, faced.Oz) = (-s.Ox, -s.Oz);
             StackWall(walls, q, s.Side, faced, -line, mt, ya, yb, span, deep, Math.Max(0, Math.Min(PadSpoilVariant - 1, e.PadStyle)), wall);
+        }
+
+        bool MeetsRoad(in FeatureEdit e, in PadSide s, float line, float mt, float half)
+        {
+            for (int k = -2; k <= 2; k++)
+                for (int lean = 0; lean < 2; lean++)
+                {
+                    float t = mt + 0.5f * k * half, at = line - lean * EdgeLeanM;
+                    if (EdgeCrossed(e, s.X(at, t), s.Z(at, t), 2f * HoldLapM)) return true;
+                }
+            return false;
         }
 
         static float Crest(float[] hill, int i, int a, int b)
