@@ -474,13 +474,13 @@ namespace Stabby.World
                 if (d != float.MaxValue) plot.T = Math.Min(plot.T, d - clear);
             }
             if (plot.T < PadWallM || OnFoot(plot)) return false;
-            int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
+            int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z), held: !plot.Footing);
             plot.F = ((int)plot.F & (FeatureEdit.PadTilled | FeatureEdit.PadBank | FeatureEdit.PadFooting)) | (work > 0 ? work | style << 8 : 0);
             plot.D = EdgeSoil(plot);
             return Features.Pad(w, detail, plot, PadCapM, others, pads);
         }
 
-        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground, int allow = 15)
+        public static int PadWork(in FeatureEdit plot, Func<float, float, float> ground, int allow = 15, bool held = false)
         {
             int mask = 0;
             for (int side = 0; side < 4; side++)
@@ -491,7 +491,7 @@ namespace Stabby.World
                 for (int k = 0; k <= n; k++)
                 {
                     float t = s.Lo + (s.Hi - s.Lo) * k / n, x = s.X(s.Reach + PadProbeM, t), z = s.Z(s.Reach + PadProbeM, t), cut = ground(x, z) - s.Top(plot, x, z);
-                    if (cut > EdgeRule.WorkM) mask |= 1 << side;
+                    if (cut > EdgeRule.WorkM || held && ground(s.X(HoldBack(plot, s), t), s.Z(HoldBack(plot, s), t)) - s.Top(plot, x, z) > EdgeRule.WorkM) mask |= (held ? FeatureEdit.PadHeld : 0) | 1 << side;
                     if (-cut > EdgeRule.WorkM) mask |= 16 << side;
                 }
             }

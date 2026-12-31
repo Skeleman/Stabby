@@ -55,14 +55,14 @@ public class PadWorkTests
         var p = Mini.Main.At(1);
         var field = p.Field.Fresh(p.Edits, p.Field.Discoveries());
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
-        Assert.Contains(field.EdgeWalls, w => w.Piece.Variant != ObjectField.PadSpoilVariant);
+        bool Fill(ObjectField.EdgeWall w) => !w.Cut && w.Piece.Variant != ObjectField.PadSpoilVariant;
         Assert.Null(WorldChecks.EdgeFault(grid, field));
-        int at = field.EdgeWalls.FindIndex(w => w.Piece.Variant != ObjectField.PadSpoilVariant);
+        int at = field.EdgeWalls.FindIndex(Fill);
         var held = field.EdgeWalls[at];
         var askew = held;
         askew.Piece.Qx = 0.2f * held.Piece.Qy;
         askew.Piece.Qz = 0.2f * held.Piece.Qw;
-        int tall = field.EdgeWalls.FindIndex(w => w.Piece.Variant != ObjectField.PadSpoilVariant && field.EdgePads[w.Pad].H > 1f);
+        int tall = field.EdgeWalls.FindIndex(w => Fill(w) && field.EdgePads[w.Pad].H > 1f);
         var kept = field.EdgeWalls[tall];
         var clear = kept;
         var side = PadSide.Of(field.EdgePads[kept.Pad], kept.Side);
@@ -113,8 +113,17 @@ public class PadWorkTests
                 Assert.True(own >= 0);
                 Assert.NotEqual(0, field.EdgePads[own].PadFills);
                 Assert.NotEqual(0, field.EdgePads[own].PadCuts);
-                Assert.Contains(field.EdgeWalls, e => e.Pad == own);
-                Assert.Null(WorldChecks.EdgeFault(new EditGrid(edits, span), field));
+                Assert.Contains(field.EdgeWalls, e => e.Pad == own && !e.Cut);
+                int cut = field.EdgeWalls.FindIndex(e => e.Pad == own && e.Cut);
+                Assert.True(cut >= 0);
+                var grid = new EditGrid(edits, span);
+                Assert.Null(WorldChecks.EdgeFault(grid, field));
+                var over = field.EdgeWalls[cut];
+                over.Piece.Y += 1f;
+                field.EdgeWalls[cut] = over;
+                Assert.Contains("leaves the line of its bank", WorldChecks.EdgeFault(grid, field));
+                field.EdgeWalls.RemoveAll(e => e.Pad == own && e.Cut);
+                Assert.Contains(WorldChecks.EdgeFaults(grid, field), e => e.StartsWith("cut edge") && e.EndsWith("without a retaining wall"));
                 return;
             }
         Assert.Fail("no open slope takes a plot");

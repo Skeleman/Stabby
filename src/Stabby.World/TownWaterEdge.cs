@@ -304,7 +304,7 @@ namespace Stabby.World
                 if (deep[k] == 0f) continue;
                 var pad = Part(k, deep[k]);
                 if (!Stands(pad)) continue;
-                pad.F = FeatureEdit.PadBank | PadWork(pad, (gx, gz) => GroundAt(detail, cm, gx, gz));
+                pad.F = FeatureEdit.PadBank | PadWork(pad, (gx, gz) => GroundAt(detail, cm, gx, gz), held: true);
                 pads.Add(pad);
                 float outer = inner + deep[k], lap = half - 2f * RoadSegment.GroundLapM, wide = 0.5f * (outer - lap), off = lap + wide, nx = -side * uz[k] * off, nz = side * ux[k] * off;
                 float cutA = (k > 0 ? deep[k - 1] > 0f : linked < 0) ? 0f : wide, cutB = (k < n - 1 ? deep[k + 1] > 0f : linked > 0) ? 0f : wide;
