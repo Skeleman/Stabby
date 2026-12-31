@@ -71,6 +71,14 @@ namespace Stabby.World
             bank.T = PadWallM;
             bank.Ay = StreetLevel(bank.Ax - nx * bank.W, bank.Az - nz * bank.W);
             bank.By = StreetLevel(bank.Bx - nx * bank.W, bank.Bz - nz * bank.W);
+            float over = 0f, under = 0f;
+            for (int k = 1; k < BankProbes; k++)
+            {
+                float t = (float)k / BankProbes, off = StreetLevel(bank.Ax + (bank.Bx - bank.Ax) * t - nx * bank.W, bank.Az + (bank.Bz - bank.Az) * t - nz * bank.W) - (bank.Ay + (bank.By - bank.Ay) * t);
+                over = Math.Max(over, off); under = Math.Min(under, off);
+            }
+            bank.Ay += 0.5f * (over + under);
+            bank.By += 0.5f * (over + under);
             return bank;
 
             float StreetLevel(float x, float z)
