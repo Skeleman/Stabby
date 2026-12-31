@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Stabby.World
 {
@@ -34,7 +35,7 @@ namespace Stabby.World
         sealed class BenchNode
         {
             public float X, Z, Raw, Most = float.MaxValue, Least = float.MinValue, H, Ax, Az, Pitch, PitchMost, L, Back, W;
-            public bool Pinned, Fixed, Kept, Landing;
+            public bool Pinned, Fixed, Kept, Landing, Carried;
             public readonly List<(int piece, bool far)> Arms = new List<(int, bool)>();
             public BenchPad Pad;
         }
@@ -43,7 +44,7 @@ namespace Stabby.World
         {
             public int Seg, A, B;
             public float From, To, Dx, Dz, Wide, Rise, BackA, BackB, Above, Below, Grade;
-            public bool Want, Squeezed, Steep, Deep, Fell, Strain;
+            public bool Want, Squeezed, Steep, Deep, Fell, Sheer, Lost, Strain;
             public BenchPad Pad;
             public float Len => To - From;
         }
@@ -75,7 +76,7 @@ namespace Stabby.World
 
         FeatureEdit[] benches;
         int[] benchStart, benchItems;
-        HashSet<int> steepBeds = new HashSet<int>();
+        ILookup<int, FeatureEdit> steepBeds;
         List<BenchGap> benchGaps;
 
         public List<BenchGap> BenchGaps => benchGaps;
@@ -124,11 +125,15 @@ namespace Stabby.World
                     }
                     gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = why });
                     p.Want = false;
-                    p.Fell = why == TooDeep || why == TooSteep || why == TooWet;
+                    p.Lost = true;
+                    p.Sheer = why == TooDeep || why == TooSteep;
+                    p.Fell = p.Sheer || why == TooWet;
                     dropped = true;
                 }
                 dropped |= Separate(pieces, nodes, links, gaps);
-                dropped = dropped || RunOuts(segs, pieces, nodes, near, gaps);
+                if (dropped) continue;
+                LayWalks(PlanWalks(segs, pieces, nodes, near));
+                dropped = RunOuts(segs, pieces, nodes, near, gaps);
             }
             var into = new List<FeatureEdit>();
             foreach (var v in nodes) if (v.Landing) into.AddRange(v.Pad.Edits);
@@ -564,15 +569,16 @@ namespace Stabby.World
                 if (piece < 0) continue;
                 float dx = own.Bx - own.Ax, dz = own.Bz - own.Az, len = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (len <= 0f) continue;
-                int n = Math.Max(2, (int)Math.Ceiling(len / BedProbeM));
+                int n = 2 * Math.Max(2, (int)Math.Ceiling(len / BedProbeM));
                 for (int q = 0; q <= n; q++)
-                    for (int side = -2; side <= 2; side++)
+                    for (int side = -3; side <= 3; side++)
                     {
-                        float t = (float)q / n, off = 0.45f * side * own.W, x = own.Ax + t * dx + off * dz / len, z = own.Az + t * dz - off * dx / len;
+                        float t = (float)q / n, off = Math.Max(-0.98f, Math.Min(0.98f, 0.45f * side)) * own.W, x = own.Ax + t * dx + off * dz / len, z = own.Az + t * dz - off * dx / len;
                         if (own.PadGap(x, z, out float top) > 0f) continue;
                         foreach (int k in new BinIds(start, items, EditGrid.CellsAcross(worldM), x, z, x, z))
                         {
                             var (plot, other) = beds[k];
+                            if ((q % 2 != 0 || Math.Abs(side) > 2) && (other >= 0 || nodes[~other].Arms.Exists(a => a.piece == piece))) continue;
                             if (k == i || plot.PadGap(x, z, out float at) > 0f || Math.Abs(at - top) <= StepRiseMax) continue;
                             if (own.W < plot.W || own.W == plot.W && (other < 0 || Moved(piece, pieces, nodes).CompareTo(Moved(other, pieces, nodes)) > 0)) apart.Add(piece);
                             else if (other >= 0) apart.Add(other);
@@ -584,6 +590,7 @@ namespace Stabby.World
                 var p = pieces[i];
                 if (!p.Want) continue;
                 p.Want = false;
+                p.Lost = true;
                 gaps.Add(new BenchGap { Seg = p.Seg, From = p.From, To = p.To, Why = "beside a bed at another height" });
             }
             return apart.Count > 0;
@@ -812,7 +819,7 @@ namespace Stabby.World
             }
             foreach (var v in nodes)
             {
-                if (!v.Landing || v.Arms.Count < 3) continue;
+                if (!v.Landing) continue;
                 foreach (var a in v.Arms)
                 {
                     var p = pieces[a.piece];
@@ -820,6 +827,8 @@ namespace Stabby.World
                     float along = ox * v.Ax + oz * v.Az;
                     if (!p.Want || Math.Abs(along) < AcuteCos) continue;
                     float reach = along > 0f ? v.L : v.Back;
+                    float over = reach * Math.Abs(along) + v.W * (float)Math.Sqrt(Math.Max(0f, 1f - along * along)) - Math.Max(0f, a.far ? p.BackB : p.BackA);
+                    if (v.Arms.Count < 3 && over * Math.Abs(nodes[a.far ? p.A : p.B].H - v.H) <= WorldChecks.StreetStepMost * p.Len) continue;
                     if (a.far) p.BackB = Math.Max(p.BackB, reach); else p.BackA = Math.Max(p.BackA, reach);
                 }
             }
@@ -842,8 +851,7 @@ namespace Stabby.World
                     {
                         var q = pieces[i];
                         if (q == p || !q.Want) continue;
-                        float cos = -Dot(pieces, (a.piece, !a.far), (i, far)), over = nodes[o].Landing ? past * cos - q.Wide * (float)Math.Sqrt(Math.Max(0f, 1f - cos * cos)) : past;
-                        if (far) q.BackB = Math.Max(q.BackB, over); else q.BackA = Math.Max(q.BackA, over);
+                        if (far) q.BackB = Math.Max(q.BackB, past); else q.BackA = Math.Max(q.BackA, past);
                     }
                 }
             }
@@ -950,8 +958,7 @@ namespace Stabby.World
         void IndexBenches(FeatureEdit[] cuts)
         {
             if (cuts.Length > 0) MetreBins.Build(cuts.Length, q => new MetreBox { X0 = cuts[q].MinX, Z0 = cuts[q].MinZ, X1 = cuts[q].MaxX, Z1 = cuts[q].MaxZ }, EditGrid.CellsAcross(worldM), out benchStart, out benchItems);
-            steepBeds = new HashSet<int>();
-            foreach (var e in cuts) if (e.PadClimb > RoadGrade + WorldChecks.StreetSlack) steepBeds.Add((int)e.P - 1);
+            steepBeds = cuts.Where(e => e.PadClimb > RoadGrade + WorldChecks.StreetSlack).ToLookup(e => (int)e.P - 1);
             benches = cuts;
         }
 

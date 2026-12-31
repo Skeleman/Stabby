@@ -228,7 +228,7 @@ namespace Stabby.World
         readonly int[] keyOf;
         readonly int n, across, objectTile;
         readonly float cm, worldM, contrast;
-        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, stepStream;
+        readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, stepStream, walkStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
         readonly ObjectInstance[] caveLit;
@@ -303,6 +303,7 @@ namespace Stabby.World
             oasisStream = Rng.Stream(w.Config.Seed, "objects-oasis").NextU64();
             cenoteStream = Rng.Stream(w.Config.Seed, "objects-cenote").NextU64();
             stepStream = Rng.Stream(w.Config.Seed, "objects-grade-step").NextU64();
+            walkStream = Rng.Stream(w.Config.Seed, "objects-walkway").NextU64();
             Fallbacks.Enter("field/cave carves");
             caveCarves = CaveCarves(solid);
             Fallbacks.Leave("field/cave carves", caveCarves.Length);
@@ -801,7 +802,7 @@ namespace Stabby.World
             if (!builtOnly && !nearRoads && !sitesOnly && stageDef < 0 && boulders == null && !solidOnly && IsCrop(d)) builder.Crops(d, chunk, x0, z0, sx, sz, list, ref ordinal);
             if (pl.PerCenote > 0 && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitCenote(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
             if ((d == CutScreeDef() || d == FallBlockDef()) && stageDef < 0 && !builtOnly && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) EmitScree(d, chunk, x0, z0, sx, sz, list, ref ordinal, nearRoads);
-            if (d == BridgeDef() || d == TollDef() || d == BarrierDef() || d == PadWorkDef() || d == StairDef() || d == GradeStepDef())
+            if (d == BridgeDef() || d == TollDef() || d == BarrierDef() || d == PadWorkDef() || d == StairDef() || d == GradeStepDef() || d == WalkwayDef())
             {
                 if (stageDef < 0 && !sitesOnly && boulders == null && (!solidOnly || AnySolid(d))) builder.Works(d, chunk, list, ref ordinal);
                 return;
@@ -1164,7 +1165,7 @@ namespace Stabby.World
             for (int pi = 0; pi < def.Parts.Count; pi++)
             {
                 var p = def.Parts[pi];
-                if (!ObjectPart.IsStructure(p.Shape) || ObjectPart.IsMine(p.Shape) || ObjectPart.OverWater(p.Shape) || p.Shape == ObjectPart.PadWork || p.Shape == ObjectPart.RoadStair || p.Shape == ObjectPart.GradeStep) continue;
+                if (!ObjectPart.IsStructure(p.Shape) || ObjectPart.IsMine(p.Shape) || ObjectPart.Spans(p.Shape) || p.Shape == ObjectPart.PadWork || p.Shape == ObjectPart.RoadStair || p.Shape == ObjectPart.GradeStep) continue;
                 pts = pts ?? new List<float>();
                 var seat = outlines == null ? Structures.Seat(p.Shape) : outlines[pi];
                 for (int k = 0; k < seat.Length; k += 2) { pts.Add(p.OffsetX + seat[k] * p.ScaleX); pts.Add(p.OffsetZ + seat[k + 1] * p.ScaleZ); }

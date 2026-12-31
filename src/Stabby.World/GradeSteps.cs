@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace Stabby.World
 {
@@ -33,7 +34,7 @@ namespace Stabby.World
             return false;
         }
 
-        bool StreetSteps(RoadSegment[] segs, int k, bool benched) => benched && segs[k].Kind == RoadSegment.Lane && segs[k].Steps == 0 && steepBeds.Contains(k);
+        bool StreetSteps(RoadSegment[] segs, int k, bool benched) => benched && segs[k].Kind == RoadSegment.Lane && segs[k].Steps == 0 && steepBeds[k].Any(e => !AcrossRoad(e, segs[k]));
 
         bool StepsOn(RoadSegment[] segs, int k, bool benched = true) => Steppable(segs[k]) || StreetSteps(segs, k, benched);
 
@@ -93,7 +94,7 @@ namespace Stabby.World
             }
         }
 
-        public bool OnPad(in ObjectInstance o) => o.Def == GradeStepDef() || PlotUnder(o, out _);
+        public bool OnPad(in ObjectInstance o) => o.Def == GradeStepDef() || o.Def == WalkwayDef() || PlotUnder(o, out _);
 
         bool PlotUnder(in ObjectInstance o, out float top)
         {
@@ -110,6 +111,7 @@ namespace Stabby.World
 
         public float ContactField(in ObjectInstance o)
         {
+            if (o.Def == WalkwayDef()) return WalkContact(o);
             if (o.Def != GradeStepDef()) return PlotUnder(o, out float plot) ? plot : GroundAt(o.X, o.Z);
             bool slab = o.Variant < Structures.StepSlabs;
             float want = o.Y + 0.5f * (slab ? StepSinkMax - StepRiseMin - StepRiseMax : StepDropMin + StepDropMax);
@@ -312,7 +314,7 @@ namespace Stabby.World
             var low = new float[n + 1];
             bool street = StreetSteps(segs, k, benched);
             bool Bedded(float t) => street && OnStreetBed(segs, ax + ux * t, az + uz * t);
-            bool RunOutAt(float t) => benched && OnRunOut(segs, ax + ux * t, az + uz * t, Bedded(t) ? StepWalkM : RunOutClearM);
+            bool RunOutAt(float t) => benched && (OnRunOut(segs, ax + ux * t, az + uz * t, Bedded(t) ? StepWalkM : RunOutClearM) || OnWalkLine(ax + ux * t, az + uz * t) || OnWalkway(ax + ux * t, az + uz * t, RunOutClearM));
             for (int i = 0; i <= n; i++)
             {
                 float t = Math.Min(len, i * StepSampleM), cx = ax + ux * t, cz = az + uz * t, hi = float.MinValue, lo = float.MaxValue;
@@ -405,7 +407,7 @@ namespace Stabby.World
                 if (Landing() <= t) return false;
                 if (benched)
                     foreach (int q in BenchesNear(x, z, 0f)) h = benches[q].Lay(x, z, h);
-                return run[0].step.Top - (t < headEnd ? headTop : h) > Walk.ObjectStep;
+                return run[0].step.Top - (headEnd > 0f && t < headEnd ? headTop : h) > Walk.ObjectStep;
             }
             bool Flush()
             {

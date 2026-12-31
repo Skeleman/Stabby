@@ -53,6 +53,7 @@ namespace Stabby.World
         bool RunsOut(RoadSegment[] segs, BenchPiece p, bool far, List<BenchNode> nodes, List<BenchPiece> pieces)
         {
             var v = nodes[far ? p.B : p.A];
+            if (v.Carried) return false;
             if (v.Arms.Count == 1 && !v.Landing && !v.Fixed)
             {
                 var bed = p.Pad.Plot;
@@ -219,6 +220,7 @@ namespace Stabby.World
             {
                 if (!stepped[i]) continue;
                 pieces[i].Want = false;
+                pieces[i].Lost = true;
                 gaps.Add(new BenchGap { Seg = pieces[i].Seg, From = pieces[i].From, To = pieces[i].To, Why = "ends in a step" });
             }
             return Array.IndexOf(stepped, true) >= 0;

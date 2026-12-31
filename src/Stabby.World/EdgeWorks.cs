@@ -585,7 +585,7 @@ namespace Stabby.World
                     if (b - gaps[g].b > 0.2f) Open(gaps[g].b, b, EndDoor, endB, g + 1, pad);
                     return;
                 }
-                EdgeRunsOf(pad, q, s, a, b, endA, endB, runs);
+                EdgeRunsOf(pad, q, s, a, b, endA, endB, turn != 0, runs);
             }
         }
 

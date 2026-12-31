@@ -174,14 +174,7 @@ namespace Stabby.World
             }
         }
 
-        public ObjectField Fresh()
-        {
-            var placed = new FeatureEdit[solid.Length + plots.Length + benches.Length];
-            solid.CopyTo(placed, 0);
-            benches.CopyTo(placed, solid.Length);
-            plots.CopyTo(placed, solid.Length + benches.Length);
-            return Fresh(placed, Discoveries());
-        }
+        public ObjectField Fresh() => Fresh(EditBins, Discoveries());
 
         public static ObjectField Natural(GeneratedWorld w, TerrainDetail detail, FeatureEdit[] edits, ObjectLibrary lib, ObjectField bare = null)
         {
@@ -221,7 +214,7 @@ namespace Stabby.World
             f.oasisPools = OasisPools();
             f.quicksandPools = QuicksandPools();
             f.roads = Roads(); f.roadStart = roadStart; f.roadItems = roadItems; f.roadSites = roadSites; f.siteCells = siteCells; f.siteList = siteList; f.siteChunkOf = siteChunkOf; f.tunnelEdits = tunnelEdits; f.tunnelGraphs = tunnelGraphs;
-            f.sketch = sketch; f.towns = towns; f.townPlans = townPlans; f.townChunks = townChunks; f.hotspots = hotspots; f.treeCover = treeCover; f.tolls = tolls; f.barriers = barriers; f.tollBins = tollBins; f.tollCells = tollCells;
+            f.sketch = sketch; f.walkRuns = walkRuns; f.walkNear = walkNear; f.towns = towns; f.townPlans = townPlans; f.townChunks = townChunks; f.hotspots = hotspots; f.treeCover = treeCover; f.tolls = tolls; f.barriers = barriers; f.tollBins = tollBins; f.tollCells = tollCells;
             return f;
         }
 
