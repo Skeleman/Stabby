@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        internal const float EdgePartM = 6f, EdgeInM = 0.15f, EdgeLapM = 0.4f, EdgeLeastM = 2f, EdgeWallM = 0.7f, LinkHalfM = 2.4f, LandingStepM = 4f, GoodsRimM = 0.45f, GoodsReachM = 1.6f, GoodsTurn = 0.3f;
+        internal const float EdgePartM = 6f, EdgeInM = 0.15f, EdgeLapM = 0.4f, EdgeLeastM = 2f, EdgeWallM = 0.7f, LinkHalfM = 2.4f, LandingStepM = 4f, GoodsRimM = 0.45f, GoodsReachM = 1.6f, GoodsTurn = 0.3f, BankLapM = 0.1f, EdgeLeanM = 1.5f;
         const int GoodsTries = 48;
 
         List<FeatureEdit> Waterside(TownStreetPlan p, TownPlan plan, List<RoadSegment> strips)
@@ -40,6 +40,53 @@ namespace Stabby.World
             return pads;
         }
 
+        const int BankProbes = 4;
+
+        public bool BanksOnBeds()
+        {
+            if (benches.Length == 0) return false;
+            bool moved = false;
+            foreach (var plan in LaidTowns())
+                for (int i = 0; i < plan.Plots.Length; i++)
+                {
+                    if (!plan.Plots[i].Bank || plan.Plots[i].T <= PadWallM) continue;
+                    plan.Plots[i] = BankOnBed(plan, plan.Plots[i]);
+                    moved = true;
+                }
+            return moved;
+        }
+
+        FeatureEdit BankOnBed(TownPlan plan, FeatureEdit bank)
+        {
+            BankSide(plan, bank, out float nx, out float nz);
+            float near = float.MaxValue, far = 0f;
+            for (int k = 0; k <= BankProbes; k++)
+            {
+                float t = (float)k / BankProbes, gap = plan.LaneGap(bank.Ax + (bank.Bx - bank.Ax) * t - nx * bank.W, bank.Az + (bank.Bz - bank.Az) * t - nz * bank.W, out _, out _);
+                near = Math.Min(near, gap); far = Math.Max(far, gap);
+            }
+            float shift = 0.5f * Math.Max(0f, Math.Min(far, near + EdgeLeanM) - (0.5f * plan.LaneWidthM + LaneBenchEdgeM - BankLapM));
+            bank.Ax -= nx * shift; bank.Az -= nz * shift; bank.Bx -= nx * shift; bank.Bz -= nz * shift;
+            bank.W += shift;
+            bank.T = PadWallM;
+            bank.Ay = StreetLevel(bank.Ax - nx * bank.W, bank.Az - nz * bank.W);
+            bank.By = StreetLevel(bank.Bx - nx * bank.W, bank.Bz - nz * bank.W);
+            return bank;
+
+            float StreetLevel(float x, float z)
+            {
+                plan.LaneGap(x, z, out float qx, out float qz);
+                return OnBench(qx, qz, 0f) ? BenchGround(qx, qz) : GroundAt(detail, cm, x, z);
+            }
+        }
+
+        internal static void BankSide(TownPlan plan, in FeatureEdit e, out float nx, out float nz)
+        {
+            float ux = e.Bx - e.Ax, uz = e.Bz - e.Az, len = (float)Math.Sqrt(ux * ux + uz * uz), mx = 0.5f * (e.Ax + e.Bx), mz = 0.5f * (e.Az + e.Bz);
+            nx = -uz / len; nz = ux / len;
+            if (plan.LaneGap(mx + nx * e.W, mz + nz * e.W, out _, out _) < plan.LaneGap(mx - nx * e.W, mz - nz * e.W, out _, out _)) { nx = -nx; nz = -nz; }
+        }
+
         internal static bool Shoves(FeatureEdit pad, float x, float z) => pad.Under(x, z) && pad.PadGap(x, z, out _) > 0f;
 
         public bool IsGoods(int def) => townGoods[def];
@@ -55,10 +102,9 @@ namespace Stabby.World
             float walk = 0.5f * plan.LaneWidthM + t.SetbackM, next = t.Waterfront.GoodsM * rng.Range(0.3f, 1f);
             foreach (var e in pads)
             {
-                float ux = e.Bx - e.Ax, uz = e.Bz - e.Az, len = (float)Math.Sqrt(ux * ux + uz * uz), nx, nz;
-                ux /= len; uz /= len; nx = -uz; nz = ux;
-                float mx = 0.5f * (e.Ax + e.Bx), mz = 0.5f * (e.Az + e.Bz);
-                if (plan.LaneGap(mx + nx * e.W, mz + nz * e.W, out _, out _) < plan.LaneGap(mx - nx * e.W, mz - nz * e.W, out _, out _)) { nx = -nx; nz = -nz; }
+                float ux = e.Bx - e.Ax, uz = e.Bz - e.Az, len = (float)Math.Sqrt(ux * ux + uz * uz);
+                ux /= len; uz /= len;
+                BankSide(plan, e, out float nx, out float nz);
                 for (; next < len; next += t.Waterfront.GoodsM * rng.Range(0.4f, 1.7f))
                     foreach (var s in goods)
                     {
@@ -244,7 +290,7 @@ namespace Stabby.World
             if (to - from < EdgeLeastM) return;
             int n = Math.Max(1, (int)Math.Ceiling((to - from) / EdgePartM));
             float half = 0.5f * plan.LaneWidthM, clear = EdgeClearM(plan), inner = clear + PadWallM + EdgeInM;
-            float[] x = new float[n + 1], z = new float[n + 1], ux = new float[n], uz = new float[n], len = new float[n], y = new float[n + 1], deep = new float[n];
+            float[] x = new float[n + 1], z = new float[n + 1], ux = new float[n], uz = new float[n], len = new float[n], y = new float[n + 1], deep = new float[n], lean = new float[n];
             for (int k = 0; k <= n; k++) line.At(from + (to - from) * k / n, out x[k], out z[k]);
             for (int k = 0; k < n; k++)
             {
@@ -264,7 +310,7 @@ namespace Stabby.World
             float Bend(int a, int b) => a < 0 || b >= n ? 0f : side * (uz[a] * ux[b] - ux[a] * uz[b]);
             FeatureEdit Part(int k, float depth)
             {
-                float lead = EdgeLap(Bend(k - 1, k)), tail = EdgeLap(Bend(k, k + 1)), off = inner + 0.5f * depth, nx = -side * uz[k] * off, nz = side * ux[k] * off, rise = (y[k + 1] - y[k]) / len[k];
+                float lead = EdgeLap(Bend(k - 1, k)), tail = EdgeLap(Bend(k, k + 1)), off = inner + lean[k] + 0.5f * depth, nx = -side * uz[k] * off, nz = side * ux[k] * off, rise = (y[k + 1] - y[k]) / len[k];
                 if (k == 0) lead = 0f;
                 if (k == n - 1) tail = 0f;
                 return new FeatureEdit
@@ -273,7 +319,7 @@ namespace Stabby.World
                     Ax = x[k] - ux[k] * lead + nx, Az = z[k] - uz[k] * lead + nz, Ay = y[k] - rise * lead,
                     Bx = x[k + 1] + ux[k] * tail + nx, Bz = z[k + 1] + uz[k] * tail + nz, By = y[k + 1] + rise * tail,
                 };
-                float EdgeLap(float bend) => EdgeLapM + 0.5f * Math.Max(0f, bend) * (inner + depth);
+                float EdgeLap(float bend) => EdgeLapM + 0.5f * Math.Max(0f, bend) * (inner + lean[k] + depth);
             }
             float Drop(in FeatureEdit pad)
             {
@@ -287,8 +333,19 @@ namespace Stabby.World
                 foreach (var e in plan.Plots) if (RectGap(pad, e, e.T) < e.T) return false;
                 return LevelPlot(pad, clear, TownStyle(plan), others, null, plan);
             }
+            bool Fronts(int k) => plan.LaneGap(0.5f * (x[k] + x[k + 1]), 0.5f * (z[k] + z[k + 1]), out _, out _) < half;
+            void Lean(int k)
+            {
+                for (; lean[k] < EdgeLeanM; lean[k] += EdgeInM)
+                {
+                    float gap = float.MaxValue;
+                    foreach (var (rx, rz) in PadRim(Part(k, Math.Min(depthM, EdgeLeastM)))) gap = Math.Min(gap, plan.LaneGap(rx, rz, out _, out _));
+                    if (gap >= clear + PadWallM) return;
+                }
+            }
+            for (int k = 0; k < n; k++) Lean(k);
             for (int k = 0; k < n; k++)
-                for (float depth = Math.Min(depthM, EdgeLeastM); depth <= depthM; depth += 0.5f)
+                for (float depth = Math.Min(depthM, EdgeLeastM); Fronts(k) && depth <= depthM; depth += 0.5f)
                 {
                     var pad = Part(k, depth);
                     if (!Stands(pad)) break;
@@ -306,7 +363,7 @@ namespace Stabby.World
                 if (!Stands(pad)) continue;
                 pad.F = FeatureEdit.PadBank | PadWork(pad, (gx, gz) => GroundAt(detail, cm, gx, gz));
                 pads.Add(pad);
-                float outer = inner + deep[k], lap = half - 2f * RoadSegment.GroundLapM, wide = 0.5f * (outer - lap), off = lap + wide, nx = -side * uz[k] * off, nz = side * ux[k] * off;
+                float outer = inner + lean[k] + deep[k], lap = half - 2f * RoadSegment.GroundLapM, wide = 0.5f * (outer - lap), off = lap + wide, nx = -side * uz[k] * off, nz = side * ux[k] * off;
                 float cutA = (k > 0 ? deep[k - 1] > 0f : linked < 0) ? 0f : wide, cutB = (k < n - 1 ? deep[k + 1] > 0f : linked > 0) ? 0f : wide;
                 if (cutA + cutB > 0.9f * len[k]) cutA = cutB = 0.45f * len[k] * Math.Sign(cutA + cutB);
                 if (linked < 0 && k == 0) cutA = -Reach(x[k] + nx, z[k] + nz, -1f);
