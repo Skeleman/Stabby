@@ -212,6 +212,7 @@ namespace Stabby.World
             }
             var cuts = new List<int>(cells + 1);
             for (int c = 0; c <= cells; c++) cuts.Add(c);
+            for (int c = 0; c <= cells; c++) Aside(c);
             Clear();
             Join();
             Clear();
@@ -233,7 +234,7 @@ namespace Stabby.World
             {
                 bool turn = lead < 0;
                 int hold = turn ? holds[i].far : holds[i].near, other = turn ? holds[i].near : holds[i].far;
-                if (hold >= Structures.WalkLegs && other < Structures.WalkLegs) (turn, hold) = (!turn, other);
+                if (hold == Structures.WalkHolds) (turn, hold) = (!turn, other);
                 if (hold == Structures.WalkHolds) { Fallbacks.Add(Fallbacks.WalkLoose); hold = Structures.WalkBeam; }
                 list.Add(Span(cuts[i - 1], cuts[i], turn, hold, rng.Range(0, Structures.WalkLongLooks), tilt[i].yaw, tilt[i].lift));
             }
@@ -249,14 +250,43 @@ namespace Stabby.World
             void Clear()
             {
                 for (int pass = 0; pass < WalkRaises; pass++)
+                {
                     for (int i = 1; i < cuts.Count; i++)
                     {
-                        int p = cuts[i - 1], q = cuts[i];
-                        float over = WalkOver(x[p], y[p], z[p], x[q], y[q], z[q]);
+                        float over = WalkOver(x[cuts[i - 1]], y[cuts[i - 1]], z[cuts[i - 1]], x[cuts[i]], y[cuts[i]], z[cuts[i]]);
                         if (over <= 0f) continue;
-                        y[p] += open0 && p == 0 ? Math.Min(over, Math.Max(0f, WalkRock(x[p], z[p]) + WalkLandM - y[p])) : over;
-                        y[q] += open1 && q == cells ? Math.Min(over, Math.Max(0f, WalkRock(x[q], z[q]) + WalkLandM - y[q])) : over;
+                        Raise(cuts[i - 1], over);
+                        Raise(cuts[i], over);
                     }
+                    for (int i = 1; i < cuts.Count; i++) Raise(cuts[i], y[cuts[i - 1]] - Most(i) - y[cuts[i]]);
+                    for (int i = cuts.Count - 1; i > 0; i--) Raise(cuts[i - 1], y[cuts[i]] - Most(i) - y[cuts[i - 1]]);
+                }
+            }
+
+            float Most(int i)
+            {
+                float dx = x[cuts[i]] - x[cuts[i - 1]], dz = z[cuts[i]] - z[cuts[i - 1]];
+                return WalkSteepest * (float)Math.Sqrt(dx * dx + dz * dz);
+            }
+
+            void Raise(int c, float by)
+            {
+                if (by <= 0f) return;
+                y[c] += open0 && c == 0 || open1 && c == cells ? Math.Min(by, Math.Max(0f, WalkRock(x[c], z[c]) + WalkLandM - y[c])) : by;
+            }
+
+            void Aside(int c)
+            {
+                int p = Math.Max(0, c - 1), q = Math.Min(cells, c + 1);
+                float ax = x[c], az = z[c], dx = x[q] - x[p], dz = z[q] - z[p], l = (float)Math.Sqrt(dx * dx + dz * dz), over = Beside(ax, az);
+                for (int k = 2; k < 2 * WalkAsides + 2 && over > WalkEvenM; k++)
+                {
+                    float off = ((k & 1) == 0 ? WalkAsideStepM : -WalkAsideStepM) * (k >> 1) / l, nx = ax - dz * off, nz = az + dx * off;
+                    if ((open0 && c == 0 || open1 && c == cells) && Math.Abs(WalkRock(nx, nz) - y[c]) > WalkLandM) continue;
+                    float left = Beside(nx, nz);
+                    if (left < over) (over, x[c], z[c]) = (left, nx, nz);
+                }
+                float Beside(float sx, float sz) => Math.Max(p == c ? 0f : WalkOver(x[p], y[p], z[p], sx, y[c], sz), q == c ? 0f : WalkOver(sx, y[c], sz, x[q], y[q], z[q]));
             }
 
             void Join()

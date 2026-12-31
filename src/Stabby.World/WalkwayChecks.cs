@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float WalkHoleM = 0.3f, WalkEndStepM = ObjectField.StepRiseMax + 0.02f, WalkBuriedM = 0.02f, WalkEndProbeM = 0.5f, WalkCrossStepM = 0.1f, WalkCrossNearM = 0.45f, WalkCrossFallM = 0.4f;
+        public const float WalkHoleM = 0.3f, WalkEndStepM = ObjectField.StepRiseMax + 0.02f, WalkBuriedM = 0.02f, WalkGradeMost = 0.65f, WalkEndProbeM = 0.5f, WalkCrossStepM = 0.1f, WalkCrossNearM = 0.45f, WalkCrossFallM = 0.4f;
         const int WalkCrossSteps = 120;
 
         public static void CheckWalkways(ObjectField field, List<string> e)
@@ -34,6 +34,8 @@ namespace Stabby.World
                 ends.Add((ax, ay, az));
                 ends.Add((bx, by, bz));
                 if (rise > 0) continue;
+                float flat = (float)Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+                if (Math.Abs(by - ay) > WalkGradeMost * flat) return $"climbs {Math.Abs(by - ay) / flat:F2} at {o.X:F1},{o.Z:F1}";
                 int hold = Structures.WalkHoldOf(o.Variant);
                 if (hold == Structures.WalkLegs ? float.IsNaN(field.WalkLegFoot(o)) : !field.WalkBeamHeld(o)) return $"holds no rock at {o.X:F1},{o.Z:F1}";
                 if (hold == Structures.WalkStrut && float.IsNaN(field.WalkStrutFoot(o))) return $"has a prop off the rock at {o.X:F1},{o.Z:F1}";

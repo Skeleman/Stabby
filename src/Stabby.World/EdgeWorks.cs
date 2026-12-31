@@ -577,6 +577,8 @@ namespace Stabby.World
             }
             if (turn != 0 && met == 0) walls.RemoveRange(first, walls.Count - first);
 
+            bool Decked(float t) => OnWalkway(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t), 0f);
+
             void Open(float a, float b, int g, ref Rng r, in FeatureEdit pad)
             {
                 for (; g < gaps.Count; g++)
@@ -599,7 +601,7 @@ namespace Stabby.World
                     Split(mark, b, ref r, pad);
                     return;
                 }
-                float span = b - a, low = float.MaxValue, fall = RunOutFall(pad, s, 0.5f * (a + b));
+                float span = b - a, low = float.MaxValue, fall = Math.Max(RunOutFall(pad, s, 0.5f * (a + b)), turn != 0 && (Decked(a) || Decked(0.5f * (a + b)) || Decked(b)) ? WalkUnderM : 0f);
                 int i0 = Math.Max(0, (int)Math.Floor((a - lo) / half)), i1 = Math.Min(2 * steps, (int)Math.Ceiling((b - lo) / half));
                 for (int i = i0; i <= i1; i++) low = Math.Min(low, ground[i]);
                 float ya = s.Line(pad, a), yb = s.Line(pad, b), deep = Math.Max(ya, yb) - low + PadWallBuryM;
