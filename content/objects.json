@@ -563,13 +563,13 @@
       "placement": { "perHectare": 0, "sizeMinM": 0.6, "sizeMaxM": 3 }
     },
     {
-      "id": "road-stair", "key": 83, "name": "Stair tread", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
-      "parts": [ { "id": "tread", "shape": "road-stair" } ],
+      "id": "road-stair", "key": 83, "name": "Stair tread", "kind": "structure", "material": "pale-stone", "variants": 20,
+      "parts": [ { "id": "tread", "shape": "road-stair", "material": "pale-stone" } ],
       "placement": { "perHectare": 0, "sizeMinM": 1, "sizeMaxM": 5 }
     },
     {
-      "id": "grade-step", "key": 84, "name": "Grade step", "kind": "structure", "material": "fieldstone-grey", "variants": 20,
-      "parts": [ { "id": "slab", "shape": "grade-step" } ],
+      "id": "grade-step", "key": 84, "name": "Grade step", "kind": "structure", "material": "pale-stone", "variants": 20,
+      "parts": [ { "id": "slab", "shape": "grade-step", "material": "pale-stone" } ],
       "placement": { "perHectare": 0, "sizeMinM": 0.8, "sizeMaxM": 1.3 }
     },
     {
