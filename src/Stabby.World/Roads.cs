@@ -1075,7 +1075,6 @@ namespace Stabby.World
 
         public bool OnRoad(float x, float z, float r)
         {
-            if (OnWalkway(x, z, r + RoadClearM)) return true;
             var segs = builder.Roads();
             foreach (int k in RoadsNear(x, z, r + RoadClearM))
             {
@@ -1089,7 +1088,7 @@ namespace Stabby.World
                 }
                 if (PointSegment2(x, z, s.X0, s.Z0, s.X1, s.Z1) < g * g) return true;
             }
-            return false;
+            return OnWalkway(x, z, r + RoadClearM);
         }
 
         public static int LanePieces(float x0, float z0, float x1, float z1) => Math.Max(1, (int)Math.Ceiling(Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)) / LaneStepM));

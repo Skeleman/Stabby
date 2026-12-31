@@ -81,6 +81,7 @@ namespace Stabby.World
             if (BedAt(grid, ex + WalkStride * dx, ez + WalkStride * dz, -1, false)) return worst;
             var ground = new DetailGround { Detail = field.GroundDetail };
             int n = (int)Math.Ceiling((EndBackM + e.T + WalkStride) / EndStepM), wide = (int)(WalkStride / EndStepM);
+            bool walked = field.OnWalkway(ex, ez, s.HalfWidth);
             var h = new float[n + 1];
             var on = new bool[n + 1];
             for (int side = -2; side <= 2; side++)
@@ -94,7 +95,7 @@ namespace Stabby.World
                 for (int q = 0; q <= n; q++)
                 {
                     var (x, z) = Spot(q);
-                    on[q] = field.OnTread(field.Roads(), x, z) && !BedAt(grid, x, z, k, true) && !field.OnWalkway(x, z, s.HalfWidth);
+                    on[q] = field.OnTread(field.Roads(), x, z) && !BedAt(grid, x, z, k, true) && (!walked || q * EndStepM <= EndBackM);
                     h[q] = SurfaceAt(field, ground, grid.Cell(x, z), x, z);
                 }
                 for (int q = wide; q <= n; q++)

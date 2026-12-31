@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 
 namespace Stabby.World
 {
@@ -11,6 +12,7 @@ namespace Stabby.World
         int walkwayDef = -2;
         int[][] walkNear;
         ObjectInstance[][] walkBins, walkPieces;
+        readonly System.Collections.Concurrent.ConcurrentDictionary<int, ObjectInstance[]> bakedWalks = new System.Collections.Concurrent.ConcurrentDictionary<int, ObjectInstance[]>();
 
         public int WalkwayDef()
         {
@@ -64,7 +66,40 @@ namespace Stabby.World
 
         bool OnWalkLine(float x, float z) => WalkWithin(x, z, WalkLineM, true);
 
-        public bool OnWalkway(float x, float z, float r) => WalkWithin(x, z, r + WalkLeanWide, false);
+        public bool OnWalkway(float x, float z, float r) => walkNear == null ? OnBakedWalkway(x, z, r + WalkLeanWide) : WalkWithin(x, z, r + WalkLeanWide, false);
+
+        bool OnBakedWalkway(float x, float z, float r)
+        {
+            int d = WalkwayDef();
+            if (d < 0 || Volatile.Read(ref pack) == null || !ByTrail(x, z, r + WalkAsideM + Structures.WalkKitM)) return false;
+            float span = ChunkMeters, near = r + Structures.WalkKitM;
+            int x0 = Math.Max(0, (int)((x - near) / span)), x1 = Math.Min(across - 1, (int)((x + near) / span)), z0 = Math.Max(0, (int)((z - near) / span)), z1 = Math.Min(across - 1, (int)((z + near) / span));
+            for (int cz = z0; cz <= z1; cz++)
+                for (int cx = x0; cx <= x1; cx++)
+                    foreach (var o in BakedWalks(cx, cz, d))
+                    {
+                        int rise = Structures.WalkLadderRise(o.Variant);
+                        float half = 0.5f * Structures.WalkLengthM(o.Variant);
+                        WalkSpot(o, 0, 0, rise > 0 ? 0 : -half, out float ax, out _, out float az);
+                        WalkSpot(o, 0, rise, rise > 0 ? rise / Structures.WalkLadderLean : half, out float bx, out _, out float bz);
+                        if (PointSegment2(x, z, ax, az, bx, bz) < r * r) return true;
+                    }
+            return false;
+        }
+
+        ObjectInstance[] BakedWalks(int cx, int cz, int d)
+        {
+            int c = cz * across + cx;
+            return bakedWalks.TryGetValue(c, out var at) ? at : bakedWalks.GetOrAdd(c, HasBake(cx, cz) ? ChunkOf(cx, cz, d) : Array.Empty<ObjectInstance>());
+        }
+
+        bool ByTrail(float x, float z, float r)
+        {
+            var segs = Roads();
+            foreach (int k in RoadsNear(x, z, r))
+                if (IsTrail(segs[k]) && PointSegment2(x, z, segs[k].X0, segs[k].Z0, segs[k].X1, segs[k].Z1) < r * r) return true;
+            return false;
+        }
 
         void EmitWalkways(int d, int chunk, List<ObjectInstance> list, ref int ordinal)
         {
