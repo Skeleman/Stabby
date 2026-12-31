@@ -2172,6 +2172,7 @@ namespace Stabby.Game
 
         void DropMaterials()
         {
+            GroundOnce.Release();
             if (farMat != null) UnityEngine.Object.Destroy(farMat);
             if (bareMat != null) UnityEngine.Object.Destroy(bareMat);
             if (rocklessMat != null) UnityEngine.Object.Destroy(rocklessMat);
@@ -2244,6 +2245,7 @@ namespace Stabby.Game
                 farRocklessMat = new Material(farMat) { name = "TerrainFarRockless" };
                 farRocklessMat.EnableKeyword("STABBY_TERRAIN_ROCKLESS");
                 farRocklessMaterial = graphics.RegisterMaterial(farRocklessMat);
+                GroundOnce.Use(scene.TerrainMaterial, bareMat, rocklessMat, farMat, farBareMat, farRocklessMat);
             }
             waterMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(scene.WaterMaterial) : material;
             seaMaterial = scene != null && scene.WaterMaterial != null ? graphics.RegisterMaterial(new Material(scene.WaterMaterial) { name = "WaterSea", renderQueue = scene.WaterMaterial.renderQueue - 1 }) : material;
