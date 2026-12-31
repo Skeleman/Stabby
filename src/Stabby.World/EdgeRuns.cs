@@ -122,13 +122,13 @@ namespace Stabby.World
                 EdgeRunsOf(e, q, s, mark, b, EndFree, endB, around, runs);
                 return;
             }
-            float foot = s.Reach + FeatureEdit.PadSteepM, fall = Math.Max(RunOutFall(e, s, 0.5f * (a + b)), around && (Decked(a) || Decked(0.5f * (a + b)) || Decked(b)) ? WalkUnderM : 0f);
+            float foot = s.Reach + FeatureEdit.PadSteepM, fall = Math.Max(RunOutFall(e, s, 0.5f * (a + b)), around && (Decked(a, WalkLeanWide) || Decked(0.5f * (a + b), WalkLeanWide) || Decked(b, WalkLeanWide)) ? WalkUnderM : 0f);
             int cells = Math.Max(1, (int)Math.Ceiling((b - a) / WallCellM)), from = -1, last = -1;
             float cell = (b - a) / cells;
             for (int i = 0; i <= cells; i++)
             {
                 float t = a + i * cell;
-                bool bed = i < cells && BedGap(e, s, t, t + cell, EdgeBackM) <= EdgeRule.TinyM, holds = bed && Holds(s, foot, t, t + cell, Math.Max(s.Line(e, t), s.Line(e, t + cell)) - fall);
+                bool bed = i < cells && !(around && Decked(t + 0.5f * cell, WalkHalfM)) && BedGap(e, s, t, t + cell, EdgeBackM) <= EdgeRule.TinyM, holds = bed && Holds(s, foot, t, t + cell, Math.Max(s.Line(e, t), s.Line(e, t + cell)) - fall);
                 if (from >= 0 && (!bed || !holds && (i - last) * cell > WallIdleM))
                 {
                     Add(from, last + 1);
@@ -139,7 +139,7 @@ namespace Stabby.World
                 last = i;
             }
 
-            bool Decked(float t) => WalkWithin(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t), WalkLeanWide, false);
+            bool Decked(float t, float r) => WalkWithin(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t), r, false);
 
             void Add(int i, int j)
             {
@@ -313,6 +313,7 @@ namespace Stabby.World
             ox /= ol;
             oz /= ol;
             if (Math.Max(u, v) > EdgeRule.TinyM && y - EdgeGround(m.X - WallRestM * ox, m.Z - WallRestM * oz) > 2f * EdgeRule.TinyM) return false;
+            if (u > 0f && WallClear(edgePads[a.Pad], a.S, a.X1, a.Z1, a.X1 + u * ax, a.Z1 + u * az) || v > 0f && WallClear(edgePads[b.Pad], b.S, b.X0 - v * bx, b.Z0 - v * bz, b.X0, b.Z0)) return false;
             return u <= 0f && v <= 0f || !Barred(a, a.X1, a.Z1, m) && !Barred(b, b.X0, b.Z0, m);
         }
 
@@ -465,7 +466,7 @@ namespace Stabby.World
                 {
                     int length = cut == WallLong ? (int)(rng.NextU32() & 1) : cut == 20 ? 2 : cut == 10 ? 3 : 10 - cut;
                     float wide = WallUnitM * cut * size * cp, mid = at + 0.5f * wide, deep = Deep(at - WallCellM, at + wide + WallCellM);
-                    for (int k = 0; k < EdgeTiers && (k == 0 || k * size / cp < deep); k++)
+                    for (int k = 0; k < EdgeTiers && (k == 0 || size + (k - 1) * size / cp < deep); k++)
                         emit(new ObjectInstance { Def = wall, Variant = Structures.PadPiece(style, k == 0, length), Size = size, X = x0 + ux * mid, Y = y0 + rise * mid / flat - k * size / cp, Z = z0 + uz * mid, Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d });
                     at += wide;
                     left -= cut;
