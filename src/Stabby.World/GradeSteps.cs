@@ -208,6 +208,25 @@ namespace Stabby.World
             return most;
         }
 
+        FeatureEdit[] housePlots;
+
+        float PlotRoom(in FeatureEdit e)
+        {
+            var plots = housePlots;
+            if (plots == null)
+            {
+                var all = new List<FeatureEdit>();
+                foreach (var p in builder.Plans())
+                    foreach (var q in p.Plots)
+                        if (q.HousePlot) all.Add(q);
+                housePlots = plots = all.ToArray();
+            }
+            float room = e.T;
+            foreach (var q in plots)
+                if (e.MaxX > q.MinX && e.MinX < q.MaxX && e.MaxZ > q.MinZ && e.MinZ < q.MaxZ && Math.Abs(e.Ay - q.Ay) > WorldChecks.PadFlatM) room = Math.Min(room, RectGap(e, q));
+            return room;
+        }
+
         float BankRoom(in FeatureEdit e)
         {
             float room = e.T, mx = 0.5f * (e.Ax + e.Bx), mz = 0.5f * (e.Az + e.Bz);
@@ -316,10 +335,10 @@ namespace Stabby.World
                 e.H = Deepest(e) + FeatureEdit.PadSlackM;
                 e.T = Math.Max(StepBatterM, e.H);
                 e.H = Deepest(e) + FeatureEdit.PadSlackM;
-                float room = benched ? BankRoom(e) : e.T;
-                if (room < e.T)
+                float room = benched ? BankRoom(e) : e.T, plot = benched ? PlotRoom(e) : e.T;
+                if (Math.Min(room, plot) < e.T)
                 {
-                    e.T = Math.Max(StepBatterM, room);
+                    e.T = Math.Min(Math.Max(StepBatterM, room), Math.Max(StepWalkM, plot));
                     e.H = Deepest(e) + FeatureEdit.PadSlackM;
                 }
                 return true;
