@@ -198,6 +198,9 @@ namespace Stabby.World
             var grid = new EditGrid(pads, c.Size * c.CellMeters);
             field.GroundsOffCuts(pads);
             foreach (var fault in WorldChecks.EdgeFaults(grid, field.Fresh(grid, Array.Empty<ObjectInstance>()))) Add(faults, fault);
+            var beds = field.BenchEdits(Array.Empty<FeatureEdit>(), pads);
+            if (field.BanksOnBeds()) pads = field.PadEdits(Array.Empty<FeatureEdit>());
+            foreach (var fault in WorldChecks.BankFaults(new EditGrid(Features.Concat(beds, pads), c.Size * c.CellMeters), field, plan)) Add(faults, fault);
             return faults;
         }
 
