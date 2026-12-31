@@ -91,6 +91,9 @@ static class RoadTiltTable
         var ends = WorldChecks.BedEnds(grid, field).Where(q => q.Step > ObjectField.BedStepMost).OrderByDescending(q => q.Step).ToArray();
         say($"seed {w.Config.Seed} beds ending in a step over {ObjectField.BedStepMost:F0} m: {ends.Length}");
         foreach (var q in ends.DistinctBy(q => q.Seg).Take(worst)) say($"  {q.X:F0},{q.Z:F0} seg {q.Seg} {Kinds[KindOf(segs[q.Seg])]}: {q.Step:F2} m");
+        var streets = WorldChecks.StreetFaults(grid, field);
+        say($"seed {w.Config.Seed} street beds: {streets.Count(q => q.Steep)} steeper than {100 * ObjectField.RoadGrade:F0} %, {streets.Count(q => q.Climbs)} of them without steps, {streets.Count(q => q.Step > ObjectField.StepRiseMax)} over {ObjectField.StepRiseMax:F2} m from another in one tread, worst {streets.Select(q => q.Step).DefaultIfEmpty().Max():F2} m");
+        foreach (var q in streets.OrderByDescending(q => Math.Max(q.Climb, q.Step)).Take(worst)) say($"  {q.X:F0},{q.Z:F0} seg {q.Seg}: climbs {100 * q.Climb:F0} %, step {q.Step:F2} m, rises {q.Rise:F2} m, steps on {100 * q.Stepped:F0} %");
         var errors = new List<string>();
         WorldChecks.CheckRoadsButBenchShare(w, grid, field, errors, out int hill, out int level);
         say($"seed {w.Config.Seed} on a slope: {level} of {hill} spots lie level across, {100.0 * level / Math.Max(1, hill):F1} %, the check wants {100 * WorldChecks.BenchShare:F0} %{string.Concat(errors.Select(x => "; " + x))}");
