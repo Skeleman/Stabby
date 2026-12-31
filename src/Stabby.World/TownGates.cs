@@ -8,7 +8,7 @@ namespace Stabby.World
         public const byte GateStands = 0, GateSteep = 1, GateHouse = 2, GateRoad = 3, GateWater = 4, GateNoWall = 5;
         public static readonly string[] GateWhys = { "built", "too steep", "too near a house", "a road runs into a pier", "in water", "the wall cannot reach it" };
         public const float GateBuryM = 0.3f, GateUphillM = 1.4f, GateSinkM = 0.6f, GateWallsM = 45f;
-        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f, GateFeetT = 0.6f, GateFeetSpareM = 0.1f, GateSeatSpareM = 0.02f;
+        const float GateRelayM = 26f, GateKinkCos = 0.6f, GateSideM = 0.8f, PlainVergeM = 0.5f, GateFeetT = 0.6f, GateFeetSpareM = 0.1f, GateSeatSpareM = 0.02f, GateBedApronM = 0.1f;
         const int GateShifts = 5, GateDrops = 6, GateTurns = 2;
 
         int[] townGate;
@@ -202,7 +202,9 @@ namespace Stabby.World
             float nx = bz - az, nz = ax - bx, len = (float)Math.Sqrt(nx * nx + nz * nz), part = 0.5f * turn / GateTurns;
             if (nx * cut.Ux + nz * cut.Uz < 0f) len = -len;
             Facing(cut.Ux + part * (nx / len - cut.Ux), cut.Uz + part * (nz / len - cut.Uz), out float qa, out float qb);
-            return Accept(gate, cut.X - s * cut.Ux, cut.Z - s * cut.Uz, turn > 0 ? lib.Objects[gate].Placement.SizeMaxM : TownGateSize(plan, gate, wall), qa, qb, out o, town: true);
+            if (!Accept(gate, cut.X - s * cut.Ux, cut.Z - s * cut.Uz, turn > 0 || plan.GateBed ? lib.Objects[gate].Placement.SizeMaxM : TownGateSize(plan, gate, wall), qa, qb, out o, town: true, banked: plan.GateBed)) return false;
+            if (plan.GateBed) o.Y = GroundAt(detail, cm, o.X, o.Z);
+            return true;
         }
 
         bool GateSpot(TownPlan plan, in RoadCut cut)
@@ -306,7 +308,7 @@ namespace Stabby.World
                 }
                 float least = -GateReach(o), most = GateUphillM * u;
                 if (low >= least && high <= most) continue;
-                GateAt(o, side * (Structures.GateHalfM - PadApronM / u), 0f, out float ax, out float az);
+                GateAt(o, side * (Structures.GateHalfM - (plan.GateBed ? GateBedApronM : PadApronM) / u), 0f, out float ax, out float az);
                 GateAt(o, side * (Structures.GateHalfM + Structures.GatePierM + PadApronM / u), 0f, out float bx, out float bz);
                 float level = o.Y + Math.Max(least + GateFeetSpareM, Math.Min(most - GateFeetSpareM, 0.5f * (low + high)));
                 var foot = new FeatureEdit
