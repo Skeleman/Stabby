@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public static partial class WorldChecks
     {
-        public const float EdgeSlackM = 0.15f, EdgeSinkM = 0.05f, EdgeNearM = ObjectField.EdgeNearM, EdgeLineM = 0.05f;
+        public const float EdgeSlackM = 0.15f, EdgeSinkM = 0.05f, EdgeNearM = 0.45f, EdgeLineM = 0.05f;
 
         public static string EdgeFault(EditGrid grid, ObjectField field)
         {
@@ -41,13 +41,7 @@ namespace Stabby.World
                     ObjectField.Rotate(o, 0.25f * k * ObjectField.PadWallWide * o.Size, 0, 0.05f, out float dx, out _, out float dz);
                     if (field.EdgeCrossed(pads[p.Pad], o.X + dx, o.Z + dz, 0f)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in a road";
                 }
-                if (p.Cut)
-                {
-                    ObjectField.Rotate(o, 1, 0, 0, out float ax, out float ay, out float az);
-                    if (ay * ay > ObjectField.HoldLevelGrade * ObjectField.HoldLevelGrade * (ax * ax + az * az) + EdgeSinkM) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands tilted";
-                    if (OffBank(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} leaves the line of its bank";
-                    continue;
-                }
+                if (Fronts(field, pads[p.Pad], p.Side, o)) { yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands in front of a cut"; continue; }
                 if (OffLine(pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} leaves the line of its bed";
                 if (Clear(field, pads[p.Pad], p.Side, o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} stands clear of its bed";
                 if (Idle(field, pads[p.Pad], o)) yield return $"retaining wall at {o.X:F0},{o.Z:F0} holds back nothing";
@@ -98,47 +92,58 @@ namespace Stabby.World
                     }
                 }
             }
-            foreach (var fault in CutFaults(grid, field, near)) yield return fault;
+            foreach (var fault in CutFaults(grid, field)) yield return fault;
         }
 
-        static IEnumerable<string> CutFaults(EditGrid grid, ObjectField field, Dictionary<(int, int), List<ObjectInstance>> near)
+        static IEnumerable<string> CutFaults(EditGrid grid, ObjectField field)
         {
             var pads = field.EdgePads;
             var ground = new DetailGround { Detail = field.GroundDetail };
             for (int q = 0; q < pads.Length; q++)
             {
                 var e = pads[q];
-                if (!field.HoldsCuts(e)) continue;
-                for (int side = 0; side < (field.OpenEnded(e) ? 2 : 4); side++)
+                if (e.Tread) continue;
+                for (int side = 0; side < 4; side++)
                 {
                     var s = PadSide.Of(e, side);
-                    float line = ObjectField.HoldLine(e, s), back = ObjectField.HoldBack(e, s);
+                    float probe = s.Reach + ObjectField.PadProbeM;
                     for (float t = s.Lo + 0.5f * ObjectField.EdgeStepM; t < s.Hi; t += ObjectField.EdgeStepM)
                     {
-                        float x = s.X(back, t), z = s.Z(back, t), top = s.Top(e, x, z), y = Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, top + e.H + 1f, top - 1f);
-                        if (y - top <= EdgeRule.WorkM + EdgeSlackM) continue;
-                        float fx = s.X(line, t), fz = s.Z(line, t);
-                        if (near.TryGetValue(((int)Math.Floor(fx), (int)Math.Floor(fz)), out var held) && Held(held, fx, fz, y, top)) continue;
-                        if (near.TryGetValue(((int)Math.Floor(x), (int)Math.Floor(z)), out held) && Held(held, x, z, y, top)) continue;
-                        if (field.HoldTaken(q, fx, fz, ObjectField.EdgeSetM) || ObjectField.OnFlight(field.EdgeFlights, fx, fz, ObjectField.EdgeSetM) || field.EdgeCrossed(e, fx, fz, ObjectField.EdgeGapM + 0.1f)) continue;
-                        yield return $"cut edge at {x:F1},{z:F1} rises {y - top:F2} m without a retaining wall";
+                        float x = s.X(probe, t), z = s.Z(probe, t), top = s.Top(e, x, z), rise = field.GroundAt(x, z) - top;
+                        if (rise <= EdgeRule.WorkM + EdgeSlackM) continue;
+                        if (!s.Cut && (field.EdgeCovered(q, x, z, top) || field.EdgeCrossed(e, x, z, ObjectField.EdgeGapM)) || Faced(grid, field, ground, e, s, t, rise)) continue;
+                        yield return $"cut edge at {x:F1},{z:F1} rises {rise:F2} m with an untreated face";
                     }
                 }
             }
         }
 
-        static bool OffBank(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
+        static bool Faced(EditGrid grid, ObjectField field, DetailGround ground, in FeatureEdit e, in PadSide s, float t, float rise)
+        {
+            for (int k = 1; k <= 3; k++)
+            {
+                float off = s.Reach + 0.25f * k * e.PadFaceRun, x = s.X(off, t), z = s.Z(off, t), was = field.GroundAt(x, z), bare = 0f;
+                var cell = grid.Cell(x, z);
+                float cover = was - Walk.Surface(ground, cell, Features.LatticeStepM, x, z, was + 1f, was - rise - 1f);
+                if (cover <= FeatureEdit.PadScarFullM) continue;
+                for (int i = 0; i < cell.Count; i++)
+                {
+                    var c = cell.At(i);
+                    float scar = c.PadScar(x, z, cover, out _);
+                    bare = Math.Max(bare, c.Tilled && scar >= 0f ? 1f : scar);
+                }
+                if (bare < 1f - EdgeSinkM) return false;
+            }
+            return true;
+        }
+
+        static bool Fronts(ObjectField field, in FeatureEdit e, int side, in ObjectInstance o)
         {
             var s = PadSide.Of(e, side);
-            float back = ObjectField.HoldBack(e, s), hill = float.MinValue, bed = float.MaxValue;
-            for (int k = -4; k <= 4; k++)
-            {
-                ObjectField.Rotate(o, 0.125f * k * ObjectField.PadWallWide * o.Size, 0, 0, out float dx, out _, out float dz);
-                float t = (o.X + dx - s.Cx) * s.Tx + (o.Z + dz - s.Cz) * s.Tz, x = s.X(back, t), z = s.Z(back, t);
-                hill = Math.Max(hill, field.EdgeGround(x, z));
-                bed = Math.Min(bed, s.Top(e, x, z));
-            }
-            return hill - bed < EdgeRule.TinyM - EdgeSinkM || o.Y > hill + EdgeSlackM;
+            float t = (o.X - s.Cx) * s.Tx + (o.Z - s.Cz) * s.Tz, top = s.Top(e, o.X, o.Z);
+            if (o.Y <= top + EdgeSlackM) return false;
+            float back = s.Reach + e.PadFaceRun;
+            return field.EdgeGround(s.X(back, t), s.Z(back, t)) - top > EdgeRule.WorkM;
         }
 
         static bool OffLine(in FeatureEdit e, int side, in ObjectInstance o)
@@ -198,6 +203,21 @@ namespace Stabby.World
             return false;
         }
 
-        static bool Held(List<ObjectInstance> walls, float x, float z, float top, float ground) => ObjectField.WallHeld(walls, x, z, top - EdgeSlackM, ground - EdgeSinkM);
+        static bool Held(List<ObjectInstance> walls, float x, float z, float top, float ground)
+        {
+            float hi = float.MinValue, lo = float.MaxValue;
+            foreach (var o in walls)
+            {
+                float dx = x - o.X, dz = z - o.Z, half = 0.5f * ObjectField.PadWallWide * o.Size + 0.1f;
+                if (dx * dx + dz * dz > half * half + EdgeNearM * EdgeNearM) continue;
+                ObjectField.Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);
+                float across = -dx * uz + dz * ux, along = dx * ux + dz * uz, flat = (float)Math.Sqrt(Math.Max(1e-6f, ux * ux + uz * uz));
+                if (Math.Abs(across / flat) > EdgeNearM || Math.Abs(along / flat) > half) continue;
+                float y = o.Y + along / (flat * flat) * uy;
+                hi = Math.Max(hi, y);
+                lo = Math.Min(lo, y - o.Size);
+            }
+            return hi >= top - EdgeSlackM && lo <= ground - EdgeSinkM;
+        }
     }
 }

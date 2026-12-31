@@ -125,7 +125,7 @@ namespace Stabby.World
             if (OnFoot(plot)) return false;
             foreach (var (v, r) in Keeps())
                 if (plot.PadGap(v.X, v.Z, out _) < plot.T + r) return false;
-            int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z), held: true);
+            int work = PadWork(plot, (x, z) => GroundAt(detail, cm, x, z));
             if (work > 0) plot.F = work | 1 << 8;
             return Features.Pad(w, detail, plot, PadCapM, padBlockers ??= Array.FindAll(edits, f => f.Shape != FeatureEdit.Spring && f.Shape != FeatureEdit.Vault), null);
         }

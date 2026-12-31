@@ -20,11 +20,11 @@ namespace Stabby.World
     {
         public const float PadFaceMaxM = 2.6f, PadFaceGrade = 0.5f, PadFaceGapM = 0.25f, PadScarFullM = 0.45f, PadRockFadeM = 0.2f, PadFineM = 0.8f;
         const float CutBedM = 1.8f, CutBedWaveM = 22f, CutBedWave = 0.7f, CutBlockM = 4.5f, CutJointM = 6f, CutJointSoft = 0.45f, CutRagM = 0.12f, CutRagWaveM = 5f, CutLean = 0.7f, CutBedOut = 0.25f, CutBlockOut = 0.15f, CutBankM = 1.5f, CutBankRough = 1.1f, CutBankLean = 0.35f, CutFaceMinM = 0.04f, CutProbeM = 0.1f;
-        const float CutSetM = 1.3f, CutWornShare = 0.28f, CutWearRunM = 3.1f, CutToeSoilM = 0.6f, CutToeRockM = 0.25f, CutToeHeldM = 0.05f, CutLipSoilM = 1.1f, CutLipFadeM = 0.35f, CutLipFromM = 0.15f, CutLipFullM = 1.2f, CutSinkM = 0.03f, CutSetRunM = 14f, PadTurfM = 1f, PadTurfRimM = 0.75f;
+        const float CutSetM = 1.3f, CutWornShare = 0.28f, CutWearRunM = 3.1f, CutToeSoilM = 0.6f, CutToeRockM = 0.25f, CutLipSoilM = 1.1f, CutLipFadeM = 0.35f, CutLipFromM = 0.15f, CutLipFullM = 1.2f, CutSinkM = 0.03f, CutSetRunM = 14f, PadTurfM = 1f, PadTurfRimM = 0.75f;
         const int CutBedsUp = 3;
         const uint PadFaceSeed = 0x5CA12E5Fu;
 
-        public float PadFaceRun => Math.Min(T, PadSteepM + PadFaceGapM + (Held ? 0f : Math.Min(PadFaceMaxM, PadFaceGrade * H)));
+        public float PadFaceRun => Math.Min(T, PadSteepM + PadFaceGapM + Math.Min(PadFaceMaxM, PadFaceGrade * H));
 
         float PadRun(int side, float drop) => Kind == Add && (PadFills & side) != 0 ? drop : (PadCuts & side) != 0 ? PadFaceRun : T;
 
@@ -33,7 +33,6 @@ namespace Stabby.World
         float CutFace(float x, float y, float z, float top, float g)
         {
             float lim = PadFaceRun - PadFaceGapM, up = Math.Max(0f, y - top);
-            if (Held) return g - Math.Max(CutFaceMinM, lim);
             if (!PadRock) return g - CutClamp(lim, CutBankLean * up + CutBankRough * (Value(PadFaceSeed, x / CutBankM, y / CutBankM, z / CutBankM) - 0.4f));
             float wave = CutBedWave * Value(PadFaceSeed, x / CutBedWaveM, 0f, z / CutBedWaveM) + CutRagM * Value(PadFaceSeed + 3u, x / CutRagWaveM, y / CutRagWaveM, z / CutRagWaveM) + (Bed + N * (x - 0.5f * (Ax + Bx)) + S * (z - 0.5f * (Az + Bz))) / CutBedM, u = y / CutBedM + wave, foot = top / CutBedM + wave;
             int bed = (int)Math.Floor(u);
@@ -50,12 +49,12 @@ namespace Stabby.World
             return radius * (1f - (float)Math.Sqrt(1f - t * t));
         }
 
-        float CutToe(float g) => Math.Max(1e-3f, Math.Min(Held ? CutToeHeldM : PadRock ? CutToeRockM : CutToeSoilM, g));
+        float CutToe(float g) => Math.Max(1e-3f, Math.Min(PadRock ? CutToeRockM : CutToeSoilM, g));
 
         public float CutSoft(float x, float y, float z)
         {
             float k = R * Blend;
-            if (PadCuts == 0 || Kind != Carve || Held) return k;
+            if (PadCuts == 0 || Kind != Carve) return k;
             float p = PadGap(x, z, out float top), run = PadFaceRun / T;
             if (p <= 0f || p >= T || y <= top) return k;
             float ease = Ramp(0f, CutLipFadeM, p * run) * Ramp(0f, CutLipFadeM, (T - p) * run) * Ramp(CutLipFromM, CutLipFullM, y - top);
@@ -71,7 +70,7 @@ namespace Stabby.World
 
         public float CutCorner(ref FeatureEdit other, float apart, float x, float y, float z)
         {
-            if (Math.Abs(apart) >= CutCornerM || Held || other.Held || !CutOut(x, z, out float ax, out float az, out float top) || !other.CutOut(x, z, out float bx, out float bz, out float beside)) return 0f;
+            if (Math.Abs(apart) >= CutCornerM || !CutOut(x, z, out float ax, out float az, out float top) || !other.CutOut(x, z, out float bx, out float bz, out float beside)) return 0f;
             float up = Ramp(0f, CutLipFadeM, y - Math.Max(top, beside));
             return up <= 0f ? 0f : CutCornerM * up * Ramp(CutCornerFrom, CutCornerFull, 1f - ax * bx - az * bz) * (0.5f + 0.5f * Value(PadFaceSeed + 6u, x / CutWearRunM, y / CutWearRunM, z / CutWearRunM));
         }
@@ -223,14 +222,13 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, EdgeSetM = 0.2f, EdgeBackM = 2f * EdgeSetM - FeatureEdit.PadSteepM, FootStepM = 1f, EdgeNearM = 0.45f;
+        public const float EdgeStepM = 0.5f, EdgeGapM = 0.3f, EdgeIdleM = 0.3f, EdgePieceMinM = 0.7f, EdgePieceMaxM = 1.5f, EdgeTierLap = 0.97f, EdgeLeanM = 0.2f, EdgeStubM = 0.3f, EdgeSetM = 0.2f, EdgeBackM = 2f * EdgeSetM - FeatureEdit.PadSteepM, FootStepM = 1f;
         public const float DoorFlightM = 1.3f, DoorDropM = 0.3f, DoorClearM = 2.5f;
         const int PadFits = 8, EdgeTiers = 12, DoorSteps = 14;
 
         public struct EdgeWall
         {
             public int Pad, Side;
-            public bool Cut;
             public ObjectInstance Piece;
         }
 
@@ -463,24 +461,7 @@ namespace Stabby.World
                         Rng wallRng = new Rng(Rng.Mix(wallSeed ^ place)), screeRng = new Rng(Rng.Mix(screeSeed ^ place));
                         if (s.Fill && wall >= 0) EdgeFill(e, q, s, wall, at, ref wallRng, walls, flights);
                         else DoorFlights(e, q, s, at, flights);
-                        if (s.Cut && !e.Held) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
-                    }
-                }
-                if (wall >= 0)
-                {
-                    var held = new HeldWalls();
-                    for (int q = 0; q < edgePads.Length; q++)
-                    {
-                        var e = edgePads[q];
-                        if (!HoldsCuts(e)) continue;
-                        doors.TryGetValue(q, out var at);
-                        for (int side = 0; side < (OpenEnded(e) ? 2 : 4); side++)
-                        {
-                            var s = PadSide.Of(e, side);
-                            held.Take(walls);
-                            var holdRng = new Rng(Rng.Mix(Rng.Mix(wallSeed ^ s.Key())));
-                            EdgeHold(e, q, s, wall, at, ref holdRng, walls, held, flights);
-                        }
+                        if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
                     }
                 }
                 var fallRng = Rng.Stream(w.Config.Seed, "fall-scree");
@@ -630,6 +611,21 @@ namespace Stabby.World
                 int variant = Math.Max(0, Math.Min(PadSpoilVariant - 1, pad.PadStyle));
                 if (corner != 0) met |= corner > 0 ? 1 : 2;
                 StackWall(walls, new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = variant } }, s, foot - EdgeSetM, mt, y, rise, span, size, deep, corner);
+            }
+        }
+
+        static float WallLeast(float deep) => Math.Max(EdgeStubM, deep / (1f + (EdgeTiers - 1) * EdgeTierLap));
+
+        static void StackWall(List<EdgeWall> walls, EdgeWall one, in PadSide s, float line, float mt, float y, float rise, float span, float size, float deep, int corner)
+        {
+            float chord = (float)Math.Sqrt(rise * rise + span * span), d = (float)Math.Sqrt(0.5f * (1f + span / chord)), c = (s.Oz * s.Tx - s.Ox * s.Tz >= 0 ? 0.5f : -0.5f) * rise / (chord * d);
+            float qb = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 + s.Oz))), qa = (float)Math.Sqrt(Math.Max(0f, 0.5f * (1 - s.Oz)));
+            if (s.Ox < 0) qa = -qa;
+            for (int k = 0; k < EdgeTiers && (k == 0 || size * (1f + (k - 1) * EdgeTierLap) < deep); k++)
+            {
+                float lean = EdgeLean(size, k), at = line + lean, wide = corner == 0 ? 0f : lean, mk = mt - 0.5f * corner * wide;
+                one.Piece = new ObjectInstance { Def = one.Piece.Def, Variant = one.Piece.Variant, Size = size + wide / PadWallWide, X = s.X(at, mk), Y = y - EdgeTierLap * size * k, Z = s.Z(at, mk), Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d };
+                walls.Add(one);
             }
         }
 
