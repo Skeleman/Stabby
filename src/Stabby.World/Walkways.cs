@@ -6,7 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const float WalkHalfM = 0.75f, WalkClearM = 0.04f, WalkDeckGrade = 0.25f, WalkMostM = 30f, WalkLadderMostM = 3.5f, WalkRestM = 1f, WalkHoldM = 0.25f, WalkBeamDownM = 0.2f, WalkHeadM = 2.4f, WalkLiftM = 0.05f, WalkEndM = 1.25f, WalkLapM = 2f;
-        const float WalkStepM = 0.5f, WalkSideM = 0.25f, WalkRiseM = WalkDeckGrade * WalkStepM, WalkAsideM = 2.5f, WalkLookM = 4f, WalkBandM = 4f, WalkLandM = StepRiseMax - 0.03f, WalkSideCost = 0.02f, WalkTurnCost = 0.05f, WalkGapCost = 0.01f, WalkClimbCost = 0.02f, WalkLadderCost = 2f, WalkLapCost = 0.1f, WalkCrossFlatM = 0.25f, WalkCrossCost = 10f, WalkCrossMost = 1f, WalkEvenM = 0.15f, WalkFaceCos = 0.8f, WalkPropFit = 0.9f, WalkOnM = 0.2f, WalkBendCos = 0.966f, WalkLeanWide = 0.85f, WalkUnderM = 0.3f, WalkAsideStepM = 0.1f, WalkSteepest = 0.6f;
+        const float WalkStepM = 0.5f, WalkSideM = 0.25f, WalkRiseM = WalkDeckGrade * WalkStepM, WalkAsideM = 2.5f, WalkLookM = 4f, WalkBandM = 4f, WalkLandM = StepRiseMax - 0.03f, WalkSideCost = 0.02f, WalkTurnCost = 0.05f, WalkGapCost = 0.01f, WalkClimbCost = 0.02f, WalkLadderCost = 2f, WalkLapCost = 0.1f, WalkCrossFlatM = 0.25f, WalkCrossCost = 10f, WalkCrossMost = 1f, WalkEvenM = 0.15f, WalkFaceCos = 0.8f, WalkPropFit = 0.9f, WalkOnM = 0.2f, WalkTightM = 0.8f, WalkBendCos = 0.966f, WalkLeanWide = 0.85f, WalkUnderM = 0.3f, WalkAsideStepM = 0.1f, WalkSteepest = 0.6f;
         const int WalkAsides = 5, WalkSides = (int)(WalkAsideM / WalkSideM), WalkLooks = (int)(WalkLookM / WalkSideM), WalkEnds = (int)(WalkEndM / WalkSideM), WalkRest = (int)(WalkRestM / WalkStepM), WalkLap = (int)(WalkLapM / WalkStepM);
         const string WalkNoBed = "no bed at its end", WalkLong = "too long", WalkSteep = "too steep for its ladders", WalkBlocked = "rock in the way", WalkLoose = "no rock for its beams", WalkHigh = "no level bed at its end";
 
@@ -255,8 +255,8 @@ namespace Stabby.World
             }
             bool Onward(int k, int j, int a)
             {
-                float o = (j - WalkSides) * WalkSideM, q = (a - WalkSides) * WalkSideM, dx = line[k + 1].x - line[k].x + q * line[k + 1].px - o * line[k].px, dz = line[k + 1].z - line[k].z + q * line[k + 1].pz - o * line[k].pz;
-                return dz * line[k].px - dx * line[k].pz >= WalkOnM && dz * line[k + 1].px - dx * line[k + 1].pz >= WalkOnM;
+                float o = (j - WalkSides) * WalkSideM, q = (a - WalkSides) * WalkSideM, dx = line[k + 1].x - line[k].x + q * line[k + 1].px - o * line[k].px, dz = line[k + 1].z - line[k].z + q * line[k + 1].pz - o * line[k].pz, on = Math.Max(WalkOnM, WalkTightM * Math.Abs(line[k].px * line[k + 1].pz - line[k].pz * line[k + 1].px));
+                return dz * line[k].px - dx * line[k].pz >= on && dz * line[k + 1].px - dx * line[k + 1].pz >= on;
             }
             bool Free(int k, int j, float y) => Open(k, j, y) && (loose > 0 || Held(k, j, y) != 0);
             int Held(int k, int j, float y) => Holds(rock, k, j, y) & (under[k, j] ? 3 : 7);
