@@ -4,7 +4,7 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float WalkKitM = 2f, WalkPlankM = 0.06f, WalkPoleM = 0.16f, WalkBeamM = 0.2f, WalkBeamInM = 2.4f, WalkPropM = 3.8f, WalkRailM = 1f, WalkRailX = 0.68f, WalkRockX = 0.95f, WalkGradeStep = 0.125f, WalkLapM = 0.03f, WalkLadderLean = 2f, WalkLadderHalfM = 0.45f, WalkStrutX = 0.55f, WalkStrutInM = 1.35f, WalkStrutTopM = 0.36f, WalkStrutTallM = 2.6f, WalkLegX = 0.55f, WalkBeamDownM = 0.32f;
+        public const float WalkKitM = 2f, WalkPlankM = 0.06f, WalkPoleM = 0.16f, WalkBeamM = 0.2f, WalkBeamInM = 2.4f, WalkPropM = 3.8f, WalkRailM = 1f, WalkRailX = 0.68f, WalkRockX = 0.95f, WalkGradeStep = 0.125f, WalkLapM = 0.03f, WalkLadderLean = 2f, WalkLadderHalfM = 0.45f, WalkStrutX = 0.55f, WalkStrutInM = 1.35f, WalkStrutTopM = 0.36f, WalkStrutTallM = 2.6f, WalkLegX = 0.55f, WalkBeamDownM = 0.32f, WalkSeatX = 0.7f, WalkFootX = 0.2f;
         public const int WalkHolds = 3, WalkGradeMost = 2, WalkGrades = 2 * WalkGradeMost + 1, WalkLongLooks = 2, WalkLadderRises = 3, WalkLadderLooks = 2;
         public const int WalkStrut = 0, WalkBeam = 1, WalkLegs = 2;
         public const int WalkShortAt = WalkLongLooks * WalkGrades * WalkHolds, WalkLadderAt = WalkShortAt + WalkGrades * WalkHolds, WalkVariants = WalkLadderAt + WalkLadderRises * WalkLadderLooks;
@@ -47,7 +47,10 @@ namespace Stabby.World
             Box(l, key, f, 0.5f * (0.8f - WalkRockX), -WalkPlankM, 0, 0.8f + WalkRockX, WalkPlankM, 2f * half, Plank, GX, 2, 2);
             float under = -WalkPlankM - WalkPoleM - 0.01f;
             for (int side = -1; side <= 1; side += 2)
-                Log(l, key, f, side * 0.5f + rng.Range(-0.05f, 0.05f), -0.01f - WalkPlankM - 0.5f * WalkPoleM, rng.Range(-0.06f, 0.06f), 2f * half + rng.Range(0.1f, 0.4f), WalkPoleM * rng.Range(0.85f, 1.12f), rng.Range(-0.02f, 0.02f), 1, Timber, 0, 1);
+            {
+                float d = WalkPoleM * rng.Range(0.85f, 1.12f);
+                Log(l, key, f, side * 0.5f + rng.Range(-0.05f, 0.05f), -0.02f - WalkPlankM - d, rng.Range(-0.06f, 0.06f), 2f * half + rng.Range(0.06f, 0.2f), d, rng.Range(-0.02f, 0.02f), 1, Timber, 0, 1);
+            }
             float bz = rng.Range(-0.1f, 0.1f) * len, deep = WalkBeamM * rng.Range(0.92f, 1.12f), top = under + 0.02f;
             if (hold == WalkLegs)
             {
@@ -64,12 +67,13 @@ namespace Stabby.World
             {
                 float end = WalkRailX + rng.Range(0.16f, 0.38f);
                 Box(l, key, f, 0.5f * (end - WalkBeamInM), top - deep, bz, end + WalkBeamInM, deep, WalkBeamM * rng.Range(0.85f, 1.1f), Timber, GX, 0, Tiers - 1, 1, rng.Range(-0.04f, 0.04f), 0, 0, 0, 0.02f);
-                Touch(l, f, -1.2f, top - deep, bz, 0.12f);
+                Touch(l, f, -WalkSeatX, top - deep, bz, 0.12f);
                 if (hold == WalkStrut)
                 {
                     float w = rng.Range(0.12f, 0.16f), lean = (WalkStrutX + WalkStrutInM) / WalkStrutTallM;
                     Box(l, key, f, 0.5f * (WalkStrutX - WalkStrutInM), -WalkStrutTopM - WalkStrutTallM, bz - grade * 0.5f * WalkStrutTallM, w, WalkStrutTallM, w * rng.Range(0.9f, 1.1f), Timber, GV, 0, Tiers - 1, 1, 0, lean, grade, 0, 0.015f);
-                    Touch(l, f, -WalkStrutInM, -WalkStrutTopM - WalkStrutTallM, bz - grade * WalkStrutTallM, 0.12f);
+                    float seat = (WalkStrutX + WalkFootX) / lean;
+                    Touch(l, f, -WalkFootX, -WalkStrutTopM - seat, bz - grade * seat, 0.12f);
                 }
             }
             float rail = WalkRailM + rng.Range(-0.04f, 0.05f);
