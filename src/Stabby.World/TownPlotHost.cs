@@ -670,7 +670,7 @@ namespace Stabby.World
                 int members = plan.Members.Count;
                 plan.Works.RemoveAll(o => IsTownGate(o.Def));
                 DropFeet(plan);
-                plan.GateFeet = plan.GateBed = false;
+                plan.GateFeet = plan.GateBed = plan.WallFar = false;
                 bool round = false;
                 float[] Tight(bool lean)
                 {
@@ -728,6 +728,13 @@ namespace Stabby.World
                     if (!stands && k == 3 && gateless && !plan.GateBed)
                     {
                         plan.GateBed = true;
+                        tight = Tight(false);
+                        k = -1;
+                        continue;
+                    }
+                    if (!stands && k == 3 && !plan.WallFar)
+                    {
+                        plan.WallFar = true;
                         tight = Tight(false);
                         k = -1;
                         continue;

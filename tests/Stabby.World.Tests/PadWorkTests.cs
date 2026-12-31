@@ -144,11 +144,14 @@ public class PadWorkTests
                 field.EdgeWalls.Remove(front);
                 var town = field.TownPlans()[0];
                 var grounds = town.Grounds;
-                town.Grounds = [new RoadSegment { X0 = hill.X(hill.Reach - 4f, 0f), Z0 = hill.Z(hill.Reach - 4f, 0f), X1 = hill.X(hill.Reach + 6f, 0f), Z1 = hill.Z(hill.Reach + 6f, 0f), HalfWidth = 2.5f + RoadSegment.GroundLapM, Kind = RoadSegment.Yard }];
-                Assert.Contains("climbs a cut face", WorldChecks.EdgeFault(grid, field));
-                Assert.True(field.GroundsOffCuts(edits));
-                Assert.Null(WorldChecks.EdgeFault(grid, field));
-                Assert.Contains(town.Grounds, g => g.Distance(x, z) < 5f);
+                for (float by = 0f; by < 1f; by += 0.15f)
+                {
+                    town.Grounds = [new RoadSegment { X0 = hill.X(hill.Reach + by - 4f, by), Z0 = hill.Z(hill.Reach + by - 4f, by), X1 = hill.X(hill.Reach + by + 6f, by), Z1 = hill.Z(hill.Reach + by + 6f, by), HalfWidth = 2.5f + RoadSegment.GroundLapM, Kind = RoadSegment.Yard }];
+                    Assert.Contains("climbs a cut face", WorldChecks.EdgeFault(grid, field));
+                    Assert.True(field.GroundsOffCuts(edits));
+                    Assert.Null(WorldChecks.EdgeFault(grid, field));
+                    Assert.Contains(town.Grounds, g => g.Distance(x, z) < 5f);
+                }
                 town.Grounds = grounds;
                 var plain = Array.ConvertAll(edits, e => { if (e.Ax == plot.Ax && e.Az == plot.Az) e.F = (int)e.F | FeatureEdit.PadTread << 8; return e; });
                 Assert.Contains(WorldChecks.EdgeFaults(new EditGrid(plain, span), field), e => e.StartsWith("cut edge", StringComparison.Ordinal) && e.EndsWith("with an untreated face", StringComparison.Ordinal));

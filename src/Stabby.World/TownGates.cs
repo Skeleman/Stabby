@@ -128,6 +128,14 @@ namespace Stabby.World
             bool stands = true;
             for (int k = 0; k < TownPlan.Rays && stands; k++) stands = WallSide(plan, d, k);
             stands = stands && WallsHung(plan, d, others).Count == 0 && WallGap(plan) == null;
+            if (stands) WallGates(plan, d);
+            else
+            {
+                plan.Members.RemoveRange(others, plan.Members.Count - others);
+                plan.WallWalks = new Dictionary<(float, float, float, float), bool>();
+                stands = OutlineWall(plan, d, false, townGate[plan.Town] >= 0, out _);
+                plan.WallWalks = null;
+            }
             if (!stands)
             {
                 plan.Members.Clear(); plan.Members.AddRange(members);
@@ -136,7 +144,6 @@ namespace Stabby.World
                 (plan.Plots, plan.PlotDistricts, plan.PlotOrdinals) = (hadPlots, hadDistricts, hadOrdinals);
                 return false;
             }
-            WallGates(plan, d);
             plan.Radius = Math.Max(plan.Radius, radius);
             var walls = plan.Members.GetRange(others, plan.Members.Count - others);
             plan.Members.RemoveRange(others, walls.Count);
