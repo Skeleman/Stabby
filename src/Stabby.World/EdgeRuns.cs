@@ -7,7 +7,8 @@ namespace Stabby.World
     {
         public const float WallFrontM = EdgeSetM + PadWallProbeM, WallRestM = 0.3f, WallLeastM = 0.45f;
         public const float WallNearM = 0.05f, WallBankM = 0.15f, WallInM = 0.15f;
-        const float WallCellM = 0.25f, WallIdleM = 1.5f, WallLegM = 0.25f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallPlainM = 0.14f, WallClimbM = 3f, WallOverM = 0.2f, WallAlike = 0.95f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallBareM = 0.25f, WallNubM = 0.6f, WallLoneM = 1.2f, WallBackM = 0.3f, WallSinkM = 0.19f;
+        internal const float WallLegM = 0.25f, WallPlainM = 0.14f, WallOverM = 0.2f, WallAlike = 0.95f;
+        const float WallCellM = 0.25f, WallIdleM = 1.5f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallClimbM = 3f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallBareM = 0.25f, WallNubM = 0.6f, WallLoneM = 1.2f, WallBackM = 0.3f, WallSinkM = 0.19f;
         const int EndFree = 0, EndDoor = 1, EndStep = 2, EndShut = 3, EndOver = 4;
 
         const float WallUnitM = 0.05f, WallFit = 0.05f;
@@ -248,7 +249,7 @@ namespace Stabby.World
             }
         }
 
-        static List<WallLine> WallOnce(List<WallLine> runs)
+        static List<WallLine> WallOnce(List<WallLine> runs, bool met)
         {
             var order = new int[runs.Count];
             var lens = new float[runs.Count];
@@ -265,7 +266,7 @@ namespace Stabby.World
                     bool bare = c < cells && !Over(r, (c + 0.5f) / cells);
                     if (bare && from < 0) from = c;
                     if (bare || from < 0) continue;
-                    if ((c - from) * lens[i] / cells >= WallCellM) once.Add(r.Span((float)from / cells, (float)c / cells, from == 0 ? r.End0 : EndOver, c == cells ? r.End1 : EndOver));
+                    if ((c - from) * lens[i] / cells >= (met ? Math.Min(WallCellM, lens[i]) : WallCellM)) once.Add(r.Span((float)from / cells, (float)c / cells, from == 0 ? r.End0 : EndOver, c == cells ? r.End1 : EndOver));
                     from = -1;
                 }
                 for (int k = first; k < once.Count; k++)
@@ -295,6 +296,7 @@ namespace Stabby.World
                         if (!laid.TryGetValue((bx, bz), out var l)) continue;
                         foreach (var o in l)
                         {
+                            if (met && BoxOf(o).Twice(BoxOf(r), out _, out _) <= WallLegM + WallNearM) continue;
                             (float ox, float oz) = Way(o);
                             float dx = x - o.X0, dz = z - o.Z0, along = dx * ox + dz * oz;
                             if (rx * ox + rz * oz > WallAlike && along >= 0f && along <= o.Len && Math.Abs(dx * oz - dz * ox) <= WallOverM && Along(o, x, z) >= y - WallPlainM) return true;
@@ -400,7 +402,7 @@ namespace Stabby.World
 
         void LayRuns(List<WallLine> runs, int wall, ulong seed, List<EdgeWall> walls)
         {
-            runs = HeldRuns(WallOnce(runs));
+            runs = HeldRuns(WallOnce(runs, false));
             var meets = WallMeets(runs);
             var bare = Bare(runs, meets);
             foreach (var m in meets)
@@ -440,13 +442,12 @@ namespace Stabby.World
                 else if (!step || ya < yb) a.Move(1, -m.Turn * tooth);
                 else if (m.Turn == 0f) b.Move(0, tooth);
             }
+            var held = new List<WallLine>();
+            for (int i = 0; i < runs.Count; i++) if (!bare.Contains(i)) held.Add(runs[i]);
+            foreach (var r in held) for (int end = 0; end < 2; end++) Finish(r, end);
             var sets = new List<WallSet>();
-            for (int i = 0; i < runs.Count; i++)
+            foreach (var r in WallOnce(held, true))
             {
-                if (bare.Contains(i)) continue;
-                var r = runs[i];
-                Finish(r, 0);
-                Finish(r, 1);
                 (float dx, float dz) = Way(r);
                 float ox = -dz, oz = dx, tooth = Structures.PadTooth(r.Style);
                 WallLine left = Leg(r, r.X0, r.Y0, r.Z0, -dx, -dz, r.End0), right = Leg(r, r.X1, r.Y1, r.Z1, dx, dz, r.End1);

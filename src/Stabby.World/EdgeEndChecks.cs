@@ -97,6 +97,8 @@ namespace Stabby.World
                     }
                 all.Add(w);
             }
+            foreach (var (i, j) in pairs)
+                if (all[i].Twice(all[j], out float x, out float z) is var twice && twice > ObjectField.WallLegM + ObjectField.WallNearM) yield return $"two retaining walls stand in one place for {twice:F2} m at {x:F1},{z:F1}";
             var run = new int[all.Count];
             for (int i = 0; i < run.Length; i++) run[i] = i;
             foreach (var (i, j) in pairs)

@@ -84,6 +84,9 @@ public class PadWorkTests
             Assert.NotEqual(shut, WorldChecks.EdgeFaults(grid, field).Any(f => f.Contains("open slot")));
             field.EdgeWalls.RemoveAt(field.EdgeWalls.Count - 1);
         }
+        field.EdgeWalls.Add(kept);
+        Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("stand in one place"));
+        field.EdgeWalls.RemoveAt(field.EdgeWalls.Count - 1);
         Assert.True(field.EdgePads[kept.Pad].Fine);
         field.EdgePads[kept.Pad].Fine = false;
         Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("meshed too coarsely"));

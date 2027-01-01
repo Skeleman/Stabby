@@ -47,6 +47,13 @@ namespace Stabby.World
             return Math.Abs(way) < 1e-4f ? float.MaxValue : -to.Ahead(x, z) / way;
         }
 
+        public float Twice(in WallBox to, out float x, out float z)
+        {
+            float from = Math.Max(0f, Along(to.X0, to.Z0)), until = Math.Min(Long, Along(to.X0 + to.Long * to.Ux, to.Z0 + to.Long * to.Uz));
+            (x, z) = At(0.5f * (from + until), 0f);
+            return Ux * to.Ux + Uz * to.Uz > ObjectField.WallAlike && Math.Abs(to.Ahead(x, z)) <= ObjectField.WallOverM && Math.Abs(Top(x, z) - to.Top(x, z)) <= ObjectField.WallPlainM ? until - from : 0f;
+        }
+
         static void Slab(float at, float way, float lo, float hi, ref float from, ref float until)
         {
             if (Math.Abs(way) < 1e-4f)
