@@ -862,7 +862,7 @@ half4 frag(Varyings i) : SV_Target
         albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + salt)), salt, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
         grimeAmp *= indoors ? 0 : 1;
         float grow = glass ? 0 : max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
-        [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
+        [branch] if (grow > 0 && _StabbyDetailOff <= 0)
         {
             float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
             orgO = float3(o2.x, 0, o2.y);
