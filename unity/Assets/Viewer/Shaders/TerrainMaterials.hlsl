@@ -1442,14 +1442,22 @@ float TmUp(float sl) { return max(saturate((sl - 0.3) / 0.25), tmVariant.x * (1 
 
 float TmOpen(float sl, float hs, float j) { return TmUp(sl) * TmGrowth(hs, j) * (1 - tmScar) * (1 - tmPaved); }
 
-float TmRockShare(TmGroundSite gs, float mix, float sl, float fb, float a, float b, float snow, float fp, out float br)
+static float4 tmRockBare;
+
+float TmRockBare(float hold, float fp)
 {
-    float calm = 1 - 0.85 * fb, lie = clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4), hold = _StabbyCoverHold.x * (sl - gs.rep) + _StabbyCoverHold.y * lie;
+    return tmRockBare.x * (1 - lerp(tmRockBare.z * TmCover(hold + tmRockBare.y, 0.6 + saturate(0.08 * fp)), tmRockBare.w, saturate((hold - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1)));
+}
+
+float TmRockShare(TmGroundSite gs, float mix, float sl, float fb, float a, float b, float snow, float fp, out float br, out float hold)
+{
+    float calm = 1 - 0.85 * fb, lie = clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4);
+    hold = _StabbyCoverHold.x * (sl - gs.rep) + _StabbyCoverHold.y * lie;
     br = 0.12 * a + 0.35 * b + snow;
     tmCrag = (1 - smoothstep(0.5, 0.72, sl + 0.4 * br * calm)) * (1 - tmVariant.x);
     float m = saturate(max((mix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + (0.3 * a + 0.12 * b + snow - lie) * calm, tmCrag));
-    float dh = hold + _StabbyCoverHold.x * (0.12 - tmOver) * tmRoof + 0.6 * gs.h - 0.8 * br;
-    return m * (1 - tmScar) * (1 - lerp(gs.a * TmCover(dh, 0.6 + saturate(0.08 * fp)), gs.held, saturate((hold - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1)));
+    tmRockBare = float4(m * (1 - tmScar), _StabbyCoverHold.x * (0.12 - tmOver) * tmRoof + 0.6 * gs.h - 0.8 * br, gs.a, gs.held);
+    return TmRockBare(hold, fp);
 }
 
 TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, float off, float rockMix, float stone, bool hidden)
@@ -1499,14 +1507,14 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float cf = saturate(cw.x + cw.y), fd = 0;
     [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, TmCanopy(uv));
     float2 fl2 = float2(0, rt ? cf * fd : gs.lit);
-    float fb = fl2.y * (1 - stone), m = TmRockShare(gs, rockMix, sl, fb, fj * jn.x, fk * jk.x, snow, fp, br);
+    float hold, fb = fl2.y * (1 - stone), m = TmRockShare(gs, rockMix, sl, fb, fj * jn.x, fk * jk.x, snow, fp, br, hold);
     tmOpen = TmOpen(sl, hs, jn.x) * (1 - ug);
     [branch] if (tmBlades > 0 && (gs.mixed || gs.k.x * (1 - tmOpen) > 0 || (m > 0.08 && m < 0.92) || tmLaying > 0.01)) TmShapes(wp.xz, fp);
     float2 stand = TmStand(gs.k.x, m);
     tmStood = stand.x * tmBlades;
     TmGroundLook(gs, stand, rk, TmTurn(wp, tmSide).xz, fp, gd);
-    float over = 9.6 * _StabbyCoverHold.x * gd.hold;
-    m = lerp(TmLaid(m, over), m / max(m + (1 - m) * exp2(over), 1e-6), gd.k.w);
+    m = TmRockBare(hold + _StabbyCoverHold.x * gd.hold, fp);
+    m = lerp(TmLaid(m, 0), m, gd.k.w);
     [branch] if (ug > 0) dust = TmCaveGround(cave, rk, ug, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), run = gd.far.x + 0.8 * (1 - gd.a), gpn = 0;
     [branch] if (run > 1e-4 || gd.far.y > 0) gpn = NtL2(wp.xz, 0.7 * f5, 47.9).x;

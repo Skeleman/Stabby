@@ -109,7 +109,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float4 col = ca * w + cb * u + cc * v;
         float4 st = sa * w + sb * u + sc * v;
         float3 color = col.rgb, n = fn;
-        float fp = max(d * _Eye.w, 1e-4), floorY, br, stone = saturate(col.a - 1), f = saturate(FieldShare(sa.z) * w + FieldShare(sb.z) * u + FieldShare(sc.z) * v);
+        float fp = max(d * _Eye.w, 1e-4), floorY, br, hold, stone = saturate(col.a - 1), f = saturate(FieldShare(sa.z) * w + FieldShare(sb.z) * u + FieldShare(sc.z) * v);
         tmScar = saturate(stone - st.y);
         stone -= tmScar;
         f = min(f, 1 - tmScar);
@@ -130,7 +130,7 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         TmGroundAt(xa, uv, hw, fp, false, gd);
         float2 ge, gq, gn, gs;
         TmCurvature(xa, ge, gq, gn, gs);
-        float m = TmRockShare(gd, TmRockMix(xa, p.y, st.y, stone, f, tmVariant.x, site.y, floorY), site.y, gd.lit * (1 - stone), OrgFade(0.27, fp) * jn, OrgFade(1.3, fp) * jk, 0, fp, br);
+        float m = TmRockShare(gd, TmRockMix(xa, p.y, st.y, stone, f, tmVariant.x, site.y, floorY), site.y, gd.lit * (1 - stone), OrgFade(0.27, fp) * jn, OrgFade(1.3, fp) * jk, 0, fp, br, hold);
         float3 lp = float3(p.x - orgO.x, p.y, p.z - orgO.z), rd = ra * w + rb * u + rc * v;
         [branch] if (rd.x > 0.01) tmPaved = TmRoadAt(rd.x, float4(la * w + lb * u + lc * v, rd.yz), site.y, fp, OrgDetail2(OrgWarp2(lp.xz, 0.11, 2.5, 3.1), -3, 4, 8.3, fp), 0).cover;
         else tmPaved = 0;

@@ -290,7 +290,7 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
                 r.feel += v * P.yzw;
                 r.own += v * ((uint)F.w >> 6 & 15) / 15.0;
                 r.far += v * F.xy;
-                r.hold += v * s.a * (s.rep - R.z);
+                r.hold += t < 4 ? 0 : v * (s.rep - R.z);
                 r.i = v > best ? j : r.i;
                 best = max(best, v);
                 r.lit += ov;
