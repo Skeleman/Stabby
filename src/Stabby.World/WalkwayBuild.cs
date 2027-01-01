@@ -6,9 +6,9 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float WalkCellM = 1f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkToeM = 0.01f, WalkToeLaneM = 0.66f, WalkToeStepM = 0.1f, WalkToeFarM = 0.45f, WalkToeOffCost = 0.1f, WalkToeClimb = 0.45f, WalkToeCutFromM = 2.5f, WalkToeShareLeast = 0.25f, WalkBareBeamM = 0.35f, WalkFlatM = 0.125f, WalkPoor = 20f, WalkTiltCost = 0.02f, WalkBendSteep = 0.285f, WalkElbowSteep = 0.025f, WalkToeJumpM = 0.11f, WalkToeCliffM = 1.25f * StepRiseMax, WalkToeJumpCost = 10f, WalkRailAtM = 0.65f, WalkRailStepM = 0.05f, WalkRailOpenM = 0.45f, WalkRailShutM = 0.15f, WalkRailShortM = 0.55f, WalkRailLongM = 1.62f, WalkRailFitCost = 20f, WalkRailOffCost = 200f, WalkRailOffM = 0.15f;
+        const float WalkCellM = 1f, WalkCellLeastM = 0.5f, WalkShortest = 0.8f, WalkEndLapM = 0.15f, WalkLandFitM = 0.5f, WalkLineM = 0.3f, WalkSeekM = 0.1f, WalkFootM = 0.02f, WalkInRockM = 0.1f, WalkToeM = 0.01f, WalkToeLaneM = 0.66f, WalkToeStepM = 0.1f, WalkToeFarM = 0.45f, WalkToeOffCost = 0.1f, WalkToeClimb = 0.45f, WalkToeCutFromM = 2.5f, WalkToeShareLeast = 0.25f, WalkBareBeamM = 0.35f, WalkFlatM = 0.125f, WalkPoor = 20f, WalkTiltCost = 0.02f, WalkBendSteep = 0.285f, WalkElbowSteep = 0.025f, WalkToeJumpM = 0.11f, WalkToeCliffM = 1.25f * StepRiseMax, WalkToeJumpCost = 10f, WalkRailAtM = 0.65f, WalkRailX = 0.8f, WalkRailStepM = 0.05f, WalkRailOpenM = 0.45f, WalkRailShutM = 0.15f, WalkRailShortM = 0.55f, WalkRailLongM = 1.62f, WalkRailFitCost = 20f, WalkRailOffCost = 200f, WalkRailOffM = 0.15f;
         public const float WalkRailBareM = WalkRailOpenM + WalkRailShutM + WalkRailShortM;
-        const int WalkSmooth = 1, WalkRaises = 4, WalkSettles = 6, WalkMoreCells = 2, WalkToeLanes = 6, WalkToeAsides = 4, WalkToeTries = 6;
+        const int WalkSmooth = 1, WalkRaises = 4, WalkSettles = 6, WalkMoreCells = 2, WalkToeLanes = 6, WalkToeAsides = 4, WalkToeTries = 12;
 
         int walkwayDef = -2;
         int[][] walkNear;
@@ -208,63 +208,103 @@ namespace Stabby.World
             for (int i = 1; i < m; i++) len += Flat(px, pz, i);
             float more = Math.Max(WalkEndLapM, (WalkShortest * WalkCellM - len) / (open0 && open1 ? 2f : 1f));
             float cut = len > WalkToeCutFromM ? WalkToeFarM : 0f;
-            int cells = 0, tilt0 = 0, tilt1 = 0;
-            float[] x = null, y = null, z = null, tx = null, tz = null;
+            int cells = 0, tilt0 = 0, tilt1 = 0, hand = 1;
+            float[] x = null, y = null, z = null, tx = null, tz = null, rest = null;
             int[] bends = null;
             var cuts = new List<int>();
+            var spans = new List<(ObjectInstance o, bool turn)>();
             var spent = new List<(float x, float z)>();
             var (wayX, wayY, wayZ) = (px, py, pz);
-            float ledge = float.MaxValue;
-            for (int tries = 0; tries < WalkToeTries && ledge > WalkToeJumpM; tries++)
+            float wrong = float.MaxValue, ledge = 0f;
+            (ObjectInstance[] deck, ObjectInstance[] sides, int loose, Rng rng) best = default;
+            for (int tries = 0; tries < (open0 || open1 ? WalkToeTries : 1) && wrong > 0f; tries++)
             {
-                var was = (cells, x, y, z, tx, tz, bends, tilt0, tilt1);
                 (px, py, pz) = (new List<float>(wayX), new List<float>(wayY), new List<float>(wayZ));
                 if (open0) Foot(0, 1);
                 if (open1) Foot(px.Count - 1, -1);
-                Line();
-                float now = Rest();
-                if (now < ledge) ledge = now;
-                else (cells, x, y, z, tx, tz, bends, tilt0, tilt1) = was;
+                len = 0f;
+                for (int i = 1; i < px.Count; i++) len += Flat(px, pz, i);
+                int least = WalkCells(len);
+                float near = float.MaxValue, far = float.MaxValue;
+                for (int count = least; count <= least + WalkMoreCells && (count == least || len >= count * WalkCellLeastM) && wrong > 0f; count++)
+                {
+                    float poor = Line(count);
+                    Rest();
+                    Clear();
+                    Settle();
+                    Join();
+                    Clear();
+                    Settle();
+                    var draw = rng;
+                    int loose = Span(ref draw);
+                    var deck = spans.ConvertAll(s => s.o).ToArray();
+                    var sides = new List<ObjectInstance>();
+                    float bare = Rail(ref draw, sides) || len < WalkRailBareM ? 0f : 1f;
+                    float from = open0 ? Ledge(deck, 0) : 0f, to = open1 ? Ledge(deck, cells) : 0f;
+                    (near, far) = (Math.Min(near, from), Math.Min(far, to));
+                    float now = Over(Math.Max(from, to), WalkToeJumpM) + Over(poor, WalkPoor) + Unfit(deck, sides) + bare;
+                    if (now >= wrong) continue;
+                    (wrong, ledge, best) = (now, Math.Max(from, to), (deck, sides.ToArray(), loose, draw));
+                    (top[a], top[b]) = (y[0], y[cells]);
+                }
+                bool other = near <= WalkToeJumpM && far <= WalkToeJumpM;
+                if (open0 && (other || near > WalkToeJumpM)) spent.Add((x[0], z[0]));
+                if (open1 && (other || far > WalkToeJumpM)) spent.Add((x[cells], z[cells]));
             }
             Fallbacks.Add(Fallbacks.WalkLedges, ledge > WalkToeJumpM);
-            Whole();
-            var rest = (float[])y.Clone();
-            Clear();
-            Settle();
-            Join();
-            Clear();
-            Settle();
-            top[a] = y[0];
-            top[b] = y[cells];
-            var holds = new (int near, int far)[cuts.Count];
-            int lead = 0;
-            for (int i = 1; i < cuts.Count; i++)
+            Fallbacks.Add(Fallbacks.WalkLoose, best.loose);
+            rng = best.rng;
+            list.AddRange(best.deck);
+            rails.AddRange(best.sides);
+
+            float Over(float had, float most) => Math.Max(0f, had / most - 1f);
+
+            float Ledge(ObjectInstance[] deck, int c) => Math.Max(WorldChecks.WalkEndJump(this, deck, new WalkPoint { X = x[c], Y = y[c], Z = z[c] }, out _, out _), WorldChecks.WalkEndJump(this, deck, path[c == 0 ? 0 : path.Length - 1], out _, out _));
+
+            float Unfit(ObjectInstance[] deck, List<ObjectInstance> sides)
             {
-                int p = cuts[i - 1], q = cuts[i];
-                holds[i] = (WalkHold(Span(p, q, false, 0, 0)), WalkHold(Span(p, q, true, 0, 0)));
-                lead += Math.Sign(holds[i].far - holds[i].near);
+                WorldChecks.WalkPlanks(deck, out float lap, out float rise, out _, out _, out _, out _);
+                sides.InsertRange(0, deck);
+                float past = WorldChecks.WalkRailPast(sides.ToArray());
+                sides.RemoveRange(0, deck.Length);
+                return Over(lap, WorldChecks.WalkPlankLapM) + Over(rise, WorldChecks.WalkPlankRiseM) + Over(past, WorldChecks.WalkRailOutM);
             }
-            var spans = new List<(ObjectInstance o, bool turn)>();
-            for (int i = 1; i < cuts.Count; i++)
+
+            int Span(ref Rng draw)
             {
-                bool turn = lead < 0;
-                int hold = turn ? holds[i].far : holds[i].near, other = turn ? holds[i].near : holds[i].far;
-                if (hold == Structures.WalkHolds) (turn, hold) = (!turn, other);
-                if (hold == Structures.WalkHolds) { Fallbacks.Add(Fallbacks.WalkLoose); hold = Structures.WalkBeam; }
-                var o = Span(cuts[i - 1], cuts[i], turn, hold, rng.Range(0, Structures.WalkLongLooks));
-                list.Add(o);
-                spans.Add((o, turn));
+                var holds = new (int near, int far)[cuts.Count];
+                int lead = 0, loose = 0;
+                for (int i = 1; i < cuts.Count; i++)
+                {
+                    int p = cuts[i - 1], q = cuts[i];
+                    holds[i] = (WalkHold(Piece(p, q, false, 0, 0)), WalkHold(Piece(p, q, true, 0, 0)));
+                    lead += Math.Sign(holds[i].far - holds[i].near);
+                }
+                spans.Clear();
+                for (int i = 1; i < cuts.Count; i++)
+                {
+                    bool turn = lead < 0;
+                    int hold = turn ? holds[i].far : holds[i].near, other = turn ? holds[i].near : holds[i].far;
+                    if (hold == Structures.WalkHolds) (turn, hold) = (!turn, other);
+                    if (hold == Structures.WalkHolds) { loose++; hold = Structures.WalkBeam; }
+                    spans.Add((Piece(cuts[i - 1], cuts[i], turn, hold, draw.Range(0, Structures.WalkLongLooks)), turn));
+                }
+                hand = lead < 0 ? -1 : 1;
+                return loose;
             }
-            int hand = lead < 0 ? -1 : 1;
-            float trim0 = open0 ? WalkRailOpenM : WalkRailShutM, trim1 = open1 ? WalkRailOpenM : WalkRailShutM;
-            if (!WalkRailings(Side(hand), trim0, trim1, hand, ref rng, rails)) WalkRailings(Side(-hand), trim0, trim1, -hand, ref rng, rails);
+
+            bool Rail(ref Rng draw, List<ObjectInstance> sides)
+            {
+                float trim0 = open0 ? WalkRailOpenM : WalkRailShutM, trim1 = open1 ? WalkRailOpenM : WalkRailShutM;
+                return WalkRailings(Side(hand), trim0, trim1, hand, ref draw, sides) || WalkRailings(Side(-hand), trim0, trim1, -hand, ref draw, sides);
+            }
 
             List<WalkPoint> Side(int to)
             {
                 var side = new List<WalkPoint>();
                 foreach (var (o, turn) in spans)
                 {
-                    float at = (turn ? -to : to) * WalkRailAtM * Structures.WalkKitM / o.Size, along = Structures.WalkLengthM(o.Variant) * (1f + Structures.WalkFan(o.Variant) * at);
+                    float at = (turn ? -to : to) * Math.Min(WalkRailX, WalkRailAtM * Structures.WalkKitM / o.Size), along = Structures.WalkLengthM(o.Variant) * (1f + Structures.WalkFan(o.Variant) * at);
                     int parts = Math.Max(1, (int)Math.Ceiling(along / WalkRailStepM));
                     for (int k = side.Count == 0 ? 0 : 1; k <= parts; k++)
                     {
@@ -295,22 +335,12 @@ namespace Stabby.World
                 }
             }
 
-            void Line()
+            float Line(int count)
             {
-                len = 0f;
-                for (int i = 1; i < px.Count; i++) len += Flat(px, pz, i);
-                int least = WalkCells(len);
-                float poor = float.MaxValue;
-                for (int count = least; count <= least + WalkMoreCells && poor > WalkPoor; count++)
-                {
-                    var was = (cells, x, y, z, tx, tz, bends);
-                    Grid(count);
-                    Aside(0);
-                    Aside(cells);
-                    float now = WalkLine(px, pz, meetX, meetZ, x, y, z, bends, tx, tz, open0, open1);
-                    if (now < poor) poor = now;
-                    else (cells, x, y, z, tx, tz, bends) = was;
-                }
+                Grid(count);
+                Aside(0);
+                Aside(cells);
+                return WalkLine(px, pz, meetX, meetZ, x, y, z, bends, tx, tz, open0, open1);
             }
 
             void Whole()
@@ -434,23 +464,21 @@ namespace Stabby.World
 
             bool Open(int c) => open0 && c == 0 || open1 && c == cells;
 
-            float Rest()
+            void Rest()
             {
-                float from = y[0], to = y[cells], jump0, jump1;
-                (y[0], tilt0, jump0) = open0 ? Meets(0, 1) : (from, 0, 0f);
-                (y[cells], tilt1, jump1) = open1 ? Meets(cells, cells - 1) : (to, 0, 0f);
+                if (open0) (y[0], tilt0) = Meets(0, 1);
+                if (open1) (y[cells], tilt1) = Meets(cells, cells - 1);
                 Whole();
                 for (int c = 1; c < cells; c++) y[c] = Math.Min(y[c], y[c - 1] + Most(c));
                 for (int c = cells - 1; c > 0; c--) y[c] = Math.Min(y[c], y[c + 1] + Most(c + 1));
-                return Math.Max(jump0, jump1);
+                rest = (float[])y.Clone();
             }
 
-            (float y, int tilt, float jump) Meets(int c, int next)
+            (float y, int tilt) Meets(int c, int next)
             {
                 float dx = x[next] - x[c], dz = z[next] - z[c], l = (float)Math.Sqrt(dx * dx + dz * dz);
                 var at = Seat(WalkRock, x[c], z[c], dx / l, dz / l, (float)Math.Sqrt(l * l + Sq(y[next] - y[c])), cells > 1);
-                if (at.jump > WalkToeJumpM) spent.Add((x[c], z[c]));
-                return at;
+                return (at.top, at.tilt);
             }
 
             float Most(int i)
@@ -506,9 +534,9 @@ namespace Stabby.World
                 return bends[c + 1] == 0 && bends[c + 2] == 0 && Math.Abs(y[c + 2] - 2f * y[c + 1] + y[c]) < WalkFlatM;
             }
 
-            bool Held(int p, int q) => WalkHold(Span(p, q, false, 0, 0)) < Structures.WalkHolds || WalkHold(Span(p, q, true, 0, 0)) < Structures.WalkHolds;
+            bool Held(int p, int q) => WalkHold(Piece(p, q, false, 0, 0)) < Structures.WalkHolds || WalkHold(Piece(p, q, true, 0, 0)) < Structures.WalkHolds;
 
-            ObjectInstance Span(int p, int q, bool turn, int hold, int look)
+            ObjectInstance Piece(int p, int q, bool turn, int hold, int look)
             {
                 int bend = Math.Abs(q - p) > 1 ? 0 : turn ? -bends[q] : bends[q], tilt = q == cells && tilt1 != 0 ? -tilt1 : p == 0 ? tilt0 : 0;
                 bool far = (q == cells && tilt1 != 0) != turn;
@@ -635,13 +663,13 @@ namespace Stabby.World
                     float l = (float)Math.Sqrt(Sq(nx - tx) + Sq(nz - tz));
                     (nx, nz) = ((nx - tx) / l, (nz - tz) / l);
                     var (top, tilt, ledge) = Seat(WalkRock, tx, tz, nx, nz, (float)Math.Sqrt(l * l + Sq(ny - y)), true);
-                    float jump = Math.Max(ledge, Math.Abs(top - y) - WalkLandM);
                     for (float t = WalkSideM; t <= WalkCellM; t += WalkSideM)
                         for (int lane = -3; lane <= 3; lane++)
                         {
                             float o = lane * WalkHalfM / 3f;
                             climb = Math.Max(climb, (WalkRock(tx + nx * t + nz * o, tz + nz * t - nx * o) - top - tilt * Structures.WalkTilt * o * (1f - t / WalkCellM)) / t + WalkClearM);
                         }
+                    float jump = Math.Max(ledge + Math.Max(0f, climb - WalkSteepest) * WalkCellM, Math.Abs(top - y) - WalkLandM);
                     float cost = jump + WalkToeJumpCost * Math.Max(0f, jump - WalkToeJumpM) + Math.Max(0f, climb - WalkToeClimb) + WalkToeOffCost * (Math.Abs(off) + Math.Abs(back - more));
                     if (cost < best) (best, at) = (cost, (tx, top, tz));
                 }

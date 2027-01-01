@@ -313,6 +313,15 @@ namespace Stabby.World
             return null;
         }
 
+        public static float WalkRailPast(ObjectInstance[] pieces)
+        {
+            var planks = WalkPlankQuads(pieces);
+            float most = 0f;
+            foreach (var log in WalkLogs(pieces))
+                for (int k = 0; k <= 2; k++) most = Math.Max(most, WalkDeckOff(planks, log, 0.5f * k, out _));
+            return most;
+        }
+
         static string WalkRailGap(ObjectInstance[] pieces, List<WalkLog> logs, ObjectField.WalkPoint[] path)
         {
             int ends = 0, loose = 0;
