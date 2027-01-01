@@ -87,7 +87,6 @@ namespace Stabby.Game
             Stabby.Viewer.TerrainLook.FadeScale = def.Pick(null).Scale / level.Scale;
             Stabby.Viewer.TerrainLook.ObjectFadeScale = def.Pick(null).Scale / level.DetailScale;
             Stabby.Viewer.TerrainLook.NearScale = System.Math.Min(1f, level.Scale * level.Scale);
-            Stabby.Viewer.TerrainLook.PaveFade = float.TryParse(GraphicsSwitches.Arg("paving", "STABBY_PAVING"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float pave) ? pave : 0;
             graphicsLevel = level;
             GraphicsLevel = level.Id;
             GraphicsQuality = GraphicsScale = level.Scale;
