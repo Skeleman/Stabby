@@ -3,7 +3,7 @@
 
 float _StabbySurfaceBaked;
 TEXTURE2D_ARRAY(_StabbyStoneBed);
-SAMPLER(sampler_StabbyStoneBed);
+SAMPLER(sampler_TrilinearRepeatAniso4);
 float4 _StabbyStoneSlot[64];
 float _StabbyStoneSize;
 static float3 tmSight = 0;
@@ -14,7 +14,7 @@ float3 TmStoneUV(int j, float2 p, float3 sight, float fp)
     float4 s = _StabbyStoneSlot[j];
     float3 uv = float3(p * s.y, max(log2(fp * s.y * _StabbyStoneSize) + 0.5, 0));
     float pk = saturate(1 - uv.z) * sight.z;
-    [branch] if (pk > 0) uv.xy += sight.xy * ((SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * s.x - 1, uv.z).b - 1) * s.z * pk * s.y);
+    [branch] if (pk > 0) uv.xy += sight.xy * ((SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv.xy, 2 * s.x - 1, uv.z).b - 1) * s.z * pk * s.y);
     return uv;
 }
 
@@ -118,7 +118,7 @@ float4 TmGrains(float4 b, bool4 snow, int4 id, float2 p, float fp)
         [branch] if (b[t] > 0 && s.x * _StabbySurfaceBaked > 0)
         {
             float3 uv = TmStoneUV(id[t], p, tmSight, fp);
-            top = int4(0, 1, 2, 3) == t ? 6.7 * SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * s.x - 1, uv.z).b - 3.35 : top;
+            top = int4(0, 1, 2, 3) == t ? 6.7 * SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv.xy, 2 * s.x - 1, uv.z).b - 3.35 : top;
         }
     }
     float4 q = log2(max(b, 1e-6)), h = top;
