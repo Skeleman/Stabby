@@ -13,7 +13,7 @@ namespace Stabby.World
         const float SteepClimb = 0.95f * BedClimbMost, StreetClimbStep = 0.05f;
         const string TooDeep = "too deep", TooSteep = "too steep", TooWet = "water";
         internal const int RoadBenchSmooth = 3;
-        const int RoadBenchPasses = 8, TrailBenchPasses = 2, BenchSweeps = 64;
+        const int RoadBenchPasses = 8, TrailBenchPasses = 2, BenchSweeps = 64, PlateTries = 4;
 
         public static float TiltMost(in RoadSegment s) => RoadClass(s) == 0 ? TrailTiltMost : RoadTiltMost;
 
@@ -64,8 +64,8 @@ namespace Stabby.World
 
         struct BenchLink
         {
-            public int Node, Piece;
-            public float Share;
+            public int Node, Piece, Tries;
+            public float Share, Off;
         }
 
         struct BenchSquare
@@ -529,7 +529,7 @@ namespace Stabby.World
             foreach (var l in links)
             {
                 int a = pieces[l.Piece].A, b = pieces[l.Piece].B;
-                float gap = nodes[l.Node].H - nodes[a].H - l.Share * (nodes[b].H - nodes[a].H);
+                float gap = Gap(l, pieces, nodes);
                 float own = held[l.Node] ? 0f : 1f, sa = held[a] ? 0f : 1f - l.Share, sb = held[b] ? 0f : l.Share, weight = own + sa * sa + sb * sb;
                 if (Math.Abs(gap) <= BenchMeetM || weight <= 0f) continue;
                 float step = gap / Math.Max(BenchLeast, weight);
@@ -546,8 +546,8 @@ namespace Stabby.World
 
         static float Gap(in BenchLink l, List<BenchPiece> pieces, List<BenchNode> nodes)
         {
-            float a = nodes[pieces[l.Piece].A].H, b = nodes[pieces[l.Piece].B].H;
-            return nodes[l.Node].H - a - l.Share * (b - a);
+            float a = nodes[pieces[l.Piece].A].H, b = nodes[pieces[l.Piece].B].H, gap = nodes[l.Node].H - a - l.Share * (b - a) + l.Off;
+            return l.Tries == 0 ? gap : gap - Math.Max(-StepRiseMin, Math.Min(gap, StepRiseMin));
         }
 
         bool Separate(List<BenchPiece> pieces, List<BenchNode> nodes, List<BenchLink> links, List<BenchGap> gaps)
@@ -562,10 +562,11 @@ namespace Stabby.World
                 return new MetreBox { X0 = Math.Min(e.Ax, e.Bx) - e.W, Z0 = Math.Min(e.Az, e.Bz) - e.W, X1 = Math.Max(e.Ax, e.Bx) + e.W, Z1 = Math.Max(e.Az, e.Bz) + e.W };
             }, EditGrid.CellsAcross(worldM), out var start, out var items);
             var apart = new SortedSet<int>();
+            if (TiePlates(beds, start, items, pieces, nodes, links, apart)) return true;
             foreach (var l in links)
             {
                 var p = pieces[l.Piece];
-                if (!p.Want || Math.Abs(Gap(l, pieces, nodes)) <= StepRiseMax) continue;
+                if (l.Tries > 0 || !p.Want || Math.Abs(Gap(l, pieces, nodes)) <= StepRiseMax) continue;
                 float wide = 0f;
                 foreach (var (i, _) in nodes[l.Node].Arms) if (pieces[i].Want) wide = Math.Max(wide, pieces[i].Wide);
                 if (wide <= 0f) continue;
@@ -578,21 +579,27 @@ namespace Stabby.World
                 if (piece < 0) continue;
                 float dx = own.Bx - own.Ax, dz = own.Bz - own.Az, len = (float)Math.Sqrt(dx * dx + dz * dz);
                 if (len <= 0f) continue;
-                int n = 2 * Math.Max(2, (int)Math.Ceiling(len / BedProbeM));
+                int n = Math.Max(2, (int)Math.Ceiling(len / BedProbeM));
                 for (int q = 0; q <= n; q++)
-                    for (int side = -3; side <= 3; side++)
+                    for (int side = -2; side <= 2; side++)
                     {
-                        float t = (float)q / n, off = Math.Max(-0.98f, Math.Min(0.98f, 0.45f * side)) * own.W, x = own.Ax + t * dx + off * dz / len, z = own.Az + t * dz - off * dx / len;
+                        float t = (float)q / n, off = 0.45f * side * own.W, x = own.Ax + t * dx + off * dz / len, z = own.Az + t * dz - off * dx / len;
                         if (own.PadGap(x, z, out float top) > 0f) continue;
                         foreach (int k in new BinIds(start, items, EditGrid.CellsAcross(worldM), x, z, x, z))
-                        {
-                            var (plot, other) = beds[k];
-                            if ((q % 2 != 0 || Math.Abs(side) > 2) && (other >= 0 || nodes[~other].Arms.Exists(a => a.piece == piece))) continue;
-                            if (k == i || plot.PadGap(x, z, out float at) > 0f || Math.Abs(at - top) <= StepRiseMax) continue;
-                            if (own.W < plot.W || own.W == plot.W && (other < 0 || Moved(piece, pieces, nodes).CompareTo(Moved(other, pieces, nodes)) > 0)) apart.Add(piece);
-                            else if (other >= 0) apart.Add(other);
-                        }
+                            if (Beside(k) && beds[k].plot.PadGap(x, z, out float at) <= 0f && Math.Abs(at - top) > StepRiseMax) Part(k);
                     }
+                float wx = Math.Abs(0.5f * dx) + own.W, wz = Math.Abs(0.5f * dz) + own.W, mx = own.Ax + 0.5f * dx, mz = own.Az + 0.5f * dz;
+                foreach (int k in new BinIds(start, items, EditGrid.CellsAcross(worldM), mx - wx, mz - wz, mx + wx, mz + wz))
+                    if (Beside(k) && Math.Abs(Apart(own, beds[k].plot, out _, out _)) > WorldChecks.StreetStepMost) Part(k);
+
+                bool Beside(int k) => k != i && (beds[k].piece >= 0 || nodes[~beds[k].piece].Arms.Exists(a => a.piece == piece));
+
+                void Part(int k)
+                {
+                    var (plot, other) = beds[k];
+                    if (own.W < plot.W || own.W == plot.W && (other < 0 || Moved(piece, pieces, nodes).CompareTo(Moved(other, pieces, nodes)) > 0)) apart.Add(piece);
+                    else if (other >= 0) apart.Add(other);
+                }
             }
             foreach (int i in apart)
             {
@@ -605,6 +612,46 @@ namespace Stabby.World
             return apart.Count > 0;
         }
 
+        bool TiePlates(List<(FeatureEdit plot, int piece)> beds, int[] start, int[] items, List<BenchPiece> pieces, List<BenchNode> nodes, List<BenchLink> links, SortedSet<int> apart)
+        {
+            bool tied = false;
+            var met = new HashSet<(int, int)>();
+            links.RemoveAll(l => l.Tries > 0 && (!nodes[l.Node].Landing || !pieces[l.Piece].Want));
+            for (int i = 0; i < beds.Count; i++)
+            {
+                var (plate, own) = beds[i];
+                if (own >= 0) continue;
+                var v = nodes[~own];
+                float r = PadReach(plate), cx = 0.5f * (plate.Ax + plate.Bx), cz = 0.5f * (plate.Az + plate.Bz);
+                foreach (int k in new BinIds(start, items, EditGrid.CellsAcross(worldM), cx - r, cz - r, cx + r, cz + r))
+                {
+                    var (bed, other) = beds[k];
+                    if (other < 0 ? k <= i : v.Arms.Exists(a => a.piece == other)) continue;
+                    if (Math.Max(Math.Max(plate.Ay, plate.By) - Math.Min(bed.Ay, bed.By), Math.Max(bed.Ay, bed.By) - Math.Min(plate.Ay, plate.By)) <= StepRiseMax) continue;
+                    float step = Apart(plate, bed, out float x, out float z);
+                    if (Math.Abs(step) <= StepRiseMax || !met.Add((i, k))) continue;
+                    var arm = other < 0 ? nodes[~other].Arms.Find(a => pieces[a.piece].Want) : (piece: other, far: false);
+                    var p = pieces[arm.piece];
+                    BenchNode a = nodes[p.A], b = nodes[p.B];
+                    float share = other < 0 ? arm.far ? 1f : 0f : Math.Max(1e-3f, Math.Min(((x - a.X) * p.Dx + (z - a.Z) * p.Dz) / p.Len, 0.999f));
+                    int at = links.FindIndex(l => l.Tries > 0 && l.Node == ~own && l.Piece == arm.piece && (l.Share <= 0f || l.Share >= 1f) == other < 0), tries = at < 0 ? 1 : links[at].Tries + 1;
+                    if (tries > PlateTries)
+                    {
+                        var last = links[at];
+                        Fallbacks.Add(Fallbacks.StreetPlatesApart, last.Tries == PlateTries);
+                        last.Tries = tries;
+                        links[at] = last;
+                        if (other >= 0 && bed.W <= plate.W) apart.Add(other);
+                        continue;
+                    }
+                    var tie = new BenchLink { Node = ~own, Piece = arm.piece, Tries = tries, Share = share, Off = step - (v.H - a.H - share * (b.H - a.H)) };
+                    if (at < 0) links.Add(tie); else links[at] = tie;
+                    tied = true;
+                }
+            }
+            return tied;
+        }
+
         static bool Closer(RoadSegment[] segs, List<BenchPiece> pieces, List<BenchNode> nodes, List<BenchLink> links)
         {
             var steep = new List<BenchPiece>();
@@ -614,8 +661,8 @@ namespace Stabby.World
                 float gap = Gap(l, pieces, nodes);
                 if (Math.Abs(gap) <= BedsApartM || !p.Want || !nodes[l.Node].Arms.Exists(a => pieces[a.piece].Want)) continue;
                 Strained(l.Node, gap > 0f, segs, pieces, nodes, steep);
-                Strained(p.A, gap < 0f, segs, pieces, nodes, steep);
-                Strained(p.B, gap < 0f, segs, pieces, nodes, steep);
+                if (l.Share < 1f) Strained(p.A, gap < 0f, segs, pieces, nodes, steep);
+                if (l.Share > 0f) Strained(p.B, gap < 0f, segs, pieces, nodes, steep);
             }
             foreach (var p in pieces)
             {
