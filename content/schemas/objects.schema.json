@@ -550,12 +550,13 @@
           },
           "canopy": {
             "type": "object",
-            "required": ["bare", "level", "press"],
+            "required": ["bare", "level", "press", "sunk"],
             "additionalProperties": false,
             "properties": {
               "bare": { "type": "number", "minimum": 0, "maximum": 0.9 },
               "level": { "type": "number", "minimum": 0.05, "maximum": 1.5 },
-              "press": { "type": "number", "minimum": 0.02, "maximum": 1 }
+              "press": { "type": "number", "minimum": 0.02, "maximum": 1 },
+              "sunk": { "type": "number", "minimum": 0, "maximum": 0.5 }
             }
           },
           "leaves": {

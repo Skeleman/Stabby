@@ -128,13 +128,14 @@ namespace Stabby.World
 
     public sealed class TreeCanopy
     {
-        public float Bare, Level, Press;
+        public float Bare, Level, Press, Sunk;
 
         public void Visit(TreeFields f)
         {
             f.Number("bare", ref Bare, 0f, 0.9f);
             f.Number("level", ref Level, 0.05f, 1.5f);
             f.Number("press", ref Press, 0.02f, 1f);
+            f.Number("sunk", ref Sunk, 0f, 0.5f);
         }
     }
 

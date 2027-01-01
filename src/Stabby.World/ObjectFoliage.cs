@@ -154,6 +154,7 @@ namespace Stabby.World
                 if (r > 0) along += (l.P[r] - l.P[r - 1]).Length;
                 float t = r / (float)(rings - 1), rad = l.R[r], c = 1, si = 0;
                 float bend = l.Bend(t), ao = !dark || l.Depth == 0 ? 0.35f + 0.5f * t : 0.15f + 0.3f * t;
+                if (t < l.From) ao += (0.85f - ao) * (1f - t / l.From);
                 for (int k = 0; k <= sides; k++)
                 {
                     var n = a * c + b * si;
@@ -505,7 +506,7 @@ namespace Stabby.World
                 }
         }
 
-        static float Filled(TreeForm tree, bool last) => tree.Canopy != null && last ? 0.8f : 0f;
+        static float Filled(TreeForm tree, bool last) => tree.Canopy == null ? 0f : last ? 0.8f : 0.5f;
 
         static float Ended(TreeForm tree, float t, bool last) => tree.Canopy != null && last ? 0.98f : t;
 
@@ -532,7 +533,7 @@ namespace Stabby.World
             var heavy = Heavy(ref form, tree);
             float lean = h.Lean.Pick(ref form), widen = h.Widen.Pick(ref form), gappy = h.Gaps.Pick(ref form);
             var trunk = Trunk(ref rng, ref form, limbs, tree.Trunk);
-            var top = trunk.P[trunk.P.Count - 1];
+            var top = tree.Canopy != null ? trunk.At(1f - tree.Canopy.Sunk, out _) : trunk.P[trunk.P.Count - 1];
             int leaders = h.Count.Pick(ref rng) + (form.NextFloat() < h.Extra ? 1 : 0);
             var spin = Flat(ref rng);
             for (int k = 0; k < leaders; k++)
@@ -546,7 +547,7 @@ namespace Stabby.World
                 for (int b = 0; b < branches; b++)
                 {
                     float t = Leafed(tree, 0.12f + 0.85f * (b + rng.NextFloat()) / branches);
-                    Cluster(ref rng, ref form, limbs, leader, t, t, heavy, lean, gappy, h.Size, new V(0, 0, 0), 2);
+                    Cluster(ref rng, ref form, limbs, leader, t, t, heavy, lean, gappy, h.Size, new V(0, 0, 0), 2, Filled(tree, b + 1 == branches));
                 }
                 Twigs(ref rng, limbs, leader, 4, Leafed(tree, 0.3f), 0.95f, 0.06f, 0.1f, 0.8f, new V(0, 0.1f, 0), 0.9f);
                 leader.Leafy = 0.15f;
