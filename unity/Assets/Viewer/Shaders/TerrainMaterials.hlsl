@@ -1,5 +1,6 @@
 #ifndef STABBY_TERRAIN_MATERIALS
 #define STABBY_TERRAIN_MATERIALS
+#define STABBY_ROCK_TILES 1
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
 #include "Assets/Viewer/Shaders/Look.hlsl"
@@ -13,9 +14,11 @@ float4 _StabbyRoadHalf;
 float _StabbyDetailOff, _StabbyWallStrataOff, _StabbyTmProbe;
 TEXTURE2D(_StabbyRockTone);
 SAMPLER(sampler_StabbyRockTone);
+#if !STABBY_ROCK_TILES
 TEXTURE2D(_StabbyRockDetailTex);
 SAMPLER(sampler_StabbyRockDetailTex);
 TEXTURE2D_ARRAY(_StabbyRockComp);
+#endif
 TEXTURE2D(_StabbyRockMass);
 TEXTURE2D(_StabbyRockPat);
 SAMPLER(sampler_StabbyRockPat);
@@ -388,6 +391,9 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, f
     }
 }
 
+#if STABBY_ROCK_TILES
+#include "Assets/Viewer/Shaders/StoredRock.hlsl"
+#else
 TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, float2 duy, float stone)
 {
     ntFp = fp;
@@ -669,6 +675,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     [branch] if (tmVariant.x > 0) TmVary(o, wp, fp);
     return o;
 }
+#endif
 
 TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, float2 duy)
 {

@@ -26,7 +26,7 @@ namespace Stabby.World
 
         public static readonly string[] CodeFiles =
         {
-            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
+            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/RockTiles.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
             "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.World/LeafAtlas.cs", "Stabby.World/NoiseTextures.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
         };
 
@@ -48,6 +48,8 @@ namespace Stabby.World
             var all = new List<SurfaceTexture> { new SurfaceTexture { Name = RockPatterns.Globals[0], Size = detail, Fill = (pixels, _, rows) => rows(detail, y => PatternRow(pixels(), 0, y, detail)) } };
             if (rocks.Length > 0)
                 all.Add(new SurfaceTexture { Name = "_StabbyRockComp", Size = rock, Slices = 2 * rocks.Length, Scratch = (RockPatterns.Globals.Length - 1) * detail * detail, Fill = (pixels, sources, rows) => Rocks(pixels, sources, rows, rock, detail, rocks) });
+            int tile = RockTiles.Size / shrink;
+            all.Add(new SurfaceTexture { Name = "_StabbyRockTile", Size = tile, Slices = RockTiles.Families, Fill = (pixels, _, rows) => Tiles(pixels, rows, tile) });
             if (beds.Length > 0)
                 all.Add(new SurfaceTexture { Name = "_StabbyStoneBed", Size = stone, Slices = 2 * beds.Length, Scratch = beds.Length * stone * stone, Fill = (pixels, heights, rows) => Stones(pixels, heights, rows, stone, beds) });
             return all;
@@ -73,6 +75,12 @@ namespace Stabby.World
                 for (int x = 0; x < size; x++) dst[x] = RockPatterns.Composite(src, rocks[slice / 2], (slice & 1) == 1, x, y, size, source);
             });
             Mips(pixels, rows, size, 2 * rocks.Length);
+        }
+
+        static void Tiles(PixelSpan pixels, Action<int, Action<int>> rows, int size)
+        {
+            for (int f = 0; f < RockTiles.Families; f++) RockTiles.Fill(pixels, f * RockPatterns.ChainLength(size), size, f, rows);
+            Mips(pixels, rows, size, RockTiles.Families);
         }
 
         static void Stones(PixelSpan pixels, PixelSpan heights, Action<int, Action<int>> rows, int size, float[][] beds)

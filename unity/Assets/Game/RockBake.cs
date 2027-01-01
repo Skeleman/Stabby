@@ -18,6 +18,7 @@ namespace Stabby.Game
             var tint = new Vector4[MaxSlots];
             var flags = new Vector4[MaxSlots];
             var tone = new Vector4[MaxSlots];
+            var of = new Vector4[MaxSlots];
             for (int k = 0; k < slots.Length; k++)
             {
                 if (slots[k] < 0 || slots[k] >= MaxSlots) continue;
@@ -28,7 +29,20 @@ namespace Stabby.Game
                 tint[s] = new Vector4(t[0], t[1], t[2], w[7]);
                 flags[s] = new Vector4(Mathf.Max(w[2], w[4]), w[6], w[9], w[11]);
                 tone[s] = Linear(mat.Color, w[8]);
+                var slice = RockTiles.Of((RockKind)k);
+                of[s] = new Vector4(slice.Wall, slice.Top);
             }
+            var low = new Vector4[RockTiles.Families];
+            var high = new Vector4[RockTiles.Families];
+            for (int f = 0; f < RockTiles.Families; f++)
+            {
+                var l = RockTiles.Look[f];
+                low[f] = new Vector4(l[0], l[1], l[2], l[3]);
+                high[f] = new Vector4(l[4], l[5], l[6], l[7]);
+            }
+            Shader.SetGlobalVectorArray("_StabbyRockTileOf", of);
+            Shader.SetGlobalVectorArray("_StabbyRockTileLo", low);
+            Shader.SetGlobalVectorArray("_StabbyRockTileHi", high);
             Shader.SetGlobalVectorArray("_StabbyRockMat", tint);
             Shader.SetGlobalVectorArray("_StabbyRockMatB", flags);
             Shader.SetGlobalVectorArray("_StabbyRockMatC", tone);
