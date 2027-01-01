@@ -135,7 +135,7 @@ namespace Stabby.World
             {
                 var (a, b) = (BoxOf(sets[i].Parts[k]), BoxOf(sets[j].Parts[n]));
                 float gap = WallBox.Gap(a, b, 0f, out var p, out var q);
-                if (WallBox.Gap(a, b, WallBox.SetM, out _, out _) <= WallBox.ShutM) Tie(i, j);
+                if (Touch(sets[i].Parts[k], sets[j].Parts[n])) Tie(i, j);
                 else if (gap < WorldChecks.WallWalkM)
                 {
                     near.Add((gap, i, k, j, n, 0.5f * (p.x + q.x), 0.5f * (p.z + q.z)));
@@ -145,9 +145,43 @@ namespace Stabby.World
             near.Sort();
             open.Sort();
             foreach (var o in open)
-                if (!Tried(o))
-                    foreach (var s in near)
-                        if (Math.Abs(s.x - o.x) < WorldChecks.WallWalkM && Math.Abs(s.z - o.z) < WorldChecks.WallWalkM && (Run(s.i) == Run(o.i) && Run(s.j) == Run(o.j) || Run(s.i) == Run(o.j) && Run(s.j) == Run(o.i)) && Tried(s)) break;
+            {
+                bool shut = Tried(o);
+                for (int k = 0; k < near.Count && !shut; k++)
+                {
+                    var s = near[k];
+                    shut = Math.Abs(s.x - o.x) < WorldChecks.WallWalkM && Math.Abs(s.z - o.z) < WorldChecks.WallWalkM && (Run(s.i) == Run(o.i) && Run(s.j) == Run(o.j) || Run(s.i) == Run(o.j) && Run(s.j) == Run(o.i)) && Tried(s);
+                }
+                shut = shut || Apart(o.i, o.j);
+                for (float by = JoinSlideM; by <= EdgeRule.TinyM && !shut; by += JoinSlideM) shut = Back(o.i, o.j, o.x, o.z, by) || Back(o.j, o.i, o.x, o.z, by);
+            }
+
+            bool Apart(int i, int j)
+            {
+                foreach (var a in sets[i].Parts)
+                    foreach (var b in sets[j].Parts)
+                        if (a != null && b != null && WallBox.Gap(BoxOf(a), BoxOf(b), 0f, out var p, out var q) < WorldChecks.WallWalkM && SlotDeep(BoxOf(a), BoxOf(b), p, q) > EdgeRule.TinyM) return false;
+                return true;
+            }
+
+            bool Back(int i, int j, float x, float z, float by)
+            {
+                var s = sets[i];
+                var main = s.Main;
+                int end = (x - main.X0) * (x - main.X0) + (z - main.Z0) * (z - main.Z0) < (x - main.X1) * (x - main.X1) + (z - main.Z1) * (z - main.Z1) ? 0 : 1;
+                var leg = s.Parts[end + 1];
+                if (leg == null || main.Len - by < WallCellM) return false;
+                (s.Parts[0], s.Parts[end + 1]) = Slid(main, leg, end, -by);
+                bool keeps = Apart(i, j);
+                foreach (var (a, k, b, n) in pairs)
+                {
+                    if (!keeps || a != i && b != i) continue;
+                    var (own, to) = a == i ? (k, sets[b].Parts[n]) : (n, sets[a].Parts[k]);
+                    keeps = own != 0 && own != end + 1 || !Touch(own == 0 ? main : leg, to) || Touch(s.Parts[own], to);
+                }
+                if (!keeps) (s.Parts[0], s.Parts[end + 1]) = (main, leg);
+                return keeps;
+            }
 
             bool Tried((float gap, int i, int k, int j, int n, float x, float z) s)
             {
@@ -166,6 +200,8 @@ namespace Stabby.World
             void Tie(int i, int j) => sets[Run(i)].Run = Run(j);
         }
 
+        static bool Touch(WallLine a, WallLine b) => a != null && b != null && WallBox.Gap(BoxOf(a), BoxOf(b), WallBox.SetM, out _, out _) <= WallBox.ShutM;
+
         bool Slot(in WallBox a, in WallBox b, float gap, (float x, float z) p, (float x, float z) q)
         {
             float top = Math.Min(a.Top(p.x, p.z), b.Top(q.x, q.z));
@@ -178,12 +214,28 @@ namespace Stabby.World
             return low;
         }
 
+        float SlotDeep(in WallBox a, in WallBox b, (float x, float z) p, (float x, float z) q)
+        {
+            float most = float.MinValue;
+            for (int k = 1; k <= 3; k++) most = Math.Max(most, EdgeGround(p.x + 0.25f * k * (q.x - p.x), p.z + 0.25f * k * (q.z - p.z)));
+            return Math.Min(a.Top(p.x, p.z), b.Top(q.x, q.z)) - most;
+        }
+
         float DrawnGround(float x, float z)
         {
             const float step = Features.LatticeStepM;
             float fx = (float)Math.Floor(x / step), fz = (float)Math.Floor(z / step), x0 = fx * step, z0 = fz * step, u = x / step - fx, v = z / step - fz;
             float near = EdgeGround(x0, z0) * (1f - u) + EdgeGround(x0 + step, z0) * u, far = EdgeGround(x0, z0 + step) * (1f - u) + EdgeGround(x0 + step, z0 + step) * u;
             return near + v * (far - near);
+        }
+
+        static (WallLine main, WallLine leg) Slid(WallLine main, WallLine leg, int end, float by)
+        {
+            var (to, moved) = (main.Span(0f, 1f, main.End0, main.End1), leg.Span(0f, 1f, leg.End0, leg.End1));
+            to.Move(end, by);
+            float dx = end == 0 ? to.X0 - main.X0 : to.X1 - main.X1, dy = end == 0 ? to.Y0 - main.Y0 : to.Y1 - main.Y1, dz = end == 0 ? to.Z0 - main.Z0 : to.Z1 - main.Z1;
+            (moved.X0, moved.Y0, moved.Z0, moved.X1, moved.Y1, moved.Z1) = (leg.X0 + dx, leg.Y0 + dy, leg.Z0 + dz, leg.X1 + dx, leg.Y1 + dy, leg.Z1 + dz);
+            return (to, moved);
         }
 
         sealed class WallTip
@@ -219,10 +271,7 @@ namespace Stabby.World
                 } });
                 for (float slide = JoinSlideM; slide <= WallStretchM && Runs(main, end, slide); slide += JoinSlideM)
                 {
-                    var (longer, moved) = (main.Span(0f, 1f, main.End0, main.End1), leg.Span(0f, 1f, leg.End0, leg.End1));
-                    longer.Move(end, slide);
-                    float dx = end == 0 ? longer.X0 - main.X0 : longer.X1 - main.X1, dy = end == 0 ? longer.Y0 - main.Y0 : longer.Y1 - main.Y1, dz = end == 0 ? longer.Z0 - main.Z0 : longer.Z1 - main.Z1;
-                    (moved.X0, moved.Y0, moved.Z0, moved.X1, moved.Y1, moved.Z1) = (leg.X0 + dx, leg.Y0 + dy, leg.Z0 + dz, leg.X1 + dx, leg.Y1 + dy, leg.Z1 + dz);
+                    var (longer, moved) = Slid(main, leg, end, slide);
                     tips.Add(new WallTip { Line = moved, End = e, Spent = slide, High = high, Move = by =>
                     {
                         moved.Move(e, by);
@@ -253,7 +302,7 @@ namespace Stabby.World
             void Meets(WallTip t, WallSet to)
             {
                 float by = float.MaxValue;
-                foreach (var p in to.Parts) if (p != null) by = t.Spent > 0f && WallBox.Gap(BoxOf(t.Line), BoxOf(p), WallBox.SetM, out _, out _) <= WallBox.ShutM ? 0f : Math.Min(by, BoxOf(t.Line).Reach(t.End, BoxOf(p)));
+                foreach (var p in to.Parts) if (p != null) by = t.Spent > 0f && Touch(t.Line, p) ? 0f : Math.Min(by, BoxOf(t.Line).Reach(t.End, BoxOf(p)));
                 Take(t, by, null, 0f);
             }
 
