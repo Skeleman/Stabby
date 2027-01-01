@@ -101,11 +101,49 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeProfile
+    {
+        public float[] Heights = Array.Empty<float>(), Widths = Array.Empty<float>();
+
+        public void Visit(TreeFields f)
+        {
+            f.Row("heights", ref Heights, 2, 8, 0f, 1f);
+            f.Row("widths", ref Widths, 2, 8, 0f, 2f);
+        }
+
+        public bool Rises()
+        {
+            bool rises = Heights.Length > 1 && Heights[0] == 0f && Heights[Heights.Length - 1] == 1f && Widths.Length == Heights.Length;
+            for (int k = 1; rises && k < Heights.Length; k++) rises = Heights[k] > Heights[k - 1];
+            return rises;
+        }
+
+        public float At(float u)
+        {
+            int k = 0;
+            while (k < Heights.Length - 2 && u >= Heights[k + 1]) k++;
+            return Widths[k] + (Widths[k + 1] - Widths[k]) * (u - Heights[k]) / (Heights[k + 1] - Heights[k]);
+        }
+    }
+
+    public sealed class TreeCanopy
+    {
+        public float Bare, Level, Press;
+
+        public void Visit(TreeFields f)
+        {
+            f.Number("bare", ref Bare, 0f, 0.9f);
+            f.Number("level", ref Level, 0.05f, 1.5f);
+            f.Number("press", ref Press, 0.02f, 1f);
+        }
+    }
+
     public sealed class TreeTrunk
     {
         public Band Length, Vary, Curl;
         public int Points;
         public float Foot, Top, Pull, Sway;
+        public TreeProfile Profile;
 
         public void Visit(TreeFields f)
         {
@@ -117,6 +155,7 @@ namespace Stabby.World
             f.Band("curl", ref Curl, 0f, 0.5f);
             f.Number("pull", ref Pull, -1f, 2f);
             f.Number("sway", ref Sway, 0f, 1f);
+            if (f.Open("profile", Profile != null, false)) { (Profile = Profile ?? new TreeProfile()).Visit(f); f.Close(); }
         }
     }
 
@@ -288,9 +327,17 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeFarLeaves
+    {
+        public int Cell;
+
+        public void Visit(TreeFields f) => f.Choice("cell", ref Cell, LeafCells.Names);
+    }
+
     public sealed class TreeLeaves
     {
         public int Cell;
+        public TreeFarLeaves Far;
         public float Card, Width, Along, Lift, Jitter, From, AoLow;
         public int[] Cards = Array.Empty<int>();
         public int[][] Sides = Array.Empty<int[]>();
@@ -307,7 +354,10 @@ namespace Stabby.World
             f.Number("aoLow", ref AoLow, 0f, 1f);
             f.Row("cards", ref Cards, ObjectFoliage.Levels, ObjectFoliage.Levels, 1, 6000);
             f.Rows("sides", ref Sides, ObjectFoliage.Levels, 1, 6, 0, 8);
+            if (f.Open("far", Far != null, false)) { (Far = Far ?? new TreeFarLeaves()).Visit(f); f.Close(); }
         }
+
+        public int CellAt(int lod) => Far != null && lod == ObjectFoliage.Levels - 1 ? Far.Cell : Cell;
     }
 
     public sealed class TreeForm
@@ -326,6 +376,7 @@ namespace Stabby.World
         public TreeStems Stems;
         public TreeStrands Strands;
         public TreeWind Wind;
+        public TreeCanopy Canopy;
         public TreeLeaves Leaves = new TreeLeaves();
 
         public void Visit(TreeFields f)
@@ -342,6 +393,7 @@ namespace Stabby.World
             if (f.Open("stems", Stems != null, false)) { (Stems = Stems ?? new TreeStems()).Visit(f); f.Close(); }
             if (f.Open("strands", Strands != null, false)) { (Strands = Strands ?? new TreeStrands()).Visit(f); f.Close(); }
             if (f.Open("wind", Wind != null, false)) { (Wind = Wind ?? new TreeWind()).Visit(f); f.Close(); }
+            if (f.Open("canopy", Canopy != null, false)) { (Canopy = Canopy ?? new TreeCanopy()).Visit(f); f.Close(); }
             if (f.Open("leaves", true, true)) { Leaves.Visit(f); f.Close(); }
         }
 
@@ -351,6 +403,7 @@ namespace Stabby.World
             if ((Leaders != null ? 1 : 0) + (Scaffolds != null ? 1 : 0) + (Whorls != null ? 1 : 0) != 1) errors.Add("tree form " + Id + ": needs exactly one of leaders, scaffolds and whorls");
             for (int k = 1; k < Leaves.Cards.Length; k++)
                 if (Leaves.Cards[k] > Leaves.Cards[k - 1]) errors.Add("tree form " + Id + ": leaves.cards must not grow with distance");
+            if (Trunk.Profile != null && !Trunk.Profile.Rises()) errors.Add("tree form " + Id + ": trunk.profile.heights must rise from 0 to 1, with one width each");
             if (Whorls == null) return;
             var h = Whorls.Heights;
             bool rises = h.Length > 1 && h[0] == 0f && h[h.Length - 1] == 1f && Whorls.Widths.Length == h.Length;

@@ -602,7 +602,7 @@ public class ObjectTests
     [Fact]
     public void ObjectMeshesHaveFallingLodsAndAreSeeded()
     {
-        foreach (var (shape, form) in Enumerable.Range(0, ObjectPart.Shapes).Where(s => !ObjectPart.IsTree(s)).Select(s => (s, (TreeForm?)null)).Concat(Trees()))
+        foreach (var (shape, form) in Enumerable.Range(0, ObjectPart.Shapes).Where(s => !ObjectPart.IsGrown(s)).Select(s => (s, (TreeForm?)null)).Concat(Trees()))
         {
             ulong k = ObjectMeshes.Key("boulder", 0, 1);
             int prev = int.MaxValue;

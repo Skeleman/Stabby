@@ -423,6 +423,7 @@ namespace Stabby.World
             else Stem(key, limbs, tree);
             if (tree.Strands != null) Strands(key, limbs, tree.Strands);
             if (tree.Wind != null) Blow(key, limbs, tree.Wind);
+            if (tree.Canopy != null) Press(limbs, tree.Canopy);
             return Leaves(key, lod, limbs, tree.Leaves, true, tree.Bark == TreeForm.FlakyBark, grow, keep);
         }
 
@@ -494,6 +495,18 @@ namespace Stabby.World
                 }
         }
 
+        static void Press(List<Limb> limbs, TreeCanopy h)
+        {
+            foreach (var l in limbs)
+                for (int k = 0; k < l.P.Count; k++)
+                {
+                    float over = l.P[k].Y - h.Level;
+                    if (over > 0) l.P[k] = l.P[k] - new V(0, over * (1f - h.Press), 0);
+                }
+        }
+
+        static float Leafed(TreeForm tree, float t) => tree.Canopy != null ? tree.Canopy.Bare + (1f - tree.Canopy.Bare) * t : t;
+
         static V Heavy(ref Rng form, TreeForm tree)
         {
             var d = Flat(ref form);
@@ -503,6 +516,7 @@ namespace Stabby.World
         static Limb Trunk(ref Rng rng, ref Rng form, List<Limb> limbs, TreeTrunk t)
         {
             var trunk = Grow(ref rng, new V(0, 0, 0), new V(0, 1, 0), t.Length.Pick(ref rng) * t.Vary.Pick(ref form), t.Points, t.Foot, t.Top, t.Curl.Pick(ref form), new V(0, t.Pull, 0), 0, t.Sway, rng.NextFloat(), 0);
+            for (int i = 0; t.Profile != null && i < trunk.R.Count; i++) trunk.R[i] *= t.Profile.At(i / (trunk.R.Count - 1f));
             limbs.Add(trunk);
             return trunk;
         }
@@ -527,10 +541,10 @@ namespace Stabby.World
                 int branches = h.Clusters.Pick(ref rng);
                 for (int b = 0; b < branches; b++)
                 {
-                    float t = 0.12f + 0.85f * (b + rng.NextFloat()) / branches;
+                    float t = Leafed(tree, 0.12f + 0.85f * (b + rng.NextFloat()) / branches);
                     Cluster(ref rng, ref form, limbs, leader, t, t, heavy, lean, gappy, h.Size, new V(0, 0, 0), 2);
                 }
-                Twigs(ref rng, limbs, leader, 4, 0.3f, 0.95f, 0.06f, 0.1f, 0.8f, new V(0, 0.1f, 0), 0.9f);
+                Twigs(ref rng, limbs, leader, 4, Leafed(tree, 0.3f), 0.95f, 0.06f, 0.1f, 0.8f, new V(0, 0.1f, 0), 0.9f);
                 leader.Leafy = 0.15f;
             }
             for (int b = 0; b < h.Low; b++)
@@ -635,14 +649,14 @@ namespace Stabby.World
                     int fc = h.ForkClusters.Pick(ref rng);
                     for (int c = 0; c < fc; c++)
                     {
-                        float ct = 0.2f + 0.8f * (c + rng.NextFloat()) / fc;
+                        float ct = Leafed(tree, 0.2f + 0.8f * (c + rng.NextFloat()) / fc);
                         Cluster(ref rng, ref form, limbs, fork, ct, 0.5f + 0.5f * ct, heavy, lean, gappy, h.Size, centre, 3);
                     }
                 }
                 int clusters = h.Clusters.Pick(ref rng);
                 for (int c = 0; c < clusters; c++)
                 {
-                    float ct = 0.3f + 0.7f * (c + rng.NextFloat()) / clusters;
+                    float ct = Leafed(tree, 0.3f + 0.7f * (c + rng.NextFloat()) / clusters);
                     Cluster(ref rng, ref form, limbs, limb, ct, 0.4f + 0.6f * ct, heavy, lean, gappy, h.Size, centre, 2);
                 }
             }
@@ -906,7 +920,7 @@ namespace Stabby.World
                 if (c >= here) continue;
                 o.At = at;
                 o.Thin = c < next ? keep : (c - next) / (float)(here - next);
-                Card(o, at, up, face, size, width, st.Cell, flip, center, crownH, crownV, l.Bend(t), l.Phase, phase, st.AoLow, clump[li] + Unit(ref nrm) * 0.18f);
+                Card(o, at, up, face, size, width, st.CellAt(lod), flip, center, crownH, crownV, l.Bend(t), l.Phase, phase, st.AoLow, clump[li] + Unit(ref nrm) * 0.18f);
             }
             o.Pin = false;
             float scale = Math.Min(1f / (maxY + 1.2f * st.Card), 0.5f / (maxR + 1.2f * st.Card));

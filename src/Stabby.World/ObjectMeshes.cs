@@ -45,7 +45,7 @@ namespace Stabby.World
             if (ObjectPart.IsStructure(shape)) return Structures.Build(shape, key, lod, trim, lining, finish);
             if (shape == ObjectPart.Shrub) return ObjectFoliage.Shrub(key, lod, finish);
             if (shape == ObjectPart.Reed) return ObjectFoliage.Reed(key, lod);
-            if (ObjectPart.IsTree(shape)) return ObjectFoliage.Tree(shape, key, lod, form, finish);
+            if (ObjectPart.IsGrown(shape)) return ObjectFoliage.Tree(shape, key, lod, form, finish);
             if (shape == ObjectPart.DatePalm) return ObjectFoliage.DatePalm(key, lod);
             if (shape == ObjectPart.Fern) return ObjectFoliage.Fern(key, lod);
             if (shape == ObjectPart.Wildflowers) return ObjectFoliage.Wildflowers(key, lod);

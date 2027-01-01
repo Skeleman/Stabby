@@ -4,8 +4,8 @@ namespace Stabby.World
 {
     public static class LeafCells
     {
-        public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5, Lances = 6, Feathers = 7, Rounds = 8;
-        public static readonly string[] Names = { "broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round" };
+        public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5, Lances = 6, Feathers = 7, Rounds = 8, Tufts = 9, Spikes = 10;
+        public static readonly string[] Names = { "broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike" };
     }
 
     public static class LeafAtlas
@@ -134,6 +134,8 @@ namespace Stabby.World
                 else if (cell == LeafCells.Lances) Lances(cv, ref rng);
                 else if (cell == LeafCells.Feathers) Feathers(cv, ref rng);
                 else if (cell == LeafCells.Rounds) Rounds(cv, ref rng);
+                else if (cell == LeafCells.Tufts) Tufts(cv, ref rng);
+                else if (cell == LeafCells.Spikes) Spikes(cv, ref rng);
             }
             Mips(cv, pixels);
         }
@@ -435,6 +437,59 @@ namespace Stabby.World
                 }
             }
             cv.Petal = 0;
+        }
+
+        static void Blade(Canvas cv, float x, float y, float lean, float droop, float length, float halfWidth, float shade, float hue)
+        {
+            const int pieces = 7;
+            for (int k = 0; k < pieces; k++)
+            {
+                float s = k / (float)pieces, run = lean + droop * s * s, rise = 1f - Math.Abs(droop) * 0.55f * s * s;
+                float il = length / pieces / (float)Math.Sqrt(run * run + rise * rise), dx = run * il, dy = rise * il;
+                float w = halfWidth * (float)FMath.Pow(1f - 0.94f * s, 0.7f) * (0.7f + 0.3f * Math.Min(1f, s * 5f));
+                cv.Leaf(x, y, dx, dy, length / pieces * 1.12f, w, 1f, 0.08f, 0, shade * (0.8f + 0.3f * s), hue, 0);
+                x += dx;
+                y += dy;
+            }
+        }
+
+        static void Tufts(Canvas cv, ref Rng rng)
+        {
+            for (int k = 0; k < 30; k++)
+            {
+                float side = 2f * (k + rng.NextFloat()) / 30f - 1f, len = rng.Range(0.5f, 0.86f) * (1f - 0.25f * Math.Abs(side));
+                Blade(cv, 0.5f + 0.16f * side, 0f, 0.42f * side + rng.Range(-0.08f, 0.08f), side * rng.Range(0.1f, 0.75f), len, rng.Range(0.0055f, 0.0095f), rng.Range(0.62f, 1.02f), Hue(ref rng));
+            }
+            for (int k = 0; k < 7; k++)
+            {
+                float side = 2f * (k + rng.NextFloat()) / 7f - 1f, x = 0.5f + 0.1f * side, lean = 0.3f * side + rng.Range(-0.05f, 0.05f), top = rng.Range(0.78f, 0.97f), hue = Hue(ref rng);
+                float il = 1f / (float)Math.Sqrt(1f + lean * lean);
+                cv.Leaf(x, 0f, lean, 1f, top, 0.004f, 1f, 0.05f, 0, rng.Range(0.75f, 0.95f), hue, 0);
+                for (int p = 0; p < 16; p++)
+                {
+                    float at = top * (1f - 0.021f * p), turn = p % 2 == 0 ? 0.55f : -0.55f;
+                    cv.Leaf(x + lean * il * at, at * il, lean + turn, 1f, 0.034f + 0.0016f * p, 0.0058f, 0.8f, 0.6f, 0, rng.Range(0.9f, 1.15f), hue, 0);
+                }
+            }
+        }
+
+        static void Spikes(Canvas cv, ref Rng rng)
+        {
+            const int stems = 11;
+            for (int k = 0; k < stems; k++)
+            {
+                float side = 2f * (k + rng.Range(0.15f, 0.85f)) / stems - 1f, x = 0.5f + 0.27f * side, lean = 0.24f * side + rng.Range(-0.06f, 0.06f);
+                float top = rng.Range(0.68f, 0.96f) * (1f - 0.18f * side * side), il = 1f / (float)Math.Sqrt(1f + lean * lean), head = rng.Range(0.24f, 0.34f);
+                cv.Leaf(x, 0f, lean, 1f, top, 0.0055f, 1f, 0.05f, 0, rng.Range(0.7f, 0.95f), Hue(ref rng), 0);
+                cv.Petal = 1;
+                for (int p = 0; p < 13; p++)
+                {
+                    float at = top - head * (1f - p / 12f), w = 0.03f * (1.1f - 0.6f * p / 12f);
+                    for (int s = -1; s <= 1; s += 2)
+                        cv.Leaf(x + lean * il * at, at * il + 0.006f * s, lean + 1.1f * s, 1f, w, w * 0.42f, 0.9f, 0.7f, 0, rng.Range(0.76f, 1.08f), 0.5f, 0);
+                }
+                cv.Petal = 0;
+            }
         }
 
         static float Hue(ref Rng rng)

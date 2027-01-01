@@ -396,7 +396,16 @@
               "top": { "type": "number", "minimum": 0.001, "maximum": 0.1 },
               "curl": { "type": ["number", "array"], "minimum": 0, "maximum": 0.5, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.5 } },
               "pull": { "type": "number", "minimum": -1, "maximum": 2 },
-              "sway": { "type": "number", "minimum": 0, "maximum": 1 }
+              "sway": { "type": "number", "minimum": 0, "maximum": 1 },
+              "profile": {
+                "type": "object",
+                "required": ["heights", "widths"],
+                "additionalProperties": false,
+                "properties": {
+                  "heights": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+                  "widths": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 2 } }
+                }
+              }
             }
           },
           "roots": {
@@ -530,12 +539,22 @@
               "sweep": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
             }
           },
+          "canopy": {
+            "type": "object",
+            "required": ["bare", "level", "press"],
+            "additionalProperties": false,
+            "properties": {
+              "bare": { "type": "number", "minimum": 0, "maximum": 0.9 },
+              "level": { "type": "number", "minimum": 0.05, "maximum": 1.5 },
+              "press": { "type": "number", "minimum": 0.02, "maximum": 1 }
+            }
+          },
           "leaves": {
             "type": "object",
             "required": ["cell", "card", "width", "along", "lift", "jitter", "from", "aoLow", "cards", "sides"],
             "additionalProperties": false,
             "properties": {
-              "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round"] },
+              "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike"] },
               "card": { "type": "number", "minimum": 0.01, "maximum": 0.4 },
               "width": { "type": "number", "minimum": 0.2, "maximum": 3 },
               "along": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -544,7 +563,15 @@
               "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
               "aoLow": { "type": "number", "minimum": 0, "maximum": 1 },
               "cards": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1, "maximum": 6000 } },
-              "sides": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "integer", "minimum": 0, "maximum": 8 } } }
+              "sides": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "integer", "minimum": 0, "maximum": 8 } } },
+              "far": {
+                "type": "object",
+                "required": ["cell"],
+                "additionalProperties": false,
+                "properties": {
+                  "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike"] }
+                }
+              }
             }
           }
         }
@@ -602,7 +629,7 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string" },
-                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "lost-camp", "ranger-hut", "summit-cairn", "castaway-wreck", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "windmill", "animal-gin", "road-stair", "grade-step", "toll-house", "barrier-pole", "rock-slab", "row-house", "town-gate", "beacon-fire", "trail-walkway"] },
+                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "lost-camp", "ranger-hut", "summit-cairn", "castaway-wreck", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "windmill", "animal-gin", "road-stair", "grade-step", "toll-house", "barrier-pole", "rock-slab", "row-house", "town-gate", "beacon-fire", "trail-walkway", "plant"] },
                 "offset": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "scale": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 3, "maxItems": 3 },
                 "solid": { "enum": ["", "on", "off"] },
