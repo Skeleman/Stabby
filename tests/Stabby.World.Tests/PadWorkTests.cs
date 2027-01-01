@@ -55,14 +55,13 @@ public class PadWorkTests
         var p = Mini.Main.At(1);
         var field = p.Field.Fresh(p.Edits, p.Field.Discoveries());
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
-        bool Fill(ObjectField.EdgeWall w) => w.Piece.Variant != ObjectField.PadSpoilVariant;
         Assert.Null(WorldChecks.EdgeFault(grid, field));
-        int at = field.EdgeWalls.FindIndex(Fill);
+        const int at = 0;
         var held = field.EdgeWalls[at];
         var askew = held;
         askew.Piece.Qx = 0.2f * held.Piece.Qy;
         askew.Piece.Qz = 0.2f * held.Piece.Qw;
-        int tall = field.EdgeWalls.FindIndex(w => Fill(w) && field.EdgePads[w.Pad].H > 1f);
+        int tall = field.EdgeWalls.FindIndex(w => field.EdgePads[w.Pad].H > 1f);
         var kept = field.EdgeWalls[tall];
         var clear = kept;
         var side = PadSide.Of(field.EdgePads[kept.Pad], kept.Side);
@@ -83,7 +82,7 @@ public class PadWorkTests
         field.EdgeWalls[at] = askew;
         Assert.Contains("leaves the line of its bed", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls[at] = held;
-        int inner = field.EdgeWalls.FindIndex(w => Fill(w) && Structures.PadCoped(w.Piece.Variant) && Enumerable.Range(0, 2).All(end => field.EdgeWalls.Any(o => o.Pad == w.Pad && o.Side == w.Side && Structures.PadCoped(o.Piece.Variant) && EndGap(w.Piece, 2 * end - 1, o.Piece) < 0.05f)));
+        int inner = field.EdgeWalls.FindIndex(w => Structures.PadCoped(w.Piece.Variant) && Enumerable.Range(0, 2).All(end => field.EdgeWalls.Any(o => o.Pad == w.Pad && o.Side == w.Side && Structures.PadCoped(o.Piece.Variant) && EndGap(w.Piece, 2 * end - 1, o.Piece) < 0.05f)));
         var piece = field.EdgeWalls[inner];
         field.EdgeWalls.RemoveAt(inner);
         Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("breaks off without an end"));
@@ -147,9 +146,9 @@ public class PadWorkTests
                 Assert.NotEqual(0, field.EdgePads[own].PadCuts);
                 var grid = new EditGrid(edits, span);
                 Assert.Null(WorldChecks.EdgeFault(grid, field));
-                int fill = field.EdgeWalls.FindIndex(e => e.Pad == own && e.Piece.Variant != ObjectField.PadSpoilVariant);
+                int fill = field.EdgeWalls.FindIndex(e => e.Pad == own);
                 var hill = Enumerable.Range(0, 4).Select(k => PadSide.Of(field.EdgePads[own], k)).First(k => k.Cut && !k.Fill);
-                Assert.DoesNotContain(field.EdgeWalls, e => e.Pad == own && e.Side == hill.Side && e.Piece.Variant != ObjectField.PadSpoilVariant);
+                Assert.DoesNotContain(field.EdgeWalls, e => e.Pad == own && e.Side == hill.Side);
                 var front = field.EdgeWalls[fill];
                 front.Side = hill.Side;
                 (front.Piece.X, front.Piece.Y, front.Piece.Z) = (hill.X(hill.Reach, 0f), level + 1f, hill.Z(hill.Reach, 0f));

@@ -318,9 +318,6 @@ public class RoadTests
         Assert.NotEmpty(scree);
         Assert.DoesNotContain(scree, o => field.OnStep(o.X, o.Z, field.Footprint(o.Def) * o.Size - 0.02f));
         Assert.DoesNotContain(scree, o => field.OnCutFace(o));
-        var heaps = field.EdgeWalls.Select(p => p.Piece).Where(o => o.Variant == ObjectField.PadSpoilVariant).ToList();
-        Assert.NotEmpty(heaps);
-        Assert.DoesNotContain(heaps, o => field.OnStep(o.X, o.Z, ObjectField.PadSpoilReach * o.Size - 0.02f));
         TreadBanksCanBeWalkedUpAndSpareBeds(field, Mini.Main.At(1).Edits);
         WalkwaysCarryTheTrailWhereNoBedCouldBeCut(field);
     }

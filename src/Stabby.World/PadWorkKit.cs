@@ -5,26 +5,25 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const int PadLengths = 6, PadPieces = 2 * PadLengths, PadSpoil = PadPieces * Styles, PadWorkVariants = PadSpoil + 1;
+        public const int PadLengths = 6, PadPieces = 2 * PadLengths, PadWorkVariants = PadPieces * Styles;
         public const float PadBack = 0.5f, PadBottom = -1f, PadSoilTop = -0.16f, PadLap = 0.09f, PadColumnM = 0.3f, PadCopeOutM = 0.02f, PadRailOutM = 0.065f;
 
         static readonly float[] PadLong = { 1.5f, 1.5f, 1f, 0.5f, 0.3f, 0.25f };
         static readonly float[] PadThick = { 0.14f, 0.14f, 0.14f, 0.05f, 0.11f };
 
-        public static float PadWide(int variant) => variant >= PadSpoil ? 1f : PadLong[variant % PadLengths];
+        public static float PadWide(int variant) => PadLong[variant % PadLengths];
 
         public static float PadTooth(int style) => PadThick[style];
 
         public static int PadPiece(int style, bool coped, int length) => PadPieces * style + (coped ? 0 : PadLengths) + length;
 
-        public static bool PadCoped(int variant) => variant < PadSpoil && variant % PadPieces < PadLengths;
+        public static bool PadCoped(int variant) => variant % PadPieces < PadLengths;
 
         static void PadWork(ulong key, StructureLayout l)
         {
             int v = Deck("pad-work", key, PadWorkVariants);
             var f = Frame.Root(1);
             var rng = Rng.Stream(key, "pad-work");
-            if (v == PadSpoil) { Spoil(l, key, f, ref rng); return; }
             int style = v / PadPieces;
             bool coped = PadCoped(v);
             ulong set = ObjectMeshes.Key("pad-work", 0, PadPiece(style, coped, 0));
@@ -112,24 +111,6 @@ namespace Stabby.World
                     x += s;
                 }
                 y0 += ch;
-            }
-        }
-
-        static void Spoil(StructureLayout l, ulong key, in Frame f, ref Rng rng)
-        {
-            int heaps = rng.Range(3, 6);
-            for (int k = 0; k < heaps; k++)
-            {
-                float r = rng.Range(0.18f, 0.32f), a = rng.Range(0f, 6.2832f), d = k == 0 ? 0 : rng.Range(0.1f, 0.3f);
-                int dir = rng.Range(0, 16);
-                Box(l, key, f, d * (float)Math.Cos(a), -0.06f, d * (float)Math.Sin(a), 2 * r, r * rng.Range(0.6f, 1f), 2 * r * rng.Range(0.7f, 1f), Soil, GV, 0, Tiers - 1, Cos16(dir), Sin16(dir), 0, 0, 0.6f);
-            }
-            int stones = rng.Range(3, 7);
-            for (int k = 0; k < stones; k++)
-            {
-                float s = rng.Range(0.06f, 0.12f), a = rng.Range(0f, 6.2832f), d = rng.Range(0.15f, 0.45f);
-                int dir = rng.Range(0, 16);
-                Box(l, key, f, d * (float)Math.Cos(a), -0.3f * s, d * (float)Math.Sin(a), s * rng.Range(1.1f, 1.6f), s * rng.Range(0.6f, 0.9f), s, Stone, GX, 0, 1, Cos16(dir), Sin16(dir));
             }
         }
     }
