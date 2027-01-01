@@ -10,8 +10,9 @@ namespace Stabby.World
         public static readonly float[] TileM = { 2f, 0.5f, 1f, 1f, 1f, 1f, 1f, 1f };
         public static readonly float[] SlopeRange = { 4f, 1f, 2f, 2f, 2f, 2f, 1f, 2f };
 
-        public const int CompositeSize = 1024;
+        public const int CompositeSize = 1024, LineTaps = 4;
         public const float CompositeRange = 2f, Grain = 0.25f;
+        static readonly int[] HalfWeights = { -1, -5, 15, 55, 55, 15, -5, -1 };
         public static readonly float[] PinkTint = { 1.2f, 0.95f, 0.86f }, WarmTint = { 0.95f, 0.66f, 0.4f };
 
         struct Sample
@@ -110,25 +111,40 @@ namespace Stabby.World
 
         public static void Downsample(ReadOnlySpan<uint> src, int size, Span<uint> dst)
         {
-            int h = size / 2;
+            int h = size / 2, mask = size - 1;
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < h; x++)
                 {
-                    int i = 2 * y * size + 2 * x;
-                    uint a = src[i], b = src[i + 1], c = src[i + size], d = src[i + size + 1], r = 0;
-                    for (int s = 0; s < 32; s += 8) r |= (((a >> s & 255) + (b >> s & 255) + (c >> s & 255) + (d >> s & 255) + 2) / 4) << s;
+                    uint r = 0;
+                    for (int s = 0; s < 32; s += 8)
+                    {
+                        int sum = 1 << 13;
+                        for (int j = 0; j < 8; j++)
+                            for (int i = 0; i < 8; i++)
+                                sum += HalfWeights[j] * HalfWeights[i] * (int)(src[(2 * y + j - 3 & mask) * size + (2 * x + i - 3 & mask)] >> s & 255);
+                        r |= (uint)Math.Clamp(sum >> 14, 0, 255) << s;
+                    }
                     dst[y * h + x] = r;
                 }
         }
 
         public static uint Pixel(int pattern, int x, int y, int size)
         {
-            float u = (x + 0.5f) / size, v = (y + 0.5f) / size, e = 0.5f / size;
-            var s = Eval(pattern, u, v);
-            float hx = Eval(pattern, Wrap(u + e), v).H - Eval(pattern, Wrap(u - e), v).H;
-            float hy = Eval(pattern, u, Wrap(v + e)).H - Eval(pattern, u, Wrap(v - e)).H;
-            float k = 1f / (2 * e * TileM[pattern] * SlopeRange[pattern]);
-            return Pack(0.5f + 0.5f * hx * k, 0.5f + 0.5f * hy * k, s.B, s.A);
+            int n = pattern == Laminae || pattern == Bands ? LineTaps : 1;
+            float u = (x + 0.5f) / size, v = (y + 0.5f) / size, e = 0.5f / size, hx = 0, hy = 0, b = 0, a = 0;
+            for (int i = 0; i < n; i++)
+            {
+                float o = (i + 0.5f - 0.5f * n) / (n * size);
+                hx += Eval(pattern, Wrap(u + e), v + o).H - Eval(pattern, Wrap(u - e), v + o).H;
+                hy += Eval(pattern, u + o, Wrap(v + e)).H - Eval(pattern, u + o, Wrap(v - e)).H;
+                for (int j = 0; j < n; j++)
+                {
+                    var s = Eval(pattern, u + o, v + (j + 0.5f - 0.5f * n) / (n * size));
+                    b += s.B; a += s.A;
+                }
+            }
+            float k = 1f / (2 * e * n * TileM[pattern] * SlopeRange[pattern]);
+            return Pack(0.5f + 0.5f * hx * k, 0.5f + 0.5f * hy * k, b / (n * n), a / (n * n));
         }
 
         static uint Pack(float r, float g, float b, float a) =>

@@ -26,6 +26,17 @@ public class RockPatternsTests
             }
             Assert.True(worst <= 2, $"{RockPatterns.Globals[p]} does not wrap ({worst})");
             Assert.Equal(RockPatterns.Pixel(p, 13, 41, n), RockPatterns.Pixel(p, 13, 41, n));
+            if (p != RockPatterns.Laminae && p != RockPatterns.Bands) continue;
+            float off = 0;
+            int count = 0;
+            for (int y = 0; y < n; y += 11)
+                for (int x = 0; x < n; x += 13, count++)
+                {
+                    float fine = 0;
+                    for (int i = 0; i < 16; i++) fine += (RockPatterns.Pixel(p, 4 * x + i % 4, 4 * y + i / 4, 4 * n) & 255) / 16f;
+                    off += MathF.Pow((RockPatterns.Pixel(p, x, y, n) & 255) - fine, 2);
+                }
+            Assert.True(MathF.Sqrt(off / count) < (p == RockPatterns.Bands ? 1.2f : 4f), $"{RockPatterns.Globals[p]} reads a thin line on one row only ({MathF.Sqrt(off / count):F2})");
         }
     }
 
@@ -47,5 +58,14 @@ public class RockPatternsTests
         RockPatterns.Downsample(chain, 2, chain.AsSpan(4));
         Assert.Equal(0x04040404u, chain[4]);
         Assert.Equal(5, RockPatterns.ChainLength(2));
+        static float Kept(int waves)
+        {
+            const int size = 64;
+            uint[] stripes = new uint[size * size], half = new uint[size * size / 4];
+            for (int i = 0; i < stripes.Length; i++) stripes[i] = (uint)MathF.Round(128 + 100 * MathF.Cos(2 * MathF.PI * waves * (i / size + 0.5f) / size)) * 0x01010101u;
+            RockPatterns.Downsample(stripes, size, half);
+            return MathF.Sqrt(2 * half.Average(v => ((v & 255) - 128f) * ((v & 255) - 128f))) / 100;
+        }
+        Assert.True(Kept(21) < 0.2f && Kept(8) > 0.9f, $"lines too fine for the half size keep {Kept(21):F2}, lines it can hold keep {Kept(8):F2}");
     }
 }
