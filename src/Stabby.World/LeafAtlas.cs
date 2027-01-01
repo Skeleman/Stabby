@@ -5,6 +5,7 @@ namespace Stabby.World
     public static class LeafCells
     {
         public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5;
+        public static readonly string[] Names = { "broad", "needle", "shrub", "reed", "frond", "bloom" };
     }
 
     public static class LeafAtlas

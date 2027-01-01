@@ -11,7 +11,7 @@ namespace Stabby.Content
         public const int BiomeSchemaVersion = 1;
         public const int MaterialSchemaVersion = 8;
         public const int GeologySchemaVersion = 1;
-        public const int ObjectSchemaVersion = 7;
+        public const int ObjectSchemaVersion = 8;
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
@@ -680,9 +680,10 @@ namespace Stabby.Content
                 if (k != Math.Floor(k)) errors.Add("retiredKeys: " + k + " is not a whole number");
                 lib.RetiredKeys.Add((int)k);
             }
+            foreach (var f in root.Objects("treeForms", true)) lib.TreeForms.Add(TreeFormReader.Read(f, errors));
             foreach (var o in root.Objects("objects"))
             {
-                lib.Add(Object(o, errors, materials, lib.Styles));
+                lib.Add(Object(o, errors, materials, lib.Styles, lib.TreeForms));
                 o.End();
             }
             foreach (var t in root.Objects("towns"))
@@ -1084,7 +1085,7 @@ namespace Stabby.Content
             if (j.String(field, null) != null) errors.Add(where + ": inline \"" + field + "\"; name a materials.json material instead");
         }
 
-        static ObjectDef Object(Json o, List<string> errors, MaterialLibrary materials, List<ArchStyle> styles)
+        static ObjectDef Object(Json o, List<string> errors, MaterialLibrary materials, List<ArchStyle> styles, List<TreeForm> forms)
         {
             string id = o.String("id", "");
             InlineColor(o, "color", id, errors);
@@ -1153,9 +1154,9 @@ namespace Stabby.Content
                 string ends = p.String("ends", "auto");
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, ends);
                 if (part.Ends < 0) errors.Add(id + ": part " + pid + " has unknown ends \"" + ends + "\"");
-                string form = p.String("form", "auto");
-                part.Form = Array.IndexOf(ObjectPart.FormNames, form);
-                if (part.Form < 0 || part.Form > 0 && part.Shape != ObjectPart.Broadleaf && part.Shape != ObjectPart.Conifer) errors.Add(id + ": part " + pid + " has unknown form \"" + form + "\" for its shape");
+                string form = p.String("form", "");
+                part.Form = forms.Find(f => f.Id == form);
+                if (part.Form == null && form != "") errors.Add(id + ": part " + pid + " has unknown form \"" + form + "\"");
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(id + ": part " + pid + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (offset != null && offset.Length == 3) { part.OffsetX = offset[0]; part.OffsetY = offset[1]; part.OffsetZ = offset[2]; }
                 if (scale != null && scale.Length == 3) { part.ScaleX = scale[0]; part.ScaleY = scale[1]; part.ScaleZ = scale[2]; }

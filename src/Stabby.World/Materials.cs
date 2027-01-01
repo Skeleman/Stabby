@@ -239,7 +239,7 @@ namespace Stabby.World
             var crown = new List<float>();
             foreach (var d in objects.Objects)
                 foreach (var p in d.Parts)
-                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); crown.Add(ObjectPart.FormSpread[p.Form]); break; }
+                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); crown.Add(p.Form.Spread); break; }
             var reach = new float[trees.Count * biomes];
             for (int t = 0; t < trees.Count; t++)
             {
