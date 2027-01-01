@@ -293,6 +293,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVector("_StabbyCoatUV", new Vector4(1f / (s.CellM * s.N), 0.5f / s.N, s.N, 0));
             Shader.SetGlobalVector("_StabbySurface", new Vector4(s.Surface.x * FadeScale, s.Surface.y, s.Surface.z, s.Surface.w));
             Shader.SetGlobalFloat("_StabbyObjectFade", s.Surface.x * ObjectFadeScale);
+            Shader.SetGlobalFloat("_StabbyPaveFade", Mathf.Min(1f, ObjectFadeScale / FadeScale));
             Shader.SetGlobalVector("_StabbyDetail", s.Detail);
             Shader.SetGlobalVector("_StabbyStrataWobble", s.Wobble);
             Shader.SetGlobalVector("_StabbyRockA", s.RockA);
