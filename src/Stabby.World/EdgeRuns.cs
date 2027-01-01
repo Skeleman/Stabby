@@ -420,7 +420,6 @@ namespace Stabby.World
                 a.Y1 = b.Y0 = 0.5f * (ya + yb);
                 a.End1 = b.End0 = EndShut;
                 if (m.Turn > 0f) a.Move(1, -m.Turn * tooth);
-                else b.Move(0, m.Turn * tooth);
             }
             for (int i = 0; i < runs.Count; i++)
             {

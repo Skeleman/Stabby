@@ -52,7 +52,7 @@ namespace Stabby.World
                 if (faces)
                 {
                     by.PadGap(x, z, out float top);
-                    level = Math.Max(top, s.Line(bed, t));
+                    level = Math.Min(Math.Max(top, s.Line(bed, t)), Math.Min(top, s.Line(bed, t)) + EdgeRule.RockShowM);
                     faces = Math.Abs(top - s.Line(bed, t)) <= EdgeRule.WorkM;
                 }
                 if (faces)
