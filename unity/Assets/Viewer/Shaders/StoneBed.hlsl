@@ -74,7 +74,7 @@ void WallRead(float slot, float2 p, float2 dx, float2 dy, int2 cell, uint salt, 
     r.xy = lying ? r.yx : r.xy;
 }
 
-float3 WallBed(float4 s, float2 p, float2 dx, float2 dy, float2 wave, float fp, uint salt, out float2 slope, out float rough, out float worn)
+float3 WallBed(float4 s, float2 p, float2 dx, float2 dy, float3 wave, float fp, uint salt, out float2 slope, out float rough, out float worn)
 {
     p *= s.y;
     dx *= s.y;
@@ -94,7 +94,7 @@ float3 WallBed(float4 s, float2 p, float2 dx, float2 dy, float2 wave, float fp, 
         a = lerp(a, b, m);
         r = lerp(r, t, m);
     }
-    float w = r.z - 0.125 - clamp(0.6 + 1.6 * wave.x + 0.35 * wave.y, 0, 1.3) - saturate(1.4 - 11 * edge + 0.3 * sin(95 * (p.x + p.y) + 9 * wave.y));
+    float w = r.z - 0.125 - clamp(0.6 + 1.6 * wave.x + 0.35 * wave.y, 0, 1.3) - saturate(1.4 - 11 * edge + 0.3 * wave.z);
     worn = saturate(4 * w + 0.5);
     float hide = saturate(8 * r.z) * (1 - worn);
     slope = r.xy * s.w * (1 - hide);

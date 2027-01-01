@@ -214,7 +214,7 @@ namespace Stabby.World
                     float d = (0.5f * (cx + bx) * ex + 0.5f * (cy + by) * flat * ey) / len;
                     if (d > 3 * px + q[CrackWidth] || StonePatterns.Next(ref s) > q[CrackShare]) continue;
                     float wide = q[CrackWidth] * (0.45f + 1.1f * StonePatterns.Next(ref s)) * StoneLayouts.Clamp01(0.9f + 3.5f * StoneLayouts.Fbm(u, v, 6 * tile, seed + 471, 3, 0.7f));
-                    hit = Math.Max(hit, Cover(d, wide, px));
+                    hit = Math.Max(hit, Line(d, wide, px));
                 }
             return hit;
         }
@@ -225,6 +225,8 @@ namespace Stabby.World
             x = (i + 0.08f + 0.84f * StonePatterns.Next(ref s)) * cw;
             y = (j + 0.08f + 0.84f * StonePatterns.Next(ref s)) * ch;
         }
+
+        static float Line(float off, float wide, float px) => Math.Clamp((0.5f * Math.Max(wide, px) + 0.5f * px - MathF.Abs(off)) / px, 0f, 1f) * Math.Min(1f, 1.1f * wide / px);
 
         static float Cover(float off, float wide, float px) => Math.Clamp((0.5f * wide + 0.42f * px - MathF.Abs(off)) / (0.84f * px), 0f, Math.Min(1f, 1.1f * wide / px));
 
@@ -280,7 +282,7 @@ namespace Stabby.World
                 }
             for (int k = 0; k < hits; k++)
             {
-                float dark = 1 - 0.3f * under[k] * (1 - cover[k]);
+                float dark = 1 - 0.45f * under[k] * (1 - cover[k]);
                 r *= dark;
                 g *= dark;
                 b *= dark;

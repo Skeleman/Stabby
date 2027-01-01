@@ -324,7 +324,7 @@ float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, flo
     float3 ax = top ? float3(1, 0, 0) : float3(t.x, 0, t.y), ay = top ? float3(0, 0, 1) : float3(0, 1, 0);
     float2 p = float2(dot(q + float3(3.7, 0, 9.1), ax), dot(q, ay));
     float rough, worn, w4 = OrgRungW(4, fp), baked = _StabbySurfaceBaked * (indoors ? 0.5 : 1);
-    float3 a = lerp(c0, WallBed(s, p, float2(dot(qa, ax), dot(qa, ay)), float2(dot(qb, ax), dot(qb, ay)), float2(big, mid.x), fp, salt, sl, rough, worn), baked);
+    float3 a = lerp(c0, WallBed(s, p, float2(dot(qa, ax), dot(qa, ay)), float2(dot(qb, ax), dot(qb, ay)), float3(big, mid.xy), fp, salt, sl, rough, worn), baked);
     worn *= baked;
     float3 g4 = w4 * NtLN2(p, OrgF(4), 4.3, w4);
     a *= 1 + (k.y * 0.1 + 0.2 * worn) * g4.x;
