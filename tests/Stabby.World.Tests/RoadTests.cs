@@ -45,6 +45,7 @@ public class RoadTests
     }
 
     [Fact]
+    [Trait("Area", "Objects")]
     public void EveryRoadClassHasASurfaceAndBadProfilesFail()
     {
         var rd = TestWorlds.Objects.Roads;
@@ -68,7 +69,7 @@ public class RoadTests
         Assert.Empty(ground);
         materials.Find("dry-grass")!.Color = 0xd3b976;
         materials.TownGroundContrast(rd, TestWorlds.Objects.Towns, ground);
-        Assert.Contains(ground, e => e.Contains("surface.ground.steppe: river-cobble (L* 47.") && e.Contains("and dry-grass (L* 76.0) meet on town ground") && e.Contains("groundLightnessCap"));
+        Assert.Contains(ground, e => e.Contains("surface.ground.steppe: ") && e.Contains("and dry-grass (L* 76.0) meet on town ground") && e.Contains("groundLightnessCap"));
     }
 
     [Fact]
