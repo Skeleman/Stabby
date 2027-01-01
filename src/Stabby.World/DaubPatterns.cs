@@ -164,9 +164,10 @@ namespace Stabby.World
             float big = StoneLayouts.Fbm(u, v, 0.55f * cells, seed + 401, 4, 0.55f);
             float crumb = StoneLayouts.Fbm(u, v, 9 * tile, seed + 411, 1, 1) + 0.5f;
             big += rag * (0.05f + 0.3f * crumb * crumb) * StoneLayouts.Fbm(u, v, 28 * tile, seed + 421, 3, 0.75f);
+            big += 0.35f * StoneLayouts.Fbm(u, v, 2 * tile, seed + 404, 2, 0.5f);
             int n = (int)q[PatchPlate];
             if (n == 0) return big;
-            return big + 0.25f * StoneLayouts.Fbm(u, v, 2 * tile, seed + 404, 2, 0.5f) + 0.26f * Plate(u, v, tile, n, seed + 423) + 0.17f * rag * crumb * crumb * Plate(u, v, tile, 4 * n, seed + 427);
+            return big + 0.26f * Plate(u, v, tile, n, seed + 423) + 0.17f * rag * crumb * crumb * Plate(u, v, tile, 4 * n, seed + 427);
         }
 
         static float Plate(float u, float v, float tile, int n, uint seed)
