@@ -180,6 +180,7 @@ half4 GroundShade(Varyings i)
     tmPaved = TmPaved(tmPaved, i.sinter, ring.x * (1 - foot));
     tmLaying = max(max(abs(i.peat.x), abs(i.peat.y)), max(i.sky.z, tmPaved));
     tmBlades = (1 - foot) * GrassEdgeFade(distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / max(_StabbyGrassFar.x, 1e-3));
+    tmFilm = OrgFade(OrgF(1), rfp);
     float ledge = min(stone, 1 - f);
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(ledge, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
@@ -380,7 +381,7 @@ half4 GroundShade(Varyings i)
                 sv.xy = float2(0.57, seam);
                 grad2 = lerp(grad2, relief.xy, laid);
                 rough = lerp(rough, lerp(0.92, 0.72, relief.z), laid);
-                bed = float3(saturate(4 * relief.z), relief.w, laid);
+                bed = float3(saturate(4 * relief.z), relief.w, laid * TmPiece(_StabbyRoadStone[pi], fp));
             }
             else grad2 -= 0.03 * wear.yz * laid;
             [branch] if (sc > 0.01)

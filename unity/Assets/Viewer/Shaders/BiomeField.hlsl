@@ -244,14 +244,14 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, bool flat, out TmGroun
             float cu = saturate(F.z + (flat ? 0 : eg == 1 ? 0.455 : eg == 2 ? 0.91 : 0) * nd);
             r.cu = int4(0, 1, 2, 3) == t ? cu : r.cu;
             r.k += b * (float4)(uint4(0, 1, 2, 3) == g.x);
-            [branch] if (g.z == 0)
+            [branch] if (g.z == 0 || g.x == 0)
             {
                 float a = g.x != 0 && g.w > 0 ? b : b * cu;
                 r.a += a;
                 r.held += F.z >= 1 ? b : a;
                 r.rep += b * _StabbyGroundR[id[t]].z;
                 r.lit += g.y == 2 && F.z < 1 ? b * cu : 0;
-                r.tint += g.x == 0 ? b * cu * float4(C.rgb, 1) : 0;
+                r.tint += g.x == 0 && g.z == 0 ? b * cu * float4(C.rgb, 1) : 0;
                 cs += b;
             }
         }
@@ -266,7 +266,8 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
     uint4 cc = uint4(_StabbyGroundC[s.id.x].a, _StabbyGroundC[s.id.y].a, _StabbyGroundC[s.id.z].a, _StabbyGroundC[s.id.w].a);
     bool4 plant = (cc & 3) == 0;
     int4 low = plant ? (int4)max(cc >> 5, 1) + 63 : s.id;
-    float4 a = s.w * plant, b = TmOnce(s.w * (plant ? 0.01 : 1), low);
+    float4 a = s.w * plant, b = TmOnce(s.w * (plant ? 0.15 : 1), low);
+    float own = 1 - dot(a, (cc & 16) != 0);
     a *= stand.y / max(dot(a, 1), 1e-6);
     b = (1 - stand.y) * TmGrains(b / max(dot(b, 1), 1e-9), low & 63, p, fp);
     tmRim = lerp(tmRim, TmTufts(), s.k.x);
@@ -295,7 +296,7 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
                 r.i = v > best ? j : r.i;
                 best = max(best, v);
                 r.lit += ov;
-                r.leaf += ov * R.w;
+                r.leaf += ov * R.y;
                 cs += v;
             }
         }
@@ -305,6 +306,10 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
     r.own /= max(cs, 1e-3);
     r.edge = saturate(4 * best - 2);
     r.leaf /= max(r.lit, 1e-3);
+    r.c *= own;
+    r.a *= own;
+    r.lit *= own;
+    r.held *= own;
 }
 
 void TmGroundTone(float2 wa, float fp, float3 rk, out float3 c, out float a, out float4 k, out float lit)

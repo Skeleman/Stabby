@@ -90,7 +90,7 @@
         },
         "grass": {
           "type": "object",
-          "required": ["perM2", "nearPixels", "reachPixels", "thinPow", "widen", "widthMaxM", "lod1Pixels", "lod2Pixels", "heightMinM", "heightMaxM", "widthM", "bend", "tipLight", "translucency", "coatMin", "slopeMax", "maxBlades"],
+          "required": ["perM2", "nearPixels", "reachPixels", "thinPow", "widen", "widthMaxM", "lod1Pixels", "lod2Pixels", "heightMinM", "heightMaxM", "widthM", "bend", "tipLight", "translucency", "coatMin", "maxBlades"],
           "additionalProperties": false,
           "properties": {
             "perM2": { "type": "number", "minimum": 0, "maximum": 400 },
@@ -108,7 +108,6 @@
             "tipLight": { "type": "number", "minimum": 0, "maximum": 2 },
             "translucency": { "type": "number", "minimum": 0, "maximum": 1 },
             "coatMin": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
-            "slopeMax": { "type": "number", "exclusiveMinimum": 0, "maximum": 3 },
             "clump": { "type": "number", "minimum": 0, "maximum": 1 },
             "clumpM": { "type": "number", "minimum": 0.1, "maximum": 5 },
             "clumpPixels": { "type": "number", "exclusiveMinimum": 0, "maximum": 200 },

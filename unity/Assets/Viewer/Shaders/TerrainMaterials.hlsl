@@ -1514,7 +1514,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     tmStood = stand.x * tmBlades;
     TmGroundLook(gs, stand, rk, TmTurn(wp, tmSide).xz, fp, gd);
     m = TmRockBare(hold + _StabbyCoverHold.x * gd.hold, gd.a, gd.held, fp);
-    m = lerp(TmLaid(m, 0), m, gd.k.w);
+    m = lerp(TmLaid(m, 0, tmCut), m, gd.k.w);
     [branch] if (ug > 0) dust = TmCaveGround(cave, rk, ug, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), run = gd.far.x + 0.8 * (1 - gd.a), gpn = 0;
     [branch] if (run > 1e-4 || gd.far.y > 0) gpn = NtL2(wp.xz, 0.7 * f5, 47.9).x;
@@ -1831,6 +1831,6 @@ TmRoadPick TmRoadAt(float road, float4 lane, float ny, float fp, float3 wear, fl
     return r;
 }
 
-float TmRoadOver(float cover, float3 bed) { return TmLaid(cover, (tmStood - 1) * bed.z * TmStone(bed.x, bed.y)); }
+float TmRoadOver(float cover, float3 bed) { return TmLaid(cover, (tmStood - 1) * bed.z * TmStone(bed.x, bed.y), TmEnd(bed.x * bed.z, 1)); }
 
 #endif

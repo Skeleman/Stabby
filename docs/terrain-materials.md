@@ -136,11 +136,16 @@ Each library entry names a family: `rock`, `granular` or `cover`.
 
 ### Covering fields
 
-The old single `height` is split into three library fields. None of them is
-terrain elevation.
+The old single `height` is split into library fields. None of them is terrain
+elevation.
 
-- `coverOrder` (0-9): who covers whom. A higher order wins the border score by
-  0.1 per step.
+- How a material ends is one rule (`GroundMeet.hlsl`) read from facts the
+  library already holds. Pieces you can see end whole: plant blades, and the
+  stones of a `stones` tile while the tile's thickness is more than a few
+  pixels. Everything else is a film and thins out with its share; its
+  `normal` (relief) only modulates the thinning, and below a pixel the border
+  is the plain average.
+  Bare rock keeps sparse tufts where its slope would hold soil.
 - `coverage` (0.1-1): how much of the material shows where it wins; the rest
   shows the coat underneath it, or the `under` material. Litter is 0.3.
 - `under`: a ground material whose colour fills the uncovered part instead of

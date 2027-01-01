@@ -203,7 +203,7 @@ namespace Stabby.Game
             for (int i = 0; i < 6; i++) planeVecs[i] = new Vector4(planes[i].normal.x, planes[i].normal.y, planes[i].normal.z, planes[i].distance);
             cmd.SetComputeVectorArrayParam(scatter, PlanesId, planeVecs);
             cmd.SetComputeVectorParam(scatter, EyeId, new Vector4(eye.x, eye.y, eye.z, fpScale));
-            cmd.SetComputeVectorParam(scatter, GrassAId, new Vector4(grass.PerM2, nearM, reachM, grass.SlopeMax));
+            cmd.SetComputeVectorParam(scatter, GrassAId, new Vector3(grass.PerM2, nearM, reachM));
             cmd.SetComputeVectorParam(scatter, GrassBId, new Vector4(grass.HeightMinM, grass.HeightMaxM, grass.WidthM, grass.CoatMin));
             cmd.SetComputeVectorParam(scatter, GrassCId, new Vector4(grass.TipLight, grass.MaxBlades, grass.Bend, lod2M));
             cmd.SetComputeVectorParam(scatter, GrassDId, new Vector4(grass.ThinPow, grass.Widen, grass.WidthMaxM, lod1M));

@@ -658,7 +658,7 @@ namespace Stabby.World
         public static readonly string[] Grains = { "granular", "pebbly", "litter", "peat" };
         public static readonly string[] Families = { "rock", "granular", "cover" };
         public static readonly string[] Edges = { "soft", "tufted", "sparse", "crisp" };
-        public int Grain, Coat = SurfaceDetail.Soil, Family = 1, Edge, CoverOrder;
+        public int Grain, Coat = SurfaceDetail.Soil, Family = 1, Edge;
         public bool BiomeTone;
         public string Under;
         public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Coverage = 1, LeafShare, Warp, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
@@ -943,7 +943,6 @@ namespace Stabby.World
                     if (gp.Coat < 0 || gp.Coat >= SurfaceDetail.CoatKinds.Length) errors.Add($"materials {m.Id}: unknown ground.coat");
                     if (gp.Family < 0 || gp.Family >= GroundProfile.Families.Length) errors.Add($"materials {m.Id}: unknown ground.family");
                     if (gp.Edge < 0 || gp.Edge >= GroundProfile.Edges.Length) errors.Add($"materials {m.Id}: unknown ground.edge");
-                    if (gp.CoverOrder < 0 || gp.CoverOrder > 9) errors.Add($"materials {m.Id}: ground.coverOrder {gp.CoverOrder} outside 0..9");
                     if (!(gp.Coverage >= 0.1f && gp.Coverage <= 1f)) errors.Add($"materials {m.Id}: ground.coverage {gp.Coverage} outside 0.1..1");
                     if (!(gp.LeafShare >= 0f && gp.LeafShare <= 1f)) errors.Add($"materials {m.Id}: ground.leafShare {gp.LeafShare} outside 0..1");
                     if (!(gp.OwnStone >= 0f && gp.OwnStone <= 1f) || !(gp.Clods >= 0f && gp.Clods <= 1f) || !(gp.Blocks >= 0f && gp.Blocks <= 1f)) errors.Add($"materials {m.Id}: ground.ownStone, clods and blocks must be 0..1");
