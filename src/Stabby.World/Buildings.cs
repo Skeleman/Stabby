@@ -431,6 +431,8 @@ namespace Stabby.World
             return z > 0.8f && r < 0.7f;
         }
 
+        const float UnderPost = 0.05f;
+
         static void InnWall(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len, int[] kind, float trim = 0, float cut = 0, float head = LintelY, bool flip = false, float end = 0.12f)
         {
             int n = kind.Length;
@@ -442,15 +444,15 @@ namespace Stabby.World
             for (int i = 0; i < n; i++)
             {
                 float x0 = -h + len * i / n, x1 = -h + len * (i + 1) / n, mid = 0.5f * (x0 + x1);
-                float a = x0 + (i == 0 ? end : 0.11f), b = x1 - (i == n - 1 ? end : 0.11f);
+                float a = x0 + (i == 0 ? end : 0.11f), b = x1 - (i == n - 1 ? end : 0.11f), ua = i == 0 ? 0 : UnderPost, ub = i == n - 1 ? 0 : UnderPost;
                 if (i > 0) Box(l, key, w, x0, 0.6f, 0, 0.22f, 2.48f, 0.26f, Timber, GV, 0, 0, 1, 0, rng.Range(-0.006f, 0.006f));
                 bool brace = i == 0 || i == n - 1 || rng.NextFloat() < 0.4f;
                 float lean = (i < n / 2 ? 1 : -1) * (rng.NextFloat() < 0.15f ? -1 : 1);
                 if (kind[i] == 1)
                 {
                     door = i;
-                    Cell(l, key, w, a, mid - 0.67f, false, 0);
-                    Cell(l, key, w, mid + 0.67f, b, false, 0);
+                    Cell(l, key, w, a, mid - 0.67f, false, 0, ua, 0);
+                    Cell(l, key, w, mid + 0.67f, b, false, 0, 0, ub);
                     if (head < 2.89f) Box(l, key, w, mid, head + 0.18f, -0.02f, 1.34f, 2.9f - head, 0.2f, Plaster, GX, 0, 0);
                     for (int s = -1; s <= 1; s += 2) Box(l, key, w, mid + s * 0.61f, 0.6f, 0, 0.12f, head - 0.6f, 0.26f, Timber, GV, 0, 0);
                     Box(l, key, w, mid, head, 0, 1.46f, 0.18f, 0.28f, Timber, GX, 0, 0);
@@ -460,8 +462,8 @@ namespace Stabby.World
                 }
                 else if (kind[i] == 2)
                 {
-                    Cell(l, key, w, a, mid - 0.505f, brace && mid - 0.505f - a > 0.6f, lean);
-                    Cell(l, key, w, mid + 0.505f, b, brace && b - mid - 0.505f > 0.6f, -lean);
+                    Cell(l, key, w, a, mid - 0.505f, brace && mid - 0.505f - a > 0.6f, lean, ua, 0);
+                    Cell(l, key, w, mid + 0.505f, b, brace && b - mid - 0.505f > 0.6f, -lean, 0, ub);
                     Box(l, key, w, mid, 1.5f, 0, 1.01f, 0.15f, 0.24f, Timber, GX, 0, 0);
                     Box(l, key, w, mid, 0.6f, -0.02f, 1.01f, 0.9f, 0.2f, Plaster, GX, 0, 0);
                     Box(l, key, w, mid, 2.8f, -0.02f, 1.01f, 0.28f, 0.2f, Plaster, GX, 0, 0);
@@ -479,7 +481,7 @@ namespace Stabby.World
                     Pane(l, key, w, mid, 1.65f, 0.12f, 0.85f, 1.05f, 1, 1);
                     Portal(l, w, mid, 2.175f, 0.425f, 0.525f, PortalWindow);
                 }
-                else Cell(l, key, w, a, b, brace, lean);
+                else Cell(l, key, w, a, b, brace, lean, ua, ub);
             }
             if (door < 0)
             {
@@ -499,13 +501,13 @@ namespace Stabby.World
 
         static Frame Hinge(in Frame w, float mid, float y, bool flip) => w.Child(mid + (flip ? 0.55f : -0.55f), y, -0.05f, flip ? -0.383f : 0.383f, -0.924f, 0, 0);
 
-        static void Cell(StructureLayout l, ulong key, in Frame w, float a, float b, bool brace, float lean)
+        static void Cell(StructureLayout l, ulong key, in Frame w, float a, float b, bool brace, float lean, float ua, float ub)
         {
-            float wd = b - a, c = 0.5f * (a + b);
+            float wd = b - a, c = 0.5f * (a + b), whole = wd + ua + ub, m = c + 0.5f * (ub - ua);
             if (wd <= 0.02f) return;
-            Box(l, key, w, c, 1.5f, 0, wd, 0.15f, 0.24f, Timber, GX, 0, 0);
-            Box(l, key, w, c, 0.6f, -0.02f, wd, 0.9f, 0.2f, Plaster, GX, 0, 0);
-            Box(l, key, w, c, 1.65f, -0.02f, wd, 1.43f, 0.2f, Plaster, GX, 0, 0);
+            Box(l, key, w, m, 1.5f, 0, whole, 0.15f, 0.24f, Timber, GX, 0, 0);
+            Box(l, key, w, m, 0.6f, -0.02f, whole, 0.9f, 0.2f, Plaster, GX, 0, 0);
+            Box(l, key, w, m, 1.65f, -0.02f, whole, 1.43f, 0.2f, Plaster, GX, 0, 0);
             if (brace && wd > 0.4f) Box(l, key, w, c, 0.6f, 0, 0.14f, 0.9f, 0.25f, Timber, GV, 0, 0, 1, 0, lean * Math.Min(1, (wd - 0.2f) / 0.9f));
         }
 
