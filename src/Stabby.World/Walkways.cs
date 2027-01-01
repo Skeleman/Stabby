@@ -6,7 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const float WalkHalfM = 0.75f, WalkClearM = 0.04f, WalkDeckGrade = 0.25f, WalkMostM = 30f, WalkLadderMostM = 3.5f, WalkRestM = 1f, WalkHoldM = 0.25f, WalkBeamDownM = 0.2f, WalkHeadM = 2.4f, WalkLiftM = 0.05f, WalkEndM = 1.25f, WalkLapM = 2f;
-        const float WalkStepM = 0.5f, WalkSideM = 0.25f, WalkRiseM = WalkDeckGrade * WalkStepM, WalkAsideM = 2.5f, WalkLookM = 4f, WalkBandM = 4f, WalkLandM = StepRiseMax - 0.03f, WalkSideCost = 0.02f, WalkTurnCost = 0.05f, WalkGapCost = 0.01f, WalkClimbCost = 0.02f, WalkLadderCost = 2f, WalkLapCost = 0.1f, WalkCrossFlatM = 0.25f, WalkCrossCost = 10f, WalkCrossMost = 1f, WalkEvenM = 0.15f, WalkFaceCos = 0.8f, WalkPropFit = 0.9f, WalkOnM = 0.2f, WalkTightM = 0.8f, WalkBendCos = 0.966f, WalkLeanWide = 0.85f, WalkUnderM = 0.3f, WalkAsideStepM = 0.1f, WalkSteepest = 0.6f;
+        const float WalkStepM = 0.5f, WalkSideM = 0.25f, WalkRiseM = WalkDeckGrade * WalkStepM, WalkAsideM = 2.5f, WalkLookM = 4f, WalkBandM = 4f, WalkLandM = StepRiseMax - 0.03f, WalkSideCost = 0.02f, WalkTurnCost = 0.05f, WalkGapCost = 0.01f, WalkClimbCost = 0.02f, WalkLadderCost = 2f, WalkLapCost = 0.1f, WalkCrossFlatM = 0.25f, WalkCrossCost = 10f, WalkCrossMost = 1f, WalkEvenM = 0.15f, WalkFaceCos = 0.8f, WalkPropFit = 0.9f, WalkLeastFit = 0.75f, WalkOnM = 0.2f, WalkTightM = 0.8f, WalkBendCos = 0.966f, WalkLeanWide = 0.85f, WalkUnderM = 0.3f, WalkAsideStepM = 0.1f, WalkSteepest = 0.6f;
         const int WalkAsides = 5, WalkSides = (int)(WalkAsideM / WalkSideM), WalkLooks = (int)(WalkLookM / WalkSideM), WalkEnds = (int)(WalkEndM / WalkSideM), WalkRest = (int)(WalkRestM / WalkStepM), WalkLap = (int)(WalkLapM / WalkStepM);
         const string WalkNoBed = "no bed at its end", WalkLong = "too long", WalkSteep = "too steep for its ladders", WalkBlocked = "rock in the way", WalkLoose = "no rock for its beams", WalkHigh = "no level bed at its end";
 
@@ -108,10 +108,12 @@ namespace Stabby.World
             var laid = new List<FeatureEdit>();
             void Add(FeatureEdit[] from) { foreach (var e in from) if (e.MinX < x1 && e.MaxX > x0 && e.MinZ < z1 && e.MaxZ > z0) laid.Add(e); }
             Add(near);
+            foreach (var v in nodes) if (v.Landing && v.Pad?.Edits != null) Add(v.Pad.Edits);
             foreach (var p in pieces) if (p.Want && p.Pad?.Edits != null) Add(p.Pad.Edits);
             foreach (int k in RoadsNear(0.5f * (x0 + x1), 0.5f * (z0 + z1), 0.5f * Math.Max(x1 - x0, z1 - z0))) Add(TrailPiecesOf(segs, k) ?? Array.Empty<FeatureEdit>());
             var edits = new EditArray { Items = laid.ToArray() };
             var ground = new DetailGround { Detail = detail };
+            float Rock(float x, float z) => WorldChecks.SurfaceAt(this, ground, edits, x, z);
             var own = new HashSet<int>();
             foreach (int i in run.Pieces) own.Add(pieces[i].Seg);
             foreach (int v in new[] { run.From, run.To }) foreach (var a in nodes[v].Arms) own.Add(pieces[a.piece].Seg);
@@ -129,7 +131,7 @@ namespace Stabby.World
                 for (int j = 0; j < looks; j++)
                 {
                     float o = (j - WalkLooks) * WalkSideM;
-                    rock[k, j] = WorldChecks.SurfaceAt(this, ground, edits, x + line[k].px * o, z + line[k].pz * o);
+                    rock[k, j] = Rock(x + line[k].px * o, z + line[k].pz * o);
                 }
                 for (int j = 0; j < wide; j++)
                 {
@@ -137,18 +139,32 @@ namespace Stabby.World
                     under[k, j] = OtherTread(segs, own, x + line[k].px * o, z + line[k].pz * o);
                 }
             }
+            var seats = new Dictionary<(int, int), float>();
+            float Seated(int k, int j)
+            {
+                if (seats.TryGetValue((k, j), out float top)) return top;
+                float o = (j - WalkSides) * WalkSideM, x = line[k].x + line[k].px * o, z = line[k].z + line[k].pz * o, on = 2 * k < n ? WalkToeStepM : -WalkToeStepM, dx = -line[k].pz * on, dz = line[k].px * on;
+                var at = Seat(Rock, x, z, dx / WalkToeStepM, dz / WalkToeStepM, WalkCellM, true);
+                float ledge = at.jump, last = Rock(x - dx, z - dz);
+                for (int t = 2; t * WalkToeStepM <= WalkStepM && ledge <= WalkToeJumpM; t++)
+                {
+                    float next = Rock(x - t * dx, z - t * dz);
+                    (ledge, last) = (Math.Max(ledge, Math.Abs(next - last)), next);
+                }
+                return seats[(k, j)] = ledge <= WalkToeJumpM ? at.top : float.NaN;
+            }
             float low = Math.Min(run.Ya, run.Yb) - WalkBandM;
             int tall = (int)((Math.Abs(run.Ya - run.Yb) + 2f * WalkBandM) / WalkRiseM) + 1;
             for (int loose = 0; loose < 4; loose++)
             {
-                var path = WalkPath(n, wide, tall, line, rock, under, low, loose);
+                var path = WalkPath(n, wide, tall, line, rock, under, Seated, low, loose, 1f);
                 if (path == null) continue;
                 if (loose > 0) { run.Why = loose == 1 ? WalkLoose : loose == 2 ? WalkHigh : WalkBlocked; return; }
                 run.Path = new WalkPoint[path.Count];
                 for (int i = 0; i < path.Count; i++)
                 {
                     var (k, j, h, ladder) = path[i];
-                    float o = (j - WalkSides) * WalkSideM, y = low + h * WalkRiseM;
+                    float o = (j - WalkSides) * WalkSideM, y = i == 0 || i == path.Count - 1 ? rock[k, j - WalkSides + WalkLooks] : low + h * WalkRiseM;
                     run.Path[i] = new WalkPoint { X = line[k].x + line[k].px * o, Z = line[k].z + line[k].pz * o, Y = y + WalkLiftM, Ladder = ladder };
                 }
                 return;
@@ -207,9 +223,9 @@ namespace Stabby.World
             return most;
         }
 
-        static int Holds(float[,] rock, int k, int j, float y)
+        static int Holds(float[,] rock, int k, int j, float y, float fit)
         {
-            int at = j - WalkSides + WalkLooks, half = (int)Math.Ceiling(WalkHalfM / WalkSideM), reach = (int)(Structures.WalkBeamInM / WalkSideM);
+            int at = j - WalkSides + WalkLooks, half = (int)Math.Ceiling(WalkHalfM / WalkSideM), reach = (int)(fit * Structures.WalkBeamInM / WalkSideM);
             float Rock(int i) => 0.5f * (rock[k, i] + Math.Min(rock[Math.Max(0, k - 1), i], rock[Math.Min(rock.GetLength(0) - 1, k + 1), i]));
             int held = 0;
             float beam = y - WalkBeamDownM + WalkHoldM;
@@ -219,11 +235,11 @@ namespace Stabby.World
                     int i = at + side * q;
                     if (i >= 0 && i < rock.GetLength(1) && Rock(i) >= beam) held |= side < 0 ? 1 : 2;
                 }
-            float leg = y - WalkPropFit * Structures.WalkPropM + WalkHoldM;
+            float leg = y - Math.Min(fit, WalkPropFit) * Structures.WalkPropM + WalkHoldM;
             return Rock(at - half) >= leg && Rock(at + half) >= leg ? held | 4 : held;
         }
 
-        static List<(int k, int j, int h, bool ladder)> WalkPath(int n, int wide, int tall, (float x, float z, float px, float pz)[] line, float[,] rock, bool[,] under, float low, int loose)
+        static List<(int k, int j, int h, bool ladder)> WalkPath(int n, int wide, int tall, (float x, float z, float px, float pz)[] line, float[,] rock, bool[,] under, Func<int, int, float> seated, float low, int loose, float fit)
         {
             int layer = wide * tall, ladders = (int)(WalkLadderMostM / (Structures.WalkLadderLean * WalkStepM));
             var cost = new float[(n + 1) * layer];
@@ -259,13 +275,13 @@ namespace Stabby.World
                 return dz * line[k].px - dx * line[k].pz >= on && dz * line[k + 1].px - dx * line[k + 1].pz >= on;
             }
             bool Free(int k, int j, float y) => Open(k, j, y) && (loose > 0 || Held(k, j, y) != 0);
-            int Held(int k, int j, float y) => Holds(rock, k, j, y) & (under[k, j] ? 3 : 7);
+            int Held(int k, int j, float y) => Holds(rock, k, j, y, fit) & (under[k, j] ? 3 : 7);
             bool Shared(int k, int j, float y, int a, float up) => loose > 0 || (Held(k, j, y) & Held(k + 1, a, up)) != 0;
             bool Lands(int k, int j, float y)
             {
                 if (Math.Abs(j - WalkSides) > WalkEnds || !Open(k, j, y)) return false;
                 if (loose > 1) return y + WalkLiftM - rock[k, j - WalkSides + WalkLooks] <= WalkBandM;
-                return Open(Out(k), j, y) && Drop(k, j, y) <= WalkLandM;
+                return Open(Out(k), j, y) && Math.Abs(y + WalkLiftM - seated(k, j)) <= WalkLandM;
             }
             float Aslant(int k, int j)
             {
@@ -328,7 +344,7 @@ namespace Stabby.World
                         if (c < least && Lands(k, j, low + h * WalkRiseM)) (least, goal) = (c, k * layer + j * tall + h);
                     }
             if (goal < 0) return null;
-            var path = new List<(int, int, int, bool)>();
+            var path = new List<(int k, int j, int h, bool ladder)>();
             for (int at = goal; ;)
             {
                 int k = at / layer, j = at % layer / tall, h = at % tall;
@@ -344,7 +360,24 @@ namespace Stabby.World
                 at = from;
             }
             path.Reverse();
-            return path;
+            return loose > 0 || fit < 1f || Firm() ? path : WalkPath(n, wide, tall, line, rock, under, seated, low, loose, WalkLeastFit);
+
+            bool Firm()
+            {
+                for (int a = 0, b; a < path.Count; a = b + 1)
+                {
+                    float len = 0f;
+                    for (b = a; b + 1 < path.Count && !path[b + 1].ladder; b++) len += Apart(path[b].k, path[b].j, path[b + 1].k, path[b + 1].j);
+                    fit = Math.Min(1f, len / (WalkCells(len) * WalkCellM));
+                    for (int i = a; i < b; i++) if (!Shared(path[i].k, path[i].j, low + path[i].h * WalkRiseM, path[i + 1].j, low + path[i + 1].h * WalkRiseM)) return false;
+                }
+                return true;
+            }
+            float Apart(int k, int j, int b, int a)
+            {
+                float o = (j - WalkSides) * WalkSideM, q = (a - WalkSides) * WalkSideM;
+                return (float)Math.Sqrt(Sq(line[b].x - line[k].x + q * line[b].px - o * line[k].px) + Sq(line[b].z - line[k].z + q * line[b].pz - o * line[k].pz));
+            }
         }
     }
 }
