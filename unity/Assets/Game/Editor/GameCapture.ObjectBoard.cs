@@ -42,15 +42,15 @@ namespace Stabby.Game.Editor
         {
             void Panel(string id, string shader, float metres, Vector3 up, Quaternion turn, System.Func<Vector2, float, Vector4> tone, string from, params (string name, Vector4 v)[] props)
             {
-                if (!BoardAsked("object-" + id)) return;
+                bool asked = BoardAsked("object-" + id);
                 float side = metres + BoardLapM;
-                for (int i = 0; i < boardSeeds.Length; i++)
+                for (int i = 0; i < boardSeeds.Length; i++, boardAt.x += side + 1f)
                 {
+                    if (!asked) continue;
                     float seed = boardSeeds[i];
                     var place = i * new Vector2(3.7f, 2.3f);
                     BoardPart(BoardQuad(side, up, p => tone(p, seed), place), shader, boardAt - turn * (place.x * Vector3.right + place.y * up), turn, Vector3.one, boardAt.y - 0.5f * side - BoardSkirtM, 1, props);
                     spots.Add(new LayerSpot { Name = "object-" + id + (i > 0 ? "." + i : ""), Target = boardAt, Normal = Vector3.back, Metres = metres, Slab = 0.1f, Bark = shader == "Stabby/Foliage", From = from });
-                    boardAt.x += side + 1f;
                 }
             }
             foreach (var (id, slot, metres) in new[] { ("hewn-timber", Structures.Timber, 0.5f), ("burnt-wood", Structures.Charred, 1f), ("lime-plaster", Structures.Plaster, 1f), ("sun-mud", Structures.Adobe, 1f), ("wrought-iron", Structures.Iron, 0.3f), ("undyed-cloth", Structures.Cloth, 0.2f), ("agate-rust", Structures.Petrified, 0.2f) })
@@ -97,14 +97,15 @@ namespace Stabby.Game.Editor
             }
             void Piece(string id, string from, int variant, int slot, System.Predicate<Vector3> facing, float slab, string say)
             {
-                if (!BoardAsked("object-" + id)) return;
                 var def = field.Library.Objects.Find(d => d.Id == from);
                 var part = def.Parts[0];
                 float size = 0.5f * (def.Placement.SizeMinM + def.Placement.SizeMaxM);
+                boardAt.x += size;
+                var at = boardAt + new Vector3(part.OffsetX, part.OffsetY, part.OffsetZ) * size;
+                boardAt.x += size;
+                if (!BoardAsked("object-" + id)) return;
                 var scale = new Vector3(part.ScaleX, part.ScaleY, part.ScaleZ) * size;
-                boardAt.x += size;
-                var go = BoardPart(DungeonMesh(ObjectMeshes.Build(part, ObjectMeshes.Key(def.Id, 0, variant), 0)), "Stabby/Object", boardAt + new Vector3(part.OffsetX, part.OffsetY, part.OffsetZ) * size, Quaternion.identity, scale, boardAt.y, size, ("_BaseColor", BoardColor(part)));
-                boardAt.x += size;
+                var go = BoardPart(DungeonMesh(ObjectMeshes.Build(part, ObjectMeshes.Key(def.Id, 0, variant), 0)), "Stabby/Object", at, Quaternion.identity, scale, boardAt.y, size, ("_BaseColor", BoardColor(part)));
                 var (cover, open) = BoardPatch(go, slot, facing, out var target, out var normal);
                 Debug.Log($"board: {id} covers {cover:F2} of its patch on {from} {variant}, open {open:F2}, facing {normal}");
                 if (cover >= BoardCoverMin) spots.Add(new LayerSpot { Name = "object-" + id, Target = target, Normal = normal, Metres = 1f, Slab = slab, From = $"{say}, {100 * cover:F0}% of the patch, {100 * (1 - open):F0}% joint shade" });

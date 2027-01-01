@@ -108,7 +108,9 @@ namespace Stabby.Game.Editor
             Shader.SetGlobalFloat("_StabbySurfaceDebug", 0);
             Shader.SetGlobalVector("_StabbyTmForce", Vector4.zero);
             Shader.SetGlobalFloat("_StabbyTmProbe", 0);
-            File.WriteAllText(Path.Combine(outDir, "frames.txt"), string.Join("\n", frames) + "\n");
+            string framesPath = Path.Combine(outDir, "frames.txt");
+            if (File.Exists(framesPath)) frames.InsertRange(0, System.Array.FindAll(File.ReadAllLines(framesPath), l => l != "" && !spots.Exists(s => s.Name.Split('.')[0] == l.Split(' ', '.')[0])));
+            File.WriteAllText(framesPath, string.Join("\n", frames) + "\n");
             Shader.SetGlobalFloat("_StabbyTerrainDebug", 0);
             Shader.DisableKeyword(TerrainColour.Keyword);
             Shader.SetGlobalFloat("_StabbyFoliageOff", 0);
