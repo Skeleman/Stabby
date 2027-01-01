@@ -647,6 +647,7 @@ namespace Stabby.World
         public int GlowPattern;
         public bool KeepHue, Rust;
         public GroundProfile Ground;
+        public StoneBed Stones;
         public float[] Pattern;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
         public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain", "tone", "lichen", "polygons", "lichenhue" };

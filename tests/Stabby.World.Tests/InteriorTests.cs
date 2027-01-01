@@ -158,7 +158,16 @@ public class InteriorTests
         Assert.Contains("through its roof", WorldChecks.ShellFault(new Structures.SurfaceGrid(Kept(whole, y => y < mid)), l, true));
         Assert.StartsWith("with its lining, ", WorldChecks.LiningFault(outside, Kept(inside, y => y > mid), l, t));
         Assert.StartsWith("the outside alone", WorldChecks.LiningFault(Kept(outside, y => y < mid), whole, l, t));
+        Assert.Contains("through its walls", WorldChecks.LiningFault(outside.Chunk(9).Where(q => !MidWall(q, l)).SelectMany(q => q).ToArray(), whole, l, t));
         Assert.StartsWith("the outside keeps", WorldChecks.LiningFault(outside, Kept(inside, y => y < l.Rooms[0].Y0 + 0.01f * (l.Rooms[0].Y1 - l.Rooms[0].Y0) || y > l.Rooms[0].Y1), l, t));
+    }
+
+    static bool MidWall(float[] q, StructureLayout l)
+    {
+        var r = l.Rooms[0];
+        Structures.ToRoom(l.RoomCos, l.RoomSin, (q[0] + q[3] + q[6]) / 3, (q[2] + q[5] + q[8]) / 3, out float x, out float z);
+        float y = (q[1] + q[4] + q[7]) / 3;
+        return Math.Abs(2 * y - r.Y0 - r.Y1) < 0.6f * (r.Y1 - r.Y0) && (Math.Abs(2 * x - r.X0 - r.X1) < 0.3f * (r.X1 - r.X0) || Math.Abs(2 * z - r.Z0 - r.Z1) < 0.3f * (r.Z1 - r.Z0));
     }
 
     static float[] Kept(float[] tris, Func<float, bool> keep) => tris.Chunk(9).Where(t => keep((t[1] + t[4] + t[7]) / 3)).SelectMany(t => t).ToArray();
