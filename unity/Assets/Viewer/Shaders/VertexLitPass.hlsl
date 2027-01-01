@@ -64,6 +64,8 @@ float RoadStone(float2 w, float pat, float lip, out float id, out float2 rise)
     return t * t * (3 - 2 * t);
 }
 
+#define PAVE_TEST 0
+
 float _StabbyPaveFade;
 
 float RoadFade(int k, float fp, float area)
@@ -438,20 +440,48 @@ half4 GroundShade(Varyings i)
         {
             float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * RoadFade(pat > 2.5 ? -1 : 0, fp, abs(rdet));
             sv = float3(0.5, 0.35, laid);
+#if PAVE_TEST == 4
+            sc = 0;
+#endif
             [branch] if (sc > 0.01)
             {
+#if PAVE_TEST == 5
+                float lod5 = max(log2(fp * 0.5 * _StabbyStoneSize) + 0.5, 0);
+                float h5 = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, i.xz * 0.5, 1, lod5).b;
+                float2 uv5 = i.xz * 0.5 + grad2 * (h5 - 1) * 0.01;
+                float4 a5 = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv5, 0, lod5);
+                float4 r5 = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv5, 1, lod5);
+                sv = float3(lerp(sv.xy, float2(a5.g, r5.b), sc / laid), laid);
+                grad2 += (r5.rg * 2 - 1) * 0.5 * sc;
+                rough = lerp(rough, a5.a, sc);
+#else
+#if PAVE_TEST == 2
+                float2 l2 = i.xz;
+#else
                 float2 l2 = OrgWarp2(i.xz, 0.8, 0.045, 5.3);
+#endif
                 float lip = 0.03 + 0.7 * sqrt(abs(rdet));
+#if PAVE_TEST == 1
+                float3 chip = 0;
+#else
                 float3 chip = OrgDetail2(i.xz, 3, 2, 6.9, fp * _StabbyPaveFade);
+#endif
                 float id;
                 float2 rise;
+#if PAVE_TEST == 3
+                float h0 = saturate(0.8 + l2.x - i.xz.x);
+                id = 0.5;
+                rise = 0;
+#else
                 float h0 = RoadStone(l2, pat, lip, id, rise);
+#endif
                 float depth = pat > 2.5 ? 0.012 : 0.02;
                 int low = clamp((int)floor(kind), 0, 3);
                 if (_StabbyRoadD[low].x == _StabbyRoadD[low + 1].x) seam = 1;
                 sv = float3(lerp(sv.xy, float2(id + 0.3 * chip.x, h0 * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
                 grad2 += rise * depth * sc + 0.09 * chip.yz * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
+#endif
             }
             grad2 -= 0.03 * wear.yz * laid;
             n = normalize(lerp(n, ng, laid * cover));
