@@ -327,12 +327,12 @@ float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, flo
     float3 a = lerp(c0, WallBed(s, p, float2(dot(qa, ax), dot(qa, ay)), float2(dot(qb, ax), dot(qb, ay)), float2(big, mid.x), fp, salt, sl, rough, worn), baked);
     worn *= baked;
     float3 g4 = w4 * NtLN2(p, OrgF(4), 4.3, w4);
-    a *= 1 + (k.y * 0.1 + 0.25 * worn) * g4.x;
+    a *= 1 + (k.y * 0.1 + 0.2 * worn) * g4.x;
     tmRough = lerp(tmRough, rough, _StabbySurfaceBaked);
     float stain = smoothstep(0.3, 0.9, mid.x) * fm * (indoors ? 0 : k.x) + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
     a = lerp(a, c1, saturate(stain));
     a = lerp(a, c2, mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25);
-    sl = sl * baked + (k.y * 0.1 + 0.05 * worn) * g4.yz;
+    sl = sl * baked + (k.y * 0.1 + 0.022 * worn) * g4.yz;
     grad = ax * sl.x + ay * sl.y;
     return a;
 }
