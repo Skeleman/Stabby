@@ -7,7 +7,7 @@ namespace Stabby.World
     {
         public const float WallFrontM = EdgeSetM + PadWallProbeM, WallRestM = 0.3f, WallLeastM = 0.45f;
         public const float WallNearM = 0.05f, WallBankM = 0.15f, WallInM = 0.15f;
-        const float WallCellM = 0.25f, WallIdleM = 1.5f, WallLegM = 0.25f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallPlainM = 0.14f, WallClimbM = 3f, WallOverM = 0.2f, WallAlike = 0.95f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallBareM = 0.25f, WallNubM = 0.6f, WallSinkM = 0.19f;
+        const float WallCellM = 0.25f, WallIdleM = 1.5f, WallLegM = 0.25f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallPlainM = 0.14f, WallClimbM = 3f, WallOverM = 0.2f, WallAlike = 0.95f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallBareM = 0.25f, WallNubM = 0.6f, WallLoneM = 1.2f, WallBackM = 0.3f, WallSinkM = 0.19f;
         const int EndFree = 0, EndDoor = 1, EndStep = 2, EndShut = 3, EndOver = 4;
 
         const float WallUnitM = 0.05f, WallFit = 0.05f;
@@ -48,6 +48,7 @@ namespace Stabby.World
         sealed class WallLine
         {
             public int Pad, Style;
+            public bool Low;
             public PadSide S;
             public float X0, Y0, Z0, X1, Y1, Z1;
             public int End0, End1;
@@ -177,6 +178,17 @@ namespace Stabby.World
             }
         }
 
+        bool WallBacked(in PadSide s, float x, float y, float z) => WallSag(s, x, y, z) <= 0f;
+
+        float WallSag(in PadSide s, float x, float y, float z)
+        {
+            float low = y;
+            for (int k = 1; k <= 3; k++) low = Math.Min(low, EdgeGround(x - k * WallBackM * s.Ox, z - k * WallBackM * s.Oz));
+            return Math.Max(0f, y - low - EdgeRule.RockShowM);
+        }
+
+        bool WallBedded(in FeatureEdit e, in PadSide s, float x, float y, float z, bool low) => low ? WallBacked(s, x, y + WallNearM, z) : WallBacked(s, x, y, z) || Math.Max(y, s.Top(e, x, z)) - EdgeGround(x + WallFrontM * s.Ox, z + WallFrontM * s.Oz) > EdgeRule.WorkM - WallNearM;
+
         bool Finish(WallLine r, int end)
         {
             int kind = end == 0 ? r.End0 : r.End1;
@@ -188,6 +200,7 @@ namespace Stabby.World
             {
                 if (EdgeCrossed(edgePads[r.Pad], x + by * dx + 0.05f * r.S.Ox, z + by * dz + 0.05f * r.S.Oz, 0f)) break;
                 if (by > 0f && y + by * climb - EdgeGround(x + by * dx - EdgeSetM * r.S.Ox, z + by * dz - EdgeSetM * r.S.Oz) > EdgeRule.TinyM) break;
+                if (by > 0f && !r.S.Fill && !WallBedded(edgePads[r.Pad], r.S, x + by * dx, y + by * climb, z + by * dz, r.Low)) break;
                 if (by > 0f && WallFronts(edgePads[r.Pad], r.S, x + by * dx, y + by * climb, z + by * dz)) break;
                 if (!WallRests(x + by * dx, z + by * dz, dx, dz, y + by * climb - WallSinkM)) continue;
                 r.Move(end, by);
@@ -197,7 +210,15 @@ namespace Stabby.World
             var beside = Beside(r, dx, dz);
             float onto = beside.Reach + FeatureEdit.PadSteepM - EdgeSetM - (x - beside.Cx) * beside.Ox - (z - beside.Cz) * beside.Oz;
             if (beside.Fill && onto > 0f && onto <= WallPullM + EdgeSetM && Legs(-onto)) return true;
-            for (float by = 0f; by <= (kind == EndStep ? 0f : WallPullM) && !(by > WallBareM && Drops(by)); by += 0.25f * WallCellM) if (Legs(by)) return true;
+            if (kind == EndFree && !Backed(0f))
+                for (float by = 0.25f * WallCellM; by <= WallPullM && !(by > WallBareM && Drops(by)); by += 0.25f * WallCellM) if (Backed(by) && Legs(by)) return true;
+            for (float by = 0f; by <= (kind == EndStep ? 0.5f * WallCellM : WallPullM) && !(by > WallBareM && Drops(by)); by += 0.25f * WallCellM)
+            {
+                if (Legs(by)) return true;
+                if (by < 0.5f * WallCellM || kind != EndFree || !WallBarred(r.Pad, x, z, dx, dz, r.S.Ox, r.S.Oz, deep)) continue;
+                r.Shut(end);
+                return true;
+            }
             r.Shut(end);
             return false;
 
@@ -213,11 +234,13 @@ namespace Stabby.World
                 return false;
             }
 
+            bool Backed(float by) => WallBacked(r.S, x - (by + EdgeRule.TinyM) * dx, y - by * climb, z - (by + EdgeRule.TinyM) * dz);
+
             bool Legs(float by)
             {
-                float ex = x - by * dx, ez = z - by * dz;
+                float ex = x - by * dx, ez = z - by * dz, from = end == 0 ? Structures.PadTooth(r.Style) : 0f, to = from + (end == 0 ? r.Leg0 : r.Leg1);
                 if (r.Len - by < WallCellM || WallBarred(r.Pad, ex, ez, dx, dz, r.S.Ox, r.S.Oz, deep) || !WallRests(ex - deep * r.S.Ox - WallInM * dx, ez - deep * r.S.Oz - WallInM * dz, -r.S.Ox, -r.S.Oz, y - by * climb - WallSinkM)) return false;
-                if (WallBanked(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz) || WallClear(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz)) return false;
+                if (WallBanked(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz) || WallBanked(edgePads[r.Pad], beside, ex - from * r.S.Ox, ez - from * r.S.Oz, ex - to * r.S.Ox, ez - to * r.S.Oz) || WallClear(edgePads[r.Pad], beside, ex, ez, ex - deep * r.S.Ox, ez - deep * r.S.Oz)) return false;
                 r.Move(end, -by);
                 return true;
             }
@@ -228,7 +251,7 @@ namespace Stabby.World
             var order = new int[runs.Count];
             var lens = new float[runs.Count];
             for (int i = 0; i < order.Length; i++) (order[i], lens[i]) = (i, runs[i].Len);
-            Array.Sort(order, (a, b) => lens[a] != lens[b] ? lens[b].CompareTo(lens[a]) : a.CompareTo(b));
+            Array.Sort(order, (a, b) => runs[a].Low != runs[b].Low ? runs[a].Low.CompareTo(runs[b].Low) : lens[a] != lens[b] ? lens[b].CompareTo(lens[a]) : a.CompareTo(b));
             var laid = new Dictionary<(int, int), List<WallLine>>();
             var once = new List<WallLine>();
             foreach (int i in order)
@@ -321,7 +344,7 @@ namespace Stabby.World
             if (away > WallMeetM * WallMeetM || Math.Abs(b.Y0 - a.Y1) > WallClimbM) return false;
             float la = a.Len, lb = b.Len, ax = (a.X1 - a.X0) / la, az = (a.Z1 - a.Z0) / la, bx = (b.X1 - b.X0) / lb, bz = (b.Z1 - b.Z0) / lb;
             float turn = ax * bz - az * bx, cos = ax * bx + az * bz, u, v;
-            if (cos < WallBack) return false;
+            if (cos < WallBack && turn < 0f) return false;
             float gap = gx * ax + gz * az;
             bool straight = Math.Abs(turn) < WallStraight || Math.Abs(turn) < WallKink && Math.Max((gx * bz - gz * bx) / turn, (ax * gz - az * gx) / turn) > WallStretchM;
             if (straight)
@@ -342,8 +365,9 @@ namespace Stabby.World
                 float ear = -WallEarM / Math.Abs(turn);
                 m.Butt = turn < 0f && Math.Min(u, v) < ear ? u < v ? 1 : 2 : 0;
             }
+            if (cos < WallBack && Math.Max(Math.Abs(u), Math.Abs(v)) > WallPullM) return false;
             if (u > WallStretchM || v > WallStretchM || la + u < WallLeastM || lb + v < WallLeastM) return false;
-            (m.A, m.B, m.Away) = (i, j, away);
+            (m.A, m.B, m.Away) = (i, j, edgePads[a.Pad].W > FeatureEdit.PadSteepM && edgePads[b.Pad].W > FeatureEdit.PadSteepM ? away : away + WallMeetM * WallMeetM);
             float ox = -az - bz, oz = ax + bx, ol = (float)Math.Sqrt(ox * ox + oz * oz), y = Math.Min(a.Y1, b.Y0);
             ox /= ol;
             oz /= ol;
@@ -361,7 +385,7 @@ namespace Stabby.World
 
         void LayRuns(List<WallLine> runs, int wall, ulong seed, List<EdgeWall> walls)
         {
-            runs = WallOnce(runs);
+            runs = HeldRuns(WallOnce(runs));
             var meets = WallMeets(runs);
             var bare = Bare(runs, meets);
             foreach (var m in meets)
@@ -396,7 +420,6 @@ namespace Stabby.World
                 a.Y1 = b.Y0 = 0.5f * (ya + yb);
                 a.End1 = b.End0 = EndShut;
                 if (m.Turn > 0f) a.Move(1, -m.Turn * tooth);
-                else b.Move(0, m.Turn * tooth);
             }
             for (int i = 0; i < runs.Count; i++)
             {
@@ -439,9 +462,19 @@ namespace Stabby.World
             }
             var bare = new HashSet<int>();
             for (int i = 0; i < runs.Count; i++)
-                for (int end = 0; end < 2 && runs[i].Len < WallNubM; end++)
+            {
+                if (runs[i].Len < WallLoneM && edgePads[runs[i].Pad].W > FeatureEdit.PadSteepM && !ends.Contains(2 * i) && !ends.Contains(2 * i + 1) && Open(runs[i], 0f) && Open(runs[i], 0.5f) && Open(runs[i], 1f)) bare.Add(i);
+                for (int end = 0; end < 2 && (runs[i].Len < WallNubM || edgePads[runs[i].Pad].W <= FeatureEdit.PadSteepM); end++)
                     if (!ends.Contains(2 * i + end) && !Finish(runs[i].Span(0f, 1f, runs[i].End0, runs[i].End1), end)) bare.Add(i);
+            }
             return bare;
+
+            bool Open(WallLine r, float at)
+            {
+                var e = edgePads[r.Pad];
+                float t = (r.X0 + at * (r.X1 - r.X0) - r.S.Cx) * r.S.Tx + (r.Z0 + at * (r.Z1 - r.Z0) - r.S.Cz) * r.S.Tz;
+                return EdgeOpen(e, r.Pad, r.S, r.S.Reach + FeatureEdit.PadSteepM, t, r.S.Line(e, t));
+            }
         }
 
         float Climb(WallLine leg)
@@ -468,7 +501,7 @@ namespace Stabby.World
 
         WallLine Leg(WallLine r, float x, float y, float z, float dx, float dz, int end)
         {
-            if (end == EndShut || end == EndOver) return null;
+            if (end == EndShut || end == EndOver || (end == EndStep || WallRests(x, z, dx, dz, y - WallSinkM)) && EdgeGround(x + WallFrontM * dx - WallLegM * r.S.Ox, z + WallFrontM * dz - WallLegM * r.S.Oz) > y + EdgeRule.TinyM) return null;
             return new WallLine { Pad = r.Pad, Style = r.Style, S = Beside(r, dx, dz), Y0 = y, Y1 = y };
         }
 

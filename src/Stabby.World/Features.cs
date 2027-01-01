@@ -1947,7 +1947,7 @@ namespace Stabby.World
             if (why != PadFits) return false;
             plot.H = reach + FeatureEdit.PadSlackM;
             if (into == null) return true;
-            plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM || plot.PadFills != 0 && reach > EdgeRule.WorkM;
+            plot.Fine = plot.PadCuts != 0 && reach >= FeatureEdit.PadFineM || (plot.PadFills != 0 || plot.W <= FeatureEdit.PadSteepM) && reach > EdgeRule.WorkM;
             if (plot.PadCuts != 0)
             {
                 int px = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Ax + plot.Bx) / cm))), pz = Math.Max(0, Math.Min(n - 1, (int)(0.5f * (plot.Az + plot.Bz) / cm)));

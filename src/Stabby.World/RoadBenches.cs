@@ -54,6 +54,7 @@ namespace Stabby.World
             public FeatureEdit Plot;
             public FeatureEdit[] Edits;
             public string Why;
+            public int Hold;
         }
 
         struct BenchDoor
@@ -104,6 +105,7 @@ namespace Stabby.World
             {
                 do BenchHeights(segs, pieces, nodes, links); while (Closer(segs, pieces, nodes, links));
                 BenchJoints(segs, pieces, nodes);
+                LetGo(pieces, nodes);
                 Workers.For(0, pieces.Count, i => { if (pieces[i].Want) Fit(segs, PiecePlot(pieces[i], nodes, segs), ref pieces[i].Pad, near); });
                 Workers.For(0, nodes.Count, i => { if (nodes[i].Landing) Fit(segs, LandingPlot(nodes[i], pieces), ref nodes[i].Pad, near); });
                 dropped = false;
@@ -133,6 +135,7 @@ namespace Stabby.World
                 dropped |= Separate(pieces, nodes, links, gaps);
                 if (dropped) continue;
                 LayWalks(PlanWalks(segs, pieces, nodes, near));
+                HoldWalls(segs, pieces, nodes, near);
                 dropped = RunOuts(segs, pieces, nodes, near, gaps);
             }
             var into = new List<FeatureEdit>();
@@ -144,6 +147,12 @@ namespace Stabby.World
                 Fit(segs, SquarePlot(q), ref pad, near);
                 if (pad.Why == null) into.AddRange(pad.Edits);
                 else gaps.Add(new BenchGap { Seg = q.Seg, Why = pad.Why });
+            }
+            foreach (var plot in SeamPlots(pads, into))
+            {
+                BenchPad pad = null;
+                Fit(segs, plot, ref pad, near, (BenchCap(segs[(int)plot.P - 1]) + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM);
+                if (pad.Why == null) into.AddRange(pad.Edits);
             }
             benchGaps = gaps;
             var result = into.ToArray();
@@ -927,17 +936,17 @@ namespace Stabby.World
             Ay = q.H - q.Pitch * q.R, By = q.H + q.Pitch * q.R, W = q.R, T = BenchStartT, P = q.Seg + 1, F = 15,
         };
 
-        void Fit(RoadSegment[] segs, FeatureEdit plot, ref BenchPad pad, FeatureEdit[] near, float first = BenchBank)
+        void Fit(RoadSegment[] segs, FeatureEdit plot, ref BenchPad pad, FeatureEdit[] near, float first = BenchBank, int hold = 0)
         {
             if (pad != null && Same(pad.Plot, plot)) return;
-            pad = new BenchPad { Plot = plot };
+            pad = new BenchPad { Plot = plot, Hold = hold };
             var s = segs[(int)plot.P - 1];
             float cap = BenchCap(s), pad0 = plot.W + (cap + FeatureEdit.PadSlackM) / Math.Min(first, BenchBank);
             float minX = Math.Min(plot.Ax, plot.Bx) - pad0, maxX = Math.Max(plot.Ax, plot.Bx) + pad0, minZ = Math.Min(plot.Az, plot.Bz) - pad0, maxZ = Math.Max(plot.Az, plot.Bz) + pad0;
             near = Array.FindAll(near, e => e.MinX < maxX && e.MaxX > minX && e.MinZ < maxZ && e.MaxZ > minZ);
             int sides = (int)plot.F, style = Math.Max(0, Math.Min(Structures.Styles - 1, StyleAt(0.5f * (s.X0 + s.X1), 0.5f * (s.Z0 + s.Z1))));
             plot.F = 0;
-            int work = PadWork(plot, GroundAt, sides);
+            int work = PadWork(plot, GroundAt, sides) | hold << 4;
             if ((sides & 3) != 0) foreach (int c in WetNear(minX, minZ, maxX, maxZ))
             {
                 float x = (c % w.Config.Size + 0.5f) * cm, z = (c / w.Config.Size + 0.5f) * cm;

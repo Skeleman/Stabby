@@ -427,9 +427,11 @@ namespace Stabby.World
             return false;
         }
 
+        public int[] EdgePadsAt(float x, float z) => edgeBins[Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross)] ?? Array.Empty<int>();
+
         public bool EdgeCovered(int own, float x, float z, float top)
         {
-            foreach (int q in edgeBins[Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross)] ?? Array.Empty<int>())
+            foreach (int q in EdgePadsAt(x, z))
             {
                 if (q == own) continue;
                 var s = PadSide.Of(edgePads[q], 1);
@@ -470,7 +472,7 @@ namespace Stabby.World
                     {
                         var s = PadSide.Of(e, side);
                         var screeRng = new Rng(Rng.Mix(screeSeed ^ s.Key()));
-                        if (s.Fill && wall >= 0) EdgeFill(e, q, s, at, runs, flights);
+                        if (wall >= 0) EdgeFill(e, q, s, at, runs, flights);
                         else DoorFlights(e, q, s, at, flights);
                         if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
                     }
@@ -516,8 +518,9 @@ namespace Stabby.World
 
         void EdgeFill(in FeatureEdit e, int q, PadSide s, List<(float x, float z)> doors, List<WallLine> runs, List<EdgeFlight> flights, int turn = 0)
         {
-            float foot = s.Reach + FeatureEdit.PadSteepM, lo = s.Lo, hi = s.Hi;
-            bool openLo = turn == 0 ? EdgeOpen(e, q, s, false) : turn < 0, openHi = turn == 0 ? EdgeOpen(e, q, s, true) : turn > 0;
+            float foot = s.Reach + FeatureEdit.PadSteepM, lo = s.Lo, hi = s.Hi, deep = 0f;
+            bool coarse = false;
+            bool own = s.Fill || turn != 0, openLo = turn == 0 ? EdgeOpen(e, q, s, false) : turn < 0, openHi = turn == 0 ? EdgeOpen(e, q, s, true) : turn > 0;
             if (turn == 0 && s.Side < 2)
             {
                 if ((e.PadFills & 4) != 0) lo -= FeatureEdit.PadSteepM - EdgeSetM;
@@ -525,7 +528,11 @@ namespace Stabby.World
             }
             if (turn == 0 && openLo) lo -= FeatureEdit.PadSteepM - EdgeSetM;
             if (turn == 0 && openHi) hi += FeatureEdit.PadSteepM - EdgeSetM;
-            if (hi - lo < 0.5f * EdgeStepM) return;
+            if (hi - lo < 0.5f * EdgeStepM)
+            {
+                if (!own) DoorFlights(e, q, s, doors, flights);
+                return;
+            }
             int steps = Math.Max(1, (int)Math.Ceiling((hi - lo) / EdgeStepM));
             float step = (hi - lo) / steps, half = 0.5f * step;
             var ground = new float[2 * steps + 1];
@@ -535,6 +542,13 @@ namespace Stabby.World
                 float t = lo + i * half, x = s.X(foot + PadWallProbeM, t), z = s.Z(foot + PadWallProbeM, t);
                 ground[i] = EdgeFoot(q, x, z);
                 top[i] = s.Top(e, x, z);
+                deep = Math.Max(deep, top[i] - ground[i]);
+                coarse |= !e.Fine && top[i] - GroundAt(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t)) > EdgeRule.WorkM;
+            }
+            if (!own && (deep <= EdgeRule.WorkM || coarse))
+            {
+                DoorFlights(e, q, s, doors, flights);
+                return;
             }
             var kind = new int[steps];
             for (int i = 0; i < steps; i++)
@@ -558,10 +572,11 @@ namespace Stabby.World
                 int j = i;
                 bool held = false;
                 while (j < steps && kind[j] != EdgeRule.None) held |= kind[j++] == EdgeRule.Wall;
-                if (held && (turn == 0 || (turn < 0 ? i == 0 : j == steps)))
+                if (held && own && (turn == 0 || (turn < 0 ? i == 0 : j == steps)))
                 {
                     int from = runs.Count;
                     Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
+                    if (turn != 0) Bank(from, false);
                     for (int end = 0; end < 2; end++)
                     {
                         if (!(end == 0 ? openLo && i == 0 : openHi && j == steps)) continue;
@@ -572,9 +587,46 @@ namespace Stabby.World
                         EdgeFill(e, q, p, doors, runs, flights, p.Lo + p.Hi > 0 ? 1 : -1);
                     }
                 }
+                else if (turn == 0 && (own || held))
+                {
+                    int from = runs.Count;
+                    Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
+                    Bank(from, true);
+                }
                 i = j;
             }
             if (turn != 0 && met == 0) runs.RemoveRange(first, runs.Count - first);
+
+            void Bank(int from, bool low)
+            {
+                for (int k = runs.Count - 1; k >= from; k--)
+                {
+                    var r = runs[k];
+                    runs.RemoveAt(k);
+                    int cells = Math.Max(1, (int)Math.Ceiling(r.Len / WallCellM)), since = -1;
+                    for (int c = 0; c <= cells + 1; c++)
+                    {
+                        float at = (float)c / cells;
+                        if (c <= cells && WallBedded(edgePads[r.Pad], s, r.X0 + at * (r.X1 - r.X0), r.Y0 + at * (r.Y1 - r.Y0), r.Z0 + at * (r.Z1 - r.Z0), low))
+                        {
+                            if (since < 0) since = c;
+                            continue;
+                        }
+                        if (since >= 0 && c - 1 - since >= 2)
+                        {
+                            var part = r.Span((float)since / cells, (float)(c - 1) / cells, since == 0 ? r.End0 : EndFree, c > cells ? r.End1 : EndFree);
+                            float sag = low || edgePads[r.Pad].W > FeatureEdit.PadSteepM ? 0f : Math.Min(EdgeRule.TinyM, Math.Max(Sag(part, WallInM / part.Len), Sag(part, 1f - WallInM / part.Len)));
+                            part.Y0 -= sag;
+                            part.Y1 -= sag;
+                            part.Low = low;
+                            runs.Add(part);
+                        }
+                        since = -1;
+                    }
+                }
+            }
+
+            float Sag(WallLine r, float at) => WallSag(r.S, r.X0 + at * (r.X1 - r.X0), r.Y0 + at * (r.Y1 - r.Y0) + WallNearM, r.Z0 + at * (r.Z1 - r.Z0));
 
             void Open(float a, float b, int endA, int endB, int g, in FeatureEdit pad)
             {
@@ -600,10 +652,8 @@ namespace Stabby.World
         {
             var p = PadSide.Of(e, (s.Side < 2 ? 2 : 0) + (far ? 1 : 0));
             float corner = s.Reach * (s.Ox * p.Tx + s.Oz * p.Tz);
-            int both = s.Side < 2 ? 3 : 12;
-            bool halved = (e.PadFills & both) == both;
-            if (corner > 0) (p.Lo, p.Hi) = (halved ? 0f : p.Lo, corner + FeatureEdit.PadSteepM - EdgeSetM);
-            else (p.Lo, p.Hi) = (corner - FeatureEdit.PadSteepM + EdgeSetM, halved ? 0f : p.Hi);
+            if (corner > 0) p.Hi = corner + FeatureEdit.PadSteepM - EdgeSetM;
+            else p.Lo = corner - FeatureEdit.PadSteepM + EdgeSetM;
             return p;
         }
 
