@@ -613,7 +613,7 @@ namespace Stabby.World
                         if (since >= 0 && c - 1 - since >= 2)
                         {
                             var part = r.Span((float)since / cells, (float)(c - 1) / cells, since == 0 ? r.End0 : EndFree, c > cells ? r.End1 : EndFree);
-                            float sag = low || edgePads[r.Pad].W > FeatureEdit.PadSteepM ? 0f : Math.Min(EdgeRule.TinyM, Math.Max(Sag(part, WallInM / part.Len), Sag(part, 1f - WallInM / part.Len)));
+                            float sag = low || !edgePads[r.Pad].PadSeam ? 0f : Math.Min(EdgeRule.TinyM, Math.Max(Sag(part, WallInM / part.Len), Sag(part, 1f - WallInM / part.Len)));
                             part.Y0 -= sag;
                             part.Y1 -= sag;
                             part.Low = low;
