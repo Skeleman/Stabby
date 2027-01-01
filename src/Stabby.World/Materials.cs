@@ -50,9 +50,9 @@ namespace Stabby.World
     public sealed class GroundLayer
     {
         public string Material;
-        public float[] Slope, AboveWaterM, Forest, AltitudeM, Rest;
-        public float[][] Ramps => new[] { Slope, AboveWaterM, Forest, AltitudeM };
-        public static readonly string[] RampNames = { "slope", "aboveWaterM", "forest", "altitudeM" };
+        public float[] Slope, AboveWaterM, Forest, AltitudeM, Patch, Rest;
+        public float[][] Ramps => new[] { Slope, AboveWaterM, Forest, AltitudeM, Patch };
+        public static readonly string[] RampNames = { "slope", "aboveWaterM", "forest", "altitudeM", "patch" };
     }
 
     public sealed class GroundList
@@ -311,7 +311,7 @@ namespace Stabby.World
 
         public const byte NoGround = 255;
         public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f, MixGain = 0.7f;
-        public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3, MixOctaves = 4;
+        public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3, MixOctaves = 4, StandPatches = 4, StandOctaves = 5;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
 
@@ -350,12 +350,12 @@ namespace Stabby.World
             int needle = table.IndexOf(lib.Find(s.NeedleLitter ?? "")), leaf = table.IndexOf(lib.Find(s.LeafLitter ?? "")), shore = table.IndexOf(lib.Find(s.ShoreMaterial ?? "")), gravel = table.IndexOf(lib.Find(s.ShoreGravel ?? ""));
             int lava = table.IndexOf(lib.Find(s.FreshLava ?? "")), oldLava = table.IndexOf(lib.Find(s.OldLava ?? "")), ash = table.IndexOf(lib.Find(s.AshGround ?? "")), scoria = table.IndexOf(lib.Find(s.ScoriaGround ?? ""));
             uint salt = (uint)Rng.Stream(w.Config.Seed, "ground").NextU64();
-            float cm = w.Config.CellMeters, mix = s.MixWidthM, patch = cm / s.MixPatchM;
+            float cm = w.Config.CellMeters, mix = s.MixWidthM, patch = cm / s.MixPatchM, stand = patch / StandPatches;
             var border = mix > 0 ? BiomeBorder.NearOther(w, mix) : null;
             var nodes = w.Biome.Layout;
             Workers.For(0, n, y =>
             {
-                var q = new float[4];
+                var q = new float[5];
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x, zone = Mixed(i, x);
@@ -422,8 +422,9 @@ namespace Stabby.World
                     for (int l = 0; l < rs.Length; l++)
                     {
                         var ramps = rs[l].Ramps;
+                        if (rs[l].Patch != null) q[4] = Noise.Fbm(salt ^ 0x3c6ef372u, x * stand, y * stand, StandOctaves, MixGain);
                         float v = 1;
-                        for (int k = 0; k < 4; k++)
+                        for (int k = 0; k < ramps.Length; k++)
                             if (ramps[k] != null) v *= Saturate((q[k] - ramps[k][0]) / (ramps[k][1] - ramps[k][0]));
                         var rest = rs[l].Rest;
                         if (rest != null) v *= Saturate((0.5f * (rest[1] - rest[0]) + RestEdge - Math.Abs(grade - 0.5f * (rest[0] + rest[1]))) * (0.5f / RestEdge));

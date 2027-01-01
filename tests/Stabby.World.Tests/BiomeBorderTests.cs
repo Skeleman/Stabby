@@ -174,6 +174,25 @@ public class BiomeBorderTests
             else if (!w.Sea[i]) (belt, swapped) = (belt + 1, swapped + (plain[i] != mixed[i] ? 1 : 0));
         }
         Assert.InRange(swapped, belt / 50 + 1, belt / 2);
+
+        var stand = unmixed.Surface.GroundOf("shrubland").Layers.Find(l => l.Patch != null)!;
+        foreach (var g in unmixed.Surface.Ground) g.Layers.Add(stand);
+        var fine = Mini.Fine.Ground(1);
+        var copy = WorldFile.Read(WorldFile.Write(fine), TestWorlds.Biomes, unmixed);
+        copy.Objects = fine.Objects;
+        int scrub = unmixed.GroundTable().FindIndex(m => m.Id == stand.Material);
+        var (dry, tufts, _) = Stands(w, SurfaceDetail.GroundIndices(loaded));
+        Assert.InRange(tufts, dry / 6, dry / 2);
+        var (_, some, edges) = Stands(fine, SurfaceDetail.GroundIndices(copy));
+        Assert.InRange(edges, 1, some);
+
+        (int Dry, int Tufts, int Edges) Stands(GeneratedWorld of, byte[] ground)
+        {
+            int land = 0, grown = 0, turns = 0;
+            for (int i = 0; i + 1 < ground.Length; i++)
+                if (!of.Sea[i] && !of.Sea[i + 1]) (land, grown, turns) = (land + 1, grown + (ground[i] == scrub ? 1 : 0), turns + (ground[i] == scrub != (ground[i + 1] == scrub) ? 1 : 0));
+            return (land, grown, turns);
+        }
     }
 
     [Fact]

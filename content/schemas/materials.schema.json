@@ -15,6 +15,7 @@
         "aboveWaterM": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
         "forest": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
         "altitudeM": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+        "patch": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
         "rest": { "type": "array", "items": { "type": "number", "minimum": 0, "maximum": 1 }, "minItems": 2, "maxItems": 2 }
       }
     },

@@ -653,7 +653,7 @@ namespace Stabby.Content
                 {
                     Material = l.String("material", ""),
                     Slope = l.Floats("slope", null), AboveWaterM = l.Floats("aboveWaterM", null),
-                    Forest = l.Floats("forest", null), AltitudeM = l.Floats("altitudeM", null), Rest = l.Floats("rest", null),
+                    Forest = l.Floats("forest", null), AltitudeM = l.Floats("altitudeM", null), Patch = l.Floats("patch", null), Rest = l.Floats("rest", null),
                 };
                 l.End();
                 return layer;
