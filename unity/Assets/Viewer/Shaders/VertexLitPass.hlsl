@@ -46,24 +46,6 @@ float2 RoadSide(float2 off)
     return dot(n, float2(0.83, 0.557)) < 0 ? -n : n;
 }
 
-float RoadStone(float2 w, float pat, float lip, out float id, out float2 rise)
-{
-    bool cobble = pat < 2.5;
-    float f = OrgF(cobble ? 0 : -1);
-    float2 near, gap;
-    float3 c = OrgCellRise2(w, f, cobble ? 2.1 : 4.7, cobble ? 0.85 : 0.7, near, gap);
-    float up = c.y;
-    if (cobble)
-    {
-        up -= 1.2 * max(c.x - 0.45, 0);
-        gap -= c.x > 0.45 ? 1.2 * near : 0;
-    }
-    float t = saturate(up / (2 * lip * f));
-    id = c.z;
-    rise = 6 * t * (1 - t) / (2 * lip * f) * gap;
-    return t * t * (3 - 2 * t);
-}
-
 float _StabbyPaveFade;
 
 float RoadFade(int k, float fp, float area)
@@ -109,31 +91,9 @@ Varyings vert(Attributes i)
 float SinterRim(float p) { return smoothstep(0.55, 0.93, p) * (1 - smoothstep(0.93, 1, p)); }
 float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if (w > 0) r = OrgRL3(p, f, c, 1); return r; }
 
-struct RoadPick { float3 wear, fine; float fp, kind, seam, ci, lat, hw, cover; int pi; bool hides; };
+TmRoadPick RoadFrom(Varyings i, float ny, float fp, float3 wear, float3 fine) { return TmRoadAt(i.sky.z, i.lane, ny, fp, wear, fine); }
 
-RoadPick RoadFrom(Varyings i, float ny, float fp, float3 wear, float3 fine)
-{
-    RoadPick r;
-    float road = i.sky.z;
-    r.fp = fp;
-    r.wear = wear;
-    r.fine = fine;
-    r.kind = i.lane.z / max(road, 1e-3);
-    float pick = r.kind + 0.5 + 0.45 * clamp(r.wear.x, -1, 1);
-    r.seam = abs(pick - round(pick));
-    r.ci = clamp(floor(pick), 0, 5);
-    r.pi = r.ci > 4.5 ? 1 : (int)r.ci;
-    r.lat = length(i.lane.xy);
-    r.hw = r.pi == 0 ? _StabbyRoadHalf.x : r.pi == 1 ? _StabbyRoadHalf.y : 0;
-    float fray = _StabbyRoadD[r.pi].w;
-    float frayed = (0.08 + 0.3 * fray) * r.wear.x + 0.1 * fray * r.fine.x;
-    r.cover = r.hw > 0 ? (1 - smoothstep(-0.45, 0.45, r.lat - r.hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
-    r.cover *= lerp(smoothstep(0.6, 0.75, ny), 1, i.lane.w);
-    r.hides = r.cover > 0.9999 && r.ci < 4.5 && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
-    return r;
-}
-
-RoadPick RoadCover(Varyings i, float ny, float fp)
+TmRoadPick RoadCover(Varyings i, float ny, float fp)
 {
     float2 o = OrgOrigin(_WorldSpaceCameraPos);
     orgO = float3(o.x, 0, o.y);
@@ -244,7 +204,7 @@ half4 GroundShade(Varyings i)
     float rfp = max(max(length(GROUND_DDX(fq)), length(GROUND_DDY(fq))) * 0.7, 1e-4);
     [branch] if (i.sky.z > 0.01)
     {
-        RoadPick r0 = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
+        TmRoadPick r0 = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
         roadHides = r0.hides;
         roadNoise = f32tof16(r0.wear) | f32tof16(r0.fine) << 16;
     }
@@ -388,7 +348,7 @@ half4 GroundShade(Varyings i)
     {
         float2 rdx = GROUND_DDX(float3(i.xz.x, h, i.xz.y)).xz, rdy = GROUND_DDY(float3(i.xz.x, h, i.xz.y)).xz;
         float rdet = rdx.x * rdy.y - rdx.y * rdy.x;
-        RoadPick rp = RoadFrom(i, 0.5 * (ng.y + tmFace.y), rfp, f16tof32(roadNoise), f16tof32(roadNoise >> 16));
+        TmRoadPick rp = RoadFrom(i, 0.5 * (ng.y + tmFace.y), rfp, f16tof32(roadNoise), f16tof32(roadNoise >> 16));
         float3 wear = rp.wear, fine = rp.fine;
         float fp = rp.fp, kind = rp.kind, seam = rp.seam, ci = rp.ci, lat = rp.lat, hw = rp.hw, cover = rp.cover;
         int pi = rp.pi;
@@ -411,12 +371,11 @@ half4 GroundShade(Varyings i)
             grad2 -= n2 * (0.42 * rb.w * ff * s * (1 - s) * sign(fx) / rd.y * saturate(0.8 + 0.4 * wear.x));
         }
         float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
-        float3 sv = 0;
+        float3 sv = 0, bed = 0;
         float worn = 0, rough;
         [branch] if (pat < 0.5)
         {
             worn = TmTreadWorn(tmGrass, tmLitter);
-            cover = lerp(cover, smoothstep(0.35, 0.75, cover + 0.3 * fine.x + 0.2 * wear.x), worn);
             rough = tmRough - 0.1 - 0.04 * cw;
             float3 aw = TmDirWeights(along);
             float2 tg2 = 0;
@@ -445,17 +404,19 @@ half4 GroundShade(Varyings i)
                 float3 chip = OrgDetail2(i.xz, 3, 2, 6.9, fp * _StabbyPaveFade);
                 float id;
                 float2 rise;
-                float h0 = RoadStone(l2, pat, lip, id, rise);
+                float h0 = TmRoadStone(l2, pat, lip, id, rise);
                 float depth = pat > 2.5 ? 0.012 : 0.02;
                 int low = clamp((int)floor(kind), 0, 3);
                 if (_StabbyRoadD[low].x == _StabbyRoadD[low + 1].x) seam = 1;
                 sv = float3(lerp(sv.xy, float2(id + 0.3 * chip.x, h0 * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
                 grad2 += rise * depth * sc + 0.09 * chip.yz * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
+                bed = float3(h0, id, sc);
             }
             grad2 -= 0.03 * wear.yz * laid;
-            n = normalize(lerp(n, ng, laid * cover));
         }
+        cover = TmRoadMeet(cover, bed, tmGI & 0xffffff, i.xz, fp, m.albedo);
+        n = normalize(lerp(n, ng, sv.z * cover));
         ra.rgb = TmTone(ra.rgb, tmLandT);
         rb.rgb = TmTone(rb.rgb, tmLandT);
         rc.rgb = TmTone(rc.rgb, tmLandT);

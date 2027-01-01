@@ -20,7 +20,6 @@ TEXTURE2D(_StabbyRockMass);
 TEXTURE2D(_StabbyRockPat);
 SAMPLER(sampler_StabbyRockPat);
 float4 _StabbyRockPatT0, _StabbyRockPatT1, _StabbyRockPatS0, _StabbyMassKey, _StabbyTmForce, _StabbyTmForceCol, _StabbyRockMat[8], _StabbyRockMatB[8], _StabbyRockMatC[8], _StabbyRockLichen, _StabbyRockLichenB;
-float _StabbySurfaceBaked;
 TEXTURE2D(_StabbyWallDetail);
 SAMPLER(sampler_StabbyWallDetail);
 float4 _StabbyWall[3];
@@ -826,19 +825,6 @@ TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
     return o;
 }
 
-float TmPebbles(TmStoneField w, float2 off, float freq, float amp, float dens, int salt, out float2 grad, out float ring, out float tint)
-{
-    float q = OrgQ(freq), r;
-    int2 ci;
-    float2 dv = TmStoneCell(w, off, q, salt, r, ci);
-    float d2 = dot(dv, dv) / (r * r), sq = sqrt(max(1 - d2, 0.02));
-    float keep = step(OrgHash(int3(ci, salt + 4)), dens), inside = step(d2, 1) * keep;
-    grad = -amp * inside * dv / (r * sq);
-    ring = keep * saturate(1 - abs(sqrt(d2) - 1) * 6);
-    tint = inside * (OrgHash(int3(ci, salt + 3)) - 0.5);
-    return inside * amp * r * sq / q;
-}
-
 float3 TmSnowAlbedo(float hollow)
 {
     float3 s = float3(0.84, 0.88, 0.93);
@@ -910,7 +896,7 @@ float TmSoilStones(float3 wp, float4 G, float gx)
 {
     float2 rel = TmRelief();
     float bx = _StabbyCoatB[1].x * (1 - 0.75 * gx + 0.7 * G.y - 0.75 * G.z - G.w) * rel.x * saturate(1 - 2 * rel.y);
-    [branch] if (G.y > 0.01) bx *= lerp(1, saturate(2.2 * OrgMacro(wp, 13.7) - 0.6), G.y / max(tmGA, 1e-3));
+    [branch] if (G.y > 0.01) bx *= lerp(1, tmStones, G.y / max(tmGA, 1e-3));
     return bx * (1 - StoneBedW());
 }
 
@@ -950,17 +936,8 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     TmStoneField sw = (TmStoneField)0;
     [branch] if (bx > 0 && fpk + tmCave > 0) sw = TmStoneWarp(p);
     float ring, tint, ring2, tint2;
-    float pk = B.z * fpk * saturate(2 - fp * OrgRefPx() * _StabbySurface.y);
-    [branch] if (pk > 0 && bx > 0)
-    {
-        float nv = max(dot(v, n), 0.3), top = bx * 0.35 / B.y;
-        for (int k = 0; k < 2; k++)
-        {
-            float hq = max(TmPebbles(sw, so, B.y, bx, dn, 21, gp, ring, tint), TmPebbles(sw, so, B.y * 2.3, bx, dn, 41, gq, ring2, tint2)) - top;
-            so = v.xz * (hq * pk / nv);
-        }
-        p += so;
-    }
+    [branch] if (fpk > 0 && bx > 0) so = TmPebbleSight(sw, TmNearK() * v.xz / max(dot(v, n), 0.3), bx, dn, fp);
+    p += so;
     float h1 = 0, h2 = 0, fq = TmNearK() * OrgFade(B.y * 2.3, fp);
     gp = 0; gq = 0; ring = 0; ring2 = 0; tint = 0; tint2 = 0;
     [branch] if (fpk > 0 && bx > 0) h1 = TmPebbles(sw, so, B.y, bx * fpk, dn, 21, gp, ring, tint);
@@ -1497,6 +1474,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float hw = wp.y - lv.x, hs = TmWash(hw, lv.x);
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundOut gd = (TmGroundOut)0;
+    float3 eye = normalize(_WorldSpaceCameraPos - orgO - wp);
+    tmSight = float4(eye.xz, smoothstep(0.55, 0.92, n.y), 1 / max(dot(eye, n), 0.3));
+    tmStones = saturate(2.2 * OrgMacro(wp, 13.7) - 0.6);
     [branch] if (!TmP(8192)) TmGroundAt(wa, uv, hw, fp, rk, TmP(262144), gd);
     float ug = smoothstep(0.15, 0.6, tmRoof);
     float3 dust = 0;
@@ -1562,17 +1542,19 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float mb = (0.3 * fj * jn.x + 0.12 * fk * jk.x + br - 0.12 * fj * jn.x - 0.35 * fk * jk.x - lie) * (1 - 0.85 * fb);
     float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + mb, tmCrag));
     float dh = _StabbyCoverHold.x * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br + _StabbyCoverHold.y * lie;
-    float wpk = OrgFade(OrgF(0), fp);
-    [branch] if (wpk > 0 && m > 0.01 && (m < 0.99 || (gd.a > 0 && abs(dh) < 2)))
-    {
-        float rwq = OrgFade(OrgF(1), fp);
-        float rpk = wpk * (0.6 * NtLN2(wp.xz, OrgF(0), 101.3, wpk).x + 0.4 * rwq * NtLN2(wp.xz, OrgF(1), 103.9, rwq).x);
-        m = lerp(m, TmCover(m - 0.5 + 0.18 * rpk, 0.45), wpk);
-        dh -= 0.5 * rpk;
-    }
     float held = saturate((_StabbyCoverHold.x * (sl - gd.rep) + _StabbyCoverHold.y * lie - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1);
     m *= (1 - tmScar) * (1 - lerp(gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)), gd.held, held));
     m = saturate((m - TM_SHARE_LEAST) / (1 - 2 * TM_SHARE_LEAST));
+    float mn = OrgFade(_StabbyCoatB[1].y, fp);
+    [branch] if (mn > 0 && m > 0 && m < 1)
+    {
+        float2 el = TmElement(gd.i, wp.xz, fp);
+        float relief = TmMeetTone(el.x, 4 * m * (1 - m), mn);
+        grassColor *= relief;
+        coatColor *= relief;
+        tmCoat *= relief;
+        m = 1 - TmMeet(1 - m, el, float2(0.5, 1), mn);
+    }
     tmCrag = min(tmCrag, m);
 #if defined(STABBY_TERRAIN_ROCKLESS)
     m = tmCrag = 0;
@@ -1809,6 +1791,58 @@ float TmRoadCode(float sw, out float road, out float onStep)
     road = saturate(t - 2 * k);
     onStep = k > 4.5 ? 1 : 0;
     return k > 7.5 ? k - 8 : k;
+}
+
+float TmRoadStone(float2 w, float pat, float lip, out float id, out float2 rise)
+{
+    bool cobble = pat < 2.5;
+    float f = OrgF(cobble ? 0 : -1);
+    float2 near, gap;
+    float3 c = OrgCellRise2(w, f, cobble ? 2.1 : 4.7, cobble ? 0.85 : 0.7, near, gap);
+    float up = c.y;
+    if (cobble)
+    {
+        up -= 1.2 * max(c.x - 0.45, 0);
+        gap -= c.x > 0.45 ? 1.2 * near : 0;
+    }
+    float t = saturate(up / (2 * lip * f));
+    id = c.z;
+    rise = 6 * t * (1 - t) / (2 * lip * f) * gap;
+    return t * t * (3 - 2 * t);
+}
+
+struct TmRoadPick { float3 wear, fine; float fp, kind, seam, ci, lat, hw, cover; int pi; bool hides; };
+
+TmRoadPick TmRoadAt(float road, float4 lane, float ny, float fp, float3 wear, float3 fine)
+{
+    TmRoadPick r;
+    r.fp = fp;
+    r.wear = wear;
+    r.fine = fine;
+    r.kind = lane.z / max(road, 1e-3);
+    float pick = r.kind + 0.5 + 0.45 * clamp(r.wear.x, -1, 1);
+    r.seam = abs(pick - round(pick));
+    r.ci = clamp(floor(pick), 0, 5);
+    r.pi = r.ci > 4.5 ? 1 : (int)r.ci;
+    r.lat = length(lane.xy);
+    r.hw = r.pi == 0 ? _StabbyRoadHalf.x : r.pi == 1 ? _StabbyRoadHalf.y : 0;
+    float frayed = (0.08 + 0.3 * _StabbyRoadD[r.pi].w) * r.wear.x;
+    r.cover = r.hw > 0 ? (1 - smoothstep(-0.45, 0.45, r.lat - r.hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
+    r.cover *= lerp(smoothstep(0.6, 0.75, ny), 1, lane.w);
+    r.hides = r.cover > 0.9999 && r.ci < 4.5 && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
+    return r;
+}
+
+float TmRoadMeet(float cover, float3 bed, int ground, float2 p, float fp, inout float3 c)
+{
+    float near = OrgFade(_StabbyCoatB[1].y, fp);
+    [branch] if (near > 0 && cover > 0 && cover < 1)
+    {
+        float2 el = TmElement(ground, p, fp);
+        c *= TmMeetTone(el.x, 4 * cover * (1 - cover), near);
+        cover = TmMeet(cover, float2(lerp(0.5, bed.x * (0.35 + 0.65 * bed.y), bed.z), lerp(1, 0.03 + 8 * fp, bed.z)), el, near);
+    }
+    return cover;
 }
 
 #endif

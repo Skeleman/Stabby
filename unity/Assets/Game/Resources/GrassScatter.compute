@@ -12,6 +12,7 @@ SAMPLER(sampler_StabbySlope);
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
 
+#define STABBY_NO_STONE_BED
 #define ddx(x) ((x) * 0)
 #define ddy(x) ((x) * 0)
 #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
@@ -46,7 +47,25 @@ bool Outside(float3 p, float r)
 float3 Pos(uint i) { return asfloat(_Verts.Load3(i * _Layout.x)); }
 float4 Unorm8(uint u) { return float4(u & 255u, (u >> 8) & 255u, (u >> 16) & 255u, u >> 24) / 255.0; }
 float4 Col(uint i) { float3 p = Pos(i); return float4(TmBiomeShade(TmBiomeRgb(p.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), p.y), ((_Verts.Load(i * _Layout.x + (_Layout.y & 0xffffu)) >> 16) & 255u) / 127.0); }
-float Sinter(float sw) { if (sw >= -1) return sw; float road = 0, onStep = 0, k = TmRoadCode(sw, road, onStep); return k == 4 ? -0.5 * road : (k > 4 ? -3 : k == 0 ? 0 : -1) - road; }
+float Sinter(float sw) { return sw < -1 ? 0 : sw; }
+float2 Lane(uint i) { uint w = _Verts.Load(i * _Layout.x + (_Layout.z & 0xffffu) + 4); return float2(f16tof32(w), f16tof32(w >> 16)); }
+float3 Road(uint i) { float sw = f16tof32(_Verts.Load(i * _Layout.x + (_Layout.z & 0xffffu)) >> 16), road = 0, onStep = 0, k = TmRoadCode(min(sw, -1), road, onStep); return float3(road, k * road, onStep); }
+
+float RoadAt(float2 p, float road, float4 lane, float ny, int ground, float fp)
+{
+    TmRoadPick r = TmRoadAt(road, lane, ny, fp, OrgDetail2(OrgWarp2(p, 0.11, 2.5, 3.1), -3, 4, 8.3, fp), OrgDetail2(p, 1, 3, 6.3, fp));
+    float pat = r.ci > 4.5 ? 0 : _StabbyRoadD[r.pi].x, on = pat > 1.5 ? _StabbyRoadC[r.pi].w * OrgRungW(pat > 2.5 ? -1 : 0, fp) : 0;
+    float3 bed = 0;
+    [branch] if (on > 0)
+    {
+        float id;
+        float2 rise;
+        bed.x = TmRoadStone(OrgWarp2(p, 0.8, 0.045, 5.3), pat, 0.03 + 0.7 * fp, id, rise);
+        bed.yz = float2(id, on);
+    }
+    float3 bare = 0;
+    return TmRoadMeet(r.cover, bed, ground, p, fp, bare);
+}
 float Earth(uint i) { return (((uint)asfloat(_Verts.Load(i * _Layout.x + (_Layout.y >> 16))) >> 8) & 15u) != 0 ? 1 : 0; }
 float4 Strata(uint i) { uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), Sinter(f16tof32(cv >> 16))); }
 
@@ -76,6 +95,8 @@ void Scatter(uint3 id : SV_DispatchThreadID)
     uint tries = min(count, (uint)ceil(keepTri * count) + 1);
     float4 ca = Col(ix.x), cb = Col(ix.y), cc = Col(ix.z);
     float4 sa = Strata(ix.x), sb = Strata(ix.y), sc = Strata(ix.z);
+    float3 ra = Road(ix.x), rb = Road(ix.y), rc = Road(ix.z);
+    float2 la = Lane(ix.x), lb = Lane(ix.y), lc = Lane(ix.z);
     float2 o2 = OrgOrigin(_Eye.xyz);
     orgO = float3(o2.x, 0, o2.y);
     int2 key = int2(round(ctr.xz * 16));
@@ -118,7 +139,11 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float jn = NtNoise2(xa * 0.27 + 41.7).x;
         TmGroundOut gd;
         TmGroundAt(xa, uv, hw, max(d * _Eye.w, 1e-4), ContactRock(), false, gd);
+        float bp = max(d * _Eye.w, 1e-4), mn = OrgFade(_StabbyCoatB[1].y, bp);
+        float3 rd = ra * w + rb * u + rc * v;
+        [branch] if (rd.x > 0.01 && Rand(cell, 14) < RoadAt(xa - o2, rd.x, float4(la * w + lb * u + lc * v, rd.yz), fn.y, gd.i, bp)) continue;
         float m = saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn);
+        [branch] if (mn > 0 && m > 0 && m < 1) m = 1 - TmMeet(1 - m, TmElement(gd.i, xa - o2, bp), float2(0.5, 1), mn);
         float up = max(saturate((min(n.y, fn.y) - 0.35) / 0.35), turf);
         float3 lp = float3(p.x - orgO.x, p.y, p.z - orgO.z);
         float4 cw = TmCoats(gd.k, TmShore(lp, lv.y), jn);
