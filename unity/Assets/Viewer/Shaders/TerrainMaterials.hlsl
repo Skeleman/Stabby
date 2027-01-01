@@ -1824,6 +1824,6 @@ TmRoadPick TmRoadAt(float road, float4 lane, float ny, float fp, float3 wear, fl
     return r;
 }
 
-float TmRoadOver(float cover, float3 bed) { return TmLaid(cover, 7.4 * (1 - tmStood) * bed.z * (0.5 - bed.x * (0.35 + 0.65 * bed.y))); }
+float TmRoadOver(float cover, float3 bed) { return TmLaid(cover, (tmStood - 1) * bed.z * TmStone(bed.x, bed.y)); }
 
 #endif

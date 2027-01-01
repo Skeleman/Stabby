@@ -64,7 +64,7 @@ namespace Stabby.Game
         static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyBareTable"), Shader.PropertyToID("_StabbyBareAtlas"), Shader.PropertyToID("_StabbyNoiseG"), Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiomeTable"), Shader.PropertyToID("_StabbyBiomeAtlas"), Shader.PropertyToID("_StabbyGroundTable"), Shader.PropertyToID("_StabbyGroundAtlas"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
         static readonly int[] VectorIds = { Shader.PropertyToID("_StabbyBareUV"), Shader.PropertyToID("_StabbyCoverHold"), Shader.PropertyToID("_StabbyNoiseTex"), Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyBiomeUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV"), Shader.PropertyToID("_StabbyShoreKinds"), Shader.PropertyToID("_StabbyRoadHalf") };
         static readonly int ContactId = Shader.PropertyToID("_StabbyContact"), ContactUVId = Shader.PropertyToID("_StabbyContactUV");
-        static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), TonesId = Shader.PropertyToID("_StabbyTones"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar"), GroundLvId = Shader.PropertyToID("_StabbyGroundLv");
+        static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), TonesId = Shader.PropertyToID("_StabbyTones"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), PaveFadeId = Shader.PropertyToID("_StabbyPaveFade"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar"), GroundLvId = Shader.PropertyToID("_StabbyGroundLv");
         static readonly int[] GroundIds = { Shader.PropertyToID("_StabbyGroundC"), Shader.PropertyToID("_StabbyGroundP"), Shader.PropertyToID("_StabbyGroundR"), Shader.PropertyToID("_StabbyGroundF"), Shader.PropertyToID("_StabbyRoadC"), Shader.PropertyToID("_StabbyRoadD") };
 
         public static bool Paused, Rescatter;
@@ -198,6 +198,7 @@ namespace Stabby.Game
                 cmd.SetComputeVectorArrayParam(scatter, GroundIds[g], ground[g]);
             }
             cmd.SetComputeFloatParam(scatter, DetailOffId, Shader.GetGlobalFloat(DetailOffId));
+            cmd.SetComputeFloatParam(scatter, PaveFadeId, Shader.GetGlobalFloat(PaveFadeId));
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             for (int i = 0; i < 6; i++) planeVecs[i] = new Vector4(planes[i].normal.x, planes[i].normal.y, planes[i].normal.z, planes[i].distance);
             cmd.SetComputeVectorArrayParam(scatter, PlanesId, planeVecs);

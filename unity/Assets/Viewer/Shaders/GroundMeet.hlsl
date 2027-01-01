@@ -9,12 +9,14 @@ float _StabbyStoneSize;
 static float3 tmSight = 0;
 static float tmStones = 1;
 
+float TmStoneTop(float slice, float3 uv) { return SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv.xy, 2 * slice - 1, uv.z).b; }
+
 float3 TmStoneUV(int j, float2 p, float3 sight, float fp)
 {
     float4 s = _StabbyStoneSlot[j];
     float3 uv = float3(p * s.y, max(log2(fp * s.y * _StabbyStoneSize) + 0.5, 0));
     float pk = saturate(1 - uv.z) * sight.z;
-    [branch] if (pk > 0) uv.xy += sight.xy * ((SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv.xy, 2 * s.x - 1, uv.z).b - 1) * s.z * pk * s.y);
+    [branch] if (pk > 0) uv.xy += sight.xy * ((TmStoneTop(s.x, uv) - 1) * s.z * pk * s.y);
     return uv;
 }
 
@@ -73,19 +75,21 @@ float2 TmPebbleSight(TmStoneField w, float2 sight, float bx, float dn, float fp)
     return so;
 }
 
+float _StabbyPaveFade;
 static float3 tmTuft = 0, tmCrumb = 0;
-static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0;
+static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmClump = 0;
 
 void TmShapes(float2 p, float fp)
 {
     tmTuft = 0;
     tmCrumb = 0;
-    [loop] for (int k = 6; k >= 0; k--)
+    [loop] for (int k = 0; k < 7; k++)
     {
-        float f = k == 1 ? _StabbyCoatB[0].y : OrgF(k - 2), w = OrgFade(f, fp);
+        float f = k == 1 ? _StabbyCoatB[0].y : OrgF(k - 2), w = OrgFade(f, fp * _StabbyPaveFade);
         float3 v = w * NtLN2(p, f, 9.1 * k - 5.4, w) * float3(1, 0.35, 0.35);
         tmTuft += k < 3 ? v : 0;
-        tmCrumb = k < 3 ? tmCrumb : 1.6 * tmCrumb + v;
+        tmClump = k == 1 ? v.x : tmClump;
+        tmCrumb = k < 3 ? 0 : (1 - 0.5 * w) * tmCrumb + v;
     }
 }
 
@@ -107,24 +111,27 @@ float TmLaid(float share, float lift)
 }
 
 float TmOver(float past) { return TmLaid(0.5 + 3 * past, 0); }
+float TmStone(float body, float size) { return 6.7 * (body * (0.35 + 0.65 * size) - 0.5); }
 
 float4 TmGrains(float4 b, bool4 snow, int4 id, float2 p, float fp)
 {
-    float4 over = b * snow, top = 0;
+    float4 over = b * snow, h = 0;
+    float3 g = 0.7 * tmCrumb;
     b -= over;
     [loop] for (int t = 0; t < 4; t++)
     {
         float4 s = _StabbyStoneSlot[id[t]];
-        [branch] if (b[t] > 0 && s.x * _StabbySurfaceBaked > 0)
+        [branch] if (b[t] > 0 && any(tmTuft) && s.x * _StabbySurfaceBaked > 0)
         {
             float3 uv = TmStoneUV(id[t], p, tmSight, fp);
-            top = int4(0, 1, 2, 3) == t ? 6.7 * SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv.xy, 2 * s.x - 1, uv.z).b - 3.35 : top;
+            float body = saturate(8 * TmStoneTop(s.x, uv) - 0.8), size = saturate(2.4 * TmStoneTop(s.x, float3(uv.xy, max(uv.z, 3))));
+            h = int4(0, 1, 2, 3) == t ? TmStone(body, size) : h;
+            g *= 1 - body;
         }
     }
-    float4 q = log2(max(b, 1e-6)), h = top;
-    float3 g = 0.25 * tmTuft + (any(q + top > 0) ? 0 : 0.5 * tmCrumb);
+    g += 0.25 * tmTuft;
     h += g.x * sin(2.0 * id) + g.y * sin(0.9 * id) + g.z * sin(4.7 * id);
-    q += h;
+    float4 q = log2(max(b, 1e-6)) + h;
     q = exp2(10 * (q - max(max(q.x, q.y), max(q.z, q.w)))) * (b > 0);
     q *= dot(b, 1) / max(dot(q, 1), 1e-6);
     tmRim = dot(q + over, h);

@@ -35,8 +35,6 @@ float2 RoadSide(float2 off)
     return dot(n, float2(0.83, 0.557)) < 0 ? -n : n;
 }
 
-float _StabbyPaveFade;
-
 float RoadFade(int k, float fp, float area)
 {
     float f = max(0.7 * sqrt(area) * _StabbyPaveFade, fp / max(_StabbySurface.x, 2));
