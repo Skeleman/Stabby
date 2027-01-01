@@ -21,11 +21,13 @@ namespace Stabby.Game
         public static int Drawn;
         Material material;
         WorldConfig config;
+        Warmth warmth;
 
         protected override void OnCreate()
         {
             if (World.Name != GameSettings.ViewClient) { Enabled = false; return; }
             config = MapGen.Config(GameSettings.ActiveSeed);
+            warmth = new Warmth(config);
         }
 
         protected override void OnDestroy()
@@ -48,7 +50,7 @@ namespace Stabby.Game
             if (PinnedPrecip.HasValue) { Precip = PinnedPrecip.Value; Cover = math.max(Cover, math.lerp(Cover, w.CoverMax, Precip)); }
             if (PinnedCover.HasValue) Cover = PinnedCover.Value;
             Vector3 eye = cam.transform.position;
-            TemperatureC = ClimateField.TemperatureAt(config, eye.y);
+            TemperatureC = ClimateField.TemperatureAt(config, eye.y, warmth.At(eye.x, eye.z));
             Snow = PinnedSnow ?? w.SnowFraction(TemperatureC);
             Shader.SetGlobalVector(WeatherId, new Vector4(Cover, Precip, Snow, TemperatureC));
             var ci = sky.Layer(CloudDef.Cirrus);

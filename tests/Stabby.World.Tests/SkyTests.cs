@@ -315,6 +315,11 @@ public class SkyTests
         var c = new WorldConfig();
         Assert.Equal(c.SeaLevelTempC, ClimateField.TemperatureAt(c, -5));
         Assert.True(w.SnowFraction(ClimateField.TemperatureAt(c, 0)) == 0 && w.SnowFraction(ClimateField.TemperatureAt(c, 900)) == 1);
+        var side = new Warmth(c);
+        var warmth = Enumerable.Range(0, 1024).Select(i => side.At((i % 32 + 0.5f) * c.Size * c.CellMeters / 32, (i / 32 + 0.5f) * c.Size * c.CellMeters / 32)).ToArray();
+        Assert.True(warmth.Min() == 0 && warmth.Max() == 1, $"warmth {warmth.Min()} to {warmth.Max()}");
+        Assert.True(Warmth.RainFactor(0) == 1 && Warmth.RainFactor(0.55f) < 0.3f && Warmth.RainFactor(1) > 1.5f);
+        Assert.Equal(c.SeaLevelTempC + c.WarmRiseC, ClimateField.TemperatureAt(c, 0, 1));
     }
 
     [Fact]
