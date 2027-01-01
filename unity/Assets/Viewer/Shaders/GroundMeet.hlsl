@@ -110,14 +110,12 @@ float TmLaid(float share, float lift)
     return lerp(share, TmMeet(TmLeast(share).x, -tmRim - lift).x, tmBlades);
 }
 
-float TmOver(float past) { return TmLaid(0.5 + 3 * past, 0); }
 float TmStone(float body, float size) { return 6.7 * (body * (0.35 + 0.65 * size) - 0.5); }
 
-float4 TmGrains(float4 b, bool4 snow, int4 id, float2 p, float fp)
+float4 TmGrains(float4 b, int4 id, float2 p, float fp)
 {
-    float4 over = b * snow, h = 0;
+    float4 h = 0;
     float3 g = 0.7 * tmCrumb;
-    b -= over;
     [loop] for (int t = 0; t < 4; t++)
     {
         float4 s = _StabbyStoneSlot[id[t]];
@@ -134,8 +132,8 @@ float4 TmGrains(float4 b, bool4 snow, int4 id, float2 p, float fp)
     float4 q = log2(max(b, 1e-6)) + h;
     q = exp2(10 * (q - max(max(q.x, q.y), max(q.z, q.w)))) * (b > 0);
     q *= dot(b, 1) / max(dot(q, 1), 1e-6);
-    tmRim = dot(q + over, h);
-    return over + lerp(b, q, tmBlades);
+    tmRim = dot(q, h);
+    return lerp(b, q, tmBlades);
 }
 
 #endif

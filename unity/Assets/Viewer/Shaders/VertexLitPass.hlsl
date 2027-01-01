@@ -218,7 +218,7 @@ half4 GroundShade(Varyings i)
         float4 fine = SinterN(qf, OrgF(1), 77.9, fw2), micro = SinterN(qf + float3(fine.w, 0, fine.y) * (0.06 / ra.y), OrgF(2), 83.1, fw3);
         float bv = bump.x * ra.w;
         float bleach = smoothstep(0, 0.3, s * (1 + 0.6 * zone.x + 0.25 * bv));
-        float crust = TmOver(s - 0.57);
+        float crust = TmLaid(s, 0);
         float vent = smoothstep(0.7, 0.95, s + 0.12 * zone.x);
         float near = smoothstep(0.45, 0.85, s + 0.1 * zone.x), cwid = 0.09 + 0.1 * vent;
         float cj = 0.2 * gw * grain.x + 0.1 * fw2 * fine.x;
@@ -261,7 +261,7 @@ half4 GroundShade(Varyings i)
         float fp = rfp;
         float4 big = OrgNoise3(q * 0.9 + 5.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 1.3, 0), fine = OrgRL3(q, OrgF(2), 8.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = TmOver(-i.sinter - 0.5);
+        float cover = TmLaid(-i.sinter, 0);
         float crust = cover * smoothstep(0.55, 0.85, ng.y + 0.1 * big.x) * (1 - _StabbyMudCrustOff);
         float wet = smoothstep(0.75, 1, -i.sinter + 0.15 * big.x) * (1 - crust);
         float crack = smoothstep(0.08, 0, abs(fine.x + 0.3 * mid.x)) * ff * (1 - wet) * (1 - crust);
@@ -285,7 +285,7 @@ half4 GroundShade(Varyings i)
         float fp = rfp;
         float4 big = OrgNoise3(q * 0.7 + 2.9, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 6.1, 0), fine = OrgRL3(q, OrgF(2), 4.4, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = TmOver(i.peat.x - 0.52);
+        float cover = TmLaid(i.peat.x, 0);
         float wet = smoothstep(0.6, 1, i.peat.x + 0.15 * big.x + 0.06 * mid.x * fm);
         float fib = smoothstep(0.3, 0.8, 0.6 * fine.x + 0.5 * mid.x) * ff * (1 - wet);
         float3 a = lerp(_StabbyPeatWet.rgb, _StabbyPeatDark.rgb, wet * (0.75 + 0.25 * mid.x * fm));
@@ -304,7 +304,7 @@ half4 GroundShade(Varyings i)
         float fp = rfp;
         float4 big = OrgNoise3(q * 0.5 + 5.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 7.3, 0), fine = OrgRL3(q, OrgF(2), 2.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = TmOver(i.peat.y - 0.4);
+        float cover = TmLaid(i.peat.y, 0);
         float damp = smoothstep(0.7, 1, i.peat.y + 0.12 * big.y + 0.05 * mid.x * fm);
         float tuft = smoothstep(0.35, 0.8, 0.6 * fine.x + 0.5 * mid.x) * ff;
         float3 a = lerp(_StabbyFertile.rgb, _StabbyFertileDamp.rgb, damp) * (0.88 + 0.1 * mid.x * fm + 0.1 * tuft);
@@ -436,7 +436,7 @@ half4 GroundShade(Varyings i)
         float fp = rfp;
         float4 big = OrgNoise3(q * float3(0.5, 0.15, 0.5) + 7.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 8.3, 0), fine = OrgRL3(q, OrgF(2), 5.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = TmOver(-i.peat.x - 0.31);
+        float cover = TmLaid(-i.peat.x, 0);
         float thick = saturate(-i.peat.x * (0.75 + 0.35 * big.x) + 0.12 * mid.x * fm);
         float glass = saturate(-i.peat.y);
         float3 a = lerp(_StabbyIce.rgb * 1.06, _StabbyIce.rgb * float3(0.74, 0.88, 1.0), thick * thick) * (0.95 + 0.04 * mid.x * fm + 0.03 * fine.x * ff);

@@ -1464,7 +1464,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
 #endif
     float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
     orgO = float3(o2.x, 0, o2.y);
-    tmSide = 0;
     float3 dx = GROUND_DDX(wp), dy = GROUND_DDY(wp);
     float la = length(dx), lb = length(dy);
     float fp = max(max(sqrt(la * lb), 0.4 * max(la, lb)), 1e-4);
@@ -1484,8 +1483,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundSite gs = (TmGroundSite)0;
     TmGroundOut gd;
-    float3 eye = normalize(_WorldSpaceCameraPos - orgO - wp);
-    tmSight = float3(eye.xz, smoothstep(0.55, 0.92, n.y));
     tmStones = saturate(2.2 * OrgMacro(wp, 13.7) - 0.6);
     [branch] if (!TmP(8192)) TmGroundAt(wa, uv, hw, fp, TmP(262144), gs);
     float ug = smoothstep(0.15, 0.6, tmRoof);
@@ -1496,6 +1493,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float4 cw = lerp(TmCoats(gs.k), float4(0, 1, 0, 0), tmScar);
     float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1), sl = n.y, snow = 0, br;
     float3 jk = NtN2(wa * 1.3 + 13.9, fk);
+    tmSide = cw.w > 0.02 ? 0 : TmSide(tmFace, jk.x + 0.5 * jn.x);
+    tmSight = float3(TmTurn(normalize(_WorldSpaceCameraPos - orgO - wp), tmSide).xz, smoothstep(0.55, 0.92, TmTurn(n, tmSide).y));
     [branch] if (cw.w > 0) snow = cw.w * (0.3 * NtLN2(wp.xz, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * NtLN2(wp.xz, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * NtLN2(wp.xz, f4, 77.1, 1).x);
     float cf = saturate(cw.x + cw.y), fd = 0;
     [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, TmCanopy(uv));
@@ -1505,8 +1504,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     [branch] if (tmBlades > 0 && (gs.mixed || gs.k.x * (1 - tmOpen) > 0 || (m > 0.08 && m < 0.92) || tmLaying > 0.01)) TmShapes(wp.xz, fp);
     float2 stand = TmStand(gs.k.x, m);
     tmStood = stand.x * tmBlades;
-    TmGroundLook(gs, stand, rk, wp.xz, fp, gd);
-    m = TmLaid(m, 9.6 * _StabbyCoverHold.x * gd.hold);
+    TmGroundLook(gs, stand, rk, TmTurn(wp, tmSide).xz, fp, gd);
+    m = lerp(TmLaid(m, 9.6 * _StabbyCoverHold.x * gd.hold), m, gd.k.w);
     [branch] if (ug > 0) dust = TmCaveGround(cave, rk, ug, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), run = gd.far.x + 0.8 * (1 - gd.a), gpn = 0;
     [branch] if (run > 1e-4 || gd.far.y > 0) gpn = NtL2(wp.xz, 0.7 * f5, 47.9).x;
@@ -1601,7 +1600,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 mr = 0, bank = 0;
     float lc = 0;
     float3 ka = 0, kg = 0;
-    tmSide = cw.w > 0.02 ? 0 : TmSide(tmFace, jk.x + 0.5 * jn.x);
     [branch] if (every || c > 0.01)
     {
         float3 org = orgO, gp = TmTurn(wp, tmSide);

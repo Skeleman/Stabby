@@ -161,7 +161,8 @@ void TmShoreMix(float2 p, float2 f, int sh, int2 hi, float hw, float4 nz, float4
     }
     float meet = smoothstep(0, 0.25, dot(share, 1) / sum), dry = lerp(1, smoothstep(-0.1, 0.3, hw + 0.1 * nz.x), meet);
     [branch] if (meet <= 0) return;
-    share *= exp2(1.5 * nz);
+    share = 3.5 * reach * (log2(max(share, 1e-6)) + 1.5 * nz);
+    share = exp2(share - max(max(share.x, share.y), max(share.z, share.w)));
     share /= dot(share, 1);
     own += dot(bw, 1 - fam) * (1 - dry);
     int4 was = id;
@@ -267,7 +268,7 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
     int4 low = plant ? (int4)max(cc >> 5, 1) + 63 : s.id;
     float4 a = s.w * plant, b = TmOnce(s.w * (plant ? 0.01 : 1), low);
     a *= stand.y / max(dot(a, 1), 1e-6);
-    b = (1 - stand.y) * TmGrains(b / max(dot(b, 1), 1e-9), (cc & 3) == 3, low & 63, p, fp);
+    b = (1 - stand.y) * TmGrains(b / max(dot(b, 1), 1e-9), low & 63, p, fp);
     tmRim = lerp(tmRim, TmTufts(), s.k.x);
     float best = 0, cs = 0;
     [loop] for (int t = 0; t < 8; t++)
