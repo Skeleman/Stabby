@@ -99,7 +99,7 @@ struct TmRim { float v, d, gate, zone, soft, most, loose; float2 dir; };
 
 TmRim TmRimAt(float share, float2 slope, TmClump c, uint turn, uint kind, float lift)
 {
-    float tuft = kind > 1 ? 1 : 0.2 + 0.2 * kind;
+    float tuft = kind > 1 ? 1 : 0.2;
     float3 clump = (turn & 1 ? c.b : c.a) + (turn & 1 ? -tuft : tuft) * c.tuft;
     TmRim r;
     r.zone = 4 * saturate(share * (1 - share));
@@ -212,7 +212,7 @@ float TmMeetOver(int j, float share, float lift, float2 p, float fp, out float3 
 {
     TmClump c = TmClumpAt(p, fp);
     uint kind = TmPieceKind(j);
-    float near = OrgFade(20, fp), stone = 0.2;
+    float near = OrgFade(OrgF(2), fp), stone = 0.2;
     [branch] if (kind == 1 && near > 0) stone = TmStoneHeight(j, p, fp);
     return TmPiece(kind, TmRimAt(share, 0, c, 0, kind, lift), stone, TmBend(p, c), fp, near, tone, shade);
 }
@@ -223,7 +223,7 @@ float4 TmMeetTaps(float4 share, int4 id, float2x4 slope, float2 p, float fp, out
     [unroll] for (int t = 0; t < 4; t++) rank[t] = share[t] > 0 ? TmPieceKind(id[t]) * 64 + id[t] + 1 : 0;
     uint4 beds = (rank - 1) >> 6 == 1 ? rank : 0;
     uint bed = max(max(beds.x, beds.y), max(beds.z, beds.w));
-    float near = OrgFade(20, fp), stone = 0.2, left = dot(share, 1), rest = 1;
+    float near = OrgFade(OrgF(2), fp), stone = 0.2, left = dot(share, 1), rest = 1;
     [branch] if (bed > 0 && near > 0) stone = TmStoneHeight((bed - 1) & 63, p, fp);
     TmClump c = TmClumpAt(p, fp);
     float2 bent = TmBend(p, c);
