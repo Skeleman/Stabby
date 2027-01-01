@@ -448,7 +448,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
+                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -491,17 +491,34 @@ namespace Stabby.Content
             if (size != null && size.Length == 2) { b.SizeMin = size[0] / 100f; b.SizeMax = size[1] / 100f; }
             var rough = s.Floats("roughness", null);
             if (rough != null && rough.Length == 2) { b.RoughLo = rough[0]; b.RoughHi = rough[1]; }
-            var pal = s.Objects("palette");
-            b.Colors = new uint[pal.Count];
-            b.Shares = new float[pal.Count];
-            for (int i = 0; i < pal.Count; i++)
-            {
-                b.Colors[i] = Hex(pal[i].String("color", "#808080"));
-                b.Shares[i] = pal[i].Float("share", 1);
-                pal[i].End();
-            }
+            (b.Colors, b.Shares) = Shares(s.Objects("palette"));
+            b.Laid = LaidOf(s.Object("laid"));
             s.End();
             return b;
+        }
+
+        static LaidStones LaidOf(Json s)
+        {
+            if (s == null) return null;
+            var l = new LaidStones { Mean = s.Float("meanCm", 20) / 100f, Gap = s.Float("gapCm", 2) / 100f, Sink = s.Float("sinkCm", 2) / 100f, Dome = s.Float("dome", 0.15f), Spread = s.Float("spread", 0.1f) };
+            var size = s.Floats("sizeCm", null);
+            if (size != null && size.Length == 2) { l.SizeMin = size[0] / 100f; l.SizeMax = size[1] / 100f; }
+            (l.Patches, l.PatchShares) = Shares(s.Objects("patches"));
+            s.End();
+            return l;
+        }
+
+        static (uint[] Colors, float[] Shares) Shares(List<Json> list)
+        {
+            var colors = new uint[list.Count];
+            var shares = new float[list.Count];
+            for (int i = 0; i < list.Count; i++)
+            {
+                colors[i] = Hex(list[i].String("color", "#808080"));
+                shares[i] = list[i].Float("share", 1);
+                list[i].End();
+            }
+            return (colors, shares);
         }
 
         static LiquidDef Liquid(Json e, string path)
