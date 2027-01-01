@@ -26,7 +26,7 @@ namespace Stabby.World
 
         public static readonly string[] CodeFiles =
         {
-            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
+            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/DaubPatterns.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
             "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.World/LeafAtlas.cs", "Stabby.World/NoiseTextures.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
         };
 

@@ -24,13 +24,11 @@
     "depth": { "type": "number", "minimum": 0, "maximum": 2 },
     "stucco": {
       "type": "object",
-      "required": ["stainAmp", "grainAmp", "trowelAmp", "strawAmp"],
+      "required": ["stainAmp", "grainAmp"],
       "additionalProperties": false,
       "properties": {
         "stainAmp": { "$ref": "#/$defs/amp" },
-        "grainAmp": { "$ref": "#/$defs/amp" },
-        "trowelAmp": { "$ref": "#/$defs/amp" },
-        "strawAmp": { "$ref": "#/$defs/amp" }
+        "grainAmp": { "$ref": "#/$defs/amp" }
       }
     },
     "coat": {
@@ -370,6 +368,63 @@
             }
           },
           "rust": { "type": "boolean" },
+          "daub": {
+            "type": "object",
+            "description": "Wall coat laid by hand, drawn once into the shared stone-bed texture: fine sandy grain in the material colour, with straw, worn or flaked patches and hairline cracks when given",
+            "additionalProperties": false,
+            "properties": {
+              "tileM": { "type": "number", "minimum": 0.5, "maximum": 4 },
+              "grain": { "type": "number", "minimum": 0, "maximum": 1 },
+              "tone": { "type": "number", "minimum": 0, "maximum": 1, "description": "Slow light and dark drift of the colour" },
+              "waveMm": { "type": "number", "minimum": 0, "maximum": 10, "description": "Height of the soft trowel waves" },
+              "pits": { "type": "number", "minimum": 0, "maximum": 1 },
+              "roughness": { "type": "number", "minimum": 0.05, "maximum": 1 },
+              "straw": {
+                "type": "object",
+                "required": ["palette"],
+                "additionalProperties": false,
+                "properties": {
+                  "perM2": { "type": "number", "minimum": 1, "maximum": 4000 },
+                  "lengthCm": { "type": "array", "items": { "type": "number", "minimum": 0.2, "maximum": 20 }, "minItems": 2, "maxItems": 2 },
+                  "widthMm": { "type": "array", "items": { "type": "number", "minimum": 0.3, "maximum": 20 }, "minItems": 2, "maxItems": 2 },
+                  "bent": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of straws with a kink" },
+                  "buried": { "type": "number", "minimum": 0, "maximum": 1, "description": "How much of the straw lies under the coat" },
+                  "reliefMm": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "palette": {
+                    "type": "array", "minItems": 1, "maxItems": 8,
+                    "items": { "type": "object", "required": ["color"], "additionalProperties": false, "properties": { "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "share": { "type": "number", "minimum": 0, "maximum": 10 } } }
+                  }
+                }
+              },
+              "patches": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "share": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of the wall the patches cover" },
+                  "sizeCm": { "type": "number", "minimum": 1, "maximum": 50 },
+                  "depthMm": { "type": "number", "minimum": 0, "maximum": 20 },
+                  "ragged": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "soft": { "type": "number", "minimum": 0.001, "maximum": 1, "description": "Width of the patch edge: near 0 a broken edge, 0.1 a slow wear" },
+                  "grain": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "roughness": { "type": "number", "minimum": 0.05, "maximum": 1 },
+                  "plateCm": { "type": "number", "minimum": 0, "maximum": 50, "description": "Size of the pieces that break off; 0 wears away without pieces" },
+                  "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+                  "deepColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Lowest layer, seen in a few spots inside broken patches" }
+                }
+              },
+              "cracks": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "cellCm": { "type": "number", "minimum": 4, "maximum": 100 },
+                  "widthMm": { "type": "number", "minimum": 0.1, "maximum": 20 },
+                  "stretch": { "type": "number", "minimum": 0.2, "maximum": 5, "description": "Above 1 the cracks run more up and down than along the wall" },
+                  "share": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "dark": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              }
+            }
+          },
           "ground": {
             "type": "object",
             "required": ["grain", "family"],

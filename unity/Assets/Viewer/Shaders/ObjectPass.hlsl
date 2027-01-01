@@ -1,7 +1,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
 float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
-float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyGrime[16];
+float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyDaub[2], _StabbyGrime[16];
 float _StabbyClock, _StabbyObjectFade;
 #define ORG_FADE _StabbyObjectFade
 float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
@@ -315,21 +315,23 @@ float3 AgateBand(float id, float seed)
     return h < 0.32 ? _StabbyKit[44].rgb : h < 0.6 ? _StabbyKit[43].rgb : h < 0.88 ? _StabbyKit[46].rgb : _StabbyKit[45].rgb;
 }
 
-float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, float4 mid, float4 fib, float fm, float fs, float ff, float fp, float open, float aired, bool mud, out float3 grad)
+float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, float3 qa, float3 qb, float3 n, uint salt, float4 mid, float fm, float fp, float open, float aired, bool mud, out float3 grad)
 {
-    float f3 = OrgRungW(3, fp), f4 = OrgRungW(4, fp);
-    float4 tw = OrgRPN3(q + 0.12 * mid.yzw, OrgF(1), sd + 6.1, 2, fs);
-    float4 g3 = OrgRPN3(q + 0.02 * fib.yzw, OrgF(3), sd + 9.7, 3, f3), g4 = OrgRPN3(q, OrgF(4), sd + 4.3, 4, f4 * k.y);
-    float pit = smoothstep(0.55, 0.85, g3.x) * f3;
-    float3 a = c0 * (0.97 + 0.03 * mid.x * fm + 0.03 * fib.x * ff + 0.025 * g3.x * f3 - 0.05 * pit);
-    float stain = smoothstep(0.3, 0.9, mid.x + 0.35 * fib.x * ff) * fm * (indoors ? 0 : k.x) + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
+    float2 t = round(3.1 * normalize(float2(-n.z, n.x))), sl;
+    t *= rsqrt(dot(t, t));
+    bool top = abs(n.y) > 0.7;
+    float3 ax = top ? float3(1, 0, 0) : float3(t.x, 0, t.y), ay = top ? float3(0, 0, 1) : float3(0, 1, 0);
+    float2 p = float2(dot(q + float3(3.7, 0, 9.1), ax), dot(q, ay));
+    float rough;
+    float3 a = lerp(c0, WallBed(s, p, float2(dot(qa, ax), dot(qa, ay)), float2(dot(qb, ax), dot(qb, ay)), mid.x, fp, salt, sl, rough), _StabbySurfaceBaked);
+    float3 g4 = k.y * 0.1 * NtLN2(p, OrgF(4), 4.3, OrgRungW(4, fp));
+    a *= 1 + g4.x;
+    tmRough = lerp(tmRough, rough, _StabbySurfaceBaked);
+    float stain = smoothstep(0.3, 0.9, mid.x) * fm * (indoors ? 0 : k.x) + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
     a = lerp(a, c1, saturate(stain));
-    float band = mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25;
-    float straw = mud ? smoothstep(0.62, 0.9, tw.x + 0.3 * fib.x * ff) * fs * k.w : 0;
-    a = lerp(a, c2 * (mud ? 1.1 : 1), band + 0.6 * straw);
-    float ridge = 1 - abs(tw.x);
-    float3 trowel = -clamp(4 * tw.x, -1, 1) * tw.yzw * smoothstep(0.3, 0.9, ridge);
-    grad = 0.05 * mid.yzw * fm + k.z * 0.14 * trowel * fs + k.y * (0.1 * fib.yzw * ff + 0.13 * g3.yzw * f3 + 0.1 * g4.yzw * f4) + k.w * (0.12 * fib.yzw * ff + 0.08 * tw.yzw * fs) + 0.1 * pit * g3.yzw;
+    a = lerp(a, c2, mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25);
+    sl = sl * _StabbySurfaceBaked + g4.yz;
+    grad = 0.05 * mid.yzw * fm + ax * sl.x + ay * sl.y;
     return a;
 }
 
@@ -404,7 +406,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     grimeAmp = _StabbyGrime[min(mat, 15)].x;
     tmSheen = _StabbyGrime[min(mat, 15)].y;
     float open = saturate((tone.x - 2 * mat) * 2 - 1);
-    float3 sd = float3(so * 37.1, so * 11.3, so * 23.7);
+    float3 sd = float3(so * 37.1, so * 11.3, so * 23.7), qa = ddx(q), qb = ddy(q);
     bool plaster = mat == 3 || mat == 14;
     float drawn = plaster ? 0 : 0.9;
     float3 pg = q - g * (dot(q, g) * drawn) + sd;
@@ -415,7 +417,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     float rf = saturate((th.x - 4) / 3), rm = 3 * th.y;
     bool trunk = side && mat == 1, barked = trunk || (side && mat == 12);
     float ws = plaster || barked || mat == 4 || mat == 5 || mat == 11 || mat == 15 ? 0 : mat == 9 ? 1 : fs;
-    float wf = trunk || mat == 4 ? 0 : mat == 9 ? 1 : ff;
+    float wf = plaster || trunk || mat == 4 ? 0 : mat == 9 ? 1 : ff;
     float4 big = OrgRPN3(q, 1.1, sd, 0, plaster || mat == 4 ? 0 : 1);
     float4 mid = OrgRPN3(q, OrgF(0), sd + 3.1, 0, mat == 4 ? 0 : plaster && q.y > 0.4 ? fm : 1);
     float4 str = OrgRPN3(pg, OrgF(1), 0, 1, ws), fib = OrgRPN3(pg, OrgF(2), 7.7, 2, wf);
@@ -467,7 +469,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     else if (plaster)
     {
         bool mud = mat == 14;
-        a = Stucco(_StabbyStucco[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, sd, mid, fib, fm, fs, ff, fp, open, aired, mud, grad);
+        a = Stucco(_StabbyStucco[mud ? 1 : 0], _StabbyDaub[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, qa, qb, n, (uint)(so * 65536), mid, fm, fp, open, aired, mud, grad);
     }
     else if (mat == 5)
     {

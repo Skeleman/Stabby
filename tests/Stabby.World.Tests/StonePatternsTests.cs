@@ -65,8 +65,8 @@ public class StonePatternsTests
             }
             int N = n * n;
             double mean = sl / N, sd = Math.Sqrt(Math.Max(0, sl2 / N - mean * mean));
-            Assert.True(sd > 0.25 * mean, $"{m.Id} stones too uniform: lum sd {sd:F3} of mean {mean:F3}");
-            Assert.True(aoLo < 0.85, $"{m.Id} gaps never darken ({aoLo:F2})");
+            Assert.True(sd > (m.Daub != null ? 0.05 : 0.25) * mean, $"{m.Id} too uniform: lum sd {sd:F3} of mean {mean:F3}");
+            Assert.True(aoLo < (m.Daub != null ? 0.95 : 0.85), $"{m.Id} gaps never darken ({aoLo:F2})");
             double[] lin = { sr / N, sg / N, sb / N };
             for (int k = 0; k < 3; k++)
             {
@@ -75,6 +75,7 @@ public class StonePatternsTests
                 Assert.True(Math.Abs(lin[k] - want) < 0.25 * want + 0.01, $"{m.Id} colour {m.Color:x6} channel {k}: bake mean {lin[k]:F3}, material {want:F3}");
             }
         }
-        Assert.True(beds.Count >= 3, "fewer than three materials carry a stone bed");
+        Assert.True(beds.Count(m => m.Daub == null) >= 3, "fewer than three materials carry a stone bed");
+        foreach (string skin in SurfaceDetail.StuccoKinds) Assert.Contains(beds, m => m.Daub != null && m.Id == Materials.Kit[skin][0]);
     }
 }

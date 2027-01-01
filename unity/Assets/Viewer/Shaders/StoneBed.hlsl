@@ -57,4 +57,38 @@ float3 RoadBed(int k, float2 p, float3 v, float ny, float2 dx, float2 dy, out fl
     return lerp(1, a.rgb * a.rgb * r.a * f * float3(1 + q, 1, 1 - q) / max(_StabbyRoadC[k].rgb, 1e-3), _StabbySurfaceBaked);
 }
 
+void WallRead(float4 s, float2 p, float2 dx, float2 dy, int2 cell, uint salt, out float4 a, out float4 r)
+{
+    uint h = OrgHashU(uint3((uint2)cell, salt));
+    float2 f = float2(h & 1 ? s.y : -s.y, s.y), uv = p * f + float2(h >> 16, h & 0xffff) / 65536.0;
+    float sl = 2 * (s.x - 1);
+    a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl, dx * f, dy * f);
+    r = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl + 1, dx * f, dy * f);
+    r.x = h & 1 ? r.x : 1 - r.x;
+}
+
+float3 WallBed(float4 s, float2 p, float2 dx, float2 dy, float bend, float fp, uint salt, out float2 slope, out float rough)
+{
+    const float2 size = float2(1.5, 1.1);
+    const float shift = 0.37;
+    float2 c = p / size + bend * float2(0.5, -0.55);
+    c.x += shift * floor(c.y);
+    float2 i = floor(c), f = c - i - 0.5, e = (0.5 - abs(f)) * size;
+    float band = max(0.03, 1.5 * fp), m = 0.5 - min(e.x, e.y) / band;
+    float4 a, r;
+    WallRead(s, p, dx, dy, (int2)i, salt, a, r);
+    [branch] if (m > 0)
+    {
+        float4 b, t;
+        float k = f.y < 0 ? -1 : 1;
+        i = e.x < e.y ? i + float2(f.x < 0 ? -1 : 1, 0) : float2(floor(c.x + k * shift), i.y + k);
+        WallRead(s, p, dx, dy, (int2)i, salt, b, t);
+        a = lerp(a, b, m);
+        r = lerp(r, t, m);
+    }
+    slope = (r.xy * 2 - 1) * s.w;
+    rough = a.a;
+    return a.rgb * a.rgb * r.a;
+}
+
 #endif
