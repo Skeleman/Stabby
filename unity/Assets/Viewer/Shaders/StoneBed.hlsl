@@ -60,11 +60,15 @@ float3 RoadBed(int k, float2 p, float3 v, float ny, float2 dx, float2 dy, out fl
 void WallRead(float4 s, float2 p, float2 dx, float2 dy, int2 cell, uint salt, out float4 a, out float4 r)
 {
     uint h = OrgHashU(uint3((uint2)cell, salt));
-    float2 f = float2(h & 1 ? s.y : -s.y, s.y), uv = p * f + float2(h >> 16, h & 0xffff) / 65536.0;
+    bool lying = h & 4;
+    float2 f = float2(h & 1 ? 1 : -1, h & 2 ? 1 : -1), g = f * s.y, uv = (lying ? p.yx : p) * g + float2(h >> 16, h & 0xffff) / 65536.0;
     float sl = 2 * (s.x - 1);
-    a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl, dx * f, dy * f);
-    r = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl + 1, dx * f, dy * f);
-    r.x = h & 1 ? r.x : 1 - r.x;
+    dx = (lying ? dx.yx : dx) * g;
+    dy = (lying ? dy.yx : dy) * g;
+    a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl, dx, dy);
+    r = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl + 1, dx, dy);
+    r.xy = (r.xy * 2 - 1) * f;
+    r.xy = lying ? r.yx : r.xy;
 }
 
 float3 WallBed(float4 s, float2 p, float2 dx, float2 dy, float bend, float fp, uint salt, out float2 slope, out float rough)
@@ -86,7 +90,7 @@ float3 WallBed(float4 s, float2 p, float2 dx, float2 dy, float bend, float fp, u
         a = lerp(a, b, m);
         r = lerp(r, t, m);
     }
-    slope = (r.xy * 2 - 1) * s.w;
+    slope = r.xy * s.w;
     rough = a.a;
     return a.rgb * a.rgb * r.a;
 }
