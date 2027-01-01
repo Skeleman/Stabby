@@ -33,8 +33,7 @@ static class TownBake
         stage.Towns = [];
         stage.Finds = Array.FindAll(stage.Finds, o => !ObjectField.NaturalFind(w.Objects.Objects[o.Def].Placement.Discovery));
         var wild = ObjectField.ManMade(w, detail, stage);
-        var plots = wild.LayStreets(town, 0, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), out var p, out var plan);
-        wild.Finish(plan, 0, []);
+        var plots = wild.LayTown(town, 0, key, mid, mid, row.Buildings, row.Rings, TownGround.Arrivals(key, tier, 0f, water), 0, [], out var p, out var plan);
         wild.RankPeoples([plan]);
         stage.Towns = [plan];
         var field = ObjectField.ManMade(w, detail, stage);

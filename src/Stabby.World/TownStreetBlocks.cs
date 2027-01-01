@@ -54,7 +54,7 @@ namespace Stabby.World
                     }
                 }
                 int c = CellAt(nx, nz);
-                if (c < 0 || kind[c] != TownStreetPlan.Land || !pass[c]) return false;
+                if (c < 0 || kind[c] != TownStreetPlan.Land || !pass[c] || bare != null && bare(nx, nz)) return false;
                 x = nx; z = nz;
                 return true;
             }

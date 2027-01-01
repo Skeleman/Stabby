@@ -133,8 +133,10 @@ namespace Stabby.World
             {
                 plan.Members.RemoveRange(others, plan.Members.Count - others);
                 plan.WallWalks = new Dictionary<(float, float, float, float), bool>();
+                plan.WallGrounds = new Dictionary<(float, float, float, float), byte[]>();
                 stands = OutlineWall(plan, d, false, townGate[plan.Town] >= 0, out _);
                 plan.WallWalks = null;
+                plan.WallGrounds = null;
             }
             if (!stands)
             {
