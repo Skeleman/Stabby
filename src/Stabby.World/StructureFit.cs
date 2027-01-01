@@ -237,16 +237,24 @@ namespace Stabby.World
             return off * (1 - Cos16(2)) < 1 ? 4 : off * (1 - Cos16(1)) < 1 ? 2 : 1;
         }
 
-        static float[] PlainBox(in StructurePiece p, StructurePiece[] all, int tier)
+        static float[] PlainBox(in StructurePiece p, StructurePiece[] all, int tier, out float[] lit)
         {
-            if (p.R != 0 || p.Coursed || p.Unit <= 0 || p.M == 0 || Stucco(p) || !Flush(p, all, tier, out bool nx, out bool px, out bool nz, out bool pz, out bool top)) return UnitBox;
-            float ix = FlushInsetM * p.Unit / p.Sx, iy = FlushInsetM * p.Unit / p.Sy, iz = FlushInsetM * p.Unit / p.Sz;
+            lit = null;
+            float r = p.R != 0 || p.Coursed || p.Unit <= 0 || p.M == 0 ? 0 : ArrisR(p);
+            if (r <= 0 || !Eased(p, all, tier, r, out bool nx, out bool px, out bool nz, out bool pz, out bool top)) return UnitBox;
+            float fi = Stucco(p) ? 0 : 2 * FlushInsetM * p.Unit;
             var u = (float[])UnitBox.Clone();
+            lit = new float[u.Length];
             for (int v = 0; v < u.Length; v += 3)
             {
-                if (u[v] < 0 ? nx : px) u[v] -= 2 * ix * u[v];
-                if (u[v + 1] > 0 && top) u[v + 1] -= 2 * iy;
-                if (u[v + 2] < 0 ? nz : pz) u[v + 2] -= 2 * iz * u[v + 2];
+                int ax = v / 24;
+                for (int k = 0; k < 3; k++)
+                {
+                    bool eased = k == 0 ? (u[v] < 0 ? nx : px) : k == 1 ? u[v + 1] > 0 && top : u[v + 2] < 0 ? nz : pz;
+                    float sg = Math.Sign(u[v + k]), size = k == 0 ? p.Sx : k == 1 ? p.Sy : p.Sz;
+                    if (eased) u[v + k] -= sg * fi / size;
+                    lit[v + k] = eased && k != ax ? u[v + k] - sg * 2 * r / size : u[v + k];
+                }
             }
             return u;
         }

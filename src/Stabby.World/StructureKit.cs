@@ -24,13 +24,7 @@ namespace Stabby.World
             float hx = 0.5f * p.Sx, hy = 0.5f * p.Sy, hz = 0.5f * p.Sz;
             float r = ArrisR(p);
             if (r <= 0) return null;
-            bool nx, px, nz, pz, top;
-            if (Stucco(p))
-            {
-                nx = Open(p, all, tier, -1, 0, 0, r); px = Open(p, all, tier, 1, 0, 0, r); nz = Open(p, all, tier, 0, 0, -1, r); pz = Open(p, all, tier, 0, 0, 1, r); top = Open(p, all, tier, 0, 1, 0, r);
-                if (!(nx || px || nz || pz || top)) return null;
-            }
-            else if (!Flush(p, all, tier, out nx, out px, out nz, out pz, out top)) return null;
+            if (!Eased(p, all, tier, r, out bool nx, out bool px, out bool nz, out bool pz, out bool top)) return null;
             float fi = Stucco(p) ? 0 : FlushInsetM * p.Unit;
             float[] sc = new float[3], of = new float[3], fl = { nx ? fi : 0, 0, nz ? fi : 0 }, fh = { px ? fi : 0, top ? fi : 0, pz ? fi : 0 };
             int steps = tier > 0 && least > 0 ? 1 : (tier == 0 ? 2 : 1) * (p.Arris > 2 * ArrisM ? 2 : 1);
@@ -81,6 +75,13 @@ namespace Stabby.World
             }
             idx = ind.ToArray();
             return pos.ToArray();
+        }
+
+        static bool Eased(in StructurePiece p, StructurePiece[] all, int tier, float r, out bool nx, out bool px, out bool nz, out bool pz, out bool top)
+        {
+            if (!Stucco(p)) return Flush(p, all, tier, out nx, out px, out nz, out pz, out top);
+            nx = Open(p, all, tier, -1, 0, 0, r); px = Open(p, all, tier, 1, 0, 0, r); nz = Open(p, all, tier, 0, 0, -1, r); pz = Open(p, all, tier, 0, 0, 1, r); top = Open(p, all, tier, 0, 1, 0, r);
+            return nx || px || nz || pz || top;
         }
 
         static void ArrisTri(List<int> ind, List<float> pos, int a, int b, int c)
