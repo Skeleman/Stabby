@@ -9,10 +9,12 @@ namespace Stabby.World
         public const int Stone = 0, Timber = 1, Plank = 2, Plaster = 3, Thatch = 4, Iron = 5, Cloth = 6, Fungus = 8, Turf = 9, Soil = 11, Petrified = 12, Adobe = 14, Glass = 15;
         const float PaneM = 0.03f, FillM = 0.05f;
         const int GX = 0, GV = 1, GZ = 2;
-        internal const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8, RoundPane = 9, RoundSheet = 10, RoundRing = 11, HalfRound = 3;
+        internal const int RoundLog = 1, RoundDisc = 2, RoundStem = 3, RoundDome = 4, RoundTube = 5, RoundBroken = 6, RoundSnag = 7, RoundScorch = 8, RoundPane = 9, RoundSheet = 10, RoundRing = 11, RoundHeap = 15, HalfRound = 3;
         const float RingInner = 0.713f;
         static readonly float[] DomeR = { 1f, 0.93f, 0.74f, 0.43f }, DomeY = { -0.8f, -0.15f, 0.42f, 0.84f };
         static readonly float[] DomeLowR = { 1f, 0.8f }, DomeLowY = { -0.8f, 0.3f };
+        static readonly float[] HeapR = { 1f, 0.82f, 0.6f, 0.32f }, HeapY = { -1f, -0.25f, 0.06f, 0.66f };
+        static readonly float[] HeapLowR = { 1f, 0.55f }, HeapLowY = { -1f, 0.15f };
 
         static readonly float[] UnitBox = MakeUnitBox();
         static readonly int[] UnitBoxIdx = MakeUnitBoxIdx();
@@ -277,13 +279,13 @@ namespace Stabby.World
         static float[] RoundMesh(ulong key, int shape, int tier, out int[] idx, out float[] lift)
         {
             var rng = Rng.Stream(key, "round");
-            if (shape >= RoundPane) return ArchMesh(shape, out idx, out lift);
+            if (shape >= RoundPane && shape != RoundHeap) return ArchMesh(shape, out idx, out lift);
             if (shape == RoundTube) return TubeMesh(ref rng, tier, out idx, out lift);
             int sides = shape == RoundDisc ? 32 : shape == RoundScorch ? 72 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
             var dc = new float[sides];
             var ds = new float[sides];
             for (int i = 0; i < sides; i++) RoundDir(i, sides, out dc[i], out ds[i]);
-            if (shape == RoundDome) return DomeMesh(ref rng, sides, tier, dc, ds, out idx, out lift);
+            if (shape == RoundDome || shape == RoundHeap) return DomeMesh(ref rng, shape == RoundHeap, sides, tier, dc, ds, out idx, out lift);
             if (shape == RoundDisc || shape == RoundScorch)
             {
                 var r = RoundNoise(ref rng, sides, shape == RoundScorch ? 0.72f : 0.66f, 1f);
@@ -547,12 +549,12 @@ namespace Stabby.World
             return w;
         }
 
-        static float[] DomeMesh(ref Rng rng, int sides, int tier, float[] dc, float[] ds, out int[] idx, out float[] lift)
+        static float[] DomeMesh(ref Rng rng, bool heap, int sides, int tier, float[] dc, float[] ds, out int[] idx, out float[] lift)
         {
-            var pr = tier < 2 ? DomeR : DomeLowR;
-            var py = tier < 2 ? DomeY : DomeLowY;
+            var pr = heap ? tier < 2 ? HeapR : HeapLowR : tier < 2 ? DomeR : DomeLowR;
+            var py = heap ? tier < 2 ? HeapY : HeapLowY : tier < 2 ? DomeY : DomeLowY;
             int rings = pr.Length, top = rings * sides, apex = top, under = top + 1, centre = under + sides;
-            var r = RoundNoise(ref rng, sides, 0.88f, 1f);
+            var r = RoundNoise(ref rng, sides, heap ? 0.72f : 0.88f, 1f);
             float tx = rng.Range(-0.06f, 0.06f), tz = rng.Range(-0.06f, 0.06f), ay = rng.Range(0.94f, 1.04f);
             var w = new float[3 * (centre + 1)];
             lift = new float[centre + 1];

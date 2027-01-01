@@ -50,6 +50,26 @@ public class PadWorkTests
     public void HeightAndSoilPickTheTreatment(float cut, float soil, int kind) => Assert.Equal(kind, EdgeRule.Treat(cut, soil));
 
     [Fact]
+    public void SpoilHeapIsALowMoundWithABuriedRim()
+    {
+        int[] most = { 592, 164, 100, 100, 100 };
+        for (int lod = 0; lod < most.Length; lod++)
+        {
+            var m = ObjectMeshes.Build(ObjectPart.PadWork, ObjectMeshes.Key("pad-work", 0, ObjectField.PadSpoilVariant), lod);
+            Assert.InRange(m.Indices.Length / 3, 1, most[lod]);
+            float top = float.MinValue;
+            for (int i = 0; i < m.VertexCount; i++)
+            {
+                float x = m.Positions[3 * i], y = m.Positions[3 * i + 1], z = m.Positions[3 * i + 2];
+                top = Math.Max(top, y);
+                Assert.True(x * x + z * z < 0.64f);
+                if (x * x + z * z > 0.49f) Assert.True(y < 0f);
+            }
+            Assert.InRange(top, 0.1f, 0.2f);
+        }
+    }
+
+    [Fact]
     public void FillEdgesAreWalledAndTheCheckFailsWithoutWalls()
     {
         var p = Mini.Main.At(1);
@@ -57,6 +77,10 @@ public class PadWorkTests
         var grid = new EditGrid(p.Edits, p.W.Config.Size * p.W.Config.CellMeters);
         bool Fill(ObjectField.EdgeWall w) => w.Piece.Variant != ObjectField.PadSpoilVariant;
         Assert.Null(WorldChecks.EdgeFault(grid, field));
+        var heaps = field.EdgeWalls.Where(w => !Fill(w)).Select(w => w.Piece).ToList();
+        Assert.NotEmpty(heaps);
+        var drawn = new DetailGround { Detail = field.GroundDetail };
+        Assert.All(heaps, o => Assert.InRange(o.Y - Walk.Surface(drawn, grid.Cell(o.X, o.Z), Features.LatticeStepM, o.X, o.Z, o.Y + 3f, o.Y - 8f), -0.2f, 0.2f));
         int at = field.EdgeWalls.FindIndex(Fill);
         var held = field.EdgeWalls[at];
         var askew = held;
