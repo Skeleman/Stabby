@@ -522,6 +522,7 @@ half4 GroundShade(Varyings i)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;
 #endif
+    SURFACE_LAYER(m.albedo, n, saturate(tmRough), ao)
     Light l = GetMainLight();
     [branch] if (GetMainLightShadowFade(float3(xv.x, h, xv.y)) < 1)
     {
