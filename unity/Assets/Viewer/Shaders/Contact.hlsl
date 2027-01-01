@@ -109,23 +109,22 @@ float ContactBand(float size, float thick)
     return min(min(0.5, 0.14 + 0.22 * size), min(0.8 * thick, 0.4 * size));
 }
 
-float3 ContactGround(float3 albedo, float2 xz, float h, float ny, float ice, float above)
+float3 ContactGround(float3 albedo, float4 ka, float2 xz, float h, float ny, float ice, float above, float plants)
 {
-    float4 ka = ContactAll(xz);
     [branch] if (max(max(ka.x, ka.y), max(ka.z, ka.w)) < 0.004) return albedo;
     float cave = _StabbyFieldUV.x > 0 ? smoothstep(2, 6, ContactBed(xz) - h) : 0;
     float2 kg = float2(lerp(ka.x, lerp(ka.w, ka.z, smoothstep(-0.3, 0.3, ny)), cave), ka.y * (1 - cave));
     [branch] if (max(kg.x, kg.y) < 0.004) return albedo;
     float n = OrgNoise2(xz * 1.9 + 3.7).x + 0.5 * OrgNoise2(xz * 6.3 - 11.2).x;
     float g = saturate(kg.y * (0.8 + 0.5 * n));
-    albedo = lerp(albedo, LushTint(albedo), 0.8 * g * g * (3 - 2 * g));
+    albedo = lerp(albedo, LushTint(albedo), 0.8 * plants * g * g * (3 - 2 * g));
     float k = saturate(kg.x * (1.05 + 0.8 * n)) * (1 - smoothstep(0, ContactBand(1e4, 1e4) * (1 + 0.4 * n), above));
     return lerp(albedo, ContactTint(albedo, ice), 0.75 * k * k * (3 - 2 * k));
 }
 
 float3 ContactGround(float3 albedo, float2 xz, float h, float ny)
 {
-    return ContactGround(albedo, xz, h, ny, 0, 0);
+    return ContactGround(albedo, ContactAll(xz), xz, h, ny, 0, 0, 1);
 }
 
 float3 ContactObject(float3 albedo, float3 wp, float ground, float size, float thick, float dir, float ice)

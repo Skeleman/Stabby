@@ -13,10 +13,8 @@ float3 TmStoneUV(int j, float2 p, float3 sight, float fp)
 {
     float4 s = _StabbyStoneSlot[j];
     float3 uv = float3(p * s.y, max(log2(fp * s.y * _StabbyStoneSize) + 0.5, 0));
-#if !defined(STABBY_NO_STONE_BED)
     float pk = saturate(1 - uv.z) * sight.z;
     [branch] if (pk > 0) uv.xy += sight.xy * ((SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * s.x - 1, uv.z).b - 1) * s.z * pk * s.y);
-#endif
     return uv;
 }
 
@@ -75,56 +73,62 @@ float2 TmPebbleSight(TmStoneField w, float2 sight, float bx, float dn, float fp)
     return so;
 }
 
-static float tmShape = 0, tmLost = 0, tmPaved = 0, tmInset = 0, tmLaying = 0;
+static float3 tmTuft = 0, tmCrumb = 0;
+static float2 tmGone = 0;
+static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmRimSoft = 1;
 
-float TmStoneHeight(int j, float2 p, float fp)
+void TmShapes(float2 p, float fp)
 {
-#if defined(STABBY_NO_STONE_BED)
-    return 0.3;
-#else
-    float3 uv = TmStoneUV(j, p, tmSight, fp);
-    return SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * _StabbyStoneSlot[j].x - 1, uv.z).b;
-#endif
-}
-
-float TmOdds(float s) { return log2(max(s, 1e-6) / max(1 - s, 1e-6)); }
-
-float TmMeet(float lead, float lost) { return 1 / (1 + exp2(-lead / (0.1 + 0.9 * lost))); }
-
-float TmShape(int j, float2 p, float fp, out float lost)
-{
-    float3 f = OrgF(((uint)_StabbyGroundC[j].a & 3) - 1 < 2 ? 1 : -2) * float3(1, 2.7, 7.29), w = float3(OrgFade(f.x, fp), OrgFade(f.y, fp), OrgFade(f.z, fp));
-    float r = 0;
-    lost = 1 - dot(w, 1) / 3;
-    [branch] if (_StabbyStoneSlot[j].x * _StabbySurfaceBaked > 0) return 6 * (TmStoneHeight(j, p, fp) - 0.3);
-    [loop] for (int k = 0; k < 3; k++) r += w[k] * NtLN2(p, f[k], 19.31 * j + 7.7 * k, w[k]).x;
-    return 4.5 * r;
-}
-
-float4 TmMeetTaps(float4 share, int4 id, float2 p, float fp, out float lead)
-{
-    float2 best = -20;
-    float4 top = -20;
-    bool4 left = share > 0;
-    float lost = 0;
-    [loop] for (int u = 0; u < 4 && any(left); u++)
+    tmTuft = 0;
+    tmCrumb = 0;
+    tmGone = 0;
+    [loop] for (int k = 0; k < 7; k++)
     {
-        int j = left.x ? id.x : left.y ? id.y : left.z ? id.z : id.w;
-        bool4 same = left && id == j;
-        float s = dot(share, same), gone, h = log2(s) + TmShape(j, p, fp, gone);
-        lost += s * gone;
-        top = same ? h : top;
-        share = same ? share / s : share;
-        best = max(best, ((uint)_StabbyGroundC[j].a & 3) == 0 ? float2(h, -20) : float2(-20, h));
-        left = left && !same;
+        float f = k == 1 ? _StabbyCoatB[0].y : OrgF(k - 2), w = OrgFade(f, fp);
+        float3 v = w * NtLN2(p, f, 9.1 * k - 5.4, w) * float3(1, 0.35, 0.35);
+        tmTuft += k < 3 ? v : 0;
+        tmCrumb += k < 3 ? 0 : v;
+        tmGone += (1 - w) * (k < 3 ? float2(1.0 / 3, 0) : float2(0, 1.0 / 4));
     }
-    lead = clamp(best.x - best.y, -20, 20);
-    share *= exp2((top - max(best.x, best.y)) / (0.1 + 0.9 * lost));
-    return share / max(dot(share, 1), 1e-6);
 }
 
-float TmLaid(float share, float lift) { return share > 0 && share < 1 ? TmMeet(TmOdds(share) - tmShape - lift, tmLost) : saturate(share); }
+float4 TmLeast(float4 s) { return saturate((s - 0.08) / 0.84); }
+float TmMeet(float s, float lead, float soft) { return s > 0 && s < 1 ? 1 / (1 + exp2(-(log2(s / (1 - s)) + lead) / soft)) : s; }
+float TmTufts() { return 3 * tmTuft.x + tmCrumb.x; }
+float TmTuftSoft() { return lerp(0.1, 1, tmGone.x); }
+float TmPaved(float road, float crust, float ring) { return max(max(road, abs(crust)), smoothstep(0.35, 0.95, ring)); }
 
-float TmStand(float lead, float open, float inset) { return TmMeet(min(lead, TmOdds(open) + tmShape) - inset, tmLost); }
+float2 TmStand(float plants, float m)
+{
+    float s = min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x)), inset = 3 * _StabbyGrassFar.z;
+    return lerp(min(plants, tmOpen), float2(TmMeet(s, TmTufts(), TmTuftSoft()), TmMeet(s, TmTufts() - inset, TmTuftSoft() + 0.25 * inset)), tmBlades);
+}
+
+float TmLaid(float share, float lift)
+{
+    share = saturate(share);
+    return lerp(share, TmMeet(TmLeast(share).x, -tmRim - lift, tmRimSoft), tmBlades);
+}
+
+float4 TmGrains(float4 b, int4 id, float2 p, float fp)
+{
+    float4 top = 0;
+    [loop] for (int t = 0; t < 4; t++)
+    {
+        float4 s = _StabbyStoneSlot[id[t]];
+        [branch] if (b[t] > 0 && s.x * _StabbySurfaceBaked > 0)
+        {
+            float3 uv = TmStoneUV(id[t], p, tmSight, fp);
+            top = int4(0, 1, 2, 3) == t ? clamp(40 * (SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * s.x - 1, uv.z).b - 0.2), -2, 1.5) : top;
+        }
+    }
+    float3 g = 1.5 * tmTuft + (any(top > 0) ? 0 : tmCrumb);
+    float4 h = top + g.x * sin(4.7 * id) + g.y * sin(5.2 * id) + g.z * sin(6.1 * id), q = log2(max(TmLeast(b), 1e-6)) + h;
+    tmRimSoft = lerp(0.15, 0.3, tmGone.y);
+    q = exp2((q - max(max(q.x, q.y), max(q.z, q.w))) / tmRimSoft) * (b > 0);
+    q /= max(dot(q, 1), 1e-6);
+    tmRim = dot(q, h);
+    return lerp(b, q, tmBlades);
+}
 
 #endif

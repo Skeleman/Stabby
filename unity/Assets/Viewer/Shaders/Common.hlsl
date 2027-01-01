@@ -52,6 +52,14 @@ float3 CaveLit(float3 c, float sky)
     return lerp(dot(c, Luma) * float3(1.06, 1, 0.9), c, sky * sky) * sky;
 }
 
+float3 StitchOct(float2 e)
+{
+    float3 n = float3(e, 1 - abs(e.x) - abs(e.y));
+    float k = saturate(-n.z);
+    n.xy += n.xy >= 0 ? -k : k;
+    return normalize(n);
+}
+
 float2 Grad(int2 p)
 {
     uint2 q = asuint(p) * uint2(1597334673u, 3812015801u);

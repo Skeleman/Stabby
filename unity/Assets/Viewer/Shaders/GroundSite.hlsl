@@ -14,6 +14,23 @@ float TmBare(float2 xz)
     return SAMPLE_TEXTURE2D_LOD(_StabbyBareAtlas, sampler_StabbyBareAtlas, uv, 0).r;
 }
 
+void TmSiteNormal(inout float3 n, inout float3 face, float above, float boulder)
+{
+    face *= dot(face, n) < 0 ? -1 : 1;
+    float pull = smoothstep(0.2, 0.5, 1 - dot(face, n)) * step(max(abs(face.x), abs(face.z)), 0.995);
+    float sunk = saturate((n.y - face.y) * 4) * (1 - smoothstep(0.6, 0.9, face.y)) * (1 - smoothstep(0.8, 1.6, above));
+    n = normalize(lerp(n, face, lerp(pull, sunk, boulder)));
+}
+
+float TmFoot(float2 xa, float above, float boulder, float fw, inout float f, inout float stone, inout float mix)
+{
+    float foot = boulder * smoothstep(0, min(0.9, (0.04 + 1.5 * fw) * (1 + 0.4 * OrgNoise2(xa * 2.3 + 1.9).x)), above);
+    f = min(f, 1 - foot);
+    stone = max(stone, foot);
+    mix = max(mix, foot);
+    return foot;
+}
+
 float TmRockMix(float2 xa, float h, float mix, float stone, float f, float variant, float ny, out float floorY)
 {
     floorY = h;

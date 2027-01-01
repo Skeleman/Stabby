@@ -4,7 +4,7 @@
 #include "TerrainStitch.hlsl"
 #include "LocalLights.hlsl"
 
-float4 _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
+float4 _StabbyFieldUV, _StabbySand;
 float4 _StabbySinterA, _StabbySinterB, _StabbySinterC, _StabbyMudClay, _StabbyMudGrey, _StabbyMudSurface, _StabbyPeatWet, _StabbyPeatDark, _StabbyPeatFibre, _StabbyIce, _StabbyRoad, _StabbyRut, _StabbyObsidian, _StabbyFertile, _StabbyFertileDamp;
 float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff, _StabbyTerrainOff;
 TEXTURE2D(_StabbyStrata);
@@ -133,18 +133,9 @@ half4 GroundShade(Varyings i)
     stone -= tmScar;
     f = min(f, 1 - tmScar);
     float3 face = GroundFace(float3(i.xz.x, i.strata.z, i.xz.y), n);
-    face = dot(face, n) < 0 ? -face : face;
-    n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.2, 0.5, 1 - dot(face, n)) * step(max(abs(face.x), abs(face.z)), 0.995)));
+    TmSiteNormal(n, face, i.foot.x, i.foot.y);
     tmScar = smoothstep(0, 0.5, tmScar) * smoothstep(0.95, 0.8, n.y);
-    [branch] if (i.foot.y > 0)
-    {
-        float3 fn = face;
-        n = normalize(lerp(n, fn, i.foot.y * saturate((n.y - fn.y) * 4) * (1 - smoothstep(0.6, 0.9, fn.y)) * (1 - smoothstep(0.8, 1.6, i.foot.x))));
-        foot = i.foot.y * smoothstep(0, min(0.9, (0.04 + 1.5 * fw) * (1 + 0.4 * OrgNoise2(xa * 2.3 + 1.9).x)), i.foot.x);
-        f = min(f, 1 - foot);
-        stone = max(stone, foot);
-        mix = max(mix, foot);
-    }
+    [branch] if (i.foot.y > 0) foot = TmFoot(xa, i.foot.x, i.foot.y, fw, f, stone, mix);
     if (f > 0)
     {
 #if defined(GROUND_ONCE)
@@ -187,8 +178,10 @@ half4 GroundShade(Varyings i)
         roadNoise = f32tof16(r0.wear) | f32tof16(r0.fine) << 16;
     }
 #endif
-    tmLaying = max(max(abs(i.sinter), abs(i.peat.x)), max(abs(i.peat.y), i.sky.z));
-    tmInset = 3 * _StabbyGrassFar.z * GrassEdgeFade(distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / max(_StabbyGrassFar.x, 1e-3));
+    float4 ring = ContactAll(xa);
+    tmPaved = TmPaved(tmPaved, i.sinter, ring.x);
+    tmLaying = max(max(abs(i.peat.x), abs(i.peat.y)), max(i.sky.z, tmPaved));
+    tmBlades = GrassEdgeFade(distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / max(_StabbyGrassFar.x, 1e-3));
     float ledge = min(stone, 1 - f);
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(ledge, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
@@ -458,7 +451,7 @@ half4 GroundShade(Varyings i)
         m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
     }
     float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
-    m.albedo = ContactGround(m.albedo, xv, h, n.y, ice, i.foot.x * i.foot.y);
+    m.albedo = ContactGround(m.albedo, ring, xv, h, n.y, ice, i.foot.x * i.foot.y, tmGrass);
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;
