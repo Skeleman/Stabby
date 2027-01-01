@@ -332,7 +332,7 @@ float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, flo
     a = lerp(a, c1, saturate(stain));
     a = lerp(a, c2, mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25);
     sl = sl * _StabbySurfaceBaked + g4.yz;
-    grad = 0.05 * mid.yzw * fm + ax * sl.x + ay * sl.y;
+    grad = ax * sl.x + ay * sl.y;
     return a;
 }
 
