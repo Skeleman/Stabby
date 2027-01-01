@@ -1023,7 +1023,7 @@ public static class ContentLoader
                 SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },
                 Needs = pl.Needs == null ? null : ObjectField.NeedNames.Select(k => pl.Needs.TryGetValue(k, out var v) ? v : 0f).ToArray(),
             };
-            lib.Objects.Add(def);
+            lib.Add(def);
         }
         foreach (var t in file.Towns)
         {

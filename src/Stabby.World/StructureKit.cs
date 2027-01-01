@@ -17,7 +17,7 @@ namespace Stabby.World
         static readonly float[] UnitBox = MakeUnitBox();
         static readonly int[] UnitBoxIdx = MakeUnitBoxIdx();
 
-        static float[] Arrised(in StructurePiece p, StructurePiece[] all, int tier, out int[] idx)
+        static float[] Arrised(in StructurePiece p, StructurePiece[] all, int tier, out int[] idx, float least = 0)
         {
             idx = null;
             if (tier >= Tiers - 1 || p.Coursed || p.R != 0 || p.Unit <= 0) return null;
@@ -33,7 +33,7 @@ namespace Stabby.World
             else if (!Flush(p, all, tier, out nx, out px, out nz, out pz, out top)) return null;
             float fi = Stucco(p) ? 0 : FlushInsetM * p.Unit;
             float[] sc = new float[3], of = new float[3], fl = { nx ? fi : 0, 0, nz ? fi : 0 }, fh = { px ? fi : 0, top ? fi : 0, pz ? fi : 0 };
-            int steps = (tier == 0 ? 2 : 1) * (p.Arris > 2 * ArrisM ? 2 : 1);
+            int steps = tier > 0 && least > 0 ? 1 : (tier == 0 ? 2 : 1) * (p.Arris > 2 * ArrisM ? 2 : 1);
             var gx = ArrisGrid(hx, nx ? r : 0, px ? r : 0, steps);
             var gy = ArrisGrid(hy, 0, top ? r : 0, steps);
             var gz = ArrisGrid(hz, nz ? r : 0, pz ? r : 0, steps);
@@ -223,7 +223,7 @@ namespace Stabby.World
             return r;
         }
 
-        static float[] ArchMesh(int shape, out int[] idx, out float[] lift)
+        static float[] ArchMesh(int shape, int stride, out int[] idx, out float[] lift)
         {
             bool half = shape >= RoundPane + HalfRound;
             int kind = half ? shape - HalfRound : shape, steps = half ? 16 : 32;
@@ -235,8 +235,8 @@ namespace Stabby.World
             if (kind == RoundPane)
             {
                 var at = new System.Collections.Generic.List<int>();
-                if (half) at.Add(0);
-                for (int i = 1; i < steps; i += 2) at.Add(i);
+                if (half || stride > 1) at.Add(0);
+                for (int i = stride > 1 ? stride : 1; i < steps; i += Math.Max(2, stride)) at.Add(i);
                 if (half) at.Add(steps);
                 int n = at.Count;
                 for (int e = -1; e <= 1; e += 2)
@@ -255,10 +255,10 @@ namespace Stabby.World
                 }
             }
             else
-                for (int i = 0; i < steps; i++)
+                for (int i = 0; i < steps; i += stride)
                 {
                     RoundDir(i, 32, out float c0, out float s0);
-                    RoundDir((i + 1) % 32, 32, out float c1, out float s1);
+                    RoundDir((i + stride) % 32, 32, out float c1, out float s1);
                     float r = kind == RoundRing ? RingInner : 1, o0 = 1, o1 = 1;
                     if (kind == RoundSheet) { o0 = 1 / Math.Max(Math.Abs(c0), Math.Abs(s0)); o1 = 1 / Math.Max(Math.Abs(c1), Math.Abs(s1)); }
                     int first = pos.Count / 3;
@@ -274,10 +274,10 @@ namespace Stabby.World
             return pos.ToArray();
         }
 
-        static float[] RoundMesh(ulong key, int shape, int tier, out int[] idx, out float[] lift)
+        static float[] RoundMesh(ulong key, int shape, int tier, out int[] idx, out float[] lift, int stride = 1)
         {
             var rng = Rng.Stream(key, "round");
-            if (shape >= RoundPane) return ArchMesh(shape, out idx, out lift);
+            if (shape >= RoundPane) return ArchMesh(shape, Math.Max(1, stride), out idx, out lift);
             if (shape == RoundTube) return TubeMesh(ref rng, tier, out idx, out lift);
             int sides = shape == RoundDisc ? 32 : shape == RoundScorch ? 72 : tier < (shape >= RoundStem ? 1 : 2) ? 16 : 8;
             var dc = new float[sides];
