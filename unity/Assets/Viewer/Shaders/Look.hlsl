@@ -28,4 +28,17 @@ float3 LookSheen(float3 n, float3 v, float3 ld, float3 lc, float rough)
     return lc * (nl * f * pow(saturate(dot(n, normalize(ld + v))), e) * (e + 8) / 25.13);
 }
 
+#if defined(STABBY_TERRAIN_DEBUG)
+float _StabbySurfaceDebug;
+
+half4 SurfaceLayer(float3 albedo, float3 n, float rough, float ao)
+{
+    float3 c = _StabbySurfaceDebug < 1.5 ? albedo : _StabbySurfaceDebug < 2.5 ? 0.5 + 0.5 * n : (_StabbySurfaceDebug < 3.5 ? rough : ao).xxx;
+    return half4(c, 1);
+}
+#define SURFACE_LAYER(albedo, n, rough, ao) [branch] if (_StabbySurfaceDebug > 0) return SurfaceLayer(albedo, n, rough, ao);
+#else
+#define SURFACE_LAYER(albedo, n, rough, ao)
+#endif
+
 #endif

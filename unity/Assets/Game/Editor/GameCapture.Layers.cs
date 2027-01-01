@@ -18,6 +18,17 @@ namespace Stabby.Game.Editor
         static readonly string LayersSet = System.Environment.GetEnvironmentVariable("STABBY_LAYERS_SET");
         static readonly float LayersMinY = float.TryParse(System.Environment.GetEnvironmentVariable("STABBY_LAYERS_MIN_Y"), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var ly) ? ly : 6f;
 
+        sealed class LayerSpot
+        {
+            public string Name, From = "";
+            public Vector3 Target, Normal;
+            public float Metres = LayersPatchM, Slab;
+            public bool Bark;
+            public System.Action Before, After;
+
+            public static implicit operator LayerSpot((string name, Vector3 target, Vector3 normal) s) => new LayerSpot { Name = s.name, Target = s.target, Normal = s.normal };
+        }
+
         [MenuItem("Stabby/Export material layers")]
         static void ExportLayersMenu()
         {
@@ -46,45 +57,55 @@ namespace Stabby.Game.Editor
             if (map == null) { GameStatus.Lines["~layers"] = GameStatus.Failure = "layers: no map"; yield break; }
             for (var w = ShowHour(LayersHour); w.MoveNext();) yield return null;
             var spots = LayerSpots(ground, map, lib);
+            if (BoardAsked("")) for (var w = BoardSpots(ground, map, lib, spots); w.MoveNext();) yield return null;
             GrassViewSystem.Paused = true;
-            Shader.SetGlobalFloat("_StabbyFoliageOff", 1);
             bool post = false;
             cam.TryGetComponent<UniversalAdditionalCameraData>(out var add);
             if (add != null) { post = add.renderPostProcessing; add.renderPostProcessing = false; }
             bool ortho = cam.orthographic;
             float size = cam.orthographicSize, near = cam.nearClipPlane, far = cam.farClipPlane;
             cam.orthographic = true;
-            cam.orthographicSize = LayersPatchM / 2;
-            cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 4 * LayersEyeM;
             Shader.EnableKeyword(TerrainColour.Keyword);
             var files = new List<string>();
             var frames = new List<string>();
-            foreach (var (name, target, normal) in spots)
+            foreach (var spot in spots)
             {
+                var (name, target, normal) = (spot.Name, spot.Target, spot.Normal);
+                bool board = Boarded(name);
+                cam.orthographicSize = spot.Metres / 2;
+                cam.nearClipPlane = spot.Slab > 0 ? LayersEyeM - spot.Slab : 0.3f;
+                cam.farClipPlane = spot.Slab > 0 ? LayersEyeM + spot.Slab : 4 * LayersEyeM;
+                Shader.SetGlobalFloat("_StabbyFoliageOff", spot.Bark ? 0 : 1);
+                spot.Before?.Invoke();
                 var eye = target + normal * LayersEyeM;
                 var up = Mathf.Abs(normal.y) > 0.9f ? Vector3.forward : Vector3.up;
                 cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(-normal, up));
                 frames.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:F5} {2:F5} {3:F5} {4:F5} {5:F5} {6:F5} {7:F5} {8:F5} {9:F5} {10:F2} {11:F2} {12:F2}", name, cam.transform.right.x, cam.transform.right.y, cam.transform.right.z, cam.transform.up.x, cam.transform.up.y, cam.transform.up.z, normal.x, normal.y, normal.z, target.x, target.y, target.z));
+                frames[frames.Count - 1] += " " + spot.Metres.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + spot.From;
                 LayerForce(lib, name, target.y);
-                Shader.SetGlobalFloat("_StabbyTerrainDebug", 59);
+                Shader.SetGlobalFloat("_StabbyTerrainDebug", board ? 0 : 59);
                 for (var w = Settle(240); w.MoveNext();) yield return null;
                 foreach (var (layer, mode, srgb) in LayerModes)
                 {
-                    Shader.SetGlobalFloat("_StabbyTerrainDebug", mode);
+                    if (spot.Bark && layer == "roughness") continue;
+                    Shader.SetGlobalFloat("_StabbyTerrainDebug", board ? 0 : mode);
+                    Shader.SetGlobalFloat("_StabbySurfaceDebug", board ? 1 + System.Array.FindIndex(LayerModes, l => l.name == layer) : 0);
                     for (var w = Settle(4); w.MoveNext();) yield return null;
                     var px = LayerRender(cam, srgb);
                     string path = Path.Combine(outDir, name + "-" + layer + ".png");
                     LayerWrite(path, px, srgb);
                     files.Add(path);
                     if (layer != "normal") continue;
-                    var h = LayerHeight(px, normal, cam.transform.right, cam.transform.up, out float lo, out float hi);
+                    var h = LayerHeight(px, normal, cam.transform.right, cam.transform.up, spot.Metres, out float lo, out float hi);
                     string hp = Path.Combine(outDir, name + "-height.png");
                     LayerWrite(hp, h, false);
                     files.Add(hp);
                     files.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "  {0}-height range {1:F4} m to {2:F4} m (0 to 1 grey), relief integrated from the shader normal", name, lo, hi));
                 }
+                spot.After?.Invoke();
             }
+            if (boardRoot != null) Object.Destroy(boardRoot);
+            Shader.SetGlobalFloat("_StabbySurfaceDebug", 0);
             Shader.SetGlobalVector("_StabbyTmForce", Vector4.zero);
             Shader.SetGlobalFloat("_StabbyTmProbe", 0);
             File.WriteAllText(Path.Combine(outDir, "frames.txt"), string.Join("\n", frames) + "\n");
@@ -97,7 +118,7 @@ namespace Stabby.Game.Editor
             cam.orthographicSize = size;
             cam.nearClipPlane = near;
             cam.farClipPlane = far;
-            string list = "layers: patch " + LayersPatchM.ToString(System.Globalization.CultureInfo.InvariantCulture) + " m square at " + LayersPx + " px, " + files.Count + " files\n" + string.Join("\n", files);
+            string list = "layers: " + spots.Count + " patches at " + LayersPx + " px, " + files.Count + " files\n" + string.Join("\n", files);
             GameStatus.Lines["~layers"] = list;
             Debug.Log(list);
             SessionState.SetBool("StabbyLayersExport", false);
@@ -130,10 +151,10 @@ namespace Stabby.Game.Editor
             Object.DestroyImmediate(tex);
         }
 
-        static Color[] LayerHeight(Color[] normalPx, Vector3 face, Vector3 right, Vector3 up, out float lo, out float hi)
+        static Color[] LayerHeight(Color[] normalPx, Vector3 face, Vector3 right, Vector3 up, float metres, out float lo, out float hi)
         {
             int n = LayersPx;
-            float d = LayersPatchM / n;
+            float d = metres / n;
             var re = new float[2][];
             var im = new float[2][];
             for (int k = 0; k < 2; k++) { re[k] = new float[n * n]; im[k] = new float[n * n]; }
@@ -222,10 +243,10 @@ namespace Stabby.Game.Editor
             }
         }
 
-        static List<(string name, Vector3 target, Vector3 normal)> LayerSpots(Ground ground, GeneratedWorld map, MaterialLibrary lib)
+        static List<LayerSpot> LayerSpots(Ground ground, GeneratedWorld map, MaterialLibrary lib)
         {
-            if (!string.IsNullOrEmpty(LayersSet)) return LayerSetSpots(ground, map, lib, LayersSet.Split(','));
-            var spots = new List<(string, Vector3, Vector3)>();
+            if (!string.IsNullOrEmpty(LayersSet)) return LayerSetSpots(ground, map, lib, System.Array.FindAll(LayersSet.Split(','), s => !Boarded(s)));
+            var spots = new List<LayerSpot>();
             int n = map.Config.Size;
             float cm = map.Config.CellMeters;
             var seen = new HashSet<int>();
@@ -277,9 +298,10 @@ namespace Stabby.Game.Editor
             Shader.SetGlobalVector("_StabbyTmForceCol", new Vector4(c.x, c.y, c.z, 1));
         }
 
-        static List<(string name, Vector3 target, Vector3 normal)> LayerSetSpots(Ground ground, GeneratedWorld map, MaterialLibrary lib, string[] names)
+        static List<LayerSpot> LayerSetSpots(Ground ground, GeneratedWorld map, MaterialLibrary lib, string[] names)
         {
-            var spots = new List<(string, Vector3, Vector3)>();
+            var spots = new List<LayerSpot>();
+            if (names.Length == 0) return spots;
             int n = map.Config.Size;
             float cm = map.Config.CellMeters, mid = n * cm / 2;
             var rock = RockMass.Of(map);
