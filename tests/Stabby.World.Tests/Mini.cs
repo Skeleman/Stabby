@@ -115,7 +115,7 @@ sealed class Mini
 
     static GeneratedWorld Grow(int n, ulong seed, Func<float, float, bool> land, Func<float, float, float> lift, Action<WorldSketch>? author = null, float rainMm = 750f, float seaTempC = float.NaN, float cellMeters = 90f, CaveLibrary? caves = null, bool dug = false)
     {
-        var c = new WorldConfig { Seed = seed, Size = n, CellMeters = cellMeters, BaseRainMm = rainMm, WarmRiseC = 0, DugLakes = dug };
+        var c = new WorldConfig { Seed = seed, Size = n, CellMeters = cellMeters, BaseRainMm = rainMm, ClimateBelts = false, DugLakes = dug };
         if (!float.IsNaN(seaTempC)) c.SeaLevelTempC = seaTempC;
         var s = new WorldSketch { Size = n };
         author?.Invoke(s);

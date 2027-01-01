@@ -315,11 +315,13 @@ public class SkyTests
         var c = new WorldConfig();
         Assert.Equal(c.SeaLevelTempC, ClimateField.TemperatureAt(c, -5));
         Assert.True(w.SnowFraction(ClimateField.TemperatureAt(c, 0)) == 0 && w.SnowFraction(ClimateField.TemperatureAt(c, 900)) == 1);
-        var side = new Warmth(c);
-        var warmth = Enumerable.Range(0, 1024).Select(i => side.At((i % 32 + 0.5f) * c.Size * c.CellMeters / 32, (i / 32 + 0.5f) * c.Size * c.CellMeters / 32)).ToArray();
-        Assert.True(warmth.Min() == 0 && warmth.Max() == 1, $"warmth {warmth.Min()} to {warmth.Max()}");
-        Assert.True(Warmth.RainFactor(0) == 1 && Warmth.RainFactor(0.55f) < 0.3f && Warmth.RainFactor(1) > 1.5f);
-        Assert.Equal(c.SeaLevelTempC + c.WarmRiseC, ClimateField.TemperatureAt(c, 0, 1));
+        var belts = new ClimateBelts(c, Enumerable.Repeat(true, c.Size * c.Size).ToArray());
+        float span = c.Size * c.CellMeters / 64;
+        var at = Enumerable.Range(0, 4096).Select(i => belts.At((i % 64 + 0.5f) * span, (i / 64 + 0.5f) * span)).OrderBy(v => v).ToArray();
+        Assert.InRange(at[205], -0.05f, 0.05f);
+        Assert.InRange(at[3890], 0.95f, 1.05f);
+        Assert.True(ClimateBelts.WarmerC(0) < 0 && ClimateBelts.WarmerC(1) > 15, $"ends {ClimateBelts.WarmerC(0)} and {ClimateBelts.WarmerC(1)}");
+        Assert.True(ClimateBelts.RainFactor(0) == 1 && ClimateBelts.RainFactor(0.63f) < 0.3f && ClimateBelts.RainFactor(1.05f) > 1.5f);
     }
 
     [Fact]

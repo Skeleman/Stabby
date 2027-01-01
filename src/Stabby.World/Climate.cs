@@ -1,13 +1,16 @@
 using System;
+using System.Collections.Generic;
 
 namespace Stabby.World
 {
-    public readonly struct Warmth
+    public readonly struct ClimateBelts
     {
-        readonly float dirX, dirZ, perMeter;
+        const int Samples = 256;
+        const float EdgeShare = 0.05f;
+        readonly float dirX, dirZ, perMeter, from, span;
         readonly uint bend;
 
-        public Warmth(WorldConfig c)
+        public ClimateBelts(WorldConfig c, bool[] land)
         {
             var rng = Rng.Stream(c.Seed, "warmth");
             float x, z, l;
@@ -15,18 +18,31 @@ namespace Stabby.World
             l = (float)Math.Sqrt(l);
             (dirX, dirZ) = (x / l, z / l);
             bend = rng.NextU32();
-            perMeter = c.WarmRiseC > 0 ? 1f / (c.Size * c.CellMeters) : 0;
+            (from, span) = (0, 1);
+            perMeter = c.ClimateBelts ? 1f / (c.Size * c.CellMeters) : 0;
+            if (perMeter == 0) return;
+            int n = c.Size, step = Math.Max(1, n / Samples);
+            var along = new List<float>();
+            for (int cz = step / 2; cz < n; cz += step)
+                for (int cx = step / 2; cx < n; cx += step)
+                    if (land[cz * n + cx]) along.Add(Along((cx + 0.5f) / n, (cz + 0.5f) / n));
+            if (along.Count == 0) return;
+            along.Sort();
+            from = along[(int)(EdgeShare * (along.Count - 1))];
+            span = Math.Max(0.1f, along[(int)((1 - EdgeShare) * (along.Count - 1))] - from);
         }
 
-        public float At(float xM, float zM)
-        {
-            if (perMeter == 0) return 0;
-            float x = xM * perMeter, z = zM * perMeter;
-            return Grid.Smoothstep(-0.07f, 0.35f, (x - 0.5f) * dirX + (z - 0.5f) * dirZ + 0.28f * Noise.Fbm(bend, x * 3.5f, z * 3.5f, 4));
-        }
+        float Along(float x, float z) => (x - 0.5f) * dirX + (z - 0.5f) * dirZ + 0.28f * Noise.Fbm(bend, x * 3.5f, z * 3.5f, 5);
 
-        public static float RainFactor(float warmth) =>
-            1 - 0.78f * Grid.Smoothstep(0.2f, 0.5f, warmth) + 0.65f * Grid.Smoothstep(0.6f, 0.72f, warmth) + 1.9f * Grid.Smoothstep(0.88f, 1f, warmth);
+        public bool Any => perMeter > 0;
+
+        public float At(float xM, float zM) => (Along(xM * perMeter, zM * perMeter) - from) / span;
+
+        public static float WarmerC(float at) =>
+            5.5f * (Grid.Smoothstep(-0.05f, 0.22f, at) - 1) + 4f * Grid.Smoothstep(0.22f, 0.485f, at) + 15f * Grid.Smoothstep(0.485f, 0.59f, at);
+
+        public static float RainFactor(float at) =>
+            1 - 0.875f * Grid.Smoothstep(0.44f, 0.615f, at) + 0.775f * Grid.Smoothstep(0.65f, 0.74f, at) + 1.3f * Grid.Smoothstep(0.97f, 1.05f, at);
     }
 
     public sealed class ClimateField
@@ -34,22 +50,24 @@ namespace Stabby.World
         public float[] TemperatureC;
         public float[] PrecipitationMm;
 
-        public static float TemperatureAt(WorldConfig c, float heightM, float warmth = 0) => c.SeaLevelTempC + c.WarmRiseC * warmth - c.LapseRatePerMeter * Math.Max(0, heightM);
+        public static float CoolingC(WorldConfig c, float heightM) => c.LapseRatePerMeter * Math.Max(0, heightM);
 
-        public static ClimateField Compute(WorldConfig c, float[] height, bool[] sea)
+        public static float TemperatureAt(WorldConfig c, float heightM, float warmerC = 0) => c.SeaLevelTempC + warmerC - CoolingC(c, heightM);
+
+        public static ClimateField Compute(WorldConfig c, float[] height, bool[] sea, ClimateBelts belts)
         {
             int n = c.Size;
             var f = new ClimateField { TemperatureC = new float[n * n] };
             var p = Sweep(c, height, sea);
-            var warm = new Warmth(c);
             Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    float w = warm.At((x + 0.5f) * c.CellMeters, (y + 0.5f) * c.CellMeters);
-                    f.TemperatureC[i] = TemperatureAt(c, height[i], w);
-                    p[i] = Math.Min(c.MaxRainMm, p[i] * Warmth.RainFactor(w));
+                    if (!belts.Any) { f.TemperatureC[i] = TemperatureAt(c, height[i]); continue; }
+                    float at = belts.At((x + 0.5f) * c.CellMeters, (y + 0.5f) * c.CellMeters);
+                    f.TemperatureC[i] = TemperatureAt(c, height[i], ClimateBelts.WarmerC(at));
+                    p[i] = Math.Min(c.MaxRainMm, p[i] * ClimateBelts.RainFactor(at));
                 }
             });
             int r = Math.Max(1, (int)Math.Round(240f / c.CellMeters));

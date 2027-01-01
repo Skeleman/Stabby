@@ -174,6 +174,10 @@ public class ShedTests
             {
                 Assert.Equal(WaterQuery.LakeHeight(p.W, x, y), WaterQuery.LakeHeight(w, x, y));
                 Assert.Equal(p.W.Height[y * n + x], w.HeightOf(y * n + x));
+                float warm = p.W.TemperatureAt(x * w.Config.CellMeters, y * w.Config.CellMeters, p.W.Height[y * n + x]);
+                Assert.Equal(warm, w.TemperatureAt(x * w.Config.CellMeters, y * w.Config.CellMeters, w.HeightOf(y * n + x)));
+                int stride = w.Config.ClimateStride;
+                if (x % stride == 0 && y % stride == 0) Assert.Equal(p.W.Climate.TemperatureC[y * n + x], warm, 3);
                 Assert.Equal(ga.Flood(y * n + x), gb.Flood(y * n + x));
                 Assert.Equal(ga.SeaDistanceM(y * n + x), gb.SeaDistanceM(y * n + x));
                 Assert.Equal(p.Detail.HardAt(x + 0.3f, y + 0.6f), detail.HardAt(x + 0.3f, y + 0.6f));
