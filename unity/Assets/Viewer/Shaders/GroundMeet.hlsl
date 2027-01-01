@@ -77,7 +77,7 @@ float2 TmPebbleSight(TmStoneField w, float2 sight, float bx, float dn, float fp)
 
 float _StabbyPaveFade;
 static float3 tmTuft = 0, tmCrumb = 0;
-static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0;
+static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0, tmBlade = 1;
 
 void TmShapes(float2 p, float fp)
 {
@@ -89,6 +89,7 @@ void TmShapes(float2 p, float fp)
         float3 v = w * NtLN2(p, f, 9.1 * k - 5.4, w) * float3(1, 0.35, 0.35);
         tmTuft += k < 3 ? v : 0;
         tmClump = k == 1 ? v.x : tmClump;
+        tmBlade = k == 4 ? w : tmBlade;
         tmCrumb = k < 3 ? 0 : (1 - 0.5 * w) * tmCrumb + v;
     }
 }
@@ -107,7 +108,7 @@ float2 TmStand(float plants, float m)
 {
     float s = min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x));
     tmThin = s;
-    return lerp(min(plants, tmOpen), TmMeet(s, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), 10), tmBlades);
+    return lerp(min(plants, tmOpen), TmMeet(s, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), TmEnd(tmBlade, 0)), tmBlades);
 }
 
 float TmLaid(float share, float lift, float cut)

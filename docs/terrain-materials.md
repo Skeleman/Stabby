@@ -140,9 +140,9 @@ The old single `height` is split into library fields. None of them is terrain
 elevation.
 
 - How a material ends is one rule (`GroundMeet.hlsl`) read from facts the
-  library already holds. Pieces you can see end whole: plant blades, and the
-  stones of a `stones` tile while the tile's thickness is more than a few
-  pixels. Everything else is a film and thins out with its share; its
+  library already holds. Pieces you can see end whole: plant blades while
+  their grain is wider than a pixel, and the stones of a `stones` tile while
+  the tile's thickness is more than a few pixels. Everything else is a film and thins out with its share; its
   `normal` (relief) only modulates the thinning, and below a pixel the border
   is the plain average.
   Bare rock keeps sparse tufts where its slope would hold soil.
