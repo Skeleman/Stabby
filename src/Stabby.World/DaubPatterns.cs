@@ -20,8 +20,7 @@ namespace Stabby.World
 
     public sealed class DaubPatches
     {
-        public float Share = 0.08f, Size = 0.12f, Depth = 0.001f, Ragged = 0.5f, Soft = 0.1f, Grain = 0.2f, Rough = 0.8f, Plate;
-        public uint Color = 0x8d7858u, Deep = 0x6e5a3cu;
+        public float Share = 0.08f, Size = 0.12f, Depth = 0.001f, Ragged = 0.5f, Soft = 0.1f, Grain = 0.05f, Rough = 0.8f, Plate;
     }
 
     public sealed class DaubCracks
@@ -34,8 +33,8 @@ namespace Stabby.World
         public const float SlopeRange = 0.5f, Ring = 0.006f, Gap = 3;
         const int Grain = 0, Tone = 1, Wave = 2, Pitted = 3, Rough = 4,
             StrawCells = 5, StrawCount = 6, StrawLo = 7, StrawHi = 8, StrawThin = 9, StrawWide = 10, StrawBent = 11, StrawBuried = 12, StrawRelief = 13, StrawColors = 14,
-            PatchAt = 15, PatchCells = 16, PatchDepth = 17, PatchRagged = 18, PatchSoft = 19, PatchGrain = 20, PatchRough = 21, PatchPlate = 22, PatchColor = 23, DeepColor = 26,
-            CrackX = 29, CrackY = 30, CrackWidth = 31, CrackShare = 32, CrackDark = 33, Straws = 34, Total = Straws + 4 * StonePatterns.MaxColors;
+            PatchAt = 15, PatchCells = 16, PatchDepth = 17, PatchRagged = 18, PatchSoft = 19, PatchGrain = 20, PatchRough = 21, PatchPlate = 22, PatchSpan = 23,
+            CrackX = 24, CrackY = 25, CrackWidth = 26, CrackShare = 27, CrackDark = 28, Straws = 29, Total = Straws + 4 * StonePatterns.MaxColors;
         const int Probe = 96;
         const float Tau = 2 * MathF.PI;
 
@@ -75,12 +74,12 @@ namespace Stabby.World
                 q[PatchGrain] = k.Grain;
                 q[PatchRough] = k.Rough;
                 q[PatchPlate] = k.Plate > 0 ? Math.Max(3, MathF.Round(c.TileM / k.Plate)) : 0;
-                StonePatterns.Lin(k.Color, q, PatchColor);
-                StonePatterns.Lin(k.Deep, q, DeepColor);
                 var field = new float[Probe * Probe];
                 for (int i = 0; i < field.Length; i++) field[i] = Worn(q, (i % Probe + 0.5f) / Probe, (i / Probe + 0.5f) / Probe, c.TileM, seed);
                 Array.Sort(field);
-                q[PatchAt] = field[Math.Clamp((int)((1 - k.Share) * field.Length), 0, field.Length - 1)];
+                q[PatchAt] = At(k.Share);
+                q[PatchSpan] = At(0.06f * k.Share) - q[PatchAt];
+                float At(float share) => field[Math.Clamp((int)((1 - share) * field.Length), 0, field.Length - 1)];
             }
             if (c.Cracks != null)
             {
@@ -95,7 +94,7 @@ namespace Stabby.World
             return q;
         }
 
-        public static void Lay(ReadOnlySpan<float> bed, float u, float v, float px, uint seed, out float h, out float r, out float g, out float b, out float rough)
+        public static void Lay(ReadOnlySpan<float> bed, float u, float v, float px, uint seed, out float h, out float r, out float g, out float b, out float rough, out float wear)
         {
             var q = bed.Slice(StonePatterns.Stride);
             float tile = bed[StonePatterns.PTile], top = bed[StonePatterns.PTop];
@@ -112,30 +111,21 @@ namespace Stabby.World
             shade *= 1 - 2.2f * q[Grain] * StoneLayouts.Clamp01((fleck - 0.84f) * 9) + 1.6f * q[Grain] * StoneLayouts.Clamp01((0.15f - fleck) * 9);
 
             float worn = 0;
+            wear = 0;
             if (q[PatchCells] > 0)
             {
                 float craze = StoneLayouts.Fbm(u, v, 75 * tile, seed + 351, 2, 0.9f), soft = q[PatchSoft], from = 0.5f - q[PatchAt] / soft + 2.7f * craze + 0.9f * dust;
-                bool plates = q[PatchPlate] > 0;
-                int n = plates ? 2 : 1;
+                int n = q[PatchPlate] > 0 ? 2 : 1;
                 for (int j = 0; j < n; j++)
                     for (int i = 0; i < n; i++)
-                        worn += StoneLayouts.Clamp01(from + Worn(q, u + 0.5f * (i - 0.5f * (n - 1)) * px / tile, v + 0.5f * (j - 0.5f * (n - 1)) * px / tile, tile, seed) / soft) / (n * n);
-                worn = worn * worn * (3 - 2 * worn);
-                float w = worn * (1 - (plates ? 0.35f : 1) * (1 - StoneLayouts.Clamp01(0.62f + 1.1f * mid + 1.9f * StoneLayouts.Fbm(u, v, 9 * tile, seed + 352, 1, 1))));
-                float inner = 1 + q[PatchGrain] * (3.2f * craze + 1.3f * grit) + q[Tone] * slow;
-                r += (q[PatchColor] * inner - r) * w;
-                g += (q[PatchColor + 1] * inner - g) * w;
-                b += (q[PatchColor + 2] * inner - b) * w;
-                up += worn * (0.0006f * craze - q[PatchDepth]);
+                    {
+                        float f = Worn(q, u + 2.2f * (i - 0.5f * (n - 1)) * px / tile, v + 2.2f * (j - 0.5f * (n - 1)) * px / tile, tile, seed), c = StoneLayouts.Clamp01(from + f / soft) / (n * n);
+                        worn += c;
+                        wear += c * (0.25f + 0.75f * StoneLayouts.Clamp01((f - q[PatchAt]) / q[PatchSpan]) + 0.5f * craze);
+                    }
+                shade *= 1 + worn * q[PatchGrain] * (3.2f * craze + 1.3f * grit);
+                up += worn * 0.0006f * craze - q[PatchDepth] * StoneLayouts.Clamp01(2 * worn - 1);
                 rough += worn * (q[PatchRough] - q[Rough] + 0.1f * craze);
-                if (plates)
-                {
-                    float deep = worn * StoneLayouts.Clamp01((StonePatterns.Value(u, v, (int)MathF.Round(13 * tile), seed + 353) + 0.5f * StoneLayouts.Fbm(u, v, 45 * tile, seed + 354, 2, 0.8f) - 0.93f) * 12);
-                    r += (q[DeepColor] * inner - r) * deep;
-                    g += (q[DeepColor + 1] * inner - g) * deep;
-                    b += (q[DeepColor + 2] * inner - b) * deep;
-                    up -= 0.5f * q[PatchDepth] * deep;
-                }
             }
             if (q[CrackX] > 0)
             {

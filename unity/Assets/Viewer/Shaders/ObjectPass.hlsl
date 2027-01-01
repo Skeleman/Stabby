@@ -316,22 +316,23 @@ float3 AgateBand(float id, float seed)
     return h < 0.32 ? _StabbyKit[44].rgb : h < 0.6 ? _StabbyKit[43].rgb : h < 0.88 ? _StabbyKit[46].rgb : _StabbyKit[45].rgb;
 }
 
-float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, float3 qa, float3 qb, float3 n, float2 u, uint salt, float4 mid, float fm, float fp, float open, float aired, bool mud, out float3 grad)
+float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, float3 qa, float3 qb, float3 n, float2 u, uint salt, float big, float4 mid, float fm, float fp, float open, float aired, bool mud, out float3 grad)
 {
     float2 w = float2(-u.y, u.x), l = float2(dot(n.xz, u), dot(n.xz, w)), sl;
     float2 t = abs(l.x) > 1.1 * abs(l.y) ? (l.x < 0 ? -w : w) : l.y < 0 ? u : -u;
     bool top = abs(n.y) > 0.7;
     float3 ax = top ? float3(1, 0, 0) : float3(t.x, 0, t.y), ay = top ? float3(0, 0, 1) : float3(0, 1, 0);
     float2 p = float2(dot(q + float3(3.7, 0, 9.1), ax), dot(q, ay));
-    float rough, baked = _StabbySurfaceBaked * (indoors ? 0.5 : 1);
-    float3 a = lerp(c0, WallBed(s, p, float2(dot(qa, ax), dot(qa, ay)), float2(dot(qb, ax), dot(qb, ay)), mid.x, fp, salt, sl, rough), baked);
-    float3 g4 = k.y * 0.1 * NtLN2(p, OrgF(4), 4.3, OrgRungW(4, fp));
-    a *= 1 + g4.x;
+    float rough, worn, w4 = OrgRungW(4, fp), baked = _StabbySurfaceBaked * (indoors ? 0.5 : 1);
+    float3 a = lerp(c0, WallBed(s, p, float2(dot(qa, ax), dot(qa, ay)), float2(dot(qb, ax), dot(qb, ay)), float2(big, mid.x), fp, salt, sl, rough, worn), baked);
+    worn *= baked;
+    float3 g4 = w4 * NtLN2(p, OrgF(4), 4.3, w4);
+    a *= 1 + (k.y * 0.1 + 0.25 * worn) * g4.x;
     tmRough = lerp(tmRough, rough, _StabbySurfaceBaked);
     float stain = smoothstep(0.3, 0.9, mid.x) * fm * (indoors ? 0 : k.x) + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
     a = lerp(a, c1, saturate(stain));
     a = lerp(a, c2, mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25);
-    sl = sl * baked + g4.yz;
+    sl = sl * baked + (k.y * 0.1 + 0.05 * worn) * g4.yz;
     grad = ax * sl.x + ay * sl.y;
     return a;
 }
@@ -419,7 +420,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     bool trunk = side && mat == 1, barked = trunk || (side && mat == 12);
     float ws = plaster || barked || mat == 4 || mat == 5 || mat == 11 || mat == 15 ? 0 : mat == 9 ? 1 : fs;
     float wf = plaster || trunk || mat == 4 ? 0 : mat == 9 ? 1 : ff;
-    float4 big = OrgRPN3(q, 1.1, sd, 0, plaster || mat == 4 ? 0 : 1);
+    float4 big = OrgRPN3(q, 1.1, sd, 0, mat == 4 ? 0 : 1);
     float4 mid = OrgRPN3(q, OrgF(0), sd + 3.1, 0, mat == 4 ? 0 : plaster && q.y > 0.4 ? fm : 1);
     float4 str = OrgRPN3(pg, OrgF(1), 0, 1, ws), fib = OrgRPN3(pg, OrgF(2), 7.7, 2, wf);
     str.yzw -= g * (dot(str.yzw, g) * drawn);
@@ -470,7 +471,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     else if (plaster)
     {
         bool mud = mat == 14;
-        a = Stucco(_StabbyStucco[mud ? 1 : 0], _StabbyDaub[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, qa, qb, n, turn, (uint)(so * 65536), mid, fm, fp, open, aired, mud, grad);
+        a = Stucco(_StabbyStucco[mud ? 1 : 0], _StabbyDaub[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, qa, qb, n, turn, (uint)(so * 65536), big.x, mid, fm, fp, open, aired, mud, grad);
     }
     else if (mat == 5)
     {

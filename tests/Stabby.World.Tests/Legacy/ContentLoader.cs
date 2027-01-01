@@ -137,11 +137,9 @@ public static class ContentLoader
         public float DepthMm { get; set; } = 1;
         public float Ragged { get; set; } = 0.5f;
         public float Soft { get; set; } = 0.1f;
-        public float Grain { get; set; } = 0.2f;
+        public float Grain { get; set; } = 0.05f;
         public float? Roughness { get; set; }
         public float PlateCm { get; set; }
-        public string Color { get; set; } = "#8d7858";
-        public string DeepColor { get; set; } = "#6e5a3c";
     }
 
     sealed class DaubCracksEntry
@@ -593,7 +591,7 @@ public static class ContentLoader
             if (w.WidthMm is { Length: 2 } t) { d.Straw.WidthMin = t[0] / 1000f; d.Straw.WidthMax = t[1] / 1000f; }
         }
         if (s.Patches is { } p)
-            d.Patches = new DaubPatches { Share = p.Share, Size = p.SizeCm / 100f, Depth = p.DepthMm / 1000f, Ragged = p.Ragged, Soft = p.Soft, Grain = p.Grain, Rough = p.Roughness ?? s.Roughness, Plate = p.PlateCm / 100f, Color = Hex(p.Color, path, "materials.daub.patches.color"), Deep = Hex(p.DeepColor, path, "materials.daub.patches.deepColor") };
+            d.Patches = new DaubPatches { Share = p.Share, Size = p.SizeCm / 100f, Depth = p.DepthMm / 1000f, Ragged = p.Ragged, Soft = p.Soft, Grain = p.Grain, Rough = p.Roughness ?? s.Roughness, Plate = p.PlateCm / 100f };
         if (s.Cracks is { } c)
             d.Cracks = new DaubCracks { Cell = c.CellCm / 100f, Width = c.WidthMm / 1000f, Stretch = c.Stretch, Share = c.Share, Dark = c.Dark };
         return d;

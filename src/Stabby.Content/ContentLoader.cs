@@ -524,7 +524,7 @@ namespace Stabby.Content
             }
             if (s.Object("patches") is Json p)
             {
-                d.Patches = new DaubPatches { Share = p.Float("share", 0.08f), Size = p.Float("sizeCm", 12) / 100f, Depth = p.Float("depthMm", 1) / 1000f, Ragged = p.Float("ragged", 0.5f), Soft = p.Float("soft", 0.1f), Grain = p.Float("grain", 0.2f), Rough = p.Float("roughness", d.Rough), Plate = p.Float("plateCm", 0) / 100f, Color = Hex(p.String("color", "#8d7858")), Deep = Hex(p.String("deepColor", "#6e5a3c")) };
+                d.Patches = new DaubPatches { Share = p.Float("share", 0.08f), Size = p.Float("sizeCm", 12) / 100f, Depth = p.Float("depthMm", 1) / 1000f, Ragged = p.Float("ragged", 0.5f), Soft = p.Float("soft", 0.1f), Grain = p.Float("grain", 0.05f), Rough = p.Float("roughness", d.Rough), Plate = p.Float("plateCm", 0) / 100f };
                 p.End();
             }
             if (s.Object("cracks") is Json c)

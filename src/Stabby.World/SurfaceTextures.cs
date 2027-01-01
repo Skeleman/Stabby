@@ -82,7 +82,7 @@ namespace Stabby.World
             rows(beds.Length * size, i =>
             {
                 int bed = i / size, y = i % size;
-                StonePatterns.Row(beds[bed], size, y, Bed(bed).Slice(y * size, size), pixels().Slice(2 * bed * chain + y * size, size));
+                StonePatterns.Row(beds[bed], size, y, Bed(bed).Slice(y * size, size), pixels().Slice(2 * bed * chain + y * size, size), pixels().Slice((2 * bed + 1) * chain + y * size, size));
             });
             rows(beds.Length * size, i =>
             {

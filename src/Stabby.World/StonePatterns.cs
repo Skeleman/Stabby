@@ -119,11 +119,12 @@ namespace Stabby.World
             public float Lx, Ly, Rad, Tn;
         }
 
-        public static void Row(ReadOnlySpan<float> p, int size, int y, Span<float> heights, Span<uint> albedo)
+        public static void Row(ReadOnlySpan<float> p, int size, int y, Span<float> heights, Span<uint> albedo, Span<uint> relief)
         {
             for (int x = 0; x < size; x++)
             {
-                Eval(p, x, y, size, out float h, out float r, out float g, out float b, out float rough);
+                Eval(p, x, y, size, out float h, out float r, out float g, out float b, out float rough, out float wear);
+                relief[x] = Byte(wear) << 16;
                 heights[x] = h;
                 albedo[x] = Pack(MathF.Sqrt(Math.Max(r, 0)), MathF.Sqrt(Math.Max(g, 0)), MathF.Sqrt(Math.Max(b, 0)), rough);
             }
@@ -149,7 +150,7 @@ namespace Stabby.World
                     }
                 }
                 float ao = 1 - p[PGap] * 0.55f * Math.Min(occ / 16f, 1f) * 1.6f;
-                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, h / top, Math.Clamp(ao, 0.3f, 1f));
+                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, p[PDaub] > 0 ? (relief[x] >> 16 & 255) / 255f : h / top, Math.Clamp(ao, 0.3f, 1f));
             }
         }
 
@@ -169,11 +170,12 @@ namespace Stabby.World
 
         static float At(ReadOnlySpan<float> h, int size, int x, int y) => h[Mod(y, size) * size + Mod(x, size)];
 
-        static void Eval(ReadOnlySpan<float> p, int x, int y, int size, out float h, out float r, out float g, out float b, out float rough)
+        static void Eval(ReadOnlySpan<float> p, int x, int y, int size, out float h, out float r, out float g, out float b, out float rough, out float wear)
         {
+            wear = 0;
             if (p[PDaub] > 0)
             {
-                DaubPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, p[PTile] / size, SeedOf(p), out h, out r, out g, out b, out rough);
+                DaubPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, p[PTile] / size, SeedOf(p), out h, out r, out g, out b, out rough, out wear);
                 return;
             }
             Scatter(p, x, y, size, out h, out r, out g, out b, out rough);

@@ -400,16 +400,14 @@
                 "type": "object",
                 "additionalProperties": false,
                 "properties": {
-                  "share": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of the wall the patches cover" },
+                  "share": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of the texture that can wear; a wall shows some of it, more in some places than in others" },
                   "sizeCm": { "type": "number", "minimum": 1, "maximum": 50 },
                   "depthMm": { "type": "number", "minimum": 0, "maximum": 20 },
                   "ragged": { "type": "number", "minimum": 0, "maximum": 1 },
                   "soft": { "type": "number", "minimum": 0.001, "maximum": 1, "description": "Width of the patch edge: near 0 a broken edge, 0.1 a slow wear" },
                   "grain": { "type": "number", "minimum": 0, "maximum": 1 },
                   "roughness": { "type": "number", "minimum": 0.05, "maximum": 1 },
-                  "plateCm": { "type": "number", "minimum": 0, "maximum": 50, "description": "Size of the pieces that break off; 0 wears away without pieces" },
-                  "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
-                  "deepColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "Lowest layer, seen in a few spots inside broken patches" }
+                  "plateCm": { "type": "number", "minimum": 0, "maximum": 50, "description": "Size of the pieces that break off; 0 wears away without pieces" }
                 }
               },
               "cracks": {
