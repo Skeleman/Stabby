@@ -143,6 +143,7 @@ half4 frag(Varyings i) : SV_Target
     }
     float groundAo = lerp(0.6, 1, smoothstep(0, min(1.2, 0.5 * size), above));
     ao *= groundAo;
+    SURFACE_LAYER(albedo, n, 1, ao)
     float ndl = dot(n, l.direction);
     float leafy = imp ? trans : leaf ? 1 : 0;
     float diffuse = lerp(saturate(ndl), saturate((ndl + 0.6) / 1.6), leafy);

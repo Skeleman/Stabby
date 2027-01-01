@@ -34,7 +34,7 @@ namespace Stabby.Viewer
         public Vector4[] Sinter, Walls;
         public Vector4[] VariantA, VariantB;
         public Vector4[] Kit, KitSrgb, Stucco, Grime;
-        public Vector4[] RoadA, RoadB, RoadC, RoadD;
+        public Vector4[] RoadA, RoadB, RoadC, RoadD, RoadStone;
     }
 
     public sealed class BareCover
@@ -333,6 +333,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyRoadB", s.RoadB);
             Shader.SetGlobalVectorArray("_StabbyRoadC", s.RoadC);
             Shader.SetGlobalVectorArray("_StabbyRoadD", s.RoadD);
+            Shader.SetGlobalVectorArray("_StabbyRoadStone", s.RoadStone);
             Shader.SetGlobalVector("_StabbyRoadHalf", new Vector4(ObjectField.TrailHalfM, ObjectField.RoadHalfM, 0, 0));
         }
 
@@ -735,15 +736,22 @@ namespace Stabby.Viewer
                 Stucco = StuccoLook(d),
                 Grime = KitGrimeSheen(lib),
             };
-            RoadLook(w.Objects?.Roads, look);
+            RoadLook(w.Objects?.Roads, lib, look);
             return look;
         }
 
-        static void RoadLook(RoadDef rd, StrataLook look)
+        public static Vector4 StoneLook(List<LibraryMaterial> beds, LibraryMaterial m)
+        {
+            var s = StonePatterns.Look(beds, m);
+            return new Vector4(s.Slot, s.PerM, s.TopM, s.Slope);
+        }
+
+        static void RoadLook(RoadDef rd, MaterialLibrary lib, StrataLook look)
         {
             Vector4 C(uint c, float w) { var l = ToLinear(Unpack(c)); return new Vector4(l.x, l.y, l.z, w); }
             int n = RoadDef.ClassNames.Length;
-            look.RoadA = new Vector4[n]; look.RoadB = new Vector4[n]; look.RoadC = new Vector4[n]; look.RoadD = new Vector4[n];
+            look.RoadA = new Vector4[n]; look.RoadB = new Vector4[n]; look.RoadC = new Vector4[n]; look.RoadD = new Vector4[n]; look.RoadStone = new Vector4[n];
+            var beds = StonePatterns.Beds(lib);
             for (int c = 0; c < n; c++)
             {
                 var sd = rd?.SurfaceOf(c) ?? new RoadSurfaceDef { GroundColor = 0x8a7860u, RutColor = 0x5e5040u, StoneColor = 0x76716au, Wear = 0.6f, Centre = 0.5f, Fray = 0.5f };
@@ -751,6 +759,7 @@ namespace Stabby.Viewer
                 look.RoadB[c] = C(sd.RutColor, sd.Ruts);
                 look.RoadC[c] = C(sd.StoneColor, sd.Strength);
                 look.RoadD[c] = new Vector4(math.max(sd.PatternIndex, 0), sd.RutSpacingM * 0.5f, sd.Centre, sd.Fray);
+                if (sd.Strength > 0) look.RoadStone[c] = StoneLook(beds, lib.Find(sd.Stone));
             }
         }
 

@@ -189,6 +189,7 @@ Shader "Stabby/Foliage"
             #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_fragment _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma shader_feature_fragment _ STABBY_TERRAIN_DEBUG
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DOTS.hlsl"
             #include "Assets/Viewer/Shaders/FoliagePass.hlsl"
             ENDHLSL

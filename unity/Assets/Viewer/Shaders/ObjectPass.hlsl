@@ -862,7 +862,7 @@ half4 frag(Varyings i) : SV_Target
         albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + salt)), salt, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
         grimeAmp *= indoors ? 0 : 1;
         float grow = glass ? 0 : max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
-        [branch] if (grow + wDust > 0 && _StabbyDetailOff <= 0)
+        [branch] if (grow > 0 && _StabbyDetailOff <= 0)
         {
             float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
             orgO = float3(o2.x, 0, o2.y);
@@ -1002,6 +1002,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (grimeAmp > 0) albedo = Grime(albedo, wp, n, above, fp);
     [branch] if (wSalt + wDust > 0 && _StabbyDetailOff <= 0) albedo = Weathered(albedo, wp, n, above, fp, wSalt, wDust, abs(floor(i.tone.x * 0.5) - 1.5) < 1 ? gn : 0);
     float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
+    SURFACE_LAYER(albedo, n, saturate(tmRough), ao)
     Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
     l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
     l.color *= sky;

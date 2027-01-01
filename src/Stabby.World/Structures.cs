@@ -322,7 +322,7 @@ namespace Stabby.World
         [ThreadStatic] static List<StructurePiece> buildUsed;
         [ThreadStatic] static List<int> buildStarts;
 
-        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0, int lining = 0, bool shade = true, ObjectMesh[] parts = null)
+        public static ObjectMesh Build(int shape, ulong key, int lod, int trim = 0, int lining = 0, bool shade = true, ObjectMesh[] parts = null, float least = 0)
         {
             int tier = Math.Max(0, Math.Min(Tiers - 1, lod));
             if (lining == LiningRoom && (tier > 0 || Template(shape, key) == null)) return new ObjectMesh { Positions = Array.Empty<float>(), Normals = Array.Empty<float>(), Indices = Array.Empty<int>(), Tones = Array.Empty<float>() };
@@ -341,25 +341,39 @@ namespace Stabby.World
             if (lining == LiningRoom)
                 Line(layout, key, walls, out trims, out casings, out hidden);
             bool walled = layout.Roof.Valid || layout.Rooms.Count > 0 || ObjectPart.IsWalled(shape);
+            var fits = tier == 1 && least > 0 ? Fit(all, tier, least, shape) : null;
+            var lit = fits != null ? new List<float>() : null;
+            Span<int> faces = stackalloc int[6];
             for (int at = 0; at < all.Count; at++)
             {
                 var p = all[at];
                 if (tier < p.Lo || tier > p.Hi) continue;
                 used.Add(p);
                 starts.Add(b.P.Count / 3);
+                var fit = fits != null ? fits[at] : new PieceFit { Faces = EveryFace };
+                if (fit.Gone) continue;
                 bool shell = walled;
                 foreach (var (start, end, _) in layout.Inside) shell &= at < start || at >= end;
                 var tr = ToneRng(p.Key);
                 float tv = tr.Range(-1f, 1f) * (1 - p.Calm), th = tr.Range(-1f, 1f) * (1 - p.Calm), tl = tr.NextFloat();
                 int before = b.P.Count / 3;
-                bool cut = p.R == 0 && p.Q >= Faceted && (p.M == 0 || shape == ObjectPart.TownWall) && !p.Coursed;
-                float[] u, lift = null;
+                bool cut = CutStone(p, shape);
+                float[] u, lift = null, rim = null;
                 int[] idx;
-                if (p.R > 0)
-                    u = RoundMesh(p.Key, p.R, tier, out idx, out lift);
+                if (fit.Rod)
+                    u = RodMesh(p, out idx, out lift);
+                else if (fit.Disc)
+                    u = DiscMesh(p, fit.Faces, fit.Stride, out idx, out lift);
+                else if (fit.Box)
+                {
+                    u = PlainBox(p, jointed, tier, out rim);
+                    idx = UnitBoxIdx;
+                }
+                else if (p.R > 0)
+                    u = RoundMesh(p.Key, p.R, fit.Coarse ? Tiers - 1 : tier, out idx, out lift, fit.Stride);
                 else if (!cut && ((p.M > 0 && p.M != Soil) || p.Coursed))
                 {
-                    u = (at < bare ? Arrised(p, jointed, tier, out idx) : NoArris(out idx)) ?? UnitBox;
+                    u = (at < bare ? Arrised(p, jointed, tier, out idx, least) : NoArris(out idx)) ?? UnitBox;
                     if (u == UnitBox) idx = UnitBoxIdx;
                 }
                 else if (cut && p.M == 0 && p.Q >= Sawn)
@@ -384,16 +398,19 @@ namespace Stabby.World
                         u[v] *= k; u[v + 1] *= k; u[v + 2] *= k;
                     }
                 }
-                if (p.M == 0 || cut) u = Bounds(u);
-                var w = new float[u.Length];
-                float skirt = Skirt(p), band = SkirtBand * p.Sy, y0 = float.MaxValue;
-                for (int v = 1; v < u.Length; v += 3) y0 = Math.Min(y0, 0.5f * (u[v] + 1) * p.Sy);
-                for (int v = 0; v < u.Length; v += 3)
-                {
-                    float y = 0.5f * (u[v + 1] + 1) * p.Sy, dy = y - 0.5f * p.Sy, x = 0.5f * u[v] * p.Sx + p.L * dy, z = 0.5f * u[v + 2] * (p.Sz - 2 * p.T * dy + 0.5f * p.F * u[v] * p.Sx) + p.B * dy;
-                    w[v] = p.X + p.C * x - p.S * z; w[v + 1] = p.Y + y - (y - y0 < band ? skirt * (1 - (y - y0) / band) : 0); w[v + 2] = p.Z + p.S * x + p.C * z;
-                }
-                if (cut)
+                if ((p.M == 0 || cut) && !fit.Rod && !fit.Disc) u = Bounds(u);
+                var w = Laid(p, u);
+                int kept = 0;
+                if (fit.Box)
+                    for (int f = 0; f < 6; f++)
+                    {
+                        if ((fit.Faces >> f & 1) == 0) continue;
+                        int first = b.P.Count / 3;
+                        for (int v = 12 * f; v < 12 * f + 12; v += 3) b.Add(w[v], w[v + 1], w[v + 2]);
+                        for (int i = 6 * f; i < 6 * f + 6; i++) b.I.Add(first + idx[i] - 4 * f);
+                        faces[kept++] = f;
+                    }
+                else if (cut && !fit.Rod)
                     foreach (int i in idx) b.I.Add(b.Add(w[i * 3], w[i * 3 + 1], w[i * 3 + 2]));
                 else
                 {
@@ -401,14 +418,20 @@ namespace Stabby.World
                     for (int v = 0; v < w.Length; v += 3) b.Add(w[v], w[v + 1], w[v + 2]);
                     foreach (int i in idx) b.I.Add(first + i);
                 }
+                if (lit != null)
+                {
+                    if (rim != null) rim = Laid(p, rim);
+                    for (int v = before; v < b.P.Count / 3; v++)
+                        for (int k = 0; k < 3; k++) lit.Add(rim != null ? rim[3 * (4 * faces[(v - before) >> 2] + ((v - before) & 3)) + k] : b.P[3 * v + k]);
+                }
                 if (p.M > 0) Grain(p, out tv, out th);
                 int side = shell ? -1 : 1;
-                for (int v = before; v < b.P.Count / 3; v++) { tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[v - before] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (u[(v - before) * 3 + 1] + 1) : p.Coursed && ((v - before) >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
+                for (int v = before; v < b.P.Count / 3; v++) { int from = fit.Box ? 4 * faces[(v - before) >> 2] + ((v - before) & 3) : v - before; tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[from] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (Math.Max(-1, Math.Min(1, u[from * 3 + 1])) + 1) : p.Coursed && (from >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
-            if (shade) Occlude(mesh, used, starts);
+            if (shade) Occlude(mesh, used, starts, lit?.ToArray() ?? mesh.Positions);
             if (layout.Shear != 0 || layout.Twist != 0) Shear(mesh, layout.Shear, layout.Twist, layout.Fan);
             if (parts != null)
             {
@@ -421,6 +444,19 @@ namespace Stabby.World
             return frame == null ? mesh : Split(mesh, layout, frame, walls, starts, bare, trims, casings, hidden, lining == LiningRoom);
         }
 
+        static float[] Laid(in StructurePiece p, float[] u)
+        {
+            var w = new float[u.Length];
+            float skirt = Skirt(p), band = SkirtBand * p.Sy, y0 = float.MaxValue;
+            for (int v = 1; v < u.Length; v += 3) y0 = Math.Min(y0, 0.5f * (u[v] + 1) * p.Sy);
+            for (int v = 0; v < u.Length; v += 3)
+            {
+                float y = 0.5f * (u[v + 1] + 1) * p.Sy, dy = y - 0.5f * p.Sy, x = 0.5f * u[v] * p.Sx + p.L * dy, z = 0.5f * u[v + 2] * (p.Sz - 2 * p.T * dy + 0.5f * p.F * u[v] * p.Sx) + p.B * dy;
+                w[v] = p.X + p.C * x - p.S * z; w[v + 1] = p.Y + y - (y - y0 < band ? skirt * (1 - (y - y0) / band) : 0); w[v + 2] = p.Z + p.S * x + p.C * z;
+            }
+            return w;
+        }
+
         static bool Inside(in StructurePiece p, float px, float py, float pz)
         {
             float y = py - p.Y;
@@ -430,7 +466,7 @@ namespace Stabby.World
             return Math.Abs(x) < 0.5f * p.Sx && Math.Abs(z) < 0.5f * (p.Sz - 2 * p.T * dy + p.F * x);
         }
 
-        static void Occlude(ObjectMesh mesh, List<StructurePiece> pieces, List<int> starts)
+        static void Occlude(ObjectMesh mesh, List<StructurePiece> pieces, List<int> starts, float[] pos)
         {
             int n = pieces.Count;
             if (n == 0) return;
@@ -460,7 +496,6 @@ namespace Stabby.World
                         if (!grid.TryGetValue(c, out var list)) grid[c] = list = new List<int>();
                         list.Add(k);
                     }
-            var pos = mesh.Positions;
             var nor = mesh.Normals;
             var ps = pieces.ToArray();
             var cand = new List<int>();

@@ -411,7 +411,7 @@ half4 GroundShade(Varyings i)
             grad2 -= n2 * (0.42 * rb.w * ff * s * (1 - s) * sign(fx) / rd.y * saturate(0.8 + 0.4 * wear.x));
         }
         float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
-        float3 sv = 0;
+        float3 sv = 0, laidTone = 1;
         float worn = 0, rough;
         [branch] if (pat < 0.5)
         {
@@ -436,8 +436,22 @@ half4 GroundShade(Varyings i)
         else rough = lerp(_StabbyRoad.w, _StabbyRut.w, rut) - 0.08 * cw;
         [branch] if (pat > 1.5)
         {
-            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut), sc = laid * RoadFade(pat > 2.5 ? -1 : 0, fp, abs(rdet));
+            float laid = rc.w * smoothstep(-0.45, 0.05, 0.25 + (wear.x - 0.5) * rut);
+            int low = clamp((int)floor(kind), 0, 3);
+            if (_StabbyRoadD[low].x == _StabbyRoadD[low + 1].x && _StabbyRoadStone[low].x == _StabbyRoadStone[low + 1].x) seam = 1;
+            seam = smoothstep(0.01, 0.05, seam);
+            float sc = _StabbyRoadStone[pi].x > 0 ? 0 : laid * RoadFade(pat > 2.5 ? -1 : 0, fp, abs(rdet));
             sv = float3(0.5, 0.35, laid);
+            [branch] if (_StabbyRoadStone[pi].x > 0)
+            {
+                float2 xr = i.xz + OrgOrigin(_WorldSpaceCameraPos);
+                float3 relief;
+                laidTone = RoadBed(pi, i.xz, normalize(_WorldSpaceCameraPos - float3(xr.x, h, xr.y)), ng.y, rdx, rdy, relief);
+                sv.xy = float2(0.57, seam);
+                grad2 = lerp(grad2, relief.xy, laid);
+                rough = lerp(rough, lerp(0.92, 0.72, relief.z), laid);
+            }
+            else grad2 -= 0.03 * wear.yz * laid;
             [branch] if (sc > 0.01)
             {
                 float2 l2 = OrgWarp2(i.xz, 0.8, 0.045, 5.3);
@@ -447,18 +461,15 @@ half4 GroundShade(Varyings i)
                 float2 rise;
                 float h0 = RoadStone(l2, pat, lip, id, rise);
                 float depth = pat > 2.5 ? 0.012 : 0.02;
-                int low = clamp((int)floor(kind), 0, 3);
-                if (_StabbyRoadD[low].x == _StabbyRoadD[low + 1].x) seam = 1;
-                sv = float3(lerp(sv.xy, float2(id + 0.3 * chip.x, h0 * smoothstep(0.01, 0.05, seam)), sc / laid), laid);
+                sv = float3(lerp(sv.xy, float2(id + 0.3 * chip.x, h0 * seam), sc / laid), laid);
                 grad2 += rise * depth * sc + 0.09 * chip.yz * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
             }
-            grad2 -= 0.03 * wear.yz * laid;
             n = normalize(lerp(n, ng, laid * cover));
         }
         ra.rgb = TmTone(ra.rgb, tmLandT);
         rb.rgb = TmTone(rb.rgb, tmLandT);
-        rc.rgb = TmTone(rc.rgb, tmLandT);
+        rc.rgb = TmTone(rc.rgb, tmLandT) * laidTone;
         float3 a = TmRoadTone(ra, rb, rc, pat, m.albedo, TmTone(tmCoat, tmLandT), worn, float2(wear.x, fine.x), rut, cw, sv);
         float3 grad = float3(grad2.x, 0, grad2.y);
         grad -= n * dot(grad, n);
@@ -522,6 +533,7 @@ half4 GroundShade(Varyings i)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;
 #endif
+    SURFACE_LAYER(m.albedo, n, saturate(tmRough), ao)
     Light l = GetMainLight();
     [branch] if (GetMainLightShadowFade(float3(xv.x, h, xv.y)) < 1)
     {
