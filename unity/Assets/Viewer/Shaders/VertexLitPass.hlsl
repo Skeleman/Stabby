@@ -68,7 +68,7 @@ float _StabbyPaveFade;
 
 float RoadFade(int k, float fp, float area)
 {
-    float f = max(0.7 * sqrt(area) * _StabbyPaveFade, 2 * fp / max(_StabbySurface.x, 2));
+    float f = max(0.7 * sqrt(area) * _StabbyPaveFade, fp / max(_StabbySurface.x, 2));
     return 0.5 * (OrgRungW(k, f) + OrgRungW(k, 2 * f));
 }
 
