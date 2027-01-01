@@ -74,6 +74,14 @@ namespace Stabby.World
             return p;
         }
 
+        public static (float Slot, float PerM, float TopM, float Slope) Look(List<LibraryMaterial> beds, LibraryMaterial m)
+        {
+            int slot = m == null ? -1 : beds.IndexOf(m);
+            if (slot < 0) return default;
+            var p = Params(m);
+            return (slot + 1, 1 / p[PTile], TopM(p), SlopeRange / Math.Max(m.Ground?.Normal ?? 1f, 0.1f));
+        }
+
         static uint SeedOf(ReadOnlySpan<float> p) => (uint)p[PSeed] * 7919u + 17u;
 
         public static float TopM(ReadOnlySpan<float> p) => p[PTop] * p[PTile];

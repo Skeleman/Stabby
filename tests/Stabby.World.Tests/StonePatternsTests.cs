@@ -51,6 +51,7 @@ public class StonePatternsTests
         for (int slot = 0; slot < beds.Count; slot++)
         {
             var m = beds[slot];
+            Assert.Equal(slot + 1, StonePatterns.Look(beds, m).Slot);
             var a = baked.AsSpan(2 * slot * chain, n * n);
             var r = baked.AsSpan((2 * slot + 1) * chain, n * n);
             double sr = 0, sg = 0, sb = 0, sl = 0, sl2 = 0, aoLo = 1;

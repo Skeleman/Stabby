@@ -1,3 +1,4 @@
+using Stabby.Viewer;
 using Stabby.World;
 using UnityEngine;
 
@@ -8,15 +9,10 @@ namespace Stabby.Game
         public static void Register(MaterialLibrary lib)
         {
             var table = lib.GroundTable();
-            var slots = StonePatterns.Slots(lib);
+            var beds = StonePatterns.Beds(lib);
             var info = new Vector4[SurfaceDetail.MaxGround];
             Shader.SetGlobalFloat("_StabbyStoneSize", StonePatterns.Size);
-            for (int i = 0; i < slots.Length && i < info.Length; i++)
-            {
-                if (slots[i] < 0) continue;
-                var p = StonePatterns.Params(table[i].Ground.Stones, table[i].Id);
-                info[i] = new Vector4(slots[i] + 1, 1f / table[i].Ground.Stones.TileM, StonePatterns.TopM(p), StonePatterns.SlopeRange / Mathf.Max(table[i].Ground.Normal, 0.1f));
-            }
+            for (int i = 0; i < table.Count && i < info.Length; i++) info[i] = TerrainLook.StoneLook(beds, table[i]);
             Shader.SetGlobalVectorArray("_StabbyStoneSlot", info);
         }
     }
