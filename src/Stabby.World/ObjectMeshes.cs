@@ -31,6 +31,7 @@ namespace Stabby.World
 
         public static ObjectMesh Build(ObjectPart p, ulong key, int lod, bool finish = true)
         {
+            if (ObjectPart.IsStructure(p.Shape)) return Structures.Build(p.Shape, key, lod, p.Trim, p.Lining, finish, least: Structures.LeastSize(p.StepPixels));
             float aspect = 0;
             if (p.Shape == ObjectPart.Log && p.ScaleX > 0) aspect = 0.5f * (p.ScaleY + p.ScaleZ) / p.ScaleX;
             if (p.Shape == ObjectPart.Stump && p.ScaleY > 0) aspect = 0.5f * (p.ScaleX + p.ScaleZ) / p.ScaleY;

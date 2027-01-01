@@ -40,7 +40,7 @@ public class StructureTests
     }
 
     [Fact]
-    public void GroundPartsExtendABuriedSkirt()
+    public void GroundPartsExtendABuriedSkirtAndMiddleStepsDropSmallPieces()
     {
         var jobs = new List<(ObjectDef Def, int Part, int Variant)>();
         foreach (var def in Objects.Objects)
@@ -72,6 +72,10 @@ public class StructureTests
                     }
                     if (!deep) faults.Add($"{def.Id} part {part.Id} variant {v}: ground piece at {p.X:F2},{p.Y:F2},{p.Z:F2} has no skirt");
                 }
+                var mid = ObjectMeshes.Build(part, k, 1, false);
+                if (mid.Indices.Length > Math.Max(0.35f * m.Indices.Length, 3 * 1200)) faults.Add($"{def.Id} part {part.Id} variant {v}: {mid.Indices.Length / 3} middle triangles of {m.Indices.Length / 3} near");
+                var (pieces, small) = PiecesUnder(mid, Structures.LeastSize(part.StepPixels));
+                if (small > 0) faults.Add($"{def.Id} part {part.Id} variant {v}: {small} of {pieces} middle pieces are under {Structures.LeastPixels} px");
                 return;
             }
             float lo = float.MaxValue, hi = float.MinValue;
@@ -80,7 +84,40 @@ public class StructureTests
             float buried = def.Placement.Sink * size - bottom;
             if (buried >= -0.02f && buried < Math.Min(0.02f, 0.15f * tall) - 1e-4f) faults.Add($"{def.Id} part {part.Id} variant {v} is buried {buried:F3} m of {tall:F3} m");
         });
-        Assert.Empty(faults);
+        Assert.True(faults.IsEmpty, $"{faults.Count} faults " + string.Join(" | ", faults.OrderBy(f => f, StringComparer.Ordinal).Take(40)));
+    }
+
+    static (int Pieces, int Small) PiecesUnder(ObjectMesh m, float least)
+    {
+        var at = new Dictionary<(int, int, int), int>();
+        var box = new List<float[]>();
+        var root = new List<int>();
+        int Root(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+        for (int t = 0; t < m.Indices.Length; t += 3)
+        {
+            int first = -1;
+            for (int c = 0; c < 3; c++)
+            {
+                int i = 3 * m.Indices[t + c];
+                float x = m.Positions[i], y = m.Positions[i + 1], z = m.Positions[i + 2];
+                var cell = ((int)MathF.Round(x * 2e4f), (int)MathF.Round(y * 2e4f), (int)MathF.Round(z * 2e4f));
+                if (!at.TryGetValue(cell, out int n)) { at[cell] = n = root.Count; root.Add(n); box.Add(new[] { x, y, z, x, y, z }); }
+                n = Root(n);
+                if (first < 0) { first = n; continue; }
+                if (n == first) continue;
+                root[n] = first;
+                for (int a = 0; a < 3; a++) { box[first][a] = Math.Min(box[first][a], box[n][a]); box[first][a + 3] = Math.Max(box[first][a + 3], box[n][a + 3]); }
+            }
+        }
+        int pieces = 0, small = 0;
+        for (int i = 0; i < root.Count; i++)
+        {
+            if (root[i] != i) continue;
+            var b = box[i];
+            pieces++;
+            if (MathF.Sqrt((b[3] - b[0]) * (b[3] - b[0]) + (b[4] - b[1]) * (b[4] - b[1]) + (b[5] - b[2]) * (b[5] - b[2])) < least) small++;
+        }
+        return (pieces, small);
     }
 
     [Fact]
