@@ -44,7 +44,7 @@ struct Varyings
     float4 tone : TEXCOORD6;
     float3 origin : TEXCOORD7;
     float3 grain : TEXCOORD8;
-    nointerpolation float2 seed : TEXCOORD9;
+    nointerpolation float4 seed : TEXCOORD9;
     float3 ground : TEXCOORD10;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
@@ -73,7 +73,7 @@ Varyings vert(Attributes i)
     o.normalOS = float4(i.normalOS, scale.x);
     o.axisWS = normalize(isLog ? m._m00_m10_m20 : m._m01_m11_m21);
     o.tone = i.tone;
-    o.seed = float2(frac(abs(i.tone.w)), OrgHash(int3(floor(m._m03_m13_m23 * 16))));
+    o.seed = float4(frac(abs(i.tone.w)), OrgHash(int3(floor(m._m03_m13_m23 * 16))), normalize(m._m00_m20 + float2(1e-6, 0)));
     o.origin = m._m03_m13_m23;
     o.grain = mul((float3x3)m, float3(i.tone.y, sqrt(saturate(1 - i.tone.y * i.tone.y - i.tone.z * i.tone.z)), i.tone.z));
     o.ground = 0;
@@ -316,10 +316,10 @@ float3 AgateBand(float id, float seed)
     return h < 0.32 ? _StabbyKit[44].rgb : h < 0.6 ? _StabbyKit[43].rgb : h < 0.88 ? _StabbyKit[46].rgb : _StabbyKit[45].rgb;
 }
 
-float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, float3 qa, float3 qb, float3 n, uint salt, float4 mid, float fm, float fp, float open, float aired, bool mud, out float3 grad)
+float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, float3 qa, float3 qb, float3 n, float2 u, uint salt, float4 mid, float fm, float fp, float open, float aired, bool mud, out float3 grad)
 {
-    float2 t = round(3.1 * normalize(float2(-n.z, n.x))), sl;
-    t *= rsqrt(dot(t, t));
+    float2 w = float2(-u.y, u.x), l = float2(dot(n.xz, u), dot(n.xz, w)), sl;
+    float2 t = abs(l.x) > 1.1 * abs(l.y) ? (l.x < 0 ? -w : w) : l.y < 0 ? u : -u;
     bool top = abs(n.y) > 0.7;
     float3 ax = top ? float3(1, 0, 0) : float3(t.x, 0, t.y), ay = top ? float3(0, 0, 1) : float3(0, 1, 0);
     float2 p = float2(dot(q + float3(3.7, 0, 9.1), ax), dot(q, ay));
@@ -401,7 +401,7 @@ float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp
 
 static const float JoinedTop = 4096;
 
-float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float3 v, float3 wp, float aired, out float occ)
+float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float2 turn, float3 v, float3 wp, float aired, out float occ)
 {
     int mat = (int)floor(tone.x * 0.5);
     grimeAmp = _StabbyGrime[min(mat, 15)].x;
@@ -470,7 +470,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     else if (plaster)
     {
         bool mud = mat == 14;
-        a = Stucco(_StabbyStucco[mud ? 1 : 0], _StabbyDaub[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, qa, qb, n, (uint)(so * 65536), mid, fm, fp, open, aired, mud, grad);
+        a = Stucco(_StabbyStucco[mud ? 1 : 0], _StabbyDaub[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, qa, qb, n, turn, (uint)(so * 65536), mid, fm, fp, open, aired, mud, grad);
     }
     else if (mat == 5)
     {
@@ -862,7 +862,7 @@ half4 frag(Varyings i) : SV_Target
     }
     else if (base.a < 0.5 && i.tone.x > 1.75)
     {
-        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + salt)), salt, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
+        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + salt)), salt, i.seed.zw, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
         grimeAmp *= indoors ? 0 : 1;
         float grow = glass ? 0 : max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
         [branch] if (grow > 0 && _StabbyDetailOff <= 0)
