@@ -290,12 +290,13 @@ float3 WallCourse(float3 po, float3 no, float3 vo, float fpo, out float3 id, out
     return depth * cf * (dh.x * ta + dh.y * tb);
 }
 
-float JointOcc(float open, float3 p, float aired)
+float JointRag(float open, float3 p, float aired)
 {
     float w = open < 1 ? aired : 0;
-    float on = OrgRPN3(p, OrgF(0), 0, 0, w).x + 0.5 * OrgRPN3(p, OrgF(1), 4.1, 1, w).x;
-    return saturate((1 - open) * (1.2 + 0.7 * on * aired));
+    return OrgRPN3(p, OrgF(0), 0, 0, w).x + 0.5 * OrgRPN3(p, OrgF(1), 4.1, 1, w).x;
 }
+
+float JointOcc(float open, float rag, float aired) { return saturate((1 - open) * (1.2 + 0.7 * rag * aired)); }
 
 float3 JointTint(float aired) { return lerp(float3(0.47, 0.47, 0.47), float3(0.5, 0.47, 0.43), aired); }
 
@@ -304,7 +305,7 @@ float Dressed(inout float3 albedo, float4 tone, float3 wp, float hue, float aire
     float lum = dot(albedo, float3(0.3, 0.59, 0.11));
     float3 tint = lerp(float3(1.04, 0.98, 0.9), float3(1.08, 0.95, 0.8), 0.5 + 0.5 * tone.z);
     albedo = lerp(lum * tint, albedo, hue) * (1 + 0.22 * tone.y);
-    float occ = JointOcc(saturate(tone.x * 2 - 1), wp, aired);
+    float open = saturate(tone.x * 2 - 1), occ = JointOcc(open, JointRag(open, wp, aired), aired);
     albedo = lerp(albedo, albedo * JointTint(aired), occ);
     return occ;
 }
@@ -741,7 +742,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     grad -= n * dot(grad, n);
     n = normalize(n - grad);
     float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
-    occ = max(JointOcc(open, wp - float3(o2.x, 0, o2.y), aired), shade);
+    occ = max(JointOcc(open, (plaster ? 0.25 * mid.x : 0) + JointRag(plaster ? 1 : open, wp - float3(o2.x, 0, o2.y), aired), aired), shade);
     return lerp(a, a * JointTint(aired), occ);
 }
 

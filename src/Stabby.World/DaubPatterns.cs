@@ -105,7 +105,7 @@ namespace Stabby.World
             float slow = StoneLayouts.Fbm(u, v, 5 * tile, seed + 301, 4, 0.62f), mid = StoneLayouts.Fbm(u, v, 30 * tile, seed + 311, 2, 0.7f);
             float sand = StonePatterns.Value(u, v, (int)MathF.Round(110 * tile), seed + 321) - 0.5f, dust = StonePatterns.Value(u, v, (int)MathF.Round(256 * tile), seed + 322) - 0.5f;
             float grit = 0.55f * sand + 0.75f * dust;
-            float up = 0.0012f + q[Wave] * (StoneLayouts.Fbm(u, v, 3 * tile, seed + 331, 2, 0.5f) * 3 + 1) + 0.0005f * mid + 0.0006f * grit;
+            float up = 0.0012f + q[Wave] * (StoneLayouts.Fbm(u, v, 3 * tile, seed + 331, 2, 0.5f) * 3 + 1) + 0.0005f * mid + 0.0046f * q[Grain] * grit;
             float shade = 1 + q[Tone] * (1.6f * slow + 0.9f * mid) + q[Grain] * 2 * grit;
             rough = q[Rough] + 0.03f * grit + 0.02f * mid;
             float fleck = StonePatterns.Value(u, v, (int)MathF.Round(170 * tile), seed + 341);
@@ -165,7 +165,8 @@ namespace Stabby.World
             float crumb = StoneLayouts.Fbm(u, v, 9 * tile, seed + 411, 1, 1) + 0.5f;
             big += rag * (0.05f + 0.3f * crumb * crumb) * StoneLayouts.Fbm(u, v, 28 * tile, seed + 421, 3, 0.75f);
             int n = (int)q[PatchPlate];
-            return n == 0 ? big : big + 0.22f * Plate(u, v, tile, n, seed + 423) + 0.3f * rag * crumb * crumb * Plate(u, v, tile, 4 * n, seed + 427);
+            if (n == 0) return big;
+            return big + 0.25f * StoneLayouts.Fbm(u, v, 2 * tile, seed + 404, 2, 0.5f) + 0.26f * Plate(u, v, tile, n, seed + 423) + 0.17f * rag * crumb * crumb * Plate(u, v, tile, 4 * n, seed + 427);
         }
 
         static float Plate(float u, float v, float tile, int n, uint seed)
