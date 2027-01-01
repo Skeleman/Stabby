@@ -789,16 +789,10 @@ TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
     float fc = OrgFade(B.y, fp), ft = TmNearK() * OrgFade(B.y * 2.6, fp);
     float3 clump = NtLN2(p, B.y, 3.7, fc);
     float3 tuft = NtLN2(p, B.y * 2.6, 8.3, ft);
-    float fb = TmNearK() * OrgRungW(2, fp) * (TmP(4096) ? 0 : 1);
-    float3 blade = 0;
-    float2 bg = 0;
-    [branch] if (fb > 0)
-    {
-        blade = TmBlade(p, _StabbySurface.zw, OrgF(2), float3(clump.x, clump.yz * OrgQ(B.y)), bg);
-        bg /= OrgF(2);
-    }
+    float fb = TmNearK() * OrgRungW(3, fp) * (TmP(4096) ? 0 : 1);
+    float3 blade = NtLN2(p, OrgF(3), 5.9, fb);
     float3 g2 = float3(bump.y + B.x * (fc * clump.y + 0.5 * ft * tuft.y), 0, bump.z + B.x * (fc * clump.z + 0.5 * ft * tuft.z));
-    g2 += A.z * fb * float3(bg.x, 0, bg.y);
+    g2 += A.z * fb * float3(blade.y, 0, blade.z);
     float3 green = TmGrassGreen(base);
     float hv = fc * clump.x + 0.12 * NtNoise2(pa * _StabbyStrataWobble.w * 1.3 + 23.7).x;
     green *= 1 + 0.06 * hv * float3(1, 0.15, -1);
