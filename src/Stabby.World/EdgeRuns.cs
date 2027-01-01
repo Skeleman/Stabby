@@ -474,7 +474,7 @@ namespace Stabby.World
                     part.Y0 -= sag;
                     part.Y1 -= sag;
                     var one = new EdgeWall { Pad = part.Pad, Side = part.S.Side };
-                    LayWall(part.X0, part.Y0, part.Z0, part.X1, part.Y1, part.Z1, wall, part.Style, seed, (x, z) => EdgeFoot(part.Pad, x, z), o => { one.Piece = o; walls.Add(one); }, part == set.Main && set.Parts[1] == null && set.Parts[2] != null);
+                    LayWall(part.X0, part.Y0, part.Z0, part.X1, part.Y1, part.Z1, wall, part.Style, seed, (x, z) => EdgeFoot(part.Pad, x, z), o => { one.Piece = o; walls.Add(one); });
                 }
                 var laid = walls.GetRange(first, walls.Count - first);
                 walls.RemoveRange(first, laid.Count);
@@ -536,7 +536,7 @@ namespace Stabby.World
             return new WallLine { Pad = r.Pad, Style = r.Style, S = Beside(r, dx, dz), Y0 = y, Y1 = y };
         }
 
-        static void LayWall(float x0, float y0, float z0, float x1, float y1, float z1, int wall, int style, ulong seed, Func<float, float, float> foot, Action<ObjectInstance> emit, bool back = false)
+        static void LayWall(float x0, float y0, float z0, float x1, float y1, float z1, int wall, int style, ulong seed, Func<float, float, float> foot, Action<ObjectInstance> emit)
         {
             float hx = x1 - x0, hz = z1 - z0, rise = y1 - y0, flat = (float)Math.Sqrt(hx * hx + hz * hz), chord = (float)Math.Sqrt(flat * flat + rise * rise);
             if (flat < 0.1f) return;
@@ -559,17 +559,17 @@ namespace Stabby.World
             float most = Deep(0f, flat) / (EdgeTiers * cp);
             if (chord / (WallUnitM * left) < most) left = WallUnitsOf(chord / (WallUnitM * most) * (1f - WallFit));
             float size = chord / (WallUnitM * left), at = 0f;
-            int longs = Math.Max(0, left / WallLong - 1);
-            var cuts = new List<int>(WallCuts[left - longs * WallLong]);
-            for (int k = 0; k < longs; k++) cuts.Insert(0, WallLong);
-            if (back) cuts.Reverse();
-            foreach (int cut in cuts)
+            while (left > 0)
             {
-                int length = cut == WallLong ? (int)(rng.NextU32() & 1) : cut == 20 ? 2 : cut == 10 ? 3 : 10 - cut;
-                float wide = WallUnitM * cut * size * cp, mid = at + 0.5f * wide, deep = Deep(at - WallCellM, at + wide + WallCellM);
-                for (int k = 0; k < EdgeTiers && (k == 0 || size + (k - 1) * size / cp < deep); k++)
-                    emit(new ObjectInstance { Def = wall, Variant = Structures.PadPiece(style, k == 0, length), Size = size, X = x0 + ux * mid, Y = y0 + rise * mid / flat - k * size / cp, Z = z0 + uz * mid, Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d });
-                at += wide;
+                foreach (int cut in left < WallCuts.Length ? WallCuts[left] : new[] { WallLong })
+                {
+                    int length = cut == WallLong ? (int)(rng.NextU32() & 1) : cut == 20 ? 2 : cut == 10 ? 3 : 10 - cut;
+                    float wide = WallUnitM * cut * size * cp, mid = at + 0.5f * wide, deep = Deep(at - WallCellM, at + wide + WallCellM);
+                    for (int k = 0; k < EdgeTiers && (k == 0 || size + (k - 1) * size / cp < deep); k++)
+                        emit(new ObjectInstance { Def = wall, Variant = Structures.PadPiece(style, k == 0, length), Size = size, X = x0 + ux * mid, Y = y0 + rise * mid / flat - k * size / cp, Z = z0 + uz * mid, Qx = qa * c, Qy = qa * d, Qz = qb * c, Qw = qb * d });
+                    at += wide;
+                    left -= cut;
+                }
             }
         }
     }
