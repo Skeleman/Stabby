@@ -161,14 +161,17 @@ public class BiomeBorderTests
 
         var unmixed = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
         unmixed.Surface.MixWidthM = 0;
-        var plain = SurfaceDetail.GroundIndices(WorldFile.Read(WorldFile.Write(w), TestWorlds.Biomes, unmixed));
+        loaded.Objects = w.Objects;
+        var mixed = SurfaceDetail.GroundIndices(loaded);
+        loaded.Materials = unmixed;
+        var plain = SurfaceDetail.GroundIndices(loaded);
         var near = BiomeBorder.NearOther(w, w.Materials.Surface.MixWidthM);
         Assert.Equal(1, w.Biome.Layout.Stride);
         int belt = 0, swapped = 0;
         for (int i = 0; i < plain.Length; i++)
         {
-            if (!near[i]) Assert.Equal(plain[i], w.Ground[i]);
-            else if (!w.Sea[i]) (belt, swapped) = (belt + 1, swapped + (plain[i] != w.Ground[i] ? 1 : 0));
+            if (!near[i]) Assert.Equal(plain[i], mixed[i]);
+            else if (!w.Sea[i]) (belt, swapped) = (belt + 1, swapped + (plain[i] != mixed[i] ? 1 : 0));
         }
         Assert.InRange(swapped, belt / 50 + 1, belt / 2);
     }
