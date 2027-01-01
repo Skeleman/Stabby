@@ -48,7 +48,7 @@ float3 GroundTone(float2 xz, float h, out float ga, out float4 gk)
     float gl;
     TmGroundTone(xz, 1, ContactRock(), gc, ga, gk, gl);
     float3 g = (TmPlainGround(TmBiomeUV(xz, _StabbyFieldUV), h) * (1 - ga) + gc) * TmSeaDim(h);
-    [branch] if (contactRoad.y > 0) g = TmRoadGround(contactRoad, g, g, TmTreadWorn(TmCoats(gk, 1, 0).x, gl));
+    [branch] if (contactRoad.y > 0) g = TmRoadGround(contactRoad, g, g, TmTreadWorn(TmCoats(gk).x, gl));
     return g;
 }
 

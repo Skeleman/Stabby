@@ -64,7 +64,8 @@ float RoadAt(float2 p, float road, float4 lane, float ny, int ground, float fp)
         bed.yz = float2(id, on);
     }
     float3 bare = 0;
-    return TmRoadMeet(r.cover, bed, ground, p, fp, bare);
+    float shade;
+    return TmRoadMeet(r.cover, bed, ground, p, fp, bare, shade);
 }
 float Earth(uint i) { return (((uint)asfloat(_Verts.Load(i * _Layout.x + (_Layout.y >> 16))) >> 8) & 15u) != 0 ? 1 : 0; }
 float4 Strata(uint i) { uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), Sinter(f16tof32(cv >> 16))); }
@@ -139,14 +140,15 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float jn = NtNoise2(xa * 0.27 + 41.7).x;
         TmGroundOut gd;
         TmGroundAt(xa, uv, hw, max(d * _Eye.w, 1e-4), ContactRock(), false, gd);
-        float bp = max(d * _Eye.w, 1e-4), mn = OrgFade(_StabbyCoatB[1].y, bp);
+        float bp = max(d * _Eye.w, 1e-4), shade;
+        float3 tone;
         float3 rd = ra * w + rb * u + rc * v;
         [branch] if (rd.x > 0.01 && Rand(cell, 14) < RoadAt(xa - o2, rd.x, float4(la * w + lb * u + lc * v, rd.yz), fn.y, gd.i, bp)) continue;
         float m = saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn);
-        [branch] if (mn > 0 && m > 0 && m < 1) m = 1 - TmMeet(1 - m, TmElement(gd.i, xa - o2, bp), float2(0.5, 1), mn);
+        [branch] if (m > 0 && m < 1) m = 1 - TmMeetOver(gd.i, 1 - m, 0, xa - o2, bp, tone, shade);
         float up = max(saturate((min(n.y, fn.y) - 0.35) / 0.35), turf);
         float3 lp = float3(p.x - orgO.x, p.y, p.z - orgO.z);
-        float4 cw = TmCoats(gd.k, TmShore(lp, lv.y), jn);
+        float4 cw = TmCoats(gd.k);
         float2 wd = hs < 4.8 ? TmWet(lp, hs, max(d * _Eye.w, 1e-4)) : 0;
         float gw = cw.x * (1 - m) * up * (1 - gd.lit * saturate(0.55 + 0.4 * jn)) * (1 - 0.85 * smoothstep(0.45, 1, wd.x));
         float2 ck = ContactAt(xa);

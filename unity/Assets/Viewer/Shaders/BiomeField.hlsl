@@ -147,7 +147,7 @@ void TmShoreMix(float2 p, float2 f, int sh, int2 hi, float hw, float4 nz, float4
     float2 own = float2(dot(bw, fam), dot(w, fam));
     [branch] if (own.x + own.y <= 0 && hw > 0.4) return;
     float sum = 0;
-    float4 share = 0, other = (bw + 1e-4 * w) * (1 - fam) * (s < 254.5);
+    float4 share = 0;
     float2 b = round(p - f);
     float reach = max(3.0 / (1 << sh), 1);
     [loop] for (int c = 0; c < 9; c++)
@@ -161,30 +161,32 @@ void TmShoreMix(float2 p, float2 f, int sh, int2 hi, float hw, float4 nz, float4
     float meet = smoothstep(0, 0.25, dot(share, 1) / sum), dry = lerp(1, smoothstep(-0.1, 0.3, hw + 0.1 * nz.x), meet);
     [branch] if (meet <= 0) return;
     share *= exp2(1.5 * nz);
-    share /= max(dot(share, 1), 1e-6);
+    share /= dot(share, 1);
     float2 rest = float2(dot(bw, 1 - fam), dot(w, 1 - fam));
     own += rest * (1 - dry);
-    rest *= dry;
     int4 was = id;
+    float4 more = bw * (1 - fam) * dry, lie = w * (1 - fam) * dry;
+    float cut = 0.02;
     id = min((int4)kinds, 63);
-    [branch] if (any(other > 0))
+    bw = share * own.x;
+    w = share * own.y;
+    [loop] for (int t = 0; t < 4; t++)
     {
-        float low = min(min(share.x, share.y), min(share.z, share.w));
-        int m = share.x == low ? 0 : share.y == low ? 1 : share.z == low ? 2 : 3;
-        float4 at = float4(m == 0, m == 1, m == 2, m == 3);
-        float top = max(max(other.x, other.y), max(other.z, other.w));
-        int base = other.x == top ? was.x : other.y == top ? was.y : other.z == top ? was.z : was.w;
-        share *= 1 - at;
-        share /= max(dot(share, 1), 1e-6);
-        id = at > 0 ? base : id;
-        bw = share * own.x + at * rest.x;
-        w = share * own.y + at * rest.y;
+        float4 same = was == was[t];
+        float2 x = float2(dot(more, same), dot(lie, same));
+        more *= 1 - same;
+        lie *= 1 - same;
+        float low = min(min(bw.x, bw.y), min(bw.z, bw.w));
+        int m = bw.x == low ? 0 : bw.y == low ? 1 : bw.z == low ? 2 : 3;
+        bool4 at = x.x > low && int4(0, 1, 2, 3) == m;
+        cut = max(cut, min(low, x.x));
+        bw = at ? x.x : bw;
+        w = at ? x.y : w;
+        id = at ? was[t] : id;
     }
-    else
-    {
-        bw = share * own.x;
-        w = share * own.y;
-    }
+    share = max(bw - cut, 0);
+    w = (w / max(bw, 1e-6) + 1e-3) * share;
+    bw = share / max(dot(share, 1), 1e-6);
 }
 
 void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, out TmGroundOut r)
@@ -221,23 +223,26 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
     [branch] if (min(min(s.x, s.y), min(s.z, s.w)) > 254.5) return;
     int4 id = min((int4)s, 63);
     bool4 on = s < 254.5;
-    float e = 0.14 + saturate(0.15 * fp * _StabbyCoatUV.x * cells);
     float4 w = TmBilinear(f), bw = on;
+    float2x4 slope = 0;
     [branch] if (any(s.yzw != s.xxx))
     {
-        w = TmBorderWeights(f, s);
-        float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, sc = w, ew = 1;
+        float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, c = float4(dot(w, s == s.x), dot(w, s == s.y), dot(w, s == s.z), dot(w, s == s.w)), lean = 0, zone = 0;
         [unroll] for (int t = 0; t < 4; t++)
         {
-            sc[t] = w[t] + 0.45 * nz[id[t] & 3] + (on[t] ? _StabbyGroundR[id[t]].y : 0);
-            ew[t] = flat || ((uint)_StabbyGroundF[id[t]].w & 3) != 0 ? 1 : 0.5 / e;
+            lean[t] = 0.44 * nz[id[t] & 3] + (on[t] ? _StabbyGroundR[id[t]].y : 0);
+            zone[t] = TmMeetZone[(uint)_StabbyGroundF[id[t]].w & 3];
         }
-        bw = on ? saturate((sc - max(max(sc.x, sc.y), max(sc.z, sc.w))) / (2 * e * ew) + 0.5) : 0;
+        float k = 1 / clamp((dot(w, zone) + 2 * fp) * cu.x, 0.1, 0.6);
+        lean = k * (log2(max(c, 1e-6)) + lean);
+        bw = on * max(exp2(lean - max(max(lean.x, lean.y), max(lean.z, lean.w))) - 0.02, 0) * w / max(c, 1e-6);
+        slope = near.y ? 0 : k * cu.x * float2x4(f.y - 1, 1 - f.y, -f.y, f.y, f.x - 1, -f.x, 1 - f.x, f.x);
+        w = TmBorderWeights(f, s);
     }
     bw /= max(dot(bw, 1), 1e-6);
     [branch] if (near.y) TmShoreMix(p, f, sh, hi, hw, float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, s, id, bw, w);
-    float mn = flat ? 0 : OrgFade(_StabbyCoatB[1].y, fp), relief = 1;
-    [branch] if (mn > 0 && any(bw > 0 && id != (bw.x > 0 ? id.x : bw.y > 0 ? id.y : bw.z > 0 ? id.z : id.w))) bw = TmMeetTaps(bw, id, rp, fp, mn, relief);
+    float3 relief = 1;
+    [branch] if (!flat && any(bw > 0 && id != (bw.x > 0 ? id.x : bw.y > 0 ? id.y : bw.z > 0 ? id.z : id.w))) bw = TmMeetTaps(bw, id, slope, rp, fp, relief);
     float best = 0, mw = 0, cs = 0;
     bool4 left = near.y ? bw + w > 0 : on;
     [loop] for (int u = 0; u < 4 && any(left); u++)
@@ -325,12 +330,9 @@ float TmSeaDim(float h) { return 1 - saturate(-h * 0.5) * lerp(0.38, 0.55, satur
 
 float3 TmPlainGround(float2 uv, float h) { return ToLinear(h <= 0 ? _StabbyBiomeColors[0].rgb : TmBiomeRgb(uv)); }
 
-float4 TmCoats(float4 k, float shore, float j)
+float4 TmCoats(float4 k)
 {
     k.y += 1 - saturate(dot(k, 1));
-    k = saturate(k * (1 + 0.2 * (1 - shore) * float4(j, -j, j * 0.3, -j)));
-    k /= max(dot(k, 1), 1e-3);
-    k *= k * k;
     return k / max(dot(k, 1), 1e-6);
 }
 

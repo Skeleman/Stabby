@@ -6,7 +6,7 @@ TEXTURE2D_ARRAY(_StabbyStoneBed);
 SAMPLER(sampler_StabbyStoneBed);
 float4 _StabbyStoneSlot[64];
 float _StabbyStoneSize;
-static float4 tmSight = 0;
+static float3 tmSight = 0;
 static float tmStones = 1;
 
 float3 TmStoneUV(int j, float2 p, float3 sight, float fp)
@@ -51,33 +51,6 @@ float2 TmStoneCell(TmStoneField w, float2 off, float q, int salt, out float r, o
     return mul(w.back, d);
 }
 
-float TmBlades(float2 p, float fp)
-{
-    float q = OrgQ(50), best = 0;
-    p = TmStoneWarp(p).p;
-    [unroll] for (int k = 0; k < 3; k++)
-    {
-        int2 i = OrgShift(q).yx;
-        float2x2 r;
-        float2 s = p.yx * q;
-        if (k > 0) s = OrgRotPos2(p, q, 0, k, i, r);
-        if (k == 1)
-        {
-            s.x = -s.x;
-            i.x = -i.x;
-        }
-        float row = floor(s.y);
-        int ri = (int)row + i.y;
-        float u = (s.x + (i.x & 7)) / 8 + OrgHash(int3(ri, 7, k)), j = floor(u);
-        uint m = (uint)ri * 0x8da6b343u ^ (uint)((int)j + (i.x >> 3)) * 0xd8163841u;
-        float4 h = OrgMix4(m ^ (uint4(11, 13, 17, 19) + 8 * k) * 0xcb1ab31fu) * (1.0 / 4294967296.0);
-        float t = (u - j) / (0.55 + 0.45 * h.y);
-        float side = 0.34 * sqrt(saturate(1 - t)) * saturate(8 * t) - abs(s.y - row - 0.5 - 1.1 * (h.z - 0.5) * t * t);
-        best = max(best, t < 1 ? (0.84 * h.w + 0.26 * t) * saturate(side / (q * fp) + 1) : 0);
-    }
-    return min(best, 1);
-}
-
 float TmPebbles(TmStoneField w, float2 off, float freq, float amp, float dens, int salt, out float2 grad, out float ring, out float tint)
 {
     float q = OrgQ(freq), r;
@@ -102,83 +75,174 @@ float2 TmPebbleSight(TmStoneField w, float2 sight, float bx, float dn, float fp)
     return so;
 }
 
-float TmDomes(float2 p, float2 sight, float bx, float dome, float fp)
+static const float4 TmMeetZone = float4(2.4, 2, 2.4, 1.2);
+static const float3 TmBladeTone = float3(1, 1, 0.76);
+static float tmMeetShade = 1, tmMeadow = 1;
+
+struct TmClump { float3 a, b, tuft; float2 lost; };
+
+TmClump TmClumpAt(float2 p, float fp)
 {
-    TmStoneField w = TmStoneWarp(p);
-    float2 so = TmPebbleSight(w, sight, bx, 1, fp);
-    float best = 0.25 + 0.25 * NtLN2(p, OrgF(1), 95.3, OrgFade(OrgF(1), fp)).x;
-    [unroll] for (int k = 0; k < 2; k++)
-    {
-        float f = _StabbyCoatB[1].y * (k ? 2.3 : 1), q = OrgQ(f), r;
-        int2 ci;
-        float2 d = TmStoneCell(w, so, q, k ? 41 : 21, r, ci);
-        float l = length(d) / r;
-        best = lerp(best, max(best, 1 - dome - 0.38 * OrgHash(int3(ci, k ? 45 : 25)) + dome * sqrt(saturate(1 - l * l))), saturate((1 - l) * r / (q * fp) + 0.5) * OrgFade(f, fp) * (bx > 0));
-    }
-    return best;
+    float3 f = float3(OrgF(-2), OrgF(-1), 4.7), amp = float3(0.8, 0.65, 0.9), w = amp * float3(OrgFade(f.x, fp), OrgFade(f.y, fp), OrgFade(f.z, fp)), l = amp * amp - w * w;
+    float3 u = w.x * float3(1, f.xx) * NtLN2(p, f.x, 12.7, w.x), v = w.y * float3(1, f.yy) * NtLN2(p, f.y, 45.1, w.y);
+    TmClump c;
+    c.a = u + v;
+    c.b = 0.9 * (v - u);
+    c.tuft = w.z * float3(1, f.zz) * NtLN2(p, f.z, 78.9, w.z);
+    c.lost = float2(l.x + l.y, l.z);
+    return c;
 }
 
-uint TmElementKind(int j)
+float2 TmBend(float2 p, TmClump c) { return p + 0.07 * float2(c.tuft.x, c.a.x); }
+
+struct TmRim { float v, d, gate, zone, soft, most, loose; float2 dir; };
+
+TmRim TmRimAt(float share, float2 slope, TmClump c, uint turn, uint kind, float lift)
 {
+    float tuft = kind > 1 ? 1 : 0.2 + 0.2 * kind;
+    float3 clump = (turn & 1 ? c.b : c.a) + (turn & 1 ? -tuft : tuft) * c.tuft;
+    TmRim r;
+    r.zone = 4 * saturate(share * (1 - share));
+    r.gate = sqrt(r.zone);
+    r.v = share - 0.5 + r.gate * (clump.x + lift);
+    r.dir = slope + r.gate * clump.yz;
+    r.most = 1 / max(length(r.dir), 0.5);
+    r.dir *= r.most;
+    r.d = r.v * r.most;
+    r.soft = 1.2 * r.gate * sqrt(c.lost.x + tuft * tuft * c.lost.y) * r.most;
+    r.loose = any(slope) ? 0 : 1.5 * r.most;
+    return r;
+}
+
+float TmRimCover(TmRim r, float width, float shift) { return saturate((r.d + r.gate * shift) / min(width + r.soft, r.most) + 0.5); }
+
+float TmFill(TmRim r) { return TmRimCover(r, 0.6 * r.most, 0); }
+
+float TmFillShare(float share, TmClump c) { return TmFill(TmRimAt(saturate(share), 0, c, 0, 0, 0)); }
+
+uint TmPieceKind(int j)
+{
+    uint c = (uint)_StabbyGroundC[j].a;
     int grain = (int)_StabbyGroundP[j].x;
-    return grain == 1 ? 1 : ((uint)_StabbyGroundC[j].a & 3) != 0 ? 0 : grain == 0 || grain == 3 ? 3 : 2;
+    return (c >> 2 & 3) == 2 ? ((c & 3) == 1 ? 0 : (c & 3) == 0 && grain == 2 ? 3 : 2) : _StabbyStoneSlot[j].x * _StabbySurfaceBaked > 0;
 }
 
-float2 TmElement(int j, float2 p, float fp)
+float TmStoneHeight(int j, float2 p, float fp)
 {
-    uint kind = TmElementKind(j);
-    float slot = _StabbyStoneSlot[j].x * _StabbySurfaceBaked, h = 0;
-    float2 own = p + j * float2(3.7, 1.3);
-    [branch] if (kind == 0) h = 0.5 + 0.25 * NtLN2(own, OrgF(1), 95.3, 1).x;
-    else if (kind == 2) h = TmBlades(own, fp);
-#if !defined(STABBY_NO_STONE_BED)
-    else if (kind == 1 && slot > 0)
-    {
-        float3 uv = TmStoneUV(j, p, tmSight.xyz, fp);
-        h = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * slot - 1, uv.z).b;
-    }
+#if defined(STABBY_NO_STONE_BED)
+    return 0.2;
+#else
+    float3 uv = TmStoneUV(j, p, tmSight, fp);
+    return SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * _StabbyStoneSlot[j].x - 1, uv.z).b;
 #endif
-    else h = kind == 1 ? TmDomes(p, tmSight.xy * tmSight.w, 1.7 * _StabbyCoatB[1].x * tmStones * (((uint)_StabbyGroundF[j].w >> 10 & 15) / 15.0), 0.12, fp) : TmDomes(2 * own, 0, 1, 0.45, 2 * fp);
-    return float2(h, lerp(0.2, 0.03 + 8 * fp, kind == 0 ? 0 : saturate(5 * h - 0.5)));
 }
 
-float4 TmLean(float4 share)
+float TmStonePiece(TmRim r, float h, float fp, float near, out float shade)
 {
-    float4 t = clamp(3.4 * share - 1.7, -1, 1);
-    return sign(t) * (1 - sqrt(saturate(1 - abs(t))));
+    float x = 1 - saturate(r.v + 0.5), x2 = x * x, x4 = x2 * x2, rise = h - (0.34 * x + 0.75 * x4 * x4 - 0.04);
+    shade = 1 - 0.35 * near * r.zone * saturate(1 + rise / 0.06);
+    return lerp(TmRimCover(r, r.most, 0), saturate(rise / (0.05 + 10 * fp) + 0.5), near);
 }
 
-float TmMeet(float share, float2 a, float2 b, float near)
+float TmCushionPiece(TmRim r, float2 p, float fp, out float3 tone, out float shade)
 {
-    float e = min(a.y, b.y);
-    return lerp(share, saturate((TmLean(share).x * (1 + 2 * e) + a.x - b.x) / (2 * e) + 0.5), near);
+    float w = OrgRungW(1, fp);
+    r.d += r.gate * 0.04 * w * NtLN2(p, OrgF(1), 95.3, w).x;
+    tone = 1 - 0.3 * w * r.zone * saturate(1 - r.d / 0.09);
+    shade = 1 - 0.3 * w * r.zone * saturate(1 + r.d / 0.07);
+    return TmRimCover(r, 0.03 + 6 * fp, 0);
 }
 
-float TmMeetTone(float h, float zone, float near) { return 1 + 0.6 * near * zone * (h - 0.65); }
-
-float4 TmMeetTaps(float4 share, int4 id, float2 p, float fp, float near, out float relief)
+float TmBladePiece(TmRim r, float2 p, float fp, out float3 tone, out float shade)
 {
-    float4 lean = 0, high = 0, part = 0, sum = 0;
-    bool4 left = share > 0;
-    float e = 1;
-    [loop] for (int u = 0; u < 4 && any(left); u++)
+    float q = OrgQ(24), fade = saturate(2.5 - 5 * q * fp), zone = r.zone * (1 - smoothstep(0.1, 0.45, r.d)), plain = TmRimCover(r, 0.2 + 8 * fp, 0.04);
+    shade = 1 - 0.3 * fade * r.zone * saturate(1 + r.d / 0.15);
+    tone = lerp(1, TmBladeTone * 0.8, zone);
+    tmMeadow = min(tmMeadow, 1 - fade * zone);
+#if defined(STABBY_NO_STONE_BED)
+    return TmRimCover(r, 0.08, -0.02);
+#else
+    [branch] if (fade <= 0) return plain;
+    [branch] if (r.d < -min(8 / q * (1 + r.loose), 0.45 * r.most)) return plain * (1 - fade);
+    float cover = TmRimCover(r, 0.03 + 2 * fp, -0.04), best = 0, own = 0.8;
+    [loop] for (int k = 0; k < 3; k++)
     {
-        int j = left.x ? id.x : left.y ? id.y : left.z ? id.z : id.w;
-        bool4 same = left && id == j;
-        float all = dot(share, same);
-        float2 h = TmElement(j, p, fp);
-        lean = same ? TmLean(all) : lean;
-        high = same ? h.x : high;
-        sum = same ? all : sum;
-        part = same ? share / all : part;
-        e = min(e, h.y);
-        left = left && !same;
+        int2 i = OrgShift(q).yx;
+        float2x2 m = float2x2(0, 1, 1, 0);
+        float2 s = p.yx * q;
+        if (k > 0) s = OrgRotPos2(p, q, 0, k, i, m);
+        if (k == 1)
+        {
+            s.x = -s.x;
+            i.x = -i.x;
+            m = -m;
+        }
+        float row = floor(s.y);
+        int ri = (int)row + i.y;
+        float u = (s.x + (i.x & 7)) / 8 + OrgHash(int3(ri, 7, k)), j = floor(u);
+        uint n = (uint)ri * 0x8da6b343u ^ (uint)((int)j + (i.x >> 3)) * 0xd8163841u;
+        float4 h = OrgMix4(n ^ (uint4(11, 13, 17, 19) + 8 * k) * 0xcb1ab31fu) * (1.0 / 4294967296.0);
+        float t = (u - j) / (0.55 + 0.45 * h.y), root = r.d + min((u - j) * 8 / q * (r.loose - dot(r.dir, m[0])), 0.45 * r.most);
+        float wide = 0.34 * sqrt(saturate(1 - t)) * saturate(8 * t) * saturate(root / (0.05 + 0.1 * r.loose) + 0.5), px = q * fp;
+        float a = saturate((wide - abs(s.y - row - 0.5 - 1.1 * (h.z - 0.5) * t * t)) / px + 0.5) * saturate(2 * wide / px), z = a * (0.2 + 0.6 * h.w + 0.2 * t);
+        cover = max(cover, a);
+        own = z > best ? lerp(0.5, 1.15, t) * (0.85 + 0.3 * h.x) : own;
+        best = max(best, z);
     }
-    float4 top = share > 0 ? 0.5 * (1 + 2 * e) * lean + high : -9;
-    top = part * saturate((top - max(max(top.x, top.y), max(top.z, top.w))) / (2 * e) + 0.5);
-    top /= max(dot(top, 1), 1e-6);
-    relief = TmMeetTone(dot(top, high), 2 - 2 * dot(share, sum), near);
-    return lerp(share, top, near);
+    tone = lerp(tone, lerp(1, TmBladeTone * own, zone), fade);
+    return lerp(plain, cover, fade);
+#endif
+}
+
+float TmPiece(uint kind, TmRim r, float stone, float2 p, float fp, float near, out float3 tone, out float shade)
+{
+    tone = shade = 1;
+    [branch] if (kind == 3) return TmBladePiece(r, p, fp, tone, shade);
+    [branch] if (kind == 2) return TmCushionPiece(r, p, fp, tone, shade);
+    return kind == 1 ? TmStonePiece(r, stone, fp, near, shade) : TmFill(r);
+}
+
+float TmMossOver(float share, float2 p, float fp, out float3 tone, out float shade)
+{
+    TmClump c = TmClumpAt(p, fp);
+    return TmCushionPiece(TmRimAt(share, 0, c, 0, 2, 0), p, fp, tone, shade);
+}
+
+float TmMeetOver(int j, float share, float lift, float2 p, float fp, out float3 tone, out float shade)
+{
+    TmClump c = TmClumpAt(p, fp);
+    uint kind = TmPieceKind(j);
+    float near = OrgFade(20, fp), stone = 0.2;
+    [branch] if (kind == 1 && near > 0) stone = TmStoneHeight(j, p, fp);
+    return TmPiece(kind, TmRimAt(share, 0, c, 0, kind, lift), stone, TmBend(p, c), fp, near, tone, shade);
+}
+
+float4 TmMeetTaps(float4 share, int4 id, float2x4 slope, float2 p, float fp, out float3 relief)
+{
+    uint4 rank = 0;
+    [unroll] for (int t = 0; t < 4; t++) rank[t] = share[t] > 0 ? TmPieceKind(id[t]) * 64 + id[t] + 1 : 0;
+    uint4 beds = (rank - 1) >> 6 == 1 ? rank : 0;
+    uint bed = max(max(beds.x, beds.y), max(beds.z, beds.w));
+    float near = OrgFade(20, fp), stone = 0.2, left = dot(share, 1), rest = 1;
+    [branch] if (bed > 0 && near > 0) stone = TmStoneHeight((bed - 1) & 63, p, fp);
+    TmClump c = TmClumpAt(p, fp);
+    float2 bent = TmBend(p, c);
+    float4 o = 0;
+    relief = 1;
+    [loop] for (int u = 0; u < 4 && any(rank > 0); u++)
+    {
+        uint top = max(max(rank.x, rank.y), max(rank.z, rank.w)), kind = (top - 1) >> 6;
+        float4 same = rank == top;
+        float s = dot(share, same), cover = 1, shade = 1;
+        float3 tone = 1;
+        rank = rank == top ? 0 : rank;
+        [branch] if (any(rank > 0)) cover = TmPiece(kind, TmRimAt(s / left, mul(slope, same) / left, c, top, kind, kind > 1 ? 1.2 * near * (0.2 - stone) : 0), stone, bent, fp, near, tone, shade);
+        o += same * share * (rest * cover / s);
+        relief *= lerp(shade, tone, cover);
+        rest *= 1 - cover;
+        left = max(left - s, 1e-5);
+    }
+    return o;
 }
 
 #endif
