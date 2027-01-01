@@ -48,12 +48,11 @@ namespace Stabby.World
             {
                 float t = s.Lo + step * k, x = s.X(s.Reach, t), z = s.Z(s.Reach, t), gap = k > n ? float.MaxValue : by.PadGap(x, z, out _);
                 bool faces = gap > PadRoundM && gap <= SeamM && by.PadGap(s.X(s.Reach + gap, t), s.Z(s.Reach + gap, t), out _) <= 0.5f * gap;
-                float level = 0f, high = 0f;
+                float level = 0f;
                 if (faces)
                 {
                     by.PadGap(x, z, out float top);
-                    high = Math.Max(top, s.Line(bed, t));
-                    level = Math.Max(0.5f * (top + s.Line(bed, t)), high - EdgeRule.TinyM);
+                    level = Math.Max(top, s.Line(bed, t));
                     faces = Math.Abs(top - s.Line(bed, t)) <= EdgeRule.WorkM;
                 }
                 if (faces)
@@ -61,7 +60,7 @@ namespace Stabby.World
                     if (first < 0) (first, from, wide, deep) = (k, level, 0f, 0f);
                     to = level;
                     wide = Math.Max(wide, gap);
-                    deep = Math.Max(deep, high - GroundAt(s.X(s.Reach + 0.5f * gap, t), s.Z(s.Reach + 0.5f * gap, t)));
+                    deep = Math.Max(deep, level - GroundAt(s.X(s.Reach + 0.5f * gap, t), s.Z(s.Reach + 0.5f * gap, t)));
                     continue;
                 }
                 if (first >= 0 && k - 2 > first && wide > EdgeRule.TinyM && deep > EdgeRule.RockShowM)

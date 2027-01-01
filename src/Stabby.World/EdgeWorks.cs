@@ -545,7 +545,7 @@ namespace Stabby.World
                 deep = Math.Max(deep, top[i] - ground[i]);
                 coarse |= !e.Fine && top[i] - GroundAt(s.X(foot - EdgeSetM, t), s.Z(foot - EdgeSetM, t)) > EdgeRule.WorkM;
             }
-            if (!own && (deep <= EdgeRule.WorkM || coarse || e.PadFills == 0 && e.W <= FeatureEdit.PadSteepM))
+            if (!own && (deep <= EdgeRule.WorkM || coarse))
             {
                 DoorFlights(e, q, s, doors, flights);
                 return;
@@ -576,6 +576,7 @@ namespace Stabby.World
                 {
                     int from = runs.Count;
                     Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
+                    if (turn != 0) Bank(from, false);
                     for (int end = 0; end < 2; end++)
                     {
                         if (!(end == 0 ? openLo && i == 0 : openHi && j == steps)) continue;
@@ -590,16 +591,42 @@ namespace Stabby.World
                 {
                     int from = runs.Count;
                     Open(lo + i * step, lo + j * step, EndFree, EndFree, 0, e);
-                    for (int k = runs.Count - 1; k >= from; k--)
-                    {
-                        var r = runs[k];
-                        r.Low = true;
-                        if (!WallBacked(s, 0.5f * (r.X0 + r.X1), 0.5f * (r.Y0 + r.Y1), 0.5f * (r.Z0 + r.Z1))) runs.RemoveAt(k);
-                    }
+                    Bank(from, true);
                 }
                 i = j;
             }
             if (turn != 0 && met == 0) runs.RemoveRange(first, runs.Count - first);
+
+            void Bank(int from, bool low)
+            {
+                for (int k = runs.Count - 1; k >= from; k--)
+                {
+                    var r = runs[k];
+                    runs.RemoveAt(k);
+                    int cells = Math.Max(1, (int)Math.Ceiling(r.Len / WallCellM)), since = -1;
+                    for (int c = 0; c <= cells + 1; c++)
+                    {
+                        float at = (float)c / cells;
+                        if (c <= cells && WallBedded(edgePads[r.Pad], s, r.X0 + at * (r.X1 - r.X0), r.Y0 + at * (r.Y1 - r.Y0), r.Z0 + at * (r.Z1 - r.Z0), low))
+                        {
+                            if (since < 0) since = c;
+                            continue;
+                        }
+                        if (since >= 0 && c - 1 - since >= 2)
+                        {
+                            var part = r.Span((float)since / cells, (float)(c - 1) / cells, since == 0 ? r.End0 : EndFree, c > cells ? r.End1 : EndFree);
+                            float sag = low || edgePads[r.Pad].W > FeatureEdit.PadSteepM ? 0f : Math.Min(EdgeRule.TinyM, Math.Max(Sag(part, WallInM / part.Len), Sag(part, 1f - WallInM / part.Len)));
+                            part.Y0 -= sag;
+                            part.Y1 -= sag;
+                            part.Low = low;
+                            runs.Add(part);
+                        }
+                        since = -1;
+                    }
+                }
+            }
+
+            float Sag(WallLine r, float at) => WallSag(r.S, r.X0 + at * (r.X1 - r.X0), r.Y0 + at * (r.Y1 - r.Y0) + WallNearM, r.Z0 + at * (r.Z1 - r.Z0));
 
             void Open(float a, float b, int endA, int endB, int g, in FeatureEdit pad)
             {
