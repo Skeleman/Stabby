@@ -150,7 +150,7 @@ namespace Stabby.World
 
         float TownScore(TownDef t, float x, float z, float radius, List<TownSpot> placed, float slope)
         {
-            float band = TownStreets.BandM(t.Buildings);
+            float band = TownStreets.BandM(t.Buildings), reach = band + GardenReachM;
             if (x - band < 0 || z - band < 0 || x + band >= worldM || z + band >= worldM) return float.MaxValue;
             foreach (var p in placed)
             {
@@ -160,7 +160,7 @@ namespace Stabby.World
             int b = w.Biome[Cell(z) * n + Cell(x)];
             if (b < 0 || !t.Biomes.Contains(w.BiomeIds[b])) return float.MaxValue;
             if (detail.DuneNear(x - radius, z - radius, x + radius, z + radius)) return float.MaxValue;
-            if (Volcanoes.Near(Cones, x, z) < radius) return float.MaxValue;
+            if (Volcanoes.Near(Cones, x, z) < reach) return float.MaxValue;
             var moraines = MoraineShapes;
             if (moraines != null)
                 foreach (var m in moraines)
@@ -195,7 +195,7 @@ namespace Stabby.World
                 if (f.FootGap(x, z) < (f.Footprinted ? core : radius)) return float.MaxValue;
             }
             if (KeepGap(x, z) < core) return float.MaxValue;
-            if (NaturalFindGap(x, z) < band + GardenReachM) return float.MaxValue;
+            if (NaturalFindGap(x, z) < reach) return float.MaxValue;
             return Math.Abs(hi - lo - slope * radius) + 0.02f * water;
         }
     }
