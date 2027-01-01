@@ -491,6 +491,15 @@
               "gaps": { "type": ["number", "array"], "minimum": 0, "maximum": 0.9, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.9 } },
               "skip": { "type": "number", "minimum": 0, "maximum": 1 },
               "dead": { "type": ["number", "array"], "minimum": 0, "maximum": 0.6, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.6 } },
+              "spire": {
+                "type": "object",
+                "required": ["leafy", "rise"],
+                "additionalProperties": false,
+                "properties": {
+                  "leafy": { "type": "number", "minimum": 0, "maximum": 20 },
+                  "rise": { "type": "number", "minimum": 0, "maximum": 0.2 }
+                }
+              },
               "bole": {
                 "type": "object",
                 "required": ["from", "gain", "dead", "stubs"],

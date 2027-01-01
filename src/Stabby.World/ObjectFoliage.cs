@@ -33,7 +33,7 @@ namespace Stabby.World
             public float Bend0, Bend1, Phase;
             public int Depth;
             public bool Bare, Point, Strand;
-            public float Leafy = 1;
+            public float Leafy = 1, From;
             public float Bend(float t) => Bend0 + (Bend1 - Bend0) * t * (float)Math.Sqrt(t);
             public V At(float t, out V dir)
             {
@@ -505,6 +505,8 @@ namespace Stabby.World
                 }
         }
 
+        static float Filled(TreeForm tree, bool last) => tree.Canopy != null && last ? 0.8f : 0f;
+
         static float Ended(TreeForm tree, float t, bool last) => tree.Canopy != null && last ? 0.98f : t;
 
         static float Leafed(TreeForm tree, float t) => tree.Canopy != null ? tree.Canopy.Bare + (1f - tree.Canopy.Bare) * t : t;
@@ -548,6 +550,7 @@ namespace Stabby.World
                 }
                 Twigs(ref rng, limbs, leader, 4, Leafed(tree, 0.3f), 0.95f, 0.06f, 0.1f, 0.8f, new V(0, 0.1f, 0), 0.9f);
                 leader.Leafy = 0.15f;
+                leader.From = Leafed(tree, 0f);
             }
             for (int b = 0; b < h.Low; b++)
             {
@@ -561,13 +564,13 @@ namespace Stabby.World
             return trunk;
         }
 
-        static void Cluster(ref Rng rng, ref Rng form, List<Limb> limbs, Limb parent, float t, float rise, V heavy, float lean, float gappy, float size, V centre, int depth)
+        static void Cluster(ref Rng rng, ref Rng form, List<Limb> limbs, Limb parent, float t, float rise, V heavy, float lean, float gappy, float size, V centre, int depth, float least = 0f)
         {
             var at = parent.At(t, out _);
             var outward = new V(at.X - centre.X, 0, at.Z - centre.Z);
             outward = outward.Flat > 0.02f * size ? outward.Norm() : Flat(ref rng);
             var bd = (outward + Flat(ref rng) * 0.7f + new V(0, rng.Range(-0.1f, 0.8f) + 0.6f * rise, 0)).Norm();
-            float fill = form.NextFloat(), heft = 1f + lean * V.Dot(outward, heavy);
+            float fill = Math.Max(least, form.NextFloat()), heft = 1f + lean * V.Dot(outward, heavy);
             bool bare = fill < gappy;
             float len = rng.Range(0.18f, 0.3f) * size * (1.2f - 0.6f * rise) * heft * form.Range(0.65f, 1.35f) * (bare ? 1.15f : 1f);
             var branch = Tip(Grow(ref rng, at, bd, len, 4, parent.Radius(t) * 0.7f, 0.003f * size, 0.12f, new V(0, -0.15f, 0), parent.Bend(t), 0.85f, rng.NextFloat(), depth));
@@ -638,6 +641,7 @@ namespace Stabby.World
                 float len = h.Length.Pick(ref rng) * reachK * wide;
                 var limb = Tip(Grow(ref rng, at, d, len, 6, trunk.Radius(t) * rng.Range(0.6f, 0.75f), 0.004f, 0.09f, new V(0, 0.3f, 0), trunk.Bend(t), 0.4f, rng.NextFloat(), 1));
                 limb.Leafy = 0.08f;
+                limb.From = Leafed(tree, 0f);
                 limbs.Add(limb);
                 int forks = h.Forks.Pick(ref rng);
                 for (int f = 0; f < forks; f++)
@@ -647,19 +651,20 @@ namespace Stabby.World
                     var fd = (ld + Side(ld) * rng.Range(-0.9f, 0.9f) + new V(0, rng.Range(0.1f, 0.5f), 0)).Norm();
                     var fork = Tip(Grow(ref rng, fa, fd, len * (1f - tf) * rng.Range(0.8f, 1.15f), 5, limb.Radius(tf) * 0.7f, 0.003f, 0.11f, new V(0, 0.15f, 0), limb.Bend(tf), 0.6f, rng.NextFloat(), 2));
                     fork.Leafy = 0.08f;
+                    fork.From = Leafed(tree, 0f);
                     limbs.Add(fork);
                     int fc = h.ForkClusters.Pick(ref rng);
                     for (int c = 0; c < fc; c++)
                     {
                         float ct = Ended(tree, Leafed(tree, 0.2f + 0.8f * (c + rng.NextFloat()) / fc), c + 1 == fc);
-                        Cluster(ref rng, ref form, limbs, fork, ct, 0.5f + 0.5f * ct, heavy, lean, gappy, h.Size, centre, 3);
+                        Cluster(ref rng, ref form, limbs, fork, ct, 0.5f + 0.5f * ct, heavy, lean, gappy, h.Size, centre, 3, Filled(tree, c + 1 == fc));
                     }
                 }
                 int clusters = h.Clusters.Pick(ref rng);
                 for (int c = 0; c < clusters; c++)
                 {
                     float ct = Ended(tree, Leafed(tree, 0.3f + 0.7f * (c + rng.NextFloat()) / clusters), c + 1 == clusters);
-                    Cluster(ref rng, ref form, limbs, limb, ct, 0.4f + 0.6f * ct, heavy, lean, gappy, h.Size, centre, 2);
+                    Cluster(ref rng, ref form, limbs, limb, ct, 0.4f + 0.6f * ct, heavy, lean, gappy, h.Size, centre, 2, Filled(tree, c + 1 == clusters));
                 }
             }
             if (form.NextFloat() < h.Crest)
@@ -753,8 +758,8 @@ namespace Stabby.World
                 }
             }
             var crest = trunk.At(topCut - 0.06f, out var up);
-            var tip = Tip(Grow(ref form, crest, (up + heavy * form.Range(0.05f, 0.3f)).Norm(), 1.03f - topCut + form.Range(0.02f, 0.08f), 4, 0.004f, 0.002f, 0.1f, new V(0, 0.3f, 0), trunk.Bend(topCut), 0.5f, trunk.Phase, 1));
-            tip.Leafy = 0.6f;
+            var tip = Tip(Grow(ref form, crest, (up + heavy * form.Range(0.05f, 0.3f)).Norm(), 1.03f - topCut + form.Range(0.02f, 0.08f) + (h.Spire != null ? h.Spire.Rise : 0f), 4, 0.004f, 0.002f, 0.1f, new V(0, 0.3f, 0), trunk.Bend(topCut), 0.5f, trunk.Phase, 1));
+            tip.Leafy = h.Spire != null ? h.Spire.Leafy : 0.6f;
             limbs.Add(tip);
             if (h.Bole != null)
             {
@@ -898,7 +903,8 @@ namespace Stabby.World
                 int li = 0;
                 while (li < limbs.Count - 1 && (weights[li] <= 0 || pick > weights[li])) { pick -= weights[li]; li++; }
                 var l = limbs[li];
-                float t = st.From + (1f - st.From) * (tree ? rng.NextFloat() : (float)Math.Sqrt(rng.NextFloat()));
+                float from = Math.Max(st.From, l.From);
+                float t = from + (1f - from) * (tree ? rng.NextFloat() : (float)Math.Sqrt(rng.NextFloat()));
                 if (l.Strand)
                 {
                     pick = strung * (++laid * 2654435769u / 4294967296f);
@@ -910,7 +916,8 @@ namespace Stabby.World
                         pick -= weights[i];
                     }
                     l = limbs[li];
-                    t = st.From + (1f - st.From) * Math.Min(1f, pick / weights[li]);
+                    from = Math.Max(st.From, l.From);
+                    t = from + (1f - from) * Math.Min(1f, pick / weights[li]);
                 }
                 var at = l.At(t, out var dir);
                 var outward = new V(at.X - center.X, (at.Y - center.Y) * 0.5f, at.Z - center.Z).Norm();

@@ -252,6 +252,17 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeSpire
+    {
+        public float Leafy, Rise;
+
+        public void Visit(TreeFields f)
+        {
+            f.Number("leafy", ref Leafy, 0f, 20f);
+            f.Number("rise", ref Rise, 0f, 0.2f);
+        }
+    }
+
     public sealed class TreeWhorls
     {
         public Band Lean, Gaps, Sag, Crown, Vary, Start, Dead, Tier, Rise;
@@ -259,6 +270,7 @@ namespace Stabby.World
         public float Foot, Skip, RiseUp, Dip;
         public float[] Heights = Array.Empty<float>(), Widths = Array.Empty<float>();
         public TreeBole Bole;
+        public TreeSpire Spire;
 
         public void Visit(TreeFields f)
         {
@@ -280,6 +292,7 @@ namespace Stabby.World
             f.Number("skip", ref Skip, 0f, 1f);
             f.Band("dead", ref Dead, 0f, 0.6f);
             if (f.Open("bole", Bole != null, false)) { (Bole = Bole ?? new TreeBole()).Visit(f); f.Close(); }
+            if (f.Open("spire", Spire != null, false)) { (Spire = Spire ?? new TreeSpire()).Visit(f); f.Close(); }
         }
     }
 
