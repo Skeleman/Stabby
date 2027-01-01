@@ -2,7 +2,7 @@
 #define STABBY_STONE_BED
 
 TEXTURE2D_ARRAY(_StabbyStoneBed);
-SAMPLER(sampler_StabbyStoneBed);
+SAMPLER(sampler_TrilinearRepeatAniso4);
 float4 _StabbyStoneSlot[64];
 float _StabbyStoneSize;
 static float tmStoneR = 0;
@@ -25,11 +25,11 @@ void StoneBedApply(float2 p, float3 v, float3 n, float fp, inout float3 c, inout
         float pk = saturate(1 - lod) * smoothstep(0.55, 0.92, n.y);
         [branch] if (pk > 0)
         {
-            float h0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl + 1, lod).b;
+            float h0 = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl + 1, lod).b;
             uv += v.xz * ((h0 - 1) * s.z * pk * s.y);
         }
-        float4 a = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl, lod);
-        float4 r = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv, sl + 1, lod);
+        float4 a = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl, lod);
+        float4 r = SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl + 1, lod);
         w = saturate((w - 0.5 + 2.4 * w * (1 - w) * (r.b - 0.5)) * lerp(8, 2, saturate(lod * 0.25)) + 0.5) * tmNear;
         float3 gc = tmGA * _StabbyGroundC[gi].rgb, lw = float3(0.3, 0.55, 0.15);
         float3 tint = clamp(lerp(dot(tmGC, lw) / max(dot(gc, lw), 1e-3), tmGC / max(gc, 1e-3), 0.3), 0.6, 1.5);
@@ -39,7 +39,6 @@ void StoneBedApply(float2 p, float3 v, float3 n, float fp, inout float3 c, inout
     }
 }
 
-SAMPLER(sampler_TrilinearRepeatAniso4);
 
 float3 RoadBed(int k, float2 p, float3 v, float ny, float2 dx, float2 dy, out float3 relief)
 {
