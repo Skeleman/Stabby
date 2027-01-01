@@ -1296,9 +1296,7 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     float4 patch = OrgLN3(wp, 0.6, 51.3, fm);
     float4 streak = OrgLN3(wp * float3(1, 0.12, 1), OrgF(1), 61.7, fl);
     float top = smoothstep(0.45, 0.9, n.y), side = 1 - top, wet = cw.x + 0.4 * cw.y, dry = cw.z + 0.5 * cw.y;
-    float mossy = 0.45 * stone * wet * top, moss = 0, shade = 1;
-    float3 tone = 1;
-    [branch] if (mossy > 0) moss = TmMossOver(mossy, wp.xz, fp, tone, shade);
+    float moss = stone * wet * top * smoothstep(-0.15, 0.35, fm * patch.x + 0.2 * fl * streak.x);
     float lichen = stone * saturate(wet + 0.3 * cw.z) * smoothstep(-0.2, 0.5, n.y) * fm * smoothstep(0.1, 0.45, patch.x + 0.3 * fl * streak.x) * (1 - moss);
     float stain = stone * saturate(0.4 + 0.4 * dry + 0.3 * wet) * side * smoothstep(0.4226, 0.2588, n.y) * fl * smoothstep(0.15, 0.6, streak.x) * smoothstep(-0.4, 0.2, -patch.x) * (1 - moss);
     float dust = stone * dry * top * fm * smoothstep(0, 0.5, patch.x) * (1 - moss);
@@ -1309,7 +1307,7 @@ void TmStoneCover(inout TmOut o, float3 wp, float3 n, float4 cw, float fp, float
     [branch] if (moss > 0) cush = OrgRung3(wp, 2, 71.3, fp) + 0.5 * OrgRung3(wp, 3, 73.9, fp);
     float3 mossC = lerp(float3(0.055, 0.065, 0.014), float3(0.13, 0.13, 0.05), saturate(0.5 + fm * patch.y + 0.35 * cush.x));
     float lum = dot(o.albedo, Luma);
-    o.albedo = lerp(o.albedo * shade, m * tone * mossC, 0.8 * moss);
+    o.albedo = lerp(o.albedo, m * mossC, 0.8 * moss);
     o.albedo = lerp(o.albedo, lerp(lum, o.albedo, 0.35) * float3(1.02, 1.04, 0.82) * 1.35, 0.5 * lichen);
     o.albedo *= 1 - 0.22 * stain;
     o.albedo = lerp(o.albedo, m * ToLinear(_StabbySand.rgb), 0.3 * dust);
@@ -1439,6 +1437,19 @@ TmOut TmHostRock(float3 wp, float3 n, float fp, float off, float2 dux, float2 du
 
 #define TM_SHARE_LEAST 0.08
 
+float TmUp(float sl) { return max(saturate((sl - 0.3) / 0.25), tmVariant.x * (1 - tmScar)); }
+
+float TmRockShare(TmGroundOut gd, float mix, float sl, float fb, float a, float b, float snow, float fp, out float br)
+{
+    float calm = 1 - 0.85 * fb, lie = clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4), hold = _StabbyCoverHold.x * (sl - gd.rep) + _StabbyCoverHold.y * lie;
+    br = 0.12 * a + 0.35 * b + snow;
+    tmCrag = (1 - smoothstep(0.5, 0.72, sl + 0.4 * br * calm)) * (1 - tmVariant.x);
+    float m = saturate(max((mix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + (0.3 * a + 0.12 * b + snow - lie) * calm, tmCrag));
+    float dh = hold + _StabbyCoverHold.x * (0.12 - tmOver) * tmRoof + 0.6 * gd.h - 0.8 * br;
+    m *= (1 - tmScar) * (1 - lerp(gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)), gd.held, saturate((hold - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1)));
+    return saturate((m - TM_SHARE_LEAST) / (1 - 2 * TM_SHARE_LEAST));
+}
+
 TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, float off, float rockMix, float stone, bool hidden)
 {
 #if defined(STABBY_TERRAIN_DEBUG)
@@ -1483,6 +1494,28 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     [branch] if (gd.a > 0 && gfw > 0 && any(gd.far > 0)) gd.c = TmGroundFar(gd, n, gfw, gpn);
     gd.c *= 1 - tmScar;
     gd.a *= 1 - tmScar;
+    bool rt = TmP(65536);
+    float4 cw = lerp(TmCoats(gd.k), float4(0, 1, 0, 0), tmScar);
+    gd.fam.x += 1 - saturate(dot(gd.k, 1));
+    float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1), sl = n.y, snow = 0, gr = 1, br;
+    float3 jk = NtN2(wa * 1.3 + 13.9, fk);
+    [branch] if (cw.w > 0) snow = cw.w * (0.3 * NtLN2(wp.xz, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * NtLN2(wp.xz, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * NtLN2(wp.xz, f4, 77.1, 1).x);
+    float cf = saturate(cw.x + cw.y), fd = 0;
+    [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, TmCanopy(uv));
+    float2 fl2 = float2(0, rt ? cf * fd : gd.lit.y);
+    float fb = fl2.y * (1 - stone), m = TmRockShare(gd, rockMix, sl, fb, fj * jn.x, fk * jk.x, snow, fp, br);
+    float open = (1 - m) * TmUp(sl) * TmGrowth(hs, jn.x) * (1 - ug) * (1 - tmPaved);
+    bool ends = gd.lead > -19 && (gd.lead < 19 || open < 1);
+    [branch] if (ends || (m > 0 && m < 1) || tmLaying > 0.01) tmShape = TmShape(gd.top, wp.xz, fp, tmLost);
+    [branch] if (ends)
+    {
+        gr = saturate(TmStand(gd.lead, open, tmInset) / max(TmMeet(min(gd.lead, TmOdds(1 - m) + tmShape), tmLost), 1e-4));
+        gd.c += (1 - gr) * (1 - tmScar) * gd.bare.rgb;
+        gd.a += (1 - gr) * (1 - tmScar) * gd.bare.a;
+        cw.y += cw.x * (1 - gr);
+        cw.x *= gr;
+    }
+    m = TmLaid(m, 0);
     tmGA = gd.a;
     tmGC = gd.c;
     tmGK = gd.grain;
@@ -1502,53 +1535,20 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 coatColor = grassColor;
     TM_DBG(60, gd.c)
     float shore = TmShore(wp, lv.y);
-    bool rt = TmP(65536);
     coatColor = lerp(coatColor, TmSoilTone(coatColor), tmScar);
     tmCoat = coatColor;
     TM_DBG(4, coatColor)
     TM_DBG(54, coatColor)
     TM_DBG(5, tk.aaa)
     TM_DBG(52, tk.rgb)
-    float4 cw = TmCoats(gd.k);
-    gd.fam.x += 1 - saturate(dot(gd.k, 1));
-    cw = lerp(cw, float4(0, 1, 0, 0), tmScar);
-    float gr = TmGrowth(hs, jn.x) * (1 - ug);
-    cw.y += cw.x * (1 - gr);
-    cw.x *= gr;
     gd.fam = max(gd.fam, float2(cw.y + cw.z, cw.x + cw.w));
     TM_DBG(2, mul(cw, float4x3(0.25, 0.75, 0.2, 0.5, 0.32, 0.14, 0.95, 0.85, 0.45, 1, 1, 1)))
     TM_DBG(50, cw.xyz)
     TM_DBG(51, float3(cw.w, tk.a, gr))
     TM_DBG(8, gr.xxx)
     TM_DBG(43, float3(OrgRungW(0, fp), OrgRungW(1, fp), OrgRungW(2, fp)))
-    float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1);
-    float3 jk = NtN2(wa * 1.3 + 13.9, fk);
-    float br = 0.12 * fj * jn.x + 0.35 * fk * jk.x;
     float seepH = max(0, 0.7 * hs + saturate(2 * hs) * (0.45 * fj * jn.x + 0.25 * fk * jk.x - clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4)));
     float silt = saturate(cw.y) * (1 - smoothstep(0, 2.2, seepH));
-    [branch] if (cw.w > 0) br += cw.w * (0.3 * NtLN2(wp.xz, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * NtLN2(wp.xz, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * NtLN2(wp.xz, f4, 77.1, 1).x);
-    float sl = n.y;
-    float cf = saturate(cw.x + cw.y), fd = 0;
-    [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, TmCanopy(uv));
-    float2 fl2 = float2(0, rt ? cf * fd : gd.lit.y);
-    float fb = fl2.y * (1 - stone);
-    float bf = br * (1 - 0.85 * fb);
-    tmCrag = (1 - smoothstep(0.5, 0.72, sl + 0.4 * bf)) * (1 - tmVariant.x);
-    float lie = clamp(6 * tmCurv + 14 * tmCurvL, -0.4, 0.4);
-    float mb = (0.3 * fj * jn.x + 0.12 * fk * jk.x + br - 0.12 * fj * jn.x - 0.35 * fk * jk.x - lie) * (1 - 0.85 * fb);
-    float m = saturate(max((rockMix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + mb, tmCrag));
-    float dh = _StabbyCoverHold.x * (sl - gd.rep + (0.12 - tmOver) * tmRoof) + 0.6 * gd.h - 0.8 * br + _StabbyCoverHold.y * lie;
-    float held = saturate((_StabbyCoverHold.x * (sl - gd.rep) + _StabbyCoverHold.y * lie - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1);
-    m *= (1 - tmScar) * (1 - lerp(gd.a * TmCover(dh, 0.6 + saturate(0.08 * fp)), gd.held, held));
-    m = saturate((m - TM_SHARE_LEAST) / (1 - 2 * TM_SHARE_LEAST));
-    [branch] if (m > 0 && m < 1)
-    {
-        float3 tone;
-        m = 1 - TmMeetOver(gd.i, 1 - m, 0, wp.xz, fp, tone, tmMeetShade);
-        grassColor *= tone;
-        coatColor *= tone;
-        tmCoat *= tone;
-    }
     tmCrag = min(tmCrag, m);
 #if defined(STABBY_TERRAIN_ROCKLESS)
     m = tmCrag = 0;
@@ -1740,7 +1740,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
             rock.albedo = lerp(rock.albedo, _StabbyGroundC[tmGI & 0xffffff].rgb * clamp(dot(rock.albedo, Luma) / max(dot(rk, Luma), 1e-3), 0.5, 1.6), own);
         }
         TmBrokenAt(wp.xz, fp);
-        rock.albedo *= tmBroken.x * tmMeetShade;
+        rock.albedo *= tmBroken.x;
         rock.grad += gd.feel.x * float3(tmBroken.y, 0, tmBroken.z);
         TmAdd(o, rock, m);
     }
@@ -1754,8 +1754,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     TM_DBG(12, o.albedo)
     TM_DBG(57, o.albedo)
     float2 plant = cw.x * tmGP.xy;
-    float mead = c * lerp(1, tmMeadow, cw.x);
-    float4 grade = float4(1 + mead * (0.3 * plant.x - 0.25 * plant.y), mead * 0.55 * saturate(3 * tmMid + 0.3 * plant.y), mead * 0.45 * saturate(-3 * tmMid + 0.4 * plant.x), c * silt);
+    float4 grade = float4(1 + c * (0.3 * plant.x - 0.25 * plant.y), c * 0.55 * saturate(3 * tmMid + 0.3 * plant.y), c * 0.45 * saturate(-3 * tmMid + 0.4 * plant.x), c * silt);
     o.albedo = TmTone(max(0, lerp(dot(o.albedo, Luma), o.albedo, grade.x)), float3(tone, grade.yz));
     o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, grade.w);
     float wet = 0;
@@ -1828,12 +1827,6 @@ TmRoadPick TmRoadAt(float road, float4 lane, float ny, float fp, float3 wear, fl
     return r;
 }
 
-float TmRoadMeet(float cover, float3 bed, int ground, float2 p, float fp, inout float3 c, out float shade)
-{
-    float3 tone = shade = 1;
-    [branch] if (cover > 0 && cover < 1) cover = 1 - TmMeetOver(ground, 1 - cover, 1.4 * bed.z * (0.5 - bed.x * (0.35 + 0.65 * bed.y)), p, fp, tone, shade);
-    c *= tone;
-    return cover;
-}
+float TmRoadOver(float cover, float3 bed) { return TmLaid(cover, 7.4 * bed.z * (0.5 - bed.x * (0.35 + 0.65 * bed.y))); }
 
 #endif

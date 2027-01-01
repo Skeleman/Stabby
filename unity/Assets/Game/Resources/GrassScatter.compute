@@ -15,9 +15,10 @@ SAMPLER(sampler_StabbySlope);
 #define STABBY_NO_STONE_BED
 #define ddx(x) ((x) * 0)
 #define ddy(x) ((x) * 0)
-#include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
 TEXTURE2D(_StabbyBed);
 SAMPLER(sampler_StabbyBed);
+#include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
+#include "Assets/Viewer/Shaders/GroundSite.hlsl"
 #include "Assets/Viewer/Shaders/Contact.hlsl"
 
 struct Blade { float4 p0; uint4 q; };
@@ -51,9 +52,9 @@ float Sinter(float sw) { return sw < -1 ? 0 : sw; }
 float2 Lane(uint i) { uint w = _Verts.Load(i * _Layout.x + (_Layout.z & 0xffffu) + 4); return float2(f16tof32(w), f16tof32(w >> 16)); }
 float3 Road(uint i) { float sw = f16tof32(_Verts.Load(i * _Layout.x + (_Layout.z & 0xffffu)) >> 16), road = 0, onStep = 0, k = TmRoadCode(min(sw, -1), road, onStep); return float3(road, k * road, onStep); }
 
-float RoadAt(float2 p, float road, float4 lane, float ny, int ground, float fp)
+float RoadAt(float2 p, float road, float4 lane, float ny, float fp)
 {
-    TmRoadPick r = TmRoadAt(road, lane, ny, fp, OrgDetail2(OrgWarp2(p, 0.11, 2.5, 3.1), -3, 4, 8.3, fp), OrgDetail2(p, 1, 3, 6.3, fp));
+    TmRoadPick r = TmRoadAt(road, lane, ny, fp, OrgDetail2(OrgWarp2(p, 0.11, 2.5, 3.1), -3, 4, 8.3, fp), 0);
     float pat = r.ci > 4.5 ? 0 : _StabbyRoadD[r.pi].x, on = pat > 1.5 ? _StabbyRoadC[r.pi].w * OrgRungW(pat > 2.5 ? -1 : 0, fp) : 0;
     float3 bed = 0;
     [branch] if (on > 0)
@@ -63,9 +64,7 @@ float RoadAt(float2 p, float road, float4 lane, float ny, int ground, float fp)
         bed.x = TmRoadStone(OrgWarp2(p, 0.8, 0.045, 5.3), pat, 0.03 + 0.7 * fp, id, rise);
         bed.yz = float2(id, on);
     }
-    float3 bare = 0;
-    float shade;
-    return TmRoadMeet(r.cover, bed, ground, p, fp, bare, shade);
+    return TmRoadOver(r.cover, bed);
 }
 float Earth(uint i) { return (((uint)asfloat(_Verts.Load(i * _Layout.x + (_Layout.y >> 16))) >> 8) & 15u) != 0 ? 1 : 0; }
 float4 Strata(uint i) { uint b = i * _Layout.x, cv = _Verts.Load(b + (_Layout.z & 0xffffu)); return float4(0, Unorm8(_Verts.Load(b + (_Layout.z >> 16))).x, f16tof32(cv), Sinter(f16tof32(cv >> 16))); }
@@ -86,9 +85,8 @@ void Scatter(uint3 id : SV_DispatchThreadID)
     if (area2 < 1e-6) return;
     float3 fn = cr / area2;
     fn *= fn.y < 0 ? -1 : 1;
-    if (fn.y < 0.05) return;
     float3 earth = float3(Earth(ix.x), Earth(ix.y), Earth(ix.z));
-    if (sqrt(max(0, 1 - fn.y * fn.y)) / fn.y > _GrassA.w && max(earth.x, max(earth.y, earth.z)) == 0) return;
+    if (TmUp(fn.y) <= 0 && max(earth.x, max(earth.y, earth.z)) == 0) return;
     float thin = _GrassD.x;
     float keepTri = min(1, pow(near / max(dc - rad, 1e-3), thin)) * GrassEdgeFade((dc - rad) / reach);
     float cand = 0.5 * area2 * _GrassA.x * (1 + 1.4 * ContactAt(ctr.xz).y);
@@ -125,36 +123,33 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         float4 col = ca * w + cb * u + cc * v;
         float4 st = sa * w + sb * u + sc * v;
         float3 color = col.rgb, n = fn;
-        float mix = st.y, f = saturate(FieldShare(sa.z) * w + FieldShare(sb.z) * u + FieldShare(sc.z) * v);
-        if (f > 0)
+        float bp = max(d * _Eye.w, 1e-4), floorY, br, stone = saturate(col.a - 1), f = saturate(FieldShare(sa.z) * w + FieldShare(sb.z) * u + FieldShare(sc.z) * v);
+        tmScar = saturate(stone - st.y);
+        stone -= tmScar;
+        f = min(f, 1 - tmScar);
+        tmScar = smoothstep(0, 0.5, tmScar) * smoothstep(0.95, 0.8, fn.y);
+        tmVariant = saturate(2 * dot(earth, float3(w, u, v)));
+        [branch] if (f > 0)
         {
             float2 sl = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xa * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).rg;
-            float3 gn = normalize(float3(-sl.x, 1, -sl.y));
-            float slope = sqrt(max(0, 1 - gn.y * gn.y)) / max(gn.y, 0.05), shoreF = saturate(1 - p.y / 6);
             color = lerp(color, ToLinear(TmBiomeRgb(uv)), f);
-            mix = lerp(mix, saturate((slope - 0.25) / 0.35) * (1 - shoreF), f);
-            n = normalize(lerp(n, gn, f));
+            n = normalize(lerp(n, normalize(float3(-sl.x, 1, -sl.y)), f));
         }
-        float dug = saturate(2 * dot(earth, float3(w, u, v))), bared = smoothstep(0, 0.5, max(saturate(col.a - 1), st.y)) * smoothstep(0.95, 0.8, fn.y), turf = dug * (1 - bared);
-        mix = lerp(mix, min(mix, st.y), turf);
-        float jn = NtNoise2(xa * 0.27 + 41.7).x;
+        float jn = NtNoise2(xa * 0.27 + 41.7).x, jk = NtNoise2(xa * 1.3 + 13.9).x;
         TmGroundOut gd;
-        TmGroundAt(xa, uv, hw, max(d * _Eye.w, 1e-4), ContactRock(), false, gd);
-        float bp = max(d * _Eye.w, 1e-4), shade;
-        float3 tone;
-        float3 rd = ra * w + rb * u + rc * v;
-        [branch] if (rd.x > 0.01 && Rand(cell, 14) < RoadAt(xa - o2, rd.x, float4(la * w + lb * u + lc * v, rd.yz), fn.y, gd.i, bp)) continue;
-        float m = saturate((mix - 0.5) * 1.6 + 0.5 + 0.12 * jn);
-        [branch] if (m > 0 && m < 1) m = 1 - TmMeetOver(gd.i, 1 - m, 0, xa - o2, bp, tone, shade);
-        float up = max(saturate((min(n.y, fn.y) - 0.35) / 0.35), turf);
-        float3 lp = float3(p.x - orgO.x, p.y, p.z - orgO.z);
-        float4 cw = TmCoats(gd.k);
-        float2 wd = hs < 4.8 ? TmWet(lp, hs, max(d * _Eye.w, 1e-4)) : 0;
-        float gw = cw.x * (1 - m) * up * (1 - gd.lit * saturate(0.55 + 0.4 * jn)) * (1 - 0.85 * smoothstep(0.45, 1, wd.x));
+        TmGroundAt(xa, uv, hw, bp, ContactRock(), false, gd);
+        float2 ge, gq, gn, gs;
+        TmCurvature(xa, ge, gq, gn, gs);
+        float m = TmRockShare(gd, TmRockMix(xa, p.y, st.y, stone, f, tmVariant.x, n.y, floorY), n.y, gd.lit.y * (1 - stone), OrgFade(0.27, bp) * jn, OrgFade(1.3, bp) * jk, 0, bp, br);
+        float up = TmUp(n.y), open = (1 - m) * up * TmGrowth(hs, jn);
+        tmShape = TmShape(gd.top, xa - o2, bp, tmLost);
+        float3 lp = float3(p.x - orgO.x, p.y, p.z - orgO.z), rd = ra * w + rb * u + rc * v;
+        float2 wd = hs < 4.8 ? TmWet(lp, hs, bp) : 0;
+        float gw = (1 - tmScar) * TmStand(gd.lead, open, 0) * (1 - 0.85 * smoothstep(0.45, 1, wd.x));
         float2 ck = ContactAt(xa);
         float lush = ck.y * saturate(0.75 + 0.5 * jn), bare = smoothstep(0.35, 0.95, ck.x);
-        gw = lerp(gw, max(gw, 0.95 * up), lush);
-        gw *= TmGrowth(hs, jn) * (1 - dug * bared);
+        gw = lerp(gw, max(gw, 0.95 * open), lush);
+        [branch] if (rd.x > 0.01) gw *= 1 - RoadAt(xa - o2, rd.x, float4(la * w + lb * u + lc * v, rd.yz), fn.y, bp);
         if (bare > 0.9) continue;
         float cmin = _GrassB.w, gate = cmin + (1 - cmin) * Rand(cell, 3);
         if (gw * 1.2 <= gate) continue;
