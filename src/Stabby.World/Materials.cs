@@ -310,8 +310,8 @@ namespace Stabby.World
         }
 
         public const byte NoGround = 255;
-        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f;
-        public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3;
+        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f, MixGain = 0.7f;
+        public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3, MixOctaves = 4;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
 
@@ -387,7 +387,7 @@ namespace Stabby.World
                 {
                     int zone = BiomeBorder.CellZone(w, i);
                     if (border == null || zone < 0 || !border[Math.Min(nodes.M - 1, (y + nodes.Stride / 2) / nodes.Stride) * nodes.M + Math.Min(nodes.M - 1, (x + nodes.Stride / 2) / nodes.Stride)]) return zone;
-                    float dx = Noise.Gradient(salt ^ 0x6c8e9cf5u, x * patch, y * patch), dz = Noise.Gradient(salt ^ 0x1b873593u, x * patch, y * patch);
+                    float dx = Noise.Fbm(salt ^ 0x6c8e9cf5u, x * patch, y * patch, MixOctaves, MixGain), dz = Noise.Fbm(salt ^ 0x1b873593u, x * patch, y * patch, MixOctaves, MixGain);
                     int at = BiomeBorder.Zone(w, x * cm + mix * dx, y * cm + mix * dz);
                     return at < 0 ? zone : at;
                 }

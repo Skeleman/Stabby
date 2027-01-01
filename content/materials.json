@@ -120,7 +120,7 @@
     "fadePixels": 2.5, "parallaxFootprintM": 0.012, "windDeg": 60,
     "strataWobbleM": 2.5, "strataWobbleWavelengthM": 30,
     "coatPatchAmp": 0.22, "coatPatchWavelengthM": 28,
-    "mix": { "widthM": 150, "patchM": 40 },
+    "mix": { "widthM": 240, "patchM": 40 },
     "tones": [
       { "biome": "tundra",           "tone": "#9aa58c", "mottle": 0.35, "coat": "tundra-coat" },
       { "biome": "boreal",           "tone": "#6b5a3a", "mottle": 0.45, "coat": "boreal-coat" },
@@ -239,7 +239,7 @@
       { "biome": "mangrove", "shore": "tidal-mud", "layers": [
         { "material": "jungle-floor" },
         { "material": "leaf-litter", "forest": [0.3, 0.6] },
-        { "material": "tidal-mud", "aboveWaterM": [10, 7] }
+        { "material": "tidal-mud", "aboveWaterM": [17, 0] }
       ] }
     ],
     "bed": [
