@@ -190,6 +190,7 @@ namespace Stabby.World
             ulong h = key;
             foreach (int v in new[] { p.Shape, BitConverter.SingleToInt32Bits(p.ScaleX), BitConverter.SingleToInt32Bits(p.ScaleY), BitConverter.SingleToInt32Bits(p.ScaleZ), p.Ends, p.Trim, p.Form })
                 h = Rng.Mix(h ^ (uint)v);
+            if (p.StepPixels > 0) h = Rng.Mix(h ^ (uint)BitConverter.SingleToInt32Bits(p.StepPixels));
             return p.Lining == 0 ? h : Rng.Mix(h ^ (uint)p.Lining);
         }
 
