@@ -191,11 +191,11 @@
       "roots": { "count": [3, 4], "spread": 0.2, "rise": [0.5, 1], "reach": [0.5, 1.1], "swell": { "height": 0.14, "gain": 0.1 } },
       "scaffolds": { "count": [7, 8], "from": 0.74, "lean": [0.05, 0.15], "wide": [0.9, 1.05], "rise": [0.25, 1], "length": [0.3, 0.38], "forks": 2, "forkClusters": [3, 4], "gaps": 0, "clusters": [2, 3], "size": 0.65, "crest": 0, "stubs": 0 },
       "canopy": { "bare": 0.7, "level": 0.9, "press": 0.4 },
-      "leaves": { "cell": "broad", "card": 0.07, "width": 1, "along": 0.4, "lift": 0.2, "jitter": 0.6, "from": 0.25, "aoLow": 0.3, "cards": [620, 170, 64], "sides": [[8, 5, 3, 0], [7, 4, 0, 0], [5, 3, 0, 0]] }
+      "leaves": { "cell": "broad", "card": 0.07, "width": 1, "along": 0.4, "lift": 0.2, "jitter": 0.6, "from": 0.25, "aoLow": 0.3, "cards": [1000, 270, 90], "sides": [[8, 5, 3, 0], [7, 4, 0, 0], [5, 3, 0, 0]] }
     },
     {
       "id": "twisted", "bark": "furrowed", "spread": 1, "shelterReach": 0.4, "shelterHeight": 0.4,
-      "trunk": { "length": [0.26, 0.34], "vary": 1, "points": 6, "foot": 0.05, "top": 0.027, "curl": [0.3, 0.4], "pull": 0.4, "sway": 0.02 },
+      "trunk": { "length": [0.3, 0.38], "vary": 1, "points": 9, "foot": 0.05, "top": 0.027, "curl": [0.45, 0.5], "pull": 0.15, "sway": 0.02 },
       "roots": { "count": [2, 3], "spread": 1, "rise": [0.6, 1.2], "reach": [0.6, 1.2], "swell": { "height": 0.1, "gain": 0.35 } },
       "leaders": { "count": [4, 5], "extra": 0, "lean": [0.05, 0.2], "widen": [0.95, 1.1], "out": [0.35, 0.85], "length": [0.36, 0.44], "vary": [0.95, 1.05], "foot": 0.027, "twist": 2.2, "pull": 0.35, "gaps": 0, "clusters": [7, 8], "size": 1, "low": 0 },
       "stems": { "count": [2, 2], "apart": [0.028, 0.04], "lean": [0.05, 0.16], "size": [0.75, 0.95] },
@@ -206,7 +206,7 @@
       "id": "column", "bark": "furrowed", "spread": 0.3, "shelterReach": 0.1, "shelterHeight": 0.1,
       "trunk": { "length": 1, "vary": 1, "points": 8, "foot": 0.015, "top": 0.002, "curl": [0.008, 0.02], "pull": 1, "sway": 0.1 },
       "roots": { "count": [4, 5], "spread": 1, "rise": [0.8, 1.6], "reach": [0.8, 1.6] },
-      "whorls": { "count": [24, 28], "each": [4, 5], "start": [0.03, 0.05], "crown": [0.07, 0.085], "vary": [0.95, 1.05], "heights": [0, 0.08, 0.3, 0.65, 0.88, 1], "widths": [0.6, 0.9, 1, 0.85, 0.6, 0.25], "tier": [0.92, 1.08], "lean": [0, 0.1], "foot": 0.011, "rise": [1.6, 2.2], "riseUp": 0.6, "dip": 0, "sag": 0, "gaps": 0, "skip": 0, "dead": 0 },
+      "whorls": { "count": [24, 28], "each": [4, 5], "start": [0.03, 0.05], "crown": [0.07, 0.085], "vary": [0.95, 1.05], "heights": [0, 0.08, 0.3, 0.65, 0.88, 1], "widths": [0.7, 1, 1, 0.8, 0.42, 0.06], "tier": [0.92, 1.08], "lean": [0, 0.1], "foot": 0.011, "rise": [1.6, 2.2], "riseUp": 0.6, "dip": 0, "sag": 0, "gaps": 0, "skip": 0, "dead": 0 },
       "leaves": { "cell": "needle", "card": 0.06, "width": 0.9, "along": 0.55, "lift": 1.4, "jitter": 0.1, "from": 0.1, "aoLow": 0.2, "far": { "cell": "broad" }, "cards": [1700, 460, 170], "sides": [[5, 0, 0, 0], [4, 0, 0, 0], [3, 0, 0, 0]] }
     },
     {
@@ -972,17 +972,17 @@
     {
       "id": "umbrella-thorn", "key": 137, "name": "Umbrella thorn", "kind": "animated", "material": "dark-bark", "variants": 2,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "umbrella", "solid": "on", "leafMaterial": "thorn-leaf" } ],
-      "placement": { "biomes": ["savanna"], "perHectare": 0, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 10, "sizeMaxM": 17, "sink": 0.02 }
+      "placement": { "biomes": ["savanna"], "perHectare": 0, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 11, "sizeMaxM": 18, "sink": 0.02 }
     },
     {
       "id": "baobab", "key": 138, "name": "Baobab", "kind": "animated", "material": "beech-bark", "variants": 2,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "barrel", "solid": "on", "leafMaterial": "willow-leaf" } ],
-      "placement": { "biomes": ["savanna"], "perHectare": 0, "soilNeed": 0.5, "slopeMax": 0.25, "sizeMinM": 12, "sizeMaxM": 16, "sink": 0.02 }
+      "placement": { "biomes": ["savanna"], "perHectare": 0, "soilNeed": 0.5, "slopeMax": 0.25, "sizeMinM": 14, "sizeMaxM": 17, "sink": 0.02 }
     },
     {
       "id": "olive", "key": 139, "name": "Olive", "kind": "animated", "material": "sage-wood", "variants": 2,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "twisted", "solid": "on", "leafMaterial": "olive-leaf" } ],
-      "placement": { "biomes": ["shrubland"], "perHectare": 0, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 5.5, "sizeMaxM": 9.5, "sink": 0.02 }
+      "placement": { "biomes": ["shrubland"], "perHectare": 0, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 7, "sizeMaxM": 9.5, "sink": 0.02 }
     },
     {
       "id": "slender-cypress", "key": 140, "name": "Slender cypress", "kind": "animated", "material": "pale-bark", "variants": 2,

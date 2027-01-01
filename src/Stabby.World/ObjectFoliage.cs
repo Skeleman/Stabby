@@ -505,6 +505,8 @@ namespace Stabby.World
                 }
         }
 
+        static float Ended(TreeForm tree, float t, bool last) => tree.Canopy != null && last ? 0.98f : t;
+
         static float Leafed(TreeForm tree, float t) => tree.Canopy != null ? tree.Canopy.Bare + (1f - tree.Canopy.Bare) * t : t;
 
         static V Heavy(ref Rng form, TreeForm tree)
@@ -649,14 +651,14 @@ namespace Stabby.World
                     int fc = h.ForkClusters.Pick(ref rng);
                     for (int c = 0; c < fc; c++)
                     {
-                        float ct = Leafed(tree, 0.2f + 0.8f * (c + rng.NextFloat()) / fc);
+                        float ct = Ended(tree, Leafed(tree, 0.2f + 0.8f * (c + rng.NextFloat()) / fc), c + 1 == fc);
                         Cluster(ref rng, ref form, limbs, fork, ct, 0.5f + 0.5f * ct, heavy, lean, gappy, h.Size, centre, 3);
                     }
                 }
                 int clusters = h.Clusters.Pick(ref rng);
                 for (int c = 0; c < clusters; c++)
                 {
-                    float ct = Leafed(tree, 0.3f + 0.7f * (c + rng.NextFloat()) / clusters);
+                    float ct = Ended(tree, Leafed(tree, 0.3f + 0.7f * (c + rng.NextFloat()) / clusters), c + 1 == clusters);
                     Cluster(ref rng, ref form, limbs, limb, ct, 0.4f + 0.6f * ct, heavy, lean, gappy, h.Size, centre, 2);
                 }
             }
