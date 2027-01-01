@@ -682,7 +682,7 @@ namespace Stabby.Content
             }
             foreach (var o in root.Objects("objects"))
             {
-                lib.Objects.Add(Object(o, errors, materials, lib.Styles));
+                lib.Add(Object(o, errors, materials, lib.Styles));
                 o.End();
             }
             foreach (var t in root.Objects("towns"))

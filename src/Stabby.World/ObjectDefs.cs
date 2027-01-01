@@ -74,6 +74,7 @@ namespace Stabby.World
         public int Trim;
         public int Form;
         public int Lining;
+        public float StepPixels;
         public ObjectPart Lined(int lining) { var p = (ObjectPart)MemberwiseClone(); p.Lining = lining; return p; }
         public float Longest => Math.Max(ScaleX, Math.Max(ScaleY, ScaleZ));
     }
@@ -411,6 +412,13 @@ namespace Stabby.World
         {
             CanopyHeights(out float b, out float n);
             return Detail.Reach(Math.Max(Math.Max(b, n), 1f), Terrain.FarShadePixels / Math.Max(quality, 0.1f), pixelsPerMetre);
+        }
+
+        public void Add(ObjectDef d)
+        {
+            var steps = KindOf(d)?.LodPixels;
+            foreach (var p in d.Parts) p.StepPixels = ObjectPart.IsStructure(p.Shape) && steps != null && steps.Length > 0 ? steps[0] : 0;
+            Objects.Add(d);
         }
 
         public ObjectKind KindOf(ObjectDef d)
