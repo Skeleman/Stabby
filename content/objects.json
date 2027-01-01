@@ -977,7 +977,7 @@
     {
       "id": "baobab", "key": 138, "name": "Baobab", "kind": "animated", "material": "beech-bark", "variants": 2,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "barrel", "solid": "on", "leafMaterial": "willow-leaf" } ],
-      "placement": { "biomes": ["savanna"], "perHectare": 0, "soilNeed": 0.5, "slopeMax": 0.25, "sizeMinM": 14, "sizeMaxM": 17, "sink": 0.02 }
+      "placement": { "biomes": ["savanna"], "perHectare": 0, "soilNeed": 0.5, "slopeMax": 0.25, "sizeMinM": 12.4, "sizeMaxM": 16.1, "sink": 0.02 }
     },
     {
       "id": "olive", "key": 139, "name": "Olive", "kind": "animated", "material": "sage-wood", "variants": 2,
