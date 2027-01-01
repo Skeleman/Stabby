@@ -110,6 +110,8 @@ float TmLaid(float share, float lift)
     return lerp(share, TmMeet(TmLeast(share).x, -tmRim - lift).x, tmBlades);
 }
 
+float TmSkin(float field) { return TmLaid(3 * field - 1, 0); }
+
 float TmStone(float body, float size) { return 6.7 * (body * (0.35 + 0.65 * size) - 0.5); }
 
 float4 TmGrains(float4 b, int4 id, float2 p, float fp)

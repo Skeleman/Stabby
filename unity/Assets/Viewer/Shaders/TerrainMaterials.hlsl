@@ -1505,7 +1505,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float2 stand = TmStand(gs.k.x, m);
     tmStood = stand.x * tmBlades;
     TmGroundLook(gs, stand, rk, TmTurn(wp, tmSide).xz, fp, gd);
-    m = lerp(TmLaid(m, 9.6 * _StabbyCoverHold.x * gd.hold), m, gd.k.w);
+    float over = 9.6 * _StabbyCoverHold.x * gd.hold;
+    m = lerp(TmLaid(m, over), m / max(m + (1 - m) * exp2(over), 1e-6), gd.k.w);
     [branch] if (ug > 0) dust = TmCaveGround(cave, rk, ug, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), run = gd.far.x + 0.8 * (1 - gd.a), gpn = 0;
     [branch] if (run > 1e-4 || gd.far.y > 0) gpn = NtL2(wp.xz, 0.7 * f5, 47.9).x;
