@@ -479,6 +479,12 @@ namespace Stabby.Content
             var far = g.Floats("far", null);
             if (far != null && far.Length == 2) { p.FarStreak = far[0]; p.FarPatch = far[1]; }
             p.Stones = StoneBedOf(g.Object("stones"));
+            var grass = g.Object("grass");
+            if (grass != null)
+            {
+                (p.Grows, p.GrassHeight, p.GrassCover) = (true, grass.Float("height", 1), grass.Float("cover", 1));
+                grass.End();
+            }
             g.End();
             return p;
         }
@@ -624,9 +630,15 @@ namespace Stabby.Content
                 d.Tones.Add(new BiomeTone { Biome = b, Tone = Hex(t.String("tone", ""), "materials.json", "surface.tones." + b + ".tone"), Mottle = t.Float("mottle", 0), Coat = t.String("coat", "") });
                 t.End();
             }
+            var mix = e.Object("mix");
+            if (mix != null)
+            {
+                (d.MixWidthM, d.MixPatchM) = (mix.Float("widthM", 0), mix.Float("patchM", 40));
+                mix.End();
+            }
             foreach (var g in e.Objects("ground"))
             {
-                var list = new GroundList { Biome = g.String("biome", "") };
+                var list = new GroundList { Biome = g.String("biome", ""), Shore = g.String("shore", null) };
                 foreach (var l in g.Objects("layers")) list.Layers.Add(Layer(l));
                 d.Ground.Add(list);
                 g.End();

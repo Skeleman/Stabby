@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Stabby.Viewer;
 using Stabby.World;
 using Unity.Entities;
 using UnityEngine;
@@ -59,7 +60,7 @@ namespace Stabby.Game
 
         static readonly int VertsId = Shader.PropertyToID("_Verts"), IndicesId = Shader.PropertyToID("_Indices"), ArgsId = Shader.PropertyToID("_Args"),
             BladesId = Shader.PropertyToID("_Blades"), PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_Eye"),
-            GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), LayoutId = Shader.PropertyToID("_Layout"), SpanId = Shader.PropertyToID("_GrassSpan"), NearId = Shader.PropertyToID("_GrassNear");
+            GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), GrassKindId = Shader.PropertyToID("_GrassKind"), LayoutId = Shader.PropertyToID("_Layout"), SpanId = Shader.PropertyToID("_GrassSpan"), NearId = Shader.PropertyToID("_GrassNear");
 
         static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyNoiseG"), Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiomeTable"), Shader.PropertyToID("_StabbyBiomeAtlas"), Shader.PropertyToID("_StabbyGroundTable"), Shader.PropertyToID("_StabbyGroundAtlas"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
         static readonly int[] VectorIds = { Shader.PropertyToID("_StabbyNoiseTex"), Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyBiomeUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV"), Shader.PropertyToID("_StabbyShoreKinds") };
@@ -78,6 +79,7 @@ namespace Stabby.Game
         CommandBuffer cmd;
         TerrainViewSystem terrain;
         GrassDef grass;
+        float tallest = 1;
         int kernel, stamp, lastNear = -1;
         Vector4 lastEye, lastLook;
         int lastMeshes, offered;
@@ -88,6 +90,7 @@ namespace Stabby.Game
         readonly Plane[] planes = new Plane[6];
         readonly Vector4[] planeVecs = new Vector4[6], coatA = new Vector4[4], coatB = new Vector4[4], groundLevels = new Vector4[Stabby.Viewer.TerrainLook.GroundMips + 2], biomeColors = new Vector4[Stabby.Viewer.TerrainLook.PaletteMax], tones = new Vector4[Stabby.World.BiomeBorder.CellCodes];
         readonly Vector4[][] ground = { new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround] };
+        readonly Vector4[] kinds = new Vector4[Stabby.World.SurfaceDetail.MaxGround];
         readonly List<Vector4> arrayTmp = new List<Vector4>(4);
         readonly uint[] reset = new uint[16], readback = new uint[16];
         readonly MaterialPropertyBlock[] lodBlocks = new MaterialPropertyBlock[3];
@@ -113,6 +116,13 @@ namespace Stabby.Game
                 return;
             }
             grass = lib.Foliage.Grass;
+            var grounds = ContentFiles.Materials(ContentFiles.MaterialsPath).GroundTable();
+            for (int i = 0; i < kinds.Length; i++)
+            {
+                var g = i < grounds.Count ? grounds[i].Ground : null;
+                kinds[i] = g == null ? new Vector4(1, 1, 0, 0) : new Vector4(g.GrassHeight, g.GrassCover, g.Grows ? 1 : 0, 0);
+                tallest = Mathf.Max(tallest, kinds[i].x);
+            }
             kernel = scatter.FindKernel("Scatter");
             blades = new GraphicsBuffer(GraphicsBuffer.Target.Structured, grass.MaxBlades * LodTris.Length, 32) { name = "Grass blades" };
             counts = new GraphicsBuffer(GraphicsBuffer.Target.Raw | GraphicsBuffer.Target.CopySource, reset.Length, 4) { name = "Grass counts" };
@@ -150,7 +160,7 @@ namespace Stabby.Game
             float lod1M = grass.ReachAt(grass.Lod1Pixels / q, ppm), lod2M = grass.ReachAt(grass.Lod2Pixels / q, ppm);
             float clumpFullM = Detail.Reach(grass.ClumpM, 2f * grass.ClumpPixels / q, ppm), clumpZeroM = Detail.Reach(grass.ClumpM, grass.ClumpPixels / q, ppm);
             Shader.SetGlobalVector(GrassFarId, new Vector4(reachM, grass.TipLight / 3f, 0, 0));
-            terrain.NearMeshes(eye, reachM + grass.HeightMaxM, near);
+            terrain.NearMeshes(eye, reachM + grass.HeightMaxM * tallest, near);
             if (near.Count != lastNear)
             {
                 lastNear = near.Count;
@@ -204,9 +214,10 @@ namespace Stabby.Game
             cmd.SetComputeVectorParam(scatter, EyeId, new Vector4(eye.x, eye.y, eye.z, fpScale));
             cmd.SetComputeVectorParam(scatter, GrassAId, new Vector4(grass.PerM2, nearM, reachM, grass.SlopeMax));
             cmd.SetComputeVectorParam(scatter, GrassBId, new Vector4(grass.HeightMinM, grass.HeightMaxM, grass.WidthM, grass.CoatMin));
-            cmd.SetComputeVectorParam(scatter, GrassCId, new Vector4(grass.TipLight, grass.MaxBlades, grass.Bend, lod2M));
+            cmd.SetComputeVectorParam(scatter, GrassCId, new Vector4(tallest, grass.MaxBlades, grass.Bend, lod2M));
             cmd.SetComputeVectorParam(scatter, GrassDId, new Vector4(grass.ThinPow, grass.Widen, grass.WidthMaxM, lod1M));
             cmd.SetComputeVectorParam(scatter, GrassEId, new Vector4(grass.Clump, clumpFullM, clumpZeroM, 1f / grass.ClumpM));
+            cmd.SetComputeVectorArrayParam(scatter, GrassKindId, kinds);
             cmd.SetComputeBufferParam(scatter, kernel, ArgsId, counts);
             cmd.SetComputeBufferParam(scatter, kernel, BladesId, blades);
             material.SetVector(NearId, new Vector4(nearM, 0.5f * grass.ThinPow, 0, 0));
@@ -217,7 +228,7 @@ namespace Stabby.Game
             foreach (var mesh in near)
             {
                 var box = mesh.bounds;
-                box.Expand(3.6f * grass.HeightMaxM);
+                box.Expand(3.6f * grass.HeightMaxM * tallest);
                 if (!GeometryUtility.TestPlanesAABB(planes, box))
                 {
                     if (cache.TryGetValue(mesh, out var kept)) kept.Seen = stamp;

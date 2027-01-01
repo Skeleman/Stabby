@@ -57,7 +57,7 @@ namespace Stabby.World
 
     public sealed class GroundList
     {
-        public string Biome;
+        public string Biome, Shore;
         public List<GroundLayer> Layers = new List<GroundLayer>();
     }
 
@@ -129,7 +129,7 @@ namespace Stabby.World
         public string ShoreMaterial, ShoreGravel, NeedleLitter, LeafLitter;
         public string FreshLava, OldLava, AshGround, ScoriaGround;
         public float[] EruptedSlope = { 0.1f, 0.5f };
-        public float ShoreAboveWaterM = 2.2f, LitterCue = 0.45f;
+        public float ShoreAboveWaterM = 2.2f, LitterCue = 0.45f, MixWidthM, MixPatchM = 40f;
 
         public GroundList GroundOf(string biomeId)
         {
@@ -323,14 +323,17 @@ namespace Stabby.World
             var lib = w.Materials;
             if (lib?.Surface == null || w.Biome == null || w.BiomeIds == null) return g;
             var table = lib.GroundTable();
-            var rules = new GroundLayer[w.BiomeIds.Length][];
-            var ids = new byte[w.BiomeIds.Length][];
-            for (int b = 0; b < rules.Length; b++)
+            var zones = w.Zones;
+            var rules = new GroundLayer[zones.Length][];
+            var ids = new byte[zones.Length][];
+            var shores = new int[zones.Length];
+            for (int z = 0; z < rules.Length; z++)
             {
-                var list = lib.Surface.GroundOf(w.BiomeIds[b]);
+                var list = lib.Surface.GroundOf(zones[z]) ?? lib.Surface.GroundOf(Biomes.BiomeOf(zones[z]));
+                shores[z] = list?.Shore == null ? -1 : table.IndexOf(lib.Find(list.Shore));
                 if (list == null) continue;
-                rules[b] = list.Layers.ToArray();
-                ids[b] = Ids(rules[b]);
+                rules[z] = list.Layers.ToArray();
+                ids[z] = Ids(rules[z]);
             }
             var bed = lib.Surface.Bed.ToArray();
             var bedIds = Ids(bed);
@@ -347,13 +350,15 @@ namespace Stabby.World
             int needle = table.IndexOf(lib.Find(s.NeedleLitter ?? "")), leaf = table.IndexOf(lib.Find(s.LeafLitter ?? "")), shore = table.IndexOf(lib.Find(s.ShoreMaterial ?? "")), gravel = table.IndexOf(lib.Find(s.ShoreGravel ?? ""));
             int lava = table.IndexOf(lib.Find(s.FreshLava ?? "")), oldLava = table.IndexOf(lib.Find(s.OldLava ?? "")), ash = table.IndexOf(lib.Find(s.AshGround ?? "")), scoria = table.IndexOf(lib.Find(s.ScoriaGround ?? ""));
             uint salt = (uint)Rng.Stream(w.Config.Seed, "ground").NextU64();
-            float cm = w.Config.CellMeters;
+            float cm = w.Config.CellMeters, mix = s.MixWidthM, patch = cm / s.MixPatchM;
+            var border = mix > 0 ? BiomeBorder.NearOther(w, mix) : null;
+            var nodes = w.Biome.Layout;
             Workers.For(0, n, y =>
             {
                 var q = new float[4];
                 for (int x = 0; x < n; x++)
                 {
-                    int i = y * n + x, zone = BiomeBorder.CellZone(w, i), b = zone / Biomes.MaxVariants;
+                    int i = y * n + x, zone = Mixed(i, x);
                     if (w.Sea[i]) { g[i] = coat[Sand]; continue; }
                     float above = (level[i] > 0 ? NearField.Sample(shape, x * cm, y * cm) : w.Height[i]) - level[i];
                     bool under = level[i] > 0 && above < 0;
@@ -371,11 +376,20 @@ namespace Stabby.World
                     float fr = forest[i * 4] / 255f, fn = forest[i * 4 + 1] / 255f, cue = Saturate((fr + fn) / 0.75f);
                     if ((k == Grass || k == Soil) && needle >= 0 && leaf >= 0 && cue * cue * (3 - 2 * cue) + 0.3f * lj > s.LitterCue) g[i] = (byte)(fn >= fr ? needle : leaf);
                     if (under) Layers(i, x, above, bed, bedIds);
-                    else if (rules[b] != null) Layers(i, x, above, rules[b], ids[b]);
+                    else if (rules[zone] != null) Layers(i, x, above, rules[zone], ids[zone]);
                     if (tidal) g[i] = (byte)shore;
-                    if (!tidal && gravel >= 0 && WaterQuery.Wash(w, x, y, w.Height[i] + ShoreJitterM * lj) > 0.5f) g[i] = (byte)gravel;
+                    if (!tidal && gravel >= 0 && WaterQuery.Wash(w, x, y, w.Height[i] + ShoreJitterM * lj) > 0.5f) g[i] = (byte)(under || shores[zone] < 0 ? gravel : shores[zone]);
                     if (lava >= 0) Erupted(i, x, cue, lj);
-                    if (!under && shore >= 0 && above + ShoreJitterM * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)shore;
+                    if (!under && shore >= 0 && above + ShoreJitterM * lj < s.ShoreAboveWaterM && beach[i] > 0.5f) g[i] = (byte)(shores[zone] < 0 ? shore : shores[zone]);
+                }
+
+                int Mixed(int i, int x)
+                {
+                    int zone = BiomeBorder.CellZone(w, i);
+                    if (border == null || zone < 0 || !border[Math.Min(nodes.M - 1, (y + nodes.Stride / 2) / nodes.Stride) * nodes.M + Math.Min(nodes.M - 1, (x + nodes.Stride / 2) / nodes.Stride)]) return zone;
+                    float dx = Noise.Gradient(salt ^ 0x6c8e9cf5u, x * patch, y * patch), dz = Noise.Gradient(salt ^ 0x1b873593u, x * patch, y * patch);
+                    int at = BiomeBorder.Zone(w, x * cm + mix * dx, y * cm + mix * dz);
+                    return at < 0 ? zone : at;
                 }
 
                 float Slope(int x)
@@ -663,6 +677,8 @@ namespace Stabby.World
         public string Under;
         public float Normal = 1, Roughness = 0.85f, Wet = 1, Rock, Coverage = 1, LeafShare, Warp, Repose = 0.9f, FarStreak = 0.3f, FarPatch = 0.4f;
         public float OwnStone, Clods = 1f, Blocks;
+        public float GrassHeight = 1, GrassCover = 1;
+        public bool Grows;
         public StoneBed Stones;
     }
 
@@ -951,6 +967,8 @@ namespace Stabby.World
                     if (gp.Under != null && !lib.GroundTable().Exists(u => u.Id == gp.Under && u.Ground.Under == null)) errors.Add($"materials {m.Id}: ground.under {gp.Under} is not a ground material without its own under");
                     if (!(gp.FarStreak >= 0f && gp.FarStreak <= 1f) || !(gp.FarPatch >= 0f && gp.FarPatch <= 1f)) errors.Add($"materials {m.Id}: ground.far outside 0..1");
                     if (!(gp.Repose >= 0.5f && gp.Repose <= 1f)) errors.Add($"materials {m.Id}: ground.repose {gp.Repose} outside 0.5..1");
+                    if (!(gp.GrassHeight >= 0.3f && gp.GrassHeight <= 2.5f)) errors.Add($"materials {m.Id}: ground.grass.height {gp.GrassHeight} outside 0.3..2.5");
+                    if (!(gp.GrassCover >= 0.02f && gp.GrassCover <= 1f)) errors.Add($"materials {m.Id}: ground.grass.cover {gp.GrassCover} outside 0.02..1");
                 }
             }
             if (lib.GroundTable().Count >= SurfaceDetail.MaxGround) errors.Add($"materials: {lib.GroundTable().Count} ground profiles, max {SurfaceDetail.MaxGround - 1}");
@@ -1002,7 +1020,10 @@ namespace Stabby.World
                     if (string.IsNullOrEmpty(g.Biome) || !biomes.Add(g.Biome)) errors.Add($"surface.ground: biome '{g.Biome}' missing or repeated");
                     if (g.Layers.Count < 1) errors.Add($"surface.ground {g.Biome}: no layers");
                     Layers("surface.ground " + g.Biome, g.Layers);
+                    if (g.Shore != null && lib.Find(g.Shore)?.Ground == null) errors.Add($"surface.ground {g.Biome}: shore '{g.Shore}' is not a ground material");
                 }
+                if (!(d.MixWidthM >= 0 && d.MixWidthM <= 400)) errors.Add($"surface.mix.widthM {d.MixWidthM} outside 0..400");
+                if (!(d.MixPatchM >= 10 && d.MixPatchM <= 400)) errors.Add($"surface.mix.patchM {d.MixPatchM} outside 10..400");
                 if (d.Bed.Count < 1) errors.Add("surface.bed: no layers");
                 Layers("surface.bed", d.Bed);
 

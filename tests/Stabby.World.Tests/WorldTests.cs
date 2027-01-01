@@ -476,7 +476,13 @@ public class WorldTests
         lib.Surface.Coats[3].Biomes.Add(lib.Surface.Coats[0].Biomes[0]);
         lib.Liquids[lib.TintSlots()[1]].Biomes.Add(lib.Liquids[lib.TintSlots()[0]].Biomes[0]);
         lib.Liquids[0].Biomes.Add("tundra");
+        lib.Find("savanna-grass").Ground.GrassHeight = 9;
+        lib.Surface.GroundOf("mangrove").Shore = "lime-plaster";
+        lib.Surface.MixWidthM = 4000;
         var errors = MaterialLibrary.Validate(lib);
+        Assert.Contains(errors, e => e.Contains("savanna-grass: ground.grass.height 9"));
+        Assert.Contains(errors, e => e.Contains("surface.ground mangrove: shore 'lime-plaster'"));
+        Assert.Contains(errors, e => e.Contains("surface.mix.widthM 4000"));
         Assert.Contains(errors, e => e.Contains("coats.soil.grainAmp"));
         Assert.Contains(errors, e => e.Contains("already has a coat"));
         Assert.Contains(errors, e => e.Contains("water is the default"));

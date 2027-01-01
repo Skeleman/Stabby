@@ -67,6 +67,34 @@ namespace Stabby.World
             return own;
         }
 
+        public static bool[] NearOther(GeneratedWorld w, float withinM)
+        {
+            int m = w.Biome.Layout.M, r = (int)Math.Ceiling(withinM / (w.Config.CellMeters * w.Biome.Layout.Stride) + WarpCells);
+            int[] biome = w.Biome.Nodes, low = new int[m * m], high = new int[m * m];
+            Workers.For(0, m, z =>
+            {
+                for (int x = 0; x < m; x++)
+                {
+                    int lo = int.MaxValue, hi = -1;
+                    for (int u = Math.Max(0, x - r); u <= Math.Min(m - 1, x + r); u++)
+                        if (biome[z * m + u] >= 0) { int at = Only(w, z * m + u, biome[z * m + u]); lo = Math.Min(lo, at); hi = Math.Max(hi, at); }
+                    low[z * m + x] = lo;
+                    high[z * m + x] = hi;
+                }
+            });
+            var near = new bool[m * m];
+            Workers.For(0, m, z =>
+            {
+                for (int x = 0; x < m; x++)
+                {
+                    int lo = int.MaxValue, hi = -1;
+                    for (int v = Math.Max(0, z - r); v <= Math.Min(m - 1, z + r); v++) { lo = Math.Min(lo, low[v * m + x]); hi = Math.Max(hi, high[v * m + x]); }
+                    near[z * m + x] = lo < hi;
+                }
+            });
+            return near;
+        }
+
         public const int SlotBits = 5, CellCodes = Biomes.MaxVariants << SlotBits;
 
         public static int CellCode(GeneratedWorld w, int i)
