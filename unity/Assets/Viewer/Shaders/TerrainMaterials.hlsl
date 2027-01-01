@@ -996,7 +996,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
     }
     float4 pt = tmGP;
     c *= lerp(1, 0.72, pt.x);
-    c = lerp(c, dot(c, Luma) * float3(1.3, 1.2, 1.0), 0.45 * pt.y);
+    c = lerp(c, dot(c, Luma) * float3(1.3, 1.2, 1.0), 0.45 * pt.y * smoothstep(0.93, 0.84, (c.r - c.b) / max(c.r, 1e-3)));
     TmOut o;
     o.grad = float3(g.x, 0, g.y);
     o.albedo = c;
