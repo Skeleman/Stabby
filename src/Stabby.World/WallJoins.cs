@@ -17,6 +17,12 @@ namespace Stabby.World
 
         public float Top(float x, float z) => Y0 + Rise * Math.Clamp(Along(x, z) / Long, 0f, 1f);
 
+        public WallBox Part(int k, int n)
+        {
+            var (at, to) = (At(Long * k / n, 0f), At(Long * (k + 1) / n, 0f));
+            return new WallBox(at.x, Y0 + Rise * k / n, at.z, to.x, Y0 + Rise * (k + 1) / n, to.z, Deep, Lap);
+        }
+
         float Along(float x, float z) => (x - X0) * Ux + (z - Z0) * Uz;
 
         float Ahead(float x, float z) => (z - Z0) * Ux - (x - X0) * Uz;
@@ -29,11 +35,11 @@ namespace Stabby.World
 
         public float Reach(int end, in WallBox to)
         {
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < 6; k++)
             {
-                var (x, z) = At(end == 0 ? 0f : Long, k == 0 ? -SetM : -0.5f * k * Deep);
-                float way = end == 0 ? -1f : 1f, from = 0f, until = float.MaxValue;
-                Slab(to.Along(x, z), way * (Ux * to.Ux + Uz * to.Uz), 0f, to.Long, ref from, ref until);
+                var (x, z) = At(end == 0 ? 0f : Long, k % 3 == 0 ? -SetM : -0.5f * (k % 3) * Deep);
+                float way = end == 0 ? -1f : 1f, slack = k < 3 ? 0f : ShutM, from = 0f, until = float.MaxValue;
+                Slab(to.Along(x, z), way * (Ux * to.Ux + Uz * to.Uz), -slack, to.Long + slack, ref from, ref until);
                 Slab(to.Ahead(x, z), way * (Uz * to.Ux - Ux * to.Uz), -to.Deep, -SetM, ref from, ref until);
                 if (from < until && (from > 0f || until > ShutM)) return Math.Min(from + ShutM, until);
             }
@@ -100,7 +106,8 @@ namespace Stabby.World
 
     public sealed partial class ObjectField
     {
-        const float JoinBinM = 1.5f, JoinEachM = 0.5f, JoinSlideM = 2f * WallBox.SetM - WallBox.ShutM;
+        const float JoinBinM = 1.5f, JoinEachM = 0.5f, JoinSlideM = 2f * WallBox.SetM - WallBox.ShutM, WallEndM = 2f * WallNearM;
+        const int WallHalves = 5;
 
         sealed class WallSet
         {
@@ -110,7 +117,7 @@ namespace Stabby.World
             public WallLine Main => Parts[0];
         }
 
-        static WallBox BoxOf(WallLine r) => new WallBox(r.X0, r.Y0, r.Z0, r.X1, r.Y1, r.Z1, Structures.PadTooth(r.Style), 0f);
+        static WallBox BoxOf(WallLine r, float lap = 0f) => new WallBox(r.X0, r.Y0, r.Z0, r.X1, r.Y1, r.Z1, Structures.PadTooth(r.Style), lap);
 
         void JoinWalls(List<WallSet> sets)
         {
@@ -150,24 +157,34 @@ namespace Stabby.World
                 }
             }
             near.Sort();
-            open.Sort();
-            foreach (var o in open)
+            Shut();
+            foreach (var (i, k, j, n) in pairs)
+                if (Run(i) != Run(j) && sets[i].Parts[k] is WallLine a && sets[j].Parts[n] is WallLine b && SlotBy(BoxOf(a, Structures.PadLap), BoxOf(b, Structures.PadLap), EdgeRule.TinyM - WallNearM, out float gap, out var p, out var q))
+                    open.Add((gap, i, k, j, n, 0.5f * (p.x + q.x), 0.5f * (p.z + q.z)));
+            Shut();
+
+            void Shut()
             {
-                bool shut = Tried(o);
-                for (int k = 0; k < near.Count && !shut; k++)
+                open.Sort();
+                foreach (var o in open)
                 {
-                    var s = near[k];
-                    shut = Math.Abs(s.x - o.x) < WorldChecks.WallWalkM && Math.Abs(s.z - o.z) < WorldChecks.WallWalkM && (Run(s.i) == Run(o.i) && Run(s.j) == Run(o.j) || Run(s.i) == Run(o.j) && Run(s.j) == Run(o.i)) && Tried(s);
+                    bool shut = Tried(o);
+                    for (int k = 0; k < near.Count && !shut; k++)
+                    {
+                        var s = near[k];
+                        shut = Math.Abs(s.x - o.x) < WorldChecks.WallWalkM && Math.Abs(s.z - o.z) < WorldChecks.WallWalkM && (Run(s.i) == Run(o.i) && Run(s.j) == Run(o.j) || Run(s.i) == Run(o.j) && Run(s.j) == Run(o.i)) && Tried(s);
+                    }
+                    shut = shut || Apart(o.i, o.j);
+                    for (float by = JoinSlideM; by <= EdgeRule.TinyM && !shut; by += JoinSlideM) shut = Back(o.i, o.j, o.x, o.z, by) || Back(o.j, o.i, o.x, o.z, by);
                 }
-                shut = shut || Apart(o.i, o.j);
-                for (float by = JoinSlideM; by <= EdgeRule.TinyM && !shut; by += JoinSlideM) shut = Back(o.i, o.j, o.x, o.z, by) || Back(o.j, o.i, o.x, o.z, by);
+                open.Clear();
             }
 
             bool Apart(int i, int j)
             {
                 foreach (var a in sets[i].Parts)
                     foreach (var b in sets[j].Parts)
-                        if (a != null && b != null && WallBox.Gap(BoxOf(a), BoxOf(b), 0f, out var p, out var q) < WorldChecks.WallWalkM && SlotDeep(BoxOf(a), BoxOf(b), p, q) > EdgeRule.TinyM) return false;
+                        if (a != null && b != null && SlotBy(BoxOf(a, Structures.PadLap), BoxOf(b, Structures.PadLap), EdgeRule.TinyM, out _, out _, out _)) return false;
                 return true;
             }
 
@@ -216,9 +233,27 @@ namespace Stabby.World
             for (int k = 1; k <= 3 && !low; k++)
             {
                 float x = p.x + 0.25f * k * (q.x - p.x), z = p.z + 0.25f * k * (q.z - p.z);
-                low = top - Math.Min(EdgeGround(x, z), DrawnGround(x, z)) > EdgeRule.TinyM - WallNearM;
+                low = top - EdgeGround(x, z) > EdgeRule.TinyM - WallNearM;
             }
             return low;
+        }
+
+        bool SlotBy(in WallBox a, in WallBox b, float than, out float gap, out (float x, float z) p, out (float x, float z) q)
+        {
+            (gap, p, q) = (WorldChecks.WallWalkM, default, default);
+            int parts = Math.Max(1, (int)Math.Ceiling(a.Long / JoinEachM)), others = Math.Max(1, (int)Math.Ceiling(b.Long / JoinEachM));
+            for (int i = 0; i < parts; i++)
+            {
+                var one = a.Part(i, parts);
+                if (WallBox.Gap(one, b, 0f, out _, out _) >= gap) continue;
+                for (int j = 0; j < others; j++)
+                {
+                    var two = b.Part(j, others);
+                    float by = WallBox.Gap(one, two, 0f, out var at, out var to);
+                    if (by < gap && SlotDeep(one, two, at, to) > than) (gap, p, q) = (by, at, to);
+                }
+            }
+            return gap < WorldChecks.WallWalkM;
         }
 
         float SlotDeep(in WallBox a, in WallBox b, (float x, float z) p, (float x, float z) q)
@@ -226,14 +261,6 @@ namespace Stabby.World
             float most = float.MinValue;
             for (int k = 1; k <= 3; k++) most = Math.Max(most, EdgeGround(p.x + 0.25f * k * (q.x - p.x), p.z + 0.25f * k * (q.z - p.z)));
             return Math.Min(a.Top(p.x, p.z), b.Top(q.x, q.z)) - most;
-        }
-
-        float DrawnGround(float x, float z)
-        {
-            const float step = Features.LatticeStepM;
-            float fx = (float)Math.Floor(x / step), fz = (float)Math.Floor(z / step), x0 = fx * step, z0 = fz * step, u = x / step - fx, v = z / step - fz;
-            float near = EdgeGround(x0, z0) * (1f - u) + EdgeGround(x0 + step, z0) * u, far = EdgeGround(x0, z0 + step) * (1f - u) + EdgeGround(x0 + step, z0 + step) * u;
-            return near + v * (far - near);
         }
 
         static (WallLine main, WallLine leg) Slid(WallLine main, WallLine leg, int end, float by)
@@ -276,7 +303,7 @@ namespace Stabby.World
                     whole.Move(e, by);
                     (s.Parts[0], s.Parts[e + 1]) = (whole, null);
                 } });
-                for (float slide = JoinSlideM; slide <= WallStretchM && Runs(main, end, slide); slide += JoinSlideM)
+                for (float slide = JoinSlideM; slide <= WallStretchM && Runs(main, end, slide, slide - JoinSlideM); slide += JoinSlideM)
                 {
                     var (longer, moved) = Slid(main, leg, end, slide);
                     tips.Add(new WallTip { Line = moved, End = e, Spent = slide, High = high, Move = by =>
@@ -340,34 +367,63 @@ namespace Stabby.World
 
         bool Beds(WallLine r) => !WallClear(edgePads[r.Pad], r.S, r.X0, r.Z0, r.X1, r.Z1) && !WallBanked(edgePads[r.Pad], r.S, r.X0, r.Z0, r.X1, r.Z1);
 
-        bool Backs(WallLine r, int end, float by)
+        bool Backs(WallLine r, int end, float by, float from = 0f)
         {
+            if (by <= from) return true;
             (float dx, float dz) = Way(r);
             if (end == 0) (dx, dz) = (-dx, -dz);
             float x = end == 0 ? r.X0 : r.X1, y = end == 0 ? r.Y0 : r.Y1, z = end == 0 ? r.Z0 : r.Z1, climb = (end == 0 ? r.Y0 - r.Y1 : r.Y1 - r.Y0) / r.Len;
-            int cells = Math.Max(1, (int)Math.Ceiling(2f * by / WallCellM));
-            for (int k = 1; k <= cells; k++)
-                for (int n = 0; n < WorldChecks.WallBehindM.Length; n++)
+            int cells = (int)Math.Ceiling((by - from) / WallNearM);
+            foreach (float deep in WorldChecks.WallBehindM)
+            {
+                float was = from - WallEndM;
+                bool held = Own(was, deep, out _);
+                for (int k = 0; k <= cells; k++)
                 {
-                    float deep = WorldChecks.WallBehindM[n], on = k * by / cells, px = x + on * dx - deep * r.S.Ox, pz = z + on * dz - deep * r.S.Oz;
-                    bool own = edgePads[r.Pad].PadGap(px, pz, out float bed) <= FeatureEdit.PadSteepM;
-                    if (!own && n == 0) continue;
-                    float top = y + on * climb, ground = EdgeGround(px, pz);
-                    if (own ? Math.Min(bed, top) - ground > EdgeRule.RockShowM + EdgeRule.TinyM : top - Math.Max(ground, DrawnGround(px, pz)) > EdgeRule.RockShowM) return false;
+                    float on = from - WallEndM + (by - from) * k / cells;
+                    bool own = Own(on, deep, out float bed);
+                    if (own != held)
+                    {
+                        float at = Edge(own ? on : was, own ? was : on, deep);
+                        Own(at, deep, out float last);
+                        if (Low(at, deep, last)) return false;
+                    }
+                    if (own ? Low(on, deep, bed) : by > EdgeRule.TinyM && on > 0f && deep > WorldChecks.WallBehindM[0] && Low(on, deep, float.MaxValue)) return false;
+                    (was, held) = (on, own);
                 }
+            }
             return true;
+
+            bool Own(float on, float deep, out float bed)
+            {
+                float px = x + on * dx - deep * r.S.Ox, pz = z + on * dz - deep * r.S.Oz;
+                return edgePads[r.Pad].PadGap(px, pz, out bed) <= FeatureEdit.PadSteepM && (px - r.S.Cx) * r.S.Ox + (pz - r.S.Cz) * r.S.Oz >= -r.S.Reach;
+            }
+
+            float Edge(float inside, float outside, float deep)
+            {
+                for (int k = 0; k < WallHalves; k++)
+                {
+                    float mid = 0.5f * (inside + outside);
+                    if (Own(mid, deep, out _)) inside = mid;
+                    else outside = mid;
+                }
+                return inside;
+            }
+
+            bool Low(float on, float deep, float bed) => Math.Min(bed, y + on * climb) - EdgeGround(x + on * dx - deep * r.S.Ox, z + on * dz - deep * r.S.Oz) > EdgeRule.RockShowM;
         }
 
-        bool Runs(WallLine r, int end, float by)
+        bool Runs(WallLine r, int end, float by, float from = 0f)
         {
             if (by > (end == 0 ? r.Room0 : r.Room1)) return false;
-            if (by <= JoinSlideM) return true;
+            if (by <= JoinSlideM) return Backs(r, end, by, from);
             (float dx, float dz) = Way(r);
             if (end == 0) (dx, dz) = (-dx, -dz);
             float x = end == 0 ? r.X0 : r.X1, z = end == 0 ? r.Z0 : r.Z1;
             for (int k = 1; k <= 2; k++)
                 if (EdgeCrossed(edgePads[r.Pad], x + 0.5f * k * by * dx + WallNearM * r.S.Ox, z + 0.5f * k * by * dz + WallNearM * r.S.Oz, 0f)) return false;
-            return (by <= EdgeRule.TinyM || Backs(r, end, by)) && !WallClear(edgePads[r.Pad], r.S, x, z, x + by * dx, z + by * dz) && !WallBanked(edgePads[r.Pad], r.S, x, z, x + by * dx, z + by * dz);
+            return !WallClear(edgePads[r.Pad], r.S, x, z, x + by * dx, z + by * dz) && !WallBanked(edgePads[r.Pad], r.S, x, z, x + by * dx, z + by * dz) && Backs(r, end, by, from);
         }
     }
 }

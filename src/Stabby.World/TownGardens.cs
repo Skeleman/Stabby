@@ -5,7 +5,7 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        public const float GardenStepM = 1.6f, GardenThinM = 4f, GardenDeepM = 9f, GardenHalfM = 16f, GardenLeastM = 8f, GardenReachM = 25f, GardenBankM = 2f * PadWallM, GardenGapM = SeamM, GardenRoadM = 1.5f;
+        public const float GardenStepM = 1.6f, GardenThinM = 4f, GardenDeepM = 9f, GardenHalfM = 16f, GardenLeastM = 8f, GardenReachM = 25f, GardenBankM = 2f * PadWallM, GardenGapM = SeamM + EdgeSetM, GardenRoadM = 1.5f;
         public const float GardenSlopeMax = 0.45f, GardenFillShare = 0.15f, GardenDropM = 0.6f, GardenOverM = 4f, CropRowM = 1.5f, CropGapM = 1.2f, CropEdgeM = 0.8f, CropPathM = 1.1f, FieldRimM = 1.3f;
         public const int GardenBanks = 2, GardenBanksTier = 2, GardenStrips = 5, GardenTries = 24, HillFieldTries = 400;
         const float GardenGridM = 2f, GardenRoomM = 2.6f, CropMissShare = 0.08f, CropShrubShare = 0.75f;

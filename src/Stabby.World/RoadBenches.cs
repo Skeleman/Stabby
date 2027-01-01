@@ -148,18 +148,12 @@ namespace Stabby.World
                 if (pad.Why == null) into.AddRange(pad.Edits);
                 else gaps.Add(new BenchGap { Seg = q.Seg, Why = pad.Why });
             }
-            var seams = new List<FeatureEdit>();
-            int first = 0, at = 0;
-            foreach (var plot in SeamPlots(pads, into, out int between))
+            foreach (var plot in SeamPlots(pads, into))
             {
-                bool road = at++ < between;
                 BenchPad pad = null;
                 Fit(segs, plot, ref pad, near, (BenchCap(segs[(int)plot.P - 1]) + FeatureEdit.PadSlackM) / FeatureEdit.PadSteepM);
-                if (pad.Why == null) seams.AddRange(pad.Edits);
-                if (road) first = seams.Count;
+                if (pad.Why == null) into.AddRange(pad.Edits);
             }
-            into.InsertRange(0, seams.GetRange(0, first));
-            into.AddRange(seams.GetRange(first, seams.Count - first));
             benchGaps = gaps;
             var result = into.ToArray();
             IndexBenches(Array.FindAll(result, e => e.Kind == FeatureEdit.Carve));
