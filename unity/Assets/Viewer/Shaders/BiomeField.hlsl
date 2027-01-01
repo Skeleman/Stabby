@@ -109,7 +109,7 @@ float4 TmCanopy(float2 cu)
 
 struct TmGroundSite { int4 id; float4 w; float4 cu; float4 k; float4 tint; float a; float held; float rep; float lit; float h; bool mixed; };
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float2 far; float lit; float leaf; float edge; float4 grain; float3 feel; float own; float hold; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float2 far; float lit; float leaf; float edge; float4 grain; float3 feel; float own; float hold; float held; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -290,7 +290,8 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
                 r.feel += v * P.yzw;
                 r.own += v * ((uint)F.w >> 6 & 15) / 15.0;
                 r.far += v * F.xy;
-                r.hold += t < 4 ? 0 : v * (s.rep - R.z);
+                r.hold += v * (s.rep - R.z);
+                r.held += F.z >= 1 ? v : cu + ub;
                 r.i = v > best ? j : r.i;
                 best = max(best, v);
                 r.lit += ov;

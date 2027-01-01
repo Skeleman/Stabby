@@ -1442,11 +1442,11 @@ float TmUp(float sl) { return max(saturate((sl - 0.3) / 0.25), tmVariant.x * (1 
 
 float TmOpen(float sl, float hs, float j) { return TmUp(sl) * TmGrowth(hs, j) * (1 - tmScar) * (1 - tmPaved); }
 
-static float4 tmRockBare;
+static float2 tmRockBare;
 
-float TmRockBare(float hold, float fp)
+float TmRockBare(float hold, float a, float held, float fp)
 {
-    return tmRockBare.x * (1 - lerp(tmRockBare.z * TmCover(hold + tmRockBare.y, 0.6 + saturate(0.08 * fp)), tmRockBare.w, saturate((hold - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1)));
+    return tmRockBare.x * (1 - lerp(a * TmCover(hold + tmRockBare.y, 0.6 + saturate(0.08 * fp)), held, saturate((hold - _StabbyCoverHold.z) * _StabbyCoverHold.w + 1)));
 }
 
 float TmRockShare(TmGroundSite gs, float mix, float sl, float fb, float a, float b, float snow, float fp, out float br, out float hold)
@@ -1456,8 +1456,8 @@ float TmRockShare(TmGroundSite gs, float mix, float sl, float fb, float a, float
     br = 0.12 * a + 0.35 * b + snow;
     tmCrag = (1 - smoothstep(0.5, 0.72, sl + 0.4 * br * calm)) * (1 - tmVariant.x);
     float m = saturate(max((mix * (1 - 0.8 * fb) - 0.5) * 1.6 + 0.5 + (0.3 * a + 0.12 * b + snow - lie) * calm, tmCrag));
-    tmRockBare = float4(m * (1 - tmScar), _StabbyCoverHold.x * (0.12 - tmOver) * tmRoof + 0.6 * gs.h - 0.8 * br, gs.a, gs.held);
-    return TmRockBare(hold, fp);
+    tmRockBare = float2(m * (1 - tmScar), _StabbyCoverHold.x * (0.12 - tmOver) * tmRoof + 0.6 * gs.h - 0.8 * br);
+    return TmRockBare(hold, gs.a, gs.held, fp);
 }
 
 TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, float off, float rockMix, float stone, bool hidden)
@@ -1513,7 +1513,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float2 stand = TmStand(gs.k.x, m);
     tmStood = stand.x * tmBlades;
     TmGroundLook(gs, stand, rk, TmTurn(wp, tmSide).xz, fp, gd);
-    m = TmRockBare(hold + _StabbyCoverHold.x * gd.hold, fp);
+    m = TmRockBare(hold + _StabbyCoverHold.x * gd.hold, gd.a, gd.held, fp);
     m = lerp(TmLaid(m, 0), m, gd.k.w);
     [branch] if (ug > 0) dust = TmCaveGround(cave, rk, ug, gd);
     float gfw = 1 - OrgFade(OrgF(0), fp), run = gd.far.x + 0.8 * (1 - gd.a), gpn = 0;
