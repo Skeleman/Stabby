@@ -107,6 +107,8 @@ namespace Stabby.World
         public float ClusterRadiusM;
         public float PatchM, PatchCover = 0.5f, RainMinMm, SoilNeed;
 
+        public float FarShare => (PatchM > 0 ? PatchCover : 1f) * (Stand != null && Stand.Picky ? Stand.Elsewhere : 1f);
+
         public float RootsIn(float settled) => SoilNeed <= 0 || settled >= 1f ? 1f : Grid.Smoothstep(SoilNeed - 0.12f, SoilNeed + 0.12f, settled);
 
         public float Sink;
@@ -130,6 +132,7 @@ namespace Stabby.World
         public string Liquid;
         public float SpacingM, Chance = 1f;
         public SiteFit SiteFit;
+        public PlantStand Stand;
         public float[] Needs;
         public List<BiomeDensity> BiomeDensity = new List<BiomeDensity>();
     }
@@ -137,6 +140,26 @@ namespace Stabby.World
     public sealed class SiteFit
     {
         public float ProbeM, ReliefM, FloatM, BuryM;
+    }
+
+    public sealed class PlantStand
+    {
+        public const float AnyCold = -60f, TreeLineSwayC = 1.5f, TreeLineSwayM = 110f;
+
+        public float NearWaterM, HollowM, HollowReachM = 24f, Elsewhere, ColdestC = AnyCold, AlignToWind;
+
+        public bool Picky => NearWaterM > 0 || HollowM > 0;
+
+        public string Fault(ObjectPlacement pl)
+        {
+            if (pl.PerHectare <= 0 || pl.ChainMax > 1 || pl.EditMinSizeM > 0 || pl.FanM > 0) return "stand belongs to plants spread by perHectare";
+            if (NearWaterM < 0 || NearWaterM > 120) return "stand nearWaterM must be 0-120";
+            if (HollowM < 0 || HollowM > 10 || HollowReachM < 4 || HollowReachM > 100) return "stand hollowM must be 0-10 and hollowReachM 4-100";
+            if (Elsewhere < 0 || Elsewhere >= 1 || (Elsewhere > 0 && !Picky)) return "stand elsewhere must be 0 to below 1 and needs nearWaterM or hollowM";
+            if (ColdestC < AnyCold || ColdestC > 30) return "stand coldestC must be " + AnyCold + " to 30";
+            if (AlignToWind < 0 || AlignToWind > 1) return "stand alignToWind must be 0-1";
+            return Picky || ColdestC > AnyCold || AlignToWind > 0 ? null : "stand sets no condition";
+        }
     }
 
     public sealed class BiomeDensity
@@ -392,13 +415,15 @@ namespace Stabby.World
             return this;
         }
 
+        public const float CanopyLeastM = 6f;
+
         public void CanopyHeights(out float broadM, out float needleM)
         {
             float bw = 0, bh = 0, nw = 0, nh = 0;
             foreach (var d in Objects)
                 foreach (var p in d.Parts)
                 {
-                    if (p.Shape != ObjectPart.Broadleaf && p.Shape != ObjectPart.Conifer) continue;
+                    if (p.Shape != ObjectPart.Broadleaf && p.Shape != ObjectPart.Conifer || d.Placement.SizeMaxM < CanopyLeastM) continue;
                     float w = d.Placement.PerHectare, h = 0.5f * (d.Placement.SizeMinM + d.Placement.SizeMaxM);
                     if (p.Shape == ObjectPart.Broadleaf) { bw += w; bh += w * h; } else { nw += w; nh += w * h; }
                     break;
@@ -631,6 +656,7 @@ namespace Stabby.World
                 if (pl.ClusterRadiusM < 0 || pl.ClusterRadiusM > 30) errors.Add(d.Id + ": clusterRadiusM must be 0-30");
                 if (pl.SoilNeed < 0 || pl.SoilNeed > 0.85f) errors.Add(d.Id + ": soilNeed must be 0-0.85");
                 if (pl.PatchM < 0 || pl.PatchM > 200 || pl.PatchCover <= 0 || pl.PatchCover > 1) errors.Add(d.Id + ": patchM must be 0-200 and patchCover above 0, at most 1");
+                if (pl.Stand?.Fault(pl) is string misfit) errors.Add(d.Id + ": " + misfit);
                 if (pl.Sink < 0 || pl.Sink > 0.9f) errors.Add(d.Id + ": sink must be 0-0.9");
                 if (pl.AlignToSlope < 0 || pl.AlignToSlope > 1) errors.Add(d.Id + ": alignToSlope must be 0-1");
                 if (d.Kind == Structure && (pl.AlignToSlope != 0 || pl.ClusterCount != 1 || pl.FootRiseM > 0 || pl.EditMinSizeM > 0))

@@ -419,9 +419,84 @@ namespace Stabby.World
         static ObjectMesh Tree(ulong key, int lod, TreeForm tree, float grow, float keep)
         {
             var limbs = new List<Limb>();
+            if (tree.Stems != null) Stems(key, limbs, tree, tree.Stems);
+            else Stem(key, limbs, tree);
+            if (tree.Strands != null) Strands(key, limbs, tree.Strands);
+            if (tree.Wind != null) Blow(key, limbs, tree.Wind);
+            return Leaves(key, lod, limbs, tree.Leaves, true, tree.Bark == TreeForm.FlakyBark, grow, keep);
+        }
+
+        static void Stem(ulong key, List<Limb> limbs, TreeForm tree)
+        {
             var trunk = tree.Leaders != null ? Leaders(key, limbs, tree, tree.Leaders) : tree.Scaffolds != null ? Scaffolds(key, limbs, tree, tree.Scaffolds) : Whorls(key, limbs, tree, tree.Whorls);
             Flare(limbs, key, trunk, tree.Roots);
-            return Leaves(key, lod, limbs, tree.Leaves, true, tree.Bark == TreeForm.FlakyBark, grow, keep);
+        }
+
+        static void Stems(ulong key, List<Limb> limbs, TreeForm tree, TreeStems h)
+        {
+            var rng = Rng.Stream(key, "tree-stems");
+            int count = h.Count.Pick(ref rng);
+            var spin = Flat(ref rng);
+            for (int s = 0; s < count; s++)
+            {
+                int first = limbs.Count;
+                Stem(s == 0 ? key : Rng.Mix(key ^ (0xC2B2AE3D27D4EB4FUL + (ulong)s)), limbs, tree);
+                if (count == 1) return;
+                var side = Around(spin, (s + rng.Range(-0.25f, 0.25f)) / count);
+                float size = h.Size.Pick(ref rng), apart = h.Apart.Pick(ref rng), lean = h.Lean.Pick(ref rng);
+                if (s == 0) size = 1f;
+                for (int i = first; i < limbs.Count; i++)
+                    for (int k = 0; k < limbs[i].P.Count; k++)
+                    {
+                        var p = limbs[i].P[k] * size;
+                        limbs[i].P[k] = p + side * (apart + lean * Math.Max(0f, p.Y)) + new V(0, p.Y < 0 ? -apart : 0, 0);
+                        limbs[i].R[k] *= size;
+                    }
+            }
+        }
+
+        static void Strands(ulong key, List<Limb> limbs, TreeStrands h)
+        {
+            var rng = Rng.Stream(key, "tree-strands");
+            var from = new List<Limb>();
+            var ends = new List<float>();
+            float total = 0;
+            foreach (var l in limbs)
+                if (l.Depth > 0 && !l.Bare) { from.Add(l); ends.Add(total += l.Length()); }
+            int count = from.Count == 0 ? 0 : h.Count.Pick(ref rng);
+            for (int k = 0, i = 0; k < count; k++)
+            {
+                float pick = total * (k + rng.NextFloat()) / count;
+                while (i < from.Count - 1 && pick > ends[i]) i++;
+                float t = rng.Range(h.From, 1f);
+                var at = from[i].At(t, out var dir);
+                var outward = at.Flat > 0.03f ? new V(at.X, 0, at.Z).Norm() : Flat(ref rng);
+                float len = Math.Min(h.Length.Pick(ref rng), at.Y - h.Least);
+                var d = (dir * 0.6f + outward * h.Out.Pick(ref rng) + new V(0, 0.15f, 0)).Norm();
+                if (len < 0.3f * h.Length.Lo) continue;
+                var strand = Tip(Grow(ref rng, at, d, len, 7, h.Foot, 0.001f, 0.06f, new V(0, -h.Fall, 0), from[i].Bend(t), 1.3f, rng.NextFloat(), 3));
+                strand.Leafy = h.Leafy;
+                limbs.Add(strand);
+            }
+        }
+
+        static void Blow(ulong key, List<Limb> limbs, TreeWind h)
+        {
+            var rng = Rng.Stream(key, "tree-wind");
+            float lean = h.Lean.Pick(ref rng), sweep = h.Sweep.Pick(ref rng);
+            foreach (var l in limbs)
+                for (int k = 0; k < l.P.Count; k++)
+                {
+                    var p = l.P[k];
+                    float y = Math.Max(0f, p.Y);
+                    l.P[k] = p + new V(lean * y * (0.4f + 0.6f * y) + sweep * p.Flat * Math.Min(1f, 8f * y), 0, 0);
+                }
+        }
+
+        static V Heavy(ref Rng form, TreeForm tree)
+        {
+            var d = Flat(ref form);
+            return tree.Wind != null ? new V(1, 0, 0) : d;
         }
 
         static Limb Trunk(ref Rng rng, ref Rng form, List<Limb> limbs, TreeTrunk t)
@@ -435,7 +510,7 @@ namespace Stabby.World
         {
             var rng = new Rng(Rng.Mix(key ^ 0x9B05688C2B3E6C1FUL));
             var form = new Rng(Rng.Mix(key ^ 0x2545F4914F6CDD1DUL));
-            var heavy = Flat(ref form);
+            var heavy = Heavy(ref form, tree);
             float lean = h.Lean.Pick(ref form), widen = h.Widen.Pick(ref form), gappy = h.Gaps.Pick(ref form);
             var trunk = Trunk(ref rng, ref form, limbs, tree.Trunk);
             var top = trunk.P[trunk.P.Count - 1];
@@ -496,6 +571,12 @@ namespace Stabby.World
         {
             var rng = Rng.Stream(key, "tree-flare");
             float r = trunk.R[0];
+            if (roots.Swell != null)
+                for (int i = 0; i < trunk.P.Count; i++)
+                {
+                    float u = Math.Max(0f, 1f - trunk.P[i].Y / roots.Swell.Height);
+                    trunk.R[i] *= 1f + roots.Swell.Gain * u * u;
+                }
             int n = roots.Count.Pick(ref rng);
             var spin = Flat(ref rng);
             for (int k = 0; k < n; k++)
@@ -524,7 +605,7 @@ namespace Stabby.World
         {
             var rng = Rng.Stream(key, "canopy-tree");
             var form = Rng.Stream(key, "canopy-form");
-            var heavy = Flat(ref form);
+            var heavy = Heavy(ref form, tree);
             float lean = h.Lean.Pick(ref form), gappy = h.Gaps.Pick(ref form), wide = h.Wide.Pick(ref form);
             var trunk = Trunk(ref rng, ref form, limbs, tree.Trunk);
             int scaffolds = h.Count.Pick(ref rng);
@@ -602,7 +683,7 @@ namespace Stabby.World
         {
             var rng = new Rng(Rng.Mix(key ^ 0xD1B54A32D192ED03UL));
             var form = new Rng(Rng.Mix(key ^ 0x9E6C63D0676A9A99UL));
-            var heavy = Flat(ref form);
+            var heavy = Heavy(ref form, tree);
             float lean = h.Lean.Pick(ref form), gappy = h.Gaps.Pick(ref form), sag = h.Sag.Pick(ref form);
             var trunk = Trunk(ref rng, ref form, limbs, tree.Trunk);
             float crown = h.Crown.Pick(ref rng) * h.Vary.Pick(ref form), start = h.Start.Pick(ref rng);

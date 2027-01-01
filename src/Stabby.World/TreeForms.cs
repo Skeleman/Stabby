@@ -120,11 +120,23 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeSwell
+    {
+        public float Height, Gain;
+
+        public void Visit(TreeFields f)
+        {
+            f.Number("height", ref Height, 0.02f, 0.6f);
+            f.Number("gain", ref Gain, 0f, 4f);
+        }
+    }
+
     public sealed class TreeRoots
     {
         public CountBand Count;
         public float Spread;
         public Band Rise, Reach;
+        public TreeSwell Swell;
 
         public void Visit(TreeFields f)
         {
@@ -132,6 +144,7 @@ namespace Stabby.World
             f.Number("spread", ref Spread, 0.1f, 4f);
             f.Band("rise", ref Rise, 0.2f, 16f);
             f.Band("reach", ref Reach, 0.2f, 16f);
+            if (f.Open("swell", Swell != null, false)) { (Swell = Swell ?? new TreeSwell()).Visit(f); f.Close(); }
         }
     }
 
@@ -231,6 +244,50 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeStems
+    {
+        public CountBand Count;
+        public Band Apart, Lean, Size;
+
+        public void Visit(TreeFields f)
+        {
+            f.Band("count", ref Count, 1, 6);
+            f.Band("apart", ref Apart, 0f, 0.3f);
+            f.Band("lean", ref Lean, 0f, 1f);
+            f.Band("size", ref Size, 0.3f, 1f);
+        }
+    }
+
+    public sealed class TreeStrands
+    {
+        public CountBand Count;
+        public Band Length, Out;
+        public float From, Least, Fall, Foot, Leafy;
+
+        public void Visit(TreeFields f)
+        {
+            f.Band("count", ref Count, 1, 200);
+            f.Number("from", ref From, 0f, 0.95f);
+            f.Band("length", ref Length, 0.02f, 1f);
+            f.Number("least", ref Least, 0f, 0.9f);
+            f.Band("out", ref Out, 0f, 2f);
+            f.Number("fall", ref Fall, 0f, 40f);
+            f.Number("foot", ref Foot, 0.001f, 0.02f);
+            f.Number("leafy", ref Leafy, 0f, 4f);
+        }
+    }
+
+    public sealed class TreeWind
+    {
+        public Band Lean, Sweep;
+
+        public void Visit(TreeFields f)
+        {
+            f.Band("lean", ref Lean, 0f, 1f);
+            f.Band("sweep", ref Sweep, 0f, 1f);
+        }
+    }
+
     public sealed class TreeLeaves
     {
         public int Cell;
@@ -266,6 +323,9 @@ namespace Stabby.World
         public TreeLeaders Leaders;
         public TreeScaffolds Scaffolds;
         public TreeWhorls Whorls;
+        public TreeStems Stems;
+        public TreeStrands Strands;
+        public TreeWind Wind;
         public TreeLeaves Leaves = new TreeLeaves();
 
         public void Visit(TreeFields f)
@@ -279,6 +339,9 @@ namespace Stabby.World
             if (f.Open("leaders", Leaders != null, false)) { (Leaders = Leaders ?? new TreeLeaders()).Visit(f); f.Close(); }
             if (f.Open("scaffolds", Scaffolds != null, false)) { (Scaffolds = Scaffolds ?? new TreeScaffolds()).Visit(f); f.Close(); }
             if (f.Open("whorls", Whorls != null, false)) { (Whorls = Whorls ?? new TreeWhorls()).Visit(f); f.Close(); }
+            if (f.Open("stems", Stems != null, false)) { (Stems = Stems ?? new TreeStems()).Visit(f); f.Close(); }
+            if (f.Open("strands", Strands != null, false)) { (Strands = Strands ?? new TreeStrands()).Visit(f); f.Close(); }
+            if (f.Open("wind", Wind != null, false)) { (Wind = Wind ?? new TreeWind()).Visit(f); f.Close(); }
             if (f.Open("leaves", true, true)) { Leaves.Visit(f); f.Close(); }
         }
 

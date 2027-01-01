@@ -313,6 +313,7 @@ public class ObjectTests
         {
             Matches(obj, o);
             Matches(place, o.GetProperty("placement"));
+            if (o.GetProperty("placement").TryGetProperty("stand", out var stand)) Matches(place.GetProperty("properties").GetProperty("stand"), stand);
             if (o.TryGetProperty("interact", out var ia)) Matches(obj.GetProperty("properties").GetProperty("interact"), ia);
             foreach (var p in o.GetProperty("parts").EnumerateArray()) Matches(part, p);
         }
@@ -408,6 +409,10 @@ public class ObjectTests
         Assert.Contains("bush: part body is no tree and takes no form", Fault("\"leafMaterial\": \"bush-leaf\"", "\"form\": \"tall\", \"leafMaterial\": \"bush-leaf\""));
         Assert.Contains("tree form tall: trunk.points needs 1 whole numbers from 3 to 16", Fault("\"points\": 12", "\"points\": 40"));
         Assert.Contains("tree form tall: whorls.bole.stubs needs its low end first", Fault("\"stubs\": [8, 13]", "\"stubs\": [13, 8]"));
+        Assert.Contains("oleaster: stand nearWaterM must be 0-120", Fault("\"nearWaterM\": 50", "\"nearWaterM\": 500"));
+        Assert.Contains("spruce: stand sets no condition", Fault("\"stand\": { \"coldestC\": 0 }", "\"stand\": {}"));
+        Assert.Contains("dwarf-spruce: stand elsewhere must be 0 to below 1", Fault("\"alignToWind\": 0.85", "\"elsewhere\": 0.5"));
+        Assert.Contains("spruce: stand belongs to plants spread by perHectare", Fault("\"perHectare\": 80, ", "\"perHectare\": 0, "));
         Assert.Contains("tree form canopy: needs exactly one of leaders, scaffolds and whorls", Fault("\"scaffolds\": { \"count\": [4, 6], \"from\": 0.62", "\"leaders\": {}, \"scaffolds\": { \"count\": [4, 6], \"from\": 0.62"));
     }
 
@@ -1241,6 +1246,45 @@ public class ObjectTests
         int a = field.ChunksAcross;
         var seen = ids.Select(id => Objects.Objects.FindIndex(o => o.Id == id)).ToDictionary(d => d, d => Enumerable.Range(0, a * a).AsParallel().Any(c => field.ChunkOf(c % a, c / a, d).Length > 0));
         foreach (var id in ids) Assert.True(seen[Objects.Objects.FindIndex(o => o.Id == id)], id + " never placed");
+        PlantsKeepToTheirStand();
+    }
+
+    static void PlantsKeepToTheirStand()
+    {
+        const float shore = 60f, span = 1080f, reach = 40f;
+        var box = Sandbox.Ground((x, z) => x < shore ? -10f : 1f + 0.35f * (x - shore) + 4f * MathF.Min(1f, (x - shore) / 90f) * (1f + MathF.Sin(x / 14f) * MathF.Cos(z / 14f)), "temperate-forest", (x, _) => x < shore, spanM: span);
+        var w = box.W;
+        float cm = w.Config.CellMeters;
+        var lib = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
+        int plant = lib.Objects.FindIndex(o => o.Id == "spruce");
+        var field = new ObjectField(w, box.Detail, [], lib);
+        ObjectInstance[] Grow(PlantStand? stand)
+        {
+            lib.Objects[plant].Placement.Stand = stand;
+            int a = field.ChunksAcross;
+            return Enumerable.Range(0, a * a).SelectMany(c => field.ChunkOf(c % a, c / a, plant)).ToArray();
+        }
+        float Warmth(ObjectInstance o) => ClimateField.TemperatureAt(w.Config, field.GroundAt(o.X, o.Z));
+        float Rim(ObjectInstance o) => Enumerable.Range(0, 32).Average(k => field.GroundAt(o.X + 24f * MathF.Cos(k * MathF.PI / 16f), o.Z + 24f * MathF.Sin(k * MathF.PI / 16f))) - field.GroundAt(o.X, o.Z);
+        bool ByWater(ObjectInstance o) => o.X <= shore + reach + cm || field.RiverGap(o.X, o.Z, reach + 1f) <= reach;
+        var all = Grow(null);
+        float middle = all.Select(Warmth).OrderBy(t => t).ElementAt(all.Length / 2);
+        int wetAnyway = all.Count(ByWater);
+        var warm = Grow(new PlantStand { ColdestC = middle });
+        var wet = Grow(new PlantStand { NearWaterM = reach });
+        var mostlyWet = Grow(new PlantStand { NearWaterM = reach, Elsewhere = 0.1f });
+        var low = Grow(new PlantStand { HollowM = 0.5f, HollowReachM = 24f });
+        var leaning = Grow(new PlantStand { AlignToWind = 1f });
+        string report = $"{all.Length} spruces, {wetAnyway} by water; {warm.Length} above the cold line, {wet.Length} and {mostlyWet.Length} by water, {low.Length} in hollows, {leaning.Length} in the wind";
+        Assert.True(warm.Length > all.Length / 4 && warm.Length < all.Length * 3 / 4, report);
+        Assert.All(warm, o => Assert.True(Warmth(o) >= middle - PlantStand.TreeLineSwayC, $"{Warmth(o):F2} C under a line at {middle:F2} C"));
+        Assert.True(wet.Length > 20 && wet.Length < all.Length / 2 && mostlyWet.Length > wet.Length && mostlyWet.Length < wet.Length + all.Length / 4, report);
+        Assert.All(wet, o => Assert.True(ByWater(o), $"spruce at {o.X:F0},{o.Z:F0} stands away from water"));
+        Assert.True(low.Length > 20 && low.Length < all.Length / 2, report);
+        Assert.All(low, o => Assert.True(Rim(o) > 0.2f, $"spruce at {o.X:F0},{o.Z:F0} stands {Rim(o):F2} m below its surroundings"));
+        Assert.Equal(all.Length, leaning.Length);
+        var heading = leaning[0];
+        Assert.All(leaning, o => Assert.True(MathF.Abs(o.Qx * heading.Qx + o.Qy * heading.Qy + o.Qz * heading.Qz + o.Qw * heading.Qw) > 0.9f, "a spruce turned out of the wind"));
     }
 
     [Fact]

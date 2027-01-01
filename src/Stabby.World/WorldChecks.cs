@@ -529,7 +529,7 @@ namespace Stabby.World
                         if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer)
                         {
                             float spread = p.Form.Spread;
-                            reach *= spread * spread;
+                            reach *= spread * spread * pl.FarShare;
                             cover[v] += reach;
                             if (reach > topTree) { topTree = reach; tree[v] = o.Id; }
                         }

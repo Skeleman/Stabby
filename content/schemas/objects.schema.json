@@ -407,7 +407,16 @@
               "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 16, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 16 } },
               "spread": { "type": "number", "minimum": 0.1, "maximum": 4 },
               "rise": { "type": ["number", "array"], "minimum": 0.2, "maximum": 16, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.2, "maximum": 16 } },
-              "reach": { "type": ["number", "array"], "minimum": 0.2, "maximum": 16, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.2, "maximum": 16 } }
+              "reach": { "type": ["number", "array"], "minimum": 0.2, "maximum": 16, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.2, "maximum": 16 } },
+              "swell": {
+                "type": "object",
+                "required": ["height", "gain"],
+                "additionalProperties": false,
+                "properties": {
+                  "height": { "type": "number", "minimum": 0.02, "maximum": 0.6 },
+                  "gain": { "type": "number", "minimum": 0, "maximum": 4 }
+                }
+              }
             }
           },
           "leaders": {
@@ -486,12 +495,47 @@
               }
             }
           },
+          "stems": {
+            "type": "object",
+            "required": ["count", "apart", "lean", "size"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 6, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 6 } },
+              "apart": { "type": ["number", "array"], "minimum": 0, "maximum": 0.3, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.3 } },
+              "lean": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "size": { "type": ["number", "array"], "minimum": 0.3, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.3, "maximum": 1 } }
+            }
+          },
+          "strands": {
+            "type": "object",
+            "required": ["count", "from", "length", "least", "out", "fall", "foot", "leafy"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 200, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 200 } },
+              "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
+              "length": { "type": ["number", "array"], "minimum": 0.02, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 1 } },
+              "least": { "type": "number", "minimum": 0, "maximum": 0.9 },
+              "out": { "type": ["number", "array"], "minimum": 0, "maximum": 2, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 2 } },
+              "fall": { "type": "number", "minimum": 0, "maximum": 40 },
+              "foot": { "type": "number", "minimum": 0.001, "maximum": 0.02 },
+              "leafy": { "type": "number", "minimum": 0, "maximum": 4 }
+            }
+          },
+          "wind": {
+            "type": "object",
+            "required": ["lean", "sweep"],
+            "additionalProperties": false,
+            "properties": {
+              "lean": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "sweep": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+            }
+          },
           "leaves": {
             "type": "object",
             "required": ["cell", "card", "width", "along", "lift", "jitter", "from", "aoLow", "cards", "sides"],
             "additionalProperties": false,
             "properties": {
-              "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom"] },
+              "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round"] },
               "card": { "type": "number", "minimum": 0.01, "maximum": 0.4 },
               "width": { "type": "number", "minimum": 0.2, "maximum": 3 },
               "along": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -621,6 +665,19 @@
                   "reliefM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
                   "floatM": { "type": "number", "minimum": 0, "maximum": 2 },
                   "buryM": { "type": "number", "minimum": 0, "maximum": 2 }
+                }
+              },
+              "stand": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Where in its biomes this plant stands: near water or in hollows (either is enough; elsewhere is the share that may also grow away from both), no colder than coldestC, and how far it turns its local +X downwind.",
+                "properties": {
+                  "nearWaterM": { "type": "number", "minimum": 0, "maximum": 120 },
+                  "hollowM": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "hollowReachM": { "type": "number", "minimum": 4, "maximum": 100 },
+                  "elsewhere": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
+                  "coldestC": { "type": "number", "minimum": -60, "maximum": 30 },
+                  "alignToWind": { "type": "number", "minimum": 0, "maximum": 1 }
                 }
               },
               "needs": {

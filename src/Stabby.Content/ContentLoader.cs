@@ -1191,6 +1191,16 @@ namespace Stabby.Content
                     def.Placement.SiteFit = new SiteFit { ProbeM = sf.Float("probeM", 0), ReliefM = sf.Float("reliefM", 0), FloatM = sf.Float("floatM", 0), BuryM = sf.Float("buryM", 0) };
                     sf.End();
                 }
+                var st = pl.Object("stand");
+                if (st != null)
+                {
+                    def.Placement.Stand = new PlantStand
+                    {
+                        NearWaterM = st.Float("nearWaterM", 0), HollowM = st.Float("hollowM", 0), HollowReachM = st.Float("hollowReachM", 24f), Elsewhere = st.Float("elsewhere", 0),
+                        ColdestC = st.Float("coldestC", PlantStand.AnyCold), AlignToWind = st.Float("alignToWind", 0),
+                    };
+                    st.End();
+                }
                 var nd = pl.Object("needs");
                 if (nd != null)
                 {
