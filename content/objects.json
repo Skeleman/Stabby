@@ -170,9 +170,9 @@
     },
     {
       "id": "gnarled", "bark": "furrowed", "spread": 1, "shelterReach": 0.38, "shelterHeight": 0.35,
-      "trunk": { "length": [0.2, 0.3], "vary": 1, "points": 6, "foot": 0.034, "top": 0.024, "curl": [0.1, 0.2], "pull": 0.3, "sway": 0.04 },
+      "trunk": { "length": [0.2, 0.3], "vary": 1, "points": 6, "foot": 0.034, "top": 0.0185, "curl": [0.1, 0.2], "pull": 0.3, "sway": 0.04 },
       "roots": { "count": [4, 6], "spread": 1, "rise": [0.8, 1.6], "reach": [1, 1.8], "swell": { "height": 0.08, "gain": 0.3 } },
-      "leaders": { "count": [4, 5], "extra": 0, "lean": [0.1, 0.3], "widen": [0.9, 1.1], "out": [0.5, 1], "length": [0.3, 0.38], "vary": [0.95, 1.05], "foot": 0.018, "twist": 1.9, "pull": 0.2, "gaps": 0, "clusters": [8, 9], "size": 0.95, "low": 1 },
+      "leaders": { "count": [4, 5], "extra": 0, "lean": [0.1, 0.3], "widen": [0.9, 1.1], "out": [0.5, 1], "length": [0.3, 0.38], "vary": [0.95, 1.05], "foot": 0.0185, "twist": 1.9, "pull": 0.2, "gaps": 0, "clusters": [8, 9], "size": 0.95, "low": 1 },
       "stems": { "count": [1, 2], "apart": [0.03, 0.06], "lean": [0.15, 0.35], "size": [0.7, 0.95] },
       "leaves": { "cell": "lance", "card": 0.09, "width": 1, "along": 0.4, "lift": 0.2, "jitter": 0.6, "from": 0.2, "aoLow": 0.25, "cards": [1300, 420, 130], "sides": [[6, 4, 3, 3], [5, 3, 0, 0], [4, 0, 0, 0]] }
     }
@@ -905,7 +905,7 @@
     {
       "id": "dwarf-spruce", "key": 135, "name": "Dwarf spruce", "kind": "animated", "material": "spruce-bark", "variants": 4,
       "parts": [ { "id": "body", "shape": "conifer", "form": "windswept", "solid": "on", "leafMaterial": "spruce-needle" } ],
-      "placement": { "biomes": ["tundra", "alpine"], "perHectare": 100, "soilNeed": 0.6, "slopeMax": 0.8, "sizeMinM": 1.5, "sizeMaxM": 4.6, "clusterCount": 7, "clusterRadiusM": 5, "patchM": 45, "patchCover": 0.35, "sink": 0.02, "stand": { "coldestC": -1.5, "alignToWind": 0.85 },
+      "placement": { "biomes": ["tundra", "alpine"], "perHectare": 110, "soilNeed": 0.6, "slopeMax": 0.8, "sizeMinM": 2.3, "sizeMaxM": 5, "clusterCount": 10, "clusterRadiusM": 4, "patchM": 45, "patchCover": 0.3, "sink": 0.02, "stand": { "coldestC": -1.5, "alignToWind": 0.85 },
         "biomeDensity": [ { "biome": "alpine/scree", "scale": 0.3 } ] }
     },
     {

@@ -32,7 +32,7 @@ namespace Stabby.World
             public readonly List<float> R = new List<float>();
             public float Bend0, Bend1, Phase;
             public int Depth;
-            public bool Bare, Point;
+            public bool Bare, Point, Strand;
             public float Leafy = 1;
             public float Bend(float t) => Bend0 + (Bend1 - Bend0) * t * (float)Math.Sqrt(t);
             public V At(float t, out V dir)
@@ -476,6 +476,7 @@ namespace Stabby.World
                 if (len < 0.3f * h.Length.Lo) continue;
                 var strand = Tip(Grow(ref rng, at, d, len, 7, h.Foot, 0.001f, 0.06f, new V(0, -h.Fall, 0), from[i].Bend(t), 1.3f, rng.NextFloat(), 3));
                 strand.Leafy = h.Leafy;
+                strand.Strand = true;
                 limbs.Add(strand);
             }
         }
@@ -837,7 +838,7 @@ namespace Stabby.World
             lod = Math.Max(0, Math.Min(st.Cards.Length - 1, lod));
             int least = tree ? 1 : 0;
             var weights = new float[limbs.Count];
-            float total = 0, maxY = 0, maxR = 0;
+            float total = 0, strung = 0, maxY = 0, maxR = 0;
             V center = default;
             int samples = 0;
             for (int i = 0; i < limbs.Count; i++)
@@ -850,6 +851,7 @@ namespace Stabby.World
                 if (limbs[i].Depth < least || limbs[i].Bare) continue;
                 weights[i] = limbs[i].Leafy * limbs[i].Length() * (limbs[i].Depth == 0 ? 0.7f : tree && limbs[i].Depth == 1 ? 0.6f : 1f);
                 total += weights[i];
+                if (limbs[i].Strand) strung += weights[i];
                 foreach (var p in limbs[i].P) { center = center + p; samples++; }
             }
             center = center * (1f / Math.Max(1, samples));
@@ -872,6 +874,7 @@ namespace Stabby.World
             var clump = new V[limbs.Count];
             for (int i = 0; i < limbs.Count; i++) clump[i] = Unit(ref nrm) * 0.3f;
             int here = st.Cards[lod], next = lod + 1 < st.Cards.Length ? st.Cards[lod + 1] : here;
+            uint laid = 0;
             o.Pin = true;
             for (int c = 0; c < st.Cards[0]; c++)
             {
@@ -880,6 +883,19 @@ namespace Stabby.World
                 while (li < limbs.Count - 1 && (weights[li] <= 0 || pick > weights[li])) { pick -= weights[li]; li++; }
                 var l = limbs[li];
                 float t = st.From + (1f - st.From) * (tree ? rng.NextFloat() : (float)Math.Sqrt(rng.NextFloat()));
+                if (l.Strand)
+                {
+                    pick = strung * (++laid * 2654435769u / 4294967296f);
+                    for (int i = 0; i < limbs.Count; i++)
+                    {
+                        if (!limbs[i].Strand) continue;
+                        li = i;
+                        if (pick <= weights[i]) break;
+                        pick -= weights[i];
+                    }
+                    l = limbs[li];
+                    t = st.From + (1f - st.From) * Math.Min(1f, pick / weights[li]);
+                }
                 var at = l.At(t, out var dir);
                 var outward = new V(at.X - center.X, (at.Y - center.Y) * 0.5f, at.Z - center.Z).Norm();
                 var up = (dir * st.Along + outward * (1f - st.Along) + new V(0, st.Lift, 0) + Unit(ref rng) * st.Jitter).Norm();

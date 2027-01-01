@@ -323,17 +323,16 @@ namespace Stabby.World
         {
             var xs = new float[9];
             var ys = new float[9];
-            Twig(cv, ref rng, 0.5f, 0f, 0.5f, 0.78f, 0.06f, 0.009f, 0.003f, 8, xs, ys);
-            for (int b = 0; b < 4; b++)
+            Twig(cv, ref rng, 0.5f, 0f, 0.5f, 0.82f, 0.07f, 0.006f, 0.002f, 8, xs, ys);
+            for (int k = 1; k < 8; k++)
             {
                 var sx = new float[5];
                 var sy = new float[5];
-                float dir = b % 2 == 0 ? -1 : 1;
-                int k = 1 + b + b / 2;
-                Twig(cv, ref rng, xs[k], ys[k], xs[k] + dir * (0.33f - 0.03f * b), ys[k] + 0.2f, -dir * 0.08f, 0.005f, 0.002f, 4, sx, sy);
-                Sprig(cv, ref rng, sx, sy, 7, 0.25f, 0.5f, 1.4f, 0.12f, 0.155f, 0.36f, 0.42f, 0.7f, 0.75f, 0.12f);
+                float dir = k % 2 == 0 ? -1 : 1, s = k / 8f, len = (0.16f + 0.9f * s * (1f - s)) * rng.Range(0.75f, 1.15f);
+                Twig(cv, ref rng, xs[k], ys[k], xs[k] + dir * len, ys[k] + len * rng.Range(0.1f, 0.7f), dir * 0.05f, 0.0035f, 0.0015f, 4, sx, sy);
+                Sprig(cv, ref rng, sx, sy, 7, 0.25f, 0.7f, 2f, 0.08f, 0.105f, 0.36f, 0.42f, 0.7f, 0.75f, 0.12f);
             }
-            Sprig(cv, ref rng, xs, ys, 11, 0.35f, 0.5f, 1.3f, 0.12f, 0.155f, 0.36f, 0.42f, 0.7f, 0.75f, 0.12f);
+            Sprig(cv, ref rng, xs, ys, 11, 0.3f, 0.7f, 2f, 0.08f, 0.105f, 0.36f, 0.42f, 0.7f, 0.75f, 0.12f);
         }
 
         static void Reeds(Canvas cv, ref Rng rng)
