@@ -1,21 +1,77 @@
 using System;
+using System.Collections.Generic;
 
 namespace Stabby.World
 {
+    public readonly struct ClimateBelts
+    {
+        const int Samples = 256;
+        const float EdgeShare = 0.05f;
+        readonly float dirX, dirZ, perMeter, from, span;
+        readonly uint bend;
+
+        public ClimateBelts(WorldConfig c, bool[] land)
+        {
+            var rng = Rng.Stream(c.Seed, "warmth");
+            float x, z, l;
+            do { x = rng.Range(-1f, 1f); z = rng.Range(-1f, 1f); l = x * x + z * z; } while (l < 0.01f || l > 1f);
+            l = (float)Math.Sqrt(l);
+            (dirX, dirZ) = (x / l, z / l);
+            bend = rng.NextU32();
+            (from, span) = (0, 1);
+            perMeter = c.ClimateBelts ? 1f / (c.Size * c.CellMeters) : 0;
+            if (perMeter == 0) return;
+            int n = c.Size, step = Math.Max(1, n / Samples);
+            var along = new List<float>();
+            for (int cz = step / 2; cz < n; cz += step)
+                for (int cx = step / 2; cx < n; cx += step)
+                    if (land[cz * n + cx]) along.Add(Along((cx + 0.5f) / n, (cz + 0.5f) / n));
+            if (along.Count == 0) return;
+            along.Sort();
+            from = along[(int)(EdgeShare * (along.Count - 1))];
+            span = Math.Max(0.1f, along[(int)((1 - EdgeShare) * (along.Count - 1))] - from);
+        }
+
+        float Along(float x, float z) => (x - 0.5f) * dirX + (z - 0.5f) * dirZ + 0.28f * Noise.Fbm(bend, x * 3.5f, z * 3.5f, 5);
+
+        public bool Any => perMeter > 0;
+
+        public float At(float xM, float zM) => (Along(xM * perMeter, zM * perMeter) - from) / span;
+
+        public static float WarmerC(float at) =>
+            5.5f * (Grid.Smoothstep(-0.05f, 0.22f, at) - 1) + 4f * Grid.Smoothstep(0.22f, 0.485f, at) + 15f * Grid.Smoothstep(0.485f, 0.59f, at);
+
+        public static float RainFactor(float at) =>
+            1 - 0.875f * Grid.Smoothstep(0.44f, 0.615f, at) + 0.775f * Grid.Smoothstep(0.65f, 0.74f, at) + 1.3f * Grid.Smoothstep(0.97f, 1.05f, at);
+    }
+
     public sealed class ClimateField
     {
         public float[] TemperatureC;
         public float[] PrecipitationMm;
 
-        public static float TemperatureAt(WorldConfig c, float heightM) => c.SeaLevelTempC - c.LapseRatePerMeter * Math.Max(0, heightM);
+        public static float CoolingC(WorldConfig c, float heightM) => c.LapseRatePerMeter * Math.Max(0, heightM);
 
-        public static ClimateField Compute(WorldConfig c, float[] height, bool[] sea)
+        public static float TemperatureAt(WorldConfig c, float heightM, float warmerC = 0) => c.SeaLevelTempC + warmerC - CoolingC(c, heightM);
+
+        public static ClimateField Compute(WorldConfig c, float[] height, bool[] sea, ClimateBelts belts)
         {
             int n = c.Size;
-            var f = new ClimateField { TemperatureC = new float[n * n], PrecipitationMm = new float[n * n] };
-            for (int i = 0; i < n * n; i++)
-                f.TemperatureC[i] = TemperatureAt(c, height[i]);
-            f.PrecipitationMm = Sweep(c, height, sea);
+            var f = new ClimateField { TemperatureC = new float[n * n] };
+            var p = Sweep(c, height, sea);
+            Workers.For(0, n, y =>
+            {
+                for (int x = 0; x < n; x++)
+                {
+                    int i = y * n + x;
+                    if (!belts.Any) { f.TemperatureC[i] = TemperatureAt(c, height[i]); continue; }
+                    float at = belts.At((x + 0.5f) * c.CellMeters, (y + 0.5f) * c.CellMeters);
+                    f.TemperatureC[i] = TemperatureAt(c, height[i], ClimateBelts.WarmerC(at));
+                    p[i] = Math.Min(c.MaxRainMm, p[i] * ClimateBelts.RainFactor(at));
+                }
+            });
+            int r = Math.Max(1, (int)Math.Round(240f / c.CellMeters));
+            f.PrecipitationMm = Blur(Blur(p, n, r), n, r);
             return f;
         }
 
@@ -67,8 +123,7 @@ namespace Stabby.World
                     }
                 }
             }
-            int r = Math.Max(1, (int)Math.Round(240f / c.CellMeters));
-            return Blur(Blur(p, n, r), n, r);
+            return p;
         }
 
         internal static float[] Blur(float[] src, int n, int r)

@@ -91,6 +91,7 @@ namespace Stabby.World
             }
             foreach (var fault in ShortWalls(field, near, open)) yield return fault;
             foreach (var fault in Hollows(grid, field)) yield return fault;
+            foreach (var fault in Slots(grid, field)) yield return fault;
             foreach (var fault in CutFaults(grid, field)) yield return fault;
             foreach (var fault in PavedCuts(grid, field)) yield return fault;
         }

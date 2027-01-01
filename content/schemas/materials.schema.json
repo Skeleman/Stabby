@@ -232,6 +232,16 @@
         "strataWobbleWavelengthM": { "$ref": "#/$defs/length" },
         "coatPatchAmp": { "$ref": "#/$defs/amp" },
         "coatPatchWavelengthM": { "$ref": "#/$defs/length" },
+        "mix": {
+          "type": "object",
+          "description": "Ground of two neighbouring biomes mixes in patches over a belt along their border",
+          "required": ["widthM", "patchM"],
+          "additionalProperties": false,
+          "properties": {
+            "widthM": { "type": "number", "minimum": 0, "maximum": 400 },
+            "patchM": { "type": "number", "minimum": 10, "maximum": 400 }
+          }
+        },
         "shore": {
           "type": "object",
           "required": ["material", "gravel", "aboveWaterM"],
@@ -285,7 +295,8 @@
             "required": ["biome", "layers"],
             "additionalProperties": false,
             "properties": {
-              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
+              "biome": { "type": "string", "pattern": "^[a-z][a-z-]*(/[a-z][a-z-]*)?$" },
+              "shore": { "$ref": "#/$defs/id" },
               "layers": {
                 "type": "array",
                 "minItems": 1,
@@ -375,6 +386,16 @@
             "required": ["grain", "family"],
             "additionalProperties": false,
             "properties": {
+              "grass": {
+                "type": "object",
+                "description": "How the near grass grows on this ground: height as a multiple of the common blade height, cover as the share of clumps that stand",
+                "required": ["height", "cover"],
+                "additionalProperties": false,
+                "properties": {
+                  "height": { "type": "number", "minimum": 0.3, "maximum": 2.5 },
+                  "cover": { "$ref": "#/$defs/amp" }
+                }
+              },
               "grain": { "enum": ["granular", "pebbly", "litter", "peat"] },
               "normal": { "type": "number", "minimum": 0, "maximum": 3 },
               "roughness": { "type": "number", "minimum": 0.05, "maximum": 1 },

@@ -59,6 +59,24 @@ namespace Stabby.World
 
         public float Surface(int i) => Water.Surface(i, Sea[i], HeightOf(i));
 
+        public float TemperatureAt(float xM, float zM, float heightM)
+        {
+            var l = Climate.TemperatureC.Layout;
+            float cell = Config.CellMeters * l.Stride;
+            float gx = Math.Max(0, Math.Min(l.M - 1, xM / cell)), gz = Math.Max(0, Math.Min(l.M - 1, zM / cell));
+            int x0 = (int)gx, z0 = (int)gz, x1 = Math.Min(l.M - 1, x0 + 1), z1 = Math.Min(l.M - 1, z0 + 1);
+            float near = SeaLevelC(x0, z0) + (SeaLevelC(x1, z0) - SeaLevelC(x0, z0)) * (gx - x0);
+            float far = SeaLevelC(x0, z1) + (SeaLevelC(x1, z1) - SeaLevelC(x0, z1)) * (gx - x0);
+            return near + (far - near) * (gz - z0) - ClimateField.CoolingC(Config, heightM);
+        }
+
+        float SeaLevelC(int x, int z)
+        {
+            var t = Climate.TemperatureC;
+            int cell = (z * t.Layout.N + x) * t.Layout.Stride;
+            return t.Nodes[z * t.Layout.M + x] + ClimateField.CoolingC(Config, HeightOf(cell));
+        }
+
         internal object FieldGate => Volatile.Read(ref fieldGate) ?? Interlocked.CompareExchange(ref fieldGate, new object(), null) ?? fieldGate;
 
         public float SeaDistanceM(int i) => SeaCells()[i] * Config.CellMeters;
@@ -120,7 +138,6 @@ namespace Stabby.World
             IsShed = true;
             seaCells = null;
             if (Weather == null && Climate != null) Weather = ObjectField.WeatherGrid(this);
-            if (Climate != null) Climate = new ClimateNodes { PrecipitationMm = Climate.PrecipitationMm };
             if (Water != null) Water.ShedGrids();
             Bake = null;
         }
@@ -263,14 +280,15 @@ namespace Stabby.World
             var rocks = RockMass.Place(c, materials, sketch, h, biomes);
             var rock = new RockMass(c, 1, rocks, materials, sketch.Structure);
             var sed = new Sediment(h.Length);
-            Func<WorldConfig, float[], bool[], ClimateField> weather = (rc, rh, rs) => terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs);
+            var belts = new ClimateBelts(c, sketch.Land);
+            Func<WorldConfig, float[], bool[], ClimateField> weather = (rc, rh, rs) => terrainOnly ? ClimateField.Uniform(rc, rh, rc.UniformRainMm) : ClimateField.Compute(rc, rh, rs, belts);
             Volcanoes.Place(c, sketch, sea, h, rh => weather(c, rh, sea), biomes);
             var till = Erosion.Run(c, sketch, materials, rocks, rock, sea, h, weather, sed, ledger);
             sed.Top = (float[])h.Clone();
             Erosion.CarveLakes(c, sketch, sea, h);
             if (till != null) Glacial.Silt(c, sketch, sea, h, sed, till);
             stage?.Invoke("erosion");
-            var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea);
+            var climate = terrainOnly ? ClimateField.Uniform(c, h, c.UniformRainMm) : ClimateField.Compute(c, h, sea, belts);
             stage?.Invoke("climate");
             return Settle(c, sketch, sea, h, climate, rocks, rock, sed, biomes, materials, objects, caves, ledger, stage, terrainOnly, -1);
         }

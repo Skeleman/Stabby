@@ -20,12 +20,10 @@ namespace Stabby.Game
         public static float Cover, Precip, Snow, TemperatureC, WindDeg, WindStrength, WindGust, WindMs;
         public static int Drawn;
         Material material;
-        WorldConfig config;
 
         protected override void OnCreate()
         {
             if (World.Name != GameSettings.ViewClient) { Enabled = false; return; }
-            config = MapGen.Config(GameSettings.ActiveSeed);
         }
 
         protected override void OnDestroy()
@@ -41,14 +39,15 @@ namespace Stabby.Game
             Drawn = 0;
             var sky = DayNightSystem.Loaded;
             var cam = Camera.main;
-            if (sky == null || cam == null || !SystemAPI.TryGetSingleton(out Ground ground)) return;
+            var map = World.GetExistingSystemManaged<ClientMapSystem>()?.Map;
+            if (sky == null || cam == null || map?.Climate == null || !SystemAPI.TryGetSingleton(out Ground ground)) return;
             var w = sky.Weather;
             double clock = DayNightSystem.DrawnClock;
             w.At(ground.Blob.Value.Seed, clock, out Cover, out Precip);
             if (PinnedPrecip.HasValue) { Precip = PinnedPrecip.Value; Cover = math.max(Cover, math.lerp(Cover, w.CoverMax, Precip)); }
             if (PinnedCover.HasValue) Cover = PinnedCover.Value;
             Vector3 eye = cam.transform.position;
-            TemperatureC = ClimateField.TemperatureAt(config, eye.y);
+            TemperatureC = map.TemperatureAt(eye.x, eye.z, eye.y);
             Snow = PinnedSnow ?? w.SnowFraction(TemperatureC);
             Shader.SetGlobalVector(WeatherId, new Vector4(Cover, Precip, Snow, TemperatureC));
             var ci = sky.Layer(CloudDef.Cirrus);

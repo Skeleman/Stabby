@@ -456,6 +456,7 @@ namespace Stabby.World
             float u = t.Unit, y = a.Y + WallProbe * u * a.Ny;
             ToRoom(t.C, t.S, a.X, a.Z, out float cx, out float cz);
             ToRoom(t.C, t.S, a.Nx, a.Nz, out float nx, out float nz);
+            bool above = false;
             for (int r = 0; r < t.Rooms.Length; r++)
             {
                 ref var m = ref t.Rooms[r];
@@ -464,6 +465,7 @@ namespace Stabby.World
                 if (outside > PlanReach * u) continue;
                 if (y >= m.Y1)
                 {
+                    above = true;
                     if (Array.Exists(t.Rooms, q => x > q.X0 && x < q.X1 && z > q.Z0 && z < q.Z1 && y > q.Y0 && y < q.Y1)) continue;
                     float px = t.C * x - t.S * z, pz = t.S * x + t.C * z, over = tris.Over(px, pz, y);
                     if (float.IsPositiveInfinity(over)) continue;
@@ -471,7 +473,12 @@ namespace Stabby.World
                     continue;
                 }
                 if (a.Y > m.Y1) return ToLining;
-                if (a.Y < m.Y0 - UnderFloor * u || (a.Ny < -0.5f && a.Y < m.Y0 + LiningThick * u)) return ToNone;
+                if (a.Y < m.Y0 - UnderFloor * u || (a.Ny < -0.5f && a.Y < m.Y0 + LiningThick * u))
+                {
+                    float floor = m.Y0;
+                    if (above || !Array.Exists(t.Rooms, q => q.Y1 <= floor)) return ToNone;
+                    continue;
+                }
                 x -= WallProbe * u * nx; z -= WallProbe * u * nz;
                 float back = Math.Max(Math.Max(m.X0 - x, x - m.X1), Math.Max(m.Z0 - z, z - m.Z1));
                 if (back < -LiningThick * u) return ToLining;

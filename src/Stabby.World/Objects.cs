@@ -1023,7 +1023,7 @@ namespace Stabby.World
             if (s.ColdestC > PlantStand.AnyCold)
             {
                 float sway = PlantStand.TreeLineSwayC * Noise.Fbm(treeLine, x / PlantStand.TreeLineSwayM, z / PlantStand.TreeLineSwayM, 3);
-                if (ClimateField.TemperatureAt(w.Config, y) + sway < s.ColdestC) return false;
+                if (w.TemperatureAt(x, z, y) + sway < s.ColdestC) return false;
             }
             if (s.Picky && !(s.NearWaterM > 0 && NearWater(x, z, s.NearWaterM)) && !(s.HollowM > 0 && InHollow(x, z, y, s)) && thin.NextFloat() >= s.Elsewhere) return false;
             qa += s.AlignToWind * (leeA - qa);

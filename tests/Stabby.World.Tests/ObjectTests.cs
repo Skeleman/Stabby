@@ -1264,7 +1264,7 @@ public class ObjectTests
             int a = field.ChunksAcross;
             return Enumerable.Range(0, a * a).SelectMany(c => field.ChunkOf(c % a, c / a, plant)).ToArray();
         }
-        float Warmth(ObjectInstance o) => ClimateField.TemperatureAt(w.Config, field.GroundAt(o.X, o.Z));
+        float Warmth(ObjectInstance o) => w.TemperatureAt(o.X, o.Z, field.GroundAt(o.X, o.Z));
         float Rim(ObjectInstance o) => Enumerable.Range(0, 32).Average(k => field.GroundAt(o.X + 24f * MathF.Cos(k * MathF.PI / 16f), o.Z + 24f * MathF.Sin(k * MathF.PI / 16f))) - field.GroundAt(o.X, o.Z);
         bool ByWater(ObjectInstance o) => o.X <= shore + reach + cm || field.RiverGap(o.X, o.Z, reach + 1f) <= reach;
         var all = Grow(null);

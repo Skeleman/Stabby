@@ -855,10 +855,10 @@ namespace Stabby.World
             {
                 if (w.Sea[i] || w.Biome[i] < 0 || WaterQuery.Wash(w, i % n, i / n, w.Height[i] + SurfaceDetail.ShoreJitterM) <= 0.5f) continue;
                 string id = ground[i] < table.Count ? table[ground[i]].Id : "";
-                if (id == s.ShoreMaterial || id == s.ShoreGravel || EruptionLayers.At(w.Erupted, i % n, i / n, w.Height[i]) != EruptionLayers.None) continue;
+                if (id == s.ShoreMaterial || id == s.ShoreGravel || s.Ground.Exists(l => l.Shore == id) || EruptionLayers.At(w.Erupted, i % n, i / n, w.Height[i]) != EruptionLayers.None) continue;
                 if (bad++ == 0) first = i;
             }
-            if (bad > 0) e.Add($"{bad} washed shore cells wear ground that is neither sand nor gravel, first {first % n},{first / n}");
+            if (bad > 0) e.Add($"{bad} washed shore cells wear ground that is neither sand, gravel nor a biome's own shore, first {first % n},{first / n}");
         }
 
         public static void CheckBedGround(GeneratedWorld w, SparseBytes ground, List<string> e)

@@ -6,7 +6,7 @@ namespace Stabby.World
 
     public sealed class WorldConfig
     {
-        public const int GeneratorVersion = 646;
+        public const int GeneratorVersion = 652;
 
         public ulong Seed = 1;
         public const float MapMeters = 23040f;
@@ -86,7 +86,7 @@ namespace Stabby.World
         public float BeachGrade = 0.015f, BeachMeters = 675f, WaveBaseM = 10f, WaveBaseMeters = 300f, FloorWearM = 1f;
         public float DrownedRelief = 0.85f;
 
-        public bool DugLakes;
+        public bool DugLakes, ClimateBelts = true;
         public float LakeMinDepth = 1.5f;
         public float LakeMinAreaM2 = 15000f;
         public float RiverMinDischarge = 0.028f;

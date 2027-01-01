@@ -18,6 +18,6 @@
     { "id": "alpine",           "name": "Alpine",               "tempMinC": -30, "tempMaxC": 6,  "precipMinMm": 0,    "precipMaxMm": 5000, "color": "#8c9180", "relief": "rugged", "tags": ["granite-stock", "volcano"], "heightMinM": 600,
       "variants": [ { "id": "heath", "name": "Alpine heath", "relief": "hummock", "weight": 0.45, "wet": 0.3, "slope": -0.5, "high": -0.5 }, { "id": "scree", "name": "Scree field", "slope": 0.4, "high": 0.5 } ] },
     { "id": "wetland",          "name": "Wetland",              "tempMinC": 2,   "tempMaxC": 26, "precipMinMm": 600,  "precipMaxMm": 5000, "color": "#4c8c3a", "relief": "hummock", "tags": ["shale-basin", "bog-pool"], "heightMaxM": 250, "waterWithinM": 90, "waterRiseM": 30 },
-    { "id": "mangrove",         "name": "Mangrove",             "tempMinC": 20,  "tempMaxC": 38, "precipMinMm": 1000, "precipMaxMm": 5000, "color": "#5e5538", "relief": "pan", "tags": ["shale-basin"], "heightMaxM": 8, "coastWithinM": 135 }
+    { "id": "mangrove",         "name": "Mangrove",             "tempMinC": 20,  "tempMaxC": 38, "precipMinMm": 700, "precipMaxMm": 5000, "color": "#5e5538", "relief": "pan", "tags": ["shale-basin"], "heightMaxM": 8, "coastWithinM": 135 }
   ]
 }
