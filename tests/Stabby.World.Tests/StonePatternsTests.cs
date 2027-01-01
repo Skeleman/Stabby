@@ -46,16 +46,13 @@ public class StonePatternsTests
         var stones = SurfaceTextures.Ground(Materials, StonePatterns.Size / n)[^1];
         var baked = Fill(stones, false);
         Assert.Equal(baked, Fill(stones, true));
-        var table = Materials.GroundTable();
-        var slots = StonePatterns.Slots(Materials);
-        int beds = 0, chain = RockPatterns.ChainLength(n);
-        for (int gi = 0; gi < table.Count; gi++)
+        var beds = StonePatterns.Beds(Materials);
+        int chain = RockPatterns.ChainLength(n);
+        for (int slot = 0; slot < beds.Count; slot++)
         {
-            if (slots[gi] < 0) continue;
-            beds++;
-            var m = table[gi];
-            var a = baked.AsSpan(2 * slots[gi] * chain, n * n);
-            var r = baked.AsSpan((2 * slots[gi] + 1) * chain, n * n);
+            var m = beds[slot];
+            var a = baked.AsSpan(2 * slot * chain, n * n);
+            var r = baked.AsSpan((2 * slot + 1) * chain, n * n);
             double sr = 0, sg = 0, sb = 0, sl = 0, sl2 = 0, aoLo = 1;
             for (int i = 0; i < n * n; i++)
             {
@@ -77,6 +74,6 @@ public class StonePatternsTests
                 Assert.True(Math.Abs(lin[k] - want) < 0.25 * want + 0.01, $"{m.Id} colour {m.Color:x6} channel {k}: bake mean {lin[k]:F3}, material {want:F3}");
             }
         }
-        Assert.True(beds >= 2, "fewer than two ground materials carry a stone bed");
+        Assert.True(beds.Count >= 3, "fewer than three materials carry a stone bed");
     }
 }

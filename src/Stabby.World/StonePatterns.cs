@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace Stabby.World
 {
@@ -9,6 +10,7 @@ namespace Stabby.World
         public float[] Shares = { 1f };
         public uint FinesColor = 0x807060u;
         public float RoughLo = 0.7f, RoughHi = 0.9f, FinesRough = 0.85f;
+        public LaidStones Laid;
     }
 
     public static class StonePatterns
@@ -17,19 +19,20 @@ namespace Stabby.World
         public const float SlopeRange = 3f;
         const int Planes = 7;
         const float Tau = 2 * MathF.PI;
-        const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16;
+        internal const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16;
 
-        public static int[] Slots(MaterialLibrary lib)
+        public static List<LibraryMaterial> Beds(MaterialLibrary lib)
         {
-            var t = lib.GroundTable();
-            var s = new int[t.Count];
-            int n = 0;
-            for (int i = 0; i < s.Length; i++) s[i] = t[i].Ground.Stones != null ? n++ : -1;
-            return s;
+            var beds = lib.GroundTable().FindAll(m => m.Ground.Stones != null);
+            beds.AddRange(lib.Materials.FindAll(m => m.Stones != null));
+            return beds;
         }
 
-        public static float[] Params(StoneBed b, string id)
+        public static StoneBed BedOf(LibraryMaterial m) => m.Stones ?? m.Ground.Stones;
+
+        public static float[] Params(LibraryMaterial m)
         {
+            var b = BedOf(m);
             var p = new float[Stride];
             p[PTile] = b.TileM;
             p[PMin] = b.SizeMin;
@@ -44,7 +47,7 @@ namespace Stabby.World
             int n = Math.Min(b.Colors.Length, MaxColors);
             p[PCount] = n;
             uint seed = 2166136261u;
-            foreach (char c in id ?? "") seed = (seed ^ c) * 16777619u;
+            foreach (char c in m.Id ?? "") seed = (seed ^ c) * 16777619u;
             p[PSeed] = seed & 0xffff;
             p[PTop] = TopOf(p);
             p[PGap] = b.Gap;
@@ -56,14 +59,28 @@ namespace Stabby.World
                 run += k < b.Shares.Length ? b.Shares[k] : 1f;
                 p[PPalette + 4 * k + 3] = run / Math.Max(total, 1e-6f);
             }
+            if (b.Laid != null) p[PTop] = Math.Max(p[PTop], StoneLayouts.Top(b.Laid) / b.TileM);
             return p;
         }
+
+        public static float[] Plan(LibraryMaterial m)
+        {
+            var p = Params(m);
+            var b = BedOf(m);
+            if (b.Laid == null) return p;
+            var laid = StoneLayouts.Build(b.Laid, b.TileM, SeedOf(p));
+            Array.Resize(ref p, Stride + laid.Length);
+            laid.CopyTo(p, Stride);
+            return p;
+        }
+
+        static uint SeedOf(ReadOnlySpan<float> p) => (uint)p[PSeed] * 7919u + 17u;
 
         public static float TopM(ReadOnlySpan<float> p) => p[PTop] * p[PTile];
 
         static float TopOf(ReadOnlySpan<float> p) => 0.5f * 1.15f * 0.65f * p[PRelief] * p[PMax] / p[PTile];
 
-        static void Lin(uint c, float[] p, int o)
+        internal static void Lin(uint c, float[] p, int o)
         {
             for (int k = 0; k < 3; k++)
             {
@@ -90,7 +107,7 @@ namespace Stabby.World
 
         public static void Relief(ReadOnlySpan<float> p, ReadOnlySpan<float> heights, int size, int y, Span<uint> relief)
         {
-            float top = p[PTop], k = size * 0.5f / SlopeRange, ring = Math.Max(2f, 0.5f * p[PMin] / p[PTile] * size);
+            float top = p[PTop], k = size * 0.5f / SlopeRange, ring = Math.Max(2f, (p.Length > Stride ? StoneLayouts.GapOf(p) : 0.5f * p[PMin]) / p[PTile] * size);
             for (int x = 0; x < size; x++)
             {
                 float h = heights[y * size + x];
@@ -130,8 +147,14 @@ namespace Stabby.World
 
         static void Eval(ReadOnlySpan<float> p, int x, int y, int size, out float h, out float r, out float g, out float b, out float rough)
         {
+            Scatter(p, x, y, size, out h, out r, out g, out b, out rough);
+            if (p.Length > Stride) StoneLayouts.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, SeedOf(p), ref h, ref r, ref g, ref b, out rough);
+        }
+
+        static void Scatter(ReadOnlySpan<float> p, int x, int y, int size, out float h, out float r, out float g, out float b, out float rough)
+        {
             float u = (x + 0.5f) / size, v = (y + 0.5f) / size, tile = p[PTile];
-            uint seed = (uint)p[PSeed] * 7919u + 17u;
+            uint seed = SeedOf(p);
             float smin = p[PMin] / tile, smax = p[PMax] / tile;
             int pf = Math.Max(4, (int)MathF.Round(0.6f / smin));
             float grit = 0.6f * Value(u, v, pf, seed + 1) + 0.4f * Value(u, v, pf * 3, seed + 2);
@@ -210,7 +233,7 @@ namespace Stabby.World
             rough = p[PRoughLo] + (p[PRoughHi] - p[PRoughLo]) * Next(ref id) + 0.06f * (grain - 0.5f);
         }
 
-        static float Next(ref uint s)
+        internal static float Next(ref uint s)
         {
             s ^= s << 13;
             s ^= s >> 17;
@@ -230,7 +253,7 @@ namespace Stabby.World
             return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
         }
 
-        static float Value(float u, float v, int period, uint seed)
+        internal static float Value(float u, float v, int period, uint seed)
         {
             float x = u * period, y = v * period;
             int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y);
@@ -242,7 +265,7 @@ namespace Stabby.World
             return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
         }
 
-        static int Mod(int a, int p) => ((a % p) + p) % p;
+        internal static int Mod(int a, int p) => ((a % p) + p) % p;
 
         static uint Pack(float r, float g, float b, float a) => Byte(r) | Byte(g) << 8 | Byte(b) << 16 | Byte(a) << 24;
 

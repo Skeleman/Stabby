@@ -26,7 +26,7 @@ namespace Stabby.World
 
         public static readonly string[] CodeFiles =
         {
-            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
+            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
             "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.World/LeafAtlas.cs", "Stabby.World/NoiseTextures.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
         };
 
@@ -43,9 +43,8 @@ namespace Stabby.World
         public static List<SurfaceTexture> Ground(MaterialLibrary lib, int shrink = 1)
         {
             int detail = RockPatterns.Size / shrink, rock = RockPatterns.CompositeSize / shrink, stone = StonePatterns.Size / shrink;
-            var table = lib.GroundTable();
             var rocks = BySlot(RockPatterns.Slots(lib), k => lib.RockMaterial((RockKind)k).Pattern).Take(RockSlots).ToArray();
-            var beds = BySlot(StonePatterns.Slots(lib), i => StonePatterns.Params(table[i].Ground.Stones, table[i].Id)).ToArray();
+            var beds = StonePatterns.Beds(lib).Select(StonePatterns.Plan).ToArray();
             var all = new List<SurfaceTexture> { new SurfaceTexture { Name = RockPatterns.Globals[0], Size = detail, Fill = (pixels, _, rows) => rows(detail, y => PatternRow(pixels(), 0, y, detail)) } };
             if (rocks.Length > 0)
                 all.Add(new SurfaceTexture { Name = "_StabbyRockComp", Size = rock, Slices = 2 * rocks.Length, Scratch = (RockPatterns.Globals.Length - 1) * detail * detail, Fill = (pixels, sources, rows) => Rocks(pixels, sources, rows, rock, detail, rocks) });
