@@ -74,61 +74,61 @@ float2 TmPebbleSight(TmStoneField w, float2 sight, float bx, float dn, float fp)
 }
 
 static float3 tmTuft = 0, tmCrumb = 0;
-static float2 tmGone = 0;
-static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmRimSoft = 1;
+static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0;
 
 void TmShapes(float2 p, float fp)
 {
     tmTuft = 0;
     tmCrumb = 0;
-    tmGone = 0;
-    [loop] for (int k = 0; k < 7; k++)
+    [loop] for (int k = 6; k >= 0; k--)
     {
         float f = k == 1 ? _StabbyCoatB[0].y : OrgF(k - 2), w = OrgFade(f, fp);
         float3 v = w * NtLN2(p, f, 9.1 * k - 5.4, w) * float3(1, 0.35, 0.35);
         tmTuft += k < 3 ? v : 0;
-        tmCrumb += k < 3 ? 0 : v;
-        tmGone += (1 - w) * (k < 3 ? float2(1.0 / 3, 0) : float2(0, 1.0 / 4));
+        tmCrumb = k < 3 ? tmCrumb : 1.6 * tmCrumb + v;
     }
 }
 
 float4 TmLeast(float4 s) { return saturate((s - 0.08) / 0.84); }
-float TmMeet(float s, float lead, float soft) { return s > 0 && s < 1 ? 1 / (1 + exp2(-(log2(s / (1 - s)) + lead) / soft)) : s; }
+float2 TmMeet(float s, float2 lead) { return s > 0 && s < 1 ? 1 / (1 + exp2(-10 * (log2(s / (1 - s)) + lead))) : s; }
 float TmTufts() { return 3 * tmTuft.x + tmCrumb.x; }
-float TmTuftSoft() { return lerp(0.1, 1, tmGone.x); }
-float TmPaved(float road, float crust, float ring) { return max(max(road, abs(crust)), smoothstep(0.35, 0.95, ring)); }
+float TmPaved(float road, float crust, float ring) { return max(max(road, abs(crust)), smoothstep(0.7, 0.95, ring)); }
 
 float2 TmStand(float plants, float m)
 {
-    float s = min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x)), inset = 3 * _StabbyGrassFar.z;
-    return lerp(min(plants, tmOpen), float2(TmMeet(s, TmTufts(), TmTuftSoft()), TmMeet(s, TmTufts() - inset, TmTuftSoft() + 0.25 * inset)), tmBlades);
+    float s = min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x));
+    return lerp(min(plants, tmOpen), TmMeet(s, TmTufts() - float2(0, 3 * _StabbyGrassFar.z)), tmBlades);
 }
 
 float TmLaid(float share, float lift)
 {
     share = saturate(share);
-    return lerp(share, TmMeet(TmLeast(share).x, -tmRim - lift, tmRimSoft), tmBlades);
+    return lerp(share, TmMeet(TmLeast(share).x, -tmRim - lift).x, tmBlades);
 }
 
-float4 TmGrains(float4 b, int4 id, float2 p, float fp)
+float TmOver(float past) { return TmLaid(0.5 + 3 * past, 0); }
+
+float4 TmGrains(float4 b, bool4 snow, int4 id, float2 p, float fp)
 {
-    float4 top = 0;
+    float4 over = b * snow, top = 0;
+    b -= over;
     [loop] for (int t = 0; t < 4; t++)
     {
         float4 s = _StabbyStoneSlot[id[t]];
         [branch] if (b[t] > 0 && s.x * _StabbySurfaceBaked > 0)
         {
             float3 uv = TmStoneUV(id[t], p, tmSight, fp);
-            top = int4(0, 1, 2, 3) == t ? clamp(40 * (SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * s.x - 1, uv.z).b - 0.2), -2, 1.5) : top;
+            top = int4(0, 1, 2, 3) == t ? 6.7 * SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_StabbyStoneBed, uv.xy, 2 * s.x - 1, uv.z).b - 3.35 : top;
         }
     }
-    float3 g = 1.5 * tmTuft + (any(top > 0) ? 0 : tmCrumb);
-    float4 h = top + g.x * sin(4.7 * id) + g.y * sin(5.2 * id) + g.z * sin(6.1 * id), q = log2(max(TmLeast(b), 1e-6)) + h;
-    tmRimSoft = lerp(0.15, 0.3, tmGone.y);
-    q = exp2((q - max(max(q.x, q.y), max(q.z, q.w))) / tmRimSoft) * (b > 0);
-    q /= max(dot(q, 1), 1e-6);
-    tmRim = dot(q, h);
-    return lerp(b, q, tmBlades);
+    float4 q = log2(max(b, 1e-6)), h = top;
+    float3 g = 0.25 * tmTuft + (any(q + top > 0) ? 0 : 0.5 * tmCrumb);
+    h += g.x * sin(2.0 * id) + g.y * sin(0.9 * id) + g.z * sin(4.7 * id);
+    q += h;
+    q = exp2(10 * (q - max(max(q.x, q.y), max(q.z, q.w)))) * (b > 0);
+    q *= dot(b, 1) / max(dot(q, 1), 1e-6);
+    tmRim = dot(q + over, h);
+    return over + lerp(b, q, tmBlades);
 }
 
 #endif

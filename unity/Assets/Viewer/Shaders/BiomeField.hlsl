@@ -265,11 +265,10 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
     uint4 cc = uint4(_StabbyGroundC[s.id.x].a, _StabbyGroundC[s.id.y].a, _StabbyGroundC[s.id.z].a, _StabbyGroundC[s.id.w].a);
     bool4 plant = (cc & 3) == 0;
     int4 low = plant ? (int4)max(cc >> 5, 1) + 63 : s.id;
-    float4 a = s.w * plant, b = TmOnce(s.w * (plant ? 0.05 : 1), low);
+    float4 a = s.w * plant, b = TmOnce(s.w * (plant ? 0.01 : 1), low);
     a *= stand.y / max(dot(a, 1), 1e-6);
-    b = (1 - stand.y) * TmGrains(b / max(dot(b, 1), 1e-9), low & 63, p, fp);
-    tmRim = lerp(tmRim, TmTufts(), stand.x);
-    tmRimSoft = lerp(tmRimSoft, TmTuftSoft(), stand.x);
+    b = (1 - stand.y) * TmGrains(b / max(dot(b, 1), 1e-9), (cc & 3) == 3, low & 63, p, fp);
+    tmRim = lerp(tmRim, TmTufts(), s.k.x);
     float best = 0, cs = 0;
     [loop] for (int t = 0; t < 8; t++)
     {
