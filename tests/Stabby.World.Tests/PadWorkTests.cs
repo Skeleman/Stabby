@@ -75,6 +75,15 @@ public class PadWorkTests
         field.EdgeWalls[tall] = clear;
         Assert.Contains("stands behind the bank", WorldChecks.EdgeFault(grid, field));
         field.EdgeWalls[tall] = kept;
+        foreach (var (off, shut) in new[] { (0.5f, false), (1f, true) })
+        {
+            clear = kept;
+            clear.Piece.X += (off * WorldChecks.WallWalkM + Structures.PadTooth(kept.Piece.Variant / Structures.PadPieces)) * side.Ox;
+            clear.Piece.Z += (off * WorldChecks.WallWalkM + Structures.PadTooth(kept.Piece.Variant / Structures.PadPieces)) * side.Oz;
+            field.EdgeWalls.Add(clear);
+            Assert.NotEqual(shut, WorldChecks.EdgeFaults(grid, field).Any(f => f.Contains("open slot")));
+            field.EdgeWalls.RemoveAt(field.EdgeWalls.Count - 1);
+        }
         Assert.True(field.EdgePads[kept.Pad].Fine);
         field.EdgePads[kept.Pad].Fine = false;
         Assert.Contains(WorldChecks.EdgeFaults(grid, field), f => f.Contains("meshed too coarsely"));

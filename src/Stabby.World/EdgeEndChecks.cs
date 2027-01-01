@@ -6,8 +6,10 @@ namespace Stabby.World
     public static partial class WorldChecks
     {
         public const float WallHollowM = EdgeRule.RockShowM;
+        public const float WallWalkM = 2f * Walk.Radius;
         const float WallAlongside = 0.8f, WallEachM = 0.25f;
-        static readonly float[] WallOnM = { 0.4f, 0.75f, 1.25f }, WallBehindM = { 0.35f, 0.6f, 0.9f };
+        static readonly float[] WallOnM = { 0.4f, 0.75f, 1.25f };
+        internal static readonly float[] WallBehindM = { 0.35f, 0.6f, 0.9f };
 
         static IEnumerable<string> ShortWalls(ObjectField field, Dictionary<(int, int), List<ObjectInstance>> near, Dictionary<int, List<ObjectField.EdgeFlight>> open)
         {
@@ -70,6 +72,55 @@ namespace Stabby.World
                         if (low > worst) (worst, wx, wz) = (low, x, z);
                     }
                 if (worst > WallHollowM) yield return $"ground at {wx:F1},{wz:F1} lies {worst:F2} m below the top of the retaining wall before it";
+            }
+        }
+
+        static IEnumerable<string> Slots(EditGrid grid, ObjectField field)
+        {
+            var ground = new DetailGround { Detail = field.GroundDetail };
+            var all = new List<WallBox>();
+            var bins = new Dictionary<(int, int), List<int>>();
+            var pairs = new HashSet<(int, int)>();
+            foreach (var p in field.EdgeWalls)
+            {
+                var o = p.Piece;
+                if (!Structures.PadCoped(o.Variant)) continue;
+                ObjectField.Rotate(o, 0.5f * ObjectField.WallWidth(o), 0, 0, out float dx, out float dy, out float dz);
+                float half = (float)Math.Sqrt(dx * dx + dz * dz), reach = half + WallWalkM;
+                var w = new WallBox(o.X - dx, o.Y - dy, o.Z - dz, o.X + dx, o.Y + dy, o.Z + dz, Structures.PadTooth(o.Variant / Structures.PadPieces), Structures.PadLap);
+                for (int z = (int)Math.Floor(o.Z - reach); z <= (int)Math.Floor(o.Z + reach); z++)
+                    for (int x = (int)Math.Floor(o.X - reach); x <= (int)Math.Floor(o.X + reach); x++)
+                    {
+                        if (!bins.TryGetValue((x, z), out var l)) bins[(x, z)] = l = new List<int>();
+                        foreach (int k in l) pairs.Add((k, all.Count));
+                        l.Add(all.Count);
+                    }
+                all.Add(w);
+            }
+            var run = new int[all.Count];
+            for (int i = 0; i < run.Length; i++) run[i] = i;
+            foreach (var (i, j) in pairs)
+                if (Run(i) != Run(j) && WallBox.Gap(all[i], all[j], WallBox.SetM, out _, out _) <= WallBox.ShutM) run[Run(i)] = Run(j);
+            var found = new SortedDictionary<(int, int), (float gap, float drop, float x, float z)>();
+            foreach (var (i, j) in pairs)
+            {
+                int a = Math.Min(Run(i), Run(j)), b = Math.Max(Run(i), Run(j));
+                if (a == b) continue;
+                float gap = WallBox.Gap(all[i], all[j], 0f, out var p, out var q), top = Math.Min(all[i].Top(p.x, p.z), all[j].Top(q.x, q.z)), most = float.MinValue;
+                if (gap >= WallWalkM - WallBox.ShutM || found.TryGetValue((a, b), out var was) && was.gap <= gap) continue;
+                for (int k = 1; k <= 3; k++)
+                {
+                    float x = p.x + 0.25f * k * (q.x - p.x), z = p.z + 0.25f * k * (q.z - p.z);
+                    most = Math.Max(most, Walk.Surface(ground, grid.Cell(x, z), Features.LatticeStepM, x, z, top + 1f, top - WallWalkM));
+                }
+                if (top - most > EdgeRule.TinyM) found[(a, b)] = (gap, top - most, 0.5f * (p.x + q.x), 0.5f * (p.z + q.z));
+            }
+            foreach (var s in found.Values) yield return $"open slot {s.gap:F2} m wide and {s.drop:F2} m deep between two retaining walls at {s.x:F1},{s.z:F1}";
+
+            int Run(int i)
+            {
+                while (run[i] != i) i = run[i] = run[run[i]];
+                return i;
             }
         }
     }

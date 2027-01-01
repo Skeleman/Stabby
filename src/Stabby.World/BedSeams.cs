@@ -5,26 +5,29 @@ namespace Stabby.World
 {
     public sealed partial class ObjectField
     {
-        const float SeamM = 2f * FeatureEdit.PadSteepM;
-        const float SeamStepM = 0.5f * EdgeStepM;
+        public const float SeamM = 2f * (Walk.Radius + FeatureEdit.PadSteepM - EdgeSetM);
+        const float SeamStepM = 0.5f * EdgeStepM, SeamTurn = 0.71f;
         const int SeamEnds = 12;
 
-        List<FeatureEdit> SeamPlots(FeatureEdit[] pads, List<FeatureEdit> beds)
+        List<FeatureEdit> SeamPlots(FeatureEdit[] pads, List<FeatureEdit> beds, out int between)
         {
             var all = beds.FindAll(e => e.Kind == FeatureEdit.Carve);
             int roads = all.Count, across = EditGrid.CellsAcross(worldM);
             foreach (var e in pads) if (e.Kind == FeatureEdit.Carve && e.HousePlot) all.Add(e);
             var seams = new List<FeatureEdit>();
+            between = 0;
             if (all.Count == 0) return seams;
             MetreBins.Build(all.Count, i => new MetreBox { X0 = all[i].MinX, Z0 = all[i].MinZ, X1 = all[i].MaxX, Z1 = all[i].MaxZ }, across, out var start, out var items);
             var seen = new HashSet<int>();
             for (int i = 0; i < all.Count; i++)
             {
+                if (i == roads) between = seams.Count;
                 seen.Clear();
                 foreach (int q in new BinIds(start, items, across, all[i].MinX - SeamM, all[i].MinZ - SeamM, all[i].MaxX + SeamM, all[i].MaxZ + SeamM))
-                    if ((i >= roads && q < roads || q > i && q < roads == i < roads && Math.Min(all[i].W, all[q].W) > FeatureEdit.PadSteepM) && seen.Add(q))
+                    if ((i >= roads && q < roads || q > i && q < roads == i < roads && !all[i].PadSeam && !all[q].PadSeam) && seen.Add(q))
                         for (int side = 0; side < 4; side++) Seam(PadSide.Of(all[i], side), all[i], all[q], seams);
             }
+            if (roads == all.Count) between = seams.Count;
             return seams;
         }
 
@@ -47,13 +50,13 @@ namespace Stabby.World
             for (int k = 0; k <= n + 1; k++)
             {
                 float t = s.Lo + step * k, x = s.X(s.Reach, t), z = s.Z(s.Reach, t), gap = k > n ? float.MaxValue : by.PadGap(x, z, out _);
-                bool faces = gap > PadRoundM && gap <= SeamM && by.PadGap(s.X(s.Reach + gap, t), s.Z(s.Reach + gap, t), out _) <= 0.5f * gap;
+                bool faces = gap > PadRoundM && gap <= SeamM && by.PadGap(s.X(s.Reach + gap, t), s.Z(s.Reach + gap, t), out _) <= SeamTurn * gap;
                 float level = 0f;
                 if (faces)
                 {
                     by.PadGap(x, z, out float top);
-                    level = Math.Min(Math.Max(top, s.Line(bed, t)), Math.Min(top, s.Line(bed, t)) + EdgeRule.RockShowM);
-                    faces = Math.Abs(top - s.Line(bed, t)) <= EdgeRule.WorkM;
+                    float low = Math.Min(top, s.Line(bed, t)), high = Math.Max(top, s.Line(bed, t));
+                    level = high - low > EdgeRule.WorkM ? low : Math.Min(high, low + EdgeRule.RockShowM);
                 }
                 if (faces)
                 {
@@ -63,7 +66,7 @@ namespace Stabby.World
                     deep = Math.Max(deep, level - GroundAt(s.X(s.Reach + 0.5f * gap, t), s.Z(s.Reach + 0.5f * gap, t)));
                     continue;
                 }
-                if (first >= 0 && k - 2 > first && wide > EdgeRule.TinyM && deep > EdgeRule.RockShowM)
+                if (first >= 0 && k - 2 > first && wide > EdgeRule.TinyM && deep > EdgeRule.TinyM)
                 {
                     float off = s.Reach + 0.5f * wide, a = s.Lo + step * first, b = s.Lo + step * (k - 1);
                     int seg = by.PadRoad ? (int)by.P - 1 : RoadBy(s.X(off, 0.5f * (a + b)), s.Z(off, 0.5f * (a + b)));
