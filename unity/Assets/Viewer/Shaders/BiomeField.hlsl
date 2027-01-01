@@ -258,7 +258,7 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, float3 rk, bool flat, 
         float4 tot = float4(dot(w, (float4)(s == s.x)), dot(w, (float4)(s == s.y)), dot(w, (float4)(s == s.z)), dot(w, (float4)(s == s.w)));
         ws = w / max(tot, 1e-6);
         float4 nz = float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, hz = 0;
-        float f2 = OrgF(-2), w2 = OrgFade(f2, fp), rag = 1.1 * w2 * NtLN2(rp, f2, 93.1, w2).x + 0.9 * w1 * n1.x;
+        float rag = 0.9 * w1 * n1.x;
         [branch] if (hf > 0)
         {
             float q1 = OrgQ(_StabbyCoatB[1].y), q2 = OrgQ(_StabbyCoatB[1].y * 2.3), r1, r2, f0 = OrgF(0), w0 = OrgFade(f0, fp);
