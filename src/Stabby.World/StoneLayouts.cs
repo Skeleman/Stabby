@@ -179,7 +179,7 @@ namespace Stabby.World
             if (q[PatchCount] > 0) Toward(q, Pick(q, Patch, (int)q[PatchCount], StonePatterns.Next(ref s)), val, k1, ref r, ref g, ref b);
             float k2 = Clamp01((bl2 + 0.45f * g3 - 0.14f * StonePatterns.Next(ref s) - 0.03f) * 20) * (0.25f + 0.45f * StonePatterns.Next(ref s));
             Toward(bed, Pick(bed, StonePatterns.PPalette, (int)bed[StonePatterns.PCount], StonePatterns.Next(ref s)), val * (StonePatterns.Next(ref s) < 0.5f ? 0.72f : 1.18f), k2, ref r, ref g, ref b);
-            float dark = StonePatterns.Next(ref s), shade = (1 + 0.55f * bl + 0.55f * g3 + 0.35f * sp) * (1 - 0.5f * pit) * (0.62f + 0.38f * Clamp01(3.5f * t));
+            float dark = StonePatterns.Next(ref s), shade = (1 + 0.7f * bl + 0.8f * g3 + 0.6f * sp) * (1 - 0.5f * pit) * (0.62f + 0.38f * Clamp01(3.5f * t));
             if (dark < 0.45f) shade *= 1 - (0.2f + 0.45f * StonePatterns.Next(ref s)) * Clamp01((sp + 0.5f * mid - 0.1f) * 9);
             r *= shade;
             g *= shade;
