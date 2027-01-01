@@ -243,6 +243,7 @@ namespace Stabby.World
                     float from = open0 ? Ledge(deck, 0) : 0f, to = open1 ? Ledge(deck, cells) : 0f;
                     (near, far) = (Math.Min(near, from), Math.Min(far, to));
                     float now = Over(Math.Max(from, to), WalkToeJumpM) + Over(poor, WalkPoor) + Unfit(deck, sides) + bare;
+                    if (now < wrong && Stops(deck, sides)) now++;
                     if (now >= wrong) continue;
                     (wrong, ledge, best) = (now, Math.Max(from, to), (deck, sides.ToArray(), loose, draw));
                     (top[a], top[b]) = (y[0], y[cells]);
@@ -268,6 +269,15 @@ namespace Stabby.World
                 float past = WorldChecks.WalkRailPast(sides.ToArray());
                 sides.RemoveRange(0, deck.Length);
                 return Over(lap, WorldChecks.WalkPlankLapM) + Over(rise, WorldChecks.WalkPlankRiseM) + Over(past, WorldChecks.WalkRailOutM);
+            }
+
+            bool Stops(ObjectInstance[] deck, List<ObjectInstance> sides)
+            {
+                var whole = new List<ObjectInstance>(deck);
+                whole.AddRange(sides);
+                var way = new WalkPoint[m];
+                Array.Copy(path, a, way, 0, m);
+                return WorldChecks.WalkOver(this, whole.ConvertAll(o => { o.Def = WalkwayDef(); return o; }).ToArray(), way) != null;
             }
 
             int Span(ref Rng draw)

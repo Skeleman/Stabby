@@ -73,10 +73,15 @@ namespace Stabby.World
             }
             int loose = Array.IndexOf(linked, false);
             if (loose >= 0) return $"has a hole at {pieces[loose].X:F1},{pieces[loose].Z:F1}";
+            return WalkOver(field, whole, run.Path);
+        }
+
+        public static string WalkOver(ObjectField field, ObjectInstance[] whole, ObjectField.WalkPoint[] path)
+        {
             var columns = new List<ObjectColumn>();
             foreach (var o in whole) field.ColumnsOf(o, columns);
             var solid = ColumnRegions.Whole(columns);
-            return WalkCross(field, solid, run.Path, false) ?? WalkCross(field, solid, run.Path, true);
+            return WalkCross(field, solid, path, false) ?? WalkCross(field, solid, path, true);
         }
 
         static string WalkCrooked(ObjectInstance[] pieces, List<(float x, float y, float z)> ends)
