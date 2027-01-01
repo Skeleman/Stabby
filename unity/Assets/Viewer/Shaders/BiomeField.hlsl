@@ -287,7 +287,7 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
                 float cu = code > 63 ? v : v * s.cu[t & 3], ub = g.x != 0 && g.w > 0 ? v - cu : 0, ov = g.y == 2 && F.z < 1 ? cu + ub : 0;
                 r.c += cu * lerp(C.rgb, rk, R.x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
                 r.a += cu + ub;
-                r.grain += v * (float4)(float4(0, 1, 2, 3) == P.x);
+                r.grain += v * (float4)(g.x == 1 && float4(0, 1, 2, 3) == P.x);
                 r.feel += v * P.yzw;
                 r.own += v * ((uint)F.w >> 6 & 15) / 15.0;
                 r.far += v * F.xy;
@@ -301,7 +301,7 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
             }
         }
     }
-    r.grain /= max(cs, 1e-3);
+    r.grain /= max(dot(r.grain, 1), 1e-9);
     r.feel = cs > 1e-3 ? r.feel / cs : 1;
     r.own /= max(cs, 1e-3);
     r.edge = saturate(4 * best - 2);
