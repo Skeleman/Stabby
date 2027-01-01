@@ -5,26 +5,25 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const int PadLengths = 6, PadPieces = 2 * PadLengths, PadSpoil = PadPieces * Styles, PadWorkVariants = PadSpoil + 1;
-        public const float PadBack = 0.5f, PadBottom = -1f, PadSoilTop = -0.16f, PadLap = 0.09f, PadColumnM = 0.3f, PadCopeOutM = 0.02f, PadRailOutM = 0.065f, SpoilSunk = 0.1f;
+        public const int PadLengths = 6, PadPieces = 2 * PadLengths, PadWorkVariants = PadPieces * Styles;
+        public const float PadBack = 0.5f, PadBottom = -1f, PadSoilTop = -0.16f, PadLap = 0.09f, PadColumnM = 0.3f, PadCopeOutM = 0.02f, PadRailOutM = 0.065f;
 
         static readonly float[] PadLong = { 1.5f, 1.5f, 1f, 0.5f, 0.3f, 0.25f };
         static readonly float[] PadThick = { 0.14f, 0.14f, 0.14f, 0.05f, 0.11f };
 
-        public static float PadWide(int variant) => variant >= PadSpoil ? 1f : PadLong[variant % PadLengths];
+        public static float PadWide(int variant) => PadLong[variant % PadLengths];
 
         public static float PadTooth(int style) => PadThick[style];
 
         public static int PadPiece(int style, bool coped, int length) => PadPieces * style + (coped ? 0 : PadLengths) + length;
 
-        public static bool PadCoped(int variant) => variant < PadSpoil && variant % PadPieces < PadLengths;
+        public static bool PadCoped(int variant) => variant % PadPieces < PadLengths;
 
         static void PadWork(ulong key, StructureLayout l)
         {
             int v = Deck("pad-work", key, PadWorkVariants);
             var f = Frame.Root(1);
             var rng = Rng.Stream(key, "pad-work");
-            if (v == PadSpoil) { Spoil(l, key, f, ref rng); return; }
             int style = v / PadPieces;
             bool coped = PadCoped(v);
             ulong set = ObjectMeshes.Key("pad-work", 0, PadPiece(style, coped, 0));
@@ -112,21 +111,6 @@ namespace Stabby.World
                     x += s;
                 }
                 y0 += ch;
-            }
-        }
-
-        static void Spoil(StructureLayout l, ulong key, in Frame f, ref Rng rng)
-        {
-            int lobe = rng.Range(0, 16);
-            Round(l, rng.NextU64(), f, 0, -SpoilSunk, 0, 1.3f, SpoilSunk + 0.16f, 1.15f, Soil, GV, RoundHeap, 0, Tiers - 1);
-            Round(l, rng.NextU64(), f, 0.34f * Cos16(lobe), -SpoilSunk, 0.34f * Sin16(lobe), 0.84f, SpoilSunk + 0.1f, 0.7f, Soil, GV, RoundHeap, 0, Tiers - 1, Cos16(lobe), Sin16(lobe));
-            int stones = rng.Range(3, 6), at = rng.Range(0, 16);
-            for (int k = 0; k < stones; k++)
-            {
-                float s = rng.Range(0.06f, 0.12f), d = rng.Range(0.4f, 0.6f);
-                int dir = rng.Range(0, 16);
-                at += rng.Range(2, 6);
-                Box(l, key, f, d * Cos16(at), -0.4f * s, d * Sin16(at), s * rng.Range(1.1f, 1.6f), s * rng.Range(0.6f, 0.9f), s, Stone, GX, 0, k < 2 ? 1 : 0, Cos16(dir), Sin16(dir));
             }
         }
     }

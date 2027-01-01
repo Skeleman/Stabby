@@ -14,7 +14,7 @@ namespace Stabby.World
             foreach (var p in field.EdgeWalls)
             {
                 var o = p.Piece;
-                if (o.Variant == ObjectField.PadSpoilVariant || !Structures.PadCoped(o.Variant)) continue;
+                if (!Structures.PadCoped(o.Variant)) continue;
                 for (int end = -1; end <= 1; end += 2)
                 {
                     ObjectField.Rotate(o, 0.5f * end * ObjectField.WallWidth(o), 0, 0, out float dx, out float dy, out float dz);
@@ -55,7 +55,7 @@ namespace Stabby.World
             foreach (var p in field.EdgeWalls)
             {
                 var o = p.Piece;
-                if (o.Variant == ObjectField.PadSpoilVariant || !Structures.PadCoped(o.Variant)) continue;
+                if (!Structures.PadCoped(o.Variant)) continue;
                 var e = field.EdgePads[p.Pad];
                 var s = PadSide.Of(e, p.Side);
                 ObjectField.Rotate(o, 1, 0, 0, out float ux, out float uy, out float uz);

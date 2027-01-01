@@ -458,7 +458,6 @@ namespace Stabby.World
                 var doors = EdgeDoors(true);
                 var flights = new List<EdgeFlight>();
                 var scree = new List<ObjectInstance>();
-                var spoil = new List<EdgeWall>();
                 int wall = PadWorkDef(), rubble = CutScreeDef();
                 var runs = new List<WallLine>();
                 var screeRoot = Rng.Stream(w.Config.Seed, "edge-scree");
@@ -474,7 +473,7 @@ namespace Stabby.World
                         var screeRng = new Rng(Rng.Mix(screeSeed ^ s.Key()));
                         if (wall >= 0) EdgeFill(e, q, s, at, runs, flights);
                         else DoorFlights(e, q, s, at, flights);
-                        if (s.Cut) EdgeCut(e, q, s, wall, rubble, ref screeRng, scree, spoil);
+                        if (s.Cut) EdgeCut(e, q, s, rubble, ref screeRng, scree);
                     }
                 }
                 LayRuns(runs, wall, WallSeed(), walls);
@@ -491,7 +490,6 @@ namespace Stabby.World
                     FallFoot(solid[q], block, forms, ref rng, feet[q] = new List<ObjectInstance>());
                 });
                 foreach (var foot in feet) if (foot != null) scree.AddRange(foot);
-                walls.AddRange(spoil);
                 edgeScree = ByChunk(scree);
                 var treads = new List<ObjectInstance>();
                 foreach (var f in flights) treads.AddRange(f.Treads);
@@ -854,7 +852,7 @@ namespace Stabby.World
             return false;
         }
 
-        void EdgeCut(in FeatureEdit e, int q, in PadSide s, int wall, int rubble, ref Rng rng, List<ObjectInstance> scree, List<EdgeWall> spoil)
+        void EdgeCut(in FeatureEdit e, int q, in PadSide s, int rubble, ref Rng rng, List<ObjectInstance> scree)
         {
             float probe = s.Reach + e.PadFaceRun, keep = e.PadRoad ? builder.Roads()[(int)e.P - 1].HalfWidth : s.Reach - PadApronM;
             for (float t = s.Lo + rng.Range(0.1f, 0.8f); t < s.Hi; t += rng.Range(0.5f, 1.7f))
@@ -876,13 +874,6 @@ namespace Stabby.World
                         if (!Ashore(Cell(x), Cell(z), EdgeGround(x, z), false) || !OffEdits(x, EdgeGround(x, z), z, r) || OnStep(x, z, r) || EdgeFall(x, z, r) > size) continue;
                         scree.Add(new ObjectInstance { Def = rubble, Variant = (variant + k) % lib.Objects[rubble].Variants, X = x, Y = EdgeGround(x, z) - pl.Sink * size, Z = z, Size = size, Qy = (float)Math.Sin(0.5f * spin + k), Qw = (float)Math.Cos(0.5f * spin + k) });
                     }
-                }
-                else if (kind == EdgeRule.SoilScar && cut > EdgeRule.WorkM && pick < 0.3f && wall >= 0)
-                {
-                    float off = s.Reach - PadSpoilInM, x = s.X(off, t), z = s.Z(off, t), size = PadSpoilM * (0.67f + 0.45f * grow);
-                    if (OnStep(x, z, PadSpoilReach * size)) continue;
-                    int turn = (int)(spin * 1.2732395f);
-                    spoil.Add(new EdgeWall { Pad = q, Side = s.Side, Piece = new ObjectInstance { Def = wall, Variant = PadSpoilVariant, Size = size, X = x, Y = s.Top(e, x, z), Z = z, Qy = Structures.Sin16(turn), Qw = Structures.Cos16(turn) } });
                 }
             }
         }
