@@ -455,20 +455,23 @@ namespace Stabby.World
 
         static void Tufts(Canvas cv, ref Rng rng)
         {
-            for (int k = 0; k < 30; k++)
+            for (int k = 0; k < 34; k++)
             {
-                float side = 2f * (k + rng.NextFloat()) / 30f - 1f, len = rng.Range(0.5f, 0.86f) * (1f - 0.25f * Math.Abs(side));
-                Blade(cv, 0.5f + 0.16f * side, 0f, 0.42f * side + rng.Range(-0.08f, 0.08f), side * rng.Range(0.1f, 0.75f), len, rng.Range(0.0055f, 0.0095f), rng.Range(0.62f, 1.02f), Hue(ref rng));
+                float side = 2f * (k + rng.NextFloat()) / 34f - 1f, tall = rng.NextFloat(), lean = 0.26f * side + rng.Range(-0.2f, 0.2f);
+                bool bent = k % 4 == 1;
+                float droop = bent ? (rng.NextFloat() < 0.5f ? -1f : 1f) * rng.Range(1.3f, 2f) : rng.Range(-0.35f, 0.35f) + 0.35f * side;
+                float len = (0.3f + 0.58f * tall) * (1f - 0.2f * Math.Abs(lean)) * (bent ? 0.85f : 1f);
+                Blade(cv, 0.5f + 0.17f * side, 0f, lean, droop, len, rng.Range(0.0055f, 0.0095f), rng.Range(0.62f, 1.02f), Hue(ref rng));
             }
-            for (int k = 0; k < 7; k++)
+            for (int k = 0; k < 5; k++)
             {
-                float side = 2f * (k + rng.NextFloat()) / 7f - 1f, x = 0.5f + 0.1f * side, lean = 0.3f * side + rng.Range(-0.05f, 0.05f), top = rng.Range(0.78f, 0.97f), hue = Hue(ref rng);
-                float il = 1f / (float)Math.Sqrt(1f + lean * lean);
+                float side = 2f * (k + rng.NextFloat()) / 5f - 1f, x = 0.5f + 0.13f * side, lean = 0.16f * side + rng.Range(-0.18f, 0.18f), top = rng.Range(0.62f, 0.96f), hue = Hue(ref rng);
+                float il = 1f / (float)Math.Sqrt(1f + lean * lean), nod = lean < 0 ? -1f : 1f;
                 cv.Leaf(x, 0f, lean, 1f, top, 0.004f, 1f, 0.05f, 0, rng.Range(0.75f, 0.95f), hue, 0);
-                for (int p = 0; p < 16; p++)
+                for (int p = 0; p < 12; p++)
                 {
-                    float at = top * (1f - 0.021f * p), turn = p % 2 == 0 ? 0.55f : -0.55f;
-                    cv.Leaf(x + lean * il * at, at * il, lean + turn, 1f, 0.034f + 0.0016f * p, 0.0058f, 0.8f, 0.6f, 0, rng.Range(0.9f, 1.15f), hue, 0);
+                    float at = top * (1f - 0.017f * p), turn = p % 2 == 0 ? 0.5f : -0.3f;
+                    cv.Leaf(x + lean * il * at, at * il, lean + turn * nod, 1f, 0.03f + 0.0014f * p, 0.0055f, 0.8f, 0.6f, 0, rng.Range(0.9f, 1.15f), hue, 0);
                 }
             }
         }

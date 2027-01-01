@@ -425,6 +425,17 @@
                   "height": { "type": "number", "minimum": 0.02, "maximum": 0.6 },
                   "gain": { "type": "number", "minimum": 0, "maximum": 4 }
                 }
+              },
+              "folds": {
+                "type": "object",
+                "required": ["inner", "thick", "keep", "join"],
+                "additionalProperties": false,
+                "properties": {
+                  "inner": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "thick": { "type": "number", "minimum": 0.05, "maximum": 1 },
+                  "keep": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "join": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
               }
             }
           },
@@ -466,7 +477,19 @@
               "clusters": { "type": ["integer", "array"], "minimum": 1, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 24 } },
               "size": { "type": "number", "minimum": 0.1, "maximum": 2 },
               "crest": { "type": "number", "minimum": 0, "maximum": 1 },
-              "stubs": { "type": "integer", "minimum": 0, "maximum": 24 }
+              "stubs": { "type": "integer", "minimum": 0, "maximum": 24 },
+              "shoulder": {
+                "type": "object",
+                "required": ["out", "thick", "turn", "span", "join"],
+                "additionalProperties": false,
+                "properties": {
+                  "out": { "type": "number", "minimum": 0, "maximum": 0.9 },
+                  "thick": { "type": "number", "minimum": 0.1, "maximum": 1 },
+                  "turn": { "type": "number", "minimum": 0, "maximum": 20 },
+                  "span": { "type": "number", "minimum": 0, "maximum": 0.5 },
+                  "join": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              }
             }
           },
           "whorls": {
@@ -510,6 +533,18 @@
                   "dead": { "type": "number", "minimum": 0, "maximum": 1 },
                   "stubs": { "type": ["integer", "array"], "minimum": 0, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 24 } }
                 }
+              },
+              "hull": {
+                "type": "object",
+                "required": ["width", "rings", "sides", "top", "ao"],
+                "additionalProperties": false,
+                "properties": {
+                  "width": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0.1, "maximum": 1.5 } },
+                  "rings": { "type": "integer", "minimum": 3, "maximum": 12 },
+                  "sides": { "type": "integer", "minimum": 3, "maximum": 8 },
+                  "top": { "type": "number", "minimum": 0.5, "maximum": 1.2 },
+                  "ao": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
               }
             }
           },
@@ -550,13 +585,14 @@
           },
           "canopy": {
             "type": "object",
-            "required": ["bare", "level", "press", "sunk"],
+            "required": ["bare", "level", "press", "sunk", "tips"],
             "additionalProperties": false,
             "properties": {
               "bare": { "type": "number", "minimum": 0, "maximum": 0.9 },
               "level": { "type": "number", "minimum": 0.05, "maximum": 1.5 },
               "press": { "type": "number", "minimum": 0.02, "maximum": 1 },
-              "sunk": { "type": "number", "minimum": 0, "maximum": 0.5 }
+              "sunk": { "type": "number", "minimum": 0, "maximum": 0.5 },
+              "tips": { "type": "number", "minimum": 0, "maximum": 4 }
             }
           },
           "leaves": {
@@ -580,6 +616,32 @@
                 "additionalProperties": false,
                 "properties": {
                   "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike"] }
+                }
+              },
+              "tubes": {
+                "type": "object",
+                "required": ["step", "roots"],
+                "additionalProperties": false,
+                "properties": {
+                  "step": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1, "maximum": 8 } },
+                  "roots": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 0, "maximum": 1 } }
+                }
+              },
+              "fold": {
+                "type": "object",
+                "required": ["back"],
+                "additionalProperties": false,
+                "properties": {
+                  "back": { "type": "number", "minimum": 0, "maximum": 0.95 }
+                }
+              },
+              "taper": {
+                "type": "object",
+                "required": ["from", "least"],
+                "additionalProperties": false,
+                "properties": {
+                  "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
+                  "least": { "type": "number", "minimum": 0.1, "maximum": 1 }
                 }
               }
             }

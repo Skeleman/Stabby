@@ -48,6 +48,15 @@ namespace Stabby.World
             if (Fits(name, a, 1, 1, lo, hi, false)) v = a[0];
         }
 
+        public void Climb(string name, ref float[] v, int count, float lo, float hi)
+        {
+            var a = Values(name, v);
+            if (!Fits(name, a, count, count, lo, hi, false)) return;
+            for (int k = 1; k < count; k++)
+                if (a[k] < a[k - 1]) { Fault(name, "needs each value at least the one before"); return; }
+            v = a;
+        }
+
         public void Number(string name, ref int v, int lo, int hi)
         {
             var a = Values(name, new[] { (float)v });
@@ -128,7 +137,7 @@ namespace Stabby.World
 
     public sealed class TreeCanopy
     {
-        public float Bare, Level, Press, Sunk;
+        public float Bare, Level, Press, Sunk, Tips;
 
         public void Visit(TreeFields f)
         {
@@ -136,6 +145,7 @@ namespace Stabby.World
             f.Number("level", ref Level, 0.05f, 1.5f);
             f.Number("press", ref Press, 0.02f, 1f);
             f.Number("sunk", ref Sunk, 0f, 0.5f);
+            f.Number("tips", ref Tips, 0f, 4f);
         }
     }
 
@@ -171,12 +181,26 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeFolds
+    {
+        public float Inner, Thick, Keep, Join;
+
+        public void Visit(TreeFields f)
+        {
+            f.Number("inner", ref Inner, 0f, 1f);
+            f.Number("thick", ref Thick, 0.05f, 1f);
+            f.Number("keep", ref Keep, 0f, 1f);
+            f.Number("join", ref Join, 0f, 1f);
+        }
+    }
+
     public sealed class TreeRoots
     {
         public CountBand Count;
         public float Spread;
         public Band Rise, Reach;
         public TreeSwell Swell;
+        public TreeFolds Folds;
 
         public void Visit(TreeFields f)
         {
@@ -185,6 +209,7 @@ namespace Stabby.World
             f.Band("rise", ref Rise, 0.2f, 16f);
             f.Band("reach", ref Reach, 0.2f, 16f);
             if (f.Open("swell", Swell != null, false)) { (Swell = Swell ?? new TreeSwell()).Visit(f); f.Close(); }
+            if (f.Open("folds", Folds != null, false)) { (Folds = Folds ?? new TreeFolds()).Visit(f); f.Close(); }
         }
     }
 
@@ -214,12 +239,27 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeShoulder
+    {
+        public float Out, Thick, Turn, Span, Join;
+
+        public void Visit(TreeFields f)
+        {
+            f.Number("out", ref Out, 0f, 0.9f);
+            f.Number("thick", ref Thick, 0.1f, 1f);
+            f.Number("turn", ref Turn, 0f, 20f);
+            f.Number("span", ref Span, 0f, 0.5f);
+            f.Number("join", ref Join, 0f, 1f);
+        }
+    }
+
     public sealed class TreeScaffolds
     {
         public Band Lean, Gaps, Wide, Rise, Length;
         public CountBand Count, Forks, ForkClusters, Clusters;
         public float From, Size, Crest;
         public int Stubs;
+        public TreeShoulder Shoulder;
 
         public void Visit(TreeFields f)
         {
@@ -236,6 +276,7 @@ namespace Stabby.World
             f.Number("size", ref Size, 0.1f, 2f);
             f.Number("crest", ref Crest, 0f, 1f);
             f.Number("stubs", ref Stubs, 0, 24);
+            if (f.Open("shoulder", Shoulder != null, false)) { (Shoulder = Shoulder ?? new TreeShoulder()).Visit(f); f.Close(); }
         }
     }
 
@@ -264,6 +305,22 @@ namespace Stabby.World
         }
     }
 
+    public sealed class TreeHull
+    {
+        public float[] Width = Array.Empty<float>();
+        public int Rings, Sides;
+        public float Top, Ao;
+
+        public void Visit(TreeFields f)
+        {
+            f.Climb("width", ref Width, ObjectFoliage.Levels, 0.1f, 1.5f);
+            f.Number("rings", ref Rings, 3, 12);
+            f.Number("sides", ref Sides, 3, 8);
+            f.Number("top", ref Top, 0.5f, 1.2f);
+            f.Number("ao", ref Ao, 0f, 1f);
+        }
+    }
+
     public sealed class TreeWhorls
     {
         public Band Lean, Gaps, Sag, Crown, Vary, Start, Dead, Tier, Rise;
@@ -272,6 +329,7 @@ namespace Stabby.World
         public float[] Heights = Array.Empty<float>(), Widths = Array.Empty<float>();
         public TreeBole Bole;
         public TreeSpire Spire;
+        public TreeHull Hull;
 
         public void Visit(TreeFields f)
         {
@@ -294,6 +352,7 @@ namespace Stabby.World
             f.Band("dead", ref Dead, 0f, 0.6f);
             if (f.Open("bole", Bole != null, false)) { (Bole = Bole ?? new TreeBole()).Visit(f); f.Close(); }
             if (f.Open("spire", Spire != null, false)) { (Spire = Spire ?? new TreeSpire()).Visit(f); f.Close(); }
+            if (f.Open("hull", Hull != null, false)) { (Hull = Hull ?? new TreeHull()).Visit(f); f.Close(); }
         }
     }
 
@@ -348,10 +407,47 @@ namespace Stabby.World
         public void Visit(TreeFields f) => f.Choice("cell", ref Cell, LeafCells.Names);
     }
 
+    public sealed class TreeTubes
+    {
+        public int[] Step = Array.Empty<int>(), Roots = Array.Empty<int>();
+
+        public void Visit(TreeFields f)
+        {
+            f.Row("step", ref Step, ObjectFoliage.Levels, ObjectFoliage.Levels, 1, 8);
+            f.Row("roots", ref Roots, ObjectFoliage.Levels, ObjectFoliage.Levels, 0, 1);
+        }
+    }
+
+    public sealed class TreeFold
+    {
+        public float Back;
+
+        public void Visit(TreeFields f)
+        {
+            f.Number("back", ref Back, 0f, 0.95f);
+        }
+    }
+
+    public sealed class TreeTaper
+    {
+        public float From, Least;
+
+        public void Visit(TreeFields f)
+        {
+            f.Number("from", ref From, 0f, 0.95f);
+            f.Number("least", ref Least, 0.1f, 1f);
+        }
+
+        public float At(float u) => u <= From ? 1f : 1f - (1f - Least) * Math.Min(1f, (u - From) / (1f - From));
+    }
+
     public sealed class TreeLeaves
     {
         public int Cell;
         public TreeFarLeaves Far;
+        public TreeTubes Tubes;
+        public TreeFold Fold;
+        public TreeTaper Taper;
         public float Card, Width, Along, Lift, Jitter, From, AoLow;
         public int[] Cards = Array.Empty<int>();
         public int[][] Sides = Array.Empty<int[]>();
@@ -369,6 +465,9 @@ namespace Stabby.World
             f.Row("cards", ref Cards, ObjectFoliage.Levels, ObjectFoliage.Levels, 1, 6000);
             f.Rows("sides", ref Sides, ObjectFoliage.Levels, 1, 6, 0, 8);
             if (f.Open("far", Far != null, false)) { (Far = Far ?? new TreeFarLeaves()).Visit(f); f.Close(); }
+            if (f.Open("tubes", Tubes != null, false)) { (Tubes = Tubes ?? new TreeTubes()).Visit(f); f.Close(); }
+            if (f.Open("fold", Fold != null, false)) { (Fold = Fold ?? new TreeFold()).Visit(f); f.Close(); }
+            if (f.Open("taper", Taper != null, false)) { (Taper = Taper ?? new TreeTaper()).Visit(f); f.Close(); }
         }
 
         public int CellAt(int lod) => Far != null && lod == ObjectFoliage.Levels - 1 ? Far.Cell : Cell;

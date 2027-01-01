@@ -23,6 +23,27 @@ namespace Stabby.World
         [ThreadStatic] static bool[] coverSeen;
         [ThreadStatic] static float[] coverX, coverY;
 
+        static readonly ConcurrentDictionary<int, (float, float)> solid = new ConcurrentDictionary<int, (float, float)>();
+
+        static (float, float) Solid(int cell) => solid.GetOrAdd(cell, c =>
+        {
+            var alpha = LeafAlpha.Value;
+            int wide = CoverAtlas / CellsAcross, left = c % CellsAcross * wide, low = c / CellsAcross * wide, best = -1, bestX = wide / 2, bestY = wide / 2;
+            for (int y = 2; y < wide - 2; y++)
+                for (int x = 2; x < wide - 2; x++)
+                {
+                    int least = 255, dx = x - wide / 2, dy = y - wide / 2;
+                    for (int j = -2; j <= 2; j++)
+                        for (int i = -2; i <= 2; i++) least = Math.Min(least, alpha[(low + y + j) * CoverAtlas + left + x + i]);
+                    int score = least * wide * wide - dx * dx - dy * dy;
+                    if (score <= best) continue;
+                    best = score;
+                    bestX = x;
+                    bestY = y;
+                }
+            return ((left + bestX + 0.5f) / CoverAtlas, (low + bestY + 0.5f) / CoverAtlas);
+        });
+
         delegate ObjectMesh Level(int lod, float grow, float keep);
         static readonly ConcurrentDictionary<(int, ulong, ulong), Lazy<float[]>> growth = new ConcurrentDictionary<(int, ulong, ulong), Lazy<float[]>>();
 
