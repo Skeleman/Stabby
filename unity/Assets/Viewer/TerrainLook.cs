@@ -759,7 +759,7 @@ namespace Stabby.Viewer
                 look.RoadB[c] = C(sd.RutColor, sd.Ruts);
                 look.RoadC[c] = C(sd.StoneColor, sd.Strength);
                 look.RoadD[c] = new Vector4(math.max(sd.PatternIndex, 0), sd.RutSpacingM * 0.5f, sd.Centre, sd.Fray);
-                look.RoadStone[c] = StoneLook(beds, lib.Find(sd.Stone));
+                if (sd.Strength > 0) look.RoadStone[c] = StoneLook(beds, lib.Find(sd.Stone));
             }
         }
 
