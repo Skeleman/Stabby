@@ -141,11 +141,16 @@ elevation.
 
 - How a material ends is one rule (`GroundMeet.hlsl`) read from facts the
   library already holds. Pieces you can see end whole: plant blades while
-  their grain is wider than a pixel, and the stones of a `stones` tile while
-  the tile's thickness is more than a few pixels. Everything else is a film and thins out with its share; its
-  `normal` (relief) only modulates the thinning, and below a pixel the border
-  is the plain average.
-  Bare rock keeps sparse tufts where its slope would hold soil.
+  their grain is wider than a pixel, the stones of a `stones` tile while the
+  tile's thickness is more than a few pixels, and the pebbles of a soil.
+  Everything else is a film and thins out with its share; its `normal`
+  (relief) only modulates the thinning, and below a pixel the border is the
+  plain average. A soil is both: its fine part ends as a film, and its pebbles
+  lie on past it over sand and rock, whole, fewer and smaller as the soil's
+  own share falls.
+  Bare rock keeps sparse tufts where its slope would hold soil. A mineral
+  crust ends the sward where its skin shows; lone tufts of full height stand
+  on through it and thin out with its thickness.
 - `coverage` (0.1-1): how much of the material shows where it wins; the rest
   shows the coat underneath it, or the `under` material. Litter is 0.3.
 - `under`: a ground material whose colour fills the uncovered part instead of

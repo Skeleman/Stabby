@@ -56,10 +56,10 @@ float TmPebbles(TmStoneField w, float2 off, float freq, float amp, float dens, i
     float q = OrgQ(freq), r;
     int2 ci;
     float2 dv = TmStoneCell(w, off, q, salt, r, ci);
-    float d2 = dot(dv, dv) / (r * r), sq = sqrt(max(1 - d2, 0.02));
-    float keep = step(OrgHash(int3(ci, salt + 4)), dens), inside = step(d2, 1) * keep;
+    r *= clamp(9 * dens - 8 * OrgHash(int3(ci, salt + 4)), 1e-3, 1);
+    float d2 = dot(dv, dv) / (r * r), sq = sqrt(max(1 - d2, 0.02)), inside = step(d2, 1);
     grad = -amp * inside * dv / (r * sq);
-    ring = keep * saturate(1 - abs(sqrt(d2) - 1) * 6);
+    ring = saturate(1 - abs(sqrt(d2) - 1) * 6);
     tint = inside * (OrgHash(int3(ci, salt + 3)) - 0.5);
     return inside * amp * r * sq / q;
 }
@@ -77,7 +77,7 @@ float2 TmPebbleSight(TmStoneField w, float2 sight, float bx, float dn, float fp)
 
 float _StabbyPaveFade;
 static float3 tmTuft = 0, tmCrumb = 0;
-static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0, tmBlade = 1;
+static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0, tmBlade = 1, tmStrewn = 1, tmPebble = 0, tmGlaze = 0;
 
 void TmShapes(float2 p, float fp)
 {
@@ -102,13 +102,15 @@ float2 TmMeet(float s, float2 lead, float cut)
     return 1 / (1 + exp2(cut * (log2((1 - s) / s) - lead)));
 }
 float TmTufts() { return 3 * tmTuft.x + tmCrumb.x; }
-float TmPaved(float road, float crust, float ring) { return max(max(road, abs(crust)), smoothstep(0.7, 0.95, ring)); }
+float TmCrust(float field) { return saturate(3 * field - 1); }
+float TmPaved(float road, float ring) { return max(road, smoothstep(0.7, 0.95, ring)); }
 
 float2 TmStand(float plants, float m)
 {
     float s = min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x));
+    float bare = 1 - TmCrust(abs(tmGlaze));
     tmThin = s;
-    return lerp(min(plants, tmOpen), TmMeet(s, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), TmEnd(tmBlade, 0)), tmBlades);
+    return lerp(min(plants, tmOpen) * bare, TmMeet(s * bare, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), TmEnd(tmBlade, 0)), tmBlades);
 }
 
 float TmLaid(float share, float lift, float cut)
@@ -117,7 +119,7 @@ float TmLaid(float share, float lift, float cut)
     return lerp(share, TmMeet(TmLeast(share).x, -tmRim - lift, cut).x, tmBlades);
 }
 
-float TmSkin(float field) { return TmLaid(3 * field - 1, 0, TmEnd(0, 1)); }
+float TmSkin(float field) { return TmLaid(TmCrust(field), 0, TmEnd(0, 1)); }
 
 float TmStone(float body, float size) { return 6.7 * (body * (0.35 + 0.65 * size) - 0.5); }
 

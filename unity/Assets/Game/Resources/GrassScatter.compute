@@ -135,12 +135,13 @@ void Scatter(uint3 id : SV_DispatchThreadID)
         [branch] if (rd.x > 0.01) tmPaved = TmRoadAt(rd.x, float4(la * w + lb * u + lc * v, rd.yz), site.y, fp, 0, 0).cover;
         else tmPaved = 0;
         float2 ck = ContactAt(xa), wd = hs < 4.8 ? TmWet(lp, hs, fp) : 0;
-        tmPaved = TmPaved(tmPaved, sinter, ck.x);
+        tmPaved = TmPaved(tmPaved, ck.x);
+        tmGlaze = sinter;
         tmOpen = TmOpen(site.y, hs, jn);
         TmShapes(lp.xz, fp);
-        float up = TmUp(site.y), lush = ck.y * saturate(0.75 + 0.5 * jn), gw = TmStand(lerp(gd.k.x, sqrt(gd.k.x), lush), m).x;
-        gw = max(gw, max(tmThin, 0.65 * f * saturate(_StabbyCoverHold.x * (min(n.y, site.y + 0.12) - gd.rep) + 0.25 + 0.3 * jn) * min(gd.k.x, tmOpen)));
         float cmin = _GrassB.w, gate = cmin + (1 - cmin) * Rand(cell, 3);
+        float up = TmUp(site.y), lush = ck.y * saturate(0.75 + 0.5 * jn), gw = TmStand(lerp(gd.k.x, sqrt(gd.k.x), lush), m).x;
+        gw = max(gw, max(tmThin, 0.65 * f * saturate(_StabbyCoverHold.x * (min(n.y, site.y + 0.12) - gd.rep) + 0.25 + 0.3 * jn) * min(gd.k.x, tmOpen)) * lerp(0.8 * cmin, 1, saturate(1 - max(sinter, -2.5 * sinter))));
         if (gw * 1.2 <= gate) continue;
         float sw = _StabbyStrataWobble.w;
         float hn = 0.65 * NtNoise2(xa * sw * 2.7 + 5.3).x + 0.35 * NtNoise2(xa * sw * 0.6 + 1.9).x;
