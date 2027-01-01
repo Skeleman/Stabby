@@ -40,6 +40,12 @@ public class TownTests
         var hits = Fallbacks.Measure(() => _ = isle.Place);
         var small = Assert.Single(isle.Place.Field.TownPlans());
         Assert.True(small.Tier < 2 && hits[Fallbacks.TownShort] > 0, $"a {shore} m island holds a tier {small.Tier} town after {hits[Fallbacks.TownShort]} tiers found too little land");
+        const float cone = 240f, foot = 80f;
+        var flank = Sandbox.Ground((x, z) => MathF.Abs(x - mid) < 180f && MathF.Abs(z - mid + 65f) < 20f ? 0f : 7f, "temperate-forest", spanM: 2f * mid);
+        foreach (float off in new[] { 30f, 120f }) flank.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = (foot + off) / Sandbox.CellMeters, Y = flank.Size * 0.5f });
+        flank.W.Sketch.Volcanoes.Add(new VolcanoSketch { X = foot - cone, Z = mid, Ro = cone });
+        Assert.NotEmpty(flank.Place.Field.TownPlans());
+        Assert.DoesNotContain(WorldChecks.VolcanoFaults(flank.W, flank.Place.Field), f => f.Contains("overlaps a town", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -273,6 +279,8 @@ public class TownTests
         Assert.True(sown > 0 && fields > 0 && strips > 1 && stepped > 0, $"hillside hamlets hold {sown} crops, {fields} fields, {strips} strips, {stepped} stepped");
         NoCropGrowsInABrook(Sandbox.Town(8f));
         GateStandsOnABedWhereTheRoadCrossesAHillside(Sandbox.Town(24f));
+        StreetsBanksAndLanternsMeetOnASlope();
+        ATownUnderASteepBrowGetsTheWallItAsksFor();
         var beach = Sandbox.Town(seed: 4, shoreM: 40f, sandM: 1.9f);
         var shore = beach.Place.Field;
         int bush = Objects.Objects.FindIndex(o => o.Id == "bush");
@@ -314,6 +322,80 @@ public class TownTests
         Assert.Contains(p.Plots, q => q.Footing);
         p.Plots = p.Plots.Where(q => !q.Footing).ToArray();
         Assert.Contains("whose pier fails: too steep", field.GateFault(p), StringComparison.Ordinal);
+    }
+
+    static void ATownUnderASteepBrowGetsTheWallItAsksFor()
+    {
+        const int homes = 16, tier = ObjectField.TownWallTier - 1, market = 1;
+        const float brow = 50f, riseM = 80f;
+        float span = TownGround.Tiers[tier].SpanM, mid = 0.5f * span;
+        float tilt = MathF.Tan(float.DegreesToRadians(3f));
+        var box = Sandbox.Ground((x, z) => Sandbox.BaseM + tilt * x + Math.Clamp(z - mid - brow, 0f, riseM), "temperate-forest", spanM: span, seed: 13);
+        box.W.Sketch.Landmarks.Add(new LandmarkSketch { Kind = "town", X = box.Size * 0.5f, Y = box.Size * 0.5f });
+        ulong key = TownStreets.Key(box.W, 0);
+        var stage = Features.Natural(box.W, box.Detail, Features.Rock(box.W, box.Detail));
+        stage.Towns = [];
+        var field = ObjectField.ManMade(box.W, box.Detail, stage);
+        TownPlan p = null!;
+        var hits = Fallbacks.Measure(() => field.LayTown(Objects.Towns.FindIndex(t => t.Tier == tier), 0, key, mid, mid, homes, TownGround.Tiers[tier].Rings, TownGround.Arrivals(key, tier, 0f), market, [], out _, out p));
+        Assert.True(p.WallAsked && p.GateM > 0f && hits[Fallbacks.WallsRelaid] > 0, $"a town of {homes} homes {brow} m below a steep slope asks for a wall: {p.WallAsked}, gate {p.GateM} m, laid again {hits[Fallbacks.WallsRelaid]} times");
+        Assert.Null(field.WallGap(p) ?? field.WallFault(p) ?? field.GateFault(p));
+    }
+
+    static void StreetsBanksAndLanternsMeetOnASlope()
+    {
+        const float span = 135f, mid = 0.5f * span, reach = 50f, bankHalf = 4.5f;
+        int town = Objects.Towns.FindIndex(t => t.Tier == ObjectField.TownWallTier), post = Objects.Objects.FindIndex(o => o.Id == "post-lantern");
+        float wide = Objects.Towns[town].LaneWidthM;
+        foreach (var (degrees, lanes) in new (float, float[])[] { (10f, [0, 0, -6, -10.5f, 0, 0, 10.5f, -6, 0, 0, -1, 4, -1, 4, 2, 15.5f]), (12f, [0, 0, -11.5f, 3, 0, 0, -6, -10.5f, 0, 0, 3, 3, 3, 3, 15, 3]) })
+        {
+            var (_, edits, field, _) = Laid(degrees, 0f, StreetClass.Lane, lanes, (_, _) => { });
+            Assert.DoesNotContain(WorldChecks.StreetFaults(new EditGrid(edits, span), field), f => f.Step > WorldChecks.StreetStepMost);
+        }
+        var (shore, banked, beside, chain) = Laid(4f, 105f, StreetClass.Waterside, [-12, 0, -6, 0, -6, 0, -2, -3], (box, p) => p.Plots = [Bank(box, -12f, 0f, -1.8f, 0f), Bank(box, -9.4f, 2.5f, -2f, -3f)]);
+        var errors = new List<string>();
+        WorldChecks.CheckTowns(shore.W, new EditGrid(banked, span), beside, errors);
+        errors.AddRange(WorldChecks.BankFaults(new EditGrid(banked, span), beside, chain));
+        Assert.Equal(2, banked.Count(e => e.Bank && e.Kind == FeatureEdit.Carve));
+        Assert.DoesNotContain(errors, f => f.Contains("off level", StringComparison.Ordinal) || f.Contains("water edge", StringComparison.Ordinal));
+        List<string> found = [];
+        var (_, _, lit, _) = Laid(20f, 0f, StreetClass.Lane, [-15, 0, 15, 0], (box, p) =>
+        {
+            var lamp = new ObjectInstance { Def = post, X = mid - 12f, Z = mid + 0.5f * wide - 0.2f, Size = 1f };
+            ObjectField.SeatRange(box.Detail, box.W.Config.CellMeters, ObjectField.Seats(Objects.Objects[post]), lamp, out lamp.Y, out _);
+            p.Members.Add(lamp);
+        }, found);
+        Assert.Contains(lit.Chunk(0, 0), o => o.Def == post);
+        Assert.DoesNotContain(found, f => f.Contains("is not grounded", StringComparison.Ordinal));
+
+        FeatureEdit Bank(Sandbox box, float x0, float z0, float x1, float z1)
+        {
+            float dx = x1 - x0, dz = z1 - z0, off = (0.5f * wide + ObjectField.PadRoadM + ObjectField.PadWallM + 0.15f + bankHalf) / MathF.Sqrt(dx * dx + dz * dz);
+            float Level(float x, float z) => ObjectField.GroundAt(box.Detail, box.W.Config.CellMeters, mid + x, mid + z);
+            return new FeatureEdit
+            {
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = ObjectField.PadBatterM, W = bankHalf, F = FeatureEdit.PadBank,
+                Ax = mid + x0 - dz * off, Az = mid + z0 + dx * off, Ay = Level(x0, z0), Bx = mid + x1 - dz * off, Bz = mid + z1 + dx * off, By = Level(x1, z1),
+            };
+        }
+
+        (Sandbox, FeatureEdit[], ObjectField, TownPlan) Laid(float degrees, float turn, StreetClass kind, float[] lanes, Action<Sandbox, TownPlan> fill, List<string>? faults = null)
+        {
+            float grade = MathF.Tan(float.DegreesToRadians(degrees)), c = MathF.Cos(float.DegreesToRadians(turn)), s = MathF.Sin(float.DegreesToRadians(turn));
+            var box = Sandbox.Ground((x, z) => Sandbox.BaseM + grade * ((z - mid) * c + (x - mid) * s), "temperate-forest", spanM: span);
+            var plan = new TownPlan
+            {
+                Town = town, Tier = ObjectField.TownWallTier, X = mid, Z = mid, Ux = 1f, Radius = reach, WallM = reach, LaneWidthM = wide, Edge = Enumerable.Repeat(reach, TownPlan.Rays).ToArray(),
+                Lanes = lanes.Select(v => mid + v).ToArray(), LaneClass = Enumerable.Repeat(kind, lanes.Length / 4).ToArray(), Arrivals = [],
+            };
+            fill(box, plan);
+            var stage = Features.Natural(box.W, box.Detail, Features.Rock(box.W, box.Detail));
+            stage.Towns = [plan];
+            var edits = Features.Place(box.W, box.Detail, stage, out var caves, out var sites, out var roads, out var live);
+            var field = live.Fresh(edits, sites);
+            faults?.AddRange(WorldChecks.Run(box.W, null, edits, caves, sites, roads, box.Detail, field));
+            return (box, edits, field, plan);
+        }
     }
 
     static void NoCropGrowsInABrook(Sandbox box)
