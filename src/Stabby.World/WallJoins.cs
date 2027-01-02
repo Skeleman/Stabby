@@ -368,8 +368,8 @@ namespace Stabby.World
                 float ex = t.End == 0 ? r.X0 : r.X1, ez = t.End == 0 ? r.Z0 : r.Z1;
                 var (x, z) = BoxOf(to).Onto(ex, ez);
                 float by = (float)Math.Sqrt((x - ex) * (x - ex) + (z - ez) * (z - ez)), cost = by + (t.High ? WallStretchM : 0f);
-                if (t.End == 0) (r.X0, r.Z0) = (x, z);
-                else (r.X1, r.Z1) = (x, z);
+                if (t.End == 0) (r.X0, r.Y0, r.Z0) = (x, Along(t.Line, x, z), z);
+                else (r.X1, r.Y1, r.Z1) = (x, Along(t.Line, x, z), z);
                 if (by > WallOverM || cost >= least || ux * vx + uz * vz <= WallAlike || r.Len < WallCellM || !Touch(r, to) || !Beds(r)) return;
                 least = cost;
                 run = () => t.Bend(r);
@@ -402,7 +402,7 @@ namespace Stabby.World
 
         bool Beds(WallLine r) => !WallClear(edgePads[r.Pad], r.S, r.X0, r.Z0, r.X1, r.Z1) && !WallBanked(edgePads[r.Pad], r.S, r.X0, r.Z0, r.X1, r.Z1);
 
-        bool Backs(WallLine r, int end, float by, float from = 0f)
+        bool Backs(WallLine r, int end, float by, float from = 0f, float spare = 0f)
         {
             if (by <= from) return true;
             (float dx, float dz) = Way(r);
@@ -447,7 +447,7 @@ namespace Stabby.World
                 return inside;
             }
 
-            bool Low(float on, float deep, float bed) => Math.Min(bed, y + on * climb) - EdgeGround(x + on * dx - deep * r.S.Ox, z + on * dz - deep * r.S.Oz) > EdgeRule.RockShowM;
+            bool Low(float on, float deep, float bed) => Math.Min(bed, y + on * climb) - EdgeGround(x + on * dx - deep * r.S.Ox, z + on * dz - deep * r.S.Oz) > EdgeRule.RockShowM - spare;
         }
 
         bool Runs(WallLine r, int end, float by, float from = 0f)

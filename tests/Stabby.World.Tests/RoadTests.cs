@@ -433,6 +433,9 @@ public class RoadTests
         Assert.True(errors.Count == 0, string.Join("; ", errors));
         WorldChecks.CheckRoadsButBenchShare(fine.W, new EditGrid(fine.Edits.Where(e => !e.PadRoad || e.Tread || !ObjectField.AcrossRoad(e, fine.Roads[(int)e.P - 1])).ToArray(), Sandbox.RidgeSpanM), fine.Field, errors, out _, out _);
         Assert.Contains("ends in a step", Assert.Single(errors));
+        var row = Array.FindAll(fine.Edits, e => e.PadRoad && !e.Tread && ObjectField.AcrossRoad(e, fine.Roads[(int)e.P - 1]));
+        for (int i = 0; i < row.Length; i++) (row[i].Ay, row[i].By) = (row[i].Ay - i / 2, row[i].By - i / 2);
+        Assert.Equal(row, fine.Field.InOrder(row, 0));
         Assert.Contains(fine.Roads, s => s.Kind == RoadSegment.Tunnel);
         foreach (var t in fine.Field.TownPlans())
         {

@@ -32,7 +32,7 @@ namespace Stabby.World
                     if (e.MinX > f.MaxX || f.MinX > e.MaxX || e.MinZ > f.MaxZ || f.MinZ > e.MaxZ) continue;
                     int need = OrderHeld;
                     bool turned = false;
-                    if (j >= settled && !Overlap(e, f) && !Overlap(f, e))
+                    if (j >= settled && !InOneRow(e, f) && !Overlap(e, f) && !Overlap(f, e))
                     {
                         int back = Spoils(f, e);
                         need = Spoils(e, f);

@@ -259,7 +259,10 @@ namespace Stabby.World
             {
                 for (float on = by + WallNearM; on < by + EdgeRule.TinyM + 0.5f * WallNearM; on += WallNearM)
                     if (!WallBacked(r.S, x - on * dx, y - by * climb + WallNearM, z - on * dz)) return false;
-                return true;
+                var near = r.Span(0f, 1f, r.End0, r.End1);
+                near.Move(end, -by);
+                var leg = Leg(near, end);
+                return leg == null || Backs(leg, 1, 0f, Math.Min(-WallNearM, 2f * WallEndM - leg.Len), WallNearM);
             }
 
             bool Legs(float by)
@@ -579,17 +582,8 @@ namespace Stabby.World
             var sets = new List<WallSet>();
             foreach (var r in WallOnce(held, true))
             {
-                (float dx, float dz) = Way(r);
-                float ox = -dz, oz = dx, tooth = Structures.PadTooth(r.Style);
-                WallLine left = Leg(r, r.X0, r.Y0, r.Z0, -dx, -dz, r.End0, r.Jog0), right = Leg(r, r.X1, r.Y1, r.Z1, dx, dz, r.End1, r.Jog1);
-                if (left != null) (left.X0, left.Z0, left.X1, left.Z1) = (r.X0 - (r.Leg0 + tooth) * ox, r.Z0 - (r.Leg0 + tooth) * oz, r.X0 - tooth * ox, r.Z0 - tooth * oz);
-                if (right != null)
-                {
-                    (right.X0, right.Z0, right.X1, right.Z1) = (r.X1, r.Z1, r.X1 - r.Leg1 * ox, r.Z1 - r.Leg1 * oz);
-                    r.Move(1, WallNearM - tooth);
-                }
-                if (left != null) left.Y0 += Climb(left);
-                if (right != null) right.Y1 -= Climb(right);
+                WallLine left = Leg(r, 0), right = Leg(r, 1);
+                if (right != null) r.Move(1, WallNearM - Structures.PadTooth(r.Style));
                 var set = new WallSet();
                 (set.Parts[0], set.Parts[1], set.Parts[2]) = (r, left, right);
                 sets.Add(set);
@@ -688,10 +682,17 @@ namespace Stabby.World
             return s.Ox * dx + s.Oz * dz < 0f ? PadSide.Of(edgePads[r.Pad], side + 1) : s;
         }
 
-        WallLine Leg(WallLine r, float x, float y, float z, float dx, float dz, int end, float jog)
+        WallLine Leg(WallLine r, int end)
         {
-            if (end == EndShut || end == EndOver || (end == EndStep || WallRests(x, z, dx, dz, y - WallSinkM)) && EdgeGround(x + WallFrontM * dx - jog * r.S.Ox, z + WallFrontM * dz - jog * r.S.Oz) > y + EdgeRule.TinyM) return null;
-            return new WallLine { Pad = r.Pad, Style = r.Style, S = Beside(r, dx, dz), Y0 = y, Y1 = y };
+            (float dx, float dz) = Way(r);
+            float ox = -dz, oz = dx, x = end == 0 ? r.X0 : r.X1, y = end == 0 ? r.Y0 : r.Y1, z = end == 0 ? r.Z0 : r.Z1, jog = end == 0 ? r.Jog0 : r.Jog1, from = end == 0 ? Structures.PadTooth(r.Style) : 0f, to = from + (end == 0 ? r.Leg0 : r.Leg1);
+            int kind = end == 0 ? r.End0 : r.End1;
+            if (end == 0) (dx, dz, from, to) = (-dx, -dz, to, from);
+            if (kind == EndShut || kind == EndOver || (kind == EndStep || WallRests(x, z, dx, dz, y - WallSinkM)) && EdgeGround(x + WallFrontM * dx - jog * r.S.Ox, z + WallFrontM * dz - jog * r.S.Oz) > y + EdgeRule.TinyM) return null;
+            var leg = new WallLine { Pad = r.Pad, Style = r.Style, S = Beside(r, dx, dz), X0 = x - from * ox, Y0 = y, Z0 = z - from * oz, X1 = x - to * ox, Y1 = y, Z1 = z - to * oz };
+            if (end == 0) leg.Y0 += Climb(leg);
+            else leg.Y1 -= Climb(leg);
+            return leg;
         }
 
         static void LayWall(float x0, float y0, float z0, float x1, float y1, float z1, int wall, int style, ulong seed, Func<float, float, float> foot, Action<ObjectInstance> emit)
