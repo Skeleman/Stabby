@@ -98,11 +98,18 @@
     edits. Assets are
     built in code. Material surfaces are shaders (procedural normals, cheap
     parallax) so files stay small, surfaces scale and materials share
-    features. Every part names a material from the one library
+    features. A surface whose pattern a shader cannot draw well or cheaply
+    (masonry, plaster, paving, rock, timber, thatch, bark) may read a small
+    tile that our own code makes from its entry in `content/materials.json`.
+    The shader still does colour, wear, wetness and borders. All tiles share
+    one size, one detail scale and one reading path. Each new one states its
+    graphics memory and is shown beside its target picture. No downloaded,
+    painted or AI-generated image ships as a surface.
+    Every part names a material from the one library
     (`content/materials.json`). Use an existing material when it fits the
     role well. Otherwise add a new library entry that later objects can reuse,
     never an inline one-off colour. Textures hold only world fields baked from generation (heightfield,
-    geology), shared noise, and
+    geology), shared noise, these code-made surface tiles, and
     code-generated atlases for repeated, distinct patterns such as leaves and
     lettering. Where an object meets the ground, both the object and the
     ground darken toward one contact colour derived from the terrain colour.
