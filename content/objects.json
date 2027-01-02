@@ -11,9 +11,9 @@
     { "id": "static", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 4.32, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "stone", "lods": 3, "lodPixels": [150, 43], "fadePixels": 4.32, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
     { "id": "interactive", "lods": 3, "lodPixels": [86.4, 27], "fadePixels": 6.48, "shadows": true, "shadowPixels": 32.4, "shadowCascadePixels": 64.8, "light": "point", "wind": false, "animated": false, "solid": true },
-    { "id": "animated", "lods": 3, "lodPixels": [225, 90], "thinPixels": [360, 150], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 28.8, "animated": true, "solid": false },
+    { "id": "animated", "lods": 3, "lodPixels": [225, 90], "thinPixels": [360, 150], "leafPixels": [12, 9, 4.5], "fadePixels": 6.48, "shadows": true, "shadowPixels": 43.2, "shadowCascadePixels": 86.4, "light": "point", "wind": true, "swayPixels": 16.2, "flutterPixels": 54, "impostorPixels": 28.8, "animated": true, "solid": false },
     { "id": "undergrowth", "lods": 3, "lodPixels": [140, 48], "fadePixels": 16.2, "shadows": true, "shadowPixels": 86.4, "shadowCascadePixels": 172.8, "light": "point", "wind": true, "swayPixels": 21.6, "flutterPixels": 54, "impostorPixels": 19.4, "animated": true, "solid": false, "fine": true },
-    { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
+    { "id": "structure", "lods": 3, "lodPixels": [129.6, 43.2], "leafPixels": [7, 4.3, 0.5], "fadePixels": 3.24, "shadows": true, "shadowPixels": 21.6, "shadowCascadePixels": 43.2, "light": "point", "wind": false, "animated": false, "solid": true }
   ],
   "styles": [
     { "id": "crypt", "name": "Crypt", "family": "stone", "stone": "ruin-stone", "trim": "iron" },
@@ -113,28 +113,28 @@
       "trunk": { "length": [0.3, 0.42], "vary": [0.75, 1.25], "points": 5, "foot": 0.0275, "top": 0.0176, "curl": 0.04, "pull": 0.4, "sway": 0.05 },
       "roots": { "count": [4, 6], "spread": 1, "rise": [1.6, 3.2], "reach": [1.7, 2.8] },
       "leaders": { "count": [2, 3], "extra": 0.2, "lean": [0.25, 0.6], "widen": [0.8, 1.2], "out": [0.5, 0.9], "length": [0.34, 0.46], "vary": [0.75, 1.2], "foot": 0.0165, "twist": 1, "pull": 0.25, "gaps": [0.15, 0.35], "clusters": [8, 11], "size": 1, "low": 2 },
-      "leaves": { "cell": "broad", "card": 0.075, "width": 1, "along": 0.3, "lift": 0.25, "jitter": 0.6, "from": 0.25, "aoLow": 0.22, "cards": [1500, 440, 120], "sides": [[7, 5, 4, 3], [5, 3, 0, 0], [4, 0, 0, 0]] }
+      "leaves": { "cell": "broad", "card": 0.075, "width": 1, "along": 0.3, "lift": 0.25, "jitter": 0.6, "from": 0.25, "aoLow": 0.22, "count": 1380 }
     },
     {
       "id": "canopy", "bark": "furrowed", "spread": 0.4, "shelterReach": 0.36, "shelterHeight": 0.45,
       "trunk": { "length": [0.36, 0.5], "vary": 1, "points": 7, "foot": 0.0275, "top": 0.02024, "curl": 0.03, "pull": 0.6, "sway": 0.04 },
       "roots": { "count": [6, 8], "spread": 1.35, "rise": [1.6, 3.2], "reach": [1.7, 2.8] },
       "scaffolds": { "count": [4, 6], "from": 0.62, "lean": [0.1, 0.35], "wide": [0.85, 1.2], "rise": [0.75, 1.3], "length": [0.3, 0.42], "forks": [1, 2], "forkClusters": [5, 7], "gaps": [0.1, 0.24], "clusters": [6, 9], "size": 0.6, "crest": 0.6, "stubs": 3 },
-      "leaves": { "cell": "broad", "card": 0.042, "width": 1, "along": 0.3, "lift": 0.25, "jitter": 0.6, "from": 0.25, "aoLow": 0.2, "cards": [4200, 1100, 280], "sides": [[8, 6, 5, 3], [6, 4, 3, 0], [5, 3, 0, 0]] }
+      "leaves": { "cell": "spray", "card": 0.042, "width": 1, "along": 0.3, "lift": 0.25, "jitter": 0.6, "from": 0.25, "aoLow": 0.2, "count": 2220 }
     },
     {
       "id": "spire", "bark": "flaky", "spread": 1, "shelterReach": 0.2, "shelterHeight": 0.3,
       "trunk": { "length": 1, "vary": 1, "points": 8, "foot": 0.0242, "top": 0.003, "curl": [0.012, 0.022], "pull": 0.5, "sway": 0.3 },
       "roots": { "count": [4, 5], "spread": 0.9, "rise": [1.6, 3.2], "reach": [1.7, 2.8] },
       "whorls": { "count": [15, 18], "each": [5, 7], "start": [0.08, 0.16], "crown": [0.26, 0.33], "vary": [0.85, 1.15], "heights": [0, 1], "widths": [1, 0], "tier": [0.6, 1.3], "lean": [0.2, 0.45], "foot": 0.022, "rise": [0.05, 0.35], "riseUp": 0.3, "dip": 0.2, "sag": [0.9, 1.6], "gaps": [0.14, 0.3], "skip": 0.2, "dead": [0.08, 0.22] },
-      "leaves": { "cell": "needle", "card": 0.072, "width": 1.4, "along": 0.7, "lift": -0.3, "jitter": 0.2, "from": 0.22, "aoLow": 0.15, "cards": [1300, 380, 110], "sides": [[7, 3, 0], [5, 0, 0], [4, 0, 0]] }
+      "leaves": { "cell": "needle", "card": 0.072, "width": 1.4, "along": 0.7, "lift": -0.3, "jitter": 0.2, "from": 0.22, "aoLow": 0.15, "count": 1180 }
     },
     {
       "id": "tall", "bark": "flaky", "spread": 0.3, "shelterReach": 0.2, "shelterHeight": 0.3,
       "trunk": { "length": 1, "vary": 1, "points": 12, "foot": 0.0275, "top": 0.003, "curl": [0.012, 0.022], "pull": 0.5, "sway": 0.3 },
       "roots": { "count": [5, 7], "spread": 1.25, "rise": [1.6, 3.2], "reach": [1.7, 2.8] },
       "whorls": { "count": [25, 28], "each": [5, 7], "start": [0.08, 0.16], "crown": [0.26, 0.33], "vary": [0.85, 1.15], "heights": [0, 1], "widths": [0.62, 0], "tier": [0.6, 1.3], "lean": [0.2, 0.45], "foot": 0.022, "rise": [0.05, 0.35], "riseUp": 0.3, "dip": 0.2, "sag": [0.9, 1.6], "gaps": [0.14, 0.3], "skip": 0.2, "dead": [0.08, 0.22], "bole": { "from": 0.3, "gain": 1.6, "dead": 0.4, "stubs": [8, 13] } },
-      "leaves": { "cell": "needle", "card": 0.044, "width": 1.4, "along": 0.7, "lift": -0.3, "jitter": 0.2, "from": 0.22, "aoLow": 0.15, "cards": [2800, 800, 220], "sides": [[8, 3, 0], [6, 0, 0], [5, 0, 0]] }
+      "leaves": { "cell": "needle", "card": 0.044, "width": 1.4, "along": 0.7, "lift": -0.3, "jitter": 0.2, "from": 0.22, "aoLow": 0.15, "count": 2530 }
     },
     {
       "id": "weeping", "bark": "furrowed", "spread": 1.3, "shelterReach": 0.42, "shelterHeight": 0.3,
@@ -142,14 +142,14 @@
       "roots": { "count": [5, 6], "spread": 1, "rise": [1, 1.8], "reach": [1, 1.7], "swell": { "height": 0.1, "gain": 0.4 } },
       "leaders": { "count": [6, 7], "extra": 0, "lean": [0, 0.06], "widen": [0.9, 1.1], "out": [0.2, 0.45], "length": [0.6, 0.7], "vary": [0.9, 1.1], "foot": 0.018, "twist": 1, "pull": -0.5, "gaps": 0, "clusters": [6, 7], "size": 1.3, "low": 1 },
       "strands": { "count": [110, 130], "from": 0.12, "length": [0.35, 0.65], "least": 0.08, "out": [0.3, 0.7], "fall": 9, "foot": 0.002, "leafy": 1.3 },
-      "leaves": { "cell": "lance", "card": 0.127, "width": 0.85, "along": 0.8, "lift": -1, "jitter": 0.25, "from": 0.05, "aoLow": 0.2, "cards": [850, 215, 75], "sides": [[6, 4, 3, 0], [5, 3, 0, 0], [3, 0, 0, 0]] }
+      "leaves": { "cell": "lance", "card": 0.127, "width": 0.85, "along": 0.8, "lift": -1, "jitter": 0.25, "from": 0.05, "aoLow": 0.2, "count": 850 }
     },
     {
       "id": "flared", "bark": "furrowed", "spread": 1.1, "shelterReach": 0.24, "shelterHeight": 0.4,
       "trunk": { "length": 1, "vary": 1, "points": 10, "foot": 0.03, "top": 0.006, "curl": [0.008, 0.016], "pull": 0.5, "sway": 0.25 },
       "roots": { "count": [5, 6], "spread": 1, "rise": [3, 5.5], "reach": [0.8, 1.4], "swell": { "height": 0.28, "gain": 1.3 } },
       "whorls": { "count": [7, 7], "each": [4, 5], "start": [0.46, 0.54], "crown": [0.25, 0.31], "vary": [0.9, 1.1], "heights": [0, 0.35, 0.75, 1], "widths": [0.55, 0.85, 1, 0.8], "tier": [0.6, 1.25], "lean": [0.15, 0.4], "foot": 0.02, "rise": [-0.05, 0.15], "riseUp": 0.2, "dip": 0, "sag": [0.3, 0.5], "gaps": 0, "skip": 0, "dead": [0, 0.05] },
-      "leaves": { "cell": "feather", "card": 0.095, "width": 1.1, "along": 0.3, "lift": -0.1, "jitter": 0.55, "from": 0.2, "aoLow": 0.2, "cards": [720, 180, 65], "sides": [[7, 3, 0], [5, 0, 0], [4, 0, 0]] }
+      "leaves": { "cell": "feather", "card": 0.095, "width": 1.1, "along": 0.3, "lift": -0.1, "jitter": 0.55, "from": 0.2, "aoLow": 0.2, "count": 620 }
     },
     {
       "id": "airy", "bark": "furrowed", "spread": 0.7, "shelterReach": 0.2, "shelterHeight": 0.4,
@@ -158,7 +158,7 @@
       "whorls": { "count": [10, 12], "each": [2, 3], "start": [0.22, 0.32], "crown": [0.2, 0.25], "vary": [0.9, 1.15], "heights": [0, 0.35, 0.7, 1], "widths": [0.7, 1, 0.75, 0.3], "tier": [0.7, 1.25], "lean": [0.1, 0.35], "foot": 0.012, "rise": [0.7, 1.1], "riseUp": 0.2, "dip": 0, "sag": [0.2, 0.5], "gaps": [0.05, 0.2], "skip": 0, "dead": [0, 0.08] },
       "stems": { "count": [1, 3], "apart": [0.02, 0.04], "lean": [0.05, 0.16], "size": [0.7, 0.95] },
       "strands": { "count": [30, 40], "from": 0.6, "length": [0.08, 0.17], "least": 0.12, "out": [0.2, 0.5], "fall": 14, "foot": 0.0015, "leafy": 1 },
-      "leaves": { "cell": "round", "card": 0.062, "width": 1, "along": 0.6, "lift": -0.1, "jitter": 0.5, "from": 0.2, "aoLow": 0.35, "cards": [830, 220, 80], "sides": [[5, 3, 0, 0], [4, 0, 0, 0], [3, 0, 0, 0]] }
+      "leaves": { "cell": "round", "card": 0.062, "width": 1, "along": 0.6, "lift": -0.1, "jitter": 0.5, "from": 0.2, "aoLow": 0.35, "count": 750 }
     },
     {
       "id": "windswept", "bark": "flaky", "spread": 0.9, "shelterReach": 0.3, "shelterHeight": 0.15,
@@ -166,7 +166,7 @@
       "roots": { "count": [1, 2], "spread": 1, "rise": [0.8, 1.4], "reach": [1, 2] },
       "whorls": { "count": [9, 10], "each": [6, 7], "start": [0.02, 0.04], "crown": [0.28, 0.34], "vary": [0.9, 1.15], "heights": [0, 0.25, 0.6, 1], "widths": [0.75, 1, 0.6, 0.08], "tier": [0.85, 1.15], "lean": [0.5, 0.65], "foot": 0.03, "rise": [-0.12, 0.1], "riseUp": 0.4, "dip": 0, "sag": [0.3, 0.7], "gaps": 0, "skip": 0, "dead": 0 },
       "wind": { "lean": [0.42, 0.6], "sweep": [0.15, 0.3] },
-      "leaves": { "cell": "needle", "card": 0.215, "width": 1.3, "along": 0.8, "lift": 0.05, "jitter": 0.25, "from": 0.02, "aoLow": 0.2, "cards": [280, 85, 32], "sides": [[5, 0, 0], [3, 0, 0], [3, 0, 0]] }
+      "leaves": { "cell": "needle", "card": 0.215, "width": 1.3, "along": 0.8, "lift": 0.05, "jitter": 0.25, "from": 0.02, "aoLow": 0.2, "count": 260 }
     },
     {
       "id": "gnarled", "bark": "furrowed", "spread": 1, "shelterReach": 0.38, "shelterHeight": 0.35,
@@ -174,7 +174,7 @@
       "roots": { "count": [4, 6], "spread": 1, "rise": [0.8, 1.6], "reach": [1, 1.8], "swell": { "height": 0.08, "gain": 0.3 } },
       "leaders": { "count": [4, 5], "extra": 0, "lean": [0.1, 0.3], "widen": [0.9, 1.1], "out": [0.5, 1], "length": [0.3, 0.38], "vary": [0.95, 1.05], "foot": 0.0185, "twist": 1.9, "pull": 0.2, "gaps": 0, "clusters": [6, 7], "size": 0.95, "low": 1 },
       "stems": { "count": [1, 2], "apart": [0.03, 0.06], "lean": [0.15, 0.35], "size": [0.7, 0.95] },
-      "leaves": { "cell": "lance", "card": 0.108, "width": 1, "along": 0.4, "lift": 0.2, "jitter": 0.6, "from": 0.2, "aoLow": 0.25, "cards": [950, 230, 80], "sides": [[6, 4, 3, 0], [4, 0, 0, 0], [3, 0, 0, 0]] }
+      "leaves": { "cell": "lance", "card": 0.108, "width": 1, "along": 0.4, "lift": 0.2, "jitter": 0.6, "from": 0.2, "aoLow": 0.25, "count": 890 }
     }
   ],
   "objects": [

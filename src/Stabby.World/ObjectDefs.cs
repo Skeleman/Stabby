@@ -8,7 +8,7 @@ namespace Stabby.World
         public string Id;
         public int Lods = 3;
         public float[] LodPixels = { 86.4f, 27f };
-        public float[] ThinPixels = Array.Empty<float>();
+        public float[] ThinPixels = Array.Empty<float>(), LeafPixels = Array.Empty<float>();
         public float FadePixels = 6.48f;
         public bool Shadows = true;
         public float ShadowPixels = 32.4f;
@@ -26,6 +26,13 @@ namespace Stabby.World
             var never = new Detail.Thresholds(Detail.Never, Detail.Never, Detail.Never);
             return new Detail.Rule(new Detail.Thresholds(near, mid, FadePixels), ShadowCascadePixels, ShadowPixels,
                 Wind ? new Detail.Thresholds(FlutterPixels, FlutterPixels, SwayPixels) : never, never);
+        }
+
+        public float[] LeafShares()
+        {
+            var shares = new float[LeafPixels.Length];
+            for (int l = 0; l < shares.Length; l++) shares[l] = LeafPixels[l] / (l < LodPixels.Length ? LodPixels[l] : ImpostorPixels > 0 ? ImpostorPixels : FadePixels);
+            return shares;
         }
     }
 
@@ -73,6 +80,7 @@ namespace Stabby.World
         public TreeForm Form;
         public int Lining;
         public float StepPixels;
+        public float[] LeafShares;
         public ObjectPart Lined(int lining) { var p = (ObjectPart)MemberwiseClone(); p.Lining = lining; return p; }
         public float Longest => Math.Max(ScaleX, Math.Max(ScaleY, ScaleZ));
     }
@@ -440,8 +448,13 @@ namespace Stabby.World
 
         public void Add(ObjectDef d)
         {
-            var steps = KindOf(d)?.LodPixels;
-            foreach (var p in d.Parts) p.StepPixels = ObjectPart.IsStructure(p.Shape) && steps != null && steps.Length > 0 ? steps[0] : 0;
+            var kind = KindOf(d);
+            var steps = kind?.LodPixels;
+            foreach (var p in d.Parts)
+            {
+                p.StepPixels = ObjectPart.IsStructure(p.Shape) && steps != null && steps.Length > 0 ? steps[0] : 0;
+                if (ObjectPart.IsTree(p.Shape)) p.LeafShares = kind?.LeafShares();
+            }
             Objects.Add(d);
         }
 
@@ -565,6 +578,13 @@ namespace Stabby.World
                     else for (int i = 0; i < k.ThinPixels.Length; i++)
                         if (k.ThinPixels[i] <= k.LodPixels[i] || (i > 0 && k.ThinPixels[i] > (1f - Detail.Hysteresis) * k.LodPixels[i - 1])) errors.Add(k.Id + ": thinPixels must sit above their lodPixels and below the coarser hold of the tier above");
                 }
+                if (k.LeafPixels.Length > 0 && k.LodPixels != null)
+                {
+                    var leaf = k.LeafShares();
+                    if (leaf.Length != k.Lods) errors.Add(k.Id + ": leafPixels needs one entry per lod");
+                    else for (int i = 0; i < leaf.Length; i++)
+                        if (!(leaf[i] > (i > 0 ? leaf[i - 1] : 0) && leaf[i] <= 0.25f)) errors.Add(k.Id + ": leafPixels must be a growing share of the size their tier ends at, at most a quarter");
+                }
             }
             var forms = new HashSet<string>();
             foreach (var f in lib.TreeForms)
@@ -620,6 +640,7 @@ namespace Stabby.World
                     if (p.Shape < 0 || p.Shape >= ObjectPart.Shapes) errors.Add(d.Id + ": part " + p.Id + " has an unknown shape");
                     if (ObjectPart.IsFoliage(p.Shape) && !p.HasLeafColor) errors.Add(d.Id + ": part " + p.Id + " needs a leafMaterial");
                     if (ObjectPart.IsTree(p.Shape) != (p.Form != null)) errors.Add(d.Id + ": part " + p.Id + (p.Form == null ? " needs a tree form" : " is no tree and takes no form"));
+                    if (ObjectPart.IsTree(p.Shape) && p.LeafShares?.Length != ObjectFoliage.Levels) errors.Add(d.Id + ": part " + p.Id + " is a tree, so kind " + d.Kind + " needs " + ObjectFoliage.Levels + " leafPixels");
                     if (p.ScaleX <= 0 || p.ScaleY <= 0 || p.ScaleZ <= 0) errors.Add(d.Id + ": part " + p.Id + " scale must be above 0");
                     if (ObjectPart.IsStructure(p.Shape) ? d.Kind != Structure : d.Kind == Structure && !ObjectPart.IsFoliage(p.Shape)) errors.Add(d.Id + ": structure shapes belong only to structure objects, which may add foliage parts");
                     if (ObjectPart.NaturalRock(p) && d.Surface == 0) errors.Add(d.Id + ": part " + p.Id + " is rock and needs surface \"host\" or \"own\"");

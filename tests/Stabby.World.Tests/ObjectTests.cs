@@ -285,7 +285,10 @@ public class ObjectTests
             if (p.Value.ValueKind == JsonValueKind.Object) MatchesNested(schema.GetProperty("properties").GetProperty(p.Name), p.Value);
     }
 
-    static IEnumerable<(int Shape, TreeForm? Form)> Trees() => Objects.TreeForms.Select(f => (Objects.Objects.SelectMany(o => o.Parts).First(p => p.Form == f).Shape, (TreeForm?)f));
+    static IEnumerable<(int Shape, ObjectPart? Tree)> Trees() =>
+        Objects.Objects.SelectMany(o => o.Parts).Where(p => ObjectPart.IsTree(p.Shape)).GroupBy(p => (p.Form, p.LeafShares[0])).Select(g => (g.First().Shape, (ObjectPart?)g.First()));
+
+    static ObjectMesh Grown(int shape, ObjectPart? tree, ulong key, int lod) => tree == null ? ObjectMeshes.Build(shape, key, lod) : ObjectMeshes.Build(tree, key, lod);
 
     [Fact]
     public void ObjectContentMatchesSchema()
@@ -438,6 +441,11 @@ public class ObjectTests
         var moon = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
         moon.Objects.First(o => o.Id == "fallen-log").Placement.Biomes.Add("moon");
         Assert.Contains(ObjectLibrary.Validate(moon, Biomes.Select(b => b.Id).ToList()), e => e.Contains("unknown biome moon"));
+        moon.Kinds.First(k => k.Id == "animated").LeafPixels = new[] { 12f, 4f, 4.5f };
+        moon.Objects.First(o => o.Id == "oak").Parts[0].LeafShares = new[] { 0.05f, 0.1f };
+        var leaves = ObjectLibrary.Validate(moon);
+        Assert.Contains(leaves, e => e.StartsWith("animated: leafPixels must be a growing share", StringComparison.Ordinal));
+        Assert.Contains(leaves, e => e.StartsWith("oak: part ", StringComparison.Ordinal) && e.EndsWith("kind animated needs 3 leafPixels", StringComparison.Ordinal));
         var bad = new ObjectLibrary();
         bad.Lights.Add(new LightKind { Id = "point" });
         bad.Kinds.Add(new ObjectKind { Id = "static", Lods = 3, LodPixels = RisingLods });
@@ -602,19 +610,19 @@ public class ObjectTests
     [Fact]
     public void ObjectMeshesHaveFallingLodsAndAreSeeded()
     {
-        foreach (var (shape, form) in Enumerable.Range(0, ObjectPart.Shapes).Where(s => !ObjectPart.IsTree(s)).Select(s => (s, (TreeForm?)null)).Concat(Trees()))
+        foreach (var (shape, tree) in Enumerable.Range(0, ObjectPart.Shapes).Where(s => !ObjectPart.IsTree(s)).Select(s => (s, (ObjectPart?)null)).Concat(Trees()))
         {
             ulong k = ObjectMeshes.Key("boulder", 0, 1);
             int prev = int.MaxValue;
             for (int lod = 0; lod < 3; lod++)
             {
-                var m = ObjectMeshes.Build(shape, k, lod, form: form);
+                var m = Grown(shape, tree, k, lod);
                 Assert.True(m.TriangleCount < prev && m.TriangleCount > 0);
                 Assert.Equal(m.Positions.Length, m.Normals.Length);
                 Assert.All(m.Indices, i => Assert.InRange(i, 0, m.VertexCount - 1));
                 prev = m.TriangleCount;
             }
-            Assert.Equal(ObjectMeshes.Build(shape, k, 0, form: form).Positions, ObjectMeshes.Build(shape, k, 0, form: form).Positions);
+            Assert.Equal(Grown(shape, tree, k, 0).Positions, Grown(shape, tree, k, 0).Positions);
         }
         Assert.NotEqual(ObjectMeshes.Build(0, ObjectMeshes.Key("boulder", 0, 1), 0).Positions, ObjectMeshes.Build(0, ObjectMeshes.Key("boulder", 0, 2), 0).Positions);
     }
@@ -793,12 +801,17 @@ public class ObjectTests
         string F(float v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Assert.Contains($"return {F(ObjectFoliage.CutBase)} + {F(ObjectFoliage.CutRise)} * saturate((ao - {F(ObjectFoliage.CutFrom)}) * {F(ObjectFoliage.CutSlope)}) * ({F(ObjectFoliage.CutFlat)} + {F(ObjectFoliage.CutVary)} * j);",
             File.ReadAllText(Path.Combine(Root, "..", "unity", "Assets", "Game", "Resources", "Foliage.shader")));
-        foreach (var (shape, form) in Trees().Prepend((ObjectPart.Shrub, null)))
+        foreach (var (shape, tree) in Trees().Prepend((ObjectPart.Shrub, null)))
             for (int lod = 0; lod < 3; lod++)
             {
-                var m = ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), lod, form: form);
-                float cover = ObjectFoliage.Cover(m) / ObjectFoliage.Cover(ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), 0, form: form));
-                Assert.True(cover > 0.9f && cover < 1.1f, $"shape {shape} {form?.Id} level {lod} shows {cover:F2} of the full plant's cover");
+                var m = Grown(shape, tree, ObjectMeshes.Key("bush", 0, 3), lod);
+                float area = ObjectFoliage.Cover(m), cover = area / ObjectFoliage.Cover(Grown(shape, tree, ObjectMeshes.Key("bush", 0, 3), 0));
+                Assert.True(cover > 0.9f && cover < 1.1f, $"shape {shape} {tree?.Form.Id} level {lod} shows {cover:F2} of the full plant's cover");
+                if (tree != null)
+                {
+                    float leaf = tree.LeafShares[lod], each = m.TriangleCount * leaf * leaf / area;
+                    Assert.True(each < 90f, $"{tree.Form.Id} level {lod} draws {m.TriangleCount} triangles, {each:F0} for every patch the size of its smallest leaf, {leaf:P0} of the tree");
+                }
                 Assert.Equal(4 * m.VertexCount, m.Uvs.Length);
                 Assert.Equal(4 * m.VertexCount, m.Winds.Length);
                 float maxY = 0, maxR = 0;
@@ -821,12 +834,12 @@ public class ObjectTests
     [Fact]
     public void FullyThinnedLeafCardsLandOnTheNextLodCards()
     {
-        foreach (var (shape, form) in Trees().Prepend((ObjectPart.Shrub, null)))
+        foreach (var (shape, tree) in Trees().Prepend((ObjectPart.Shrub, null)))
             for (int lod = 0; lod < 2; lod++)
             {
                 var key = ObjectMeshes.Key("tree", 0, 5);
-                var m = ObjectMeshes.Build(shape, key, lod, form: form);
-                var n = ObjectMeshes.Build(shape, key, lod + 1, form: form);
+                var m = Grown(shape, tree, key, lod);
+                var n = Grown(shape, tree, key, lod + 1);
                 var next = new List<int>();
                 for (int v = 0; v < n.VertexCount; v++) if (n.Uvs[4 * v + 3] > 0.5f) next.Add(v);
                 int kept = 0, dropped = 0;

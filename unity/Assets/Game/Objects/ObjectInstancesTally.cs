@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Stabby.World;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
@@ -107,6 +108,8 @@ namespace Stabby.Game
             public float Least, Disc;
         }
 
+        bool treesTallied;
+
         static string Sum(IEnumerable<TallyRow> rows) => $"{rows.Sum(r => (long)r.Count)} parts {rows.Sum(r => r.Vertices) / 1000} kv {rows.Sum(r => r.Triangles) / 1000} kt";
 
         public void DrawTally(string head, List<string> lines)
@@ -132,6 +135,13 @@ namespace Stabby.Game
                 var top = rows.GroupBy(r => (r.Kind, r.Tier)).OrderByDescending(g => g.Sum(r => r.Vertices)).Take(10).ToList();
                 lines.Add($"tally {head} {name} top 10 hold {top.Sum(g => g.Sum(r => r.Vertices)) / all:P0}: " + string.Join("; ", top.Select(g =>
                     $"{g.Key.Kind} {TierNames[g.Key.Tier]} {g.Sum(r => r.Count)} x {g.Sum(r => r.Vertices) / Math.Max(g.Sum(r => r.Count), 1)} v = {g.Sum(r => r.Vertices) / all:P0}" + (g.Sum(r => r.Disc) > 0 ? $" over {g.Sum(r => r.Disc) / g.Sum(r => r.Count):F0} px" : ""))));
+            }
+            if (!treesTallied)
+            {
+                treesTallied = true;
+                var trees = lib.Objects.SelectMany((o, d) => o.Parts.Select((p, i) => (o, d, p, i))).Where(t => ObjectPart.IsTree(t.p.Shape));
+                lines.Add("tally trees, vertices near/mid/far: " + string.Join("; ", trees.Select(t => $"{t.o.Id}/{t.i} " + string.Join("/", Enumerable.Range(0, MeshBake.Lods).Select(l =>
+                    Enumerable.Range(0, t.o.Variants).Sum(v => (long)meshes[(meshBase[t.d][t.i] + v) * Stride + l].vertexCount) / t.o.Variants)))));
             }
             var map = ShadowViewSystem.Map;
             lines.Add($"tally {head} map: cascade ends {map.Far0:F0} {map.Far1:F0} m, texels {map.Texel0:F3} {map.Texel1:F3} m");

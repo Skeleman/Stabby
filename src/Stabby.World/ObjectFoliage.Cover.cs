@@ -8,6 +8,8 @@ namespace Stabby.World
         const int CoverGrid = 128, CoverAtlas = 512, CoverTurns = 5, GrowthSteps = 6;
         public const int Levels = 3;
         const float GrowthReach = 1.5f;
+        const float CardStep = 1.5f, TwigShare = 0.1f, EdgeShare = 0.06f;
+        static readonly float[] Sag = { 0.5f, 0.2929f, 0.191f, 0.134f, 0.099f, 0.0761f };
         public const float CutBase = 0.5f, CutRise = 0.2f, CutFrom = 0.72f, CutSlope = 3.6f, CutFlat = 0.55f, CutVary = 0.45f;
         static readonly float[] CoverRise = { 0.17364818f, 0.57357644f }, CoverRun = { 0.98480775f, 0.81915204f };
         static readonly Lazy<byte[]> LeafAlpha = new Lazy<byte[]>(() =>
@@ -59,7 +61,54 @@ namespace Stabby.World
             return g;
         }
 
-        public static float Cover(ObjectMesh m)
+        sealed class Crown
+        {
+            public readonly float[] Grow = new float[Levels];
+            public readonly int[] Cards = new int[Levels];
+        }
+
+        static readonly ConcurrentDictionary<(ulong, ulong, ulong), Lazy<Crown>> crowns = new ConcurrentDictionary<(ulong, ulong, ulong), Lazy<Crown>>();
+
+        static ulong Print(float[] leaf)
+        {
+            ulong h = 0;
+            foreach (float v in leaf) h = Rng.Mix(h ^ (uint)BitConverter.SingleToInt32Bits(v));
+            return h;
+        }
+
+        static Crown Fill(ulong key, TreeForm tree, float[] leaf)
+        {
+            var st = tree.Leaves;
+            var limbs = Limbs(key, tree);
+            bool dark = tree.Bark == TreeForm.FlakyBark;
+            float scale = Fit(limbs, st), size = st.Card, want = 0;
+            var crown = new Crown();
+            for (int l = 0; l < Levels; l++)
+            {
+                Trim(limbs, leaf[l] / scale);
+                if (l == 0) want = Cover(Leaves(key, limbs, st, true, dark, 1f, st.Count, st.Count, 1f));
+                size = Math.Max(l > 0 ? size * CardStep : size, leaf[l] / scale);
+                crown.Grow[l] = size / st.Card;
+                crown.Cards[l] = Math.Min(l > 0 ? crown.Cards[l - 1] : st.Count, Enough(Leaves(key, limbs, st, true, dark, crown.Grow[l], st.Count, st.Count, 1f), want));
+            }
+            return crown;
+        }
+
+        static int Enough(ObjectMesh m, float want)
+        {
+            int wood = 0, triangles = m.Indices.Length / 3, k = 0;
+            while (wood < triangles && m.Uvs[4 * m.Indices[3 * wood] + 3] < 0.5f) wood++;
+            var gain = new int[triangles];
+            float cover = Cover(m, gain), total = 0, sum = 0;
+            foreach (int g in gain) total += g;
+            float need = want / Math.Max(1e-9f, cover) * total;
+            while (k < triangles && (sum < need || k < wood)) sum += gain[k++];
+            return Math.Max(1, (k - wood + 1) / 2);
+        }
+
+        public static float Cover(ObjectMesh m) => Cover(m, null);
+
+        static float Cover(ObjectMesh m, int[] gain)
         {
             var alpha = LeafAlpha.Value;
             V lo = new V(float.MaxValue, float.MaxValue, float.MaxValue), hi = new V(float.MinValue, float.MinValue, float.MinValue);
@@ -117,6 +166,7 @@ namespace Stabby.World
                                 }
                                 seen[y * n + x] = true;
                                 hit++;
+                                if (gain != null) gain[k / 3]++;
                             }
                     }
                 }
