@@ -33,7 +33,7 @@ namespace Stabby.Viewer
         public Vector4 Tints;
         public Vector4[] Sinter, Walls;
         public Vector4[] VariantA, VariantB;
-        public Vector4[] Kit, KitSrgb, Stucco, Daub, Grime, Masonry, MasonryB, MasonryC;
+        public Vector4[] Kit, KitSrgb, Stucco, Daub, Grime, Masonry, MasonryB, MasonryC, Wood, WoodB, WoodC;
         public Vector4[] RoadA, RoadB, RoadC, RoadD, RoadStone;
     }
 
@@ -332,6 +332,9 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyMasonry", s.Masonry);
             Shader.SetGlobalVectorArray("_StabbyMasonryB", s.MasonryB);
             Shader.SetGlobalVectorArray("_StabbyMasonryC", s.MasonryC);
+            Shader.SetGlobalVectorArray("_StabbyWood", s.Wood);
+            Shader.SetGlobalVectorArray("_StabbyWoodB", s.WoodB);
+            Shader.SetGlobalVectorArray("_StabbyWoodC", s.WoodC);
             Shader.SetGlobalVector("_StabbyMasonryLedge", new Vector4(Masonry.StepLow, Masonry.StepHigh, Masonry.StepMid, 0));
             Shader.SetGlobalVectorArray("_StabbyGrime", s.Grime);
             Shader.SetGlobalVectorArray("_StabbyRoadA", s.RoadA);
@@ -744,6 +747,7 @@ namespace Stabby.Viewer
             };
             RoadLook(w.Objects?.Roads, lib, look);
             MasonryLook(lib, look);
+            WoodLook(lib, look);
             return look;
         }
 
@@ -806,6 +810,24 @@ namespace Stabby.Viewer
                 look.Masonry[k] = StoneLook(beds, m);
                 look.MasonryB[k] = new Vector4(rows / w.TileM, w.Waver, w.Step / w.BedM, 1 / rows);
                 look.MasonryC[k] = new Vector4(mean.x, mean.y, mean.z, w.Rough);
+            }
+        }
+
+        static void WoodLook(MaterialLibrary lib, StrataLook look)
+        {
+            int n = Wood.Kinds.Length + 1;
+            var beds = StonePatterns.Beds(lib);
+            look.Wood = new Vector4[n]; look.WoodB = new Vector4[n]; look.WoodC = new Vector4[n];
+            for (int k = 0; k < n; k++)
+            {
+                bool burnt = k == Wood.Kinds.Length;
+                var m = lib.Timber(burnt ? Wood.Hewn : k);
+                var w = m.Wood;
+                var (from, share) = WoodPatterns.Strip(w, burnt);
+                var s = StoneLook(beds, m);
+                look.Wood[k] = new Vector4(s.x, 1 / (w.WideM * share), 1 / w.TileM, s.w);
+                look.WoodB[k] = new Vector4(from, share, 1 / w.BoardM, w.BoardLongM);
+                look.WoodC[k] = new Vector4(w.GapM, 1 / WoodPatterns.Mean, w.Tone, 0);
             }
         }
 

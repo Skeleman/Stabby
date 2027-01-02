@@ -55,6 +55,7 @@ public static class ContentLoader
         public StonesEntry? Stones { get; set; }
         public DaubEntry? Daub { get; set; }
         public MasonryEntry? Masonry { get; set; }
+        public WoodEntry? Wood { get; set; }
     }
 
     sealed class GroundProfileEntry
@@ -105,6 +106,48 @@ public static class ContentLoader
         public float FinesRoughness { get; set; } = 0.85f;
         public List<StoneColourEntry> Palette { get; set; } = new();
         public LaidEntry? Laid { get; set; }
+    }
+
+    sealed class WoodEntry
+    {
+        public string Kind { get; set; } = "";
+        public float TileM { get; set; } = 2;
+        public float WideM { get; set; } = 1;
+        public float LineMm { get; set; } = 7;
+        public float Lines { get; set; } = 0.5f;
+        public float Fibre { get; set; } = 0.3f;
+        public float BendMm { get; set; } = 10;
+        public float Blotch { get; set; } = 0.15f;
+        public float Band { get; set; } = 0.1f;
+        public float CracksPerM2 { get; set; } = 10;
+        public float CrackMm { get; set; } = 5;
+        public float CrackDeepMm { get; set; } = 3;
+        public float Checks { get; set; } = 0.5f;
+        public float KnotsPerM2 { get; set; } = 3;
+        public float KnotMm { get; set; } = 20;
+        public float RidgeMm { get; set; } = 0.4f;
+        public float BoardCm { get; set; } = 24;
+        public float BoardLongM { get; set; } = 2.7f;
+        public float GapMm { get; set; } = 4;
+        public float Tone { get; set; } = 0.1f;
+        public WoodAdzeEntry? Adze { get; set; }
+        public WoodCharEntry? Char { get; set; }
+    }
+
+    sealed class WoodAdzeEntry
+    {
+        public float LongCm { get; set; } = 8;
+        public float WideCm { get; set; } = 17;
+        public float DeepMm { get; set; } = 4;
+        public float Edge { get; set; } = 0.3f;
+    }
+
+    sealed class WoodCharEntry
+    {
+        public float[]? CellCm { get; set; }
+        public float CrackMm { get; set; } = 4;
+        public float DeepMm { get; set; } = 5;
+        public float Ash { get; set; } = 0.3f;
     }
 
     sealed class MasonryEntry
@@ -573,7 +616,7 @@ public static class ContentLoader
                 Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness, Rock = s.Rock,
                 Color = s.Color == null && s.Rock != null ? 0u : uint.Parse((s.Color ?? "#ff00ff").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
-            Materials = file.Materials.Select(m => new LibraryMaterial { Stones = StonesOf(m.Stones, path), Daub = DaubOf(m.Daub, path), Masonry = MasonryOf(m.Masonry, path), Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, Sheen = m.Sheen, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, OwnStone = m.Ground.OwnStone, Clods = m.Ground.Clods, Blocks = m.Ground.Blocks, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f, Stones = StonesOf(m.Ground.Stones, path) }, Pattern = m.Pattern == null ? null : Array.ConvertAll(LibraryMaterial.PatternNames, k => m.Pattern.TryGetValue(k, out var v) ? v : 0) }).ToList(),
+            Materials = file.Materials.Select(m => new LibraryMaterial { Stones = StonesOf(m.Stones, path), Daub = DaubOf(m.Daub, path), Masonry = MasonryOf(m.Masonry, path), Wood = WoodOf(m.Wood), Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, Sheen = m.Sheen, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, OwnStone = m.Ground.OwnStone, Clods = m.Ground.Clods, Blocks = m.Ground.Blocks, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f, Stones = StonesOf(m.Ground.Stones, path) }, Pattern = m.Pattern == null ? null : Array.ConvertAll(LibraryMaterial.PatternNames, k => m.Pattern.TryGetValue(k, out var v) ? v : 0) }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
@@ -617,6 +660,21 @@ public static class ContentLoader
         b.Laid = new LaidStones { Mean = l.MeanCm / 100f, Gap = l.GapCm / 100f, Sink = l.SinkCm / 100f, Dome = l.Dome, Spread = l.Spread, Patches = l.Patches.Select(c => Hex(c.Color, path, "materials.stones.laid.patches")).ToArray(), PatchShares = l.Patches.Select(c => c.Share).ToArray() };
         if (l.SizeCm is { Length: 2 } z) { b.Laid.SizeMin = z[0] / 100f; b.Laid.SizeMax = z[1] / 100f; }
         return b;
+    }
+
+    static Wood? WoodOf(WoodEntry? s)
+    {
+        if (s == null) return null;
+        var w = new Wood
+        {
+            Kind = Array.IndexOf(Wood.Kinds, s.Kind), TileM = s.TileM, WideM = s.WideM, Line = s.LineMm / 1000f, Lines = s.Lines, Fibre = s.Fibre, Bend = s.BendMm / 1000f, Blotch = s.Blotch, Band = s.Band,
+            Cracks = s.CracksPerM2, CrackWidth = s.CrackMm / 1000f, CrackDepth = s.CrackDeepMm / 1000f, Checks = s.Checks, Knots = s.KnotsPerM2, KnotSize = s.KnotMm / 1000f, Ridge = s.RidgeMm / 1000f,
+            BoardM = s.BoardCm / 100f, BoardLongM = s.BoardLongM, GapM = s.GapMm / 1000f, Tone = s.Tone,
+            Adze = s.Adze == null ? null : new WoodAdze { Pitch = s.Adze.LongCm / 100f, Wide = s.Adze.WideCm / 100f, Depth = s.Adze.DeepMm / 1000f, Edge = s.Adze.Edge },
+            Charred = s.Char == null ? null : new WoodChar { CrackWidth = s.Char.CrackMm / 1000f, Depth = s.Char.DeepMm / 1000f, Ash = s.Char.Ash },
+        };
+        if (s.Char?.CellCm is { Length: 2 } c) { w.Charred!.CellMin = c[0] / 100f; w.Charred.CellMax = c[1] / 100f; }
+        return w;
     }
 
     static Masonry? MasonryOf(MasonryEntry? s, string path)

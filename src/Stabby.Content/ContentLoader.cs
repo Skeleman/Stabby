@@ -448,7 +448,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Daub = DaubOf(m.Object("daub")), Masonry = MasonryOf(m.Object("masonry")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
+                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Daub = DaubOf(m.Object("daub")), Masonry = MasonryOf(m.Object("masonry")), Wood = WoodOf(m.Object("wood")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -534,6 +534,34 @@ namespace Stabby.Content
             }
             s.End();
             return d;
+        }
+
+        static Wood WoodOf(Json s)
+        {
+            if (s == null) return null;
+            var w = new Wood
+            {
+                Kind = Array.IndexOf(Wood.Kinds, s.String("kind", "")), TileM = s.Float("tileM", 2), WideM = s.Float("wideM", 1), Line = s.Float("lineMm", 7) / 1000f, Lines = s.Float("lines", 0.5f), Fibre = s.Float("fibre", 0.3f),
+                Bend = s.Float("bendMm", 10) / 1000f, Blotch = s.Float("blotch", 0.15f), Band = s.Float("band", 0.1f), Cracks = s.Float("cracksPerM2", 10), CrackWidth = s.Float("crackMm", 5) / 1000f, CrackDepth = s.Float("crackDeepMm", 3) / 1000f,
+                Checks = s.Float("checks", 0.5f), Knots = s.Float("knotsPerM2", 3), KnotSize = s.Float("knotMm", 20) / 1000f, Ridge = s.Float("ridgeMm", 0.4f) / 1000f,
+                BoardM = s.Float("boardCm", 24) / 100f, BoardLongM = s.Float("boardLongM", 2.7f), GapM = s.Float("gapMm", 4) / 1000f, Tone = s.Float("tone", 0.1f),
+            };
+            var a = s.Object("adze");
+            if (a != null)
+            {
+                w.Adze = new WoodAdze { Pitch = a.Float("longCm", 8) / 100f, Wide = a.Float("wideCm", 17) / 100f, Depth = a.Float("deepMm", 4) / 1000f, Edge = a.Float("edge", 0.3f) };
+                a.End();
+            }
+            var c = s.Object("char");
+            if (c != null)
+            {
+                w.Charred = new WoodChar { CrackWidth = c.Float("crackMm", 4) / 1000f, Depth = c.Float("deepMm", 5) / 1000f, Ash = c.Float("ash", 0.3f) };
+                var size = c.Floats("cellCm", null);
+                if (size != null && size.Length == 2) { w.Charred.CellMin = size[0] / 100f; w.Charred.CellMax = size[1] / 100f; }
+                c.End();
+            }
+            s.End();
+            return w;
         }
 
         static Masonry MasonryOf(Json s)

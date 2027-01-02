@@ -806,6 +806,12 @@ namespace Stabby.World
             l.Lush.Add(new ObjectColumn { X = f.X + f.U * (f.C * x - f.S * z), Z = f.Z + f.U * (f.S * x + f.C * z), R = f.U * r, Bottom = f.U * width, Top = f.Y });
         }
 
+        static bool Boarded(in StructurePiece p)
+        {
+            float board = p.M == Plank ? 0.45f : p.M == Timber || p.M == Charred ? 0.6f : 0;
+            return board > 0 && Math.Max(p.G == GX ? 0 : p.Sx, Math.Max(p.G == GV ? 0 : p.Sy, p.G == GZ ? 0 : p.Sz)) > board * p.Unit;
+        }
+
         static void Grain(in StructurePiece p, out float gx, out float gz)
         {
             if (p.G == GX) { gx = p.C; gz = p.S; return; }

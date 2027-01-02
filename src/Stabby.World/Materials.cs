@@ -650,6 +650,7 @@ namespace Stabby.World
         public StoneBed Stones;
         public Daub Daub;
         public Masonry Masonry;
+        public Wood Wood;
         public float[] Pattern;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
         public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain", "tone", "lichen", "polygons", "lichenhue" };
@@ -695,6 +696,8 @@ namespace Stabby.World
         public WallDef Walls = new WallDef();
         public List<SurfaceVariant> Variants = new List<SurfaceVariant>();
         public LibraryMaterial Wall(int kind) => Materials.Find(m => m.Masonry?.Kind == kind);
+
+        public LibraryMaterial Timber(int kind) => Materials.Find(m => m.Wood?.Kind == kind);
         public SurfaceVariant Variant(int use) => Variants.Find(v => v.Id == SurfaceVariant.Uses[use]);
         public List<StratumDef> Strata = new List<StratumDef>();
         public GeologyLibrary Geology;
@@ -970,9 +973,12 @@ namespace Stabby.World
             {
                 if (m.Daub != null) ValidateDaub($"materials {m.Id}: daub", m, errors);
                 if (m.Masonry != null) ValidateMasonry($"materials {m.Id}: masonry", m, errors);
+                if (m.Wood != null) ValidateWood($"materials {m.Id}: wood", m, errors);
             }
             for (int k = 0; k < Masonry.Kinds.Length; k++)
                 if (lib.Materials.FindAll(m => m.Masonry?.Kind == k).Count != 1) errors.Add($"materials: one material must carry the masonry of kind '{Masonry.Kinds[k]}'");
+            for (int k = 0; k < Wood.Kinds.Length; k++)
+                if (lib.Materials.FindAll(m => m.Wood?.Kind == k).Count != 1) errors.Add($"materials: one material must carry the wood of kind '{Wood.Kinds[k]}'");
             foreach (var s in lib.Strata)
                 if (s.Rock != null && Array.IndexOf(RockKindIds, s.Rock) < 0) errors.Add($"strata {s.Id}: rock '{s.Rock}' is not a rock kind");
             for (int i = 0; i < KitNames.Length; i++)
@@ -1186,6 +1192,49 @@ namespace Stabby.World
                 In("cracks.stretch", c.Stretch, 0.2f, 5);
                 Amp(errors, n + ".cracks.share", c.Share);
                 Amp(errors, n + ".cracks.dark", c.Dark);
+            }
+        }
+
+        static void ValidateWood(string n, LibraryMaterial m, List<string> errors)
+        {
+            void In(string key, float v, float lo, float hi) { if (!(v >= lo && v <= hi)) errors.Add($"{n}.{key} {v} outside {lo}..{hi}"); }
+            var w = m.Wood;
+            if (m.Stones != null || m.Daub != null || m.Masonry != null) errors.Add($"{n}: a material has stones, a daub, masonry or wood, only one of them");
+            if (w.Kind < 0 || w.Kind >= Wood.Kinds.Length) errors.Add($"{n}.kind unknown; known kinds: {string.Join(", ", Wood.Kinds)}");
+            if ((w.Kind == Wood.Hewn) != (w.Charred != null)) errors.Add($"{n}.char: the burnt strip shares the tile of the hewn wood, and only that one");
+            In("tileM", w.TileM, 0.5f, 4);
+            In("wideM", w.WideM, 0.25f, 2);
+            In("lineMm", 1000 * w.Line, 2, 40);
+            In("bendMm", 1000 * w.Bend, 0, 60);
+            In("cracksPerM2", w.Cracks, 0, 60);
+            In("crackMm", 1000 * w.CrackWidth, 1, 20);
+            In("crackDeepMm", 1000 * w.CrackDepth, 0, 15);
+            In("knotsPerM2", w.Knots, 0, 20);
+            In("knotMm", 1000 * w.KnotSize, 4, 60);
+            In("ridgeMm", 1000 * w.Ridge, 0, 3);
+            In("boardCm", 100 * w.BoardM, 8, 60);
+            In("boardLongM", w.BoardLongM, 0.8f, 8);
+            In("gapMm", 1000 * w.GapM, 1, 15);
+            Amp(errors, n + ".lines", w.Lines);
+            Amp(errors, n + ".fibre", w.Fibre);
+            Amp(errors, n + ".blotch", w.Blotch);
+            Amp(errors, n + ".band", w.Band);
+            Amp(errors, n + ".checks", w.Checks);
+            Amp(errors, n + ".tone", w.Tone);
+            if (w.Adze != null)
+            {
+                In("adze.longCm", 100 * w.Adze.Pitch, 2, 50);
+                In("adze.wideCm", 100 * w.Adze.Wide, 2, 50);
+                In("adze.deepMm", 1000 * w.Adze.Depth, 0, 15);
+                Amp(errors, n + ".adze.edge", w.Adze.Edge);
+            }
+            if (w.Charred != null)
+            {
+                In("char.cellCm[0]", 100 * w.Charred.CellMin, 1, 20);
+                In("char.cellCm[1]", 100 * w.Charred.CellMax, 100 * w.Charred.CellMin, 20);
+                In("char.crackMm", 1000 * w.Charred.CrackWidth, 1, 15);
+                In("char.deepMm", 1000 * w.Charred.Depth, 0, 15);
+                Amp(errors, n + ".char.ash", w.Charred.Ash);
             }
         }
 

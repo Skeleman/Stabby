@@ -461,7 +461,7 @@ public class WorldTests
         Same(top.GetProperty("properties").GetProperty("wakes"), data.RootElement.GetProperty("wakes"));
         var material = top.GetProperty("properties").GetProperty("materials").GetProperty("items").GetProperty("properties");
         foreach (var m in data.RootElement.GetProperty("materials").EnumerateArray())
-            foreach (string key in new[] { "daub", "masonry" })
+            foreach (string key in new[] { "daub", "masonry", "wood" })
                 if (m.TryGetProperty(key, out var coatData))
                     foreach (var p in coatData.EnumerateObject())
                     {
@@ -485,6 +485,8 @@ public class WorldTests
         lib.Find("pale-stone").Masonry = null;
         lib.Find("fieldstone-grey").Masonry.TileM = 1.5f;
         lib.Find("fieldstone-grey").Masonry.Step = 0.6f;
+        lib.Find("hewn-timber").Wood.Charred = null;
+        lib.Find("sawn-plank").Wood.BoardM = 1.5f;
         lib.Find("sun-mud").Daub.Straw.LengthMin = 1;
         lib.Find("sun-mud").Daub.Straw.Shares = new float[1];
         lib.Surface.Coats[1].GrainAmp = 2;
@@ -496,6 +498,8 @@ public class WorldTests
         Assert.Contains(errors, e => e.Contains("masonry of kind 'dressed'"));
         Assert.Contains(errors, e => e.Contains("fieldstone-grey: masonry.tileM"));
         Assert.Contains(errors, e => e.Contains("fieldstone-grey: masonry.stepCm"));
+        Assert.Contains(errors, e => e.Contains("hewn-timber: wood.char"));
+        Assert.Contains(errors, e => e.Contains("sawn-plank: wood.boardCm"));
         Assert.Contains(errors, e => e.Contains("sun-mud: daub.straw.lengthCm[1]"));
         Assert.Contains(errors, e => e.Contains("sun-mud: daub.straw.palette"));
         Assert.Contains(errors, e => e.Contains("coats.soil.grainAmp"));

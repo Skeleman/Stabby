@@ -368,6 +368,36 @@
             }
           },
           "rust": { "type": "boolean" },
+          "wood": {
+            "type": "object",
+            "description": "Worked wood with the grain along the tile, drawn once into the shared stone-bed texture. One material carries each kind: sawn (planks) and hewn (beams and posts)",
+            "required": ["kind"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["sawn", "hewn"] },
+              "tileM": { "type": "number", "minimum": 0.5, "maximum": 4, "description": "Length of the repeat along the grain" },
+              "wideM": { "type": "number", "minimum": 0.25, "maximum": 2, "description": "Width of the repeat across the grain; the hewn tile is split in two strips, whole wood and burnt wood" },
+              "lineMm": { "type": "number", "minimum": 2, "maximum": 40, "description": "Spacing of the grain lines" },
+              "lines": { "type": "number", "minimum": 0, "maximum": 1, "description": "Strength of the grain lines" },
+              "fibre": { "type": "number", "minimum": 0, "maximum": 1, "description": "Strength of the fine fibres" },
+              "bendMm": { "type": "number", "minimum": 0, "maximum": 60, "description": "How far the grain wanders" },
+              "blotch": { "type": "number", "minimum": 0, "maximum": 1 },
+              "band": { "type": "number", "minimum": 0, "maximum": 1, "description": "Light and dark streaks along the grain" },
+              "cracksPerM2": { "type": "number", "minimum": 0, "maximum": 60, "description": "Long drying cracks" },
+              "crackMm": { "type": "number", "minimum": 1, "maximum": 20 },
+              "crackDeepMm": { "type": "number", "minimum": 0, "maximum": 15 },
+              "checks": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of fine short cracks" },
+              "knotsPerM2": { "type": "number", "minimum": 0, "maximum": 20 },
+              "knotMm": { "type": "number", "minimum": 4, "maximum": 60 },
+              "ridgeMm": { "type": "number", "minimum": 0, "maximum": 3, "description": "Height of the grain" },
+              "boardCm": { "type": "number", "minimum": 8, "maximum": 60, "description": "Width of the boards drawn on a broad piece" },
+              "boardLongM": { "type": "number", "minimum": 0.8, "maximum": 8, "description": "Distance between the end joints of a row of boards" },
+              "gapMm": { "type": "number", "minimum": 1, "maximum": 15, "description": "Gap between boards" },
+              "tone": { "type": "number", "minimum": 0, "maximum": 1, "description": "Light and dark between pieces and boards" },
+              "adze": { "type": "object", "description": "Tool marks of a hewn beam", "additionalProperties": false, "properties": { "longCm": { "type": "number", "minimum": 2, "maximum": 50 }, "wideCm": { "type": "number", "minimum": 2, "maximum": 50 }, "deepMm": { "type": "number", "minimum": 0, "maximum": 15 }, "edge": { "type": "number", "minimum": 0, "maximum": 1, "description": "How sharply a cut ends" } } },
+              "char": { "type": "object", "description": "The burnt strip: cracked into small blocks along the grain. Only the hewn wood carries it", "additionalProperties": false, "properties": { "cellCm": { "type": "array", "items": { "type": "number", "minimum": 1, "maximum": 20 }, "minItems": 2, "maxItems": 2 }, "crackMm": { "type": "number", "minimum": 1, "maximum": 15 }, "deepMm": { "type": "number", "minimum": 0, "maximum": 15 }, "ash": { "type": "number", "minimum": 0, "maximum": 1 } } }
+            }
+          },
           "masonry": {
             "type": "object",
             "description": "Laid stone of walls, drawn once into the shared stone-bed texture. One material carries each kind: dressed (squared stones in courses) and rubble (rough stones). The colour on a wall comes from the local rock",

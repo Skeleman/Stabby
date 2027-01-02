@@ -23,6 +23,7 @@ SAMPLER(sampler_StabbyBed);
 
 #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
 #include "Assets/Viewer/Shaders/MasonryBed.hlsl"
+#include "Assets/Viewer/Shaders/WoodBed.hlsl"
 #include "Assets/Viewer/Shaders/Contact.hlsl"
 #include "Assets/Viewer/Shaders/Bark.hlsl"
 #include "Assets/Viewer/Shaders/Look.hlsl"
@@ -140,6 +141,7 @@ void Wood(float3 local, float3 n, float3 axis, float3 baseColor, bool isLog, flo
         nOut = Bumped(n, normalize(cross(n, float3(0, 1, 0)) + 1e-3), 1, b.yz, 0.006);
         return;
     }
+    WoodCut bare = WoodRound(rc, along, OrgHashU(uint3((uint)(age * 4096), 5, 9)));
     [branch] if (code == 2)
     {
         float keep = OrgRungW(2, fp);
@@ -161,10 +163,9 @@ void Wood(float3 local, float3 n, float3 axis, float3 baseColor, bool isLog, flo
             float r = (radius + wob) * 14;
             float ring = 0.5 + 0.5 * cos(r * 6.2831853);
             float crack = smoothstep(0.92, 1, OrgNoise2(float2(atan2(rc.y, rc.x) * 3, radius * 2)).x * 0.5 + 0.5);
-            albedo = wood * (1 - 0.18 * keep * ring) * (1 - 0.5 * crack * (0.4 + age));
-            float3 sc = OrgRP3(wp, OrgF(1), 2.2, 1).yzw;
-            float3 gg = 0.015 * sc * keep;
-            nOut = normalize(n - (gg - n * dot(gg, n)));
+            float end = smoothstep(0.5, 0.8, abs(dot(n, axis)));
+            albedo = wood * lerp(bare.tint, (1 - 0.18 * keep * ring) * (1 - 0.5 * crack * (0.4 + age)), end);
+            nOut = Bumped(n, axis, sgn, bare.grad.xy * (1 - end), 1);
         }
         albedo = lerp(albedo, albedo * float3(0.62, 0.5, 0.4), 0.5 * smoothstep(0.45, 1, age) * (0.6 + 0.4 * mn.z));
         albedo = lerp(albedo, mossC, moss * 0.7);
@@ -182,9 +183,7 @@ void Wood(float3 local, float3 n, float3 axis, float3 baseColor, bool isLog, flo
     albedo = lerp(albedo, dot(albedo, lw) * float3(1, 0.97, 0.92), 0.45 * age) * decay;
     float4 ln = OrgNoise3(wp * 1.7 + 51.3, int3(0, 0, 0));
     float loss = smoothstep(0.62, 0.42, 1 - age + 0.35 * ln.x) * (0.5 + 0.5 * smoothstep(-0.2, 0.3, ln.x));
-    float3 fibre = OrgNoise2(float2(mm.x * 30, mm.y * 3));
-    float3 bare = weathered * decay * (0.75 + 0.3 * (1 - abs(fibre.x)));
-    albedo = lerp(albedo, bare, loss);
+    albedo = lerp(albedo, weathered * decay * bare.tint, loss);
     albedo = lerp(albedo, mossC, moss);
     [branch] if (_StabbyFoliageLichenOff <= 0)
     {
@@ -192,9 +191,8 @@ void Wood(float3 local, float3 n, float3 axis, float3 baseColor, bool isLog, flo
         float lic = smoothstep(0.5, 0.68, lc.x) * (spruce ? 0.25 : 0.4) * (0.6 + 0.6 * age) * (1 - moss) * BarkFade(4.7, fp);
         albedo = lerp(albedo, dot(albedo, lw) * float3(0.9, 1.03, 0.78) * (2.1 + 0.3 * lc.y), 0.6 * saturate(lic));
     }
-    float2 g = lerp(bk.yz * st, 0.08 * fibre.yz * float2(30, 3) * BarkFade(30, fp), loss);
-    float depth = (spruce ? 0.012 : 0.01) * (1 - 0.6 * moss) * (isLog ? 1 : 0.55);
-    nOut = Bumped(n, axis, sgn, g, depth);
+    float2 g = lerp(bk.yz * st * ((spruce ? 0.012 : 0.01) * (isLog ? 1 : 0.55)), bare.grad.xy, loss);
+    nOut = Bumped(n, axis, sgn, g, 1 - 0.6 * moss);
 }
 
 TmOut KitStone(float3 p, float3 n, float3 sc, float4 tone, float fp, float grey)
@@ -349,6 +347,8 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     tmSheen = _StabbyGrime[min(mat, 15)].y;
     float open = saturate((tone.x - 2 * mat) * 2 - 1);
     float3 sd = float3(so * 37.1, so * 11.3, so * 23.7), qa = ddx(q), qb = ddy(q);
+    bool panel = mat != 8 && th.x > 11.5;
+    th.x -= panel ? 12 : 0;
     bool plaster = mat == 3 || mat == 14;
     float drawn = plaster ? 0 : 0.9;
     float3 pg = q - g * (dot(q, g) * drawn) + sd;
@@ -358,8 +358,8 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     bool cap = th.x > 3.5 && th.x < 7.5, side = th.x > 7.5;
     float rf = saturate((th.x - 4) / 3), rm = 3 * th.y;
     bool trunk = side && mat == 1, barked = trunk || (side && mat == 12);
-    float ws = plaster || barked || mat == 4 || mat == 5 || mat == 11 || mat == 15 ? 0 : mat == 9 ? 1 : fs;
-    float wf = plaster || trunk || mat == 4 ? 0 : mat == 9 ? 1 : ff;
+    float ws = plaster || barked || mat == 2 || mat == 4 || mat == 5 || mat == 11 || mat == 15 ? 0 : mat == 9 ? 1 : fs;
+    float wf = plaster || trunk || mat == 2 || mat == 4 ? 0 : mat == 9 ? 1 : ff;
     float4 big = OrgRPN3(q, 1.1, sd, 0, mat == 4 ? 0 : 1);
     float4 mid = OrgRPN3(q, OrgF(0), sd + 3.1, 0, mat == 4 ? 0 : plaster && q.y > 0.4 ? fm : 1);
     float4 str = OrgRPN3(pg, OrgF(1), 0, 1, ws), fib = OrgRPN3(pg, OrgF(2), 7.7, 2, wf);
@@ -534,24 +534,6 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
             grad = 0.1 * str.yzw * fs + 0.08 * fib.yzw * ff;
         }
     }
-    else if (mat == 13)
-    {
-        float dust = smoothstep(0.3, 0.9, 0.1 + 0.55 * n.y + 0.45 * big.x + 0.3 * mid.x * fm);
-        a = _StabbyKit[47].rgb * (0.8 + 0.3 * fib.x * ff + 0.15 * big.x);
-        float scale = smoothstep(0.82, 0.96, 1 - abs(mid.x * fm + 0.25 * str.x * fs));
-        a = lerp(a, _StabbyKit[49].rgb, 0.7 * scale);
-        a = lerp(a, _StabbyKit[48].rgb * (0.85 + 0.2 * fib.x * ff), dust * saturate(0.4 + n.y));
-        tmRough = lerp(tmRough * 0.7, tmRough, dust);
-        grad = 0.14 * mid.yzw * fm + 0.1 * fib.yzw * ff + 0.1 * str.yzw * fs * (1 - dust);
-        [branch] if (draped && cap)
-        {
-            float e = rf + 0.3 * big.x + 0.2 * mid.x * fm + 0.06 * fib.x * ff;
-            float crumb = frac(sin(dot(floor(wp.xz * 40), float2(12.9898, 78.233))) * 43758.5453);
-            clip(1.0 - e + 0.24 * (crumb - 0.5));
-            a = lerp(a, ContactColor(wp.xz, wp.y), 0.85 * smoothstep(0.55, 1.05, e));
-            grad *= 1 - smoothstep(0.55, 1.05, e);
-        }
-    }
     else if (mat == 11)
     {
         float4 lp = OrgRPN3(q, OrgF(1), sd + 1.7, 1, fs);
@@ -650,34 +632,40 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     }
     else
     {
-        float3 c0 = mat == 2 ? _StabbyKit[6].rgb : _StabbyKit[4].rgb;
-        float ring = sin((str.x * 3 + mid.x) * 6.283) * 0.5 + 0.5;
-        a = lerp(dot(c0, Luma), c0, 0.7);
-        a *= 0.74 + 0.3 * ring * fs + 0.2 * fib.x * ff + 0.2 * big.x + 0.1 * str.x * fs;
-        a *= 1 - 0.3 * smoothstep(0.3, 0.9, 0.5 + 0.5 * mid.x) * fm;
-        float wet = smoothstep(0.3, 0.9, big.x + 0.4 * mid.x) * 0.3 + (1 - open) * 0.25 * aired;
-        a = lerp(a, _StabbyKit[5].rgb, saturate(wet));
-        a = lerp(a, a * float3(0.95, 1.05, 0.9) + 0.03, 0.4 * saturate(n.y) * fm * aired);
-        a *= 1 - 0.55 * smoothstep(0.8, 0.97, 1 - abs(str.x)) * fs;
-        float endw = smoothstep(0.55, 0.9, abs(dot(n, g)));
-        a *= 1 - 0.4 * endw;
-        shade = 0.35 * endw;
-        grad = 0.15 * str.yzw * fs + 0.14 * fib.yzw * ff + 0.07 * mid.yzw * fm;
+        bool burnt = mat == 13, disc = draped && cap;
         float lw = mat == 2 ? smoothstep(0.15, 0.3, abs(g.y)) * smoothstep(0.98, 0.9, abs(g.y)) : 0;
-        [branch] if (lw > 0)
+        bool laid = panel || lw > 0.5;
+        WoodCut w = WoodBed(burnt ? 2 : mat == 2 ? 0 : 1, q, g, n, (uint)((laid ? so : th.w) * 65536), laid, lw > 0.5, side, th.z);
+        a = _StabbyKit[burnt ? 47 : mat == 2 ? 6 : 4].rgb * w.tint * (0.94 + 0.16 * big.x);
+        shade = w.shade;
+        grad = w.grad;
+        [branch] if (burnt)
         {
-            float up = lw * smoothstep(0.15, 0.4, n.y), dg = dot(n, g);
-            float3 ac = cross(g, n);
-            ac *= rsqrt(max(dot(ac, ac), 1e-8));
-            float su = dot(q, ac), sv = dot(q, g), sk = th.w * 977;
-            float bu = su * OrgF(0) + sk + 0.18 * OrgNoise2(float2(sv * 1.7, su * 0.9) + sk).x;
-            float bf = frac(bu), h = OrgHash(int3((int)floor(bu), (int)(th.w * 65536), 5));
-            float jd = min(bf, 1 - bf), joint = smoothstep(0.06, 0.01, jd + 0.015 * mid.x) * fm * up;
-            float course = smoothstep(0.45, 0.92, th.x + 0.1 * mid.x + 0.05 * fib.x * ff) * fm * up;
-            float endg = smoothstep(-0.45, -0.75, dg) * lw;
-            a *= lerp(1, 0.88 + 0.24 * h, up * fm) * (1 - 0.35 * endg);
-            shade = max(shade, max(0.6 * course, max(0.6 * joint, 0.5 * endg)));
-            grad += up * (ac * (sign(0.5 - bf) * 0.3 * smoothstep(0.08, 0.0, jd) + (h - 0.5) * 0.14) * fm - g * 0.25 * course);
+            float dust = smoothstep(0.3, 0.9, 0.1 + 0.55 * n.y + 0.45 * big.x + 0.3 * mid.x * fm);
+            a = disc ? _StabbyKit[47].rgb * (0.8 + 0.3 * fib.x * ff + 0.15 * big.x) : lerp(a, _StabbyKit[49].rgb, 0.35 * smoothstep(0.3, 0.8, w.low));
+            a = lerp(a, _StabbyKit[48].rgb * (0.85 + 0.2 * fib.x * ff), max(dust * saturate(0.4 + n.y), disc ? 0 : 0.85 * w.ash));
+            tmRough = lerp(tmRough * 0.9, tmRough, dust);
+            grad = disc ? 0.14 * mid.yzw * fm + 0.1 * fib.yzw * ff : grad;
+            [branch] if (disc)
+            {
+                float e = rf + 0.3 * big.x + 0.2 * mid.x * fm + 0.06 * fib.x * ff;
+                float crumb = frac(sin(dot(floor(wp.xz * 40), float2(12.9898, 78.233))) * 43758.5453);
+                clip(1.0 - e + 0.24 * (crumb - 0.5));
+                a = lerp(a, ContactColor(wp.xz, wp.y), 0.85 * smoothstep(0.55, 1.05, e));
+                grad *= 1 - smoothstep(0.55, 1.05, e);
+                shade = 0;
+            }
+        }
+        else
+        {
+            float wet = smoothstep(0.3, 0.9, big.x + 0.4 * mid.x) * 0.3 + (1 - open) * 0.25 * aired;
+            a = lerp(a, _StabbyKit[5].rgb * w.tint, saturate(wet));
+            a = lerp(a, a * float3(0.95, 1.05, 0.9) + 0.03, 0.4 * saturate(n.y) * fm * aired);
+            float dg = dot(n, g), endw = smoothstep(0.55, 0.9, abs(dg)), up = lw * smoothstep(0.15, 0.4, n.y);
+            float course = smoothstep(0.45, 0.92, th.x + 0.1 * mid.x) * fm * up, endg = smoothstep(-0.45, -0.75, dg) * lw;
+            a *= (1 - 0.3 * endw) * (1 - 0.35 * endg);
+            shade = max(max(shade, 0.35 * endw), max(0.6 * course, 0.5 * endg));
+            grad -= g * (0.25 * course);
         }
     }
     grad -= n * dot(grad, n);

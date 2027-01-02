@@ -426,8 +426,8 @@ namespace Stabby.World
                         for (int k = 0; k < 3; k++) lit.Add(rim != null ? rim[3 * (4 * faces[(v - before) >> 2] + ((v - before) & 3)) + k] : b.P[3 * v + k]);
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
-                int side = shell ? -1 : 1;
-                for (int v = before; v < b.P.Count / 3; v++) { int from = fit.Box ? 4 * faces[(v - before) >> 2] + ((v - before) & 3) : v - before; tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[from] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (Math.Max(-1, Math.Min(1, u[from * 3 + 1])) + 1) : p.Coursed && (from >> 2 | 1) != 3 ? tl + (p.M == Stone && !layout.Dressed && !p.Cut ? 6 : 2) : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
+                int side = shell ? -1 : 1, boards = !cut && lift == null && Boarded(p) ? 12 : 0;
+                for (int v = before; v < b.P.Count / 3; v++) { int from = fit.Box ? 4 * faces[(v - before) >> 2] + ((v - before) & 3) : v - before; tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + boards + (lift != null ? tl + lift[from] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (Math.Max(-1, Math.Min(1, u[from * 3 + 1])) + 1) : p.Coursed && (from >> 2 | 1) != 3 ? tl + (p.M == Stone && !layout.Dressed && !p.Cut ? 6 : 2) : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();

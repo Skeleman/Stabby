@@ -78,6 +78,11 @@ public class StonePatternsTests
             Assert.True(sd > (m.Daub != null ? 0.05 : 0.25) * mean, $"{m.Id} too uniform: lum sd {sd:F3} of mean {mean:F3}");
             Assert.True(aoLo < (m.Daub != null ? 0.95 : 0.85), $"{m.Id} gaps never darken ({aoLo:F2})");
             double[] lin = { sr / N, sg / N, sb / N };
+            if (m.Wood != null)
+            {
+                Assert.All(lin, c => Assert.InRange(c, 0.8 * WoodPatterns.Mean, 1.2 * WoodPatterns.Mean));
+                continue;
+            }
             for (int k = 0; k < 3; k++)
             {
                 double x = (m.Color >> (16 - 8 * k) & 255) / 255.0;
@@ -85,8 +90,9 @@ public class StonePatternsTests
                 Assert.True(Math.Abs(lin[k] - want) < 0.25 * want + 0.01, $"{m.Id} colour {m.Color:x6} channel {k}: bake mean {lin[k]:F3}, material {want:F3}");
             }
         }
-        Assert.True(beds.Count(m => m.Daub == null && m.Masonry == null) >= 3, "fewer than three materials carry a stone bed");
+        Assert.True(beds.Count(m => m.Daub == null && m.Masonry == null && m.Wood == null) >= 3, "fewer than three materials carry a stone bed");
         for (int kind = 0; kind < Masonry.Kinds.Length; kind++) Assert.Contains(Materials.Wall(kind), beds);
+        for (int kind = 0; kind < Wood.Kinds.Length; kind++) Assert.Contains(Materials.Timber(kind), beds);
         foreach (string skin in SurfaceDetail.StuccoKinds) Assert.Contains(beds, m => m.Daub != null && m.Id == Materials.Kit[skin][0]);
     }
 }

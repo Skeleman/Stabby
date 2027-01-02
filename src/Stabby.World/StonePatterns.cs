@@ -19,12 +19,13 @@ namespace Stabby.World
         public const float SlopeRange = 3f;
         const int Planes = 7;
         const float Tau = 2 * MathF.PI;
-        internal const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16, PRange = PPalette + 4 * MaxColors, PRing = PRange + 1, PDaub = PRing + 1, PMasonry = PDaub + 1;
+        internal const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16, PRange = PPalette + 4 * MaxColors, PRing = PRange + 1, PKind = PRing + 1, PAspect = PKind + 1;
+        const int KindDaub = 1, KindMasonry = 2, KindWood = 3;
 
         public static List<LibraryMaterial> Beds(MaterialLibrary lib)
         {
             var beds = lib.GroundTable().FindAll(m => m.Ground.Stones != null);
-            beds.AddRange(lib.Materials.FindAll(m => m.Stones != null || m.Daub != null || m.Masonry != null));
+            beds.AddRange(lib.Materials.FindAll(m => m.Stones != null || m.Daub != null || m.Masonry != null || m.Wood != null));
             return beds;
         }
 
@@ -36,6 +37,7 @@ namespace Stabby.World
             uint seed = 2166136261u;
             foreach (char c in m.Id ?? "") seed = (seed ^ c) * 16777619u;
             p[PSeed] = seed & 0xffff;
+            p[PAspect] = 1;
             if (m.Daub != null)
             {
                 p[PTile] = m.Daub.TileM;
@@ -44,7 +46,7 @@ namespace Stabby.World
                 p[PGap] = DaubPatterns.Gap;
                 p[PRange] = DaubPatterns.SlopeRange;
                 p[PRing] = DaubPatterns.Ring;
-                p[PDaub] = 1;
+                p[PKind] = KindDaub;
                 return p;
             }
             if (m.Masonry != null)
@@ -54,8 +56,19 @@ namespace Stabby.World
                 p[PGap] = MasonryPatterns.Gap;
                 p[PRange] = MasonryPatterns.SlopeRange;
                 p[PRing] = MasonryPatterns.Ring;
-                p[PMasonry] = 1;
+                p[PKind] = KindMasonry;
                 p[PCount] = Palette(m.Masonry.Colors, m.Masonry.Shares, p, PPalette);
+                return p;
+            }
+            if (m.Wood != null)
+            {
+                p[PTile] = m.Wood.WideM;
+                p[PAspect] = m.Wood.WideM / m.Wood.TileM;
+                p[PTop] = WoodPatterns.Top(m.Wood) / m.Wood.WideM;
+                p[PGap] = WoodPatterns.Gap;
+                p[PRange] = WoodPatterns.SlopeRange;
+                p[PRing] = WoodPatterns.Ring;
+                p[PKind] = KindWood;
                 return p;
             }
             var b = BedOf(m);
@@ -81,7 +94,7 @@ namespace Stabby.World
         public static float[] Plan(LibraryMaterial m)
         {
             var p = Params(m);
-            var more = m.Daub != null ? DaubPatterns.Build(m.Daub, SeedOf(p)) : m.Masonry != null ? MasonryPatterns.Build(m.Masonry, SeedOf(p)) : BedOf(m).Laid is LaidStones laid ? StoneLayouts.Build(laid, p[PTile], SeedOf(p)) : Array.Empty<float>();
+            var more = m.Daub != null ? DaubPatterns.Build(m.Daub, SeedOf(p)) : m.Masonry != null ? MasonryPatterns.Build(m.Masonry, SeedOf(p)) : m.Wood != null ? WoodPatterns.Build(m.Wood, SeedOf(p)) : BedOf(m).Laid is LaidStones laid ? StoneLayouts.Build(laid, p[PTile], SeedOf(p)) : Array.Empty<float>();
             Array.Resize(ref p, Stride + more.Length);
             more.CopyTo(p, Stride);
             return p;
@@ -143,12 +156,12 @@ namespace Stabby.World
 
         public static void Relief(ReadOnlySpan<float> p, ReadOnlySpan<float> heights, int size, int y, Span<uint> relief)
         {
-            float top = p[PTop], k = size * 0.5f / p[PRange], ring = Math.Max(2f, p[PRing] / p[PTile] * size);
+            float top = p[PTop], k = size * 0.5f / p[PRange], flat = p[PAspect], ring = Math.Max(2f, p[PRing] / p[PTile] * size);
             for (int x = 0; x < size; x++)
             {
                 float h = heights[y * size + x];
                 float sx = (At(heights, size, x + 1, y) - At(heights, size, x - 1, y)) * k;
-                float sy = (At(heights, size, x, y + 1) - At(heights, size, x, y - 1)) * k;
+                float sy = (At(heights, size, x, y + 1) - At(heights, size, x, y - 1)) * k * flat;
                 float occ = 0;
                 for (int s = 1; s <= 2; s++)
                 {
@@ -156,12 +169,12 @@ namespace Stabby.World
                     for (int a = 0; a < 8; a++)
                     {
                         float ang = (a + 0.5f * s) * (MathF.PI / 4);
-                        float dh = At(heights, size, x + (int)MathF.Round(d * Structures.TurnCos(ang)), y + (int)MathF.Round(d * Structures.TurnSin(ang))) - h;
+                        float dh = At(heights, size, x + (int)MathF.Round(d * Structures.TurnCos(ang)), y + (int)MathF.Round(d * flat * Structures.TurnSin(ang))) - h;
                         occ += Math.Clamp(dh * size / d, 0f, 1.5f);
                     }
                 }
                 float ao = 1 - p[PGap] * 0.55f * Math.Min(occ / 16f, 1f) * 1.6f;
-                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, p[PDaub] > 0 ? (relief[x] >> 16 & 255) / 255f : h / top, Math.Clamp(ao, 0.3f, 1f));
+                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, p[PKind] == KindDaub ? (relief[x] >> 16 & 255) / 255f : h / top, Math.Clamp(ao, 0.3f, 1f));
             }
         }
 
@@ -184,14 +197,19 @@ namespace Stabby.World
         static void Eval(ReadOnlySpan<float> p, int x, int y, int size, out float h, out float r, out float g, out float b, out float rough, out float wear)
         {
             wear = 0;
-            if (p[PDaub] > 0)
+            if (p[PKind] == KindDaub)
             {
                 DaubPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, p[PTile] / size, SeedOf(p), out h, out r, out g, out b, out rough, out wear);
                 return;
             }
-            if (p[PMasonry] > 0)
+            if (p[PKind] == KindMasonry)
             {
                 MasonryPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, p[PTile] / size, SeedOf(p), out h, out r, out g, out b, out rough);
+                return;
+            }
+            if (p[PKind] == KindWood)
+            {
+                WoodPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, SeedOf(p), out h, out r, out g, out b, out rough);
                 return;
             }
             Scatter(p, x, y, size, out h, out r, out g, out b, out rough);
@@ -300,14 +318,15 @@ namespace Stabby.World
             return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
         }
 
-        internal static float Value(float u, float v, int period, uint seed)
+        internal static float Value(float u, float v, int period, uint seed) => Value(u * period, v * period, period, period, seed);
+
+        internal static float Value(float x, float y, int across, int along, uint seed)
         {
-            float x = u * period, y = v * period;
             int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y);
             float fx = x - ix, fy = y - iy;
             fx = fx * fx * (3 - 2 * fx);
             fy = fy * fy * (3 - 2 * fy);
-            int x0 = Mod(ix, period), x1 = Mod(ix + 1, period), y0 = Mod(iy, period), y1 = Mod(iy + 1, period);
+            int x0 = Mod(ix, across), x1 = Mod(ix + 1, across), y0 = Mod(iy, along), y1 = Mod(iy + 1, along);
             float a = Unit(Noise.Hash(seed, x0, y0)), b = Unit(Noise.Hash(seed, x1, y0)), c = Unit(Noise.Hash(seed, x0, y1)), d = Unit(Noise.Hash(seed, x1, y1));
             return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
         }
