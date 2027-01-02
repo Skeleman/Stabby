@@ -59,9 +59,9 @@ namespace Stabby.World
                 p.H[i] = 0.01f * broad - 0.005f * low + 0.0035f * skin + 0.0006f * fine;
                 p.T[i] = 1.12f - low * (0.2f - 0.1f * speck + 0.2f * fine) + 0.07f * skin + 0.1f * fine + 0.1f * speck + 0.05f * broad;
             });
-            Hollows(p, s ^ 11, 0.2f, 0.95f, 0.02f, 0.085f, 0.03f, 0.36f, s ^ 31);
-            Hollows(p, s ^ 12, 0.08f, 0.9f, 0.008f, 0.042f, 0.018f, 0.36f, s ^ 31);
-            Hollows(p, s ^ 13, 0.04f, 0.6f, 0.004f, 0.016f, 0.007f, 0.36f, s ^ 31);
+            Hollows(p, s ^ 43, 0.2f, 0.95f, 0.02f, 0.07f, 0.026f, 0.32f, s ^ 31);
+            Hollows(p, s ^ 12, 0.08f, 0.9f, 0.008f, 0.042f, 0.018f, 0.34f, s ^ 32);
+            Hollows(p, s ^ 13, 0.04f, 0.6f, 0.004f, 0.016f, 0.007f, 0.36f, s ^ 33);
             Hollows(p, s ^ 14, 0.0222f, 0.1f, 0.003f, 0.007f, 0.002f, 0.4f, 0);
             Shade(p, 0.024f, 0.014f, 0.6f);
             Cracks(p, s ^ 21, 4, 0.9f, 0.0018f, 0.006f, 0.6f);
@@ -110,8 +110,8 @@ namespace Stabby.World
             uint s = p.Seed;
             p.Gain = 1.35f;
             Each(p, (x, y, i) => { p.H[i] = -0.02f; p.T[i] = 0.9f; });
-            Plates(p, s ^ 1, 76, 0.5f, 2.4f, 0.008f, 0.12f, 0.004f, 0.012f, 0.04f, 0.014f, 0.26f);
-            Plates(p, s ^ 2, 24, 0.5f, 2f, 0.06f, 0.16f, 0.011f, 0.022f, 0.05f, 0.022f, 0.22f);
+            Plates(p, s ^ 1, 120, 0.26f, 1.5f, 0.02f, 0.12f, 0.004f, 0.012f, 0.1f, 0.014f, 0.2f);
+            Plates(p, s ^ 2, 36, 0.4f, 1.3f, 0.06f, 0.16f, 0.011f, 0.024f, 0.12f, 0.022f, 0.32f);
             Plates(p, s ^ 3, 16, 0.1f, 0.34f, 0.03f, 0.07f, 0.01f, 0.026f, 0.3f, 0.012f, 0.3f);
             Each(p, (x, y, i) =>
             {
@@ -210,23 +210,23 @@ namespace Stabby.World
                 uint r = Scramble(seed + (uint)k * 0x9e3779b9u);
                 float cx = TileM * Unit(r), cy = TileM * ((k + Unit(Scramble(r ^ 1))) / count * 7f % 1f);
                 float a = Unit(Scramble(r ^ 2)), half = 0.5f * (wLo + (wHi - wLo) * a * a), band = Smooth(-0.3f, 0.5f, Noise(p.Seed ^ 61, 0.3f, cy, 1, 7)), c = Unit(Scramble(r ^ 3)), thick = tLo + (tHi - tLo) * c * band;
-                float rise = hLo + (hHi - hLo) * Unit(Scramble(r ^ 4)), lean = dip * (2 * Unit(Scramble(r ^ 5)) - 1), lum = vary * (2 * Unit(Scramble(r ^ 6)) - 1), skew = 0.8f * (Unit(Scramble(r ^ 7)) - 0.5f);
-                float reach = 2.2f * thick, bow = Math.Min(0.05f, 0.12f * half) * (0.2f + Unit(Scramble(r ^ 8))), rough = Math.Min(chip, 0.12f * half);
-                int i0 = (int)MathF.Floor((cx - 1.45f * half) / Step), i1 = (int)MathF.Ceiling((cx + 1.45f * half) / Step), j0 = (int)MathF.Floor((cy - 3 * rough - 1.45f * Math.Abs(lean) * half) / Step), j1 = (int)MathF.Ceiling((cy + reach + 3.1f * bow + 3 * rough + 1.45f * Math.Abs(lean) * half) / Step);
+                float rise = hLo + (hHi - hLo) * Unit(Scramble(r ^ 4)), lean = dip * (2 * Unit(Scramble(r ^ 5)) - 1), lum = vary * (2 * Unit(Scramble(r ^ 6)) - 1), skew = 1.8f * (Unit(Scramble(r ^ 7)) - 0.5f);
+                float reach = 2.2f * thick, bow = Math.Min(0.1f, 0.24f * half) * (0.2f + Unit(Scramble(r ^ 8))), rough = Math.Min(chip, 0.12f * half);
+                int i0 = (int)MathF.Floor((cx - 1.95f * half) / Step), i1 = (int)MathF.Ceiling((cx + 1.95f * half) / Step), j0 = (int)MathF.Floor((cy - 3 * rough - 1.95f * Math.Abs(lean) * half) / Step), j1 = (int)MathF.Ceiling((cy + reach + 3.1f * bow + 3 * rough + 1.95f * Math.Abs(lean) * half) / Step);
                 for (int i = i0; i <= i1; i++)
                 {
-                    float x = (i + 0.5f) * Step, u = (x - cx) / half, stand = rise * Math.Min(1.15f, Math.Max(0.25f, 0.75f + 1.1f * Fbm(seed ^ 95 + (uint)k, x, 0.53f, 0.28f, 3))), edge = cy + lean * (x - cx) + bow * u * u * Math.Abs(u) + rough * (1.6f * Snag(seed ^ 91 + (uint)k, x, 0.2f) + 0.9f * Snag(seed ^ 92 + (uint)k, x, 0.07f) + 0.35f * Snag(seed ^ 93 + (uint)k, x, 0.0222f));
+                    float x = (i + 0.5f) * Step, u = (x - cx) / half, q = Math.Min(1.4f, Math.Abs(u)), stand = rise * Math.Min(1.15f, Math.Max(0.25f, 0.75f + 1.1f * Fbm(seed ^ 95 + (uint)k, x, 0.53f, 0.3333f, 1))), edge = cy + lean * (x - cx) + bow * q * q * q + rough * (1.6f * Snag(seed ^ 91 + (uint)k, x, 0.2f) + 0.9f * Snag(seed ^ 92 + (uint)k, x, 0.07f) + 0.35f * Snag(seed ^ 93 + (uint)k, x, 0.0222f));
                     for (int j = j0; j <= j1; j++)
                     {
                         float y = (j + 0.5f) * Step, v = (y - edge) / reach;
                         if (v < 0 || v > 1) continue;
-                        float end = (1 - Math.Abs(u + skew * v)) * half - Math.Min(0.08f, 0.5f * half) * (Snag(seed ^ 94 + (uint)k, y + 0.2f * x, 0.08f) + 0.3f * Snag(seed ^ 96 + (uint)k, y, 0.02f));
+                        float end = (1 - Math.Abs(u + skew * v)) * half - Math.Min(0.05f, 0.3f * half) * (Snag(seed ^ 94 + (uint)k, y + 0.5f * x, 0.1f) + 0.15f * Snag(seed ^ 96 + (uint)k, y + 0.5f * x, 0.03f));
                         if (end < 0) continue;
-                        float h = stand * (1 - v) * (0.6f + 0.4f * Smooth(0, 0.25f * half, end)) - 0.02f;
+                        float full = Smooth(0, 0.3f * half, end), h = stand * (1 - v) * (0.6f + 0.4f * full) - 0.02f;
                         int at = Wrap(j) * N + Wrap(i);
                         if (h <= p.H[at]) continue;
                         p.H[at] = h;
-                        p.T[at] = 1 + lum + 0.3f * (1 - Smooth(0.0015f, 0.005f, y - edge));
+                        p.T[at] = 1 + lum * (0.3f + 0.7f * full) + 0.3f * (1 - Smooth(0.0015f, 0.005f, y - edge));
                     }
                 }
             }
