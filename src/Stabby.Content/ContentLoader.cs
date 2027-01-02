@@ -11,7 +11,7 @@ namespace Stabby.Content
         public const int BiomeSchemaVersion = 1;
         public const int MaterialSchemaVersion = 8;
         public const int GeologySchemaVersion = 1;
-        public const int ObjectSchemaVersion = 7;
+        public const int ObjectSchemaVersion = 8;
         public const int CreatureSchemaVersion = 2;
         public const int SkySchemaVersion = 2;
         public const int CaveSchemaVersion = 1;
@@ -448,7 +448,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
+                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Daub = DaubOf(m.Object("daub")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -506,6 +506,34 @@ namespace Stabby.Content
             (l.Patches, l.PatchShares) = Shares(s.Objects("patches"));
             s.End();
             return l;
+        }
+
+        static Daub DaubOf(Json s)
+        {
+            if (s == null) return null;
+            var d = new Daub { TileM = s.Float("tileM", 2), Grain = s.Float("grain", 0.05f), Tone = s.Float("tone", 0.05f), Wave = s.Float("waveMm", 0.5f) / 1000f, Pits = s.Float("pits", 0.5f), Rough = s.Float("roughness", 0.8f) };
+            if (s.Object("straw") is Json w)
+            {
+                var t = d.Straw = new DaubStraw { PerM2 = w.Float("perM2", 400), Bent = w.Float("bent", 0.3f), Buried = w.Float("buried", 0.4f), Relief = w.Float("reliefMm", 0.6f) / 1000f };
+                var size = w.Floats("lengthCm", null);
+                if (size != null && size.Length == 2) { t.LengthMin = size[0] / 100f; t.LengthMax = size[1] / 100f; }
+                size = w.Floats("widthMm", null);
+                if (size != null && size.Length == 2) { t.WidthMin = size[0] / 1000f; t.WidthMax = size[1] / 1000f; }
+                (t.Colors, t.Shares) = Shares(w.Objects("palette"));
+                w.End();
+            }
+            if (s.Object("patches") is Json p)
+            {
+                d.Patches = new DaubPatches { Share = p.Float("share", 0.08f), Size = p.Float("sizeCm", 12) / 100f, Depth = p.Float("depthMm", 1) / 1000f, Ragged = p.Float("ragged", 0.5f), Soft = p.Float("soft", 0.1f), Grain = p.Float("grain", 0.05f), Rough = p.Float("roughness", d.Rough), Plate = p.Float("plateCm", 0) / 100f };
+                p.End();
+            }
+            if (s.Object("cracks") is Json c)
+            {
+                d.Cracks = new DaubCracks { Cell = c.Float("cellCm", 35) / 100f, Width = c.Float("widthMm", 1) / 1000f, Stretch = c.Float("stretch", 1), Share = c.Float("share", 0.5f), Dark = c.Float("dark", 0.7f) };
+                c.End();
+            }
+            s.End();
+            return d;
         }
 
         static (uint[] Colors, float[] Shares) Shares(List<Json> list)
@@ -613,7 +641,6 @@ namespace Stabby.Content
                 {
                     Id = SurfaceDetail.StuccoKinds[k],
                     StainAmp = c.Float("stainAmp", 0), GrainAmp = c.Float("grainAmp", 0),
-                    TrowelAmp = c.Float("trowelAmp", 0), StrawAmp = c.Float("strawAmp", 0),
                 };
                 c.End();
             }
@@ -697,9 +724,10 @@ namespace Stabby.Content
                 if (k != Math.Floor(k)) errors.Add("retiredKeys: " + k + " is not a whole number");
                 lib.RetiredKeys.Add((int)k);
             }
+            foreach (var f in root.Objects("treeForms", true)) lib.TreeForms.Add(TreeFormReader.Read(f, errors));
             foreach (var o in root.Objects("objects"))
             {
-                lib.Add(Object(o, errors, materials, lib.Styles));
+                lib.Add(Object(o, errors, materials, lib.Styles, lib.TreeForms));
                 o.End();
             }
             foreach (var t in root.Objects("towns"))
@@ -1101,7 +1129,7 @@ namespace Stabby.Content
             if (j.String(field, null) != null) errors.Add(where + ": inline \"" + field + "\"; name a materials.json material instead");
         }
 
-        static ObjectDef Object(Json o, List<string> errors, MaterialLibrary materials, List<ArchStyle> styles)
+        static ObjectDef Object(Json o, List<string> errors, MaterialLibrary materials, List<ArchStyle> styles, List<TreeForm> forms)
         {
             string id = o.String("id", "");
             InlineColor(o, "color", id, errors);
@@ -1170,9 +1198,9 @@ namespace Stabby.Content
                 string ends = p.String("ends", "auto");
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, ends);
                 if (part.Ends < 0) errors.Add(id + ": part " + pid + " has unknown ends \"" + ends + "\"");
-                string form = p.String("form", "auto");
-                part.Form = Array.IndexOf(ObjectPart.FormNames, form);
-                if (part.Form < 0 || part.Form > 0 && part.Shape != ObjectPart.Broadleaf && part.Shape != ObjectPart.Conifer) errors.Add(id + ": part " + pid + " has unknown form \"" + form + "\" for its shape");
+                string form = p.String("form", "");
+                part.Form = forms.Find(f => f.Id == form);
+                if (part.Form == null && form != "") errors.Add(id + ": part " + pid + " has unknown form \"" + form + "\"");
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(id + ": part " + pid + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (offset != null && offset.Length == 3) { part.OffsetX = offset[0]; part.OffsetY = offset[1]; part.OffsetZ = offset[2]; }
                 if (scale != null && scale.Length == 3) { part.ScaleX = scale[0]; part.ScaleY = scale[1]; part.ScaleZ = scale[2]; }
@@ -1206,6 +1234,16 @@ namespace Stabby.Content
                 {
                     def.Placement.SiteFit = new SiteFit { ProbeM = sf.Float("probeM", 0), ReliefM = sf.Float("reliefM", 0), FloatM = sf.Float("floatM", 0), BuryM = sf.Float("buryM", 0) };
                     sf.End();
+                }
+                var st = pl.Object("stand");
+                if (st != null)
+                {
+                    def.Placement.Stand = new PlantStand
+                    {
+                        NearWaterM = st.Float("nearWaterM", 0), HollowM = st.Float("hollowM", 0), HollowReachM = st.Float("hollowReachM", 24f), Elsewhere = st.Float("elsewhere", 0),
+                        ColdestC = st.Float("coldestC", PlantStand.AnyCold), AlignToWind = st.Float("alignToWind", 0),
+                    };
+                    st.End();
                 }
                 var nd = pl.Object("needs");
                 if (nd != null)

@@ -28,6 +28,7 @@ float4 _StabbyBareUV;
 #include "Assets/Viewer/Shaders/Clock.hlsl"
 #include "Contact.hlsl"
 #include "FarShade.hlsl"
+#include "SunShadow.hlsl"
 
 float TmBare(float2 xz)
 {
@@ -538,7 +539,7 @@ half4 GroundShade(Varyings i)
     [branch] if (GetMainLightShadowFade(float3(xv.x, h, xv.y)) < 1)
     {
         float2 sj = 0.0276 * NtLN2(xv, 0.9, 113.1, 1).yz + 0.0104 * NtLN2(xv, OrgF(0), 121.3, 1).yz;
-        l = GetMainLight(TransformWorldToShadowCoord(float3(xv.x + sj.x, h, xv.y + sj.y)), float3(xv.x, h, xv.y), half4(1, 1, 1, 1));
+        l.shadowAttenuation = SunShadow(float3(xv.x, h, xv.y), face, float3(xv.x + sj.x, h, xv.y + sj.y));
     }
     l.shadowAttenuation = FarShade(float3(xv.x, h, xv.y), l.shadowAttenuation);
     l.color *= l.shadowAttenuation;

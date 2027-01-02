@@ -25,13 +25,13 @@ namespace Stabby.World
         public const int Local = 0, Log = 1, Post = 2, Slab = 3;
 
         public int Kind, Variant0;
-        public bool Foliage, Rooted;
-        public float OffsetX, OffsetY, OffsetZ, ScaleX, ScaleY, ScaleZ;
+        public bool Rooted;
+        public float TrunkR, OffsetX, OffsetY, OffsetZ, ScaleX, ScaleY, ScaleZ;
 
         public ColumnPart(ObjectPart p, bool local) : this()
         {
             Kind = local ? Local : KindOf(p.Shape);
-            Foliage = ObjectPart.IsFoliage(p.Shape);
+            TrunkR = ObjectPart.IsFoliage(p.Shape) ? Math.Max(ObjectFoliage.TrunkRadius * 1.25f, p.Form?.Trunk.Foot ?? 0) : 0;
             Rooted = p.Ends == ObjectPart.EndsRooted;
             OffsetX = p.OffsetX; OffsetY = p.OffsetY; OffsetZ = p.OffsetZ;
             ScaleX = p.ScaleX; ScaleY = p.ScaleY; ScaleZ = p.ScaleZ;
@@ -124,7 +124,7 @@ namespace Stabby.World
             else if (Kind == Post)
             {
                 ObjectField.Rotate(o, OffsetX * o.Size, OffsetY * o.Size, OffsetZ * o.Size, out float cx, out float cy, out float cz);
-                float rad = Foliage ? ObjectFoliage.TrunkRadius * 1.25f * Math.Min(ScaleX, ScaleZ) * o.Size : 0.5f * Math.Min(ScaleX, ScaleZ) * o.Size * (contact ? 1f : 0.85f);
+                float rad = TrunkR > 0 ? TrunkR * Math.Min(ScaleX, ScaleZ) * o.Size : 0.5f * Math.Min(ScaleX, ScaleZ) * o.Size * (contact ? 1f : 0.85f);
                 ObjectField.Rotate(o, 0, 1, 0, out _, out float up, out _);
                 float foot = cy + o.Y;
                 sink.Add(new ObjectColumn { X = cx + o.X, Z = cz + o.Z, R = rad, Bottom = up < 0 ? foot - tall : foot, Top = up < 0 ? foot : foot + tall });

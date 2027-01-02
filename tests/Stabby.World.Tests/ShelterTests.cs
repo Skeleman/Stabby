@@ -51,7 +51,9 @@ public class ShelterTests
     [Fact]
     public void TreeCrownShelters()
     {
-        var t = Shelter.Template(Def(ObjectPart.Broadleaf), 0);
+        var tree = Def(ObjectPart.Broadleaf);
+        tree.Parts[0].Form = Objects.TreeForms.First(f => f.Id == "spreading");
+        var t = Shelter.Template(tree, 0);
         Assert.True(t.Valid);
         var roofs = Roofs(Shelter.Place(t, new ObjectInstance { X = 100, Y = 10, Z = 0, Qw = 1, Size = 12 }));
         Assert.True(Shelter.Covered(new Flat(), Edits, roofs, Features.LatticeStepM, 101, 11.6f, 1));

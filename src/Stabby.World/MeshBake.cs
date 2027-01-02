@@ -188,8 +188,9 @@ namespace Stabby.World
         public static ulong PartKey(ObjectPart p, ulong key)
         {
             ulong h = key;
-            foreach (int v in new[] { p.Shape, BitConverter.SingleToInt32Bits(p.ScaleX), BitConverter.SingleToInt32Bits(p.ScaleY), BitConverter.SingleToInt32Bits(p.ScaleZ), p.Ends, p.Trim, p.Form })
+            foreach (int v in new[] { p.Shape, BitConverter.SingleToInt32Bits(p.ScaleX), BitConverter.SingleToInt32Bits(p.ScaleY), BitConverter.SingleToInt32Bits(p.ScaleZ), p.Ends, p.Trim })
                 h = Rng.Mix(h ^ (uint)v);
+            if (p.Form != null) h = Rng.Mix(h ^ p.Form.Print());
             if (p.StepPixels > 0) h = Rng.Mix(h ^ (uint)BitConverter.SingleToInt32Bits(p.StepPixels));
             return p.Lining == 0 ? h : Rng.Mix(h ^ (uint)p.Lining);
         }
