@@ -332,6 +332,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyMasonry", s.Masonry);
             Shader.SetGlobalVectorArray("_StabbyMasonryB", s.MasonryB);
             Shader.SetGlobalVectorArray("_StabbyMasonryC", s.MasonryC);
+            Shader.SetGlobalVector("_StabbyMasonryLedge", new Vector4(Masonry.StepLow, Masonry.StepHigh, Masonry.StepMid, 0));
             Shader.SetGlobalVectorArray("_StabbyGrime", s.Grime);
             Shader.SetGlobalVectorArray("_StabbyRoadA", s.RoadA);
             Shader.SetGlobalVectorArray("_StabbyRoadB", s.RoadB);
@@ -803,7 +804,7 @@ namespace Stabby.Viewer
                 for (int i = 0; i < w.Colors.Length; i++) { mean += w.Shares[i] * (float3)ToLinear(Unpack(w.Colors[i])); sum += w.Shares[i]; }
                 mean /= math.max(sum, 1e-6f);
                 look.Masonry[k] = StoneLook(beds, m);
-                look.MasonryB[k] = new Vector4(rows / w.TileM, w.Waver, rows / 256, 1 / rows);
+                look.MasonryB[k] = new Vector4(rows / w.TileM, w.Waver, w.Step / w.BedM, 1 / rows);
                 look.MasonryC[k] = new Vector4(mean.x, mean.y, mean.z, w.Rough);
             }
         }

@@ -8,7 +8,7 @@ namespace Stabby.World
         public ulong Key;
         public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, F, A, Calm, Base, Unit, Arris, Run;
         public int Lo, Hi, M, G, R;
-        public bool Coursed, Flat, Mossy, Drape, Infill;
+        public bool Coursed, Cut, Flat, Mossy, Drape, Infill;
     }
 
     public sealed class StructureLayout
@@ -242,7 +242,7 @@ namespace Stabby.World
 
         public static StructureLayout Layout(int shape, ulong key, int trim = 0)
         {
-            var l = new StructureLayout { Seat = KitSeats, Dressed = ObjectPart.IsDungeon(shape) || shape is ObjectPart.TownGate or ObjectPart.TownLandmark or ObjectPart.Ruin or ObjectPart.SunkenTemple or ObjectPart.Watchtower or ObjectPart.Bridge or ObjectPart.Quay or ObjectPart.Monument };
+            var l = new StructureLayout { Seat = KitSeats, Dressed = ObjectPart.IsDungeon(shape) || shape is ObjectPart.TownGate or ObjectPart.TownLandmark or ObjectPart.Ruin or ObjectPart.SunkenTemple or ObjectPart.Bridge or ObjectPart.Quay or ObjectPart.Monument };
             if (shape == ObjectPart.Wall) { Wall(key, l); l.Seat = WallSeat; }
             else if (shape == ObjectPart.TownWall) { TownWall(key, l); l.Seat = WallSeat; }
             else if (shape == ObjectPart.Cairn) { Cairn(key, l); l.Seat = CairnSeat; }
@@ -427,7 +427,7 @@ namespace Stabby.World
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
                 int side = shell ? -1 : 1;
-                for (int v = before; v < b.P.Count / 3; v++) { int from = fit.Box ? 4 * faces[(v - before) >> 2] + ((v - before) & 3) : v - before; tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[from] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (Math.Max(-1, Math.Min(1, u[from * 3 + 1])) + 1) : p.Coursed && (from >> 2 | 1) != 3 ? tl + (p.M == Stone && !layout.Dressed ? 6 : 2) : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
+                for (int v = before; v < b.P.Count / 3; v++) { int from = fit.Box ? 4 * faces[(v - before) >> 2] + ((v - before) & 3) : v - before; tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[from] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (Math.Max(-1, Math.Min(1, u[from * 3 + 1])) + 1) : p.Coursed && (from >> 2 | 1) != 3 ? tl + (p.M == Stone && !layout.Dressed && !p.Cut ? 6 : 2) : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
@@ -986,10 +986,11 @@ namespace Stabby.World
             Coursed(l);
         }
 
-        static void Coursed(StructureLayout l, float fan = 0, float run = 0)
+        static void Coursed(StructureLayout l, float fan = 0, float run = 0, bool cut = false)
         {
             var p = l.Pieces[l.Pieces.Count - 1];
             p.Coursed = true;
+            p.Cut = cut;
             p.F = fan;
             p.Run = run;
             l.Pieces[l.Pieces.Count - 1] = p;

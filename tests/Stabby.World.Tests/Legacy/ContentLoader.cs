@@ -122,6 +122,8 @@ public static class ContentLoader
         public float ChipsMm { get; set; } = 5;
         public float RaggedMm { get; set; } = 3;
         public float Small { get; set; }
+        public float StepCm { get; set; }
+        public float Split { get; set; }
         public float ProudMm { get; set; } = 10;
         public float Facet { get; set; } = 0.5f;
         public float Tooling { get; set; } = 0.5f;
@@ -622,7 +624,7 @@ public static class ContentLoader
         if (s == null) return null;
         var w = new Masonry
         {
-            Kind = Array.IndexOf(Masonry.Kinds, s.Kind), TileM = s.TileM, BedM = s.BedM, Waver = s.WaverMm / 1000f, Joint = s.JointMm / 1000f, JointVary = s.JointVary, Slant = s.Slant, Cut = s.Cut, Chips = s.ChipsMm / 1000f, Ragged = s.RaggedMm / 1000f, Small = s.Small,
+            Kind = Array.IndexOf(Masonry.Kinds, s.Kind), TileM = s.TileM, BedM = s.BedM, Waver = s.WaverMm / 1000f, Joint = s.JointMm / 1000f, JointVary = s.JointVary, Slant = s.Slant, Cut = s.Cut, Chips = s.ChipsMm / 1000f, Ragged = s.RaggedMm / 1000f, Small = s.Small, Step = s.StepCm / 100f, Split = s.Split,
             Proud = s.ProudMm / 1000f, Facet = s.Facet, Tooling = s.Tooling, Grain = s.Grain, Rim = s.Rim, Tone = s.Tone, Warm = s.Warm, Rough = s.Roughness,
             Colors = s.Palette.Select(c => Hex(c.Color, path, "materials.masonry.palette")).ToArray(), Shares = s.Palette.Select(c => c.Share).ToArray(), Mortar = Hex(s.Mortar, path, "materials.masonry.mortar"),
             Growths = s.Growths.Select(g => new MasonryGrowth { Color = Hex(g.Color, path, "materials.masonry.growths"), Share = g.Share, Size = g.SizeCm / 100f, Stones = g.Stones }).ToArray(),

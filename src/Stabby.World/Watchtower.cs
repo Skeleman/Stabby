@@ -15,13 +15,13 @@ namespace Stabby.World
             if (hi > 0.5f && (over || k != WatchDoor - 1)) hi = WatchEdge;
         }
 
-        static void WatchBlock(StructureLayout l, ref Rng rng, in Frame f, int k, float off, float w, float y, float h, bool top)
+        static void WatchBlock(StructureLayout l, ref Rng rng, in Frame f, int k, float off, float w, float y, float h, bool top, bool cut = false)
         {
             if (!top && y < WatchSill - 0.01f && y + h > WatchSill + 0.01f && WatchDist(k, WatchDoor) == 1)
             {
                 var again = rng;
-                WatchBlock(l, ref again, f, k, off, w, y, WatchSill - y, false);
-                WatchBlock(l, ref rng, f, k, off, w, WatchSill, y + h - WatchSill, false);
+                WatchBlock(l, ref again, f, k, off, w, y, WatchSill - y, false, true);
+                WatchBlock(l, ref rng, f, k, off, w, WatchSill, y + h - WatchSill, false, true);
                 return;
             }
             float r = WatchR + rng.Range(-0.01f, 0.01f) * (top ? 1 : 0), tx = -Sin16(k), tz = Cos16(k), lo = off - 0.52f * w, hi = off + 0.52f * w;
@@ -33,7 +33,7 @@ namespace Stabby.World
             ulong key = rng.NextU64();
             float deep = rng.Range(0.97f, 1f);
             Hewn(l, key, f, x, y, z, hi - lo, h, WatchT * (top ? deep : 1), tx, tz, 0, 0, rng.Range(0.9f, 0.95f), lean, 0, top ? 0.03f : 0);
-            Coursed(l);
+            Coursed(l, cut: cut || top || y < WatchSill + WatchCH - 0.01f && WatchDist(k, WatchDoor) < 2);
         }
 
         static int WatchDist(int a, int b)
@@ -88,8 +88,8 @@ namespace Stabby.World
                     }
                     if (slit[k] && (c == 4 || c == 5))
                     {
-                        WatchBlock(l, ref rng, f, k, -0.315f, 0.46f, y, h, false);
-                        WatchBlock(l, ref rng, f, k, 0.315f, 0.46f, y, h, false);
+                        WatchBlock(l, ref rng, f, k, -0.315f, 0.46f, y, h, false, true);
+                        WatchBlock(l, ref rng, f, k, 0.315f, 0.46f, y, h, false, true);
                         continue;
                     }
                     if (isTop && k != door && rng.NextFloat() < 0.22f) continue;

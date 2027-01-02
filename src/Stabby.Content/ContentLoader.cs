@@ -542,7 +542,7 @@ namespace Stabby.Content
             var w = new Masonry
             {
                 Kind = Array.IndexOf(Masonry.Kinds, s.String("kind", "")), TileM = s.Float("tileM", 2), BedM = s.Float("bedM", 1), Waver = s.Float("waverMm", 10) / 1000f,
-                Joint = s.Float("jointMm", 10) / 1000f, JointVary = s.Float("jointVary", 0.5f), Slant = s.Float("slant", 0.05f), Cut = s.Float("cut", 0.1f), Chips = s.Float("chipsMm", 5) / 1000f, Ragged = s.Float("raggedMm", 3) / 1000f, Small = s.Float("small", 0),
+                Joint = s.Float("jointMm", 10) / 1000f, JointVary = s.Float("jointVary", 0.5f), Slant = s.Float("slant", 0.05f), Cut = s.Float("cut", 0.1f), Chips = s.Float("chipsMm", 5) / 1000f, Ragged = s.Float("raggedMm", 3) / 1000f, Small = s.Float("small", 0), Step = s.Float("stepCm", 0) / 100f, Split = s.Float("split", 0),
                 Proud = s.Float("proudMm", 10) / 1000f, Facet = s.Float("facet", 0.5f), Tooling = s.Float("tooling", 0.5f), Grain = s.Float("grain", 0.1f), Rim = s.Float("rim", 0.1f), Tone = s.Float("tone", 0.1f), Warm = s.Float("warm", 0.05f), Rough = s.Float("roughness", 0.75f),
                 Mortar = Hex(s.String("mortar", "#6a6761")),
             };

@@ -1198,12 +1198,14 @@ namespace Stabby.World
             if (w.TileM != 1 && w.TileM != 2 && w.TileM != 4) errors.Add($"{n}.tileM {w.TileM} must be 1, 2 or 4, the steps that close over the shader's 16 m grid");
             if (!(w.BedM > 0) || Math.Abs(w.TileM / w.BedM - MathF.Round(w.TileM / w.BedM)) > 1e-4f) errors.Add($"{n}.bedM {w.BedM} must divide tileM {w.TileM}");
             In("bedM", w.BedM, 0.25f, 4);
+            if (w.Step > 0 && (int)MathF.Round(w.TileM / w.BedM) % 2 != 0) errors.Add($"{n}.stepCm: a stepped bed needs an even number of beds in the tile");
             In("waverMm", 1000 * w.Waver, 0, 50);
             In("heightCm[0]", 100 * w.HeightMin, 3, 100);
             In("heightCm[1]", 100 * w.HeightMax, 100 * w.HeightMin, 100 * w.BedM);
             In("lengthCm[0]", 100 * w.LengthMin, 3, 200);
             In("lengthCm[1]", 100 * w.LengthMax, 100 * w.LengthMin, 50 * w.TileM);
             In("jointMm", 1000 * w.Joint, 1, 60);
+            In("stepCm", 100 * w.Step, 0, 50 * w.BedM);
             In("slant", w.Slant, 0, 0.3f);
             In("chipsMm", 1000 * w.Chips, 0, 30);
             In("raggedMm", 1000 * w.Ragged, 0, 30);
@@ -1212,6 +1214,7 @@ namespace Stabby.World
             In("roughness", w.Rough, 0.05f, 1);
             Amp(errors, n + ".jointVary", w.JointVary);
             Amp(errors, n + ".cut", w.Cut);
+            Amp(errors, n + ".split", w.Split);
             Amp(errors, n + ".small", w.Small);
             Amp(errors, n + ".tooling", w.Tooling);
             Amp(errors, n + ".grain", w.Grain);

@@ -380,6 +380,8 @@
               "waverMm": { "type": "number", "minimum": 0, "maximum": 50, "description": "How far the courses drift up and down along a wall" },
               "heightCm": { "type": "array", "items": { "type": "number", "minimum": 3, "maximum": 100 }, "minItems": 2, "maxItems": 2 },
               "lengthCm": { "type": "array", "items": { "type": "number", "minimum": 3, "maximum": 200 }, "minItems": 2, "maxItems": 2 },
+              "stepCm": { "type": "number", "minimum": 0, "description": "Height of the steps in the joint between two beds, at most half of bedM, so that no joint runs level across the tile. Needs an even number of beds" },
+              "split": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of the squarish blocks replaced by two flat stones" },
               "jointMm": { "type": "number", "minimum": 1, "maximum": 60 },
               "jointVary": { "type": "number", "minimum": 0, "maximum": 1 },
               "slant": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "How far stone sides lean" },

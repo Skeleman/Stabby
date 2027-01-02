@@ -65,6 +65,13 @@ public class StonePatternsTests
                 if ((r[i] >> 16 & 255) > 32) raised++;
             }
             int N = n * n;
+            if (m.Masonry?.Step > 0)
+            {
+                int level = 0;
+                for (int y = 0, low = 0; y < n; y++, level = Math.Max(level, low), low = 0)
+                    for (int x = 0; x < n; x++) low += (r[y * n + x] >> 16 & 255) < 64 ? 1 : 0;
+                Assert.True(level < 0.8 * n, $"{m.Id} has a joint that runs level over {level} of {n} pixels");
+            }
             double share = m.Daub?.Patches?.Share ?? 0;
             Assert.True(m.Daub == null ? raised > 0.4 * N : Math.Abs(raised / N - share) < 0.15, $"{m.Id} height or wear is set on {raised / N:F2} of the tile, the wear share is {share:F2}");
             double mean = sl / N, sd = Math.Sqrt(Math.Max(0, sl2 / N - mean * mean));
