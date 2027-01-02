@@ -58,18 +58,24 @@ namespace Stabby.World
         {
             int n = c.Size;
             var f = new ClimateField { TemperatureC = new float[n * n] };
-            var p = Sweep(c, height, sea);
+            var share = belts.Any ? new float[n * n] : null;
             Workers.For(0, n, y =>
             {
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x;
-                    if (!belts.Any) { f.TemperatureC[i] = TemperatureAt(c, height[i]); continue; }
+                    if (share == null) { f.TemperatureC[i] = TemperatureAt(c, height[i]); continue; }
                     float at = belts.At((x + 0.5f) * c.CellMeters, (y + 0.5f) * c.CellMeters);
                     f.TemperatureC[i] = TemperatureAt(c, height[i], ClimateBelts.WarmerC(at));
-                    p[i] = Math.Min(c.MaxRainMm, p[i] * ClimateBelts.RainFactor(at));
+                    share[i] = ClimateBelts.RainFactor(at);
                 }
             });
+            var p = Sweep(c, height, sea, share);
+            if (share != null)
+                Workers.For(0, n, y =>
+                {
+                    for (int i = y * n; i < (y + 1) * n; i++) p[i] = Math.Min(c.MaxRainMm, p[i] * share[i]);
+                });
             int r = Math.Max(1, (int)Math.Round(240f / c.CellMeters));
             f.PrecipitationMm = Blur(Blur(p, n, r), n, r);
             return f;
@@ -86,7 +92,7 @@ namespace Stabby.World
             return f;
         }
 
-        static float[] Sweep(WorldConfig c, float[] h, bool[] sea)
+        static float[] Sweep(WorldConfig c, float[] h, bool[] sea, float[] share)
         {
             int n = c.Size;
             var p = new float[n * n];
@@ -117,7 +123,8 @@ namespace Stabby.World
                     else
                     {
                         float rise = Math.Max(0, hi - line_h[Math.Max(0, t - back)]) / (back * c.CellMeters);
-                        float rain = moisture * Math.Min(c.MaxRainMm, c.BaseRainMm + c.OrographicRainMm * rise);
+                        float lift = share == null ? 1 : Math.Min(1, share[i]);
+                        float rain = moisture * Math.Min(c.MaxRainMm, c.BaseRainMm + c.OrographicRainMm * rise * lift);
                         p[i] = rain;
                         moisture = Math.Max(0.05f, Math.Min(1f, moisture - rain * c.CellMeters / c.RainoutMm + c.LandRecharge * km));
                     }
