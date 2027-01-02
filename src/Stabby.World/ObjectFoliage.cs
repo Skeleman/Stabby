@@ -32,10 +32,13 @@ namespace Stabby.World
             public readonly List<float> R = new List<float>();
             public float Bend0, Bend1, Phase;
             public int Depth;
-            public bool Bare, Point, Strand, Root;
+            public bool Bare, Point, Blunt, Strand, Root;
             public V Axis, Stem;
             public float Join, Wrap;
             public TreeHull Hull;
+            public TreeBlade Blade;
+            public float Order;
+            public bool Fin;
 
             public V Joined(V p, V n, float t)
             {
@@ -62,11 +65,11 @@ namespace Stabby.World
             }
             public Limb Every(int step)
             {
-                var l = new Limb { Bend0 = Bend0, Bend1 = Bend1, Phase = Phase, Depth = Depth, Point = Point, From = From, Axis = Axis, Stem = Stem, Join = Join, Wrap = Wrap };
+                var l = new Limb { Bend0 = Bend0, Bend1 = Bend1, Phase = Phase, Depth = Depth, Point = Point, Blunt = Blunt, From = From, Axis = Axis, Stem = Stem, Join = Join, Wrap = Wrap };
                 int n = Math.Max(2, (P.Count - 1 + step - 1) / step + 1);
                 for (int i = 0; i < n; i++)
                 {
-                    float t = i / (n - 1f);
+                    float t = Blunt && n > 2 && i == n - 2 ? (P.Count - 2f) / (P.Count - 1f) : i / (n - 1f);
                     l.P.Add(At(t, out _));
                     l.R.Add(Radius(t));
                 }
@@ -240,6 +243,66 @@ namespace Stabby.World
                     o.Tri(i0, i0 + sides, i1 + sides);
                     o.Tri(i0, i1 + sides, i1);
                 }
+        }
+
+        static void Blade(Out o, Limb l, int lod, float grow, float aoLow)
+        {
+            var b = l.Blade;
+            int rows = b.Rows[lod], across = b.Fold > 0 ? 3 : 2, first = o.Count;
+            float du = 1f / CellsAcross, e = 0.004f;
+            float u0 = (b.Cell % CellsAcross) * du + e, v0 = (b.Cell / CellsAcross) * du + e, span = du - 2 * e;
+            float half = 0.5f * b.Width * l.Length() * grow, tag = 1f + 0.18f * (2f * l.Phase - 1f);
+            var run = l.P[l.P.Count - 1] - l.P[0];
+            var side = (Side(run.Norm()) + new V(0, 0.5f * l.Phase - 0.25f, 0)).Norm();
+            for (int k = 0; k <= rows; k++)
+            {
+                float s = k / (float)rows, t = b.From + (1f - b.From) * s;
+                var at = l.At(t, out var dir);
+                var over = V.Cross(side, dir).Norm();
+                if (over.Y < 0) over = -over;
+                var n = (over * 0.75f + new V(0, 0.25f, 0)).Norm();
+                float under = dir.Y < 0 ? 1f + 0.5f * dir.Y : 1f;
+                float ao = (aoLow + (1f - aoLow) * (float)Math.Sqrt(s)) * under, bend = l.Bend(t), flutter = 0.1f + 0.9f * s;
+                for (int c = 0; c < across; c++)
+                {
+                    float x = 2f * c / (across - 1f) - 1f;
+                    var p = at + side * (x * half * (float)Math.Sqrt(1f - b.Fold * b.Fold)) + over * (Math.Abs(x) * half * b.Fold);
+                    o.Add(p, (n - side * (x * b.Fold)).Norm(), u0 + span * (0.5f + 0.5f * x), v0 + span * s, ao, tag, bend, flutter, l.Phase, l.Order);
+                }
+            }
+            for (int k = 0; k < rows; k++)
+                for (int c = 0; c + 1 < across; c++)
+                {
+                    int a = first + k * across + c;
+                    o.Tri(a, a + 1, a + across + 1);
+                    o.Tri(a, a + across + 1, a + across);
+                }
+        }
+
+        static void Fin(Out o, Limb l, int lod)
+        {
+            int runs = l.P.Count - 1 - lod, first = o.Count;
+            for (int k = 0; k <= runs; k++)
+            {
+                float t = k / (float)runs;
+                var at = l.At(t, out var dir);
+                var side = new V(-dir.Z, 0, dir.X).Norm();
+                var foot = new V(at.X, Math.Min(at.Y, l.P[l.P.Count - 1].Y), at.Z);
+                float half = l.Radius(t), x = (at - l.P[0]).Flat;
+                for (int s = -1; s <= 1; s += 2)
+                {
+                    o.Add(at, (side * s + new V(0, 0.5f, 0)).Norm(), x, at.Y, 0.9f, 0, l.Bend(t), 0, l.Phase, 0);
+                    o.Add(foot + side * (s * half), side * s, x, foot.Y, 0.35f, 0, 0, 0, l.Phase, 0);
+                }
+            }
+            for (int k = 0; k < runs; k++)
+            {
+                int a = first + 4 * k;
+                o.Tri(a, a + 1, a + 5);
+                o.Tri(a, a + 5, a + 4);
+                o.Tri(a + 2, a + 7, a + 3);
+                o.Tri(a + 2, a + 6, a + 7);
+            }
         }
 
         static void Card(Out o, V at, V up, V face, float size, float width, int cell, bool flip, V center, float crownH, float crownV, float bend, float phase, float flutterPhase, float aoLow, V wobble, float fold = 0f)
@@ -503,7 +566,7 @@ namespace Stabby.World
 
         static void Stem(ulong key, List<Limb> limbs, TreeForm tree)
         {
-            var trunk = tree.Leaders != null ? Leaders(key, limbs, tree, tree.Leaders) : tree.Scaffolds != null ? Scaffolds(key, limbs, tree, tree.Scaffolds) : Whorls(key, limbs, tree, tree.Whorls);
+            var trunk = tree.Leaders != null ? Leaders(key, limbs, tree, tree.Leaders) : tree.Scaffolds != null ? Scaffolds(key, limbs, tree, tree.Scaffolds) : tree.Whorls != null ? Whorls(key, limbs, tree, tree.Whorls) : Rosette(key, limbs, tree, tree.Rosette);
             Flare(limbs, key, trunk, tree.Roots);
         }
 
@@ -615,7 +678,8 @@ namespace Stabby.World
                 var side = Around(spin, (k + rng.Range(-0.15f, 0.15f) + form.Range(-0.2f, 0.2f)) / leaders);
                 float pull = V.Dot(side, heavy), reachK = 1f + lean * pull * form.Range(0.6f, 1.4f);
                 var d = (new V(0, 1, 0) + side * (h.Out.Pick(ref rng) * widen * (1f + 0.35f * lean * pull))).Norm();
-                var leader = Tip(Grow(ref rng, top, d, h.Length.Pick(ref rng) * reachK * h.Vary.Pick(ref form), 5, h.Foot, 0.004f, (0.08f + 0.06f * form.NextFloat()) * h.Twist, new V(0, h.Pull, 0), tree.Trunk.Sway, 0.35f, rng.NextFloat(), 1));
+                float way = h.Split != null ? Math.Max(0.1f, tree.Canopy.Level - top.Y) / d.Y : 1f;
+                var leader = Tip(Grow(ref rng, top, d, h.Length.Pick(ref rng) * way * (h.Split != null ? 1f : reachK) * h.Vary.Pick(ref form), 5, h.Foot, 0.004f, (0.08f + 0.06f * form.NextFloat()) * h.Twist, new V(0, h.Pull, 0), tree.Trunk.Sway, 0.35f, rng.NextFloat(), 1));
                 limbs.Add(leader);
                 int branches = h.Clusters.Pick(ref rng);
                 for (int b = 0; b < branches; b++)
@@ -626,6 +690,7 @@ namespace Stabby.World
                 Twigs(ref rng, limbs, leader, 4, Leafed(tree, 0.3f), 0.95f, 0.06f, 0.1f, 0.8f, new V(0, 0.1f, 0), 0.9f);
                 leader.Leafy = tree.Canopy != null ? tree.Canopy.Tips : 0.15f;
                 leader.From = Leafed(tree, 0f);
+                if (h.Split != null) Split(ref rng, ref form, limbs, tree, h, leader, heavy, lean, gappy);
             }
             for (int b = 0; b < h.Low; b++)
             {
@@ -637,6 +702,121 @@ namespace Stabby.World
                 Twigs(ref rng, limbs, low, 2, 0.5f, 0.9f, 0.07f, 0.11f, 0.7f, new V(0, 0.1f, 0), 1.1f);
             }
             return trunk;
+        }
+
+        static void Split(ref Rng rng, ref Rng form, List<Limb> limbs, TreeForm tree, TreeLeaders h, Limb leader, V heavy, float lean, float gappy)
+        {
+            int arms = h.Split.Count.Pick(ref form);
+            float turn = form.NextFloat() < 0.5f ? -1f : 1f;
+            for (int a = 0; a < arms; a++, turn = -turn)
+            {
+                float t = h.Split.At.Pick(ref form);
+                var at = leader.At(t, out var along);
+                var side = Around(new V(along.X, 0, along.Z).Norm(), turn * (h.Split.Fan.Lo + (h.Split.Fan.Hi - h.Split.Fan.Lo) * (a + form.NextFloat()) / arms));
+                var d = (side + new V(0, h.Split.Rise.Pick(ref form), 0)).Norm();
+                var arm = Tip(Grow(ref rng, at, d, h.Split.Length.Pick(ref form), 5, leader.Radius(t) * 0.8f, 0.003f, 0.08f * h.Twist, new V(0, h.Pull, 0), leader.Bend(t), 0.5f, rng.NextFloat(), 1));
+                arm.Leafy = leader.Leafy;
+                arm.From = h.Split.Bare;
+                limbs.Add(arm);
+                int branches = h.Split.Clusters.Pick(ref rng);
+                for (int b = 0; b < branches; b++)
+                {
+                    float ct = h.Split.Bare + (1f - h.Split.Bare) * (b + rng.NextFloat()) / branches;
+                    Cluster(ref rng, ref form, limbs, arm, ct, ct, heavy, lean, gappy, h.Size, new V(0, 0, 0), 2, Filled(tree, b + 1 == branches));
+                }
+            }
+        }
+
+        static Limb Rosette(ulong key, List<Limb> limbs, TreeForm tree, TreeRosette h)
+        {
+            var rng = Rng.Stream(key, "tree-rosette");
+            var form = Rng.Stream(key, "rosette-form");
+            var trunk = Trunk(ref rng, ref form, limbs, tree.Trunk);
+            var top = trunk.P[trunk.P.Count - 1] - new V(0, h.Sunk, 0);
+            int count = h.Count.Pick(ref form);
+            float turn = form.NextFloat();
+            for (int k = 0; k < count; k++)
+            {
+                var side = Around(new V(1, 0, 0), turn + 0.381966f * k + form.Range(-0.05f, 0.05f));
+                var d = (side + new V(0, h.Rise.Pick(ref form), 0)).Norm();
+                var leaf = Tip(Grow(ref rng, top + side * h.Apart.Pick(ref form), d, h.Length.Pick(ref form), h.Points, h.Foot * form.Range(0.8f, 1.2f), h.Foot * 0.2f, h.Curl, new V(0, h.Pull.Pick(ref form), 0), trunk.Bend(1f), h.Blade != null ? 1f : 0f, rng.NextFloat(), 1));
+                leaf.Blade = h.Blade;
+                leaf.Order = k / (float)count;
+                leaf.Bare = h.Blade != null;
+                limbs.Add(leaf);
+            }
+            return trunk;
+        }
+
+        static void Blunt(Limb l, float share)
+        {
+            int n = l.P.Count;
+            l.Blunt = true;
+            l.P[n - 2] = l.P[n - 2] + (l.P[n - 1] - l.P[n - 2]) * share;
+        }
+
+        static void Arm(ref Rng rng, List<Limb> limbs, TreeScaffolds h, Limb from, float t, V d, float length, int forks)
+        {
+            var at = from.At(t, out _);
+            var arm = Grow(ref rng, at, d, length, h.Arms.Points, from.Radius(t) * h.Arms.Thick, from.Radius(t) * h.Arms.Thick, 0.02f, new V(0, h.Arms.Turn, 0), from.Bend(t), from.Bend(1f), from.Phase, 1);
+            for (int i = 0; i < arm.R.Count; i++) arm.R[i] *= h.Arms.Profile.At(i / (arm.R.Count - 1f));
+            arm.Point = true;
+            Blunt(arm, h.Arms.Blunt);
+            arm.Wrap = from.Wrap;
+            limbs.Add(arm);
+            for (int f = 0; f < forks; f++)
+                Arm(ref rng, limbs, h, arm, rng.Range(0.35f, 0.6f), (Flat(ref rng) + new V(0, h.Rise.Pick(ref rng), 0)).Norm(), length * rng.Range(0.4f, 0.65f), 0);
+        }
+
+        static void Stilts(ulong key, List<Limb> limbs, Limb trunk, TreeStilts h)
+        {
+            const int knots = 6;
+            var rng = Rng.Stream(key, "tree-stilts");
+            int count = h.Count.Pick(ref rng);
+            float turn = rng.NextFloat(), tall = trunk.P[trunk.P.Count - 1].Y;
+            for (int k = 0; k < count; k++)
+            {
+                float high = h.From.Lo + (h.From.Hi - h.From.Lo) * (k + rng.NextFloat()) / count;
+                var at = trunk.At(Math.Min(1f, high / tall), out _);
+                var side = Around(new V(1, 0, 0), turn + 0.381966f * k + rng.Range(-0.05f, 0.05f));
+                float reach = h.Reach.Pick(ref rng) * (0.5f + 0.5f * high / h.From.Hi);
+                int legs = rng.NextFloat() < h.Fork ? 2 : 1;
+                for (int l = 0; l < legs; l++)
+                {
+                    var stilt = new Limb { Phase = trunk.Phase, Depth = 1, Bare = true, Leafy = 0 };
+                    float wander = rng.Range(-0.2f, 0.2f), far = reach * (l == 0 ? 1f : rng.Range(1.3f, 1.6f)), from = l == 0 ? 0f : 0.3f;
+                    var across = new V(-side.Z, 0, side.X);
+                    for (int i = 0; i <= knots; i++)
+                    {
+                        float q = i / (float)knots, hump = 4f * q * (1f - q), sunk = Sink * 1.5f;
+                        stilt.P.Add(new V(at.X, 0, at.Z) * (1f - q) + side * (far * (1f - (1f - q) * (1f - q))) + across * (reach * wander * hump) + new V(0, (at.Y + sunk) * (1f - q * q) - sunk + h.Arch * reach * hump, 0));
+                        stilt.R.Add(h.Thick * (1f - 0.35f * q) * (l == 0 ? 1f : 0.75f));
+                    }
+                    limbs.Add(stilt);
+                }
+            }
+        }
+
+        static void Fins(ulong key, List<Limb> limbs, float r, Limb trunk, TreeFins h)
+        {
+            const int knots = 5;
+            var rng = Rng.Stream(key, "tree-fins");
+            int count = h.Count.Pick(ref rng);
+            float turn = rng.NextFloat();
+            for (int k = 0; k < count; k++)
+            {
+                var side = Around(new V(1, 0, 0), turn + (k + rng.Range(-0.25f, 0.25f)) / count);
+                var across = new V(-side.Z, 0, side.X) * (h.Curve * rng.Range(-1f, 1f));
+                float high = h.Height.Pick(ref rng), reach = h.Reach.Pick(ref rng);
+                var fin = new Limb { Phase = trunk.Phase, Depth = 0, Bare = true, Root = true, Fin = true, Leafy = 0 };
+                for (int i = 0; i <= knots; i++)
+                {
+                    float q = i / (float)knots, x = 0.5f * r + (0.5f * r + reach) * q;
+                    fin.P.Add((side + across * (q * q)) * x + new V(0, (high + 2f * Sink) * (1f - q) * (1f - q) * (1f - 0.25f * q) - 2f * Sink, 0));
+                    fin.R.Add(h.Thick * (1f - 0.6f * q));
+                }
+                limbs.Add(fin);
+            }
         }
 
         static void Cluster(ref Rng rng, ref Rng form, List<Limb> limbs, Limb parent, float t, float rise, V heavy, float lean, float gappy, float size, V centre, int depth, float least = 0f)
@@ -700,6 +880,8 @@ namespace Stabby.World
                 root.Leafy = 0;
                 limbs.Add(root);
             }
+            if (roots.Stilts != null) Stilts(key, limbs, trunk, roots.Stilts);
+            if (roots.Fins != null) Fins(key, limbs, r, trunk, roots.Fins);
             trunk.P.Insert(0, trunk.P[0] - new V(0, Sink, 0));
             trunk.R.Insert(0, trunk.R[0] * 1.2f);
             trunk.R[1] *= 1.12f;
@@ -712,18 +894,24 @@ namespace Stabby.World
             var heavy = Heavy(ref form, tree);
             float lean = h.Lean.Pick(ref form), gappy = h.Gaps.Pick(ref form), wide = h.Wide.Pick(ref form);
             var trunk = Trunk(ref rng, ref form, limbs, tree.Trunk);
-            trunk.Point = h.Shoulder != null;
+            trunk.Point = h.Shoulder != null || h.Arms != null;
+            if (h.Arms != null) Blunt(trunk, h.Arms.Blunt);
             int scaffolds = h.Count.Pick(ref rng);
             var spin = Flat(ref rng);
             var centre = new V(0, 0, 0);
             for (int k = 0; k < scaffolds; k++)
             {
-                float t = h.From + (h.Shoulder != null ? h.Shoulder.Span : 1f - h.From) * (k + rng.NextFloat()) / scaffolds;
+                float t = h.From + (h.Shoulder != null ? h.Shoulder.Span : h.Arms != null ? Math.Min(h.Arms.Span, 1f - h.From) : 1f - h.From) * (k + rng.NextFloat()) / scaffolds;
                 var at = trunk.At(t, out var along);
                 var side = Around(spin, (k + rng.Range(-0.2f, 0.2f)) / scaffolds);
                 float pull = V.Dot(side, heavy), reachK = 1f + lean * pull;
                 var d = (new V(0, h.Rise.Pick(ref rng) + 0.4f * (t - h.From), 0) + side * (wide * (1f + 0.3f * lean * pull))).Norm();
                 float len = h.Length.Pick(ref rng) * reachK * wide;
+                if (h.Arms != null)
+                {
+                    Arm(ref rng, limbs, h, trunk, t, d, len, h.Forks.Pick(ref rng));
+                    continue;
+                }
                 float r0 = trunk.Radius(t) * rng.Range(0.6f, 0.75f);
                 int points = 6;
                 var reach = new V(0, 0.3f, 0);
@@ -982,10 +1170,11 @@ namespace Stabby.World
             int samples = 0;
             for (int i = 0; i < limbs.Count; i++)
             {
+                float room = limbs[i].Blade != null ? 0.5f * limbs[i].Blade.Width * limbs[i].Length() : 0f;
                 foreach (var p in limbs[i].P)
                 {
                     maxY = Math.Max(maxY, p.Y);
-                    maxR = Math.Max(maxR, p.Flat);
+                    maxR = Math.Max(maxR, p.Flat + room);
                 }
                 if (limbs[i].Depth < least || limbs[i].Bare) continue;
                 weights[i] = limbs[i].Leafy * limbs[i].Length() * (limbs[i].Depth == 0 ? 0.7f : tree && limbs[i].Depth == 1 ? 0.6f : 1f);
@@ -1010,8 +1199,13 @@ namespace Stabby.World
             int step = st.Tubes != null ? st.Tubes.Step[lod] : 1;
             bool rooted = st.Tubes == null || st.Tubes.Roots[lod] > 0;
             foreach (var l in limbs)
+            {
                 if (l.Hull != null) Hull(o, l, lod, st.CellAt(Levels - 1));
+                else if (l.Fin) Fin(o, l, lod);
+                else if (l.Blade != null && l.Order >= l.Blade.Keep[lod]) continue;
                 else if (rooted || !l.Root) Tube(o, step > 1 ? l.Every(step) : l, sides[Math.Min(sides.Length - 1, l.Depth)], dark);
+                if (l.Blade != null) Blade(o, l, lod, grow, st.AoLow);
+            }
             var rng = new Rng(Rng.Mix(key ^ 0x3C6EF372FE94F82BUL));
             var nrm = new Rng(Rng.Mix(key ^ 0x5851F42D4C957F2DUL));
             var clump = new V[limbs.Count];

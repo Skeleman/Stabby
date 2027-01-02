@@ -868,6 +868,12 @@ namespace Stabby.Content
             if (foliage != null)
             {
                 lib.Foliage = new FoliageDef { Wind = Wind(foliage.Object("wind")), Grass = Grass(foliage.Object("grass")) };
+                var stands = foliage.Object("stands");
+                if (stands != null)
+                {
+                    lib.Foliage.Stands = new StandsDef { Apart = stands.Float("apart", 0), Open = stands.Strings("open", new List<string>()) };
+                    stands.End();
+                }
                 foliage.End();
             }
             root.End();
@@ -1226,7 +1232,7 @@ namespace Stabby.Content
                     def.Placement.Stand = new PlantStand
                     {
                         NearWaterM = st.Float("nearWaterM", 0), HollowM = st.Float("hollowM", 0), HollowReachM = st.Float("hollowReachM", 24f), Elsewhere = st.Float("elsewhere", 0),
-                        ColdestC = st.Float("coldestC", PlantStand.AnyCold), AlignToWind = st.Float("alignToWind", 0),
+                        ColdestC = st.Float("coldestC", PlantStand.AnyCold), AlignToWind = st.Float("alignToWind", 0), WadeM = st.Float("wadeM", 0),
                     };
                     st.End();
                 }

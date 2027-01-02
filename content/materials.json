@@ -368,6 +368,7 @@
     { "id": "dwarf-needle",       "name": "Dwarf spruce needle", "color": "#566a48" },
     { "id": "thorn-leaf",       "name": "Thorn leaf", "color": "#77803f" },
     { "id": "olive-leaf",       "name": "Olive leaf", "color": "#75815f" },
+    { "id": "cactus-skin",      "name": "Cactus skin", "color": "#5f7352" },
     { "id": "gold-grass",       "name": "Gold grass", "color": "#b8a686" },
     { "id": "reed-leaf",        "name": "Reed leaf",        "color": "#5d6847" },
     { "id": "palm-bark",        "name": "Palm bark",        "color": "#6e5c47" },

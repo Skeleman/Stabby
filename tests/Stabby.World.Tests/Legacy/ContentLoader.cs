@@ -818,6 +818,13 @@ public static class ContentLoader
     {
         public WindEntry Wind { get; set; } = new();
         public GrassEntry Grass { get; set; } = new();
+        public StandsEntry? Stands { get; set; }
+    }
+
+    sealed class StandsEntry
+    {
+        public float Apart { get; set; }
+        public List<string> Open { get; set; } = new();
     }
 
     sealed class WindEntry
@@ -1015,6 +1022,7 @@ public static class ContentLoader
         public float Elsewhere { get; set; }
         public float ColdestC { get; set; } = PlantStand.AnyCold;
         public float AlignToWind { get; set; }
+        public float WadeM { get; set; }
     }
 
     sealed class SiteFitEntry
@@ -1099,7 +1107,7 @@ public static class ContentLoader
                 Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
                 BiomeDensity = pl.BiomeDensity.Select(b => new BiomeDensity { Biome = b.Biome, Scale = b.Scale }).ToList(),
                 SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },
-                Stand = pl.Stand == null ? null : new PlantStand { NearWaterM = pl.Stand.NearWaterM, HollowM = pl.Stand.HollowM, HollowReachM = pl.Stand.HollowReachM, Elsewhere = pl.Stand.Elsewhere, ColdestC = pl.Stand.ColdestC, AlignToWind = pl.Stand.AlignToWind },
+                Stand = pl.Stand == null ? null : new PlantStand { NearWaterM = pl.Stand.NearWaterM, HollowM = pl.Stand.HollowM, HollowReachM = pl.Stand.HollowReachM, Elsewhere = pl.Stand.Elsewhere, ColdestC = pl.Stand.ColdestC, AlignToWind = pl.Stand.AlignToWind, WadeM = pl.Stand.WadeM },
                 Needs = pl.Needs == null ? null : ObjectField.NeedNames.Select(k => pl.Needs.TryGetValue(k, out var v) ? v : 0f).ToArray(),
             };
             lib.Add(def);
@@ -1154,6 +1162,7 @@ public static class ContentLoader
             var w = file.Foliage.Wind;
             lib.Foliage = new FoliageDef
             {
+                Stands = file.Foliage.Stands is { } open ? new StandsDef { Apart = open.Apart, Open = open.Open } : new StandsDef(),
                 Wind = new WindDef
                 {
                     DirectionDeg = w.DirectionDeg, Strength = w.Strength, GustStrength = w.GustStrength,

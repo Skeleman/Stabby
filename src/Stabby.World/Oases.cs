@@ -205,8 +205,20 @@ namespace Stabby.World
 
         public static int OasisKind(string s) => s == "palm" ? OasisPalm : s == "reeds" ? OasisReeds : s == "grass" ? OasisGrass : s == "shrub" ? OasisShrub : 0;
 
-        public const int OasisPalm = 1, OasisReeds = 2, OasisGrass = 3, OasisShrub = 4, OasisPalmTries = 8;
-        public const float OasisPalmGapM = 3f, OasisPalmRiseM = 0.1f, OasisShrubRiseM = 0.1f;
+        public const int OasisPalm = 1, OasisReeds = 2, OasisGrass = 3, OasisShrub = 4, OasisPalmTries = 8, OasisReedClumps = 2;
+        public const float OasisPalmGapM = 3f, OasisPalmRiseM = 0.1f, OasisShrubRiseM = 0.1f, OasisReedSpread = 0.3f;
+
+        static void Aim(ref Rng rng, out float x, out float z)
+        {
+            x = 1f; z = 0f;
+            for (int t = 0; t < 8; t++)
+            {
+                float a = rng.Range(-1f, 1f), b = rng.Range(-1f, 1f), l = (float)Math.Sqrt(a * a + b * b);
+                if (l < 0.1f || l > 1f) continue;
+                x = a / l; z = b / l;
+                return;
+            }
+        }
 
         void EmitOasis(int d, int chunk, float x0, float z0, float sx, float sz, List<ObjectInstance> list, ref int ordinal)
         {
@@ -224,18 +236,26 @@ namespace Stabby.World
                 var rng = new Rng(Rng.Mix(oasisStream ^ (ulong)(idx + 1) * 0x9E3779B97F4A7C15UL ^ key[d]));
                 float lo, hi, inner, far;
                 int count, tries = 1;
-                if (kind == OasisPalm) { count = 3 + (int)(rng.NextU32() % 5u); tries = OasisPalmTries; inner = r + 1.5f; far = r + 0.8f * OasisRingM; lo = level + OasisPalmRiseM; hi = float.MaxValue; }
-                else if (kind == OasisReeds) { count = (int)(1.6f * r); inner = r - 2f; far = r + 2f; lo = level - 0.35f; hi = level + 0.2f; }
-                else if (kind == OasisGrass) { count = (int)(3f * r); inner = r - 0.5f; far = r + 4f; lo = level + 0.05f; hi = level + 0.6f; }
+                if (kind == OasisPalm) { count = 5 + (int)(rng.NextU32() % 5u); tries = OasisPalmTries; inner = r + 1.5f; far = r + 0.8f * OasisRingM; lo = level + OasisPalmRiseM; hi = float.MaxValue; }
+                else if (kind == OasisReeds) { count = (int)(0.8f * r); inner = r - 2f; far = r + 2f; lo = level - 0.35f; hi = level + 0.2f; }
+                else if (kind == OasisGrass) { count = (int)(1.5f * r); inner = r - 0.5f; far = r + 4f; lo = level + 0.05f; hi = level + 0.6f; }
                 else { count = 2 + (int)(rng.NextU32() % 4u); tries = 3; inner = r + 4f; far = r + OasisRingM + 3f; lo = level + OasisShrubRiseM; hi = float.MaxValue; }
                 palms.Clear();
+                float ax = 0f, az = 0f;
                 for (int m = 0; m < count; m++)
+                {
+                    if (kind == OasisReeds && m % Math.Max(1, (count + OasisReedClumps - 1) / OasisReedClumps) == 0) Aim(ref rng, out ax, out az);
                     for (int t = 0; t < tries; t++)
                     {
                         float ux = rng.Range(-1f, 1f), uz = rng.Range(-1f, 1f), at = rng.NextFloat(), grow = rng.NextFloat(), qa = rng.Range(-1f, 1f), qb = rng.Range(-1f, 1f);
                         int variant = (int)(rng.NextU32() % (uint)def.Variants);
                         float ul = (float)Math.Sqrt(ux * ux + uz * uz);
                         if (ul < 0.1f || ul > 1f) continue;
+                        if (kind == OasisReeds)
+                        {
+                            ux = ax + OasisReedSpread * ux; uz = az + OasisReedSpread * uz;
+                            ul = (float)Math.Sqrt(ux * ux + uz * uz);
+                        }
                         float rr = inner + (far - inner) * at, px = ox + ux / ul * rr, pz = oz + uz / ul * rr;
                         float y = OasisGround(e, px, pz);
                         if (y < lo || y > hi) continue;
@@ -264,6 +284,7 @@ namespace Stabby.World
                         }
                         break;
                     }
+                }
             }
         }
     }

@@ -410,10 +410,11 @@ public class ObjectTests
         Assert.Contains("tree form tall: trunk.points needs 1 whole numbers from 3 to 16", Fault("\"points\": 12", "\"points\": 40"));
         Assert.Contains("tree form tall: whorls.bole.stubs needs its low end first", Fault("\"stubs\": [8, 13]", "\"stubs\": [13, 8]"));
         Assert.Contains("oleaster: stand nearWaterM must be 0-120", Fault("\"nearWaterM\": 50", "\"nearWaterM\": 500"));
+        Assert.Contains("stilt-mangrove: stand wadeM must be 0-2", Fault("\"wadeM\": 0.7", "\"wadeM\": 7"));
         Assert.Contains("spruce: stand sets no condition", Fault("\"stand\": { \"coldestC\": 0 }", "\"stand\": {}"));
         Assert.Contains("dwarf-spruce: stand elsewhere must be 0 to below 1", Fault("\"alignToWind\": 0.85", "\"elsewhere\": 0.5"));
         Assert.Contains("spruce: stand belongs to plants spread by perHectare", Fault("\"perHectare\": 80, ", "\"perHectare\": 0, "));
-        Assert.Contains("tree form canopy: needs exactly one of leaders, scaffolds and whorls", Fault("\"scaffolds\": { \"count\": [4, 6], \"from\": 0.62", "\"leaders\": {}, \"scaffolds\": { \"count\": [4, 6], \"from\": 0.62"));
+        Assert.Contains("tree form canopy: needs exactly one of leaders, scaffolds, whorls and rosette", Fault("\"scaffolds\": { \"count\": [4, 6], \"from\": 0.62", "\"leaders\": {}, \"scaffolds\": { \"count\": [4, 6], \"from\": 0.62"));
     }
 
     [Fact]
@@ -821,7 +822,13 @@ public class ObjectTests
     [Fact]
     public void FullyThinnedLeafCardsLandOnTheNextLodCards()
     {
-        foreach (var (shape, form) in Trees().Prepend((ObjectPart.Shrub, null)))
+        bool Bladed(TreeForm? f) => f != null && f.Leaves.Cards[0] == 0;
+        foreach (var (shape, form) in Trees().Where(t => Bladed(t.Form)))
+        {
+            var m = ObjectMeshes.Build(shape, ObjectMeshes.Key("tree", 0, 5), 0, form: form);
+            for (int v = 0; v < m.VertexCount; v++) Assert.Equal(1f, m.Pivots[4 * v + 3]);
+        }
+        foreach (var (shape, form) in Trees().Where(t => !Bladed(t.Form)).Prepend((ObjectPart.Shrub, null)))
             for (int lod = 0; lod < 2; lod++)
             {
                 var key = ObjectMeshes.Key("tree", 0, 5);
@@ -1247,6 +1254,42 @@ public class ObjectTests
         var seen = ids.Select(id => Objects.Objects.FindIndex(o => o.Id == id)).ToDictionary(d => d, d => Enumerable.Range(0, a * a).AsParallel().Any(c => field.ChunkOf(c % a, c / a, d).Length > 0));
         foreach (var id in ids) Assert.True(seen[Objects.Objects.FindIndex(o => o.Id == id)], id + " never placed");
         PlantsKeepToTheirStand();
+        WadersStandInShallowWaterAndOpenStandsKeepTheirCrownsApart();
+    }
+
+    static void WadersStandInShallowWaterAndOpenStandsKeepTheirCrownsApart()
+    {
+        const float span = 540f, shore = 180f, wade = 0.7f;
+        var box = Sandbox.Ground((x, _) => 0.02f * (x - shore) + (x < shore ? -0.02f : 0.02f), "savanna", (x, _) => x < shore, spanM: span);
+        var lib = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
+        int plant = lib.Objects.FindIndex(o => o.Id == "umbrella-thorn");
+        var place = lib.Objects[plant].Placement;
+        place.PatchM = 0;
+        ObjectInstance[][] Grow(PlantStand? stand, float apart)
+        {
+            place.Stand = stand;
+            lib.Foliage.Stands.Apart = apart;
+            var field = new ObjectField(box.W, box.Detail, [], lib);
+            int a = field.ChunksAcross;
+            return Enumerable.Range(0, a * a).Select(c => field.ChunkOf(c % a, c / a, plant)).ToArray();
+        }
+        var water = new WaterQuery(box.W, box.Detail, [], null, []);
+        float Depth(ObjectInstance o) => water.Sample(o.X, o.Z, 0f).Depth;
+        var dry = Grow(null, 0).SelectMany(c => c).ToArray();
+        var wet = Grow(new PlantStand { WadeM = wade }, 0).SelectMany(c => c).ToArray();
+        int wading = wet.Count(o => Depth(o) > 0.05f);
+        string report = $"{dry.Length} thorns, {wet.Length} that wade, {wading} of them in water";
+        Assert.True(dry.Length > 60 && dry.All(o => Depth(o) <= 0) && wading > 5, report);
+        Assert.All(wet, o => Assert.True(Depth(o) <= wade, $"thorn at {o.X:F0},{o.Z:F0} stands in {Depth(o):F2} m of water"));
+        float reach = lib.Objects[plant].Parts.Where(p => ObjectPart.IsTree(p.Shape)).Max(p => p.Form.ShelterReach * Math.Max(p.ScaleX, p.ScaleZ));
+        static IEnumerable<(ObjectInstance A, ObjectInstance B)> Pairs(ObjectInstance[] c) => c.SelectMany((a, i) => c.Skip(i + 1).Select(b => (a, b)));
+        int Crossed(ObjectInstance[][] chunks, float apart) => chunks.Sum(c => Pairs(c).Count(p => MathF.Sqrt((p.A.X - p.B.X) * (p.A.X - p.B.X) + (p.A.Z - p.B.Z) * (p.A.Z - p.B.Z)) < 0.999f * apart * reach * (p.A.Size + p.B.Size)));
+        var free = Grow(null, 0);
+        var open = Grow(null, 0.8f);
+        int kept = open.Sum(c => c.Length);
+        report = $"{dry.Length} thorns, {Crossed(free, 0.8f)} pairs grown together; {kept} kept apart, {Crossed(open, 0.8f)} pairs left";
+        Assert.True(Crossed(free, 0.8f) > 5 && Crossed(open, 0.8f) == 0 && kept > dry.Length / 2, report);
+        Assert.Subset(dry.Select(o => o.Id).ToHashSet(), open.SelectMany(c => c).Select(o => o.Id).ToHashSet());
     }
 
     static void PlantsKeepToTheirStand()

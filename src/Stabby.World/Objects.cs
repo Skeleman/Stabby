@@ -237,6 +237,8 @@ namespace Stabby.World
         readonly Dictionary<int, List<int>> caveLitCells;
         readonly float caveLitReach;
         readonly float[][] density, zoneDensity;
+        readonly float[] crownReach, crownFoot;
+        readonly bool[] openZone, spaced;
         readonly float[] peak;
         readonly float[] footprint;
         readonly bool[] fine, grows;
@@ -327,8 +329,12 @@ namespace Stabby.World
             canopy = new bool[defs];
             density = new float[defs][];
             zoneDensity = new float[defs][];
+            crownReach = new float[defs];
+            crownFoot = new float[defs];
+            spaced = new bool[defs];
             peak = new float[defs];
             var zones = w.Zones;
+            openZone = Array.ConvertAll(zones, z => lib.Foliage.Stands.Open.Contains(Biomes.BiomeOf(z)));
             footprint = new float[defs];
             fine = new bool[defs];
             grows = new bool[defs];
@@ -356,6 +362,13 @@ namespace Stabby.World
                     peak[d] = Math.Max(peak[d], scale);
                 }
                 footprint[d] = def.FootprintRadius();
+                foreach (var p in def.Parts)
+                {
+                    if (!ObjectPart.IsTree(p.Shape) || p.Form == null || def.Placement.PerHectare <= 0) continue;
+                    crownReach[d] = p.Form.ShelterReach * Math.Max(p.ScaleX, p.ScaleZ);
+                    crownFoot[d] = p.Form.ShelterHeight * p.ScaleY;
+                }
+                for (int z = 0; z < zones.Length && lib.Foliage.Stands.Apart > 0; z++) spaced[d] |= crownReach[d] > 0 && openZone[z] && zoneDensity[d][z] > 0;
                 var kind = lib.KindOf(def);
                 fine[d] = kind != null && kind.Fine;
                 grows[d] = def.Placement.SoilNeed > 0;
@@ -405,7 +418,27 @@ namespace Stabby.World
 
         int Cell(float m) => Math.Min(n - 1, (int)(m / cm + 0.5f));
 
-        public bool Rooted(int def, float x, float z, float ground) => !grows[def] || WaterQuery.Grows(w, Cell(x), Cell(z), ground);
+        public bool Rooted(int def, float x, float z, float ground) => !grows[def] || WaterQuery.Grows(w, Cell(x), Cell(z), ground) || Wades(def, x, z);
+
+        public bool Wades(int def, float x, float z)
+        {
+            var stand = lib.Objects[def].Placement.Stand;
+            return stand != null && stand.WadeM > 0 && Water(x, z).Depth <= stand.WadeM;
+        }
+
+        int ZoneFor(int def, float x, float z)
+        {
+            int zone = BiomeBorder.Zone(w, x, z);
+            var stand = lib.Objects[def].Placement.Stand;
+            if (zone >= 0 || stand == null || stand.WadeM <= 0) return zone;
+            for (int k = 0; k < 16 && zone < 0; k++)
+            {
+                FanDir(k, 0.70710678f, out float ux, out float uz);
+                float reach = PlantStand.WadeReachM * (k < 8 ? 0.5f : 1f);
+                zone = BiomeBorder.Zone(w, x + ux * reach, z + uz * reach);
+            }
+            return zone;
+        }
 
         public static float GroundAt(TerrainDetail d, float cellMeters, float x, float z) => d.HeightAt(x / cellMeters, z / cellMeters);
 
@@ -518,7 +551,7 @@ namespace Stabby.World
         public ObjectInstance[] ChunkOf(int cx, int cz, int def)
         {
             var list = new List<ObjectInstance>();
-            if (Volatile.Read(ref chunks[cz * across + cx]) != null || HasBake(cx, cz) || lib.Objects[def].Placement.ChainMax > 1 || Array.IndexOf(chainHead, def) >= 0)
+            if (Volatile.Read(ref chunks[cz * across + cx]) != null || HasBake(cx, cz) || lib.Objects[def].Placement.ChainMax > 1 || Array.IndexOf(chainHead, def) >= 0 || spaced[def])
             {
                 foreach (var o in Packed(cx, cz).ToArray()) if (o.Def == def) list.Add(o);
                 return list.ToArray();
@@ -745,6 +778,8 @@ namespace Stabby.World
                 Fallbacks.End(Fallbacks.BakeKinds + onlyDef);
                 return;
             }
+            int from = list.Count;
+            bool whole = part == CoarsePart && boulders == null && !sitesOnly && !builtOnly && stageDef < 0;
             if (spread)
             {
                 var parts = new List<ObjectInstance>[lib.Objects.Count];
@@ -764,6 +799,7 @@ namespace Stabby.World
                 if (chained <= 1)
                 {
                     foreach (var own in parts) list.AddRange(own);
+                    if (whole) KeepApart(list, from);
                     return;
                 }
             }
@@ -774,6 +810,53 @@ namespace Stabby.World
                 PlaceDef(d, chunk, chunkKey, x0, z0, sx, sz, near, solidOnly, list, boulders, sitesOnly, builtOnly, stageDef, nearRoads, part, sub, ref heads);
                 Fallbacks.End(Fallbacks.BakeKinds + d);
             }
+            if (whole) KeepApart(list, from);
+        }
+
+        void KeepApart(List<ObjectInstance> list, int from)
+        {
+            float apart = lib.Foliage.Stands.Apart;
+            var trees = new List<int>();
+            float widest = 0;
+            bool any = false;
+            for (int i = from; i < list.Count; i++)
+            {
+                var o = list[i];
+                if (crownReach[o.Def] <= 0) continue;
+                trees.Add(i);
+                any |= spaced[o.Def];
+                widest = Math.Max(widest, crownReach[o.Def] * o.Size);
+            }
+            if (!any) return;
+            trees.Sort((a, b) => list[a].X != list[b].X ? list[a].X.CompareTo(list[b].X) : list[a].Id.CompareTo(list[b].Id));
+            var order = new int[trees.Count];
+            for (int k = 0; k < order.Length; k++) order[k] = k;
+            Array.Sort(order, (a, b) => list[trees[a]].Size != list[trees[b]].Size ? list[trees[b]].Size.CompareTo(list[trees[a]].Size) : a.CompareTo(b));
+            var gone = new bool[trees.Count];
+            foreach (int k in order)
+            {
+                if (gone[k]) continue;
+                var big = list[trees[k]];
+                float own = crownReach[big.Def] * big.Size, reach = apart * (own + widest);
+                for (int way = -1; way <= 1; way += 2)
+                    for (int j = k + way; j >= 0 && j < gone.Length; j += way)
+                    {
+                        var o = list[trees[j]];
+                        float dx = o.X - big.X, dz = o.Z - big.Z;
+                        if (Math.Abs(dx) > reach) break;
+                        if (gone[j] || o.Size > big.Size || o.Size <= crownFoot[big.Def] * big.Size) continue;
+                        float gap = apart * (own + crownReach[o.Def] * o.Size);
+                        if (dx * dx + dz * dz >= gap * gap) continue;
+                        int zone = BiomeBorder.Zone(w, o.X, o.Z);
+                        gone[j] = zone >= 0 && openZone[zone];
+                    }
+            }
+            int write = from;
+            var lost = new HashSet<int>();
+            for (int k = 0; k < gone.Length; k++) if (gone[k]) lost.Add(trees[k]);
+            if (lost.Count == 0) return;
+            for (int i = from; i < list.Count; i++) if (!lost.Contains(i)) list[write++] = list[i];
+            list.RemoveRange(write, list.Count - write);
         }
 
         void PlaceDef(int d, int chunk, ulong chunkKey, float x0, float z0, float sx, float sz, SiteIndex near, bool solidOnly, List<ObjectInstance> list, List<FeatureEdit> boulders, bool sitesOnly, bool builtOnly, int stageDef, bool nearRoads, int part, int sub, ref int heads)
@@ -1058,7 +1141,7 @@ namespace Stabby.World
         float Density(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return 0f;
-            int b = BiomeBorder.Zone(w, x, z);
+            int b = ZoneFor(d, x, z);
             if (b < 0) return 0f;
             var pl = lib.Objects[d].Placement;
             return pl.SoilNeed > 0 ? zoneDensity[d][b] * pl.RootsIn(EruptionLayers.Settled(w, x, z)) : zoneDensity[d][b];
@@ -1118,7 +1201,7 @@ namespace Stabby.World
         bool Open(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
-            int b = BiomeBorder.Zone(w, x, z);
+            int b = ZoneFor(d, x, z);
             return b >= 0 ? zoneDensity[d][b] > 0 : IsRingWall(d);
         }
 
@@ -1140,7 +1223,7 @@ namespace Stabby.World
             float hard = Math.Min(1f, detail.HardAt(x / cm, z / cm) / contrast);
             if (hard < pl.HardnessMin || hard > pl.HardnessMax) return false;
             bool leans = IsRingWall(d);
-            if (!Clear(gx, gz, x, y, z, r, bank, pl.Discovery, town, shared, leans)) return false;
+            if (!Clear(gx, gz, x, y, z, r, bank, pl.Discovery, town, shared, leans, Wades(d, x, z))) return false;
             if (!Rooted(d, x, z, y)) return false;
             float s = SlopeStepM;
             float gxs = (GroundAt(detail, cm, x + s, z) - GroundAt(detail, cm, x - s, z)) / (2 * s);
@@ -1169,9 +1252,11 @@ namespace Stabby.World
 
         WaterQuery openWater;
 
+        WaterSample Water(float x, float z) => (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, OasisLiquidPools())).Sample(x, z, 0f);
+
         public bool InWater(float x, float z)
         {
-            var s = (openWater ??= new WaterQuery(w, detail, NearField.Lines(w), null, OasisLiquidPools())).Sample(x, z, 0f);
+            var s = Water(x, z);
             return s.Wet && s.Depth > s.Swell;
         }
 
@@ -1288,9 +1373,9 @@ namespace Stabby.World
             return true;
         }
 
-        bool Clear(int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false, bool shore = false)
+        bool Clear(int gx, int gz, float x, float y, float z, float r, bool bank, int site = 0, bool town = false, bool shared = false, bool shore = false, bool wades = false)
         {
-            if (shore ? InWater(x, z) : !Ashore(gx, gz, y, bank)) return false;
+            if (shore ? InWater(x, z) : !wades && !Ashore(gx, gz, y, bank)) return false;
             if (!shared)
                 foreach (int e in EditBins.Ids(x - r, z - r, x + r, z + r))
                 {
@@ -1300,7 +1385,7 @@ namespace Stabby.World
                     if (InPlan(f, x, y, z, r, site)) return false;
                     if (f.Crusts && CrustDraw(x, z) < CrustThin * f.Crust(x, z)) return false;
                 }
-            return bank || shore || OffRivers(x, y, z, r);
+            return bank || shore || wades || OffRivers(x, y, z, r);
         }
 
         bool InRiver(int item, float x, float y, float z, float r)

@@ -145,9 +145,9 @@ namespace Stabby.World
 
     public sealed class PlantStand
     {
-        public const float AnyCold = -60f, TreeLineSwayC = 1.5f, TreeLineSwayM = 110f;
+        public const float AnyCold = -60f, TreeLineSwayC = 1.5f, TreeLineSwayM = 110f, WadeReachM = 16f;
 
-        public float NearWaterM, HollowM, HollowReachM = 24f, Elsewhere, ColdestC = AnyCold, AlignToWind;
+        public float NearWaterM, HollowM, HollowReachM = 24f, Elsewhere, ColdestC = AnyCold, AlignToWind, WadeM;
 
         public bool Picky => NearWaterM > 0 || HollowM > 0;
 
@@ -159,7 +159,8 @@ namespace Stabby.World
             if (Elsewhere < 0 || Elsewhere >= 1 || (Elsewhere > 0 && !Picky)) return "stand elsewhere must be 0 to below 1 and needs nearWaterM or hollowM";
             if (ColdestC < AnyCold || ColdestC > 30) return "stand coldestC must be " + AnyCold + " to 30";
             if (AlignToWind < 0 || AlignToWind > 1) return "stand alignToWind must be 0-1";
-            return Picky || ColdestC > AnyCold || AlignToWind > 0 ? null : "stand sets no condition";
+            if (WadeM < 0 || WadeM > 2) return "stand wadeM must be 0-2";
+            return Picky || ColdestC > AnyCold || AlignToWind > 0 || WadeM > 0 ? null : "stand sets no condition";
         }
     }
 
