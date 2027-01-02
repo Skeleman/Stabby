@@ -36,7 +36,7 @@ namespace Stabby.World
     public sealed class StuccoDef
     {
         public string Id;
-        public float StainAmp, GrainAmp, TrowelAmp, StrawAmp;
+        public float StainAmp, GrainAmp;
     }
 
     public sealed class BiomeTone
@@ -663,6 +663,7 @@ namespace Stabby.World
         public bool KeepHue, Rust;
         public GroundProfile Ground;
         public StoneBed Stones;
+        public Daub Daub;
         public float[] Pattern;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
         public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain", "tone", "lichen", "polygons", "lichenhue" };
@@ -982,6 +983,8 @@ namespace Stabby.World
             foreach (var m in lib.Materials)
                 if (m.Pattern != null && (Array.IndexOf(RockKindIds, m.Id) < 0 || m.Pattern.Length != LibraryMaterial.PatternNames.Length || Array.Exists(m.Pattern, v => !(v >= 0 && v <= 1))))
                     errors.Add($"materials {m.Id}: pattern needs a rock kind and values in 0..1");
+            foreach (var m in lib.Materials)
+                if (m.Daub != null) ValidateDaub($"materials {m.Id}: daub", m, errors);
             foreach (var s in lib.Strata)
                 if (s.Rock != null && Array.IndexOf(RockKindIds, s.Rock) < 0) errors.Add($"strata {s.Id}: rock '{s.Rock}' is not a rock kind");
             for (int i = 0; i < KitNames.Length; i++)
@@ -1082,8 +1085,7 @@ namespace Stabby.World
                     if (c == null) { errors.Add(n + ": required"); continue; }
                     Amp(errors, n + ".stainAmp", c.StainAmp);
                     Amp(errors, n + ".grainAmp", c.GrainAmp);
-                    Amp(errors, n + ".trowelAmp", c.TrowelAmp);
-                    Amp(errors, n + ".strawAmp", c.StrawAmp);
+                    if (lib.Kit != null && lib.Kit.TryGetValue(SurfaceDetail.StuccoKinds[k], out var skin) && skin?.Count > 0 && lib.Find(skin[0]) is { Daub: null }) errors.Add($"materials {skin[0]}: daub required, it is the wall of {n}");
                 }
                 var toned = new HashSet<string>();
                 foreach (var t in d.Tones)
@@ -1155,6 +1157,50 @@ namespace Stabby.World
                 if (!(Math.Abs(v.Roughness) <= SurfaceVariant.MaxRoughness)) errors.Add($"{at}: roughness {v.Roughness} outside -{SurfaceVariant.MaxRoughness}..{SurfaceVariant.MaxRoughness}");
                 if (v.Tint == null || v.Tint.Length != 3 || !Array.TrueForAll(v.Tint, t => Math.Abs(t - 1) <= SurfaceVariant.MaxTint + 1e-4f))
                     errors.Add($"{at}: tint must be three multipliers within {1 - SurfaceVariant.MaxTint}..{1 + SurfaceVariant.MaxTint}");
+            }
+        }
+
+        static void ValidateDaub(string n, LibraryMaterial m, List<string> errors)
+        {
+            void In(string key, float v, float lo, float hi) { if (!(v >= lo && v <= hi)) errors.Add($"{n}.{key} {v} outside {lo}..{hi}"); }
+            var d = m.Daub;
+            if (m.Stones != null) errors.Add($"{n}: a material has stones or a daub, not both");
+            In("tileM", d.TileM, 0.5f, 4);
+            In("waveMm", 1000 * d.Wave, 0, 10);
+            In("roughness", d.Rough, 0.05f, 1);
+            Amp(errors, n + ".grain", d.Grain);
+            Amp(errors, n + ".tone", d.Tone);
+            Amp(errors, n + ".pits", d.Pits);
+            if (d.Straw is { } s)
+            {
+                In("straw.perM2", s.PerM2, 1, 4000);
+                In("straw.lengthCm[0]", 100 * s.LengthMin, 0.2f, 20);
+                In("straw.lengthCm[1]", 100 * s.LengthMax, 100 * s.LengthMin, 20);
+                In("straw.widthMm[0]", 1000 * s.WidthMin, 0.3f, 20);
+                In("straw.widthMm[1]", 1000 * s.WidthMax, 1000 * s.WidthMin, 20);
+                In("straw.reliefMm", 1000 * s.Relief, 0, 10);
+                Amp(errors, n + ".straw.bent", s.Bent);
+                Amp(errors, n + ".straw.buried", s.Buried);
+                if (s.Colors == null || s.Colors.Length == 0 || s.Colors.Length > StonePatterns.MaxColors || s.Shares?.Length != s.Colors.Length) errors.Add($"{n}.straw.palette: 1 to {StonePatterns.MaxColors} colours, each with a share");
+            }
+            if (d.Patches is { } p)
+            {
+                In("patches.sizeCm", 100 * p.Size, 1, 50);
+                In("patches.depthMm", 1000 * p.Depth, 0, 20);
+                In("patches.soft", p.Soft, 0.001f, 1);
+                In("patches.plateCm", 100 * p.Plate, 0, 50);
+                In("patches.roughness", p.Rough, 0.05f, 1);
+                Amp(errors, n + ".patches.share", p.Share);
+                Amp(errors, n + ".patches.ragged", p.Ragged);
+                Amp(errors, n + ".patches.grain", p.Grain);
+            }
+            if (d.Cracks is { } c)
+            {
+                In("cracks.cellCm", 100 * c.Cell, 4, 100);
+                In("cracks.widthMm", 1000 * c.Width, 0.1f, 20);
+                In("cracks.stretch", c.Stretch, 0.2f, 5);
+                Amp(errors, n + ".cracks.share", c.Share);
+                Amp(errors, n + ".cracks.dark", c.Dark);
             }
         }
 

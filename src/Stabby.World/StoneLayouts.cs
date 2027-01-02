@@ -20,8 +20,6 @@ namespace Stabby.World
 
         public static float Top(LaidStones l) => l.Sink + 0.625f * l.Dome * Math.Min(l.SizeMax, Full) + 0.011f;
 
-        public static float GapOf(ReadOnlySpan<float> bed) => bed[StonePatterns.Stride + Gap];
-
         public static float[] Build(LaidStones l, float tile, uint seed)
         {
             uint s = Noise.Hash(seed, 11, 7) | 1u;
@@ -186,21 +184,21 @@ namespace Stabby.World
             b *= shade;
         }
 
-        static int Pick(ReadOnlySpan<float> p, int first, int count, float draw)
+        internal static int Pick(ReadOnlySpan<float> p, int first, int count, float draw)
         {
             int c = 0;
             while (c < count - 1 && draw > p[first + 4 * c + 3]) c++;
             return first + 4 * c;
         }
 
-        static void Toward(ReadOnlySpan<float> p, int c, float val, float w, ref float r, ref float g, ref float b)
+        internal static void Toward(ReadOnlySpan<float> p, int c, float val, float w, ref float r, ref float g, ref float b)
         {
             r += (p[c] * val - r) * w;
             g += (p[c + 1] * val - g) * w;
             b += (p[c + 2] * val - b) * w;
         }
 
-        static float Pits(float u, float v, float tile, uint seed)
+        internal static float Pits(float u, float v, float tile, uint seed)
         {
             int cells = Math.Max(1, (int)MathF.Round(PitsPerM * tile));
             float x = u * cells, y = v * cells, cell = tile / cells, hit = 0;
@@ -215,7 +213,7 @@ namespace Stabby.World
             return hit;
         }
 
-        static float Fbm(float u, float v, float cells, uint seed, int octaves, float gain)
+        internal static float Fbm(float u, float v, float cells, uint seed, int octaves, float gain)
         {
             float sum = 0, all = 0, w = 1;
             for (int k = 0; k < octaves; k++, cells *= 2.13f, w *= gain)
@@ -235,8 +233,8 @@ namespace Stabby.World
 
         static float Wrap(float d, float tile) => d - tile * MathF.Round(d / tile);
 
-        static float Length(float x, float y) => MathF.Sqrt(x * x + y * y);
+        internal static float Length(float x, float y) => MathF.Sqrt(x * x + y * y);
 
-        static float Clamp01(float x) => Math.Clamp(x, 0f, 1f);
+        internal static float Clamp01(float x) => Math.Clamp(x, 0f, 1f);
     }
 }

@@ -286,8 +286,8 @@
       }
     },
     "stucco": {
-      "plaster": { "stainAmp": 0.14, "grainAmp": 0.4, "trowelAmp": 0.3, "strawAmp": 0 },
-      "adobe": { "stainAmp": 0.16, "grainAmp": 0.5, "trowelAmp": 0.32, "strawAmp": 0.3 }
+      "plaster": { "stainAmp": 0.14, "grainAmp": 0.1 },
+      "adobe": { "stainAmp": 0.16, "grainAmp": 0.18 }
     }
   },
   "materials": [
@@ -390,7 +390,9 @@
     { "id": "hewn-timber",      "name": "Hewn timber",      "color": "#5b4e3f", "grime": 0.3, "sheen": 0.2 },
     { "id": "wet-timber",       "name": "Wet timber",       "color": "#332b24", "sheen": 0.2 },
     { "id": "sawn-plank",       "name": "Sawn plank",       "color": "#675a48", "grime": 0.3, "sheen": 0.2 },
-    { "id": "lime-plaster",     "name": "Lime plaster",     "color": "#beb49a", "grime": 0.8 },
+    { "id": "lime-plaster",     "name": "Lime plaster",     "color": "#b9b5ac", "grime": 0.8, "daub": { "tileM": 2, "grain": 0.07, "tone": 0.035, "waveMm": 0.25, "pits": 0.55, "roughness": 0.79,
+        "patches": { "share": 0.42, "sizeCm": 15, "depthMm": 2, "ragged": 0.8, "soft": 0.004, "grain": 0.04, "roughness": 0.75, "plateCm": 8.5 },
+        "cracks": { "cellCm": 26, "widthMm": 1.5, "stretch": 1, "share": 0.62, "dark": 0.9 } } },
     { "id": "plaster-stain",    "name": "Plaster stain",    "color": "#8b7d5e" },
     { "id": "plaster-band",     "name": "Plaster band",     "color": "#9f9078" },
     { "id": "straw-thatch",     "name": "Straw thatch",     "color": "#6b5e4c" },
@@ -487,7 +489,10 @@
     { "id": "agate-ochre",      "name": "Agate ochre",      "color": "#b98436", "keepHue": true },
     { "id": "agate-violet",     "name": "Agate grey-violet", "color": "#6f6170", "keepHue": true },
     { "id": "agate-cream",      "name": "Agate cream",      "color": "#dccfb4", "keepHue": true },
-    { "id": "sun-mud",          "name": "Sun-dried mud",    "color": "#ad8862", "grime": 1 },
+    { "id": "sun-mud",          "name": "Sun-dried mud",    "color": "#c4af93", "grime": 1, "daub": { "tileM": 2, "grain": 0.13, "tone": 0.07, "waveMm": 0.3, "pits": 0.5, "roughness": 0.77,
+        "straw": { "perM2": 280, "lengthCm": [1.5, 11], "widthMm": [2.6, 6], "bent": 0.22, "buried": 0.38, "reliefMm": 1.1, "palette": [{ "color": "#e0c27a", "share": 4 }, { "color": "#c9993f", "share": 3.6 }, { "color": "#f0dfa6", "share": 1.8 }, { "color": "#7f5a2a", "share": 0.5 }] },
+        "patches": { "share": 0.42, "sizeCm": 5, "depthMm": 0.8, "ragged": 0.8, "soft": 0.4, "grain": 0.04, "roughness": 0.74 },
+        "cracks": { "cellCm": 32, "widthMm": 1.4, "stretch": 2.6, "share": 0.5, "dark": 0.9 } } },
     { "id": "mud-stain",        "name": "Mud stain",        "color": "#7a5f45" },
     { "id": "mud-straw",        "name": "Mud straw",        "color": "#c4a77c" },
     { "id": "crown-glass",      "name": "Crown glass",      "color": "#5d6b63", "grime": 0.5 },

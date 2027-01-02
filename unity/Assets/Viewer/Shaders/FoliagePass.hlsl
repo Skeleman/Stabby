@@ -14,6 +14,7 @@ SAMPLER(sampler_StabbyStrata);
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
 #include "Assets/Viewer/Shaders/FarShade.hlsl"
+#include "Assets/Viewer/Shaders/SunShadow.hlsl"
 
 struct Varyings
 {
@@ -73,7 +74,7 @@ half4 frag(Varyings i) : SV_Target
     float trans = 0, ao = 1;
     float2 m = i.uv.xy * size, dm1 = ddx(m), dm2 = ddy(m);
     float3 dp1 = ddx(wp), dp2 = ddy(wp);
-    Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
+    Light l = SunLight(wp, leaf ? 0 : n);
     l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
     float3 room;
     float sky = CaveSky(wp, room);
