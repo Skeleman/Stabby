@@ -232,29 +232,27 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, bool flat, out TmGroun
     r.w = bw;
     r.h = na + nd;
     float cs = 0;
-    [loop] for (int t = 0; t < 4; t++)
+    [loop] for (uint left = TmAny(bw); left > 0; left &= left - 1)
     {
+        int t = firstbitlow(left);
         float b = bw[t];
-        [branch] if (b > 0)
+        float4 C = _StabbyGroundC[id[t]], F = _StabbyGroundF[id[t]];
+        uint4 g = TmGroundCode(C.a);
+        uint eg = (uint)F.w & 3;
+        float cu = saturate(F.z + (flat ? 0 : eg == 1 ? 0.455 : eg == 2 ? 0.91 : 0) * nd);
+        r.cu = int4(0, 1, 2, 3) == t ? cu : r.cu;
+        r.low = int4(0, 1, 2, 3) == t && g.x == 0 ? (int)max(g.w, 1) + 63 : r.low;
+        r.b = int4(0, 1, 2, 3) == t ? b * (g.x == 0 ? 0.15 : 1) : r.b;
+        r.k += b * (float4)(uint4(0, 1, 2, 3) == g.x);
+        [branch] if (g.z == 0 || g.x == 0)
         {
-            float4 C = _StabbyGroundC[id[t]], F = _StabbyGroundF[id[t]];
-            uint4 g = TmGroundCode(C.a);
-            uint eg = (uint)F.w & 3;
-            float cu = saturate(F.z + (flat ? 0 : eg == 1 ? 0.455 : eg == 2 ? 0.91 : 0) * nd);
-            r.cu = int4(0, 1, 2, 3) == t ? cu : r.cu;
-            r.low = int4(0, 1, 2, 3) == t && g.x == 0 ? (int)max(g.w, 1) + 63 : r.low;
-            r.b = int4(0, 1, 2, 3) == t ? b * (g.x == 0 ? 0.15 : 1) : r.b;
-            r.k += b * (float4)(uint4(0, 1, 2, 3) == g.x);
-            [branch] if (g.z == 0 || g.x == 0)
-            {
-                float a = g.x != 0 && g.w > 0 ? b : b * cu;
-                r.a += a;
-                r.held += F.z >= 1 ? b : a;
-                r.rep += b * _StabbyGroundR[id[t]].z;
-                r.lit += g.y == 2 && F.z < 1 ? b * cu : 0;
-                r.tint += g.x == 0 && g.z == 0 ? b * cu * float4(C.rgb, 1) : 0;
-                cs += b;
-            }
+            float a = g.x != 0 && g.w > 0 ? b : b * cu;
+            r.a += a;
+            r.held += F.z >= 1 ? b : a;
+            r.rep += b * _StabbyGroundR[id[t]].z;
+            r.lit += g.y == 2 && F.z < 1 ? b * cu : 0;
+            r.tint += g.x == 0 && g.z == 0 ? b * cu * float4(C.rgb, 1) : 0;
+            cs += b;
         }
     }
     r.b = TmOnce(r.b, r.low);
@@ -274,33 +272,31 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
     float4 b = (1 - stand.y) * TmGrains(s.b, s.low & 63, p, fp, s.mixed && stand.y < 1);
     tmRim = lerp(tmRim, TmTufts(), TmLeast(s.k.x).x);
     float best = 0, cs = 0;
-    [loop] for (int t = 0; t < 8; t++)
+    [loop] for (uint left = TmAny(a) | TmAny(b) << 4; left > 0; left &= left - 1)
     {
+        int t = firstbitlow(left);
         float v = t < 4 ? a[t & 3] : b[t & 3];
-        [branch] if (v > 0)
+        int code = t < 4 ? s.id[t & 3] : s.low[t & 3], j = code & 63;
+        float4 C = _StabbyGroundC[j];
+        uint4 g = TmGroundCode(C.a);
+        r.k += v * (float4)(uint4(0, 1, 2, 3) == g.x);
+        [branch] if (g.z == 0 || code > 63)
         {
-            int code = t < 4 ? s.id[t & 3] : s.low[t & 3], j = code & 63;
-            float4 C = _StabbyGroundC[j];
-            uint4 g = TmGroundCode(C.a);
-            r.k += v * (float4)(uint4(0, 1, 2, 3) == g.x);
-            [branch] if (g.z == 0 || code > 63)
-            {
-                float4 R = _StabbyGroundR[j], F = _StabbyGroundF[j], P = _StabbyGroundP[j];
-                float cu = code > 63 ? v : v * s.cu[t & 3], ub = g.x != 0 && g.w > 0 ? v - cu : 0, ov = g.y == 2 && F.z < 1 ? cu + ub : 0;
-                r.c += cu * lerp(C.rgb, rk, R.x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
-                r.a += cu + ub;
-                r.grain += v * (float4)(g.x == 1 && float4(0, 1, 2, 3) == P.x);
-                r.feel += v * P.yzw;
-                r.own += v * ((uint)F.w >> 6 & 15) / 15.0;
-                r.far += v * F.xy;
-                r.hold += v * (s.rep - R.z);
-                r.held += F.z >= 1 ? v : cu + ub;
-                r.i = v > best ? j : r.i;
-                best = max(best, v);
-                r.lit += ov;
-                r.leaf += ov * R.y;
-                cs += v;
-            }
+            float4 R = _StabbyGroundR[j], F = _StabbyGroundF[j], P = _StabbyGroundP[j];
+            float cu = code > 63 ? v : v * s.cu[t & 3], ub = g.x != 0 && g.w > 0 ? v - cu : 0, ov = g.y == 2 && F.z < 1 ? cu + ub : 0;
+            r.c += cu * lerp(C.rgb, rk, R.x) + ub * _StabbyGroundC[max((int)g.w - 1, 0)].rgb;
+            r.a += cu + ub;
+            r.grain += v * (float4)(g.x == 1 && float4(0, 1, 2, 3) == P.x);
+            r.feel += v * P.yzw;
+            r.own += v * ((uint)F.w >> 6 & 15) / 15.0;
+            r.far += v * F.xy;
+            r.hold += v * (s.rep - R.z);
+            r.held += F.z >= 1 ? v : cu + ub;
+            r.i = v > best ? j : r.i;
+            best = max(best, v);
+            r.lit += ov;
+            r.leaf += ov * R.y;
+            cs += v;
         }
     }
     r.grain /= max(dot(r.grain, 1), 1e-9);

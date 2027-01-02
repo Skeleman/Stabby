@@ -58,6 +58,11 @@ Effects that keep their cost when their weight is near 0:
   in `TmGroundAt`. The coat and ground fades multiply the result, not the call.
 - **Coat materials cost the same at any visible share.** Each runs fully at a
   weight of 0.02, which is barely visible.
+- **Values kept for later cost every pixel.** The GPU reserves room for the most
+  values the shader ever holds at once, and every pixel pays for it, also where
+  no branch is taken. Work a value out where it is used, or pack it. The
+  compiler also joins two equal expressions and holds the first result until
+  the last use. Instruction counts do not show this cost.
 - **Fades shrink strength, not work.** `TmGroundFar`, the fall line and the
   `TmMicro` octaves (`gfw`, `OrgFade`) reduce strength smoothly but run their
   full body above 0.

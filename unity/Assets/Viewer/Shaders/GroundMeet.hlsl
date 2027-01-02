@@ -6,8 +6,13 @@ TEXTURE2D_ARRAY(_StabbyStoneBed);
 SAMPLER(sampler_TrilinearRepeatAniso4);
 float4 _StabbyStoneSlot[64];
 float _StabbyStoneSize;
-static float3 tmSight = 0;
+static float3 tmAt = 0, tmUpright = 0;
+static int tmSide;
 static float tmStones = 1;
+
+float3 TmTurn(float3 v, int side) { return side == 0 ? v : side == 1 ? v.yxz : v.xzy; }
+float3 TmSight() { return float3(TmTurn(normalize(_WorldSpaceCameraPos - orgO - tmAt), tmSide).xz, smoothstep(0.55, 0.92, TmTurn(tmUpright, tmSide).y)); }
+uint TmAny(float4 s) { return dot((uint4)(s > 0), uint4(1, 2, 4, 8)); }
 
 float TmStoneTop(float slice, float3 uv) { return SAMPLE_TEXTURE2D_ARRAY_LOD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv.xy, 2 * slice - 1, uv.z).b; }
 
@@ -136,21 +141,19 @@ float4 TmGrains(float4 b, int4 id, float2 p, float fp, bool seen)
     float4 h = 0;
     float3 g = 0.7 * tmCrumb;
     float piece = 0, relief = 0;
-    [loop] for (int t = 0; t < 4; t++)
+    [loop] for (uint left = TmAny(b); left > 0; left &= left - 1)
     {
-        [branch] if (b[t] > 0)
+        int t = firstbitlow(left);
+        float4 s = _StabbyStoneSlot[id[t]];
+        float whole = s.x * _StabbySurfaceBaked > 0 ? TmPiece(s, fp) : 0;
+        relief += b[t] * _StabbyGroundP[id[t]].y;
+        [branch] if (whole > 0)
         {
-            float4 s = _StabbyStoneSlot[id[t]];
-            float whole = s.x * _StabbySurfaceBaked > 0 ? TmPiece(s, fp) : 0;
-            relief += b[t] * _StabbyGroundP[id[t]].y;
-            [branch] if (whole > 0)
-            {
-                float3 uv = TmStoneUV(id[t], p, tmSight, fp);
-                float body = saturate(8 * TmStoneTop(s.x, uv) - 0.8), size = saturate(2.4 * TmStoneTop(s.x, float3(uv.xy, max(uv.z, 3))));
-                h = int4(0, 1, 2, 3) == t ? whole * TmStone(body, size) : h;
-                g *= 1 - whole * body;
-                piece = max(piece, whole * body * saturate(12 * b[t]));
-            }
+            float3 uv = TmStoneUV(id[t], p, TmSight(), fp);
+            float body = saturate(8 * TmStoneTop(s.x, uv) - 0.8), size = saturate(2.4 * TmStoneTop(s.x, float3(uv.xy, max(uv.z, 3))));
+            h = int4(0, 1, 2, 3) == t ? whole * TmStone(body, size) : h;
+            g *= 1 - whole * body;
+            piece = max(piece, whole * body * saturate(12 * b[t]));
         }
     }
     g += 0.25 * tmTuft;

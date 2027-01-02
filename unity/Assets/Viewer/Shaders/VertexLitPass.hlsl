@@ -176,11 +176,12 @@ half4 GroundShade(Varyings i)
         roadNoise = f32tof16(r0.wear) | f32tof16(r0.fine) << 16;
     }
 #endif
-    float4 ring = ContactAll(xa);
+    float4 touch = ContactAll(xa);
+    uint2 ring = f32tof16(touch.xz) | f32tof16(touch.yw) << 16;
     tmEdged = TmBetween(float4(tmPaved, TmCrust(abs(i.sinter)), TmCrust(abs(i.peat.x)), TmCrust(abs(i.peat.y))));
-    tmPaved = TmPaved(tmPaved, ring.x * (1 - foot));
+    tmPaved = TmPaved(tmPaved, touch.x * (1 - foot));
     tmGlaze = i.sinter;
-    tmBlades = (1 - foot) * GrassEdgeFade(distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / max(_StabbyGrassFar.x, 1e-3));
+    tmBlades = (1 - foot) * GrassEdgeFade(length(_WorldSpaceCameraPos - float3(xa.x, h, xa.y)) / max(_StabbyGrassFar.x, 1e-3));
     tmFilm = OrgFade(OrgF(1), rfp);
     float ledge = min(stone, 1 - f);
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
@@ -463,7 +464,7 @@ half4 GroundShade(Varyings i)
         m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
     }
     float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
-    m.albedo = ContactGround(m.albedo, ring, xv, h, n.y, ice, i.foot.x * i.foot.y, tmGrass);
+    m.albedo = ContactGround(m.albedo, float4(f16tof32(ring), f16tof32(ring >> 16)).xzyw, xv, h, n.y, ice, i.foot.x * i.foot.y, tmGrass);
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;

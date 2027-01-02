@@ -124,8 +124,6 @@ int TmSide(float3 n, float jitter)
     return abs(n.x) + 0.12 * jitter > abs(n.z) ? 1 : 2;
 }
 
-float3 TmTurn(float3 v, int side) { return side == 0 ? v : side == 1 ? v.yxz : v.xzy; }
-
 float4 TmPatRead(TEXTURE2D_PARAM(t, s), float2 p, float tile, float range, float fp, out float2 slope)
 {
     float4 r = SAMPLE_TEXTURE2D_LOD(t, s, p / tile, log2(max(fp * _StabbyRockPatT1.w / tile, 1)));
@@ -770,7 +768,6 @@ float2 TmGrassPatch(float2 pa, float2 wd, float fp)
     return float2(worn, drift);
 }
 
-static int tmSide;
 static float3 tmFace;
 
 float3 TmGrassGreen(float3 base)
@@ -1499,7 +1496,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float fk = OrgFade(1.3, fp) * (TmP(512) ? 0 : 1), sl = n.y, snow = 0, br;
     float3 jk = NtN2(wa * 1.3 + 13.9, fk);
     tmSide = cw.w > 0.02 ? 0 : TmSide(tmFace, jk.x + 0.5 * jn.x);
-    tmSight = float3(TmTurn(normalize(_WorldSpaceCameraPos - orgO - wp), tmSide).xz, smoothstep(0.55, 0.92, TmTurn(n, tmSide).y));
+    tmAt = wp;
+    tmUpright = n;
     [branch] if (cw.w > 0) snow = cw.w * (0.3 * NtLN2(wp.xz, f6, 71.3, 1).x + 0.25 * OrgFade(f5, fp) * NtLN2(wp.xz, f5, 73.9, 1).x + 0.2 * OrgFade(f4, fp) * NtLN2(wp.xz, f4, 77.1, 1).x);
     float cf = saturate(cw.x + cw.y), fd = 0;
     [branch] if (rt && !TmP(256) && cf > 0) fd = TmFloorDepth(wp.xz, TmCanopy(uv));
