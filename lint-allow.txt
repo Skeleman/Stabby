@@ -42,6 +42,9 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallCrack crack fade follows
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallBeds bed, ledge and joint fades follow per-band bed thickness in strata-aligned coordinates
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmRockRelief bed index and joint index scale the row of the noise read, a per-bed key in strata coordinates, not a detail frequency
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallField wobble of the wall-detail texture read is tied to that map's texels, in map UV
+unity/Assets/Viewer/Shaders/StoredRock.hlsl:TmRockTilt texel fraction of the strata offset map, for the slope of its bilinear read, draws no pattern
+unity/Assets/Viewer/Shaders/StoredRock.hlsl:TmRockNear row of stored tiles along the bed level, which the caller warps with noise, picks a random shift
+unity/Assets/Viewer/Shaders/StoredRock.hlsl:TmStoneJoints wet streak fall length, warped by two noise octaves of the caller
 unity/Assets/Viewer/Shaders/Water.shader:Sheet waterline jitter is a metre-scale macro pattern, two octaves of the EdgeNoise frequency
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:Wood rings, rays and fibres run in stretched trunk and grain coordinates
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:CourseH course jitter runs in course-local coordinates keyed by row

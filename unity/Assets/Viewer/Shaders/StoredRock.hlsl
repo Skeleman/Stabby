@@ -210,7 +210,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
         bedG = bw * (4 * e * (1 - e) * dh * abs(dh) + lerp(3, 6, away) * eg * (1 - eg) * (g1 - g0)) * (float3(0, 1, 0) - n * n.y);
     }
     float3 r0 = rw0 * NtNoise2(cq * 0.083 + 0.9 * m0.yz + wp.y * float2(0.012, -0.016) + 3.1);
-    o.grad = g + wg + tg + 0.5 * bedG + 0.15 * float3(r0.y, 0, r0.z);
+    o.grad = g + wg + tg + lerp(0.5, 0.75, away) * bedG + 0.15 * float3(r0.y, 0, r0.z);
     tmRough = _StabbyRockC.z + _StabbyLook.w * (0.55 - hard + 0.25 * A.z);
     float3 sw2 = lerp(sm, dot(sm, lw) * float3(1.05, 1, 0.9), 0.15);
     float3 sc = lerp(sr, sw2, (1 - (1 - 0.2 * smoothstep(0.12, 1.6, fp)) * (0.12 * cg + 0.38 * bk / max(layered, 1e-3))) * layered * (1 - 0.6 * wall));
@@ -232,7 +232,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     sc = lerp(sc, rkt.rgb / max(rkt.a, 1e-3) * lerp(1, dot(sr, lw) / max(dot(sm, lw), 1e-3), 0.45 * (1 - mass)), rkw);
     float4 mc = _StabbyRockMatC[mi];
     sc = lerp(sc, mc.rgb * (dot(sc, lw) / max(dot(mc.rgb, lw), 1e-3)), mc.w * bdk);
-    float3 c = sc * tone * lerp(lo.rgb, hi.rgb, saturate(1.25 * tl * lerp(1, tb, 0.3) - 0.4)) * (1 + 0.08 * r0.x) * (1 + 0.6 * bedT);
+    float3 c = sc * tone * lerp(lo.rgb, hi.rgb, saturate(1.25 * tl * lerp(1, tb, 0.3) - 0.4)) * (1 + 0.08 * r0.x) * (1 + lerp(0.6, 0.85, away) * bedT);
 #if defined(UNIVERSAL_INPUT_INCLUDED)
     float litw = lerp(0.35, 1, saturate(3 * dot(n, _MainLightPosition.xyz)));
 #else

@@ -174,7 +174,7 @@ namespace Stabby.World
                 p.T[i] = (0.74f + 0.34f * stain + 0.4f * fine + 0.2f * mott + 0.14f * lift) * (1 - 0.75f * open) * (1 - 0.12f * worn);
             });
             Hollows(p, s ^ 11, 0.0286f, 0.5f, 0.003f, 0.006f, 0.002f, 0.95f);
-            Crusts(p, s ^ 41, 0.18f, 0.5f, 0.014f, 0.062f, 0.0014f, 3f);
+            Crusts(p, s ^ 41, 0.18f, 0.35f, 0.014f, 0.062f, 0.0014f, 1.9f);
         }
 
         void Rubble(Plane p)
@@ -257,13 +257,15 @@ namespace Stabby.World
             for (int k = 0; k < count; k++)
             {
                 uint r = Scramble(seed + (uint)k * 0x9e3779b9u);
-                float cx = TileM * Unit(r), cy = TileM * Unit(Scramble(r ^ 1)), q = Unit(Scramble(r ^ 2)), rad = lo + (hi - lo) * q * q, lum = Unit(Scramble(r ^ 3)), turn = 6.2832f * Unit(Scramble(r ^ 4));
+                float cx = TileM * Unit(r), cy = TileM * Unit(Scramble(r ^ 1)), q = Unit(Scramble(r ^ 2)), rad = lo + (hi - lo) * q * q, lum = Unit(Scramble(r ^ 3)), turn = 4 * Unit(Scramble(r ^ 4));
                 float under = p.H[Wrap((int)(cy / Step)) * N + Wrap((int)(cx / Step))];
                 if (under > -0.022f && (rad < 0.011f || Unit(Scramble(r ^ 5)) < 0.9f)) continue;
                 for (int f = 0; f < 8; f++)
                 {
-                    float a = turn + 6.2832f * (f + 0.6f * Unit(Scramble(r ^ (uint)(20 + f)))) / 8;
-                    nx[f] = MathF.Cos(a); ny[f] = MathF.Sin(a);
+                    float a = turn + 0.5f * (f + 0.6f * Unit(Scramble(r ^ (uint)(20 + f)))), part = a - MathF.Floor(a), t = part * (0.7854f + 0.2146f * part * part), along = (1 - t * t) / (1 + t * t), across = 2 * t / (1 + t * t);
+                    int quarter = (int)a & 3;
+                    nx[f] = quarter == 0 ? along : quarter == 1 ? -across : quarter == 2 ? -along : across;
+                    ny[f] = quarter == 0 ? across : quarter == 1 ? along : quarter == 2 ? -across : -along;
                     nd[f] = rad * (0.68f + 0.36f * Unit(Scramble(r ^ (uint)(40 + f))));
                     ns[f] = 0.7f + 1.3f * Unit(Scramble(r ^ (uint)(60 + f)));
                 }
