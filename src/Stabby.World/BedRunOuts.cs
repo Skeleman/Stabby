@@ -36,6 +36,10 @@ namespace Stabby.World
             return false;
         }
 
+        bool InOneRow(in FeatureEdit e, in FeatureEdit f) => e.PadRoad && e.P == f.P && (RunOutStrip(e) || RunOutStrip(f));
+
+        bool RunOutStrip(in FeatureEdit e) => e.W == 0.5f * EdgeStepM && AcrossRoad(e, builder.Roads()[(int)e.P - 1]);
+
         public float RunOutFall(in FeatureEdit e, in PadSide s, float t) =>
             t - s.Lo < RunOutWallM && RunsOutAt(e, s, false) || s.Hi - t < RunOutWallM && RunsOutAt(e, s, true) ? EdgeRule.WorkM : 0f;
 
