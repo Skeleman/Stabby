@@ -426,20 +426,6 @@ namespace Stabby.World
             return stand != null && stand.WadeM > 0 && Water(x, z).Depth <= stand.WadeM;
         }
 
-        int ZoneFor(int def, float x, float z)
-        {
-            int zone = BiomeBorder.Zone(w, x, z);
-            var stand = lib.Objects[def].Placement.Stand;
-            if (zone >= 0 || stand == null || stand.WadeM <= 0) return zone;
-            for (int k = 0; k < 16 && zone < 0; k++)
-            {
-                FanDir(k, 0.70710678f, out float ux, out float uz);
-                float reach = PlantStand.WadeReachM * (k < 8 ? 0.5f : 1f);
-                zone = BiomeBorder.Zone(w, x + ux * reach, z + uz * reach);
-            }
-            return zone;
-        }
-
         public static float GroundAt(TerrainDetail d, float cellMeters, float x, float z) => d.HeightAt(x / cellMeters, z / cellMeters);
 
         public bool OnPlot(float x, float z, out float top)
@@ -1141,7 +1127,7 @@ namespace Stabby.World
         float Density(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return 0f;
-            int b = ZoneFor(d, x, z);
+            int b = BiomeBorder.Zone(w, x, z);
             if (b < 0) return 0f;
             var pl = lib.Objects[d].Placement;
             return pl.SoilNeed > 0 ? zoneDensity[d][b] * pl.RootsIn(EruptionLayers.Settled(w, x, z)) : zoneDensity[d][b];
@@ -1201,7 +1187,7 @@ namespace Stabby.World
         bool Open(int d, float x, float z)
         {
             if (x < 0 || z < 0 || x >= worldM || z >= worldM) return false;
-            int b = ZoneFor(d, x, z);
+            int b = BiomeBorder.Zone(w, x, z);
             return b >= 0 ? zoneDensity[d][b] > 0 : IsRingWall(d);
         }
 

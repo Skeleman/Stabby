@@ -145,7 +145,7 @@ namespace Stabby.World
 
     public sealed class PlantStand
     {
-        public const float AnyCold = -60f, TreeLineSwayC = 1.5f, TreeLineSwayM = 110f, WadeReachM = 16f;
+        public const float AnyCold = -60f, TreeLineSwayC = 1.5f, TreeLineSwayM = 110f;
 
         public float NearWaterM, HollowM, HollowReachM = 24f, Elsewhere, ColdestC = AnyCold, AlignToWind, WadeM;
 
