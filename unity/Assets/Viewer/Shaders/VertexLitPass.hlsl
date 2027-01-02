@@ -146,7 +146,7 @@ half4 GroundShade(Varyings i)
     }
     float floorY;
     mix = TmRockMix(xa, h, mix, stone, f, i.foot.z, n.y, floorY);
-    if (f < 1) low = lerp(0.5, 1, saturate((h - floorY) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8));
+    [branch] if (f < 1) low = lerp(0.5, 1, saturate((h - floorY) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8));
     {
         float2 ge, gw, gn, gs;
         TmCurvature(xa, ge, gw, gn, gs);
@@ -177,12 +177,12 @@ half4 GroundShade(Varyings i)
     }
 #endif
     float4 touch = ContactAll(xa);
-    uint2 ring = f32tof16(touch.xz) | f32tof16(touch.yw) << 16;
+    uint ring = PackBytes(touch);
     tmEdged = TmBetween(float4(tmPaved, TmCrust(abs(i.sinter)), TmCrust(abs(i.peat.x)), TmCrust(abs(i.peat.y))));
     tmPaved = TmPaved(tmPaved, touch.x * (1 - foot));
     tmGlaze = i.sinter;
     tmBlades = (1 - foot) * GrassEdgeFade(length(_WorldSpaceCameraPos - float3(xa.x, h, xa.y)) / max(_StabbyGrassFar.x, 1e-3));
-    tmFilm = OrgFade(OrgF(1), rfp);
+    tmPixel = rfp;
     float ledge = min(stone, 1 - f);
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(ledge, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
@@ -464,7 +464,7 @@ half4 GroundShade(Varyings i)
         m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
     }
     float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
-    m.albedo = ContactGround(m.albedo, float4(f16tof32(ring), f16tof32(ring >> 16)).xzyw, xv, h, n.y, ice, i.foot.x * i.foot.y, tmGrass);
+    m.albedo = ContactGround(m.albedo, Bytes01(ring), xv, h, n.y, ice, i.foot.x * i.foot.y, tmGrass);
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;

@@ -26,6 +26,9 @@ float TubeFade(float fade, float3 wp)
 static const float PlantNear = 0.5;
 float PlantCut(float4 positionCS) { return positionCS.w - PlantNear; }
 
+float4 Bytes01(uint h) { return float4(h & 255u, (h >> 8) & 255u, (h >> 16) & 255u, h >> 24) * (1.0 / 255); }
+uint PackBytes(float4 v) { return dot((uint4)(v * 255 + 0.5), uint4(1, 1 << 8, 1 << 16, 1 << 24)); }
+
 float ScreenPx(float size, float dist, float focal) { return size / max(dist, 0.01) * focal; }
 
 float3 FadeCode(float y)

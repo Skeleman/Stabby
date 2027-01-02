@@ -85,10 +85,13 @@ float4 _StabbyShapes;
 TEXTURE2D(_StabbyTufts);
 TEXTURE2D(_StabbyCrumbs);
 static float3 tmTuft = 0, tmCrumb = 0;
-static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0, tmBlade = 1, tmStrewn = 1, tmPebble = 0, tmGlaze = 0;
+static float2 tmEnds = 1;
+static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmPixel = 1e3, tmStrewn = 1, tmPebble = 0, tmGlaze = 0;
 static bool tmShaped = false, tmEdged = false;
 
 float4 TmShape(Texture2D map, float2 uv, float lod) { return (255 * SAMPLE_TEXTURE2D_LOD(map, sampler_TrilinearRepeatAniso4, uv, lod) - 128) * _StabbyShapes.w; }
+
+float TmEnd(float piece, float relief) { return lerp(1 + relief * OrgFade(OrgF(1), tmPixel), 10, piece); }
 
 void TmShapes(float2 p, float fp)
 {
@@ -98,13 +101,12 @@ void TmShapes(float2 p, float fp)
     tmTuft = tuft.xyz;
     tmClump = tuft.w;
     tmCrumb = TmShape(_StabbyCrumbs, (p + float2(0.13, 0.08) * tmClump) * _StabbyShapes.y, lod.y).xyz;
-    tmBlade = OrgFade(OrgF(2), fp);
+    tmEnds = float2(TmEnd(OrgFade(OrgF(2), fp), 0), TmEnd(0, 1));
     tmShaped = true;
 }
 
 float4 TmLeast(float4 s) { return saturate((s - 0.08) / 0.84); }
 bool TmBetween(float4 s) { return any(s > 0.08 && s < 0.92); }
-float TmEnd(float piece, float relief) { return lerp(1 + relief * tmFilm, 10, piece); }
 float TmPiece(float4 stone, float fp) { return OrgFade(0.4 / max(stone.z, 1e-3), fp); }
 float2 TmMeet(float s, float2 lead, float2 cut)
 {
@@ -120,7 +122,7 @@ float2 TmStand(float plants, float m)
 {
     float bare = 1 - TmCrust(abs(tmGlaze));
     tmThin = TmSown(plants, m);
-    return lerp(min(plants, tmOpen) * bare, TmMeet(tmThin * bare, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), float2(TmEnd(tmBlade, 0), TmEnd(0, 1))), tmBlades);
+    return lerp(min(plants, tmOpen) * bare, TmMeet(tmThin * bare, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), tmEnds), tmBlades);
 }
 
 float TmLaid(float share, float lift, float cut)

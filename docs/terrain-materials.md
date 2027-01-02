@@ -62,7 +62,9 @@ Effects that keep their cost when their weight is near 0:
   values the shader ever holds at once, and every pixel pays for it, also where
   no branch is taken. Work a value out where it is used, or pack it. The
   compiler also joins two equal expressions and holds the first result until
-  the last use. Instruction counts do not show this cost.
+  the last use. It also sees through packing done with shifts and `|` and keeps
+  the parts; `PackBytes` adds, which it does not see through. Instruction counts
+  do not show this cost.
 - **Fades shrink strength, not work.** `TmGroundFar`, the fall line and the
   `TmMicro` octaves (`gfw`, `OrgFade`) reduce strength smoothly but run their
   full body above 0.

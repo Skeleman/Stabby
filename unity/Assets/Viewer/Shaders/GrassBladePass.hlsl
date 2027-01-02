@@ -13,8 +13,6 @@ StructuredBuffer<Blade> _Blades;
 uint _GrassMax, _GrassBase, _GrassTris;
 float4 _GrassLook, _GrassSpan, _GrassNear;
 
-float4 Bytes01(uint h) { return float4(h & 255u, (h >> 8) & 255u, (h >> 16) & 255u, h >> 24) * (1.0 / 255); }
-
 struct Varyings { float4 positionCS : SV_POSITION; float4 color : COLOR; float3 normalWS : TEXCOORD0; float3 positionWS : TEXCOORD1; float4 look : TEXCOORD2; float4 tint : TEXCOORD3; float cut : SV_ClipDistance0; };
 
 Varyings vert(uint vid : SV_VertexID, uint iid : SV_InstanceID)
