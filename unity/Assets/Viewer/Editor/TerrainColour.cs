@@ -62,7 +62,7 @@ namespace Stabby.Viewer.Editor
             new Mode { Id = 13, Name = "Final unlit albedo", Group = "Colour", Source = "after ContactGround (VertexLit)" },
             new Mode { Id = 20, Name = "Coat bump", Group = "Normals", Source = "TmCoatBump" },
             new Mode { Id = 21, Name = "Rock relief", Group = "Normals", Source = "TmRockRelief" },
-            new Mode { Id = 22, Name = "Wall beds", Group = "Normals", Source = "TmGroove / TmChip / TmWallCrack" },
+            new Mode { Id = 22, Name = "Wall beds", Group = "Normals", Source = "TmChip / TmWallCrack" },
             new Mode { Id = 23, Name = "Micro", Group = "Normals", Source = "TmMicro" },
             new Mode { Id = 24, Name = "Earth bank", Group = "Normals", Source = "TmEarth" },
             new Mode { Id = 25, Name = "Final normal", Group = "Normals", Source = "TmEvaluate output" },

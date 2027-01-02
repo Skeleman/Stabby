@@ -446,9 +446,14 @@ namespace Stabby.Content
                 s.End();
             }
             lib.Strata = strata;
+            foreach (var t in root.Objects("rockTiles"))
+            {
+                lib.RockTiles.Add(new RockTileDef { Family = TileFamily(t, "family"), Relief = t.Float("relief", 1), BedScale = t.Float("bedScale", 0), Dark = t.Floats("dark", null), Light = t.Floats("light", null) });
+                t.End();
+            }
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
+                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Tiles = FacesOf(m.Object("tiles")) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -468,7 +473,15 @@ namespace Stabby.Content
             return lib;
         }
 
-        static float[] PatternOf(Json g) => g == null ? null : Array.ConvertAll(LibraryMaterial.PatternNames, k => g.Float(k, 0));
+        static int TileFamily(Json j, string key) => Array.IndexOf(RockTiles.Names, j.String(key, ""));
+
+        static RockFaces FacesOf(Json g)
+        {
+            if (g == null) return null;
+            var f = new RockFaces { Wall = TileFamily(g, "wall"), Top = TileFamily(g, "top"), Tone = g.Float("tone", 0) };
+            g.End();
+            return f;
+        }
 
         static GroundProfile GroundProfileOf(Json g)
         {

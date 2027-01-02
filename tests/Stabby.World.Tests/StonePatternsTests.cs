@@ -21,6 +21,25 @@ public class StonePatternsTests
     }
 
     [Fact]
+    public void EachRockKindNamesKnownTilesAndEachTileHasOneLook()
+    {
+        string json = File.ReadAllText(Path.Combine(Root, "materials.json"));
+        var geology = ContentLoader.LoadGeology(Root);
+        foreach (var (from, to, fault) in new[]
+        {
+            ("\"wall\": \"flaky\"", "\"wall\": \"scaly\"", "tiles.wall"),
+            ("\"tiles\": { \"wall\": \"pitted\", \"top\": \"pitted\" }", "\"jointM\": 1", "tiles required"),
+            ("\"family\": \"worn\"", "\"family\": \"flaky\"", "'worn' needs exactly one entry"),
+            ("\"dark\": [0.86,", "\"dark\": [0,", "dark and light"),
+            ("\"bedScale\": 0.65", "\"bedScale\": 9", "bedScale"),
+        })
+        {
+            Assert.Contains(from, json);
+            Assert.Contains(fault, Assert.Throws<InvalidDataException>(() => ContentLoader.ParseMaterials(json.Replace(from, to), "test", geology)).Message);
+        }
+    }
+
+    [Fact]
     public void StoneBedsBakeDeterministicVariedStonesMatchingTheirMaterialColour()
     {
         const int n = 128;
@@ -46,13 +65,19 @@ public class StonePatternsTests
         int rock = all.FindIndex(t => t.Name == "_StabbyRockTile"), side = RockTiles.Size / 16;
         Assert.Equal(made[rock], Fill(all[rock], true));
         for (int f = 0; f < RockTiles.Families; f++)
-            Assert.InRange(made[rock].AsSpan(f * RockPatterns.ChainLength(side), side * side).ToArray().Average(p => 4 * Math.Pow((p >> 24) / 255.0, 2)), 0.9, 1.1);
+            Assert.InRange(made[rock].AsSpan(f * SurfaceTextures.ChainLength(side), side * side).ToArray().Average(p => 4 * Math.Pow((p >> 24) / 255.0, 2)), 0.9, 1.1);
+
+        var mips = new uint[SurfaceTextures.ChainLength(2)];
+        Assert.Equal(5, mips.Length);
+        mips[0] = 0x04040404; mips[1] = 0x08080808; mips[2] = 0; mips[3] = 0x04040404;
+        SurfaceTextures.Downsample(mips, 2, mips.AsSpan(4));
+        Assert.Equal(0x04040404u, mips[4]);
 
         var stones = SurfaceTextures.Ground(Materials, StonePatterns.Size / n)[^1];
         var baked = Fill(stones, false);
         Assert.Equal(baked, Fill(stones, true));
         var beds = StonePatterns.Beds(Materials);
-        int chain = RockPatterns.ChainLength(n);
+        int chain = SurfaceTextures.ChainLength(n);
         for (int slot = 0; slot < beds.Count; slot++)
         {
             var m = beds[slot];

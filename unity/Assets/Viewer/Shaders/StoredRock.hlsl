@@ -1,7 +1,7 @@
 TEXTURE2D_ARRAY(_StabbyRockTile);
 SAMPLER(sampler_StabbyRockTile);
 #define TM_ROCK_WORN 6
-float4 _StabbyRockTileOf[8], _StabbyRockTileLo[7], _StabbyRockTileHi[7];
+float4 _StabbyRockMatC[5], _StabbyRockTileOf[5], _StabbyRockTileLo[7], _StabbyRockTileHi[7];
 
 float4 TmRockTile(float2 uv, float slice, float px, out float2 slope)
 {
@@ -72,7 +72,7 @@ float TmJointLine(float s, float spacing, float jitter, float width, float fp, f
     return k * (1 - t * t * (3 - 2 * t));
 }
 
-float TmStoneJoints(float3 q, float3 n, float bed, float fp, float2 wob, float small, out float3 grad, out float3 tilt, out float wash, out float shade)
+float TmStoneJoints(float3 q, float3 n, float bed, float fp, float2 wob, float small, float reach, out float3 grad, out float3 tilt, out float wash, out float shade)
 {
     float2 pw = q.xz + orgO.xz;
     float3 rg = NtNoise2(pw * (1.0 / 170) + 7.3);
@@ -87,24 +87,25 @@ float TmStoneJoints(float3 q, float3 n, float bed, float fp, float2 wob, float s
     float h1 = OrgHash(int3((int)i12.x ^ sd, 7, 101)), h2 = OrgHash(int3((int)i12.y ^ (sd * 3 + 1), 9, 103));
     float2 j12 = s12 - i12 + (float2(h1, h2) - 0.5) * 0.7, pick = i12 - 3 * gi - floor(3 * float2(OrgHash(int3((int)gi.x ^ sd, 13, 107)), OrgHash(int3((int)gi.y ^ (sd * 3 + 1), 15, 109))));
     float2 ic = gi - float2(pick.x < 0 || (pick.x == 0 && j12.x < 0), pick.y < 0 || (pick.y == 0 && j12.y < 0));
-    float hc = OrgHash(int3((int2)ic, sd ^ 211)), bs = bed + 0.9 * frac(hc * 17.3) + 0.8 * wob.x * sn.z, kb = floor(bs + 0.5), j3 = bs - kb, h3 = OrgHash(int3((int)kb, (int)ic.x ^ sd, (int)ic.y + 7));
+    float hc = OrgHash(int3((int2)ic, sd ^ 211)), bs = bed + 0.8 * wob.x * sn.z + (hc - 0.5) * (dot(s12 - 3 * ic, 0.5) + 0.4), kb = floor(bs + 0.5), h3 = OrgHash(int3((int)kb, (int)ic.x ^ sd, (int)ic.y + 7)), j3 = bs - kb + 0.6 * h3 - 0.3;
     float gb = floor(kb * 0.2 + 0.1), pb = kb - 5 * gb - floor(5 * frac(hc * 7.7 + gb * 0.618)), ib = gb - (pb < 0 || (pb == 0 && j3 < 0));
     float3 big = float3(pick.x == 0, pick.y == 0, pb == 0);
-    float sp1 = 2 + floor(frac(h1 * 7.7) * 2.99), g1 = floor((bed + floor(h1 * sp1)) / sp1), sp2 = 1 + floor(h2 * 2.99), g2 = floor((bed + floor(frac(h2 * 5.7) * sp2)) / sp2);
-    float o1 = frac(h1 * 31.7 + g1 * 0.618), o2 = frac(h2 * 23.9 + g2 * 0.618);
+    float2 run = (float2(2, 1) + floor(frac(float2(h1 * 7.7, h2)) * 2.99)) * (1 + 2 * big.xy), part = bed / run + frac(float2(h1, h2) * 5.7), pf = floor(part), o = frac(float2(h1 * 31.7, h2 * 23.9) + pf * 0.618);
+    o = lerp(o, frac(o + 0.618), saturate(2 * (part - pf) - 1));
+    float inner = smoothstep(0.004, 0.02, min(rb.x, rb.y));
     float3 dd, lp, k;
-    float3 on = float3(lerp(small * smoothstep(0.6, 0.4, o1), smoothstep(0.1, 0.2, o1), big.x), lerp(small * smoothstep(0.45, 0.25, o2), smoothstep(0.1, 0.2, o2), big.y), lerp(small * step(0.66, h3), step(0.3, h3), big.z)) * smoothstep(0.3, 0.6, sn) * smoothstep(0.004, 0.02, min(rb.x, rb.y));
-    float3 wd = float3(0.03 * lerp(0.6, 1.6, frac(o1 * 3.3)), 0.025 * lerp(0.6, 1.5, frac(o2 * 3.9)), 0.028) * (1 + 1.5 * big);
+    float3 on = lerp(small * saturate(3.3 * float3(-o, h3) + float3(2, 1.7, -2.1)), saturate(2 * float3(o, h3) - 0.35), big) * smoothstep(0.3, 0.6, sn) * inner * saturate(3.2 * reach - 3 * float3(h1, h2, h3) + 2.5 * wob.yxy);
+    float3 wd = float3(0.03, 0.025, 0.028) * lerp(0.6, 1.6, frac(float3(o, h3) * 3.3)) * (1 + 1.5 * big);
     k.x = TmJointLine(j12.x, sp.x, 0, wd.x, fp, sm.x, on.x, dd.x, lp.x);
     k.y = TmJointLine(j12.y, sp.y, 0, wd.y, fp, sm.y, on.y, dd.y, lp.y);
     k.z = TmJointLine(j3, sp.z, 0, wd.z, fp, sm.z, on.z, dd.z, lp.z);
     float3 e1 = float3(d1.x, 0, d1.y), e2 = float3(d2.x, 0, d2.y), x = lerp(1.3, abs(float3(j12, j3)) * sp / sm, big), sh = saturate(1 - x * (1 / 1.3)), sg = float3(j12.x < 0 ? -1 : 1, j12.y < 0 ? -1 : 1, j3 < 0 ? -1 : 1);
     sh *= sh * step(0.3, on) * sg;
-    float m = max(k.x, max(k.y, k.z)), calm = smoothstep(0, 0.4 + 3 * fp, min(x.x, min(x.y, x.z))) * smoothstep(0.002, 0.02, min(rb.x, rb.y));
+    float m = max(k.x, max(k.y, k.z)), calm = smoothstep(0, 0.4 + 3 * fp, min(x.x, min(x.y, x.z))) * inner;
     grad = m <= 0 ? 0 : k.x >= m ? dd.x * (e1 - n * dot(n, e1)) : k.y >= m ? dd.y * (e2 - n * dot(n, e2)) : dd.z * (float3(0, 1, 0) - n * n.y);
     float3 h = float3(OrgHash(int3((int)ib, (int2)ic + 31)), OrgHash(int3((int)ib, (int2)ic + 57)), OrgHash(int3((int)ib, (int2)ic + 83))) - 0.5;
     float away = smoothstep(0.02, 0.07, fp);
-    tilt = calm * h * float3(1, 0.7, 1) * lerp(0.2, 0.3, away) + lerp(0.12, 0.34, away) * (sh.x * e1 + sh.y * e2 + sh.z * float3(0, 1, 0));
+    tilt = calm * h * 0.15 + lerp(0.12, 0.34, away) * (sh.x * e1 + sh.y * e2 + sh.z * float3(0, 1, 0));
     shade = calm * (h.x + h.y + h.z);
     wash = max(lp.x, max(lp.y, lp.z)) * lerp(0.16, 0.32, away);
     return m;
@@ -117,6 +118,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float period = max(_StabbyStrataPeriod, 1);
     float2 cq = wp.xz + orgO.xz, rkm = SAMPLE_TEXTURE2D_LOD(_StabbyRockMass, sampler_StabbyRockTone, cq * _StabbyCoatUV.x, 0).rg;
     float ms = _StabbyTmForce.x > 0 ? 0 : rkm.x + rkm.y, mass = smoothstep(0.45, 0.65, ms), layered = (1 - stone) * smoothstep(0.45, 0.25, ms);
+    float reach = max(stone, saturate(2 * ms - 0.95));
     stone = max(stone, mass);
     [branch] if (_StabbyTmForce.w > 0) off = _StabbyTmForce.y;
     float fw = OrgFade(sw.y, fp) * layered;
@@ -157,7 +159,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float sl = rs == 0 ? _StabbyRockTileOf[mi].y : _StabbyRockTileOf[mi].x;
     float4 lo = _StabbyRockTileLo[(int)sl], hi = _StabbyRockTileHi[(int)sl];
     float lk = clamp(0.3869 * log2(max(fp, 1e-5) * 72), 0.4, 1.999), lv = lk < 1 ? 0 : 1, f = lk - lv;
-    float wm = lv > 0 ? saturate(2 - 2 * f) : saturate(2 * f) * lerp(0.6, 1, saturate(2 * f - 1)), wo = lv > 0 ? saturate(2 * f) * saturate(1.6 - 2 * fp) : saturate(2 - 2 * f);
+    float wm = lv > 0 ? saturate(2 - 2 * f) : saturate(2 * f) * lerp(0.6, 1, saturate(2 * f - 1)), wo = lv > 0 ? saturate(2 * f) * saturate(1.6 - 2 * fp) : saturate((hi.w > 0 ? 4 : 2) * (1 - f));
     float3 q = float3(cq.x, wp.y, cq.y), gm, go;
     float calm = smoothstep(0, 0.18, turn);
     float4 M = TmRockWorn(rs, q, float2(5, -3) * m0.x + float2(1, 2) * m0.y, fp, calm, gm), A;
@@ -188,7 +190,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
             A = lerp(A, B, bl);
             go = lerp(go, gn, bl);
         }
-        float soft = lerp(hi.w > 0 ? 0.5 : 0.65, 1, smoothstep(5, -5, step)) * saturate(1.5 - fp * 14), fine = 0.9 * wo * lerp(0.55, 1, smoothstep(-0.45, 0.3, a0.x + 0.5 * M.z));
+        float soft = lerp(hi.w > 0 ? 0.85 : 0.65, 1, smoothstep(5, -5, step)) * saturate(1.5 - fp * 14), fine = 0.9 * wo * lerp(0.55, 1, smoothstep(-0.45, 0.3, a0.x + 0.5 * M.z));
         tl = lerp(1, A.w, fine * soft);
         tg += lo.w * fine * max(soft, 0.15) * go;
     }
@@ -231,7 +233,7 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     float rkw = lerp(lerp(0.85 * rkt.a, 0.85, stone), 1, mass) * step(1e-3, rkt.a);
     sc = lerp(sc, rkt.rgb / max(rkt.a, 1e-3) * lerp(1, dot(sr, lw) / max(dot(sm, lw), 1e-3), 0.45 * (1 - mass)), rkw);
     float4 mc = _StabbyRockMatC[mi];
-    sc = lerp(sc, mc.rgb * (dot(sc, lw) / max(dot(mc.rgb, lw), 1e-3)), mc.w * bdk);
+    sc = lerp(sc, mc.rgb * (dot(sc, lw) / max(dot(mc.rgb, lw), 1e-3)), mc.w * bdk * saturate(3.5 * min(abs(ms - 0.55), ms < 0.55 ? 1 : abs(rkm.x - rkm.y)) - 0.1));
     float3 c = sc * tone * lerp(lo.rgb, hi.rgb, saturate(1.25 * tl * lerp(1, tb, 0.3) - 0.4)) * (1 + 0.08 * r0.x) * (1 + lerp(0.6, 0.85, away) * bedT);
 #if defined(UNIVERSAL_INPUT_INCLUDED)
     float litw = lerp(0.35, 1, saturate(3 * dot(n, _MainLightPosition.xyz)));
@@ -246,8 +248,8 @@ TmOut TmRock(float3 wp, float3 n, float3 v, float fp, float off, float2 dux, flo
     {
         float3 jg, jt;
         float ws, js, small = OrgRungW(0, fp), far = OrgFade(0.25, fp);
-        float jk = TmStoneJoints(wp, n, bed + bedF, fp, float2(0.35 * a0.x + 0.09 * a1.x, 0.3 * a0.y + 0.06 * a1.y) + 0.2 * M.z, small, jg, jt, ws, js), fj = stone * tmFine * far * saturate(0.7 + 1.3 * a0.x + 2 * M.z + A.z) * lerp(1, lerp(0.3, 1, smoothstep(-0.3, 0.25, m0.x + 0.6 * a0.y)), away);
-        c *= (1 - fj * lerp(0.8, 1, small) * (0.45 * jk + ws)) * (1 + 0.1 * stone * stp * far * js);
+        float jk = TmStoneJoints(wp, n, bed + bedF, fp, float2(0.35 * a0.x + 0.09 * a1.x, 0.3 * a0.y + 0.06 * a1.y) + 1.2 * m0.xy + 0.2 * M.z, small, reach, jg, jt, ws, js), fj = stone * tmFine * far * saturate(0.7 + 1.3 * a0.x + 2 * M.z + A.z) * lerp(1, lerp(0.3, 1, smoothstep(-0.3, 0.25, m0.x + 0.6 * a0.y)), away);
+        c *= (1 - fj * (0.4 * jk + 0.9 * ws)) * (1 + 0.1 * stone * stp * far * js);
         o.grad += fj * 0.6 * small * jg + stone * stp * far * jt;
     }
     float ww = smoothstep(0.4226, 0.2588, n.y) * OrgFade(1.0 / 6, fp);

@@ -296,7 +296,7 @@ namespace Stabby.Game.Editor
             }
             float level = best < 0 ? 0 : (best + bestLen * 0.5f) * Stabby.Viewer.TerrainLook.BandStepM;
             var c = Stabby.Viewer.TerrainLook.ToLinear(Stabby.Viewer.TerrainLook.Unpack(lib.RockMaterial((RockKind)kind).Color));
-            Shader.SetGlobalVector("_StabbyTmForce", new Vector4(1, level - y, RockPatterns.Slots(lib)[kind] + 1, best < 0 ? 0 : 1));
+            Shader.SetGlobalVector("_StabbyTmForce", new Vector4(1, level - y, kind + 1, best < 0 ? 0 : 1));
             Shader.SetGlobalVector("_StabbyTmForceCol", new Vector4(c.x, c.y, c.z, 1));
         }
 

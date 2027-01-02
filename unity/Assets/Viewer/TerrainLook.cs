@@ -664,7 +664,7 @@ namespace Stabby.Viewer
             return new[] { new Vector4(v.x, v.y, v.z, d.VeinWidthM), new Vector4(o.x, o.y, o.z, d.SeepDark), new Vector4(c.x, c.y, c.z, d.CrackDepth) };
         }
 
-        static Vector4 PatternSlot(int[] slots, int kind, float layering) => new Vector4(kind < 0 ? 0 : (slots[kind] + 1) / 255f, layering, 0, 0);
+        static Vector4 PatternSlot(int kind, float layering) => new Vector4((kind + 1) / 255f, layering, 0, 0);
 
         public static StrataLook Strata(GeneratedWorld w, MaterialLibrary lib, ViewBake view, byte[] bare, float[] offsets = null, FeatureEdit[] edits = null, byte[] rockBlocks = null, byte[] wallField = null)
         {
@@ -673,14 +673,13 @@ namespace Stabby.Viewer
             var bands = new float3[ids.Length];
             var hard = new float[ids.Length];
             var pattern = new Vector4[ids.Length];
-            var slots = RockPatterns.Slots(lib);
             for (int k = 0; k < ids.Length; k++)
             {
                 var bed = geo.Beds[ids[k]];
                 var st = lib.Strata[bed.Stratum];
                 bands[k] = Unpack(st.Color);
                 hard[k] = bed.Strength;
-                pattern[k] = PatternSlot(slots, st.Rock == null ? -1 : (int)MaterialLibrary.RockOf(st), geo.Formations[bed.Formation].Layering);
+                pattern[k] = PatternSlot(st.Rock == null ? -1 : (int)MaterialLibrary.RockOf(st), geo.Formations[bed.Formation].Layering);
             }
             var d = lib.Surface;
             var r = d.Rock;
@@ -715,7 +714,7 @@ namespace Stabby.Viewer
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
-                Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
+                Pattern = pattern, MassKey = new Vector4((int)RockKind.Granite + 1, (int)RockKind.Basalt + 1, 0, 0),
                 Canopy = new CanopyCover(ViewBake.CanopyTiles(w.Config, view.CanopyTable), view.Canopy), Ground = ground, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = cover, WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters, CanopyCellM = w.Config.ReferenceCellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),

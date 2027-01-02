@@ -648,9 +648,21 @@ namespace Stabby.World
         public bool KeepHue, Rust;
         public GroundProfile Ground;
         public StoneBed Stones;
-        public float[] Pattern;
+        public RockFaces Tiles;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
-        public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain", "tone", "lichen", "polygons", "lichenhue" };
+    }
+
+    public sealed class RockFaces
+    {
+        public int Wall, Top;
+        public float Tone;
+    }
+
+    public sealed class RockTileDef
+    {
+        public int Family;
+        public float Relief = 1, BedScale;
+        public float[] Dark, Light;
     }
 
     public sealed class GroundProfile
@@ -671,6 +683,7 @@ namespace Stabby.World
         public SurfaceDetail Surface = new SurfaceDetail();
         public List<LiquidDef> Liquids = new List<LiquidDef>();
         public WakeDef Wakes = new WakeDef();
+        public List<RockTileDef> RockTiles = new List<RockTileDef>();
         public LiquidDef Water => Liquids != null && Liquids.Count > 0 ? Liquids[0] : null;
 
         public int Liquid(string id)
@@ -960,8 +973,23 @@ namespace Stabby.World
                 Len(errors, $"materials {id}: bedM", lib.Find(id).BedM);
             }
             foreach (var m in lib.Materials)
-                if (m.Pattern != null && (Array.IndexOf(RockKindIds, m.Id) < 0 || m.Pattern.Length != LibraryMaterial.PatternNames.Length || Array.Exists(m.Pattern, v => !(v >= 0 && v <= 1))))
-                    errors.Add($"materials {m.Id}: pattern needs a rock kind and values in 0..1");
+            {
+                bool rock = Array.IndexOf(RockKindIds, m.Id) >= 0;
+                if (rock != (m.Tiles != null)) errors.Add($"materials {m.Id}: tiles {(rock ? "required for" : "set without")} a rock kind");
+                if (m.Tiles is RockFaces f && !(f.Wall >= 0 && f.Wall < World.RockTiles.Families && f.Top >= 0 && f.Top < World.RockTiles.Families)) errors.Add($"materials {m.Id}: tiles.wall or tiles.top is not one of {string.Join(", ", World.RockTiles.Names)}");
+                if (m.Tiles is RockFaces t && !(t.Tone >= 0 && t.Tone <= 1)) errors.Add($"materials {m.Id}: tiles.tone {t.Tone} outside 0..1");
+            }
+            for (int k = 0; k < World.RockTiles.Families; k++)
+                if (lib.RockTiles.FindAll(t => t.Family == k).Count != 1) errors.Add($"rockTiles: family '{World.RockTiles.Names[k]}' needs exactly one entry");
+            foreach (var t in lib.RockTiles)
+            {
+                if (t.Family < 0) { errors.Add($"rockTiles: unknown family; known: {string.Join(", ", World.RockTiles.Names)}"); continue; }
+                string at = $"rockTiles {World.RockTiles.Names[t.Family]}";
+                foreach (var tint in new[] { t.Dark, t.Light })
+                    if (tint == null || tint.Length != 3 || Array.Exists(tint, v => !(v >= 0.2f && v <= 1.5f))) errors.Add($"{at}: dark and light need three values in 0.2..1.5");
+                if (!(t.Relief >= 0 && t.Relief <= 1.5f)) errors.Add($"{at}: relief {t.Relief} outside 0..1.5");
+                if (!(t.BedScale >= 0 && t.BedScale <= 2)) errors.Add($"{at}: bedScale {t.BedScale} outside 0..2");
+            }
             foreach (var s in lib.Strata)
                 if (s.Rock != null && Array.IndexOf(RockKindIds, s.Rock) < 0) errors.Add($"strata {s.Id}: rock '{s.Rock}' is not a rock kind");
             for (int i = 0; i < KitNames.Length; i++)
