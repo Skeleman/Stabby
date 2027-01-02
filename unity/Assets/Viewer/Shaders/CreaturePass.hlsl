@@ -15,6 +15,7 @@ SAMPLER(sampler_StabbyBed);
 #include "Assets/Viewer/Shaders/LocalLights.hlsl"
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
+#include "Assets/Viewer/Shaders/SunShadow.hlsl"
 
 struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; float3 skin : TEXCOORD1; CREATURE_INPUT };
 struct Varyings
@@ -124,7 +125,7 @@ half4 frag(Varyings i) : SV_Target
     float above = max(wp.y - ground, 0);
     float ao = lerp(0.8, 1, smoothstep(0, min(0.6 * size, 0.5), above)) * lerp(1, 0.6, saturate(-n.y));
     SURFACE_LAYER(albedo, n, rough, ao)
-    Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
+    Light l = SunLight(wp, normalize(i.normalWS));
     float3 room;
     float sky = CaveSky(wp, room);
     l.color *= sky;

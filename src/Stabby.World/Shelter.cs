@@ -65,7 +65,7 @@ namespace Stabby.World
             for (int i = 0; i < d.Parts.Count; i++)
             {
                 var p = d.Parts[i];
-                var t = Canopy(p.Shape);
+                var t = Canopy(p);
                 if (t.Valid)
                 {
                     float wide = System.Math.Max(p.ScaleX, p.ScaleZ);
@@ -101,15 +101,11 @@ namespace Stabby.World
             return all;
         }
 
-        static RoofTemplate Canopy(int shape)
+        static RoofTemplate Canopy(ObjectPart p)
         {
-            switch (shape)
-            {
-                case ObjectPart.Broadleaf: return new RoofTemplate { Hx = 0.36f, Hz = 0.36f, Y = 0.45f, Round = true, Valid = true };
-                case ObjectPart.Conifer: return new RoofTemplate { Hx = 0.2f, Hz = 0.2f, Y = 0.3f, Round = true, Valid = true };
-                case ObjectPart.DatePalm: return new RoofTemplate { Hx = 0.28f, Hz = 0.28f, Y = 0.85f, Round = true, Valid = true };
-                default: return default;
-            }
+            if (ObjectPart.IsTree(p.Shape)) return new RoofTemplate { Hx = p.Form.ShelterReach, Hz = p.Form.ShelterReach, Y = p.Form.ShelterHeight, Round = true, Valid = true };
+            if (p.Shape == ObjectPart.DatePalm) return new RoofTemplate { Hx = 0.28f, Hz = 0.28f, Y = 0.85f, Round = true, Valid = true };
+            return default;
         }
 
         public static Roof Place(in RoofTemplate t, in ObjectInstance o)

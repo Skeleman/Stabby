@@ -57,4 +57,49 @@ float3 RoadBed(int k, float2 p, float3 v, float ny, float2 dx, float2 dy, out fl
     return lerp(1, a.rgb * a.rgb * r.a * f * float3(1 + q, 1, 1 - q) / max(_StabbyRoadC[k].rgb, 1e-3), _StabbySurfaceBaked);
 }
 
+void WallRead(float slot, float2 p, float2 dx, float2 dy, int2 cell, uint salt, out float4 a, out float4 r)
+{
+    uint h = OrgHashU(uint3((uint2)cell, salt));
+    bool lying = h & 4;
+    float2 f = float2(h & 1 ? 1 : -1, h & 2 ? 1 : -1);
+    p -= 0.5 * float2(cell.x + 0.5 - 0.37 * cell.y, cell.y + 0.5);
+    float2 uv = (lying ? p.yx : p) * f + 0.25 + 0.5 * (cell & 1);
+    uv.y += 0.618 * cell.x + salt / 65536.0;
+    float sl = 2 * (slot - 1);
+    dx = (lying ? dx.yx : dx) * f;
+    dy = (lying ? dy.yx : dy) * f;
+    a = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl, dx, dy);
+    r = SAMPLE_TEXTURE2D_ARRAY_GRAD(_StabbyStoneBed, sampler_TrilinearRepeatAniso4, uv, sl + 1, dx, dy);
+    r.xy = (r.xy * 2 - 1) * f;
+    r.xy = lying ? r.yx : r.xy;
+}
+
+float3 WallBed(float4 s, float2 p, float2 dx, float2 dy, float3 wave, float fp, uint salt, out float2 slope, out float rough, out float worn)
+{
+    p *= s.y;
+    dx *= s.y;
+    dy *= s.y;
+    float2 c = 2 * p + wave.y * float2(0.15, -0.15);
+    c.x += 0.37 * floor(c.y);
+    float2 i = floor(c), f = c - i - 0.5, e = 0.5 - abs(f);
+    float edge = min(e.x, e.y) * 0.5 / s.y, m = 0.5 - edge / max(0.03, 1.5 * fp);
+    float4 a, r;
+    WallRead(s.x, p, dx, dy, (int2)i, salt, a, r);
+    [branch] if (m > 0)
+    {
+        float4 b, t;
+        float k = f.y < 0 ? -1 : 1;
+        i = e.x < e.y ? i + float2(f.x < 0 ? -1 : 1, 0) : float2(floor(c.x + k * 0.37), i.y + k);
+        WallRead(s.x, p, dx, dy, (int2)i, salt, b, t);
+        a = lerp(a, b, m);
+        r = lerp(r, t, m);
+    }
+    float w = r.z - 0.125 - clamp(0.6 + 1.6 * wave.x + 0.35 * wave.y, 0, 1.3) - saturate(1.4 - 11 * edge + 0.3 * wave.z);
+    worn = saturate(4 * w + 0.5);
+    float hide = saturate(8 * r.z) * (1 - worn);
+    slope = r.xy * s.w * (1 - hide);
+    rough = a.a;
+    return a.rgb * a.rgb * lerp(r.a, 1, hide) * (1 - worn * (0.8 + w) * float3(0.17, 0.19, 0.24));
+}
+
 #endif

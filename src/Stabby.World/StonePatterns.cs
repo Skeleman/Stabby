@@ -15,16 +15,16 @@ namespace Stabby.World
 
     public static class StonePatterns
     {
-        public const int Size = 512, Layers = 5, MaxColors = 8, Stride = 16 + 4 * MaxColors;
+        public const int Size = 512, Layers = 5, MaxColors = 8, Stride = 19 + 4 * MaxColors;
         public const float SlopeRange = 3f;
         const int Planes = 7;
         const float Tau = 2 * MathF.PI;
-        internal const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16;
+        internal const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16, PRange = PPalette + 4 * MaxColors, PRing = PRange + 1, PDaub = PRing + 1;
 
         public static List<LibraryMaterial> Beds(MaterialLibrary lib)
         {
             var beds = lib.GroundTable().FindAll(m => m.Ground.Stones != null);
-            beds.AddRange(lib.Materials.FindAll(m => m.Stones != null));
+            beds.AddRange(lib.Materials.FindAll(m => m.Stones != null || m.Daub != null));
             return beds;
         }
 
@@ -32,8 +32,22 @@ namespace Stabby.World
 
         public static float[] Params(LibraryMaterial m)
         {
-            var b = BedOf(m);
             var p = new float[Stride];
+            uint seed = 2166136261u;
+            foreach (char c in m.Id ?? "") seed = (seed ^ c) * 16777619u;
+            p[PSeed] = seed & 0xffff;
+            if (m.Daub != null)
+            {
+                p[PTile] = m.Daub.TileM;
+                Lin(m.Color, p, PFinesC);
+                p[PTop] = DaubPatterns.Top(m.Daub) / m.Daub.TileM;
+                p[PGap] = DaubPatterns.Gap;
+                p[PRange] = DaubPatterns.SlopeRange;
+                p[PRing] = DaubPatterns.Ring;
+                p[PDaub] = 1;
+                return p;
+            }
+            var b = BedOf(m);
             p[PTile] = b.TileM;
             p[PMin] = b.SizeMin;
             p[PMax] = b.SizeMax;
@@ -44,21 +58,11 @@ namespace Stabby.World
             p[PRoughHi] = b.RoughHi;
             p[PFinesRough] = b.FinesRough;
             Lin(b.FinesColor, p, PFinesC);
-            int n = Math.Min(b.Colors.Length, MaxColors);
-            p[PCount] = n;
-            uint seed = 2166136261u;
-            foreach (char c in m.Id ?? "") seed = (seed ^ c) * 16777619u;
-            p[PSeed] = seed & 0xffff;
+            p[PCount] = Palette(b.Colors, b.Shares, p, PPalette);
             p[PTop] = TopOf(p);
             p[PGap] = b.Gap;
-            float total = 0, run = 0;
-            for (int k = 0; k < n; k++) total += k < b.Shares.Length ? b.Shares[k] : 1f;
-            for (int k = 0; k < n; k++)
-            {
-                Lin(b.Colors[k], p, PPalette + 4 * k);
-                run += k < b.Shares.Length ? b.Shares[k] : 1f;
-                p[PPalette + 4 * k + 3] = run / Math.Max(total, 1e-6f);
-            }
+            p[PRange] = SlopeRange;
+            p[PRing] = b.Laid != null ? b.Laid.Gap : 0.5f * b.SizeMin;
             if (b.Laid != null) p[PTop] = Math.Max(p[PTop], StoneLayouts.Top(b.Laid) / b.TileM);
             return p;
         }
@@ -66,11 +70,9 @@ namespace Stabby.World
         public static float[] Plan(LibraryMaterial m)
         {
             var p = Params(m);
-            var b = BedOf(m);
-            if (b.Laid == null) return p;
-            var laid = StoneLayouts.Build(b.Laid, b.TileM, SeedOf(p));
-            Array.Resize(ref p, Stride + laid.Length);
-            laid.CopyTo(p, Stride);
+            var more = m.Daub != null ? DaubPatterns.Build(m.Daub, SeedOf(p)) : BedOf(m).Laid is LaidStones laid ? StoneLayouts.Build(laid, p[PTile], SeedOf(p)) : Array.Empty<float>();
+            Array.Resize(ref p, Stride + more.Length);
+            more.CopyTo(p, Stride);
             return p;
         }
 
@@ -79,7 +81,7 @@ namespace Stabby.World
             int slot = m == null ? -1 : beds.IndexOf(m);
             if (slot < 0) return default;
             var p = Params(m);
-            return (slot + 1, 1 / p[PTile], TopM(p), SlopeRange / Math.Max(m.Ground?.Normal ?? 1f, 0.1f));
+            return (slot + 1, 1 / p[PTile], TopM(p), p[PRange] / Math.Max(m.Ground?.Normal ?? 1f, 0.1f));
         }
 
         static uint SeedOf(ReadOnlySpan<float> p) => (uint)p[PSeed] * 7919u + 17u;
@@ -97,17 +99,32 @@ namespace Stabby.World
             }
         }
 
+        internal static int Palette(uint[] colors, float[] shares, float[] p, int o)
+        {
+            int n = Math.Min(colors.Length, MaxColors);
+            float total = 0, run = 0;
+            for (int k = 0; k < n; k++) total += k < shares.Length ? shares[k] : 1f;
+            for (int k = 0; k < n; k++)
+            {
+                Lin(colors[k], p, o + 4 * k);
+                run += k < shares.Length ? shares[k] : 1f;
+                p[o + 4 * k + 3] = run / Math.Max(total, 1e-6f);
+            }
+            return n;
+        }
+
         struct Stone
         {
             public uint Id;
             public float Lx, Ly, Rad, Tn;
         }
 
-        public static void Row(ReadOnlySpan<float> p, int size, int y, Span<float> heights, Span<uint> albedo)
+        public static void Row(ReadOnlySpan<float> p, int size, int y, Span<float> heights, Span<uint> albedo, Span<uint> relief)
         {
             for (int x = 0; x < size; x++)
             {
-                Eval(p, x, y, size, out float h, out float r, out float g, out float b, out float rough);
+                Eval(p, x, y, size, out float h, out float r, out float g, out float b, out float rough, out float wear);
+                relief[x] = Byte(wear) << 16;
                 heights[x] = h;
                 albedo[x] = Pack(MathF.Sqrt(Math.Max(r, 0)), MathF.Sqrt(Math.Max(g, 0)), MathF.Sqrt(Math.Max(b, 0)), rough);
             }
@@ -115,7 +132,7 @@ namespace Stabby.World
 
         public static void Relief(ReadOnlySpan<float> p, ReadOnlySpan<float> heights, int size, int y, Span<uint> relief)
         {
-            float top = p[PTop], k = size * 0.5f / SlopeRange, ring = Math.Max(2f, (p.Length > Stride ? StoneLayouts.GapOf(p) : 0.5f * p[PMin]) / p[PTile] * size);
+            float top = p[PTop], k = size * 0.5f / p[PRange], ring = Math.Max(2f, p[PRing] / p[PTile] * size);
             for (int x = 0; x < size; x++)
             {
                 float h = heights[y * size + x];
@@ -133,7 +150,7 @@ namespace Stabby.World
                     }
                 }
                 float ao = 1 - p[PGap] * 0.55f * Math.Min(occ / 16f, 1f) * 1.6f;
-                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, h / top, Math.Clamp(ao, 0.3f, 1f));
+                relief[x] = Pack(0.5f + 0.5f * sx, 0.5f + 0.5f * sy, p[PDaub] > 0 ? (relief[x] >> 16 & 255) / 255f : h / top, Math.Clamp(ao, 0.3f, 1f));
             }
         }
 
@@ -153,8 +170,14 @@ namespace Stabby.World
 
         static float At(ReadOnlySpan<float> h, int size, int x, int y) => h[Mod(y, size) * size + Mod(x, size)];
 
-        static void Eval(ReadOnlySpan<float> p, int x, int y, int size, out float h, out float r, out float g, out float b, out float rough)
+        static void Eval(ReadOnlySpan<float> p, int x, int y, int size, out float h, out float r, out float g, out float b, out float rough, out float wear)
         {
+            wear = 0;
+            if (p[PDaub] > 0)
+            {
+                DaubPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, p[PTile] / size, SeedOf(p), out h, out r, out g, out b, out rough, out wear);
+                return;
+            }
             Scatter(p, x, y, size, out h, out r, out g, out b, out rough);
             if (p.Length > Stride) StoneLayouts.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, SeedOf(p), ref h, ref r, ref g, ref b, out rough);
         }
