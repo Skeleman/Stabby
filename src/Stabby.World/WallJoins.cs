@@ -29,6 +29,8 @@ namespace Stabby.World
 
         (float x, float z) At(float u, float v) => (X0 + u * Ux - v * Uz, Z0 + u * Uz + v * Ux);
 
+        public (float x, float z) Onto(float x, float z) => At(Math.Clamp(Along(x, z), 0f, Long), 0f);
+
         (float x, float z) Corner(int k, float set) => At((k & 2) == 0 ? 0f : Long + Lap, k == 1 || k == 2 ? -Deep : -set);
 
         (float x, float z) Near((float x, float z) p, float set) => At(Math.Clamp(Along(p.x, p.z), 0f, Long + Lap), Math.Clamp(Ahead(p.x, p.z), -Deep, -set));
@@ -54,6 +56,14 @@ namespace Stabby.World
         }
 
         public float Twice(in WallBox to, out float x, out float z)
+        {
+            float own = Beside(to, out x, out z), other = to.Beside(this, out float ox, out float oz);
+            if (other <= own) return own;
+            (x, z) = (ox, oz);
+            return other;
+        }
+
+        float Beside(in WallBox to, out float x, out float z)
         {
             float from = Math.Max(0f, Along(to.X0, to.Z0)), until = Math.Min(Long, Along(to.X0 + to.Long * to.Ux, to.Z0 + to.Long * to.Uz));
             (x, z) = At(0.5f * (from + until), 0f);
@@ -288,6 +298,7 @@ namespace Stabby.World
             public float Spent;
             public bool High;
             public Action<float> Move;
+            public Action<WallLine> Bend;
         }
 
         List<WallTip> Tips(WallSet s, int part, bool high)
@@ -301,7 +312,7 @@ namespace Stabby.World
                 int e = end;
                 if (leg == null)
                 {
-                    tips.Add(new WallTip { Line = main, End = e, High = high, Move = by => main.Move(e, by) });
+                    tips.Add(new WallTip { Line = main, End = e, High = high, Move = by => main.Move(e, by), Bend = to => s.Parts[0] = to });
                     continue;
                 }
                 tips.Add(new WallTip { Line = leg, End = e, High = high, Move = by => leg.Move(e, by) });
@@ -311,7 +322,7 @@ namespace Stabby.World
                 {
                     whole.Move(e, by);
                     (s.Parts[0], s.Parts[e + 1]) = (whole, null);
-                } });
+                }, Bend = to => (s.Parts[0], s.Parts[e + 1]) = (to, null) });
                 for (float slide = JoinSlideM; slide <= WallStretchM && Runs(main, end, slide, slide - JoinSlideM); slide += JoinSlideM)
                 {
                     var (longer, moved) = Slid(main, leg, end, slide);
@@ -347,6 +358,20 @@ namespace Stabby.World
                 float by = float.MaxValue;
                 foreach (var p in to.Parts) if (p != null) by = t.Spent > 0f && Touch(t.Line, p) ? 0f : Math.Min(by, BoxOf(t.Line).Reach(t.End, BoxOf(p)));
                 Take(t, by, null, 0f);
+                foreach (var p in to.Parts) if (p != null && t.Bend != null) Bends(t, p);
+            }
+
+            void Bends(WallTip t, WallLine to)
+            {
+                var (r, (ux, uz), (vx, vz)) = (t.Line.Span(0f, 1f, t.Line.End0, t.Line.End1), Way(t.Line), Way(to));
+                float ex = t.End == 0 ? r.X0 : r.X1, ez = t.End == 0 ? r.Z0 : r.Z1;
+                var (x, z) = BoxOf(to).Onto(ex, ez);
+                float by = (float)Math.Sqrt((x - ex) * (x - ex) + (z - ez) * (z - ez)), cost = by + (t.High ? WallStretchM : 0f);
+                if (t.End == 0) (r.X0, r.Z0) = (x, z);
+                else (r.X1, r.Z1) = (x, z);
+                if (by > WallOverM || cost >= least || ux * vx + uz * vz <= WallAlike || r.Len < WallCellM || !Touch(r, to) || !Beds(r)) return;
+                least = cost;
+                run = () => t.Bend(r);
             }
 
             void Crosses(WallTip t, WallTip first)
