@@ -137,6 +137,15 @@ public class PadWorkTests
     {
         var p = Mini.SlopeFarm.At(1);
         float cm = p.W.Config.CellMeters, span = p.W.Config.Size * cm;
+        var low = Plot();
+        (low.Ax, low.Az, low.Bx, low.Bz, low.R, low.H) = (86f, 100f, 104f, 100f, 0.5f, 3f);
+        var high = low;
+        (high.Ax, high.Az, high.Bx, high.Bz, high.Ay, high.By) = (99f, 106.5f, 101f, 106.5f, 11.5f, 11.5f);
+        foreach (var pair in new[] { new[] { low, low, high, high }, new[] { high, high, low, low } })
+        {
+            pair[1].Kind = pair[3].Kind = FeatureEdit.Add;
+            Assert.Equal(11.5f, p.Field.InOrder(pair, 0).Aggregate(10f, (h, e) => e.Kind == FeatureEdit.Carve ? e.CutTo(100f, 103.6f, h) : e.Lay(100f, 103.6f, h)), 3);
+        }
         var detail = new TerrainDetail(p.W);
         float Ground(float x, float z) => ObjectField.GroundAt(detail, cm, x, z);
         for (float z = 0.1f * span; z < 0.9f * span; z += 21f)

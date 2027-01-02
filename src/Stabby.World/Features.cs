@@ -1905,6 +1905,7 @@ namespace Stabby.World
                 var benches = field.BenchEdits(edits, pads);
                 field.WallsOnBeds();
                 if (field.BanksOnBeds()) pads = field.PadEdits(edits);
+                var built = field.LayPads(benches, pads);
                 Fallbacks.Leave("built/benches", benches.Length);
                 Fallbacks.Enter("built/trail edits");
                 var trails = field.TrailEdits();
@@ -1912,13 +1913,12 @@ namespace Stabby.World
                 Fallbacks.Enter("built/treads");
                 var treads = field.TreadEdits();
                 Fallbacks.Leave("built/treads", treads.Length);
-                if (pads.Length + benches.Length + trails.Length + treads.Length == 0) return edits;
-                var all = new FeatureEdit[edits.Length + pads.Length + benches.Length + trails.Length + treads.Length];
+                if (built.Length + trails.Length + treads.Length == 0) return edits;
+                var all = new FeatureEdit[edits.Length + built.Length + trails.Length + treads.Length];
                 edits.CopyTo(all, 0);
-                benches.CopyTo(all, edits.Length);
-                pads.CopyTo(all, edits.Length + benches.Length);
-                trails.CopyTo(all, edits.Length + pads.Length + benches.Length);
-                treads.CopyTo(all, edits.Length + pads.Length + benches.Length + trails.Length);
+                built.CopyTo(all, edits.Length);
+                trails.CopyTo(all, edits.Length + built.Length);
+                treads.CopyTo(all, edits.Length + built.Length + trails.Length);
                 Fallbacks.Enter("built/grounds");
                 if (field.GroundsOffCuts(all)) roads = field.DrawnRoads();
                 Fallbacks.Leave("built/grounds", roads.Length);

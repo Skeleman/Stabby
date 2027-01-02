@@ -251,7 +251,7 @@ namespace Stabby.World
                     foreach (int q in BenchesNear(x, z, 0f))
                     {
                         float own = BenchTo(benches[q], x, z, raw);
-                        if ((own > raw || benches[q].PadGap(x, z, out _) <= 0f) && own - e.Lay(x, z, own) > StepRiseMax && benches[q].PadGap(mx, mz, out _) >= benches[q].T) room = Math.Min(room, p);
+                        if ((own > raw || benches[q].PadGap(x, z, out _) <= 0f) && own - e.Lay(x, z, own) > StepRiseMax) room = Math.Min(room, p);
                     }
                 }
             foreach (var o in builder.Tolls())

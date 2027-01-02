@@ -661,6 +661,8 @@ namespace Stabby.World
             return area > 1e-3f ? outline / area : float.MaxValue;
         }
 
+        static int ByPlace(FeatureEdit a, FeatureEdit b) => (a.Ax, a.Az, a.Bx, a.Bz, a.W, a.Ay, a.Kind).CompareTo((b.Ax, b.Az, b.Bx, b.Bz, b.W, b.Ay, b.Kind));
+
         static string PadFault(GeneratedWorld w, EditGrid grid, ObjectField field, TownPlan[] plans)
         {
             var pads = Array.FindAll(grid.Edits, f => f.Shape == FeatureEdit.Pad && !f.PadRoad && !f.Tread);
@@ -668,6 +670,8 @@ namespace Stabby.World
             int treads = Array.FindAll(grid.Edits, f => f.Tread).Length, steps = field.TreadEdits().Length;
             if (treads != steps) return $"grade steps want {steps} tread pad edits, the world holds {treads}";
             if (want.Length != pads.Length) return $"town house plots want {want.Length} ground pad edits, the world holds {pads.Length}";
+            Array.Sort(pads, ByPlace);
+            Array.Sort(want, ByPlace);
             int n = w.Config.Size;
             float cm = w.Config.CellMeters;
             var ground = new DetailGround { Detail = field.GroundDetail };

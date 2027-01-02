@@ -155,7 +155,7 @@ namespace Stabby.World
                 if (pad.Why == null) into.AddRange(pad.Edits);
             }
             benchGaps = gaps;
-            var result = into.ToArray();
+            var result = InOrder(into.ToArray(), 0);
             IndexBenches(Array.FindAll(result, e => e.Kind == FeatureEdit.Carve));
             return result;
         }
