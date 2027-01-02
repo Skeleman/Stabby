@@ -224,7 +224,6 @@
       ] },
       { "biome": "savanna", "layers": [
         { "material": "savanna-grass" },
-        { "material": "red-earth", "slope": [0.7, 1.2] },
         { "material": "clay-pan", "aboveWaterM": [3, 1] },
         { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
@@ -232,7 +231,6 @@
         { "material": "jungle-floor" },
         { "material": "jungle-litter", "forest": [0.3, 0.6] },
         { "material": "wet-loam", "aboveWaterM": [3, 1] },
-        { "material": "red-earth", "slope": [1, 1.5] },
         { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
       { "biome": "mangrove", "shore": "tidal-mud", "layers": [
