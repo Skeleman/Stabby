@@ -391,6 +391,17 @@ void TmWallDetail(float3 q, float3 n, float fp, float2 cq, float vg, float gx, f
     }
 }
 
+#if defined(GROUND_ONCE)
+static float3 groundDx, groundDy, groundFace;
+static float groundFw;
+static float2 groundOff;
+#define GROUND_DDX(q) groundDx
+#define GROUND_DDY(q) groundDy
+#else
+#define GROUND_DDX(q) ddx(q)
+#define GROUND_DDY(q) ddy(q)
+#endif
+
 #if STABBY_ROCK_TILES
 #include "Assets/Viewer/Shaders/StoredRock.hlsl"
 #else
@@ -1423,17 +1434,6 @@ float2 TmWetten(inout float3 albedo, float3 wp, float hw, float fp, float wr)
     tmRough *= max(0.08, 1 - (0.55 * wd.x + 0.12 * wd.y) * wr);
     return wd;
 }
-
-#if defined(GROUND_ONCE)
-static float3 groundDx, groundDy, groundFace;
-static float groundFw;
-static float2 groundOff;
-#define GROUND_DDX(q) groundDx
-#define GROUND_DDY(q) groundDy
-#else
-#define GROUND_DDX(q) ddx(q)
-#define GROUND_DDY(q) ddy(q)
-#endif
 
 TmOut TmHostRock(float3 wp, float3 n, float fp, float off, float2 dux, float2 duy)
 {

@@ -43,6 +43,11 @@ public class StonePatternsTests
         foreach (var type in CodeReach.Of([typeof(SurfaceTextures).GetMethod(nameof(SurfaceTextures.All))!]).Methods.Select(m => m.Split("::")[0].Split('.', '+')[2]).Distinct())
             Assert.True(Regex.IsMatch(sources, $@"\b(class|struct|enum|delegate \S+) {type}\b"), $"{type} fills the stored textures but its file is not in SurfaceTextures.CodeFiles");
 
+        int rock = all.FindIndex(t => t.Name == "_StabbyRockTile"), side = RockTiles.Size / 16;
+        Assert.Equal(made[rock], Fill(all[rock], true));
+        for (int f = 0; f < RockTiles.Families; f++)
+            Assert.InRange(made[rock].AsSpan(f * RockPatterns.ChainLength(side), side * side).ToArray().Average(p => 4 * Math.Pow((p >> 24) / 255.0, 2)), 0.9, 1.1);
+
         var stones = SurfaceTextures.Ground(Materials, StonePatterns.Size / n)[^1];
         var baked = Fill(stones, false);
         Assert.Equal(baked, Fill(stones, true));
