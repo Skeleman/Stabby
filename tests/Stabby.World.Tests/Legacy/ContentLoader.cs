@@ -53,6 +53,7 @@ public static class ContentLoader
         public GroundProfileEntry? Ground { get; set; }
         public Dictionary<string, float>? Pattern { get; set; }
         public StonesEntry? Stones { get; set; }
+        public DaubEntry? Daub { get; set; }
     }
 
     sealed class GroundProfileEntry
@@ -103,6 +104,51 @@ public static class ContentLoader
         public float FinesRoughness { get; set; } = 0.85f;
         public List<StoneColourEntry> Palette { get; set; } = new();
         public LaidEntry? Laid { get; set; }
+    }
+
+    sealed class DaubEntry
+    {
+        public float TileM { get; set; } = 2;
+        public float Grain { get; set; } = 0.05f;
+        public float Tone { get; set; } = 0.05f;
+        public float WaveMm { get; set; } = 0.5f;
+        public float Pits { get; set; } = 0.5f;
+        public float Roughness { get; set; } = 0.8f;
+        public DaubStrawEntry? Straw { get; set; }
+        public DaubPatchesEntry? Patches { get; set; }
+        public DaubCracksEntry? Cracks { get; set; }
+    }
+
+    sealed class DaubStrawEntry
+    {
+        public float PerM2 { get; set; } = 400;
+        public float[]? LengthCm { get; set; }
+        public float[]? WidthMm { get; set; }
+        public float Bent { get; set; } = 0.3f;
+        public float Buried { get; set; } = 0.4f;
+        public float ReliefMm { get; set; } = 0.6f;
+        public List<StoneColourEntry> Palette { get; set; } = new();
+    }
+
+    sealed class DaubPatchesEntry
+    {
+        public float Share { get; set; } = 0.08f;
+        public float SizeCm { get; set; } = 12;
+        public float DepthMm { get; set; } = 1;
+        public float Ragged { get; set; } = 0.5f;
+        public float Soft { get; set; } = 0.1f;
+        public float Grain { get; set; } = 0.05f;
+        public float? Roughness { get; set; }
+        public float PlateCm { get; set; }
+    }
+
+    sealed class DaubCracksEntry
+    {
+        public float CellCm { get; set; } = 35;
+        public float WidthMm { get; set; } = 1;
+        public float Stretch { get; set; } = 1;
+        public float Share { get; set; } = 0.5f;
+        public float Dark { get; set; } = 0.7f;
     }
 
     sealed class StoneColourEntry
@@ -266,8 +312,6 @@ public static class ContentLoader
     {
         public float StainAmp { get; set; }
         public float GrainAmp { get; set; }
-        public float TrowelAmp { get; set; }
-        public float StrawAmp { get; set; }
     }
 
     sealed class RockEntry
@@ -490,7 +534,7 @@ public static class ContentLoader
                 Id = s.Id, Name = s.Name, ThicknessM = s.ThicknessM, Hardness = s.Hardness, Rock = s.Rock,
                 Color = s.Color == null && s.Rock != null ? 0u : uint.Parse((s.Color ?? "#ff00ff").TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture),
             }).ToList(),
-            Materials = file.Materials.Select(m => new LibraryMaterial { Stones = StonesOf(m.Stones, path), Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, Sheen = m.Sheen, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, OwnStone = m.Ground.OwnStone, Clods = m.Ground.Clods, Blocks = m.Ground.Blocks, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f, Stones = StonesOf(m.Ground.Stones, path) }, Pattern = m.Pattern == null ? null : Array.ConvertAll(LibraryMaterial.PatternNames, k => m.Pattern.TryGetValue(k, out var v) ? v : 0) }).ToList(),
+            Materials = file.Materials.Select(m => new LibraryMaterial { Stones = StonesOf(m.Stones, path), Daub = DaubOf(m.Daub, path), Id = m.Id, Name = m.Name, Color = Hex(m.Color, path, "materials.color"), Glow = m.Glow, Translucency = m.Translucency, Grime = m.Grime, Sheen = m.Sheen, JointM = m.JointM, BedM = m.BedM, GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.GlowPattern), KeepHue = m.KeepHue, Rust = m.Rust, Ground = m.Ground == null ? null : new GroundProfile { Grain = Array.IndexOf(GroundProfile.Grains, m.Ground.Grain), Normal = m.Ground.Normal, Roughness = m.Ground.Roughness, Wet = m.Ground.Wet, Rock = m.Ground.Rock, Coat = Array.IndexOf(SurfaceDetail.CoatKinds, m.Ground.Coat), Family = Array.IndexOf(GroundProfile.Families, m.Ground.Family), CoverOrder = m.Ground.CoverOrder, Coverage = m.Ground.Coverage, Edge = Array.IndexOf(GroundProfile.Edges, m.Ground.Edge), LeafShare = m.Ground.LeafShare, OwnStone = m.Ground.OwnStone, Clods = m.Ground.Clods, Blocks = m.Ground.Blocks, Warp = m.Ground.Warp, Under = m.Ground.Under, BiomeTone = m.Ground.BiomeTone, Repose = m.Ground.Repose, FarStreak = m.Ground.Far?[0] ?? 0.3f, FarPatch = m.Ground.Far?[1] ?? 0.4f, Stones = StonesOf(m.Ground.Stones, path) }, Pattern = m.Pattern == null ? null : Array.ConvertAll(LibraryMaterial.PatternNames, k => m.Pattern.TryGetValue(k, out var v) ? v : 0) }).ToList(),
         };
         foreach (var name in MaterialLibrary.KitNames)
             if (file.Kit.TryGetValue(name, out var ids)) lib.Kit[name] = ids;
@@ -536,6 +580,23 @@ public static class ContentLoader
         return b;
     }
 
+    static Daub? DaubOf(DaubEntry? s, string path)
+    {
+        if (s == null) return null;
+        var d = new Daub { TileM = s.TileM, Grain = s.Grain, Tone = s.Tone, Wave = s.WaveMm / 1000f, Pits = s.Pits, Rough = s.Roughness };
+        if (s.Straw is { } w)
+        {
+            d.Straw = new DaubStraw { PerM2 = w.PerM2, Bent = w.Bent, Buried = w.Buried, Relief = w.ReliefMm / 1000f, Colors = w.Palette.Select(c => Hex(c.Color, path, "materials.daub.straw.palette")).ToArray(), Shares = w.Palette.Select(c => c.Share).ToArray() };
+            if (w.LengthCm is { Length: 2 } l) { d.Straw.LengthMin = l[0] / 100f; d.Straw.LengthMax = l[1] / 100f; }
+            if (w.WidthMm is { Length: 2 } t) { d.Straw.WidthMin = t[0] / 1000f; d.Straw.WidthMax = t[1] / 1000f; }
+        }
+        if (s.Patches is { } p)
+            d.Patches = new DaubPatches { Share = p.Share, Size = p.SizeCm / 100f, Depth = p.DepthMm / 1000f, Ragged = p.Ragged, Soft = p.Soft, Grain = p.Grain, Rough = p.Roughness ?? s.Roughness, Plate = p.PlateCm / 100f };
+        if (s.Cracks is { } c)
+            d.Cracks = new DaubCracks { Cell = c.CellCm / 100f, Width = c.WidthMm / 1000f, Stretch = c.Stretch, Share = c.Share, Dark = c.Dark };
+        return d;
+    }
+
     static uint Hex(string s, string path, string field) =>
         s.Length == 7 && s[0] == '#' && uint.TryParse(s.AsSpan(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v)
             ? v : throw new InvalidDataException($"{path}: {field} '{s}' is not #rrggbb");
@@ -576,7 +637,7 @@ public static class ContentLoader
         for (int k = 0; k < stucco.Length; k++)
         {
             var c = stucco[k];
-            d.Stucco[k] = c == null ? null! : new StuccoDef { Id = SurfaceDetail.StuccoKinds[k], StainAmp = c.StainAmp, GrainAmp = c.GrainAmp, TrowelAmp = c.TrowelAmp, StrawAmp = c.StrawAmp };
+            d.Stucco[k] = c == null ? null! : new StuccoDef { Id = SurfaceDetail.StuccoKinds[k], StainAmp = c.StainAmp, GrainAmp = c.GrainAmp };
         }
         foreach (var t in e.Tones)
             d.Tones.Add(new BiomeTone { Biome = t.Biome, Tone = uint.Parse(t.Tone.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture), Mottle = t.Mottle, Coat = t.Coat });
