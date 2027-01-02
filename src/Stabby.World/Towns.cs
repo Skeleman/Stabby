@@ -795,20 +795,23 @@ namespace Stabby.World
         int[] StandingRing(TownPlan plan, int d, sbyte[] tried, int all, float[] edge, int[] home)
         {
             const int rays = TownPlan.Rays;
+            var order = new List<int>();
+            for (int k = 0; k < rays; k++) order.Add(k);
             for (int[] ring; (ring = WallRing(tried, all, home)) != null;)
             {
                 for (int k = 0; k < rays; k++) plan.Edge[k] = edge[k] + ring[k] * WallPushM;
-                bool open = false;
-                for (int k = 0; k < rays; k++)
+                int fell = -1;
+                for (int i = 0; i < rays && (fell < 0 || all > WallFarPushes); i++)
                 {
-                    int at = (k * all + ring[k]) * all + ring[(k + 1) % rays];
-                    if (tried[at] != 0) continue;
-                    int start = plan.Members.Count;
-                    tried[at] = WallSide(plan, d, k) ? (sbyte)1 : (sbyte)-1;
+                    int k = order[i], at = (k * all + ring[k]) * all + ring[(k + 1) % rays], start = plan.Members.Count;
+                    if (tried[at] == 0) tried[at] = WallSide(plan, d, k) ? (sbyte)1 : (sbyte)-1;
                     plan.Members.RemoveRange(start, plan.Members.Count - start);
-                    open |= tried[at] < 0;
+                    if (tried[at] < 0) fell = i;
                 }
-                if (!open) return ring;
+                if (fell < 0) return ring;
+                int side = order[fell];
+                order.RemoveAt(fell);
+                order.Insert(0, side);
             }
             return null;
         }
@@ -907,8 +910,8 @@ namespace Stabby.World
             });
             var line = new TownPlan { Town = plan.Town, X = plan.X, Z = plan.Z, Ux = plan.Ux, Uz = plan.Uz, LaneWidthM = plan.LaneWidthM, Edge = Array.ConvertAll(home, r => r * WallPushM) };
             line.Radius = all * WallPushM + footprint[d] * pl.SizeMaxM + WallRimM;
-            line.WallWalks = new Dictionary<(float, float, float, float), bool>();
-            line.WallGrounds = new Dictionary<(float, float, float, float), byte[]>();
+            line.WallWalks = plan.WallWalks;
+            line.WallGrounds = plan.WallGrounds;
             line.GateM = t.GateM;
             var first = new int[rays + 1];
             var known = new Dictionary<(float, float, float, float, float), float[][]>();
