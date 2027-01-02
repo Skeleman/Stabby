@@ -374,6 +374,7 @@ namespace Stabby.World
             if (end == 0) (dx, dz) = (-dx, -dz);
             float x = end == 0 ? r.X0 : r.X1, y = end == 0 ? r.Y0 : r.Y1, z = end == 0 ? r.Z0 : r.Z1, climb = (end == 0 ? r.Y0 - r.Y1 : r.Y1 - r.Y0) / r.Len;
             int cells = (int)Math.Ceiling((by - from) / WallNearM);
+            float beside = WorldChecks.WallBehindM[2f * r.S.Reach + FeatureEdit.PadSteepM - EdgeSetM >= WorldChecks.WallBehindM[1] ? 1 : 0];
             foreach (float deep in WorldChecks.WallBehindM)
             {
                 float was = from - WallEndM;
@@ -388,7 +389,7 @@ namespace Stabby.World
                         Own(at, deep, out float last);
                         if (Low(at, deep, last)) return false;
                     }
-                    if (own ? Low(on, deep, bed) : by > EdgeRule.TinyM && on > 0f && deep > WorldChecks.WallBehindM[0] && Low(on, deep, float.MaxValue)) return false;
+                    if (own ? Low(on, deep, bed) : by > EdgeRule.TinyM && on > 0f && deep == beside && Low(on, deep, float.MaxValue)) return false;
                     (was, held) = (on, own);
                 }
             }

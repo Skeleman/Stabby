@@ -250,7 +250,7 @@ namespace Stabby.World
         readonly ulong[] key;
         readonly int[] bankSite, bankStart, bankItems;
         readonly FeatureEdit[] edits;
-        readonly FeatureEdit[] solid, plots;
+        readonly FeatureEdit[] laid, solid, plots;
         public readonly EditGrid EditBins;
         public readonly RiverGrid Rivers;
         readonly PackedObjects[] chunks;
@@ -277,6 +277,7 @@ namespace Stabby.World
             Fallbacks.Enter("field");
             this.natural = natural;
             this.w = w; this.detail = detail; this.lib = lib;
+            laid = edits ?? Array.Empty<FeatureEdit>();
             solid = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape != FeatureEdit.Pad && e.Shape != FeatureEdit.Trail);
             plots = Array.FindAll(edits ?? Array.Empty<FeatureEdit>(), e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve && !e.PadRoad);
             this.edits = Array.FindAll(solid, e => PoolLattice.Shapes(e));

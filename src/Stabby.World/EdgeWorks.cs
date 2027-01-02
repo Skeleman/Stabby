@@ -346,9 +346,7 @@ namespace Stabby.World
 
         int[][] EdgeBins()
         {
-            var order = new List<FeatureEdit>(benches);
-            order.AddRange(Array.FindAll(plots, e => !e.Tread));
-            order.AddRange(Array.FindAll(plots, e => e.Tread));
+            var order = new List<FeatureEdit>(Array.FindAll(laid, e => e.Shape == FeatureEdit.Pad && e.Kind == FeatureEdit.Carve));
             var seen = new HashSet<(int, int, int)>();
             order.RemoveAll(e => e.PadRoad && !seen.Add(((int)Math.Round(5f * (e.Ax + e.Bx)), (int)Math.Round(5f * (e.Az + e.Bz)), (int)Math.Round(10f * e.W))));
             edgePads = order.ToArray();
@@ -419,15 +417,21 @@ namespace Stabby.World
             if (gx < 0 || gz < 0 || gx >= n || gz >= n) return true;
             foreach (int k in RoadsNear(x, z, clear))
             {
-                if (k == own) continue;
                 var o = segs[k];
-                float r = o.HalfWidth + clear;
+                if (k == own && !AcrossRoad(e, o)) continue;
+                float r = o.HalfWidth + (k == own ? 0f : clear);
                 if (o.Kind != RoadSegment.Tunnel && PointSegment2(x, z, o.X0, o.Z0, o.X1, o.Z1) < r * r) return true;
             }
             return false;
         }
 
         public int[] EdgePadsAt(float x, float z) => edgeBins[Bin(z, edgeAcross) * edgeAcross + Bin(x, edgeAcross)] ?? Array.Empty<int>();
+
+        bool PadLevel(int own, float x, float z, float top)
+        {
+            foreach (int q in EdgePadsAt(x, z)) if (q != own && !edgePads[q].Tread && edgePads[q].PadGap(x, z, out float bed) <= 0f && bed >= top) return true;
+            return false;
+        }
 
         public bool EdgeCovered(int own, float x, float z, float top)
         {

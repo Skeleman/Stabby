@@ -165,6 +165,16 @@ namespace Stabby.World
             return list.ToArray();
         }
 
+        float Worn(float x, float z)
+        {
+            float worn = 0f;
+            foreach (int k in RoadsNear(x, z, RoadClearM + FeatureEdit.TrailWobbleM))
+                foreach (var e in trodden.GetOrAdd(k, i => TrailPiecesOf(builder.Roads(), i) ?? Array.Empty<FeatureEdit>())) worn = Math.Max(worn, e.Groove(x, z));
+            return worn;
+        }
+
+        readonly System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]> trodden = new System.Collections.Concurrent.ConcurrentDictionary<int, FeatureEdit[]>();
+
         const float TrailTrimM = 0.5f;
 
         bool WiderRoad(RoadSegment[] segs, in RoadSegment trail, float x, float z, float apart)
