@@ -1840,7 +1840,8 @@ namespace Stabby.World
             if (f != null) return "with its lining, " + f;
             for (int i = 0; i < turned.Length; i += 9)
                 for (int c = 3; c < 6; c++) (turned[i + c], turned[i + c + 3]) = (turned[i + c + 3], turned[i + c]);
-            f = ShellFault(new Structures.SurfaceGrid(turned), l, false);
+            var seen = new Structures.SurfaceGrid(turned);
+            f = ShellFault(seen, l, false) ?? WallFault(seen, l);
             if (f != null) return "the outside alone lets light in: " + f;
             float unit = l.RoomUnit, wall = 2.2f * Structures.WallInner * unit;
             var shell = new Structures.SurfaceGrid(Within(outside, l, wall));
@@ -1860,14 +1861,7 @@ namespace Stabby.World
                     foreach (var (x, z, y) in wallPosts)
                         if (Math.Abs(sx * x + sz * z - plane) < OpeningDeepM * unit && y > r.Y0 && y < r.Y1 && (sx != 0 ? z > r.Z0 && z < r.Z1 : x > r.X0 && x < r.X1) && facing.Over(sx * z - sz * x, y, plane - PostViewM * unit) - plane > -0.01f * unit) posts++;
                     float mid = sx * 0.5f * (r.Z0 + r.Z1) - sz * 0.5f * (r.X0 + r.X1), half = 0.5f * (sx != 0 ? r.Z1 - r.Z0 : r.X1 - r.X0);
-                    onPlane.Clear();
-                    for (int i = 0; i < t.Portals.Length; i++)
-                    {
-                        var q = t.Portals[i];
-                        if (q.Kind == Structures.PortalStair) continue;
-                        Structures.ToRoom(l.RoomCos, l.RoomSin, q.X, q.Z, out float px, out float pz);
-                        if (Math.Abs(sx * px + sz * pz - plane) < OpeningDeepM * unit) onPlane.Add((sx * pz - sz * px, q.Y, NoiseTextures.FromHalf(q.HalfW), NoiseTextures.FromHalf(q.HalfH), q.Kind == Structures.PortalWindow, Structures.BlindWindow(l, q), l.Arched[i]));
-                    }
+                    OpeningsOn(l, t.Portals, sx, sz, plane, onPlane);
                     for (int i = 0; i < Across * Up; i++)
                     {
                         float at = mid + half * (2 * (i % Across + 0.5f) / Across - 1), y = r.Y0 + (r.Y1 - r.Y0) * (i / Across + 0.5f) / Up, open = -1;
@@ -1902,6 +1896,18 @@ namespace Stabby.World
             if (bare > 0) return $"its lining leaves {bare} wall points bare";
             if (through > 0) return $"its windows show {through} points without a pane";
             return shut > 0 ? $"its lining covers {shut} points of its openings" : null;
+        }
+
+        static void OpeningsOn(StructureLayout l, IReadOnlyList<InteriorPortal> portals, float sx, float sz, float plane, List<(float At, float Y, float W, float H, bool Window, bool Blind, bool Arched)> onPlane)
+        {
+            onPlane.Clear();
+            for (int i = 0; i < portals.Count; i++)
+            {
+                var q = portals[i];
+                if (q.Kind == Structures.PortalStair) continue;
+                Structures.ToRoom(l.RoomCos, l.RoomSin, q.X, q.Z, out float px, out float pz);
+                if (Math.Abs(sx * px + sz * pz - plane) < OpeningDeepM * l.RoomUnit) onPlane.Add((sx * pz - sz * px, q.Y, NoiseTextures.FromHalf(q.HalfW), NoiseTextures.FromHalf(q.HalfH), q.Kind == Structures.PortalWindow, Structures.BlindWindow(l, q), l.Arched[i]));
+            }
         }
 
         static float[] Within(float[] tris, StructureLayout l, float wall)
@@ -2000,6 +2006,38 @@ namespace Stabby.World
             return eave > 0 ? $"room {eaveRoom} is open under its eaves at {eave} of {4 * EaveRays} points" : null;
         }
 
+        static string WallFault(Structures.SurfaceGrid tris, StructureLayout l)
+        {
+            float unit = l.RoomUnit, past = PostViewM * unit, near = LiningNearM * unit;
+            var openings = new List<(float At, float Y, float W, float H, bool Window, bool Blind, bool Arched)>();
+            var toward = new Structures.SurfaceGrid[12];
+            int most = 0, worst = 0;
+            for (int room = 0; room < l.Rooms.Count; room++)
+            {
+                var r = l.Rooms[room];
+                int open = 0;
+                for (int side = 0; side < 4; side++)
+                {
+                    float sx = SideX(side), sz = SideX(side ^ 2), plane = Math.Max(sx * r.X0, sx * r.X1) + Math.Max(sz * r.Z0, sz * r.Z1);
+                    float mid = sx * 0.5f * (r.Z0 + r.Z1) - sz * 0.5f * (r.X0 + r.X1), half = 0.5f * (sx != 0 ? r.Z1 - r.Z0 : r.X1 - r.X0);
+                    OpeningsOn(l, l.Portals, sx, sz, plane, openings);
+                    for (int i = 0; i < 3 * WallRays * WallRows; i++)
+                    {
+                        int k = i % 3 - 1, across = i / 3 % WallRays, row = i / 3 / WallRays;
+                        float at = mid + half * (2 * (across + (row + 0.5f) / WallRows) / WallRays - 1), y = r.Y0 + (r.Y1 - r.Y0) * (row + 0.5f) / WallRows;
+                        if (Math.Abs(at - k * near - mid) > half || openings.Exists(q => Structures.OpeningEdge(at - q.At, y - q.Y, q.W, q.H, q.Arched) > -OpeningEdgeM * unit)) continue;
+                        float x = sx * plane - sz * at, z = sz * plane + sx * at, tilt = k == 0 ? 1 : Half, dx = tilt * (sx - k * sz), dz = tilt * (sz + k * sx);
+                        float ox = x + past * dx / tilt, oz = z + past * dz / tilt, along = dx * x + dz * z;
+                        if (RoomAt(l, l.RoomCos * ox - l.RoomSin * oz, y, l.RoomSin * ox + l.RoomCos * oz) >= 0) continue;
+                        var seen = toward[3 * side + i % 3] ??= Toward(tris, l, dx, dz);
+                        if (float.IsPositiveInfinity(seen.Over(dx * z - dz * x, y, along - near))) open++;
+                    }
+                }
+                if (open > most) (most, worst) = (open, room);
+            }
+            return most > 0 ? $"room {worst} shows through its walls at {most} of {12 * WallRays * WallRows} points" : null;
+        }
+
         static float SideX(int side) => side == 0 ? -1 : side == 1 ? 1 : 0;
 
         static float LeastOut(StructureLayout l, float sx, float sz)
@@ -2032,7 +2070,7 @@ namespace Stabby.World
         }
 
         const float TowardSlackM = 0.01f, FloorDropM = 0.1f, CornerInM = 0.4f, StairHoleM = 0.2f, EaveInM = 0.3f, EaveUpM = 0.04f, EaveUnderM = 0.01f, EaveFall = 0.1f, Half = 0.70710678f;
-        const int CornerRays = 40, EaveRays = 24;
+        const int CornerRays = 40, EaveRays = 24, WallRays = 48, WallRows = 24;
 
         public static string DoorFault(ObjectLibrary lib, PartShapes shapes, int def, int part, int variant, float size, StructureLayout l)
         {

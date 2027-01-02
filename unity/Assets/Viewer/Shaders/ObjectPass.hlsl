@@ -1,7 +1,7 @@
 #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
 float4 _StabbyFieldUV, _StabbySand, _StabbyIce;
-float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyGrime[16];
+float4 _StabbyKit[55], _StabbyKitSrgb[55], _StabbyStucco[2], _StabbyDaub[2], _StabbyGrime[16];
 float _StabbyClock, _StabbyObjectFade;
 #define ORG_FADE _StabbyObjectFade
 float _StabbyFoliageBarkOff, _StabbyFoliageMossOff, _StabbyFoliageLichenOff;
@@ -44,7 +44,7 @@ struct Varyings
     float4 tone : TEXCOORD6;
     float3 origin : TEXCOORD7;
     float3 grain : TEXCOORD8;
-    nointerpolation float2 seed : TEXCOORD9;
+    nointerpolation float4 seed : TEXCOORD9;
     float3 ground : TEXCOORD10;
     UNITY_VERTEX_INPUT_INSTANCE_ID
 };
@@ -73,7 +73,7 @@ Varyings vert(Attributes i)
     o.normalOS = float4(i.normalOS, scale.x);
     o.axisWS = normalize(isLog ? m._m00_m10_m20 : m._m01_m11_m21);
     o.tone = i.tone;
-    o.seed = float2(frac(abs(i.tone.w)), OrgHash(int3(floor(m._m03_m13_m23 * 16))));
+    o.seed = float4(frac(abs(i.tone.w)), OrgHash(int3(floor(m._m03_m13_m23 * 16))), normalize(m._m00_m20 + float2(1e-6, 0)));
     o.origin = m._m03_m13_m23;
     o.grain = mul((float3x3)m, float3(i.tone.y, sqrt(saturate(1 - i.tone.y * i.tone.y - i.tone.z * i.tone.z)), i.tone.z));
     o.ground = 0;
@@ -290,12 +290,13 @@ float3 WallCourse(float3 po, float3 no, float3 vo, float fpo, out float3 id, out
     return depth * cf * (dh.x * ta + dh.y * tb);
 }
 
-float JointOcc(float open, float3 p, float aired)
+float JointRag(float open, float3 p, float aired)
 {
     float w = open < 1 ? aired : 0;
-    float on = OrgRPN3(p, OrgF(0), 0, 0, w).x + 0.5 * OrgRPN3(p, OrgF(1), 4.1, 1, w).x;
-    return saturate((1 - open) * (1.2 + 0.7 * on * aired));
+    return OrgRPN3(p, OrgF(0), 0, 0, w).x + 0.5 * OrgRPN3(p, OrgF(1), 4.1, 1, w).x;
 }
+
+float JointOcc(float open, float rag, float aired) { return saturate((1 - open) * (1.2 + 0.7 * rag * aired)); }
 
 float3 JointTint(float aired) { return lerp(float3(0.47, 0.47, 0.47), float3(0.5, 0.47, 0.43), aired); }
 
@@ -304,7 +305,7 @@ float Dressed(inout float3 albedo, float4 tone, float3 wp, float hue, float aire
     float lum = dot(albedo, float3(0.3, 0.59, 0.11));
     float3 tint = lerp(float3(1.04, 0.98, 0.9), float3(1.08, 0.95, 0.8), 0.5 + 0.5 * tone.z);
     albedo = lerp(lum * tint, albedo, hue) * (1 + 0.22 * tone.y);
-    float occ = JointOcc(saturate(tone.x * 2 - 1), wp, aired);
+    float open = saturate(tone.x * 2 - 1), occ = JointOcc(open, JointRag(open, wp, aired), aired);
     albedo = lerp(albedo, albedo * JointTint(aired), occ);
     return occ;
 }
@@ -315,21 +316,24 @@ float3 AgateBand(float id, float seed)
     return h < 0.32 ? _StabbyKit[44].rgb : h < 0.6 ? _StabbyKit[43].rgb : h < 0.88 ? _StabbyKit[46].rgb : _StabbyKit[45].rgb;
 }
 
-float3 Stucco(float4 k, float3 c0, float3 c1, float3 c2, float3 q, float3 sd, float4 mid, float4 fib, float fm, float fs, float ff, float fp, float open, float aired, bool mud, out float3 grad)
+float3 Stucco(float4 k, float4 s, float3 c0, float3 c1, float3 c2, float3 q, float3 qa, float3 qb, float3 n, float2 u, uint salt, float big, float4 mid, float fm, float fp, float open, float aired, bool mud, out float3 grad)
 {
-    float f3 = OrgRungW(3, fp), f4 = OrgRungW(4, fp);
-    float4 tw = OrgRPN3(q + 0.12 * mid.yzw, OrgF(1), sd + 6.1, 2, fs);
-    float4 g3 = OrgRPN3(q + 0.02 * fib.yzw, OrgF(3), sd + 9.7, 3, f3), g4 = OrgRPN3(q, OrgF(4), sd + 4.3, 4, f4 * k.y);
-    float pit = smoothstep(0.55, 0.85, g3.x) * f3;
-    float3 a = c0 * (0.97 + 0.03 * mid.x * fm + 0.03 * fib.x * ff + 0.025 * g3.x * f3 - 0.05 * pit);
-    float stain = smoothstep(0.3, 0.9, mid.x + 0.35 * fib.x * ff) * fm * (indoors ? 0 : k.x) + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
+    float2 w = float2(-u.y, u.x), l = float2(dot(n.xz, u), dot(n.xz, w)), sl;
+    float2 t = abs(l.x) > 1.1 * abs(l.y) ? (l.x < 0 ? -w : w) : l.y < 0 ? u : -u;
+    bool top = abs(n.y) > 0.7;
+    float3 ax = top ? float3(1, 0, 0) : float3(t.x, 0, t.y), ay = top ? float3(0, 0, 1) : float3(0, 1, 0);
+    float2 p = float2(dot(q + float3(3.7, 0, 9.1), ax), dot(q, ay));
+    float rough, worn, w4 = OrgRungW(4, fp), baked = _StabbySurfaceBaked * (indoors ? 0.5 : 1);
+    float3 a = lerp(c0, WallBed(s, p, float2(dot(qa, ax), dot(qa, ay)), float2(dot(qb, ax), dot(qb, ay)), float3(big, mid.xy), fp, salt, sl, rough, worn), baked);
+    worn *= baked;
+    float3 g4 = w4 * NtLN2(p, OrgF(4), 4.3, w4);
+    a *= 1 + (k.y * 0.1 + 0.2 * worn) * g4.x;
+    tmRough = lerp(tmRough, rough, _StabbySurfaceBaked);
+    float stain = smoothstep(0.3, 0.9, mid.x) * fm * (indoors ? 0 : k.x) + (1 - open) * 0.3 * aired + (mud ? smoothstep(0.35, 0.0, q.y + 0.04 * mid.x) * 0.2 : 0);
     a = lerp(a, c1, saturate(stain));
-    float band = mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25;
-    float straw = mud ? smoothstep(0.62, 0.9, tw.x + 0.3 * fib.x * ff) * fs * k.w : 0;
-    a = lerp(a, c2 * (mud ? 1.1 : 1), band + 0.6 * straw);
-    float ridge = 1 - abs(tw.x);
-    float3 trowel = -clamp(4 * tw.x, -1, 1) * tw.yzw * smoothstep(0.3, 0.9, ridge);
-    grad = 0.05 * mid.yzw * fm + k.z * 0.14 * trowel * fs + k.y * (0.1 * fib.yzw * ff + 0.13 * g3.yzw * f3 + 0.1 * g4.yzw * f4) + k.w * (0.12 * fib.yzw * ff + 0.08 * tw.yzw * fs) + 0.1 * pit * g3.yzw;
+    a = lerp(a, c2, mud || indoors ? 0 : smoothstep(0.3, 0.0, abs(q.y + 0.05 * mid.x)) * 0.25);
+    sl = sl * baked + (k.y * 0.1 + 0.022 * worn) * g4.yz;
+    grad = ax * sl.x + ay * sl.y;
     return a;
 }
 
@@ -398,13 +402,13 @@ float3 Weathered(float3 albedo, float3 wp, inout float3 n, float above, float fp
 
 static const float JoinedTop = 4096;
 
-float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float3 v, float3 wp, float aired, out float occ)
+float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 th, float so, float2 turn, float3 v, float3 wp, float aired, out float occ)
 {
     int mat = (int)floor(tone.x * 0.5);
     grimeAmp = _StabbyGrime[min(mat, 15)].x;
     tmSheen = _StabbyGrime[min(mat, 15)].y;
     float open = saturate((tone.x - 2 * mat) * 2 - 1);
-    float3 sd = float3(so * 37.1, so * 11.3, so * 23.7);
+    float3 sd = float3(so * 37.1, so * 11.3, so * 23.7), qa = ddx(q), qb = ddy(q);
     bool plaster = mat == 3 || mat == 14;
     float drawn = plaster ? 0 : 0.9;
     float3 pg = q - g * (dot(q, g) * drawn) + sd;
@@ -415,8 +419,8 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     float rf = saturate((th.x - 4) / 3), rm = 3 * th.y;
     bool trunk = side && mat == 1, barked = trunk || (side && mat == 12);
     float ws = plaster || barked || mat == 4 || mat == 5 || mat == 11 || mat == 15 ? 0 : mat == 9 ? 1 : fs;
-    float wf = trunk || mat == 4 ? 0 : mat == 9 ? 1 : ff;
-    float4 big = OrgRPN3(q, 1.1, sd, 0, plaster || mat == 4 ? 0 : 1);
+    float wf = plaster || trunk || mat == 4 ? 0 : mat == 9 ? 1 : ff;
+    float4 big = OrgRPN3(q, 1.1, sd, 0, mat == 4 ? 0 : 1);
     float4 mid = OrgRPN3(q, OrgF(0), sd + 3.1, 0, mat == 4 ? 0 : plaster && q.y > 0.4 ? fm : 1);
     float4 str = OrgRPN3(pg, OrgF(1), 0, 1, ws), fib = OrgRPN3(pg, OrgF(2), 7.7, 2, wf);
     str.yzw -= g * (dot(str.yzw, g) * drawn);
@@ -467,7 +471,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     else if (plaster)
     {
         bool mud = mat == 14;
-        a = Stucco(_StabbyStucco[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, sd, mid, fib, fm, fs, ff, fp, open, aired, mud, grad);
+        a = Stucco(_StabbyStucco[mud ? 1 : 0], _StabbyDaub[mud ? 1 : 0], mud ? _StabbyKit[50].rgb : _StabbyKit[7].rgb, mud ? _StabbyKit[51].rgb : _StabbyKit[8].rgb, mud ? _StabbyKit[52].rgb : _StabbyKit[9].rgb, q, qa, qb, n, turn, (uint)(so * 65536), big.x, mid, fm, fp, open, aired, mud, grad);
     }
     else if (mat == 5)
     {
@@ -739,7 +743,7 @@ float3 Built(float4 tone, float3 g, float3 q, inout float3 n, float fp, float4 t
     grad -= n * dot(grad, n);
     n = normalize(n - grad);
     float2 o2 = OrgOrigin(_WorldSpaceCameraPos);
-    occ = max(JointOcc(open, wp - float3(o2.x, 0, o2.y), aired), shade);
+    occ = max(JointOcc(open, (plaster ? 0.25 * mid.x : 0) + JointRag(plaster ? 1 : open, wp - float3(o2.x, 0, o2.y), aired), aired), shade);
     return lerp(a, a * JointTint(aired), occ);
 }
 
@@ -859,7 +863,7 @@ half4 frag(Varyings i) : SV_Target
     }
     else if (base.a < 0.5 && i.tone.x > 1.75)
     {
-        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + salt)), salt, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
+        albedo = Built(i.tone, gn, qo, n, fp, float4(th.xyz, frac(th.w + salt)), salt, i.seed.zw, normalize(_WorldSpaceCameraPos - wp), wp, aired, occ);
         grimeAmp *= indoors ? 0 : 1;
         float grow = glass ? 0 : max(mossy && base.a <= 0.016 ? 1 : 0, wGrow);
         [branch] if (grow > 0 && _StabbyDetailOff <= 0)

@@ -26,7 +26,7 @@ namespace Stabby.World
 
         public static readonly string[] CodeFiles =
         {
-            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
+            "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/DaubPatterns.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
             "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.World/LeafAtlas.cs", "Stabby.World/NoiseTextures.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
         };
 
@@ -82,7 +82,7 @@ namespace Stabby.World
             rows(beds.Length * size, i =>
             {
                 int bed = i / size, y = i % size;
-                StonePatterns.Row(beds[bed], size, y, Bed(bed).Slice(y * size, size), pixels().Slice(2 * bed * chain + y * size, size));
+                StonePatterns.Row(beds[bed], size, y, Bed(bed).Slice(y * size, size), pixels().Slice(2 * bed * chain + y * size, size), pixels().Slice((2 * bed + 1) * chain + y * size, size));
             });
             rows(beds.Length * size, i =>
             {

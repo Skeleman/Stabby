@@ -54,7 +54,7 @@ public class StonePatternsTests
             Assert.Equal(slot + 1, StonePatterns.Look(beds, m).Slot);
             var a = baked.AsSpan(2 * slot * chain, n * n);
             var r = baked.AsSpan((2 * slot + 1) * chain, n * n);
-            double sr = 0, sg = 0, sb = 0, sl = 0, sl2 = 0, aoLo = 1;
+            double sr = 0, sg = 0, sb = 0, sl = 0, sl2 = 0, aoLo = 1, raised = 0;
             for (int i = 0; i < n * n; i++)
             {
                 StonePatterns.Shade(a[i], r[i], out float cr, out float cg, out float cb);
@@ -62,11 +62,14 @@ public class StonePatternsTests
                 double l = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb;
                 sl += l; sl2 += l * l;
                 aoLo = Math.Min(aoLo, (r[i] >> 24) / 255.0);
+                if ((r[i] >> 16 & 255) > 32) raised++;
             }
             int N = n * n;
+            double share = m.Daub?.Patches?.Share ?? 0;
+            Assert.True(m.Daub == null ? raised > 0.4 * N : Math.Abs(raised / N - share) < 0.15, $"{m.Id} height or wear is set on {raised / N:F2} of the tile, the wear share is {share:F2}");
             double mean = sl / N, sd = Math.Sqrt(Math.Max(0, sl2 / N - mean * mean));
-            Assert.True(sd > 0.25 * mean, $"{m.Id} stones too uniform: lum sd {sd:F3} of mean {mean:F3}");
-            Assert.True(aoLo < 0.85, $"{m.Id} gaps never darken ({aoLo:F2})");
+            Assert.True(sd > (m.Daub != null ? 0.05 : 0.25) * mean, $"{m.Id} too uniform: lum sd {sd:F3} of mean {mean:F3}");
+            Assert.True(aoLo < (m.Daub != null ? 0.95 : 0.85), $"{m.Id} gaps never darken ({aoLo:F2})");
             double[] lin = { sr / N, sg / N, sb / N };
             for (int k = 0; k < 3; k++)
             {
@@ -75,6 +78,7 @@ public class StonePatternsTests
                 Assert.True(Math.Abs(lin[k] - want) < 0.25 * want + 0.01, $"{m.Id} colour {m.Color:x6} channel {k}: bake mean {lin[k]:F3}, material {want:F3}");
             }
         }
-        Assert.True(beds.Count >= 3, "fewer than three materials carry a stone bed");
+        Assert.True(beds.Count(m => m.Daub == null) >= 3, "fewer than three materials carry a stone bed");
+        foreach (string skin in SurfaceDetail.StuccoKinds) Assert.Contains(beds, m => m.Daub != null && m.Id == Materials.Kit[skin][0]);
     }
 }
