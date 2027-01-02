@@ -109,7 +109,7 @@ float4 TmCanopy(float2 cu)
 
 struct TmGroundSite { int4 id; float4 w; float4 cu; float4 k; float4 tint; float a; float held; float rep; float lit; float h; bool mixed; };
 
-struct TmGroundOut { float3 c; float a; float4 k; int i; float2 far; float lit; float leaf; float edge; float4 grain; float3 feel; float own; float hold; float held; };
+struct TmGroundOut { float3 c; float a; float4 k; int i; float2 far; float lit; float leaf; float soil; float edge; float4 grain; float3 feel; float own; float hold; float held; };
 
 float TmCover(float d, float e) { return saturate(d / e + 0.5); }
 
@@ -297,6 +297,7 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
                 best = max(best, v);
                 r.lit += ov;
                 r.leaf += ov * R.y;
+                r.soil += ov * R.y * dot(_StabbyGroundC[max((int)g.w - 1, 0)].rgb, Luma) / max(dot(C.rgb, Luma), 1e-3);
                 cs += v;
             }
         }
@@ -305,6 +306,7 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
     r.feel = cs > 1e-3 ? r.feel / cs : 1;
     r.own /= max(cs, 1e-3);
     r.edge = saturate(4 * best - 2);
+    r.soil /= max(r.leaf, 1e-6);
     r.leaf /= max(r.lit, 1e-3);
     r.c *= own;
     r.a *= own;

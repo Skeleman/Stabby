@@ -1181,7 +1181,7 @@ float TmFloorCover(float2 p, float4 fo, float fp, float d)
     return max(a, 0.6 * smoothstep(0.55, 0.95, d));
 }
 
-float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float nd)
+float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float nd, float soil)
 {
     [branch] if (cov > 0.01)
     {
@@ -1198,10 +1198,11 @@ float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float n
             float fa = OrgRungW(2, fp), fc = OrgRungW(0, fp), fl = OrgRungW(1, fp), fx = OrgRungW(2, fp);
             float3 cl = NtLN2(p, OrgF(0), 63.1, fc), lf = NtLN2(p, OrgF(1), 67.3, fl), lx = NtLN2(p, OrgF(2), 71.9, fx);
             float mo = 0.5 * dr.x + 0.05 * hm.x + 0.15 * (0.5 - dk) + 0.3 * fc * cl.x + 0.2 * fl * lf.x + 0.1 * fx * lx.x;
-            float pile = smoothstep(-0.55, 0.3, mo + 0.15 * fl * lf.x);
+            float dim = lerp(1, soil / 0.598, tmGA), gap = 1 - min(dim, 1);
+            float pile = smoothstep(0.45 * gap - 0.55, 0.3 - 0.2 * gap, mo + 0.15 * fl * lf.x);
             float t = saturate(0.5 + 0.55 * (fc * cl.x + 0.8 * fl * lf.x + 0.5 * fx * lx.x - 0.4 * dr.x));
             float3 leaf = lerp(float3(0.094, 0.056, 0.032), float3(0.15, 0.088, 0.045), t);
-            float3 hum = lerp(float3(0.074, 0.049, 0.029), float3(0.06, 0.04, 0.025), dk);
+            float3 hum = lerp(float3(0.074, 0.049, 0.029), float3(0.06, 0.04, 0.025), dk) * dim;
             float3 cb = lerp(hum, leaf, pile) * (1 + 0.24 * fx * lx.x + 0.14 * fl * lf.x);
             cb = lerp(cb, lerp(hum, leaf, 0.55), 0.35 * (1 - fa));
             float4 dl = TmFleck(p, float2x2(1, 0.6, -0.6, 1), 14, fp, 53, 0.1, 0.3, 0.3);
@@ -1209,7 +1210,7 @@ float TmLitter(inout TmOut k, float3 wp, float4 fo, float fp, float cov, float n
             cb = lerp(cb, float3(0.19, 0.12, 0.066) * (1 + 0.15 * dl.x), 0.7 * dl.w);
             cb = lerp(cb, hum * 0.75, 0.6 * sg.w * (1 - dl.w));
             g += bd * (0.06 * dl.yz + 0.03 * sg.yz);
-            c += bd * cb;
+            c += bd * cb / (1 - 0.27 * (1 - dim));
             g += bd * (0.05 * fc * cl.yz + 0.04 * fl * lf.yz + 0.02 * fx * lx.yz);
         }
         [branch] if (nd > 0.01)
@@ -1660,7 +1661,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
             }
             else if (TmP(64)) fl2.x = 0;
             else if (!rt) fl2.x = gd.lit;
-            cov = nw * TmLitter(nk, gp, fo, fp, fl2.x, nd);
+            cov = nw * TmLitter(nk, gp, fo, fp, fl2.x, nd, gd.soil);
             TM_DBG(33, cov.xxx)
             TM_DBG(41, can.xxx)
             TM_DBG(42, fl2.xxx)
