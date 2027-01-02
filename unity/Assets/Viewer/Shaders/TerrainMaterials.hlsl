@@ -52,6 +52,7 @@ static float tmMid;
 static float4 tmGP;
 static float3 tmLandT;
 static float tmGA;
+static float tmCalm;
 static float tmScar;
 static float2 tmVariant;
 static float3 tmGC;
@@ -969,7 +970,7 @@ TmOut TmSoil(float3 wp, float3 n, float3 v, float3 base, float fp, float4 A, flo
         c = lerp(c, TmSnowAlbedo(saturate(-clod.x * TmCoatF() * 4)), lie);
         g *= 1 - 0.8 * lie;
     }
-    float2 pt = tmGP.xy * (1 - tmGA);
+    float2 pt = tmGP.xy * (1 - tmCalm);
     c *= lerp(1, 0.72, pt.x);
     c = lerp(c, dot(c, Luma) * float3(1.3, 1.2, 1.0), 0.45 * pt.y * smoothstep(0.93, 0.84, (c.r - c.b) / max(c.r, 1e-3)));
     TmOut o;
@@ -1526,6 +1527,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     tmGC = gd.c;
     tmGK = gd.grain;
     tmGO = gd.own;
+    tmCalm = max(clamp(2 * tmGA - 10 * gd.far.y, 0, tmGA), TmOwn()) * (1 - ug);
     tmGI = (uint)gd.i | (uint)(gd.edge * 255 + 0.5) << 24;
     float4 tk = 0;
     float3 grassColor = 0;
@@ -1565,7 +1567,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     [branch] if (every || m < 1) tmGP.xy = TmGroundPatch(wa);
     float land = 0.42 * clamp(3 * tmLand, -1, 1) + clamp(20 * tmCurvL, -0.15, 0.15);
     float lt = lerp(1 + clamp(land, -0.32, 0.32) * saturate(5 * gd.far.y + 1 - gd.a + ug), 1, gk);
-    tmLandT = float3(lt * lt, c * (1 - tmGA) * float2(0.55, 0.45) * saturate(float2(3, -3) * tmMid));
+    tmLandT = float3(lt * lt, c * (1 - tmCalm) * float2(0.55, 0.45) * saturate(float2(3, -3) * tmMid));
     [branch] if (hidden)
     {
         o.albedo = 0;
@@ -1759,7 +1761,7 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     TM_DBG(12, o.albedo)
     TM_DBG(57, o.albedo)
     float2 plant = cw.x * tmGP.xy;
-    float gc = c * (1 - tmGA);
+    float gc = c * (1 - max(tmCalm, tmGA * cw.x));
     float4 grade = float4(1 + gc * (0.3 * plant.x - 0.25 * plant.y), gc * 0.55 * saturate(3 * tmMid + 0.3 * plant.y), gc * 0.45 * saturate(-3 * tmMid + 0.4 * plant.x), c * silt);
     o.albedo = TmTone(max(0, lerp(dot(o.albedo, Luma), o.albedo, grade.x)), float3(tone, grade.yz));
     o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, grade.w);
