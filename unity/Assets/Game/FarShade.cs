@@ -54,7 +54,7 @@ namespace Stabby.Game
         }
 
         readonly Layer[] layers = { new Layer("FarShade", ""), new Layer("FarReach", "2") };
-        byte* forest;
+        int* forest;
         float* forestTable;
         int4 forestTiles;
         int forestN;
@@ -121,7 +121,7 @@ namespace Stabby.Game
             Library.CanopyHeights(out broadM, out needleM);
             Release();
             var canopy = TerrainLook.Canopy;
-            forest = (byte*)UnsafeUtility.PinGCArrayAndGetDataAddress(canopy.Atlas, out forestPin);
+            forest = (int*)UnsafeUtility.PinGCArrayAndGetDataAddress(canopy.Atlas, out forestPin);
             forestTable = (float*)UnsafeUtility.PinGCArrayAndGetDataAddress(canopy.Tiles.Table, out tablePin);
             forestTiles = new int4(canopy.Tiles.Tile, canopy.Tiles.Across, canopy.Tiles.Per, canopy.Tiles.Side);
             forestN = canopy.Tiles.N;
@@ -216,7 +216,7 @@ namespace Stabby.Game
     unsafe struct FarShadeJob : IJobParallelFor
     {
         public Ground Ground;
-        [NativeDisableUnsafePtrRestriction] public byte* Forest;
+        [NativeDisableUnsafePtrRestriction] public int* Forest;
         [NativeDisableUnsafePtrRestriction] public float* ForestTable;
         public int4 ForestTiles;
         public int ForestN;
@@ -235,11 +235,18 @@ namespace Stabby.Game
             float h = math.lerp(math.lerp(g.Height[i], g.Height[i + 1], f.x), math.lerp(g.Height[i + n], g.Height[i + n + 1], f.x), f.y);
             h = math.max(0, h);
             if (ForestN <= 0) return h;
-            float2 t = math.round(p * ForestInv);
+            float2 t = p * ForestInv;
             float k = ForestTable[TerrainLook.CoverTile(ref t.x, ref t.y, ForestN, ForestTiles.x, ForestTiles.y)];
-            int at = k < 0.5f ? 0 : 4 * TerrainLook.CoverTexel(k, t.x, t.y, ForestTiles.x, ForestTiles.z, ForestTiles.w, out _, out _);
-            float b = k < 0.5f ? (int)-k & 255 : Forest[at], e = k < 0.5f ? (int)-k >> 8 & 255 : Forest[at + 1], cover = (b + e) / 255f;
-            return cover <= 0 ? h : h + (b * BroadM + e * NeedleM) / (b + e) * math.saturate(cover * 2);
+            int4 cover = (int)-k;
+            float4 part = 0.25f;
+            if (k >= 0.5f)
+            {
+                int at = TerrainLook.CoverTexel(k, t.x, t.y, ForestTiles.x, ForestTiles.z, ForestTiles.w, out float tx, out float ty), up = at + ForestTiles.w;
+                cover = new int4(Forest[at], Forest[at + 1], Forest[up], Forest[up + 1]);
+                part = new float4(1 - tx, tx, 1 - tx, tx) * new float4(1 - ty, 1 - ty, ty, ty);
+            }
+            float b = math.dot(cover & 255, part), e = math.dot(cover >> 8 & 255, part);
+            return h + (b * BroadM + e * NeedleM) / math.max(b + e, 127.5f);
         }
 
         public void Execute(int row)
