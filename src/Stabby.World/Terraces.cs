@@ -494,5 +494,41 @@ namespace Stabby.World
             foreach (var (x, z) in PadRim(b)) gap = Math.Min(gap, a.PadGap(x, z, out _));
             return gap;
         }
+
+        static float Apart(in FeatureEdit a, in FeatureEdit b, out float x, out float z)
+        {
+            float worst = x = z = 0f;
+            foreach (var (px, pz) in Common(a, b))
+            {
+                a.PadGap(px, pz, out float at);
+                b.PadGap(px, pz, out float bt);
+                if (Math.Abs(at - bt) > Math.Abs(worst)) (worst, x, z) = (at - bt, px, pz);
+            }
+            return worst;
+        }
+
+        static List<(float x, float z)> Common(in FeatureEdit a, in FeatureEdit b)
+        {
+            float ax = a.Bx - a.Ax, az = a.Bz - a.Az, aw = a.W / (float)Math.Sqrt(ax * ax + az * az), ox = a.Ax - b.Ax, oz = a.Az - b.Az;
+            float bx = b.Bx - b.Ax, bz = b.Bz - b.Az, run = (float)Math.Sqrt(bx * bx + bz * bz), ux = bx / run, uz = bz / run;
+            var area = new List<(float x, float z)> { (ox - az * aw, oz + ax * aw), (ox + az * aw, oz - ax * aw), (ox + ax + az * aw, oz + az - ax * aw), (ox + ax - az * aw, oz + az + ax * aw) };
+            for (int side = 0; side < 4; side++)
+            {
+                bool ends = side > 1;
+                float flip = (side & 1) == 0 ? -1f : 1f, sx = flip * (ends ? ux : -uz), sz = flip * (ends ? uz : ux), far = ends ? side == 2 ? 0f : run : b.W;
+                var kept = new List<(float x, float z)>();
+                for (int i = 0; i < area.Count; i++)
+                {
+                    var (px, pz) = area[i];
+                    var (qx, qz) = area[(i + 1) % area.Count];
+                    float p = sx * px + sz * pz - far, q = sx * qx + sz * qz - far;
+                    if (p <= 0f) kept.Add((px, pz));
+                    if (p < 0f && q > 0f || p > 0f && q < 0f) kept.Add((px + (qx - px) * p / (p - q), pz + (qz - pz) * p / (p - q)));
+                }
+                area = kept;
+            }
+            for (int i = 0; i < area.Count; i++) area[i] = (b.Ax + area[i].x, b.Az + area[i].z);
+            return area;
+        }
     }
 }

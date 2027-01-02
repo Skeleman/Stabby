@@ -44,14 +44,31 @@ namespace Stabby.World
             return Array.FindAll(edits, e => Natural(e) && e.MinX < x + side && e.MaxX > x && e.MinZ < z + side && e.MaxZ > z);
         }
 
-        public TownPlotPlan LayStreets(int town, int landmark, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, out TownStreetPlan p, out TownPlan plan)
+        public TownPlotPlan LayTown(int town, int landmark, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int hub, List<TownPlan> built, out TownStreetPlan p, out TownPlan plan)
+        {
+            var plots = LayStreets(town, landmark, key, x, z, buildings, rings, arrivals, out p, out plan);
+            bool walled = Walled(plan, hub);
+            if (!walled && RingLine(plan, TownStreets.BandM(buildings), out float inset) is { } line)
+            {
+                var held = LayStreets(town, landmark, key, x, z, buildings, rings, arrivals, out var q, out var next, (px, pz) => line.InsideGap(px, pz) < inset);
+                if (next.X == plan.X && next.Z == plan.Z) (next.WallWalks, next.WallGrounds) = (plan.WallWalks, plan.WallGrounds);
+                walled = (Walled(next, hub) || Walled(next, hub, line)) && next.WallAsked;
+                Fallbacks.Add(Fallbacks.WallsRelaid);
+                if (walled) (plots, p, plan) = (held, q, next);
+            }
+            Fallbacks.Add(Fallbacks.WallsOpen, !walled);
+            Furnish(plan, built);
+            return plots;
+        }
+
+        public TownPlotPlan LayStreets(int town, int landmark, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, out TownStreetPlan p, out TownPlan plan, Func<float, float, bool> bare = null)
         {
             var t = lib.Towns[town];
-            var plots = CutStreets(t, landmark, key, x, z, buildings, buildings, rings, arrivals, out p, out var kit);
+            var plots = CutStreets(t, landmark, key, x, z, buildings, buildings, rings, arrivals, bare, out p, out var kit);
             for (int grow = 1, lots = buildings; grow <= MostGrowths && Homes(plots) < buildings && p.BuiltM2 >= p.WantedM2; grow++)
             {
                 lots += buildings - Homes(plots);
-                var wider = CutStreets(t, landmark, key, x, z, buildings, lots, rings, arrivals, out var q, out var next);
+                var wider = CutStreets(t, landmark, key, x, z, buildings, lots, rings, arrivals, bare, out var q, out var next);
                 if (Homes(wider) <= Homes(plots)) continue;
                 plots = wider; p = q; kit = next;
             }
@@ -73,9 +90,9 @@ namespace Stabby.World
             return n;
         }
 
-        TownPlotPlan CutStreets(TownDef t, int landmark, ulong key, float x, float z, int buildings, int lots, float[] rings, float[] arrivals, out TownStreetPlan p, out StreetKit kit)
+        TownPlotPlan CutStreets(TownDef t, int landmark, ulong key, float x, float z, int buildings, int lots, float[] rings, float[] arrivals, Func<float, float, bool> bare, out TownStreetPlan p, out StreetKit kit)
         {
-            p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront, lots: lots);
+            p = TownStreets.Plan(w, detail, Rivers, key, x, z, buildings, rings, arrivals, keeps: StreetKeeps(t, x, z, TownStreets.HalfM(buildings)), front: t.Waterfront, lots: lots, bare: bare);
             Fallbacks.Enter("towns/plots");
             kit = StreetKit(p, t, landmark);
             var plots = TownPlots.Cut(p, TownPlots.Key(w, key), kit, rings, buildings, Stands(p, t));
@@ -88,7 +105,7 @@ namespace Stabby.World
 
         bool SeatsLandmark(TownDef t, int landmark, ulong key, float x, float z)
         {
-            var plots = CutStreets(t, landmark, key, x, z, t.Buildings, t.Buildings, t.Rings, null, out _, out var kit);
+            var plots = CutStreets(t, landmark, key, x, z, t.Buildings, t.Buildings, t.Rings, null, null, out _, out var kit);
             return kit.Landmark == null || Array.Exists(plots.Plots, q => q.Landmark && q.Building >= 0);
         }
 
@@ -613,11 +630,24 @@ namespace Stabby.World
 
         public void Finish(TownPlan plan, int hub, List<TownPlan> built)
         {
-            var t = lib.Towns[plan.Town];
+            Fallbacks.Add(Fallbacks.WallsOpen, !Walled(plan, hub));
+            Furnish(plan, built);
+        }
+
+        bool Walled(TownPlan plan, int hub, TownPlan line = null)
+        {
             SiteQuality(plan.X, plan.Z, hub, out plan.Resource, out plan.MineX, out plan.MineZ);
             plan.Terraces.Clear();
             plan.Terraces.AddRange(plan.Plots);
-            WallTown(plan, t, hub);
+            WallTown(plan, lib.Towns[plan.Town], hub, line);
+            return !plan.WallAsked || plan.GateM > 0f;
+        }
+
+        void Furnish(TownPlan plan, List<TownPlan> built)
+        {
+            var t = lib.Towns[plan.Town];
+            plan.WallWalks = null;
+            plan.WallGrounds = null;
             FarmFields(plan, t);
             LaneLights(plan, t, string.IsNullOrEmpty(t.LaneLight) ? -1 : lib.Objects.FindIndex(o => o.Id == t.LaneLight));
             Fallbacks.Enter("towns/works");
@@ -657,7 +687,7 @@ namespace Stabby.World
             EndLanes(plan);
         }
 
-        void WallTown(TownPlan plan, TownDef t, int hub)
+        void WallTown(TownPlan plan, TownDef t, int hub, TownPlan line)
         {
             int d = townWall[plan.Town];
             plan.GateM = 0f;
@@ -674,9 +704,11 @@ namespace Stabby.World
                 bool round = false;
                 float[] Tight(bool lean)
                 {
-                    plan.Edge = (float[])edge.Clone();
+                    var from = line == null ? edge : Array.ConvertAll(line.Edge, r => r - off);
+                    plan.Edge = (float[])from.Clone();
+                    if (line != null) TakeMembers(plan);
                     TakeGround(plan, t, WallClear(plan, d), lean);
-                    for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] += off;
+                    for (int k = 0; k < TownPlan.Rays; k++) plan.Edge[k] = line != null && plan.Edge[k] == from[k] ? line.Edge[k] : plan.Edge[k] + off;
                     for (bool more = round; more;)
                     {
                         more = false;
@@ -692,17 +724,24 @@ namespace Stabby.World
                 }
                 var tight = Tight(false);
                 plan.GateM = t.GateM;
-                bool stands = false, gateless = false;
-                plan.WallWalks = new Dictionary<(float, float, float, float), bool>();
+                bool stands = false, gateless = false, leaner = false;
+                plan.WallWalks ??= new Dictionary<(float, float, float, float), bool>();
+                plan.WallGrounds ??= new Dictionary<(float, float, float, float), byte[]>();
                 for (int k = 0; k < 4 && !stands; k++)
                 {
                     bool level = (k & 1) == 0;
-                    if (k == 2) tight = Tight(true);
+                    RoadCut? refused = null;
+                    if (k == 2)
+                    {
+                        var lean = Tight(true);
+                        leaner = !lean.AsSpan().SequenceEqual(tight);
+                        tight = lean;
+                    }
                     plan.Members.RemoveRange(members, plan.Members.Count - members);
                     plan.Edge = (float[])tight.Clone();
                     plan.Radius = radius;
                     if (level) plan.Bridge();
-                    stands = OutlineWall(plan, d, level, townGate[plan.Town] >= 0, out var refused);
+                    stands = (k < 2 || leaner) && OutlineWall(plan, d, level, townGate[plan.Town] >= 0, out refused);
                     gateless |= !stands && refused is RoadCut;
                     if (!stands && refused is RoadCut cut && plan.Gates > 1)
                     {
@@ -741,10 +780,8 @@ namespace Stabby.World
                     }
                     if (stands) Fallbacks.Add(Fallbacks.WallsFolded, !level);
                 }
-                plan.WallWalks = null;
                 if (!stands)
                 {
-                    Fallbacks.Add(Fallbacks.WallsOpen);
                     plan.Members.RemoveRange(members, plan.Members.Count - members);
                     plan.Edge = edge;
                     plan.Radius = radius;
@@ -857,6 +894,11 @@ namespace Stabby.World
         void Outline(TownPlan plan)
         {
             Array.Fill(plan.Edge, TownStreets.CellM);
+            TakeMembers(plan);
+        }
+
+        void TakeMembers(TownPlan plan)
+        {
             foreach (var m in plan.Members)
                 if (!IsTownWall(m.Def)) plan.Take(m.X, m.Z, footprint[m.Def] * m.Size, OutlineStepM);
         }

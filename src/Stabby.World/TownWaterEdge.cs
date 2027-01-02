@@ -40,23 +40,76 @@ namespace Stabby.World
             return pads;
         }
 
-        const int BankProbes = 4;
+        const int BankProbes = 4, BankPasses = 64;
+        const float BankOffM = 0.1f, BankRestM = 0.001f;
 
         public bool BanksOnBeds()
         {
             if (benches.Length == 0) return false;
             bool moved = false;
             foreach (var plan in LaidTowns())
+            {
+                var banks = new List<int>();
+                var street = new List<float[]>();
                 for (int i = 0; i < plan.Plots.Length; i++)
                 {
                     if (!plan.Plots[i].Bank || plan.Plots[i].T <= PadWallM) continue;
-                    plan.Plots[i] = BankOnBed(plan, plan.Plots[i]);
-                    moved = true;
+                    plan.Plots[i] = BankOnBed(plan, plan.Plots[i], out var beside);
+                    banks.Add(i);
+                    street.Add(beside);
                 }
+                JoinBanks(plan.Plots, banks, street);
+                moved |= banks.Count > 0;
+            }
             return moved;
         }
 
-        FeatureEdit BankOnBed(TownPlan plan, FeatureEdit bank)
+        static void JoinBanks(FeatureEdit[] plots, List<int> banks, List<float[]> street)
+        {
+            var meets = new List<(int a, int b, float s, float t)>();
+            for (int i = 0; i < banks.Count; i++)
+                for (int j = 0; j < i; j++)
+                {
+                    FeatureEdit a = plots[banks[i]], b = plots[banks[j]];
+                    if (RectGap(a, b, 0f) > 0f) continue;
+                    foreach (var (x, z) in Common(a, b)) meets.Add((banks[i], banks[j], Share(a, x, z), Share(b, x, z)));
+                }
+            float most = float.MaxValue;
+            for (int pass = 0; pass < BankPasses && most > BankRestM; pass++)
+            {
+                most = 0f;
+                for (int i = 0; i < banks.Count; i++)
+                    for (int k = 0; k <= BankProbes; k++) Hold(ref plots[banks[i]], (float)k / BankProbes, street[i][k], BankOffM);
+                foreach (var (a, b, s, t) in meets)
+                {
+                    float off = Top(plots[a], s) - Top(plots[b], t), mid = 0.5f * (Top(plots[a], s) + Top(plots[b], t));
+                    if (Math.Abs(off) <= PadMinM) continue;
+                    Hold(ref plots[a], s, mid, 0.5f * PadMinM);
+                    Hold(ref plots[b], t, mid, 0.5f * PadMinM);
+                }
+            }
+            Fallbacks.Add(Fallbacks.BanksApart, most > BankRestM);
+
+            void Hold(ref FeatureEdit e, float t, float level, float slack)
+            {
+                float off = Top(e, t) - level, past = Math.Abs(off) - slack;
+                if (past <= 0f) return;
+                most = Math.Max(most, past);
+                float move = Math.Sign(off) * past / ((1f - t) * (1f - t) + t * t);
+                e.Ay -= move * (1f - t);
+                e.By -= move * t;
+            }
+
+            static float Top(in FeatureEdit e, float t) => e.Ay + (e.By - e.Ay) * t;
+
+            static float Share(in FeatureEdit e, float x, float z)
+            {
+                float ex = e.Bx - e.Ax, ez = e.Bz - e.Az;
+                return Math.Max(0f, Math.Min(1f, ((x - e.Ax) * ex + (z - e.Az) * ez) / (ex * ex + ez * ez)));
+            }
+        }
+
+        FeatureEdit BankOnBed(TownPlan plan, FeatureEdit bank, out float[] street)
         {
             BankSide(plan, bank, out float nx, out float nz);
             float near = float.MaxValue, far = 0f;
@@ -69,23 +122,22 @@ namespace Stabby.World
             bank.Ax -= nx * shift; bank.Az -= nz * shift; bank.Bx -= nx * shift; bank.Bz -= nz * shift;
             bank.W += shift;
             bank.T = PadWallM;
-            bank.Ay = StreetLevel(bank.Ax - nx * bank.W, bank.Az - nz * bank.W);
-            bank.By = StreetLevel(bank.Bx - nx * bank.W, bank.Bz - nz * bank.W);
+            street = new float[BankProbes + 1];
+            for (int k = 0; k <= BankProbes; k++)
+            {
+                float t = (float)k / BankProbes, x = bank.Ax + (bank.Bx - bank.Ax) * t - nx * bank.W, z = bank.Az + (bank.Bz - bank.Az) * t - nz * bank.W;
+                plan.LaneGap(x, z, out float qx, out float qz);
+                street[k] = OnBench(qx, qz, 0f) ? BenchGround(qx, qz) : GroundAt(detail, cm, x, z);
+            }
             float over = 0f, under = 0f;
             for (int k = 1; k < BankProbes; k++)
             {
-                float t = (float)k / BankProbes, off = StreetLevel(bank.Ax + (bank.Bx - bank.Ax) * t - nx * bank.W, bank.Az + (bank.Bz - bank.Az) * t - nz * bank.W) - (bank.Ay + (bank.By - bank.Ay) * t);
+                float off = street[k] - (street[0] + (street[BankProbes] - street[0]) * k / BankProbes);
                 over = Math.Max(over, off); under = Math.Min(under, off);
             }
-            bank.Ay += 0.5f * (over + under);
-            bank.By += 0.5f * (over + under);
+            bank.Ay = street[0] + 0.5f * (over + under);
+            bank.By = street[BankProbes] + 0.5f * (over + under);
             return bank;
-
-            float StreetLevel(float x, float z)
-            {
-                plan.LaneGap(x, z, out float qx, out float qz);
-                return OnBench(qx, qz, 0f) ? BenchGround(qx, qz) : GroundAt(detail, cm, x, z);
-            }
         }
 
         internal static void BankSide(TownPlan plan, in FeatureEdit e, out float nx, out float nz)

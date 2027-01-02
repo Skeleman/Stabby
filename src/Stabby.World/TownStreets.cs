@@ -195,11 +195,11 @@ namespace Stabby.World
             return site.Measure();
         }
 
-        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null, TownWaterfront front = null, int lots = 0)
+        public static TownStreetPlan Plan(GeneratedWorld w, TerrainDetail detail, RiverGrid rivers, ulong key, float x, float z, int buildings, float[] rings, float[] arrivals, int reroll = -1, float[] keeps = null, StreetGround ground = null, TownWaterfront front = null, int lots = 0, Func<float, float, bool> bare = null)
         {
             var site = new Site(w, detail, rivers, key, x, z, buildings, ObjectField.PadCapM, Math.Max(buildings, lots));
             Fallbacks.Enter("towns/raster");
-            site.Raster(keeps, ground);
+            site.Raster(keeps, ground, bare);
             Fallbacks.Leave("towns/raster");
             Fallbacks.Enter("towns/streets");
             site.Mains(arrivals, front);
@@ -342,6 +342,7 @@ namespace Stabby.World
             readonly float[] height, span, gx, gz, cost, ma, mb, mc, t, tx, tz, t0, d, ddx, ddz, e, ex, ez;
             readonly byte[] kind, plot;
             readonly bool[] pass, build, extent, mask, seen, inq, cut, dropped;
+            Func<float, float, bool> bare;
             readonly short[] quarter, block;
             readonly int[] head, comp;
             readonly MinHeap heap = new MinHeap();
@@ -555,7 +556,7 @@ namespace Stabby.World
                 return !any ? TownStreetPlan.Land : ford ? TownStreetPlan.Ford : TownStreetPlan.River;
             }
 
-            public void Raster(float[] keeps = null, StreetGround ground = null)
+            public void Raster(float[] keeps = null, StreetGround ground = null, Func<float, float, bool> bare = null)
             {
                 float cm = w.Config.CellMeters, worldM = w.Config.Size * cm, half = side / 2 * CellM, rim = (side / 2 - 1.5f) * CellM, far = half + CellM;
                 fine = ground?.Heights ?? new float[fs * fs];
@@ -587,6 +588,7 @@ namespace Stabby.World
                 }
                 uint grain = (uint)(streetKey >> 32);
                 var kept = Kept(keeps);
+                this.bare = bare;
                 for (int j = 1; j < side - 1; j++)
                     for (int i = 1; i < side - 1; i++)
                     {
@@ -603,7 +605,7 @@ namespace Stabby.World
                         if (!ford)
                         {
                             span[c] = Seat(x, z, sx, sz, g2);
-                            if (span[c] > Structures.SeatM && !PadDry(x, z)) span[c] = Inf;
+                            if (bare != null && bare(x, z) || span[c] > Structures.SeatM && !PadDry(x, z)) span[c] = Inf;
                             plot[c] = span[c] <= easy ? TownStreetPlan.FlatPlot : span[c] <= most ? TownStreetPlan.WalledPlot : TownStreetPlan.NoPlot;
                             landCells++;
                             if (plot[c] != TownStreetPlan.NoPlot) plotCells++;

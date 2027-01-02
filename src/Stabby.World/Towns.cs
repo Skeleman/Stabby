@@ -25,6 +25,7 @@ namespace Stabby.World
         public bool WallAsked;
         internal bool GateFeet, GateBed, WallFar;
         internal Dictionary<(float, float, float, float), bool> WallWalks;
+        internal Dictionary<(float, float, float, float), byte[]> WallGrounds;
         public float[] Lanes = Array.Empty<float>(), Arrivals = Array.Empty<float>();
         public FeatureEdit[] Plots = Array.Empty<FeatureEdit>();
         public int[] MemberDistricts = Array.Empty<int>(), MemberPlots = Array.Empty<int>(), PlotDistricts = Array.Empty<int>(), PlotOrdinals = Array.Empty<int>(), QuarterRoles = Array.Empty<int>();
@@ -350,8 +351,7 @@ namespace Stabby.World
                     {
                         var s = spots[i];
                         var t = lib.Towns[s.Town];
-                        LayStreets(s.Town, s.Landmark, TownStreets.Key(w, s.Landmark), s.X, s.Z, t.Buildings, t.Rings, ArrivalsOf(spots, i), out _, out var plan);
-                        Finish(plan, s.Hub, built);
+                        LayTown(s.Town, s.Landmark, TownStreets.Key(w, s.Landmark), s.X, s.Z, t.Buildings, t.Rings, ArrivalsOf(spots, i), s.Hub, built, out _, out var plan);
                         return plan;
                     }
                     for (int i = 0; i < spots.Count; i++) plans.Add(Lay(i, plans));
@@ -673,14 +673,15 @@ namespace Stabby.World
             return ask == WallSteep ? WalksIn(plan, x, z, dx, dz) ? WallStands : WallCliff : ask;
         }
 
-        byte WallGround(TownPlan plan, int d, float x, float z)
+        byte WallGround(TownPlan plan, int d, float x, float z) => WallAtGate(plan, d, x, z) ? WallGate : WallTerrain(d, x, z);
+
+        bool WallAtGate(TownPlan plan, int d, float x, float z)
         {
-            var t = lib.Towns[plan.Town];
-            float road = RoadHalfM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM) + t.GapM;
-            if (plan.GateWay(x, z) < Math.Max(0.5f * plan.GateM, Math.Max(WallClear(plan, d), road))) return WallGate;
-            if (InWater(x, z)) return WallWater;
-            return SlopeAt(x, z) > lib.Objects[d].Placement.SlopeMax ? WallSteep : WallStands;
+            float road = RoadHalfM + TownWallHalf(d, lib.Objects[d].Placement.SizeMaxM) + lib.Towns[plan.Town].GapM;
+            return plan.GateWay(x, z) < Math.Max(0.5f * plan.GateM, Math.Max(WallClear(plan, d), road));
         }
+
+        byte WallTerrain(int d, float x, float z) => InWater(x, z) ? WallWater : SlopeAt(x, z) > lib.Objects[d].Placement.SlopeMax ? WallSteep : WallStands;
 
         public bool WalksIn(TownPlan plan, float x, float z, float dx, float dz)
         {
@@ -729,25 +730,15 @@ namespace Stabby.World
             foreach (float reach in edge) plan.Radius = Math.Max(plan.Radius, reach + all * WallPushM + footprint[d] * size + WallRimM);
             var tried = new sbyte[rays * all * all];
             var first = new int[rays + 1];
+            var known = new Dictionary<(float, float, float, float, float), float[][]>();
             int[] push;
             bool open;
             int lays = 0;
             do
             {
-                push = WallRing(tried, all);
+                push = StandingRing(plan, d, tried, all, edge, new int[rays]);
                 if (push == null) break;
-                for (int k = 0; k < rays; k++) plan.Edge[k] = edge[k] + push[k] * WallPushM;
                 open = false;
-                for (int k = 0; k < rays; k++)
-                {
-                    int at = (k * all + push[k]) * all + push[(k + 1) % rays];
-                    if (tried[at] != 0) continue;
-                    int start = plan.Members.Count;
-                    tried[at] = WallSide(plan, d, k) ? (sbyte)1 : (sbyte)-1;
-                    plan.Members.RemoveRange(start, plan.Members.Count - start);
-                    open |= tried[at] < 0;
-                }
-                if (open) continue;
                 for (int k = 0; level && k < rays; k++)
                 {
                     if (plan.Straight(k) <= plan.Edge[k] + WorldChecks.TownWallSlackM) continue;
@@ -783,14 +774,7 @@ namespace Stabby.World
                         open = true;
                     }
                 if (open && ++lays > all) return false;
-                var loose = open ? new List<int>() : WallsHung(plan, d, first[0]);
-                if (!open) loose.AddRange(WallsSlit(plan.Members.GetRange(first[0], plan.Members.Count - first[0])));
-                foreach (int i in loose)
-                {
-                    int k = Array.FindLastIndex(first, from => from <= first[0] + i);
-                    tried[(k * all + push[k]) * all + push[(k + 1) % rays]] = -1;
-                    open = true;
-                }
+                if (!open) open = LooseRing(plan, d, tried, all, push, first, known);
                 if (!open && WallGap(plan, out int gap) != null)
                 {
                     if (gap < 0) return false;
@@ -808,7 +792,43 @@ namespace Stabby.World
             return true;
         }
 
-        static int[] WallRing(sbyte[] tried, int all)
+        int[] StandingRing(TownPlan plan, int d, sbyte[] tried, int all, float[] edge, int[] home)
+        {
+            const int rays = TownPlan.Rays;
+            var order = new List<int>();
+            for (int k = 0; k < rays; k++) order.Add(k);
+            for (int[] ring; (ring = WallRing(tried, all, home)) != null;)
+            {
+                for (int k = 0; k < rays; k++) plan.Edge[k] = edge[k] + ring[k] * WallPushM;
+                int fell = -1;
+                for (int i = 0; i < rays && (fell < 0 || all > WallFarPushes); i++)
+                {
+                    int k = order[i], at = (k * all + ring[k]) * all + ring[(k + 1) % rays], start = plan.Members.Count;
+                    if (tried[at] == 0) tried[at] = WallSide(plan, d, k) ? (sbyte)1 : (sbyte)-1;
+                    plan.Members.RemoveRange(start, plan.Members.Count - start);
+                    if (tried[at] < 0) fell = i;
+                }
+                if (fell < 0) return ring;
+                int side = order[fell];
+                order.RemoveAt(fell);
+                order.Insert(0, side);
+            }
+            return null;
+        }
+
+        bool LooseRing(TownPlan plan, int d, sbyte[] tried, int all, int[] push, int[] first, Dictionary<(float, float, float, float, float), float[][]> known)
+        {
+            var loose = WallsHung(plan, d, first[0], known);
+            loose.AddRange(WallsSlit(plan.Members.GetRange(first[0], plan.Members.Count - first[0])));
+            foreach (int i in loose)
+            {
+                int k = Array.FindLastIndex(first, from => from <= first[0] + i);
+                tried[(k * all + push[k]) * all + push[(k + 1) % TownPlan.Rays]] = -1;
+            }
+            return loose.Count > 0;
+        }
+
+        static int[] WallRing(sbyte[] tried, int all, int[] home)
         {
             const int rays = TownPlan.Rays, none = int.MaxValue / 2;
             int least = none;
@@ -824,8 +844,9 @@ namespace Stabby.World
                     for (int j = 0; j < all; j++)
                     {
                         next[j] = none;
+                        int off = Math.Abs(j - home[(k + 1) % rays]);
                         for (int i = 0; i < all; i++)
-                            if (tried[(k * all + i) * all + j] >= 0 && cost[i] + j < next[j]) { next[j] = cost[i] + j; back[k * all + j] = i; }
+                            if (tried[(k * all + i) * all + j] >= 0 && cost[i] + off < next[j]) { next[j] = cost[i] + off; back[k * all + j] = i; }
                     }
                     (cost, next) = (next, cost);
                 }
@@ -835,6 +856,95 @@ namespace Stabby.World
                 for (int k = rays - 1, j = first; k >= 0; k--) ring[k] = j = back[k * all + j];
             }
             return ring;
+        }
+
+        TownPlan RingLine(TownPlan plan, float bandM, out float inset)
+        {
+            const int rays = TownPlan.Rays;
+            var t = lib.Towns[plan.Town];
+            int d = townWall[plan.Town], all = (int)(bandM / WallPushM) + 1, side = 2 * all - 1;
+            var pl = lib.Objects[d].Placement;
+            float half = TownWallHalf(d, pl.SizeMaxM), snug = t.WallGapM + half, thick = half + 0.5f * WallPushM, piece = (Structures.WallSpan - Structures.WallOverlap) * pl.SizeMaxM, core = (float)Math.Sqrt(TownStreets.CoreM2 / Math.PI);
+            var edge = plan.Edge;
+            plan.Edge = (float[])edge.Clone();
+            TakeGround(plan, t, WallClear(plan, d), false);
+            var home = Array.ConvertAll(plan.Edge, r => Math.Min(all - 1, (int)((r + snug) / WallPushM + 0.5f)));
+            plan.Edge = edge;
+            var keeps = Keeps();
+            OnFeet(plan.X, plan.Z, thick);
+            float At(int c) => (c - all + 1) * WallPushM;
+            var ground = new byte[side * side];
+            Workers.For(0, ground.Length, c =>
+            {
+                float dx = At(c % side), dz = At(c / side), x = plan.X + dx, z = plan.Z + dz, l = Math.Max(1e-3f, (float)Math.Sqrt(dx * dx + dz * dz));
+                bool kept = OnFeet(x, z, thick);
+                foreach (var (site, r) in keeps)
+                {
+                    float reach = SiteRadius(site) + r + thick;
+                    kept |= (site.X - x) * (site.X - x) + (site.Z - z) * (site.Z - z) < reach * reach;
+                }
+                ground[c] = kept ? WallGate : InWater(x, z) ? WallWater : SlopeAt(x, z) <= pl.SlopeMax ? WallStands : WalkIn(plan, x, z, -dz / l, dx / l) ? WallSteep : WallCliff;
+            });
+            bool Holds(int k, float a, float b)
+            {
+                if (a < core || b < core) return false;
+                plan.Ray(k, a, out float ax, out float az);
+                plan.Ray(k + 1, b, out float bx, out float bz);
+                float len = (float)Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
+                int most = Math.Max(1, (int)Math.Ceiling(len / WallPushM));
+                for (int s = 0, from = 0; s <= most; s++)
+                {
+                    float share = (float)s / most;
+                    int gx = (int)Math.Round((ax + (bx - ax) * share - plan.X) / WallPushM) + all - 1, gz = (int)Math.Round((az + (bz - az) * share - plan.Z) / WallPushM) + all - 1;
+                    byte ask = ground[gz * side + gx];
+                    if (ask == WallGate) return false;
+                    if (ask != WallSteep) from = s + 1;
+                    else if ((s - from + 1) * len / most > piece) return false;
+                }
+                return true;
+            }
+            var tried = new sbyte[rays * all * all];
+            Workers.For(0, rays * all, at =>
+            {
+                for (int j = 0; j < all; j++) if (!Holds(at / all, at % all * WallPushM, j * WallPushM)) tried[at * all + j] = -1;
+            });
+            var line = new TownPlan { Town = plan.Town, X = plan.X, Z = plan.Z, Ux = plan.Ux, Uz = plan.Uz, LaneWidthM = plan.LaneWidthM, Edge = Array.ConvertAll(home, r => r * WallPushM) };
+            line.Radius = all * WallPushM + footprint[d] * pl.SizeMaxM + WallRimM;
+            line.WallWalks = plan.WallWalks;
+            line.WallGrounds = plan.WallGrounds;
+            line.GateM = t.GateM;
+            var first = new int[rays + 1];
+            var known = new Dictionary<(float, float, float, float, float), float[][]>();
+            int Room(float within)
+            {
+                int n = 0;
+                for (int c = 0; c < ground.Length; c++) if (ground[c] == WallStands && line.InsideGap(plan.X + At(c % side), plan.Z + At(c / side)) >= within) n++;
+                return n;
+            }
+            inset = WallClear(plan, d) + half + OutlineStepM + 0.5f * TownStreets.CellM;
+            float[] best = null;
+            for (int more = 0, held = 0, wanted = Room(snug); more < all && held < wanted; more++)
+            {
+                int[] ring;
+                do
+                {
+                    line.Members.Clear();
+                    ring = StandingRing(line, d, tried, all, new float[rays], Array.ConvertAll(home, r => Math.Min(all - 1, r + more)));
+                    for (int k = 0; ring != null && k < rays; k++)
+                    {
+                        WallSide(line, d, k);
+                        first[k + 1] = line.Members.Count;
+                    }
+                }
+                while (ring != null && Room(inset) > held && LooseRing(line, d, tried, all, ring, first, known));
+                if (ring == null) break;
+                int room = Room(inset);
+                if (room <= held) continue;
+                held = room;
+                best = (float[])line.Edge.Clone();
+            }
+            line.Edge = best;
+            return best == null ? null : line;
         }
 
         bool WallSide(TownPlan plan, int d, int side)
@@ -848,7 +958,14 @@ namespace Stabby.World
             int most = Math.Max(1, (int)Math.Ceiling(len / WallSampleM)), from = -1;
             float h = len / most;
             var asks = new byte[most + 1];
-            Workers.For(0, asks.Length, s => asks[s] = WallGround(plan, d, ax + dx * h * s, az + dz * h * s));
+            byte[] ground = null;
+            if (plan.WallGrounds?.TryGetValue((ax, az, bx, bz), out ground) != true)
+            {
+                ground = new byte[asks.Length];
+                Workers.For(0, ground.Length, s => ground[s] = WallTerrain(d, ax + dx * h * s, az + dz * h * s));
+                if (plan.WallGrounds != null) plan.WallGrounds[(ax, az, bx, bz)] = ground;
+            }
+            for (int s = 0; s < asks.Length; s++) asks[s] = WallAtGate(plan, d, ax + dx * h * s, az + dz * h * s) ? WallGate : ground[s];
             if (SteepAcross(plan, d, asks, ax, az, dx, dz, h)) return false;
             var steep = new List<int>();
             for (int s = 0; s <= most; s++) if (asks[s] == WallSteep) steep.Add(s);

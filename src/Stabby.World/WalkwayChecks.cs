@@ -73,10 +73,15 @@ namespace Stabby.World
             }
             int loose = Array.IndexOf(linked, false);
             if (loose >= 0) return $"has a hole at {pieces[loose].X:F1},{pieces[loose].Z:F1}";
+            return WalkOver(field, whole, run.Path);
+        }
+
+        public static string WalkOver(ObjectField field, ObjectInstance[] whole, ObjectField.WalkPoint[] path)
+        {
             var columns = new List<ObjectColumn>();
             foreach (var o in whole) field.ColumnsOf(o, columns);
             var solid = ColumnRegions.Whole(columns);
-            return WalkCross(field, solid, run.Path, false) ?? WalkCross(field, solid, run.Path, true);
+            return WalkCross(field, solid, path, false) ?? WalkCross(field, solid, path, true);
         }
 
         static string WalkCrooked(ObjectInstance[] pieces, List<(float x, float y, float z)> ends)
@@ -313,6 +318,15 @@ namespace Stabby.World
             return null;
         }
 
+        public static float WalkRailPast(ObjectInstance[] pieces)
+        {
+            var planks = WalkPlankQuads(pieces);
+            float most = 0f;
+            foreach (var log in WalkLogs(pieces))
+                for (int k = 0; k <= 2; k++) most = Math.Max(most, WalkDeckOff(planks, log, 0.5f * k, out _));
+            return most;
+        }
+
         static string WalkRailGap(ObjectInstance[] pieces, List<WalkLog> logs, ObjectField.WalkPoint[] path)
         {
             int ends = 0, loose = 0;
@@ -398,7 +412,7 @@ namespace Stabby.World
             return null;
         }
 
-        static float WalkBuried(ObjectField field, in ObjectInstance o, float half, out float x, out float z)
+        public static float WalkBuried(ObjectField field, in ObjectInstance o, float half, out float x, out float z)
         {
             float most = float.MinValue;
             x = z = 0f;

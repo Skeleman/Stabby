@@ -361,7 +361,9 @@ namespace Stabby.World
             townChunks = BinTowns(townPlans);
         }
 
-        public void WallTops(TownPlan plan, bool beds = false)
+        public void WallTops(TownPlan plan, bool beds = false) => WallTops(plan, beds, null);
+
+        void WallTops(TownPlan plan, bool beds, Dictionary<(float, float, float, float, float), float[][]> known)
         {
             int d = townWall[plan.Town];
             if (plan.GateM <= 0f || d < 0) return;
@@ -372,14 +374,14 @@ namespace Stabby.World
             Array.Fill(link, -1);
             foreach (var (a, ea, b, eb) in WallJoints(walls)) { link[2 * a + ea] = 2 * b + eb; link[2 * b + eb] = 2 * a + ea; }
             var done = new bool[walls.Count];
-            var props = PropsOf(plan, PartShapes.Of(lib), d);
+            var props = PropsOf(plan, shapes, d);
             for (int pass = 0; pass < 2; pass++)
                 for (int end = 0; end < link.Length; end++)
                 {
                     if (done[end >> 1] || (pass == 0 && link[end] >= 0)) continue;
                     var chain = new List<int>();
                     for (int e = end; e >= 0 && !done[e >> 1]; e = link[e ^ 1]) { done[e >> 1] = true; chain.Add(e); }
-                    WallChain(plan, walls, chain, props, beds);
+                    WallChain(plan, walls, chain, props, beds, known);
                 }
             for (int i = 0; i < at.Count; i++) plan.Members[at[i]] = walls[i];
         }
@@ -393,14 +395,14 @@ namespace Stabby.World
             return slit;
         }
 
-        List<int> WallsHung(TownPlan plan, int d, int from)
+        List<int> WallsHung(TownPlan plan, int d, int from, Dictionary<(float, float, float, float, float), float[][]> known = null)
         {
             var hung = new List<int>();
             for (int grow = 1; grow >= 0; grow--)
             {
                 var laid = plan.Members.GetRange(from, plan.Members.Count - from);
                 hung.Clear();
-                WallTops(plan);
+                WallTops(plan, false, known);
                 for (int i = 0; i < laid.Count; i++) if (WallHangs(plan.Members[from + i])) hung.Add(i);
                 plan.Members.RemoveRange(from, laid.Count);
                 plan.Members.AddRange(laid);
@@ -442,7 +444,7 @@ namespace Stabby.World
             };
         }
 
-        void WallChain(TownPlan plan, List<ObjectInstance> walls, List<int> chain, List<ObjectColumn> props, bool beds)
+        void WallChain(TownPlan plan, List<ObjectInstance> walls, List<int> chain, List<ObjectColumn> props, bool beds, Dictionary<(float, float, float, float, float), float[][]> known)
         {
             int m = chain.Count;
             var from = new float[m];
@@ -477,6 +479,7 @@ namespace Stabby.World
             Workers.For(0, m, k =>
             {
                 Axis(k, out float x, out float z, out float dx, out float dz, out float len);
+                if (known != null && known.TryGetValue((x, z, dx, dz, len), out var had)) { needs[0][k] = had[0]; needs[1][k] = had[1]; return; }
                 int d = walls[chain[k] >> 1].Def;
                 float beside = TownWallHalf(d, walls[chain[k] >> 1].Size) + Walk.Radius + WallStepM;
                 var ground = FeetNear(plan, x + dx * 0.5f * len, z + dz * 0.5f * len, 0.5f * len + beside + WallReachM, beds);
@@ -503,6 +506,11 @@ namespace Stabby.World
                     }
                 }
             });
+            for (int k = 0; known != null && k < m; k++)
+            {
+                Axis(k, out float x, out float z, out float dx, out float dz, out float len);
+                known[(x, z, dx, dz, len)] = new[] { needs[0][k], needs[1][k] };
+            }
             Raise(needs[0]);
             Fit(0, m);
             var bare = (float[])ends.Clone();

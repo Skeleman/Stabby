@@ -88,7 +88,7 @@ namespace Stabby.World
                 for (int j = -across; j <= across; j++)
                 {
                     float t = (float)i / along, off = s.HalfWidth * j / across, x = e.Ax + t * dx + off * dz / len, z = e.Az + t * dz - off * dx / len;
-                    if (e.PadGap(x, z, out float own) > 0f || ObjectField.SegDist(s, x, z) > s.HalfWidth) continue;
+                    if (e.PadGap(x, z, out float own) > 0f) continue;
                     var c = grid.Cell(x, z);
                     bool tread = false;
                     for (int q = 0; q < c.Count && !tread; q++)
@@ -98,7 +98,7 @@ namespace Stabby.World
                     }
                     if (j == 0) middle++;
                     if (j == 0 && tread) stepped++;
-                    if (tread) continue;
+                    if (tread || ObjectField.SegDist(s, x, z) > s.HalfWidth) continue;
                     for (int q = 0; q < c.Count; q++)
                     {
                         var f = c.At(q);
