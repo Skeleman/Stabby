@@ -167,9 +167,15 @@ public class BiomeBorderTests
         var plain = SurfaceDetail.GroundIndices(loaded);
         var near = BiomeBorder.NearOther(w, w.Materials.Surface.MixWidthM);
         Assert.Equal(1, w.Biome.Layout.Stride);
+        var table = w.Materials.GroundTable();
+        var woods = w.Materials.Surface.Ground.ToLookup(l => l.Layers.Any(r => r.Forest != null), l => l);
+        var floors = woods[true].SelectMany(l => l.Layers).Select(r => r.Material).Except(woods[false].SelectMany(l => l.Layers).Select(r => r.Material)).Select(m => table.FindIndex(d => d.Id == m)).ToHashSet();
+        var open = w.Zones.Select(z => woods[false].Any(l => l.Biome == Biomes.BiomeOf(z))).ToArray();
+        var crowns = SurfaceDetail.ForestWeights(w, w.Objects, TestWorlds.Biomes);
         int belt = 0, swapped = 0;
         for (int i = 0; i < plain.Length; i++)
         {
+            if (mixed[i] != plain[i] && floors.Contains(mixed[i]) && open[BiomeBorder.CellZone(w, i)]) Assert.InRange(crowns[4 * i] + crowns[4 * i + 1], 100, 510);
             if (!near[i]) Assert.Equal(plain[i], mixed[i]);
             else if (!w.Sea[i]) (belt, swapped) = (belt + 1, swapped + (plain[i] != mixed[i] ? 1 : 0));
         }

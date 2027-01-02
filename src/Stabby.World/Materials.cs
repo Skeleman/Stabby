@@ -327,6 +327,7 @@ namespace Stabby.World
             var rules = new GroundLayer[zones.Length][];
             var ids = new byte[zones.Length][];
             var shores = new int[zones.Length];
+            var shade = new float[zones.Length];
             for (int z = 0; z < rules.Length; z++)
             {
                 var list = lib.Surface.GroundOf(zones[z]) ?? lib.Surface.GroundOf(Biomes.BiomeOf(zones[z]));
@@ -334,6 +335,7 @@ namespace Stabby.World
                 if (list == null) continue;
                 rules[z] = list.Layers.ToArray();
                 ids[z] = Ids(rules[z]);
+                foreach (var l in rules[z]) if (l.Forest != null && l.Forest[1] > l.Forest[0]) { shade[z] = 0.5f * (l.Forest[0] + l.Forest[1]); break; }
             }
             var bed = lib.Surface.Bed.ToArray();
             var bedIds = Ids(bed);
@@ -389,7 +391,7 @@ namespace Stabby.World
                     if (border == null || zone < 0 || !border[Math.Min(nodes.M - 1, (y + nodes.Stride / 2) / nodes.Stride) * nodes.M + Math.Min(nodes.M - 1, (x + nodes.Stride / 2) / nodes.Stride)]) return zone;
                     float dx = Noise.Gradient(salt ^ 0x6c8e9cf5u, x * patch, y * patch), dz = Noise.Gradient(salt ^ 0x1b873593u, x * patch, y * patch);
                     int at = BiomeBorder.Zone(w, x * cm + mix * dx, y * cm + mix * dz);
-                    return at < 0 ? zone : at;
+                    return at < 0 || (shade[zone] == 0 && shade[at] * 255 > forest[i * 4] + forest[i * 4 + 1]) ? zone : at;
                 }
 
                 float Slope(int x)
