@@ -107,7 +107,7 @@ float4 TmCanopy(float2 cu)
     return SAMPLE_TEXTURE2D_LOD(_StabbyCanopyAtlas, sampler_StabbyCanopyAtlas, uv, 0);
 }
 
-struct TmGroundSite { int4 id; float4 w; float4 cu; float4 k; float4 tint; float a; float held; float rep; float lit; float h; bool mixed; };
+struct TmGroundSite { int4 id; int4 low; float4 w; float4 b; float4 cu; float4 k; float4 tint; float a; float held; float rep; float lit; float h; bool mixed; };
 
 struct TmGroundOut { float3 c; float a; float4 k; int i; float2 far; float lit; float leaf; float edge; float4 grain; float3 feel; float own; float hold; float held; };
 
@@ -228,10 +228,9 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, bool flat, out TmGroun
     bw /= max(dot(bw, 1), 1e-6);
     [branch] if (near.y) TmShoreMix(p, f, sh, hi, hw, float4(na, nb, -0.7 * (na + nb), 0.7 * (na - nb)) + nd, s, id, bw);
     bw = TmOnce(bw, id);
-    r.id = id;
+    r.id = r.low = id;
     r.w = bw;
     r.h = na + nd;
-    r.mixed = max(max(bw.x, bw.y), max(bw.z, bw.w)) < 0.92;
     float cs = 0;
     [loop] for (int t = 0; t < 4; t++)
     {
@@ -243,6 +242,8 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, bool flat, out TmGroun
             uint eg = (uint)F.w & 3;
             float cu = saturate(F.z + (flat ? 0 : eg == 1 ? 0.455 : eg == 2 ? 0.91 : 0) * nd);
             r.cu = int4(0, 1, 2, 3) == t ? cu : r.cu;
+            r.low = int4(0, 1, 2, 3) == t && g.x == 0 ? (int)max(g.w, 1) + 63 : r.low;
+            r.b = int4(0, 1, 2, 3) == t ? b * (g.x == 0 ? 0.15 : 1) : r.b;
             r.k += b * (float4)(uint4(0, 1, 2, 3) == g.x);
             [branch] if (g.z == 0 || g.x == 0)
             {
@@ -256,6 +257,9 @@ void TmGroundAt(float2 wa, float2 uv, float hw, float fp, bool flat, out TmGroun
             }
         }
     }
+    r.b = TmOnce(r.b, r.low);
+    r.b /= max(dot(r.b, 1), 1e-9);
+    r.mixed = max(max(r.b.x, r.b.y), max(r.b.z, r.b.w)) < 0.92;
     r.rep /= max(cs, 1e-3);
     r.tint /= max(r.k.x, 1e-3);
 }
@@ -264,20 +268,18 @@ void TmGroundLook(TmGroundSite s, float2 stand, float3 rk, float2 p, float fp, o
 {
     r = (TmGroundOut)0;
     uint4 cc = uint4(_StabbyGroundC[s.id.x].a, _StabbyGroundC[s.id.y].a, _StabbyGroundC[s.id.z].a, _StabbyGroundC[s.id.w].a);
-    bool4 plant = (cc & 3) == 0;
-    int4 low = plant ? (int4)max(cc >> 5, 1) + 63 : s.id;
-    float4 a = s.w * plant, b = TmOnce(s.w * (plant ? 0.15 : 1), low);
+    float4 a = s.w * ((cc & 3) == 0);
     float own = 1 - dot(a, (cc & 16) != 0);
     a *= stand.y / max(dot(a, 1), 1e-6);
-    b = (1 - stand.y) * TmGrains(b / max(dot(b, 1), 1e-9), low & 63, p, fp);
-    tmRim = lerp(tmRim, TmTufts(), s.k.x);
+    float4 b = (1 - stand.y) * TmGrains(s.b, s.low & 63, p, fp, s.mixed && stand.y < 1);
+    tmRim = lerp(tmRim, TmTufts(), TmLeast(s.k.x).x);
     float best = 0, cs = 0;
     [loop] for (int t = 0; t < 8; t++)
     {
         float v = t < 4 ? a[t & 3] : b[t & 3];
         [branch] if (v > 0)
         {
-            int code = t < 4 ? s.id[t & 3] : low[t & 3], j = code & 63;
+            int code = t < 4 ? s.id[t & 3] : s.low[t & 3], j = code & 63;
             float4 C = _StabbyGroundC[j];
             uint4 g = TmGroundCode(C.a);
             r.k += v * (float4)(uint4(0, 1, 2, 3) == g.x);

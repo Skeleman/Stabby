@@ -21,6 +21,8 @@ The rest of the shared work runs only where it can change the pixel:
 | border scores, height block and up to 4 ground reads in `TmGroundAt` | the 4 cells name more than one ground; otherwise that one ground is read once |
 | 16 more loads for grounds whose borders roam | well above water, where one of the 4 cells has the wander flag |
 | `TmGroundFar` | the ground has a far profile |
+| border shapes (`TmShapes`, 2 tile reads) and whole stones (`TmGrains`) | two materials share the pixel: rock and cover, two grounds, sward and bare soil, or a road, crust or peat edge |
+| pebble patches and broken ground (`OrgMacro`, `TmBrokenAt`) | a soil or rock shows |
 | biome colour and `TmTone` | the ground leaves some coat visible (`gd.a` below 1) |
 | `TmGroundPatch`, tone and grade | some ground shows (`m` below 1) |
 | `TmFallLine` | ground shows and its profile, or the coat, has runs |

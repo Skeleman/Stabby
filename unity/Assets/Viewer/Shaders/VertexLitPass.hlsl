@@ -177,9 +177,9 @@ half4 GroundShade(Varyings i)
     }
 #endif
     float4 ring = ContactAll(xa);
+    tmEdged = TmBetween(float4(tmPaved, TmCrust(abs(i.sinter)), TmCrust(abs(i.peat.x)), TmCrust(abs(i.peat.y))));
     tmPaved = TmPaved(tmPaved, ring.x * (1 - foot));
     tmGlaze = i.sinter;
-    tmLaying = max(max(abs(i.peat.x), abs(i.peat.y)), max(max(i.sky.z, tmPaved), abs(tmGlaze)));
     tmBlades = (1 - foot) * GrassEdgeFade(distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / max(_StabbyGrassFar.x, 1e-3));
     tmFilm = OrgFade(OrgF(1), rfp);
     float ledge = min(stone, 1 - f);

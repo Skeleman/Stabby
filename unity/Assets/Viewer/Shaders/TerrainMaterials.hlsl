@@ -1489,7 +1489,6 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 rk = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(u0 + 15 / period, 0.5), 4).rgb;
     TmGroundSite gs = (TmGroundSite)0;
     TmGroundOut gd;
-    tmStones = saturate(2.2 * OrgMacro(wp, 13.7) - 0.6);
     [branch] if (!TmP(8192)) TmGroundAt(wa, uv, hw, fp, TmP(262144), gs);
     float ug = smoothstep(0.15, 0.6, tmRoof);
     float3 cave = 0, dust = 0;
@@ -1507,7 +1506,9 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float2 fl2 = float2(0, rt ? cf * fd : gs.lit);
     float hold, fb = fl2.y * (1 - stone), m = TmRockShare(gs, rockMix, sl, fb, fj * jn.x, fk * jk.x, snow, fp, br, hold);
     tmOpen = TmOpen(sl, hs, jn.x) * (1 - ug);
-    [branch] if (tmBlades > 0 && (gs.mixed || gs.k.x * (1 - tmOpen) > 0 || (m > 0.08 && m < 0.92) || tmLaying > 0.01)) TmShapes(wp.xz, fp);
+    float sown = TmSown(gs.k.x, m) * (1 - TmCrust(abs(tmGlaze)));
+    tmEdged = tmEdged || TmBetween(m);
+    [branch] if (tmBlades > 0 && (tmEdged || (sown < 1 && (sown > 0 || (gs.mixed && m < 0.92))))) TmShapes(wp.xz, fp);
     float2 stand = TmStand(gs.k.x, m);
     tmStood = stand.x * tmBlades;
     TmGroundLook(gs, stand, rk, TmTurn(wp, tmSide).xz, fp, gd);
@@ -1609,10 +1610,11 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     float3 mr = 0, bank = 0;
     float lc = 0;
     float3 ka = 0, kg = 0;
-    TmBrokenAt(wp.xz, fp);
+    [branch] if (every || m > 0.01 || cw.y + cw.z * tmStrewn > 0.02) TmBrokenAt(wp.xz, fp);
     [branch] if (every || c > 0.01)
     {
         float3 org = orgO, gp = TmTurn(wp, tmSide);
+        [branch] if (cw.y + cw.z * tmStrewn > 0.02 && tmGK.y > 0) tmStones = saturate(2.2 * OrgMacro(wp, 13.7) - 0.6);
         orgO = TmTurn(org, tmSide);
         TmOut k;
         k.albedo = 0;

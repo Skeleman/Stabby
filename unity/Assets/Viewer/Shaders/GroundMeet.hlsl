@@ -80,7 +80,8 @@ float4 _StabbyShapes;
 TEXTURE2D(_StabbyTufts);
 TEXTURE2D(_StabbyCrumbs);
 static float3 tmTuft = 0, tmCrumb = 0;
-static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0, tmBlade = 1, tmStrewn = 1, tmPebble = 0, tmGlaze = 0;
+static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0, tmBlade = 1, tmStrewn = 1, tmPebble = 0, tmGlaze = 0;
+static bool tmShaped = false, tmEdged = false;
 
 float4 TmShape(Texture2D map, float2 uv, float lod) { return (255 * SAMPLE_TEXTURE2D_LOD(map, sampler_TrilinearRepeatAniso4, uv, lod) - 128) * _StabbyShapes.w; }
 
@@ -93,9 +94,11 @@ void TmShapes(float2 p, float fp)
     tmClump = tuft.w;
     tmCrumb = TmShape(_StabbyCrumbs, (p + float2(0.13, 0.08) * tmClump) * _StabbyShapes.y, lod.y).xyz;
     tmBlade = OrgFade(OrgF(2), fp);
+    tmShaped = true;
 }
 
 float4 TmLeast(float4 s) { return saturate((s - 0.08) / 0.84); }
+bool TmBetween(float4 s) { return any(s > 0.08 && s < 0.92); }
 float TmEnd(float piece, float relief) { return lerp(1 + relief * tmFilm, 10, piece); }
 float TmPiece(float4 stone, float fp) { return OrgFade(0.4 / max(stone.z, 1e-3), fp); }
 float2 TmMeet(float s, float2 lead, float cut)
@@ -106,41 +109,48 @@ float TmTufts() { return 3 * tmTuft.x + tmCrumb.x; }
 float TmCrust(float field) { return saturate(3 * field - 1); }
 float TmPaved(float road, float ring) { return max(road, smoothstep(0.7, 0.95, ring)); }
 
+float TmSown(float plants, float m) { return min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x)); }
+
 float2 TmStand(float plants, float m)
 {
-    float s = min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x));
     float bare = 1 - TmCrust(abs(tmGlaze));
-    tmThin = s;
-    return lerp(min(plants, tmOpen) * bare, TmMeet(s * bare, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), TmEnd(tmBlade, 0)), tmBlades);
+    tmThin = TmSown(plants, m);
+    return lerp(min(plants, tmOpen) * bare, TmMeet(tmThin * bare, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), TmEnd(tmBlade, 0)), tmBlades);
 }
 
 float TmLaid(float share, float lift, float cut)
 {
-    share = saturate(share);
-    return lerp(share, TmMeet(TmLeast(share).x, -tmRim - lift, cut).x, tmBlades);
+    share = TmLeast(share).x;
+    return lerp(share, TmMeet(share, -tmRim - lift, cut).x, tmBlades);
 }
 
 float TmSkin(float field) { return TmLaid(TmCrust(field), 0, TmEnd(0, 1)); }
 
 float TmStone(float body, float size) { return 6.7 * (body * (0.35 + 0.65 * size) - 0.5); }
 
-float4 TmGrains(float4 b, int4 id, float2 p, float fp)
+float4 TmGrains(float4 b, int4 id, float2 p, float fp, bool seen)
 {
+    b = TmLeast(b);
+    b /= max(dot(b, 1), 1e-6);
+    [branch] if (!tmShaped || !(seen || tmEdged)) return b;
     float4 h = 0;
     float3 g = 0.7 * tmCrumb;
     float piece = 0, relief = 0;
     [loop] for (int t = 0; t < 4; t++)
     {
-        float4 s = _StabbyStoneSlot[id[t]];
-        relief += b[t] * _StabbyGroundP[id[t]].y;
-        [branch] if (b[t] > 0 && any(tmTuft) && s.x * _StabbySurfaceBaked > 0)
+        [branch] if (b[t] > 0)
         {
-            float3 uv = TmStoneUV(id[t], p, tmSight, fp);
-            float body = saturate(8 * TmStoneTop(s.x, uv) - 0.8), size = saturate(2.4 * TmStoneTop(s.x, float3(uv.xy, max(uv.z, 3))));
-            float seen = TmPiece(s, fp);
-            h = int4(0, 1, 2, 3) == t ? seen * TmStone(body, size) : h;
-            g *= 1 - body;
-            piece = max(piece, seen * body * saturate(12 * b[t]));
+            float4 s = _StabbyStoneSlot[id[t]];
+            float whole = s.x * _StabbySurfaceBaked > 0 ? TmPiece(s, fp) : 0;
+            relief += b[t] * _StabbyGroundP[id[t]].y;
+            [branch] if (whole > 0)
+            {
+                float3 uv = TmStoneUV(id[t], p, tmSight, fp);
+                float body = saturate(8 * TmStoneTop(s.x, uv) - 0.8), size = saturate(2.4 * TmStoneTop(s.x, float3(uv.xy, max(uv.z, 3))));
+                h = int4(0, 1, 2, 3) == t ? whole * TmStone(body, size) : h;
+                g *= 1 - whole * body;
+                piece = max(piece, whole * body * saturate(12 * b[t]));
+            }
         }
     }
     g += 0.25 * tmTuft;
@@ -148,7 +158,7 @@ float4 TmGrains(float4 b, int4 id, float2 p, float fp)
     float4 q = log2(max(b, 1e-6)) + h;
     tmCut = TmEnd(piece, relief);
     q = exp2(tmCut * (q - max(max(q.x, q.y), max(q.z, q.w)))) * (b > 0);
-    q *= dot(b, 1) / max(dot(q, 1), 1e-6);
+    q /= max(dot(q, 1), 1e-6);
     tmRim = dot(q, h);
     return lerp(b, q, tmBlades);
 }
