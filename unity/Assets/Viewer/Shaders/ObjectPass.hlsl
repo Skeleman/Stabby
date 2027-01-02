@@ -30,6 +30,7 @@ SAMPLER(sampler_StabbyBed);
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
 #include "Assets/Viewer/Shaders/FarShade.hlsl"
+#include "Assets/Viewer/Shaders/SunShadow.hlsl"
 
 struct Attributes { float4 positionOS : POSITION; float3 normalOS : NORMAL; float4 tone : TEXCOORD0; UNITY_VERTEX_INPUT_INSTANCE_ID };
 struct Varyings
@@ -1007,7 +1008,7 @@ half4 frag(Varyings i) : SV_Target
     [branch] if (wSalt + wDust > 0 && _StabbyDetailOff <= 0) albedo = Weathered(albedo, wp, n, above, fp, wSalt, wDust, abs(floor(i.tone.x * 0.5) - 1.5) < 1 ? gn : 0);
     float ao = lerp(0.85, 1, smoothstep(0, min(min(0.9, 0.6 * size), thick), above)) * lerp(1, 0.5, saturate(-n.y)) * (1 - 0.4 * occ);
     SURFACE_LAYER(albedo, n, saturate(tmRough), ao)
-    Light l = GetMainLight(TransformWorldToShadowCoord(wp), wp, half4(1, 1, 1, 1));
+    Light l = SunLight(wp, normalize(i.normalWS));
     l.shadowAttenuation = FarShade(wp, l.shadowAttenuation);
     l.color *= sky;
     float3 bounce = _StabbyGround.rgb;
