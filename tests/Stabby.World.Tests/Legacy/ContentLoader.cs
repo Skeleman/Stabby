@@ -653,7 +653,39 @@ public static class ContentLoader
         static GroundLayer Layer(GroundLayerEntry l) => new() { Material = l.Material, Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM, Rest = l.Rest };
     }
 
-    public const int ObjectSchemaVersion = 7;
+    public const int ObjectSchemaVersion = 8;
+
+    sealed class FormReader : TreeFields
+    {
+        readonly Stack<JsonElement> open = new();
+        readonly List<string> errors;
+
+        FormReader(List<string> errors) => this.errors = errors;
+
+        public static TreeForm Read(JsonElement e, List<string> errors)
+        {
+            var form = new TreeForm { Id = e.GetProperty("id").GetString()! };
+            var r = new FormReader(errors);
+            r.open.Push(e);
+            form.Visit(r);
+            return form;
+        }
+
+        static float[] Numbers(JsonElement e) => e.ValueKind == JsonValueKind.Array ? e.EnumerateArray().Select(v => v.GetSingle()).ToArray() : new[] { e.GetSingle() };
+
+        public override bool Open(string name, bool present, bool required)
+        {
+            if (!open.Peek().TryGetProperty(name, out var e)) return false;
+            open.Push(e);
+            return true;
+        }
+
+        public override void Close() => open.Pop();
+        protected override float[] Values(string name, float[] now) => Numbers(open.Peek().GetProperty(name));
+        protected override List<float[]> Rows(string name, List<float[]> now) => open.Peek().GetProperty(name).EnumerateArray().Select(Numbers).ToList();
+        protected override string Word(string name, string now) => open.Peek().GetProperty(name).GetString()!;
+        protected override void Fault(string name, string need) => errors.Add(name + " " + need);
+    }
 
     sealed class ObjectFile
     {
@@ -663,6 +695,7 @@ public static class ContentLoader
         public List<KindEntry> Kinds { get; set; } = new();
         public List<StyleEntry> Styles { get; set; } = new();
         public List<int> RetiredKeys { get; set; } = new();
+        public List<JsonElement> TreeForms { get; set; } = new();
         public List<ObjectEntry> Objects { get; set; } = new();
         public TerrainEntry? Terrain { get; set; }
         public FoliageEntry? Foliage { get; set; }
@@ -970,7 +1003,7 @@ public static class ContentLoader
         public string? Material { get; set; }
         public string? LeafMaterial { get; set; }
         public string Ends { get; set; } = "auto";
-        public string Form { get; set; } = "auto";
+        public string Form { get; set; } = "";
         public bool Joined { get; set; }
     }
 
@@ -1014,7 +1047,18 @@ public static class ContentLoader
         public float Chance { get; set; } = 1f;
         public List<BiomeDensityEntry> BiomeDensity { get; set; } = new();
         public SiteFitEntry? SiteFit { get; set; }
+        public StandEntry? Stand { get; set; }
         public Dictionary<string, float>? Needs { get; set; }
+    }
+
+    sealed class StandEntry
+    {
+        public float NearWaterM { get; set; }
+        public float HollowM { get; set; }
+        public float HollowReachM { get; set; } = 24f;
+        public float Elsewhere { get; set; }
+        public float ColdestC { get; set; } = PlantStand.AnyCold;
+        public float AlignToWind { get; set; }
     }
 
     sealed class SiteFitEntry
@@ -1061,6 +1105,7 @@ public static class ContentLoader
         foreach (var st in file.Styles)
             lib.Styles.Add(new ArchStyle { Id = st.Id, Name = st.Name, Stone = st.Stone, Trim = st.Trim, StoneColor = Mat(st.Stone), Family = st.Family, Biomes = st.Biomes, Default = st.Default });
         lib.RetiredKeys.AddRange(file.RetiredKeys);
+        foreach (var f in file.TreeForms) lib.TreeForms.Add(FormReader.Read(f, errors));
         foreach (var o in file.Objects)
         {
             var style = o.Style == null ? null : lib.Styles.Find(st => st.Id == o.Style);
@@ -1080,7 +1125,7 @@ public static class ContentLoader
                     HasLeafColor = p.LeafMaterial != null, LeafColor = p.LeafMaterial != null ? Mat(p.LeafMaterial) : 0, Trim = trim,
                 };
                 part.Ends = Array.IndexOf(ObjectPart.EndNames, p.Ends);
-                part.Form = Array.IndexOf(ObjectPart.FormNames, p.Form);
+                part.Form = lib.TreeForms.Find(f => f.Id == p.Form)!;
                 if (part.Ends < 0) errors.Add(o.Id + ": part " + p.Id + " has unknown ends \"" + p.Ends + "\"");
                 if (part.Solid < -1 || part.Shadows < -1) errors.Add(o.Id + ": part " + p.Id + " solid/shadows must be \"\", \"on\" or \"off\"");
                 if (p.Offset is { Length: 3 }) { part.OffsetX = p.Offset[0]; part.OffsetY = p.Offset[1]; part.OffsetZ = p.Offset[2]; }
@@ -1098,6 +1143,7 @@ public static class ContentLoader
                 Discovery = Landmarks.IdOf(pl.Discovery ?? ""), Cave = Array.IndexOf(ObjectField.CaveNames, pl.Cave ?? ""), CaveIce = pl.CaveIce, Liquid = pl.Liquid, Oasis = pl.Oasis, PerCenote = pl.PerCenote, SpacingM = pl.SpacingM, Chance = pl.Chance,
                 BiomeDensity = pl.BiomeDensity.Select(b => new BiomeDensity { Biome = b.Biome, Scale = b.Scale }).ToList(),
                 SiteFit = pl.SiteFit == null ? null : new SiteFit { ProbeM = pl.SiteFit.ProbeM, ReliefM = pl.SiteFit.ReliefM, FloatM = pl.SiteFit.FloatM, BuryM = pl.SiteFit.BuryM },
+                Stand = pl.Stand == null ? null : new PlantStand { NearWaterM = pl.Stand.NearWaterM, HollowM = pl.Stand.HollowM, HollowReachM = pl.Stand.HollowReachM, Elsewhere = pl.Stand.Elsewhere, ColdestC = pl.Stand.ColdestC, AlignToWind = pl.Stand.AlignToWind },
                 Needs = pl.Needs == null ? null : ObjectField.NeedNames.Select(k => pl.Needs.TryGetValue(k, out var v) ? v : 0f).ToArray(),
             };
             lib.Add(def);

@@ -278,6 +278,15 @@ public class ObjectTests
         Assert.Empty(names.Except(schema.GetProperty("properties").EnumerateObject().Select(p => p.Name)));
     }
 
+    static void MatchesNested(JsonElement schema, JsonElement data)
+    {
+        Matches(schema, data);
+        foreach (var p in data.EnumerateObject())
+            if (p.Value.ValueKind == JsonValueKind.Object) MatchesNested(schema.GetProperty("properties").GetProperty(p.Name), p.Value);
+    }
+
+    static IEnumerable<(int Shape, TreeForm? Form)> Trees() => Objects.TreeForms.Select(f => (Objects.Objects.SelectMany(o => o.Parts).First(p => p.Form == f).Shape, (TreeForm?)f));
+
     [Fact]
     public void ObjectContentMatchesSchema()
     {
@@ -304,9 +313,12 @@ public class ObjectTests
         {
             Matches(obj, o);
             Matches(place, o.GetProperty("placement"));
+            if (o.GetProperty("placement").TryGetProperty("stand", out var stand)) Matches(place.GetProperty("properties").GetProperty("stand"), stand);
             if (o.TryGetProperty("interact", out var ia)) Matches(obj.GetProperty("properties").GetProperty("interact"), ia);
             foreach (var p in o.GetProperty("parts").EnumerateArray()) Matches(part, p);
         }
+        var form = top.GetProperty("properties").GetProperty("treeForms").GetProperty("items");
+        foreach (var f in data.RootElement.GetProperty("treeForms").EnumerateArray()) MatchesNested(form, f);
         var foliage = top.GetProperty("properties").GetProperty("foliage");
         var fd = data.RootElement.GetProperty("foliage");
         Matches(foliage, fd);
@@ -387,6 +399,21 @@ public class ObjectTests
         Assert.Contains("oak: inline \"color\"", inline.Message);
         var unknown = Assert.Throws<InvalidDataException>(() => ContentLoader.ParseObjects(json.Replace("\"leafMaterial\": \"oak-leaf\"", "\"leafMaterial\": \"no-such\""), ids, path, Materials));
         Assert.Contains("unknown material \"no-such\"", unknown.Message);
+        string Fault(string from, string to)
+        {
+            Assert.Contains(from, json);
+            return Assert.Throws<InvalidDataException>(() => ContentLoader.ParseObjects(json.Replace(from, to), ids, path, Materials)).Message;
+        }
+        Assert.Contains("fir: part body needs a tree form", Fault("\"form\": \"tall\", ", ""));
+        Assert.Contains("fir: part body has unknown form \"wide\"", Fault("\"form\": \"tall\", ", "\"form\": \"wide\", "));
+        Assert.Contains("bush: part body is no tree and takes no form", Fault("\"leafMaterial\": \"bush-leaf\"", "\"form\": \"tall\", \"leafMaterial\": \"bush-leaf\""));
+        Assert.Contains("tree form tall: trunk.points needs 1 whole numbers from 3 to 16", Fault("\"points\": 12", "\"points\": 40"));
+        Assert.Contains("tree form tall: whorls.bole.stubs needs its low end first", Fault("\"stubs\": [8, 13]", "\"stubs\": [13, 8]"));
+        Assert.Contains("oleaster: stand nearWaterM must be 0-120", Fault("\"nearWaterM\": 50", "\"nearWaterM\": 500"));
+        Assert.Contains("spruce: stand sets no condition", Fault("\"stand\": { \"coldestC\": 0 }", "\"stand\": {}"));
+        Assert.Contains("dwarf-spruce: stand elsewhere must be 0 to below 1", Fault("\"alignToWind\": 0.85", "\"elsewhere\": 0.5"));
+        Assert.Contains("spruce: stand belongs to plants spread by perHectare", Fault("\"perHectare\": 80, ", "\"perHectare\": 0, "));
+        Assert.Contains("tree form canopy: needs exactly one of leaders, scaffolds and whorls", Fault("\"scaffolds\": { \"count\": [4, 6], \"from\": 0.62", "\"leaders\": {}, \"scaffolds\": { \"count\": [4, 6], \"from\": 0.62"));
     }
 
     [Fact]
@@ -575,19 +602,19 @@ public class ObjectTests
     [Fact]
     public void ObjectMeshesHaveFallingLodsAndAreSeeded()
     {
-        for (int shape = 0; shape < ObjectPart.Shapes; shape++)
+        foreach (var (shape, form) in Enumerable.Range(0, ObjectPart.Shapes).Where(s => !ObjectPart.IsTree(s)).Select(s => (s, (TreeForm?)null)).Concat(Trees()))
         {
             ulong k = ObjectMeshes.Key("boulder", 0, 1);
             int prev = int.MaxValue;
             for (int lod = 0; lod < 3; lod++)
             {
-                var m = ObjectMeshes.Build(shape, k, lod);
+                var m = ObjectMeshes.Build(shape, k, lod, form: form);
                 Assert.True(m.TriangleCount < prev && m.TriangleCount > 0);
                 Assert.Equal(m.Positions.Length, m.Normals.Length);
                 Assert.All(m.Indices, i => Assert.InRange(i, 0, m.VertexCount - 1));
                 prev = m.TriangleCount;
             }
-            Assert.Equal(ObjectMeshes.Build(shape, k, 0).Positions, ObjectMeshes.Build(shape, k, 0).Positions);
+            Assert.Equal(ObjectMeshes.Build(shape, k, 0, form: form).Positions, ObjectMeshes.Build(shape, k, 0, form: form).Positions);
         }
         Assert.NotEqual(ObjectMeshes.Build(0, ObjectMeshes.Key("boulder", 0, 1), 0).Positions, ObjectMeshes.Build(0, ObjectMeshes.Key("boulder", 0, 2), 0).Positions);
     }
@@ -766,12 +793,12 @@ public class ObjectTests
         string F(float v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
         Assert.Contains($"return {F(ObjectFoliage.CutBase)} + {F(ObjectFoliage.CutRise)} * saturate((ao - {F(ObjectFoliage.CutFrom)}) * {F(ObjectFoliage.CutSlope)}) * ({F(ObjectFoliage.CutFlat)} + {F(ObjectFoliage.CutVary)} * j);",
             File.ReadAllText(Path.Combine(Root, "..", "unity", "Assets", "Game", "Resources", "Foliage.shader")));
-        for (int shape = ObjectPart.Shrub; shape <= ObjectPart.Conifer; shape++)
+        foreach (var (shape, form) in Trees().Prepend((ObjectPart.Shrub, null)))
             for (int lod = 0; lod < 3; lod++)
             {
-                var m = ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), lod);
-                float cover = ObjectFoliage.Cover(m) / ObjectFoliage.Cover(ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), 0));
-                Assert.True(cover > 0.9f && cover < 1.1f, $"shape {shape} level {lod} shows {cover:F2} of the full plant's cover");
+                var m = ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), lod, form: form);
+                float cover = ObjectFoliage.Cover(m) / ObjectFoliage.Cover(ObjectMeshes.Build(shape, ObjectMeshes.Key("bush", 0, 3), 0, form: form));
+                Assert.True(cover > 0.9f && cover < 1.1f, $"shape {shape} {form?.Id} level {lod} shows {cover:F2} of the full plant's cover");
                 Assert.Equal(4 * m.VertexCount, m.Uvs.Length);
                 Assert.Equal(4 * m.VertexCount, m.Winds.Length);
                 float maxY = 0, maxR = 0;
@@ -794,12 +821,12 @@ public class ObjectTests
     [Fact]
     public void FullyThinnedLeafCardsLandOnTheNextLodCards()
     {
-        for (int shape = ObjectPart.Shrub; shape <= ObjectPart.Conifer; shape++)
+        foreach (var (shape, form) in Trees().Prepend((ObjectPart.Shrub, null)))
             for (int lod = 0; lod < 2; lod++)
             {
                 var key = ObjectMeshes.Key("tree", 0, 5);
-                var m = ObjectMeshes.Build(shape, key, lod);
-                var n = ObjectMeshes.Build(shape, key, lod + 1);
+                var m = ObjectMeshes.Build(shape, key, lod, form: form);
+                var n = ObjectMeshes.Build(shape, key, lod + 1, form: form);
                 var next = new List<int>();
                 for (int v = 0; v < n.VertexCount; v++) if (n.Uvs[4 * v + 3] > 0.5f) next.Add(v);
                 int kept = 0, dropped = 0;
@@ -812,7 +839,7 @@ public class ObjectTests
                     for (int c = 0; c < 3; c++)
                     {
                         float at = m.Pivots[4 * v + c];
-                        Assert.Equal(n.Positions[3 * w + c], at + s * (m.Positions[3 * v + c] - at), 3);
+                        Assert.Equal(n.Positions[3 * w + c], at + s * (m.Positions[3 * v + c] - at), 0.0005f);
                     }
                 }
                 Assert.Equal(next.Count, kept);
@@ -1219,6 +1246,45 @@ public class ObjectTests
         int a = field.ChunksAcross;
         var seen = ids.Select(id => Objects.Objects.FindIndex(o => o.Id == id)).ToDictionary(d => d, d => Enumerable.Range(0, a * a).AsParallel().Any(c => field.ChunkOf(c % a, c / a, d).Length > 0));
         foreach (var id in ids) Assert.True(seen[Objects.Objects.FindIndex(o => o.Id == id)], id + " never placed");
+        PlantsKeepToTheirStand();
+    }
+
+    static void PlantsKeepToTheirStand()
+    {
+        const float shore = 60f, span = 1080f, reach = 40f;
+        var box = Sandbox.Ground((x, z) => x < shore ? -10f : 1f + 0.35f * (x - shore) + 4f * MathF.Min(1f, (x - shore) / 90f) * (1f + MathF.Sin(x / 14f) * MathF.Cos(z / 14f)), "temperate-forest", (x, _) => x < shore, spanM: span);
+        var w = box.W;
+        float cm = w.Config.CellMeters;
+        var lib = ContentLoader.LoadObjects(Root, Biomes.Select(b => b.Id).ToList());
+        int plant = lib.Objects.FindIndex(o => o.Id == "spruce");
+        var field = new ObjectField(w, box.Detail, [], lib);
+        ObjectInstance[] Grow(PlantStand? stand)
+        {
+            lib.Objects[plant].Placement.Stand = stand;
+            int a = field.ChunksAcross;
+            return Enumerable.Range(0, a * a).SelectMany(c => field.ChunkOf(c % a, c / a, plant)).ToArray();
+        }
+        float Warmth(ObjectInstance o) => ClimateField.TemperatureAt(w.Config, field.GroundAt(o.X, o.Z));
+        float Rim(ObjectInstance o) => Enumerable.Range(0, 32).Average(k => field.GroundAt(o.X + 24f * MathF.Cos(k * MathF.PI / 16f), o.Z + 24f * MathF.Sin(k * MathF.PI / 16f))) - field.GroundAt(o.X, o.Z);
+        bool ByWater(ObjectInstance o) => o.X <= shore + reach + cm || field.RiverGap(o.X, o.Z, reach + 1f) <= reach;
+        var all = Grow(null);
+        float middle = all.Select(Warmth).OrderBy(t => t).ElementAt(all.Length / 2);
+        int wetAnyway = all.Count(ByWater);
+        var warm = Grow(new PlantStand { ColdestC = middle });
+        var wet = Grow(new PlantStand { NearWaterM = reach });
+        var mostlyWet = Grow(new PlantStand { NearWaterM = reach, Elsewhere = 0.1f });
+        var low = Grow(new PlantStand { HollowM = 0.5f, HollowReachM = 24f });
+        var leaning = Grow(new PlantStand { AlignToWind = 1f });
+        string report = $"{all.Length} spruces, {wetAnyway} by water; {warm.Length} above the cold line, {wet.Length} and {mostlyWet.Length} by water, {low.Length} in hollows, {leaning.Length} in the wind";
+        Assert.True(warm.Length > all.Length / 4 && warm.Length < all.Length * 3 / 4, report);
+        Assert.All(warm, o => Assert.True(Warmth(o) >= middle - PlantStand.TreeLineSwayC, $"{Warmth(o):F2} C under a line at {middle:F2} C"));
+        Assert.True(wet.Length > 20 && wet.Length < all.Length / 2 && mostlyWet.Length > wet.Length && mostlyWet.Length < wet.Length + all.Length / 4, report);
+        Assert.All(wet, o => Assert.True(ByWater(o), $"spruce at {o.X:F0},{o.Z:F0} stands away from water"));
+        Assert.True(low.Length > 20 && low.Length < all.Length / 2, report);
+        Assert.All(low, o => Assert.True(Rim(o) > 0.2f, $"spruce at {o.X:F0},{o.Z:F0} stands {Rim(o):F2} m below its surroundings"));
+        Assert.Equal(all.Length, leaning.Length);
+        var heading = leaning[0];
+        Assert.All(leaning, o => Assert.True(MathF.Abs(o.Qx * heading.Qx + o.Qy * heading.Qy + o.Qz * heading.Qz + o.Qw * heading.Qw) > 0.9f, "a spruce turned out of the wind"));
     }
 
     [Fact]

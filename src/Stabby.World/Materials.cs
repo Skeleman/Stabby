@@ -239,14 +239,14 @@ namespace Stabby.World
             var crown = new List<float>();
             foreach (var d in objects.Objects)
                 foreach (var p in d.Parts)
-                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); crown.Add(ObjectPart.FormSpread[p.Form]); break; }
+                    if (p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer) { trees.Add(d); leaf.Add(p.Shape == ObjectPart.Broadleaf); crown.Add(p.Form.Spread); break; }
             var reach = new float[trees.Count * biomes];
             for (int t = 0; t < trees.Count; t++)
             {
                 var pl = trees[t].Placement;
                 float a = pl.SizeMinM * crown[t], b = pl.SizeMaxM * crown[t], spread = (float)Math.PI * 0.25f * (a * a + a * b + b * b) / 3f;
                 for (int k = 0; k < biomes; k++)
-                    reach[t * biomes + k] = pl.PerHectare * pl.ScaleIn(zones[k]) * spread / 10000f;
+                    reach[t * biomes + k] = pl.PerHectare * pl.ScaleIn(zones[k]) * pl.FarShare * spread / 10000f;
             }
             var wets = new float[biomes];
             for (int k = 0; k < biomes; k++)
@@ -269,7 +269,7 @@ namespace Stabby.World
                     for (int t = 0; t < trees.Count; t++)
                     {
                         float r = reach[t * biomes + k];
-                        if (r <= 0) continue;
+                        if (r <= 0 || trees[t].Placement.Stand is PlantStand s && ClimateField.TemperatureAt(w.Config, w.Height[i]) < s.ColdestC) continue;
                         r *= Saturate((trees[t].Placement.SlopeMax * 1.2f - slope) / (trees[t].Placement.SlopeMax * 0.6f));
                         r *= trees[t].Placement.RootsIn(settled);
                         if (leaf[t]) broad += r; else needle += r;

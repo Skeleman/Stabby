@@ -42,6 +42,7 @@ namespace Stabby.World
     {
         public const int Rock = 0, Log = 1, Stump = 2, Shrub = 3, Broadleaf = 4, Conifer = 5, Wall = 6, Cairn = 7, Reed = 8, Inn = 9, InnYard = 10, Table = 11, Bench = 12, Barrel = 13, Crate = 14, Stall = 15, Well = 16, StoneRing = 17, Tent = 18, FirePit = 19, LogSeat = 20, Campsite = 21, HermitHut = 22, Hermitage = 23, RoadShrine = 24, Wayside = 25, Ruin = 26, HotSpring = 27, Mushroom = 28, FairyRing = 29, Geyser = 30, MudPot = 31, BasaltColumns = 32, Crystals = 33, WolfDen = 34, Dripstone = 35, DripColumn = 36, DungeonCorridor = 37, DungeonRoom = 38, DungeonStairs = 39, DungeonDoor = 40, DungeonPillar = 41, DungeonCollapse = 42, Dungeon = 43, MineTimber = 44, MineRail = 45, MineCart = 46, WallTorch = 47, House = 48, WallHead = 49, Overlook = 50, Bones = 51, SaltTower = 52, Bridge = 53, DatePalm = 54, InnRoadside = 55, FallenTree = 56, Monument = 57, Shipwreck = 58, Watchtower = 59, SunkenTemple = 60, AncientTree = 61, FumaroleField = 62, GreatMushroom = 63, Lodestone = 64, Fern = 65, Wildflowers = 66, PetrifiedForest = 67, BurntCamp = 68, HangingLantern = 69, PostLantern = 70, HandTorch = 71, TownBuilding = 72, PadWork = 73, WaterMill = 74, Quay = 75, TownLandmark = 76, Windmill = 77, AnimalGin = 78, RoadStair = 79, TollHouse = 80, BarrierPole = 81, TownWall = 82, GradeStep = 83, LostCamp = 84, RangerHut = 85, SummitCairn = 86, CastawayWreck = 87, RockSlab = 88, RowHouse = 89, TownGate = 90, BeaconFire = 91, Walkway = 92, Shapes = 93;
         public static readonly string[] ShapeNames = { "rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "town-landmark", "windmill", "animal-gin", "road-stair", "toll-house", "barrier-pole", "town-wall", "grade-step", "lost-camp", "ranger-hut", "summit-cairn", "castaway-wreck", "rock-slab", "row-house", "town-gate", "beacon-fire", "trail-walkway" };
+        public static bool IsTree(int shape) => shape == Broadleaf || shape == Conifer;
         public static bool IsCanopy(int shape) => (shape >= Shrub && shape <= Conifer) || shape == DatePalm;
         public static bool IsFoliage(int shape) => (shape >= Shrub && shape <= Conifer) || shape == Reed || shape == DatePalm || shape == Fern || shape == Wildflowers;
         public static bool IsStructure(int shape) => (shape >= Wall && shape <= Cairn) || (shape >= Inn && shape <= MudPot) || shape == WolfDen || IsFixture(shape) || shape == House || shape == RowHouse || shape == TownBuilding || shape == TownLandmark || shape == PadWork || shape == RoadStair || shape == GradeStep || shape == Walkway || shape == WaterMill || shape == Windmill || shape == AnimalGin || shape == TollHouse || shape == BarrierPole || shape == TownWall || shape == TownGate || shape == Quay || shape == WallHead || shape == Overlook || shape == Bones || shape == SaltTower || shape == Bridge || shape == InnRoadside || shape == FallenTree || shape == Monument || shape == Shipwreck || shape == Watchtower || shape == SunkenTemple || shape == AncientTree || shape == FumaroleField || shape == GreatMushroom || shape == Lodestone || shape == PetrifiedForest || shape == BurntCamp || (shape >= LostCamp && shape <= CastawayWreck) || IsDungeon(shape) || IsMine(shape);
@@ -54,9 +55,6 @@ namespace Stabby.World
         public static bool IsStone(int shape) => shape == Rock || shape == RockSlab || shape == BasaltColumns || shape == Crystals || shape == Dripstone || shape == DripColumn || IsStructure(shape);
         public const int EndsAuto = 0, EndsTorn = 1, EndsSawn = 2, EndsRooted = 3, EndsSnapped = 4, EndsWorn = 5;
         public static readonly string[] EndNames = { "auto", "torn", "sawn", "rooted", "snapped", "worn" };
-        public const int FormAuto = 0, FormCanopy = 1, FormTall = 2;
-        public static readonly string[] FormNames = { "auto", "canopy", "tall" };
-        public static readonly float[] FormSpread = { 1f, 0.4f, 0.3f };
 
         public string Id;
         public int Shape;
@@ -72,7 +70,7 @@ namespace Stabby.World
         public bool HasLeafColor;
         public int Ends;
         public int Trim;
-        public int Form;
+        public TreeForm Form;
         public int Lining;
         public float StepPixels;
         public ObjectPart Lined(int lining) { var p = (ObjectPart)MemberwiseClone(); p.Lining = lining; return p; }
@@ -109,6 +107,8 @@ namespace Stabby.World
         public float ClusterRadiusM;
         public float PatchM, PatchCover = 0.5f, RainMinMm, SoilNeed;
 
+        public float FarShare => (PatchM > 0 ? PatchCover : 1f) * (Stand != null && Stand.Picky ? Stand.Elsewhere : 1f);
+
         public float RootsIn(float settled) => SoilNeed <= 0 || settled >= 1f ? 1f : Grid.Smoothstep(SoilNeed - 0.12f, SoilNeed + 0.12f, settled);
 
         public float Sink;
@@ -132,6 +132,7 @@ namespace Stabby.World
         public string Liquid;
         public float SpacingM, Chance = 1f;
         public SiteFit SiteFit;
+        public PlantStand Stand;
         public float[] Needs;
         public List<BiomeDensity> BiomeDensity = new List<BiomeDensity>();
     }
@@ -139,6 +140,26 @@ namespace Stabby.World
     public sealed class SiteFit
     {
         public float ProbeM, ReliefM, FloatM, BuryM;
+    }
+
+    public sealed class PlantStand
+    {
+        public const float AnyCold = -60f, TreeLineSwayC = 1.5f, TreeLineSwayM = 110f;
+
+        public float NearWaterM, HollowM, HollowReachM = 24f, Elsewhere, ColdestC = AnyCold, AlignToWind;
+
+        public bool Picky => NearWaterM > 0 || HollowM > 0;
+
+        public string Fault(ObjectPlacement pl)
+        {
+            if (pl.PerHectare <= 0 || pl.ChainMax > 1 || pl.EditMinSizeM > 0 || pl.FanM > 0) return "stand belongs to plants spread by perHectare";
+            if (NearWaterM < 0 || NearWaterM > 120) return "stand nearWaterM must be 0-120";
+            if (HollowM < 0 || HollowM > 10 || HollowReachM < 4 || HollowReachM > 100) return "stand hollowM must be 0-10 and hollowReachM 4-100";
+            if (Elsewhere < 0 || Elsewhere >= 1 || (Elsewhere > 0 && !Picky)) return "stand elsewhere must be 0 to below 1 and needs nearWaterM or hollowM";
+            if (ColdestC < AnyCold || ColdestC > 30) return "stand coldestC must be " + AnyCold + " to 30";
+            if (AlignToWind < 0 || AlignToWind > 1) return "stand alignToWind must be 0-1";
+            return Picky || ColdestC > AnyCold || AlignToWind > 0 ? null : "stand sets no condition";
+        }
     }
 
     public sealed class BiomeDensity
@@ -343,6 +364,7 @@ namespace Stabby.World
         public List<LightKind> Lights = new List<LightKind>();
         public LightBudget.Caps LightCaps = new LightBudget.Caps(2, 12, 48);
         public List<ObjectKind> Kinds = new List<ObjectKind>();
+        public List<TreeForm> TreeForms = new List<TreeForm>();
         public List<ObjectDef> Objects = new List<ObjectDef>();
         public List<int> RetiredKeys = new List<int>();
         [NonSerialized] int[] byKey;
@@ -393,13 +415,15 @@ namespace Stabby.World
             return this;
         }
 
+        public const float CanopyLeastM = 6f;
+
         public void CanopyHeights(out float broadM, out float needleM)
         {
             float bw = 0, bh = 0, nw = 0, nh = 0;
             foreach (var d in Objects)
                 foreach (var p in d.Parts)
                 {
-                    if (p.Shape != ObjectPart.Broadleaf && p.Shape != ObjectPart.Conifer) continue;
+                    if (p.Shape != ObjectPart.Broadleaf && p.Shape != ObjectPart.Conifer || d.Placement.SizeMaxM < CanopyLeastM) continue;
                     float w = d.Placement.PerHectare, h = 0.5f * (d.Placement.SizeMinM + d.Placement.SizeMaxM);
                     if (p.Shape == ObjectPart.Broadleaf) { bw += w; bh += w * h; } else { nw += w; nh += w * h; }
                     break;
@@ -542,6 +566,12 @@ namespace Stabby.World
                         if (k.ThinPixels[i] <= k.LodPixels[i] || (i > 0 && k.ThinPixels[i] > (1f - Detail.Hysteresis) * k.LodPixels[i - 1])) errors.Add(k.Id + ": thinPixels must sit above their lodPixels and below the coarser hold of the tier above");
                 }
             }
+            var forms = new HashSet<string>();
+            foreach (var f in lib.TreeForms)
+            {
+                f.Validate(errors);
+                if (!forms.Add(f.Id)) errors.Add("duplicate tree form " + f.Id);
+            }
             var styles = new HashSet<string>();
             foreach (var st in lib.Styles)
             {
@@ -589,6 +619,7 @@ namespace Stabby.World
                 {
                     if (p.Shape < 0 || p.Shape >= ObjectPart.Shapes) errors.Add(d.Id + ": part " + p.Id + " has an unknown shape");
                     if (ObjectPart.IsFoliage(p.Shape) && !p.HasLeafColor) errors.Add(d.Id + ": part " + p.Id + " needs a leafMaterial");
+                    if (ObjectPart.IsTree(p.Shape) != (p.Form != null)) errors.Add(d.Id + ": part " + p.Id + (p.Form == null ? " needs a tree form" : " is no tree and takes no form"));
                     if (p.ScaleX <= 0 || p.ScaleY <= 0 || p.ScaleZ <= 0) errors.Add(d.Id + ": part " + p.Id + " scale must be above 0");
                     if (ObjectPart.IsStructure(p.Shape) ? d.Kind != Structure : d.Kind == Structure && !ObjectPart.IsFoliage(p.Shape)) errors.Add(d.Id + ": structure shapes belong only to structure objects, which may add foliage parts");
                     if (ObjectPart.NaturalRock(p) && d.Surface == 0) errors.Add(d.Id + ": part " + p.Id + " is rock and needs surface \"host\" or \"own\"");
@@ -625,6 +656,7 @@ namespace Stabby.World
                 if (pl.ClusterRadiusM < 0 || pl.ClusterRadiusM > 30) errors.Add(d.Id + ": clusterRadiusM must be 0-30");
                 if (pl.SoilNeed < 0 || pl.SoilNeed > 0.85f) errors.Add(d.Id + ": soilNeed must be 0-0.85");
                 if (pl.PatchM < 0 || pl.PatchM > 200 || pl.PatchCover <= 0 || pl.PatchCover > 1) errors.Add(d.Id + ": patchM must be 0-200 and patchCover above 0, at most 1");
+                if (pl.Stand?.Fault(pl) is string misfit) errors.Add(d.Id + ": " + misfit);
                 if (pl.Sink < 0 || pl.Sink > 0.9f) errors.Add(d.Id + ": sink must be 0-0.9");
                 if (pl.AlignToSlope < 0 || pl.AlignToSlope > 1) errors.Add(d.Id + ": alignToSlope must be 0-1");
                 if (d.Kind == Structure && (pl.AlignToSlope != 0 || pl.ClusterCount != 1 || pl.FootRiseM > 0 || pl.EditMinSizeM > 0))
