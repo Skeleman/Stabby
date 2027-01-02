@@ -69,12 +69,10 @@ float3 NtRL2(float2 l, float f, float2 c, int k)
 float3 NtFbm2(float2 p, float freq, float amp, int octaves, float fp)
 {
     float3 s = 0;
-    for (int k = 0; k < octaves; k++)
+    [unroll] for (int k = 0; k < octaves; k++)
     {
         float w = OrgFade(freq, fp);
-        if (w <= 0) break;
-        float q = OrgQ(freq);
-        s += amp * w * NtRL2(p, freq, k * 19.31, k) / float3(q, 1, 1);
+        [branch] if (w > 0) s += amp * w * NtRL2(p, freq, k * 19.31, k) / float3(OrgQ(freq), 1, 1);
         freq *= 2.03;
         amp *= 0.6;
     }
@@ -115,13 +113,10 @@ float4 NtRLN3(float3 l, int k, float3 c, float w)
 float4 NtFbm3(float3 p, float freq, float amp, int octaves, float fp)
 {
     float4 s = 0;
-    for (int k = 0; k < octaves; k++)
+    [unroll] for (int k = 0; k < octaves; k++)
     {
         float w = OrgFade(freq, fp);
-        if (w <= 0) break;
-        float q = OrgQ(freq);
-        float4 n = NtRL3(p, freq, k * 19.31, k);
-        s += amp * w * float4(n.x / q, n.yzw);
+        [branch] if (w > 0) s += amp * w * NtRL3(p, freq, k * 19.31, k) / float4(OrgQ(freq), 1, 1, 1);
         freq *= 2.03;
         amp *= 0.6;
     }

@@ -76,10 +76,7 @@ int2 OrgShift(float q) { return (int2)((orgO.xz * (1.0 / 1024)) * (q * 1024)); }
 
 int OrgDiv(int n, int d)
 {
-    int i = (int)floor((float)n / d);
-    i -= i * d > n ? 1 : 0;
-    i += (i + 1) * d <= n ? 1 : 0;
-    return i;
+    return (int)floor((n + 0.5) / d);
 }
 
 static const int2x2 OrgRot2[4] = { int2x2(3, -4, 4, 3), int2x2(5, 12, -12, 5), int2x2(8, -15, 15, 8), int2x2(7, 24, -24, 7) };
