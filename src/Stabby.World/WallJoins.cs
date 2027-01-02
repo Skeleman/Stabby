@@ -60,6 +60,15 @@ namespace Stabby.World
             return Ux * to.Ux + Uz * to.Uz > ObjectField.WallAlike && Math.Abs(to.Ahead(x, z)) <= ObjectField.WallOverM && Math.Abs(Top(x, z) - to.Top(x, z)) <= ObjectField.WallPlainM ? until - from : 0f;
         }
 
+        public bool Twin(in WallBox to)
+        {
+            const float least = ObjectField.WallLegM + ObjectField.WallNearM;
+            int parts = Math.Max(1, (int)Math.Ceiling(Long / ObjectField.WallCellM));
+            float on = 0f;
+            for (int k = 0; k < parts && on <= least; k++) on = Part(k, parts).Twice(to, out _, out _) is var by && by > 0f ? on + by : 0f;
+            return on > least || Twice(to, out _, out _) > least;
+        }
+
         static void Slab(float at, float way, float lo, float hi, ref float from, ref float until)
         {
             if (Math.Abs(way) < 1e-4f)

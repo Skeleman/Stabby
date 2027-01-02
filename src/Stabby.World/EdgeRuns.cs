@@ -7,8 +7,8 @@ namespace Stabby.World
     {
         public const float WallFrontM = EdgeSetM + PadWallProbeM, WallRestM = 0.3f, WallLeastM = 0.45f;
         public const float WallNearM = 0.05f, WallBankM = 0.15f, WallInM = 0.15f;
-        internal const float WallLegM = 0.25f, WallPlainM = 0.14f, WallOverM = 0.2f, WallAlike = 0.95f;
-        const float WallCellM = 0.25f, WallIdleM = 1.5f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallSpareM = 0.002f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallClimbM = 3f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallBareM = 0.25f, WallNubM = 0.6f, WallLoneM = 1.2f, WallBackM = 0.3f, WallSinkM = 0.19f;
+        internal const float WallLegM = 0.25f, WallCellM = 0.25f, WallPlainM = 0.14f, WallOverM = 0.2f, WallAlike = 0.95f;
+        const float WallIdleM = 1.5f, WallMeetM = 1.2f, WallStretchM = 1f, WallStraight = 0.14f, WallAsideM = 0.7f, WallJogM = 0.05f, WallSpareM = 0.002f, WallBack = -0.35f, WallLevelM = 0.08f, WallBend = 0.03f, WallClimbM = 3f, WallEarM = 0.3f, WallKink = 0.3f, WallRunM = 2f, WallPullM = 0.4f, WallBareM = 0.25f, WallNubM = 0.6f, WallLoneM = 1.2f, WallBackM = 0.3f, WallSinkM = 0.19f;
         const int EndFree = 0, EndDoor = 1, EndStep = 2, EndShut = 3, EndOver = 4;
 
         const float WallUnitM = 0.05f, WallFit = 0.05f;
@@ -279,10 +279,12 @@ namespace Stabby.World
             for (int i = 0; i < order.Length; i++) (order[i], lens[i]) = (i, runs[i].Len);
             Array.Sort(order, (a, b) => runs[a].Low != runs[b].Low ? runs[a].Low.CompareTo(runs[b].Low) : lens[a] != lens[b] ? lens[b].CompareTo(lens[a]) : a.CompareTo(b));
             var laid = new Dictionary<(int, int), List<WallLine>>();
+            var twins = new Dictionary<WallLine, bool>();
             var once = new List<WallLine>();
             foreach (int i in order)
             {
                 var r = runs[i];
+                twins.Clear();
                 int cells = Math.Max(1, (int)Math.Ceiling(lens[i] / WallCellM)), from = -1, first = once.Count;
                 for (int c = 0; c <= cells; c++)
                 {
@@ -319,13 +321,19 @@ namespace Stabby.World
                         if (!laid.TryGetValue((bx, bz), out var l)) continue;
                         foreach (var o in l)
                         {
-                            if (met && BoxOf(o).Twice(BoxOf(r), out _, out _) <= WallLegM + WallNearM) continue;
+                            if (met && !Twin(o)) continue;
                             (float ox, float oz) = Way(o);
                             float dx = x - o.X0, dz = z - o.Z0, along = dx * ox + dz * oz;
                             if (rx * ox + rz * oz > WallAlike && along >= 0f && along <= o.Len && Math.Abs(dx * oz - dz * ox) <= WallOverM && Along(o, x, z) >= y - WallPlainM) return true;
                         }
                     }
                 return false;
+
+                bool Twin(WallLine o)
+                {
+                    if (!twins.TryGetValue(o, out bool twin)) twins[o] = twin = BoxOf(r).Twin(BoxOf(o));
+                    return twin;
+                }
             }
         }
 
@@ -408,7 +416,7 @@ namespace Stabby.World
                 m.Butt = turn < 0f && Math.Min(u, v) < ear ? u < v ? 1 : 2 : 0;
             }
             if (cos < WallBack && Math.Max(Math.Abs(u), Math.Abs(v)) > WallPullM) return false;
-            if (u > WallStretchM || v > WallStretchM || la + u < Least(a) || lb + v < Least(b)) return false;
+            if (u > WallStretchM || v > WallStretchM || u < 0f && la + u < Least(a) || v < 0f && lb + v < Least(b)) return false;
             (m.A, m.B, m.Away) = (i, j, !edgePads[a.Pad].PadSeam && !edgePads[b.Pad].PadSeam ? away : away + WallMeetM * WallMeetM);
             float ox = -az - bz, oz = ax + bx, ol = (float)Math.Sqrt(ox * ox + oz * oz), y = Math.Min(a.Y1, b.Y0);
             ox /= ol;
@@ -497,14 +505,20 @@ namespace Stabby.World
         void LayRuns(List<WallLine> runs, int wall, ulong seed, List<EdgeWall> walls)
         {
             runs = HeldRuns(WallOnce(runs, false));
-            var meets = WallMeets(runs, out var spare);
-            var bare = Bare(runs, meets);
-            bare.UnionWith(spare);
+            List<EdgeMeet> meets;
+            while (true)
+            {
+                meets = WallMeets(runs, out var bare);
+                bare.UnionWith(Bare(runs, meets));
+                if (bare.Count == 0) break;
+                var left = new List<WallLine>();
+                for (int i = 0; i < runs.Count; i++) if (!bare.Contains(i)) left.Add(runs[i]);
+                runs = left;
+            }
             var held = new List<WallLine>();
             foreach (var meet in meets)
             {
                 var m = meet;
-                if (bare.Contains(m.A) || bare.Contains(m.B)) continue;
                 WallLine a = runs[m.A], b = runs[m.B];
                 if (m.Abut != 0)
                 {
@@ -560,7 +574,7 @@ namespace Stabby.World
                     return Math.Max(0f, (m.Z - z) * dx - (m.X - x) * dz);
                 }
             }
-            for (int i = 0; i < runs.Count; i++) if (!bare.Contains(i)) held.Add(runs[i]);
+            held.AddRange(runs);
             foreach (var r in held) for (int end = 0; end < 2; end++) Finish(r, end);
             var sets = new List<WallSet>();
             foreach (var r in WallOnce(held, true))
@@ -603,19 +617,23 @@ namespace Stabby.World
         HashSet<int> Bare(List<WallLine> runs, List<EdgeMeet> meets)
         {
             var ends = new HashSet<int>();
-            var mate = new Dictionary<int, (int by, int end, bool line)>();
+            var mate = new Dictionary<int, (int by, int end, bool line, float gain)>();
             foreach (var m in meets)
             {
                 if (m.Abut != 0)
                 {
                     int end = m.Abut == 1 ? 2 * m.A + 1 : 2 * m.B;
                     ends.Add(end);
-                    mate[end] = m.Abut == 1 ? (m.B, 0, true) : (m.A, 1, true);
+                    mate[end] = m.Abut == 1 ? (m.B, 0, true, 0f) : (m.A, 1, true, 0f);
                     continue;
                 }
                 if (m.Stub != 1) ends.Add(2 * m.A + 1);
                 if (m.Stub != 2) ends.Add(2 * m.B);
-                if (m.Stub == 0) (mate[2 * m.A + 1], mate[2 * m.B]) = ((m.B, 0, m.Turn == 0f), (m.A, 1, m.Turn == 0f));
+                if (m.Stub != 0) continue;
+                (float ax, float az) = Way(runs[m.A]);
+                (float bx, float bz) = Way(runs[m.B]);
+                mate[2 * m.A + 1] = (m.B, 0, m.Turn == 0f, m.Butt == 1 ? 0f : (m.X - runs[m.A].X1) * ax + (m.Z - runs[m.A].Z1) * az);
+                mate[2 * m.B] = (m.A, 1, m.Turn == 0f, m.Butt == 2 ? 0f : (runs[m.B].X0 - m.X) * bx + (runs[m.B].Z0 - m.Z) * bz);
             }
             var bare = new HashSet<int>();
             for (int i = 0; i < runs.Count; i++)
@@ -626,9 +644,11 @@ namespace Stabby.World
             }
             var nubs = new HashSet<int>();
             for (int i = 0; i < runs.Count; i++) if (runs[i].Len < WallLeastM && !bare.Contains(i)) nubs.Add(i);
-            while (nubs.RemoveWhere(i => (Held(2 * i) || Held(2 * i + 1)) && !Crossed(runs[i], runs[i].X0, runs[i].Z0) && !Crossed(runs[i], runs[i].X1, runs[i].Z1)) > 0) { }
+            while (nubs.RemoveWhere(i => (Held(2 * i) || Held(2 * i + 1) || runs[i].Len + Gain(2 * i) + Gain(2 * i + 1) >= WallLeastM) && !Crossed(runs[i], runs[i].X0, runs[i].Z0) && !Crossed(runs[i], runs[i].X1, runs[i].Z1)) > 0) { }
             bare.UnionWith(nubs);
             return bare;
+
+            float Gain(int end) => mate.TryGetValue(end, out var m) && !bare.Contains(m.by) && !nubs.Contains(m.by) ? m.gain : 0f;
 
             bool Held(int end) => mate.TryGetValue(end, out var m) && !bare.Contains(m.by) && !nubs.Contains(m.by) && (m.line || !Finish(runs[m.by].Span(0f, 1f, runs[m.by].End0, runs[m.by].End1), m.end));
 

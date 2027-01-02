@@ -6,7 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         public const float SeamM = 2f * (Walk.Radius + 1.4142f * (FeatureEdit.PadSteepM - EdgeSetM));
-        const float SeamBedM = 2f * FeatureEdit.PadSteepM, SeamStepM = 0.5f * EdgeStepM, SeamTurn = 0.5f;
+        const float SeamBedM = 2f * FeatureEdit.PadSteepM, SeamStepM = 0.5f * EdgeStepM, SeamTurn = 0.5f, SeamClearM = 0.1f;
         const int SeamEnds = 12;
 
         List<FeatureEdit> SeamPlots(FeatureEdit[] pads, List<FeatureEdit> beds)
@@ -111,9 +111,10 @@ namespace Stabby.World
                 bool wall = at.High - at.Low > EdgeRule.WorkM, split = at.Faces && first >= 0 && (wall != falls || (beds || wall && at.Top > at.Low) && Math.Max(wide, at.Gap) - Math.Min(least, at.Gap) > LaneBenchEdgeM);
                 if (first >= 0 && (!at.Faces || split) && row[k - 1].T - row[first].T > 0.5f * step && wide > EdgeRule.TinyM && deep > (beds ? EdgeRule.RockShowM : EdgeRule.TinyM))
                 {
-                    float off = s.Reach + 0.5f * wide, a = row[first].T, b = row[k - 1].T;
+                    var mid = row[(first + k - 1) / 2];
+                    float clear = SeamLevel(mid, falls) <= mid.Low || (mid.Top > mid.Low ? bed : by).PadRoad ? 0f : Math.Min(SeamClearM, 0.5f * wide), off = s.Reach + 0.5f * (wide + (mid.Top > mid.Low ? clear : -clear)), a = row[first].T, b = row[k - 1].T;
                     int seg = by.PadRoad ? (int)by.P - 1 : RoadBy(s.X(off, 0.5f * (a + b)), s.Z(off, 0.5f * (a + b)));
-                    if (seg >= 0) into.Add(new FeatureEdit { Ax = s.X(off, a), Az = s.Z(off, a), Bx = s.X(off, b), Bz = s.Z(off, b), Ay = from, By = to, W = 0.5f * wide, T = BenchStartT, P = seg + 1, F = SeamEnds });
+                    if (seg >= 0) into.Add(new FeatureEdit { Ax = s.X(off, a), Az = s.Z(off, a), Bx = s.X(off, b), Bz = s.Z(off, b), Ay = from, By = to, W = 0.5f * (wide - clear), T = BenchStartT, P = seg + 1, F = SeamEnds });
                 }
                 if (!at.Faces)
                 {
@@ -130,7 +131,9 @@ namespace Stabby.World
             {
                 float x = s.X(s.Reach, t), z = s.Z(s.Reach, t), gap = by.PadGap(x, z, out float top), line = s.Line(bed, t);
                 var at = new SeamAt { T = t, Gap = gap, Low = Math.Min(top, line), High = Math.Max(top, line), Top = top };
-                at.Faces = gap > PadRoundM && gap <= most + over && by.PadGap(s.X(s.Reach + gap, t), s.Z(s.Reach + gap, t), out _) <= Math.Min(SeamTurn * gap, FeatureEdit.PadSteepM) && (beds ? at.High - at.Low <= (gap > SeamBedM ? WallPlainM : EdgeRule.WorkM) : !covered(t, gap));
+                float ahead = by.PadGap(s.X(s.Reach + gap, t), s.Z(s.Reach + gap, t), out _);
+                at.Faces = gap > PadRoundM && gap <= most + over && ahead <= Math.Min(SeamTurn * gap, FeatureEdit.PadSteepM) && (beds ? at.High - at.Low <= (gap > SeamBedM ? WallPlainM : EdgeRule.WorkM) : !covered(t, gap));
+                if (at.Faces && ahead > 0f) at.Gap = gap - 0.5f * ahead * ahead / gap;
                 return at;
             }
         }

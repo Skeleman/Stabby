@@ -6,6 +6,7 @@ namespace Stabby.World
     public sealed partial class ObjectField
     {
         const float RimInM = 0.02f;
+        const int OrderNear = 0, OrderEased = 1, OrderNeeded = 2, OrderLevel = 3, OrderHeld = 4;
 
         internal FeatureEdit[] LayPads(FeatureEdit[] beds, FeatureEdit[] plots)
         {
@@ -19,7 +20,7 @@ namespace Stabby.World
             int count = laid.Length / 2, cells = EditGrid.CellsAcross(worldM);
             if (count < 2) return laid;
             MetreBins.Build(count, q => new MetreBox { X0 = laid[2 * q].MinX, Z0 = laid[2 * q].MinZ, X1 = laid[2 * q].MaxX, Z1 = laid[2 * q].MaxZ }, cells, out var start, out var items);
-            var turns = new List<(int first, int then, bool held)>[count];
+            var turns = new List<(int first, int then, int need)>[count];
             Workers.For(0, count, i =>
             {
                 var e = laid[2 * i];
@@ -29,51 +30,83 @@ namespace Stabby.World
                     if (j <= i || !seen.Add(j)) continue;
                     var f = laid[2 * j];
                     if (e.MinX > f.MaxX || f.MinX > e.MaxX || e.MinZ > f.MaxZ || f.MinZ > e.MaxZ) continue;
-                    bool held = j < settled || Overlap(e, f) || Overlap(f, e);
-                    if (held) (turns[i] ??= new List<(int, int, bool)>()).Add((i, j, true));
-                    else if (Spoils(f, e)) (turns[i] ??= new List<(int, int, bool)>()).Add(Spoils(e, f) && !Above(e, f) ? (i, j, false) : (j, i, false));
-                    else if (Spoils(e, f)) (turns[i] ??= new List<(int, int, bool)>()).Add((i, j, false));
+                    int need = OrderHeld;
+                    bool turned = false;
+                    if (j >= settled && !Overlap(e, f) && !Overlap(f, e))
+                    {
+                        int back = Spoils(f, e);
+                        need = Spoils(e, f);
+                        turned = back > need || back == need && need == OrderNeeded && Above(e, f);
+                        need = Math.Max(back, need);
+                    }
+                    (turns[i] ??= new List<(int, int, int)>()).Add(turned ? (j, i, need) : (i, j, need));
                 }
             });
-            var next = new List<(int then, bool held)>[count];
-            int[] held = new int[count], eased = new int[count];
-            foreach (var list in turns)
-                if (list != null)
-                    foreach (var t in list)
-                    {
-                        (next[t.first] ??= new List<(int, bool)>()).Add((t.then, t.held));
-                        if (t.held) held[t.then]++; else eased[t.then]++;
-                    }
-            MinHeap ready = new MinHeap(), able = new MinHeap();
-            for (int i = 0; i < count; i++) Offer(i);
-            var done = new bool[count];
+            var ranks = new PadRanks(count);
+            for (int need = OrderHeld; need >= OrderNear; need--)
+                foreach (var list in turns)
+                    if (list != null)
+                        foreach (var t in list)
+                            if (t.need == need) ranks.Put(t.first, t.then);
             var result = new FeatureEdit[laid.Length];
-            for (int k = 0; k < count;)
-            {
-                int i = ready.Count > 0 ? ready.Pop(out _) : able.Pop(out _);
-                if (done[i]) continue;
-                done[i] = true;
-                result[2 * k] = laid[2 * i];
-                result[2 * k++ + 1] = laid[2 * i + 1];
-                if (next[i] == null) continue;
-                foreach (var (then, kept) in next[i])
-                {
-                    if (kept) held[then]--; else eased[then]--;
-                    if (!done[then]) Offer(then);
-                }
-            }
+            for (int i = 0; i < count; i++) (result[2 * ranks.At[i]], result[2 * ranks.At[i] + 1]) = (laid[2 * i], laid[2 * i + 1]);
             return result;
+        }
 
-            void Offer(int i)
+        sealed class PadRanks
+        {
+            public readonly int[] At;
+            readonly List<int>[] next, prior;
+            readonly bool[] seen;
+            readonly List<int> early = new List<int>(), late = new List<int>();
+
+            public PadRanks(int count)
             {
-                if (held[i] > 0) return;
-                (eased[i] > 0 ? able : ready).Push(0f, i);
+                (At, next, prior, seen) = (new int[count], new List<int>[count], new List<int>[count], new bool[count]);
+                for (int i = 0; i < count; i++) At[i] = i;
+            }
+
+            public void Put(int first, int then)
+            {
+                if (At[first] > At[then])
+                {
+                    Gather(next, then, late, At[then], At[first]);
+                    bool loops = seen[first];
+                    if (!loops) Gather(prior, first, early, At[then], At[first]);
+                    else early.Clear();
+                    foreach (int i in late) seen[i] = false;
+                    foreach (int i in early) seen[i] = false;
+                    if (loops) return;
+                    early.Sort((a, b) => At[a].CompareTo(At[b]));
+                    late.Sort((a, b) => At[a].CompareTo(At[b]));
+                    early.AddRange(late);
+                    var places = early.ConvertAll(i => At[i]);
+                    places.Sort();
+                    for (int k = 0; k < places.Count; k++) At[early[k]] = places[k];
+                }
+                (next[first] ??= new List<int>()).Add(then);
+                (prior[then] ??= new List<int>()).Add(first);
+            }
+
+            void Gather(List<int>[] links, int from, List<int> into, int low, int high)
+            {
+                into.Clear();
+                into.Add(from);
+                seen[from] = true;
+                for (int k = 0; k < into.Count; k++)
+                    if (links[into[k]] is { } list)
+                        foreach (int i in list)
+                            if (!seen[i] && At[i] >= low && At[i] <= high)
+                            {
+                                seen[i] = true;
+                                into.Add(i);
+                            }
             }
         }
 
         static bool Overlap(in FeatureEdit e, in FeatureEdit f)
         {
-            foreach (var (x, z, _) in Rim(e, Math.Min(Walk.Radius, 0.5f * e.W))) if (f.PadGap(x, z, out _) <= 0f) return true;
+            foreach (var (x, z, _, _) in Rim(e, Math.Min(Walk.Radius, 0.5f * e.W))) if (f.PadGap(x, z, out _) <= 0f) return true;
             return false;
         }
 
@@ -84,15 +117,21 @@ namespace Stabby.World
             return top > other;
         }
 
-        static bool Spoils(FeatureEdit later, in FeatureEdit e)
+        static int Spoils(FeatureEdit later, in FeatureEdit e)
         {
             var fill = later;
             fill.Kind = FeatureEdit.Add;
-            foreach (var (x, z, top) in Rim(e, RimInM)) if (Math.Abs(fill.Lay(x, z, later.CutTo(x, z, top)) - top) > EdgeRule.TinyM) return true;
-            return false;
+            float most = e.PadRoad ? EdgeRule.TinyM : WorldChecks.PadFlatM;
+            int need = OrderNear;
+            foreach (var (x, z, top, read) in Rim(e, RimInM))
+            {
+                float off = Math.Abs(fill.Lay(x, z, later.CutTo(x, z, top)) - top);
+                need = Math.Max(need, off <= FeatureEdit.PadEdgeM ? OrderNear : off <= most ? OrderEased : e.PadRoad || !read ? OrderNeeded : OrderLevel);
+            }
+            return need;
         }
 
-        static IEnumerable<(float x, float z, float top)> Rim(FeatureEdit e, float inM)
+        static IEnumerable<(float x, float z, float top, bool read)> Rim(FeatureEdit e, float inM)
         {
             for (int side = 0; side < 4; side++)
             {
@@ -102,7 +141,7 @@ namespace Stabby.World
                 for (int k = 0; k <= n; k++)
                 {
                     float t = lo + (hi - lo) * k / n, x = s.X(reach, t), z = s.Z(reach, t);
-                    yield return (x, z, s.Top(e, x, z));
+                    yield return (x, z, s.Top(e, x, z), Math.Min(Math.Min(t - lo, hi - t), Math.Abs(t - 0.5f * (lo + hi))) <= CaveBrooks.FineStepM);
                 }
             }
         }
