@@ -22,7 +22,7 @@ namespace Stabby.Game.Editor
         static readonly string[] BaseLayers = { "shadows", "cascades", "shadowres", "terrain", "terrainflat", "detail", "detailfoliage", "post", "sky", "copies", "hdr", "scale75" };
         static readonly string[] TerrainLayers = { "walldetail", "parallax", "relief", "wallbeds", "rocknoise", "coats", "litter", "micro", "floorcover", "prelude", "earth", "wet", "blade", "lookup", "coatbump", "parallax2", "", "", "", "rock", "patterns", "stones" };
         static int budgetTmProbe;
-        static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "softshadow", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
+        static readonly string[] ShadowLayers = { "castterrain", "castobjects", "castcreatures", "castwater", "cascade0", "cascade1", "cascade2", "cascade3", "terraincast", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
         static readonly string[] AskedLayers = { "priming", "objects", "objectsshadows", "farlamps", "once", "split" };
         static readonly string[] FrameLayers = { "terraincast", "smallshadow", "castall", "castlevel0", "castlevel1", "castlevel2", "castlevel3", "castlevel4", "castlevel5", "castlevel6", "castlevel7", "castlevel8", "castreach", "casttier", "castmain" };
         static int budgetCastProbe;
@@ -450,14 +450,6 @@ namespace Stabby.Game.Editor
                     Shader.SetGlobalFloat("_StabbyCastProbe", off ? 15 : budgetCastProbe);
                     GraphicsSwitches.Layer("foliageshadow", off);
                     break;
-                case "softshadow":
-                    {
-                        var sun = BudgetSun();
-                        if (sun == null) break;
-                        if (off && budgetShadows == null) { budgetShadows = sun.shadows; sun.shadows = LightShadows.Hard; }
-                        if (!off && budgetShadows != null) { sun.shadows = budgetShadows.Value; budgetShadows = null; }
-                        break;
-                    }
                 case "castterrain": case "castobjects": case "castcreatures": case "castwater":
                 case "cascade0": case "cascade1": case "cascade2": case "cascade3":
                     {

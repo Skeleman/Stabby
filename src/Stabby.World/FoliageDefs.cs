@@ -109,13 +109,21 @@ namespace Stabby.World
         }
     }
 
+    public sealed class StandsDef
+    {
+        public float Apart;
+        public List<string> Open = new List<string>();
+    }
+
     public sealed class FoliageDef
     {
         public WindDef Wind = new WindDef();
         public GrassDef Grass = new GrassDef();
+        public StandsDef Stands = new StandsDef();
 
         public void Validate(List<string> errors)
         {
+            if (Stands.Apart < 0 || Stands.Apart > 1.5f) errors.Add("foliage stands: apart must be 0-1.5");
             var w = Wind;
             if (w.Strength < 0 || w.Strength > 2) errors.Add("foliage wind: strength must be 0-2");
             if (w.GustStrength < 0 || w.GustStrength > 2) errors.Add("foliage wind: gustStrength must be 0-2");

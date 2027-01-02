@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Stabby world objects",
   "type": "object",
-  "required": ["schemaVersion", "lightBudget", "lights", "kinds", "retiredKeys", "objects", "terrain", "foliage"],
+  "required": ["schemaVersion", "lightBudget", "lights", "kinds", "retiredKeys", "treeForms", "objects", "terrain", "foliage"],
   "additionalProperties": false,
   "properties": {
-    "schemaVersion": { "const": 7 },
+    "schemaVersion": { "const": 8 },
     "lightBudget": {
       "type": "object",
       "required": ["shadowed", "unshadowed", "glow"],
@@ -71,6 +71,15 @@
       "required": ["wind", "grass"],
       "additionalProperties": false,
       "properties": {
+        "stands": {
+          "type": "object",
+          "required": ["apart", "open"],
+          "additionalProperties": false,
+          "properties": {
+            "apart": { "type": "number", "minimum": 0, "maximum": 1.5 },
+            "open": { "type": "array", "items": { "type": "string" }, "uniqueItems": true }
+          }
+        },
         "wind": {
           "type": "object",
           "required": ["directionDeg", "strength", "gustStrength", "gustScaleM", "gustSpeed", "swayHz", "calm", "storm", "driftDeg", "speedMs"],
@@ -370,6 +379,373 @@
       }
     },
     "retiredKeys": { "type": "array", "uniqueItems": true, "items": { "type": "integer", "minimum": 1, "maximum": 16383 } },
+    "treeForms": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "bark", "spread", "shelterReach", "shelterHeight", "trunk", "roots", "leaves"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "bark": { "enum": ["furrowed", "flaky"] },
+          "spread": { "type": "number", "minimum": 0.05, "maximum": 2 },
+          "shelterReach": { "type": "number", "minimum": 0.05, "maximum": 0.5 },
+          "shelterHeight": { "type": "number", "minimum": 0.05, "maximum": 1 },
+          "trunk": {
+            "type": "object",
+            "required": ["length", "vary", "points", "foot", "top", "curl", "pull", "sway"],
+            "additionalProperties": false,
+            "properties": {
+              "length": { "type": ["number", "array"], "minimum": 0.05, "maximum": 1.2, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.05, "maximum": 1.2 } },
+              "vary": { "type": ["number", "array"], "minimum": 0.25, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.25, "maximum": 4 } },
+              "points": { "type": "integer", "minimum": 3, "maximum": 16 },
+              "foot": { "type": "number", "minimum": 0.004, "maximum": 0.1 },
+              "top": { "type": "number", "minimum": 0.001, "maximum": 0.1 },
+              "curl": { "type": ["number", "array"], "minimum": 0, "maximum": 0.5, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.5 } },
+              "pull": { "type": "number", "minimum": -1, "maximum": 2 },
+              "sway": { "type": "number", "minimum": 0, "maximum": 1 },
+              "profile": {
+                "type": "object",
+                "required": ["heights", "widths"],
+                "additionalProperties": false,
+                "properties": {
+                  "heights": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+                  "widths": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 2 } }
+                }
+              }
+            }
+          },
+          "roots": {
+            "type": "object",
+            "required": ["count", "spread", "rise", "reach"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 16, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 16 } },
+              "spread": { "type": "number", "minimum": 0.1, "maximum": 4 },
+              "rise": { "type": ["number", "array"], "minimum": 0.2, "maximum": 16, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.2, "maximum": 16 } },
+              "reach": { "type": ["number", "array"], "minimum": 0.2, "maximum": 16, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.2, "maximum": 16 } },
+              "swell": {
+                "type": "object",
+                "required": ["height", "gain"],
+                "additionalProperties": false,
+                "properties": {
+                  "height": { "type": "number", "minimum": 0.02, "maximum": 0.6 },
+                  "gain": { "type": "number", "minimum": 0, "maximum": 4 }
+                }
+              },
+              "folds": {
+                "type": "object",
+                "required": ["inner", "thick", "keep", "join"],
+                "additionalProperties": false,
+                "properties": {
+                  "inner": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "thick": { "type": "number", "minimum": 0.05, "maximum": 1 },
+                  "keep": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "join": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              },
+              "stilts": {
+                "type": "object",
+                "required": ["count", "from", "reach", "thick", "arch", "fork"],
+                "additionalProperties": false,
+                "properties": {
+                  "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 24 } },
+                  "from": { "type": ["number", "array"], "minimum": 0.02, "maximum": 0.8, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 0.8 } },
+                  "reach": { "type": ["number", "array"], "minimum": 0.02, "maximum": 0.5, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 0.5 } },
+                  "thick": { "type": "number", "minimum": 0.001, "maximum": 0.05 },
+                  "arch": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "fork": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              },
+              "fins": {
+                "type": "object",
+                "required": ["count", "height", "reach", "thick", "curve"],
+                "additionalProperties": false,
+                "properties": {
+                  "count": { "type": ["integer", "array"], "minimum": 2, "maximum": 9, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 2, "maximum": 9 } },
+                  "height": { "type": ["number", "array"], "minimum": 0.02, "maximum": 0.4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 0.4 } },
+                  "reach": { "type": ["number", "array"], "minimum": 0.02, "maximum": 0.3, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 0.3 } },
+                  "thick": { "type": "number", "minimum": 0.001, "maximum": 0.05 },
+                  "curve": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              }
+            }
+          },
+          "leaders": {
+            "type": "object",
+            "required": ["count", "extra", "lean", "widen", "out", "length", "vary", "foot", "twist", "pull", "gaps", "clusters", "size", "low"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 8, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 8 } },
+              "extra": { "type": "number", "minimum": 0, "maximum": 1 },
+              "lean": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "widen": { "type": ["number", "array"], "minimum": 0.1, "maximum": 3, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.1, "maximum": 3 } },
+              "out": { "type": ["number", "array"], "minimum": 0, "maximum": 3, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 3 } },
+              "length": { "type": ["number", "array"], "minimum": 0.05, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.05, "maximum": 1 } },
+              "vary": { "type": ["number", "array"], "minimum": 0.25, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.25, "maximum": 4 } },
+              "foot": { "type": "number", "minimum": 0.002, "maximum": 0.1 },
+              "twist": { "type": "number", "minimum": 0, "maximum": 4 },
+              "pull": { "type": "number", "minimum": -2, "maximum": 2 },
+              "gaps": { "type": ["number", "array"], "minimum": 0, "maximum": 0.9, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.9 } },
+              "clusters": { "type": ["integer", "array"], "minimum": 1, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 24 } },
+              "size": { "type": "number", "minimum": 0.1, "maximum": 2 },
+              "low": { "type": "integer", "minimum": 0, "maximum": 8 },
+              "split": {
+                "type": "object",
+                "required": ["count", "at", "fan", "rise", "length", "bare", "clusters"],
+                "additionalProperties": false,
+                "properties": {
+                  "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 6, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 6 } },
+                  "at": { "type": ["number", "array"], "minimum": 0.05, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.05, "maximum": 1 } },
+                  "fan": { "type": ["number", "array"], "minimum": 0, "maximum": 0.5, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.5 } },
+                  "rise": { "type": ["number", "array"], "minimum": 0, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 4 } },
+                  "length": { "type": ["number", "array"], "minimum": 0.05, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.05, "maximum": 1 } },
+                  "bare": { "type": "number", "minimum": 0, "maximum": 0.9 },
+                  "clusters": { "type": ["integer", "array"], "minimum": 1, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 24 } }
+                }
+              }
+            }
+          },
+          "scaffolds": {
+            "type": "object",
+            "required": ["count", "from", "lean", "wide", "rise", "length", "forks", "forkClusters", "gaps", "clusters", "size", "crest", "stubs"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 12, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 12 } },
+              "from": { "type": "number", "minimum": 0.05, "maximum": 0.95 },
+              "lean": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "wide": { "type": ["number", "array"], "minimum": 0.1, "maximum": 3, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.1, "maximum": 3 } },
+              "rise": { "type": ["number", "array"], "minimum": -1, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": -1, "maximum": 4 } },
+              "length": { "type": ["number", "array"], "minimum": 0.05, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.05, "maximum": 1 } },
+              "forks": { "type": ["integer", "array"], "minimum": 0, "maximum": 6, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 6 } },
+              "forkClusters": { "type": ["integer", "array"], "minimum": 1, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 24 } },
+              "gaps": { "type": ["number", "array"], "minimum": 0, "maximum": 0.9, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.9 } },
+              "clusters": { "type": ["integer", "array"], "minimum": 1, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 24 } },
+              "size": { "type": "number", "minimum": 0.1, "maximum": 2 },
+              "crest": { "type": "number", "minimum": 0, "maximum": 1 },
+              "stubs": { "type": "integer", "minimum": 0, "maximum": 24 },
+              "shoulder": {
+                "type": "object",
+                "required": ["out", "thick", "turn", "span", "join"],
+                "additionalProperties": false,
+                "properties": {
+                  "out": { "type": "number", "minimum": 0, "maximum": 0.9 },
+                  "thick": { "type": "number", "minimum": 0.1, "maximum": 1 },
+                  "turn": { "type": "number", "minimum": 0, "maximum": 20 },
+                  "span": { "type": "number", "minimum": 0, "maximum": 0.5 },
+                  "join": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              },
+              "arms": {
+                "type": "object",
+                "required": ["points", "span", "thick", "turn", "blunt", "profile"],
+                "additionalProperties": false,
+                "properties": {
+                  "points": { "type": "integer", "minimum": 3, "maximum": 16 },
+                  "span": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "thick": { "type": "number", "minimum": 0.1, "maximum": 1.2 },
+                  "turn": { "type": "number", "minimum": 0, "maximum": 20 },
+                  "blunt": { "type": "number", "minimum": 0, "maximum": 0.9 },
+                  "profile": {
+                    "type": "object",
+                    "required": ["heights", "widths"],
+                    "additionalProperties": false,
+                    "properties": {
+                      "heights": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+                      "widths": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 2 } }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "whorls": {
+            "type": "object",
+            "required": ["count", "each", "start", "crown", "vary", "heights", "widths", "tier", "lean", "foot", "rise", "riseUp", "dip", "sag", "gaps", "skip", "dead"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 2, "maximum": 40, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 2, "maximum": 40 } },
+              "each": { "type": ["integer", "array"], "minimum": 1, "maximum": 12, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 12 } },
+              "start": { "type": ["number", "array"], "minimum": 0.01, "maximum": 0.9, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.01, "maximum": 0.9 } },
+              "crown": { "type": ["number", "array"], "minimum": 0.02, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 1 } },
+              "vary": { "type": ["number", "array"], "minimum": 0.25, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.25, "maximum": 4 } },
+              "heights": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "widths": { "type": "array", "minItems": 2, "maxItems": 8, "items": { "type": "number", "minimum": 0, "maximum": 2 } },
+              "tier": { "type": ["number", "array"], "minimum": 0.1, "maximum": 2, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.1, "maximum": 2 } },
+              "lean": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "foot": { "type": "number", "minimum": 0.002, "maximum": 0.1 },
+              "rise": { "type": ["number", "array"], "minimum": -2, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": -2, "maximum": 4 } },
+              "riseUp": { "type": "number", "minimum": -2, "maximum": 4 },
+              "dip": { "type": "number", "minimum": -2, "maximum": 2 },
+              "sag": { "type": ["number", "array"], "minimum": 0, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 4 } },
+              "gaps": { "type": ["number", "array"], "minimum": 0, "maximum": 0.9, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.9 } },
+              "skip": { "type": "number", "minimum": 0, "maximum": 1 },
+              "dead": { "type": ["number", "array"], "minimum": 0, "maximum": 0.6, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.6 } },
+              "spire": {
+                "type": "object",
+                "required": ["leafy", "rise"],
+                "additionalProperties": false,
+                "properties": {
+                  "leafy": { "type": "number", "minimum": 0, "maximum": 20 },
+                  "rise": { "type": "number", "minimum": 0, "maximum": 0.2 }
+                }
+              },
+              "bole": {
+                "type": "object",
+                "required": ["from", "gain", "dead", "stubs"],
+                "additionalProperties": false,
+                "properties": {
+                  "from": { "type": "number", "minimum": 0.05, "maximum": 0.9 },
+                  "gain": { "type": "number", "minimum": 0, "maximum": 4 },
+                  "dead": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "stubs": { "type": ["integer", "array"], "minimum": 0, "maximum": 24, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 0, "maximum": 24 } }
+                }
+              },
+              "hull": {
+                "type": "object",
+                "required": ["width", "rings", "sides", "top", "ao"],
+                "additionalProperties": false,
+                "properties": {
+                  "width": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0.1, "maximum": 1.5 } },
+                  "rings": { "type": "integer", "minimum": 3, "maximum": 12 },
+                  "sides": { "type": "integer", "minimum": 3, "maximum": 8 },
+                  "top": { "type": "number", "minimum": 0.5, "maximum": 1.2 },
+                  "ao": { "type": "number", "minimum": 0, "maximum": 1 }
+                }
+              }
+            }
+          },
+          "rosette": {
+            "type": "object",
+            "required": ["count", "apart", "rise", "length", "pull", "foot", "sunk", "curl", "points"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 60, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 60 } },
+              "apart": { "type": ["number", "array"], "minimum": 0, "maximum": 0.5, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.5 } },
+              "rise": { "type": ["number", "array"], "minimum": -2, "maximum": 20, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": -2, "maximum": 20 } },
+              "length": { "type": ["number", "array"], "minimum": 0.02, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 1 } },
+              "pull": { "type": ["number", "array"], "minimum": -4, "maximum": 4, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": -4, "maximum": 4 } },
+              "foot": { "type": "number", "minimum": 0.001, "maximum": 0.1 },
+              "sunk": { "type": "number", "minimum": 0, "maximum": 0.5 },
+              "curl": { "type": "number", "minimum": 0, "maximum": 0.5 },
+              "points": { "type": "integer", "minimum": 2, "maximum": 12 },
+              "blade": {
+                "type": "object",
+                "required": ["cell", "width", "from", "fold", "rows", "keep"],
+                "additionalProperties": false,
+                "properties": {
+                  "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike", "spray", "fan", "paddle"] },
+                  "width": { "type": "number", "minimum": 0.02, "maximum": 2 },
+                  "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
+                  "fold": { "type": "number", "minimum": 0, "maximum": 0.9 },
+                  "rows": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1, "maximum": 8 } },
+                  "keep": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+                }
+              }
+            }
+          },
+          "stems": {
+            "type": "object",
+            "required": ["count", "apart", "lean", "size"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 6, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 6 } },
+              "apart": { "type": ["number", "array"], "minimum": 0, "maximum": 0.3, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 0.3 } },
+              "lean": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "size": { "type": ["number", "array"], "minimum": 0.3, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.3, "maximum": 1 } }
+            }
+          },
+          "strands": {
+            "type": "object",
+            "required": ["count", "from", "length", "least", "out", "fall", "foot", "leafy"],
+            "additionalProperties": false,
+            "properties": {
+              "count": { "type": ["integer", "array"], "minimum": 1, "maximum": 200, "minItems": 1, "maxItems": 2, "items": { "type": "integer", "minimum": 1, "maximum": 200 } },
+              "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
+              "length": { "type": ["number", "array"], "minimum": 0.02, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0.02, "maximum": 1 } },
+              "least": { "type": "number", "minimum": 0, "maximum": 0.9 },
+              "out": { "type": ["number", "array"], "minimum": 0, "maximum": 2, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 2 } },
+              "fall": { "type": "number", "minimum": 0, "maximum": 40 },
+              "foot": { "type": "number", "minimum": 0.001, "maximum": 0.02 },
+              "leafy": { "type": "number", "minimum": 0, "maximum": 4 }
+            }
+          },
+          "wind": {
+            "type": "object",
+            "required": ["lean", "sweep"],
+            "additionalProperties": false,
+            "properties": {
+              "lean": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+              "sweep": { "type": ["number", "array"], "minimum": 0, "maximum": 1, "minItems": 1, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+            }
+          },
+          "canopy": {
+            "type": "object",
+            "required": ["bare", "level", "press", "sunk", "tips"],
+            "additionalProperties": false,
+            "properties": {
+              "bare": { "type": "number", "minimum": 0, "maximum": 0.9 },
+              "level": { "type": "number", "minimum": 0.05, "maximum": 1.5 },
+              "press": { "type": "number", "minimum": 0.02, "maximum": 1 },
+              "sunk": { "type": "number", "minimum": 0, "maximum": 0.5 },
+              "tips": { "type": "number", "minimum": 0, "maximum": 4 }
+            }
+          },
+          "leaves": {
+            "type": "object",
+            "required": ["cell", "card", "width", "along", "lift", "jitter", "from", "aoLow", "cards", "sides"],
+            "additionalProperties": false,
+            "properties": {
+              "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike", "spray", "fan", "paddle"] },
+              "card": { "type": "number", "minimum": 0.01, "maximum": 0.4 },
+              "width": { "type": "number", "minimum": 0.2, "maximum": 3 },
+              "along": { "type": "number", "minimum": 0, "maximum": 1 },
+              "lift": { "type": "number", "minimum": -2, "maximum": 2 },
+              "jitter": { "type": "number", "minimum": 0, "maximum": 2 },
+              "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
+              "aoLow": { "type": "number", "minimum": 0, "maximum": 1 },
+              "cards": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 0, "maximum": 6000 } },
+              "sides": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "integer", "minimum": 0, "maximum": 8 } } },
+              "far": {
+                "type": "object",
+                "required": ["cell"],
+                "additionalProperties": false,
+                "properties": {
+                  "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike", "spray", "fan", "paddle"] }
+                }
+              },
+              "tubes": {
+                "type": "object",
+                "required": ["step", "roots"],
+                "additionalProperties": false,
+                "properties": {
+                  "step": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1, "maximum": 8 } },
+                  "roots": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 0, "maximum": 1 } }
+                }
+              },
+              "fold": {
+                "type": "object",
+                "required": ["back"],
+                "additionalProperties": false,
+                "properties": {
+                  "back": { "type": "number", "minimum": 0, "maximum": 0.95 }
+                }
+              },
+              "taper": {
+                "type": "object",
+                "required": ["from", "least"],
+                "additionalProperties": false,
+                "properties": {
+                  "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
+                  "least": { "type": "number", "minimum": 0.1, "maximum": 1 }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "objects": {
       "type": "array",
       "items": {
@@ -422,7 +798,7 @@
               "additionalProperties": false,
               "properties": {
                 "id": { "type": "string" },
-                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "lost-camp", "ranger-hut", "summit-cairn", "castaway-wreck", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "windmill", "animal-gin", "road-stair", "grade-step", "toll-house", "barrier-pole", "rock-slab", "row-house", "town-gate", "beacon-fire", "trail-walkway"] },
+                "shape": { "enum": ["rock", "log", "stump", "shrub", "broadleaf", "conifer", "dry-stone-wall", "cairn", "reed", "inn", "inn-yard", "table", "bench", "barrel", "crate", "market-stall", "well", "stone-ring", "tent", "fire-pit", "log-seat", "campsite", "hermit-hut", "hermitage", "road-shrine", "wayside", "ruin", "hot-spring", "mushroom", "fairy-ring", "geyser", "mud-pot", "basalt-columns", "crystal-cluster", "wolf-den", "dripstone", "dripstone-column", "dungeon-corridor", "dungeon-room", "dungeon-stairs", "dungeon-door", "dungeon-pillar", "dungeon-collapse", "dungeon", "mine-timber", "mine-rail", "mine-cart", "wall-torch", "house", "wall-head", "overlook", "bones", "salt-tower", "road-bridge", "date-palm", "inn-roadside", "fallen-tree", "monument", "shipwreck", "watchtower", "sunken-temple", "ancient-tree", "fumarole-field", "great-mushroom", "lodestone", "fern", "wildflowers", "petrified-forest", "burnt-camp", "lost-camp", "ranger-hut", "summit-cairn", "castaway-wreck", "hanging-lantern", "post-lantern", "hand-torch", "town-building", "pad-work", "water-mill", "quay", "windmill", "animal-gin", "road-stair", "grade-step", "toll-house", "barrier-pole", "rock-slab", "row-house", "town-gate", "beacon-fire", "trail-walkway", "plant"] },
                 "offset": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
                 "scale": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0 }, "minItems": 3, "maxItems": 3 },
                 "solid": { "enum": ["", "on", "off"] },
@@ -430,7 +806,7 @@
                 "material": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "leafMaterial": { "type": "string", "pattern": "^[a-z][a-z-]*$" },
                 "ends": { "enum": ["auto", "torn", "sawn", "rooted", "snapped", "worn"] },
-                "form": { "enum": ["auto", "canopy", "tall"] },
+                "form": { "type": "string", "minLength": 1 },
                 "joined": { "type": "boolean" }
               }
             }
@@ -485,6 +861,20 @@
                   "reliefM": { "type": "number", "exclusiveMinimum": 0, "maximum": 20 },
                   "floatM": { "type": "number", "minimum": 0, "maximum": 2 },
                   "buryM": { "type": "number", "minimum": 0, "maximum": 2 }
+                }
+              },
+              "stand": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Where in its biomes this plant stands: near water or in hollows (either is enough; elsewhere is the share that may also grow away from both), no colder than coldestC, how far it turns its local +X downwind, and how deep the water may be that it stands in.",
+                "properties": {
+                  "nearWaterM": { "type": "number", "minimum": 0, "maximum": 120 },
+                  "hollowM": { "type": "number", "minimum": 0, "maximum": 10 },
+                  "hollowReachM": { "type": "number", "minimum": 4, "maximum": 100 },
+                  "elsewhere": { "type": "number", "minimum": 0, "exclusiveMaximum": 1 },
+                  "coldestC": { "type": "number", "minimum": -60, "maximum": 30 },
+                  "alignToWind": { "type": "number", "minimum": 0, "maximum": 1 },
+                  "wadeM": { "type": "number", "minimum": 0, "maximum": 2 }
                 }
               },
               "needs": {

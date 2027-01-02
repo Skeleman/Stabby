@@ -4,7 +4,8 @@ namespace Stabby.World
 {
     public static class LeafCells
     {
-        public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5;
+        public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5, Lances = 6, Feathers = 7, Rounds = 8, Tufts = 9, Spikes = 10, Sprays = 11, Fans = 12, Paddles = 13;
+        public static readonly string[] Names = { "broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "tuft", "spike", "spray", "fan", "paddle" };
     }
 
     public static class LeafAtlas
@@ -130,6 +131,14 @@ namespace Stabby.World
                 else if (cell == LeafCells.Reeds) Reeds(cv, ref rng);
                 else if (cell == LeafCells.Fronds) Frond(cv, ref rng);
                 else if (cell == LeafCells.Blooms) Blooms(cv, ref rng);
+                else if (cell == LeafCells.Lances) Lances(cv, ref rng);
+                else if (cell == LeafCells.Feathers) Feathers(cv, ref rng);
+                else if (cell == LeafCells.Rounds) Rounds(cv, ref rng);
+                else if (cell == LeafCells.Tufts) Tufts(cv, ref rng);
+                else if (cell == LeafCells.Spikes) Spikes(cv, ref rng);
+                else if (cell == LeafCells.Sprays) Spray(cv, ref rng);
+                else if (cell == LeafCells.Fans) Fan(cv, ref rng);
+                else if (cell == LeafCells.Paddles) Paddle(cv, ref rng);
             }
             Mips(cv, pixels);
         }
@@ -269,6 +278,121 @@ namespace Stabby.World
             }
         }
 
+        static void Sprig(Canvas cv, ref Rng rng, float[] xs, float[] ys, int count, float from, float openLo, float openHi, float lenLo, float lenHi, float slimLo, float slimHi, float skew, float round, float serrate)
+        {
+            int last = xs.Length - 1;
+            for (int n = 0; n < count; n++)
+            {
+                float s = (from + (1f - from) * (n + rng.NextFloat()) / count) * last;
+                int a = Math.Min(last - 1, (int)s);
+                float f = s - a, tx = xs[a + 1] - xs[a], ty = ys[a + 1] - ys[a];
+                float open = (n % 2 == 0 ? -1 : 1) * rng.Range(openLo, openHi), len = rng.Range(lenLo, lenHi);
+                cv.Leaf(xs[a] + tx * f, ys[a] + ty * f, tx - ty * open, ty + tx * open, len, len * rng.Range(slimLo, slimHi), skew, round, serrate, rng.Range(0.7f, 1.05f), Hue(ref rng), 0.6f);
+            }
+        }
+
+        static void Lances(Canvas cv, ref Rng rng)
+        {
+            var xs = new float[13];
+            var ys = new float[13];
+            Twig(cv, ref rng, 0.5f, 0f, 0.5f, 0.85f, 0.05f, 0.007f, 0.0025f, 12, xs, ys);
+            for (int b = 0; b < 6; b++)
+            {
+                var sx = new float[7];
+                var sy = new float[7];
+                float dir = b % 2 == 0 ? -1 : 1;
+                int k = 1 + b + b / 2;
+                Twig(cv, ref rng, xs[k], ys[k], xs[k] + dir * (0.27f - 0.025f * b), ys[k] + 0.33f - 0.02f * b, -dir * 0.05f, 0.004f, 0.002f, 6, sx, sy);
+                Sprig(cv, ref rng, sx, sy, 15, 0.12f, 0.25f, 0.8f, 0.1f, 0.14f, 0.085f, 0.11f, 0.85f, 0.8f, 0);
+            }
+            Sprig(cv, ref rng, xs, ys, 26, 0.05f, 0.3f, 0.9f, 0.1f, 0.14f, 0.085f, 0.11f, 0.85f, 0.8f, 0);
+        }
+
+        static void Feathers(Canvas cv, ref Rng rng)
+        {
+            var xs = new float[17];
+            var ys = new float[17];
+            Twig(cv, ref rng, 0.5f, 0f, 0.5f, 0.88f, 0.03f, 0.008f, 0.003f, 16, xs, ys);
+            for (int k = 1; k < 17; k++)
+            {
+                var sx = new float[7];
+                var sy = new float[7];
+                float dir = k % 2 == 0 ? -1 : 1, s = k / 16f, len = (0.24f + 0.56f * s * (1f - s)) * (1f - 0.55f * s * s) * rng.Range(0.9f, 1.1f);
+                Twig(cv, ref rng, xs[k], ys[k], xs[k] + dir * len * 0.9f, ys[k] + len * rng.Range(0.3f, 0.55f), -dir * 0.06f, 0.0032f, 0.0015f, 6, sx, sy);
+                Sprig(cv, ref rng, sx, sy, 30, 0.02f, 1f, 1.8f, 0.042f, 0.06f, 0.1f, 0.13f, 1f, 0.5f, 0);
+            }
+            Sprig(cv, ref rng, xs, ys, 30, 0.1f, 0.9f, 1.6f, 0.045f, 0.06f, 0.1f, 0.13f, 1f, 0.5f, 0);
+        }
+
+        static void Spray(Canvas cv, ref Rng rng)
+        {
+            var xs = new float[9];
+            var ys = new float[9];
+            Twig(cv, ref rng, 0.5f, 0f, 0.47f, 0.78f, 0.09f, 0.007f, 0.0025f, 8, xs, ys);
+            for (int b = 0; b < 5; b++)
+            {
+                var sx = new float[7];
+                var sy = new float[7];
+                float dir = b % 2 == 0 ? -1 : 1, len = rng.Range(0.28f, 0.4f) * (1f - 0.07f * b);
+                int k = 1 + b + b / 2;
+                Twig(cv, ref rng, xs[k], ys[k], xs[k] + dir * len, ys[k] + len * rng.Range(0.3f, 0.9f), dir * rng.Range(-0.1f, 0.1f), 0.0045f, 0.002f, 6, sx, sy);
+                for (int c = 0; c < 2; c++)
+                {
+                    var tx = new float[4];
+                    var ty = new float[4];
+                    float off = c == 0 ? 1 : -1, run = rng.Range(0.12f, 0.19f);
+                    int j = 2 + 2 * c;
+                    Twig(cv, ref rng, sx[j], sy[j], sx[j] + dir * run * (0.5f - 0.4f * off), sy[j] + run * (0.5f + 0.5f * off), 0.05f * off, 0.003f, 0.0015f, 3, tx, ty);
+                    Sprig(cv, ref rng, tx, ty, 16, 0.1f, 0.8f, 2f, 0.034f, 0.052f, 0.19f, 0.26f, 0.8f, 0.6f, 0);
+                }
+                Sprig(cv, ref rng, sx, sy, 32, 0.12f, 0.8f, 2f, 0.034f, 0.052f, 0.19f, 0.26f, 0.8f, 0.6f, 0);
+            }
+            Sprig(cv, ref rng, xs, ys, 30, 0.25f, 0.8f, 2f, 0.034f, 0.052f, 0.19f, 0.26f, 0.8f, 0.6f, 0);
+        }
+
+        static void Fan(Canvas cv, ref Rng rng)
+        {
+            const int blades = 27;
+            const float turnX = 0.179786f, turnY = 0.983706f;
+            float ax = 0.711473f, ay = -0.702713f;
+            cv.Stroke(0.5f, 0f, 0.5f, 0.31f, 0.011f, 0.008f, 0.7f);
+            for (int k = 0; k < blades; k++)
+            {
+                if (k > 0 && k % 2 == 0)
+                {
+                    float nx = ax * turnY - ay * turnX;
+                    ay = ay * turnY + ax * turnX;
+                    ax = nx;
+                }
+                float u = 1f - 2f * (k / 2) / (blades - 1f), side = k % 2 == 0 ? 1 : -1;
+                float len = (0.68f - 0.28f * u) * rng.Range(0.92f, 1f);
+                cv.Leaf(0.5f, 0.3f, side * ax, ay, len, len * 0.056f, 0.72f, 0.5f, 0, rng.Range(0.78f, 1.04f), Hue(ref rng), 0);
+            }
+        }
+
+        static void Paddle(Canvas cv, ref Rng rng)
+        {
+            cv.Leaf(0.5f, 0.06f, 0f, 1f, 0.93f, 0.4f, 0.78f, 0.62f, 0, 0.92f, 0.5f, 1f, 5f, 0.1f);
+            cv.Stroke(0.5f, 0f, 0.5f, 0.08f, 0.02f, 0.014f, 0.8f);
+            cv.Leaf(0.5f, 0.04f, 0f, 1f, 0.9f, 0.012f, 0.6f, 0.3f, 0, 1.18f, 0.56f, 0);
+        }
+
+        static void Rounds(Canvas cv, ref Rng rng)
+        {
+            var xs = new float[9];
+            var ys = new float[9];
+            Twig(cv, ref rng, 0.5f, 0f, 0.5f, 0.82f, 0.07f, 0.006f, 0.002f, 8, xs, ys);
+            for (int k = 1; k < 8; k++)
+            {
+                var sx = new float[5];
+                var sy = new float[5];
+                float dir = k % 2 == 0 ? -1 : 1, s = k / 8f, len = (0.16f + 0.9f * s * (1f - s)) * rng.Range(0.75f, 1.15f);
+                Twig(cv, ref rng, xs[k], ys[k], xs[k] + dir * len, ys[k] + len * rng.Range(0.1f, 0.7f), dir * 0.05f, 0.0035f, 0.0015f, 4, sx, sy);
+                Sprig(cv, ref rng, sx, sy, 7, 0.25f, 0.7f, 2f, 0.08f, 0.105f, 0.36f, 0.42f, 0.7f, 0.75f, 0.12f);
+            }
+            Sprig(cv, ref rng, xs, ys, 11, 0.3f, 0.7f, 2f, 0.08f, 0.105f, 0.36f, 0.42f, 0.7f, 0.75f, 0.12f);
+        }
+
         static void Reeds(Canvas cv, ref Rng rng)
         {
             for (int k = 0; k < 15; k++)
@@ -369,6 +493,62 @@ namespace Stabby.World
                 }
             }
             cv.Petal = 0;
+        }
+
+        static void Blade(Canvas cv, float x, float y, float lean, float droop, float length, float halfWidth, float shade, float hue)
+        {
+            const int pieces = 7;
+            for (int k = 0; k < pieces; k++)
+            {
+                float s = k / (float)pieces, run = lean + droop * s * s, rise = 1f - Math.Abs(droop) * 0.55f * s * s;
+                float il = length / pieces / (float)Math.Sqrt(run * run + rise * rise), dx = run * il, dy = rise * il;
+                float w = halfWidth * (float)FMath.Pow(1f - 0.94f * s, 0.7f) * (0.7f + 0.3f * Math.Min(1f, s * 5f));
+                cv.Leaf(x, y, dx, dy, length / pieces * 1.12f, w, 1f, 0.08f, 0, shade * (0.8f + 0.3f * s), hue, 0);
+                x += dx;
+                y += dy;
+            }
+        }
+
+        static void Tufts(Canvas cv, ref Rng rng)
+        {
+            for (int k = 0; k < 34; k++)
+            {
+                float side = 2f * (k + rng.NextFloat()) / 34f - 1f, tall = rng.NextFloat(), lean = 0.26f * side + rng.Range(-0.2f, 0.2f);
+                bool bent = k % 4 == 1;
+                float droop = bent ? (rng.NextFloat() < 0.5f ? -1f : 1f) * rng.Range(1.3f, 2f) : rng.Range(-0.35f, 0.35f) + 0.35f * side;
+                float len = (0.3f + 0.58f * tall) * (1f - 0.2f * Math.Abs(lean)) * (bent ? 0.85f : 1f);
+                Blade(cv, 0.5f + 0.17f * side, 0f, lean, droop, len, rng.Range(0.0055f, 0.0095f), rng.Range(0.62f, 1.02f), Hue(ref rng));
+            }
+            for (int k = 0; k < 5; k++)
+            {
+                float side = 2f * (k + rng.NextFloat()) / 5f - 1f, x = 0.5f + 0.13f * side, lean = 0.16f * side + rng.Range(-0.18f, 0.18f), top = rng.Range(0.62f, 0.96f), hue = Hue(ref rng);
+                float il = 1f / (float)Math.Sqrt(1f + lean * lean), nod = lean < 0 ? -1f : 1f;
+                cv.Leaf(x, 0f, lean, 1f, top, 0.004f, 1f, 0.05f, 0, rng.Range(0.75f, 0.95f), hue, 0);
+                for (int p = 0; p < 12; p++)
+                {
+                    float at = top * (1f - 0.017f * p), turn = p % 2 == 0 ? 0.5f : -0.3f;
+                    cv.Leaf(x + lean * il * at, at * il, lean + turn * nod, 1f, 0.03f + 0.0014f * p, 0.0055f, 0.8f, 0.6f, 0, rng.Range(0.9f, 1.15f), hue, 0);
+                }
+            }
+        }
+
+        static void Spikes(Canvas cv, ref Rng rng)
+        {
+            const int stems = 11;
+            for (int k = 0; k < stems; k++)
+            {
+                float side = 2f * (k + rng.Range(0.15f, 0.85f)) / stems - 1f, x = 0.5f + 0.27f * side, lean = 0.24f * side + rng.Range(-0.06f, 0.06f);
+                float top = rng.Range(0.68f, 0.96f) * (1f - 0.18f * side * side), il = 1f / (float)Math.Sqrt(1f + lean * lean), head = rng.Range(0.24f, 0.34f);
+                cv.Leaf(x, 0f, lean, 1f, top, 0.0055f, 1f, 0.05f, 0, rng.Range(0.7f, 0.95f), Hue(ref rng), 0);
+                cv.Petal = 1;
+                for (int p = 0; p < 13; p++)
+                {
+                    float at = top - head * (1f - p / 12f), w = 0.03f * (1.1f - 0.6f * p / 12f);
+                    for (int s = -1; s <= 1; s += 2)
+                        cv.Leaf(x + lean * il * at, at * il + 0.006f * s, lean + 1.1f * s, 1f, w, w * 0.42f, 0.9f, 0.7f, 0, rng.Range(0.76f, 1.08f), 0.5f, 0);
+                }
+                cv.Petal = 0;
+            }
         }
 
         static float Hue(ref Rng rng)

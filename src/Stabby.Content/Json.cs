@@ -114,6 +114,14 @@ namespace Stabby.Content
             return r;
         }
 
+        public float[] Numbers(string key)
+        {
+            var v = Field(key);
+            return v == null ? null : v.AsNumbers();
+        }
+
+        public List<float[]> NumberRows(string key) => Array(key)?.ConvertAll(r => r.AsNumbers());
+
         public List<string> Strings(string key, List<string> fallback)
         {
             if (Field(key) == null) return fallback;
@@ -139,6 +147,8 @@ namespace Stabby.Content
             if (kind != Kind.Number || !float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var r) || float.IsInfinity(r)) throw Fail("a number");
             return r;
         }
+
+        float[] AsNumbers() => kind == Kind.Array ? items.ConvertAll(x => x.AsFloat()).ToArray() : new[] { AsFloat() };
 
         int AsInt()
         {

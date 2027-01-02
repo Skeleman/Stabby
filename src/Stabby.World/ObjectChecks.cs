@@ -120,11 +120,11 @@ namespace Stabby.World
                 float ground = ObjectField.GroundAt(detail, cm, o.X, o.Z), cenoteFoot = 0f;
                 if (!ObjectField.IsCave(def) && !ObjectPart.Spans(def.Parts[0].Shape) && def.Parts[0].Shape != ObjectPart.PadWork && def.Parts[0].Shape != ObjectPart.RoadStair && def.Parts[0].Shape != ObjectPart.GradeStep)
                 {
-                    bool wall = field.IsTownWall(o.Def);
-                    if (!seen[1] && (wall ? field.InWater(o.X, o.Z) : w.Sea[i])) Fail(1, wall ? " stands in water" : " stands in the sea");
+                    bool wall = field.IsTownWall(o.Def), wades = field.Wades(o.Def, o.X, o.Z);
+                    if (!seen[1] && (wall ? field.InWater(o.X, o.Z) : !wades && w.Sea[i])) Fail(1, wall ? " stands in water" : " stands in the sea");
                     int lake = w.Water.Lake(i), site = def.Placement.Bank == null ? -1 : BankSites.Of(def.Placement.Bank);
-                    if (!seen[2] && !wall && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
-                    if (!seen[3] && !wall && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
+                    if (!seen[2] && !wall && !wades && site < 0 && (lake >= 0 || (lake = NearLake(w, gx, gz, ground)) >= 0)) Fail(2, $" stands in lake {lake}");
+                    if (!seen[3] && !wall && !wades && site < 0 && OnBed(bed, segs, i, o.X, o.Z, 0.5f * r)) Fail(3, " lies on a river bed");
                     if (!seen[9] && site >= 0 && !OnBank(w, detail, site, o.X, o.Z, ground)) Fail(9, " is off its river or lake bank");
                     if (!seen[13] && !field.Rooted(o.Def, o.X, o.Z, ground)) Fail(13, " roots where the water washes the ground");
                     bool oasis = def.Placement.Oasis != null, cenote = def.Placement.PerCenote > 0 && field.CenoteFoot(o.X, o.Z, out cenoteFoot);

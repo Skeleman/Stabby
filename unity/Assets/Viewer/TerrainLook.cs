@@ -33,7 +33,7 @@ namespace Stabby.Viewer
         public Vector4 Tints;
         public Vector4[] Sinter, Walls;
         public Vector4[] VariantA, VariantB;
-        public Vector4[] Kit, KitSrgb, Stucco, Grime;
+        public Vector4[] Kit, KitSrgb, Stucco, Daub, Grime;
         public Vector4[] RoadA, RoadB, RoadC, RoadD, RoadStone;
     }
 
@@ -328,6 +328,7 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyKit", s.Kit);
             Shader.SetGlobalVectorArray("_StabbyKitSrgb", s.KitSrgb);
             Shader.SetGlobalVectorArray("_StabbyStucco", s.Stucco);
+            Shader.SetGlobalVectorArray("_StabbyDaub", s.Daub);
             Shader.SetGlobalVectorArray("_StabbyGrime", s.Grime);
             Shader.SetGlobalVectorArray("_StabbyRoadA", s.RoadA);
             Shader.SetGlobalVectorArray("_StabbyRoadB", s.RoadB);
@@ -734,6 +735,7 @@ namespace Stabby.Viewer
                 Kit = KitLook(lib, true),
                 KitSrgb = KitLook(lib, false),
                 Stucco = StuccoLook(d),
+                Daub = DaubLook(lib),
                 Grime = KitGrimeSheen(lib),
             };
             RoadLook(w.Objects?.Roads, lib, look);
@@ -779,12 +781,14 @@ namespace Stabby.Viewer
         static Vector4[] StuccoLook(SurfaceDetail d)
         {
             var v = new Vector4[d.Stucco.Length];
-            for (int k = 0; k < v.Length; k++)
-            {
-                var c = d.Stucco[k];
-                v[k] = new Vector4(c.StainAmp, c.GrainAmp, c.TrowelAmp, c.StrawAmp);
-            }
+            for (int k = 0; k < v.Length; k++) v[k] = new Vector4(d.Stucco[k].StainAmp, d.Stucco[k].GrainAmp, 0, 0);
             return v;
+        }
+
+        static Vector4[] DaubLook(MaterialLibrary lib)
+        {
+            var beds = StonePatterns.Beds(lib);
+            return Array.ConvertAll(SurfaceDetail.StuccoKinds, k => StoneLook(beds, lib.Find(lib.Kit[k][0])));
         }
 
         static Vector4[] KitLook(MaterialLibrary lib, bool linear)

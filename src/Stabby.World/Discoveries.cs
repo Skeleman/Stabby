@@ -661,8 +661,8 @@ namespace Stabby.World
                     var def = lib.Objects[d];
                     bool tree = false;
                     foreach (var p in def.Parts) tree |= p.Shape == ObjectPart.Broadleaf || p.Shape == ObjectPart.Conifer;
-                    if (!tree) continue;
-                    for (int b = 0; b < biomes; b++) cover[b] += def.Placement.PerHectare * density[d][b];
+                    if (!tree || def.Placement.SizeMaxM < ObjectLibrary.CanopyLeastM) continue;
+                    for (int b = 0; b < biomes; b++) cover[b] += def.Placement.PerHectare * def.Placement.FarShare * density[d][b];
                 }
                 treeCover = cover;
             }

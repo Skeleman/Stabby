@@ -5,7 +5,8 @@ namespace Stabby.World
 {
     public static partial class ObjectFoliage
     {
-        const int CoverGrid = 128, CoverAtlas = 512, CoverTurns = 5, Levels = 3, GrowthSteps = 6;
+        const int CoverGrid = 128, CoverAtlas = 512, CoverTurns = 5, GrowthSteps = 6;
+        public const int Levels = 3;
         const float GrowthReach = 1.5f;
         public const float CutBase = 0.5f, CutRise = 0.2f, CutFrom = 0.72f, CutSlope = 3.6f, CutFlat = 0.55f, CutVary = 0.45f;
         static readonly float[] CoverRise = { 0.17364818f, 0.57357644f }, CoverRun = { 0.98480775f, 0.81915204f };
@@ -22,10 +23,31 @@ namespace Stabby.World
         [ThreadStatic] static bool[] coverSeen;
         [ThreadStatic] static float[] coverX, coverY;
 
-        delegate ObjectMesh Level(int lod, float grow, float keep);
-        static readonly ConcurrentDictionary<(int, ulong, int), Lazy<float[]>> growth = new ConcurrentDictionary<(int, ulong, int), Lazy<float[]>>();
+        static readonly ConcurrentDictionary<int, (float, float)> solid = new ConcurrentDictionary<int, (float, float)>();
 
-        static ObjectMesh Grown(int shape, ulong key, int form, int lod, bool thin, Level build)
+        static (float, float) Solid(int cell) => solid.GetOrAdd(cell, c =>
+        {
+            var alpha = LeafAlpha.Value;
+            int wide = CoverAtlas / CellsAcross, left = c % CellsAcross * wide, low = c / CellsAcross * wide, best = -1, bestX = wide / 2, bestY = wide / 2;
+            for (int y = 2; y < wide - 2; y++)
+                for (int x = 2; x < wide - 2; x++)
+                {
+                    int least = 255, dx = x - wide / 2, dy = y - wide / 2;
+                    for (int j = -2; j <= 2; j++)
+                        for (int i = -2; i <= 2; i++) least = Math.Min(least, alpha[(low + y + j) * CoverAtlas + left + x + i]);
+                    int score = least * wide * wide - dx * dx - dy * dy;
+                    if (score <= best) continue;
+                    best = score;
+                    bestX = x;
+                    bestY = y;
+                }
+            return ((left + bestX + 0.5f) / CoverAtlas, (low + bestY + 0.5f) / CoverAtlas);
+        });
+
+        delegate ObjectMesh Level(int lod, float grow, float keep);
+        static readonly ConcurrentDictionary<(int, ulong, ulong), Lazy<float[]>> growth = new ConcurrentDictionary<(int, ulong, ulong), Lazy<float[]>>();
+
+        static ObjectMesh Grown(int shape, ulong key, ulong form, int lod, bool thin, Level build)
         {
             lod = Math.Max(0, Math.Min(Levels - 1, lod));
             if (lod == 0 && !thin) return build(0, 1f, 1f);
