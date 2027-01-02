@@ -372,9 +372,7 @@ public static class ContentLoader
         public float[]? AboveWaterM { get; set; }
         public float[]? Forest { get; set; }
         public float[]? AltitudeM { get; set; }
-        public float[]? SoilM { get; set; }
         public float[]? Rest { get; set; }
-        public float Scatter { get; set; } = 0.3f;
     }
 
     sealed class BiomeFile
@@ -606,7 +604,7 @@ public static class ContentLoader
         foreach (var l in e.Bed) d.Bed.Add(Layer(l));
         return d;
 
-        static GroundLayer Layer(GroundLayerEntry l) => new() { Material = l.Material, Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM, SoilM = l.SoilM, Rest = l.Rest, Scatter = l.Scatter };
+        static GroundLayer Layer(GroundLayerEntry l) => new() { Material = l.Material, Slope = l.Slope, AboveWaterM = l.AboveWaterM, Forest = l.Forest, AltitudeM = l.AltitudeM, Rest = l.Rest };
     }
 
     public const int ObjectSchemaVersion = 7;

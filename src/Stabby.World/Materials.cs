@@ -50,10 +50,9 @@ namespace Stabby.World
     public sealed class GroundLayer
     {
         public string Material;
-        public float[] Slope, AboveWaterM, Forest, AltitudeM, SoilM, Rest;
-        public float Scatter = 0.3f;
-        public float[][] Ramps => new[] { Slope, AboveWaterM, Forest, AltitudeM, SoilM };
-        public static readonly string[] RampNames = { "slope", "aboveWaterM", "forest", "altitudeM", "soilM" };
+        public float[] Slope, AboveWaterM, Forest, AltitudeM, Rest;
+        public float[][] Ramps => new[] { Slope, AboveWaterM, Forest, AltitudeM };
+        public static readonly string[] RampNames = { "slope", "aboveWaterM", "forest", "altitudeM" };
     }
 
     public sealed class GroundList
@@ -311,7 +310,7 @@ namespace Stabby.World
         }
 
         public const byte NoGround = 255;
-        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f, SoilReachM = 20f;
+        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f;
         public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
@@ -354,10 +353,9 @@ namespace Stabby.World
             float cm = w.Config.CellMeters, mix = s.MixWidthM, patch = cm / s.MixPatchM;
             var border = mix > 0 ? BiomeBorder.NearOther(w, mix) : null;
             var nodes = w.Biome.Layout;
-            int around = (int)(SoilReachM / cm);
             Workers.For(0, n, y =>
             {
-                var q = new float[5];
+                var q = new float[4];
                 for (int x = 0; x < n; x++)
                 {
                     int i = y * n + x, zone = Mixed(i, x);
@@ -401,16 +399,6 @@ namespace Stabby.World
                     return (float)Math.Sqrt(gx * gx + gz * gz);
                 }
 
-                float SoilAround(int x)
-                {
-                    if (w.Loose == null) return 0;
-                    int x0 = Math.Max(x - around, 0), x1 = Math.Min(x + around, n - 1), y0 = Math.Max(y - around, 0), y1 = Math.Min(y + around, n - 1);
-                    float sum = 0;
-                    for (int b = y0; b <= y1; b++)
-                        for (int a = x0; a <= x1; a++) sum += w.Loose[b * n + a];
-                    return Regolith.Depth(sum / ((x1 - x0 + 1) * (y1 - y0 + 1)));
-                }
-
                 void Erupted(int i, int x, float cue, float lj)
                 {
                     byte rock = EruptionLayers.At(w.Erupted, x, y, w.Height[i], out bool fresh);
@@ -434,14 +422,13 @@ namespace Stabby.World
                     for (int l = 0; l < rs.Length; l++)
                     {
                         var ramps = rs[l].Ramps;
-                        if (rs[l].SoilM != null) q[4] = SoilAround(x);
                         float v = 1;
                         for (int k = 0; k < ramps.Length; k++)
                             if (ramps[k] != null) v *= Saturate((q[k] - ramps[k][0]) / (ramps[k][1] - ramps[k][0]));
                         var rest = rs[l].Rest;
                         if (rest != null) v *= Saturate((0.5f * (rest[1] - rest[0]) + RestEdge - Math.Abs(grade - 0.5f * (rest[0] + rest[1]))) * (0.5f / RestEdge));
                         float jit = 0.7f * Noise.Gradient(salt + (uint)l * 0x9E3779B9u, x * 0.3f, y * 0.3f) + 0.3f * Noise.Gradient(salt ^ 0x5bd1e995u + (uint)l, x * 1.1f, y * 1.1f);
-                        if (v + rs[l].Scatter * jit > 0.5f) g[i] = to[l];
+                        if (v + 0.3f * jit > 0.5f) g[i] = to[l];
                     }
                 }
             });
@@ -1049,7 +1036,6 @@ namespace Stabby.World
                         for (int k = 0; k < ramps.Length; k++)
                             if (ramps[k] != null && (ramps[k].Length != 2 || !(ramps[k][0] != ramps[k][1]))) errors.Add($"{where} {l.Material}: {GroundLayer.RampNames[k]} needs two different values");
                         if (l.Rest != null && (l.Rest.Length != 2 || !(l.Rest[0] >= 0 && l.Rest[0] < l.Rest[1] && l.Rest[1] <= 1))) errors.Add($"{where} {l.Material}: rest needs a grade band lo < hi in 0..1");
-                        if (!(l.Scatter >= 0 && l.Scatter <= 1)) errors.Add($"{where} {l.Material}: scatter {l.Scatter} outside 0..1");
                     }
                 }
                 Len(errors, "surface.strataWobbleWavelengthM", d.StrataWobbleWavelengthM);
