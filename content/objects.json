@@ -187,7 +187,7 @@
     {
       "id": "barrel", "bark": "furrowed", "spread": 0.55, "shelterReach": 0.36, "shelterHeight": 0.68,
       "trunk": { "length": [0.56, 0.62], "vary": 1, "points": 13, "foot": 0.1, "top": 0.09, "curl": [0.02, 0.04], "pull": 0.6, "sway": 0.01,
-        "profile": { "heights": [0, 0.1, 0.25, 0.5, 0.72, 0.9, 1], "widths": [1.04, 1, 1, 1.02, 1, 0.97, 0.6] } },
+        "profile": { "heights": [0, 0.1, 0.5, 0.7, 0.8, 0.88, 0.95, 1], "widths": [1.04, 1, 1.02, 1, 0.93, 0.78, 0.52, 0.2] } },
       "roots": { "count": [5, 6], "spread": 1, "rise": [1.2, 2.2], "reach": [0.3, 0.6], "swell": { "height": 0.14, "gain": 0.1 }, "folds": { "inner": 0.5, "thick": 0.44, "keep": 0.5, "join": 1 } },
       "scaffolds": { "count": [5, 6], "from": 0.68, "lean": [0.05, 0.15], "wide": [1.05, 1.2], "rise": [0.6, 1.1], "length": [0.4, 0.48], "forks": 2, "forkClusters": [3, 4], "gaps": 0, "clusters": [2, 3], "size": 0.65, "crest": 0, "stubs": 0,
         "shoulder": { "out": 0.46, "thick": 0.46, "turn": 2.8, "span": 0.1, "join": 0.7 } },
@@ -973,7 +973,7 @@
     {
       "id": "umbrella-thorn", "key": 137, "name": "Umbrella thorn", "kind": "animated", "material": "dark-bark", "variants": 2,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "umbrella", "solid": "on", "leafMaterial": "thorn-leaf" } ],
-      "placement": { "biomes": ["savanna"], "perHectare": 14, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 11, "sizeMaxM": 18, "clusterCount": 3, "clusterRadiusM": 18, "patchM": 30, "patchCover": 0.5, "sink": 0.02, "biomeDensity": [ { "biome": "savanna", "scale": 0.5 }, { "biome": "savanna/open", "scale": 0.14 }, { "biome": "savanna/parkland", "scale": 1 } ] }
+      "placement": { "biomes": ["savanna"], "perHectare": 18, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 11, "sizeMaxM": 18, "clusterCount": 3, "clusterRadiusM": 18, "patchM": 60, "patchCover": 0.45, "sink": 0.02, "biomeDensity": [ { "biome": "savanna", "scale": 0.5 }, { "biome": "savanna/open", "scale": 0.25 }, { "biome": "savanna/parkland", "scale": 1 } ] }
     },
     {
       "id": "baobab", "key": 138, "name": "Baobab", "kind": "animated", "material": "beech-bark", "variants": 2,
@@ -983,12 +983,12 @@
     {
       "id": "olive", "key": 139, "name": "Olive", "kind": "animated", "material": "sage-wood", "variants": 2,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "twisted", "solid": "on", "leafMaterial": "olive-leaf" } ],
-      "placement": { "biomes": ["shrubland"], "perHectare": 22, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 7, "sizeMaxM": 9.5, "patchM": 45, "patchCover": 0.5, "sink": 0.02 }
+      "placement": { "biomes": ["shrubland"], "perHectare": 32, "soilNeed": 0.4, "slopeMax": 0.5, "sizeMinM": 7, "sizeMaxM": 9.5, "patchM": 110, "patchCover": 0.42, "sink": 0.02 }
     },
     {
       "id": "slender-cypress", "key": 140, "name": "Slender cypress", "kind": "animated", "material": "dark-bark", "variants": 2,
       "parts": [ { "id": "body", "shape": "broadleaf", "form": "column", "solid": "on", "leafMaterial": "fir-needle" } ],
-      "placement": { "biomes": ["shrubland"], "perHectare": 9, "soilNeed": 0.4, "slopeMax": 0.6, "sizeMinM": 8, "sizeMaxM": 14, "clusterCount": 3, "clusterRadiusM": 4.5, "patchM": 7, "patchCover": 0.5, "sink": 0.02 }
+      "placement": { "biomes": ["shrubland"], "perHectare": 12, "soilNeed": 0.4, "slopeMax": 0.6, "sizeMinM": 8, "sizeMaxM": 14, "clusterCount": 3, "clusterRadiusM": 4.5, "patchM": 60, "patchCover": 0.42, "sink": 0.02 }
     },
     {
       "id": "gold-tuft", "key": 141, "name": "Gold tuft", "kind": "animated", "material": "reed-brown", "variants": 4,
@@ -998,7 +998,7 @@
     {
       "id": "lavender", "key": 142, "name": "Lavender cushion", "kind": "animated", "material": "petal-violet", "variants": 4,
       "parts": [ { "id": "body", "shape": "plant", "form": "cushion", "scale": [1, 0.5, 1], "solid": "off", "material": "sage-wood", "leafMaterial": "sage-leaf" }, { "id": "spikes", "shape": "plant", "form": "cushion-spikes", "scale": [1.2, 0.95, 1.2], "solid": "off", "leafMaterial": "sage-leaf" } ],
-      "placement": { "biomes": ["shrubland"], "perHectare": 700, "soilNeed": 0.3, "slopeMax": 0.8, "sizeMinM": 1, "sizeMaxM": 1.8, "clusterCount": 6, "clusterRadiusM": 2.5, "patchM": 20, "patchCover": 0.42, "sink": 0.1, "alignToSlope": 0.3 }
+      "placement": { "biomes": ["shrubland"], "perHectare": 1100, "soilNeed": 0.3, "slopeMax": 0.8, "sizeMinM": 1, "sizeMaxM": 1.8, "clusterCount": 6, "clusterRadiusM": 2.5, "patchM": 20, "patchCover": 0.42, "sink": 0.1, "alignToSlope": 0.3 }
     }
   ],
   "terrain": { "quadPixels": 10.8, "contactPixels": 7.3, "contactTexelPixels": 1.8, "mistFadePixels": 4, "mistFullPixels": 16, "steamFadePixels": 3, "steamFullPixels": 12, "columnFadePixels": 2, "columnFullPixels": 8, "curtainFadePixels": 6, "curtainFullPixels": 24, "lipPixels": 1.5, "swellFadePixels": 0.75, "swellFullPixels": 2.5, "stonePlainPixels": 86, "stoneFullPixels": 172, "shadowTexels": 1, "farShadePixels": 4, "riverPixels": 1, "groundOncePixels": 100 },
