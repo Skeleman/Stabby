@@ -410,7 +410,7 @@ public class ObjectTests
         Assert.Contains("tree form tall: trunk.points needs 1 whole numbers from 3 to 16", Fault("\"points\": 12", "\"points\": 40"));
         Assert.Contains("tree form tall: whorls.bole.stubs needs its low end first", Fault("\"stubs\": [8, 13]", "\"stubs\": [13, 8]"));
         Assert.Contains("oleaster: stand nearWaterM must be 0-120", Fault("\"nearWaterM\": 50", "\"nearWaterM\": 500"));
-        Assert.Contains("stilt-mangrove: stand wadeM must be 0-2", Fault("\"wadeM\": 0.7", "\"wadeM\": 7"));
+        Assert.Contains("stilt-mangrove: stand wadeM must be 0-2", Fault("\"wadeM\": 1", "\"wadeM\": 7"));
         Assert.Contains("spruce: stand sets no condition", Fault("\"stand\": { \"coldestC\": 0 }", "\"stand\": {}"));
         Assert.Contains("dwarf-spruce: stand elsewhere must be 0 to below 1", Fault("\"alignToWind\": 0.85", "\"elsewhere\": 0.5"));
         Assert.Contains("spruce: stand belongs to plants spread by perHectare", Fault("\"perHectare\": 80, ", "\"perHectare\": 0, "));
