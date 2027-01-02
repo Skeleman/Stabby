@@ -97,7 +97,7 @@ void TmShapes(float2 p, float fp)
 float4 TmLeast(float4 s) { return saturate((s - 0.08) / 0.84); }
 float TmEnd(float piece, float relief) { return lerp(1 + relief * tmFilm, 10, piece); }
 float TmPiece(float4 stone, float fp) { return OrgFade(0.4 / max(stone.z, 1e-3), fp); }
-float2 TmMeet(float s, float2 lead, float cut)
+float2 TmMeet(float s, float2 lead, float2 cut)
 {
     return 1 / (1 + exp2(cut * (log2((1 - s) / s) - lead)));
 }
@@ -110,7 +110,7 @@ float2 TmStand(float plants, float m)
     float s = min(TmLeast(plants).x, tmOpen * (1 - TmLeast(m).x));
     float bare = 1 - TmCrust(abs(tmGlaze));
     tmThin = s;
-    return lerp(min(plants, tmOpen) * bare, TmMeet(s * bare, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), TmEnd(tmBlade, 0)), tmBlades);
+    return lerp(min(plants, tmOpen) * bare, TmMeet(s * bare, TmTufts() - float2(0, 3 * _StabbyGrassFar.z), float2(TmEnd(tmBlade, 0), TmEnd(0, 1))), tmBlades);
 }
 
 float TmLaid(float share, float lift, float cut)

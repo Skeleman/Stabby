@@ -196,7 +196,7 @@
       { "biome": "shrubland", "layers": [
         { "material": "dry-tufts" },
         { "material": "stony-soil", "slope": [0.35, 0.75] },
-        { "material": "scrub", "patch": [0, 0.12], "slope": [1, 0.7] },
+        { "material": "scrub", "soilM": [0.1, 2.5], "slope": [1.2, 0.4], "scatter": 0.7 },
         { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
         { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },

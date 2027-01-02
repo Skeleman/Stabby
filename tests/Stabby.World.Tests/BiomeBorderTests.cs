@@ -175,7 +175,7 @@ public class BiomeBorderTests
         }
         Assert.InRange(swapped, belt / 50 + 1, belt / 2);
 
-        var stand = unmixed.Surface.GroundOf("shrubland").Layers.Find(l => l.Patch != null)!;
+        var stand = unmixed.Surface.GroundOf("shrubland").Layers.Find(l => l.SoilM != null)!;
         foreach (var g in unmixed.Surface.Ground) g.Layers.Add(stand);
         var fine = Mini.Fine.Ground(1);
         var copy = WorldFile.Read(WorldFile.Write(fine), TestWorlds.Biomes, unmixed);

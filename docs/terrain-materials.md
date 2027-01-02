@@ -143,7 +143,7 @@ elevation.
   library already holds. Pieces you can see end whole: plant blades while
   their grain is wider than a pixel, the stones of a `stones` tile while the
   tile's thickness is more than a few pixels, and the pebbles of a soil.
-  Everything else is a film and thins out with its share; its `normal`
+  Everything else, the ground colour under the blades included, is a film and thins out with its share; its `normal`
   (relief) only modulates the thinning, and below a pixel the border is the
   plain average. A soil is both: its fine part ends as a film, and its pebbles
   lie on past it over sand and rock, whole, fewer and smaller as the soil's

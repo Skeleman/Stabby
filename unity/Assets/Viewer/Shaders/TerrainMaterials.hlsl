@@ -903,7 +903,7 @@ float3 TmStoneTone(float3 base, float own, float tint, float t)
 
 float TmStoneRest(float bx, float dn, float w1, float w2)
 {
-    float s = TmStoneShare * saturate(dn) * step(1e-6, bx);
+    float s = TmStoneShare * saturate(dn) * saturate(10 * bx / max(_StabbyCoatB[1].x, 1e-4));
     return 1 - (1 - s * (1 - w1)) * (1 - s * (1 - w2));
 }
 

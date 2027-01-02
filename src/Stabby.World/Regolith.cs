@@ -156,7 +156,7 @@ namespace Stabby.World
 
         public static byte Code(float depthM) => (byte)Math.Round(255f * Math.Sqrt(Math.Max(0f, Math.Min(LooseMaxM, depthM)) / LooseMaxM));
 
-        public static float Depth(byte code)
+        public static float Depth(float code)
         {
             float t = code / 255f;
             return LooseMaxM * t * t;
