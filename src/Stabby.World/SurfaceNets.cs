@@ -13,9 +13,9 @@ namespace Stabby.World
         float Ground(float x, float z);
         float Edit(float d, float x, float y, float z);
         int Gather(float x0, float x1, float y0, float y1, float z0, float z1, Span<NearEdit> near);
-        float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z);
+        float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z, ref EditEffect known);
         int Reach(ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach);
-        float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z);
+        float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z, ref EditEffect known);
     }
 
     public interface IColumnField
@@ -51,24 +51,46 @@ namespace Stabby.World
         public float Ground(float x, float z) => Columns.At(x, z);
         public float Edit(float d, float x, float y, float z) => d;
         public int Gather(float x0, float x1, float y0, float y1, float z0, float z1, Span<NearEdit> near) => 0;
-        public float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z) => d;
+        public float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z, ref EditEffect known) => d;
         public int Reach(ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach) => 0;
-        public float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z) => d;
+        public float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z, ref EditEffect known) => d;
     }
 
     ref struct CellField<TField> where TField : struct, ISolidField
     {
+        const int Unread = -2;
         public TField F;
         public float B0, B1, B2, B3, B4, B5, B6, B7, S;
         public int I, J, K, Near;
         public Span<NearEdit> Edits;
         public Span<EditAt> Column;
+        public Span<EditEffect> Known;
+        float standU, standW, lo, hi;
+        int reached;
 
-        public float At(float u, float v, float w) => F.Edit(Edits, Near, Level(u, v, w), (I + u) * S, (J + v) * S, (K + w) * S);
+        public float At(float u, float v, float w) => At(u, v, w, false);
 
-        public int Reach(float u, float w, float lo, float hi) => F.Reach(Edits, Near, (I + u) * S, (K + w) * S, (J + lo) * S, (J + hi) * S, Column);
+        public float Up(float v) => At(standU, v, standW, true);
 
-        public float At(int column, float u, float v, float w) => F.Edit(Edits, Column, column, Level(u, v, w), (I + u) * S, (J + v) * S, (K + w) * S);
+        public void Stand(float u, float w, float from, float to)
+        {
+            standU = u;
+            standW = w;
+            lo = from;
+            hi = to;
+            reached = Unread;
+        }
+
+        float At(float u, float v, float w, bool column)
+        {
+            float d = Level(u, v, w), x = (I + u) * S, y = (J + v) * S, z = (K + w) * S;
+            if (Near <= 0) return Near < 0 ? F.Edit(d, x, y, z) : d;
+            ref var known = ref Known[EditEffect.Slot(x, y, z, Known.Length)];
+            if (known.Knows(d, x, y, z)) return known.On(d);
+            if (!column) return F.Edit(Edits, Near, d, x, y, z, ref known);
+            if (reached == Unread) reached = F.Reach(Edits, Near, x, z, (J + lo) * S, (J + hi) * S, Column);
+            return F.Edit(Edits, Column, reached, d, x, y, z, ref known);
+        }
 
         float Level(float u, float v, float w)
         {
@@ -285,6 +307,8 @@ namespace Stabby.World
         public static void General<TField, TSink>(TField field, NetsChunk c, int jMin, int jMax, ref TSink sink)
             where TField : struct, ISolidField where TSink : struct, INetsSink
         {
+            Span<EditEffect> known = stackalloc EditEffect[1];
+            EditEffect.Forget(known);
             int w = c.Cells + 1, layers = jMax - jMin, bx = c.X0 - 1, bz = c.Z0 - 1, gl = layers + 1, gw = w + 1;
             sink.Begin(w * w * layers, 0);
             var g = new float[gw * gw * gl];
@@ -299,7 +323,7 @@ namespace Stabby.World
                     for (int j = jMin; j < jMax; j++)
                     {
                         int q = j - jMin;
-                        sink.SetInt((k * w + i) * layers + q, Cell(ref sink, field, ci, j, ck, c.StepM, g[o + q], g[ox + q], g[o + q + 1], g[ox + q + 1], g[oz + q], g[oxz + q], g[oz + q + 1], g[oxz + q + 1]));
+                        sink.SetInt((k * w + i) * layers + q, Cell(ref sink, field, known, ci, j, ck, c.StepM, g[o + q], g[ox + q], g[o + q + 1], g[ox + q + 1], g[oz + q], g[oxz + q], g[oz + q + 1], g[oxz + q + 1]));
                     }
                 }
             for (int k = 1; k < w; k++)
@@ -566,6 +590,8 @@ namespace Stabby.World
             Span<int> pick = stackalloc int[room];
             Span<float> minX = stackalloc float[room], maxX = stackalloc float[room];
             var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
+            Span<EditEffect> known = stackalloc EditEffect[room > 0 ? EditEffect.Slots : 1];
+            EditEffect.Forget(known);
             for (int k = k0; k < k1; k++)
             {
                 row.Fill(edits, (bz + k - CellReach) * s, (bz + k + 1 + CellReach) * s, true);
@@ -581,8 +607,8 @@ namespace Stabby.World
                     int n00 = nodes + NodeInts * (k * hw + i), n10 = n00 + NodeInts, n01 = n00 + NodeInts * hw, n11 = n01 + NodeInts;
                     for (int j = sink.GetInt(col), end = sink.GetInt(col + 1); j < end; j++)
                     {
-                        if (!skip) { Emit(ref sink, solid, near, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true); continue; }
-                        int v = Cell(ref sink, solid, ci, j, ck, s, Node(ref sink, n00, j), Node(ref sink, n10, j), Node(ref sink, n00, j + 1), Node(ref sink, n10, j + 1),
+                        if (!skip) { Emit(ref sink, solid, near, known, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true); continue; }
+                        int v = Cell(ref sink, solid, known, ci, j, ck, s, Node(ref sink, n00, j), Node(ref sink, n10, j), Node(ref sink, n00, j + 1), Node(ref sink, n10, j + 1),
                             Node(ref sink, n01, j), Node(ref sink, n11, j), Node(ref sink, n01, j + 1), Node(ref sink, n11, j + 1));
                         if (v < 0) sink.AddVertex((ci + 0.5f) * s, (j + 0.5f) * s, (ck + 0.5f) * s, 0, 1, 0);
                     }
@@ -643,6 +669,8 @@ namespace Stabby.World
             float l11 = Features.Slope(columns.Height(ci + 2, ck + 1), h01, columns.Height(ci + 1, ck + 2), h10, s);
             Span(edits, h00, h10, h01, h11, s, ci, ck, out int start, out int end);
             j = Math.Max(start, Math.Min(end - 1, j));
+            Span<EditEffect> known = stackalloc EditEffect[1];
+            EditEffect.Forget(known);
             var sink = new PointSink();
             var solid = new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s };
             int cell = j;
@@ -650,9 +678,9 @@ namespace Stabby.World
             {
                 if (d > reach) { cell = int.MinValue / 2; break; }
                 int a = j - d, b = j + d;
-                if (a >= start && Emit(ref sink, solid, edits, ci, a, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false)) { cell = a; break; }
-                if (d > 0 && b < end && Emit(ref sink, solid, edits, ci, b, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false)) { cell = b; break; }
-                if (d == end - start - 1) Emit(ref sink, solid, edits, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true);
+                if (a >= start && Emit(ref sink, solid, edits, known, ci, a, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false)) { cell = a; break; }
+                if (d > 0 && b < end && Emit(ref sink, solid, edits, known, ci, b, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false)) { cell = b; break; }
+                if (d == end - start - 1) Emit(ref sink, solid, edits, known, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, true);
             }
             x = sink.X; y = sink.Y; z = sink.Z;
             nx = sink.NX; ny = sink.NY; nz = sink.NZ;
@@ -667,8 +695,10 @@ namespace Stabby.World
             float l10 = Features.Slope(columns.Height(ci + 2, ck), h00, h11, columns.Height(ci + 1, ck - 1), s);
             float l01 = Features.Slope(h11, columns.Height(ci - 1, ck + 1), columns.Height(ci, ck + 2), h00, s);
             float l11 = Features.Slope(columns.Height(ci + 2, ck + 1), h01, columns.Height(ci + 1, ck + 2), h10, s);
+            Span<EditEffect> known = stackalloc EditEffect[1];
+            EditEffect.Forget(known);
             var sink = new PointSink();
-            bool hit = Emit(ref sink, new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, edits, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false);
+            bool hit = Emit(ref sink, new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, edits, known, ci, j, ck, s, h00, h10, h01, h11, l00, l10, l01, l11, false);
             x = sink.X; y = sink.Y; z = sink.Z;
             nx = sink.NX; ny = sink.NY; nz = sink.NZ;
             return hit;
@@ -732,7 +762,7 @@ namespace Stabby.World
             hi = top;
         }
 
-        static bool Emit<TSink, TCols, TEdits>(ref TSink sink, EditedSolid<TCols, TEdits> solid, TEdits edits, int ci, int j, int ck, float s,
+        static bool Emit<TSink, TCols, TEdits>(ref TSink sink, EditedSolid<TCols, TEdits> solid, TEdits edits, Span<EditEffect> known, int ci, int j, int ck, float s,
             float h00, float h10, float h01, float h11, float l00, float l10, float l01, float l11, bool fill)
             where TSink : struct, INetsSink where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
@@ -743,7 +773,7 @@ namespace Stabby.World
             Features.EditColumn(edits, h10, l10, xb, za, s, j, 2, d10, hole, low, k, cut);
             Features.EditColumn(edits, h01, l01, xa, zb, s, j, 2, d01, hole, low, k, cut);
             Features.EditColumn(edits, h11, l11, xb, zb, s, j, 2, d11, hole, low, k, cut);
-            int v = Cell(ref sink, solid, ci, j, ck, s, d00[0], d10[0], d00[1], d10[1], d01[0], d11[0], d01[1], d11[1]);
+            int v = Cell(ref sink, solid, known, ci, j, ck, s, d00[0], d10[0], d00[1], d10[1], d01[0], d11[0], d01[1], d11[1]);
             if (v < 0 && fill) sink.AddVertex((ci + 0.5f) * s, (j + 0.5f) * s, (ck + 0.5f) * s, 0, 1, 0);
             return v >= 0;
         }
@@ -772,7 +802,7 @@ namespace Stabby.World
         static int Vertex<TSink>(ref TSink sink, int col, int j) where TSink : struct, INetsSink =>
             sink.GetInt(col + 2) + j - sink.GetInt(col);
 
-        static int Cell<TSink, TField>(ref TSink sink, TField field, int ci, int j, int ck, float s, float d0, float d1, float d2, float d3, float d4, float d5, float d6, float d7)
+        static int Cell<TSink, TField>(ref TSink sink, TField field, Span<EditEffect> known, int ci, int j, int ck, float s, float d0, float d1, float d2, float d3, float d4, float d5, float d6, float d7)
             where TSink : struct, INetsSink where TField : struct, ISolidField
         {
             bool a0 = d0 > 0, any = a0 | d1 > 0 | d2 > 0 | d3 > 0 | d4 > 0 | d5 > 0 | d6 > 0 | d7 > 0;
@@ -799,7 +829,7 @@ namespace Stabby.World
             Span<EditAt> column = solid ? stackalloc EditAt[Features.NearMost] : default;
             if (sharp)
             {
-                var f = Corners(field, ci, j, ck, s, near, column);
+                var f = Corners(field, ci, j, ck, s, near, column, known);
                 Sharpen(ref f, d0, d1, d2, d3, d4, d5, d6, d7, ref fx, ref fy, ref fz, out nx, out ny, out nz);
                 lit = (float)Math.Sqrt(nx * nx + ny * ny + nz * nz);
                 if (lit > 0 && s > SettleStepM) { gx = nx; gy = ny; gz = nz; }
@@ -807,7 +837,7 @@ namespace Stabby.World
             }
             else if (round)
             {
-                var f = Corners(field, ci, j, ck, s, near, column);
+                var f = Corners(field, ci, j, ck, s, near, column, known);
                 Project(ref f, ref fx, ref fy, ref fz);
                 Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
             }
@@ -819,7 +849,7 @@ namespace Stabby.World
                 gz = ux * uy * (d4 - d0) + fx * uy * (d5 - d1) + ux * fy * (d6 - d2) + fx * fy * (d7 - d3);
                 if (rough)
                 {
-                    var f = Corners(field, ci, j, ck, s, near, column);
+                    var f = Corners(field, ci, j, ck, s, near, column, known);
                     Gradient(ref f, fx, fy, fz, out float ex, out float ey, out float ez);
                     if (ex * gx + ey * gy + ez * gz > CreaseCos * (float)Math.Sqrt((ex * ex + ey * ey + ez * ez) * (gx * gx + gy * gy + gz * gz))) Seat(f, gx, gy, gz, ref fx, ref fy, ref fz);
                     if (s >= NearField.NodeStep(0)) Gradient(ref f, fx, fy, fz, out gx, out gy, out gz);
@@ -888,18 +918,18 @@ namespace Stabby.World
         {
             float e = QefStep;
             gx = f.At(fx + e, fy, fz) - f.At(fx - e, fy, fz);
-            int column = f.Reach(fx, fz, fy - e, fy + e);
-            gy = f.At(column, fx, fy + e, fz) - f.At(column, fx, fy - e, fz);
+            f.Stand(fx, fz, fy - e, fy + e);
+            gy = f.Up(fy + e) - f.Up(fy - e);
             gz = f.At(fx, fy, fz + e) - f.At(fx, fy, fz - e);
         }
 
-        static CellField<TField> Corners<TField>(TField field, int ci, int j, int ck, float s, Span<NearEdit> near, Span<EditAt> column) where TField : struct, ISolidField
+        static CellField<TField> Corners<TField>(TField field, int ci, int j, int ck, float s, Span<NearEdit> near, Span<EditAt> column, Span<EditEffect> known) where TField : struct, ISolidField
             => new CellField<TField>
             {
                 F = field, S = s, I = ci, J = j, K = ck,
                 B0 = field.Base(ci, j, ck), B1 = field.Base(ci + 1, j, ck), B2 = field.Base(ci, j + 1, ck), B3 = field.Base(ci + 1, j + 1, ck),
                 B4 = field.Base(ci, j, ck + 1), B5 = field.Base(ci + 1, j, ck + 1), B6 = field.Base(ci, j + 1, ck + 1), B7 = field.Base(ci + 1, j + 1, ck + 1),
-                Edits = near, Column = column,
+                Edits = near, Column = column, Known = known,
                 Near = near.Length == 0 ? -1 : field.Gather((ci - CellReach) * s, (ci + 1 + CellReach) * s, (j - CellReach) * s, (j + 1 + CellReach) * s, (ck - CellReach) * s, (ck + 1 + CellReach) * s, near),
             };
 
@@ -962,7 +992,7 @@ namespace Stabby.World
             where TCols : struct, IColumnField where TEdits : struct, IEditList
         {
             int ci = (int)Math.Floor(x / s), j = (int)Math.Floor(y / s), ck = (int)Math.Floor(z / s);
-            return Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s, default, default).At(x / s - ci, y / s - j, z / s - ck);
+            return Corners(new EditedSolid<TCols, TEdits> { Columns = columns, Edits = edits, StepM = s }, ci, j, ck, s, default, default, default).At(x / s - ci, y / s - j, z / s - ck);
         }
 
         public static bool SharpLight<TCols, TEdits>(TCols columns, TEdits edits, float s, int ci, int j, int ck, out float nx, out float ny, out float nz)
@@ -973,7 +1003,9 @@ namespace Stabby.World
             if (s <= SettleStepM || !field.Sharp(ci, j, ck)) return false;
             Span<NearEdit> near = stackalloc NearEdit[Features.NearMost];
             Span<EditAt> column = stackalloc EditAt[Features.NearMost];
-            var f = Corners(field, ci, j, ck, s, near, column);
+            Span<EditEffect> known = stackalloc EditEffect[1];
+            EditEffect.Forget(known);
+            var f = Corners(field, ci, j, ck, s, near, column, known);
             float fx = 0, fy = 0, fz = 0;
             Sharpen(ref f, field.Density(ci, j, ck), field.Density(ci + 1, j, ck), field.Density(ci, j + 1, ck), field.Density(ci + 1, j + 1, ck),
                 field.Density(ci, j, ck + 1), field.Density(ci + 1, j, ck + 1), field.Density(ci, j + 1, ck + 1), field.Density(ci + 1, j + 1, ck + 1), ref fx, ref fy, ref fz, out nx, out ny, out nz);
@@ -986,10 +1018,10 @@ namespace Stabby.World
         {
             if (da > 0 == db > 0) return;
             float lo = 0, hi = 1, t = da / (da - db);
-            int column = axis == 1 ? f.Reach(ax, az, ay - QefStep, ay + 1 + QefStep) : 0;
+            if (axis == 1) f.Stand(ax, az, ay - QefStep, ay + 1 + QefStep);
             for (int it = 0; it < RootSteps; it++)
             {
-                float dt = axis == 1 ? f.At(column, ax, ay + t, az) : f.At(axis == 0 ? ax + t : ax, ay, axis == 2 ? az + t : az);
+                float dt = axis == 1 ? f.Up(ay + t) : f.At(axis == 0 ? ax + t : ax, ay, axis == 2 ? az + t : az);
                 float w = hi - lo;
                 if (dt > 0 == da > 0) { lo = t; da = dt; } else { hi = t; db = dt; }
                 t = hi - lo > 0.5f * w ? 0.5f * (lo + hi) : lo + (hi - lo) * da / (da - db);
@@ -997,8 +1029,8 @@ namespace Stabby.World
             float px = axis == 0 ? ax + t : ax, py = axis == 1 ? ay + t : ay, pz = axis == 2 ? az + t : az, e = QefStep;
             q.Sx += px; q.Sy += py; q.Sz += pz;
             float gx = f.At(px + e, py, pz) - f.At(px - e, py, pz);
-            if (axis != 1) column = f.Reach(px, pz, py - e, py + e);
-            float gy = f.At(column, px, py + e, pz) - f.At(column, px, py - e, pz);
+            if (axis != 1) f.Stand(px, pz, py - e, py + e);
+            float gy = f.Up(py + e) - f.Up(py - e);
             float gz = f.At(px, py, pz + e) - f.At(px, py, pz - e);
             float len = (float)Math.Sqrt(gx * gx + gy * gy + gz * gz);
             if (!(len > 0)) return;

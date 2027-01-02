@@ -1397,6 +1397,34 @@ namespace Stabby.World
         public float Level;
     }
 
+    public struct EditEffect
+    {
+        public const int Slots = 1024;
+        const float SlotsPerM = 4096f;
+        public float X, Y, Z, From, Top, Laid, Floor, K;
+
+        public static void Forget(Span<EditEffect> known)
+        {
+            for (int q = 0; q < known.Length; q++) known[q].X = float.NaN;
+        }
+
+        public static int Slot(float x, float y, float z, int slots)
+        {
+            uint h = (uint)(int)(x * SlotsPerM) * 0x9E3779B1u;
+            h = (h ^ h >> 15) + (uint)(int)(z * SlotsPerM) * 0x85EBCA77u;
+            h = (h ^ h >> 13) + (uint)(int)(y * SlotsPerM) * 0xC2B2AE3Du;
+            return (int)(h ^ h >> 16) & slots - 1;
+        }
+
+        public readonly bool Knows(float d, float x, float y, float z) => x == X && y == Y && z == Z && d >= From;
+
+        public readonly float On(float d)
+        {
+            d = Math.Max(d, Top);
+            return Floor < float.MaxValue ? Math.Max(Laid, FeatureEdit.Cut(d, Floor, K)) : d;
+        }
+    }
+
     public struct EditedSolid<TCols, TEdits> : ISolidField where TCols : struct, IColumnField where TEdits : struct, IEditList
     {
         public TCols Columns;
@@ -1417,9 +1445,9 @@ namespace Stabby.World
 
         public float Edit(float d, float x, float y, float z) => Features.Edit(Edits, d, x, y, z, true);
         public int Gather(float x0, float x1, float y0, float y1, float z0, float z1, Span<NearEdit> near) => Features.Gather(Edits, x0, x1, y0, y1, z0, z1, near);
-        public float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z) => Features.Edit(Edits, near, count, d, x, y, z);
+        public float Edit(ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z, ref EditEffect known) => Features.Edit(Edits, near, count, d, x, y, z, ref known);
         public int Reach(ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach) => Features.Reach(Edits, near, count, x, z, lo, hi, reach);
-        public float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z) => Features.Edit(Edits, near, reach, count, d, x, y, z);
+        public float Edit(ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z, ref EditEffect known) => Features.Edit(Edits, near, reach, count, d, x, y, z, ref known);
     }
 
     public static class Features
@@ -1482,6 +1510,12 @@ namespace Stabby.World
 
         public static float Edit<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z) where TEdits : struct, IEditList
         {
+            var known = new EditEffect();
+            return Edit(edits, near, count, d, x, y, z, ref known);
+        }
+
+        public static float Edit<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, int count, float d, float x, float y, float z, ref EditEffect known) where TEdits : struct, IEditList
+        {
             if (count < 0) return Edit(edits, d, x, y, z, true);
             var mix = new EditMix(d);
             var spot = new FeatureEdit.PadSpot();
@@ -1504,8 +1538,7 @@ namespace Stabby.World
                 else Lay(edits, a, ref e, ref mix, x, y, z);
             }
             Fallbacks.Add(Fallbacks.EditChecks, count - twins);
-            mix.Settle(true);
-            return mix.D;
+            return mix.End(x, y, z, ref known);
         }
 
         public static int Reach<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, int count, float x, float z, float lo, float hi, Span<EditAt> reach) where TEdits : struct, IEditList
@@ -1538,6 +1571,12 @@ namespace Stabby.World
 
         public static float Edit<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z) where TEdits : struct, IEditList
         {
+            var known = new EditEffect();
+            return Edit(edits, near, reach, count, d, x, y, z, ref known);
+        }
+
+        public static float Edit<TEdits>(TEdits edits, ReadOnlySpan<NearEdit> near, ReadOnlySpan<EditAt> reach, int count, float d, float x, float y, float z, ref EditEffect known) where TEdits : struct, IEditList
+        {
             if (count < 0) return Edit(edits, d, x, y, z, true);
             var mix = new EditMix(d);
             Fallbacks.Add(Fallbacks.EditChecks, count);
@@ -1550,15 +1589,14 @@ namespace Stabby.World
                 if (at.Flat) mix.Lay(edits, ref e, a.Index, e.PadDist(at.Level, y), float.MaxValue, x, y, z);
                 else Lay(edits, a, ref e, ref mix, x, y, z);
             }
-            mix.Settle(true);
-            return mix.D;
+            return mix.End(x, y, z, ref known);
         }
 
         static bool Skips(in NearEdit a, ref EditMix mix, float x, float y, float z)
         {
             if (a.Sort == NearEdit.Trail) return false;
             mix.Settle();
-            return a.Sort == NearEdit.Round && mix.Whole ? a.Beyond(x, z, mix.D) : !a.Holds(x, y, z);
+            return a.Sort == NearEdit.Round && mix.Whole ? mix.Past(a, x, z) : !a.Holds(x, y, z);
         }
 
         static void Lay<TEdits>(TEdits edits, in NearEdit a, ref FeatureEdit e, ref EditMix mix, float x, float y, float z) where TEdits : struct, IEditList
@@ -1570,24 +1608,46 @@ namespace Stabby.World
 
         struct EditMix
         {
-            public float D;
-            float hole, low, laid, k, sink;
+            float d, top, from, hole, low, laid, k, sink;
             int owner;
+            bool once;
 
             public EditMix(float d)
             {
-                D = d;
+                this.d = d;
                 hole = low = float.MaxValue;
-                laid = float.MinValue;
+                top = from = laid = float.MinValue;
                 k = sink = 0f;
                 owner = 0;
+                once = false;
             }
+
+            public readonly float D => Math.Max(d, top);
 
             public readonly bool Whole => hole == float.MaxValue;
 
             public void Settle(bool last = false)
             {
-                if (last || sink > 0f) Resolve(ref D, ref hole, ref low, ref laid, ref k, ref sink);
+                if (!last && !(sink > 0f)) return;
+                once |= sink > 0f;
+                d = D;
+                top = float.MinValue;
+                Resolve(ref d, ref hole, ref low, ref laid, ref k, ref sink);
+            }
+
+            public float End(float x, float y, float z, ref EditEffect known)
+            {
+                if (!once && !(sink > 0f)) known = new EditEffect { X = x, Y = y, Z = z, From = from, Top = top, Laid = laid, Floor = Whole ? hole : Math.Max(hole, low), K = k };
+                Settle(true);
+                return d;
+            }
+
+            public bool Past(in NearEdit a, float x, float z)
+            {
+                bool past = a.Beyond(x, z, D);
+                if (past) from = d;
+                else once |= a.R < float.MaxValue;
+                return past;
             }
 
             public void Tread(ref FeatureEdit e, float x, float y, float z)
@@ -1595,13 +1655,13 @@ namespace Stabby.World
                 if (e.Contains(x, y, z)) sink = Math.Max(sink, e.Groove(x, z));
             }
 
-            public void Round(ref FeatureEdit e, float x, float y, float z) => D = Math.Max(D, e.R - e.BoulderDistance(x, y, z));
+            public void Round(ref FeatureEdit e, float x, float y, float z) => top = Math.Max(top, e.R - e.BoulderDistance(x, y, z));
 
             public void Lay<TEdits>(TEdits edits, ref FeatureEdit e, int q, float dist, float floor, float x, float y, float z) where TEdits : struct, IEditList
             {
                 if (e.Kind == FeatureEdit.Add)
                 {
-                    Fill(e.R - dist, ref D, ref hole, ref low, ref laid, ref k, ref owner);
+                    Fill(e.R - dist, ref top, ref hole, ref low, ref laid, ref k, ref owner);
                     return;
                 }
                 float c = e.Hole(dist), kc = e.CutSoft(x, y, z), was = hole;

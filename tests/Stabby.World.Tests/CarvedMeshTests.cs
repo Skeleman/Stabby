@@ -367,7 +367,7 @@ public class CarvedMeshTests
         var row = new EditRow { Pick = pick, MinX = minX, MaxX = maxX };
         Span<NearEdit> held = stackalloc NearEdit[Features.NearMost];
         Span<EditAt> reach = stackalloc EditAt[Features.NearMost];
-        int pads = 0, picked = 0;
+        int pads = 0, picked = 0, kept = 0, asked = 0;
         foreach (var at in picks)
         {
             var all = new EditArray { Items = picks.Concat(Enumerable.Repeat(at, copies)).Concat(PadsOver(at)).ToArray() };
@@ -393,6 +393,17 @@ public class CarvedMeshTests
                     float want = Features.Edit(all, d, x, y + up, z, true);
                     Assert.Equal(want, Features.Edit(all, held, count, d, x, y + up, z));
                     Assert.Equal(want, Features.Edit(all, held, reach, column, d, x, y + up, z));
+                    var ask = new EditEffect { X = float.NaN };
+                    var stand = ask;
+                    Features.Edit(all, held, count, d, x, y + up, z, ref ask);
+                    Features.Edit(all, held, reach, column, d, x, y + up, z, ref stand);
+                    Assert.False(ask.Knows(d, x, y + up + 0.01f, z));
+                    foreach (float other in new[] { d, d + 0.001f, d + 2, d - 1 })
+                    {
+                        asked++;
+                        if (ask.Knows(other, x, y + up, z)) { kept++; Assert.Equal(Features.Edit(all, other, x, y + up, z, true), ask.On(other)); }
+                        if (stand.Knows(other, x, y + up, z)) Assert.Equal(Features.Edit(all, other, x, y + up, z, true), stand.On(other));
+                    }
                 }
                 foreach (var e in picks)
                 {
@@ -403,8 +414,8 @@ public class CarvedMeshTests
                 }
             }
         }
-        output.WriteLine($"{picks.Count} edits, {culled} bounds skipped, {changed} values changed by an edit, {picked} lists picked, {pads} pads checked once for both halves");
-        Assert.True(culled > 100 && changed > 100 && picked > 100 && pads > 100);
+        output.WriteLine($"{picks.Count} edits, {culled} bounds skipped, {changed} values changed by an edit, {picked} lists picked, {pads} pads checked once for both halves, {kept} of {asked} answers kept for another height of the ground");
+        Assert.True(culled > 100 && changed > 100 && picked > 100 && pads > 100 && kept > 1000);
     }
 
     static IEnumerable<FeatureEdit> PadsOver(FeatureEdit at)
