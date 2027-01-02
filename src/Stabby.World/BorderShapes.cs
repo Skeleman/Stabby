@@ -50,12 +50,17 @@ namespace Stabby.World
             int side = size, at = 0, mip = 0;
             for (; row >= side; side /= 2, mip++) { row -= side; at += side * side; }
             var line = pixels.Slice(at + row * side, side);
-            Span<float> seen = stackalloc float[freq.Length];
-            for (int k = 0; k < freq.Length; k++) seen[k] = Math.Clamp(2.5f - 2.5f * freq[k] * fade0 * (1 << mip) * (Size / size), 0, 1);
-            for (int x = 0; x < side; x++) line[x] = Pixel(seen, (x + 0.5f) / side, (row + 0.5f) / side);
+            Span<float> seen = stackalloc float[freq.Length], gain = stackalloc float[freq.Length];
+            for (int k = 0; k < freq.Length; k++)
+            {
+                seen[k] = Math.Clamp(2.5f - 2.5f * freq[k] * fade0 * (1 << mip) * (Size / size), 0, 1);
+                float x2 = (float)cells[k] * cells[k] / ((float)size * size);
+                gain[k] = 2 * seen[k] * (1 + 3.29f * x2 * (1 + 1.974f * x2));
+            }
+            for (int x = 0; x < side; x++) line[x] = Pixel(seen, gain, (x + 0.5f) / side, (row + 0.5f) / side);
         }
 
-        uint Pixel(Span<float> seen, float u, float v)
+        uint Pixel(Span<float> seen, Span<float> gain, float u, float v)
         {
             float a = 0, b = 0, c = 0, d = 0;
             for (int k = 0; k < freq.Length; k++)
@@ -63,10 +68,10 @@ namespace Stabby.World
                 float w = seen[k], p = 0, px = 0, py = 0;
                 if (w > 0) NoiseTextures.Perlin(gx[k], gy[k], cells[k], u * cells[k], v * cells[k], out p, out px, out py);
                 float keep = crumbs ? 1 - 0.5f * w : 1;
-                a = keep * a + 2 * w * p;
-                b = keep * b + 2 * Lean * w * px;
-                c = keep * c + 2 * Lean * w * py;
-                if (!crumbs && k == 1) d = 2 * w * p;
+                a = keep * a + gain[k] * p;
+                b = keep * b + Lean * gain[k] * px;
+                c = keep * c + Lean * gain[k] * py;
+                if (!crumbs && k == 1) d = gain[k] * p;
             }
             return Pack(a) | Pack(b) << 8 | Pack(c) << 16 | Pack(d) << 24;
         }
