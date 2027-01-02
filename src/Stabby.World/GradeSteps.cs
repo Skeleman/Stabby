@@ -8,6 +8,7 @@ namespace Stabby.World
     {
         public const float StepGrade = 0.18f, StepRiseMin = 0.15f, StepRiseMax = 0.25f, StepLiftMax = 0.08f, StepGapM = 0.04f, StepSampleM = 0.5f, StepWalkM = 0.1f, StepEndM = 0.6f, StepAcrossM = 0.3f, StepStoneM = 0.25f, StepHangM = 0.65f, StepTreadMax = 1.2f, StepGradeMin = StepRiseMin / StepTreadMax, StepRunGapM = StepRiseMax / StepGradeMin, StepStairGrade = 0.4f, StepPadInM = 0.18f, StepBatterM = 0.25f, StepPadSideM = 0.45f, StepRowFitM = 0.06f, StepSinkMax = 0.025f, StepDropMin = 0.12f, StepDropMax = 0.2f, StepGuessM = 0.5f * (StepRiseMax - StepRiseMin + StepSinkMax) + 1e-3f;
         const int StepRunMin = 2;
+        const float StepTreadLeastM = 0.02f;
         const int StepRowMax = 16, StepStairDeep = 1;
 
         public struct GradeStep
@@ -313,6 +314,7 @@ namespace Stabby.World
             var g = new float[n + 1];
             var low = new float[n + 1];
             bool street = StreetSteps(segs, k, benched);
+            var seams = street ? steepBeds[k].Where(e => e.PadSeam && !AcrossRoad(e, s)).ToArray() : Array.Empty<FeatureEdit>();
             bool Bedded(float t) => street && OnStreetBed(segs, ax + ux * t, az + uz * t);
             bool RunOutAt(float t) => benched && (OnRunOut(segs, ax + ux * t, az + uz * t, Bedded(t) ? StepWalkM : RunOutClearM) || OnWalkLine(ax + ux * t, az + uz * t) || OnWalkway(ax + ux * t, az + uz * t, RunOutClearM));
             for (int i = 0; i <= n; i++)
@@ -345,7 +347,7 @@ namespace Stabby.World
                 while (a < b && RunOutAt(a)) a += StepWalkM;
                 while (a < b && RunOutAt(b)) b -= StepWalkM;
                 e = default;
-                if (b - a < 0.02f) return false;
+                if (b - a < StepTreadLeastM) return false;
                 e = new FeatureEdit
                 {
                     Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, Ay = y, By = y, T = StepBatterM, W = half + StepPadSideM, F = FeatureEdit.PadTread << 8,
@@ -382,18 +384,55 @@ namespace Stabby.World
                     }
                 return false;
             }
+            bool Beside(in FeatureEdit q, float a, float b, out float from, out float to, out float side, out float outer)
+            {
+                float ta = (q.Ax - ax) * ux + (q.Az - az) * uz, tb = (q.Bx - ax) * ux + (q.Bz - az) * uz, oa = (q.Ax - ax) * px + (q.Az - az) * pz, ob = (q.Bx - ax) * px + (q.Bz - az) * pz;
+                (from, to, side, outer) = (Math.Max(a, Math.Min(ta, tb)), Math.Min(b, Math.Max(ta, tb)), Math.Sign(oa + ob), 0f);
+                if (to - from < StepTreadLeastM) return false;
+                float mid = (0.5f * (from + to) - ta) / (tb - ta);
+                if (Math.Abs(q.Ay + (q.By - q.Ay) * mid - At(g, 0.5f * (from + to))) > EdgeRule.TinyM) return false;
+                outer = side * (oa + (ob - oa) * mid) - 0.5f * Math.Abs((ob - oa) / (tb - ta)) * (to - from) + q.W - FeatureEdit.PadEdgeM;
+                return true;
+            }
             void Tread(float a, float b, float y)
             {
-                if (!TreadPad(a, b, y, out var e)) return;
-                if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return;
+                if (!TreadPad(a, b, y, out var e) || !Lay(e) || seams.Length == 0) return;
+                (a, b) = ((e.Ax - ax) * ux + (e.Az - az) * uz, (e.Bx - ax) * ux + (e.Bz - az) * uz);
+                if (!Bedded(0.5f * (a + b))) return;
+                float inner = e.W;
+                foreach (var q in seams)
+                {
+                    if (!Beside(q, a, b, out float from, out float to, out float side, out float outer) || outer - StepWalkM <= inner) continue;
+                    float off = side * 0.5f * (inner + outer - StepWalkM);
+                    (e.Ax, e.Az, e.Bx, e.Bz) = (ax + ux * from + px * off, az + uz * from + pz * off, ax + ux * to + px * off, az + uz * to + pz * off);
+                    (e.W, e.H) = (0.5f * (outer - StepWalkM - inner), 0f);
+                    e.H = Deepest(e) + FeatureEdit.PadSlackM;
+                    Lay(e);
+                }
+            }
+            bool Lay(FeatureEdit e)
+            {
+                if (e.MinX < cm || e.MinZ < cm || e.MaxX > worldM - 2 * cm || e.MaxZ > worldM - 2 * cm) return false;
                 foreach (var o in landforms ??= Array.FindAll(solid, x => Landforms.Of(x.Shape)))
-                    if (e.MinX < o.MaxX && e.MaxX > o.MinX && e.MinY < o.MaxY && e.MaxY > o.MinY && e.MinZ < o.MaxZ && e.MaxZ > o.MinZ) return;
+                    if (e.MinX < o.MaxX && e.MaxX > o.MinX && e.MinY < o.MaxY && e.MaxY > o.MinY && e.MinZ < o.MaxZ && e.MaxZ > o.MinZ) return false;
                 float clear = TunnelStubM + TunnelCoverM + e.W + e.T;
                 foreach (var u in segs)
-                    if (u.Kind == RoadSegment.Tunnel && (SegDist(u, e.Ax, e.Az) < clear || SegDist(u, e.Bx, e.Bz) < clear)) return;
+                    if (u.Kind == RoadSegment.Tunnel && (SegDist(u, e.Ax, e.Az) < clear || SegDist(u, e.Bx, e.Bz) < clear)) return false;
                 treads.Add(e);
                 e.Kind = FeatureEdit.Add;
                 treads.Add(e);
+                return true;
+            }
+            (float left, float right) Ends(float t, float depth)
+            {
+                float left = half, right = half;
+                foreach (var q in seams)
+                {
+                    if (!Beside(q, t, t + depth, out float from, out float to, out float side, out float outer) || to - from < 0.5f * depth || !Bedded(0.5f * (from + to))) continue;
+                    if (side > 0f) right = Math.Max(right, outer - LaneBenchEdgeM);
+                    else left = Math.Max(left, outer - LaneBenchEdgeM);
+                }
+                return (left, right);
             }
             float Landing()
             {
@@ -425,7 +464,9 @@ namespace Stabby.World
                         r.Spacing = float.IsNaN(last) ? 0 : t - last;
                         rows?.Add(r);
                         var draw = at;
-                        Row(pieces, r.X, r.Z, ux, uz, px, pz, half, r.Depth, d, r.Top, ref draw, put);
+                        var (left, right) = Ends(t, r.Depth);
+                        float off = 0.5f * (right - left);
+                        Row(pieces, r.X + px * off, r.Z + pz * off, ux, uz, px, pz, 0.5f * (left + right), r.Depth, d, r.Top, ref draw, put);
                         last = t;
                     }
                     if (treads != null)

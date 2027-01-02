@@ -841,7 +841,8 @@ namespace Stabby.World
                 }
                 v.Landing = arms.Count > 1 && !straight && !v.Fixed;
             }
-            Carry(pieces, nodes, false);
+            var corners = pieces.ConvertAll(p => (p.BackA, p.BackB));
+            Clip(pieces);
             foreach (var v in nodes)
             {
                 if (!v.Landing) continue;
@@ -888,10 +889,17 @@ namespace Stabby.World
                     if (a.far) p.BackB = Math.Max(p.BackB, reach); else p.BackA = Math.Max(p.BackA, reach);
                 }
             }
-            Carry(pieces, nodes, true);
+            Carry(pieces, nodes, corners);
+            Clip(pieces);
         }
 
-        static void Carry(List<BenchPiece> pieces, List<BenchNode> nodes, bool bends)
+        static float PlateEnd(BenchNode v, float ox, float oz)
+        {
+            float along = ox * v.Ax + oz * v.Az, across = Math.Abs(ox * v.Az - oz * v.Ax);
+            return Math.Min((along > 0f ? v.L : v.Back) / Math.Max(1e-3f, Math.Abs(along)), v.W / Math.Max(1e-3f, across));
+        }
+
+        static void Carry(List<BenchPiece> pieces, List<BenchNode> nodes, List<(float a, float b)> corners)
         {
             foreach (var v in nodes)
             {
@@ -899,10 +907,13 @@ namespace Stabby.World
                 foreach (var a in v.Arms)
                 {
                     var p = pieces[a.piece];
-                    float past = (a.far ? p.BackB : p.BackA) - p.Len;
-                    if (!p.Want || past <= 0f) continue;
                     int o = a.far ? p.A : p.B;
-                    if (nodes[o].Fixed || nodes[o].Landing && (!bends || nodes[o].Arms.Count > 2)) continue;
+                    if (!p.Want || nodes[o].Fixed || nodes[o].Landing && nodes[o].Arms.Count > 2) continue;
+                    var (ox, oz) = Away(pieces, a);
+                    float back = a.far ? p.BackB : p.BackA;
+                    if (!nodes[o].Landing) back = Math.Max(back, Math.Min(a.far ? corners[a.piece].b : corners[a.piece].a, PlateEnd(v, ox, oz)));
+                    float past = back - p.Len;
+                    if (past <= 0f) continue;
                     foreach (var (i, far) in nodes[o].Arms)
                     {
                         var q = pieces[i];
@@ -911,6 +922,10 @@ namespace Stabby.World
                     }
                 }
             }
+        }
+
+        static void Clip(List<BenchPiece> pieces)
+        {
             foreach (var p in pieces)
             {
                 float most = CornerShare * p.Len, a = Math.Max(0f, p.BackA), b = Math.Max(0f, p.BackB);

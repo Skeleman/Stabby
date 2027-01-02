@@ -352,6 +352,18 @@ public class TownTests
             var (_, edits, field, _) = Laid(degrees, 0f, StreetClass.Lane, lanes, (_, _) => { });
             Assert.DoesNotContain(WorldChecks.StreetFaults(new EditGrid(edits, span), field), f => f.Step > WorldChecks.StreetStepMost);
         }
+        const float armX = 0.5f, armZ = 0.866f;
+        var (_, tee, _, _) = Laid(6f, 0f, StreetClass.Lane, [-14, 0, 0, 0, 0, 0, 14, 0, 0, 0, 2f * armX, 2f * armZ, 2f * armX, 2f * armZ, 16f * armX, 16f * armZ], (_, _) => { });
+        Assert.All(Enumerable.Range(0, 60), i => Assert.Contains(tee, e => e.PadRoad && !e.Tread && e.Kind == FeatureEdit.Carve && e.PadGap(mid + 0.2f * i * armX, mid + 0.2f * i * armZ, out _) <= 0f));
+        const float strip = 0.4f, climb = 0.3f;
+        var (_, bare, climbing, _) = Laid(8f, 90f, StreetClass.Lane, [-15, 0, 15, 0], (_, _) => { });
+        int steep = Array.FindIndex(climbing.Roads(), r => r.Kind == RoadSegment.Lane);
+        var lane = climbing.Roads()[steep];
+        float inside = lane.HalfWidth + ObjectField.LaneBenchEdgeM;
+        FeatureEdit[] beds = [.. bare, Bed(0f, inside), Bed(inside + strip, strip)];
+        var steps = climbing.Fresh(beds, []).TreadEdits();
+        Assert.False(Climbs(steps));
+        Assert.True(Climbs(steps.Where(e => MathF.Abs(e.Az - mid) < inside)));
         var (shore, banked, beside, chain) = Laid(4f, 105f, StreetClass.Waterside, [-12, 0, -6, 0, -6, 0, -2, -3], (box, p) => p.Plots = [Bank(box, -12f, 0f, -1.8f, 0f), Bank(box, -9.4f, 2.5f, -2f, -3f)]);
         var errors = new List<string>();
         WorldChecks.CheckTowns(shore.W, new EditGrid(banked, span), beside, errors);
@@ -367,6 +379,18 @@ public class TownTests
         }, found);
         Assert.Contains(lit.Chunk(0, 0), o => o.Def == post);
         Assert.DoesNotContain(found, f => f.Contains("is not grounded", StringComparison.Ordinal));
+
+        bool Climbs(IEnumerable<FeatureEdit> treads) => WorldChecks.StreetFaults(new EditGrid([.. beds, .. treads], span), climbing).Exists(f => f.Climbs);
+
+        FeatureEdit Bed(float off, float half)
+        {
+            float x0 = 0.8f * lane.X0 + 0.2f * lane.X1, x1 = 0.2f * lane.X0 + 0.8f * lane.X1, level = climbing.GroundAt(mid, mid);
+            return new FeatureEdit
+            {
+                Kind = FeatureEdit.Carve, Shape = FeatureEdit.Pad, R = 0.5f, T = ObjectField.PadBatterM, W = half, P = steep + 1,
+                Ax = x0, Az = mid + off, Ay = level + climb * (x0 - mid), Bx = x1, Bz = mid + off, By = level + climb * (x1 - mid),
+            };
+        }
 
         FeatureEdit Bank(Sandbox box, float x0, float z0, float x1, float z1)
         {
