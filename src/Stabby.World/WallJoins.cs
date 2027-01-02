@@ -181,6 +181,7 @@ namespace Stabby.World
                 if (Run(i) != Run(j) && sets[i].Parts[k] is WallLine a && sets[j].Parts[n] is WallLine b && SlotBy(BoxOf(a, Structures.PadLap), BoxOf(b, Structures.PadLap), EdgeRule.TinyM - WallNearM, out float gap, out var p, out var q))
                     open.Add((gap, i, k, j, n, 0.5f * (p.x + q.x), 0.5f * (p.z + q.z)));
             Shut();
+            foreach (var s in near) Tried(s);
 
             void Shut()
             {
