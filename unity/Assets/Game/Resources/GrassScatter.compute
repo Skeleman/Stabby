@@ -48,7 +48,7 @@ bool Outside(float3 p, float r) { return Outside(p, p, p, r); }
 
 float3 Pos(uint i) { return asfloat(_Verts.Load3(i * _Layout.x)); }
 float4 Unorm8(uint u) { return float4(u & 255u, (u >> 8) & 255u, (u >> 16) & 255u, u >> 24) / 255.0; }
-float3 Shade(float3 p) { return TmBiomeShade(TmBiomeRgb(p.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), p.y); }
+float3 CornerShade(float3 p) { return TmBiomeShade(TmBiomeRgb(p.xz * _StabbyFieldUV.z + _StabbyFieldUV.w), p.y); }
 float Tone(uint i) { return ((_Verts.Load(i * _Layout.x + (_Layout.y & 0xffffu)) >> 16) & 255u) / 127.0; }
 float Sinter(float sw) { return sw < -1 ? 0 : sw; }
 float2 Lane(uint i) { uint w = _Verts.Load(i * _Layout.x + (_Layout.z & 0xffffu) + 4); return float2(f16tof32(w), f16tof32(w >> 16)); }
@@ -213,7 +213,7 @@ void Scatter(uint3 id : SV_GroupID, uint gi : SV_GroupIndex)
         if (max(TmStand(plants, 0).x, max(tmThin, 0.65 * min(gd.k.x, tmOpen))) <= gate) continue;
         float3 color = 0, n = fn;
         [branch] if (earth.y > 0) TmFoot(xa, -st.y, earth.y, 0, f, stone, st.x);
-        [branch] if (f < 1) color = mul(s.w, float3x3(Shade(gTri[o].p[0]), Shade(gTri[o].p[1]), Shade(gTri[o].p[2])));
+        [branch] if (f < 1) color = mul(s.w, float3x3(CornerShade(gTri[o].p[0]), CornerShade(gTri[o].p[1]), CornerShade(gTri[o].p[2])));
         [branch] if (f > 0)
         {
             float2 sl = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xa * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).rg;
