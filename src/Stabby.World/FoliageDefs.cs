@@ -29,7 +29,6 @@ namespace Stabby.World
         public float TipLight = 0.45f;
         public float Translucency = 0.35f;
         public float CoatMin = 0.35f;
-        public float SlopeMax = 0.7f;
         public int MaxBlades = 131072;
         public float ClumpM = 0.55f, Clump = 1f, ClumpPixels = 6f;
         public float[] Tuft = { 5, 4, 4 };
@@ -139,7 +138,6 @@ namespace Stabby.World
             if (g.TipLight < 0 || g.TipLight > 2) errors.Add("foliage grass: tipLight must be 0-2");
             if (g.Translucency < 0 || g.Translucency > 1) errors.Add("foliage grass: translucency must be 0-1");
             if (g.CoatMin < 0 || g.CoatMin >= 1) errors.Add("foliage grass: coatMin must be in 0-1");
-            if (g.SlopeMax <= 0 || g.SlopeMax > 3) errors.Add("foliage grass: slopeMax must be above 0, at most 3");
             if (g.ClumpM < 0.1f || g.ClumpM > 5) errors.Add("foliage grass: clumpM must be 0.1-5");
             if (g.Clump < 0 || g.Clump > 1) errors.Add("foliage grass: clump must be 0-1");
             if (g.ClumpPixels <= 0 || g.ClumpPixels > 200) errors.Add("foliage grass: clumpPixels must be above 0, at most 200");

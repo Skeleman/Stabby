@@ -4,7 +4,7 @@
 #include "TerrainStitch.hlsl"
 #include "LocalLights.hlsl"
 
-float4 _StabbyFieldUV, _StabbySand, _StabbyGrassFar;
+float4 _StabbyFieldUV, _StabbySand;
 float4 _StabbySinterA, _StabbySinterB, _StabbySinterC, _StabbyMudClay, _StabbyMudGrey, _StabbyMudSurface, _StabbyPeatWet, _StabbyPeatDark, _StabbyPeatFibre, _StabbyIce, _StabbyRoad, _StabbyRut, _StabbyObsidian, _StabbyFertile, _StabbyFertileDamp;
 float _StabbyStrataPeriod, _StabbyCellMeters, _StabbyCaveDarkOff, _StabbyMudCrustOff, _StabbyTerrainOff;
 TEXTURE2D(_StabbyStrata);
@@ -13,29 +13,18 @@ TEXTURE2D(_StabbySlope);
 SAMPLER(sampler_StabbySlope);
 TEXTURE2D(_StabbyBed);
 SAMPLER(sampler_StabbyBed);
-TEXTURE2D(_StabbyBareTable);
-TEXTURE2D(_StabbyBareAtlas);
-SAMPLER(sampler_StabbyBareAtlas);
-float4 _StabbyBareUV;
 
 #include "Assets/Viewer/Shaders/Common.hlsl"
 #include "Assets/Viewer/Shaders/Liquid.hlsl"
 
 #include "TerrainMaterials.hlsl"
+#include "GroundSite.hlsl"
 #include "Look.hlsl"
 #include "Sky.hlsl"
 #include "Assets/Game/Grass/Wind.hlsl"
 #include "Assets/Viewer/Shaders/Clock.hlsl"
 #include "Contact.hlsl"
 #include "FarShade.hlsl"
-
-float TmBare(float2 xz)
-{
-    float k;
-    float2 uv = TmTileUV(_StabbyBareTable, xz, _StabbyBareUV, k);
-    if (k < 0.5) return saturate(k + 1);
-    return SAMPLE_TEXTURE2D_LOD(_StabbyBareAtlas, sampler_StabbyBareAtlas, uv, 0).r;
-}
 
 struct Attributes { float4 positionOS : POSITION; float2 strata : TEXCOORD0; float4 normals : TEXCOORD1; float4 cover : TEXCOORD2; uint4 offset : TEXCOORD3; float4 mix : TEXCOORD5; UNITY_VERTEX_INPUT_INSTANCE_ID };
 struct Varyings { float4 positionCS : SV_POSITION; float3 normalWS : TEXCOORD0; float4 color : COLOR; float4 fog : TEXCOORD1; float4 strata : TEXCOORD2; float2 xz : TEXCOORD3; float field : TEXCOORD4; float sinter : TEXCOORD5; float2 peat : TEXCOORD6; float4 sky : TEXCOORD7; float4 foot : TEXCOORD8; float4 lane : TEXCOORD9; };
@@ -45,26 +34,6 @@ float2 RoadSide(float2 off)
     float2 n = off / max(length(off), 1e-4);
     return dot(n, float2(0.83, 0.557)) < 0 ? -n : n;
 }
-
-float RoadStone(float2 w, float pat, float lip, out float id, out float2 rise)
-{
-    bool cobble = pat < 2.5;
-    float f = OrgF(cobble ? 0 : -1);
-    float2 near, gap;
-    float3 c = OrgCellRise2(w, f, cobble ? 2.1 : 4.7, cobble ? 0.85 : 0.7, near, gap);
-    float up = c.y;
-    if (cobble)
-    {
-        up -= 1.2 * max(c.x - 0.45, 0);
-        gap -= c.x > 0.45 ? 1.2 * near : 0;
-    }
-    float t = saturate(up / (2 * lip * f));
-    id = c.z;
-    rise = 6 * t * (1 - t) / (2 * lip * f) * gap;
-    return t * t * (3 - 2 * t);
-}
-
-float _StabbyPaveFade;
 
 float RoadFade(int k, float fp, float area)
 {
@@ -109,31 +78,9 @@ Varyings vert(Attributes i)
 float SinterRim(float p) { return smoothstep(0.55, 0.93, p) * (1 - smoothstep(0.93, 1, p)); }
 float4 SinterN(float3 p, float f, float c, float w) { float4 r = 0; [branch] if (w > 0) r = OrgRL3(p, f, c, 1); return r; }
 
-struct RoadPick { float3 wear, fine; float fp, kind, seam, ci, lat, hw, cover; int pi; bool hides; };
+TmRoadPick RoadFrom(Varyings i, float ny, float fp, float3 wear, float3 fine) { return TmRoadAt(i.sky.z, i.lane, ny, fp, wear, fine); }
 
-RoadPick RoadFrom(Varyings i, float ny, float fp, float3 wear, float3 fine)
-{
-    RoadPick r;
-    float road = i.sky.z;
-    r.fp = fp;
-    r.wear = wear;
-    r.fine = fine;
-    r.kind = i.lane.z / max(road, 1e-3);
-    float pick = r.kind + 0.5 + 0.45 * clamp(r.wear.x, -1, 1);
-    r.seam = abs(pick - round(pick));
-    r.ci = clamp(floor(pick), 0, 5);
-    r.pi = r.ci > 4.5 ? 1 : (int)r.ci;
-    r.lat = length(i.lane.xy);
-    r.hw = r.pi == 0 ? _StabbyRoadHalf.x : r.pi == 1 ? _StabbyRoadHalf.y : 0;
-    float fray = _StabbyRoadD[r.pi].w;
-    float frayed = (0.08 + 0.3 * fray) * r.wear.x + 0.1 * fray * r.fine.x;
-    r.cover = r.hw > 0 ? (1 - smoothstep(-0.45, 0.45, r.lat - r.hw + 0.3 - 1.6 * frayed)) * smoothstep(0.005, 0.08, road) : smoothstep(0.15, 0.55, road + frayed);
-    r.cover *= lerp(smoothstep(0.6, 0.75, ny), 1, i.lane.w);
-    r.hides = r.cover > 0.9999 && r.ci < 4.5 && _StabbyRoadD[r.pi].x > 1.5 && _StabbyRoadC[r.pi].w > 0.5;
-    return r;
-}
-
-RoadPick RoadCover(Varyings i, float ny, float fp)
+TmRoadPick RoadCover(Varyings i, float ny, float fp)
 {
     float2 o = OrgOrigin(_WorldSpaceCameraPos);
     orgO = float3(o.x, 0, o.y);
@@ -184,18 +131,9 @@ half4 GroundShade(Varyings i)
     stone -= tmScar;
     f = min(f, 1 - tmScar);
     float3 face = GroundFace(float3(i.xz.x, i.strata.z, i.xz.y), n);
-    face = dot(face, n) < 0 ? -face : face;
-    n = normalize(lerp(n, face, (1 - i.foot.y) * smoothstep(0.2, 0.5, 1 - dot(face, n)) * step(max(abs(face.x), abs(face.z)), 0.995)));
+    TmSiteNormal(n, face, i.foot.x, i.foot.y);
     tmScar = smoothstep(0, 0.5, tmScar) * smoothstep(0.95, 0.8, n.y);
-    [branch] if (i.foot.y > 0)
-    {
-        float3 fn = face;
-        n = normalize(lerp(n, fn, i.foot.y * saturate((n.y - fn.y) * 4) * (1 - smoothstep(0.6, 0.9, fn.y)) * (1 - smoothstep(0.8, 1.6, i.foot.x))));
-        foot = i.foot.y * smoothstep(0, min(0.9, (0.04 + 1.5 * fw) * (1 + 0.4 * OrgNoise2(xa * 2.3 + 1.9).x)), i.foot.x);
-        f = min(f, 1 - foot);
-        stone = max(stone, foot);
-        mix = max(mix, foot);
-    }
+    [branch] if (i.foot.y > 0) foot = TmFoot(xa, i.foot.x, i.foot.y, fw, f, stone, mix);
     if (f > 0)
     {
 #if defined(GROUND_ONCE)
@@ -203,27 +141,15 @@ half4 GroundShade(Varyings i)
 #else
         float2 sl = SAMPLE_TEXTURE2D(_StabbySlope, sampler_StabbySlope, xa * _StabbyFieldUV.x + _StabbyFieldUV.y).rg;
 #endif
-        float3 fn = normalize(float3(-sl.x, 1, -sl.y));
-        float fr = h > 0 ? TmBare(xa) * saturate(h / 6) : 0;
-        n = normalize(lerp(n, fn, f * i.field * (1 - foot) * (1 - i.foot.z)));
-        float laid = TmStrataOff(uv);
-        off = lerp(off, laid, f);
-        mix = lerp(mix, lerp(fr, lerp(min(fr, mix), mix, smoothstep(0.95, 0.8, n.y)), i.foot.z), f);
+        n = normalize(lerp(n, normalize(float3(-sl.x, 1, -sl.y)), f * i.field * (1 - foot) * (1 - i.foot.z)));
+        off = lerp(off, TmStrataOff(uv), f);
     }
-    if (f < 1)
+    float floorY;
+    mix = TmRockMix(xa, h, mix, stone, f, i.foot.z, n.y, floorY);
+    if (f < 1) low = lerp(0.5, 1, saturate((h - floorY) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8));
     {
-        float bed = SAMPLE_TEXTURE2D_LOD(_StabbyBed, sampler_StabbyBed, xa * _StabbyFieldUV.x + _StabbyFieldUV.y, 0).r;
-        mix = lerp(mix, min(mix, 0.5), (1 - f) * (1 - stone) * smoothstep(0.8, 0.97, n.y) * smoothstep(-1, 0, h - bed));
-        low = lerp(0.5, 1, saturate((h - bed) / 0.8)) * lerp(0.7, 1, saturate(n.y + 0.8));
-    }
-    {
-        float2 xc = xa * _StabbyFieldUV.x + _StabbyFieldUV.y;
-        float du = 3 * _StabbyFieldUV.y, d = du / _StabbyFieldUV.x;
-        float2 ge = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(du, 0), 0).rg, gw = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(du, 0), 0).rg;
-        float2 gn = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(0, du), 0).rg, gs = SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(0, du), 0).rg;
-        tmCurv = (ge.x - gw.x + gn.y - gs.y) / (2 * d);
-        float dl = 5 * du;
-        tmCurvL = (SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(dl, 0), 0).r - SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(dl, 0), 0).r + SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc + float2(0, dl), 0).g - SAMPLE_TEXTURE2D_LOD(_StabbySlope, sampler_StabbySlope, xc - float2(0, dl), 0).g) / (10 * d);
+        float2 ge, gw, gn, gs;
+        TmCurvature(xa, ge, gw, gn, gs);
         float2 gm = 0.25 * (ge + gw + gn + gs);
         tmSteep = 0.25 * (length(ge) + length(gw) + length(gn) + length(gs));
         tmRaised = max(smoothstep(1.5, 4, -h), smoothstep(1.5, 4, -i.foot.x));
@@ -235,20 +161,27 @@ half4 GroundShade(Varyings i)
     tmVariant = float2(i.foot.z, round(i.foot.w / max(i.foot.z, 1e-3)));
     float3 ng = n;
     tmFace = i.foot.z > 0.5 ? face : n;
+    float3 fq = float3(i.xz.x, h, i.xz.y);
+    float rfp = max(max(length(GROUND_DDX(fq)), length(GROUND_DDY(fq))) * 0.7, 1e-4);
 #if defined(STABBY_TERRAIN_BARE)
     const bool roadHides = false;
 #else
     uint3 roadNoise = 0;
     bool roadHides = false;
-    float3 fq = float3(i.xz.x, h, i.xz.y);
-    float rfp = max(max(length(GROUND_DDX(fq)), length(GROUND_DDY(fq))) * 0.7, 1e-4);
     [branch] if (i.sky.z > 0.01)
     {
-        RoadPick r0 = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
+        TmRoadPick r0 = RoadCover(i, 0.5 * (ng.y + tmFace.y), rfp);
         roadHides = r0.hides;
+        tmPaved = r0.cover;
         roadNoise = f32tof16(r0.wear) | f32tof16(r0.fine) << 16;
     }
 #endif
+    float4 ring = ContactAll(xa);
+    tmPaved = TmPaved(tmPaved, ring.x * (1 - foot));
+    tmGlaze = i.sinter;
+    tmLaying = max(max(abs(i.peat.x), abs(i.peat.y)), max(max(i.sky.z, tmPaved), abs(tmGlaze)));
+    tmBlades = (1 - foot) * GrassEdgeFade(distance(float3(xa.x, h, xa.y), _WorldSpaceCameraPos) / max(_StabbyGrassFar.x, 1e-3));
+    tmFilm = OrgFade(OrgF(1), rfp);
     float ledge = min(stone, 1 - f);
     TmOut m = TmEvaluate(float3(i.xz.x, h, i.xz.y), n, uv, i.color.rgb, f, off, mix, stone, roadHides);
     ao *= lerp(1, low, max(ledge, i.foot.x > 0 ? i.foot.y * tmCrag : 0) * (1 - smoothstep(0, 2, -i.foot.x)));
@@ -287,7 +220,7 @@ half4 GroundShade(Varyings i)
         float4 fine = SinterN(qf, OrgF(1), 77.9, fw2), micro = SinterN(qf + float3(fine.w, 0, fine.y) * (0.06 / ra.y), OrgF(2), 83.1, fw3);
         float bv = bump.x * ra.w;
         float bleach = smoothstep(0, 0.3, s * (1 + 0.6 * zone.x + 0.25 * bv));
-        float crust = smoothstep(0.42, 0.72, s + 0.22 * zone.x + 0.1 * bv + 0.05 * gw * grain.x);
+        float crust = TmSkin(s);
         float vent = smoothstep(0.7, 0.95, s + 0.12 * zone.x);
         float near = smoothstep(0.45, 0.85, s + 0.1 * zone.x), cwid = 0.09 + 0.1 * vent;
         float cj = 0.2 * gw * grain.x + 0.1 * fw2 * fine.x;
@@ -326,11 +259,11 @@ half4 GroundShade(Varyings i)
     }
     [branch] if (i.sinter < -0.01)
     {
-        float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
+        float3 q = fq;
+        float fp = rfp;
         float4 big = OrgNoise3(q * 0.9 + 5.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 1.3, 0), fine = OrgRL3(q, OrgF(2), 8.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = smoothstep(0.3, 0.7, -i.sinter + 0.3 * big.x + 0.12 * mid.x * fm);
+        float cover = TmSkin(-i.sinter);
         float crust = cover * smoothstep(0.55, 0.85, ng.y + 0.1 * big.x) * (1 - _StabbyMudCrustOff);
         float wet = smoothstep(0.75, 1, -i.sinter + 0.15 * big.x) * (1 - crust);
         float crack = smoothstep(0.08, 0, abs(fine.x + 0.3 * mid.x)) * ff * (1 - wet) * (1 - crust);
@@ -350,11 +283,11 @@ half4 GroundShade(Varyings i)
     }
     [branch] if (i.peat.x > 0.01)
     {
-        float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
+        float3 q = fq;
+        float fp = rfp;
         float4 big = OrgNoise3(q * 0.7 + 2.9, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 6.1, 0), fine = OrgRL3(q, OrgF(2), 4.4, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = smoothstep(0.35, 0.7, i.peat.x + 0.2 * big.x + 0.08 * mid.x * fm);
+        float cover = TmSkin(i.peat.x);
         float wet = smoothstep(0.6, 1, i.peat.x + 0.15 * big.x + 0.06 * mid.x * fm);
         float fib = smoothstep(0.3, 0.8, 0.6 * fine.x + 0.5 * mid.x) * ff * (1 - wet);
         float3 a = lerp(_StabbyPeatWet.rgb, _StabbyPeatDark.rgb, wet * (0.75 + 0.25 * mid.x * fm));
@@ -369,11 +302,11 @@ half4 GroundShade(Varyings i)
     }
     [branch] if (i.peat.y > 0.01)
     {
-        float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
+        float3 q = fq;
+        float fp = rfp;
         float4 big = OrgNoise3(q * 0.5 + 5.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 7.3, 0), fine = OrgRL3(q, OrgF(2), 2.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = smoothstep(0.2, 0.6, i.peat.y + (0.3 * big.x + 0.1 * mid.x * fm) * saturate(4 * i.peat.y));
+        float cover = TmSkin(i.peat.y);
         float damp = smoothstep(0.7, 1, i.peat.y + 0.12 * big.y + 0.05 * mid.x * fm);
         float tuft = smoothstep(0.35, 0.8, 0.6 * fine.x + 0.5 * mid.x) * ff;
         float3 a = lerp(_StabbyFertile.rgb, _StabbyFertileDamp.rgb, damp) * (0.88 + 0.1 * mid.x * fm + 0.1 * tuft);
@@ -388,7 +321,7 @@ half4 GroundShade(Varyings i)
     {
         float2 rdx = GROUND_DDX(float3(i.xz.x, h, i.xz.y)).xz, rdy = GROUND_DDY(float3(i.xz.x, h, i.xz.y)).xz;
         float rdet = rdx.x * rdy.y - rdx.y * rdy.x;
-        RoadPick rp = RoadFrom(i, 0.5 * (ng.y + tmFace.y), rfp, f16tof32(roadNoise), f16tof32(roadNoise >> 16));
+        TmRoadPick rp = RoadFrom(i, 0.5 * (ng.y + tmFace.y), rfp, f16tof32(roadNoise), f16tof32(roadNoise >> 16));
         float3 wear = rp.wear, fine = rp.fine;
         float fp = rp.fp, kind = rp.kind, seam = rp.seam, ci = rp.ci, lat = rp.lat, hw = rp.hw, cover = rp.cover;
         int pi = rp.pi;
@@ -411,12 +344,11 @@ half4 GroundShade(Varyings i)
             grad2 -= n2 * (0.42 * rb.w * ff * s * (1 - s) * sign(fx) / rd.y * saturate(0.8 + 0.4 * wear.x));
         }
         float cw = rd.z * (1 - smoothstep(0, max(rd.y * 0.6, 0.35), abs(sw))) * saturate(0.6 + 0.6 * wear.x);
-        float3 sv = 0, laidTone = 1;
+        float3 sv = 0, bed = 0, laidTone = 1;
         float worn = 0, rough;
         [branch] if (pat < 0.5)
         {
             worn = TmTreadWorn(tmGrass, tmLitter);
-            cover = lerp(cover, smoothstep(0.35, 0.75, cover + 0.3 * fine.x + 0.2 * wear.x), worn);
             rough = tmRough - 0.1 - 0.04 * cw;
             float3 aw = TmDirWeights(along);
             float2 tg2 = 0;
@@ -445,11 +377,12 @@ half4 GroundShade(Varyings i)
             [branch] if (_StabbyRoadStone[pi].x > 0)
             {
                 float2 xr = i.xz + OrgOrigin(_WorldSpaceCameraPos);
-                float3 relief;
+                float4 relief;
                 laidTone = RoadBed(pi, i.xz, normalize(_WorldSpaceCameraPos - float3(xr.x, h, xr.y)), ng.y, rdx, rdy, relief);
                 sv.xy = float2(0.57, seam);
                 grad2 = lerp(grad2, relief.xy, laid);
                 rough = lerp(rough, lerp(0.92, 0.72, relief.z), laid);
+                bed = float3(saturate(4 * relief.z), relief.w, laid * TmPiece(_StabbyRoadStone[pi], fp));
             }
             else grad2 -= 0.03 * wear.yz * laid;
             [branch] if (sc > 0.01)
@@ -459,14 +392,16 @@ half4 GroundShade(Varyings i)
                 float3 chip = OrgDetail2(i.xz, 3, 2, 6.9, fp * _StabbyPaveFade);
                 float id;
                 float2 rise;
-                float h0 = RoadStone(l2, pat, lip, id, rise);
+                float h0 = TmRoadStone(l2, pat, lip, id, rise);
                 float depth = pat > 2.5 ? 0.012 : 0.02;
                 sv = float3(lerp(sv.xy, float2(id + 0.3 * chip.x, h0 * seam), sc / laid), laid);
                 grad2 += rise * depth * sc + 0.09 * chip.yz * sc;
                 rough = lerp(rough, lerp(0.92, 0.72, h0), sc);
+                bed = float3(h0, id, sc);
             }
-            n = normalize(lerp(n, ng, laid * cover));
         }
+        cover = TmRoadOver(cover, bed);
+        n = normalize(lerp(n, ng, sv.z * cover));
         ra.rgb = TmTone(ra.rgb, tmLandT);
         rb.rgb = TmTone(rb.rgb, tmLandT);
         rc.rgb = TmTone(rc.rgb, tmLandT) * laidTone;
@@ -499,11 +434,11 @@ half4 GroundShade(Varyings i)
     float wrap = 0, ice = 0, glint = 0;
     [branch] if (i.peat.x < -0.01)
     {
-        float3 q = float3(i.xz.x, h, i.xz.y);
-        float fp = max(max(length(GROUND_DDX(q)), length(GROUND_DDY(q))) * 0.7, 1e-4);
+        float3 q = fq;
+        float fp = rfp;
         float4 big = OrgNoise3(q * float3(0.5, 0.15, 0.5) + 7.3, int3(0, 0, 0)), mid = OrgRL3(q, OrgF(0), 8.3, 0), fine = OrgRL3(q, OrgF(2), 5.9, 2);
         float fm = OrgRungW(0, fp), ff = OrgRungW(2, fp);
-        float cover = smoothstep(0.12, 0.5, -i.peat.x + 0.2 * big.x + 0.06 * mid.x * fm);
+        float cover = TmSkin(-i.peat.x);
         float thick = saturate(-i.peat.x * (0.75 + 0.35 * big.x) + 0.12 * mid.x * fm);
         float glass = saturate(-i.peat.y);
         float3 a = lerp(_StabbyIce.rgb * 1.06, _StabbyIce.rgb * float3(0.74, 0.88, 1.0), thick * thick) * (0.95 + 0.04 * mid.x * fm + 0.03 * fine.x * ff);
@@ -528,7 +463,7 @@ half4 GroundShade(Varyings i)
         m.albedo *= 1 + tmGrass * (_StabbyGrassFar.y + (gust - 0.5) * 0.3 * far * (0.4 + _StabbyWind.z));
     }
     float2 xv = i.xz + OrgOrigin(_WorldSpaceCameraPos);
-    m.albedo = ContactGround(m.albedo, xv, h, n.y, ice, i.foot.x * i.foot.y);
+    m.albedo = ContactGround(m.albedo, ring, xv, h, n.y, ice, i.foot.x * i.foot.y, tmGrass);
 #if defined(STABBY_TERRAIN_DEBUG)
     [branch] if (tmMode == 13) return half4(m.albedo, 1);
     [branch] if (tmMode == 62) m.albedo = 0.35;

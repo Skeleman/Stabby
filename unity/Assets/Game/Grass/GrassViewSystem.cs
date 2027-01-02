@@ -62,11 +62,11 @@ namespace Stabby.Game
             BladesId = Shader.PropertyToID("_Blades"), PlanesId = Shader.PropertyToID("_Planes"), EyeId = Shader.PropertyToID("_Eye"),
             GrassAId = Shader.PropertyToID("_GrassA"), GrassBId = Shader.PropertyToID("_GrassB"), GrassCId = Shader.PropertyToID("_GrassC"), GrassDId = Shader.PropertyToID("_GrassD"), GrassEId = Shader.PropertyToID("_GrassE"), GrassKindId = Shader.PropertyToID("_GrassKind"), LayoutId = Shader.PropertyToID("_Layout"), SpanId = Shader.PropertyToID("_GrassSpan"), NearId = Shader.PropertyToID("_GrassNear");
 
-        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyNoiseG"), Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiomeTable"), Shader.PropertyToID("_StabbyBiomeAtlas"), Shader.PropertyToID("_StabbyGroundTable"), Shader.PropertyToID("_StabbyGroundAtlas"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
-        static readonly int[] VectorIds = { Shader.PropertyToID("_StabbyNoiseTex"), Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyBiomeUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV"), Shader.PropertyToID("_StabbyShoreKinds") };
+        static readonly int[] TextureIds = { Shader.PropertyToID("_StabbyBareTable"), Shader.PropertyToID("_StabbyBareAtlas"), Shader.PropertyToID("_StabbyNoiseG"), Shader.PropertyToID("_StabbySlope"), Shader.PropertyToID("_StabbyBiomeTable"), Shader.PropertyToID("_StabbyBiomeAtlas"), Shader.PropertyToID("_StabbyGroundTable"), Shader.PropertyToID("_StabbyGroundAtlas"), Shader.PropertyToID("_StabbyWaterTable"), Shader.PropertyToID("_StabbyWaterAtlas") };
+        static readonly int[] VectorIds = { Shader.PropertyToID("_StabbyBareUV"), Shader.PropertyToID("_StabbyCoverHold"), Shader.PropertyToID("_StabbyNoiseTex"), Shader.PropertyToID("_StabbySand"), Shader.PropertyToID("_StabbyFieldUV"), Shader.PropertyToID("_StabbyBiomeUV"), Shader.PropertyToID("_StabbyCoatUV"), Shader.PropertyToID("_StabbySurface"), Shader.PropertyToID("_StabbyDetail"), Shader.PropertyToID("_StabbyStrataWobble"), Shader.PropertyToID("_StabbyWaterUV"), Shader.PropertyToID("_StabbyShoreKinds"), Shader.PropertyToID("_StabbyRoadHalf") };
         static readonly int ContactId = Shader.PropertyToID("_StabbyContact"), ContactUVId = Shader.PropertyToID("_StabbyContactUV");
-        static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), TonesId = Shader.PropertyToID("_StabbyTones"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar"), GroundLvId = Shader.PropertyToID("_StabbyGroundLv");
-        static readonly int[] GroundIds = { Shader.PropertyToID("_StabbyGroundC"), Shader.PropertyToID("_StabbyGroundP"), Shader.PropertyToID("_StabbyGroundR"), Shader.PropertyToID("_StabbyGroundF") };
+        static readonly int CoatAId = Shader.PropertyToID("_StabbyCoatA"), CoatBId = Shader.PropertyToID("_StabbyCoatB"), BiomeColorsId = Shader.PropertyToID("_StabbyBiomeColors"), TonesId = Shader.PropertyToID("_StabbyTones"), DetailOffId = Shader.PropertyToID("_StabbyDetailOff"), PaveFadeId = Shader.PropertyToID("_StabbyPaveFade"), GrassFarId = Shader.PropertyToID("_StabbyGrassFar"), GroundLvId = Shader.PropertyToID("_StabbyGroundLv");
+        static readonly int[] GroundIds = { Shader.PropertyToID("_StabbyGroundC"), Shader.PropertyToID("_StabbyGroundP"), Shader.PropertyToID("_StabbyGroundR"), Shader.PropertyToID("_StabbyGroundF"), Shader.PropertyToID("_StabbyRoadC"), Shader.PropertyToID("_StabbyRoadD") };
 
         public static bool Paused, Rescatter;
         static GrassViewSystem live;
@@ -89,7 +89,7 @@ namespace Stabby.Game
         readonly List<Mesh> near = new List<Mesh>(), stale = new List<Mesh>();
         readonly Plane[] planes = new Plane[6];
         readonly Vector4[] planeVecs = new Vector4[6], coatA = new Vector4[4], coatB = new Vector4[4], groundLevels = new Vector4[Stabby.Viewer.TerrainLook.GroundMips + 2], biomeColors = new Vector4[Stabby.Viewer.TerrainLook.PaletteMax], tones = new Vector4[Stabby.World.BiomeBorder.CellCodes];
-        readonly Vector4[][] ground = { new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround] };
+        readonly Vector4[][] ground = { new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[Stabby.World.SurfaceDetail.MaxGround], new Vector4[5], new Vector4[5] };
         readonly Vector4[] kinds = new Vector4[Stabby.World.SurfaceDetail.MaxGround];
         readonly List<Vector4> arrayTmp = new List<Vector4>(4);
         readonly uint[] reset = new uint[16], readback = new uint[16];
@@ -120,7 +120,7 @@ namespace Stabby.Game
             for (int i = 0; i < kinds.Length; i++)
             {
                 var g = i < grounds.Count ? grounds[i].Ground : null;
-                kinds[i] = g == null ? new Vector4(1, 1, 0, 0) : new Vector4(g.GrassHeight, g.GrassCover, g.Grows ? 1 : 0, 0);
+                kinds[i] = g == null ? new Vector4(1, 1, 0, 0) : new Vector4(g.GrassHeight, g.GrassCover, g.Grows && g.Coat != Stabby.World.SurfaceDetail.Grass ? 1 : 0, 0);
                 tallest = Mathf.Max(tallest, kinds[i].x);
             }
             kernel = scatter.FindKernel("Scatter");
@@ -159,7 +159,7 @@ namespace Stabby.Game
             float reachM = grass.ReachAt(grass.ReachPixels / q, ppm), nearM = grass.ReachAt(grass.NearPixels / q, ppm);
             float lod1M = grass.ReachAt(grass.Lod1Pixels / q, ppm), lod2M = grass.ReachAt(grass.Lod2Pixels / q, ppm);
             float clumpFullM = Detail.Reach(grass.ClumpM, 2f * grass.ClumpPixels / q, ppm), clumpZeroM = Detail.Reach(grass.ClumpM, grass.ClumpPixels / q, ppm);
-            Shader.SetGlobalVector(GrassFarId, new Vector4(reachM, grass.TipLight / 3f, 0, 0));
+            Shader.SetGlobalVector(GrassFarId, new Vector4(reachM, grass.TipLight / 3f, 0.5f * (grass.HeightMinM + grass.HeightMaxM), 0));
             terrain.NearMeshes(eye, reachM + grass.HeightMaxM * tallest, near);
             if (near.Count != lastNear)
             {
@@ -208,11 +208,12 @@ namespace Stabby.Game
                 cmd.SetComputeVectorArrayParam(scatter, GroundIds[g], ground[g]);
             }
             cmd.SetComputeFloatParam(scatter, DetailOffId, Shader.GetGlobalFloat(DetailOffId));
+            cmd.SetComputeFloatParam(scatter, PaveFadeId, Shader.GetGlobalFloat(PaveFadeId));
             GeometryUtility.CalculateFrustumPlanes(cam, planes);
             for (int i = 0; i < 6; i++) planeVecs[i] = new Vector4(planes[i].normal.x, planes[i].normal.y, planes[i].normal.z, planes[i].distance);
             cmd.SetComputeVectorArrayParam(scatter, PlanesId, planeVecs);
             cmd.SetComputeVectorParam(scatter, EyeId, new Vector4(eye.x, eye.y, eye.z, fpScale));
-            cmd.SetComputeVectorParam(scatter, GrassAId, new Vector4(grass.PerM2, nearM, reachM, grass.SlopeMax));
+            cmd.SetComputeVectorParam(scatter, GrassAId, new Vector3(grass.PerM2, nearM, reachM));
             cmd.SetComputeVectorParam(scatter, GrassBId, new Vector4(grass.HeightMinM, grass.HeightMaxM, grass.WidthM, grass.CoatMin));
             cmd.SetComputeVectorParam(scatter, GrassCId, new Vector4(tallest, grass.MaxBlades, grass.Bend, lod2M));
             cmd.SetComputeVectorParam(scatter, GrassDId, new Vector4(grass.ThinPow, grass.Widen, grass.WidthMaxM, lod1M));
