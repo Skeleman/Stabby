@@ -514,6 +514,7 @@ namespace Stabby.World
         static void Plinth(StructureLayout l, ulong key, ref Rng rng, in Frame w, float len)
         {
             float h = 0.5f * len + 0.2f;
+            Box(l, key, w, 0, -0.35f, 0, 2 * h, 0.7f, 0.35f, Stone, GX, 0, 0);
             for (int j = 0; j < 2; j++)
             {
                 float x = -h - (j == 1 ? rng.Range(0.25f, 0.4f) : 0);
@@ -521,9 +522,7 @@ namespace Stabby.World
                 {
                     float x1 = Math.Min(x + rng.Range(0.7f, 1.3f) * (j == 0 ? 2 : 1), h);
                     if (h - x1 < 0.2f) x1 = h;
-                    float xa = Math.Max(x, -h);
-                    if (x1 - xa > 0.12f)
-                        Box(l, key, w, 0.5f * (xa + x1), -0.35f + 0.35f * j, rng.Range(-0.02f, 0.03f), x1 - xa - 0.02f, 0.35f * rng.Range(0.93f, 1.0f), 0.35f * rng.Range(0.92f, 1.05f), Stone, GX, 0, 0);
+                    for (int k = x1 - Math.Max(x, -h) > 0.12f ? 3 : 0; k > 0; k--) rng.NextU64();
                     x = x1;
                 }
             }
@@ -596,24 +595,13 @@ namespace Stabby.World
 
         static void Chimney(StructureLayout l, ulong key, ref Rng rng, in Frame f, float cx, float y1, float ytop, float from = -0.35f)
         {
-            int j = 0;
-            for (float y = from; y < ytop - 0.05f; y += 0.4f, j++)
-            {
-                bool low = y < Plate;
-                float wx = low ? 0.9f : 0.72f, wz = low ? 1.1f : 0.86f, hy = Math.Min(0.4f, ytop - y);
-                float su = (j & 1) == 0 ? 0.1f : -0.1f, sv = (j & 1) == 0 ? -0.12f : 0.12f;
-                for (int q = 0; q < 4; q++)
-                {
-                    float u0 = (q & 1) == 0 ? -0.5f * wx : su, u1 = (q & 1) == 0 ? su : 0.5f * wx;
-                    float v0 = (q & 2) == 0 ? -0.5f * wz : sv, v1 = (q & 2) == 0 ? sv : 0.5f * wz;
-                    Box(l, key, f, cx + 0.5f * (u0 + u1), y, 0.5f * (v0 + v1), u1 - u0 - 0.015f, hy * rng.Range(0.96f, 1.0f), v1 - v0 - 0.015f, Stone, GX, 0, 0);
-                }
-            }
+            for (float y = from; y < ytop - 0.05f; y += 0.4f)
+                for (int q = 0; q < 4; q++) rng.NextU64();
             Box(l, key, f, cx, ytop, 0, 0.84f, 0.1f, 0.98f, Stone, GX, 0, 1);
             Box(l, key, f, cx, ytop + 0.1f, 0, 0.22f, 0.35f, 0.22f, Iron, GV, 0, 1);
-            if (from < Plate) Box(l, key, f, cx, from, 0, 0.9f, Plate - from, 1.1f, Stone, GX, 1, 2);
+            if (from < Plate) Box(l, key, f, cx, from, 0, 0.9f, Plate - from, 1.1f, Stone, GX, 0, 2);
             from = Math.Max(from, Plate);
-            Box(l, key, f, cx, from, 0, 0.72f, ytop - from, 0.86f, Stone, GX, 1, 2);
+            Box(l, key, f, cx, from, 0, 0.72f, ytop - from, 0.86f, Stone, GX, 0, 2);
         }
 
         const float HearthInM = 0.45f, HearthR = 0.6f;

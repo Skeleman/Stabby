@@ -44,7 +44,6 @@ unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmRockRelief bed index and joi
 unity/Assets/Viewer/Shaders/TerrainMaterials.hlsl:TmWallField wobble of the wall-detail texture read is tied to that map's texels, in map UV
 unity/Assets/Viewer/Shaders/Water.shader:Sheet waterline jitter is a metre-scale macro pattern, two octaves of the EdgeNoise frequency
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:Wood rings, rays and fibres run in stretched trunk and grain coordinates
-unity/Assets/Viewer/Shaders/ObjectPass.hlsl:CourseH course jitter runs in course-local coordinates keyed by row
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:Built thatch and shingle strands are stretched along the strand direction
 unity/Assets/Viewer/Shaders/ObjectPass.hlsl:frag stone lump is a macro pattern at 0.7 per metre; 13.1 scales a per-instance offset
 unity/Assets/Viewer/Shaders/Bark.hlsl:SpruceBark bark plates are a structural cell lattice on warped bark coordinates

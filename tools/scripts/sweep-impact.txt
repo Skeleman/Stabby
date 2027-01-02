@@ -221,6 +221,7 @@ src/Stabby.World/LeafAtlas.cs skin
 src/Stabby.World/NoiseTextures.cs skin
 src/Stabby.World/RockPatterns.cs skin
 src/Stabby.World/DaubPatterns.cs skin
+src/Stabby.World/MasonryPatterns.cs skin
 src/Stabby.World/StoneLayouts.cs skin
 src/Stabby.World/StonePatterns.cs skin
 src/Stabby.World/SurfaceTextures.cs skin

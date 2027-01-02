@@ -15,16 +15,16 @@ namespace Stabby.World
 
     public static class StonePatterns
     {
-        public const int Size = 512, Layers = 5, MaxColors = 8, Stride = 19 + 4 * MaxColors;
+        public const int Size = 512, Layers = 5, MaxColors = 8, Stride = 20 + 4 * MaxColors;
         public const float SlopeRange = 3f;
         const int Planes = 7;
         const float Tau = 2 * MathF.PI;
-        internal const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16, PRange = PPalette + 4 * MaxColors, PRing = PRange + 1, PDaub = PRing + 1;
+        internal const int PTile = 0, PMin = 1, PMax = 2, PRound = 3, PFines = 4, PRelief = 5, PRoughLo = 6, PRoughHi = 7, PFinesRough = 8, PFinesC = 9, PCount = 12, PSeed = 13, PTop = 14, PGap = 15, PPalette = 16, PRange = PPalette + 4 * MaxColors, PRing = PRange + 1, PDaub = PRing + 1, PMasonry = PDaub + 1;
 
         public static List<LibraryMaterial> Beds(MaterialLibrary lib)
         {
             var beds = lib.GroundTable().FindAll(m => m.Ground.Stones != null);
-            beds.AddRange(lib.Materials.FindAll(m => m.Stones != null || m.Daub != null));
+            beds.AddRange(lib.Materials.FindAll(m => m.Stones != null || m.Daub != null || m.Masonry != null));
             return beds;
         }
 
@@ -45,6 +45,17 @@ namespace Stabby.World
                 p[PRange] = DaubPatterns.SlopeRange;
                 p[PRing] = DaubPatterns.Ring;
                 p[PDaub] = 1;
+                return p;
+            }
+            if (m.Masonry != null)
+            {
+                p[PTile] = m.Masonry.TileM;
+                p[PTop] = MasonryPatterns.Top(m.Masonry) / m.Masonry.TileM;
+                p[PGap] = MasonryPatterns.Gap;
+                p[PRange] = MasonryPatterns.SlopeRange;
+                p[PRing] = MasonryPatterns.Ring;
+                p[PMasonry] = 1;
+                p[PCount] = Palette(m.Masonry.Colors, m.Masonry.Shares, p, PPalette);
                 return p;
             }
             var b = BedOf(m);
@@ -70,7 +81,7 @@ namespace Stabby.World
         public static float[] Plan(LibraryMaterial m)
         {
             var p = Params(m);
-            var more = m.Daub != null ? DaubPatterns.Build(m.Daub, SeedOf(p)) : BedOf(m).Laid is LaidStones laid ? StoneLayouts.Build(laid, p[PTile], SeedOf(p)) : Array.Empty<float>();
+            var more = m.Daub != null ? DaubPatterns.Build(m.Daub, SeedOf(p)) : m.Masonry != null ? MasonryPatterns.Build(m.Masonry, SeedOf(p)) : BedOf(m).Laid is LaidStones laid ? StoneLayouts.Build(laid, p[PTile], SeedOf(p)) : Array.Empty<float>();
             Array.Resize(ref p, Stride + more.Length);
             more.CopyTo(p, Stride);
             return p;
@@ -178,6 +189,11 @@ namespace Stabby.World
                 DaubPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, p[PTile] / size, SeedOf(p), out h, out r, out g, out b, out rough, out wear);
                 return;
             }
+            if (p[PMasonry] > 0)
+            {
+                MasonryPatterns.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, p[PTile] / size, SeedOf(p), out h, out r, out g, out b, out rough);
+                return;
+            }
             Scatter(p, x, y, size, out h, out r, out g, out b, out rough);
             if (p.Length > Stride) StoneLayouts.Lay(p, (x + 0.5f) / size, (y + 0.5f) / size, SeedOf(p), ref h, ref r, ref g, ref b, out rough);
         }
@@ -274,7 +290,7 @@ namespace Stabby.World
 
         static float Unit(uint h) => (h >> 8) * (1f / 16777216f);
 
-        static float Lattice(float x, float y, uint seed)
+        internal static float Lattice(float x, float y, uint seed)
         {
             int ix = (int)MathF.Floor(x), iy = (int)MathF.Floor(y);
             float fx = x - ix, fy = y - iy;

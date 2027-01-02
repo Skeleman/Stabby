@@ -649,6 +649,7 @@ namespace Stabby.World
         public GroundProfile Ground;
         public StoneBed Stones;
         public Daub Daub;
+        public Masonry Masonry;
         public float[] Pattern;
         public static readonly string[] GlowPatterns = { "facet", "cap" };
         public static readonly string[] PatternNames = { "speckle", "pits", "laminae", "wavy", "crossbed", "cracks", "streaks", "stain", "tone", "lichen", "polygons", "lichenhue" };
@@ -693,6 +694,7 @@ namespace Stabby.World
         public PeatDef Peat = new PeatDef();
         public WallDef Walls = new WallDef();
         public List<SurfaceVariant> Variants = new List<SurfaceVariant>();
+        public LibraryMaterial Wall(int kind) => Materials.Find(m => m.Masonry?.Kind == kind);
         public SurfaceVariant Variant(int use) => Variants.Find(v => v.Id == SurfaceVariant.Uses[use]);
         public List<StratumDef> Strata = new List<StratumDef>();
         public GeologyLibrary Geology;
@@ -965,7 +967,12 @@ namespace Stabby.World
                 if (m.Pattern != null && (Array.IndexOf(RockKindIds, m.Id) < 0 || m.Pattern.Length != LibraryMaterial.PatternNames.Length || Array.Exists(m.Pattern, v => !(v >= 0 && v <= 1))))
                     errors.Add($"materials {m.Id}: pattern needs a rock kind and values in 0..1");
             foreach (var m in lib.Materials)
+            {
                 if (m.Daub != null) ValidateDaub($"materials {m.Id}: daub", m, errors);
+                if (m.Masonry != null) ValidateMasonry($"materials {m.Id}: masonry", m, errors);
+            }
+            for (int k = 0; k < Masonry.Kinds.Length; k++)
+                if (lib.Materials.FindAll(m => m.Masonry?.Kind == k).Count != 1) errors.Add($"materials: one material must carry the masonry of kind '{Masonry.Kinds[k]}'");
             foreach (var s in lib.Strata)
                 if (s.Rock != null && Array.IndexOf(RockKindIds, s.Rock) < 0) errors.Add($"strata {s.Id}: rock '{s.Rock}' is not a rock kind");
             for (int i = 0; i < KitNames.Length; i++)
@@ -1179,6 +1186,45 @@ namespace Stabby.World
                 In("cracks.stretch", c.Stretch, 0.2f, 5);
                 Amp(errors, n + ".cracks.share", c.Share);
                 Amp(errors, n + ".cracks.dark", c.Dark);
+            }
+        }
+
+        static void ValidateMasonry(string n, LibraryMaterial m, List<string> errors)
+        {
+            void In(string key, float v, float lo, float hi) { if (!(v >= lo && v <= hi)) errors.Add($"{n}.{key} {v} outside {lo}..{hi}"); }
+            var w = m.Masonry;
+            if (m.Stones != null || m.Daub != null) errors.Add($"{n}: a material has stones, a daub or masonry, only one of them");
+            if (w.Kind < 0 || w.Kind >= Masonry.Kinds.Length) errors.Add($"{n}.kind unknown; known kinds: {string.Join(", ", Masonry.Kinds)}");
+            if (w.TileM != 1 && w.TileM != 2 && w.TileM != 4) errors.Add($"{n}.tileM {w.TileM} must be 1, 2 or 4, the steps that close over the shader's 16 m grid");
+            if (!(w.BedM > 0) || Math.Abs(w.TileM / w.BedM - MathF.Round(w.TileM / w.BedM)) > 1e-4f) errors.Add($"{n}.bedM {w.BedM} must divide tileM {w.TileM}");
+            In("bedM", w.BedM, 0.25f, 4);
+            In("waverMm", 1000 * w.Waver, 0, 50);
+            In("heightCm[0]", 100 * w.HeightMin, 3, 100);
+            In("heightCm[1]", 100 * w.HeightMax, 100 * w.HeightMin, 100 * w.BedM);
+            In("lengthCm[0]", 100 * w.LengthMin, 3, 200);
+            In("lengthCm[1]", 100 * w.LengthMax, 100 * w.LengthMin, 50 * w.TileM);
+            In("jointMm", 1000 * w.Joint, 1, 60);
+            In("slant", w.Slant, 0, 0.3f);
+            In("chipsMm", 1000 * w.Chips, 0, 30);
+            In("raggedMm", 1000 * w.Ragged, 0, 30);
+            In("proudMm", 1000 * w.Proud, 0, 50);
+            In("facet", w.Facet, 0, 3);
+            In("roughness", w.Rough, 0.05f, 1);
+            Amp(errors, n + ".jointVary", w.JointVary);
+            Amp(errors, n + ".cut", w.Cut);
+            Amp(errors, n + ".small", w.Small);
+            Amp(errors, n + ".tooling", w.Tooling);
+            Amp(errors, n + ".grain", w.Grain);
+            Amp(errors, n + ".rim", w.Rim);
+            Amp(errors, n + ".tone", w.Tone);
+            Amp(errors, n + ".warm", w.Warm);
+            if (w.Colors == null || w.Colors.Length == 0 || w.Colors.Length > StonePatterns.MaxColors || w.Shares?.Length != w.Colors.Length) errors.Add($"{n}.palette: 1 to {StonePatterns.MaxColors} colours, each with a share");
+            if (w.Growths.Length > MasonryPatterns.MaxGrowths) errors.Add($"{n}.growths: at most {MasonryPatterns.MaxGrowths}");
+            foreach (var g in w.Growths)
+            {
+                In("growths.sizeCm", 100 * g.Size, 1, 50);
+                Amp(errors, n + ".growths.share", g.Share);
+                Amp(errors, n + ".growths.stones", g.Stones);
             }
         }
 

@@ -6,7 +6,7 @@ namespace Stabby.World
     public struct StructurePiece
     {
         public ulong Key;
-        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, F, A, Calm, Base, Unit, Arris;
+        public float X, Y, Z, Sx, Sy, Sz, C, S, L, Q, B, T, F, A, Calm, Base, Unit, Arris, Run;
         public int Lo, Hi, M, G, R;
         public bool Coursed, Flat, Mossy, Drape, Infill;
     }
@@ -29,6 +29,7 @@ namespace Stabby.World
         public float DoorX, DoorZ, RoomUnit, RoomCos = 1, RoomSin;
         public float[] Seat, Deck;
         public float Shear, Twist, Fan;
+        public bool Dressed;
         public RoofTemplate Roof;
     }
 
@@ -237,11 +238,11 @@ namespace Stabby.World
             return x >= m.X0 - e && x <= m.X1 + e && y >= m.Y0 - e && y <= m.Y1 + e && z >= m.Z0 - e && z <= m.Z1 + e;
         }
 
-        public static float Skirt(in StructurePiece p) => p.Y - p.Base <= GroundY ? SkirtShare * Math.Min(p.Sy, 0.5f * (p.Sx + p.Sz)) : 0;
+        public static float Skirt(in StructurePiece p) => p.Y - p.Base <= GroundY ? SkirtShare * Math.Min(p.Sy, 0.5f * (Math.Max(p.Sx, p.Run) + p.Sz)) : 0;
 
         public static StructureLayout Layout(int shape, ulong key, int trim = 0)
         {
-            var l = new StructureLayout { Seat = KitSeats };
+            var l = new StructureLayout { Seat = KitSeats, Dressed = ObjectPart.IsDungeon(shape) || shape is ObjectPart.TownGate or ObjectPart.TownLandmark or ObjectPart.Ruin or ObjectPart.SunkenTemple or ObjectPart.Watchtower or ObjectPart.Bridge or ObjectPart.Quay or ObjectPart.Monument };
             if (shape == ObjectPart.Wall) { Wall(key, l); l.Seat = WallSeat; }
             else if (shape == ObjectPart.TownWall) { TownWall(key, l); l.Seat = WallSeat; }
             else if (shape == ObjectPart.Cairn) { Cairn(key, l); l.Seat = CairnSeat; }
@@ -426,11 +427,12 @@ namespace Stabby.World
                 }
                 if (p.M > 0) Grain(p, out tv, out th);
                 int side = shell ? -1 : 1;
-                for (int v = before; v < b.P.Count / 3; v++) { int from = fit.Box ? 4 * faces[(v - before) >> 2] + ((v - before) & 3) : v - before; tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[from] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (Math.Max(-1, Math.Min(1, u[from * 3 + 1])) + 1) : p.Coursed && (from >> 2 | 1) != 3 ? tl + 2 : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
+                for (int v = before; v < b.P.Count / 3; v++) { int from = fit.Box ? 4 * faces[(v - before) >> 2] + ((v - before) & 3) : v - before; tones.Add(1); tones.Add(tv); tones.Add(th); tones.Add(side * ((p.Drape ? 64 : 0) + (p.Mossy ? 32 : 0) + (p.Flat ? 16 : 0) + (lift != null ? tl + lift[from] : !cut && (p.M == Thatch || p.M == Turf || p.M == Plank) ? tl + 0.5f * (Math.Max(-1, Math.Min(1, u[from * 3 + 1])) + 1) : p.Coursed && (from >> 2 | 1) != 3 ? tl + (p.M == Stone && !layout.Dressed ? 6 : 2) : p.Calm > 0 ? 1 + 0.5f * tl : tl))); }
             }
             starts.Add(b.P.Count / 3);
             var mesh = b.Finish();
             mesh.Tones = tones.ToArray();
+            Straighten(mesh, used, starts);
             if (shade) Occlude(mesh, used, starts, lit?.ToArray() ?? mesh.Positions);
             if (layout.Shear != 0 || layout.Twist != 0) Shear(mesh, layout.Shear, layout.Twist, layout.Fan);
             if (parts != null)
@@ -910,6 +912,23 @@ namespace Stabby.World
             }
         }
 
+        static void Straighten(ObjectMesh mesh, List<StructurePiece> pieces, List<int> starts)
+        {
+            var n = mesh.Normals;
+            for (int i = 0; i < pieces.Count; i++)
+            {
+                var p = pieces[i];
+                if (!p.Coursed || p.F == 0) continue;
+                for (int v = 3 * starts[i]; v < 3 * starts[i + 1]; v += 3)
+                {
+                    float across = p.C * n[v + 2] - p.S * n[v];
+                    if (Math.Abs(across) < 0.9f) continue;
+                    float side = Math.Sign(across);
+                    n[v] = -p.S * side; n[v + 1] = 0; n[v + 2] = p.C * side;
+                }
+            }
+        }
+
         static void Shear(ObjectMesh mesh, float shear, float twist, float fan)
         {
             var p = mesh.Positions;
@@ -964,9 +983,16 @@ namespace Stabby.World
         static void Course(StructureLayout l, ulong key, float x, float yb, float span, float ch, float w, float slope)
         {
             Add(l, key, x, yb, 0, span, ch, w, 1, 0, 0, Tiers - 1, 1, 0, 0, slope);
-            var body = l.Pieces[l.Pieces.Count - 1];
-            body.Coursed = true;
-            l.Pieces[l.Pieces.Count - 1] = body;
+            Coursed(l);
+        }
+
+        static void Coursed(StructureLayout l, float fan = 0, float run = 0)
+        {
+            var p = l.Pieces[l.Pieces.Count - 1];
+            p.Coursed = true;
+            p.F = fan;
+            p.Run = run;
+            l.Pieces[l.Pieces.Count - 1] = p;
         }
 
         static void Run(StructureLayout l, ulong key, ref Rng rng, int j, float a, float e, float yb, float ch, float w, float slope, bool endA, bool endB)

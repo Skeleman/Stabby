@@ -448,7 +448,7 @@ namespace Stabby.Content
             lib.Strata = strata;
             foreach (var m in root.Objects("materials"))
             {
-                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Daub = DaubOf(m.Object("daub")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
+                lib.Materials.Add(new LibraryMaterial { Stones = StoneBedOf(m.Object("stones")), Daub = DaubOf(m.Object("daub")), Masonry = MasonryOf(m.Object("masonry")), Id = m.String("id", ""), Name = m.String("name", ""), Color = Hex(m.String("color", "#ff00ff")), Glow = m.Float("glow", 0), JointM = m.Float("jointM", 0), BedM = m.Float("bedM", 0), Translucency = m.Float("translucency", 0), Grime = m.Float("grime", 0), Sheen = m.Float("sheen", 1), GlowPattern = Array.IndexOf(LibraryMaterial.GlowPatterns, m.String("glowPattern", "facet")), KeepHue = m.Bool("keepHue", false), Rust = m.Bool("rust", false), Ground = GroundProfileOf(m.Object("ground")), Pattern = PatternOf(m.Object("pattern")) });
                 m.End();
             }
             var kit = root.Object("kit");
@@ -534,6 +534,31 @@ namespace Stabby.Content
             }
             s.End();
             return d;
+        }
+
+        static Masonry MasonryOf(Json s)
+        {
+            if (s == null) return null;
+            var w = new Masonry
+            {
+                Kind = Array.IndexOf(Masonry.Kinds, s.String("kind", "")), TileM = s.Float("tileM", 2), BedM = s.Float("bedM", 1), Waver = s.Float("waverMm", 10) / 1000f,
+                Joint = s.Float("jointMm", 10) / 1000f, JointVary = s.Float("jointVary", 0.5f), Slant = s.Float("slant", 0.05f), Cut = s.Float("cut", 0.1f), Chips = s.Float("chipsMm", 5) / 1000f, Ragged = s.Float("raggedMm", 3) / 1000f, Small = s.Float("small", 0),
+                Proud = s.Float("proudMm", 10) / 1000f, Facet = s.Float("facet", 0.5f), Tooling = s.Float("tooling", 0.5f), Grain = s.Float("grain", 0.1f), Rim = s.Float("rim", 0.1f), Tone = s.Float("tone", 0.1f), Warm = s.Float("warm", 0.05f), Rough = s.Float("roughness", 0.75f),
+                Mortar = Hex(s.String("mortar", "#6a6761")),
+            };
+            var size = s.Floats("heightCm", null);
+            if (size != null && size.Length == 2) { w.HeightMin = size[0] / 100f; w.HeightMax = size[1] / 100f; }
+            size = s.Floats("lengthCm", null);
+            if (size != null && size.Length == 2) { w.LengthMin = size[0] / 100f; w.LengthMax = size[1] / 100f; }
+            (w.Colors, w.Shares) = Shares(s.Objects("palette"));
+            w.Growths = s.Objects("growths").ConvertAll(g =>
+            {
+                var d = new MasonryGrowth { Color = Hex(g.String("color", "#808080")), Share = g.Float("share", 0.1f), Size = g.Float("sizeCm", 5) / 100f, Stones = g.Float("stones", 0.5f) };
+                g.End();
+                return d;
+            }).ToArray();
+            s.End();
+            return w;
         }
 
         static (uint[] Colors, float[] Shares) Shares(List<Json> list)

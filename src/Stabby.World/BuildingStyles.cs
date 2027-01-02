@@ -127,6 +127,7 @@ namespace Stabby.World
             if (ring >= 0) RingWall(key, l, TownWallGrade(ring) / RingScaleY);
             else if (yard >= 0) RingWall(key, l, 0f);
             else Wall(key, l);
+            l.Dressed = ring >= 0 && style != StyleAlpine;
             for (int i = 0; i < l.Pieces.Count; i++) { var p = l.Pieces[i]; p.M = m; l.Pieces[i] = p; }
         }
 

@@ -302,7 +302,7 @@ namespace Stabby.World
                 for (int r = 0; r < 2; r++) Box(l, key, f, 0, y + 0.005f, 0, sz, y1 - y - 0.01f, sz, Stone, GX, 0, 0, r == 0 ? 1 : c8, r == 0 ? 0 : s8);
                 y = y1;
             }
-            for (int r = 0; r < 2; r++) Box(l, key, f, 0, foot, 0, shaft, neck - foot, shaft, Stone, GX, 1, r == 0 ? 2 : 1, r == 0 ? 1 : c8, r == 0 ? 0 : s8);
+            for (int r = 0; r < 2; r++) Box(l, key, f, 0, foot, 0, shaft, neck - foot, shaft, Stone, GX, 1, r == 0 ? 2 : 1, r == 0 ? 1 : c8, r == 0 ? 0 : s8, whole: true);
             Box(l, key, f, 0, 1.25f, 0, shaft + 0.04f, 0.07f, shaft + 0.04f, trim, GX, 0, 0, c8, s8);
             Dressed(l, key, f, -0.55f, 0.55f, neck, neck + 0.25f, -0.55f, 0.55f);
             Dressed(l, key, f, -0.6f, 0.6f, neck + 0.25f, KitRoomHeightM, -0.6f, 0.6f);

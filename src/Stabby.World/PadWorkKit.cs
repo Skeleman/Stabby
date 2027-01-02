@@ -6,7 +6,7 @@ namespace Stabby.World
     public static partial class Structures
     {
         public const int PadLengths = 6, PadPieces = 2 * PadLengths, PadWorkVariants = PadPieces * Styles;
-        public const float PadBack = 0.5f, PadBottom = -1f, PadSoilTop = -0.16f, PadLap = 0.09f, PadColumnM = 0.3f, PadCopeOutM = 0.02f, PadRailOutM = 0.065f;
+        public const float PadBack = 0.5f, PadBottom = -1f, PadSoilTop = -0.16f, PadLap = 0.09f, PadRampM = 0.06f, PadStepM = 0.01f, PadColumnM = 0.3f, PadCopeOutM = 0.02f, PadRailOutM = 0.065f;
 
         static readonly float[] PadLong = { 1.5f, 1.5f, 1f, 0.5f, 0.3f, 0.25f };
         static readonly float[] PadThick = { 0.14f, 0.14f, 0.14f, 0.05f, 0.11f };
@@ -26,12 +26,24 @@ namespace Stabby.World
             var rng = Rng.Stream(key, "pad-work");
             int style = v / PadPieces;
             bool coped = PadCoped(v);
+            l.Dressed = style != StyleAlpine;
             ulong set = ObjectMeshes.Key("pad-work", 0, PadPiece(style, coped, 0));
-            var even = Rng.Stream(set, "pad-rows");
             float wide = PadWide(v), tooth = PadTooth(style), top = coped ? PadSoilTop : 0f;
             void Slab(float from, float to, float y, float z, float h, float d, int m, int g, int lo, int hi, float batter = 0f) =>
                 Box(l, set, f, 0.5f * (from + to - wide), y, z, to - from, h, d, m, g, lo, hi, 1, 0, 0, batter);
-            Slab(tooth - 0.04f, wide + tooth - 0.04f, PadBottom, -0.5f * PadBack - 0.04f, top - PadBottom, PadBack - 0.08f, Soil, GV, 0, Tiers - 1);
+            void Masonry(float y)
+            {
+                void Course(float from, float to, float near, float far, float h, int lo, int hi)
+                {
+                    Slab(from, to, PadBottom, -0.07f, h - PadBottom, 0.14f - near - far, Stone, GX, lo, hi);
+                    Coursed(l, 2f * (near - far) / (to - from), wide - PadRampM + near + far);
+                }
+                Course(0f, wide, 0f, 0f, y, 2, Tiers - 1);
+                Course(0f, PadRampM, PadStepM, 0f, y, 0, 1);
+                Course(PadRampM, wide, 0f, 0f, y, 0, 1);
+                Course(wide - 0.001f, wide + PadLap, 0.0002f, 0.015f, y - 0.002f, 0, 1);
+            }
+            Slab(tooth - 0.04f, wide + tooth - 0.04f, PadBottom, -0.5f * PadBack - 0.04f, top - PadBottom, PadBack - 0.08f, Soil, GV, 0, coped ? Tiers - 1 : 1);
             if (style == StyleAdobe)
             {
                 if (coped)
@@ -39,7 +51,7 @@ namespace Stabby.World
                     Slab(0f, wide + PadLap, -0.64f, -0.07f, 0.6f, 0.14f, Adobe, GV, 0, Tiers - 1, -0.04f);
                     Slab(0f, wide + PadLap, -0.06f, -0.09f, 0.1f, 0.2f, Adobe, GX, 0, 1);
                 }
-                Coursed(l, key, f, ref rng, ref even, wide, tooth, PadBottom, coped ? -0.62f : 0f, 0.11f, 0.004f);
+                Masonry(coped ? -0.62f : 0f);
             }
             else if (style == StyleStilt)
             {
@@ -66,8 +78,7 @@ namespace Stabby.World
             }
             else
             {
-                bool rough = style == StyleAlpine;
-                Coursed(l, key, f, ref rng, ref even, wide, tooth, PadBottom, coped ? -0.04f : 0f, rough ? 0.15f : 0.11f, rough ? 0.02f : 0.006f);
+                Masonry(coped ? -0.04f : 0f);
                 if (coped)
                 {
                     float x = tooth + PadCopeOutM - 0.5f * wide;
@@ -95,23 +106,6 @@ namespace Stabby.World
             }
             for (int k = 0; k < parts.Count; k++) parts[k] *= whole / sum;
             return parts;
-        }
-
-        static void Coursed(StructureLayout l, ulong key, in Frame f, ref Rng rng, ref Rng even, float wide, float tooth, float y0, float y1, float course, float yaw)
-        {
-            Box(l, key, f, 0.5f * PadLap, y0, -0.07f, wide + PadLap, y1 - y0, 0.14f, Stone, GX, 2, Tiers - 1);
-            int row = 0;
-            foreach (float ch in Shares(ref even, y1 - y0, 0.8f * course, 1.2f * course))
-            {
-                float x = (row++ & 1) * tooth - 0.5f * wide;
-                foreach (float s in Shares(ref rng, wide, 1.6f * course, 3.2f * course))
-                {
-                    Yaw(ref rng, yaw, out float c, out float sn);
-                    Box(l, key, f, x + 0.5f * s, y0, -0.07f + rng.Range(-0.008f, 0.008f), s - 0.008f, ch - 0.006f, 0.14f, Stone, GX, 0, 1, c, sn);
-                    x += s;
-                }
-                y0 += ch;
-            }
         }
     }
 }

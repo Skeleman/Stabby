@@ -368,6 +368,44 @@
             }
           },
           "rust": { "type": "boolean" },
+          "masonry": {
+            "type": "object",
+            "description": "Laid stone of walls, drawn once into the shared stone-bed texture. One material carries each kind: dressed (squared stones in courses) and rubble (rough stones). The colour on a wall comes from the local rock",
+            "required": ["kind", "palette"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": { "enum": ["dressed", "rubble"] },
+              "tileM": { "enum": [1, 2, 4], "description": "Side of the repeating square; 1, 2 and 4 m close over the 16 m grid the shader counts in" },
+              "bedM": { "type": "number", "minimum": 0.25, "maximum": 4, "description": "Height of a bed: a level joint every bedM; each bed of a wall shows another part of the tile. Must divide tileM" },
+              "waverMm": { "type": "number", "minimum": 0, "maximum": 50, "description": "How far the courses drift up and down along a wall" },
+              "heightCm": { "type": "array", "items": { "type": "number", "minimum": 3, "maximum": 100 }, "minItems": 2, "maxItems": 2 },
+              "lengthCm": { "type": "array", "items": { "type": "number", "minimum": 3, "maximum": 200 }, "minItems": 2, "maxItems": 2 },
+              "jointMm": { "type": "number", "minimum": 1, "maximum": 60 },
+              "jointVary": { "type": "number", "minimum": 0, "maximum": 1 },
+              "slant": { "type": "number", "minimum": 0, "maximum": 0.3, "description": "How far stone sides lean" },
+              "cut": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of corners broken off" },
+              "chipsMm": { "type": "number", "minimum": 0, "maximum": 30 },
+              "raggedMm": { "type": "number", "minimum": 0, "maximum": 30 },
+              "small": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of small stones packed between the large ones" },
+              "proudMm": { "type": "number", "minimum": 0, "maximum": 50, "description": "How far stones stand out of the joint" },
+              "facet": { "type": "number", "minimum": 0, "maximum": 3, "description": "Tilt of the broken faces" },
+              "tooling": { "type": "number", "minimum": 0, "maximum": 1, "description": "Strength of the chisel marks" },
+              "grain": { "type": "number", "minimum": 0, "maximum": 1 },
+              "rim": { "type": "number", "minimum": 0, "maximum": 1, "description": "Worn light edge" },
+              "tone": { "type": "number", "minimum": 0, "maximum": 1, "description": "Light and dark between stones" },
+              "warm": { "type": "number", "minimum": 0, "maximum": 1, "description": "Warm and cool between stones" },
+              "roughness": { "type": "number", "minimum": 0.05, "maximum": 1 },
+              "palette": {
+                "type": "array", "minItems": 1, "maxItems": 8,
+                "items": { "type": "object", "required": ["color"], "additionalProperties": false, "properties": { "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "share": { "type": "number", "minimum": 0, "maximum": 10 } } }
+              },
+              "mortar": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+              "growths": {
+                "type": "array", "maxItems": 4, "description": "Stains and lichen that lie on single stones",
+                "items": { "type": "object", "required": ["color"], "additionalProperties": false, "properties": { "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "share": { "type": "number", "minimum": 0, "maximum": 1 }, "sizeCm": { "type": "number", "minimum": 1, "maximum": 50 }, "stones": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of the stones that carry it" } } }
+              }
+            }
+          },
           "daub": {
             "type": "object",
             "description": "Wall coat laid by hand, drawn once into the shared stone-bed texture: fine sandy grain in the material colour, with straw, worn or flaked patches and hairline cracks when given",

@@ -459,14 +459,15 @@ public class WorldTests
             Same(liquid.GetProperty("properties").GetProperty("fall"), l.GetProperty("fall"));
         }
         Same(top.GetProperty("properties").GetProperty("wakes"), data.RootElement.GetProperty("wakes"));
-        var daub = top.GetProperty("properties").GetProperty("materials").GetProperty("items").GetProperty("properties").GetProperty("daub").GetProperty("properties");
+        var material = top.GetProperty("properties").GetProperty("materials").GetProperty("items").GetProperty("properties");
         foreach (var m in data.RootElement.GetProperty("materials").EnumerateArray())
-            if (m.TryGetProperty("daub", out var coatData))
-                foreach (var p in coatData.EnumerateObject())
-                {
-                    Assert.True(daub.TryGetProperty(p.Name, out var part), $"{m.GetProperty("id")}: daub.{p.Name} is not in the schema");
-                    if (p.Value.ValueKind == System.Text.Json.JsonValueKind.Object) Assert.Empty(p.Value.EnumerateObject().Select(q => q.Name).Except(part.GetProperty("properties").EnumerateObject().Select(q => q.Name)));
-                }
+            foreach (string key in new[] { "daub", "masonry" })
+                if (m.TryGetProperty(key, out var coatData))
+                    foreach (var p in coatData.EnumerateObject())
+                    {
+                        Assert.True(material.GetProperty(key).GetProperty("properties").TryGetProperty(p.Name, out var part), $"{m.GetProperty("id")}: {key}.{p.Name} is not in the schema");
+                        if (p.Value.ValueKind == System.Text.Json.JsonValueKind.Object) Assert.Empty(p.Value.EnumerateObject().Select(q => q.Name).Except(part.GetProperty("properties").EnumerateObject().Select(q => q.Name)));
+                    }
         var lib = ContentLoader.LoadMaterials(root);
         Assert.True(lib.Wakes.FullPixels > lib.Wakes.FadePixels && lib.Wakes.MaxGain >= 1);
         Assert.Contains(MaterialLibrary.Validate(new MaterialLibrary { Surface = lib.Surface, Strata = lib.Strata, OffsetWavelengthM = 1, Wakes = new WakeDef { FullPixels = 1 }, Liquids = { lib.Water } }), e => e.Contains("wakes: fullPixels"));
@@ -481,6 +482,8 @@ public class WorldTests
         Assert.DoesNotContain(MaterialLibrary.Validate(lib), e => e.Contains("kitLightnessCap"));
         lib.Find("lime-plaster").Color = 0xffffff;
         lib.Find("lime-plaster").Daub = null;
+        lib.Find("pale-stone").Masonry = null;
+        lib.Find("fieldstone-grey").Masonry.TileM = 1.5f;
         lib.Find("sun-mud").Daub.Straw.LengthMin = 1;
         lib.Find("sun-mud").Daub.Straw.Shares = new float[1];
         lib.Surface.Coats[1].GrainAmp = 2;
@@ -489,6 +492,8 @@ public class WorldTests
         lib.Liquids[0].Biomes.Add("tundra");
         var errors = MaterialLibrary.Validate(lib);
         Assert.Contains(errors, e => e.Contains("lime-plaster: daub required"));
+        Assert.Contains(errors, e => e.Contains("masonry of kind 'dressed'"));
+        Assert.Contains(errors, e => e.Contains("fieldstone-grey: masonry.tileM"));
         Assert.Contains(errors, e => e.Contains("sun-mud: daub.straw.lengthCm[1]"));
         Assert.Contains(errors, e => e.Contains("sun-mud: daub.straw.palette"));
         Assert.Contains(errors, e => e.Contains("coats.soil.grainAmp"));

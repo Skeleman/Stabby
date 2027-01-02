@@ -78,7 +78,8 @@ public class StonePatternsTests
                 Assert.True(Math.Abs(lin[k] - want) < 0.25 * want + 0.01, $"{m.Id} colour {m.Color:x6} channel {k}: bake mean {lin[k]:F3}, material {want:F3}");
             }
         }
-        Assert.True(beds.Count(m => m.Daub == null) >= 3, "fewer than three materials carry a stone bed");
+        Assert.True(beds.Count(m => m.Daub == null && m.Masonry == null) >= 3, "fewer than three materials carry a stone bed");
+        for (int kind = 0; kind < Masonry.Kinds.Length; kind++) Assert.Contains(Materials.Wall(kind), beds);
         foreach (string skin in SurfaceDetail.StuccoKinds) Assert.Contains(beds, m => m.Daub != null && m.Id == Materials.Kit[skin][0]);
     }
 }

@@ -33,7 +33,7 @@ namespace Stabby.Viewer
         public Vector4 Tints;
         public Vector4[] Sinter, Walls;
         public Vector4[] VariantA, VariantB;
-        public Vector4[] Kit, KitSrgb, Stucco, Daub, Grime;
+        public Vector4[] Kit, KitSrgb, Stucco, Daub, Grime, Masonry, MasonryB, MasonryC;
         public Vector4[] RoadA, RoadB, RoadC, RoadD, RoadStone;
     }
 
@@ -329,6 +329,9 @@ namespace Stabby.Viewer
             Shader.SetGlobalVectorArray("_StabbyKitSrgb", s.KitSrgb);
             Shader.SetGlobalVectorArray("_StabbyStucco", s.Stucco);
             Shader.SetGlobalVectorArray("_StabbyDaub", s.Daub);
+            Shader.SetGlobalVectorArray("_StabbyMasonry", s.Masonry);
+            Shader.SetGlobalVectorArray("_StabbyMasonryB", s.MasonryB);
+            Shader.SetGlobalVectorArray("_StabbyMasonryC", s.MasonryC);
             Shader.SetGlobalVectorArray("_StabbyGrime", s.Grime);
             Shader.SetGlobalVectorArray("_StabbyRoadA", s.RoadA);
             Shader.SetGlobalVectorArray("_StabbyRoadB", s.RoadB);
@@ -739,6 +742,7 @@ namespace Stabby.Viewer
                 Grime = KitGrimeSheen(lib),
             };
             RoadLook(w.Objects?.Roads, lib, look);
+            MasonryLook(lib, look);
             return look;
         }
 
@@ -783,6 +787,25 @@ namespace Stabby.Viewer
             var v = new Vector4[d.Stucco.Length];
             for (int k = 0; k < v.Length; k++) v[k] = new Vector4(d.Stucco[k].StainAmp, d.Stucco[k].GrainAmp, 0, 0);
             return v;
+        }
+
+        static void MasonryLook(MaterialLibrary lib, StrataLook look)
+        {
+            int n = Masonry.Kinds.Length;
+            var beds = StonePatterns.Beds(lib);
+            look.Masonry = new Vector4[n]; look.MasonryB = new Vector4[n]; look.MasonryC = new Vector4[n];
+            for (int k = 0; k < n; k++)
+            {
+                var m = lib.Wall(k);
+                var w = m.Masonry;
+                float rows = math.round(w.TileM / w.BedM), sum = 0;
+                float3 mean = 0;
+                for (int i = 0; i < w.Colors.Length; i++) { mean += w.Shares[i] * (float3)ToLinear(Unpack(w.Colors[i])); sum += w.Shares[i]; }
+                mean /= math.max(sum, 1e-6f);
+                look.Masonry[k] = StoneLook(beds, m);
+                look.MasonryB[k] = new Vector4(rows / w.TileM, w.Waver, rows / 256, 1 / rows);
+                look.MasonryC[k] = new Vector4(mean.x, mean.y, mean.z, w.Rough);
+            }
         }
 
         static Vector4[] DaubLook(MaterialLibrary lib)

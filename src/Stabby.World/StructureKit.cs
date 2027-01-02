@@ -639,7 +639,9 @@ namespace Stabby.World
 
         static void Fill(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, int lo, int hi) => Box(l, key, f, x, y, z, sx, sy, FillM, Plank, GV, lo, hi);
 
-        static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0, float arris = 0)
+        const float MasonryLowM = 0.35f, MasonryLongM = 1f;
+
+        static void Box(StructureLayout l, ulong key, in Frame f, float x, float y, float z, float sx, float sy, float sz, int m, int g, int lo = 0, int hi = Tiers - 1, float c = 1, float s = 0, float lean = 0, float batter = 0, float taper = 0, float arris = 0, bool whole = false)
         {
             int a = Math.Max(f.Lo, lo), b = Math.Min(f.Hi, hi);
             if (a > b || sx <= 0 || sy <= 0 || sz <= 0) return;
@@ -656,6 +658,7 @@ namespace Stabby.World
                 A = f.U * Math.Min(0.5f * mid, 0.5f),
                 Unit = f.U,
                 Lo = a, Hi = b, M = m, G = g,
+                Coursed = m == Stone && !whole && lean == 0 && taper == 0 && arris == 0 && sy >= MasonryLowM && Math.Max(sy, Math.Max(sx, sz)) >= MasonryLongM,
             });
         }
 
@@ -942,7 +945,7 @@ namespace Stabby.World
             Box(l, key, f, 0, 0.3f, 0, 0.92f, 0.02f, 0.92f, Iron, GX, 0, 1);
             Box(l, key, f, 0, 0.3f, 0, 0.92f, 0.02f, 0.92f, Iron, GX, 0, 1, Cos16(2), Sin16(2));
             for (int k = 0; k < 2; k++)
-                Box(l, key, f, 0, -0.05f, 0, 1.3f, 0.8f, 1.3f, Stone, GX, 2, 2, Cos16(2 * k), Sin16(2 * k));
+                Box(l, key, f, 0, -0.05f, 0, 1.3f, 0.8f, 1.3f, Stone, GX, 2, 2, Cos16(2 * k), Sin16(2 * k), whole: true);
             for (int i = -1; i <= 1; i += 2)
             {
                 Box(l, key, f, i * 0.85f, 0, 0, 0.12f, 2.0f, 0.12f, Timber, GV, 0, 1);

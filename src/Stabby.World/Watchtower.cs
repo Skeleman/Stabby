@@ -4,17 +4,36 @@ namespace Stabby.World
 {
     public static partial class Structures
     {
-        public const float WatchtowerU = 1 / 12f, WatchR = 2.6f, WatchT = 0.8f, WatchCH = 0.78f, WatchBase = -0.6f, WatchSill = 2.34f, WatchChord = 1.015f;
+        public const float WatchtowerU = 1 / 12f, WatchR = 2.6f, WatchT = 0.8f, WatchCH = 0.78f, WatchBase = -0.6f, WatchSill = 2.34f, WatchChord = 1.015f, WatchEdge = 0.6f;
+        const int WatchDoor = 4;
 
         static float WatchLow(int c) => c == 0 ? WatchBase : WatchCH * c;
 
+        static void WatchSpan(int k, bool over, ref float lo, ref float hi)
+        {
+            if (lo < -0.5f && (over || k != WatchDoor + 1)) lo = -WatchEdge;
+            if (hi > 0.5f && (over || k != WatchDoor - 1)) hi = WatchEdge;
+        }
+
         static void WatchBlock(StructureLayout l, ref Rng rng, in Frame f, int k, float off, float w, float y, float h, bool top)
         {
-            float r = WatchR + rng.Range(-0.03f, 0.03f), tx = -Sin16(k), tz = Cos16(k);
+            if (!top && y < WatchSill - 0.01f && y + h > WatchSill + 0.01f && WatchDist(k, WatchDoor) == 1)
+            {
+                var again = rng;
+                WatchBlock(l, ref again, f, k, off, w, y, WatchSill - y, false);
+                WatchBlock(l, ref rng, f, k, off, w, WatchSill, y + h - WatchSill, false);
+                return;
+            }
+            float r = WatchR + rng.Range(-0.01f, 0.01f) * (top ? 1 : 0), tx = -Sin16(k), tz = Cos16(k), lo = off - 0.52f * w, hi = off + 0.52f * w;
+            if (!top) WatchSpan(k, y > WatchSill - 0.01f, ref lo, ref hi);
+            off = 0.5f * (lo + hi);
             float x = Cos16(k) * r + tx * off, z = Sin16(k) * r + tz * off;
-            float lean = top ? rng.Range(-0.15f, 0.15f) : rng.Range(-0.02f, 0.02f);
+            float lean = rng.Range(-0.15f, 0.15f) * (top ? 1 : 0);
             if (top) { x += Cos16(k) * rng.Range(-0.08f, 0.08f); z += Sin16(k) * rng.Range(-0.08f, 0.08f); }
-            Hewn(l, rng.NextU64(), f, x, y, z, w * 1.04f, h, WatchT * rng.Range(0.92f, 1.02f), tx, tz, 0, 0, rng.Range(0.9f, 0.95f), lean, 0, 0.03f);
+            ulong key = rng.NextU64();
+            float deep = rng.Range(0.97f, 1f);
+            Hewn(l, key, f, x, y, z, hi - lo, h, WatchT * (top ? deep : 1), tx, tz, 0, 0, rng.Range(0.9f, 0.95f), lean, 0, top ? 0.03f : 0);
+            Coursed(l);
         }
 
         static int WatchDist(int a, int b)
@@ -29,7 +48,7 @@ namespace Stabby.World
             var f = root;
             int start = l.Pieces.Count;
             int storeys = rng.Range(2, 5), full = storeys * 4, minC = Math.Max(4, (storeys - 1) * 4);
-            int door = 4, fall = 8 + rng.Range(-1, 2);
+            int door = WatchDoor, fall = 8 + rng.Range(-1, 2);
             var cnt = new int[16];
             for (int k = 0; k < 16; k++)
             {
@@ -86,13 +105,25 @@ namespace Stabby.World
                 float topY = WatchCH * cnt[k] - 0.15f, tx = -Sin16(k), tz = Cos16(k);
                 if (k == door)
                 {
-                    Hewn(l, rng.NextU64(), f, rx, WatchBase, rz, WatchChord * 1.06f, -WatchBase, WatchT, tx, tz, 1, 2, 0.8f, 0, 0, 0.03f);
-                    Hewn(l, rng.NextU64(), f, rx, WatchSill, rz, WatchChord * 1.06f, topY - WatchSill, WatchT, tx, tz, 1, 2, 0.8f, 0, 0, 0.03f);
+                    Hewn(l, rng.NextU64(), f, rx, WatchBase, rz, 2 * WatchEdge, -WatchBase, WatchT, tx, tz, 1, 2, 0.8f);
+                    Coursed(l);
+                    Hewn(l, rng.NextU64(), f, rx, WatchSill, rz, 2 * WatchEdge, topY - WatchSill, WatchT, tx, tz, 1, 2, 0.8f);
+                    Coursed(l);
                     Col(l, f, rx, rz, 0.5f, WatchSill, topY);
                 }
                 else
                 {
-                    Hewn(l, rng.NextU64(), f, rx, WatchBase, rz, WatchChord * 1.06f, topY - WatchBase, WatchT, tx, tz, 1, 2, 0.8f, 0, 0, 0.03f);
+                    ulong seat = rng.NextU64();
+                    void Drum(float from, float to)
+                    {
+                        float lo = -0.53f * WatchChord, hi = -lo;
+                        WatchSpan(k, from > WatchSill - 0.01f, ref lo, ref hi);
+                        Hewn(l, seat, f, rx + tx * 0.5f * (lo + hi), from, rz + tz * 0.5f * (lo + hi), hi - lo, to - from, WatchT, tx, tz, 1, 2, 0.8f);
+                        Coursed(l);
+                    }
+                    bool beside = WatchDist(k, door) == 1 && topY > WatchSill;
+                    Drum(WatchBase, beside ? WatchSill : topY);
+                    if (beside) Drum(WatchSill, topY);
                     Col(l, f, rx, rz, WatchDist(k, door) == 1 ? 0.5f : 0.62f, WatchBase, topY);
                 }
                 Touch(l, f, rx, 0, rz, 0.9f);

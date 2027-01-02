@@ -22,6 +22,7 @@ TEXTURE2D(_StabbyBed);
 SAMPLER(sampler_StabbyBed);
 
 #include "Assets/Viewer/Shaders/TerrainMaterials.hlsl"
+#include "Assets/Viewer/Shaders/MasonryBed.hlsl"
 #include "Assets/Viewer/Shaders/Contact.hlsl"
 #include "Assets/Viewer/Shaders/Bark.hlsl"
 #include "Assets/Viewer/Shaders/Look.hlsl"
@@ -37,9 +38,8 @@ struct Varyings
     float4 positionCS : SV_POSITION;
     float3 normalWS : TEXCOORD0;
     float3 positionWS : TEXCOORD1;
-    float4 pof : TEXCOORD2;
+    float fog : TEXCOORD2;
     float3 local : TEXCOORD3;
-    float4 normalOS : TEXCOORD4;
     float3 axisWS : TEXCOORD5;
     float4 tone : TEXCOORD6;
     float3 origin : TEXCOORD7;
@@ -64,13 +64,12 @@ Varyings vert(Attributes i)
     o.positionCS = p.positionCS;
     o.positionWS = p.positionWS;
     o.normalWS = TransformObjectToWorldNormal(i.normalOS);
-    o.pof = float4(i.positionOS.xyz, ComputeFogFactor(p.positionCS.z));
+    o.fog = ComputeFogFactor(p.positionCS.z);
     float4x4 m = UNITY_MATRIX_M;
     float3 scale = float3(length(m._m00_m10_m20), length(m._m01_m11_m21), length(m._m02_m12_m22));
     bool isLog = _BaseColor.a > 0.5 && _BaseColor.a < 1.5;
     float3 c = isLog ? float3(i.positionOS.x, i.positionOS.y - 0.5, i.positionOS.z) : i.positionOS.xyz;
     o.local = c * scale;
-    o.normalOS = float4(i.normalOS, scale.x);
     o.axisWS = normalize(isLog ? m._m00_m10_m20 : m._m01_m11_m21);
     o.tone = i.tone;
     o.seed = float4(frac(abs(i.tone.w)), OrgHash(int3(floor(m._m03_m13_m23 * 16))), normalize(m._m00_m20 + float2(1e-6, 0)));
@@ -228,66 +227,6 @@ TmOut KitStone(float3 p, float3 n, float3 sc, float4 tone, float fp, float grey)
     o.grad = g;
     tmRough = LookRough() + _StabbyLook.w * (-0.25 + 0.25 * f3 * grain.x + 0.3 * pit);
     return o;
-}
-
-float2 CourseRows(float v, bool top)
-{
-    float rh = top ? 0.013 : max(0.038 - 0.055 * max(v, 0), 0.017);
-    return float2(top || v < 0 ? v / rh : log(rh / 0.038) / -0.055 + max(v - 0.021 / 0.055, 0) / rh, rh);
-}
-
-float CourseH(float ux, float2 rr, float gw, out float3 id, out float2 dh, out float gap)
-{
-    float rh = rr.y, y = rr.x + 0.1 * OrgNoise2(float2(ux * 11, 3.7)).x;
-    float r = floor(y), fv = y - r;
-    int ri = (int)r;
-    float hr = OrgHash(int2(ri, 71));
-    float lr = rh * (1.7 + 1.6 * hr);
-    float x = ux / lr + hr * 7.3 + 0.12 * OrgNoise2(float2(ux * 7.1, r * 1.9 + 0.5)).x;
-    float k = floor(x), fx = x - k;
-    int ki = (int)k;
-    float jk = 0.25 + 0.5 * OrgHash(int2(ki, ri * 13 + 5));
-    bool right = fx >= jk;
-    float jn = 0.25 + 0.5 * OrgHash(int2(right ? ki + 1 : ki - 1, ri * 13 + 5));
-    float lo = right ? jk : jn - 1, hi = right ? 1 + jn : jk;
-    float si = right ? k : k - 1;
-    float hs = OrgHash(int2((int)si, ri * 7 + 3));
-    float top = 1 - 0.22 * hs * hs;
-    float du = min(fx - lo, hi - fx) * lr, dv = min(fv, top - fv) * rh;
-    float2 dir = du < dv ? float2(fx - lo < hi - fx ? 1 : -1, 0) : float2(0, fv < top - fv ? 1 : -1);
-    float3 nz = OrgNoise2(float2(ux, y * rh) * 45 + 9.1);
-    float d = min(du, dv) + 0.9 * gw * nz.x;
-    float e = saturate((d - 0.5 * gw) / (2.5 * gw));
-    float dhd = e > 0 && e < 1 ? (2 - 2 * e) / (2.5 * gw) : 0;
-    dh = dhd * (dir + 40.5 * gw * nz.yz);
-    gap = 1 - saturate((d - 0.2 * gw) / gw);
-    id = float3(r, si, hs);
-    return e * (2 - e);
-}
-
-#define COURSE_WALL_M 6
-
-float3 WallCourse(float3 po, float3 no, float3 vo, float fpo, out float3 id, out float dark, out float cf)
-{
-    float3 an = abs(no);
-    bool top = no.y > 0.75;
-    float3 ta = top || an.x > 0.8 ? float3(0, 0, 1) : float3(1, 0, 0);
-    float3 tb = top ? float3(1, 0, 0) : float3(0, 1, 0);
-    float3 nf = cross(ta, tb);
-    nf *= dot(nf, no) < 0 ? -1 : 1;
-    float2 uv = float2(dot(po, ta), dot(po, tb));
-    float gw0 = 0.0028, gw = gw0 + 0.8 * fpo, depth = 0.006;
-    float2 rr = CourseRows(uv.y, top);
-    cf = saturate((rr.y / fpo - 3) / 5);
-    float3 vt = float3(dot(vo, ta), dot(vo, tb), max(dot(vo, nf), 0.25));
-    float2 dh;
-    float gap;
-    float h0 = CourseH(uv.x, rr, gw, id, dh, gap);
-    uv -= vt.xy / vt.z * depth * (1 - h0) * cf;
-    rr = CourseRows(uv.y, top);
-    CourseH(uv.x, rr, gw, id, dh, gap);
-    dark = lerp(1 - 0.6 * saturate(2 * gw0 / rr.y), 1 - 0.6 * gap * gw0 / gw, cf);
-    return depth * cf * (dh.x * ta + dh.y * tb);
 }
 
 float JointRag(float open, float3 p, float aired)
@@ -912,31 +851,27 @@ half4 frag(Varyings i) : SV_Target
             float grow = keep ? 0 : surf * max(mossy ? 1 : 0, wGrow), wd = keep ? 0 : surf * wDust;
             [branch] if (i.tone.x > 0.25)
             {
-                bool course = i.tone.w > 1.5;
-                float calm = !course && i.tone.w >= 1 ? 0.67 : 0;
-                float4 tone = float4(i.tone.xyz, course ? i.tone.w - 2 : i.tone.w);
-                float3 cg = 0, cid = 0;
-                float dark = 1, cf = 0;
-                [branch] if (course)
+                TmOut m;
+                [branch] if (i.tone.w > 1.5)
                 {
-                    float3 vo = TransformWorldToObjectDir(_WorldSpaceCameraPos - wp);
-                    float3 go = WallCourse(i.pof.xyz * max(i.normalOS.w / COURSE_WALL_M, 1), normalize(i.normalOS.xyz), vo, fp / clamp(i.normalOS.w, 1e-3, COURSE_WALL_M), cid, dark, cf);
-                    float lg = length(go);
-                    cg = lg > 0 ? TransformObjectToWorldDir(go) * lg : 0;
-                    tone.yz = lerp(tone.yz, float2(OrgHash(int2((int)cid.x * 31 + (int)cid.y, 17)), cid.z) * 2 - 1, cf);
+                    m = MasonryBed(i.tone.w > 5.5 ? 1 : 0, wp - orgO, n, qa, qb, own ? base.rgb : mean, own, fp, grow);
+                    i.tone.yz = 0;
                 }
-                int3 sk = int3(floor(tone.yzw * 977 + cid * 13)) + int3((int)(i.seed.y * 65536), 0, 0);
-                float hj = OrgHash(sk), hk = OrgHash(sk + int3(3, 1, 7));
-                float us = (i.origin.y + off) / period + (hj - 0.5) * 15 / period * (1 - calm);
-                float3 sb = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us, 0.5), 0).rgb, sm = sb;
-                [unroll] for (int k = 1; k < 6; k++) sm += SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us + k * 10 / period, 0.5), 0).rgb;
-                float3 sc = own ? base.rgb * clamp((dot(sb, 1) + 0.02) / (dot(sm, 0.1667) + 0.02), 0.88, 1.12) : lerp(sb, sm * 0.1667, 0.5);
-                TmOut m = KitStone(wp - i.origin + float3(hj, hk, hj * hk) * 37 + cid * float3(5.3, 2.9, 7.1), n, sc, tone, fp, keep ? 0.12 : 0.45);
+                else
+                {
+                    float calm = i.tone.w >= 1 ? 0.67 : 0;
+                    int3 sk = int3(floor(i.tone.yzw * 977)) + int3((int)(i.seed.y * 65536), 0, 0);
+                    float hj = OrgHash(sk), hk = OrgHash(sk + int3(3, 1, 7));
+                    float us = (i.origin.y + off) / period + (hj - 0.5) * 15 / period * (1 - calm);
+                    float3 sb = SAMPLE_TEXTURE2D_LOD(_StabbyStrata, sampler_StabbyStrata, float2(us, 0.5), 0).rgb;
+                    float3 sc = own ? base.rgb * clamp((dot(sb, 1) + 0.02) / (dot(mean, 1) + 0.02), 0.88, 1.12) : _StabbyMasonryC[1].rgb * MasonryTint(1, lerp(sb, mean, 0.75), false);
+                    m = KitStone(wp - i.origin + float3(hj, hk, hj * hk) * 37, n, sc, i.tone, fp, keep ? 0.12 : 0.2);
+                }
                 TmStoneCover(m, wp - orgO, WeatherTilt(n, wp, fade.z, grow), WeatherCoat(cwn, grow, wd), fp, 1, 1);
-                float3 g = m.grad + cg;
+                float3 g = m.grad;
                 g -= n * dot(g, n);
                 n = normalize(n - g);
-                albedo = m.albedo * dark;
+                albedo = m.albedo;
                 [branch] if (rust)
                 {
                     float3 rp = wp - orgO;
@@ -977,7 +912,7 @@ half4 frag(Varyings i) : SV_Target
             }
         }
         albedo *= own && _StabbyDetailOff <= 0 ? 1 : base.rgb * pull;
-        [branch] if (i.tone.x > 0.25) occ = Dressed(albedo, i.tone, wp - orgO, keep ? 0.8 : 0.25, aired);
+        [branch] if (i.tone.x > 0.25) occ = Dressed(albedo, i.tone, wp - orgO, i.tone.w > 1.5 || !own ? 1 : keep ? 0.8 : 0.25, aired);
     }
     else
     {
@@ -1018,5 +953,5 @@ half4 frag(Varyings i) : SV_Target
     float3 ambient = (CaveLit(HemiAmbient(bounce, n.y * 0.5 + 0.5, side), sky) + room * (side + 0.9 * saturate(-n.y) + 0.35 * saturate(n.y))) * (1 - 0.55 * occ);
     float3 look = LookColor(albedo, 1);
     float3 c = look * (l.color * saturate((dot(n, l.direction) + iceWrap) / (1 + iceWrap)) * l.shadowAttenuation * lerp(1, ao, 0.4) + ambient * ao) + LocalLit(look, LocalLightsWrap(wp, n, i.positionCS, iceWrap)) * ao + LookSheen(n, normalize(_WorldSpaceCameraPos - wp), l.direction, l.color * l.shadowAttenuation, saturate(tmRough)) * (tmSheen * ao) + emberGlow;
-    return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.pof.w), 1);
+    return half4(MixFogColor(c, CaveLit(unity_FogColor.rgb, sky), i.fog), 1);
 }
