@@ -42,7 +42,7 @@ namespace Stabby.World
             5.5f * (Grid.Smoothstep(-0.05f, 0.22f, at) - 1) + 4f * Grid.Smoothstep(0.22f, 0.485f, at) + 15f * Grid.Smoothstep(0.485f, 0.59f, at);
 
         public static float RainFactor(float at) =>
-            1 - 0.875f * Grid.Smoothstep(0.44f, 0.615f, at) + 0.775f * Grid.Smoothstep(0.65f, 0.74f, at) + 1.3f * Grid.Smoothstep(0.97f, 1.05f, at);
+            1 - 0.875f * Grid.Smoothstep(0.44f, 0.615f, at) + 0.775f * Grid.Smoothstep(0.65f, 0.8f, at) + 1.3f * Grid.Smoothstep(0.97f, 1.05f, at);
     }
 
     public sealed class ClimateField

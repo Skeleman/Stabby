@@ -230,7 +230,7 @@
       ] },
       { "biome": "tropical-forest", "layers": [
         { "material": "jungle-floor" },
-        { "material": "jungle-litter", "forest": [0.15, 0.45] },
+        { "material": "jungle-litter", "forest": [0.3, 0.6] },
         { "material": "wet-loam", "aboveWaterM": [3, 1] },
         { "material": "red-earth", "slope": [1, 1.5] },
         { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
@@ -479,7 +479,7 @@
     { "id": "scoria",           "name": "Scoria",           "color": "#5c4034", "ground": { "family": "granular", "edge": "soft", "grain": "pebbly", "coat": "soil", "normal": 0.95, "roughness": 0.94, "wet": 1.2, "repose": 0.75, "ownStone": 1, "clods": 0.2, "blocks": 0.45, "far": [0.6, 0.5] } },
     { "id": "savanna-grass",    "name": "Savanna grass",    "color": "#b99656", "ground": { "family": "cover", "under": "red-earth", "edge": "tufted", "grain": "litter", "coat": "grass", "normal": 1.0, "roughness": 0.8, "wet": 0.9, "repose": 0.65, "far": [0.15, 0.08], "grass": { "height": 1.6, "cover": 1 } } },
     { "id": "dry-tufts",        "name": "Dry tufted soil",  "color": "#a8926a", "ground": { "family": "granular", "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.0, "roughness": 0.9, "wet": 1.0, "rock": 0.1, "repose": 0.75, "far": [0.15, 0.1], "grass": { "height": 0.8, "cover": 0.3 } } },
-    { "id": "jungle-litter",    "name": "Jungle litter",    "color": "#5e4730", "ground": { "family": "cover", "coverage": 0.3, "under": "wet-loam", "edge": "sparse", "leafShare": 1, "grain": "litter", "coat": "soil", "normal": 1.2, "roughness": 0.75, "wet": 1.1, "repose": 0.6 } },
+    { "id": "jungle-litter",    "name": "Jungle litter",    "color": "#6b5535", "ground": { "family": "cover", "coverage": 0.6, "under": "forest-soil", "edge": "sparse", "leafShare": 1, "grain": "litter", "coat": "soil", "normal": 1.2, "roughness": 0.8, "wet": 0.8, "repose": 0.6 } },
     { "id": "jungle-floor",     "name": "Jungle floor",     "color": "#3f6a22", "ground": { "family": "cover", "under": "forest-soil", "edge": "tufted", "grain": "litter", "coat": "grass", "normal": 1.0, "roughness": 0.75, "wet": 1.2, "repose": 0.6, "far": [0.15, 0.4], "grass": { "height": 1.25, "cover": 0.85 } } },
     { "id": "loam-grit",        "name": "Loam grit",        "color": "#4e3f2f" },
     { "id": "petrified-bark",   "name": "Petrified bark",   "color": "#7a766f" },
