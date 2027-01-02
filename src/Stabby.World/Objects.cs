@@ -228,6 +228,8 @@ namespace Stabby.World
         readonly int[] keyOf;
         readonly int n, across, objectTile;
         readonly float cm, worldM, contrast;
+        readonly uint treeLine;
+        readonly float leeA, leeB;
         readonly ulong stream, footStream, thinStream, patchStream, boulderStream, boulderThinStream, structureStream, structureThinStream, chainStream, bankStream, lakeReedStream, sinterStream, caveStream, oasisStream, cenoteStream, stepStream, walkStream;
         readonly int[] caveCarves;
         readonly CaveLightSpot[] caveLights;
@@ -291,6 +293,9 @@ namespace Stabby.World
             footStream = Rng.Stream(w.Config.Seed, "objects-foot").NextU64();
             thinStream = Rng.Stream(w.Config.Seed, "objects-thin").NextU64();
             patchStream = Rng.Stream(w.Config.Seed, "objects-patch").NextU64();
+            treeLine = Rng.Stream(w.Config.Seed, "objects-tree-line").NextU32();
+            Dunes.Wind(w, out float leeX, out float leeZ);
+            Heading(-leeZ, leeX, out leeA, out leeB);
             boulderStream = Rng.Stream(w.Config.Seed, "boulders").NextU64();
             boulderThinStream = Rng.Stream(w.Config.Seed, "boulders-thin").NextU64();
             structureStream = Rng.Stream(w.Config.Seed, "structures").NextU64();
@@ -844,6 +849,7 @@ namespace Stabby.World
                     if (keep < 1f && thin.NextFloat() >= keep) continue;
                     if (pl.PatchM > 0 && thin.NextFloat() >= Patch(d, pl, px, pz)) continue;
                     if (pl.RainMinMm > 0 && w.Climate != null && w.Climate.PrecipitationMm[Cell(pz) * n + Cell(px)] < pl.RainMinMm) continue;
+                    if (pl.Stand != null && !Stands(pl.Stand, px, pz, ref thin, ref qa, ref qb)) continue;
                     float size = (pl.SizeMinM + (pl.SizeMaxM - pl.SizeMinM) * t * t) * grade;
                     if ((pl.EditMinSizeM > 0 && size >= pl.EditMinSizeM) != (boulders != null)) continue;
                     if (!built && Cleared(near, px, pz, footprint[d] * size * (boulders != null ? BoulderReach : 1f))) continue;
@@ -1009,6 +1015,44 @@ namespace Stabby.World
             ulong k = Rng.Mix(patchStream ^ key[d]);
             float n = Noise.Fbm((uint)(k ^ (k >> 32)), x / pl.PatchM, z / pl.PatchM, 3), edge = (0.5f - pl.PatchCover) * 0.6f;
             return Grid.Smoothstep(edge - 0.08f, edge + 0.08f, n);
+        }
+
+        bool Stands(PlantStand s, float x, float z, ref Rng thin, ref float qa, ref float qb)
+        {
+            float y = GroundAt(detail, cm, x, z);
+            if (s.ColdestC > PlantStand.AnyCold)
+            {
+                float sway = PlantStand.TreeLineSwayC * Noise.Fbm(treeLine, x / PlantStand.TreeLineSwayM, z / PlantStand.TreeLineSwayM, 3);
+                if (ClimateField.TemperatureAt(w.Config, y) + sway < s.ColdestC) return false;
+            }
+            if (s.Picky && !(s.NearWaterM > 0 && NearWater(x, z, s.NearWaterM)) && !(s.HollowM > 0 && InHollow(x, z, y, s)) && thin.NextFloat() >= s.Elsewhere) return false;
+            qa += s.AlignToWind * (leeA - qa);
+            qb += s.AlignToWind * (leeB - qb);
+            return true;
+        }
+
+        bool NearWater(float x, float z, float reach)
+        {
+            if (RiverGap(x, z, reach) <= reach) return true;
+            for (int k = 0; k < 16; k++)
+            {
+                FanDir(k, 0.70710678f, out float ux, out float uz);
+                float r = k < 8 ? reach : 0.5f * reach;
+                int i = Math.Max(0, Cell(z + uz * r)) * n + Math.Max(0, Cell(x + ux * r));
+                if (w.Sea[i] || w.Water.Lake(i) >= 0) return true;
+            }
+            return false;
+        }
+
+        bool InHollow(float x, float z, float y, PlantStand s)
+        {
+            float rim = 0f;
+            for (int k = 0; k < 8; k++)
+            {
+                FanDir(k, 0.70710678f, out float ux, out float uz);
+                rim += GroundAt(detail, cm, x + ux * s.HollowReachM, z + uz * s.HollowReachM);
+            }
+            return rim / 8f - y >= s.HollowM;
         }
 
         float Density(int d, float x, float z)

@@ -190,7 +190,7 @@ namespace Stabby.World
             }
         }
 
-        static void Wind(GeneratedWorld w, out float wx, out float wz)
+        internal static void Wind(GeneratedWorld w, out float wx, out float wz)
         {
             float deg = w.Materials != null && w.Materials.Surface != null ? w.Materials.Surface.WindDeg : 0f;
             float t = deg * ((float)Math.PI / 180f);

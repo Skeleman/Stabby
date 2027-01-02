@@ -6,6 +6,7 @@
 #include "Assets/Viewer/Shaders/LocalLights.hlsl"
 #include "Assets/Viewer/Shaders/CaveSky.hlsl"
 #include "Assets/Viewer/Shaders/Sky.hlsl"
+#include "Assets/Viewer/Shaders/SunShadow.hlsl"
 #include "Assets/Viewer/Shaders/Organic.hlsl"
 
 struct Blade { float4 p0; uint4 q; };
@@ -75,7 +76,7 @@ Varyings vert(uint vid : SV_VertexID, uint iid : SV_InstanceID)
 half4 frag(Varyings i) : SV_Target
 {
     float3 n = normalize(i.normalWS);
-    Light l = GetMainLight(TransformWorldToShadowCoord(i.positionWS), i.positionWS, half4(1, 1, 1, 1));
+    Light l = SunLight(i.positionWS, 0);
     float sky = CaveSky(i.positionWS);
     l.color *= l.shadowAttenuation * sky;
     float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
