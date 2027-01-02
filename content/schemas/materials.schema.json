@@ -2,9 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Stabby material library",
   "type": "object",
-  "required": ["schemaVersion", "offsetAmplitudeM", "offsetWavelengthM", "tiltPerKm", "faultSpacingM", "faultThrowM", "faultWanderM", "faultZoneM", "blockDipPerKm", "kitLightnessCap", "groundLightnessCap", "look", "sinter", "mud", "peat", "walls", "variants", "wakes", "surface", "liquids", "strata", "kit"],
+  "required": ["schemaVersion", "offsetAmplitudeM", "offsetWavelengthM", "tiltPerKm", "faultSpacingM", "faultThrowM", "faultWanderM", "faultZoneM", "blockDipPerKm", "kitLightnessCap", "groundLightnessCap", "look", "sinter", "mud", "peat", "walls", "variants", "wakes", "surface", "liquids", "strata", "rockTiles", "kit"],
   "additionalProperties": false,
   "$defs": {
+    "rockTile": { "enum": ["pitted", "bedded", "flaky", "grainy", "blocky", "rubbly", "worn"] },
+    "rockTint": { "type": "array", "items": { "type": "number", "minimum": 0.2, "maximum": 1.5 }, "minItems": 3, "maxItems": 3 },
     "groundLayer": {
       "type": "object",
       "required": ["material"],
@@ -333,6 +335,21 @@
         }
       }
     },
+    "rockTiles": {
+      "type": "array", "minItems": 7, "maxItems": 7,
+      "items": {
+        "type": "object",
+        "required": ["family", "dark", "light", "relief"],
+        "additionalProperties": false,
+        "properties": {
+          "family": { "$ref": "#/$defs/rockTile" },
+          "dark": { "$ref": "#/$defs/rockTint" },
+          "light": { "$ref": "#/$defs/rockTint" },
+          "relief": { "type": "number", "minimum": 0, "maximum": 1.5 },
+          "bedScale": { "type": "number", "minimum": 0, "maximum": 2 }
+        }
+      }
+    },
     "materials": {
       "type": "array",
       "items": {
@@ -351,22 +368,14 @@
           "keepHue": { "type": "boolean" },
           "jointM": { "type": "number", "minimum": 2, "maximum": 60 },
           "bedM": { "type": "number", "minimum": 2, "maximum": 60 },
-          "pattern": {
+          "tiles": {
             "type": "object",
+            "required": ["wall", "top"],
             "additionalProperties": false,
             "properties": {
-              "speckle": { "type": "number", "minimum": 0, "maximum": 1 },
-              "pits": { "type": "number", "minimum": 0, "maximum": 1 },
-              "laminae": { "type": "number", "minimum": 0, "maximum": 1 },
-              "wavy": { "type": "number", "minimum": 0, "maximum": 1 },
-              "crossbed": { "type": "number", "minimum": 0, "maximum": 1 },
-              "cracks": { "type": "number", "minimum": 0, "maximum": 1 },
-              "streaks": { "type": "number", "minimum": 0, "maximum": 1 },
-              "stain": { "type": "number", "minimum": 0, "maximum": 1 },
-              "tone": { "type": "number", "minimum": 0, "maximum": 1 },
-              "lichen": { "type": "number", "minimum": 0, "maximum": 1 },
-              "polygons": { "type": "number", "minimum": 0, "maximum": 1 },
-              "lichenhue": { "type": "number", "minimum": 0, "maximum": 1 }
+              "wall": { "$ref": "#/$defs/rockTile" },
+              "top": { "$ref": "#/$defs/rockTile" },
+              "tone": { "type": "number", "minimum": 0, "maximum": 1 }
             }
           },
           "rust": { "type": "boolean" },

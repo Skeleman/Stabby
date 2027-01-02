@@ -452,6 +452,7 @@ public class WorldTests
         Same(rock, surfaceData.GetProperty("rock"));
         Same(surface.GetProperty("properties").GetProperty("coats"), surfaceData.GetProperty("coats"));
         foreach (var c in surfaceData.GetProperty("coats").EnumerateObject()) Same(coat, c.Value);
+        foreach (var t in data.RootElement.GetProperty("rockTiles").EnumerateArray()) Same(top.GetProperty("properties").GetProperty("rockTiles").GetProperty("items"), t);
         var liquid = top.GetProperty("properties").GetProperty("liquids").GetProperty("items");
         foreach (var l in data.RootElement.GetProperty("liquids").EnumerateArray())
         {
