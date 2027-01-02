@@ -164,6 +164,11 @@ elevation.
   code (`BorderShapes.cs`, 40.96 m and 1.707 m wide, 5.6 MB each with mips).
   The ground and the grass scatter read the same tiles, so blades stand where
   the ground says they do, and the mips fade each size of outline.
+  The scatter (`GrassScatter.compute`) takes 64 triangles at a time, numbers
+  their candidate blades through and shares them evenly over 128 threads, so
+  one large triangle does not hold up the rest. A first pass drops the
+  candidates that distance, thinning, the view or a road rules out, without a
+  texture read; only the others read the ground.
 - `coverage` (0.1-1): how much of the material shows where it wins; the rest
   shows the coat underneath it, or the `under` material. Litter is 0.3.
 - `under`: a ground material whose colour fills the uncovered part instead of
