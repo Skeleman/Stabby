@@ -4,8 +4,8 @@ namespace Stabby.World
 {
     public static class LeafCells
     {
-        public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5, Lances = 6, Feathers = 7, Rounds = 8;
-        public static readonly string[] Names = { "broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round" };
+        public const int Across = 4, BroadLeaves = 0, Needles = 1, ShrubLeaves = 2, Reeds = 3, Fronds = 4, Blooms = 5, Lances = 6, Feathers = 7, Rounds = 8, Sprays = 9;
+        public static readonly string[] Names = { "broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "spray" };
     }
 
     public static class LeafAtlas
@@ -134,6 +134,7 @@ namespace Stabby.World
                 else if (cell == LeafCells.Lances) Lances(cv, ref rng);
                 else if (cell == LeafCells.Feathers) Feathers(cv, ref rng);
                 else if (cell == LeafCells.Rounds) Rounds(cv, ref rng);
+                else if (cell == LeafCells.Sprays) Sprays(cv, ref rng);
             }
             Mips(cv, pixels);
         }
@@ -441,6 +442,22 @@ namespace Stabby.World
         {
             float h = rng.Range(0.36f, 0.64f);
             return rng.NextFloat() < 0.07f ? rng.Range(0.75f, 0.9f) : h;
+        }
+
+        static void Sprays(Canvas cv, ref Rng rng)
+        {
+            var xs = new float[9];
+            var ys = new float[9];
+            Twig(cv, ref rng, 0.5f, 0f, 0.5f, 0.84f, 0.05f, 0.007f, 0.0025f, 8, xs, ys);
+            for (int k = 1; k < 8; k++)
+            {
+                var sx = new float[5];
+                var sy = new float[5];
+                float dir = k % 2 == 0 ? -1 : 1, s = k / 8f, len = (0.15f + 0.74f * s * (1f - s)) * rng.Range(0.8f, 1.1f);
+                Twig(cv, ref rng, xs[k], ys[k], xs[k] + dir * len, ys[k] + len * rng.Range(0.2f, 0.75f), -dir * 0.05f, 0.004f, 0.002f, 4, sx, sy);
+                Sprig(cv, ref rng, sx, sy, 8, 0.2f, 0.6f, 1.8f, 0.1f, 0.135f, 0.3f, 0.36f, 0.8f, 0.8f, 0);
+            }
+            Sprig(cv, ref rng, xs, ys, 16, 0.12f, 0.6f, 1.8f, 0.1f, 0.135f, 0.3f, 0.36f, 0.8f, 0.8f, 0);
         }
 
         static void Mips(Canvas cv, Span<uint> pixels)

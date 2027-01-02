@@ -148,6 +148,7 @@
           "lods": { "type": "integer", "minimum": 1, "maximum": 4 },
           "lodPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 3 },
           "thinPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 3 },
+          "leafPixels": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0, "maximum": 1080 }, "maxItems": 4 },
           "fadePixels": { "type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1080 },
           "shadows": { "type": "boolean" },
           "shadowPixels": { "type": "number", "minimum": 0 },
@@ -532,10 +533,10 @@
           },
           "leaves": {
             "type": "object",
-            "required": ["cell", "card", "width", "along", "lift", "jitter", "from", "aoLow", "cards", "sides"],
+            "required": ["cell", "card", "width", "along", "lift", "jitter", "from", "aoLow", "count"],
             "additionalProperties": false,
             "properties": {
-              "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round"] },
+              "cell": { "enum": ["broad", "needle", "shrub", "reed", "frond", "bloom", "lance", "feather", "round", "spray"] },
               "card": { "type": "number", "minimum": 0.01, "maximum": 0.4 },
               "width": { "type": "number", "minimum": 0.2, "maximum": 3 },
               "along": { "type": "number", "minimum": 0, "maximum": 1 },
@@ -543,8 +544,7 @@
               "jitter": { "type": "number", "minimum": 0, "maximum": 2 },
               "from": { "type": "number", "minimum": 0, "maximum": 0.95 },
               "aoLow": { "type": "number", "minimum": 0, "maximum": 1 },
-              "cards": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "integer", "minimum": 1, "maximum": 6000 } },
-              "sides": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "array", "minItems": 1, "maxItems": 6, "items": { "type": "integer", "minimum": 0, "maximum": 8 } } }
+              "count": { "type": "integer", "minimum": 1, "maximum": 6000 }
             }
           }
         }

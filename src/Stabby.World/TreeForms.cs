@@ -290,10 +290,8 @@ namespace Stabby.World
 
     public sealed class TreeLeaves
     {
-        public int Cell;
+        public int Cell, Count;
         public float Card, Width, Along, Lift, Jitter, From, AoLow;
-        public int[] Cards = Array.Empty<int>();
-        public int[][] Sides = Array.Empty<int[]>();
 
         public void Visit(TreeFields f)
         {
@@ -305,8 +303,7 @@ namespace Stabby.World
             f.Number("jitter", ref Jitter, 0f, 2f);
             f.Number("from", ref From, 0f, 0.95f);
             f.Number("aoLow", ref AoLow, 0f, 1f);
-            f.Row("cards", ref Cards, ObjectFoliage.Levels, ObjectFoliage.Levels, 1, 6000);
-            f.Rows("sides", ref Sides, ObjectFoliage.Levels, 1, 6, 0, 8);
+            f.Number("count", ref Count, 1, 6000);
         }
     }
 
@@ -349,8 +346,6 @@ namespace Stabby.World
         {
             if (string.IsNullOrEmpty(Id)) errors.Add("tree form without id");
             if ((Leaders != null ? 1 : 0) + (Scaffolds != null ? 1 : 0) + (Whorls != null ? 1 : 0) != 1) errors.Add("tree form " + Id + ": needs exactly one of leaders, scaffolds and whorls");
-            for (int k = 1; k < Leaves.Cards.Length; k++)
-                if (Leaves.Cards[k] > Leaves.Cards[k - 1]) errors.Add("tree form " + Id + ": leaves.cards must not grow with distance");
             if (Whorls == null) return;
             var h = Whorls.Heights;
             bool rises = h.Length > 1 && h[0] == 0f && h[h.Length - 1] == 1f && Whorls.Widths.Length == h.Length;

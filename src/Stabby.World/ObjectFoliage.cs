@@ -31,9 +31,9 @@ namespace Stabby.World
             public readonly List<V> P = new List<V>();
             public readonly List<float> R = new List<float>();
             public float Bend0, Bend1, Phase;
-            public int Depth;
+            public int Depth, Sides;
             public bool Bare, Point, Strand;
-            public float Leafy = 1;
+            public float Leafy = 1, Slack;
             public float Bend(float t) => Bend0 + (Bend1 - Bend0) * t * (float)Math.Sqrt(t);
             public V At(float t, out V dir)
             {
@@ -56,11 +56,13 @@ namespace Stabby.World
             }
         }
 
+        const float CardFoot = 0.12f, CardHold = 0.5f;
         static readonly TreeLeaves ShrubLeafing = new TreeLeaves
         {
             Cell = ShrubLeaves, Card = 0.24f, Width = 1f, Along = 0.45f, Lift = 0.3f, Jitter = 0.55f, From = 0.3f, AoLow = 0.16f,
-            Cards = new[] { 150, 56, 18 }, Sides = new[] { new[] { 5, 3 }, new[] { 3, 0 }, new[] { 0, 0 } },
         };
+        static readonly int[] ShrubCards = { 150, 56, 18 };
+        static readonly int[][] ShrubSides = { new[] { 5, 3 }, new[] { 3, 0 }, new[] { 0, 0 } };
 
         sealed class Out
         {
@@ -142,16 +144,16 @@ namespace Stabby.World
             if (sides < 3) return;
             int s = Math.Min(8, sides) - 3;
             float cs = SideCos[s], sn = SideSin[s];
-            int rings = l.P.Count, first = o.Count;
+            int rings = l.P.Count, first = o.Count, laid = 0;
             var a = Side((l.P[1] - l.P[0]).Norm());
             int body = l.Point ? rings - 1 : rings;
             float along = 0;
-            for (int r = 0; r < body; r++)
+            for (int r = 0, next; r < body; r = next, laid++)
             {
+                next = Next(l, r);
                 var d = r == 0 ? (l.P[1] - l.P[0]).Norm() : r == rings - 1 ? (l.P[r] - l.P[r - 1]).Norm() : (l.P[r + 1] - l.P[r - 1]).Norm();
                 a = (a - d * V.Dot(a, d)).Norm();
                 var b = V.Cross(d, a);
-                if (r > 0) along += (l.P[r] - l.P[r - 1]).Length;
                 float t = r / (float)(rings - 1), rad = l.R[r], c = 1, si = 0;
                 float bend = l.Bend(t), ao = !dark || l.Depth == 0 ? 0.35f + 0.5f * t : 0.15f + 0.3f * t;
                 for (int k = 0; k <= sides; k++)
@@ -162,9 +164,10 @@ namespace Stabby.World
                     si = c * sn + si * cs;
                     c = nc;
                 }
+                if (next < rings) along += (l.P[next] - l.P[r]).Length;
             }
             int ring = sides + 1;
-            for (int r = 0; r + 1 < body; r++)
+            for (int r = 0; r + 1 < laid; r++)
                 for (int k = 0; k < sides; k++)
                 {
                     int i0 = first + r * ring + k, i1 = i0 + 1, j0 = i0 + ring, j1 = j0 + 1;
@@ -173,17 +176,34 @@ namespace Stabby.World
                 }
             if (!l.Point) return;
             var tip = (l.P[rings - 1] - l.P[rings - 2]).Norm();
-            int apex = o.Count, last = first + (body - 1) * ring;
-            along += (l.P[rings - 1] - l.P[rings - 2]).Length;
+            int apex = o.Count, last = first + (laid - 1) * ring;
             o.Add(l.P[rings - 1], tip, 0, along, !dark || l.Depth == 0 ? 0.85f : 0.45f, dark ? 0.25f : 0, l.Bend(1), 0, l.Phase, 0);
             for (int k = 0; k < sides; k++) o.Tri(last + k, apex, last + k + 1);
+        }
+
+        static int Next(Limb l, int from)
+        {
+            int to = from + 1;
+            while (to + 1 < l.P.Count && Straight(l, from, to + 1)) to++;
+            return to;
+        }
+
+        static bool Straight(Limb l, int a, int b)
+        {
+            for (int i = a + 1; i < b; i++)
+            {
+                float s = (i - a) / (float)(b - a);
+                float off = (l.P[i] - l.P[a] - (l.P[b] - l.P[a]) * s).Length + Math.Abs(l.R[i] - l.R[a] - (l.R[b] - l.R[a]) * s);
+                if (off >= l.Slack) return false;
+            }
+            return true;
         }
 
         static void Card(Out o, V at, V up, V face, float size, float width, int cell, bool flip, V center, float crownH, float crownV, float bend, float phase, float flutterPhase, float aoLow, V wobble)
         {
             var right = V.Cross(up, face).Norm() * (0.5f * size * width);
             var lift = up * size;
-            var foot = at - up * (0.12f * size);
+            var foot = at - up * (CardFoot * size);
             float du = 1f / CellsAcross, e = 0.004f;
             float u0 = (cell % CellsAcross) * du + e, u1 = u0 + du - 2 * e;
             float v0 = (cell / CellsAcross) * du + e, v1 = v0 + du - 2 * e;
@@ -411,19 +431,56 @@ namespace Stabby.World
                 twig.Bare = true;
                 limbs.Insert(0, twig);
             }
-            return Leaves(key, lod, limbs, ShrubLeafing, false, false, grow, keep);
+            lod = Math.Max(0, Math.Min(Levels - 1, lod));
+            foreach (var l in limbs) l.Sides = ShrubSides[lod][Math.Min(1, l.Depth)];
+            return Leaves(key, limbs, ShrubLeafing, false, false, grow, ShrubCards[lod], ShrubCards[Math.Min(Levels - 1, lod + 1)], keep);
         }
 
-        public static ObjectMesh Tree(int shape, ulong key, int lod, TreeForm tree, bool thin = true) => Grown(shape, key, tree.Print(), lod, thin, (l, grow, keep) => Tree(key, l, tree, grow, keep));
+        public static ObjectMesh Tree(ulong key, int lod, TreeForm tree, float[] leaf)
+        {
+            lod = Math.Max(0, Math.Min(Levels - 1, lod));
+            int next = Math.Min(Levels - 1, lod + 1);
+            var crown = crowns.GetOrAdd((key, tree.Print(), Print(leaf)), _ => new Lazy<Crown>(() => Fill(key, tree, leaf))).Value;
+            var limbs = Limbs(key, tree);
+            Trim(limbs, leaf[lod] / Fit(limbs, tree.Leaves));
+            return Leaves(key, limbs, tree.Leaves, true, tree.Bark == TreeForm.FlakyBark, crown.Grow[lod], crown.Cards[lod], crown.Cards[next], crown.Grow[next] / crown.Grow[lod]);
+        }
 
-        static ObjectMesh Tree(ulong key, int lod, TreeForm tree, float grow, float keep)
+        static List<Limb> Limbs(ulong key, TreeForm tree)
         {
             var limbs = new List<Limb>();
             if (tree.Stems != null) Stems(key, limbs, tree, tree.Stems);
             else Stem(key, limbs, tree);
             if (tree.Strands != null) Strands(key, limbs, tree.Strands);
             if (tree.Wind != null) Blow(key, limbs, tree.Wind);
-            return Leaves(key, lod, limbs, tree.Leaves, true, tree.Bark == TreeForm.FlakyBark, grow, keep);
+            return limbs;
+        }
+
+        static float Fit(List<Limb> limbs, TreeLeaves st)
+        {
+            float maxY = 0, maxR = 0;
+            foreach (var l in limbs)
+                foreach (var p in l.P)
+                {
+                    maxY = Math.Max(maxY, p.Y);
+                    maxR = Math.Max(maxR, p.Flat);
+                }
+            return Math.Min(1f / (maxY + 1.2f * st.Card), 0.5f / (maxR + 1.2f * st.Card));
+        }
+
+        static void Trim(List<Limb> limbs, float leaf)
+        {
+            foreach (var l in limbs)
+            {
+                float r = 0;
+                foreach (float q in l.R) r = Math.Max(r, q);
+                l.Sides = 0;
+                l.Slack = EdgeShare * leaf;
+                if (2 * r < TwigShare * leaf && (l.Depth > 0 || l.Bare)) continue;
+                int n = 3;
+                while (n < 8 && r * Sag[n - 3] > l.Slack) n++;
+                l.Sides = n;
+            }
         }
 
         static void Stem(ulong key, List<Limb> limbs, TreeForm tree)
@@ -833,25 +890,18 @@ namespace Stabby.World
             return o.Finish(1f / Math.Max(0.5f, maxY + 0.05f));
         }
 
-        static ObjectMesh Leaves(ulong key, int lod, List<Limb> limbs, TreeLeaves st, bool tree, bool dark, float grow, float keep)
+        static ObjectMesh Leaves(ulong key, List<Limb> limbs, TreeLeaves st, bool tree, bool dark, float grow, int here, int next, float keep)
         {
-            lod = Math.Max(0, Math.Min(st.Cards.Length - 1, lod));
             int least = tree ? 1 : 0;
             var weights = new float[limbs.Count];
-            float total = 0, strung = 0, maxY = 0, maxR = 0;
+            float total = 0;
             V center = default;
             int samples = 0;
             for (int i = 0; i < limbs.Count; i++)
             {
-                foreach (var p in limbs[i].P)
-                {
-                    maxY = Math.Max(maxY, p.Y);
-                    maxR = Math.Max(maxR, p.Flat);
-                }
                 if (limbs[i].Depth < least || limbs[i].Bare) continue;
                 weights[i] = limbs[i].Leafy * limbs[i].Length() * (limbs[i].Depth == 0 ? 0.7f : tree && limbs[i].Depth == 1 ? 0.6f : 1f);
                 total += weights[i];
-                if (limbs[i].Strand) strung += weights[i];
                 foreach (var p in limbs[i].P) { center = center + p; samples++; }
             }
             center = center * (1f / Math.Max(1, samples));
@@ -867,50 +917,39 @@ namespace Stabby.World
             crownH += 0.5f * st.Card;
             crownV += 0.5f * st.Card;
             var o = Out.Shared();
-            var sides = st.Sides[lod];
-            foreach (var l in limbs) Tube(o, l, sides[Math.Min(sides.Length - 1, l.Depth)], dark);
+            foreach (var l in limbs) Tube(o, l, l.Sides, dark);
             var rng = new Rng(Rng.Mix(key ^ 0x3C6EF372FE94F82BUL));
             var nrm = new Rng(Rng.Mix(key ^ 0x5851F42D4C957F2DUL));
             var clump = new V[limbs.Count];
             for (int i = 0; i < limbs.Count; i++) clump[i] = Unit(ref nrm) * 0.3f;
-            int here = st.Cards[lod], next = lod + 1 < st.Cards.Length ? st.Cards[lod + 1] : here;
             uint laid = 0;
             o.Pin = true;
-            for (int c = 0; c < st.Cards[0]; c++)
+            for (int c = 0; c < here; c++)
             {
-                float pick = rng.NextFloat() * total;
+                float pick = total * (tree ? ++laid * 2654435769u / 4294967296f : rng.NextFloat());
                 int li = 0;
                 while (li < limbs.Count - 1 && (weights[li] <= 0 || pick > weights[li])) { pick -= weights[li]; li++; }
                 var l = limbs[li];
-                float t = st.From + (1f - st.From) * (tree ? rng.NextFloat() : (float)Math.Sqrt(rng.NextFloat()));
-                if (l.Strand)
-                {
-                    pick = strung * (++laid * 2654435769u / 4294967296f);
-                    for (int i = 0; i < limbs.Count; i++)
-                    {
-                        if (!limbs[i].Strand) continue;
-                        li = i;
-                        if (pick <= weights[i]) break;
-                        pick -= weights[i];
-                    }
-                    l = limbs[li];
-                    t = st.From + (1f - st.From) * Math.Min(1f, pick / weights[li]);
-                }
+                float t = st.From + (1f - st.From) * (tree ? Math.Min(1f, pick / Math.Max(1e-9f, weights[li])) : (float)Math.Sqrt(rng.NextFloat()));
                 var at = l.At(t, out var dir);
                 var outward = new V(at.X - center.X, (at.Y - center.Y) * 0.5f, at.Z - center.Z).Norm();
                 var up = (dir * st.Along + outward * (1f - st.Along) + new V(0, st.Lift, 0) + Unit(ref rng) * st.Jitter).Norm();
                 var face = V.Cross(up, Unit(ref rng)).Norm();
-                float size = st.Card * rng.Range(0.8f, 1.2f) * grow, width = st.Width * rng.Range(0.85f, 1.1f);
+                float size = st.Card * rng.Range(0.8f, 1.2f), width = st.Width * rng.Range(0.85f, 1.1f);
                 bool flip = rng.NextFloat() < 0.5f;
                 float phase = rng.NextFloat();
-                if (c >= here) continue;
-                o.At = at;
+                if (tree)
+                {
+                    at = at + up * (CardHold * (1f - CardFoot) * size);
+                    o.At = at;
+                    at = at - up * (CardHold * (1f - CardFoot) * size * grow);
+                }
+                else o.At = at;
                 o.Thin = c < next ? keep : (c - next) / (float)(here - next);
-                Card(o, at, up, face, size, width, st.Cell, flip, center, crownH, crownV, l.Bend(t), l.Phase, phase, st.AoLow, clump[li] + Unit(ref nrm) * 0.18f);
+                Card(o, at, up, face, size * grow, width, st.Cell, flip, center, crownH, crownV, l.Bend(t), l.Phase, phase, st.AoLow, clump[li] + Unit(ref nrm) * 0.18f);
             }
             o.Pin = false;
-            float scale = Math.Min(1f / (maxY + 1.2f * st.Card), 0.5f / (maxR + 1.2f * st.Card));
-            return o.Finish(scale);
+            return o.Finish(Fit(limbs, st));
         }
     }
 }

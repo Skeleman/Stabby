@@ -191,6 +191,7 @@ namespace Stabby.World
             foreach (int v in new[] { p.Shape, BitConverter.SingleToInt32Bits(p.ScaleX), BitConverter.SingleToInt32Bits(p.ScaleY), BitConverter.SingleToInt32Bits(p.ScaleZ), p.Ends, p.Trim })
                 h = Rng.Mix(h ^ (uint)v);
             if (p.Form != null) h = Rng.Mix(h ^ p.Form.Print());
+            if (p.LeafShares != null) foreach (float v in p.LeafShares) h = Rng.Mix(h ^ (uint)BitConverter.SingleToInt32Bits(v));
             if (p.StepPixels > 0) h = Rng.Mix(h ^ (uint)BitConverter.SingleToInt32Bits(p.StepPixels));
             return p.Lining == 0 ? h : Rng.Mix(h ^ (uint)p.Lining);
         }
