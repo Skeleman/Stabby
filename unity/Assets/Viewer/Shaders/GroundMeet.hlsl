@@ -76,22 +76,23 @@ float2 TmPebbleSight(TmStoneField w, float2 sight, float bx, float dn, float fp)
 }
 
 float _StabbyPaveFade;
+float4 _StabbyShapes;
+TEXTURE2D(_StabbyTufts);
+TEXTURE2D(_StabbyCrumbs);
 static float3 tmTuft = 0, tmCrumb = 0;
 static float tmPaved = 0, tmOpen = 1, tmStood = 0, tmLaying = 0, tmBlades = 1, tmRim = 0, tmClump = 0, tmCut = 1, tmThin = 0, tmFilm = 0, tmBlade = 1, tmStrewn = 1, tmPebble = 0, tmGlaze = 0;
 
+float4 TmShape(Texture2D map, float2 uv, float lod) { return (255 * SAMPLE_TEXTURE2D_LOD(map, sampler_TrilinearRepeatAniso4, uv, lod) - 128) * _StabbyShapes.w; }
+
 void TmShapes(float2 p, float fp)
 {
-    tmTuft = 0;
-    tmCrumb = 0;
-    [loop] for (int k = 0; k < 7; k++)
-    {
-        float f = k == 1 ? _StabbyCoatB[0].y : OrgF(k - 2), w = OrgFade(f, fp * _StabbyPaveFade);
-        float3 v = w * NtLN2(p, f, 9.1 * k - 5.4, w) * float3(1, 0.35, 0.35);
-        tmTuft += k < 3 ? v : 0;
-        tmClump = k == 1 ? v.x : tmClump;
-        tmBlade = k == 4 ? w : tmBlade;
-        tmCrumb = k < 3 ? 0 : (1 - 0.5 * w) * tmCrumb + v;
-    }
+    fp *= _StabbyPaveFade;
+    float2 lod = log2(max(fp * ORG_FADE * OrgRefPx() * _StabbyShapes.xy * _StabbyShapes.z, 1));
+    float4 tuft = TmShape(_StabbyTufts, p * _StabbyShapes.x, lod.x);
+    tmTuft = tuft.xyz;
+    tmClump = tuft.w;
+    tmCrumb = TmShape(_StabbyCrumbs, (p + float2(0.13, 0.08) * tmClump) * _StabbyShapes.y, lod.y).xyz;
+    tmBlade = OrgFade(OrgF(2), fp);
 }
 
 float4 TmLeast(float4 s) { return saturate((s - 0.08) / 0.84); }

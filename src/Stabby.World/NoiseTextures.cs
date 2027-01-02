@@ -31,25 +31,35 @@ namespace Stabby.World
 
         static float QuinticD(float t) => 30 * t * t * (t * (t - 2) + 1);
 
+        public static void Lattice(Rng r, int cells, out float[] gx, out float[] gy)
+        {
+            gx = new float[cells * cells];
+            gy = new float[cells * cells];
+            for (int i = 0; i < gx.Length; i++) { gx[i] = r.Range(-1f, 1f); gy[i] = r.Range(-1f, 1f); }
+        }
+
+        public static void Perlin(float[] gx, float[] gy, int cells, float x, float y, out float v, out float px, out float py)
+        {
+            int x0 = (int)x, y0 = (int)y, x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+            float fx = x - x0, fy = y - y0;
+            int a = y0 * cells + x0, b = y0 * cells + x1, c = y1 * cells + x0, d = y1 * cells + x1;
+            float wa = gx[a] * fx + gy[a] * fy, wb = gx[b] * (fx - 1) + gy[b] * fy;
+            float wc = gx[c] * fx + gy[c] * (fy - 1), wd = gx[d] * (fx - 1) + gy[d] * (fy - 1);
+            float ux = Quintic(fx), uy = Quintic(fy), dx = QuinticD(fx), dy = QuinticD(fy);
+            float ka = (1 - ux) * (1 - uy), kb = ux * (1 - uy), kc = (1 - ux) * uy, kd = ux * uy;
+            v = wa * ka + wb * kb + wc * kc + wd * kd;
+            px = gx[a] * ka + gx[b] * kb + gx[c] * kc + gx[d] * kd + dx * ((wb - wa) * (1 - uy) + (wd - wc) * uy);
+            py = gy[a] * ka + gy[b] * kb + gy[c] * kc + gy[d] * kd + dy * ((wc - wa) * (1 - ux) + (wd - wb) * ux);
+        }
+
         static float[] Perlin(Rng r)
         {
-            var gx = new float[Cells * Cells];
-            var gy = new float[Cells * Cells];
-            for (int i = 0; i < gx.Length; i++) { gx[i] = r.Range(-1f, 1f); gy[i] = r.Range(-1f, 1f); }
+            Lattice(r, Cells, out var gx, out var gy);
             var o = new float[Side * Side * 4];
             for (int ty = 0; ty < Side; ty++)
                 for (int tx = 0; tx < Side; tx++)
                 {
-                    int x0 = tx / TexelsPerCell, y0 = ty / TexelsPerCell, x1 = (x0 + 1) & (Cells - 1), y1 = (y0 + 1) & (Cells - 1);
-                    float fx = (float)(tx % TexelsPerCell) / TexelsPerCell, fy = (float)(ty % TexelsPerCell) / TexelsPerCell;
-                    int a = y0 * Cells + x0, b = y0 * Cells + x1, c = y1 * Cells + x0, d = y1 * Cells + x1;
-                    float wa = gx[a] * fx + gy[a] * fy, wb = gx[b] * (fx - 1) + gy[b] * fy;
-                    float wc = gx[c] * fx + gy[c] * (fy - 1), wd = gx[d] * (fx - 1) + gy[d] * (fy - 1);
-                    float ux = Quintic(fx), uy = Quintic(fy), dx = QuinticD(fx), dy = QuinticD(fy);
-                    float ka = (1 - ux) * (1 - uy), kb = ux * (1 - uy), kc = (1 - ux) * uy, kd = ux * uy;
-                    float v = wa * ka + wb * kb + wc * kc + wd * kd;
-                    float px = gx[a] * ka + gx[b] * kb + gx[c] * kc + gx[d] * kd + dx * ((wb - wa) * (1 - uy) + (wd - wc) * uy);
-                    float py = gy[a] * ka + gy[b] * kb + gy[c] * kc + gy[d] * kd + dy * ((wc - wa) * (1 - ux) + (wd - wb) * ux);
+                    Perlin(gx, gy, Cells, (float)tx / TexelsPerCell, (float)ty / TexelsPerCell, out float v, out float px, out float py);
                     int i = (ty * Side + tx) * 4;
                     o[i] = 2 * v; o[i + 1] = 2 * px; o[i + 2] = 2 * py; o[i + 3] = 0;
                 }

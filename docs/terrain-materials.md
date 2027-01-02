@@ -151,6 +151,10 @@ elevation.
   Bare rock keeps sparse tufts where its slope would hold soil. A mineral
   crust ends the sward where its skin shows; lone tufts of full height stand
   on through it and thin out with its thickness.
+  The tuft and crumb outlines of these borders are two shared tiles made in
+  code (`BorderShapes.cs`, 40.96 m and 1.707 m wide, 5.6 MB each with mips).
+  The ground and the grass scatter read the same tiles, so blades stand where
+  the ground says they do, and the mips fade each size of outline.
 - `coverage` (0.1-1): how much of the material shows where it wins; the rest
   shows the coat underneath it, or the `under` material. Litter is 0.3.
 - `under`: a ground material whose colour fills the uncovered part instead of

@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Stabby.Content;
 using Stabby.World;
 using Xunit;
 
@@ -40,5 +41,38 @@ public class NoiseTexturesTests
         Assert.True(most < 1.39f, $"noise reaches {most}, over the 1.4 the water edge exit relies on");
         Assert.Equal(1f, NoiseTextures.FromHalf(NoiseTextures.ToHalf(1f)));
         Assert.Equal(-0.5f, NoiseTextures.FromHalf(NoiseTextures.ToHalf(-0.5f)));
+    }
+
+    [Fact]
+    public void BorderShapesWrapAndLoseTheirFinestPiecesFirst()
+    {
+        var lib = ContentLoader.LoadMaterials(ContentLoader.FindContentRoot(AppContext.BaseDirectory));
+        Assert.Equal(0, 1024 / BorderShapes.TuftM % 1);
+        Assert.Equal(0, 1024 / BorderShapes.CrumbM % 1);
+        foreach (var tile in SurfaceTextures.Tiles(lib).TakeLast(2))
+        {
+            var p = SurfaceTextures.Compute(tile);
+            Assert.Equal(128u | 128u << 8 | 128u << 16 | 128u << 24, p[^1]);
+            double before = double.MaxValue;
+            for (int s = tile.Size, at = 0; s >= 4; at += s * s, s /= 2)
+            {
+                double power = 0, seam = 0, step = 0;
+                int clipped = 0;
+                for (int y = 0; y < s; y++)
+                    for (int x = 0; x < s; x++)
+                    {
+                        float v = BorderShapes.Unpack(p[at + y * s + x], 0), next = BorderShapes.Unpack(p[at + y * s + (x + 1) % s], 0);
+                        power += v * v;
+                        if (Math.Abs(v) >= BorderShapes.Range) clipped++;
+                        if (x == s - 1) seam += Math.Abs(next - v);
+                        else step += Math.Abs(next - v);
+                    }
+                power = Math.Sqrt(power / (s * s));
+                Assert.True(power <= 1.1 * before, $"{tile.Name} gains strength at {s}: {power:F3} after {before:F3}");
+                Assert.True(s < 64 || seam / s < 1.5 * step / (s * (s - 1)) + 0.01, $"{tile.Name} does not wrap at {s}");
+                Assert.True(clipped < 0.001 * s * s, $"{tile.Name} clips {clipped} of {s * s} texels");
+                before = power;
+            }
+        }
     }
 }

@@ -27,18 +27,22 @@ namespace Stabby.World
         public static readonly string[] CodeFiles =
         {
             "Stabby.World/SurfaceTextures.cs", "Stabby.World/RockPatterns.cs", "Stabby.World/StonePatterns.cs", "Stabby.World/StoneLayouts.cs", "Stabby.World/Materials.cs", "Stabby.World/Core.cs",
-            "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.World/LeafAtlas.cs", "Stabby.World/NoiseTextures.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
+            "Stabby.World/FMath.cs", "Stabby.World/AncientTree.cs", "Stabby.World/LeafAtlas.cs", "Stabby.World/NoiseTextures.cs", "Stabby.World/BorderShapes.cs", "Stabby.Content/ContentLoader.cs", "Stabby.Content/Json.cs",
         };
 
-        public static List<SurfaceTexture> All(MaterialLibrary lib, int shrink = 1) => Ground(lib, shrink).Concat(Shared(shrink)).ToList();
+        public static List<SurfaceTexture> All(MaterialLibrary lib, int shrink = 1) => Ground(lib, shrink).Concat(Shared(lib, shrink)).ToList();
 
-        public static List<SurfaceTexture> Shared(int shrink = 1) => Noise().Prepend(Leaves(shrink)).ToList();
+        public static List<SurfaceTexture> Shared(MaterialLibrary lib, int shrink = 1) => Tiles(lib, shrink).Prepend(Leaves(shrink)).ToList();
+
+        public static List<SurfaceTexture> Tiles(MaterialLibrary lib, int shrink = 1) => Noise().Append(Shapes("_StabbyTufts", shrink, n => BorderShapes.Tufts(lib, n))).Append(Shapes("_StabbyCrumbs", shrink, n => BorderShapes.Crumbs(lib, n))).ToList();
 
         public static SurfaceTexture Leaves(int shrink = 1) => new SurfaceTexture { Name = "_LeafAtlas", Size = LeafAtlas.Size / shrink, Slices = 1, Fill = (pixels, _, _) => LeafAtlas.Fill(LeafAtlas.Size / shrink, pixels()) };
 
         public static SurfaceTexture[] Noise() => new[] { Halves("_StabbyNoiseG", NoiseTextures.Gradient), Halves("_StabbyNoiseV", NoiseTextures.Value) };
 
         static SurfaceTexture Halves(string name, Func<float[]> of) => new SurfaceTexture { Name = name, Size = NoiseTextures.Side, Slices = 1, Words = 2, Fill = (pixels, _, _) => NoiseTextures.HalfChain(of(), MemoryMarshal.Cast<uint, ushort>(pixels())) };
+
+        static SurfaceTexture Shapes(string name, int shrink, Func<int, BorderShapes> of) => new SurfaceTexture { Name = name, Size = BorderShapes.Size / shrink, Slices = 1, Fill = (pixels, _, rows) => { var s = of(BorderShapes.Size / shrink); rows(s.Rows, y => s.Row(y, pixels())); } };
 
         public static List<SurfaceTexture> Ground(MaterialLibrary lib, int shrink = 1)
         {

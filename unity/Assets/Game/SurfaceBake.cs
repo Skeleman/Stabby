@@ -66,10 +66,10 @@ namespace Stabby.Game
 
         public static bool Enabled => System.Environment.GetEnvironmentVariable("STABBY_SURFACE_BAKE") != "0";
 
-        static async Task<Entry[]> Fill(Entry[] all, bool save, CancellationToken cancel)
+        static async Task<Entry[]> Fill(MaterialLibrary lib, Entry[] all, bool save, CancellationToken cancel)
         {
             var textures = all.Select(e => e.Of).ToArray();
-            var shared = SurfaceTextures.Shared();
+            var shared = SurfaceTextures.Shared(lib);
             PixelSpan Span(int i) => () => all[i].Pixels.Span;
             PixelSpan Made(SurfaceTexture t) { var p = SurfaceTextures.Compute(t); return () => p; }
             try
@@ -131,7 +131,7 @@ namespace Stabby.Game
                 failure = null;
                 stop = new CancellationTokenSource();
                 var cancel = stop.Token;
-                filling = Workers.Run("ground textures", () => Fill(all, save, cancel));
+                filling = Workers.Run("ground textures", () => Fill(lib, all, save, cancel));
                 GameStatus.Live["surface bake"] = Status;
                 return;
             }

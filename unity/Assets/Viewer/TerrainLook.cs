@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
+using System.Linq;
 using Stabby.World;
 using Unity.Collections;
 using Unity.Mathematics;
@@ -17,8 +17,9 @@ namespace Stabby.Viewer
         public float PeriodM;
         public byte[] RockTone, RockMass, Wall;
         public LevelAtlas Ground;
-        public ushort[] NoiseG, NoiseV;
-        public bool NoiseRead;
+        public uint[][] Tiles;
+        public List<SurfaceTexture> TileOf;
+        public bool TilesRead;
         public float[] WaterAtlas;
         public TileAtlas WaterTiles;
         public BeachCover Beach;
@@ -127,7 +128,8 @@ namespace Stabby.Viewer
 
         public static float FadeScale = 1f, ObjectFadeScale = 1f, NearScale = 1f;
 
-        static Texture2D strataTexture, patternTexture, groundTable, groundTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture, noiseG, noiseV;
+        static Texture2D strataTexture, patternTexture, groundTable, groundTexture, canopyTable, canopyTexture, levelTable, levelTexture, rockToneTexture, rockMassTexture, wallTexture;
+        static readonly List<Texture2D> surfaceTiles = new List<Texture2D>();
 
         public static CanopyCover Canopy;
         public static int ForestBuilds;
@@ -178,10 +180,10 @@ namespace Stabby.Viewer
             return v;
         }
 
-        static Texture2D NoiseTexture(string name, ushort[] chain)
+        static Texture2D Tile(SurfaceTexture of, uint[] pixels)
         {
-            var t = new Texture2D(NoiseTextures.Side, NoiseTextures.Side, TextureFormat.RGBAHalf, NoiseTextures.Mips, true) { name = name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
-            for (int k = 0; k < NoiseTextures.Mips; k++) t.SetPixelData(chain, k, NoiseTextures.MipOffset(k));
+            var t = new Texture2D(of.Size, of.Size, of.Words == 2 ? TextureFormat.RGBAHalf : TextureFormat.RGBA32, true, true) { name = of.Name, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear };
+            for (int k = 0, s = of.Size, at = 0; k < t.mipmapCount; k++, at += of.Words * s * s, s >>= 1) t.SetPixelData(pixels, k, at);
             t.Apply(false, true);
             return t;
         }
@@ -257,13 +259,10 @@ namespace Stabby.Viewer
             Shader.SetGlobalTexture("_StabbyWallDetail", wallTexture);
             Shader.SetGlobalVectorArray("_StabbyWall", s.Walls);
             yield return "strata tones";
-            if (noiseG == null && s.NoiseG != null)
-            {
-                noiseG = NoiseTexture("NoiseGradient", s.NoiseG);
-                noiseV = NoiseTexture("NoiseValue", s.NoiseV);
-            }
-            Shader.SetGlobalTexture("_StabbyNoiseG", noiseG);
-            Shader.SetGlobalTexture("_StabbyNoiseV", noiseV);
+            if (surfaceTiles.Count == 0)
+                for (int k = 0; k < s.Tiles.Length; k++) surfaceTiles.Add(Tile(s.TileOf[k], s.Tiles[k]));
+            foreach (var t in surfaceTiles) Shader.SetGlobalTexture(t.name, t);
+            Shader.SetGlobalVector("_StabbyShapes", new Vector4(1f / BorderShapes.TuftM, 1f / BorderShapes.CrumbM, BorderShapes.Size / BorderShapes.TexelsPerCell, BorderShapes.Range / 127f));
             Shader.SetGlobalVector("_StabbyNoiseTex", new Vector4(NoiseTextures.Cells, 1f / NoiseTextures.Cells, 0.5f / NoiseTextures.Side, NoiseTextures.TexelsPerCell));
             yield return "strata noise";
             Shader.SetGlobalTexture("_StabbyStrata", strataTexture);
@@ -701,8 +700,9 @@ namespace Stabby.Viewer
             BeachCover beach = null;
             BareCover cover = null;
             int wallN = 0, rockN = w.Config.Size / GeoFields.ToneBlock(w.Config.Size);
-            ushort[] ng = new ushort[NoiseTextures.MipOffset(NoiseTextures.Mips)], nv = new ushort[ng.Length];
-            bool noiseRead = false;
+            var tileOf = SurfaceTextures.Tiles(lib);
+            var tilePixels = tileOf.Select(t => new uint[t.Length]).ToArray();
+            bool tilesRead = false;
             var water = new TileAtlas(w.Config.Size, w.Config.CellMeters, view.WaterTable);
             Workers.Invoke(
                 () => off ??= RockMass.Of(w).BandOffsets(lib.Offsets(w)),
@@ -711,12 +711,12 @@ namespace Stabby.Viewer
                 () => ground = SurfaceDetail.GroundTiles(w, edits, GroundMips),
                 () => beach = new BeachCover(water, view.Water),
                 () => cover = new BareCover(water, view.Water, w.Height, bare),
-                () => noiseRead = MapFile.ReadOrComputeTextures(SurfaceTextures.Noise(), i => () => MemoryMarshal.Cast<ushort, uint>(i == 0 ? ng : nv)));
+                () => tilesRead = MapFile.ReadOrComputeTextures(tileOf, i => () => tilePixels[i]));
             var look = new StrataLook
             {
                 Offsets = off, Bands = bands, Hardness = hard, PeriodM = geo.SpanM,
                 Pattern = pattern, MassKey = new Vector4(slots[(int)RockKind.Granite] + 1, slots[(int)RockKind.Basalt] + 1, 0, 0),
-                Canopy = new CanopyCover(ViewBake.CanopyTiles(w.Config, view.CanopyTable), view.Canopy), Ground = ground, NoiseG = ng, NoiseV = nv, NoiseRead = noiseRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = cover, WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters, CanopyCellM = w.Config.ReferenceCellMeters,
+                Canopy = new CanopyCover(ViewBake.CanopyTiles(w.Config, view.CanopyTable), view.Canopy), Ground = ground, Tiles = tilePixels, TileOf = tileOf, TilesRead = tilesRead, Tones = Tones(d, w.Zones), RockTone = rockTone, RockMass = rockMass, RockToneN = rockN, Wall = wall, WallN = wallN, Walls = WallLook(lib.Walls), Beach = beach, Cover = cover, WaterTiles = water, WaterAtlas = view.Water, N = w.Config.Size, CellM = w.Config.CellMeters, CanopyCellM = w.Config.ReferenceCellMeters,
                 Surface = new Vector4(d.FadePixels, 1f / d.ParallaxFootprintM, math.sin(wind), math.cos(wind)),
                 Detail = new Vector4(1f / lib.Look.DetailWavelengthM, lib.Look.DetailLacunarity, lib.Look.DetailOctaves, lib.Look.DetailGain),
                 Wobble = new Vector4(d.StrataWobbleM, 1f / d.StrataWobbleWavelengthM, d.CoatPatchAmp, 1f / d.CoatPatchWavelengthM),
