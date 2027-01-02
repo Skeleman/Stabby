@@ -408,6 +408,13 @@ namespace Stabby.Viewer
             }
         }
 
+        public static float3 GroundTone(LibraryMaterial m, List<LibraryMaterial> table)
+        {
+            var own = ToLinear(Unpack(m.Color));
+            var under = m.Ground.Under == null ? null : table.Find(u => u.Id == m.Ground.Under);
+            return under == null ? own : math.lerp(ToLinear(Unpack(under.Color)), own, m.Ground.Coverage);
+        }
+
         public static int PaletteSlot(GeneratedWorld w, int i) => BiomeBorder.CellCode(w, i) & (1 << BiomeBorder.SlotBits) - 1;
 
         public static Vector4[] Tones(SurfaceDetail d, string[] zones)

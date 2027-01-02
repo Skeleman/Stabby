@@ -33,6 +33,7 @@ namespace Stabby.Game
         public BlobArray<WaterItem> WaterItems;
         public BlobArray<float> GroundTable;
         public BlobArray<byte> GroundAtlas, GroundRest;
+        public BlobArray<float4> GroundTone;
         public int GroundPer, GroundSide;
         public BlobArray<WaterPlume> WaterPlumes;
 
@@ -66,6 +67,16 @@ namespace Stabby.Game
                         for (int x = from.x; x <= to.x; x++) most = math.max(most, GroundRest[GroundAtlas[at + y * GroundSide + x]]);
                 }
             return most;
+        }
+
+        public float4 ToneAt(float gx, float gy)
+        {
+            int cx = math.clamp((int)gx, 0, N - 2), cy = math.clamp((int)gy, 0, N - 2), p = cx / CoverTile, q = cy / CoverTile;
+            float k = GroundTable[q * CoverAcross + p];
+            if (k < 0.5f) return GroundTone[(int)-k];
+            int slot = (int)k - 1, a = (slot / GroundPer * GroundSide + slot % GroundPer) * (CoverTile + 1) + (cy - q * CoverTile) * GroundSide + cx - p * CoverTile;
+            float tx = math.saturate(gx - cx), ty = math.saturate(gy - cy);
+            return math.lerp(math.lerp(GroundTone[GroundAtlas[a]], GroundTone[GroundAtlas[a + 1]], tx), math.lerp(GroundTone[GroundAtlas[a + GroundSide]], GroundTone[GroundAtlas[a + GroundSide + 1]], tx), ty);
         }
 
         public float3 ColorAt(float gx, float gy)
@@ -2365,11 +2376,13 @@ namespace Stabby.Game
             root.CoverSide = cover.Side;
             var kinds = lib.GroundTable();
             var rests = p.Look.Allocate(ref root.GroundRest, 256);
+            var tones = p.Look.Allocate(ref root.GroundTone, 256);
             for (int k = 0; k < 256; k++)
             {
                 int kind = SurfaceDetail.GroundKind((byte)k);
                 var gr = kind < kinds.Count ? kinds[kind].Ground : null;
                 rests[k] = (byte)(gr == null || gr.BiomeTone || gr.Coverage < 1 && gr.Under == null ? TerrainMeshJob.Uncovered : gr.Coat == SurfaceDetail.Snow ? TerrainMeshJob.SnowCover : math.min((int)math.ceil(gr.Repose * 200), 200));
+                tones[k] = gr == null || gr.BiomeTone ? 0 : new float4(TerrainLook.GroundTone(kinds[kind], kinds), 1);
             }
             var ground = p.Strata.Ground;
             var tiles = ground.Levels[0];
@@ -2877,7 +2890,8 @@ namespace Stabby.Game
             float ns = cm * look.Stride;
             BiomeBorder.Warp(x / ns, z / ns, out float wx, out float wz);
             float top = n - 1, gx = math.clamp(x / cm + wx * look.Stride, 0, top), gy = math.clamp(z / cm + wz * look.Stride, 0, top);
-            var col = TerrainLook.Shade(look.ColorAt(gx, gy), h, look.Beach(gx, gy), 0);
+            var tone = look.ToneAt(x / cm, z / cm);
+            var col = tone.xyz + (1 - tone.w) * TerrainLook.Shade(look.ColorAt(gx, gy), h, look.Beach(gx, gy), 0).xyz;
             return new Vector3(col.x, col.y, col.z);
         }
 
