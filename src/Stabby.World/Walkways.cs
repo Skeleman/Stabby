@@ -214,11 +214,16 @@ namespace Stabby.World
             }
         }
 
+        static int Bend((float x, float z, float px, float pz)[] line, int k)
+        {
+            var (a, b) = (line[Math.Max(0, k - 1)], line[Math.Min(line.Length - 1, k + 1)]);
+            return a.px * b.px + a.pz * b.pz >= WalkBendCos ? 0 : a.px * b.pz < a.pz * b.px ? 1 : -1;
+        }
+
         static float Highest(float[,] rock, (float x, float z, float px, float pz)[] line, int k, int j)
         {
             float most = float.MinValue;
-            var (a, b) = (line[Math.Max(0, k - 1)], line[Math.Min(line.Length - 1, k + 1)]);
-            int at = j - WalkSides + WalkLooks, half = (int)Math.Ceiling(WalkHalfM / WalkSideM) + (a.px * b.px + a.pz * b.pz < WalkBendCos ? 1 : 0);
+            int at = j - WalkSides + WalkLooks, half = (int)Math.Ceiling(WalkHalfM / WalkSideM) + Math.Abs(Bend(line, k));
             for (int q = at - half; q <= at + half; q++) most = Math.Max(most, rock[k, q]);
             return most;
         }
@@ -310,7 +315,7 @@ namespace Stabby.World
                                 int a = j + dj, b = h + dh;
                                 if (a < 0 || a >= wide || b < 0 || b >= tall || !Onward(k, j, a) || !Free(k + 1, a, low + b * WalkRiseM) || !Shared(k, j, y, a, low + b * WalkRiseM)) continue;
                                 float side = (a - WalkSides) * WalkSideM;
-                                Reach(from, (k + 1) * layer + a * tall + b, c + WalkSideCost * side * side + WalkTurnCost * Math.Abs(dj) + WalkClimbCost * Math.Abs(dh) + WalkGapCost * Math.Max(0f, low + b * WalkRiseM - highest[k + 1, a]));
+                                Reach(from, (k + 1) * layer + a * tall + b, c + WalkSideCost * side * side + WalkTurnCost * (Math.Abs(dj) + Math.Max(0, dj * Bend(line, k))) + WalkClimbCost * Math.Abs(dh) + WalkGapCost * Math.Max(0f, low + b * WalkRiseM - highest[k + 1, a]));
                             }
                         for (int r = 1; r <= ladders && k + r <= n && Even(k, k + r, j); r++)
                             for (int up = -1; up <= 1; up += 2)

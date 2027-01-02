@@ -268,7 +268,9 @@ namespace Stabby.World
                 sides.InsertRange(0, deck);
                 float past = WorldChecks.WalkRailPast(sides.ToArray());
                 sides.RemoveRange(0, deck.Length);
-                return Over(lap, WorldChecks.WalkPlankLapM) + Over(rise, WorldChecks.WalkPlankRiseM) + Over(past, WorldChecks.WalkRailOutM);
+                float under = 0f;
+                foreach (var o in deck) under = Math.Max(under, WorldChecks.WalkBuried(this, o, 0.5f * Structures.WalkLengthM(o.Variant), out _, out _));
+                return Over(lap, WorldChecks.WalkPlankLapM) + Over(rise, WorldChecks.WalkPlankRiseM) + Over(past, WorldChecks.WalkRailOutM) + Over(under, WorldChecks.WalkBuriedM);
             }
 
             bool Stops(ObjectInstance[] deck, List<ObjectInstance> sides)

@@ -412,7 +412,7 @@ namespace Stabby.World
             return null;
         }
 
-        static float WalkBuried(ObjectField field, in ObjectInstance o, float half, out float x, out float z)
+        public static float WalkBuried(ObjectField field, in ObjectInstance o, float half, out float x, out float z)
         {
             float most = float.MinValue;
             x = z = 0f;
