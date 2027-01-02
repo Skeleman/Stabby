@@ -180,7 +180,7 @@
       "id": "umbrella", "bark": "furrowed", "spread": 0.9, "shelterReach": 0.46, "shelterHeight": 0.4,
       "trunk": { "length": [0.2, 0.44], "vary": 1, "points": 6, "foot": 0.034, "top": 0.027, "curl": [0.1, 0.32], "pull": 0.3, "sway": 0.03, "profile": { "heights": [0, 0.84, 1], "widths": [1, 1, 0.3] } },
       "roots": { "count": [4, 6], "spread": 1, "rise": [0.8, 1.4], "reach": [0.8, 1.4] },
-      "leaders": { "count": [2, 4], "extra": 0, "lean": [0.1, 0.35], "widen": [0.95, 1.05], "out": [0.6, 1.05], "length": [0.94, 1], "vary": [0.98, 1.02], "foot": 0.022, "twist": 0.9, "pull": 0.3, "gaps": 0, "clusters": [3, 4], "size": 1, "low": 0, "split": { "count": [4, 5], "at": [0.5, 0.95], "fan": [0.04, 0.5], "rise": [0.3, 0.6], "length": [0.28, 0.4], "bare": 0.2, "clusters": [3, 4] } },
+      "leaders": { "count": [2, 4], "extra": 0, "lean": [0.1, 0.35], "widen": [0.95, 1.05], "out": [0.6, 1.05], "length": [0.94, 1], "vary": [0.98, 1.02], "foot": 0.022, "twist": 0.9, "pull": 0.3, "gaps": 0, "clusters": [3, 4], "size": 1, "low": 0, "split": { "count": [4, 5], "at": [0.5, 0.95], "fan": [0.06, 0.5], "rise": [0.3, 0.6], "length": [0.31, 0.42], "bare": 0.2, "clusters": [3, 4] } },
       "canopy": { "bare": 0.7, "level": 0.76, "press": 0.09, "sunk": 0.16, "tips": 0.15 },
       "leaves": { "cell": "spray", "card": 0.1, "width": 1.1, "along": 0.35, "lift": 0.25, "jitter": 0.6, "from": 0.2, "aoLow": 0.3, "tubes": { "step": [1, 2, 3], "roots": [1, 1, 0] }, "fold": { "back": 0.3 }, "far": { "cell": "broad" }, "cards": [760, 210, 64], "sides": [[6, 5, 3, 0], [4, 3, 0, 0], [3, 3, 0, 0]] }
     },
@@ -188,7 +188,7 @@
       "id": "barrel", "bark": "furrowed", "spread": 0.55, "shelterReach": 0.45, "shelterHeight": 0.62,
       "trunk": { "length": [0.62, 0.68], "vary": 1, "points": 13, "foot": 0.1, "top": 0.095, "curl": [0.02, 0.04], "pull": 0.6, "sway": 0.01, "profile": { "heights": [0, 0.1, 0.5, 0.7, 0.8, 0.88, 0.95, 1], "widths": [1.24, 1.18, 1.2, 1.18, 1.16, 1.08, 0.74, 0.2] } },
       "roots": { "count": [5, 6], "spread": 1, "rise": [1.2, 2.2], "reach": [0.3, 0.6], "swell": { "height": 0.14, "gain": 0.1 }, "folds": { "inner": 0.5, "thick": 0.44, "keep": 0.5, "join": 1 } },
-      "scaffolds": { "count": [6, 7], "from": 0.72, "lean": [0.05, 0.15], "wide": [1.05, 1.2], "rise": [0.15, 0.7], "length": [0.42, 0.52], "forks": 2, "forkClusters": [3, 4], "gaps": [0.1, 0.25], "clusters": [2, 3], "size": 0.7, "crest": 0, "stubs": 0, "shoulder": { "out": 0.46, "thick": 0.52, "turn": 4.2, "span": 0.14, "join": 0.7 } },
+      "scaffolds": { "count": [6, 7], "from": 0.72, "lean": [0.05, 0.15], "wide": [1.05, 1.2], "rise": [0.15, 0.7], "length": [0.42, 0.52], "forks": 2, "forkClusters": [3, 4], "gaps": 0, "clusters": [2, 3], "size": 0.7, "crest": 0, "stubs": 0, "shoulder": { "out": 0.46, "thick": 0.52, "turn": 4.2, "span": 0.14, "join": 0.7 } },
       "canopy": { "bare": 0.72, "level": 0.9, "press": 0.5, "sunk": 0, "tips": 0.5 },
       "leaves": { "cell": "broad", "card": 0.08, "width": 1, "along": 0.4, "lift": 0.2, "jitter": 0.8, "from": 0.25, "aoLow": 0.3, "tubes": { "step": [1, 2, 3], "roots": [1, 1, 1] }, "fold": { "back": 0.65 }, "cards": [440, 120, 40], "sides": [[8, 8, 5, 0], [7, 4, 0, 0], [5, 3, 0, 0]] }
     },
@@ -280,6 +280,14 @@
       "roots": { "count": [3, 4], "spread": 1, "rise": [1, 2], "reach": [0.6, 1] },
       "leaders": { "count": [7, 8], "extra": 0.4, "lean": [0.1, 0.3], "widen": [0.9, 1.1], "out": [0.5, 1.9], "length": [0.45, 0.6], "vary": [0.85, 1.1], "foot": 0.0095, "twist": 1.6, "pull": 0.1, "gaps": [0, 0.15], "clusters": [4, 5], "size": 0.8, "low": 0 },
       "leaves": { "cell": "spray", "card": 0.105, "width": 1, "along": 0.4, "lift": 0.3, "jitter": 0.7, "from": 0.2, "aoLow": 0.35, "tubes": { "step": [1, 2, 3], "roots": [1, 0, 0] }, "fold": { "back": 0.3 }, "far": { "cell": "broad" }, "cards": [190, 64, 22], "sides": [[5, 4, 3, 0], [3, 3, 0, 0], [0, 3, 0, 0]] }
+    },
+    {
+      "id": "layered", "bark": "furrowed", "spread": 0.8, "shelterReach": 0.36, "shelterHeight": 0.5,
+      "trunk": { "length": [0.42, 0.52], "vary": 1, "points": 6, "foot": 0.0255, "top": 0.0165, "curl": [0.03, 0.08], "pull": 0.45, "sway": 0.05, "profile": { "heights": [0, 0.84, 1], "widths": [1, 1, 0.5] } },
+      "roots": { "count": [4, 6], "spread": 1, "rise": [1.6, 3.2], "reach": [1.2, 2] },
+      "leaders": { "count": 5, "extra": 0, "lean": [0.08, 0.3], "widen": [0.9, 1.1], "out": [0.2, 0.9], "length": [0.33, 0.38], "vary": [0.97, 1.04], "foot": 0.0155, "twist": 1.1, "pull": 0.3, "gaps": 0, "clusters": [5, 6], "size": 1, "low": 0 },
+      "canopy": { "bare": 0.3, "level": 0.85, "press": 0.35, "sunk": 0.07, "tips": 0.35 },
+      "leaves": { "cell": "broad", "card": 0.08, "width": 1, "along": 0.35, "lift": 0.25, "jitter": 0.6, "from": 0.25, "aoLow": 0.2, "tubes": { "step": [1, 2, 3], "roots": [1, 1, 0] }, "fold": { "back": 0.3 }, "cards": [1020, 245, 84], "sides": [[6, 5, 3, 0], [4, 3, 0, 0], [3, 3, 0, 0]] }
     }
   ],
   "objects": [
@@ -448,7 +456,7 @@
     },
     {
       "id": "rainforest-tree", "key": 27, "name": "Rainforest tree", "kind": "animated", "material": "pale-bark", "variants": 8,
-      "parts": [ { "id": "body", "shape": "broadleaf", "form": "spreading", "solid": "on", "scale": [1.15, 1, 1.15], "leafMaterial": "rainforest-leaf" } ],
+      "parts": [ { "id": "body", "shape": "broadleaf", "form": "layered", "solid": "on", "scale": [1.15, 1, 1.15], "leafMaterial": "rainforest-leaf" } ],
       "placement": { "biomes": ["tropical-forest"], "perHectare": 70, "soilNeed": 0.6, "slopeMax": 0.7, "sizeMinM": 10, "sizeMaxM": 20, "clusterCount": 3, "clusterRadiusM": 10, "sink": 0.02 }
     },
     {
