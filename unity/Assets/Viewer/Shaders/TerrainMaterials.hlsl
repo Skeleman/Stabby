@@ -776,9 +776,9 @@ static float3 tmFace;
 float3 TmGrassGreen(float3 base)
 {
     float lum = dot(base, Luma);
-    float3 g = lerp(lum.xxx, base, lerp(0.72, 1, tmGA)) * lerp(float3(0.97, 0.93, 0.8), 1, tmGA);
+    float3 g = lerp(lum.xxx, base, 0.72) * float3(0.97, 0.93, 0.8);
     float dry = smoothstep(0.6, 1.0, base.r / max(base.g, 1e-3));
-    return lerp(g, dot(g, Luma) * float3(1.08, 0.98, 0.66), 0.4 * dry * (1 - tmGA));
+    return lerp(g, dot(g, Luma) * float3(1.08, 0.98, 0.66), 0.4 * dry);
 }
 
 TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
@@ -805,7 +805,7 @@ TmOut TmGrass(float3 wp, float3 base, float fp, float4 A, float4 B, float3 cb)
     float bl = smoothstep(-0.45, 0.45, blade.x);
     c *= 1 + B.w * 1.8 * fb * (bl - 0.5);
     c = lerp(c, green * 1.2, fb * 0.35 * saturate(blade.x * 2 - 1.2) * saturate(B.w * 4));
-    float4 gp = tmGP;
+    float4 gp = tmGP * float4((1 - tmGA).xx, 1, 1 - tmGA);
     c *= lerp(1, float3(0.66, 0.76, 0.7), gp.x);
     c = lerp(c, dot(c, Luma) * float3(1.45, 1.27, 0.8), 0.55 * gp.y);
     c = lerp(c, c * float3(0.92, 1.0, 1.06), 0.5 * gp.w);
@@ -1759,7 +1759,8 @@ TmOut TmEvaluate(float3 wp, float3 n, float2 uv, float3 shade, float field, floa
     TM_DBG(12, o.albedo)
     TM_DBG(57, o.albedo)
     float2 plant = cw.x * tmGP.xy;
-    float4 grade = float4(1 + c * (0.3 * plant.x - 0.25 * plant.y), c * 0.55 * saturate(3 * tmMid + 0.3 * plant.y), c * 0.45 * saturate(-3 * tmMid + 0.4 * plant.x), c * silt);
+    float gc = c * (1 - tmGA * cw.x);
+    float4 grade = float4(1 + gc * (0.3 * plant.x - 0.25 * plant.y), gc * 0.55 * saturate(3 * tmMid + 0.3 * plant.y), gc * 0.45 * saturate(-3 * tmMid + 0.4 * plant.x), c * silt);
     o.albedo = TmTone(max(0, lerp(dot(o.albedo, Luma), o.albedo, grade.x)), float3(tone, grade.yz));
     o.albedo = lerp(o.albedo, dot(o.albedo, Luma) * float3(1.2, 0.98, 0.8) * 0.8, grade.w);
     float wet = 0;
