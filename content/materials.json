@@ -120,7 +120,7 @@
     "fadePixels": 2.5, "parallaxFootprintM": 0.012, "windDeg": 60,
     "strataWobbleM": 2.5, "strataWobbleWavelengthM": 30,
     "coatPatchAmp": 0.22, "coatPatchWavelengthM": 28,
-    "mix": { "widthM": 240, "patchM": 40 },
+    "mix": { "widthM": 150, "patchM": 40 },
     "tones": [
       { "biome": "tundra",           "tone": "#9aa58c", "mottle": 0.35, "coat": "tundra-coat" },
       { "biome": "boreal",           "tone": "#6b5a3a", "mottle": 0.45, "coat": "boreal-coat" },
@@ -196,7 +196,7 @@
       { "biome": "shrubland", "layers": [
         { "material": "dry-tufts" },
         { "material": "stony-soil", "slope": [0.35, 0.75] },
-        { "material": "scrub", "patch": [-0.9, 1.2], "slope": [1, 0.7] },
+        { "material": "scrub", "patch": [0, 0.12], "slope": [1, 0.7] },
         { "material": "gravel", "rest": [0.36, 0.8], "aboveWaterM": [14, 4] },
         { "material": "stone-debris", "rest": [0.02, 0.26], "slope": [0.75, 1.1] }
       ] },
@@ -240,7 +240,7 @@
       { "biome": "mangrove", "shore": "tidal-mud", "layers": [
         { "material": "jungle-floor" },
         { "material": "leaf-litter", "forest": [0.3, 0.6] },
-        { "material": "tidal-mud", "aboveWaterM": [17, 0] }
+        { "material": "tidal-mud", "aboveWaterM": [10, 7] }
       ] }
     ],
     "bed": [
@@ -469,9 +469,9 @@
     { "id": "weathered-lava",   "name": "Weathered lava",   "color": "#4f4a45", "ground": { "family": "granular", "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.05, "roughness": 0.92, "wet": 1.3, "repose": 0.55, "ownStone": 1, "clods": 0.25, "blocks": 0.7, "far": [0.8, 0.5] } },
     { "id": "volcanic-ash",     "name": "Volcanic ash",     "color": "#46413d", "ground": { "family": "granular", "edge": "crisp", "grain": "granular", "coat": "soil", "normal": 0.7, "roughness": 0.95, "wet": 1.3, "repose": 0.78, "ownStone": 1, "clods": 0.15, "far": [0.6, 0.5] } },
     { "id": "scoria",           "name": "Scoria",           "color": "#5c4034", "ground": { "family": "granular", "edge": "soft", "grain": "pebbly", "coat": "soil", "normal": 0.95, "roughness": 0.94, "wet": 1.2, "repose": 0.75, "ownStone": 1, "clods": 0.2, "blocks": 0.45, "far": [0.6, 0.5] } },
-    { "id": "savanna-grass",    "name": "Savanna grass",    "color": "#c09436", "ground": { "family": "cover", "edge": "tufted", "grain": "litter", "coat": "soil", "normal": 1.0, "roughness": 0.8, "wet": 0.9, "repose": 0.65, "far": [0.15, 0.3], "grass": { "height": 1.6, "cover": 1 } } },
+    { "id": "savanna-grass",    "name": "Savanna grass",    "color": "#c09436", "ground": { "family": "cover", "under": "red-earth", "edge": "tufted", "grain": "litter", "coat": "grass", "normal": 1.0, "roughness": 0.8, "wet": 0.9, "repose": 0.65, "far": [0.15, 0.3], "grass": { "height": 1.6, "cover": 1 } } },
     { "id": "dry-tufts",        "name": "Dry tufted soil",  "color": "#9c8560", "ground": { "family": "granular", "edge": "crisp", "grain": "pebbly", "coat": "soil", "normal": 1.0, "roughness": 0.9, "wet": 1.0, "rock": 0.1, "repose": 0.75, "far": [0.15, 0.5], "grass": { "height": 0.8, "cover": 0.3 } } },
-    { "id": "jungle-floor",     "name": "Jungle floor",     "color": "#3f6a22", "ground": { "family": "cover", "edge": "tufted", "grain": "litter", "coat": "soil", "normal": 1.0, "roughness": 0.75, "wet": 1.2, "repose": 0.6, "far": [0.15, 0.4], "grass": { "height": 1.25, "cover": 0.85 } } },
+    { "id": "jungle-floor",     "name": "Jungle floor",     "color": "#3f6a22", "ground": { "family": "cover", "under": "forest-soil", "edge": "tufted", "grain": "litter", "coat": "grass", "normal": 1.0, "roughness": 0.75, "wet": 1.2, "repose": 0.6, "far": [0.15, 0.4], "grass": { "height": 1.25, "cover": 0.85 } } },
     { "id": "scrub",            "name": "Scrub",            "color": "#5e624a", "ground": { "family": "cover", "edge": "tufted", "grain": "litter", "coat": "soil", "normal": 1.1, "roughness": 0.85, "wet": 1.0, "repose": 0.65, "far": [0.15, 0.4], "grass": { "height": 0.9, "cover": 0.6 } } },
     { "id": "loam-grit",        "name": "Loam grit",        "color": "#4e3f2f" },
     { "id": "petrified-bark",   "name": "Petrified bark",   "color": "#7a766f" },

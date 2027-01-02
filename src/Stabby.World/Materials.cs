@@ -310,8 +310,8 @@ namespace Stabby.World
         }
 
         public const byte NoGround = 255;
-        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f, MixGain = 0.7f;
-        public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3, MixOctaves = 4, StandPatches = 4, StandOctaves = 5;
+        public const float AshHold = 0.04f, SettledSoil = 0.5f, ShoreJitterM = 0.6f, TidalJitter = 0.4f, StandGain = 0.7f;
+        public const int MaxGround = 64, GroundWarpFlag = 64, ShoreMixFlag = 128, ShoreMixCells = 3, StandPatches = 4, StandOctaves = 5;
         public const float GroundWarpM = 40f;
         const float RestEdge = 0.03f;
 
@@ -387,7 +387,7 @@ namespace Stabby.World
                 {
                     int zone = BiomeBorder.CellZone(w, i);
                     if (border == null || zone < 0 || !border[Math.Min(nodes.M - 1, (y + nodes.Stride / 2) / nodes.Stride) * nodes.M + Math.Min(nodes.M - 1, (x + nodes.Stride / 2) / nodes.Stride)]) return zone;
-                    float dx = Noise.Fbm(salt ^ 0x6c8e9cf5u, x * patch, y * patch, MixOctaves, MixGain), dz = Noise.Fbm(salt ^ 0x1b873593u, x * patch, y * patch, MixOctaves, MixGain);
+                    float dx = Noise.Gradient(salt ^ 0x6c8e9cf5u, x * patch, y * patch), dz = Noise.Gradient(salt ^ 0x1b873593u, x * patch, y * patch);
                     int at = BiomeBorder.Zone(w, x * cm + mix * dx, y * cm + mix * dz);
                     return at < 0 ? zone : at;
                 }
@@ -422,7 +422,7 @@ namespace Stabby.World
                     for (int l = 0; l < rs.Length; l++)
                     {
                         var ramps = rs[l].Ramps;
-                        if (rs[l].Patch != null) q[4] = Noise.Fbm(salt ^ 0x3c6ef372u, x * stand, y * stand, StandOctaves, MixGain);
+                        if (rs[l].Patch != null) q[4] = Noise.Fbm(salt ^ 0x3c6ef372u, x * stand, y * stand, StandOctaves, StandGain);
                         float v = 1;
                         for (int k = 0; k < ramps.Length; k++)
                             if (ramps[k] != null) v *= Saturate((q[k] - ramps[k][0]) / (ramps[k][1] - ramps[k][0]));
